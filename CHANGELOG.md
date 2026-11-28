@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.141 (2026-11-28 18:09)
+- Updates: „Freigeben und installieren“ ohne zusätzliche Nachfrage
+
 ## 3.17.140 (2026-11-28 18:00)
 - Bedienung: Tabellen mit der Tastatur – Tab springt in die Tabelle, Pfeiltasten wechseln die Zelle, Enter oder Leertaste öffnet wie ein Klick (Cashflow, Bilanz, Planung, Umsätze)
 - Immobilien: Karten mit Tab und Enter zu öffnen

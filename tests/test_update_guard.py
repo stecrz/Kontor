@@ -725,10 +725,10 @@ class Program(unittest.TestCase):
               {"at the Mac: the service's own check": (("rule",), "service.py", "_is_local"), "a kind of finding hidden": (("rule",), "web/app.js", "UP_KINDS"),
                "loaded without a SHA-256": (("rule",), "llm_local.py", "_fetch")})
         check({"service_py": lambda b: b.replace(b'            if not self._is_local(s):\n                return self._json(403, {"error": tr("s_updates_nur_von_diesem_mac")})\n', b""),
-               "web__app_js": lambda b: b.replace(b"if (finds.length && !confirm(t('upd_frage', S.STATUS.update.available))) return;", b""),
+               "web__app_js": lambda b: b.replace(b"finds.length ? {approved: rev.digest} : {}", b"{approved: rev.digest}"),
                "llm_local_py": lambda b: b.replace(b"if (total and size != total) or got != sha256:", b"if False:"),
                "mm_bridge.jxa": b"\nERLAUBT.createBankTransfer = true;\n"},
-              {"updates from other devices": (("rule",), "service.py", "_update_install"), "the page asks no more": (("rule",), "web/app.js", "upInstall"),
+              {"updates from other devices": (("rule",), "service.py", "_update_install"), "the page approves on its own": (("rule",), "web/app.js", "upInstall"),
                "the SHA-256 not compared": (("rule",), "llm_local.py", "_fetch"), "MoneyMoney's bridge: a line of code": (("file",), "mm_bridge.jxa", "createBankTransfer")})
         check({"service_py": lambda b: b.replace(b'"stecrz/Kontor"', b'"stecrz/Kontor2"')}, {"updates from another repository": (("address",), "service.py", "stecrz/Kontor2")})
         check({"service_py": lambda b: b.replace(b'or "stecrz/Kontor", restart=True', b'or "x/Kontor", restart=True')},
@@ -1582,12 +1582,12 @@ class Settings(unittest.TestCase):
                     self.assertIn("<b>a</b>", pg.evaluate("document.querySelector('#up-review').textContent"))
                     self.assertEqual(pg.inner_text("#up-install").strip(), "Freigeben und installieren")
                     self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), pg.evaluate("document.documentElement.clientWidth") + 1)
-                    # not confirmed: nothing is asked of the service
-                    pg.once("dialog", lambda d: d.dismiss()); pg.click("#up-install"); pg.wait_for_timeout(200)
-                    self.assertEqual(asked, [])
-                    # confirmed: approved for the files shown; Kontor reads again, finds something else and shows that instead
-                    pg.once("dialog", lambda d: d.accept()); pg.click("#up-install")
+                    # the click is the approval, no second question (user, 2026-11-28): approved for the files shown; Kontor reads
+                    # again, finds something else and shows that instead
+                    dialogs = []; pg.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
+                    pg.click("#up-install")
                     until(pg, "document.querySelectorAll('#up-review details.up-find').length === 1")
+                    self.assertEqual(dialogs, [])
                     self.assertEqual(asked, ["d" * 64]); asked.clear()
                     self.assertEqual(self.app.update_info["review"]["digest"], "e" * 64)
                     # only what is plain: as ever -- a dot in the menu, the plain button, the quiet line, no question
@@ -1604,7 +1604,7 @@ class Settings(unittest.TestCase):
                     pg.reload(); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000); self.settle(pg)
                     pg.wait_for_selector("#up-install", timeout=15000)
                     self.assertIsNone(pg.query_selector("#up-review")); self.assertIsNone(pg.query_selector("#up-plain"))
-                    self.assertEqual(errors, [])
+                    self.assertEqual(dialogs, []); self.assertEqual(errors, [])
                     pg.context.close()
                 b.close()
         finally:

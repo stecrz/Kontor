@@ -1025,7 +1025,6 @@ const I18N = {
 "upd_text":["Gib sie nur frei, wenn du diese Änderungen erwartest.", "Approve it only if you expect these changes."],
 "upd_geaendert":["geändert", "changed"],
 "upd_freigeben":["Freigeben und installieren", "Approve and install"],
-"upd_frage":["Kontor {0} mit den gezeigten Funden installieren?", "Install Kontor {0} with the findings shown?"],
 "upd_zeilen":["Zeilen: +{0} −{1}", "Lines: +{0} −{1}"],
 "upd_aussen":["betrifft Aufrufe nach außen", "touches calls to the outside"],
 "upd_satz_krit":["{0} Fund kann ein Risiko sein|{0} Funde können ein Risiko sein", "{0} finding can be a risk|{0} findings can be a risk"],

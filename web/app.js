@@ -6987,11 +6987,11 @@ function upReview(info) {
   return asks + (plain.length ? `<details class="up-plain" id="up-plain"><summary>${tn('upd_ruhig', plain.length)}</summary><div class="up-quiet">${plain.map(x => `<div>${esc(x.file || '')}${x.where ? ` · <code>${esc(x.where)}</code>` : ''}</div>`).join('')}</div></details>` : '');
 }
 // the click is the decision: installed without a second question (the button rests meanwhile -- a double click installs once).
-// Only a version with findings is asked about -- and installed with your approval for exactly the files you were shown; if
-// Kontor finds something (else) when it reads them again, the page shows that instead and nothing is installed.
+// With findings too (user, 2026-11-28: a pop-up on top of the findings shown only alarms): "Freigeben und installieren" next
+// to them is the approval for exactly the files you were shown; if Kontor finds something (else) when it reads them again,
+// the page shows that instead and nothing is installed.
 async function upInstall(ui) { if (ui.disabled) return;
     const rev = (S.STATUS.update || {}).review, finds = upFinds(S.STATUS.update);
-    if (finds.length && !confirm(t('upd_frage', S.STATUS.update.available))) return;
     ui.disabled = true; toast(t('update_wird_installiert'), 30000);
     try { const r = await api('/api/update/install', finds.length ? {approved: rev.digest} : {}); if (!(r.ok && r.restart)) toast(r.text, 8000);
       if (r.ok && r.restart) waitAndReload(true, t('kontor_wird_aktualisiert', r.version || '')); else if (r.needs_approval) { S.STATUS = await api('/api/status'); statusMini(); softRoute(); } else ui.disabled = false; } catch (e) { ui.disabled = false; toast(e.message, 8000); } }

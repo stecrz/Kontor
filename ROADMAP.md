@@ -610,6 +610,9 @@ anhängen – nie löschen.
   Entscheidung, die er treffen muss – alles soll nach Apples Richtlinien (Human Interface Guidelines) und den sonstigen Standards
   (WCAG) sauber funktionieren; wo das nicht der Fall ist, wird umgebaut. Künftig also nicht fragen, sondern messen, umbauen und
   als Prüfung im Rundgang festhalten. Stand: „Testwelt ausbauen“ unten, Punkt (3).
+- **Update mit Funden ohne zweite Frage** (Nutzer, 2026-11-28): Kein Pop-up „mit den gezeigten Funden installieren?“ mehr nach
+  „Freigeben und installieren“ – die Funde stehen auf der Seite, der Klick ist die Freigabe. Grund: die Nachfrage verschreckt und
+  lässt einen Fehler vermuten. (umgesetzt in 3.17.138)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
