@@ -31,7 +31,7 @@ first of each, and a made-up "Erfunden" that is in none; record: to names.json):
   Merk dir: <text>       -> in what the user said: a note with that text
   Vergiss: <text>        -> in what the user said: forgets the known notes that hold that text
   otherwise              -> nothing to note
-(files beside it: notice-says -> answers with that file's text, whatever it is; notice-slow -> takes a minute (the next question, a stop or a deletion ends it);
+(files beside it: notice-says -> answers with that file's text, whatever it is; notice-slow -> takes a minute (the next question, a stop or a deletion ends it), saying so with notice-slowing;
 notice-fails -> the server answers with an error)
 
 Started with --embedding (the model for finding by meaning): /v1/embeddings only. Each text's embedding (1024 numbers) is made
@@ -353,6 +353,7 @@ def main():
                 names = {t["function"]["name"] for t in body.get("tools") or []}
                 if noticed is not None:
                     if os.path.exists(os.path.join(here, "notice-slow")):
+                        open(os.path.join(here, "notice-slowing"), "w").close()          # (the tests wait for it: slow now, whatever comes)
                         # (a minute, not five seconds: every test ends this look by its next question, a stop or a deletion --
                         #  on a slow machine the look was over before the next question came, and nothing was left to end)
                         for _ in range(1200):

@@ -73,9 +73,9 @@ const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : '
 const themeGet = () => { try { return ['light', 'auto'].includes(LS.get('kontor.theme')) ? LS.get('kontor.theme') : 'dark'; } catch (e) { return 'dark'; } };
 const PRINT = {on: false, off: null, theme: null};          // printing (below): always light and neutral
 // and the colour scheme, also per device: two base colours and an accent, light and dark each (app.css, data-palette) -- neutral sets none
-const PALETTES = ['neutral', 'cobalt', 'brass', 'signal', 'violet'];
+const PALETTES = ['neutral', 'cobalt', 'brass', 'signal', 'forest'];
 const palText = k => ({neutral: [t('farbe_neutral'), t('farbe_neutral_tip')], cobalt: [t('farbe_cobalt'), t('farbe_cobalt_tip')], brass: [t('farbe_brass'), t('farbe_brass_tip')],
-  signal: [t('farbe_signal'), t('farbe_signal_tip')], violet: [t('farbe_violet'), t('farbe_violet_tip')]})[k];          // [name, tooltip]
+  signal: [t('farbe_signal'), t('farbe_signal_tip')], forest: [t('farbe_forest'), t('farbe_forest_tip')]})[k];          // [name, tooltip]
 const paletteGet = () => { try { const p = LS.get('kontor.palette'); return PALETTES.includes(p) ? p : 'neutral'; } catch (e) { return 'neutral'; } };
 function applyTheme(v) {
   const sys = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;

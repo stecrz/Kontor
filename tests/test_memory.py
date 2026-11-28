@@ -1130,6 +1130,22 @@ class _Assist(TA._Assist):
             if os.path.exists(self.beside(name)):
                 os.remove(self.beside(name))
 
+    def slow(self):
+        """The next look at what to remember is slow (the stand-in: notice-slow); a sign of an earlier one: away."""
+        with open(self.beside("notice-slow"), "w"):
+            pass
+        if os.path.exists(self.beside("notice-slowing")):
+            os.remove(self.beside("notice-slowing"))
+
+    def slow_look(self):
+        """Until the look is slow for sure (the stand-in read notice-slow): taking the file away before that let the look run
+        quickly under load -- it was over before the next question came (GitHub 3.17.134, locally under load 3.17.143)."""
+        end = time.time() + 20
+        while not os.path.exists(self.beside("notice-slowing")):
+            self.assertLess(time.time(), end, "the look never got slow")
+            time.sleep(0.02)
+        os.remove(self.beside("notice-slowing"))
+
     def looked(self):
         """What the last look at what to remember was given (None: there was none)."""
         if not os.path.exists(self.beside("notice.json")):
@@ -1469,11 +1485,11 @@ class InTheChat(_Assist):
                 self.a.memory_offer(mem["id"], True)                              # once
 
     def test_the_next_question_ends_the_look_and_takes_its_message_along(self):
-        with open(self.beside("notice-slow"), "w"):
-            pass
+        self.slow()
         r = self.a.ask({"question": 'Erste Aussage über den Urlaub merke {"notes": [{"text": "Erste Aussage über den Urlaub"}]}'})
         evs = TA.events(self.a, r["job"], until="done")
         self.assertTrue(self.a.status(True)["busy"])                              # the answer is there, the look still runs
+        self.slow_look()
         t0 = time.time()
         os.remove(self.beside("notice-slow"))
         self.record()
@@ -1566,18 +1582,17 @@ class InTheChat(_Assist):
 
     def test_stopped_deleted_or_reset_nothing_is_done_later(self):
         note = self.a.memory.add("Ziel: mit 50 finanziell frei", by="settings")
-        with open(self.beside("notice-slow"), "w"):
-            pass
+        self.slow()
         r = self.a.ask({"question": "Vergiss: finanziell frei"})                  # stopped while Kontor looks at it: not carried out, now or later
         time.sleep(0.5); self.a.stop(); TA.events(self.a, r["job"])
         os.remove(self.beside("notice-slow"))
         self.assertEqual(self.ask("Wie hoch ist mein Vermögen?", conversation=r["conversation"])[-1]["type"], "done")
         self.assertEqual(self.notes(), ["Ziel: mit 50 finanziell frei"])
         # a conversation deleted while Kontor still looks at its last message: nothing of it reaches the next one
-        with open(self.beside("notice-slow"), "w"):
-            pass
+        self.slow()
         r = self.a.ask({"question": 'Geheime Aussage merke {"notes": [{"text": "Geheime Aussage"}]}'})
         TA.events(self.a, r["job"], until="done")
+        self.slow_look()
         self.a.delete_chats(r["conversation"])
         os.remove(self.beside("notice-slow"))
         self.record()
@@ -1585,8 +1600,7 @@ class InTheChat(_Assist):
         self.assertEqual(self.looked()["said"], "Etwas Neues")
         self.assertNotIn("Geheime Aussage", self.notes())
         # a quick explanation while Kontor looks: answered, not refused
-        with open(self.beside("notice-slow"), "w"):
-            pass
+        self.slow()
         r = self.a.ask({"question": "Noch eine Aussage"})
         TA.events(self.a, r["job"], until="done")
         q = self.a.ask({"question": "Was ist das?", "quick": True})

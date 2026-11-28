@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.17.144 (2026-11-28 19:11)
+- Einstellungen: Farbschemata mit eigenen Farben für die Positionen (Neutral bleibt), Auftritt mächtiger und ruhiger
+- Einstellungen: Old Money – Messing (Marineblau, Creme, Messing) und neu Wald (Racing Green, Elfenbein, Cognac) statt Violett; Serifenschrift, goldene Haarlinien
+- Einstellungen: Schrift des Schemas auf allen Seiten; Kopfzeile ohne abgesetzte Fläche
+- Entwicklung: Positionsfarben je Schema mindestens so gut unterscheidbar wie in Neutral
+- Entwicklung: Test des Gedächtnisses wartet, bis der Blick sicher langsam läuft (fiel unter Last zufällig aus)
+
 ## 3.17.143 (2026-11-28 18:50)
 - iPhone: Felder, Menüs, Knöpfe, Reiter- und Bereichsleiste und Haken haben Tippflächen von mindestens 44 pt
 - Entwicklung: Rundgang tippt am iPhone um jedes Bedienelement; die Restliste zu kleiner Tippflächen darf nur kürzer werden

@@ -593,6 +593,18 @@ anhängen – nie löschen.
   Ziffern), die Linie des Nettovermögens in der Farbe des Schemas. Hell bei Messing: Seitenleiste marineblau neben Creme (beide
   Grundfarben auf einen Blick); hell bei Signal: die gewählte Seite gelb markiert. Weiter bewusst nicht: Plus/Minus und die Farben
   der Positionen ändern sich nicht (Bedeutung und Wiedererkennen über alle Grafiken). Neutral bleibt unverändert. (umgesetzt in 3.17.139)
+  Danach (Nutzer, 2026-11-28): (1) Positionsfarben je Schema – ja; nur Neutral behält seine bisherigen (Plus/Minus bleiben grün/rot
+  in jedem Schema – Empfehlung, angenommen). (2) Rot-Grün-Schwäche ist kein Kriterium („für uns nicht wichtig“) – geprüft wird
+  Unterscheidbarkeit bei normalem Sehen und Kontrast zum Grund, je nicht schlechter als Neutral. (3) Die Kopfzeile war vor dem Licht
+  als Band abgesetzt – jetzt ohne eigene Grundfarbe, nur Glas. (4) Eine eigene Schrift je Schema gilt auf allen Seiten, nicht nur in
+  der Kopfzeile: Titel, Überschriften, Kartentitel und große Zahlen (Fließtext und Tabellen bleiben in der Systemschrift). (5) Es ist
+  ein Finanztool – Vermögensaufbau, Geld, Erfolg, Reichtum: die Schemata sollen Mächtiges, Erfolgreiches ausstrahlen, nichts
+  Spielerisches. Daher Verläufe nur innerhalb eines Farbtons (Metall statt Farbwechsel wie Kobalt → Cyan oder Violett → Orchidee),
+  Licht gedämpft, Ecken fester. (6) Mindestens ein Schema im Old-Money-Stil: Messing ist es jetzt konsequent (Marineblau, Creme,
+  Messing; Flächen deckend wie Papier, feine goldene Haarlinie um jede Karte, Serifenschrift, Titel halbfett, gesperrte Kleinschrift),
+  und **Violett ist durch „Wald“ ersetzt** (British Racing Green, Elfenbein, Cognac-Leder – Old Money vom Landsitz; hell mit
+  grüner Seitenleiste neben Elfenbein). Grund: Violett war das schwächste Schema für einen Finanzauftritt (wirkte verspielt), zwei
+  Old-Money-Welten – Stadt/Privatbank und Landsitz/Club – decken den Wunsch besser ab. (umgesetzt in 3.17.144)
 - **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
   irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
   sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach

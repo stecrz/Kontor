@@ -11,10 +11,11 @@ Mac (elsewhere they are greyed out with "nur am Mac"). The assistant never reads
 - **Erscheinungsbild**: Dunkel, Hell or Wie das System – for this device only.
 - **Farbschema**: the colours of the interface, for this device only – Neutral (black and white, the default) or a scheme of two base
   colours and an accent: Kobalt (midnight blue, ice white, cobalt), Messing (navy, cream, brass), Signal (matte black, graphite,
-  signal yellow), Violett (forest green, beige, violet); each in light and dark, with a look of its own (light behind the page,
-  glass, gradients on buttons, its own corners and typeface for titles and big figures). Grounds, greys, the accent and the colour
-  of the net worth's line change – the positions' colours, plus/minus and warnings mean the same in every scheme. Printing is
-  always light and neutral.
+  signal yellow), Wald (racing green, ivory, cognac); Messing and Wald in old-money style (serif type, gold hairlines, solid
+  surfaces). Each in light and dark, with a look of its own (light behind the page, glass, gradients on buttons, its own corners and
+  typeface for titles, headings and big figures on every page). Each scheme has its own colours for the positions of the balance,
+  the activities of the cash flow and the net worth's line (the colours named elsewhere in these notes are Neutral's); plus/minus
+  (green/red) and warnings mean the same in every scheme. Printing is always light and neutral.
 - **Als App**: Kontor in its own window with an icon in the Dock: at the Mac Kontor's own app ("Mac-App öffnen"; it is built on
   the Mac), in Chrome/Edge an install button, in Safari and on the iPhone the way to add it ("Zum Home-Bildschirm").
 - **Zahl im Dock** (only inside the Mac app): the red number on Kontor's Dock icon – how many auto bookings wait for approval ("Wartende Auto-Buchungen", default) or none ("Aus"); for this Mac only.

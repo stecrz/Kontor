@@ -360,7 +360,10 @@ SCHEME_TOKENS = ["bg", "fg", "muted", "faint", "line", "line-2", "head", "sub", 
                  # the schemes' own look: the gradient's second colour, the light behind the page, the lit edge, shadow, corners, typefaces,
                  # the sidebar as seen over the ground (for the gradient of the chosen page)
                  "accent-2", "glow-1", "glow-2", "edge", "edge-line", "shadow", "radius", "radius-s", "display", "hero", "side-solid", "glass"]
-SCHEME_MAY = ["c-nw"]          # the one data colour a scheme may set: the line of the net worth, the hero of the charts
+# the data colours a scheme sets (the user, 2026-11-28: the positions' colours per scheme; neutral keeps its own): the positions of
+# the balance, the activities of the cash flow, the ring of a category's share -- never plus/minus, money in/out or warnings
+SCHEME_POSITIONS = ["c-liq", "c-anl", "c-fest", "c-bet", "c-ford", "c-immo", "c-verb", "cf-op", "cf-inv", "cf-fin", "cat1", "cat2", "cat3"]
+SCHEME_MAY = ["c-nw"] + SCHEME_POSITIONS          # c-nw (the net worth's line, the hero of the charts): only where it fits
 SCHEME_FORMS = {"side": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "glow-1": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "glow-2": r"^rgba\(\d+,\d+,\d+,\.\d+\)$",
                 "edge": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "shadow": r"^[0-9a-z ,.()-]+$", "radius": r"^\d+px$", "radius-s": r"^\d+px$",
                 "display": r"^[\w\s\",-]+$", "hero": r"^[\w\s\",-]+$", "glass": r"^\d\d%$"}
@@ -402,6 +405,20 @@ def _mix(a, b, share):
     return "#" + "".join("%02x" % round(x[i] * share + y[i] * (1 - share)) for i in range(3))
 
 
+def _oklab(h):
+    f = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(int(h[i:i + 2], 16) / 255) for i in (1, 3, 5))
+    l, m, q = (x ** (1 / 3) for x in (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+                                     0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q)
+
+
+def _apart(a, b):
+    """How far apart two colours look (OKLab distance)."""
+    return math.dist(_oklab(a), _oklab(b))
+
+
 def _ratio(a, b):
     x, y = _lum(a), _lum(b)
     return (max(x, y) + 0.05) / (min(x, y) + 0.05)
@@ -435,6 +452,7 @@ class ColourSchemes(unittest.TestCase):
             self.assertEqual(sorted(modes), ["dark", "light"], name)
             for mode, t in modes.items():
                 self.assertEqual(sorted(set(t) - set(SCHEME_MAY)), sorted(SCHEME_TOKENS), (name, mode))           # all of them, nothing else (no other data colour)
+                self.assertEqual([k for k in SCHEME_POSITIONS if k not in t], [], (name, mode))                     # the positions' colours: all of them
                 for k, v in t.items():
                     self.assertRegex(v, SCHEME_FORMS.get(k, r"^#[0-9a-f]{6}$"), (name, mode, k))
                 self.assertEqual(t["side-solid"], _over(t["side"], t["bg"]), (name, mode))           # (kept in step with the sidebar)
@@ -486,11 +504,32 @@ class ColourSchemes(unittest.TestCase):
                     problems.append("%s %s Seitenleiste: %s auf %s %.2f" % (name, mode, a, b, q))
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_positions_apart(self):
+        """The positions' colours of a scheme: apart from each other (the balance's positions; the bars of the monthly cash flow --
+        plus, minus, investing, financing; the activities beside plus and minus) and against the grounds -- at least as well as in
+        neutral (normal vision; red-green weakness is no criterion: the user, 2026-11-28)."""
+        import itertools
+        groups = {"Positionen": SCHEME_POSITIONS[:7], "Monatlicher Cashflow": ["pos", "neg", "cf-inv", "cf-fin"], "Aktivitäten": ["cf-op", "cf-inv", "cf-fin", "pos", "neg"]}
+        worst = lambda t, keys: min(_apart(t[a], t[b]) for a, b in itertools.combinations(keys, 2))
+        problems = []
+        for mode in ("light", "dark"):
+            n = self.base[mode]
+            for name, modes in self.schemes.items():
+                t = dict(modes[mode], pos=n["pos"], neg=n["neg"])
+                for g, keys in groups.items():
+                    if worst(t, keys) < min(worst(n, keys), 0.12) - 0.003:
+                        problems.append("%s %s: %s zu ähnlich (%.3f, neutral %.3f)" % (name, mode, g, worst(t, keys), worst(n, keys)))
+                for k in SCHEME_POSITIONS[:10]:
+                    q, qn = min(_ratio(t[k], t["bg"]), _ratio(t[k], t["head"])), min(min(_ratio(n[x], n["bg"]), _ratio(n[x], n["head"])) for x in SCHEME_POSITIONS[:10])
+                    if q < min(qn, 3) - 0.05:
+                        problems.append("%s %s: --%s auf dem Grund %.2f (neutral mindestens %.2f)" % (name, mode, k, q, qn))
+        self.assertEqual(problems, [], "\n".join(problems))
+
     def test_accent_never_money_colours(self):
         for name, mode, t in [(n, m, t) for n, ms in self.schemes.items() for m, t in ms.items()] + [(n, m + " .side", t) for (n, m), t in self.sides.items()]:
             for k in ("accent", "accent-2", "accent-fg", "accent-ink", "check", "accent-soft"):
                 hue, chroma = _hue_chroma(t[k])
-                if chroma >= 0.04:
+                if chroma >= 0.07:          # a vivid hue (a deep base colour as racing green or navy is no signal)
                     self.assertFalse(hue < 45 or hue > 345 or 125 <= hue <= 165, "%s %s --%s %s: Rot oder Grün (%.0f°)" % (name, mode, k, t[k], hue))
 
     def test_chosen_in_the_settings(self):
@@ -685,7 +724,7 @@ class PageTourTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#settings'"); settle(pg)
                 self.assertIsNone(pg.evaluate("document.documentElement.dataset.palette"))           # neutral: none
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.pal-sw')].map(b => [b.dataset.pal, b.getAttribute('aria-checked')])"),
-                                 [["neutral", "true"], ["cobalt", "false"], ["brass", "false"], ["signal", "false"], ["violet", "false"]])
+                                 [["neutral", "true"], ["cobalt", "false"], ["brass", "false"], ["signal", "false"], ["forest", "false"]])
                 state = """[document.documentElement.dataset.palette || null, localStorage.getItem('kontor.palette'),
                   document.querySelector('meta[name="theme-color"]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
                   (document.querySelector('.pal-sw.on') || {}).dataset?.pal]"""

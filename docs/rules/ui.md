@@ -27,9 +27,12 @@ wechselt das gewählte Modell nie von selbst.
 Einstellungen → Allgemein, je Gerät (`kontor.palette`, `data-palette` am `<html>`; neben `kontor.theme`/`data-theme`): Neutral
 (Standard, setzt nichts) und Schemata aus zwei Grundfarben und einer Akzentfarbe, je hell und dunkel – hell ist die helle Grundfarbe
 der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbschemata neben Hell und Dunkel“). Regeln:
-- Ein Schema setzt nur Flächen, Grautöne, Akzent und seinen Auftritt (Liste in `test_tour.SCHEME_TOKENS`) – nie die Farben der
-  Grafiken (`--c-*`, `--cf-*`, `--cat*`), Plus/Minus (`--pos`, `--neg`) oder Warnungen: Farbe trägt in Kontor Bedeutung. Einzige
-  Ausnahme: die Linie des Nettovermögens (`--c-nw`, `SCHEME_MAY`) – sie ist die Hauptlinie und trägt die Farbe des Schemas.
+- Ein Schema setzt Flächen, Grautöne, Akzent und seinen Auftritt (`test_tour.SCHEME_TOKENS`) und seine eigenen Positionsfarben
+  (`SCHEME_POSITIONS`: Positionen der Bilanz `--c-liq` … `--c-verb`, Aktivitäten des Cashflows `--cf-op/inv/fin`, Ring eines
+  Kategorieanteils `--cat1-3`; dazu, wo es passt, die Linie des Nettovermögens `--c-nw`) – Neutral behält seine bisherigen (Nutzer,
+  2026-11-28). Nie Plus/Minus (`--pos`, `--neg`, `--c-ein`, `--c-aus`) oder Warnungen: grün/rot heißt in jedem Schema dasselbe.
+  Positionsfarben untereinander und zum Grund nicht schlechter unterscheidbar als in Neutral (normales Sehen; Rot-Grün-Schwäche ist
+  kein Kriterium – Nutzer, 2026-11-28): `test_positions_apart`.
 - Auftritt (Regeln am Ende von `web/app.css`, nur mit Schema): Licht aus zwei Ecken (`--glow-1/2`, fest hinter allem, `body::before`),
   Seitenleiste und Kopfzeile als Glas, Karten der Übersicht und Grafiken als Glas (`--glass`; nie Tabellen – ihre stehenbleibenden
   Zellen müssen deckend sein), beleuchtete Oberkante (`--edge`, `--edge-line`), Schatten im Ton (`--shadow`), Verlauf der
@@ -39,7 +42,12 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Farben, auch an der Stelle, wo das Licht am stärksten ist (`ColourSchemes.test_readable`).
 - Grundflächen nur getönt (OKLCH-Buntheit um 0,01–0,05): kräftige Flächen machen die Grafiken schlechter lesbar. Die Grautöne sind
   die neutralen mit gleicher Abstufung, eingefärbt.
-- Akzent nie rot, koralle, orange (Minus, Warnung) oder grün/limette (Plus) – `test_accent_never_money_colours`. Ein heller Akzent
+- Ausstrahlung: ein Finanztool für Vermögensaufbau – mächtig, erfolgreich, nie verspielt (Nutzer, 2026-11-28). Verläufe nur innerhalb
+  eines Farbtons (Metall), kein Farbwechsel; Licht gedämpft; mindestens ein Schema im Old-Money-Stil (Messing, Wald: deckende Flächen,
+  goldene Haarlinie, Serifenschrift, Titel halbfett). Die Schrift eines Schemas gilt auf allen Seiten (Titel, Überschriften,
+  Kartentitel, große Zahlen), nicht nur in der Kopfzeile. Die Kopfzeile hat keine eigene Grundfarbe (sie stand als Band vor dem Licht).
+- Akzent nie in kräftigem Rot, Koralle, Orange (Minus, Warnung) oder Grün/Limette (Plus) – `test_accent_never_money_colours`; eine
+  tiefe Grundfarbe als Akzent (Marineblau, Racing Green) ist kein solches Signal. Ein heller Akzent
   (Gelb, Messing) trägt hell keine Schrift: dort ist `--accent` die dunkle Grundfarbe und der Akzent ihre Schrift (`--accent-ink`).
   `--accent-soft` (Auswahl, Hinweise, eigene Nachrichten) nie in Gelb- oder Orangetönen – sonst sähe ein Hinweis aus wie eine Warnung;
   nur in der Seitenleiste (dort stehen keine Hinweise) darf die gewählte Seite gelb markiert sein (Signal hell).
