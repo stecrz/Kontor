@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.143 (2026-11-28 18:50)
+- iPhone: Felder, Menüs, Knöpfe, Reiter- und Bereichsleiste und Haken haben Tippflächen von mindestens 44 pt
+- Entwicklung: Rundgang tippt am iPhone um jedes Bedienelement; die Restliste zu kleiner Tippflächen darf nur kürzer werden
+
 ## 3.17.142 (2026-11-28 18:35)
 - Updates: „Verfügbar“ zeigt direkt nach einer Veröffentlichung die neue Version, nie eine ältere als installiert
 - Updates: Versionsnummer wird beim Update zuletzt geschrieben – „Installiert“ ist immer vollständig

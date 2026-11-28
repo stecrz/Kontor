@@ -1208,3 +1208,30 @@ input.invalid { border-color:var(--neg) !important; }
 :root[data-palette] .side { background-image:linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 240px); }
 @media (hover:hover) { :root[data-palette] .ov-card { transition:transform .18s ease, box-shadow .18s ease; }
   :root[data-palette] .ov-card:hover { transform:translateY(-2px); box-shadow:inset 0 1px 0 var(--edge), 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), var(--shadow); } }
+
+/* ---------------------------------------------------------------- touch: every control a finger can hit
+   Apple's Human Interface Guidelines: a hit target of at least 44 x 44 pt. So far: fields and menus are 44 high, the bars of
+   tabs and areas too, a checkbox or radio button has an area of 44 x 44. Small buttons, "?" and links standing alone are
+   still to do (tests/test_tour.py: SMALL_TAPS, the list of what is left; TAPS taps around every control of every page) --
+   an invisible area around them (::before) was tried on 2026-11-28 and taken back: it lay over the button's own content
+   (a tap on a part of it reached the button instead), and at the right edge it made the page wider than the screen. */
+@media (hover: none) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]), select, textarea { min-height:44px; }
+  summary { min-height:44px; align-content:center; }
+  /* a button of the usual size: as high as the fields beside it, and no narrower (small ones in tables and bars, the parts of a
+     switch between views: still to do, SMALL_TAPS) */
+  button:not(.small):not(.th-mv):not(.disc):not(.lc-big):not(.cf-lv-btn):not(.cf-shift):not(.pal-sw):not(.seg *):not(.hq) { min-height:44px; min-width:44px; }
+  /* bars that scroll sideways cut what stands out of them: their buttons are 44 high themselves */
+  .tabs button, #bereich-seg button { min-height:44px; }
+  /* a checkbox, a radio button: drawn by Kontor here -- the square as before, in an area of 44 x 44 that takes the tap (its
+     margins take the area back out of the layout) */
+  input[type=checkbox], input[type=radio] { -webkit-appearance:none; appearance:none; position:relative; width:44px; height:44px; margin:-12px; flex:none; vertical-align:middle; background:none; border:0; cursor:pointer; }
+  input[type=checkbox]::before, input[type=radio]::before { content:''; position:absolute; inset:12px; box-sizing:border-box; border:1.5px solid var(--muted); border-radius:5px; background:var(--head); }
+  input[type=radio]::before { border-radius:50%; }
+  input[type=checkbox]:checked::before, input[type=checkbox]:indeterminate::before, input[type=radio]:checked::before { background:var(--check); border-color:var(--check); }
+  input[type=checkbox]:checked::after { content:''; position:absolute; left:19px; top:14.5px; width:6px; height:11px; box-sizing:border-box; border:solid var(--accent-ink); border-width:0 2px 2px 0; transform:rotate(45deg); }
+  input[type=checkbox]:indeterminate::after { content:''; position:absolute; left:17px; top:21px; width:10px; height:2px; background:var(--accent-ink); }
+  input[type=radio]:checked::after { content:''; position:absolute; left:18px; top:18px; width:8px; height:8px; border-radius:50%; background:var(--accent-ink); }
+  input[type=checkbox]:disabled, input[type=radio]:disabled { opacity:.45; cursor:default; }
+  input[type=checkbox]:focus-visible::before, input[type=radio]:focus-visible::before { outline:2px solid var(--accent); outline-offset:2px; }
+}

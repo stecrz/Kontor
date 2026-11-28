@@ -746,7 +746,11 @@ Fertig, wenn
   jeder Seite – erledigt in 3.17.135: jedes Bedienelement hat einen Namen für VoiceOver (35 Arten von Feldern und Menüs hatten
   keinen; `NAMED`). Gemessen am 28.11.2026 am iPhone über 70 Seiten, noch ohne Prüfung, weil erst ein Umbau sie grün machte:
   Tippflächen – 159 Arten von Bedienelementen unter 24 px (WCAG 2.2 AA; darunter die Sprünge und Links im Text der Hilfe, die
-  WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; Tastatur – 56 Arten klickbarer
+  WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; seit 3.17.143 sind Felder, Menüs,
+  Knöpfe üblicher Größe, Reiter- und Bereichsleiste und Haken 44 pt, der Rundgang tippt um jedes Bedienelement (`TAPS`) – offen
+  sind die 28 Arten in `SMALL_TAPS` (`tests/test_tour.py`): kleine Knöpfe in Tabellen und neben Überschriften, die Teile der
+  Umschalter, „?“, einzeln stehende Links, Haken in Zeilen unter 44 pt, Felder der Heatmap. Sie brauchen am iPhone höhere
+  Tabellenzeilen und Formulare mit Abstand zwischen Label, „?“ und Feld – der nächste Schritt, bis die Liste leer ist; Tastatur – 56 Arten klickbarer
   Tabellenzellen (Umsätze, Planung, Cashflow, Bilanz) waren mit Tab nicht erreichbar: erledigt in 3.17.140 (`keyCells`, `KEYS`). Dann: sichtbarer Fokus auf jedem
   Bedienelement, Esc/Enter in jedem Dialog, weniger Bewegung respektiert – je als Prüfung im Rundgang wie `NAMED`; (4) dieselben Sonderfälle in den
   Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
