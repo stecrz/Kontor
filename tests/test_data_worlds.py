@@ -557,6 +557,8 @@ class Pages(unittest.TestCase):
                     problems += ["%s %s: Textschlüssel statt Text: %s" % (view, h, k) for k in r["keys"]]
                     # (the odd purpose holds "{0}" and "%s" itself: shown as it is, it is no placeholder left over)
                     problems += ["%s %s: Text mit undefined/NaN/Platzhalter: %s" % (view, h, j) for j in r["junk"] if "zweite Zeile" not in j]
+                    from test_tour import NAMED
+                    problems += ["%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, x) for x in pg.evaluate(NAMED)]
                     # the areas' bar: a name shortened for lack of room keeps its first letters (27 areas: 26 times "O…"), the
                     # chosen one is whole and in view
                     bar = pg.evaluate(AREA_BAR)

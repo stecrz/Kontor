@@ -727,8 +727,12 @@ Fertig, wenn
   (zuordnen, zurücknehmen, Regeln und Bereiche ändern, Einstellungen, Sync dazwischen), nach jedem Schritt geht alles auf und
   nichts Unerlaubtes steht in MoneyMoney; (2) Einstellungen – jeder Wert jeder Einstellung, gültig wie ungültig: gespeichert und
   gleich wieder gelesen oder mit Meldung abgelehnt, nie ein Fehler des Dienstes; (3) Bedienstandards als Rundgang-Prüfung auf
-  jeder Seite – Tippflächen am iPhone mindestens 44 pt, jedes Bedienelement mit Namen für VoiceOver, mit der Tastatur erreichbar
-  und mit sichtbarem Fokus, Esc/Enter in jedem Dialog, weniger Bewegung respektiert; (4) dieselben Sonderfälle in den
+  jeder Seite – erledigt in 3.17.135: jedes Bedienelement hat einen Namen für VoiceOver (35 Arten von Feldern und Menüs hatten
+  keinen; `NAMED`). Gemessen am 28.11.2026 am iPhone über 70 Seiten, noch ohne Prüfung, weil erst ein Umbau sie grün machte:
+  Tippflächen – 159 Arten von Bedienelementen unter 24 px (WCAG 2.2 AA; darunter die Sprünge und Links im Text der Hilfe, die
+  WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; Tastatur – 56 Arten klickbarer
+  Tabellenzellen (Umsätze, Planung, Cashflow, Bilanz) sind mit Tab nicht erreichbar. Dann: sichtbarer Fokus auf jedem
+  Bedienelement, Esc/Enter in jedem Dialog, weniger Bewegung respektiert – je als Prüfung im Rundgang wie `NAMED`; (4) dieselben Sonderfälle in den
   Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
 
 ## 3. GbR-Entlastung: Immobilien, Steuer, Umsatzsteuer

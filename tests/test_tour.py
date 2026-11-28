@@ -106,6 +106,22 @@ DRAWERS = [("#balance", "(k => k ? openHistDrawer(k.uuid) : false)(S.DATA.accoun
 SUBPAGES = """tab => [...new Set([...document.querySelectorAll('#main a[href^="#' + tab + '/"], #main [data-next^="#' + tab + '/"], #main [data-next="#' + tab + '"]')]
   .map(a => (a.getAttribute('href') || a.dataset.next).split('?')[0]))]"""
 
+# every control has a name -- what VoiceOver reads, what voice control and a test can ask for (WCAG 4.1.2; Apple's Human Interface
+# Guidelines, Accessibility): its text, its label, aria-label, aria-labelledby, title or placeholder; a field or menu never by
+# its own value or options. The controls a page shows now, in the page, the bars, an open side window, the panel and a dialog.
+NAMED = r"""(async () => { const out = [];
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));          // (Kontor names what it has just drawn in the next frame)
+  const vis = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
+  const desc = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : el.className && el.className.baseVal ? '.' + el.className.baseVal.split(/\s+/)[0] : '');
+  const said = el => { const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(i => (document.getElementById(i) || {}).textContent || '').join(' ');
+    const lab = el.labels && el.labels.length ? [...el.labels].map(l => l.textContent).join(' ') : '', pic = el.querySelector('title, img[alt]');
+    return [el.getAttribute('aria-label'), by, el.matches('input, select, textarea') ? '' : el.textContent, lab, el.getAttribute('title'), el.getAttribute('placeholder'),
+            el.type === 'submit' || el.type === 'button' ? el.value : '', pic ? pic.textContent || pic.alt : ''].some(s => s && String(s).trim()); };
+  for (const R of document.querySelectorAll('#main, .topbar, .side, #drawer.open, #assist.open, .dlg'))
+    for (const el of R.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=checkbox], summary, [tabindex="0"]'))
+      if (vis(el) && !el.disabled && el.getAttribute('aria-hidden') !== 'true' && !said(el)) out.push(desc(el));
+  return [...new Set(out)]; })()"""
+
 CHECKS = r"""(() => {
   const out = {overflow: null, keys: [], junk: [], contrast: []};
   const vis = el => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0; };
@@ -222,6 +238,27 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(r["junk"], ["Summe: NaN €", "Hallo {0}"])
         self.assertEqual([c["text"] for c in r["contrast"]], ["kaum lesbar", "gemischt kaum lesbar"])
 
+
+    def test_finds_what_has_no_name(self):
+        """A control without a name is found: a button of an icon alone, a field and a menu without a label (their value and
+        their choices are no name), a focusable shape of a chart -- and those with a name pass: text, label (for, around),
+        aria-label, aria-labelledby, title, placeholder, a picture's title."""
+        sync_playwright = _playwright()
+        page = """<html><body><div id="main">
+          <button id="icon"><svg width="10" height="10"><rect width="10" height="10"/></svg></button><button id="text">Speichern</button>
+          <button id="aria" aria-label="Schließen">✕</button><button id="pic"><svg width="10" height="10"><title>Excel</title><rect width="10" height="10"/></svg></button>
+          <input id="bare" value="12"><input id="ph" placeholder="Suche"><label for="lab">Name</label><input id="lab"><label>Betrag <input id="in-label"></label>
+          <select id="menu"><option>alle Bereiche</option></select><select id="menu-t" title="Bereich"><option>a</option></select>
+          <span id="by">Zinssatz</span><input id="byref" aria-labelledby="by"><textarea id="note"></textarea>
+          <svg width="40" height="20"><rect id="shape" tabindex="0" width="10" height="10"/><rect id="shape-n" tabindex="0" aria-label="Mai 26: 100 €" x="12" width="10" height="10"/></svg>
+          <table><tr><td id="cell" tabindex="0">1.234</td><td id="empty" tabindex="0" style="width:20px;height:20px"></td></tr></table>
+          <button id="off" disabled></button><button id="gone" style="display:none"></button></div></body></html>"""
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600})
+            pg.set_content(page)
+            got = pg.evaluate(NAMED)
+            b.close()
+        self.assertEqual(got, ["button#icon", "input#bare", "select#menu", "textarea#note", "rect#shape", "td#empty"])
 
     def test_finds_what_is_unexplained(self):
         sync_playwright = _playwright()
@@ -403,6 +440,8 @@ class PageTourTest(unittest.TestCase):
                 tab = h[1:].split("/")[0]
                 todo += [s for s in pg.evaluate(SUBPAGES, tab) if s not in seen]
                 r = pg.evaluate(CHECKS)
+                for miss in pg.evaluate(NAMED):
+                    problems.append("%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, miss))
                 if (device, theme, lang) == VIEWS[0] and tab not in HIDDEN:
                     for miss in pg.evaluate(PLACES, known):
                         problems.append("%s %s: nicht beschrieben (data-ex, docs/ui): %s" % (view, h, miss))
@@ -437,6 +476,8 @@ class PageTourTest(unittest.TestCase):
                     except Exception:
                         problems.append("%s %s: Seitenfenster öffnet nicht: %s" % (view, h, js)); continue
                     ex = pg.evaluate(EXPLAINED, [known if device == "mac" else None, "#drawer"])
+                    for miss in pg.evaluate(NAMED):
+                        problems.append("%s %s Seitenfenster %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, js[:40], miss))
                     for miss in ex["unexplained"]:
                         problems.append("%s %s Seitenfenster %s: Bedienelement ohne Tooltip oder „?“: %s" % (view, h, js[:40], miss))
                     for miss in ex["numbers"]:

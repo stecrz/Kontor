@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.135 (2026-11-28 17:23)
+- Bedienung: jedes Feld, Menü und Diagrammfeld hat einen Namen für VoiceOver und Sprachsteuerung
+- Entwicklung: Rundgang prüft auf jeder Seite, dass jedes Bedienelement einen Namen hat
+
 ## 3.17.134 (2026-11-28 16:51)
 - Bilanz: Achsen der Diagramme nennen keinen Wert mehr doppelt (z. B. −480T, −480T bei großem Stand mit kleiner Schwankung)
 - Bereiche: bei sehr vielen Bereichen bleiben die Namen in der Leiste lesbar, die Leiste scrollt; ein sehr langer gewählter Name verdrängt am iPhone die anderen nicht mehr

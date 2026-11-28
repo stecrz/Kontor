@@ -1357,6 +1357,7 @@ const I18N = {
 "einnahme":["Einnahme", "Income"],
 "hinzufuegen":["Hinzufügen", "Add"],
 "loeschen":["Löschen", "Delete"],
+"auswaehlen":["Auswählen", "Select"],
 "bezeichnung_z_b_rueckzahlung_unternehm":["Bezeichnung, z. B. Rückzahlung Unternehmenskauf", "Description, e.g. repayment of company purchase"],
 "bis":["bis", "until"],
 "enddatum_bei_wiederholung_leer_horizon":["Enddatum bei Wiederholung (leer = Horizont)", "End date for repetition (empty = horizon)"],

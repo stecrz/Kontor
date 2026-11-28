@@ -2047,7 +2047,7 @@ async function openHistDrawer(uuid, vorschau) {
     <div id="hq-hinweis"></div><div id="hq-pending"></div></div>
     <div class="h-chart" id="h-chart" data-ex="drawer.chart"></div>
     <div data-ex="drawer.hist.months"><h3>${t('monatsstaende')}</h3>
-    <div class="row tight" id="h-addrow"><input type="month" id="h-von" style="width:140px"><button id="h-add" class="small secondary">${t('monat_ergaenzen')}</button></div>
+    <div class="row tight" id="h-addrow"><input type="month" id="h-von" aria-label="${t('monat_ergaenzen')}" style="width:140px"><button id="h-add" class="small secondary">${t('monat_ergaenzen')}</button></div>
     <div class="hist-grid" id="h-grid"></div>
     <div class="actions" id="h-actions"><button id="h-save" class="small">${t('speichern')}</button><button id="h-undo" class="small secondary hidden">${t('verwerfen')}</button><button id="h-clear" class="small secondary">${t('alle_eigenen_werte_loeschen')}</button></div></div>
     <div id="h-importbox"><h3>${t('import_aus_saldenexport')}</h3><div class="small muted">${t('csv_mit_datum_saldo_ein')}</div>
@@ -4000,7 +4000,7 @@ function vPlanExtras(D) {
   const nextM = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })();
   const evRow = (e, isNew) => `<div class="ev-row item" data-id="${esc(e.id || '')}"><div class="grow">
     <div class="row tight"><input type="text" class="ev-text" value="${esc(e.text || '')}" placeholder="${t('bezeichnung_z_b_rueckzahlung_unternehm')}" style="width:260px">
-      <select class="ev-art">${[['reallocation', t('umschichtung')], ['expense', t('ausgabe')], ['income', t('einnahme')]].map(([v, l]) => `<option value="${v}" ${(e.kind || 'reallocation') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="ev-art" aria-label="${t('art')}">${[['reallocation', t('umschichtung')], ['expense', t('ausgabe')], ['income', t('einnahme')]].map(([v, l]) => `<option value="${v}" ${(e.kind || 'reallocation') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="chk small">${t('betrag')} <input type="number" step="0.01" class="ev-betrag" value="${e.amount ?? ''}" style="width:120px"></label>
       <label class="chk small">${t('monat_2')} <input type="month" class="ev-monat" value="${esc(e.month || (isNew ? nextM : ''))}"></label>
       <select class="ev-wdh">${Object.entries(WH).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -5652,6 +5652,43 @@ document.addEventListener('click', e => { const d = e.target && e.target.id === 
   if (drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;          // unsaved entries: asked first, as beside it
   closeDrawer(); });
 new MutationObserver(() => drawerReveal()).observe(document.getElementById('drawer') || document.body, {attributes: true, attributeFilter: ['class'], childList: true});
+// ---------------------------------------------------------------- names for VoiceOver
+// Every field, menu and focusable shape has a name (what VoiceOver reads, what voice control asks for): one without a label of
+// its own takes what a sighted user reads beside it -- in a table its column's heading and its row's first cell, in a form the
+// label before or around it, a filter its first choice ("alle Bereiche"), a cell or shape of a chart what its hover box says.
+// Set once per element, whenever the page draws something (only childList is watched: setting the name starts nothing).
+const nameText = el => { const c = el.cloneNode(true); c.querySelectorAll('.hq, input, select, textarea, button, [role=tooltip]').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+function controlName(el) {
+  const td = el.closest('td, th'), tbl = td && td.closest('table');
+  if (tbl) {
+    const tr = td.parentElement, head = tbl.tHead && tbl.tHead.rows.length ? tbl.tHead.rows[tbl.tHead.rows.length - 1] : null;
+    let col = 0; for (let c = tr.cells[0]; c && c !== td; c = c.nextElementSibling) col += c.colSpan || 1;
+    let h = null, at = 0; if (head && head !== tr) for (const c of head.cells) { if (col >= at && col < at + (c.colSpan || 1)) { h = c; break; } at += c.colSpan || 1; }
+    const first = [...tr.cells].find(c => c !== td && nameText(c)), inRow = [...td.querySelectorAll('input, select, textarea')];
+    const what = (h && nameText(h)) || (el.type === 'checkbox' ? t('auswaehlen') : ''), row = first && head !== tr ? nameText(first).slice(0, 60) : '';
+    const name = [what, row].filter(Boolean).join(', ');
+    if (name) return name + (inRow.length > 1 ? ' ' + (inRow.indexOf(el) + 1) : '');
+  }
+  // (the label before it -- or before the box it stands in: <label>…</label><div><input>)
+  for (let n = el, up = 0; n && up < 3 && !n.matches('#main, #drawer, form, fieldset, .card'); n = n.parentElement, up++)
+    for (let p = n.previousElementSibling; p; p = p.previousElementSibling) if (p.matches('label, legend, .co-l')) { const x = nameText(p); if (x) return x; }
+  const box = el.closest('.co-row, label, fieldset'), lab = box && (box.matches('label') ? box : box.querySelector('.co-l, legend, label')), x = lab ? nameText(lab) : '';
+  if (x) return x;
+  if (el.tagName === 'SELECT' && el.options.length && !el.options[0].value) return el.options[0].textContent.trim();
+  return '';
+}
+function nameControls() {
+  for (const el of document.querySelectorAll('#main input:not([type=hidden]), #main select, #main textarea, #drawer input:not([type=hidden]), #drawer select, #drawer textarea')) {
+    if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || el.title || el.placeholder || (el.labels && el.labels.length && nameText(el.labels[0]))) continue;
+    const name = controlName(el); if (name) el.setAttribute('aria-label', name);
+  }
+  for (const el of document.querySelectorAll('#main [tabindex="0"][data-cftip]:not([aria-label]), #drawer [tabindex="0"][data-cftip]:not([aria-label])')) {
+    if (el.textContent.trim()) continue;
+    const box = document.createElement('div'); box.innerHTML = CF.tips[+el.dataset.cftip] || '';
+    const name = box.textContent.replace(/\s+/g, ' ').trim(); if (name) el.setAttribute('aria-label', name.slice(0, 200));
+  }
+}
+{ let frame = 0; new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; nameControls(); }); }).observe(document.body, {subtree: true, childList: true}); }
 function drawerAgain(key) {
   const c = DRW.closed; DRW.closed = null;
   if (c && c.key === key && Date.now() - c.t < 800) return true;
