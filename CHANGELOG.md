@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.138 (2026-11-28 17:47)
+- Kapitalfluss: am iPhone zeigt das erste Tippen nach einem Seitenwechsel wieder die Zahlen
+
 ## 3.17.137 (2026-11-28 17:42)
 - Cashflow: am iPhone zeigt ein einmal angetipptes Feld seine Zahlen erneut, nachdem die Seite verlassen wurde
 - Entwicklung: Klickpfade – ein auf der Cashflow-Seite angetipptes Feld zählt auf anderen Seiten nicht mehr mit

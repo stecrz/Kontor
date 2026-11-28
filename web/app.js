@@ -7239,6 +7239,7 @@ async function route() {
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
   const y0 = pageY();
   freePlace();
+  CF.armed = null;          // a first tap belongs to the charts drawn then: on a page drawn anew the first tap shows the numbers again
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = TITLES[tab] && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
   if (S.tab !== tab && location.hash && demoOn()) history.replaceState(null, '', '#overview');

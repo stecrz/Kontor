@@ -62,6 +62,8 @@ FOUND_CLICKS += [103983820, 308844772]     # 3.17.131 (a night): on the iPhone t
                                             # right after its side window was closed (the walk: "opens no second time"; it taps twice
                                             # now, as a user does); a reference to a booking that other rules had taken away -- Kontor
                                             # says so, the walk expected a mark (FoundAtNightTest)
+FOUND_CLICKS += [587775456]     # 3.17.137 (a night, iPhone): a first tap armed on the cash flow stayed armed on other pages -- the
+                                # walk saw it on a transaction's side window; each page drawn anew forgets it
 KINDS = ["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
