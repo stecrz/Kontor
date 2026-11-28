@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -488,8 +489,9 @@ class Program(unittest.TestCase):
         self.assertEqual(sorted(k[2] for k in self.scan[0] if k[0] == "rule" and k[1] == "service.py"), sorted(G.RULES["service.py"]))
         # what hands on today: the open starters of programs and what passes a program's place on to them -- a short list
         # (31: llm_local._ask_file hands on only the sandbox level, to ask an installed llama.cpp once about socket files;
-        # 32: receipt_text.pictures_of, like layout_of, only the data folder to the same helper in the same sandbox)
-        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 32, h["functions"])
+        # 32: receipt_text.pictures_of, like layout_of, only the data folder to the same helper in the same sandbox;
+        # 33: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last)
+        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 33, h["functions"])
         self.assertIn("run", h["functions"]["tls_cert.py"]); self.assertIn("_git", h["functions"]["updates.py"])
 
     def test_no_big_function_is_a_guarded_place(self):
@@ -1329,6 +1331,68 @@ class InstallInAClone(unittest.TestCase):
         sha = self.commit({"work.py": SMALL["work.py"] + b"\n\ndef share(a, b):\n    return a * b\n", "VERSION": b"1.0.1\n", "tests/test_x.py": b"import socket\nimport subprocess\n"})
         res = self.update()
         self.assertTrue(res["ok"], res); self.assertEqual(self.head(), sha); self.assertEqual(res["version"], "1.0.1")
+
+    def read(self, rel):
+        with open(os.path.join(self.prog, rel), "rb") as f:
+            return f.read()
+
+    def test_version_written_last(self):
+        """The service restarts when VERSION changes and shows it as installed: VERSION comes only once every other file of the
+        new commit is there (also new and removed ones) -- the same as from an archive."""
+        sha = self.commit({"work.py": SMALL["work.py"] + b"\n\ndef share(a, b):\n    return a * b\n", "VERSION": b"1.0.1\n",
+                           "web/new.js": b"const a = 1;\n", "tests/test_x.py": None})
+        seen, real = [], updates._git
+
+        def watch(*args, **kw):
+            if args[0] == "merge":
+                seen.append((self.read("VERSION"), self.read("work.py").endswith(b"return a * b\n"), self.read("web/new.js"),
+                             os.path.exists(os.path.join(self.prog, "tests/test_x.py"))))
+            return real(*args, **kw)
+        updates._git = watch
+        try:
+            res = self.update()
+        finally:
+            updates._git = real
+        self.assertTrue(res["ok"], res); self.assertEqual(seen, [(b"1.0.0\n", True, b"const a = 1;\n", False)])
+        self.assertEqual(self.head(), sha); self.assertEqual(self.read("VERSION"), b"1.0.1\n")
+        self.assertEqual(self.git(self.prog, "status", "--porcelain"), "")          # exactly the commit, nothing left over
+
+    def test_a_change_here_stops_it_before_anything(self):
+        """A change made in the program folder, or a file there the new commit brings too: no update, and nothing changed --
+        also when merge itself refuses (VERSION changed here): the files written before are taken back."""
+        self.commit({"work.py": SMALL["work.py"] + b"\n# next\n", "VERSION": b"1.0.1\n", "web/new.js": b"const a = 1;\n"})
+        for rel, data in (("work.py", b"mine\n"), ("web/new.js", b"mine\n"), ("VERSION", b"1.0.0-mine\n")):
+            os.makedirs(os.path.dirname(os.path.join(self.prog, rel)) or self.prog, exist_ok=True)
+            with open(os.path.join(self.prog, rel), "wb") as f:
+                f.write(data)
+            res = self.update()
+            self.assertFalse(res["ok"], rel); self.assertNotIn("needs_approval", res); self.assertEqual(self.head(), self.first)
+            self.assertEqual(self.read(rel), data); self.assertEqual(os.path.exists(os.path.join(self.prog, "web/new.js")), rel == "web/new.js")
+            self.assertEqual(self.read("work.py"), b"mine\n" if rel == "work.py" else SMALL["work.py"])
+            self.assertEqual(self.read("VERSION"), data if rel == "VERSION" else b"1.0.0\n")
+            if rel == "web/new.js":
+                os.remove(os.path.join(self.prog, rel))
+            else:
+                self.git(self.prog, "checkout", "-q", "--", rel)
+        self.assertTrue(self.update()["ok"]); self.assertEqual(self.read("VERSION"), b"1.0.1\n")
+
+    def test_only_opened_and_saved_or_already_beyond(self):
+        """A file only opened and saved here (same text, new time) is no change: the update goes through, as with merge. A clone
+        already beyond the commit read (a commit of its own on top): nothing written, no older file under a newer number."""
+        sha = self.commit({"work.py": SMALL["work.py"] + b"\n# next\n", "VERSION": b"1.0.1\n"})
+        os.utime(os.path.join(self.prog, "work.py"), (time.time() + 60, time.time() + 60))
+        self.assertTrue(self.update()["ok"]); self.assertEqual(self.head(), sha); self.assertEqual(self.git(self.prog, "status", "--porcelain"), "")
+        with open(os.path.join(self.prog, "work.py"), "ab") as f:
+            f.write(b"# mine\n")
+        with open(os.path.join(self.prog, "VERSION"), "wb") as f:
+            f.write(b"1.0.2\n")
+        self.git(self.prog, "commit", "-q", "-am", "mine")
+        mine = self.head()
+        self.git(self.prog, "update-ref", "refs/remotes/origin/main", sha)
+        self.assertTrue(updates._advance(sha).returncode == 0); self.assertEqual(self.head(), mine)
+        self.assertEqual(self.read("VERSION"), b"1.0.2\n"); self.assertTrue(self.read("work.py").endswith(b"# mine\n"))
+        self.assertEqual(self.git(self.prog, "status", "--porcelain"), "")
+        self.assertEqual(updates._advance("HEAD; rm").returncode, 1)          # only a commit's hex name goes to git
 
     def test_with_findings_it_waits_at_the_old_commit(self):
         sha = self.commit({"work.py": SMALL["work.py"] + b"\nimport socket\n", "VERSION": b"1.0.1\n"})

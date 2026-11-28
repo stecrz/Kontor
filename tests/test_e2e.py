@@ -610,6 +610,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(info["zip"], "https://github.com/stecrz/Kontor/archive/refs/heads/main.zip")
         self.assertEqual(info["notes"], "- Neu A\n- Neu B\n- Neu C"); self.assertEqual(info["since"], "9.9.8")      # all since the installed one
         self.assertEqual(info["date"], "2026-01-02")
+        self.assertTrue(calls[0].endswith("/stecrz/Kontor.git/info/refs?service=git-upload-pack"))     # not readable: main as before
 
         def fake_get2(url, accept="application/vnd.github+json"):
             if url.endswith("/main/VERSION"):
@@ -625,9 +626,51 @@ class CoreTests(unittest.TestCase):
         finally:
             updates._get = old
         self.assertEqual(info["available"], "v10.0.0"); self.assertEqual(info["source"], "tag")
+        updates._get = lambda url, accept="": (b"[]" if url.endswith("/tags") else b'{"tag_name": "v3.9.0", "body": "alt"}') \
+            if "api.github.com" in url else (_ for _ in ()).throw(urllib.error.HTTPError(url, 404, "nf", {}, None))
+        try:
+            old_tag = updates.check("stecrz/Kontor")                 # old releases, no VERSION: never shown lower than installed
+        finally:
+            updates._get = old
+        self.assertEqual((old_tag["available"], old_tag["newer"], old_tag["notes"]), (updates.current_version(), False, ""))
         self.assertEqual(info["zip"], "https://github.com/stecrz/Kontor/archive/refs/tags/v10.0.0.zip")
         self.assertEqual(updates.archive_url("a/b", "main", "heads"), "https://github.com/a/b/archive/refs/heads/main.zip")
         self.assertIsNone(updates.install_via_git(restart=False)) if not os.path.isdir(os.path.join(updates.HERE, ".git")) else None
+
+    def test_update_check_reads_the_commit_main_is_at(self):
+        """raw.githubusercontent.com keeps .../main/VERSION up to five minutes: the check reads VERSION in the commit main is at
+        right now (git's list of refs, never kept) -- right after a push it shows the new version, not the one before. A state
+        older than the installed one (kept somewhere) is never shown as available: the installed one is the newest known."""
+        sha, cur = "c564de4b1aa906a262b020acbd06ebe852bcd953", updates.current_version()
+        nxt = ".".join(cur.split(".")[:-1] + [str(int(cur.split(".")[-1]) + 1)])
+
+        def pkt(s):
+            return b"%04x" % (len(s) + 4) + s
+        refs = (pkt(b"# service=git-upload-pack\n") + b"0000" + pkt(b"0" * 40 + b" HEAD\0multi_ack symref=HEAD:refs/heads/main\n")
+                + pkt(b"1" * 40 + b" refs/heads/mainline\n") + pkt(sha.encode() + b" refs/heads/main\n") + b"0000")
+        served = {"/main/VERSION": cur.encode(), "/%s/VERSION" % sha: nxt.encode() + b"\n",
+                  "/%s/CHANGELOG.md" % sha: ("## %s (2026-11-28 17:42)\n- Neu\n\n## %s\n- alt\n" % (nxt, cur)).encode()}
+
+        def fake_get(url, accept="application/vnd.github+json"):
+            if url == "https://github.com/stecrz/Kontor.git/info/refs?service=git-upload-pack":
+                return refs
+            for end, data in served.items():
+                if url == "https://raw.githubusercontent.com/stecrz/Kontor" + end:
+                    return data
+            raise AssertionError(url)
+        old = updates._get; updates._get = fake_get
+        try:
+            info = updates.check("stecrz/Kontor", look=False)
+            self.assertEqual((info["available"], info["newer"], info["notes"], info["date"]), (nxt, True, "- Neu", "2026-11-28 17:42"))
+            served["/%s/VERSION" % sha] = b"1.0.0\n"                       # older than installed
+            info = updates.check("stecrz/Kontor", look=False)
+            self.assertEqual((info["available"], info["newer"], info["notes"], info["error"]), (cur, False, "", None))
+            for bad in (b"garbage", pkt(b"zz" * 20 + b" refs/heads/main\n"), b""):     # not readable: main as before
+                refs = bad
+                self.assertEqual(updates.check("stecrz/Kontor", look=False)["available"], cur)
+            self.assertEqual(updates._main_sha("stecrz/Kontor"), "")
+        finally:
+            updates._get = old
 
     def test_update_install_from_archive(self):
         """Archiv wie von GitHub (Wurzelordner mit kontor.py + VERSION) wird in den Programmordner eingespielt -- direkt, ohne

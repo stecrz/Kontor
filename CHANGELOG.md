@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.142 (2026-11-28 18:35)
+- Updates: „Verfügbar“ zeigt direkt nach einer Veröffentlichung die neue Version, nie eine ältere als installiert
+- Updates: Versionsnummer wird beim Update zuletzt geschrieben – „Installiert“ ist immer vollständig
+
 ## 3.17.141 (2026-11-28 18:09)
 - Updates: „Freigeben und installieren“ ohne zusätzliche Nachfrage
 

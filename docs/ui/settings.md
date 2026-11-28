@@ -190,8 +190,10 @@ only figures – "N Token ein · M aus" (tokens Anthropic counted for the reques
 searches it made; never the answer. At most 500 entries per kind; never in backups.
 
 ## settings.updates — Updates
-Cards **Installiert** (version and date) and **Verfügbar** (the newest version on GitHub; "neuer als installiert", "Kontor ist
-aktuell" or "wartet auf Freigabe") with when it was checked. "Jetzt prüfen"; "Update installieren und Dienst neu starten"
+Cards **Installiert** (version and date of the running code; an update writes VERSION only after every other file, so it is
+always complete) and **Verfügbar** (the newest version on GitHub: VERSION in the commit main is at right now, so also right
+after a push; never lower than installed; "neuer als installiert", "Kontor ist aktuell" or "wartet auf Freigabe") with when
+it was checked. "Jetzt prüfen"; "Update installieren und Dienst neu starten"
 (only at the Mac, only after a click). If the new files reach beyond the program (network, other programs, loaded code,
 addresses, shields, the check itself), each finding is judged: "can be a risk" (a new way out, a loosened shield, a file that
 arrives unread, the check changed; amber triangle), "existing way changed" (what goes out over a way Kontor already uses is

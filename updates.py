@@ -213,20 +213,39 @@ def _waits(rev: Dict[str, object], version: str) -> Dict[str, object]:
     return {"ok": False, "needs_approval": True, "version": version, "review": rev, "text": tr("s_update_wartet")}
 
 
+def _main_sha(repo: str) -> str:
+    """The commit main is at right now, from git's list of refs on github.com (answered fresh, never kept) -- raw.githubusercontent.com
+    keeps .../main/VERSION up to five minutes (a query string does not change that), so a check right after a push showed the
+    version before. '' when not readable: then main as before."""
+    try:
+        data = _get("https://github.com/%s.git/info/refs?service=git-upload-pack" % repo, "application/x-git-upload-pack-advertisement")
+        i = 0
+        while i + 4 <= len(data):                          # pkt-lines: four hex digits (length with themselves), then the line
+            n = int(data[i:i + 4], 16)
+            line, i = (data[i + 4:i + n], i + n) if n >= 4 else (b"", i + 4)
+            sha, _, ref = line.split(b"\0")[0].strip().partition(b" ")
+            if ref == b"refs/heads/main" and re.fullmatch(rb"[0-9a-f]{40}|[0-9a-f]{64}", sha):
+                return sha.decode("ascii")
+    except Exception as e:
+        log.debug("Update check: main's commit not readable (%s)", type(e).__name__)
+    return ""
+
+
 def check(repo: str, look: bool = True) -> Dict[str, object]:
-    """Neueste Version auf GitHub: VERSION im Hauptzweig (eine kleine Datei, kein API-Limit); nur wenn das
-    nicht geht, Release bzw. Tag. Tags sind damit keine Voraussetzung mehr fuer ein Update."""
+    """Neueste Version auf GitHub: VERSION im Hauptzweig (eine kleine Datei, kein API-Limit) -- im Commit, auf dem main gerade
+    steht (`_main_sha`); nur wenn das nicht geht, Release bzw. Tag. Tags sind damit keine Voraussetzung mehr fuer ein Update."""
     cur = current_version()
     out: Dict[str, object] = {"current": cur, "available": None, "date": "", "newer": False, "notes": "", "since": "", "source": "", "error": None}
     log.info("Update check: installed %s, repo %s", cur, repo)
     try:
         try:
-            v = _get("https://raw.githubusercontent.com/%s/main/VERSION" % repo, "text/plain").decode("utf-8").strip()
+            ref = _main_sha(repo) or "main"
+            v = _get("https://raw.githubusercontent.com/%s/%s/VERSION" % (repo, ref), "text/plain").decode("utf-8").strip()
             if not re.match(r"^v?\d+(\.\d+)*$", v):
                 raise ValueError(tr("s_version_im_hauptzweig_unlesbar_r") % v[:40])
             out.update({"available": v, "source": "main", "zip": archive_url(repo, "main", "heads")})
             try:
-                cl = _get("https://raw.githubusercontent.com/%s/main/CHANGELOG.md" % repo, "text/plain").decode("utf-8", "replace")
+                cl = _get("https://raw.githubusercontent.com/%s/%s/CHANGELOG.md" % (repo, ref), "text/plain").decode("utf-8", "replace")
                 out["notes"], out["date"], out["since"] = changelog_since(cl, cur, v)
             except Exception as e:      # Neuerungen sind nur Beiwerk
                 log.debug("CHANGELOG not readable: %s", e)
@@ -247,6 +266,9 @@ def check(repo: str, look: bool = True) -> Dict[str, object]:
                     raise
                 tag = max((str(t["name"]) for t in tags), key=_vtuple)
                 out.update({"available": tag, "source": "tag", "zip": archive_url(repo, tag)})
+        if _vtuple(str(out["available"])) < _vtuple(cur):     # an older state kept somewhere (or old tags): the installed one is the newest known
+            log.info("Update check: %s shows %s, older than installed %s", out["source"], out["available"], cur)
+            out.update({"available": cur, "notes": "", "date": ""})
         out["newer"] = _vtuple(str(out["available"])) > _vtuple(cur)
         if out["newer"]:
             log.info("Update check: %s available (%s), newer than installed", out["available"], out["source"])
@@ -410,6 +432,39 @@ def _clone(repo: str) -> Optional[Dict[str, object]]:
     return {"sha": sha, "version": new["VERSION"].decode("utf-8", "replace").strip(), "review": rev}
 
 
+def _advance(sha: str):
+    """Moves the clone forward to the commit that was read, VERSION last (as from an archive): first every other file of it --
+    read-tree refuses, as merge does, to overwrite a change or an untracked file here, and then changes nothing --, then merge
+    writes VERSION alone. The service restarts when VERSION changes: so it never starts on a mix, and the installed version it
+    shows is always complete. Merge refused after all: the first step taken back (a later try finishes what is left)."""
+    if not re.fullmatch(r"[0-9a-f]{40,64}", sha or ""):
+        return subprocess.CompletedProcess(["git"], 1, "", "not a commit: %r" % (sha or "")[:80])
+    if _git("merge-base", "--is-ancestor", "HEAD", sha).returncode != 0:     # here already beyond it (nothing to do) or apart
+        return _git("merge", "--ff-only", "--quiet", sha)                   # (refused): merge says which, and writes nothing
+    _git("update-index", "-q", "--refresh")              # a file only opened and saved (its time new) is no change -- as for merge
+    old = _git("ls-tree", "-z", "HEAD", "--", "VERSION", binary=True)
+    root = _git("ls-tree", "-z", sha, binary=True)
+    mid = ""
+    if old.returncode == 0 and root.returncode == 0:
+        entries = [e for e in root.stdout.split(b"\0") if e and e.split(b"\t", 1)[-1] != b"VERSION"] + [e for e in old.stdout.split(b"\0") if e]
+        tree = _git("mktree", "-z", binary=True, data=b"\0".join(entries) + b"\0")
+        mid = tree.stdout.decode("ascii", "replace").strip() if tree.returncode == 0 else ""
+    if not re.fullmatch(r"[0-9a-f]{40,64}", mid):            # (not expected) nothing changed: rather no update than all at once
+        return subprocess.CompletedProcess(["git"], 1, "", "git ls-tree/mktree: %s" % (mid or "?")[:100])
+    first = _git("read-tree", "-m", "-u", "HEAD", mid)
+    if first.returncode != 0:
+        return first
+    try:
+        r = _git("merge", "--ff-only", "--quiet", sha)
+    except subprocess.TimeoutExpired as e:
+        r = subprocess.CompletedProcess(["git"], 1, "", "git merge: %s" % e)
+    if r.returncode != 0:
+        back = _git("read-tree", "-m", "-u", mid, "HEAD")
+        log.error("Update: merge refused after the other files (%s); taken back: %s", (r.stderr or r.stdout).strip()[:200],
+                  "yes" if back.returncode == 0 else "NO, the next try finishes it (%s)" % (back.stderr or back.stdout).strip()[:200])
+    return r
+
+
 def install_via_git(restart: bool = True, approved: str = "", repo: str = "") -> Optional[Dict[str, object]]:
     """Programmordner ist ein Git-Klon: holen, lesen, dann genau auf den gelesenen Stand vorruecken (statt Archiv; haelt das Repo
     konsistent). None, wenn nicht anwendbar. Nothing of the new state is in the folder before it is read and approved -- and
@@ -423,7 +478,7 @@ def install_via_git(restart: bool = True, approved: str = "", repo: str = "") ->
         sha, rev = str(clone["sha"]), clone["review"]
         if not _approved(rev, approved):                     # type: ignore[arg-type]
             return _waits(rev, str(clone["version"]))        # type: ignore[arg-type]
-        r = _git("merge", "--ff-only", "--quiet", sha)
+        r = _advance(sha)
     except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         log.error("Update: git update failed: %s", e)
         return {"ok": False, "text": tr("s_git_pull_fehlgeschlagen") % e}
