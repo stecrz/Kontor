@@ -50,11 +50,23 @@ Zwei Arten auf GitHub, je ein Workflow (Nutzer, 2026-11-27: schlank, nichts verl
 - `test_data_worlds` mit `data_worlds.py` (Datenwelten für Seiten und Assistent, nicht nur die Rechenlogik: lange Namen – auch ein
   Wort von 64 Buchstaben –, Beträge bis knapp 100 Mio. und einzelne Cent, ein leerer Bereich, einer ohne Konto, ein sehr voller mit
   vierzig Konten und Tausenden Umsätzen, Konten und Depot in USD/CHF/GBP, Heute am 31.12., 1.1., 29.2., Monatsersten und -letzten,
-  ein heute eröffnetes Konto, eine Umbuchung über den Jahreswechsel, ein neuer Nutzer ohne Umsätze. Je Welt durch den ganzen Dienst:
+  ein heute eröffnetes Konto, eine Umbuchung über den Jahreswechsel, ein neuer Nutzer ohne Umsätze. Seit 3.17.134 dazu die
+  Lebensläufe von Konten und ganzen Installationen (`MORE`, getrennt vom Seed gezogen – ein Seed baut seine alte Welt, mit mehr
+  darin): Konten beiderseits der Null (Dispo, jeden Monat darüber und darunter; Kreditkarte, monatlich auf genau 0,00
+  ausgeglichen), eine Firma mit dauerhaft negativem Nettovermögen, eine mit genau 0,00; ein Konto, das bis vor wenigen Tagen auf
+  0,00 stand, ein vor langem geleertes (geschlossen), eines, das zehn Tage lebte; 27 Bereiche mit lauter gleichnamigen Konten;
+  MoneyMoney ganz ohne Kategorien (alles zuzuordnen) bzw. alles zugeordnet (nichts zuzuordnen); ganz ohne Konten; fünfzehn
+  Jahre; Namen mit HTML, Anführungszeichen, „ / “ im Kategorienamen, Emoji, Zeilenumbruch, „{0}“ und „%s“; zwei gleichnamige
+  Konten in einem Bereich; eine Buchung über 0,00 und eine vorgemerkte (in keinem Saldo). Dazu prüft der Rundgang jeder Welt:
+  kein Name wird als HTML gelesen, der Buchungstext steht da, wie er ist; keine Achse sagt zweimal dasselbe (`AXES`: 4000
+  Zufallsbereiche durch `niceTicks`/`Fk`); in der Bereichsleiste behält ein gekürzter Name seine ersten Buchstaben, der gewählte
+  ist ganz und im Blick (`AREA_BAR`); der Assistent nennt zwei gleichnamige Konten eines Bereichs mit ihrer ID und findet jedes
+  darüber. Gefunden damit (3.17.134): doppelte Achsenwerte, die Bereichsleiste (27 Bereiche: 26-mal „O…“; ein sehr langer gewählter Name verdrängte am iPhone die anderen), zwei gleichnamige Konten für den Assistenten. Je Welt durch den ganzen Dienst:
   jeder Bereich und Monat geht auf, Nettovermögen = Euro-Konten, Fremdwährung in keiner Euro-Summe (Bilanz, Steuer, Kategorien,
   Umsatzsuche) und überall mit ihrem Kennzeichen, jede Anfrage der Seiten und jeder Download, jedes lesende Werkzeug des Assistenten
   zu jedem Bereich, Konto und Monat – nie mitten im JSON abgeschnitten –, eine ganze Frage, jede Seite im Browser am Tag der Welt.
-  Je Push die zehn festen Welten (`FIXED`, Seiten in je einer Ansicht) und vier zufällige; nachts mehr, siehe oben)
+  Je Push die fünfzehn festen Welten (`FIXED`, Seiten in je einer Ansicht – die von `NIGHT_PAGES` nur nachts) und vier zufällige; nachts mehr, siehe oben.
+  Neue Sonderfälle gehören als Art in `data_worlds.py` (`MORE`), nicht als einzelner Test: dann laufen sie nachts in jeder Kombination)
 - `test_assistant` (mit `fake_llama.py` statt llama.cpp, Downloads ohne Netz)
 - `test_assistant_eval` (Prüfsatz `assistant_eval/`: 73 Aufgaben durch den Assistenten auf der Demo-Welt – jede Musterlösung besteht, keine falsche Antwort; mit echtem Modell nur am Mac, README dort; ändert sich ein Werkzeug oder die Demo-Welt, Aufgaben in `tasks.json` mitziehen)
 - `test_tables` (Excel lesen: Werte wie in Excel, Ausschnitte, Summen; abgelehnt: alte/geschützte Dateien, Entitäten, Grenzen, Teile außerhalb; CSV: Trennzeichen, Kodierung, Schreibweise je Spalte, Grenzen; Prüfproben: Summen, Überträge, Soll/Haben, SUMME-Formeln, eine verlesene Zahl, eine verlorene Zeile; Zeilen suchen)

@@ -51,6 +51,7 @@ import threading
 import time
 import unicodedata
 import wave
+from collections import Counter
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -2545,6 +2546,9 @@ class Assistant:
             return hits[0]
         if not hits:
             raise ToolError("No account named %r. Use list_accounts." % str(name)[:80])
+        if len({a["path"] for a in hits}) < len(hits):          # two accounts of one name in one area: no path tells them apart -- their id does
+            raise ToolError("Several accounts fit %r, some of the same name in one area -- give the id: %s" % (str(name)[:80], "; ".join(
+                "%s = %s (%s, balance %s)" % (a["uuid"], a["path"], a.get("type_name") or "account", _num(a.get("balance_amount"))) for a in hits[:8])))
         raise ToolError("Several accounts fit %r -- give the path: %s" % (str(name)[:80], "; ".join(a["path"] for a in hits[:8])))
 
     def t_calculate(self, a: dict, ctx: dict) -> Any:
@@ -3567,7 +3571,9 @@ class Assistant:
         ds = self._ds()
         roles = {p["id"]: p["name"] for p in ds.get("positions") or []}
         want = str(a.get("area") or "").strip().lower()
-        out = [{"account": x["name"], "path": x["path"], "area": x.get("area"), "position": roles.get(x.get("role"), x.get("role") or None), "type": x.get("type_name"),
+        paths = Counter(x["path"] for x in ds.get("accounts") or [] if not x.get("group"))
+        # (the id only where two accounts share name and area: it is what tells them apart for the other tools)
+        out = [{"account": x["name"], "path": x["path"], "id": x["uuid"] if paths[x["path"]] > 1 else None, "area": x.get("area"), "position": roles.get(x.get("role"), x.get("role") or None), "type": x.get("type_name"),
                 "balance": _num(x.get("balance_amount")), "currency": x.get("currency") if x.get("currency") != "EUR" else None,
                 "fetched_by_moneymoney": x.get("fetch") == "online", "inactive": bool(x.get("inactive")) or None, "last_update": x.get("updated")}
                for x in ds.get("accounts") or [] if not x.get("group") and (not want or want in str(x.get("area") or "").lower())]

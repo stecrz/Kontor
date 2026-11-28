@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.17.134 (2026-11-28 16:51)
+- Bilanz: Achsen der Diagramme nennen keinen Wert mehr doppelt (z. B. −480T, −480T bei großem Stand mit kleiner Schwankung)
+- Bereiche: bei sehr vielen Bereichen bleiben die Namen in der Leiste lesbar, die Leiste scrollt; ein sehr langer gewählter Name verdrängt am iPhone die anderen nicht mehr
+- KI-Assistent: zwei gleichnamige Konten in einem Bereich lassen sich einzeln ansprechen
+- Entwicklung: Datenwelten mit Sonderfällen – Konten über/unter null, negatives und leeres Vermögen, ruhende und geschlossene Konten, 27 Bereiche, ohne Kategorien, ohne Konten, fünfzehn Jahre, Namen mit HTML und Sonderzeichen
+
 ## 3.17.133 (2026-11-28 16:09)
 - KI-Assistent: Ausgewogen ohne Abschneiden – mittlere Denkstufe des Modells oder eine vorher genannte Grenze
 

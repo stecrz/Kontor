@@ -14,6 +14,7 @@ Every run: the fixed worlds (data_worlds.FIXED) and a few random ones; the pages
 take turns: Mac dark, iPhone light, Mac light, iPhone dark; one in English). At night (nightly.yml) new random worlds until
 the time is up, pages in every view. A failure names its world ("seed …"; KONTOR_FUZZ_SEED=<number> builds it again)."""
 import itertools
+from collections import Counter
 import json
 import math
 import os
@@ -43,6 +44,24 @@ from service import App, make_handler  # noqa: E402
 PASSWORD = "sehr-geheimes-passwort"
 VIEWS = [("mac", "dark", "de"), ("iphone", "light", "de"), ("mac", "light", "de"), ("iphone", "dark", "de"), ("mac", "dark", "en")]
 DATED = (core, service, A, realestate, receipts)            # the modules that ask for today
+NIGHT_PAGES = {"ohne-kategorien", "fuenfzehn-jahre"}        # fixed worlds whose pages are walked at night only (a push: few minutes)
+# an axis never says the same twice: its lines are no finer than its labels (any range, any number of lines; app.js: niceTicks, Fk)
+AXES = r"""(() => { const bad = []; let x = 12345;
+  const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 4000 && bad.length < 5; i++) {
+    const mid = (rnd() < 0.5 ? -1 : 1) * Math.pow(10, rnd() * 10.5), span = Math.pow(10, rnd() * 9 - 1), min = mid - span * rnd(), max = min + span;
+    const n = 2 + Math.floor(rnd() * 6), least = rnd() < 0.5 ? 0 : 3, ts = niceTicks(min, max, n, least), ref = Math.max(...ts.map(Math.abs));
+    const labs = ts.map(v => Fk(v, false, ref));
+    if (!ts.length || new Set(labs).size < labs.length || ts.some(v => !isFinite(v))) bad.push(JSON.stringify([min, max, n, least, labs]));
+  }
+  return bad; })()"""
+AREA_BAR = r"""(() => { const seg = document.querySelector('#bereich-seg:not(.hidden)'); if (!seg) return '';
+  const em = parseFloat(getComputedStyle(seg).fontSize), s = seg.getBoundingClientRect();
+  for (const b of seg.querySelectorAll('button')) { const cut = b.scrollWidth > b.clientWidth + 1, r = b.getBoundingClientRect();
+    if (cut && r.width < 4.5 * em) return '„' + b.textContent + '“ auf ' + Math.round(r.width) + ' px gekürzt';
+    // (the chosen one: whole -- or, longer than the bar itself, most of the bar, the next area still to be seen beside it)
+    if (b.classList.contains('on') && (cut && r.width < 0.6 * s.width || r.left < s.left - 1 || r.right > s.right + 1)) return 'der gewählte Bereich „' + b.textContent.slice(0, 40) + '“ ist gekürzt oder nicht im Blick (' + Math.round(r.left - s.left) + '..' + Math.round(r.right - s.left) + ' von ' + Math.round(s.width) + ' px)'; }
+  return ''; })()"""
 
 
 def seeds(name):
@@ -322,10 +341,12 @@ def tool_musts(w, ds):
     names = {a["id"]: a["name"] for a in w.config("")["areas"]}
     by_uuid = {a["uuid"]: a for a in w.accounts}
     out = []
+    twice = {p for p, n in Counter(a["path"] for a in ds.get("accounts") or [] if not a.get("group")).items() if n > 1}
     for acc in (ds.get("accounts") or [])[:80]:
         if acc.get("group"):
             continue
-        out += [("get_account_history", {"account": acc["path"], "months": 60}), ("search_transactions", {"account": acc["path"]})]
+        ref = acc["uuid"] if acc["path"] in twice else acc["path"]          # two of one name in one area: by their id
+        out += [("get_account_history", {"account": ref, "months": 60}), ("search_transactions", {"account": ref})]
         mine = by_uuid.get(acc["uuid"])
         area = next((k for k in names if mine and acc["uuid"] in members(w, next(x["accounts"][0].split(" | ")[0] for x in w.config("")["areas"] if x["id"] == k))), None)
         if mine and area and mine["currency"] == "EUR":
@@ -355,6 +376,18 @@ def check_assistant(t, run, ds):
         for name, args in tool_musts(run.w, ds):
             out = a._use(job, name, json.dumps(args, ensure_ascii=False), ctx)
             t.assertFalse(out.startswith('{"error"'), "%s %s: %s" % (name, args, out[:300]))
+        # two accounts of one name in one area: asked by name or path, the tool names both with their ids (each of them then
+        # answers: tool_musts); the list of accounts gives these ids, and no others
+        listed = {x.get("id"): x for x in a.t_list_accounts({}, ctx)["accounts"]}
+        same = {}
+        for x in ds.get("accounts") or []:
+            if not x.get("group"):
+                same.setdefault(x["path"], []).append(x["uuid"])
+        t.assertEqual({k for k in listed if k}, {u for us in same.values() if len(us) > 1 for u in us})
+        for path, us in same.items():
+            if len(us) > 1:
+                out = a._use(job, "get_account_history", json.dumps({"account": path}, ensure_ascii=False), ctx)
+                t.assertTrue(out.startswith('{"error"') and all(u in out for u in us[:8]), "two accounts of one name: %s" % out[:400])
         paths = {x["uuid"]: x["path"] for x in ds.get("accounts") or []}
         for acc in run.w.accounts:      # another currency: in no balance sheet in euros -- the tool says so and where its balances are
             if not acc["group"] and acc["currency"] != "EUR":
@@ -501,6 +534,7 @@ class Pages(unittest.TestCase):
                 pg.click("#login-btn")
                 pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
                 settle(pg)
+                problems += ["%s: Achse mit doppelter Beschriftung: %s" % (view, x) for x in pg.evaluate(AXES)]
                 todo = pg.evaluate("[...document.querySelectorAll('#nav a[href^=\"#\"]')].map(a => a.getAttribute('href'))")
                 self.assertGreater(len(todo), 5, "menu not found")
                 seen = set()
@@ -521,7 +555,23 @@ class Pages(unittest.TestCase):
                     if r["overflow"]:
                         problems.append("%s %s: seitlich zu breit %s" % (view, h, r["overflow"]))
                     problems += ["%s %s: Textschlüssel statt Text: %s" % (view, h, k) for k in r["keys"]]
-                    problems += ["%s %s: Text mit undefined/NaN/Platzhalter: %s" % (view, h, j) for j in r["junk"]]
+                    # (the odd purpose holds "{0}" and "%s" itself: shown as it is, it is no placeholder left over)
+                    problems += ["%s %s: Text mit undefined/NaN/Platzhalter: %s" % (view, h, j) for j in r["junk"] if "zweite Zeile" not in j]
+                    # the areas' bar: a name shortened for lack of room keeps its first letters (27 areas: 26 times "O…"), the
+                    # chosen one is whole and in view
+                    bar = pg.evaluate(AREA_BAR)
+                    if bar:
+                        problems.append("%s %s: Bereichsleiste: %s" % (view, h, bar))
+                    if "odd" in w.kinds:            # names with HTML in them are text: nothing of them runs, nothing becomes an element
+                        got = pg.evaluate("[window.__xss || 0, document.querySelectorAll('img[src=\"x\"]').length, [...document.querySelectorAll('#main b, #drawer b')].filter(b => b.textContent === 'Konto').length]")
+                        if got != [0, 0, 0]:
+                            problems.append("%s %s: ein Name mit HTML wurde als HTML gelesen %s" % (view, h, got))
+                if "odd" in w.kinds:                # ... and shown as typed: the booking's text with its "{0}" and "%s" (nothing filled in)
+                    pg.evaluate("location.hash = '#transactions'"); settle(pg, timeout=40)
+                    pg.fill("#uf-q", "zweite Zeile")
+                    settle(pg, timeout=40)
+                    if not pg.evaluate("t => document.querySelector('#main').textContent.replace(/\\s+/g, ' ').includes(t)", "' \" %s {0} %d 100 % 🏦"):
+                        problems.append("%s #transactions: der Buchungstext mit „{0}“ und „%%s“ steht nicht da, wie er ist" % view)
                 reached |= seen
                 ctx.close()
         finally:
@@ -534,6 +584,8 @@ class Pages(unittest.TestCase):
             b = p.chromium.launch()
             try:
                 for i, name in enumerate(D.FIXED):
+                    if name in NIGHT_PAGES and not at_night():
+                        continue                    # (its figures, requests and tools on every push: Figures)
                     w = D.World(name)
                     views = VIEWS if at_night() else [VIEWS[i % len(VIEWS)]]
                     with self.subTest(world=name):

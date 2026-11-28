@@ -16,7 +16,23 @@ writes stays in it), with Kontor's settings for it and a day that is "today" the
   edge   month and year ends: today is a 31 Dec, 1 Jan, 29 Feb, the 1st or the last of a month; bookings on 31 Dec, 1 Jan and
          29 Feb, a transfer over the year end, salary on the month's last day, an account opened today, a company founded
          this month
-  bare   a new user: one account and a few bookings of this month ("nothing": not even those)
+  bare   a new user: one account and a few bookings of this month ("nothing": not even those; "void": a MoneyMoney without
+         a single account)
+
+and by more kinds, the lives of accounts and of whole installations (MORE; drawn apart from the seed's own draws):
+
+  swing  accounts on both sides of zero: one with an overdraft, above and below zero within every month; a credit card
+         settled to exactly 0.00 once a month; a company that owes more than it owns all the time (a negative net worth),
+         its account now above, now below zero; a company worth exactly nothing, flat at 0.00
+  rest   accounts that rest: one at 0.00 all the time until a few days ago, one emptied long ago and silent since (closed),
+         one that lived for ten days in the middle
+  many   very many areas: twenty-four more companies, their accounts all of one name, some months without a booking
+  nocat  a MoneyMoney without categories (none at all, or only its own "Unkategorisiert"): every booking is to assign
+  allcat every booking has its category: nothing to assign
+  odd    names as people type them: HTML, quotes and an ampersand, a slash in a category's name (" / " is how Kontor writes
+         a path), emoji, line breaks and tabs, "{0}" and "%s"; two accounts of one name in one area; a booking of 0.00; a
+         booking not yet booked (in no balance)
+  old    fifteen years (ten in some random worlds) instead of one to four
 
 FIXED names the worlds every run builds; World(seed=...) draws one at random (its kinds, today, how many companies, months
 and bookings) -- the night builds new ones until its time is up (nightly.yml); a failure names its world ("seed …",
@@ -33,6 +49,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 KINDS = ("long", "large", "empty", "full", "fx", "edge")
+MORE = ("swing", "rest", "many", "nocat", "allcat", "odd", "old")
 # the worlds of every run: name -> (kinds, today)
 FIXED = {"lang": (("long",), date(2026, 11, 4)),
          "gross": (("large",), date(2026, 11, 4)),
@@ -43,9 +60,19 @@ FIXED = {"lang": (("long",), date(2026, 11, 4)),
          "silvester": (("edge", "long"), date(2026, 12, 31)),
          "schaltjahr": (KINDS, date(2028, 2, 29)),
          "neu": (("bare",), date(2026, 11, 4)),
-         "nichts": (("bare", "nothing"), date(2027, 1, 1))}
+         "nichts": (("bare", "nothing"), date(2027, 1, 1)),
+         "dispo": (("swing", "rest"), date(2026, 11, 4)),
+         "viele": (("many", "odd"), date(2026, 11, 4)),
+         "ohne-kategorien": (("nocat",), date(2026, 11, 4)),
+         "fuenfzehn-jahre": (("old", "allcat"), date(2026, 11, 4)),
+         "keine-konten": (("bare", "void"), date(2026, 11, 4))}
 EDGE_DAYS = [date(2026, 12, 31), date(2027, 1, 1), date(2028, 2, 29), date(2027, 3, 1), date(2027, 1, 31), date(2026, 6, 30),
              date(2027, 2, 28), date(2026, 11, 30), date(2028, 1, 1)]
+# what nobody would type on purpose, and a browser or a template could take for its own (the pages show it as text: Pages)
+ODD_ACCOUNT = '<b>Konto</b> & "Söhne" \'GmbH\''
+ODD_PAYEE = '<img src=x onerror="window.__xss=1"> & Co. KG'
+ODD_PURPOSE = "Rechnung\nzweite Zeile\tmit Tab  und  doppelten  Leerzeichen <script>window.__xss=2</script> ' \" %s {0} %d 100 % 🏦"
+ODD_CATEGORIES = [("Auto / Verkehr", 0, True, {}), ("Tanken & Laden <Strom>", 1, False, {}), ("\"Sonstiges\" 'privat' 🏠", 0, False, {})]
 LONG_WORD = "Grundstücksverwaltungsgesellschaftsbeteiligungsverrechnungskonto"          # 64 letters, nowhere to break
 
 CATEGORIES = [("Unkategorisiert", 0, False, {"default": True}), ("Umbuchung", 0, False, {}),
@@ -135,6 +162,13 @@ class World:
                 kinds.append("nothing")
             today = rnd.choice(EDGE_DAYS) if "edge" in kinds else date(2025, 6, 1) + timedelta(rnd.randrange(1300))
             self.label = "seed %d" % seed
+            # the lives of accounts (MORE): drawn apart, so a seed's world stays the one it built before, with more in it
+            more = random.Random("more kinds %d" % seed)
+            kinds += [k for k in MORE if more.random() < 0.15]
+            if "nocat" in kinds and "allcat" in kinds:
+                kinds.remove("allcat")
+            if "bare" in kinds and more.random() < 0.25:
+                kinds.append("void")
         self.rnd, self.kinds, self.today = rnd, set(kinds), today
         self.lock = threading.Lock()
         self.layout: List[tuple] = []           # (key, name, indent, type, group, iban, bank code, portfolio, currency)
@@ -147,6 +181,8 @@ class World:
         self.loans: List[dict] = []
         self.properties: List[dict] = []
         self.cats = list(CATEGORIES) + (LONG_CATEGORIES if "long" in self.kinds else [])
+        if "nocat" in self.kinds:               # no category at all, or only MoneyMoney's own
+            self.cats = [] if random.Random("nocat " + self.label).random() < 0.5 else [CATEGORIES[0]]
         self._id = 700000
         self._iban = 0
         self.ibans: Dict[str, str] = {}
@@ -158,6 +194,8 @@ class World:
             self.months = 36 if "full" in self.kinds else 14
         else:
             self.months = rnd.choice([1, 3, 13, 14, 25, 48])
+        if "old" in self.kinds and "bare" not in self.kinds:
+            self.months = 180 if name is not None else random.Random("old " + self.label).choice([120, 180])
         self.start = months_back(today, self.months)
         if "edge" in self.kinds and name is not None:
             self.start = date(today.year - 1, 1, 1) if today.month > 1 or today.day > 1 else date(today.year - 2, 1, 1)
@@ -200,14 +238,18 @@ class World:
         return key
 
     def tx(self, key: str, d: date, amount: float, name: str = "", purpose: str = "", category: str = "", counter: str = "",
-           currency: Optional[str] = None) -> None:
-        if d > self.today or d < self.opened.get(key, self.start) or not amount:
+           currency: Optional[str] = None, zero: bool = False, booked: bool = True) -> None:
+        if d > self.today or d < self.opened.get(key, self.start) or not (amount or zero):
             return
+        if "nocat" in self.kinds:
+            category = ""
+        elif "allcat" in self.kinds and not category:
+            category = "Lebenshaltung\\Freizeit"
         self._id += 1
         cur = currency or next(x[8] for x in self.layout if x[0] == key)
         self.txs.append({"id": self._id, "accountUuid": uid(key), "bookingDate": stamp(d), "valueDate": stamp(d), "amount": round(amount, 2),
                          "currency": cur, "name": name, "purpose": purpose, "category": category.split("\\")[-1], "categoryPath": category,
-                         "categoryUuid": "", "accountNumber": self.ibans.get(counter, ""), "bankCode": "", "booked": True,
+                         "categoryUuid": "", "accountNumber": self.ibans.get(counter, ""), "bankCode": "", "booked": booked,
                          "checkmark": False, "comment": "", "bookingText": ""})
 
     def move(self, src: str, dst: str, d: date, x: float, what: str, dst_day: Optional[date] = None, x_dst: Optional[float] = None) -> None:
@@ -239,6 +281,9 @@ class World:
         self.group("root", "Alle Konten", 0)
         priv = self.group("priv", self.nm("Privat", "Privatvermögen Familie Mustermann-Beispielhausen einschließlich Treuhandvermögen der Kinder"), 1)
         self.areas.append((priv, self.layout[-1][1], "private", None))
+        if "void" in k:                                                  # MoneyMoney just installed: a group, no account
+            self.notes.append("no account at all")
+            return
         giro = self.account("priv.giro", self.nm("Hausbank Giro", "Hausbank Girokonto Gemeinschaftskonto Haushalt und laufende Ausgaben"), "Girokonto",
                             self.amt(4800.0, 25.0))
         if "bare" in k:
@@ -317,6 +362,14 @@ class World:
             self._currencies(giro, comps)
         if "empty" in k:
             self._empty()
+        if "swing" in k:
+            self._swing(giro)
+        if "rest" in k:
+            self._rest(giro)
+        if "many" in k:
+            self._many()
+        if "odd" in k:
+            self._odd()
         for key, short, since in comps:
             self._company(key, short, since, giro)
         if comps and "full" in k:
@@ -375,6 +428,84 @@ class World:
         self.group("leer", self.nm("Leere Holding", "Leere Holding ohne ein einziges Konto in MoneyMoney"), 1)
         self.areas.append(("leer", self.layout[-1][1], "company", 1.0))
         self.notes.append("an area without bookings, one without accounts")
+
+    def _swing(self, giro: str) -> None:
+        """Accounts on both sides of zero; a company that owes more than it owns; one worth exactly nothing."""
+        dispo = self.account("priv.dispo", self.nm("Konto mit Dispo", "Girokonto mit eingeräumter Überziehung für den laufenden Zahlungsverkehr"),
+                             "Girokonto", self.amt(250.0, 25.0))
+        card = self.account("priv.karte", self.nm("Kreditkarte", "Kreditkarte mit monatlicher Abrechnung über das Girokonto"), "Kreditkarte", 0.0)
+        for n, m in enumerate(self.month_starts()):                      # +250, -1550, +200, -1600 ...: below zero and back every month
+            self.tx(dispo, self.on(m, 3), -self.amt(1800.0, 25.0), self.payee("landlord"), self.purpose("Miete", m, n), "Wohnen\\Miete")
+            self.tx(dispo, self.on(m, 17), self.amt(1750.0, 25.0), self.payee("employer"), self.purpose("Honorar", m, n), "Einnahmen\\Gehalt")
+            spent = 0.0
+            for day, x in ((7, 61.20), (14, 240.0), (21, 18.99)):
+                if self.start <= self.on(m, day) <= self.today:
+                    self.tx(card, self.on(m, day), -self.amt(x, 25.0), self.payee("market"), "Kartenzahlung", "Lebenshaltung\\Freizeit")
+                    spent = round(spent + self.amt(x, 25.0), 2)
+            if spent and self.start <= self.on(m, 26) <= self.today:      # settled: exactly 0.00 until the next payment
+                self.move(giro, card, self.on(m, 26), spent, self.purpose("Kreditkartenabrechnung", m, n))
+        name = self.nm("Schulden GmbH", "Überschuldete Projektgesellschaft mit Rangrücktritt der Gesellschafterdarlehen mbH")
+        self.group("schuld", name, 1)
+        self.areas.append(("schuld", name, "company", 1.0))
+        kk = self.account("schuld.kk", self.nm("Geschäftskonto", "Geschäftskonto der Projektgesellschaft"), "Girokonto", self.amt(1200.0, 100.0))
+        self.account("schuld.darl", self.nm("Bankdarlehen", "Endfälliges Bankdarlehen Projektfinanzierung"), "Darlehenskonto", -self.amt(480000.0, 500.0))
+        for n, m in enumerate(self.month_starts()):
+            self.tx(kk, self.on(m, 12), -self.amt(900.0, 100.0), self.payee("bank"), self.purpose("Zinsen", m, n), "Finanzierung\\Zinsen")
+            if n % 4 == 3:
+                self.tx(kk, self.on(m, 20), self.amt(3000.0, 100.0), self.payee("customer"), self.purpose("Rechnung", m, n), "Betrieb\\Umsatzerlöse")
+        name = self.nm("Mantel UG", "Vorratsgesellschaft ohne Vermögen und ohne Geschäftsbetrieb UG (haftungsbeschränkt)")
+        self.group("null", name, 1)
+        self.areas.append(("null", name, "company", 1.0))
+        kk = self.account("null.kk", self.nm("Geschäftskonto", "Geschäftskonto der Vorratsgesellschaft"), "Girokonto", 0.0)
+        first = next(iter(self.month_starts()))
+        self.tx(kk, self.on(first, 28), 100.0, self.payee("customer"), "Rechnung", "Betrieb\\Umsatzerlöse")
+        self.tx(kk, self.on(first, 28) + timedelta(1), -100.0, self.payee("supplier"), "Wareneinkauf", "Betrieb\\Wareneinkauf")
+        self.notes.append("accounts above and below zero, a company with a negative net worth, one worth 0.00")
+
+    def _rest(self, giro: str) -> None:
+        """An account at 0.00 until a few days ago, one emptied long ago (closed), one that lived for ten days."""
+        span = (self.today - self.start).days
+        late = self.account("priv.spaet", self.nm("Neues Sparkonto", "Neues Sparkonto für die Rücklage, lange ungenutzt"), "Sparkonto", 0.0)
+        self.move(giro, late, max(self.start, self.today - timedelta(3)), self.amt(500.0, 25.0), "Erste Sparrate")
+        had = self.amt(3000.0, 25.0)
+        old = self.account("priv.zu", self.nm("Aufgelöstes Konto", "Aufgelöstes Girokonto bei der früheren Hausbank"), "Girokonto", had)
+        self.tx(old, self.start, 12.34, self.payee("bank"), "Abschlusszinsen", "Einnahmen\\Kapitalerträge")
+        self.move(old, giro, self.start + timedelta(span // 4), round(had + 12.34, 2), "Kontoauflösung")
+        if span >= 30:
+            mid = self.start + timedelta(span // 2)
+            short = self.account("priv.kurz", self.nm("Zwischenkonto", "Zwischenkonto für die Abwicklung eines einzelnen Geschäfts"), "Girokonto", 0.0, since=mid)
+            self.move(giro, short, mid, self.amt(100.0, 25.0), "Einzahlung")
+            self.move(short, giro, mid + timedelta(10), self.amt(100.0, 25.0), "Auszahlung und Auflösung")
+        self.notes.append("an account at 0.00 until now, a closed one, one of ten days")
+
+    def _many(self) -> None:
+        """Twenty-four more companies, each with an account of the same name; a third of the months without a booking."""
+        for i in range(24):
+            key = "m%02d" % i
+            name = self.nm("Objekt %02d GbR" % (i + 1), "Objektgesellschaft Nummer %02d Grundstücksverwaltung Gesellschaft bürgerlichen Rechts" % (i + 1))
+            self.group(key, name, 1)
+            self.areas.append((key, name, "company", [1.0, 0.5, 0.1, 1 / 3][i % 4]))
+            kk = self.account(key + ".kk", self.nm("Mietkonto", "Mietkonto der Objektgesellschaft für Mieten und Bewirtschaftung"), "Girokonto",
+                              self.amt(1000.0 * (i % 5), 100.0))
+            for n, m in enumerate(self.month_starts()):
+                if (n + i) % 3:
+                    self.tx(kk, self.on(m, 3), self.amt(800.0 + 10 * i, 100.0), self.payee("tenant"), self.purpose("Miete", m, n), "Vermietung\\Objekt\\Mieteinnahmen")
+                    self.tx(kk, self.on(m, 9), -self.amt(120.0 + i, 100.0), "Hausverwaltung", "Bewirtschaftung", "Vermietung\\Objekt\\Bewirtschaftung")
+        self.notes.append("%d areas" % len(self.areas))
+
+    def _odd(self) -> None:
+        """Odd names (ODD_...), two accounts of one name in one area, a booking of 0.00, one not yet booked."""
+        a1 = self.account("priv.odd1", ODD_ACCOUNT, "Girokonto", 100.0)
+        a2 = self.account("priv.odd2", ODD_ACCOUNT, "Sparkonto", 200.0)
+        if "nocat" not in self.kinds:
+            self.cats += ODD_CATEGORIES
+        for n, m in enumerate(self.month_starts()):
+            self.tx(a1, self.on(m, 11), -45.67, ODD_PAYEE, ODD_PURPOSE, "Auto / Verkehr\\Tanken & Laden <Strom>")
+            self.tx(a2, self.on(m, 12), -1.0, "O'Neil & Söhne \"Handel\"", "x", ODD_CATEGORIES[2][0])
+            self.tx(a1, self.on(m, 13), -9.99, ODD_PAYEE, "", "")
+        self.tx(a1, self.today, 0.0, self.payee("bank"), "Rechnungsabschluss ohne Betrag", "", zero=True)
+        self.tx(a1, self.today, -33.33, "Vorgemerkt & Co.", "Kartenzahlung, noch nicht gebucht", "", booked=False)
+        self.notes.append("odd names, a booking of 0.00, one not yet booked")
 
     def _company(self, key: str, short: str, since: Optional[date], giro: str) -> None:
         kk = key + ".kk"
@@ -453,7 +584,7 @@ class World:
         keys = {uid(x[0]): x[0] for x in self.layout}
         for t in self.txs:
             k = keys[t["accountUuid"]]
-            if k not in self.portfolios:
+            if k not in self.portfolios and t["booked"]:              # (what is not yet booked is in no balance)
                 bal[k] = round(bal.get(k, 0.0) + t["amount"], 2)
         fetched = stamp(self.today)
         return [{"uuid": uid(key), "name": name, "indentation": indent, "type": typ, "group": group,

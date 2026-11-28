@@ -1363,7 +1363,9 @@ function bereichSeg() {
   const seg = $('#bereich-seg'); if (!S.DATA) { seg.classList.add('hidden'); return; }
   const keys = Object.keys(S.DATA.areas || {});
   seg.classList.toggle('hidden', keys.length < 2 || !['overview', 'balance', 'cashflow', 'planning'].includes(S.tab));
-  seg.innerHTML = keys.map(k => `<button data-b="${esc(k)}" class="${k === S.area ? 'on' : ''}" title="${esc(BN(k))}">${esc(BN(k))}</button>`).join('');          // (shortened for lack of room: the whole name on hover)
+  // (shortened for lack of room: the whole name on hover -- but never to less than its first letters: --min, about six of them or the
+  //  whole name if it is shorter; twenty-seven areas were twenty-six times "O…" before: then the bar scrolls)
+  seg.innerHTML = keys.map(k => `<button data-b="${esc(k)}" class="${k === S.area ? 'on' : ''}" title="${esc(BN(k))}" style="--min:${Math.min(6.4, 1.6 + 0.55 * BN(k).length).toFixed(1)}em">${esc(BN(k))}</button>`).join('');
   $$('button', seg).forEach(b => b.addEventListener('click', () => { S.area = b.dataset.b; S.collapsed = {}; bereichSeg(); route(); }));
   const on = $('button.on', seg); if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2;   // many areas: the bar scrolls sideways
 }
@@ -1416,6 +1418,10 @@ function niceTicks(min, max, n, least = 0) {
   // the same figure throughout and not on a round step (three months of 1.234,56 €): the round steps around it -- never none
   // (the charts take their range from the first and last line: none drew NaN)
   if (!out.length) out = [Math.floor(min / step) * step + 0, Math.ceil(max / step) * step + 0];
+  // never finer than the axis can say (Fk: whole thousands from 100T on, a tenth of them below, a hundredth of a million or
+  // billion): 482.400 € moving by 2.700 € had lines every 500 € -- labelled -480T, -480T, -481T, -481T
+  const r = Math.max(...out.map(Math.abs)), res = r >= 1e9 ? 1e7 : r >= 1e6 ? 1e4 : r >= 1e5 ? 1e3 : r >= 1e4 ? 100 : 1;
+  if (out.length > 1 && out[1] - out[0] < res * (1 - 1e-9)) { out = make(res); if (out.length < 2) out = [Math.floor(min / res) * res + 0, Math.ceil(max / res) * res + 0]; }
   return out;
 }
 

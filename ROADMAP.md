@@ -585,6 +585,18 @@ anhängen – nie löschen.
   an Schaltflächen, Auswahl, Schaltern und Markierungen. Bewusst nicht: Rot, Koralle oder Orange als Akzent (heißt in Kontor Minus,
   Warnung), Limette oder Grün (heißt Plus), kräftig gefärbte Grundflächen (die Grafiken wären schlechter lesbar). Gedruckt wird
   immer hell und neutral. (umgesetzt in 3.17.132)
+- **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
+  irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
+  sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach
+  wäre – ist sie nicht: GitHub kennt je Lauf nur grün oder rot). Nicht wieder vorschlagen.
+- **Testwelten ausbauen: Sonderfälle, Reihenfolgen, Einstellungen, Assistent, Bedienstandards** (Nutzer, 2026-11-28): Der
+  Schwerpunkt der Tests liegt darauf, Fehler zu finden. Die Rechenlogik soll mit möglichst vielen verschiedenen Fällen laufen –
+  der Normalfall in vielen Szenarien und in verschiedenen Reihenfolgen der Bearbeitung, und ausdrücklich die Sonderfälle, die
+  relevant werden könnten (seine Beispiele, nicht abschließend: ein Konto mal positiv, mal negativ; länger auf null; neue und
+  geschlossene Konten; gar keine Konten oder Kategorien; sehr viele Bereiche; sehr viel oder gar nichts zu kategorisieren).
+  Auch Einstellungen und der KI-Assistent sollen getestet werden, soweit möglich. Die Bedienung soll sich an üblichen Standards
+  orientieren (Programmier- und UX-Standards: Kontor bedient sich nicht wesentlich anders als andere Apps) – dafür soll es Tests
+  geben. Stand und Offenes: „Testwelt ausbauen“ unten. (Sonderfälle der Datenwelten: umgesetzt in 3.17.134)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -705,6 +717,19 @@ Ziel: Alles, was der Nutzer heute von Hand prüft, prüfen Tests – damit Opus 
 
 Fertig, wenn
 - Verständlichkeit (lässt sich nicht fest prüfen): bei jedem großen Versionssprung sieht sich ein Modell alle Seiten an (Skill `major`).
+- Sonderfälle (Nutzer, 2026-11-28, siehe „Entschieden“): Was an Konten, Bereichen, Kategorien und Namen vorkommen kann, ist eine Art
+  der Datenwelten (`tests/data_worlds.py`, `MORE`) und läuft durch Zahlen, Anfragen, Assistent und Seiten – seit 3.17.134: Konten
+  beiderseits der Null, negatives und leeres Vermögen, ruhende/geschlossene/kurzlebige Konten, 27 Bereiche, ohne Kategorien, alles
+  zugeordnet, ohne Konten, fünfzehn Jahre, Namen mit HTML und Sonderzeichen, 0,00 und vorgemerkte Buchungen. Der Rundgang
+  erkennt keinen inhaltlichen Unsinn: nach jeder neuen Art die heikelsten Seiten als Bild ansehen (so fielen die Bereichsleiste
+  mit 26-mal „O…“ und die doppelten Achsenwerte auf) und, was auffällt, als Prüfung in den Rundgang schreiben.
+- Noch offen, in dieser Reihenfolge: (1) Reihenfolgen der Bearbeitung – Zufallsfolgen von Änderungen durch den Dienst
+  (zuordnen, zurücknehmen, Regeln und Bereiche ändern, Einstellungen, Sync dazwischen), nach jedem Schritt geht alles auf und
+  nichts Unerlaubtes steht in MoneyMoney; (2) Einstellungen – jeder Wert jeder Einstellung, gültig wie ungültig: gespeichert und
+  gleich wieder gelesen oder mit Meldung abgelehnt, nie ein Fehler des Dienstes; (3) Bedienstandards als Rundgang-Prüfung auf
+  jeder Seite – Tippflächen am iPhone mindestens 44 pt, jedes Bedienelement mit Namen für VoiceOver, mit der Tastatur erreichbar
+  und mit sichtbarem Fokus, Esc/Enter in jedem Dialog, weniger Bewegung respektiert; (4) dieselben Sonderfälle in den
+  Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
 
 ## 3. GbR-Entlastung: Immobilien, Steuer, Umsatzsteuer
 Ziel: Eine vermögensverwaltende GbR lässt sich mit Kontor führen – Objekte, Steuer, Voranmeldung, Nebenkosten, Ausschüttungen –
