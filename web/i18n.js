@@ -3122,7 +3122,7 @@ const I18N = {
 "dock_label":["Zahl im Dock", "Number in the Dock"],
 "dock_anzahl":["Wartende Auto-Buchungen", "Auto bookings waiting"],
 "dock_aus":["Aus", "Off"],
-"h_farben":["Zwei Grundfarben und eine Akzentfarbe für Schaltflächen und Auswahl – hell wie dunkel. Die Farben der Grafiken, Plus und Minus bleiben gleich. Gilt für dieses Gerät; gedruckt wird immer neutral.", "Two base colours and an accent colour for buttons and selection – in light and dark. The colours of the charts, plus and minus stay the same. Applies to this device; printing is always neutral."],
+"h_farben":["Zwei Grundfarben und eine Akzentfarbe – hell wie dunkel, mit eigenem Licht, Glas und Schrift. Plus, Minus und die Farben der Positionen bleiben gleich. Gilt für dieses Gerät; gedruckt wird immer neutral.", "Two base colours and an accent colour – in light and dark, with light, glass and type of their own. Plus, minus and the colours of the positions stay the same. Applies to this device; printing is always neutral."],
 "h_dock":["Die rote Zahl auf Kontors Symbol im Dock: wie viele Auto-Buchungen auf deine Freigabe warten – oder keine. Gilt für diesen Mac.", "The red number on Kontor's icon in the Dock: how many auto bookings wait for your approval – or none. Applies to this Mac."],
 "als_app_laeuft":["Läuft als App", "Running as an app"],
 "mac_app_oeffnen":["Mac-App öffnen", "Open the Mac app"],

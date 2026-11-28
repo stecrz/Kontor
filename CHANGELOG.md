@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.139 (2026-11-28 17:52)
+- Einstellungen: Farbschemata mit eigenem Auftritt – Licht hinter der Seite, Glas, Verläufe auf Schaltflächen, eigene Ecken und Schrift (Messing: Serifenschrift, Signal: technische Ziffern), Nettovermögen in der Farbe des Schemas
+- Einstellungen: Messing hell mit marineblauer Seitenleiste, Signal hell markiert die gewählte Seite gelb
+- Entwicklung: Farbschemata auch im stärksten Licht, auf Glas und in der eigenen Seitenleiste nachgerechnet
+
 ## 3.17.138 (2026-11-28 17:47)
 - Kapitalfluss: am iPhone zeigt das erste Tippen nach einem Seitenwechsel wieder die Zahlen
 

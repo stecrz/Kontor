@@ -27,16 +27,25 @@ wechselt das gewählte Modell nie von selbst.
 Einstellungen → Allgemein, je Gerät (`kontor.palette`, `data-palette` am `<html>`; neben `kontor.theme`/`data-theme`): Neutral
 (Standard, setzt nichts) und Schemata aus zwei Grundfarben und einer Akzentfarbe, je hell und dunkel – hell ist die helle Grundfarbe
 der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbschemata neben Hell und Dunkel“). Regeln:
-- Ein Schema setzt nur Flächen, Grautöne und Akzent (`--bg` … `--side-fg`, Liste in `test_tour.SCHEME_TOKENS`) – nie die Farben der
-  Grafiken (`--c-*`, `--cf-*`, `--cat*`), Plus/Minus (`--pos`, `--neg`) oder Warnungen: Farbe trägt in Kontor Bedeutung.
+- Ein Schema setzt nur Flächen, Grautöne, Akzent und seinen Auftritt (Liste in `test_tour.SCHEME_TOKENS`) – nie die Farben der
+  Grafiken (`--c-*`, `--cf-*`, `--cat*`), Plus/Minus (`--pos`, `--neg`) oder Warnungen: Farbe trägt in Kontor Bedeutung. Einzige
+  Ausnahme: die Linie des Nettovermögens (`--c-nw`, `SCHEME_MAY`) – sie ist die Hauptlinie und trägt die Farbe des Schemas.
+- Auftritt (Regeln am Ende von `web/app.css`, nur mit Schema): Licht aus zwei Ecken (`--glow-1/2`, fest hinter allem, `body::before`),
+  Seitenleiste und Kopfzeile als Glas, Karten der Übersicht und Grafiken als Glas (`--glass`; nie Tabellen – ihre stehenbleibenden
+  Zellen müssen deckend sein), beleuchtete Oberkante (`--edge`, `--edge-line`), Schatten im Ton (`--shadow`), Verlauf der
+  Schaltflächen (`--accent` → `--accent-2`, nur bei Schaltflächen ohne eigenen Hintergrund: `:where()`), Ecken (`--radius`),
+  Schrift für Titel (`--display`) und große Zahlen (`--hero`). Ein Schema darf seine Seitenleiste eigens färben (`… .side { … }`;
+  Messing hell: in seinen dunklen Farben). Schrift steht nie allein auf einem Verlauf oder Licht: gemessen wird an den einfachen
+  Farben, auch an der Stelle, wo das Licht am stärksten ist (`ColourSchemes.test_readable`).
 - Grundflächen nur getönt (OKLCH-Buntheit um 0,01–0,05): kräftige Flächen machen die Grafiken schlechter lesbar. Die Grautöne sind
   die neutralen mit gleicher Abstufung, eingefärbt.
 - Akzent nie rot, koralle, orange (Minus, Warnung) oder grün/limette (Plus) – `test_accent_never_money_colours`. Ein heller Akzent
   (Gelb, Messing) trägt hell keine Schrift: dort ist `--accent` die dunkle Grundfarbe und der Akzent ihre Schrift (`--accent-ink`).
-  `--accent-soft` (Auswahl, Hinweise, eigene Nachrichten) nie in Gelb- oder Orangetönen – sonst sähe ein Hinweis aus wie eine Warnung.
+  `--accent-soft` (Auswahl, Hinweise, eigene Nachrichten) nie in Gelb- oder Orangetönen – sonst sähe ein Hinweis aus wie eine Warnung;
+  nur in der Seitenleiste (dort stehen keine Hinweise) darf die gewählte Seite gelb markiert sein (Signal hell).
 - Lesbar: jede Schrift auf ihrem Grund mindestens 4,5 : 1 (`ColourSchemes.test_readable`); auf den Seiten nichts unter der Richtlinie,
   was es in Neutral nicht ist (`test_colour_schemes`).
-- Gedruckt wird immer hell und neutral. Ein neues Schema: zwei Blöcke in `web/app.css` (hell, dunkel – alle Werte als Hex), seine
+- Gedruckt wird immer hell und neutral. Ein neues Schema: zwei Blöcke in `web/app.css` (hell, dunkel – Farben als Hex, Licht als rgba), seine
   Scheibe (`.pal-sw[data-pal=…]`), `PALETTES` in `web/app.js`, Name und Tooltip (`farbe_<name>`, `farbe_<name>_tip`) in `web/i18n.js`.
   Ansehen: `python3 tests/preview.py <ordner> '#overview' --palette <name>`.
 

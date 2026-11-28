@@ -284,7 +284,14 @@ class CheckerTest(unittest.TestCase):
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 SCHEME_TOKENS = ["bg", "fg", "muted", "faint", "line", "line-2", "head", "sub", "plan", "cur", "year", "group", "accent", "check",
-                 "accent-soft", "accent-fg", "accent-ink", "side", "side-fg"]
+                 "accent-soft", "accent-fg", "accent-ink", "side", "side-fg",
+                 # the schemes' own look: the gradient's second colour, the light behind the page, the lit edge, shadow, corners, typefaces,
+                 # the sidebar as seen over the ground (for the gradient of the chosen page)
+                 "accent-2", "glow-1", "glow-2", "edge", "edge-line", "shadow", "radius", "radius-s", "display", "hero", "side-solid", "glass"]
+SCHEME_MAY = ["c-nw"]          # the one data colour a scheme may set: the line of the net worth, the hero of the charts
+SCHEME_FORMS = {"side": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "glow-1": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "glow-2": r"^rgba\(\d+,\d+,\d+,\.\d+\)$",
+                "edge": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "shadow": r"^[0-9a-z ,.()-]+$", "radius": r"^\d+px$", "radius-s": r"^\d+px$",
+                "display": r"^[\w\s\",-]+$", "hero": r"^[\w\s\",-]+$", "glass": r"^\d\d%$"}
 
 
 def _css_blocks():
@@ -293,10 +300,13 @@ def _css_blocks():
     toks = lambda body: dict(re.findall(r"--([a-z0-9-]+)\s*:\s*([^;]+?)\s*(?:;|$)", body))
     base = {"light": toks(re.search(r"^:root \{([^}]*)\}", css, re.M).group(1)),
             "dark": toks(re.search(r'^:root\[data-theme="dark"\] \{([^}]*)\}', css, re.M).group(1))}
-    schemes = {}
+    schemes, sides = {}, {}
     for name, mode, body in re.findall(r':root\[data-palette="([a-z]+)"\](:not\(\[data-theme="dark"\]\)|\[data-theme="dark"\]) \{([^}]*)\}', css):
         schemes.setdefault(name, {})["dark" if mode == '[data-theme="dark"]' else "light"] = toks(body)
-    return css, base, schemes
+    for name, mode, body in re.findall(r':root\[data-palette="([a-z]+)"\](:not\(\[data-theme="dark"\]\)|\[data-theme="dark"\]) \.side \{([^}]*)\}', css):
+        m = "dark" if mode == '[data-theme="dark"]' else "light"
+        sides[(name, m)] = dict(schemes[name][m], **toks(body))          # the sidebar's own colours over the scheme's
+    return css, base, schemes, sides
 
 
 def _lum(h):
@@ -304,6 +314,20 @@ def _lum(h):
     f = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
     r, g, b = (f(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _over(c, bg):
+    """A colour (hex, or rgba with its opacity) laid over a ground (hex) -- as hex."""
+    m = re.match(r"rgba\((\d+),(\d+),(\d+),([.\d]+)\)", c)
+    rgb, a = ([int(m.group(i)) for i in (1, 2, 3)], float(m.group(4))) if m else ([int(c[i:i + 2], 16) for i in (1, 3, 5)], 1.0)
+    b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join("%02x" % round(rgb[i] * a + b[i] * (1 - a)) for i in range(3))
+
+
+def _mix(a, b, share):
+    """color-mix(in srgb, a share, b)."""
+    x, y = [int(a[i:i + 2], 16) for i in (1, 3, 5)], [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join("%02x" % round(x[i] * share + y[i] * (1 - share)) for i in range(3))
 
 
 def _ratio(a, b):
@@ -331,16 +355,17 @@ class ColourSchemes(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.css, cls.base, cls.schemes = _css_blocks()
+        cls.css, cls.base, cls.schemes, cls.sides = _css_blocks()
 
     def test_complete_in_light_and_dark(self):
         self.assertGreaterEqual(len(self.schemes), 4, self.schemes.keys())
         for name, modes in self.schemes.items():
             self.assertEqual(sorted(modes), ["dark", "light"], name)
             for mode, t in modes.items():
-                self.assertEqual(sorted(t), sorted(SCHEME_TOKENS), (name, mode))           # all of them, nothing else (no data colour)
+                self.assertEqual(sorted(set(t) - set(SCHEME_MAY)), sorted(SCHEME_TOKENS), (name, mode))           # all of them, nothing else (no other data colour)
                 for k, v in t.items():
-                    self.assertRegex(v, r"^#[0-9a-f]{6}$" if k not in ("side",) else r"^rgba\(\d+,\d+,\d+,\.9\d\)$", (name, mode, k))
+                    self.assertRegex(v, SCHEME_FORMS.get(k, r"^#[0-9a-f]{6}$"), (name, mode, k))
+                self.assertEqual(t["side-solid"], _over(t["side"], t["bg"]), (name, mode))           # (kept in step with the sidebar)
 
     def test_readable(self):
         problems = []
@@ -350,6 +375,7 @@ class ColourSchemes(unittest.TestCase):
                 pairs = [("fg", "bg"), ("fg", "head"), ("fg", "group"), ("fg", "accent-soft"), ("muted", "bg"), ("muted", "head"), ("muted", "group"),
                          ("muted", "sub"), ("accent-fg", "bg"), ("accent-fg", "head"), ("accent-fg", "accent-soft"), ("accent-ink", "accent"),
                          ("head", "accent"), ("accent", "head"), ("accent", "bg"), ("side-fg", "bg")]
+                pairs += [("accent-ink", "accent-2"), ("side-fg", "side-solid"), ("muted", "side-solid")]
                 for a, b in pairs:
                     q = _ratio(t[a], t[b])
                     if q < 4.5:
@@ -359,15 +385,41 @@ class ColourSchemes(unittest.TestCase):
                         q = _ratio(c, t[b])
                         if q < 4.5 and q < _ratio(c, self.base[mode][b]) - 0.05:      # as readable as in neutral (green on light grounds: the user decides first)
                             problems.append("%s %s: %s auf %s %.2f" % (name, mode, what, b, q))
+                for g in ("glow-1", "glow-2"):                                  # where the light behind the page is strongest
+                    for a in ("fg", "muted"):
+                        q = _ratio(t[a], _over(t[g], t["bg"]))
+                        if q < 4.5:
+                            problems.append("%s %s: %s im Licht %s %.2f" % (name, mode, a, g, q))
+                for g in ("glow-1", "glow-2"):
+                    a = int(t["glass"].rstrip("%")) / 100
+                    card = _mix(t["head"], _over(t[g], t["bg"]), a)                 # a glass card (overview, charts) in front of it
+                    for k in ("fg", "muted", "accent-fg"):
+                        q = _ratio(t[k], card)
+                        if q < 4.5:
+                            problems.append("%s %s: %s auf Glas im Licht %s %.2f" % (name, mode, k, g, q))
+                side = self.sides.get((name, mode), t)
+                for k in ("side-fg", "muted"):                                     # under the wash of the accent at the top of the sidebar
+                    q = _ratio(side[k], _mix(side["accent"], side["side-solid"], .09))
+                    if q < 4.5:
+                        problems.append("%s %s: %s oben in der Seitenleiste %.2f" % (name, mode, k, q))
+                lit = _mix(side["accent"], side["side-solid"], .2)                 # the chosen page in the menu, where its gradient is strongest
+                if not (name == "signal" and mode == "light"):                      # (there: a plain yellow marker)
+                    q = _ratio(side["accent-fg"], lit)
+                    if q < 4.5:
+                        problems.append("%s %s: gewählte Seite im Menü %.2f" % (name, mode, q))
+        for (name, mode), t in self.sides.items():                              # a sidebar in colours of its own
+            for a, b in [("side-fg", "side-solid"), ("muted", "side-solid"), ("fg", "side-solid"), ("accent-fg", "accent-soft"), ("accent-ink", "accent"), ("accent-ink", "accent-2")]:
+                q = _ratio(t[a], t[b])
+                if q < 4.5:
+                    problems.append("%s %s Seitenleiste: %s auf %s %.2f" % (name, mode, a, b, q))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_accent_never_money_colours(self):
-        for name, modes in self.schemes.items():
-            for mode, t in modes.items():
-                for k in ("accent", "accent-fg", "accent-ink", "check", "accent-soft"):
-                    hue, chroma = _hue_chroma(t[k])
-                    if chroma >= 0.04:
-                        self.assertFalse(hue < 45 or hue > 345 or 125 <= hue <= 165, "%s %s --%s %s: Rot oder Grün (%.0f°)" % (name, mode, k, t[k], hue))
+        for name, mode, t in [(n, m, t) for n, ms in self.schemes.items() for m, t in ms.items()] + [(n, m + " .side", t) for (n, m), t in self.sides.items()]:
+            for k in ("accent", "accent-2", "accent-fg", "accent-ink", "check", "accent-soft"):
+                hue, chroma = _hue_chroma(t[k])
+                if chroma >= 0.04:
+                    self.assertFalse(hue < 45 or hue > 345 or 125 <= hue <= 165, "%s %s --%s %s: Rot oder Grün (%.0f°)" % (name, mode, k, t[k], hue))
 
     def test_chosen_in_the_settings(self):
         js = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()

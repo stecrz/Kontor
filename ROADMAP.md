@@ -585,6 +585,14 @@ anhängen – nie löschen.
   an Schaltflächen, Auswahl, Schaltern und Markierungen. Bewusst nicht: Rot, Koralle oder Orange als Akzent (heißt in Kontor Minus,
   Warnung), Limette oder Grün (heißt Plus), kräftig gefärbte Grundflächen (die Grafiken wären schlechter lesbar). Gedruckt wird
   immer hell und neutral. (umgesetzt in 3.17.132)
+  Danach (Nutzer, 2026-11-28): „Kreativer bist du nicht? Sexier und moderner geht nicht?“ – nur eingefärbte Flächen reichen nicht.
+  Daher jedes Schema mit eigenem Auftritt: Licht aus zwei Ecken hinter der Seite, Seitenleiste und Kopfzeile als Glas, Karten der
+  Übersicht und Grafiken als Glas mit beleuchteter Oberkante und Schatten im Ton des Schemas, Schaltflächen im Verlauf des Akzents
+  (Kobalt → Cyan, Champagner → Messing, Gelb, Violett → Orchidee), die gewählte Seite im Menü vom Akzent beleuchtet, eigene Ecken
+  (Signal kantig, Violett rund), eigene Schrift für Titel und große Zahlen (Messing: Serifenschrift New York; Signal: technische
+  Ziffern), die Linie des Nettovermögens in der Farbe des Schemas. Hell bei Messing: Seitenleiste marineblau neben Creme (beide
+  Grundfarben auf einen Blick); hell bei Signal: die gewählte Seite gelb markiert. Weiter bewusst nicht: Plus/Minus und die Farben
+  der Positionen ändern sich nicht (Bedeutung und Wiedererkennen über alle Grafiken). Neutral bleibt unverändert. (umgesetzt in 3.17.139)
 - **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
   irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
   sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach
