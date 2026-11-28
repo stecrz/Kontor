@@ -1455,6 +1455,114 @@ class AppTests(_AppBase):
         one = self.call("/api/transactions?limit=5000&categories=%s&from=%s-01&to=%s-31" % (q, m, m))[1]["transactions"]
         self.assertTrue(one and all(x["date"].startswith(m) for x in one))
 
+    def test_category_conflicts(self):
+        """Yours waited for MoneyMoney and it got another category by hand meanwhile: neither wins by itself -- Kategorisieren ->
+        Konflikte (user, 2026-11-28); kept, or yours entered over exactly the category shown; the same there: done; the assistant's
+        card: MoneyMoney's counts, no conflict; a new assignment of yours ends one; only at the Mac or an added iPhone."""
+        import service as MA
+        self.login(); self.run_and_wait()
+        sets = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "set" and w[2] is not None]
+        MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 10, 20), -80.0, "Bauhaus", "Werkzeug"),
+                                    F.tx("priv.giro", date(2026, 10, 21), -35.0, "Bauhaus", "Schrauben"),
+                                    F.tx("priv.giro", date(2026, 10, 22), -12.0, "Samenhandel", "Samen"),
+                                    F.tx("priv.giro", date(2026, 10, 23), -7.0, "Gartenmarkt", "Erde"),
+                                    F.tx("priv.giro", date(2026, 10, 24), -9.0, "Eisenwaren", "Nägel"),
+                                    F.tx("priv.giro", date(2026, 10, 25), -5.0, "Blumenladen", "Tulpen"),
+                                    F.tx("priv.giro", date(2026, 10, 26), -15.0, "Holzhandel", "Bretter")]
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {}), ("Pflanzen", 1, False, {})]
+        self.app.do_run(True, False, full=True)
+        tid = {t.name: t.id for t in self.app.ledger.txs if t.name in ("Samenhandel", "Gartenmarkt", "Eisenwaren", "Blumenladen", "Holzhandel")}
+        a, b = sorted(t.id for t in self.app.ledger.txs if t.name == "Bauhaus")
+        c, d, e, f = tid["Samenhandel"], tid["Gartenmarkt"], tid["Eisenwaren"], tid["Blumenladen"]
+        raw = {t["id"]: t for t in MockBridge.state["txs"]}
+        cat = lambda i, p: raw[i].update(categoryPath=p, category=p)
+        orig = self.app.mm_write_allowed
+        self.app.mm_write_allowed = lambda local: False          # MoneyMoney cannot be written now: yours waits
+        try:
+            r = self.call("/api/categories/assign", {"ids": [a, b, c, d, e], "category": "Haushalt / Werkzeug", "wait": True})[1]
+            self.assertEqual(r["mm"]["later"], 5)
+            with categorize.LOCK:                                # from the assistant's card: only where MoneyMoney shows none
+                kat = categorize.load(self.store); categorize.set_waiting(kat, [f], "Haushalt / Werkzeug", only_empty=True); categorize.save(self.store, kat)
+        finally:
+            self.app.mm_write_allowed = orig
+        # meanwhile by hand in MoneyMoney: a the same, b, d, e and f another one; c none
+        cat(a, "Haushalt\\Werkzeug"); cat(b, "Haushalt\\Garten"); cat(d, "Haushalt\\Garten"); cat(e, "Haushalt\\Garten"); cat(f, "Haushalt\\Pflanzen")
+        n = len(sets())
+        self.app.do_run(True, False, full=True)
+        self.assertEqual([w[1] for w in sets()[n:]], [c])                  # only where MoneyMoney shows none -- nothing over yours by hand
+        self.assertFalse(categorize.load(self.store)["assignment"])
+        code, k = self.call("/api/categories/conflicts")
+        self.assertEqual(sorted((x["id"], x["mm"], x["mine"]) for x in k["items"]),
+                         sorted((i, "Haushalt / Garten", "Haushalt / Werkzeug") for i in (b, d, e)))       # not a (the same), not f (the card)
+        self.assertEqual((k["total"], k["local"]), (3, True))
+        self.assertEqual(next(x for x in k["items"] if x["id"] == b)["name"], "Bauhaus")
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["conflicts"], 3)
+        self.assertEqual(self.call("/api/status")[1]["category_conflicts"], 3)
+        self.assertEqual(categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == f)), "Haushalt / Pflanzen")
+        # yours over a category the list did not show (changed in MoneyMoney once more): nothing written, shown again with the new one
+        cat(b, "Haushalt\\Pflanzen")
+        n = len(sets())
+        code, r = self.call("/api/categories/conflicts", {"ids": [b], "take": "mine", "confirmed": {str(b): "Haushalt / Garten"}})
+        self.assertEqual((code, r["written"], r["changed"]), (200, 0, 1)); self.assertEqual(len(sets()), n)
+        k = self.call("/api/categories/conflicts")[1]
+        self.assertEqual(next(x["mm"] for x in k["items"] if x["id"] == b), "Haushalt / Pflanzen")
+        # ... over exactly the one shown: written, the conflict ends, Eingetragen knows the category from before
+        code, r = self.call("/api/categories/conflicts", {"ids": [b], "take": "mine", "confirmed": {str(b): "Haushalt / Pflanzen"}})
+        self.assertEqual((r["written"], r["changed"]), (1, 0))
+        self.assertEqual(sets()[n:], [("set", b, F.uid("cat:Werkzeug"))])
+        self.assertEqual(categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == b)), "Haushalt / Werkzeug")
+        w = {x["id"]: x for x in self.call("/api/categories/written")[1]["items"]}
+        self.assertEqual((w[b]["old"], w[b]["new"]), ("Haushalt / Pflanzen", "Haushalt / Werkzeug"))
+        # MoneyMoney's kept: nothing written, the conflict ends
+        n = len(sets())
+        code, r = self.call("/api/categories/conflicts", {"ids": [d, 999999], "take": "mm"})
+        self.assertEqual((r["kept"], r["error"]), (1, 1)); self.assertEqual(len(sets()), n)
+        self.assertEqual([x["id"] for x in self.call("/api/categories/conflicts")[1]["items"]], [e])
+        self.assertEqual(self.call("/api/categories/conflicts", {"ids": [e], "take": "other"})[0], 400)
+        self.assertEqual(self.call("/api/categories/conflicts", {"ids": [], "take": "mm"})[0], 400)
+        # from elsewhere without an added iPhone: nothing
+        orig_loop = MA.auth.is_loopback
+        MA.auth.is_loopback = lambda remote: False
+        try:
+            code, r = self.call("/api/categories/conflicts", {"ids": [e], "take": "mm"})
+            self.assertEqual(code, 403); self.assertEqual(self.call("/api/categories/conflicts")[1]["local"], False)
+        finally:
+            MA.auth.is_loopback = orig_loop
+        # a new assignment of yours ends it (the question at the Mac decides then)
+        code, r = self.call("/api/categories/assign", {"ids": [e], "category": "Haushalt / Pflanzen", "wait": True})
+        self.assertEqual(r["mm"]["foreign"], [{"id": e, "mm": "Haushalt / Garten"}])
+        self.assertEqual((self.call("/api/categories/conflicts")[1]["total"], self.call("/api/status")[1]["category_conflicts"]), (0, 0))
+        # solved in MoneyMoney itself (yours set there by hand): gone at the next sync
+        cat(d, "Haushalt\\Werkzeug")
+        with categorize.LOCK:
+            kat = categorize.load(self.store); categorize.note_conflict(kat, d, "Haushalt / Werkzeug", "Haushalt / Garten"); categorize.save(self.store, kat)
+        self.app.do_run(True, False, full=True)
+        self.assertEqual(categorize.load(self.store)["conflicts"], {})
+        # set in MoneyMoney between Kontor's read and the writing (what Kontor read shows none): the fresh read finds it -- a conflict too
+        g = tid["Holzhandel"]
+        self.app.mm_write_allowed = lambda local: False
+        try:
+            self.assertEqual(self.call("/api/categories/assign", {"ids": [g], "category": "Haushalt / Werkzeug", "wait": True})[1]["mm"]["later"], 1)
+        finally:
+            self.app.mm_write_allowed = orig
+        cat(g, "Haushalt\\Garten"); n = len(sets())
+        self.app.flush_pending_categories()
+        self.assertEqual(len(sets()), n); self.assertFalse(categorize.load(self.store)["assignment"])
+        self.assertEqual({k: (v["k"], v["mm"]) for k, v in categorize.load(self.store)["conflicts"].items()}, {str(g): ("Haushalt / Werkzeug", "Haushalt / Garten")})
+        self.assertEqual(self.call("/api/status")[1]["category_conflicts"], 1)
+        # ... and what Kontor holds knows it at once (an older transaction a quick sync does not read again): the list shows it
+        self.assertEqual([(x["id"], x["mm"]) for x in self.call("/api/categories/conflicts")[1]["items"]], [(g, "Haushalt / Garten")])
+        # the assistant's card neither sees it as open nor ends the conflict
+        self.assertEqual(MA.assistant_assign_categories(self.app, [g], "Haushalt / Pflanzen", True)["skipped"], 1)
+        self.assertIn(str(g), categorize.load(self.store)["conflicts"])
+        # the count: nothing read yet (just signed in) -- none known, nothing kept; read -- counted
+        led = self.app.ledger; self.app._conflicts_n = None; self.app.ledger = None
+        try:
+            self.assertEqual(self.call("/api/status")[1]["category_conflicts"], 0)
+        finally:
+            self.app.ledger = led
+        self.assertEqual(self.call("/api/status")[1]["category_conflicts"], 1)
+
     def test_mixed_category_hint_and_confirmed(self):
         """A payment far larger than the rest of its category (a purchase among the insurance premiums): "gemischt?" under
         Cashflow-Positionen and in the overview's data; "Passt so" confirms it (saved, not reported again). No figure changes."""
@@ -5673,6 +5781,22 @@ class BrowserTest(unittest.TestCase):
                 pg.wait_for_selector(".kw-table tr[data-id='%s']" % first_id, state="detached", timeout=15000)
                 self.assertEqual(len(pg.query_selector_all(".kw-table tr[data-id]")), n_w - 1)
                 self.assertTrue(any(w[0] == "set" and w[2] == F.uid("cat:Unkategorisiert") for b in MockBridge.instances for w in b.written))
+                # Konflikte: the tab only while there are; MoneyMoney's kept -- the conflict leaves the list, nothing is written
+                self.assertIsNone(pg.query_selector("#main .tabs button[data-next='#categories/conflicts']"))
+                ct = next(t for t in app.ledger.txs if t.id > 0 and categorize.mm_of(t))
+                with categorize.LOCK:
+                    kat = categorize.load(store); categorize.note_conflict(kat, ct.id, "Haushalt / Werkzeug", categorize.mm_of(ct)); categorize.save(store, kat)
+                app._conflicts_n = None
+                n_set = sum(1 for b in MockBridge.instances for w in b.written if w[0] == "set")
+                pg.evaluate("location.hash = '#categories/conflicts'"); pg.wait_for_selector(".kc-table tr[data-id='%d']" % ct.id)
+                self.assertEqual(pg.inner_text("#main .tabs button[data-next='#categories/conflicts']"), "Konflikte (1)")
+                self.assertIn("Haushalt › Werkzeug", pg.inner_text(".kc-table tr[data-id='%d']" % ct.id))
+                self.assertTrue(pg.query_selector("#kc-mm").is_disabled() and pg.query_selector("#kc-mine").is_disabled())
+                pg.click(".kc-sel"); self.assertIn("1", pg.inner_text("#kc-mm"))
+                pg.click("#kc-mm"); pg.wait_for_selector(".kc-table", state="detached", timeout=15000)
+                self.assertIn("Keine Konflikte mit MoneyMoney.", pg.inner_text("#main"))
+                self.assertEqual(sum(1 for b in MockBridge.instances for w in b.written if w[0] == "set"), n_set)
+                self.assertEqual(categorize.load(store)["conflicts"], {})
                 self.assertTrue(pg.query_selector("#main .tabs-aside[href='#accounts/positions']"))          # where categories count: one click away
                 pg.click("#main .tabs button[data-next='#categories/rules']"); pg.wait_for_selector("#main .note")
                 self.assertIn("Regeln", pg.query_selector("#main").inner_text())

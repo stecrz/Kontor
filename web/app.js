@@ -210,7 +210,7 @@ const H = {
   zielkonto: t('zielkonto_tip'), anl_empfaenger: t('anl_tip'), sicherung: t('sicherung_tip'),
   voll_lesen: t('voll_lesen_tip'),
   sync_knoepfe: t('sync_knoepfe_tip'),
-  kz_eingetragen: t('kz_eingetragen_tip'),
+  kz_eingetragen: t('kz_eingetragen_tip'), kz_konflikte: t('kz_konflikte_tip'),
   kz_sicher: t('kz_sicher_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'),
   belege_ordner: t('belege_werden_als_normale_dateien'),
   belege_sub: t('platzhalter_jahr_monat_entitaet_bereic'),
@@ -271,7 +271,7 @@ const H = {
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
-  zuordnen: 'categories', kz_sicher: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
+  zuordnen: 'categories', kz_sicher: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
   cf_bank: 'cash-flow', cf_umsch: 'cash-flow', cf_fcf: 'cash-flow', cf_nv: 'cash-flow', cf_abgleich_bank: 'cash-flow', cf_abgleich_nv: 'cash-flow', cf_bruecke: 'cash-flow-bridge', cf_verm_bruecke: 'cash-flow-wealth', cf_je_monat_t: 'cash-flow-months', cf_herkunft_verwendung: 'cash-flow-total',
   cf_ausgaben_kuchen: 'cash-flow-ring', cf_heatmap: 'cash-flow-heatmap',
@@ -287,7 +287,7 @@ const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_ab
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' toolbar, 3.17.85)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
 const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'properties', tax: 'tax',
-  transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', bookings: 'auto-bookings',
+  transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
   'accounts/tax': 'tax', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
   'settings/backup': 'backup', 'settings/assistant': 'assistant-setup', assistant: 'assistant', log: 'log'};
@@ -1434,6 +1434,7 @@ async function openItems(D) {
   const lastRun = S.STATUS.last_run, items = [];
   if (lastRun && lastRun.dry_run && lastRun.proposals && lastRun.proposals.length) items.push(['warn', tn('0_buchungsvorschlaege', lastRun.proposals.length), '#bookings', 'bookings']);
   if (open) items.push(['warn', tn('n_umsaetze', open) + t('ohne_kategorie_zuordnen'), '#categories', 'categorize']);
+  if (S.STATUS.category_conflicts) items.push(['warn', tn('ov_konflikte', S.STATUS.category_conflicts, S.STATUS.category_conflicts), '#categories/conflicts', 'categorize']);
   if ((S.DATA.accounts_new || []).length) items.push(['warn', nKonten(S.DATA.accounts_new.length) + t('ohne_bestaetigte_zuordnung_bereich_pos'), '#accounts', '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
@@ -6046,12 +6047,14 @@ async function saveConfig(cfg, findingsEl, trotzdem, extra, quiet) {
 // ---------------------------------------------------------------- Kategorien
 const subTabs = (base, items) => `<div class="tabs">${items.map(([k, l]) => `<button data-next="#${base}${k ? '/' + k : ''}" class="${S.sub === k ? 'on' : ''}" title="${esc(t(`page_${base}${k ? '_' + k : ''}`))}">${l}</button>`).join('')}</div>`;
 async function vKategorien() {
-  // Zuordnen -- tabs: Offen (what has no category in MoneyMoney yet) · Regeln für MoneyMoney (proposals) · Eingetragen (what
-  // Kontor entered in MoneyMoney, to take back). Where a category counts in the cash flow is a setting: Cashflow-Positionen.
+  // Zuordnen -- tabs: Offen (what has no category in MoneyMoney yet) · Konflikte (only while there are: yours waited, MoneyMoney got
+  // another meanwhile) · Auffällig · Regeln für MoneyMoney (proposals) · Eingetragen (what Kontor entered in MoneyMoney, to take
+  // back). Where a category counts in the cash flow is a setting: Cashflow-Positionen.
   const offen = ((S.DATA && S.DATA.categories || {}).total || {}).without;
-  const body = S.sub === 'rules' ? await vRegelVorschlaege() : S.sub === 'written' ? await vEingetragen() : S.sub === 'doubts' ? await vAuffaellig() : await vZuordnen();
+  const body = S.sub === 'rules' ? await vRegelVorschlaege() : S.sub === 'written' ? await vEingetragen() : S.sub === 'doubts' ? await vAuffaellig() : S.sub === 'conflicts' ? await vKonflikte() : await vZuordnen();
+  const nc = KZ.conflicts ?? (S.STATUS || {}).category_conflicts;
   const nr = KZ.rules ?? (KZ.open || {}).rule_proposals, nd = KZ.doubts ?? (KZ.open || {}).doubts;
-  const tabs = subTabs('categories', [['', t('kz_tab_offen') + (offen ? ` (${offen})` : '')], ['doubts', t('kz_tab_auffaellig') + (nd ? ` (${nd})` : '')], ['rules', t('regeln_fuer_moneymoney') + (nr ? ` (${nr})` : '')], ['written', t('kz_tab_eingetragen') + (KZ.written ? ` (${KZ.written})` : '')]]);
+  const tabs = subTabs('categories', [['', t('kz_tab_offen') + (offen ? ` (${offen})` : '')], ...(nc || S.sub === 'conflicts' ? [['conflicts', t('kz_tab_konflikte') + (nc ? ` (${nc})` : '')]] : []), ['doubts', t('kz_tab_auffaellig') + (nd ? ` (${nd})` : '')], ['rules', t('regeln_fuer_moneymoney') + (nr ? ` (${nr})` : '')], ['written', t('kz_tab_eingetragen') + (KZ.written ? ` (${KZ.written})` : '')]]);
   return `<div class="tabs-row">${tabs}<a class="small tabs-aside" href="#accounts/positions" title="${esc(t('kz_zu_positionen_tip'))}">${t('cashflow_positionen')}</a></div>` + body;
 }
 // Auffällig: categories that make no sense to Kontor -- leaving the transaction out, Kontor would suggest another at least 60 %
@@ -6096,6 +6099,56 @@ function bindAuffaellig(main) {
     const [, g] = grp(e);
     try { await api('/api/categories/doubts', {ok: g.ids}); KZ.doubts = null; route(); } catch (er) { toast(er.message, 5000); }
   }));
+}
+// Konflikte: your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now, set by
+// hand there meanwhile. Neither wins by itself: keep MoneyMoney's, or enter yours -- read fresh just before, written only over
+// exactly the category shown. At the Mac or on an added iPhone.
+async function vKonflikte() {
+  const r = KZ.c = await api('/api/categories/conflicts'); KZ.conflicts = r.total;
+  if (S.STATUS) S.STATUS.category_conflicts = r.total;
+  KZ.csel = new Set([...(KZ.csel || [])].filter(i => r.items.some(x => x.id === i)));
+  let h = `<div class="note">${t('kz_konflikte_note', hq('kz_konflikte'))}</div>`;
+  if (!r.items.length) return h + `<div class="card" data-ex="categories.conflicts"><div class="v s">${t('kz_konflikte_leer')}</div></div>`;
+  const off = r.local ? '' : t('disabled_title_nur_am_mac'), cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
+  h += `<div class="toolbar"><span class="small muted">${tn('kz_konflikte_n', r.total, r.total)}</span><span class="sp"></span><button id="kc-mm" class="secondary" disabled ${off}>${t('kz_mm_behalten')}</button><button id="kc-mine" disabled ${off}>${t('kz_meine_eintragen')}</button></div>`;
+  h += `<div class="wrap auto kc-wrap" data-ex="categories.conflicts"><table class="plain small kc-table"><thead><tr><th><input type="checkbox" id="kc-all" aria-label="${t('alle_2')}" ${r.local ? '' : 'disabled'}></th><th class="kc-d">${t('datum')}</th><th class="kc-a">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kc-x">${t('kz_in_mm')}</th><th class="kc-x">${t('kz_deine_zuordnung')}</th></tr></thead><tbody>`
+    // (on the iPhone date, account and both categories stand under the name: the table stays within the screen)
+    + r.items.map(x => `<tr data-id="${x.id}"><td><input type="checkbox" class="kc-sel" data-id="${x.id}" ${r.local ? '' : 'disabled'} ${KZ.csel.has(x.id) ? 'checked' : ''}></td>`
+      + `<td class="kc-d" style="white-space:nowrap">${FD(x.date)}</td><td class="kc-a">${esc(x.account || '–')}</td><td>${esc(x.name || '–')}${x.purpose ? `<div class="small muted">${esc(x.purpose)}</div>` : ''}`
+      + `<div class="kc-m small muted">${FD(x.date)} · ${esc(x.account || '–')}</div><div class="kc-m small">${t('kz_in_mm')}: ${cat(x.mm)}</div><div class="kc-m small">${t('kz_deine_zuordnung')}: <b>${cat(x.mine)}</b></div></td>`
+      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${F(x.amount)}</td><td class="kc-x">${cat(x.mm)}</td><td class="kc-x"><b>${cat(x.mine)}</b></td></tr>`).join('')
+    + '</tbody></table></div>';
+  return h;
+}
+function bindKonflikte(main) {
+  const bm = $('#kc-mm', main), bk = $('#kc-mine', main); if (!bm || !bk) return;
+  const upd = () => { const n = KZ.csel.size; bm.disabled = bk.disabled = !n || !KZ.c.local;
+    bm.textContent = n ? tn('kz_mm_behalten_n', n, n) : t('kz_mm_behalten'); bk.textContent = n ? tn('kz_meine_eintragen_n', n, n) : t('kz_meine_eintragen');
+    bm.title = t('kz_mm_behalten_tip'); bk.title = t('kz_meine_eintragen_tip');
+    const all = $('#kc-all', main), m = $$('.kc-sel:not(:disabled)', main).length; if (all) { all.checked = n > 0 && n === m; all.indeterminate = n > 0 && n < m; } };
+  $$('.kc-sel', main).forEach(cb => cb.addEventListener('change', () => { const i = +cb.dataset.id; if (cb.checked) KZ.csel.add(i); else KZ.csel.delete(i); upd(); }));
+  const all = $('#kc-all', main); if (all) all.addEventListener('change', () => { $$('.kc-sel:not(:disabled)', main).forEach(cb => { cb.checked = all.checked; const i = +cb.dataset.id; if (all.checked) KZ.csel.add(i); else KZ.csel.delete(i); }); upd(); });
+  const go = async (btn, take) => {
+    const ids = [...KZ.csel]; if (!ids.length) return;
+    if (take === 'mine' && !confirm(tn('kz_meine_frage', ids.length, ids.length))) return;
+    btn.classList.add('busy'); bm.disabled = bk.disabled = true;
+    // replaced only over exactly the category this list showed (shows MoneyMoney another one by now, it stays -- and is shown again)
+    const shown = Object.fromEntries(KZ.c.items.filter(x => KZ.csel.has(x.id)).map(x => [x.id, x.mm]));
+    try {
+      const r = await api('/api/categories/conflicts', {ids, take, confirmed: shown}); KZ.csel = new Set();
+      const p = [];
+      if (r.kept) p.push(tn('kz_konflikt_behalten', r.kept, r.kept));
+      if (r.written) p.push(t('0_in_moneymoney_gesetzt', r.written));
+      if (r.changed) p.push(tn('kz_konflikt_geaendert', r.changed, r.changed));
+      if (r.open) p.push(tn('n_mm_nicht_erreichbar', r.open));
+      if (r.error) p.push(tn('kz_rueckgaengig_fehler', r.error, r.error));
+      toast(p.join(' · ') || t('nichts_eingetragen'), 7000);
+      await loadAll(); route();
+    } catch (e) { toast(e.message, 7000); btn.classList.remove('busy'); upd(); }
+  };
+  bm.addEventListener('click', () => go(bm, 'mm'));
+  bk.addEventListener('click', () => go(bk, 'mine'));
+  upd();
 }
 // Eingetragen: what Kontor entered in MoneyMoney (newest first); taken back -- one or many -- MoneyMoney gets the category it had
 // before. Only at the Mac, only where MoneyMoney still shows Kontor's category.
@@ -6346,7 +6399,7 @@ function bindPositionen(main) {
 }
 
 // ---------------------------------------------------------------- Zuordnen: Kategorien kommen aus MoneyMoney, Kontor trägt dort ein
-const KZ = {area: '', min: '', level: '', expanded: {}, aus: {}, open: null, rules: null, written: null, w: null, wsel: new Set()};
+const KZ = {area: '', min: '', level: '', expanded: {}, aus: {}, open: null, rules: null, written: null, w: null, wsel: new Set(), conflicts: null, c: null, csel: new Set()};
 async function assignCats(ids, kat, extra = {}) {
   // Kontor trägt die Kategorie in MoneyMoney ein (vorher geprüft), in Teilen zu höchstens 2000 Umsätzen. Steht dort schon eine
   // andere (nicht von Kontor gesetzte): nachfragen, ob sie ersetzt werden soll – sonst bleibt sie (MoneyMoney ist maßgeblich).
@@ -6431,7 +6484,7 @@ function kzPeriod(p) {
 async function vZuordnen() {
   if (!S.DATA) return noData;
   const off = await api(`/api/categories/unassigned?min=${KZ.min}&level=${KZ.level || ''}`);
-  KZ.open = off; KZ.rules = null; KZ.doubts = null; KZ.written = off.written;
+  KZ.open = off; KZ.rules = null; KZ.doubts = null; KZ.written = off.written; KZ.conflicts = off.conflicts;
   for (const g of off.groups) if (KZ.aus[g.key]) { const ids = new Set(g.ids); for (const i of [...KZ.aus[g.key]]) if (!ids.has(i)) KZ.aus[g.key].delete(i); }
   const can = true;          // assigning is the release (from the iPhone: entered at the next sync at the Mac)
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
@@ -7283,7 +7336,6 @@ async function route() {
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
   const y0 = pageY();
   freePlace();
-  CF.armed = null;          // a first tap belongs to the charts drawn then: on a page drawn anew the first tap shows the numbers again
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = TITLES[tab] && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
   if (S.tab !== tab && location.hash && demoOn()) history.replaceState(null, '', '#overview');
@@ -7338,7 +7390,7 @@ async function route() {
     // led to a place of its own -- a card's chart, a section of the help, the help's first hit of the words still searched --
     // and not to where the page was left
     const led = ovArrive(main) || (S.tab === 'help' && (!!S.sub || !!HELP.q));
-    if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); }
+    if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); }
     if (S.tab === 'accounts' && S.sub === 'positions') bindPositionen(main);
     if (S.tab === 'settings' && S.sub === 'access') bindZugang(main);
     if (S.tab === 'settings' && S.sub === 'assistant') bindAssistent(main);

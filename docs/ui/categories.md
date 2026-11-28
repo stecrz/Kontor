@@ -127,6 +127,17 @@ have, when the counterparty also has other categories), amount<0 / amount>0 (dir
 transaction of another category, the category exists in MoneyMoney, and MoneyMoney did not categorise the newest match itself
 (then a rule evidently exists). "Erledigt" removes a proposal for good. The card "Keine Vorschläge": nothing qualifies yet.
 
+## categories.conflicts — Konflikte
+Transactions you assigned in Kontor while MoneyMoney could not be reached (locked, not running) and that you then categorised differently in MoneyMoney itself, before Kontor's next sync could enter yours. Newest first (at most
+2,000 rows; "N Konflikte" = all). Columns: checkbox, Datum (booking date), Konto, Name (counterparty, purpose below), Betrag (€,
+signed), In MoneyMoney (the category MoneyMoney shows, as last read; "ohne Kategorie" if none now), Deine Zuordnung (the category you
+assigned in Kontor). "MoneyMoney behalten" drops your assignment; "Meine eintragen" writes yours into MoneyMoney – read fresh right
+before, only over exactly the category shown; changed there once more, the row stays with the new one. A conflict ends by itself
+when MoneyMoney shows your category, when the transaction is no longer read, or when you assign it anew (the assistant's card
+does not: a transaction in conflict is not open for it). The tab shows only while
+there are conflicts; the overview names them under Offen. Assignments from the assistant's card never become a conflict: MoneyMoney's
+category counts.
+
 ## categories.written — Eingetragen
 Every category Kontor wrote into MoneyMoney, newest first (at most 2,000 rows; "N Einträge" = all). Columns: checkbox (only for
 rows that can be taken back, at the Mac or on an added iPhone), "Eingetragen am" (date and time Kontor wrote it), Datum (booking date of the

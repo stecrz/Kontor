@@ -186,9 +186,74 @@ def assign_categories(app: "App", ids: List[int], pfad: str, modus: str = "auto"
         if mm["written"] and app.ledger is not None:
             categorize.learn(kat, app.ledger)           # suggestions for the rest at once
         categorize.save(app.store, kat)
+        app.conflicts_count(kat)                         # a new assignment of yours ends a conflict about it
     ok, err = app.rebuild_report(wait=wait, grund=grund) if app.ledger is not None else (False, None)
     log.info("%d transaction(s) assigned (%d written to MoneyMoney, %d later)", n, mm["written"], mm["later"])
     return {"ok": True, "count": n, "mm": mm, "report": ok, "text": err}
+
+
+def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confirmed: Dict[str, str]) -> dict:
+    """Kategorisieren -> Konflikte, your choice: "mm" -- MoneyMoney's category stays, the conflict ends; "mine" -- your category
+    goes in, the same way as Zuordnen after its question: read fresh just before, written only over exactly the category the list
+    showed (confirmed: transaction -> that category; else MoneyMoney's as last read). Shows MoneyMoney another one by now, the
+    conflict stays with it (changed); MoneyMoney not reachable: it stays (open)."""
+    out = {"ok": True, "kept": 0, "written": 0, "changed": 0, "open": 0, "error": 0}
+    with categorize.LOCK:
+        kat = categorize.load(app.store)
+        conf = categorize.open_conflicts(kat, app.ledger)
+        mine = [i for i in ids if str(i) in conf]
+        out["error"] = len(ids) - len(mine)
+        if take == "mm":
+            for i in mine:
+                kat["conflicts"].pop(str(i), None)
+            out["kept"] = len(mine)
+            categorize.save(app.store, kat)
+            app.conflicts_count(kat)
+            return out
+        by_id = {t.id: t for t in app.ledger.txs if t.id > 0} if app.ledger is not None else {}
+        groups: Dict[str, List[int]] = {}
+        for i in mine:
+            groups.setdefault(categorize.norm_cat(conf[str(i)]["k"]), []).append(i)
+        for path, gids in groups.items():
+            shown = {str(i): categorize.norm_cat(str(confirmed[str(i)])) if str(i) in confirmed else categorize.mm_of(by_id[i]) for i in gids}
+            why = mm_categories.assignable(mm_categories.index(app.categories_raw), path)
+            if why:                                       # the category is no longer in MoneyMoney (or is a folder): it stays
+                out["error"] += len(gids)
+                continue
+            if not app.mm_write_allowed(local) or app.ledger is None:
+                out["open"] += len(gids)
+                continue
+            items = [{"id": i, "new": path, "old": shown[str(i)], "overwrite": True} for i in gids]
+            own = (app.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {}
+            idx = mm_categories.index(app.categories_raw)
+            try:
+                res = mm_categories.write(app.bridge_factory(False), app.ledger, items, idx, own)
+            except MoneyMoneyError as e:
+                log.info("Conflicts wait for MoneyMoney: %s", e)
+                out["open"] += len(gids)
+                continue
+            if res["written"]:
+                mm_categories.apply_to_ledger(app.ledger, idx, res["written"])
+                app.store.update("state.json", lambda cur, w=res["written"]: mm_categories.remember(cur, w), {})
+                app._save_ledger_cache(app.ledger, force=True)
+            for i in [w["id"] for w in res["written"]] + res["equal"]:
+                kat["conflicts"].pop(str(i), None)
+            for f in res["foreign"]:                      # changed in MoneyMoney once more: shown again with that one (as read now)
+                categorize.note_conflict(kat, f["id"], path, f["mm"])
+            app._take_fresh(res["foreign"])
+            out["written"] += len(res["written"]) + len(res["equal"])
+            out["changed"] += len(res["foreign"])
+            out["error"] += len(res["error"]) + len(res["waiting"])
+            out["open"] += len(res.get("open") or [])
+        if out["written"] and app.ledger is not None:
+            categorize.learn(kat, app.ledger)
+        categorize.save(app.store, kat)
+        app.conflicts_count(kat)
+    if out["written"]:
+        app.rebuild_report(wait=False, grund="conflicts solved")
+    log.info("Category conflicts: %d kept, %d written, %d changed meanwhile, %d open, %d not possible",
+             out["kept"], out["written"], out["changed"], out["open"], out["error"])
+    return out
 
 
 def assistant_assign_categories(app: "App", ids: List[int], pfad: str, local: bool) -> dict:
@@ -201,7 +266,8 @@ def assistant_assign_categories(app: "App", ids: List[int], pfad: str, local: bo
     with categorize.LOCK:                                # held throughout (re-entrant): nothing can be assigned between the check and the write
         kat = categorize.load(app.store)
         by_id = {t.id: t for t in app.ledger.txs} if app.ledger is not None else {}
-        still = [i for i in ids if i in by_id and not categorize.mm_of(by_id[i]) and str(i) not in kat["assignment"]]
+        still = [i for i in ids if i in by_id and not categorize.mm_of(by_id[i]) and str(i) not in kat["assignment"]
+                 and str(i) not in kat["conflicts"]]          # (in conflict: yours waits for your choice there)
         if not still:
             return {"written": 0, "later": 0, "skipped": len(ids), "done": []}
         res = assign_categories(app, still, pfad, "empty", local, grund="assistant")
@@ -1949,6 +2015,20 @@ class App:
                         "now": now, "undo": t is not None and categorize.norm_cat(now or "") == categorize.norm_cat(e.get("new") or "")})
         return {"items": out[:2000], "total": len(out)}
 
+    def categories_conflicts(self) -> dict:
+        """Kategorisieren -> Konflikte: your assignment waited, MoneyMoney has another category now (set by hand there meanwhile)
+        -- newest first, with the transaction, MoneyMoney's category as last read and yours."""
+        kat = categorize.load(self.store)
+        by_id = {t.id: t for t in self.ledger.txs if t.id > 0} if self.ledger is not None else {}
+        accs = self.ledger.accounts if self.ledger is not None else {}
+        out = []
+        for tid, c in sorted(categorize.open_conflicts(kat, self.ledger).items(), key=lambda kv: kv[1].get("time") or "", reverse=True):
+            t = by_id[int(tid)]
+            out.append({"id": int(tid), "time": c.get("time"), "mine": c.get("k") or "", "mm": categorize.mm_of(t),
+                        "date": t.booking_date.isoformat(), "name": t.name, "purpose": t.purpose, "amount": t.amount,
+                        "account": accs[t.account_uuid].name if t.account_uuid in accs else ""})
+        return {"items": out[:2000], "total": len(out)}
+
     def undo_categories(self, ids: List[int]) -> dict:
         """Take back what Kontor entered (under categorize.LOCK): each transaction gets the category it had before (none: MoneyMoney's
         default category) -- read fresh just before, and only where MoneyMoney still shows Kontor's category (anything else is
@@ -2055,8 +2135,9 @@ class App:
         return res
 
     def flush_pending_categories(self) -> int:
-        """At the sync: write what waits (assigned from elsewhere, or MoneyMoney was not reachable). Has the transaction got a
-        category in MoneyMoney meanwhile, that one counts."""
+        """At the sync: write what waits (assigned from elsewhere, or MoneyMoney was not reachable). Has the transaction got
+        another category in MoneyMoney meanwhile (set by hand there), neither wins by itself: a conflict, shown under
+        Kategorisieren -> Konflikte until you choose -- but from the assistant's card MoneyMoney's counts (only where none was)."""
         if self.ledger is None:
             return 0
         if not self.categories_raw:
@@ -2074,14 +2155,22 @@ class App:
             t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
             if t is None or categorize.mm_of(t):
                 kat["assignment"].pop(tid, None)          # gone, or categorized in MoneyMoney meanwhile
+                if t is not None and not z.get("e") and categorize.mm_of(t) != categorize.norm_cat(z["k"]):
+                    categorize.note_conflict(kat, int(tid), z["k"], categorize.mm_of(t))
                 continue
             pend.setdefault((z["k"], bool(z.get("e"))), []).append(int(tid))
         n = 0
         for (path, only_empty), ids in pend.items():          # the assistant's card ("e"): only where MoneyMoney shows none
             res = self.write_categories(kat, ids, path, "empty" if only_empty else "auto", True)
             n += res["written"]
+            if not only_empty:                            # set in MoneyMoney between the read and now (or after what a quick sync read)
+                for f in res["foreign"]:
+                    categorize.note_conflict(kat, f["id"], path, f["mm"])
+            self._take_fresh(res["foreign"])
             if res["later"]:
                 break                                    # MoneyMoney not reachable: next time
+        kat["conflicts"] = categorize.open_conflicts(kat, self.ledger)          # solved meanwhile (in MoneyMoney) or gone
+        self.conflicts_count(kat)
         if n:
             categorize.learn(kat, self.ledger)
         categorize.save(self.store, kat)
@@ -2284,8 +2373,31 @@ class App:
             "restart_pending": self.code_changed(),
             "update": self.update_info,
             "touchid": auth.touchid_available() and loopback, "touchid_active": self.touchid_on(),
+            "category_conflicts": self.conflicts_count(),          # yours waited, MoneyMoney got another meanwhile (Kategorisieren -> Konflikte)
             "local": loopback,
         }
+
+    def conflicts_count(self, kat: Optional[dict] = None) -> int:
+        """How many conflicts are open -- kept per state read from MoneyMoney; counted anew with another one, and where the
+        categories' state is saved (kat given). Nothing read yet (signed in a moment ago): none known, nothing kept."""
+        led, kept = self.ledger, getattr(self, "_conflicts_n", None)
+        if led is None:
+            return 0
+        if kat is not None or kept is None or kept[0] != id(led):
+            try:
+                self._conflicts_n = (id(led), len(categorize.open_conflicts(kat if kat is not None else categorize.load(self.store), led)))
+            except Exception:                            # not signed in (no data): none known
+                return 0
+        return self._conflicts_n[1]
+
+    def _take_fresh(self, foreign: List[Dict[str, Any]]) -> None:
+        """A category MoneyMoney showed when read fresh just before writing (another than Kontor held): taken into what Kontor
+        holds, as written ones are -- an older transaction a quick sync does not read again would show the old one for days."""
+        idx = mm_categories.index(self.categories_raw)
+        got = [{"id": f["id"], "new": f["mm"]} for f in foreign if f.get("mm") in idx]
+        if got and self.ledger is not None:
+            mm_categories.apply_to_ledger(self.ledger, idx, got)
+            self._save_ledger_cache(self.ledger, force=True)
 
 
 # ---------------------------------------------------------------------------
@@ -2305,14 +2417,14 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/plan",
                       "/api/transactions", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
-                      "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties", "/api/properties/template",
+                      "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties", "/api/properties/template",
                       "/api/price_index"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
-                       "/api/categories/undo", "/api/properties", "/api/properties/calculate",
+                       "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate",
                        "/api/assistant/ask", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
                        "/api/assistant/listen", "/api/assistant/transcribe", "/api/assistant/attach", "/api/assistant/chats/delete", "/api/assistant/undo",
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
@@ -3769,6 +3881,8 @@ def make_handler(app: App):
                 return self._json(200, positions_overview(app.ledger, app.config, app.categories_raw, date.today()))
             if path == "/api/categories/written":
                 return self._json(200, dict(app.categories_written(), local=self._may_change(s)))
+            if path == "/api/categories/conflicts":
+                return self._json(200, dict(app.categories_conflicts(), local=self._may_change(s)))
             if path == "/api/categories/unassigned":
                 if app.ledger is None:
                     return self._json(200, {"open": 0, "groups": [], "groups_total": 0, "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
@@ -3783,6 +3897,7 @@ def make_handler(app: App):
                 res["transfer"] = transfer_category(app)[0]       # your category for transfers in MoneyMoney (a contribution or withdrawal between two areas)
                 res["waiting"] = sum(1 for z in kat["assignment"].values() if categorize.waiting(z))      # written at the next sync
                 res["written"] = len((app.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {})      # entered by Kontor (to take back)
+                res["conflicts"] = len(categorize.open_conflicts(kat, app.ledger))      # yours waited, MoneyMoney got another meanwhile (the tab Konflikte)
                 res["rule_proposals"] = len(app.rule_proposals(kat))
                 res["doubts"] = category_doubts(app)["groups_total"]       # categories that make no sense to Kontor (the tab Auffällig)
                 res["local"] = self._may_change(s)
@@ -5115,6 +5230,21 @@ def make_handler(app: App):
                 app.save_config(cfg)
                 ok, _err = app.rebuild_report(wait=bool(body.get("wait")), grund="assigning") if app.ledger is not None else (False, None)
                 return self._json(200, {"ok": True, "report": ok, "config": app.config})
+            if path == "/api/categories/conflicts":
+                # a conflict solved -- MoneyMoney's category stays ("mm"), or yours goes in instead ("mine": only over exactly the
+                # category the list showed, read fresh just before; at the Mac or from an added iPhone with Face ID)
+                if not local:
+                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                ids = [int(x) for x in (body.get("ids") or [])]
+                if not ids:
+                    raise ValueError(tr("s_keine_umsaetze_angegeben"))
+                if len(ids) > 2000:
+                    raise ValueError(tr("s_hoechstens_2000"))
+                take = body.get("take")
+                if take not in ("mm", "mine"):
+                    raise ValueError(tr("s_konflikt_wahl"))
+                res = resolve_conflicts(app, ids, take, local, body.get("confirmed") if isinstance(body.get("confirmed"), dict) else {})
+                return self._json(200, res)
             if path == "/api/categories/undo":
                 # what Kontor entered in MoneyMoney, taken back (only at the Mac): the category that was there before -- only where
                 # MoneyMoney still shows the one Kontor entered and the transaction is unchanged
@@ -5546,12 +5676,14 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
         if "plan" in parts:
             put("plan.json", lambda: app.store.save("plan.json", parts["plan"])); names.append(tr("s_teil_planung"))
         if "categories" in parts:
-            with categorize.LOCK:                        # what waits here to be written into MoneyMoney is yours: it stays
+            with categorize.LOCK:                        # what waits here to be written into MoneyMoney is yours: it stays (its conflicts too)
                 try:
-                    waits = categorize.load(app.store).get("assignment") or {}
+                    here = categorize.load(app.store)
+                    waits, clash = here.get("assignment") or {}, here.get("conflicts") or {}
                 except StoreDamaged:                     # (damaged: nothing of it can be written any more anyway)
-                    waits = {}
-                put(categorize.FILE, lambda: categorize.save(app.store, dict(parts["categories"], version=3, assignment=waits)))
+                    waits, clash = {}, {}
+                put(categorize.FILE, lambda: categorize.save(app.store, dict(parts["categories"], version=3, assignment=waits, conflicts=clash)))
+                app._conflicts_n = None
             names.append(tr("s_teil_kategorien"))
         was = app.store.load("state.json", {}) or {}
         kept = {k: copy.deepcopy(was[k]) for k in ("history", "snapshots", DAMAGED_KEY) if k in was}

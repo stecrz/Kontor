@@ -633,6 +633,13 @@ anhängen – nie löschen.
 - **Update mit Funden ohne zweite Frage** (Nutzer, 2026-11-28): Kein Pop-up „mit den gezeigten Funden installieren?“ mehr nach
   „Freigeben und installieren“ – die Funde stehen auf der Seite, der Klick ist die Freigabe. Grund: die Nachfrage verschreckt und
   lässt einen Fehler vermuten. (umgesetzt in 3.17.138)
+- **Konflikte beim Kategorisieren erkennen und in Kontor lösen** (Nutzer, 2026-11-28): Hat er einen Umsatz in MoneyMoney schon
+  kategorisiert und ordnet ihn dann in Kontor mit dem alten Stand zu (oder ändert eine auffällige Kategorie), muss Kontor den
+  Konflikt erkennen und ihn in Kontor lösen lassen. Ausnahme: Was Kontor von sich aus kategorisiert, verliert immer gegen seinen
+  Eingriff von Hand in MoneyMoney. Umgesetzt: Am Mac fragte Kontor schon vorher nach (frisch gelesen, ersetzt nur nach Rückfrage);
+  neu sind Zuordnungen, die auf MoneyMoney warteten (nicht erreichbar) und beim Abgleich auf eine inzwischen gesetzte andere Kategorie treffen – statt
+  sie still zu verwerfen, stehen sie unter Kategorisieren → Konflikte (MoneyMoney behalten / meine eintragen). Die Karte des
+  Assistenten zählt als „von sich aus“: dort gilt MoneyMoneys Kategorie ohne Konflikt. (umgesetzt in 3.17.146)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **44 pt am iPhone für Felder, Menüs, Knöpfe, Reiter und Haken behalten?** (gefragt 2026-11-28, nach „nicht zu streng nach Apple“):

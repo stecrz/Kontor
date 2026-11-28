@@ -356,6 +356,16 @@ Einen Schalter dafür gibt es nicht: Dein Klick auf „Zuordnen“ ist die Freig
 
 **Eingetragen** listet jede Kategorie, die Kontor eingetragen hat – neueste zuerst, mit Umsatz, der Kategorie davor und der eingetragenen. Wähle einen oder mehrere aus und **mach sie rückgängig** (Eingetragenes zurücknehmen; nur am Mac, nach Rückfrage): MoneyMoney bekommt die Kategorie zurück, die vor Kontor da war (bei keiner: „Unkategorisiert“) – auch wenn Kontor denselben Umsatz mehrmals geändert hat. Dafür liest Kontor den Umsatz wieder direkt vorher neu; zeigt MoneyMoney inzwischen eine andere Kategorie (von dir geändert), bleibt sie, die Zeile ist blass und markiert. Umsätze außerhalb dessen, was Kontor liest, lassen sich hier nicht zurücksetzen.
 
+<a id="categories-conflicts"></a>
+### Konflikte mit MoneyMoney
+
+Ordnest du zu, während MoneyMoney nicht erreichbar ist (gesperrt, beendet), wartet deine Zuordnung und Kontor trägt sie beim nächsten Abgleich am Mac ein. Hast du den Umsatz inzwischen in MoneyMoney selbst kategorisiert:
+
+- **gleich wie in Kontor** – nichts zu tun, die Zuordnung ist erledigt;
+- **anders** – Kontor entscheidet nicht selbst und trägt nichts ein. Der Umsatz erscheint unter **Kategorisieren → Konflikte** (der Reiter erscheint nur dann; die Übersicht nennt ihn unter Offen) mit beiden Kategorien. Wähle einen oder mehrere aus: **MoneyMoney behalten** lässt die Kategorie dort, **Meine eintragen** ersetzt sie durch deine (nach Rückfrage). Dafür liest Kontor den Umsatz direkt vorher neu und ersetzt nur genau die gezeigte Kategorie – hast du sie in MoneyMoney noch einmal geändert, steht der Umsatz mit der neuen wieder da.
+
+Ordnest du einen Umsatz mit Konflikt neu zu, gilt die neue Zuordnung. Was der Assistent auf seiner Karte zugeordnet hat, trägt Kontor nur ein, wo MoneyMoney keine Kategorie zeigt – eine dort von dir gesetzte gilt, ohne Konflikt. Ordnest du direkt am Mac zu, während MoneyMoney läuft, fragt Kontor sofort nach (siehe oben).
+
 <a id="categories-positions"></a>
 ### Cashflow-Positionen
 

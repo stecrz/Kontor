@@ -80,6 +80,49 @@ class Truth(unittest.TestCase):
         self.assertEqual([(g["name"], g["proposal"], g["ids"]) for g in off["groups"]], [("Baumarkt", "Haushalt", [3])])
 
 
+class Conflicts(unittest.TestCase):
+    """Yours waited, MoneyMoney got another by hand meanwhile: kept until you choose -- open only while MoneyMoney does not show
+    yours and the transaction is read; a new assignment of yours ends it; the newest CONFLICTS_MAX."""
+
+    def test_open_and_ended(self):
+        L = ledger([(1, "Shop", "", -5.0, "Garten", ""), (2, "Shop", "", -6.0, "Haushalt", ""), (3, "Shop", "", -7.0, "", "")])
+        C.set_standard([{"name": "Unkategorisiert", "path": "Unkategorisiert", "default": True}])
+        try:
+            d = C.empty()
+            for i in (1, 2, 3, 4):
+                C.note_conflict(d, i, "Haushalt", "Garten")
+            self.assertEqual(d["conflicts"]["1"]["k"], "Haushalt")
+            # 2: MoneyMoney shows yours now (solved there); 4: not read (gone); 3: none there now -- still yours to choose
+            self.assertEqual(sorted(C.open_conflicts(d, L)), ["1", "3"])
+            self.assertEqual(C.open_conflicts(d, None), {})
+            C.set_waiting(d, [1], "Werkzeug", only_empty=True)          # not one from the assistant's card
+            self.assertIn("1", d["conflicts"])
+            C.set_waiting(d, [1], "Haushalt")                          # a new assignment of yours ends it
+            self.assertNotIn("1", d["conflicts"])
+            C.set_waiting(d, [3], "")
+            self.assertNotIn("3", d["conflicts"])
+        finally:
+            C.set_standard([])
+
+    def test_bounded_and_loaded(self):
+        d = C.empty()
+        orig = C.CONFLICTS_MAX
+        C.CONFLICTS_MAX = 3
+        try:
+            for i in range(5):
+                C.note_conflict(d, i, "A", "B")
+                d["conflicts"][str(i)]["time"] = "2026-11-%02d 10:00" % (i + 1)
+            C.note_conflict(d, 9, "A", "B")
+            self.assertEqual(len(d["conflicts"]), 3); self.assertIn("9", d["conflicts"]); self.assertNotIn("0", d["conflicts"])
+        finally:
+            C.CONFLICTS_MAX = orig
+
+        class Store:
+            def load(self, name, default):
+                return {"version": 3, "assignment": {}}
+        self.assertEqual(C.load(Store())["conflicts"], {})                  # an older state: none
+
+
 class Progress(unittest.TestCase):
     """How much is surely placed and how much the cash flow estimates -- under the page's filters, on the cent."""
 

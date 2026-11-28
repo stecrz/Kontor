@@ -320,6 +320,11 @@ There is no switch for it: your click on “Assign” is the release – Kontor 
 
 **Entered** lists every category Kontor entered – newest first, with the transaction, the category before and the one entered. Pick one or several and **take them back** (only at the Mac, after asking): MoneyMoney gets back the category that was there before Kontor (none: “Uncategorised”) – also when Kontor changed the same transaction several times. For this, Kontor again reads the transaction right before; if MoneyMoney now shows another category (changed by you), it stays, and the row is faded and marked. Transactions outside what Kontor reads cannot be taken back here.
 
+<a id="categories-conflicts"></a>
+### Conflicts with MoneyMoney
+
+If your assignment had to wait for MoneyMoney and you categorised the transaction differently there meanwhile, Kontor enters nothing and lists it under Categorise → Conflicts: keep MoneyMoney's category or enter yours (read again right before, only over exactly the category shown).
+
 <a id="categories-positions"></a>
 ### Cash flow positions
 

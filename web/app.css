@@ -740,6 +740,8 @@ textarea { width:100%; min-height:90px; font-family:ui-monospace, Menlo, monospa
 .ev-row .row { margin:4px 0; } .ev-row select { max-width:280px; }
 .help-toc a.help-toc-x { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); border-radius:0; color:var(--muted); }          /* the log: below the topics, set apart */
 .tabs-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .tabs-row .tabs-aside { margin-left:auto; }
+.kc-table td { vertical-align:middle; } .kc-m { display:none; }          /* Konflikte: on the iPhone date, account and both categories under the name */
+@media (max-width:700px) { .kc-table .kc-d, .kc-table .kc-a, .kc-table .kc-x { display:none; } .kc-table .kc-m { display:block; margin-top:2px; } }
 .kw-wrap { max-height:calc(100vh - 260px); } .kw-table tr.off td { color:var(--muted); } .kw-table td { vertical-align:middle; }          /* Eingetragen: what can no longer be taken back, quiet */
 .tabs { display:inline-flex; gap:2px; background:var(--group); border:1px solid var(--line); border-radius:9px; padding:2px; margin:6px 0 10px; }
 .tabs button { background:transparent; color:var(--muted); font-weight:500; padding:4px 11px; border-radius:7px; font-size:12.5px; }

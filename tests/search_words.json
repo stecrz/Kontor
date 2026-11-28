@@ -22,6 +22,7 @@
  "categories-doubts": ["falsche Kategorie finden", "Kategorie passt nicht", "Ausreißer Kategorien"],
  "categories-rules": ["Regeln für MoneyMoney", "Kategorieregel"],
  "categories-write-back": ["rückgängig machen Kategorie", "eingetragen zurücknehmen"],
+ "categories-conflicts": ["Konflikt Kategorie MoneyMoney", "anders kategorisiert"],
  "categories-positions": ["Cashflow-Positionen", "Kategorie Position zuordnen"],
  "categories-tree": ["empfohlene Kategorien", "Kategorienbaum", "welche Kategorien anlegen"],
  "positions-recipients": ["Zielkonto je Empfänger", "Empfänger Zielkonto"],

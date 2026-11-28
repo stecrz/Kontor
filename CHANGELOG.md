@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.146 (2026-11-28 19:47)
+- Kategorisieren: Konflikte – wartete deine Zuordnung und hast du in MoneyMoney anders kategorisiert, wählst du unter „Konflikte“: MoneyMoney behalten oder deine eintragen
+- Übersicht: nennt Konflikte mit MoneyMoney unter Offen
+- Entwicklung: doppelte Nachtlauf-Korrektur aus 3.17.138 zurückgenommen (3.17.137 behob es schon)
+
 ## 3.17.145 (2026-11-28 19:13)
 - Entwicklung: Regeln – Standards nur, wo sie nichts an Dichte kosten; Restliste kleiner Tippflächen muss nicht leer werden
 

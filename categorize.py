@@ -22,7 +22,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -41,7 +41,7 @@ def load(store) -> dict:
     d = store.load(FILE, None) or {}
     if d.get("version") != 3:
         return empty()
-    d.setdefault("assignment", {}); d.setdefault("rules", [])
+    d.setdefault("assignment", {}); d.setdefault("rules", []); d.setdefault("conflicts", {})
     return d
 
 
@@ -114,12 +114,38 @@ def apply_to_ledger(d: dict, ledger: Ledger) -> Dict[str, int]:
     return dict(counts)
 
 
+CONFLICTS_MAX = 2000
+
+
+def note_conflict(d: dict, tid: int, mine: str, mm: str) -> None:
+    """Your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now -- set by hand
+    there meanwhile: neither wins by itself; Kategorisieren -> Konflikte shows both until you choose (the newest CONFLICTS_MAX)."""
+    c = d.setdefault("conflicts", {})
+    c[str(tid)] = {"k": norm_cat(mine), "mm": norm_cat(mm), "time": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    if len(c) > CONFLICTS_MAX:
+        for k, _ in sorted(c.items(), key=lambda kv: kv[1].get("time") or "")[:len(c) - CONFLICTS_MAX]:
+            c.pop(k, None)
+
+
+def open_conflicts(d: dict, ledger) -> Dict[str, dict]:
+    """The conflicts that still are: the transaction still read, MoneyMoney not showing your category by now."""
+    by_id = {t.id: t for t in ledger.txs if t.id > 0} if ledger is not None else {}
+    out = {}
+    for tid, c in (d.get("conflicts") or {}).items():
+        t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
+        if t is not None and c.get("k") and mm_of(t) != norm_cat(c["k"]):
+            out[tid] = c
+    return out
+
+
 def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = False) -> int:
     """Your assignment, to be written into MoneyMoney ('' takes back what still waits). only_empty ("e"): from the assistant's
     card -- written, also later, only where MoneyMoney shows no category at all."""
     path = norm_cat(path)
     n = 0
     for tid in tx_ids:
+        if not only_empty:                                          # a new decision of yours ends a conflict about it (not the card's)
+            d.setdefault("conflicts", {}).pop(str(tid), None)
         if path:
             d["assignment"][str(tid)] = dict({"k": path, "q": "manual", "p": 1}, **({"e": 1} if only_empty else {}))
         else:
