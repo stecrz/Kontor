@@ -1,9 +1,13 @@
 """A tour of every page: MacBook and iPhone, dark and light, German and English (Playwright: Chromium, and WebKit, Safari's
 engine, where it is installed) -- each page of the menu, its sub-pages and tabs. On every page: no script errors, the page never
 scrolls sideways, no raw text keys and no undefined/NaN in the text, every text readable against what lies behind it (contrast as
-in Apple's guidelines), and everything explained: every control with a tooltip or a "?", every figure described (EXPLAINED)."""
+in Apple's guidelines), and everything explained: every control with a tooltip or a "?", every figure described (EXPLAINED).
+The colour schemes (app.css, data-palette): their colours readable by the numbers (ColourSchemes), chosen, kept and printed
+neutral, and on the pages no text below the guidelines that is not in neutral (PageTourTest.test_colour_schemes)."""
 import json
+import math
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -241,6 +245,108 @@ class CheckerTest(unittest.TestCase):
         self.assertTrue(r["numbers"][0].endswith("[9 %] (p.unknown)") and "Stand" in r["numbers"][1], r["numbers"])      # not the tip, not the faded one
 
 
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+SCHEME_TOKENS = ["bg", "fg", "muted", "faint", "line", "line-2", "head", "sub", "plan", "cur", "year", "group", "accent", "check",
+                 "accent-soft", "accent-fg", "accent-ink", "side", "side-fg"]
+
+
+def _css_blocks():
+    """The colour schemes in app.css: {name: {"light": {token: value}, "dark": {...}}}, and the neutral themes' tokens."""
+    css = open(os.path.join(ROOT, "web", "app.css"), encoding="utf-8").read()
+    toks = lambda body: dict(re.findall(r"--([a-z0-9-]+)\s*:\s*([^;]+?)\s*(?:;|$)", body))
+    base = {"light": toks(re.search(r"^:root \{([^}]*)\}", css, re.M).group(1)),
+            "dark": toks(re.search(r'^:root\[data-theme="dark"\] \{([^}]*)\}', css, re.M).group(1))}
+    schemes = {}
+    for name, mode, body in re.findall(r':root\[data-palette="([a-z]+)"\](:not\(\[data-theme="dark"\]\)|\[data-theme="dark"\]) \{([^}]*)\}', css):
+        schemes.setdefault(name, {})["dark" if mode == '[data-theme="dark"]' else "light"] = toks(body)
+    return css, base, schemes
+
+
+def _lum(h):
+    h = h.lstrip("#")
+    f = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _ratio(a, b):
+    x, y = _lum(a), _lum(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
+def _hue_chroma(h):
+    """OKLCH hue (degrees) and chroma of a hex colour."""
+    h = h.lstrip("#")
+    f = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
+    l, m, q = (math.copysign(abs(x) ** (1 / 3), x) for x in (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+                                                             0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+                                                             0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+    A, B = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q
+    return math.degrees(math.atan2(B, A)) % 360, math.hypot(A, B)
+
+
+class ColourSchemes(unittest.TestCase):
+    """The colour schemes by the numbers (docs/rules/ui.md#farbschemata): each in light and dark with the same tokens; every text
+    on what lies behind it at least 4.5:1 (WCAG AA, Apple's guidelines) -- also money in and out on the tinted grounds; only the
+    surfaces, the greys and the accent change: the data colours, plus/minus and the warnings stay; an accent is never red or
+    green (those are money out and in); and each one can be chosen (app.js, its disc, its name and tooltip in both languages)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css, cls.base, cls.schemes = _css_blocks()
+
+    def test_complete_in_light_and_dark(self):
+        self.assertGreaterEqual(len(self.schemes), 4, self.schemes.keys())
+        for name, modes in self.schemes.items():
+            self.assertEqual(sorted(modes), ["dark", "light"], name)
+            for mode, t in modes.items():
+                self.assertEqual(sorted(t), sorted(SCHEME_TOKENS), (name, mode))           # all of them, nothing else (no data colour)
+                for k, v in t.items():
+                    self.assertRegex(v, r"^#[0-9a-f]{6}$" if k not in ("side",) else r"^rgba\(\d+,\d+,\d+,\.9\d\)$", (name, mode, k))
+
+    def test_readable(self):
+        problems = []
+        for name, modes in self.schemes.items():
+            for mode, t in modes.items():
+                pos, neg = self.base[mode]["pos"], self.base[mode]["neg"]
+                pairs = [("fg", "bg"), ("fg", "head"), ("fg", "group"), ("fg", "accent-soft"), ("muted", "bg"), ("muted", "head"), ("muted", "group"),
+                         ("muted", "sub"), ("accent-fg", "bg"), ("accent-fg", "head"), ("accent-fg", "accent-soft"), ("accent-ink", "accent"),
+                         ("head", "accent"), ("accent", "head"), ("accent", "bg"), ("side-fg", "bg")]
+                for a, b in pairs:
+                    q = _ratio(t[a], t[b])
+                    if q < 4.5:
+                        problems.append("%s %s: %s auf %s %.2f" % (name, mode, a, b, q))
+                for what, c in (("plus", pos), ("minus", neg)):
+                    for b in ("bg", "head", "sub", "plan", "cur"):
+                        q = _ratio(c, t[b])
+                        if q < 4.5 and q < _ratio(c, self.base[mode][b]) - 0.05:      # as readable as in neutral (green on light grounds: the user decides first)
+                            problems.append("%s %s: %s auf %s %.2f" % (name, mode, what, b, q))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_accent_never_money_colours(self):
+        for name, modes in self.schemes.items():
+            for mode, t in modes.items():
+                for k in ("accent", "accent-fg", "accent-ink", "check", "accent-soft"):
+                    hue, chroma = _hue_chroma(t[k])
+                    if chroma >= 0.04:
+                        self.assertFalse(hue < 45 or hue > 345 or 125 <= hue <= 165, "%s %s --%s %s: Rot oder Grün (%.0f°)" % (name, mode, k, t[k], hue))
+
+    def test_chosen_in_the_settings(self):
+        js = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
+        i18n = open(os.path.join(ROOT, "web", "i18n.js"), encoding="utf-8").read()
+        listed = re.search(r"const PALETTES = \[([^\]]*)\]", js).group(1)
+        names = re.findall(r"'([a-z]+)'", listed)
+        self.assertEqual(names[0], "neutral")                                                   # first: the default
+        self.assertEqual(sorted(names[1:]), sorted(self.schemes))
+        for k in names:
+            self.assertIn('.pal-sw[data-pal="%s"] {' % k, self.css)                           # its disc
+            self.assertIn("%s: [t('farbe_%s'), t('farbe_%s_tip')]" % (k, k, k), js)               # its name and tooltip
+            for key in ("farbe_%s" % k, "farbe_%s_tip" % k):
+                m = re.search(r'^"%s":\["([^"]+)", "([^"]+)"\],$' % key, i18n, re.M)
+                self.assertTrue(m, key)
+
+
 class PageTourTest(unittest.TestCase):
     """Every page reached from the menu and its sub-pages, in every view."""
 
@@ -382,6 +488,65 @@ class PageTourTest(unittest.TestCase):
                         self.assertFalse(pg.evaluate(measure)["on_cut"])                      # the chosen one: whole
                         self.assertEqual(pg.get_attribute("#bereich-seg button:nth-child(3)", "title"), names[2])         # the whole name on hover
                     ctx.close()
+            finally:
+                b.close()
+
+    def test_colour_schemes(self):
+        """Choosing a colour scheme under Einstellungen -> Allgemein: at once, kept on this device, the window's colour with it;
+        neutral sets none, an unknown one is neutral; printed always light and neutral, afterwards as before. On the pages no
+        text below the guidelines in a scheme that is not in neutral (light and dark)."""
+        pages = ["#overview", "#cashflow", "#categories", "#settings"]
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                ctx = b.new_context(**DEVICES["mac"]); pg = ctx.new_page()
+                errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", PASSWORD)
+                pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                pg.evaluate("location.hash = '#settings'"); settle(pg)
+                self.assertIsNone(pg.evaluate("document.documentElement.dataset.palette"))           # neutral: none
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.pal-sw')].map(b => [b.dataset.pal, b.getAttribute('aria-checked')])"),
+                                 [["neutral", "true"], ["cobalt", "false"], ["brass", "false"], ["signal", "false"], ["violet", "false"]])
+                state = """[document.documentElement.dataset.palette || null, localStorage.getItem('kontor.palette'),
+                  document.querySelector('meta[name="theme-color"]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+                  (document.querySelector('.pal-sw.on') || {}).dataset?.pal]"""
+                pg.click(".pal-sw[data-pal='brass']"); settle(pg)
+                self.assertEqual(pg.evaluate(state), ["brass", "brass", True, "brass"])
+                self.assertEqual(pg.evaluate("document.querySelector('meta[name=\"theme-color\"]').content"), pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()"))
+                self.assertNotEqual(pg.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(0, 0, 0)")      # the ground changed
+                pg.select_option("#e-theme", "light"); settle(pg)
+                self.assertEqual(pg.evaluate("[document.documentElement.dataset.theme, document.documentElement.dataset.palette]"), ["light", "brass"])   # kept with the other mode
+                pg.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+                self.assertEqual(pg.evaluate("[document.documentElement.dataset.theme, document.documentElement.dataset.palette || null]"), ["light", None])
+                pg.evaluate("window.dispatchEvent(new Event('afterprint'))")
+                self.assertEqual(pg.evaluate("[document.documentElement.dataset.theme, document.documentElement.dataset.palette, PRINT.on]"), ["light", "brass", False])
+                pg.reload(); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000); settle(pg)
+                self.assertEqual(pg.evaluate(state), ["brass", "brass", True, "brass"])                 # kept on this device
+                pg.click(".pal-sw[data-pal='neutral']"); settle(pg)
+                self.assertEqual(pg.evaluate(state), [None, "neutral", True, "neutral"])
+                pg.evaluate("localStorage.setItem('kontor.palette', 'pink'); applyTheme(themeGet())")
+                self.assertIsNone(pg.evaluate("document.documentElement.dataset.palette"))            # unknown: neutral
+                # readable: what falls below the guidelines in a scheme, but not in neutral
+                low = {}
+                for theme in ("dark", "light"):
+                    for pal in ["neutral"] + [x for x in pg.evaluate("PALETTES") if x != "neutral"]:
+                        pg.evaluate("([t, p]) => { localStorage.setItem('kontor.theme', t); localStorage.setItem('kontor.palette', p); applyTheme(t); }", [theme, pal])
+                        for h in pages:
+                            pg.evaluate("h => { location.hash = h; }", h)
+                            if pg.evaluate("location.hash") == h:
+                                pg.evaluate("route()")
+                            settle(pg)
+                            for c in pg.evaluate(CHECKS)["contrast"]:
+                                low.setdefault((theme, h, c["element"], c["text"]), {})[pal] = c["ratio"]
+                # below the guidelines only where neutral is too (faded on purpose: a month not over yet, pages in Alpha), and
+                # there at most a tenth less: a tinted dark ground is lighter than black
+                worse = ["%s %s %s „%s“: %s" % (k[1], k[0], k[2], k[3], v) for k, v in sorted(low.items())
+                         if any(pal != "neutral" and ("neutral" not in v or q < v["neutral"] * 0.9) for pal, q in v.items())]
+                self.assertEqual(worse, [], "\n".join(worse))
+                self.assertEqual(errors, [])
             finally:
                 b.close()
 

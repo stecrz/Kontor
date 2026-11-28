@@ -1,6 +1,6 @@
 /* Kontor -- Oberflaeche. Keine Fremdquellen.
    Akzente neutral (dunkel: weiss, hell: schwarz), damit sie nicht mit den Farben der Grafiken konkurrieren; Gold nur fuer
-   Logo und Nettovermoegen. Dunkel ist der Standard (html data-theme="dark"), hell auf Wunsch (Einstellungen, je Geraet). */
+   Logo und Nettovermoegen. Dunkel ist der Standard (html data-theme="dark"), hell auf Wunsch (Einstellungen, je Geraet); dazu Farbschemata (data-palette, unten). */
 :root {
   color-scheme:light;
   --bg:#f5f5f7; --fg:#1d1d1f; --muted:#6e6e73; --faint:#aeaeb2; --line:#e5e5ea; --line-2:#d2d2d7; --head:#ffffff; --sub:#fafafa;
@@ -27,6 +27,30 @@
           --cat1:#3d52c4; --cat2:#7487e8; --cat3:#a6b1fa;
           --shadow:0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.3);
 }
+/* colour schemes (Einstellungen -> Allgemein, per device; docs/rules/ui.md#farbschemata): two base colours and one accent each,
+   in light and dark -- the base colours swap roles (light: the light one is the ground, the dark one the ink). The grey steps
+   are the neutral ones tinted (OKLCH), so the hierarchy stays; the data colours, money in/out and the warnings stay as they
+   are. A light accent (brass, yellow) cannot carry text on a light ground: there it is the writing on the dark base colour. */
+:root[data-palette="cobalt"]:not([data-theme="dark"]) { --bg:#f3f6fd; --fg:#151d2e; --muted:#606674; --faint:#9fa6b4; --line:#e3e6ed; --line-2:#d0d3da; --head:#fdfeff; --sub:#f9fafd; --plan:#f5f8ff; --cur:#f0f4fb; --year:#f0f3fa; --group:#f3f6fd; --accent:#2850de; --check:#2850de; --accent-soft:#dae6ff; --accent-fg:#2348ce; --accent-ink:#ffffff; --side:rgba(245,248,254,.92); --side-fg:#151d2e; }
+:root[data-palette="cobalt"][data-theme="dark"] { --bg:#0a0e18; --fg:#f2f5fc; --muted:#a3a8b2; --faint:#767a84; --line:#262b35; --line-2:#323741; --head:#191d27; --sub:#141821; --plan:#1b202a; --cur:#1b1f29; --year:#1f232d; --group:#1f232d; --accent:#7498ff; --check:#7498ff; --accent-soft:#1c294e; --accent-fg:#90aefe; --accent-ink:#090f1d; --side:rgba(15,19,28,.94); --side-fg:#f2f5fc; }
+:root[data-palette="brass"]:not([data-theme="dark"]) { --bg:#f8f2e5; --fg:#132643; --muted:#5d6c82; --faint:#98a8c0; --line:#e8e2d6; --line-2:#d5cfc3; --head:#fefcf7; --sub:#f9f7f2; --plan:#faf4e7; --cur:#f6f0e3; --year:#f5efe3; --group:#f8f2e5; --accent:#132643; --check:#132643; --accent-soft:#d9e4f4; --accent-fg:#132643; --accent-ink:#ecce83; --side:rgba(250,244,233,.92); --side-fg:#132643; }
+:root[data-palette="brass"][data-theme="dark"] { --bg:#08162a; --fg:#fcf5e5; --muted:#b5aa94; --faint:#897e69; --line:#273448; --line-2:#324155; --head:#192639; --sub:#142133; --plan:#1c293c; --cur:#1b283b; --year:#1f2c40; --group:#1f2c40; --accent:#deb459; --check:#deb459; --accent-soft:#1e2e47; --accent-fg:#e5bf6d; --accent-ink:#08162a; --side:rgba(14,27,46,.94); --side-fg:#fcf5e5; }
+:root[data-palette="signal"]:not([data-theme="dark"]) { --bg:#f4f2ed; --fg:#171614; --muted:#61605c; --faint:#a1a09c; --line:#e4e3dd; --line-2:#d1d0ca; --head:#fdfcfa; --sub:#f8f7f5; --plan:#f6f4ef; --cur:#f2f0ea; --year:#f1f0ea; --group:#f4f2ed; --accent:#161616; --check:#161616; --accent-soft:#e1e0db; --accent-fg:#161616; --accent-ink:#ffd60a; --side:rgba(246,244,240,.92); --side-fg:#171614; }
+:root[data-palette="signal"][data-theme="dark"] { --bg:#0c0b09; --fg:#f6f5f1; --muted:#a7a6a3; --faint:#797875; --line:#282725; --line-2:#333331; --head:#1a1a18; --sub:#151513; --plan:#1d1c1b; --cur:#1c1c1a; --year:#20201e; --group:#20201e; --accent:#ffd60a; --check:#ffd60a; --accent-soft:#2b2a27; --accent-fg:#ffd60a; --accent-ink:#141414; --side:rgba(16,16,14,.94); --side-fg:#f6f5f1; }
+:root[data-palette="violet"]:not([data-theme="dark"]) { --bg:#f7f2e4; --fg:#14261d; --muted:#5c6d63; --faint:#98aa9f; --line:#e7e3d6; --line-2:#d4d0c3; --head:#fefcf6; --sub:#f9f7f1; --plan:#f9f4e6; --cur:#f5f0e2; --year:#f4f0e1; --group:#f7f2e4; --accent:#6a30de; --check:#6a30de; --accent-soft:#e5e2ff; --accent-fg:#612eca; --accent-ink:#ffffff; --side:rgba(249,244,232,.92); --side-fg:#14261d; }
+:root[data-palette="violet"][data-theme="dark"] { --bg:#08120d; --fg:#faf5e8; --muted:#ada89c; --faint:#7f7b6f; --line:#252f29; --line-2:#313b35; --head:#18211c; --sub:#131c17; --plan:#1b241e; --cur:#1a231e; --year:#1e2722; --group:#1e2722; --accent:#a991f9; --check:#a991f9; --accent-soft:#2f2749; --accent-fg:#baa9fd; --accent-ink:#130c25; --side:rgba(13,23,18,.94); --side-fg:#faf5e8; }
+/* the choice under Einstellungen -> Allgemein: each scheme as a disc -- its two base colours, its accent in the middle */
+.pal-row { display:flex; flex-wrap:wrap; gap:4px 2px; margin-left:-6px; }
+.pal-sw { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:64px; padding:5px 6px 4px; background:none; color:var(--muted); font-weight:500; font-size:12px; border-radius:var(--radius-s); }
+.pal-sw:hover { filter:none; color:var(--fg); } .pal-sw:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.pal-sw i { position:relative; width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg, var(--sw-a) 50%, var(--sw-b) 50%); box-shadow:0 0 0 1px var(--line-2); transition:box-shadow .15s; }
+.pal-sw i::after { content:""; position:absolute; inset:10px; border-radius:50%; background:var(--sw-c); box-shadow:0 0 0 1px rgba(0,0,0,.25); }
+.pal-sw.on { color:var(--fg); font-weight:600; } .pal-sw.on i { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--accent-fg); }
+.pal-sw[data-pal="neutral"] { --sw-a:#000000; --sw-b:#f5f5f7; --sw-c:transparent; } .pal-sw[data-pal="neutral"] i::after { display:none; }
+.pal-sw[data-pal="cobalt"] { --sw-a:#0a0e18; --sw-b:#f3f6fd; --sw-c:#4a6dff; }
+.pal-sw[data-pal="brass"] { --sw-a:#132643; --sw-b:#f8f2e5; --sw-c:#deb459; }
+.pal-sw[data-pal="signal"] { --sw-a:#0c0b09; --sw-b:#3a3936; --sw-c:#ffd60a; }
+.pal-sw[data-pal="violet"] { --sw-a:#14261d; --sw-b:#f7f2e4; --sw-c:#8a63ff; }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased; }
 @media (display-mode: standalone) { html, body { overscroll-behavior-x:none; } .wrap, .cf-plot { overscroll-behavior-x:contain; } }     /* web app: a swipe does not go back */

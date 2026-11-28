@@ -9,6 +9,10 @@ Mac (elsewhere they are greyed out with "nur am Mac"). The assistant never reads
 ## settings.general — Allgemein
 - **Sprache · Language**: Deutsch or English for the interface, messages and the assistant's answers.
 - **Erscheinungsbild**: Dunkel, Hell or Wie das System – for this device only.
+- **Farbschema**: the colours of the interface, for this device only – Neutral (black and white, the default) or a scheme of two base
+  colours and an accent: Kobalt (midnight blue, ice white, cobalt), Messing (navy, cream, brass), Signal (matte black, graphite,
+  signal yellow), Violett (forest green, beige, violet); each in light and dark. Only grounds, greys and the accent (buttons,
+  selection) change – chart colours, plus/minus and warnings mean the same in every scheme. Printing is always light and neutral.
 - **Als App**: Kontor in its own window with an icon in the Dock: at the Mac Kontor's own app ("Mac-App öffnen"; it is built on
   the Mac), in Chrome/Edge an install button, in Safari and on the iPhone the way to add it ("Zum Home-Bildschirm").
 - **Zahl im Dock** (only inside the Mac app): the red number on Kontor's Dock icon – how many auto bookings wait for approval ("Wartende Auto-Buchungen", default) or none ("Aus"); for this Mac only.

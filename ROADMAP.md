@@ -568,6 +568,15 @@ anhängen – nie löschen.
   Arbeitsspeicher der Modellprozesse. Kein Messen im Hintergrund, keine Historie auf dem Mac. Im Assistenten selbst vorerst nicht
   (dort steht unter jeder Antwort ihr Tempo). Die Update-Prüfung fragt beim Update darauf einmal nach der Freigabe: `ioreg` ist ein
   neues Programm (Apples, nur lesend, feste Frage), dazu der geänderte `ps`-Aufruf. (umgesetzt in 3.17.127)
+- **Farbschemata neben Hell und Dunkel** (Nutzer, 2026-11-28): Zusätzlich wählbare Farbschemata für einen modernen, cleanen Look –
+  zwei Grundfarben und eine Akzentfarbe, passend zu Kontor, nicht ans bisherige Logo gebunden; Hell und Dunkel als Standard bleiben.
+  Umgesetzt (Begründung in `docs/rules/ui.md#farbschemata`): Erscheinungsbild (Dunkel/Hell/System) und Farbschema sind zwei
+  Einstellungen, je Gerät; jedes Schema gibt es hell und dunkel – die Grundfarben tauschen die Rollen. Neutral (bisher, Standard),
+  Kobalt (Nachtblau, Eisweiß, Kobaltblau), Messing (Marineblau, Creme, Messing), Signal (Mattschwarz, Graphit, Signalgelb), Violett
+  (Waldgrün, Beige, Violett). Grundflächen nur getönt, die Farben der Grafiken, Plus/Minus und Warnungen bleiben; die Akzentfarbe nur
+  an Schaltflächen, Auswahl, Schaltern und Markierungen. Bewusst nicht: Rot, Koralle oder Orange als Akzent (heißt in Kontor Minus,
+  Warnung), Limette oder Grün (heißt Plus), kräftig gefärbte Grundflächen (die Grafiken wären schlechter lesbar). Gedruckt wird
+  immer hell und neutral. (umgesetzt in 3.17.132)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

@@ -71,11 +71,18 @@ const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_ti
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
 const themeGet = () => { try { return ['light', 'auto'].includes(LS.get('kontor.theme')) ? LS.get('kontor.theme') : 'dark'; } catch (e) { return 'dark'; } };
+const PRINT = {on: false, off: null, theme: null};          // printing (below): always light and neutral
+// and the colour scheme, also per device: two base colours and an accent, light and dark each (app.css, data-palette) -- neutral sets none
+const PALETTES = ['neutral', 'cobalt', 'brass', 'signal', 'violet'];
+const palText = k => ({neutral: [t('farbe_neutral'), t('farbe_neutral_tip')], cobalt: [t('farbe_cobalt'), t('farbe_cobalt_tip')], brass: [t('farbe_brass'), t('farbe_brass_tip')],
+  signal: [t('farbe_signal'), t('farbe_signal_tip')], violet: [t('farbe_violet'), t('farbe_violet_tip')]})[k];          // [name, tooltip]
+const paletteGet = () => { try { const p = LS.get('kontor.palette'); return PALETTES.includes(p) ? p : 'neutral'; } catch (e) { return 'neutral'; } };
 function applyTheme(v) {
   const sys = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
-  const dark = v === 'light' ? false : v === 'auto' ? !!(sys && sys.matches) : true;
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#f5f5f7';
+  const dark = v === 'light' ? false : v === 'auto' ? !!(sys && sys.matches) : true, root = document.documentElement, p = paletteGet();
+  root.dataset.theme = dark ? 'dark' : 'light';
+  if (p === 'neutral' || PRINT.on) delete root.dataset.palette; else root.dataset.palette = p;          // (on paper: neutral)
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(root).getPropertyValue('--bg').trim() || (dark ? '#000000' : '#f5f5f7');
   shellPost({theme: ['light', 'auto'].includes(v) ? v : 'dark'});          // the setting: "auto" lets the Mac app's window follow macOS
 }
 applyTheme(themeGet());
@@ -163,6 +170,7 @@ const ROLE_OPTS = [['cash', t('pos_bankguthaben')], ['securities', t('pos_wertpa
 // Hilfetexte (Tooltips). Schluessel werden mit hq('schluessel') eingeblendet.
 const H = {
   als_app: t('h_als_app'),
+  farben: t('h_farben'),
   dock: t('h_dock'),
   area: t('ein_bereich_ist_eine_menge'),
   main_area: t('es_gibt_genau_einen_hauptbereich'),
@@ -260,7 +268,7 @@ const H = {
   umsatzfilter: t('h_umsatzfilter'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {als_app: 'app', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   zuordnen: 'categories', kz_sicher: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -533,7 +541,6 @@ const OFFLINE = {mode: false, as_of: null, idle: null};
 // ---------------------------------------------------------------- Drucken (⌘P, or a chart's own menu): the page as shown
 // A line on top names what is printed (page, area, period), Kontor's version, when it was printed and the state of the data from
 // MoneyMoney. Nothing is drawn anew for the paper: the page is scaled to the page width (a wide table prints what is in view).
-const PRINT = {on: false, off: null, theme: null};
 const fmtStamp = ts => ts ? FD(ts) + (ts.length >= 16 ? ' ' + ts.slice(11, 16) : '') : '–';
 function printHead() {
   const st = S.STATUS || {}, m = st.moneymoney || {}, ttl = $('#page-title'), area = $('#bereich-seg:not(.hidden) button.on');
@@ -559,8 +566,9 @@ function printRecolor() {
 window.addEventListener('beforeprint', () => {
   if (PRINT.on) return;          // once per print (the Mac app sends it too)
   PRINT.on = true;
-  PRINT.theme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = 'light';          // on paper: always light
-  if (PRINT.theme !== 'light') printRecolor();
+  PRINT.theme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = 'light';          // on paper: always light, neutral
+  const pal = 'palette' in document.documentElement.dataset; delete document.documentElement.dataset.palette;
+  if (PRINT.theme !== 'light' || pal) printRecolor();
   const main = $('#main'); if (!main) return;
   document.documentElement.style.setProperty('--print-zoom', String(Math.min(1, 1040 / Math.max(1, main.getBoundingClientRect().width))));
   let h = $('#print-head'); if (!h) { h = document.createElement('div'); h.id = 'print-head'; main.parentNode.insertBefore(h, main); }
@@ -569,7 +577,9 @@ window.addEventListener('beforeprint', () => {
 window.addEventListener('afterprint', () => {
   if (!PRINT.on) return;
   PRINT.on = false; document.documentElement.style.removeProperty('--print-zoom');
-  const was = PRINT.theme; if (was) document.documentElement.dataset.theme = was; PRINT.theme = null; if (was && was !== 'light') printRecolor();
+  const was = PRINT.theme; PRINT.theme = null; if (was) document.documentElement.dataset.theme = was;
+  if (paletteGet() !== 'neutral') document.documentElement.dataset.palette = paletteGet();
+  if ((was && was !== 'light') || paletteGet() !== 'neutral') printRecolor();
   const h = $('#print-head'); if (h) h.remove();
   (PRINT.off || []).forEach(x => x.classList.remove('print-off', 'print-path')); PRINT.off = null; document.body.classList.remove('print-one');
 });
@@ -6461,6 +6471,7 @@ function vEinstellungenAllgemein() {
   return `<div data-ex="settings.general"><div class="note">${t('einstellungen_vs_einrichtung', '<a href="#accounts">' + t('konten_regeln') + '</a>')}</div><div class="form">
     <label>${t('sprache_label')}</label><label class="chk"><select id="e-lang">${langOpts()}</select> <span class="small muted">${t('sprache_hinweis')}</span></label>
     <label>${t('design_label')}</label><label class="chk"><select id="e-theme">${[['dark', t('design_dunkel')], ['light', t('design_hell')], ['auto', t('design_system')]].map(([k, l]) => `<option value="${k}" ${themeGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select> <span class="small muted">${t('design_hinweis')}</span></label>
+    <label>${t('farben_label')}${hq('farben')}</label><div class="pal-row" role="radiogroup" aria-label="${esc(t('farben_label'))}">${PALETTES.map(k => `<button type="button" class="pal-sw${paletteGet() === k ? ' on' : ''}" data-pal="${k}" role="radio" aria-checked="${paletteGet() === k}" title="${esc(palText(k)[1])}"><i></i><span>${esc(palText(k)[0])}</span></button>`).join('')}</div>
     <label>${t('als_app')}${hq('als_app')}</label><div class="chk" id="webapp-row">${webappRow()}</div>
     ${SHELL ? `<label>${t('dock_label')}${hq('dock')}</label><label class="chk"><select id="e-dock">${[['count', t('dock_anzahl')], ['off', t('dock_aus')]].map(([k, l]) => `<option value="${k}" ${dockGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
   </div></div>`;          // both take effect at once (no save button)
@@ -7462,6 +7473,7 @@ function bind(main) {
   const wr = $('#w-report', main); if (wr) wr.addEventListener('click', () => rebuildReport(true));
   const ed = $('#e-dock', main); if (ed) ed.addEventListener('change', () => { try { LS.set('kontor.dock', ed.value); } catch (e) {} statusMini(); });
   const et = $('#e-theme', main); if (et) et.addEventListener('change', () => { try { LS.set('kontor.theme', et.value); } catch (e) {} applyTheme(et.value); route(); });
+  $$('.pal-sw', main).forEach(b => b.addEventListener('click', () => { try { LS.set('kontor.palette', b.dataset.pal); } catch (e) {} applyTheme(themeGet()); route(); }));
   for (const wl of [$('#w-lang', main), $('#e-lang', main)]) if (wl) wl.addEventListener('change', async () => { if (wl.value === LANG) return; try { await api('/api/language', {language: wl.value}); setLang(wl.value); } catch (e) { wl.value = LANG; toast(e.message, 5000); } });
   const abr = $('#add-bereich', main); if (abr) { bindBereichKonten(main); abr.addEventListener('click', () => { $('#bereiche').insertAdjacentHTML('beforeend', bereichForm({name: t('neuer_bereich'), id: '', accounts: [], main_area: false}, $$('#bereiche .item').length)); bindDel(main); bindBereichKonten($('#bereiche .item:last-child')); bereichMvState(); }); }
   const bli = $('#bereiche', main); if (bli) {

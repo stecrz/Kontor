@@ -1,6 +1,6 @@
 # Oberfläche im Einzelnen
 
-Teil von `CLAUDE.md` (Oberfläche, Was wo gepflegt wird) – lesen, wenn man `docs/ui`, die Modellauswahl oder Browser-Tests ändert.
+Teil von `CLAUDE.md` (Oberfläche, Was wo gepflegt wird) – lesen, wenn man `docs/ui`, die Modellauswahl, die Farben (`web/app.css`) oder Browser-Tests ändert.
 
 ## docs/ui – was jede Stelle zeigt
 `docs/ui` (Englisch, nur für den Assistenten; Kontor als Ganzes in `kontor.md`, er steht im Systemtext): je Seite eine Datei, Überschrift
@@ -22,9 +22,27 @@ Nutzer wirklich etwas bringt: das gründlichste Modell, das gut läuft – richt
 Dokumente nicht taugt, steht so da; was nicht in den Arbeitsspeicher passt, nennt, was es braucht, und lässt sich nicht laden. Kontor
 wechselt das gewählte Modell nie von selbst.
 
+<a id="farbschemata"></a>
+## Farbschemata
+Einstellungen → Allgemein, je Gerät (`kontor.palette`, `data-palette` am `<html>`; neben `kontor.theme`/`data-theme`): Neutral
+(Standard, setzt nichts) und Schemata aus zwei Grundfarben und einer Akzentfarbe, je hell und dunkel – hell ist die helle Grundfarbe
+der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbschemata neben Hell und Dunkel“). Regeln:
+- Ein Schema setzt nur Flächen, Grautöne und Akzent (`--bg` … `--side-fg`, Liste in `test_tour.SCHEME_TOKENS`) – nie die Farben der
+  Grafiken (`--c-*`, `--cf-*`, `--cat*`), Plus/Minus (`--pos`, `--neg`) oder Warnungen: Farbe trägt in Kontor Bedeutung.
+- Grundflächen nur getönt (OKLCH-Buntheit um 0,01–0,05): kräftige Flächen machen die Grafiken schlechter lesbar. Die Grautöne sind
+  die neutralen mit gleicher Abstufung, eingefärbt.
+- Akzent nie rot, koralle, orange (Minus, Warnung) oder grün/limette (Plus) – `test_accent_never_money_colours`. Ein heller Akzent
+  (Gelb, Messing) trägt hell keine Schrift: dort ist `--accent` die dunkle Grundfarbe und der Akzent ihre Schrift (`--accent-ink`).
+  `--accent-soft` (Auswahl, Hinweise, eigene Nachrichten) nie in Gelb- oder Orangetönen – sonst sähe ein Hinweis aus wie eine Warnung.
+- Lesbar: jede Schrift auf ihrem Grund mindestens 4,5 : 1 (`ColourSchemes.test_readable`); auf den Seiten nichts unter der Richtlinie,
+  was es in Neutral nicht ist (`test_colour_schemes`).
+- Gedruckt wird immer hell und neutral. Ein neues Schema: zwei Blöcke in `web/app.css` (hell, dunkel – alle Werte als Hex), seine
+  Scheibe (`.pal-sw[data-pal=…]`), `PALETTES` in `web/app.js`, Name und Tooltip (`farbe_<name>`, `farbe_<name>_tip`) in `web/i18n.js`.
+  Ansehen: `python3 tests/preview.py <ordner> '#overview' --palette <name>`.
+
 ## Browser-Tests
 Neue Browser-Tests warten auf einen Zustand (`until(…)`, `wait_for_function`), nie eine feste Zeit, und vergleichen Maße miteinander,
 nie mit festen Pixeln oder Schriftbreiten. GitHub prüft, was es lokal nicht gibt – Safari-Engine (WebKit), andere Schriften,
 langsamere Rechner; lokal läuft nur Chrome, und `release.py` lässt Browser-Tests weg (sie laufen auf GitHub) außer denen, die
-`--tests` nennt. Ansehen: `python3 tests/preview.py <ordner> '#route'` (hell/dunkel, Mac/iPhone; `--js` z. B. für ganze Tabellen) –
+`--tests` nennt. Ansehen: `python3 tests/preview.py <ordner> '#route'` (hell/dunkel, Mac/iPhone; `--js` z. B. für ganze Tabellen; `--palette` ein Farbschema) –
 Skill `ui-check`.
