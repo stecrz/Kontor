@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.147 (2026-11-28 22:51)
+- Hilfe: Suche nach „anders kategorisiert“ findet den Abschnitt zu Konflikten mit MoneyMoney
+- Entwicklung: Hilfesuche im Browser wird vor jeder Version mit geänderter Hilfe geprüft
+
 ## 3.17.146 (2026-11-28 19:47)
 - Kategorisieren: Konflikte – wartete deine Zuordnung und hast du in MoneyMoney anders kategorisiert, wählst du unter „Konflikte“: MoneyMoney behalten oder deine eintragen
 - Übersicht: nennt Konflikte mit MoneyMoney unter Offen

@@ -15,7 +15,8 @@ what to do; nothing half is ever pushed.
         shows in the next chat's briefing, which fixes it ("fix ci").
 
 The checks: node --check, pyflakes, ESLint (page changed), the tests the change touches (tests/affected.py) without a browser,
-400 random cases when money logic changed, the starter with Python 3.9 when it changed, and what --tests names (with a browser,
+400 random cases when money logic changed, the starter with Python 3.9 when it changed, the help page's search in a browser
+when the help or its search words changed, and what --tests names (with a browser,
 e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer"). The page tests in a browser run on GitHub for every
 push (Chrome and Safari's engine) -- here they take long and are flaky on a slow machine. The checks run in the background and
 are kept per state of the files: a call waits at most ~9 minutes; still running -> "läuft noch", the same command again waits on.
@@ -45,6 +46,7 @@ PY39 = os.path.expanduser("~/py39/bin/python")
 OWN = ("VERSION", "CHANGELOG.md")                                   # written by this script only
 CALC = ("rules.py", "model.py", "report.py", "core.py", "realestate.py", "tax.py", "tests/test_fuzz.py")   # money logic: more random cases
 STARTER = ("kontor.py", "pyboot.py", "tests/test_python.py")       # what Apple's Python 3.9 runs
+HELP_SEARCH = ("docs/help.de.md", "docs/help.en.md", "tests/search_words.json", "tests/test_findable.py")  # the help page's search: in a browser
 POINT = re.compile(r"^[^:\n]{2,40}: \S[^\n]*$")
 BIG = 2 * 1024 * 1024
 WAIT = float(os.environ.get("KONTOR_RELEASE_WAIT", "540"))         # seconds one call waits for the checks
@@ -154,6 +156,8 @@ def run_checks(extra):
         if not os.path.exists(PY39):
             return False, "Python 3.9 für den Starter fehlt: erst `bash .claude/tools/setup.sh`."
         steps.append(("Starter mit Python 3.9", [PY39, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_python.py"], quiet))
+    if any(f in HELP_SEARCH for f in files):   # a few seconds; twice it was red only on GitHub
+        steps.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
     steps += [("Tests " + e, pytest + e.split(), env) for e in extra]
     for name, cmd, e in steps:
         code, since = run_logged(cmd, e)
