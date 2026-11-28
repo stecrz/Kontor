@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.133 (2026-11-28 16:09)
+- KI-Assistent: Ausgewogen ohne Abschneiden – mittlere Denkstufe des Modells oder eine vorher genannte Grenze
+
 ## 3.17.132 (2026-11-28 15:44)
 - Einstellungen: Farbschemata Kobalt, Messing, Signal und Violett neben Neutral – je zwei Grundfarben und eine Akzentfarbe, hell und dunkel, je Gerät
 - Entwicklung: Farbschemata nachgerechnet (Kontrast, Akzent nie Rot oder Grün) und im Browser geprüft; Vorschau mit --palette

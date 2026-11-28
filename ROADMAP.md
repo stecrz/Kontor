@@ -228,6 +228,14 @@ anhängen – nie löschen.
   gelesenen Tabellen, Texte oder Listen hineinkopieren, nichts doppelt denken. Grenze je Schritt bei „Ausgewogen“ bleibt 4.000
   Token (nicht gesenkt: eine Grenze schneidet mitten im Gedanken ab, trifft gerade die schweren Fragen und widerspräche „Antworten
   vor Tempo“; wer es schneller will, wählt „Schnell“ – je Gerät gemerkt). (umgesetzt am 2026-11-28, im Changelog „KI-Assistent: denkt auf Englisch und knapp“)
+  Danach (Nutzer, 2026-11-28): Eine Grenze, die blind mittendrin abschneidet, ist bei „Ausgewogen“ falsch – bei einer zweiteiligen
+  Frage wäre die eine Hälfte durchdacht, die andere nicht. Drei Stufen bleiben: „Schnell“ ohne Nachdenken, „Gründlich“ ohne
+  Grenze, „Ausgewogen“ ein gleichmäßiger Mittelweg, den das Modell vorher kennt. Umsetzung: Kennt die Vorlage des Modells eigene
+  Denkstufen (Qwen3.8; sonst, was llama.cpp meldet), nimmt „Ausgewogen“ die mittlere – ohne Grenze daneben (darauf ist das Modell
+  trainiert: es plant den kürzeren Gedanken selbst). Kennt es keine (Qwen3.5/3.6, Gemma 4), bleibt die Grenze von 4.000 Token je
+  Schritt, steht aber vorher in der Frage (etwa 2.500 Wörter – knapp darunter), damit es sein Nachdenken darauf einteilt; die
+  Grenze fängt nur noch ab, was es trotzdem überzieht. Bleibt bei allen Stufen: die Grenze, wo der Kontext nicht mehr reicht
+  (sonst würde die Antwort abgeschnitten). (umgesetzt am 2026-11-28, im Changelog „KI-Assistent: Ausgewogen ohne Abschneiden“)
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.

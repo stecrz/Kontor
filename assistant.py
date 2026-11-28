@@ -73,6 +73,10 @@ log = logging.getLogger("kontor.assistant")
 FOLDER = "assistant"                               # in Kontor's data folder: llama.cpp and the model files
 EFFORTS = ("fast", "balanced", "thorough")
 THINK_BUDGET = 4000            # "balanced": at most this many tokens of thinking before each step of an answer (a lookup, the answer itself)
+# ... for a model whose chat template knows no levels of thinking of its own, told in the question beforehand (words: about 5/8
+# of the tokens, a little under the limit -- it plans its thought to fit, rather than being cut off halfway)
+THINK_TOLD = ("[Kontor: thinking effort for this question: balanced -- think at most about {:,} words before each step of its answer (a lookup or "
+              "the answer itself); plan your thoughts to fit, finish them, then act.]")      # ("for this question": it stays with it in the conversation)
 # (what the model's thinking ends with when it runs into that limit -- llama.cpp puts it there: a thought that just breaks off
 # leaves the answer without its conclusion -- is the text s_ki_denken_ende)
 ANSWER_ROOM = 2000             # tokens kept free for the answer itself in every step: thinking gets what is left beside them, at most
@@ -790,6 +794,7 @@ class Assistant:
             # the demo: only what its panel needs (is the assistant on and ready, its rights, the effort, dictating) -- nothing
             # about this Mac (memory, disk, folders), what is installed or newer, the model's name or the websites trusted here
             return dict(out, settings={k: st[k] for k in DEMO_SETTINGS}, server={k: ai["server"].get(k) for k in ("state", "tps")})
+        out["think_limit"] = 0 if self._level(st) else THINK_BUDGET      # "balanced" with this model: the limit told beforehand, 0 = its own middle level (not in the demo: of the model set up)
         if local:                                       # what is installed, sizes, downloads: only on the Mac
             out.update({k: ai[k] for k in ("platform", "runtime", "models", "speech", "embed", "recommended", "checked", "check_error", "disk_free")}, load=ai["job"],
                        newer=self.newer(), updating=self.updating(),
@@ -5455,33 +5460,40 @@ class Assistant:
         ev, done = j.after(max(0, after), wait=1.0)
         return {"events": ev, "done": done and not j.events[max(0, after) + len(ev):]}
 
+    def _level(self, st: dict) -> str:
+        """The middle level of thinking of the model's own chat template, for "balanced" (Qwen3.8: medium -- without one it
+        takes its highest and thinks for minutes): "" where the template knows none or refuses it (LocalAI.caps)."""
+        caps = self.ai.caps or {}
+        level = model_tuning(str(st.get("model") or ""))["levels"].get("balanced") or ("medium" if "medium" in (caps.get("levels") or []) else "")
+        return level if level and level not in (caps.get("rejected") or []) else ""
+
     def _effort(self, st: dict, room: Optional[int] = None) -> dict:
         """What the thinking effort means for llama.cpp -- with the sampling the model's maker recommends for it (llm_local.tuning;
         nothing for a model Kontor does not know: llama.cpp's own defaults then):
         fast -- no thinking;
-        balanced -- it thinks before every step of an answer (each lookup and the answer itself), at most THINK_BUDGET tokens
-        each: a limit for the whole answer left nothing for the step that counts most, the answer after reading. Where the
-        model's chat template knows levels of thinking of its own (Qwen3.8: without one it takes its highest and thinks for
-        minutes), the middle one -- never one the template refuses (LocalAI.caps);
+        balanced -- a middle the model knows before it starts (user, 2026-11-28: never a thought cut off blindly halfway, half a
+        question thought through and half not): where its chat template knows levels of thinking of its own, the middle one
+        (_level), with no limit beside it -- it plans a shorter thought itself; where it knows none, a limit of THINK_BUDGET
+        tokens before every step of an answer (each lookup and the answer itself), which the question tells it beforehand
+        (THINK_TOLD) -- a limit for the whole answer left nothing for the step that counts most, the answer after reading;
         thorough -- no limit, the template's own level.
         room: the tokens this step has left for thinking and answer together -- thinking never gets more than that less the
         answer's own room (ANSWER_ROOM, in a small context an eighth of it): else a thought fills what is left and the answer
-        is cut off or the context runs over. So "thorough" has a limit too where the room is tight.
+        is cut off or the context runs over. So "thorough" and a "balanced" with its level have a limit too where the room is tight.
         Both names of the limit are sent (llama.cpp builds before b9982 read only thinking_budget_tokens)."""
         tune = model_tuning(str(st.get("model") or ""))
         if st["effort"] == "fast":
             return dict(tune["plain"], reasoning_effort="none", chat_template_kwargs={"enable_thinking": False})
         out = dict(tune["think"])
         left = None if room is None else max(0, room - min(ANSWER_ROOM, int(st.get("context") or CONTEXTS[0]) // 8))
-        if st["effort"] != "balanced" and left is not None and left < int(st.get("context") or CONTEXTS[0]) // 4:      # (thorough: a limit only where it is tight)
-            out.update(reasoning_budget_tokens=left, thinking_budget_tokens=left, reasoning_budget_message="\n\n" + tr("s_ki_denken_ende"))
-        if st["effort"] == "balanced":
+        level = self._level(st) if st["effort"] == "balanced" else ""
+        if st["effort"] == "balanced" and not level:          # no level of its own: the limit it was told (THINK_TOLD)
             most = THINK_BUDGET if left is None else min(THINK_BUDGET, left)
             out.update(reasoning_budget_tokens=most, thinking_budget_tokens=most, reasoning_budget_message="\n\n" + tr("s_ki_denken_ende"))
-            caps = self.ai.caps or {}
-            level = tune["levels"].get("balanced") or ("medium" if "medium" in (caps.get("levels") or []) else "")
-            if level and level not in (caps.get("rejected") or []):
-                out["chat_template_kwargs"] = {"reasoning_effort": level}
+        elif left is not None and left < int(st.get("context") or CONTEXTS[0]) // 4:      # (a limit only where the room is tight)
+            out.update(reasoning_budget_tokens=left, thinking_budget_tokens=left, reasoning_budget_message="\n\n" + tr("s_ki_denken_ende"))
+        if level:
+            out["chat_template_kwargs"] = {"reasoning_effort": level}
         return out
 
     def _trim(self, messages: List[dict], st: dict, room: int = 0) -> List[dict]:
@@ -5645,6 +5657,8 @@ class Assistant:
             history = self._trim(list(conv["messages"]), st, room=_room_taken(asked))
             if st.get("memory") and not quick and question.strip():
                 turn[0]["content"] += self._fitting(job, st, conv, ctx, question, history)
+            if st["effort"] == "balanced" and not quick and not self._level(st):      # its limit, told before it thinks (kept with the question: the
+                turn[0]["content"] += "\n" + THINK_TOLD.format(THINK_BUDGET * 5 // 8)      # conversation stays the same from its start for the cache)
             retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
             seen: Dict[Tuple[str, str], int] = {}

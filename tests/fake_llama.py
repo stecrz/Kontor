@@ -323,6 +323,10 @@ def main():
                     m["content"] = "".join(str(x.get("text") or "") for x in m["content"] if x.get("type") == "text") + (" [%d Bild(er) gesehen]" % seen if seen else "")
             if pics and any("absturz" in str(m.get("content") or "") for m in users):
                 os._exit(3)                                 # falls over at a picture (as reported of some models)
+            told = re.compile(r"\n\[Kontor: thinking effort for this question: [^\n\]]*\]")      # Kontor's line after the question: the limit of "balanced"
+            for m in users:                                 # (for a model without levels of its own) -- not part of what was asked
+                if isinstance(m.get("content"), str):
+                    m["content"] = told.sub("", m["content"])
             q = str((users[-1] if users else {}).get("content") or "")
             if q.startswith(("[Page: ", "[Seite: ")) and "]\n" in q:           # Kontor's line before the question: where the user is
                 q = q.split("]\n", 1)[1]

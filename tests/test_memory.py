@@ -1249,7 +1249,7 @@ class InTheChat(_Assist):
         self.assertEqual(note["source"], {"how": "chat", "chat": self.a.conv["id"]})
         with open(self.beside("request.json"), encoding="utf-8") as f:
             asked = json.load(f)["messages"][-1]["content"]
-        self.assertTrue(asked.endswith("Merk dir: Ziel mit 45 finanziell frei\n[Kontor, not the user: noted: Ziel mit 45 finanziell frei]"), asked[-200:])
+        self.assertTrue(asked.endswith("Merk dir: Ziel mit 45 finanziell frei\n[Kontor, not the user: noted: Ziel mit 45 finanziell frei]\n" + TA.TOLD), asked[-400:])
         self.assertEqual([(c["what"], c["by"], c["title"], c["chat"]) for c in self.a.changes()], [("remember", "chat", "Ziel mit 45 finanziell frei", self.a.conv["id"])])
         saved = self.a.chat(self.a.conv["id"])["turns"][1]["parts"]
         self.assertEqual([(p["state"], p["text"]) for p in saved if p["k"] == "memory"], [("remembered", "Ziel mit 45 finanziell frei")])
@@ -1702,7 +1702,7 @@ class Fitting(_Assist):
         self.a.memory.merge({"v": 1, "notes": many}, quiet=True)
         self.ask("Was weißt du über meinen Urlaub?")
         asked = self.request()["messages"][-1]["content"]
-        block = asked[asked.index(A.RECALL_HEAD):]
+        block = asked[asked.index(A.RECALL_HEAD):asked.rindex("\n" + TA.TOLD)]                 # (after it, the limit of "balanced")
         self.assertLessEqual(len(block) - len(A.RECALL_HEAD), M.recall_budget(self.a.settings()["context"]) * 3 + 10)
         self.assertGreater(block.count("\n- ["), 5)
 
