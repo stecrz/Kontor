@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.136 (2026-11-28 17:31)
+- Entwicklung: Gedächtnis-Test unabhängig vom Tempo des Rechners
+
 ## 3.17.135 (2026-11-28 17:23)
 - Bedienung: jedes Feld, Menü und Diagrammfeld hat einen Namen für VoiceOver und Sprachsteuerung
 - Entwicklung: Rundgang prüft auf jeder Seite, dass jedes Bedienelement einen Namen hat
