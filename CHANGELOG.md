@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.145 (2026-11-28 19:13)
+- Entwicklung: Regeln – Standards nur, wo sie nichts an Dichte kosten; Restliste kleiner Tippflächen muss nicht leer werden
+
 ## 3.17.144 (2026-11-28 19:11)
 - Einstellungen: Farbschemata mit eigenen Farben für die Positionen (Neutral bleibt), Auftritt mächtiger und ruhiger
 - Einstellungen: Old Money – Messing (Marineblau, Creme, Messing) und neu Wald (Racing Green, Elfenbein, Cognac) statt Violett; Serifenschrift, goldene Haarlinien

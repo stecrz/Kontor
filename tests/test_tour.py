@@ -170,9 +170,9 @@ TAPS = r"""(async () => { const out = new Map();
 
 # Kinds of controls whose hit target is still below 44 pt on the iPhone (measured 2026-11-28, after fields, menus, buttons of the
 # usual size, the bars of tabs and areas and checkboxes got theirs: app.css, "touch"). The tour fails on any kind not listed -- nothing new may be small -- and
-# on a listed kind that is large enough now: the list only gets shorter, until it is empty (ROADMAP, "Testwelt ausbauen").
-# What is left needs the iPhone's layout itself changed: rows of tables under 44 pt, "?" between a label and its field,
-# links standing alone in a line, small buttons side by side.
+# on a listed kind that is large enough now: the list only gets shorter. It need not get empty (the user, 2026-11-28: not too
+# strictly by Apple's guidelines, Kontor stays technical and functional): what is left would need the iPhone's layout itself
+# made looser -- rows of tables under 44 pt, "?" between a label and its field, links standing alone, small buttons side by side.
 SMALL_TAPS = {
     # links standing alone in a line (16 to 32 high), pills
     "a", "a.cf-set", "a.mode-chip", "a.next", "a.ov-todo-i", "a.pill", "a.pv-diff", "a.small",
