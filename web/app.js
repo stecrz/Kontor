@@ -4633,7 +4633,7 @@ function cfDrawPie() {
     const ex = cx + (l.r + 3) * Math.sin(l.mid), ey = cy - (l.r + 3) * Math.cos(l.mid), kx = l.right ? tx - 5 : tx + 5;
     const mc = l.main ? Math.floor((labW + R2 - R1) / CWM) : maxCh, name = l.e.label.length > mc ? l.e.label.slice(0, mc - 1) + '…' : l.e.label;
     g += `<path class="cf-pie-lead" d="M${ex.toFixed(1)},${ey.toFixed(1)}L${kx.toFixed(1)},${(l.ly - 4).toFixed(1)}"/>`
-      + `<g class="cf-pie-lab${l.main ? ' main' : ''}" data-cftip="${l.tip}" data-pie="${l.i}"${l.kats && l.kats.length ? ` data-kats="${esc(JSON.stringify(l.kats))}" data-name="${esc(l.e.label)}"${l.est ? ' data-est="1"' : ''}` : ''}><rect class="cf-pie-hit" x="${(l.right ? tx - 4 : tx - hw(l, name) + 4).toFixed(1)}" y="${(l.ly - 19).toFixed(1)}" width="${hw(l, name).toFixed(1)}" height="32"/><text x="${tx.toFixed(1)}" y="${(l.ly - 6).toFixed(1)}" text-anchor="${anchor}" class="cf-pie-n">${l.key ? `<tspan class="cf-pie-k ${l.key}">● </tspan>` : ''}${esc(name)}</text>`
+      + `<g class="cf-pie-lab${l.main ? ' main' : ''}" data-cftip="${l.tip}" data-pie="${l.i}"${l.kats && l.kats.length ? ` data-kats="${esc(JSON.stringify(l.kats))}" data-name="${esc(l.e.label)}"${l.est ? ' data-est="1"' : ''} tabindex="0"` : ''}><rect class="cf-pie-hit" x="${(l.right ? tx - 4 : tx - hw(l, name) + 4).toFixed(1)}" y="${(l.ly - 19).toFixed(1)}" width="${hw(l, name).toFixed(1)}" height="32"/><text x="${tx.toFixed(1)}" y="${(l.ly - 6).toFixed(1)}" text-anchor="${anchor}" class="cf-pie-n">${l.key ? `<tspan class="cf-pie-k ${l.key}">● </tspan>` : ''}${esc(name)}</text>`
       + `<text x="${tx.toFixed(1)}" y="${(l.ly + 9).toFixed(1)}" text-anchor="${anchor}" class="cf-pie-m">${esc(F0(l.e.v))}${l.ch ? `<tspan class="${l.ch.cls}"> ${esc(l.ch.txt)}</tspan>` : ''}</text></g>`;
   }
   // the middle: the total and its change (hovering it names both periods and the amounts) -- or the position kept open
@@ -5346,7 +5346,7 @@ function vImmobilien(id) {
   let h = `<div class="toolbar"><span class="muted small">${t('kalkulationen_je_objekt_mehrere_szenar')}${more('setup-property')}</span><span class="sp"></span><button id="im-new" class="small" title="${esc(t('immo_neu_tip'))}">${t('neues_objekt')}</button></div>`;
   if (!list.length) return h + `<div class="card" data-ex="properties.list"><div class="v s">${t('noch_keine_immobilie')}</div><div class="d">${t('lege_ein_objekt_an_und')}</div></div>`;
   h += '<div class="cards k3" data-ex="properties.list">' + list.map(im => { const d = immoData(im.id) || {}; const K = d.figures || {}; const j1 = (d.years || []).find(j => j.months === 12) || (d.years || [])[0];
-    return `<div class="card clickable" data-im="${esc(im.id)}" style="cursor:pointer"><div class="l">${esc(BN(im.area) || im.area || '–')}${im.in_planning ? `<span class="tag">${t('in_planung')}</span>` : ''}</div><div class="v s">${esc(im.name)}</div>
+    return `<div class="card clickable" data-im="${esc(im.id)}" tabindex="0" style="cursor:pointer"><div class="l">${esc(BN(im.area) || im.area || '–')}${im.in_planning ? `<span class="tag">${t('in_planung')}</span>` : ''}</div><div class="v s">${esc(im.name)}</div>
       <div class="d">${K.purchase_price != null ? t('kaufpreis') + F0(K.purchase_price) + t('faktor') + FN(K.price_factor) + t('bruttorendite') + (K.gross_rental_yield != null ? FN(K.gross_rental_yield * 100) + ' %' : '–') : t('keine_kalkulation')}</div>
       <div class="d">${j1 ? t('cashflow') + j1.year + ': <b class="' + (j1.cashflow < 0 ? 'neg' : 'pos') + '">' + F0(j1.cashflow) + ` €</b> ${t('ek_rendite')} ` + (j1.return_on_equity != null ? FN(j1.return_on_equity * 100, 1) + ' %' : '–') + t('irr') + (K.irr != null ? FN(K.irr * 100, 1) + ' %' : '–') : ''}</div>
       ${(d.hints || []).length ? `<div class="d"><span class="pill warn">${tn('0_hinweise', d.hints.length)}</span></div>` : ''}</div>`; }).join('') + '</div>';
@@ -5493,7 +5493,8 @@ async function immoCalc() {
   catch (e) { const el = $('#im-err'); if (el) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 function bindImmo(main) {
-  $$('.card[data-im]', main).forEach(c => c.addEventListener('click', () => { go('#properties/' + c.dataset.im); }));
+  $$('.card[data-im]', main).forEach(c => { c.addEventListener('click', () => { go('#properties/' + c.dataset.im); });
+    c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); go('#properties/' + c.dataset.im); } }); });
   const nw = $('#im-new', main); if (nw) nw.addEventListener('click', async () => { const name = prompt(t('name_des_objekts')); if (!name) return; const b = S.area || ((S.CFG.areas || [])[0] || {}).id || ''; try { const r = await api('/api/properties', {action: 'create', name, area: b}); S.CFG = await api('/api/config'); go('#properties/' + r.property.id); } catch (e) { toast(e.message, 5000); } });
   const id = (location.hash.split('/')[1] || '').split('?')[0]; if (!id) return;
   const im = immoOf(id); if (!im) return;
@@ -5689,7 +5690,50 @@ function nameControls() {
     const name = box.textContent.replace(/\s+/g, ' ').trim(); if (name) el.setAttribute('aria-label', name.slice(0, 200));
   }
 }
-{ let frame = 0; new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; nameControls(); }); }).observe(document.body, {subtree: true, childList: true}); }
+// ---------------------------------------------------------------- the keyboard for what a click opens
+// What a click on a table opens, the keyboard opens too (WCAG 2.1.1; Apple's Human Interface Guidelines: full keyboard access): a
+// figure, a row or a heading that takes a click and is no button or link itself. A table is one stop for Tab -- its first such
+// cell, or the one left last (thousands of cells as stops of their own would bury everything behind them); the arrow keys
+// move between its cells, Home and End to the ends of the row, Enter or Space act as the click does. Cells are marked once
+// (data-kc) whenever the page draws something; one with a button, link or field inside is reached through that.
+const KEY_SEEN = new WeakSet(), KEY_INNER = 'a[href], button, input, select, textarea, summary, [tabindex]';
+function keyCells() {
+  const tables = new Set();
+  for (const el of document.querySelectorAll('#main td, #main th, #drawer td, #drawer th')) {
+    if (KEY_SEEN.has(el)) { if (el.hasAttribute('data-kc')) tables.add(el.closest('table')); continue; }
+    KEY_SEEN.add(el);
+    if (el.hasAttribute('tabindex') || getComputedStyle(el).cursor !== 'pointer' || el.querySelector(KEY_INNER) || el.closest('a[href], button, label')) continue;
+    el.setAttribute('data-kc', ''); el.tabIndex = -1; tables.add(el.closest('table'));
+    if (!el.textContent.trim() && !el.hasAttribute('aria-label')) { const name = controlName(el); if (name) el.setAttribute('aria-label', name); }
+  }
+  for (const tbl of tables) {          // one stop per table: the cell left last, else its first one in view
+    if (!tbl) continue;
+    const cur = tbl.querySelector('[data-kc][tabindex="0"]'); if (cur && cur.getClientRects().length) continue;
+    if (cur) cur.tabIndex = -1;          // (folded away since)
+    const first = [...tbl.querySelectorAll('[data-kc]')].find(c => c.getClientRects().length); if (first) first.tabIndex = 0;
+  }
+}
+document.addEventListener('keydown', e => {
+  const c = e.target; if (!(c instanceof HTMLElement) || !c.hasAttribute('data-kc') || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c.click(); return; }
+  const seen = x => x.getClientRects().length > 0, inRow = tr => [...tr.querySelectorAll('[data-kc]')].filter(seen);
+  const tr = c.parentElement, row = inRow(tr), i = row.indexOf(c), mid = (r => r.left + r.width / 2)(c.getBoundingClientRect());
+  let to = null;
+  if (e.key === 'ArrowRight') to = row[i + 1]; else if (e.key === 'ArrowLeft') to = row[i - 1];
+  else if (e.key === 'Home') to = row[0]; else if (e.key === 'End') to = row[row.length - 1];
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {          // the next row that has such cells: the one of them under (above) this one
+    const rows = [...c.closest('table').rows], step = e.key === 'ArrowDown' ? 1 : -1;
+    for (let k = rows.indexOf(tr) + step; k >= 0 && k < rows.length && !to; k += step) {
+      const cs = inRow(rows[k]); if (cs.length) to = cs.reduce((a, x) => { const m = (r => r.left + r.width / 2)(x.getBoundingClientRect()); return !a || Math.abs(m - mid) < a[1] ? [x, Math.abs(m - mid)] : a; }, null)[0]; }
+  } else return;
+  e.preventDefault();
+  if (to && to !== c) { c.tabIndex = -1; to.tabIndex = 0; to.focus(); }
+});
+document.addEventListener('focusin', e => {          // clicked or tapped: the table's stop is where the user is
+  const c = e.target; if (!(c instanceof HTMLElement) || !c.hasAttribute('data-kc') || c.tabIndex === 0) return;
+  c.closest('table').querySelectorAll('[data-kc][tabindex="0"]').forEach(x => { x.tabIndex = -1; }); c.tabIndex = 0;
+});
+{ let frame = 0; new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; nameControls(); keyCells(); }); }).observe(document.body, {subtree: true, childList: true}); }
 function drawerAgain(key) {
   const c = DRW.closed; DRW.closed = null;
   if (c && c.key === key && Date.now() - c.t < 800) return true;

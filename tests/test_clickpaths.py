@@ -1273,6 +1273,86 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class KeyboardTest(_Kontor, unittest.TestCase):
+    """What a click on a table opens, the keyboard opens (3.17.140; the user, 2026-11-28: operated as Apple's guidelines and the
+    usual standards say): a table is one stop for Tab, the arrow keys move between its cells that take a click, Home and End to
+    the ends of the row, Enter and Space act as the click -- the side window opens, Esc closes it and the cell has the focus
+    again; the cell the keyboard stands on shows a ring. In Chromium and in Safari's engine. (That every page's clickable
+    parts are reached at all: test_tour, KEYS.)"""
+
+    def test_cells_by_keyboard(self):
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.world_seed, c.assistant, c.lang = "random", 832507012, False, "de"
+        d = tempfile.mkdtemp(prefix="kontor-keys-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        shut = "!document.querySelector('#drawer').classList.contains('open')"
+        at = "(() => { const a = document.activeElement; return a && a.hasAttribute('data-kc') ? [a.closest('table').rows.length ? [...a.closest('table').rows].indexOf(a.parentElement) : -1, a.cellIndex] : null; })()"
+        try:
+            with sync_playwright() as p:
+                engines = [p.chromium.launch()]
+                try:
+                    engines.append(p.webkit.launch())
+                except Exception:
+                    pass                       # Safari's engine not installed here: Chromium only
+                for b in engines:
+                    name, errors = b.browser_type.name, []
+                    ctx = b.new_context(viewport={"width": 1440, "height": 900}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                    pg = ctx.new_page()
+                    pg.on("pageerror", lambda e: errors.append(str(e)))
+                    self.sign_in(pg, base, c)
+                    pg.evaluate("location.hash = '#cashflow'")
+                    T.until(pg, "!!document.querySelector('#main table.cf-tbl td.tx[data-kc]')"); TT.settle(pg)
+                    # one stop for Tab in every table that has such cells
+                    self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main table')].map(t => t.querySelectorAll('[data-kc]').length ? t.querySelectorAll('[data-kc][tabindex=\"0\"]').length : 1).filter(n => n !== 1)"), [], name)
+                    # a cell with a figure, with neighbours right and below: the keyboard put on it
+                    pg.evaluate("""() => { const vis = el => el.getClientRects().length > 0;
+                        const c = [...document.querySelectorAll('#main table.cf-tbl:not(.cf-names) td.tx[data-kc]')].find(el => vis(el) && /\\d/.test(el.textContent) && el.nextElementSibling && el.nextElementSibling.hasAttribute('data-kc')
+                            && [...el.closest('table').rows].slice([...el.closest('table').rows].indexOf(el.parentElement) + 1).some(r => [...r.querySelectorAll('[data-kc]')].some(vis)));
+                        c.dataset.fig = '1'; c.focus(); }""")
+                    start = pg.evaluate(at)
+                    self.assertTrue(start, name)
+                    self.assertEqual(pg.evaluate("[document.querySelector('[data-fig]').tabIndex, document.querySelector('[data-fig]').closest('table').querySelectorAll('[data-kc][tabindex=\"0\"]').length]"), [0, 1], name)
+                    pg.keyboard.press("ArrowRight")
+                    right = pg.evaluate(at)
+                    self.assertEqual((right[0], right[1] > start[1]), (start[0], True), "%s: → %s %s" % (name, start, right))
+                    self.assertEqual(pg.evaluate("getComputedStyle(document.activeElement).outlineStyle"), "solid", "%s: no ring on the cell" % name)
+                    pg.keyboard.press("ArrowLeft")
+                    self.assertEqual(pg.evaluate(at), start, name)
+                    pg.keyboard.press("ArrowDown")
+                    down = pg.evaluate(at)
+                    self.assertGreater(down[0], start[0], "%s: ↓ %s %s" % (name, start, down))
+                    pg.keyboard.press("ArrowUp")
+                    self.assertEqual(pg.evaluate(at)[0], start[0], name)
+                    pg.keyboard.press("End"); end = pg.evaluate(at)
+                    pg.keyboard.press("Home"); home = pg.evaluate(at)
+                    self.assertTrue(home[0] == end[0] == start[0] and home[1] <= start[1] <= end[1] and home[1] < end[1], "%s: Home/End %s %s %s" % (name, home, start, end))
+                    self.assertEqual(pg.evaluate("document.activeElement.closest('table').querySelectorAll('[data-kc][tabindex=\"0\"]').length"), 1, name)
+                    # Enter acts as the click: the side window; Esc closes it, the cell has the focus again; Space the same
+                    pg.evaluate("document.querySelector('[data-fig]').focus()")
+                    for key in ("Enter", "Space"):
+                        pg.keyboard.press(key); T.until(pg, DRAWER_READY, 6)
+                        pg.keyboard.press("Escape"); T.until(pg, shut, 4); TT.settle(pg)
+                        self.assertTrue(pg.evaluate("document.activeElement === document.querySelector('[data-fig]')"), "%s: after Esc the focus is not on the cell again (%s)" % (name, key))
+                    # the list of transactions: a row opens by the keyboard as well
+                    pg.evaluate("location.hash = '#transactions'")
+                    T.until(pg, "location.hash === '#transactions' && !!document.querySelector('#main tbody td[data-kc]')"); TT.settle(pg)
+                    pg.evaluate("document.querySelector('#main tbody td[data-kc]').focus()")
+                    pg.keyboard.press("Enter"); T.until(pg, "document.querySelector('#drawer').classList.contains('open')", 6)
+                    pg.keyboard.press("Escape"); T.until(pg, shut, 4)
+                    self.assertEqual(errors, [], name)
+                    ctx.close()
+                for b in engines:
+                    b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.assistant_stop(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+
 class CheckerTest(unittest.TestCase):
     """The layout check finds what it looks for, on a page made of mistakes -- and lets pass what is meant so."""
 

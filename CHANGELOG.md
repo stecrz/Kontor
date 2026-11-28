@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.140 (2026-11-28 18:00)
+- Bedienung: Tabellen mit der Tastatur – Tab springt in die Tabelle, Pfeiltasten wechseln die Zelle, Enter oder Leertaste öffnet wie ein Klick (Cashflow, Bilanz, Planung, Umsätze)
+- Immobilien: Karten mit Tab und Enter zu öffnen
+- Entwicklung: Rundgang prüft auf jeder Seite, dass alles Klickbare mit der Tastatur erreichbar ist
+
 ## 3.17.139 (2026-11-28 17:52)
 - Einstellungen: Farbschemata mit eigenem Auftritt – Licht hinter der Seite, Glas, Verläufe auf Schaltflächen, eigene Ecken und Schrift (Messing: Serifenschrift, Signal: technische Ziffern), Nettovermögen in der Farbe des Schemas
 - Einstellungen: Messing hell mit marineblauer Seitenleiste, Signal hell markiert die gewählte Seite gelb

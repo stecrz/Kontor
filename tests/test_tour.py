@@ -122,6 +122,25 @@ NAMED = r"""(async () => { const out = [];
       if (vis(el) && !el.disabled && el.getAttribute('aria-hidden') !== 'true' && !said(el)) out.push(desc(el));
   return [...new Set(out)]; })()"""
 
+# what a click opens, the keyboard reaches (WCAG 2.1.1; Human Interface Guidelines, full keyboard access): everything in the page
+# or an open side window that shows the hand is a button, link or field, stands in one or holds one, has a place in the order
+# of Tab -- or is a cell of a table with one stop for Tab and the arrow keys between its cells (app.js: keyCells, data-kc).
+# (An element that only inherits the hand is judged by the one it has it from.)
+KEYS = r"""(async () => { const out = [];
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const vis = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
+  const desc = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : el.className && el.className.baseVal ? '.' + el.className.baseVal.split(/\s+/)[0] : '');
+  const stop = 'a[href], button, input, select, textarea, summary, label, [contenteditable], [tabindex]:not([tabindex="-1"]), [data-kc]';
+  for (const R of document.querySelectorAll('#main, #drawer.open')) for (const el of R.querySelectorAll('*')) {
+    if (!vis(el) || getComputedStyle(el).cursor !== 'pointer') continue;
+    if (el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer') continue;
+    if (el.matches('#cf-flow .cf-fl-l')) continue;          // (a band's name in the flow chart: the band itself is the stop for what both open)
+    if (el.matches('.cf-pie-lab') && document.querySelector('.cf-pie-sl[data-pie="' + el.dataset.pie + '"][tabindex="0"]')) continue;          // (a slice's name without transactions of its own: the slice is the stop)
+    if (!el.closest(stop) && !el.querySelector(stop)) out.push(desc(el)); }
+  for (const t of document.querySelectorAll('#main table, #drawer.open table')) { const kc = [...t.querySelectorAll('[data-kc]')].filter(vis), n = kc.filter(c => c.tabIndex === 0).length;
+    if (kc.length && n !== 1) out.push('table' + (t.className ? '.' + t.className.split(/\s+/)[0] : '') + ': ' + n + ' stops for Tab'); }
+  return [...new Set(out)]; })()"""
+
 CHECKS = r"""(() => {
   const out = {overflow: null, keys: [], junk: [], contrast: []};
   const vis = el => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0; };
@@ -494,6 +513,8 @@ class PageTourTest(unittest.TestCase):
                 r = pg.evaluate(CHECKS)
                 for miss in pg.evaluate(NAMED):
                     problems.append("%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, miss))
+                for miss in pg.evaluate(KEYS):
+                    problems.append("%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, miss))
                 if (device, theme, lang) == VIEWS[0] and tab not in HIDDEN:
                     for miss in pg.evaluate(PLACES, known):
                         problems.append("%s %s: nicht beschrieben (data-ex, docs/ui): %s" % (view, h, miss))
@@ -530,6 +551,8 @@ class PageTourTest(unittest.TestCase):
                     ex = pg.evaluate(EXPLAINED, [known if device == "mac" else None, "#drawer"])
                     for miss in pg.evaluate(NAMED):
                         problems.append("%s %s Seitenfenster %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, js[:40], miss))
+                    for miss in pg.evaluate(KEYS):
+                        problems.append("%s %s Seitenfenster %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, js[:40], miss))
                     for miss in ex["unexplained"]:
                         problems.append("%s %s Seitenfenster %s: Bedienelement ohne Tooltip oder „?“: %s" % (view, h, js[:40], miss))
                     for miss in ex["numbers"]:

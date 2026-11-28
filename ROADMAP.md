@@ -744,7 +744,7 @@ Fertig, wenn
   keinen; `NAMED`). Gemessen am 28.11.2026 am iPhone über 70 Seiten, noch ohne Prüfung, weil erst ein Umbau sie grün machte:
   Tippflächen – 159 Arten von Bedienelementen unter 24 px (WCAG 2.2 AA; darunter die Sprünge und Links im Text der Hilfe, die
   WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; Tastatur – 56 Arten klickbarer
-  Tabellenzellen (Umsätze, Planung, Cashflow, Bilanz) sind mit Tab nicht erreichbar. Dann: sichtbarer Fokus auf jedem
+  Tabellenzellen (Umsätze, Planung, Cashflow, Bilanz) waren mit Tab nicht erreichbar: erledigt in 3.17.140 (`keyCells`, `KEYS`). Dann: sichtbarer Fokus auf jedem
   Bedienelement, Esc/Enter in jedem Dialog, weniger Bewegung respektiert – je als Prüfung im Rundgang wie `NAMED`; (4) dieselben Sonderfälle in den
   Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
 
