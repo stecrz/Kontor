@@ -56,6 +56,8 @@ FOUND_CLICKS += [552234862]     # 3.17.96 (by hand, iPhone, WebKit, under load -
 FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKit; under load only): the same on a page change from the
                                 # balance or the cash flow -- the new page drawn inside an observer's callback (WebKit runs a finished
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
+FOUND_CLICKS += [587775456]     # 3.17.137 (a run by hand, the walk's own mistake of 3.17.131): a cell armed on the cash flow page, a row
+                                # tapped on another page later -- taken for a first tap that shows no numbers
 FOUND_CLICKS += [103983820, 308844772]     # 3.17.131 (a night): on the iPhone the first tap on a cell of the heat map showed no numbers
                                             # right after its side window was closed (the walk: "opens no second time"; it taps twice
                                             # now, as a user does); a reference to a booking that other rules had taken away -- Kontor
@@ -613,11 +615,15 @@ class Walk:
             return
         self.js("p => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); document.querySelector(p).dataset.cp = '1'; }", path)
         self.note("wieder geöffnet")
+        was = self.js("typeof CF !== 'undefined' && CF.armed || ''")
         if not self.press(how_opened):
             return
         # by touch the first tap on a month or a cell of the cash flow's charts shows its numbers, the second acts -- each time
-        # anew, also after its side window was closed
-        if self.mobile and how_opened == "click" and self.until(ARMED + " || document.querySelector('#drawer').classList.contains('open')", 2) and self.js(ARMED):
+        # anew, also after its side window was closed (armed by this very tap: a cell tapped once on the cash flow page and
+        # left there stays armed, whatever is tapped on another page later -- the night after 3.17.131 took a row of the
+        # transactions for it)
+        armed = "w => (%s) && CF.armed !== w" % ARMED
+        if self.mobile and how_opened == "click" and self.until("w => (%s) && CF.armed !== w || document.querySelector('#drawer').classList.contains('open')" % ARMED, 2, was or "-") and self.js(armed, was or "-"):
             if not self.js(TIP_SHOWN):
                 self.problem("das erste Tippen zeigt die Zahlen der Stelle nicht")
             self.note("zweites Tippen")

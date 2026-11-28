@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.137 (2026-11-28 17:42)
+- Cashflow: am iPhone zeigt ein einmal angetipptes Feld seine Zahlen erneut, nachdem die Seite verlassen wurde
+- Entwicklung: Klickpfade – ein auf der Cashflow-Seite angetipptes Feld zählt auf anderen Seiten nicht mehr mit
+
 ## 3.17.136 (2026-11-28 17:31)
 - Entwicklung: Gedächtnis-Test unabhängig vom Tempo des Rechners
 

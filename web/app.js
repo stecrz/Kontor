@@ -4977,6 +4977,7 @@ function txPanel(title, f) {
 const yearAgo = () => { const n = new Date(), d = new Date(n.getFullYear() - 1, n.getMonth(), (n.getMonth() === 1 && n.getDate() === 29 ? 28 : n.getDate()) + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function bindCfCharts(main) {
   if (CF.ro) { CF.ro.disconnect(); CF.ro = null; }
+  CF.armed = null;          // a cell tapped once before the page was left or drawn anew: its numbers are gone, the next tap shows them again
   const wrap = $('.cf-charts', main); if (!wrap) return;
   const draw = () => { cfDrawBridge('liq'); cfDrawBridge('nw'); cfDrawMonths(); cfDrawPie(); cfDrawHeat(); cfDrawFlow(); };
   draw();

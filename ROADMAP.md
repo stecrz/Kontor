@@ -597,6 +597,11 @@ anhängen – nie löschen.
   Auch Einstellungen und der KI-Assistent sollen getestet werden, soweit möglich. Die Bedienung soll sich an üblichen Standards
   orientieren (Programmier- und UX-Standards: Kontor bedient sich nicht wesentlich anders als andere Apps) – dafür soll es Tests
   geben. Stand und Offenes: „Testwelt ausbauen“ unten. (Sonderfälle der Datenwelten: umgesetzt in 3.17.134)
+- **Bedienung nach Apples Richtlinien und üblichen Standards – was abweicht, wird umgebaut, ohne Rückfrage** (Nutzer, 2026-11-28):
+  Auf die Frage, ob zu kleine Tippflächen und nicht per Tastatur erreichbare Tabellenzellen umgebaut werden sollen: Das ist keine
+  Entscheidung, die er treffen muss – alles soll nach Apples Richtlinien (Human Interface Guidelines) und den sonstigen Standards
+  (WCAG) sauber funktionieren; wo das nicht der Fall ist, wird umgebaut. Künftig also nicht fragen, sondern messen, umbauen und
+  als Prüfung im Rundgang festhalten. Stand: „Testwelt ausbauen“ unten, Punkt (3).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
