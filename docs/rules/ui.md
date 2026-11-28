@@ -40,14 +40,24 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Schrift für Titel (`--display`) und große Zahlen (`--hero`). Ein Schema darf seine Seitenleiste eigens färben (`… .side { … }`;
   Messing hell: in seinen dunklen Farben). Schrift steht nie allein auf einem Verlauf oder Licht: gemessen wird an den einfachen
   Farben, auch an der Stelle, wo das Licht am stärksten ist (`ColourSchemes.test_readable`).
+- Verläufe ohne Stufen: 8 Bit je Farbe machen aus einem weichen Licht auf dunklem Grund sichtbare Ringe (Safari dithert nicht,
+  Chrome schon – der Nutzer sah sie in der Mac-App). Über dem Licht und auf Glas liegt deshalb ein feines Rauschen (`--grain`, ein
+  eigenes SVG als `data:`, etwa zwei Farbstufen) – `test_flat_old_money_and_grain`; ein neues Licht oder Glas bekommt es mit.
+- Die Kopfzeile hat in Ruhe nichts Eigenes – durchsichtig, kein Filter (ein `saturate()` färbte das Licht dahinter und zeigte eine
+  Kante neben dem Titel; Nutzer, 2026-11-28); Glas erst, wenn die Seite darunter scrollt (`under-bar` aus app.js), dann von der
+  Seitenleiste bis zum Fensterrand, ebenso die Suche der Hilfe – `test_bar_on_top_in_a_scheme`.
 - Grundflächen nur getönt (OKLCH-Buntheit um 0,01–0,05): kräftige Flächen machen die Grafiken schlechter lesbar. Die Grautöne sind
   die neutralen mit gleicher Abstufung, eingefärbt.
 - Ausstrahlung: ein Finanztool für Vermögensaufbau – mächtig, erfolgreich, nie verspielt (Nutzer, 2026-11-28). Verläufe nur innerhalb
   eines Farbtons (Metall), kein Farbwechsel; Licht gedämpft; mindestens ein Schema im Old-Money-Stil (Messing, Wald: deckende Flächen,
-  goldene Haarlinie, Serifenschrift, Titel halbfett). Die Schrift eines Schemas gilt auf allen Seiten (Titel, Überschriften,
-  Kartentitel, große Zahlen), nicht nur in der Kopfzeile. Die Kopfzeile hat keine eigene Grundfarbe (sie stand als Band vor dem Licht).
+  goldene Haarlinie, Serifenschrift, Titel halbfett) und eines ganz ohne Licht und Verlauf (Bordeaux – Nutzer, 2026-11-28: ein echtes
+  Old-Money-Schema, das hochwertig wirkt, ohne weichen Farbübergang): matt wie Papier und Leder, kein Glas, Schaltflächen in einer
+  Farbe (`--accent-2` = `--accent`), goldene Doppellinie um die Karten, Baskerville, fast eckig; hell mit Seitenleiste in Ochsenblut.
+  Die Schrift eines Schemas gilt auf allen Seiten (Titel, Überschriften, Kartentitel, große Zahlen), nicht nur in der Kopfzeile. Die
+  Kopfzeile hat keine eigene Grundfarbe (sie stand als Band vor dem Licht; Glas erst beim Scrollen, siehe oben).
 - Akzent nie in kräftigem Rot, Koralle, Orange (Minus, Warnung) oder Grün/Limette (Plus) – `test_accent_never_money_colours`; eine
-  tiefe Grundfarbe als Akzent (Marineblau, Racing Green) ist kein solches Signal. Ein heller Akzent
+  tiefe Grundfarbe als Akzent (Marineblau, Racing Green, Ochsenblut mit OKLCH-Buntheit unter 0,07) ist kein solches Signal;
+  `--accent-soft` dort nie rosa oder weinrot (sähe aus wie ein Fehler, `--err-bg`), sondern steingrau. Ein heller Akzent
   (Gelb, Messing) trägt hell keine Schrift: dort ist `--accent` die dunkle Grundfarbe und der Akzent ihre Schrift (`--accent-ink`).
   `--accent-soft` (Auswahl, Hinweise, eigene Nachrichten) nie in Gelb- oder Orangetönen – sonst sähe ein Hinweis aus wie eine Warnung;
   nur in der Seitenleiste (dort stehen keine Hinweise) darf die gewählte Seite gelb markiert sein (Signal hell).

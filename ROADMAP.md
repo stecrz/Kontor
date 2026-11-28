@@ -605,6 +605,16 @@ anhängen – nie löschen.
   und **Violett ist durch „Wald“ ersetzt** (British Racing Green, Elfenbein, Cognac-Leder – Old Money vom Landsitz; hell mit
   grüner Seitenleiste neben Elfenbein). Grund: Violett war das schwächste Schema für einen Finanzauftritt (wirkte verspielt), zwei
   Old-Money-Welten – Stadt/Privatbank und Landsitz/Club – decken den Wunsch besser ab. (umgesetzt in 3.17.144)
+  Danach (Nutzer, 2026-11-28): (1) Neben Wald fehlte ihm immer noch ein echtes Old-Money-Schema, das sehr hochwertig und wertvoll
+  wirkt – ohne weichen Farbübergang. Neu daher **Bordeaux** (Bordeaux/Ochsenblut, Elfenbein, Gold; das dritte klassische
+  Old-Money-Motiv neben Privatbank und Landsitz: der Club): ganz matt wie Papier und Leder – kein Licht hinter der Seite, kein Glas,
+  keine Verläufe, Schaltflächen in einer Farbe; goldene Doppellinie um die Karten (wie ein Schmucketui), Baskerville, fast eckige
+  Ecken; hell mit Seitenleiste in Ochsenblut. Messing bleibt daneben (nichts weggenommen). Bewusst nicht: kräftiges Weinrot als
+  Akzent (heißt Minus) – hell gedecktes Ochsenblut, dunkel Gold; die Auswahl steingrau statt rosa (sähe aus wie ein Fehler).
+  (2) Unter dem Seitentitel stand eine Kante: die Kopfzeile färbte das Licht hinter sich (`saturate()`) und begann 24 px neben der
+  Seitenleiste – jetzt in Ruhe ganz durchsichtig, Glas erst, wenn die Seite darunter scrollt, dann über die volle Breite. (3) Bei den
+  Schemata mit Licht waren Stufen im Verlauf zu sehen (Safari dithert 8-Bit-Verläufe nicht, Chrome schon): ein feines Rauschen
+  darüber löst sie auf. (umgesetzt in 3.17.148)
 - **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
   irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
   sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach

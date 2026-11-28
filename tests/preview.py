@@ -1,7 +1,7 @@
 """Look at Kontor's interface with the made-up test data: pages as images, light and dark, MacBook and iPhone.
 
 Usage: python3 tests/preview.py OUT_DIR ['#route' ...] [--lang de|en] [--nur hell|dunkel] [--nur mac|iphone] [--palette NAME] [--js CODE]
---palette: a colour scheme (app.css, data-palette: cobalt, brass, signal, forest; default neutral) -- in the file names.
+--palette: a colour scheme (app.css, data-palette: cobalt, brass, signal, forest, bordeaux; default neutral) -- in the file names.
 --js: JavaScript run on each page before the picture (e.g. whole tables: "document.querySelectorAll('.wrap').forEach(w => w.style.maxHeight = 'none')").
 Without routes: all main pages. Booked as on a first sync with everything new (nothing older waits). The assistant is
 switched on with the tests' stand-in for llama.cpp (no model, nothing downloaded).

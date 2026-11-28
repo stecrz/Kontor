@@ -63,7 +63,7 @@ Die **Einrichtung** ist ein geführter Weg durch genau diese Seiten: alle Bauste
 7. **Buchungsregeln** (optional) – Darlehen, Beteiligungen, Kontenspiegel.
 8. **Immobilien**, **Steuer**, **Belege**, **iPhone-Zugriff**, **KI-Assistent** (alle optional).
 
-Danach erstellt „Auswertung erstellen“ die erste Auswertung. Die Sprache (Deutsch oder Englisch) wählst du auf der Anmeldeseite, in der Einrichtung oder unter Einstellungen → Allgemein. Dort stellst du auch das Erscheinungsbild ein: dunkel (Standard), hell oder wie das System – und ein Farbschema: Neutral (Standard) oder Kobalt, Messing, Signal, Wald mit je zwei Grundfarben und einer Akzentfarbe, hell wie dunkel, jedes mit eigenem Auftritt, eigener Schrift und eigenen Farben für die Positionen (Messing und Wald im Old-Money-Stil); Plus und Minus bleiben grün und rot, gedruckt wird neutral. Alles je Gerät und sofort, ohne Speichern.
+Danach erstellt „Auswertung erstellen“ die erste Auswertung. Die Sprache (Deutsch oder Englisch) wählst du auf der Anmeldeseite, in der Einrichtung oder unter Einstellungen → Allgemein. Dort stellst du auch das Erscheinungsbild ein: dunkel (Standard), hell oder wie das System – und ein Farbschema: Neutral (Standard) oder Kobalt, Messing, Signal, Wald, Bordeaux mit je zwei Grundfarben und einer Akzentfarbe, hell wie dunkel, jedes mit eigenem Auftritt, eigener Schrift und eigenen Farben für die Positionen (Messing, Wald und Bordeaux im Old-Money-Stil, Bordeaux ganz matt: ohne Licht und Verlauf, goldene Doppellinie um die Karten); Plus und Minus bleiben grün und rot, gedruckt wird neutral. Alles je Gerät und sofort, ohne Speichern.
 
 <a id="app"></a>
 ### Als App

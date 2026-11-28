@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.148 (2026-11-28 23:53)
+- Farbschemata: neues Schema Bordeaux – Old Money ganz matt: Bordeaux, Elfenbein, Gold, goldene Doppellinie um die Karten, ohne Licht und Verlauf
+- Farbschemata: keine Kante mehr unter dem Seitentitel – die Kopfzeile ist durchsichtig, Glas erst beim Scrollen
+- Farbschemata: weiche Verläufe ohne sichtbare Stufen (Safari, Mac-App)
+
 ## 3.17.147 (2026-11-28 22:51)
 - Hilfe: Suche nach „anders kategorisiert“ findet den Abschnitt zu Konflikten mit MoneyMoney
 - Entwicklung: Hilfesuche im Browser wird vor jeder Version mit geänderter Hilfe geprüft

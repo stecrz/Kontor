@@ -73,9 +73,9 @@ const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : '
 const themeGet = () => { try { return ['light', 'auto'].includes(LS.get('kontor.theme')) ? LS.get('kontor.theme') : 'dark'; } catch (e) { return 'dark'; } };
 const PRINT = {on: false, off: null, theme: null};          // printing (below): always light and neutral
 // and the colour scheme, also per device: two base colours and an accent, light and dark each (app.css, data-palette) -- neutral sets none
-const PALETTES = ['neutral', 'cobalt', 'brass', 'signal', 'forest'];
+const PALETTES = ['neutral', 'cobalt', 'brass', 'signal', 'forest', 'bordeaux'];
 const palText = k => ({neutral: [t('farbe_neutral'), t('farbe_neutral_tip')], cobalt: [t('farbe_cobalt'), t('farbe_cobalt_tip')], brass: [t('farbe_brass'), t('farbe_brass_tip')],
-  signal: [t('farbe_signal'), t('farbe_signal_tip')], forest: [t('farbe_forest'), t('farbe_forest_tip')]})[k];          // [name, tooltip]
+  signal: [t('farbe_signal'), t('farbe_signal_tip')], forest: [t('farbe_forest'), t('farbe_forest_tip')], bordeaux: [t('farbe_bordeaux'), t('farbe_bordeaux_tip')]})[k];          // [name, tooltip]
 const paletteGet = () => { try { const p = LS.get('kontor.palette'); return PALETTES.includes(p) ? p : 'neutral'; } catch (e) { return 'neutral'; } };
 function applyTheme(v) {
   const sys = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -4193,6 +4193,9 @@ function pageHandover() {
   PAGE_DOCKED = now;
 }
 window.addEventListener('scroll', pageKeep, {passive: true}); $('main').addEventListener('scroll', pageKeep, {passive: true});
+// the bar on top: see-through while nothing lies under it, glass once the page scrolls under it (a colour scheme: app.css, under-bar)
+const barUnder = () => document.body.classList.toggle('under-bar', Math.max(document.scrollingElement.scrollTop, $('main').scrollTop) > 0);
+window.addEventListener('scroll', barUnder, {passive: true}); $('main').addEventListener('scroll', barUnder, {passive: true});
 matchMedia('(min-width:1280px)').addEventListener('change', pageHandover);
 // what a ResizeObserver does, in the next frame and once per frame: a chart redrawn inside the observer changes sizes again in the
 // same frame, and the browser reports a loop (e.g. while the assistant's panel slides in beside the page)

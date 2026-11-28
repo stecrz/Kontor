@@ -532,6 +532,27 @@ class ColourSchemes(unittest.TestCase):
                 if chroma >= 0.07:          # a vivid hue (a deep base colour as racing green or navy is no signal)
                     self.assertFalse(hue < 45 or hue > 345 or 125 <= hue <= 165, "%s %s --%s %s: Rot oder Grün (%.0f°)" % (name, mode, k, t[k], hue))
 
+    def test_flat_old_money_and_grain(self):
+        """Bordeaux is old money without light or gradient (the user, 2026-11-28: a real old-money scheme -- no soft gradient):
+        no light behind the page, no glass, buttons in one colour, a double gold fillet around the cards. The schemes with light
+        lay a fine grain over it (8 bits per colour step a soft gradient into rings on a dark ground -- the user saw them in
+        Safari), an image of its own (data:, no source from outside)."""
+        b = self.schemes["bordeaux"]
+        for mode, t in b.items():
+            self.assertEqual(t["accent-2"], t["accent"], mode)                                          # buttons: one colour
+            for g in ("glow-1", "glow-2"):
+                self.assertTrue(t[g].endswith(",.0)"), (mode, g))                                       # no light
+        for rule in (':root[data-palette="bordeaux"] body::before { content:none; }',
+                     ':root[data-palette="bordeaux"] :is(.side, .ov-card, .lc, .cf-card) { -webkit-backdrop-filter:none; backdrop-filter:none; }'):
+            self.assertIn(rule, self.css)
+        self.assertRegex(self.css, r':root\[data-palette="bordeaux"\] :is\([^)]*\.ov-card[^)]*\) \{ box-shadow:inset 0 0 0 3px var\(--head\), inset 0 0 0 4px var\(--edge-line\)')
+        grain = re.search(r':root\[data-palette\] \{ --grain:url\("([^"]+)"\); \}', self.css)
+        self.assertTrue(grain and grain.group(1).startswith("data:image/svg+xml,"), "grain")
+        self.assertNotIn("http", grain.group(1).replace("http://www.w3.org/2000/svg", ""))
+        self.assertIn(":root[data-palette] body::before { content:\"\"; position:fixed; inset:0; z-index:-1; pointer-events:none;\n  background:var(--grain), radial-gradient(", self.css)
+        self.assertIn(":root[data-palette] :is(.topbar, .help-top) { background:transparent;", self.css)              # nothing of its own at rest
+        self.assertEqual([x for x in self.css.splitlines() if ".topbar" in x and "saturate" in x], [])                   # tinted the light behind it (the user)
+
     def test_chosen_in_the_settings(self):
         js = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
         i18n = open(os.path.join(ROOT, "web", "i18n.js"), encoding="utf-8").read()
@@ -724,7 +745,7 @@ class PageTourTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#settings'"); settle(pg)
                 self.assertIsNone(pg.evaluate("document.documentElement.dataset.palette"))           # neutral: none
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.pal-sw')].map(b => [b.dataset.pal, b.getAttribute('aria-checked')])"),
-                                 [["neutral", "true"], ["cobalt", "false"], ["brass", "false"], ["signal", "false"], ["forest", "false"]])
+                                 [["neutral", "true"], ["cobalt", "false"], ["brass", "false"], ["signal", "false"], ["forest", "false"], ["bordeaux", "false"]])
                 state = """[document.documentElement.dataset.palette || null, localStorage.getItem('kontor.palette'),
                   document.querySelector('meta[name="theme-color"]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
                   (document.querySelector('.pal-sw.on') || {}).dataset?.pal]"""
@@ -761,6 +782,47 @@ class PageTourTest(unittest.TestCase):
                 worse = ["%s %s %s „%s“: %s" % (k[1], k[0], k[2], k[3], v) for k, v in sorted(low.items())
                          if any(pal != "neutral" and ("neutral" not in v or q < v["neutral"] * 0.9) for pal, q in v.items())]
                 self.assertEqual(worse, [], "\n".join(worse))
+                self.assertEqual(errors, [])
+            finally:
+                b.close()
+
+    def test_bar_on_top_in_a_scheme(self):
+        """The bar on top in a colour scheme (the user, 2026-11-28: the ground behind the title stood out, tinted, with an edge
+        beside it): nothing of its own while nothing lies under it -- see-through, no filter, from the sidebar to the window's
+        edge; glass once the page scrolls under it, see-through again at the top. The light behind the page with its grain;
+        Bordeaux: no light, plain paper instead of glass, a double fillet around the cards."""
+        bar = """() => { const t = document.querySelector('.topbar'), m = document.querySelector('main'), c = getComputedStyle(t), r = t.getBoundingClientRect(), mr = m.getBoundingClientRect();
+          return [document.body.classList.contains('under-bar'), c.backgroundColor, c.backdropFilter || c.webkitBackdropFilter || 'none', Math.round(r.left - mr.left), Math.round(mr.right - r.right)]; }"""
+        go = lambda pg, h: (pg.evaluate("h => { location.hash = h; }", h), pg.evaluate("route()") if pg.evaluate("location.hash") == h else None, settle(pg))
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                ctx = b.new_context(**DEVICES["mac"]); pg = ctx.new_page()
+                errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", PASSWORD)
+                pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                for theme in ("dark", "light"):
+                    for pal in ("cobalt", "bordeaux"):
+                        pg.evaluate("([t, p]) => { localStorage.setItem('kontor.theme', t); localStorage.setItem('kontor.palette', p); applyTheme(t); }", [theme, pal])
+                        go(pg, "#help"); pg.evaluate("window.scrollTo(0, 0)"); settle(pg)
+                        self.assertGreater(pg.evaluate("document.scrollingElement.scrollHeight - innerHeight"), 400)
+                        self.assertEqual(pg.evaluate(bar), [False, "rgba(0, 0, 0, 0)", "none", 0, 0], (theme, pal))
+                        pg.evaluate("window.scrollTo(0, 400)"); settle(pg)
+                        under = pg.evaluate(bar)
+                        self.assertTrue(under[0], (theme, pal)); self.assertNotEqual(under[1], "rgba(0, 0, 0, 0)", (theme, pal))
+                        self.assertEqual(under[2], "none" if pal == "bordeaux" else "blur(20px)", (theme, pal))
+                        pg.evaluate("window.scrollTo(0, 0)"); settle(pg)
+                        self.assertFalse(pg.evaluate(bar)[0], (theme, pal))
+                        go(pg, "#overview")
+                        light, card = pg.evaluate("[getComputedStyle(document.body, '::before').backgroundImage, getComputedStyle(document.querySelector('.ov-card')).boxShadow]")
+                        if pal == "bordeaux":
+                            self.assertEqual(pg.evaluate("getComputedStyle(document.body, '::before').content"), "none")
+                            self.assertEqual(card.count("inset"), 2, card)                                  # the double fillet
+                        else:
+                            self.assertTrue(light.startswith('url("data:image/svg+xml,') and "radial-gradient" in light, light[:80])
                 self.assertEqual(errors, [])
             finally:
                 b.close()
