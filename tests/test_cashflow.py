@@ -2254,6 +2254,50 @@ class SavingByRecipient(Reconciles):
         self.assertTrue(any(f["severity"] == "warning" and "Kontokorrent" in f["text"] for f in found))
 
 
+class PlanInterestAsBooked(PlanAddsUp):
+    """The planning's interest is what the booking rule would book (3.17.158; ROADMAP, open after the review of 3.17.0): exactly,
+    then to the cent, half a cent away from zero -- on the debt of the month before, or a twelfth of the year's interest on its
+    base with December taking the cent left over; never the float rounding that lost a cent now and then."""
+
+    TXS = [(1, "darl", date(2026, 2, 2), -400000.0, {"iban": "DE11"}), (2, "giro", date(2026, 2, 2), 400000.0, {"iban": "DE13"}),
+           (3, "giro", date(2026, 3, 1), -1500.0, {"iban": "DE13"}), (4, "darl", date(2026, 3, 1), 1500.0, {"iban": "DE11"}),
+           (5, "darl", date(2026, 3, 31), -600.0, {"purpose": "Zinsen · #kontor-zins-2026-03"})]
+
+    def plan(self, model, rate, payment=2500.0):
+        import rules
+        ds = build(self.TXS)["Privat"]
+        report.apply_plan(ds, {"loans": {"Darlehen Hausbau": {"interest_percent_pa": rate, "model": model, "payment": payment}}},
+                          core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}))
+        self.assertPlanAddsUp(ds)
+        zins = rows(ds, "financing")["Darlehen Hausbau / Zinsen"]["plan"]["amounts"]
+        proj = next(r for r in ds["balance"]["projection"]["rows"] if r.get("name") == "Darlehen Hausbau")["amounts"]
+        return ds, zins, proj, rules
+
+    def test_on_the_debt_of_the_month_before(self):
+        rate = 4.14          # (one month of this debt at exactly half a cent -- the floats gave a cent less)
+        ds, zins, proj, rules = self.plan("remaining_debt_monthly", rate)
+        pm, prev, floats_differ = ds["plan_months"], ds["actual_until"], False
+        for mk in pm:
+            before = -(proj.get(prev) if prev in proj else next(r for r in ds["balance"]["rows"] if r.get("name") == "Darlehen Hausbau")["amounts"][prev])
+            want = rules._interest_of("remaining_debt_monthly", before, rate, int(mk[5:]))
+            self.assertEqual(zins[mk], -want, mk)
+            floats_differ = floats_differ or rules._interest_floats("remaining_debt_monthly", before, rate, int(mk[5:])) != want
+            prev = mk
+        self.assertTrue(floats_differ, "no month at half a cent: the case proves nothing -- choose another rate")
+
+    def test_a_twelfth_of_the_year_and_december_the_rest(self):
+        rate = 3.0
+        ds, zins, proj, rules = self.plan("yearly_base", rate, payment=1000.0)
+        base = -proj["2026-12"]
+        months = ["2027-%02d" % m for m in range(1, 13)]
+        self.assertTrue(set(months) <= set(ds["plan_months"]))
+        from model import part
+        yearly, per = part(base, rate, 100), part(part(base, rate, 100), 1, 12)
+        self.assertEqual([zins[mk] for mk in months[:11]], [-per] * 11)
+        self.assertEqual(round(-sum(zins[mk] for mk in months), 2), yearly)          # the year's interest to the cent
+        self.assertEqual(zins["2027-12"], -rules._interest_of("yearly_base", base, rate, 12))
+
+
 class InterestAndDividends(Reconciles, PlanAddsUp):
     """DRS 21 (German GAAP, no choice; user 2026-11-26, for every area, private ones too): interest and dividends received are
     investing (a group of their own, Kapitalerträge), interest paid and distributions paid financing -- none of them in the

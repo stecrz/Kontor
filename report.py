@@ -38,6 +38,7 @@ import categorize
 from categorize import party_key, suggest as suggest_category
 from model import Account, Ledger, Tx, add_months, month_end, month_key, months_between, norm_cat, legacy_cat
 from model import MARK, marks_in
+from model import cents as to_cent, part as exact_part      # (named apart: apply_plan has a loop variable `part`)
 from i18n import tr, trn
 
 ROLES = ["cash", "securities", "term_investments", "real_estate", "participations", "tangibles", "receivables", "other", "liabilities",
@@ -2675,7 +2676,7 @@ def equity_ratio(ledger: Ledger, config: dict, roles: Dict[str, str], bereiche: 
                 continue
             sub = look(lk["accounts"], mk, seen | {lk["n"]})
             unknown += sub["unknown"]
-            firmen.append({"name": lk["name"], "share": lk["share"], "debts": sub["sum"], "pro_rata": round(lk["share"] * sub["sum"], 2),
+            firmen.append({"name": lk["name"], "share": lk["share"], "debts": sub["sum"], "pro_rata": exact_part(sub["sum"], lk["share"]),
                            "accounts": sub["accounts"] + [[t["name"], t["pro_rata"]] for t in sub["businesses"]]})
         return {"own": round(own, 2), "accounts": sorted(konten, key=lambda x: -x[1]), "businesses": firmen, "unknown": unknown,
                 "sum": round(own + sum(f["pro_rata"] for f in firmen), 2)}
@@ -3290,6 +3291,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     liq_total = {mk: round(sum((r["amounts"][mk] or 0.0) for r in leaf_rows if r["role"] == "cash"), 2) for mk in ist}
     bal: Dict[str, float] = {r["id"]: (r["amounts"][ist[-1]] or 0.0) for r in leaf_rows}
     year_base: Dict[str, Dict[int, float]] = defaultdict(dict)
+    off_in: Dict[str, set] = defaultdict(set)          # loan -> years in which a month up to November owed nothing (December then no remainder)
     for r in leaf_rows:
         if r["role"] == "cash":
             continue
@@ -3341,7 +3343,18 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
                 base = max(0.0, year_base[uuid][yr] * sign)
             else:
                 base = owed
-            interest = round(base * st["rate"] / 1200.0, 2) if owed > 0.005 else 0.0
+            # as Kontor books it (rules._interest_of): exactly, then to the cent; on the year's base a twelfth, December the cent
+            # left over (not in a year the debt was paid off for a month) -- the preview and the booking agree to the cent
+            if owed <= 0.005:
+                interest = 0.0
+                if mo < 12:
+                    off_in[uuid].add(yr)
+            elif st["model"] == "yearly_base":
+                yearly = exact_part(base, st["rate"], 100)
+                per = exact_part(yearly, 1, 12)
+                interest = to_cent(yearly - 11 * per) if mo == 12 and yr not in off_in[uuid] else per
+            else:
+                interest = exact_part(base, st["rate"], 1200)
             principal = min(max(st["payment"] - interest, 0.0), owed)
             if st["interest"]:
                 st["interest"]["plan"]["proposal"][mk] = round(sign * interest, 2)
@@ -3386,14 +3399,14 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         # Wertentwicklung / Kalkulation / Beteiligung an anderem Bereich
         for uuid, (pct, basis) in growth_of.items():
             if uuid in bal and pct and uuid not in immo_wert:
-                bal[uuid] = round(bal[uuid] + (basis if basis is not None else bal[uuid]) * pct / 1200.0, 2)
+                bal[uuid] = round(bal[uuid] + exact_part(basis if basis is not None else bal[uuid], pct, 1200), 2)
         for uuid, series in immo_wert.items():
             if uuid in bal and mk in series:
                 bal[uuid] = round(float(series[mk]), 2)
         for uuid, (bid, anteil) in fremd_link.items():
             src = (fremd_nw or {}).get(bid) or {}
             if uuid in bal and mk in src:
-                bal[uuid] = round(float(src[mk]) * anteil, 2)
+                bal[uuid] = exact_part(float(src[mk]), anteil)          # a share as the participation rule books it (model.part)
         for uuid in bal:
             if by_uuid[uuid]["role"] != "cash":
                 plan_rows[uuid][mk] = bal[uuid]

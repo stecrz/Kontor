@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.158 (2026-11-29 15:24)
+- Planung: Zinsen und Anteile in der Vorschau auf den Cent wie gebucht (kein verlorener halber Cent, Dezember-Rest bei Jahresbasis)
+
 ## 3.17.157 (2026-11-29 14:49)
 - KI-Assistent: Bezug angeklickt und gleich weitergeklickt – keine falsche Meldung „nicht mehr gefunden“
 
