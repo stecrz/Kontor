@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.160 (2026-11-29 16:31)
+- Hilfe: Heatmap (höchstens zehn Positionen) und Ring (Gegenposten) beschrieben, wie sie rechnen
+
 ## 3.17.159 (2026-11-29 16:30)
 - KI-Assistent: Internetsuche lässt „Q3 2025“, „H1/2026“, „KW 12 2025“ zu
 - KI-Assistent: Internetsuche sendet kein Datum mehr in der Form 21/11/1990 oder 1990_11_21
