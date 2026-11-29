@@ -492,6 +492,10 @@ anhängen – nie löschen.
   und „Kategorisieren“ (laufende Arbeit, nichts zum Einrichten). Abgelöst: die Reihenfolge aus 3.15.2 („Buchungsregeln vor
   Cashflow-Positionen, Kategorisieren am Ende“). `#accounts` öffnet weiter die Konten (dort warten neue Konten), obwohl
   „Bereiche“ vorne steht. (umgesetzt in 3.17.109)
+- **Einrichtung, Schritt 1: „App und Design“, jederzeit anpassbar** (Nutzer, 2026-11-29): Statt „Als App im Dock“ – der Schritt
+  führt zu Einstellungen → Allgemein, wo auch Erscheinungsbild und Farbschema liegen; ein allgemeinerer, kurzer Name ohne doppeltes
+  „App“. Wie jeder Schritt mit „Einrichten“/„Anpassen“ zu seiner Seite, auch nach dem Einrichten; „Mac-App öffnen“ bzw. „Als App
+  installieren“ bleiben, solange es dort noch zu tun ist. (umgesetzt in 3.17.152)
 - **Planung nicht in der Einrichtung** (Nutzer, 2026-11-27, auf Empfehlung): Grund wie beim Abgleich – ihre Annahmen (Horizont,
   Inflation, Steigerungen) haben Standardwerte, der Schritt galt mit der ersten Auswertung von selbst als „eingerichtet“, ohne
   dass man etwas tat; die Seite ist noch ALPHA, ihre Annahmen prüft man auf ihr selbst. (umgesetzt in 3.17.110)

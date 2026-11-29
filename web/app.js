@@ -1739,7 +1739,7 @@ function vEinrichtung(sub) {
   let h = `<div class="lang-pick" data-ex="setup.language"><label for="w-lang" class="small muted">${t('sprache_label')}</label><select id="w-lang">${langOpts()}</select></div>${S.KONTEN.length ? '' : `<div class="note">${t('noch_keine_konten_aus_moneymoney')}</div>`}<div class="setup-list" data-ex="setup.steps">`;
   MODULES.forEach((m, i) => {
     const ok = m.done();
-    h += `<div class="srow ${ok ? 'done' : ''}"><div class="n">${ok ? '✓' : i + 1}</div><div class="b"><div class="t">${esc(m.t)}<span class="pill ${ok ? 'ok' : (m.optional ? 'neutral' : 'warn')}">${ok ? t('eingerichtet') : (m.optional ? t('optional') : t('offen'))}</span></div><div class="d">${m.id === 'webapp' ? webappStep(ok) : esc(m.d)}</div></div><div class="a">${m.id === 'webapp' ? (!SHELL && macApp() && macApp().ready ? `<button id="mac-app-open" class="small">${t('mac_app_oeffnen')}</button>` : INSTALL_PROMPT && !ok ? `<button id="webapp-install" class="small">${t('als_app_installieren')}</button>` : '') : `<a href="${m.href}"><button class="small ${ok ? 'secondary' : ''}">${ok ? t('anpassen') : t('einrichten')}</button></a>`}</div></div>`;
+    h += `<div class="srow ${ok ? 'done' : ''}"><div class="n">${ok ? '✓' : i + 1}</div><div class="b"><div class="t">${esc(m.t)}<span class="pill ${ok ? 'ok' : (m.optional ? 'neutral' : 'warn')}">${ok ? t('eingerichtet') : (m.optional ? t('optional') : t('offen'))}</span></div><div class="d">${m.id === 'webapp' ? webappStep(ok) : esc(m.d)}</div></div><div class="a">${setupAction(m, ok)}</div></div>`;
   });
   h += '</div>';
   const miss = setupMissing(), close = setupOpen()
@@ -1748,6 +1748,15 @@ function vEinrichtung(sub) {
   h += `<div data-ex="setup.finish"><div class="actions">${close}<button id="check-btn" class="secondary">${t('einrichtung_pruefen')}</button>${hq('einrichtung_knoepfe')}</div><div id="findings-e" class="findings"></div></div>`;
   if (!S.DATA) h += `<div class="card" data-ex="setup.report"><h3>${t('erste_auswertung_erstellen')}</h3><div class="small muted">${t('liest_alle_umsaetze_aus_moneymoney')}</div><div class="actions"><button id="w-report" class="small">${t('auswertung_erstellen')}</button></div></div>`;
   return h;
+}
+// a step's button: its page ("Einrichten", once done "Anpassen"); step 1 opens the Mac app or installs Kontor as an app where that
+// is still to do here -- and leads to Einstellungen -> Allgemein (appearance, colour scheme) once done
+function setupAction(m, ok) {
+  const page = `<a href="${m.href}"><button class="small ${ok ? 'secondary' : ''}">${ok ? t('anpassen') : t('einrichten')}</button></a>`;
+  if (m.id !== 'webapp') return page;
+  if (!SHELL && macApp() && macApp().ready) return `<button id="mac-app-open" class="small">${t('mac_app_oeffnen')}</button>${ok ? page : ''}`;
+  if (INSTALL_PROMPT && !ok) return `<button id="webapp-install" class="small">${t('als_app_installieren')}</button>`;
+  return page;
 }
 function mmhStep1(st) {
   const off = !(st.moneymoney || {}).running;

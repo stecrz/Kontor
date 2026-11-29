@@ -6437,10 +6437,11 @@ class WebAppTest(unittest.TestCase):
                 # step 1, in the browser: open, with the way right in it (here not Safari: "open this page in Safari, then ...")
                 pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(".setup-list")
                 first = pg.query_selector(".srow")
-                self.assertIn("Als App im Dock", first.inner_text()); self.assertNotIn("done", first.get_attribute("class"))
+                self.assertIn("App und Design", first.inner_text()); self.assertNotIn("done", first.get_attribute("class"))
                 if not pg.evaluate("!!INSTALL_PROMPT"):
                     self.assertIn("Diese Seite in Safari öffnen, dann Ablage → Zum Dock hinzufügen", first.inner_text())
-                    self.assertIsNone(first.query_selector("button"))                        # Safari's own menu does it: no button that cannot
+                    # Safari's own menu does it: no button that cannot -- only the way to its page, as in every step
+                    self.assertEqual(first.eval_on_selector_all(".a button", "bs => bs.map(b => [b.innerText, b.closest('a').getAttribute('href')])"), [["Einrichten", "#settings"]])
                 # the same way under Einstellungen -> Allgemein
                 pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#webapp-row")
                 if not pg.evaluate("!!INSTALL_PROMPT"):
@@ -6469,7 +6470,9 @@ class WebAppTest(unittest.TestCase):
                 wait_shell(pg2); pg2.wait_for_selector(".setup-list")
                 self.assertEqual(pg2.evaluate("location.hash"), "#setup")
                 self.assertIn("done", pg2.query_selector(".srow").get_attribute("class"))
-                self.assertIn("Kontor in einem eigenen Fenster", pg2.query_selector(".srow").inner_text())
+                self.assertIn("Eigenes Fenster mit Symbol im Dock", pg2.query_selector(".srow").inner_text())
+                # done, and still to adjust like every step (appearance, colour scheme): "Anpassen" leads to Einstellungen -> Allgemein
+                self.assertEqual(pg2.eval_on_selector_all(".srow:first-child .a button", "bs => bs.map(b => [b.innerText, b.closest('a').getAttribute('href')])"), [["Anpassen", "#settings"]])
                 until_flag(True)
                 pg2.evaluate("location.hash = '#settings'"); pg2.wait_for_selector("#webapp-row")
                 self.assertEqual(pg2.inner_text("#webapp-row"), "Läuft als App")
@@ -7010,6 +7013,11 @@ class MacAppBrowserTest(unittest.TestCase):
                 # in the browser: the button, in the setup's step 1 and under Einstellungen -> Allgemein
                 pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(".srow #mac-app-open")
                 self.assertIn("Mac-App öffnen – im Dock mit rechter Maustaste", pg.query_selector(".srow").inner_text())
+                buttons = "() => [...document.querySelectorAll('.srow:first-child .a button')].map(b => b.innerText)"
+                self.assertEqual(pg.evaluate(buttons), ["Mac-App öffnen"])                      # still to do: only that
+                pg.evaluate("S.CFG.ui = Object.assign({}, S.CFG.ui, {webapp: true}); route()"); until(pg, "document.querySelector('.srow.done')")
+                self.assertEqual(pg.evaluate(buttons), ["Mac-App öffnen", "Anpassen"])          # done (the app ran once): its page too
+                pg.evaluate("S.CFG.ui.webapp = false")
                 pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#webapp-row #mac-app-open")
                 self.assertEqual(pg.inner_text("#webapp-row"), "Mac-App öffnen")
                 pg.click("#mac-app-open"); until(pg, "!document.querySelector('#mac-app-open').disabled")
@@ -7705,7 +7713,7 @@ class BrowserWizardTest(unittest.TestCase):
                 wait_shell(pg); pg.wait_for_selector(".setup-list")                            # the very first start: straight into the setup
                 self.assertEqual(pg.evaluate("location.hash"), "#setup")
                 self.assertEqual(pg.query_selector(".srow .n").inner_text().strip(), "1")      # geordnete Liste, Schritt 1 offen
-                self.assertIn("Als App im Dock", pg.query_selector(".srow").inner_text())     # step 1: Kontor as an app
+                self.assertIn("App und Design", pg.query_selector(".srow").inner_text())     # step 1: Kontor as an app, its look
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_einrichtung_leer.png"), full_page=True)
                 pg.click(".srow a[href='#settings/moneymoney'] button"); pg.wait_for_selector(".steps")
                 self.assertIn("Wofür", pg.evaluate("document.querySelector('.steps .hq').dataset.tip"))      # Erklaerung im Hilfe-Symbol

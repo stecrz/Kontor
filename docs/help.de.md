@@ -54,7 +54,7 @@ Die **Einrichtung** ist ein geführter Weg durch genau diese Seiten: alle Bauste
 
 ![Einrichtung](img/de/setup.png)
 
-1. **Als App im Dock** (optional) – Kontor in einem eigenen Fenster: „Mac-App öffnen“, im Dock behalten und dort weitermachen ([Als App](#app)).
+1. **App und Design** (optional) – Kontor in einem eigenen Fenster: „Mac-App öffnen“, im Dock behalten und dort weitermachen ([Als App](#app)); „Anpassen“ führt zu Einstellungen → Allgemein mit Erscheinungsbild und Farbschema.
 2. **MoneyMoney** – MoneyMoney läuft und ist entsperrt; macOS fragt beim ersten Mal, ob Kontor MoneyMoney steuern darf (Automation). Erlauben.
 3. **Bereiche** – welche Konten zusammengehören.
 4. **Konten** – Bereich, Position und Verlauf jedes Kontos bestätigen.

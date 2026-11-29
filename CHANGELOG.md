@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.152 (2026-11-29 03:36)
+- Einrichtung: Schritt 1 heißt „App und Design“ (statt „Als App im Dock“)
+- Einrichtung: Schritt 1 auch nach dem Einrichten über „Anpassen“ änderbar
+
 ## 3.17.151 (2026-11-29 03:31)
 - Bilanz: gestapelte Diagramme ohne Fläche zwischen Monaten, in denen eine Position 0 ist
 - Entwicklung: Test für die Glättung gestapelter Flächen

@@ -704,6 +704,7 @@ label .hq { vertical-align:-2px; }
 .srow.done .n { background:var(--ok-bg); color:var(--ok-fg); }
 .srow .t { font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .srow .d { color:var(--muted); font-size:12.5px; margin-top:2px; }
+.srow .a { display:flex; gap:6px; flex-wrap:wrap; }
 .acct-table select { font-size:12px; padding:3px 22px 3px 6px; }
 .acct-table td, .acct-table th { padding:5px 6px; }
 .acct-table td.nowrap { white-space:nowrap; }

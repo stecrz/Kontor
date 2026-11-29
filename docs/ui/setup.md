@@ -10,8 +10,9 @@ The language of Kontor (Deutsch or English), as under Einstellungen → Allgemei
 ## setup.steps — Schritte
 One row per step, numbered (✓ when done), with a pill "eingerichtet" (done), "offen" (needed, not done) or "optional", and a
 button "Einrichten" or "Anpassen" leading to its page. Steps and when they count as done:
-- **Als App im Dock** (optional): Kontor in its own window – Kontor's Mac app, or the browser's way to install it (the row says
-  how on this device).
+- **App und Design** (optional): Kontor in its own window – Kontor's Mac app, or the browser's way to install it (the row says
+  how on this device; its button opens the Mac app or installs where that is still to do); "Anpassen" leads to Einstellungen →
+  Allgemein (Erscheinungsbild, Farbschema, Als App). Done once Kontor was opened or installed as an app.
 - **MoneyMoney**: MoneyMoney runs, is unlocked and macOS allows the access; done once accounts were read.
 - **Bereiche**: which accounts belong together (private, each company) → Konten & Regeln → Bereiche.
 - **Konten**: confirm area, position and history source of every account; done when no account is new.
