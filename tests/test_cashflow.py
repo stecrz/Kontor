@@ -2317,6 +2317,28 @@ class PlanInterestAsBooked(PlanAddsUp):
         self.assertEqual(zins["2028-01"], -part(part(-proj["2027-12"], 3.0, 100), 1, 12))          # the next year: the balance again
 
 
+    def test_a_rate_changed_later_in_the_rule(self):
+        """A later rate in the booking rule (the fixed rate ends): the plan's interest follows it from that month -- on the debt
+        each month, on the year's base from the year it applies on 1 January; 0 % is a rate as well (3.17.162)."""
+        from model import part
+        rates = [{"from_date": "2026-01-01", "percent": 3.0}, {"from_date": "2027-04-01", "percent": 4.5}, {"from_date": "2028-01-01", "percent": 0.0}]
+        for model in ("remaining_debt_monthly", "yearly_base"):
+            cfg = {"loans": [{"name": "Hausbau", "loan_account": "Darlehen Hausbau", "source_accounts": ["Giro"],
+                              "interest": {"model": model, "rate_list": rates, "booking_day": "ultimo"}}]}
+            ds = build(self.TXS, cfg)["Privat"]
+            report.apply_plan(ds, {"loans": {"Darlehen Hausbau": {"payment": 2500.0}}}, core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **cfg)))
+            self.assertPlanAddsUp(ds)
+            zins = rows(ds, "financing")["Darlehen Hausbau / Zinsen"]["plan"]["amounts"]
+            proj = next(r for r in ds["balance"]["projection"]["rows"] if r.get("name") == "Darlehen Hausbau")["amounts"]
+            if model == "remaining_debt_monthly":
+                self.assertEqual(zins["2027-03"], -part(-proj["2027-02"], 3.0, 1200), model)
+                self.assertEqual(zins["2027-04"], -part(-proj["2027-03"], 4.5, 1200), model)
+            else:
+                yearly = part(-proj["2026-12"], 3.0, 100)          # 2027: the rate of 1 January
+                self.assertEqual(zins["2027-04"], -part(yearly, 1, 12), model)
+            self.assertEqual(zins["2028-02"], 0.0, model)          # 0 %: no interest
+
+
 class InterestAndDividends(Reconciles, PlanAddsUp):
     """DRS 21 (German GAAP, no choice; user 2026-11-26, for every area, private ones too): interest and dividends received are
     investing (a group of their own, Kapitalerträge), interest paid and distributions paid financing -- none of them in the

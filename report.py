@@ -3272,18 +3272,19 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             continue
         lp = dict(loans_cfg.get(uuid, {}))
         lp.update(loans_plan.get(name, {}))
-        rate = None
+        rate, rates = None, []
         if lp.get("interest_percent_pa") is not None:
             rate = float(lp["interest_percent_pa"])
         elif lp.get("rate_list"):
-            rate = _rate_at(lp["rate_list"], date(int(future[0][:4]), int(future[0][5:]), 1))
+            rates = lp["rate_list"]          # the booking rule's rates: a change entered for a later date counts from then, as booked
+            rate = _rate_at(rates, date(int(future[0][:4]), int(future[0][5:]), 1))
         if rate is None:
             continue
         tilg, zins = parts.get("repayment"), parts.get("interest")
         pay_hist = [((tilg.get("plan_hist") or tilg["amounts"])[mk] if tilg else 0.0) + (zins["amounts"][mk] if zins else 0.0) for mk in full_months[-12:]]
         payment = float(lp.get("payment") or (round(-sum(pay_hist) / len(pay_hist), 2) if pay_hist else 0.0))
         kind = lp.get("kind") or ("liability" if acc.get("role") == "liabilities" else "forderung" if acc.get("role") == "receivables" else None)
-        loan_state[uuid] = {"rate": rate, "payment": payment, "model": lp.get("model", "remaining_debt_monthly"), "kind": kind,
+        loan_state[uuid] = {"rate": rate, "rates": rates, "payment": payment, "model": lp.get("model", "remaining_debt_monthly"), "kind": kind,
                             "base_set": {str(k): abs(_plan_num(v)) for k, v in (lp.get("base_override") or {}).items() if _plan_num(v) is not None},
                             "repay": tilg, "interest": zins, "name": name,
                             "ov_t": (rows_cfg.get("financing/" + tilg["row"], {}).get("amounts") or {}) if tilg else {},
@@ -3340,6 +3341,9 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             sign = -1.0 if st.get("kind") == "liability" else 1.0 if st.get("kind") else -1.0 if b < 0 else 1.0
             owed = max(0.0, b * sign)
             set_base = st["model"] == "yearly_base" and str(yr) in st["base_set"]          # the base of the booking rule for this year
+            # the rate of this month (on the year's base: of its 1 January), as the rule books it -- the plan's own rate, else the rule's
+            rate = _rate_at(st["rates"], date(yr, 1 if st["model"] == "yearly_base" else mo, 1)) if st["rates"] else None
+            rate = st["rate"] if rate is None else rate          # (0 % is a rate too)
             if st["model"] == "yearly_base":
                 if yr not in year_base[uuid]:
                     year_base[uuid][yr] = b
@@ -3353,11 +3357,11 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
                 if mo < 12:
                     off_in[uuid].add(yr)
             elif st["model"] == "yearly_base":
-                yearly = exact_part(base, st["rate"], 100)
+                yearly = exact_part(base, rate, 100)
                 per = exact_part(yearly, 1, 12)
                 interest = to_cent(yearly - 11 * per) if mo == 12 and yr not in off_in[uuid] else per
             else:
-                interest = exact_part(base, st["rate"], 1200)
+                interest = exact_part(base, rate, 1200)
             principal = min(max(st["payment"] - interest, 0.0), owed)
             if st["interest"]:
                 st["interest"]["plan"]["proposal"][mk] = round(sign * interest, 2)

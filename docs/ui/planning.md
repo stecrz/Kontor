@@ -83,7 +83,7 @@ the sum of its categories, to the cent.
 ## planning.loans — Darlehensplan
 One row per loan of the area that has repayment or interest rows in the cash flow. Columns: "Darlehen" (the loan account; tag
 "Regel: <Modell>" when a booking rule for it exists – Jahresbasis (31.12.) or Restschuld monatlich),
-"Zins p.a." (interest rate in %; empty = the rate of the booking rule at the first plan month – without either, the loan's rows are
+"Zins p.a." (interest rate in %, for the whole plan; empty = the booking rule's rates, each month the one in force – a change entered there for a later date counts from then, on the year's base from the year it applies on 1 January; without a rule rate at the first plan month either, the loan's rows are
 planned by their method instead), "Modell" ("Restschuld monatlich": each month's interest on the current remaining debt;
 "Jahresbasis (31.12.)": on the debt at the end of the year before (or the base the booking rule sets for that year), a twelfth of the year's interest each month and December the cent left over; each month's interest computed exactly and rounded to the cent half a cent up, as the booking rule books it; without an own entry a loan with a booking rule uses the rule's
 model, and the selection shows it), "Zahlung je Monat" (interest + repayment per month; empty = the average of the

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.162 (2026-11-29 23:13)
+- Planung: spätere Zinsänderung aus der Buchungsregel gilt in der Vorschau ab ihrem Datum
+
 ## 3.17.161 (2026-11-29 22:47)
 - Planung: selbst festgelegte Zinsbasis eines Jahres (Buchungsregel) gilt auch in der Vorschau
 
