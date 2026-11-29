@@ -357,16 +357,16 @@ class CheckerTest(unittest.TestCase):
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 SCHEME_TOKENS = ["bg", "fg", "muted", "faint", "line", "line-2", "head", "sub", "plan", "cur", "year", "group", "accent", "check",
                  "accent-soft", "accent-fg", "accent-ink", "side", "side-fg",
-                 # the schemes' own look: the gradient's second colour, the light behind the page, the lit edge, shadow, corners, typefaces,
-                 # the sidebar as seen over the ground (for the gradient of the chosen page)
-                 "accent-2", "glow-1", "glow-2", "edge", "edge-line", "shadow", "radius", "radius-s", "display", "hero", "side-solid", "glass"]
+                 # the schemes' own look: the gradient's second colour, the light behind the page, the lit edge, shadow, corners,
+                 # the sidebar as seen over the ground (for the gradient of the chosen page) -- no typeface: the system's in every scheme
+                 "accent-2", "glow-1", "glow-2", "edge", "edge-line", "shadow", "radius", "radius-s", "side-solid", "glass"]
 # the data colours a scheme sets (the user, 2026-11-28: the positions' colours per scheme; neutral keeps its own): the positions of
 # the balance, the activities of the cash flow, the ring of a category's share -- never plus/minus, money in/out or warnings
 SCHEME_POSITIONS = ["c-liq", "c-anl", "c-fest", "c-bet", "c-ford", "c-immo", "c-verb", "cf-op", "cf-inv", "cf-fin", "cat1", "cat2", "cat3"]
 SCHEME_MAY = ["c-nw"] + SCHEME_POSITIONS          # c-nw (the net worth's line, the hero of the charts): only where it fits
 SCHEME_FORMS = {"side": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "glow-1": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "glow-2": r"^rgba\(\d+,\d+,\d+,\.\d+\)$",
                 "edge": r"^rgba\(\d+,\d+,\d+,\.\d+\)$", "shadow": r"^[0-9a-z ,.()-]+$", "radius": r"^\d+px$", "radius-s": r"^\d+px$",
-                "display": r"^[\w\s\",-]+$", "hero": r"^[\w\s\",-]+$", "glass": r"^\d\d%$"}
+                "glass": r"^\d\d%$"}
 
 
 def _css_blocks():
@@ -533,19 +533,24 @@ class ColourSchemes(unittest.TestCase):
                     self.assertFalse(hue < 45 or hue > 345 or 125 <= hue <= 165, "%s %s --%s %s: Rot oder Grün (%.0f°)" % (name, mode, k, t[k], hue))
 
     def test_flat_old_money_and_grain(self):
-        """Bordeaux is old money without light or gradient (the user, 2026-11-28: a real old-money scheme -- no soft gradient):
-        no light behind the page, no glass, buttons in one colour, a double gold fillet around the cards. The schemes with light
-        lay a fine grain over it (8 bits per colour step a soft gradient into rings on a dark ground -- the user saw them in
-        Safari), an image of its own (data:, no source from outside)."""
-        b = self.schemes["bordeaux"]
-        for mode, t in b.items():
-            self.assertEqual(t["accent-2"], t["accent"], mode)                                          # buttons: one colour
-            for g in ("glow-1", "glow-2"):
-                self.assertTrue(t[g].endswith(",.0)"), (mode, g))                                       # no light
-        for rule in (':root[data-palette="bordeaux"] body::before { content:none; }',
-                     ':root[data-palette="bordeaux"] :is(.side, .ov-card, .lc, .cf-card) { -webkit-backdrop-filter:none; backdrop-filter:none; }'):
+        """Bordeaux, Onyx and Flanell are old money without light or gradient (the user, 2026-11-28: a real old-money scheme -- no
+        soft gradient; 2026-11-29: plain ones with old money's effects too, family-office vibes): no light behind the page, no glass,
+        buttons in one colour, one hairline around the cards (two looked doubled: the user), the chosen page marked by an edge on
+        the left. No scheme has a typeface of its own (the user, 2026-11-29: everywhere -- tables, charts, figures -- or not at all).
+        The schemes with light lay a fine grain over it (8 bits per colour step a soft gradient into rings on a dark ground -- the
+        user saw them in Safari), an image of its own (data:, no source from outside)."""
+        matte = ':root:is([data-palette="bordeaux"], [data-palette="onyx"], [data-palette="flannel"])'
+        for name in ("bordeaux", "onyx", "flannel"):
+            for mode, t in self.schemes[name].items():
+                self.assertEqual(t["accent-2"], t["accent"], (name, mode))                              # buttons: one colour
+                for g in ("glow-1", "glow-2"):
+                    self.assertTrue(t[g].endswith(",.0)"), (name, mode, g))                             # no light
+        for rule in (matte + ' body::before { content:none; }',
+                     matte + ' :is(.side, .ov-card, .lc, .cf-card) { -webkit-backdrop-filter:none; backdrop-filter:none; }',
+                     ' .side nav a.on { box-shadow:inset 2px 0 0 var(--accent); border-radius:1px '):
             self.assertIn(rule, self.css)
-        self.assertRegex(self.css, r':root\[data-palette="bordeaux"\] :is\([^)]*\.ov-card[^)]*\) \{ box-shadow:inset 0 0 0 3px var\(--head\), inset 0 0 0 4px var\(--edge-line\)')
+        self.assertNotRegex(self.css, r"inset 0 0 0 [34]px")                                              # no second fillet
+        self.assertNotRegex(self.css, r"font-family:var\(--|--(display|hero):|Baskerville|New York")       # no typeface of a scheme's own
         grain = re.search(r':root\[data-palette\] \{ --grain:url\("([^"]+)"\); \}', self.css)
         self.assertTrue(grain and grain.group(1).startswith("data:image/svg+xml,"), "grain")
         self.assertNotIn("http", grain.group(1).replace("http://www.w3.org/2000/svg", ""))
@@ -745,7 +750,7 @@ class PageTourTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#settings'"); settle(pg)
                 self.assertIsNone(pg.evaluate("document.documentElement.dataset.palette"))           # neutral: none
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.pal-sw')].map(b => [b.dataset.pal, b.getAttribute('aria-checked')])"),
-                                 [["neutral", "true"], ["cobalt", "false"], ["brass", "false"], ["signal", "false"], ["forest", "false"], ["bordeaux", "false"]])
+                                 [["neutral", "true"], ["onyx", "false"], ["flannel", "false"], ["cobalt", "false"], ["signal", "false"], ["brass", "false"], ["forest", "false"], ["bordeaux", "false"]])
                 state = """[document.documentElement.dataset.palette || null, localStorage.getItem('kontor.palette'),
                   document.querySelector('meta[name="theme-color"]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
                   (document.querySelector('.pal-sw.on') || {}).dataset?.pal]"""
@@ -789,8 +794,9 @@ class PageTourTest(unittest.TestCase):
     def test_bar_on_top_in_a_scheme(self):
         """The bar on top in a colour scheme (the user, 2026-11-28: the ground behind the title stood out, tinted, with an edge
         beside it): nothing of its own while nothing lies under it -- see-through, no filter, from the sidebar to the window's
-        edge; glass once the page scrolls under it, see-through again at the top. The light behind the page with its grain;
-        Bordeaux: no light, plain paper instead of glass, a double fillet around the cards."""
+        edge; glass once the page scrolls under it, see-through again at the top -- never on a page that cannot scroll (Safari
+        bounces it, its scrollTop above 0 for a moment: the user saw the glass flash). The light behind the page with its grain;
+        Onyx (matte, as Bordeaux and Flanell): no light, plain paper instead of glass, one hairline around the cards."""
         bar = """() => { const t = document.querySelector('.topbar'), m = document.querySelector('main'), c = getComputedStyle(t), r = t.getBoundingClientRect(), mr = m.getBoundingClientRect();
           return [document.body.classList.contains('under-bar'), c.backgroundColor, c.backdropFilter || c.webkitBackdropFilter || 'none', Math.round(r.left - mr.left), Math.round(mr.right - r.right)]; }"""
         go = lambda pg, h: (pg.evaluate("h => { location.hash = h; }", h), pg.evaluate("route()") if pg.evaluate("location.hash") == h else None, settle(pg))
@@ -805,7 +811,7 @@ class PageTourTest(unittest.TestCase):
                     pg.fill("#login-pw2", PASSWORD)
                 pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
                 for theme in ("dark", "light"):
-                    for pal in ("cobalt", "bordeaux"):
+                    for pal in ("cobalt", "onyx"):
                         pg.evaluate("([t, p]) => { localStorage.setItem('kontor.theme', t); localStorage.setItem('kontor.palette', p); applyTheme(t); }", [theme, pal])
                         go(pg, "#help"); pg.evaluate("window.scrollTo(0, 0)"); settle(pg)
                         self.assertGreater(pg.evaluate("document.scrollingElement.scrollHeight - innerHeight"), 400)
@@ -813,14 +819,26 @@ class PageTourTest(unittest.TestCase):
                         pg.evaluate("window.scrollTo(0, 400)"); settle(pg)
                         under = pg.evaluate(bar)
                         self.assertTrue(under[0], (theme, pal)); self.assertNotEqual(under[1], "rgba(0, 0, 0, 0)", (theme, pal))
-                        self.assertEqual(under[2], "none" if pal == "bordeaux" else "blur(20px)", (theme, pal))
+                        self.assertEqual(under[2], "none" if pal == "onyx" else "blur(20px)", (theme, pal))
                         pg.evaluate("window.scrollTo(0, 0)"); settle(pg)
+                        self.assertFalse(pg.evaluate(bar)[0], (theme, pal))
+                        # Safari's bounce: a page that cannot scroll reports a scrollTop above 0 for a moment -- no glass; one
+                        # that can, bounced past its end: glass (stand-ins for what Chrome never reports)
+                        bounce = """([top, more]) => { const d = document.scrollingElement, h = d.clientHeight;
+                          Object.defineProperty(d, 'scrollTop', {configurable: true, get: () => top});
+                          Object.defineProperty(d, 'scrollHeight', {configurable: true, get: () => h + more});
+                          window.dispatchEvent(new Event('scroll')); const on = document.body.classList.contains('under-bar');
+                          delete d.scrollTop; delete d.scrollHeight; window.dispatchEvent(new Event('scroll')); return on; }"""
+                        self.assertFalse(pg.evaluate(bounce, [30, 0]), (theme, pal))
+                        self.assertFalse(pg.evaluate(bounce, [-30, 400]), (theme, pal))                   # pulled down at the top
+                        self.assertTrue(pg.evaluate(bounce, [430, 400]), (theme, pal))
                         self.assertFalse(pg.evaluate(bar)[0], (theme, pal))
                         go(pg, "#overview")
                         light, card = pg.evaluate("[getComputedStyle(document.body, '::before').backgroundImage, getComputedStyle(document.querySelector('.ov-card')).boxShadow]")
-                        if pal == "bordeaux":
+                        if pal == "onyx":
                             self.assertEqual(pg.evaluate("getComputedStyle(document.body, '::before').content"), "none")
-                            self.assertEqual(card.count("inset"), 2, card)                                  # the double fillet
+                            self.assertEqual(card.count("inset"), 1, card)                                  # one hairline (the lit edge), no second fillet
+                            self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.side nav a.on')).boxShadow").count("inset"), 1)   # the edge on the left
                         else:
                             self.assertTrue(light.startswith('url("data:image/svg+xml,') and "radial-gradient" in light, light[:80])
                 self.assertEqual(errors, [])

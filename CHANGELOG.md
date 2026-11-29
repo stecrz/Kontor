@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.17.149 (2026-11-29 02:16)
+- Farbschemata: neu Onyx und Flanell – schlicht, matt, Old Money für den Dunkelmodus
+- Farbschemata: überall die Systemschrift (Messing, Wald, Bordeaux, Signal)
+- Farbschemata: Bordeaux mit einfacher statt doppelter Linie um Tabellen und Grafiken
+- Farbschemata: gewählte Seite im Menü mit Kante links statt Rahmen (Old Money)
+- Oberfläche: Kopfzeile blitzt in Safari auf nicht scrollbaren Seiten nicht mehr auf
+
 ## 3.17.148 (2026-11-28 23:53)
 - Farbschemata: neues Schema Bordeaux – Old Money ganz matt: Bordeaux, Elfenbein, Gold, goldene Doppellinie um die Karten, ohne Licht und Verlauf
 - Farbschemata: keine Kante mehr unter dem Seitentitel – die Kopfzeile ist durchsichtig, Glas erst beim Scrollen

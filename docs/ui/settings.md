@@ -10,12 +10,13 @@ Mac (elsewhere they are greyed out with "nur am Mac"). The assistant never reads
 - **Sprache · Language**: Deutsch or English for the interface, messages and the assistant's answers.
 - **Erscheinungsbild**: Dunkel, Hell or Wie das System – for this device only.
 - **Farbschema**: the colours of the interface, for this device only – Neutral (black and white, the default) or a scheme of two base
-  colours and an accent: Kobalt (midnight blue, ice white, cobalt), Messing (navy, cream, brass), Signal (matte black, graphite,
-  signal yellow), Wald (racing green, ivory, cognac), Bordeaux (bordeaux, ivory, gold); Messing, Wald and Bordeaux in old-money
-  style (serif type, gold hairlines, solid surfaces), Bordeaux entirely matte: no light, no glass, no gradient, a double gold fillet
-  around the cards, Baskerville. Each in light and dark, with a look of its own (light behind the page, glass, gradients on buttons,
-  its own corners and typeface for titles, headings and big figures on every page; the bar on top has no ground of its own until
-  the page scrolls under it). Each scheme has its own colours for the positions of the balance,
+  colours and an accent: Onyx (black, ivory, champagne), Flanell (charcoal, chalk white, platinum), Kobalt (midnight blue, ice white,
+  cobalt), Signal (matte black, graphite, signal yellow), Messing (navy, cream, brass), Wald (racing green, ivory, cognac), Bordeaux
+  (bordeaux, ivory, gold); Onyx, Flanell, Messing, Wald and Bordeaux in old-money style (hairlines in the scheme's metal, solid
+  surfaces, the chosen page marked by an edge on the left), Onyx and Flanell the plain, nearly colourless ones; Onyx, Flanell and
+  Bordeaux entirely matte: no light, no glass, no gradient, one hairline around cards, tables and charts. Each in light and dark,
+  with a look of its own (light behind the page, glass, gradients on buttons, its own corners; the system's typeface everywhere;
+  the bar on top has no ground of its own until the page scrolls under it). Each scheme has its own colours for the positions of the balance,
   the activities of the cash flow and the net worth's line (the colours named elsewhere in these notes are Neutral's); plus/minus
   (green/red) and warnings mean the same in every scheme. Printing is always light and neutral.
 - **Als App**: Kontor in its own window with an icon in the Dock: at the Mac Kontor's own app ("Mac-App öffnen"; it is built on

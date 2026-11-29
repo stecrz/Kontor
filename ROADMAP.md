@@ -615,6 +615,18 @@ anhängen – nie löschen.
   Seitenleiste – jetzt in Ruhe ganz durchsichtig, Glas erst, wenn die Seite darunter scrollt, dann über die volle Breite. (3) Bei den
   Schemata mit Licht waren Stufen im Verlauf zu sehen (Safari dithert 8-Bit-Verläufe nicht, Chrome schon): ein feines Rauschen
   darüber löst sie auf. (umgesetzt in 3.17.148)
+  Danach (Nutzer, 2026-11-29): (1) Schrift: eine eigene Schrift je Schema nur, wenn sie überall gilt – auch in Tabellen, Diagrammen,
+  jeder Zahl –, sonst gar nicht; Serifen in Titeln neben Tabellen in der Systemschrift wirkten halbherzig, die Schrift von Messing
+  gefiel ihm nicht. Daher alle Schemata in der Systemschrift (Messing, Wald, Bordeaux ohne Serifen, Signal ohne technische Ziffern).
+  Bewusst nicht Serifen überall: kleine x-Höhe und oft keine Ziffern gleicher Breite – dichte Zahlentabellen würden schlechter lesbar
+  (Kontor bleibt technisch und funktional). (2) Bordeaux: Tabellen und Grafiken wirkten doppelt umrandet – jetzt eine einzige
+  Haarlinie; die Kante links an der gewählten Seite im Menü statt eines Rahmens gefiel ihm – gilt jetzt in allen Old-Money-Schemata.
+  Die Farben von Bordeaux gefielen ihm nicht; es bleibt vorerst (nichts weggenommen). (3) Ihm fehlte Auswahl bei den schlichten,
+  farbloseren Schemata (bisher Neutral, dazu die modernen Kobalt und Signal): neu **Onyx** (warmes Schwarz, Elfenbein, Champagner)
+  und **Flanell** (Anthrazit, Kreideweiß, Platin) – Old-Money-Dunkelmodus mit Family-Office-Ausstrahlung, etwas majestätisch, nicht
+  drüber: matt wie Bordeaux (kein Licht, kein Glas, keine Verläufe), feine Haarlinie im Metall des Schemas, Schaltflächen im Metall,
+  hell mit Seitenleiste in der dunklen Grundfarbe; in der Auswahl gleich nach Neutral. (4) In Safari blitzte das Glas der Kopfzeile
+  auf Seiten, die nicht scrollen, kurz auf (Safari federt nach): es zählt nur, was scrollen kann. (umgesetzt in 3.17.149)
 - **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
   irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
   sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach
