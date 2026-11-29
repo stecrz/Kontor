@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.155 (2026-11-29 04:20)
+- Farbschemata: Beschreibungen gekürzt auf Farben und Akzent
+
 ## 3.17.154 (2026-11-29 04:08)
 - Farbschemata: Flanell gleich nach Neutral, dann Onyx
 - Farbschemata: Onyx mit geschwungener Kante an der gewählten Seite, Abschnittstitel im Menü in Champagner
