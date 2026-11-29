@@ -2298,6 +2298,25 @@ class PlanInterestAsBooked(PlanAddsUp):
         self.assertEqual(zins["2027-12"], -rules._interest_of("yearly_base", base, rate, 12))
 
 
+    def test_a_base_you_set_for_the_year(self):
+        """A base set in the booking rule for a year (Basis je Jahr): the plan's interest rests on it, as the rule books it --
+        not on the balance at the end of the year before (3.17.161)."""
+        import rules
+        from model import part
+        cfg = {"loans": [{"name": "Hausbau", "loan_account": "Darlehen Hausbau", "source_accounts": ["Giro"],
+                          "interest": {"model": "yearly_base", "rate_list": [{"from_date": "2026-01-01", "percent": 3.0}], "booking_day": "ultimo",
+                                       "base_override": {"2027": 120000}}}]}
+        ds = build(self.TXS, cfg)["Privat"]
+        report.apply_plan(ds, {"loans": {"Darlehen Hausbau": {"payment": 1000.0}}}, core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **cfg)))
+        self.assertPlanAddsUp(ds)
+        zins = rows(ds, "financing")["Darlehen Hausbau / Zinsen"]["plan"]["amounts"]
+        per = part(part(120000, 3.0, 100), 1, 12)
+        self.assertEqual([zins["2027-%02d" % m] for m in range(1, 12)], [-per] * 11)
+        self.assertEqual(zins["2027-12"], -rules._interest_of("yearly_base", 120000, 3.0, 12))
+        proj = next(r for r in ds["balance"]["projection"]["rows"] if r.get("name") == "Darlehen Hausbau")["amounts"]
+        self.assertEqual(zins["2028-01"], -part(part(-proj["2027-12"], 3.0, 100), 1, 12))          # the next year: the balance again
+
+
 class InterestAndDividends(Reconciles, PlanAddsUp):
     """DRS 21 (German GAAP, no choice; user 2026-11-26, for every area, private ones too): interest and dividends received are
     investing (a group of their own, Kapitalerträge), interest paid and distributions paid financing -- none of them in the

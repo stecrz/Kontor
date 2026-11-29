@@ -2572,7 +2572,8 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
         try:
             a = ledger.resolve(l["loan_account"])
             z = l.get("interest") or {}
-            loans_cfg[a.uuid] = {"name": a.name, "model": z.get("model", "yearly_base"), "rate_list": z.get("rate_list") or [], "kind": l.get("kind", "liability")}
+            loans_cfg[a.uuid] = {"name": a.name, "model": z.get("model", "yearly_base"), "rate_list": z.get("rate_list") or [], "kind": l.get("kind", "liability"),
+                                 "base_override": dict(z.get("base_override") or {})}          # a base you set for a year: the plan takes it as the rule does
         except KeyError:
             pass
 
@@ -3283,6 +3284,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         payment = float(lp.get("payment") or (round(-sum(pay_hist) / len(pay_hist), 2) if pay_hist else 0.0))
         kind = lp.get("kind") or ("liability" if acc.get("role") == "liabilities" else "forderung" if acc.get("role") == "receivables" else None)
         loan_state[uuid] = {"rate": rate, "payment": payment, "model": lp.get("model", "remaining_debt_monthly"), "kind": kind,
+                            "base_set": {str(k): abs(_plan_num(v)) for k, v in (lp.get("base_override") or {}).items() if _plan_num(v) is not None},
                             "repay": tilg, "interest": zins, "name": name,
                             "ov_t": (rows_cfg.get("financing/" + tilg["row"], {}).get("amounts") or {}) if tilg else {},
                             "ov_z": (rows_cfg.get("financing/" + zins["row"], {}).get("amounts") or {}) if zins else {}}
@@ -3337,15 +3339,16 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             # balance; past zero (overpaid) no interest and no repayment (decided 2026-11-23)
             sign = -1.0 if st.get("kind") == "liability" else 1.0 if st.get("kind") else -1.0 if b < 0 else 1.0
             owed = max(0.0, b * sign)
+            set_base = st["model"] == "yearly_base" and str(yr) in st["base_set"]          # the base of the booking rule for this year
             if st["model"] == "yearly_base":
                 if yr not in year_base[uuid]:
                     year_base[uuid][yr] = b
-                base = max(0.0, year_base[uuid][yr] * sign)
+                base = st["base_set"][str(yr)] if set_base else max(0.0, year_base[uuid][yr] * sign)
             else:
                 base = owed
             # as Kontor books it (rules._interest_of): exactly, then to the cent; on the year's base a twelfth, December the cent
             # left over (not in a year the debt was paid off for a month) -- the preview and the booking agree to the cent
-            if owed <= 0.005:
+            if owed <= 0.005 and not set_base:          # (a base you set applies as set, paid off or not -- as the rule books it)
                 interest = 0.0
                 if mo < 12:
                     off_in[uuid].add(yr)

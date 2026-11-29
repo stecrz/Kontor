@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.161 (2026-11-29 22:47)
+- Planung: selbst festgelegte Zinsbasis eines Jahres (Buchungsregel) gilt auch in der Vorschau
+
 ## 3.17.160 (2026-11-29 16:31)
 - Hilfe: Heatmap (höchstens zehn Positionen) und Ring (Gegenposten) beschrieben, wie sie rechnen
 
