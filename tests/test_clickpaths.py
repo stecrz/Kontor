@@ -62,6 +62,9 @@ FOUND_CLICKS += [103983820, 308844772]     # 3.17.131 (a night): on the iPhone t
                                             # right after its side window was closed (the walk: "opens no second time"; it taps twice
                                             # now, as a user does); a reference to a booking that other rules had taken away -- Kontor
                                             # says so, the walk expected a mark (FoundAtNightTest)
+FOUND_CLICKS += [222003566, 296692425, 676662231, 395758246]     # 3.17.156 (a night, iPhone; 3.17.148): the ✕ of a side window over the end
+                                # of the link under its title (a tap there closed it); the walk's own: a checkbox's area to tap over its
+                                # own label's text, a cell its click's retries scrolled under the names that stay, a cell drawn anew read on null
 KINDS = ["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -101,6 +104,16 @@ FREE = r"""(() => {
   if (!h) return 'away';
   for (let a = h; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return 'layer'; }
   return 'covered ' + h.tagName.toLowerCase() + (h.id ? '#' + h.id : '') + (typeof h.className === 'string' && h.className ? '.' + h.className.trim().split(/\s+/)[0] : '') + ' „' + (h.textContent || '').trim().slice(0, 30) + '“';
+})()"""
+# the marked element lies under something that stays (a sticky column or bar): a click that found it free and was caught by such
+# a thing -- Playwright retries a caught click scrolled to the edges (start, end), a cell of the cash flow then lies under its
+# names; a user does not tap there (a night, iPhone, 3.17.148). Caught by anything else: a problem, as before.
+STAYING = r"""(() => {
+  const el = document.querySelector('[data-cp]'); if (!el) return false;
+  const r = el.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  if (!e || e === el || el.contains(e) || e.contains(el)) return false;
+  for (let a = e; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return true; }
+  return false;
 })()"""
 # a point on the marked shape of a chart, from its box's top left (the middle of a ring's part lies in the ring's hole, that of
 # a bar under its label): where a user clicks it; null: none found. A whole pixel whose neighbours one pixel away hit the shape
@@ -209,6 +222,11 @@ LAYOUT = r"""(() => {
     if (['Top', 'Right', 'Bottom', 'Left'].some(k => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && !clear(s['border' + k + 'Color']))) return true;
     return [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
   };
+  // (a checkbox's or radio button's area to tap -- 44 x 44 on the iPhone, its square drawn inside -- reaching into the text of
+  // its own label covers nothing: one control, a tap on either sets it; a night, 3.17.148)
+  const one = (box, e) => box.matches('input[type="checkbox"], input[type="radio"]') && [...(box.labels || [])].some(l => l.contains(e))
+    && !e.matches('a, button, input, select, textarea, summary, [role="button"], [tabindex="0"]');
+  const own = (el, top) => one(top, el) || one(el, top);
   const cand = new Map(leaves);
   for (const el of document.querySelectorAll('button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]')) if (!cand.has(el)) cand.set(el, null);
   const seen = new Set();
@@ -223,7 +241,7 @@ LAYOUT = r"""(() => {
       if (x < 0 || yy < 0 || x >= vw || yy >= vh) continue;
       const st = document.elementsFromPoint(x, yy), i = st.findIndex(e => e === el || el.contains(e));
       if (i <= 0) continue;                                                        // on top, or clipped away here
-      const top = st.slice(0, i).find(e => !el.contains(e) && layer(e) === L && paints(e));
+      const top = st.slice(0, i).find(e => !el.contains(e) && layer(e) === L && paints(e) && !own(el, e));
       if (!top) continue;
       const k = desc(el) + '|' + desc(top);
       if (!seen.has(k)) { seen.add(k); out.over.push(desc(el) + ' „' + words(el) + '“ unter ' + desc(top) + (words(top) ? ' „' + words(top) + '“' : '')); }
@@ -403,7 +421,10 @@ class Walk:
         except Exception as e:
             msg = str(e).split("\n")
             hit = [m for m in msg if "intercepts pointer events" in m]
-            if hit:
+            if hit and self.js(STAYING):     # free when looked at; Playwright's retries scroll it to an edge -- under what stays
+                self.note("verdeckt (beim Klicken unter eine stehenbleibende Spalte oder Leiste gescrollt), übersprungen")
+                self.note_state()
+            elif hit:
                 self.problem("nicht anklickbar, etwas liegt darauf: %s" % hit[0].strip()[:200])
             return False
 
@@ -563,7 +584,8 @@ class Walk:
             .filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()) && getComputedStyle(el).cursor === 'pointer' && !el.querySelector('input, select, textarea, button') && !el.closest('input, select, textarea, button, label, .bk-rej, [data-cmd-s]'))""")
         if not got:
             return self.do_toggle()
-        keys = self.rnd.random() < 0.35 and self.js("(() => { const el = document.querySelector('[data-cp]'); return el.tabIndex >= 0 && (el.matches('[tabindex=\"0\"], a, button')); })()")
+        # (drawn anew since it was picked: press() says so -- a night, 3.17.148: read on null)
+        keys = self.rnd.random() < 0.35 and self.js("(() => { const el = document.querySelector('[data-cp]'); return !!el && el.tabIndex >= 0 && (el.matches('[tabindex=\"0\"], a, button')); })()")
         self.note(("Enter auf " if keys else "Klick auf ") + got)
         path = self.js("""(() => { const el = document.querySelector('[data-cp]'), p = [];
             for (let a = el; a && a.id !== 'main'; a = a.parentElement) p.unshift(a.tagName.toLowerCase() + ':nth-child(' + ([...a.parentElement.children].indexOf(a) + 1) + ')');
@@ -1399,6 +1421,58 @@ class CheckerTest(unittest.TestCase):
             free = pg.evaluate(FREE)
             b.close()
         self.assertEqual(free, "layer")
+
+    def test_the_side_windows_close_covers_nothing_on_the_iphone(self):
+        """On the iPhone the ✕ of a side window (an area of 44 x 44) stands beside its title, a long one too, and above the first
+        line under it -- at 12/14 px it reached into that line: a tap on the end of the link there closed the window (a night, 3.17.148)."""
+        sync_playwright = TT._playwright()
+        css = open(os.path.join(os.path.dirname(__file__), "..", "web", "app.css"), encoding="utf-8").read()
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            got = []
+            for title in ("W", "Versicherungen", "Sonstige betriebliche Aufwendungen und Erträge aus gewöhnlicher Geschäftstätigkeit · Jun 26"):
+                pg.set_content("<html><head><style>%s</style></head><body><div id=\"drawer\" class=\"drawer open\"><button class=\"close icon\">✕</button>"
+                               "<h2>%s</h2><div><div class=\"note\">3 Umsätze · <a href=\"#\" id=\"cftx-page\">In Umsätze &amp; Belege öffnen und noch weiter</a></div></div></div></body></html>" % (css, title))
+                got.append(pg.evaluate("""(() => { const x = document.querySelector('#drawer .close').getBoundingClientRect(), h = document.querySelector('#drawer h2'), r = document.createRange();
+                    r.selectNodeContents(h); const hit = q => q.right > x.left && q.left < x.right && q.bottom > x.top && q.top < x.bottom;
+                    return [Math.round(x.width), Math.round(x.height), [...r.getClientRects()].filter(hit).length, [...document.querySelector('#cftx-page').getClientRects()].filter(hit).length,
+                            document.querySelector('#drawer .note').getBoundingClientRect().top >= x.bottom - 0.5]; })()"""))
+            b.close()
+        self.assertEqual(got, [[44, 44, 0, 0, True]] * 3)
+
+    def test_a_checkboxs_area_over_its_own_label_covers_nothing(self):
+        """A checkbox's area to tap (44 x 44 on the iPhone, its margins take it back out of the layout) reaching into the text of its own
+        label: one control, nothing covered -- over another label's text it is (a night's click path, 3.17.148)."""
+        sync_playwright = TT._playwright()
+        box = "position:relative;width:44px;height:44px;margin:-12px;flex:none;appearance:none;-webkit-appearance:none;background:none;border:0"
+        page = """<html><body style="margin:0;font:14px sans-serif"><div style="padding:40px">
+          <label style="display:flex;gap:8px"><input type="checkbox" style="%s"><span id="mine">Deine Zahlen und Umsätze lesen</span></label>
+          <div style="display:flex;gap:2px;margin-top:30px"><label><input type="checkbox" id="other" style="%s"></label><label><span id="theirs">Fremde Beschriftung daneben</span></label></div>
+          </div></body></html>""" % (box, box)
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600})
+            pg.set_content(page)
+            r = pg.evaluate(LAYOUT)
+            b.close()
+        self.assertEqual(len(r["over"]), 1, r["over"]); self.assertIn("span#theirs", r["over"][0]); self.assertIn("input#other", r["over"][0])
+
+    def test_a_click_caught_by_what_stays(self):
+        """A click caught by something sticky or fixed over the marked element (Playwright's retries scroll it to an edge, under the
+        names that stay): skipped -- caught by anything else: a problem (a night, iPhone, 3.17.148)."""
+        sync_playwright = TT._playwright()
+        page = """<html><body style="margin:0;font:14px sans-serif"><div style="padding:40px">
+          <div style="position:relative;height:30px"><span id="a" style="position:absolute;left:0;width:80px">unter fest</span>
+            <span style="position:sticky;left:0;display:inline-block;width:120px;background:#fff">Namen</span></div>
+          <div style="position:relative;height:30px"><span id="b" style="position:absolute;left:0;width:80px">unter lose</span>
+            <span style="position:relative;display:inline-block;width:120px;background:#fff">Deckel</span></div>
+          <div style="height:30px"><span id="c">frei</span></div></div></body></html>"""
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600})
+            pg.set_content(page)
+            got = [pg.evaluate("id => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); document.getElementById(id).dataset.cp = '1'; return %s; }" % STAYING, i)
+                   for i in ("a", "b", "c")]
+            b.close()
+        self.assertEqual(got, [True, False, False])
 
     def test_a_hairline_shape_has_no_point_to_tap(self):
         """A band thinner than a pixel beside a thick one (a small amount in the flow chart): no point to tap -- WebKit taps on

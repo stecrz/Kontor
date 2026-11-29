@@ -415,7 +415,9 @@ def check_assistant(t, run, ds):
         for acc in run.w.accounts:
             if not acc["group"] and acc["currency"] != "EUR":
                 t.assertIn(acc["currency"], accs, acc["name"])
-        if "long" in run.w.kinds and not {"bare"} & run.w.kinds:
+        # the long word stands only in the long category's path: a world without categories ("nocat") or bookings ("bare") has
+        # it nowhere (a night, 3.17.148: 41 such worlds) -- asked of the bookings the world has
+        if any(D.LONG_WORD in "%s %s %s" % (x["name"], x["purpose"], x["categoryPath"]) for x in run.w.txs):
             found = a.t_search_transactions({"text": D.LONG_WORD}, ctx)
             t.assertTrue(found.get("transactions") or found.get("count") or found.get("hits"), found)
         q = "\n".join("call %s %s" % (n, json.dumps(x, ensure_ascii=False)) for n, x in
@@ -569,7 +571,9 @@ class Pages(unittest.TestCase):
                         got = pg.evaluate("[window.__xss || 0, document.querySelectorAll('img[src=\"x\"]').length, [...document.querySelectorAll('#main b, #drawer b')].filter(b => b.textContent === 'Konto').length]")
                         if got != [0, 0, 0]:
                             problems.append("%s %s: ein Name mit HTML wurde als HTML gelesen %s" % (view, h, got))
-                if "odd" in w.kinds:                # ... and shown as typed: the booking's text with its "{0}" and "%s" (nothing filled in)
+                # ... and shown as typed: the booking's text with its "{0}" and "%s" (nothing filled in) -- where the world has it (a
+                # "bare" one builds no odd bookings: a night, 3.17.148)
+                if "odd" in w.kinds and any(x["purpose"] == D.ODD_PURPOSE for x in w.txs):
                     pg.evaluate("location.hash = '#transactions'"); settle(pg, timeout=40)
                     pg.fill("#uf-q", "zweite Zeile")
                     settle(pg, timeout=40)

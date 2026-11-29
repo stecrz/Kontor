@@ -1275,6 +1275,9 @@ input.invalid { border-color:var(--neg) !important; }
   .tabs button, #bereich-seg button { min-height:44px; }
   /* two buttons in one cell (a booking: edit, discard): apart, so a tap at the edge of one never reaches the other */
   .bk-table button.icon + button.icon { margin-left:6px; }
+  /* a side panel's ✕: its 44 x 44 in the corner, beside the title and above the first line under it (at 12/14 px it reached
+     into that line -- a tap on the end of a link there closed the panel -- and into a long title; a night, 3.17.148) */
+  .drawer .close { top:4px; right:4px; } .drawer h2 { padding-right:36px; min-height:22px; }
   /* a checkbox, a radio button: drawn by Kontor here -- the square as before, in an area of 44 x 44 that takes the tap (its
      margins take the area back out of the layout) */
   input[type=checkbox], input[type=radio] { -webkit-appearance:none; appearance:none; position:relative; width:44px; height:44px; margin:-12px; flex:none; vertical-align:middle; background:none; border:0; cursor:pointer; }

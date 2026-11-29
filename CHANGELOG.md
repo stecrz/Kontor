@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.156 (2026-11-29 07:04)
+- Seitenfenster: ✕ am iPhone in der Ecke – deckt Titel und Link darunter nicht mehr ab
+- Entwicklung: Nachtlauf – Datenwelten ohne Kategorien oder Buchungen, Klickpfade (Haken mit Label, stehende Spalte, neu gezeichnete Zelle) richtig geprüft
+
 ## 3.17.155 (2026-11-29 04:20)
 - Farbschemata: Beschreibungen gekürzt auf Farben und Akzent
 

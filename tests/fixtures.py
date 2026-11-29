@@ -28,7 +28,8 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      344278157, 100839800,        # 3.17.79: a friend's payment without IBAN, nearer, took the booking of a payment to another area -- its own booking names him
                      212434630,                   # 3.17.79: two friend's loans of one amount days apart, each booked days later (the worlds no longer build that)
                      471124249, 714988361,        # 3.17.89: a transfer to another area on the day a friend's loan was booked by hand took that booking (cash flow; the name says whose it is)
-                     872318875]                   # 3.17.89: a booking entered before Kontor's adjustment but dated after it let a stake stay a cent off (pre-3.16.99 rule)
+                     872318875,                   # 3.17.89: a booking entered before Kontor's adjustment but dated after it let a stake stay a cent off (pre-3.16.99 rule)
+                     661889513, 112368935]        # 3.17.156 (data worlds): the long word sought in a world without categories, the odd booking's text in a bare one -- neither has it
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:
