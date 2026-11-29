@@ -547,7 +547,8 @@ class ColourSchemes(unittest.TestCase):
                     self.assertTrue(t[g].endswith(",.0)"), (name, mode, g))                             # no light
         for rule in (matte + ' body::before { content:none; }',
                      matte + ' :is(.side, .ov-card, .lc, .cf-card) { -webkit-backdrop-filter:none; backdrop-filter:none; }',
-                     ' .side nav a.on { box-shadow:inset 2px 0 0 var(--accent); border-radius:1px '):
+                     ' .side nav a.on { box-shadow:inset 2px 0 0 var(--accent); border-radius:1px ',
+                     ':root[data-palette="onyx"] .side nav a.on { border-radius:8px; }'):          # Onyx: the edge curved (the user, 2026-11-29)
             self.assertIn(rule, self.css)
         self.assertNotRegex(self.css, r"inset 0 0 0 [34]px")                                              # no second fillet
         self.assertNotRegex(self.css, r"font-family:var\(--|--(display|hero):|Baskerville|New York")       # no typeface of a scheme's own
@@ -750,7 +751,7 @@ class PageTourTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#settings'"); settle(pg)
                 self.assertIsNone(pg.evaluate("document.documentElement.dataset.palette"))           # neutral: none
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.pal-sw')].map(b => [b.dataset.pal, b.getAttribute('aria-checked')])"),
-                                 [["neutral", "true"], ["onyx", "false"], ["flannel", "false"], ["cobalt", "false"], ["signal", "false"], ["brass", "false"], ["forest", "false"], ["bordeaux", "false"]])
+                                 [["neutral", "true"], ["flannel", "false"], ["onyx", "false"], ["cobalt", "false"], ["signal", "false"], ["brass", "false"], ["forest", "false"], ["bordeaux", "false"]])
                 state = """[document.documentElement.dataset.palette || null, localStorage.getItem('kontor.palette'),
                   document.querySelector('meta[name="theme-color"]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
                   (document.querySelector('.pal-sw.on') || {}).dataset?.pal]"""
@@ -840,6 +841,9 @@ class PageTourTest(unittest.TestCase):
                             self.assertEqual(pg.evaluate("getComputedStyle(document.body, '::before').content"), "none")
                             self.assertEqual(card.count("inset"), 1, card)                                  # one hairline (the lit edge), no second fillet
                             self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.side nav a.on')).boxShadow").count("inset"), 1)   # the edge on the left
+                            side = pg.evaluate("[getComputedStyle(document.querySelector('.side nav a.on')).borderTopLeftRadius, getComputedStyle(document.querySelector('.side')).borderImageSource]")
+                            self.assertEqual(side[0], "8px")                                                 # the edge follows the curve (Flanell: straight)
+                            self.assertEqual(side[1].startswith("linear-gradient"), theme == "dark", side)  # dark: the rule beside the sidebar fades out at its ends
                         else:
                             self.assertTrue(light.startswith('url("data:image/svg+xml,') and "radial-gradient" in light, light[:80])
                 self.assertEqual(errors, [])

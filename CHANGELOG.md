@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.17.154 (2026-11-29 04:08)
+- Farbschemata: Flanell gleich nach Neutral, dann Onyx
+- Farbschemata: Onyx mit geschwungener Kante an der gewählten Seite, Abschnittstitel im Menü in Champagner
+- Farbschemata: Onyx dunkel mit dezenter, auslaufender Linie neben dem Menü
+- Entwicklung: Test für die Reihenfolge und den Auftritt von Onyx
+
 ## 3.17.153 (2026-11-29 03:52)
 - Buchungen: Bearbeiten und Verwerfen am iPhone nebeneinander, mit Abstand
 - Entwicklung: fix ci (Tippflächen in Buchungen, Safari-Engine)

@@ -73,7 +73,7 @@ const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : '
 const themeGet = () => { try { return ['light', 'auto'].includes(LS.get('kontor.theme')) ? LS.get('kontor.theme') : 'dark'; } catch (e) { return 'dark'; } };
 const PRINT = {on: false, off: null, theme: null};          // printing (below): always light and neutral
 // and the colour scheme, also per device: two base colours and an accent, light and dark each (app.css, data-palette) -- neutral sets none
-const PALETTES = ['neutral', 'onyx', 'flannel', 'cobalt', 'signal', 'brass', 'forest', 'bordeaux'];
+const PALETTES = ['neutral', 'flannel', 'onyx', 'cobalt', 'signal', 'brass', 'forest', 'bordeaux'];
 const palText = k => ({neutral: [t('farbe_neutral'), t('farbe_neutral_tip')], cobalt: [t('farbe_cobalt'), t('farbe_cobalt_tip')], brass: [t('farbe_brass'), t('farbe_brass_tip')],
   signal: [t('farbe_signal'), t('farbe_signal_tip')], forest: [t('farbe_forest'), t('farbe_forest_tip')], bordeaux: [t('farbe_bordeaux'), t('farbe_bordeaux_tip')],
   onyx: [t('farbe_onyx'), t('farbe_onyx_tip')], flannel: [t('farbe_flannel'), t('farbe_flannel_tip')]})[k];          // [name, tooltip]

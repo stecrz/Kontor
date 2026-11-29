@@ -58,7 +58,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   um Karten, Tabellen und Grafiken (eine zweite wirkte doppelt umrandet – Nutzer, 2026-11-29), fast eckig; hell mit Seitenleiste in der
   dunklen Grundfarbe. Onyx und Flanell sind die schlichten, fast farblosen davon (Nutzer, 2026-11-29: Auswahl bei den schlichten,
   ein Old-Money-Dunkelmodus mit Family-Office-Ausstrahlung – etwas majestätisch, nicht drüber): Onyx warm (Schwarz, Elfenbein,
-  Champagner), Flanell kühl (Anthrazit, Kreideweiß, Platin). Die Kopfzeile hat keine eigene Grundfarbe (sie stand als Band vor dem
+  Champagner), Flanell kühl (Anthrazit, Kreideweiß, Platin). Flanell steht in der Auswahl gleich nach Neutral (ähnelt ihm am
+  ehesten); Onyx hebt sich ab (Nutzer, 2026-11-29): Kante der gewählten Seite folgt den runden Ecken (wie Bordeaux in 3.17.148),
+  Abschnittstitel der Seitenleiste in Champagner, dunkel eine Linie neben der Seitenleiste, die an beiden Enden ausläuft (die
+  durchgehende stand zu hell vor dem Schwarz). Die Kopfzeile hat keine eigene Grundfarbe (sie stand als Band vor dem
   Licht; Glas erst beim Scrollen, siehe oben).
 - Akzent nie in kräftigem Rot, Koralle, Orange (Minus, Warnung) oder Grün/Limette (Plus) – `test_accent_never_money_colours`; eine
   tiefe Grundfarbe als Akzent (Marineblau, Racing Green, Ochsenblut mit OKLCH-Buntheit unter 0,07) ist kein solches Signal;

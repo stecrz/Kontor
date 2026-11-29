@@ -631,6 +631,11 @@ anhängen – nie löschen.
   drüber: matt wie Bordeaux (kein Licht, kein Glas, keine Verläufe), feine Haarlinie im Metall des Schemas, Schaltflächen im Metall,
   hell mit Seitenleiste in der dunklen Grundfarbe; in der Auswahl gleich nach Neutral. (4) In Safari blitzte das Glas der Kopfzeile
   auf Seiten, die nicht scrollen, kurz auf (Safari federt nach): es zählt nur, was scrollen kann. (umgesetzt in 3.17.149)
+  Danach (Nutzer, 2026-11-29): (1) In der Auswahl Flanell vor Onyx, gleich nach Neutral – Flanell ähnelt Neutral am ehesten.
+  (2) Onyx soll sich stärker von Flanell abheben, etwa in der Seitenleiste: die geschwungene Kante der gewählten Seite, die Bordeaux
+  zuerst hatte (3.17.148), gefiel ihm – in Onyx wieder so (Flanell behält die gerade); Abschnittstitel der Seitenleiste in Champagner.
+  (3) Die Linie zwischen Seitenleiste und Hauptbereich war in Onyx dunkel zu hell und biss sich mit dem Hintergrund: jetzt
+  schwächer und an beiden Enden auslaufend. Die Farben von Onyx gefallen ihm, bleiben. (umgesetzt in 3.17.154)
 - **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
   irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
   sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach
