@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.153 (2026-11-29 03:52)
+- Buchungen: Bearbeiten und Verwerfen am iPhone nebeneinander, mit Abstand
+- Entwicklung: fix ci (Tippflächen in Buchungen, Safari-Engine)
+
 ## 3.17.152 (2026-11-29 03:36)
 - Einrichtung: Schritt 1 heißt „App und Design“ (statt „Als App im Dock“)
 - Einrichtung: Schritt 1 auch nach dem Einrichten über „Anpassen“ änderbar

@@ -334,7 +334,7 @@ details.rule .r-pv { white-space:nowrap; }
 .bk-table tr.off td:not(:first-child) { opacity:.45; } .bk-table tr.gone td.num .v { text-decoration:line-through; }
 .bk-table .e { display:none; } .bk-table tr.editing .e { display:inline-block; } .bk-table tr.editing .v { display:none; }
 .bk-table .bk-b { width:120px; text-align:right; } .bk-table .bk-z { min-width:260px; width:100%; } .bk-table .bk-d { width:140px; }
-.bk-table button.icon { font-size:13px; color:var(--muted); padding:3px 6px; } .bk-table button.icon:hover { color:var(--fg); } .bk-table .bk-rej:hover { color:var(--neg); }
+.bk-table td.nowrap { white-space:nowrap; } .bk-table button.icon { font-size:13px; color:var(--muted); padding:3px 6px; } .bk-table button.icon:hover { color:var(--fg); } .bk-table .bk-rej:hover { color:var(--neg); }
 .savebar { position:sticky; bottom:0; z-index:4; display:flex; align-items:center; gap:12px; padding:12px 0; margin-top:6px; background:var(--bg); border-top:1px solid var(--line); }
 .savebar .sp { flex:1; }
 .switch.off { opacity:.5; cursor:default; }
@@ -1266,6 +1266,8 @@ input.invalid { border-color:var(--neg) !important; }
   button:not(.small):not(.th-mv):not(.disc):not(.lc-big):not(.cf-lv-btn):not(.cf-shift):not(.pal-sw):not(.seg *):not(.hq) { min-height:44px; min-width:44px; }
   /* bars that scroll sideways cut what stands out of them: their buttons are 44 high themselves */
   .tabs button, #bereich-seg button { min-height:44px; }
+  /* two buttons in one cell (a booking: edit, discard): apart, so a tap at the edge of one never reaches the other */
+  .bk-table button.icon + button.icon { margin-left:6px; }
   /* a checkbox, a radio button: drawn by Kontor here -- the square as before, in an area of 44 x 44 that takes the tap (its
      margins take the area back out of the layout) */
   input[type=checkbox], input[type=radio] { -webkit-appearance:none; appearance:none; position:relative; width:44px; height:44px; margin:-12px; flex:none; vertical-align:middle; background:none; border:0; cursor:pointer; }
