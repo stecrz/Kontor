@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.150 (2026-11-29 03:21)
+- Entwicklung: Kontrastprüfung der Farbschemata vergleicht je Text den niedrigsten Wert
+
 ## 3.17.149 (2026-11-29 02:16)
 - Farbschemata: neu Onyx und Flanell – schlicht, matt, Old Money für den Dunkelmodus
 - Farbschemata: überall die Systemschrift (Messing, Wald, Bordeaux, Signal)

@@ -780,8 +780,9 @@ class PageTourTest(unittest.TestCase):
                             if pg.evaluate("location.hash") == h:
                                 pg.evaluate("route()")
                             settle(pg)
-                            for c in pg.evaluate(CHECKS)["contrast"]:
-                                low.setdefault((theme, h, c["element"], c["text"]), {})[pal] = c["ratio"]
+                            for c in pg.evaluate(CHECKS)["contrast"]:          # the lowest of each text (several cells share one)
+                                q = low.setdefault((theme, h, c["element"], c["text"]), {})
+                                q[pal] = min(q.get(pal, c["ratio"]), c["ratio"])
                 # below the guidelines only where neutral is too (faded on purpose: a month not over yet, pages in Alpha), and
                 # there at most a tenth less: a tinted dark ground is lighter than black
                 worse = ["%s %s %s „%s“: %s" % (k[1], k[0], k[2], k[3], v) for k, v in sorted(low.items())
