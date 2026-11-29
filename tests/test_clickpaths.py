@@ -65,6 +65,8 @@ FOUND_CLICKS += [103983820, 308844772]     # 3.17.131 (a night): on the iPhone t
 FOUND_CLICKS += [222003566, 296692425, 676662231, 395758246]     # 3.17.156 (a night, iPhone; 3.17.148): the ✕ of a side window over the end
                                 # of the link under its title (a tap there closed it); the walk's own: a checkbox's area to tap over its
                                 # own label's text, a cell its click's retries scrolled under the names that stay, a cell drawn anew read on null
+FOUND_CLICKS += [172601686]     # 3.17.157 (a night): a reference clicked twice, then the page left -- the first click's wait for the page
+                                # ended on the next page and looked for the row there ("no longer found"); a newer wish now ends it
 KINDS = ["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -1282,6 +1284,14 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                 pg.evaluate("asRefOpen({label: '31.12.1987', go: {route: '#bookings', mark: {text: '31.12.1987', column: 'Konto'}}})")
                 T.until(pg, NOT_FOUND, 6)
                 self.assertEqual(pg.evaluate("location.hash"), "#bookings")
+                self.assertEqual(pg.evaluate("document.querySelectorAll('.as-mark').length"), 0)
+                # opened, and another page clicked before it was drawn (3.17.157, a night): the newer wish counts -- nothing looked for
+                # on that page, nothing said (it was: the row looked for on the next page, "no longer found")
+                T.until(pg, "!(%s)" % NOT_FOUND, 6)
+                pg.evaluate("d => { asRefOpen({label: d, go: {route: '#bookings', mark: {text: d, column: ''}}}); setTimeout(() => { location.hash = '#tax'; }, 60); }", there)
+                T.until(pg, "S.tab === 'tax' && SCROLL.key === 'tax/' && !document.querySelector('#main .loading')", 6)
+                pg.wait_for_timeout(1500)
+                self.assertFalse(pg.evaluate(NOT_FOUND), "a reference left before its page was drawn still said 'no longer found'")
                 self.assertEqual(pg.evaluate("document.querySelectorAll('.as-mark').length"), 0)
                 self.assertEqual(errors, [])
                 ctx.close()

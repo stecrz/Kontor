@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.157 (2026-11-29 14:49)
+- KI-Assistent: Bezug angeklickt und gleich weitergeklickt – keine falsche Meldung „nicht mehr gefunden“
+
 ## 3.17.156 (2026-11-29 07:04)
 - Seitenfenster: ✕ am iPhone in der Ecke – deckt Titel und Link darunter nicht mehr ab
 - Entwicklung: Nachtlauf – Datenwelten ohne Kategorien oder Buchungen, Klickpfade (Haken mit Label, stehende Spalte, neu gezeichnete Zelle) richtig geprüft

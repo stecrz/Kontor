@@ -9070,9 +9070,10 @@ async function asMark(mark) {
   AS.markT = setTimeout(() => $$('.as-mark').forEach(x => x.classList.remove('as-mark')), 12000);
   return {found: true, what: hit.what, label: hit.label, column: hit.column};
 }
-async function asDrawnWait() {          // until the page asked for has been drawn (a slow connection: up to ten seconds)
+async function asDrawnWait(at) {          // until the page asked for has been drawn (a slow connection: up to ten seconds) -- false: another page was asked for meanwhile (at: the address it was asked for at)
   let last = -1, same = 0;
-  for (let i = 0; i < 70 && same < 2; i++) { await new Promise(x => setTimeout(x, 140)); const n = $('#main').innerHTML.length; same = n === last && asDrawn() ? same + 1 : 0; last = n; }
+  for (let i = 0; i < 70 && same < 2; i++) { await new Promise(x => setTimeout(x, 140)); if (at && location.hash !== at) return false; const n = $('#main').innerHTML.length; same = n === last && asDrawn() ? same + 1 : 0; last = n; }
+  return true;
 }
 async function asOpen(ev) {
   // a page opened as the assistant asked (or a click on its chart): its area, view, year and depth -- and what was named marked there
@@ -9086,9 +9087,12 @@ async function asOpen(ev) {
     if (ev.route === '#cashflow') { S.cfZeit = ev.year; S.cfBrZoom = S.cfWbZoom = null; }
   }
   if ([0, 1, 2, 3].includes(ev.detail) && (ev.route === '#cashflow' || ev.route === '#planning')) { S[ev.route === '#planning' ? 'planEbene' : 'cfEbene'] = ev.detail; S.cfTog = {}; }
+  const seq = AS.openSeq = (AS.openSeq || 0) + 1;
   if (location.hash === ev.route) await route(); else go(ev.route);
   if (!ev.mark) return null;
-  await asDrawnWait();
+  // clicked on meanwhile -- another page, or this place asked for again: the newer wish is what counts, nothing marked or said here
+  // (seen: the wait went on while the page was left, and the row was looked for on the next page: "no longer found"; 3.17.157)
+  if (!await asDrawnWait(ev.route) || seq !== AS.openSeq) return {moved: true};
   return asMark(ev.mark);
 }
 async function asUi(ev) {
@@ -9099,6 +9103,7 @@ async function asUi(ev) {
     if (S.tab === 'assistant') { AS.open = true; try { LS.set('kontor.assist', '1'); } catch (e) {} }
     if (ev.action === 'open') {
       result = await asOpen(ev);
+      if (result && result.moved) result = null;          // the user went elsewhere meanwhile: the page as it is now is what is told
     } else if (ev.action === 'mark' && ev.mark) {
       result = await asMark(ev.mark);
     } else if (ev.action === 'transactions') {
@@ -9472,10 +9477,12 @@ async function asRefOpen(r) {
   const g = r && r.go; if (!g || !/^#[\w/-]+$/.test(g.route || '')) return;
   if (matchMedia('(max-width: 900px)').matches && S.tab !== 'assistant') asShow(false);          // the panel covers the page there: it steps aside
   else if (matchMedia('(max-width: 900px)').matches) { AS.open = false; try { LS.set('kontor.assist', ''); } catch (e) {} }
+  const seq = (AS.openSeq || 0) + 1;          // the number asOpen gives this wish (set before its first wait)
   const res = await asOpen(Object.assign({}, g, {mark: g.mark && g.mark.text ? g.mark : null, fig: undefined}));
+  if (res && res.moved) return;          // clicked on meanwhile: left as it is
   let found = !g.mark || !!(res && res.found);
-  if (g.col) { await asDrawnWait(); found = refMarkCol(g.col); }
-  if (g.fig && (g.fig.tip || g.fig.value)) { await asDrawnWait(); found = refMarkFig(g.fig) || found; }
+  if (g.col) { if (!await asDrawnWait(g.route) || seq !== AS.openSeq) return; found = refMarkCol(g.col); }
+  if (g.fig && (g.fig.tip || g.fig.value)) { if (!await asDrawnWait(g.route) || seq !== AS.openSeq) return; found = refMarkFig(g.fig) || found; }
   if (!found) toast(t('ki_ref_nicht_gefunden'), 4000);
 }
 // stopped before Kontor has taken the question (its answer has no number yet): said again as soon as it has one (asSend) -- a click
