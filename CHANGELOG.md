@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.151 (2026-11-29 03:31)
+- Bilanz: gestapelte Diagramme ohne Fläche zwischen Monaten, in denen eine Position 0 ist
+- Entwicklung: Test für die Glättung gestapelter Flächen
+
 ## 3.17.150 (2026-11-29 03:21)
 - Entwicklung: Kontrastprüfung der Farbschemata vergleicht je Text den niedrigsten Wert
 

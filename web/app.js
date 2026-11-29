@@ -2483,12 +2483,8 @@ function bchDraw() {
   // Flaechen
   const df = {s: ''};
   const band = (sel, sign) => {
-    const base = Array(N + 1).fill(0); let out = '';
-    for (const sx of sel) {
-      const top = [], bot = [];
-      for (let k = 0; k <= N; k++) { const v = sx.vals[pts[k].i] || 0, part = sign > 0 ? Math.max(0, v) : Math.min(0, v); bot.push(base[k]); base[k] += part; top.push(base[k]); }
-      if (top.every((t, k) => Math.abs(t - bot[k]) < 0.005)) continue;
-      const path = smoothD(top.map((t, k) => [pts[k].x, y(t)])) + smoothD(bot.map((b, k) => [pts[k].x, y(b)]), true) + 'Z';
+    let out = '';
+    for (const [sx, path] of stackPaths(pts.map(p => p.x), sel.map(sx => [sx, pts.map(p => sx.vals[p.i] || 0)]), sign, y)) {
       const fill = bandFill(df, `bch-${d.series.indexOf(sx)}`, sx.color, sx.hatch);
       out += `<path class="bch-area${sx.sub ? ' sub' : ''}" data-s="${d.series.indexOf(sx)}" d="${path}" fill="${fill}"${sx.op < 1 ? ` fill-opacity="${sx.op}"` : ''}/>`;
     }
@@ -2588,11 +2584,10 @@ function bchRanges(all) {
   return all ? [...r, [0, t('alle')]] : r;
 }
 // smooth curve through the month ends (monotone cubic, Fritsch-Carlson): exact at every point and never beyond its neighbours,
-// so no invented bumps; areas use the same curve for the shared edge of two neighbouring bands (forwards and backwards)
-function smoothD(p, back) {
-  const f = v => v.toFixed(1);
-  if (p.length < 3) { const q = back ? p.slice().reverse() : p; return q.map((v, k) => (k || back ? 'L' : 'M') + f(v[0]) + ' ' + f(v[1])).join(''); }
+// so no invented bumps; monoSlopes gives its slope at each point, curveD draws it (backwards for the lower edge of an area)
+function monoSlopes(p) {
   const n = p.length, dl = [], m = [];
+  if (n < 2) return Array(n).fill(0);
   for (let k = 0; k < n - 1; k++) { const dx = p[k + 1][0] - p[k][0]; dl.push(dx ? (p[k + 1][1] - p[k][1]) / dx : 0); }
   for (let k = 0; k < n; k++) m.push(k === 0 ? dl[0] : k === n - 1 ? dl[n - 2] : dl[k - 1] * dl[k] <= 0 ? 0 : (dl[k - 1] + dl[k]) / 2);
   for (let k = 0; k < n - 1; k++) {
@@ -2600,6 +2595,31 @@ function smoothD(p, back) {
     const a = m[k] / dl[k], b = m[k + 1] / dl[k], s = a * a + b * b;
     if (s > 9) { const tt = 3 / Math.sqrt(s); m[k] = tt * a * dl[k]; m[k + 1] = tt * b * dl[k]; }
   }
+  return m;
+}
+function smoothD(p, back) {
+  if (p.length < 3) { const f = v => v.toFixed(1), q = back ? p.slice().reverse() : p; return q.map((v, k) => (k || back ? 'L' : 'M') + f(v[0]) + ' ' + f(v[1])).join(''); }
+  return curveD(p, monoSlopes(p), back);
+}
+// the bands of a stacked chart (xs: the points; layers: [series, values] innermost first; sign: which side of zero; y: value to
+// pixel): each layer is smoothed on its own values and every edge is the sum of the curves beneath it, so a band never dips
+// below zero and stays empty between two months it is zero in -- smoothing each edge on its own drew a sliver of a layer there
+// (its upper edge already bent towards the next month); neighbouring bands share their edge exactly
+function stackPaths(xs, layers, sign, y) {
+  const n = xs.length, ky = y(0) - y(1), base = Array(n).fill(0), bm = Array(n).fill(0), out = [];
+  const edge = () => [xs.map((x, k) => [x, y(base[k])]), bm.map(s => -ky * s)];
+  for (const [sx, vals] of layers) {
+    const part = vals.map(v => sign > 0 ? Math.max(0, v) : Math.min(0, v)), m = monoSlopes(xs.map((x, k) => [x, part[k]])), bot = edge();
+    part.forEach((v, k) => { base[k] += v; bm[k] += m[k]; });
+    if (part.every(v => Math.abs(v) < 0.005)) continue;
+    const top = edge();
+    out.push([sx, curveD(top[0], top[1]) + curveD(bot[0], bot[1], true) + 'Z']);
+  }
+  return out;
+}
+function curveD(p, m, back) {
+  const f = v => v.toFixed(1), n = p.length;
+  if (n < 2) return p.map(v => (back ? 'L' : 'M') + f(v[0]) + ' ' + f(v[1])).join('');
   const seg = [];
   for (let k = 0; k < n - 1; k++) { const dx = (p[k + 1][0] - p[k][0]) / 3; seg.push([p[k], [p[k][0] + dx, p[k][1] + m[k] * dx], [p[k + 1][0] - dx, p[k + 1][1] - m[k + 1] * dx], p[k + 1]]); }
   if (!back) return `M${f(p[0][0])} ${f(p[0][1])}` + seg.map(s => `C${f(s[1][0])} ${f(s[1][1])} ${f(s[2][0])} ${f(s[2][1])} ${f(s[3][0])} ${f(s[3][1])}`).join('');
@@ -3376,14 +3396,12 @@ function lcDraw(id) {
   if (st.stack) {
     const df = {s: ''};
     const bands = sign => {
-      const base = Array(n + 1).fill(0); let out = '';
-      stackLayers(shown, sign).forEach(sx => {          // innermost layer first (stackLayers)
-        const si = d.series.indexOf(sx), top = [], bot = [];
-        for (let k = 0; k <= n; k++) { const v = sx.vals[i0 + k] || 0, part = sign > 0 ? Math.max(0, v) : Math.min(0, v); bot.push(base[k]); base[k] += part; top.push(base[k]); }
-        if (top.every((tv, k) => Math.abs(tv - bot[k]) < 0.005)) return;
-        const fill = bandFill(df, `lc-${id}-${si}`, sx.color, sx.hatch);
-        out += `<path class="lc-band" data-s="${si}" d="${smoothD(top.map((tv, k) => [x(i0 + k), y(tv)]))}${smoothD(bot.map((bv, k) => [x(i0 + k), y(bv)]), true)}Z" fill="${fill}"/>`;
-      });
+      const ks = Array.from({length: n + 1}, (_, k) => i0 + k); let out = '';
+      // innermost layer first (stackLayers)
+      for (const [sx, path] of stackPaths(ks.map(x), stackLayers(shown, sign).map(sx => [sx, ks.map(i => sx.vals[i] || 0)]), sign, y)) {
+        const si = d.series.indexOf(sx), fill = bandFill(df, `lc-${id}-${si}`, sx.color, sx.hatch);
+        out += `<path class="lc-band" data-s="${si}" d="${path}" fill="${fill}"/>`;
+      }
       return out;
     };
     const b2 = bands(1) + bands(-1);

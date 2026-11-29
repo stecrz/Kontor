@@ -2577,6 +2577,79 @@ class StackOrderTests(unittest.TestCase):
         self.assertEqual((e["up"], e["down"], n["up"], n["down"]), ([], [], [], []))
 
 
+class StackPathTests(unittest.TestCase):
+    """The smoothed bands of the stacked charts (stackPaths in web/app.js, run in node): a band is never thinner than zero, stays
+    empty between two months it is zero in (a property bought in September draws nothing between July and August -- smoothing each
+    edge on its own drew a sliver there), passes exactly through the stacked values, and neighbouring bands share their edge."""
+
+    def run_js(self, cases):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = open(os.path.join(root, "web", "app.js"), encoding="utf-8").read()
+        a, b = src.index("function monoSlopes(p)"), src.index("// a band of a stacked chart: its colour")
+        js = src[a:b] + r"""
+const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const num = s => (s.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+const at = (q, t) => { const u = 1 - t; return u * u * u * q[0] + 3 * u * u * t * q[1] + 3 * u * t * t * q[2] + t * t * t * q[3]; };
+console.log(JSON.stringify(cases.map(C => {
+  const tot = C.layers[0].map((_, k) => C.layers.reduce((m, l) => m + Math.abs(l[k]), 0)), sc = 200 / Math.max(1, ...tot), y = v => 250 - v * sc;
+  const ps = stackPaths(C.xs, C.layers.map((l, j) => [j, l]), C.sign, y), n = C.xs.length, res = {bands: ps.map(p => p[0]), worst: 0, zero: 0, off: 0, shared: true};
+  let prevTop = null;
+  for (const [j, d] of ps) {
+    const [tp, bp] = d.replace('Z', '').split('L'), T = num(tp), B = num(bp);
+    const top = [], bot = [];                     // per segment k: [x0..x3], [y0..y3] of the upper and the lower edge (forwards)
+    for (let k = 0; k < n - 1; k++) { const o = 2 + 6 * k; top.push([[T[o - 2], T[o], T[o + 2], T[o + 4]], [T[o - 1], T[o + 1], T[o + 3], T[o + 5]]]); }
+    for (let r = 0; r < n - 1; r++) { const o = 2 + 6 * r, k = n - 2 - r; bot[k] = [[B[o + 4], B[o + 2], B[o], B[o - 2]], [B[o + 5], B[o + 3], B[o + 1], B[o - 1]]]; }
+    if (prevTop && JSON.stringify(prevTop) !== JSON.stringify(bot)) res.shared = false;
+    prevTop = top;
+    const lay = C.layers[j].map(v => C.sign > 0 ? Math.max(0, v) : Math.min(0, v)), base = C.xs.map((_, k) => C.layers.slice(0, j).reduce((m, l) => m + (C.sign > 0 ? Math.max(0, l[k]) : Math.min(0, l[k])), 0));
+    for (let k = 0; k < n - 1; k++) {
+      res.off = Math.max(res.off, Math.abs(top[k][1][0] - y(base[k] + lay[k])), Math.abs(bot[k][1][3] - y(base[k + 1])));
+      for (let s = 0; s <= 20; s++) {
+        const t = s / 20, th = C.sign * (at(bot[k][1], t) - at(top[k][1], t));     // thickness in pixels (upwards for sign > 0)
+        if (Math.abs(at(bot[k][0], t) - at(top[k][0], t)) > 1e-9) res.off = 99;
+        res.worst = Math.min(res.worst, th);
+        if (Math.abs(lay[k]) < 0.005 && Math.abs(lay[k + 1]) < 0.005) res.zero = Math.max(res.zero, Math.abs(th));
+      }
+    }
+  }
+  return res;
+})));"""
+        import subprocess
+        got = subprocess.run([node, "-e", js], input=json.dumps(cases), capture_output=True, text=True, timeout=60)
+        self.assertEqual(got.returncode, 0, got.stderr[-600:])
+        return json.loads(got.stdout)
+
+    def check(self, r):
+        self.assertGreaterEqual(r["worst"], -0.06, r)       # never thinner than zero (the path is rounded to a tenth of a pixel)
+        self.assertEqual(r["zero"], 0, r)                    # nothing where the layer is zero at both ends
+        self.assertLess(r["off"], 0.06, r)                   # through the stacked values, both edges at the same x
+        self.assertTrue(r["shared"], r)                      # neighbouring bands share their edge
+
+    def test_property_bought_later_draws_nothing_before(self):
+        xs = [0, 100, 200, 300, 400, 500]
+        r = self.run_js([{"xs": xs, "sign": 1, "layers": [[400e3, 410e3, 420e3, 425e3, 420e3, 421e3], [0, 0, 0, 300e3, 320e3, 330e3]]}])[0]
+        self.assertEqual(r["bands"], [0, 1]); self.check(r)
+
+    def test_random_stacks(self):
+        import random
+        rnd = random.Random(7); cases = []
+        for _ in range(150):
+            n, m = rnd.randint(2, 14), rnd.randint(1, 5)
+            xs = sorted(rnd.sample(range(0, 1000), n))
+            layers = [[0 if rnd.random() < 0.35 else round(rnd.choice([1, -1, 1]) * rnd.uniform(0, 10 ** rnd.randint(1, 6)), 2) for _ in range(n)] for _ in range(m)]
+            cases.append({"xs": xs, "sign": rnd.choice([1, -1]), "layers": layers})
+        for c, r in zip(cases, self.run_js(cases)):
+            with self.subTest(case=c):
+                self.check(r)
+
+    def test_single_month(self):
+        r = self.run_js([{"xs": [50], "sign": 1, "layers": [[5], [7]]}, {"xs": [50], "sign": -1, "layers": [[5]]}])
+        self.assertEqual(r[0]["bands"], [0, 1]); self.assertEqual(r[1]["bands"], [])
+
+
 class BereichOrderTests(unittest.TestCase):
     def test_default_order_main_private_first(self):
         accs = [F.acc("root", "Alle Konten", 0, "Kontengruppe", True),
