@@ -658,6 +658,20 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
 _YEAR = re.compile(r"(19|20)\d\d")
 _RUN = re.compile(r"\d(?:[\d.,'\u2019\-\s]*\d)?")              # one number as written: digits, also with . , ' - or spaces between them (1.234,56 · 0006-8201-01)
 _CHAIN = re.compile(r"\d(?:[\W_\d]*\d)?")                 # digits with no letter between them, whatever stands there instead (1/2/3 · 12_345 · 25 % 2025)
+# a quarter, a half or a calendar week right before a year (Q3 2025 · H1/2026 · KW 12-2025): a period, not part of a number
+_TERM = re.compile(r"\b(Q|H|KW ?)(\d{1,2})(?=[\s/\-]+(?:19|20)\d\d(?!\d))", re.I)
+_TERM_MAX = {"Q": 4, "H": 2, "KW": 53}
+
+
+def _date(groups: List[str]) -> bool:
+    """Day, month and year in either order (21/11/1990 · 1990/11/21 · 3_4_2025): a day of someone's life, never sent."""
+    if len(groups) != 3 or not (_YEAR.fullmatch(groups[0]) or _YEAR.fullmatch(groups[2])):
+        return False
+    a, b = (groups[1], groups[2]) if _YEAR.fullmatch(groups[0]) else (groups[0], groups[1])
+    if len(a) > 2 or len(b) > 2:
+        return False
+    a, b = int(a), int(b)
+    return (1 <= a <= 31 and 1 <= b <= 12) or (1 <= a <= 12 and 1 <= b <= 31)
 
 
 def _figure(piece: str) -> Tuple[int, int]:
@@ -704,6 +718,8 @@ def _own_in(raw: str, idx: dict, strict: bool, source: str) -> str:
         rest = re.sub(r"\bQ[1-9]\d{0,10}\b", " ", rest)
     if source == "gleif":
         rest = re.sub(r"\b[A-Z0-9]{18}\d{2}\b", lambda m: " " if _lei_ok(m.group(0)) else m.group(0), rest)
+    if strict:                                           # (its digits left out: the year and anything after it still count)
+        rest = _TERM.sub(lambda m: m.group(1) if 1 <= int(m.group(2)) <= _TERM_MAX[m.group(1).replace(" ", "").upper()] else m.group(0), rest)
     for chain in _CHAIN.findall(rest):
         runs = _RUN.findall(chain)
         for run in runs:
@@ -723,6 +739,8 @@ def _own_in(raw: str, idx: dict, strict: bool, source: str) -> str:
                 return "it contains a long number (an amount, an account, a postcode, a date or a phone number)"
         if strict and len(runs) > 1:                     # digits set apart by other signs (1/2/3/4/5/6 · 12_345_678): one number -- what is a year aside
             groups = re.findall(r"\d+", chain)
+            if _date(groups):                            # (a date as 21.11.1990 is one long number already; 21/11/1990 and 1990_11_21 not: 3.17.159)
+                return "it contains a date"
             if len("".join(g for g in groups if not _YEAR.fullmatch(g))) >= 5:
                 return "it contains a long number (digits with only signs between them count as one number)"
             if _figure("".join(groups))[0] >= 10000 and _figure("".join(groups))[0] in amounts:
@@ -738,7 +756,8 @@ def privacy_problem(text: str, idx: dict, strict: bool = True, source: str = "")
     with or without separators, with or without its legal form or an "und" in it) or a telling word of your own names (also as
     the start of a word: Mustermanns); an amount of yours (also written with one decimal, and also when it looks like a
     year), any number with cents, any run of five digits or more (whatever stands between the digits, as long as it is no
-    letter). Years, sections of a law (§ 7) and codes of a statistic (EXR/M.USD.EUR.SP00.A) pass; a Wikidata id only to
+    letter), a date however it is written. Years, a quarter, half or calendar week before a year (Q3 2025, H1/2026, KW 12 2025), sections of a law (§ 7) and
+    codes of a statistic (EXR/M.USD.EUR.SP00.A) pass; a Wikidata id only to
     Wikidata, a company's LEI only to GLEIF.
     strict=False for the address of a result a search gave (its numbers are the source's own: only your names, account numbers
     and amounts with decimals count there; what it writes as %XX is read as the characters it stands for)."""

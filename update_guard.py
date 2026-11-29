@@ -169,7 +169,7 @@ RULES = {"service.py": ("bind_allowed", "_sec_headers", "_host_ok", "_origin_ok"
          # websites count as yours, what the reader process is shut out of ...
          "web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok", "own_index",
                            "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "IBAN_LENGTH", "_IBAN_RUN", "_CODE", "_NO_AMOUNT",
-                           "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_LEET", "_PLAIN_LEAST",
+                           "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_TERM", "_TERM_MAX", "_date", "_LEET", "_PLAIN_LEAST",
                            "prepare", "prepare_read", "_q", "_month", "_since", "_last", "_req", "link_hits", "user_agent", "NEUTRAL_AGENT",
                            "SOURCES", "LINK_HOSTS", "FEEDS", "_SERIES", "_DATASET", "_LEI", "_QID",
                            "site", "_ace", "trusted", "trusted_site", "trusted_default", "SHARED", "_SECOND", "HOSTS_MAX",
@@ -276,7 +276,8 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     # the filter that keeps your own data out of a lookup and how a lookup is put together: behind the card (see "card")
     ("filter", "card", {"web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok",
                                           "own_index", "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "IBAN_LENGTH",
-                                          "_IBAN_RUN", "_CODE", "_NO_AMOUNT", "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_LEET",
+                                          "_IBAN_RUN", "_CODE", "_NO_AMOUNT", "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_TERM",
+                                          "_TERM_MAX", "_date", "_LEET",
                                           "_PLAIN_LEAST", "prepare", "prepare_read", "_q", "_month", "_since", "_last", "_SERIES", "_DATASET",
                                           "_LEI", "_QID",
                                           # the text of a question to Claude: on its card whole, and that card is clicked every time

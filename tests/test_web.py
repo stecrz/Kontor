@@ -2508,14 +2508,17 @@ class Privacy(unittest.TestCase):
         bad = ("Erika Beispiel Rente", "beispiel", "BEISPIEL", "Musterhaus Verwaltung Bilanz", "MusterhausVerwaltung", "musterhaus_verwaltung",
                "Mustermanns Firma", "Max Muſtermann", "Max\u200bMustermann", "Muster\u00adhaus", "Erika-Beispiel", "Beispiel GmbH", "Muster-frau", "M u s t e r f r a u",
                "DE02 1001 0010 0006 8201 01", "DE02-1001-0010-0006-8201-01", "Konto 0006820101", "Konto 000-682-0101", "1.234,56 Euro", "1,234.56", "1500 Euro",
-               "Kaufpreis 250000", "4.321,99", "Betrag 12,50", "12.096 Euro", "Rechnung123456", "Nr.12345", "a@example.org", "80331 München", "21.11.1990")
+               "Kaufpreis 250000", "4.321,99", "Betrag 12,50", "12.096 Euro", "Rechnung123456", "Nr.12345", "a@example.org", "80331 München", "21.11.1990",
+               "Q3 2025 12345", "Q5 2025", "H3 2026", "KW 54 2025", "Q3 2025,50", "X3 2025", "AQ3 2025", "21 11 1990",          # a period: only a real one, and only its own digits
+               "Geburtstag 21/11/1990", "1990/11/21", "21_11_1990", "3/4/2025", "2025/12/31")          # a date with other signs (3.17.159)
         for q in bad:
             self.assertTrue(W.privacy_problem(q, idx), q)
         self.assertEqual(W.privacy_problem("/wirtschaft/12345678/zinsen-1500", idx, strict=False), "")       # a result's address: its own numbers
         self.assertTrue(W.privacy_problem("/wirtschaft/erika-beispiel-rente", idx, strict=False))
         self.assertTrue(W.privacy_problem("/betrag-1.234,56", idx, strict=False))
         good = ("Abgeltungsteuer 2026", "§ 7 EStG", "EStG § 7", "Leitzins 4,5 %", "EXR/M.USD.EUR.SP00.A", "BBEX3/D.USD.EUR.BB.AC.000", "FM/B.U2.EUR.4F.KR.MRR_FR.LEV",
-                "Q42", "Grundfreibetrag 2025", "Inflation 2020-2025", "Verwaltung", "Muster", "Freibetrag 1000 Euro", "prc_hicp_manr", "Müller", "Frauenquote")
+                "Q42", "Grundfreibetrag 2025", "Inflation 2020-2025", "Verwaltung", "Muster", "Freibetrag 1000 Euro", "prc_hicp_manr", "Müller", "Frauenquote",
+                "Inflation Q3 2025", "BIP H1/2026", "Arbeitsmarkt KW 12 2025", "q4-2024 Umsatz", "Q1 2025 bis Q3 2026", "Inflation 2024/2025", "1/2/3", "Quote 12/2025")          # (3.17.159: a period before a year)
         for q in good:
             self.assertEqual(W.privacy_problem(q, idx), "", q)
 
