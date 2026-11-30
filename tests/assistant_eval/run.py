@@ -31,9 +31,10 @@ from datetime import date, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-for p in (HERE, REPO):
+for p in (HERE, REPO, os.path.join(REPO, "tests")):
     if p not in sys.path:
         sys.path.insert(0, p)
+__import__("program")      # the program's parts on the path (src/<area>/)
 
 import grading  # noqa: E402
 

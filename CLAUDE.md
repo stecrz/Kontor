@@ -37,7 +37,7 @@ Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach d
 
 ## Sparsam arbeiten (Nutzer, 2026-11-23/24: Credits nur, wo sie etwas bringen – ohne Abstriche bei Sicherheit und Korrektheit)
 Jeder Schritt eines Chats liest den ganzen bisherigen Verlauf neu – Kosten wachsen mit Länge des Verlaufs × Zahl der Schritte.
-- Große Dateien (`web/app.js`, `assistant.py`, `service.py`, große Tests, Hilfe) nie ganz lesen: `grep -n`, dann Read mit
+- Große Dateien (`web/app.js`, `src/assistant/assistant.py`, `src/server/service.py`, große Tests, Hilfe) nie ganz lesen: `grep -n`, dann Read mit
   `offset`/`limit` um die Stelle (der Guard sperrt sonst ab 100 KB). `ROADMAP.md`, `docs/rules/*.md`: nur den Abschnitt.
 - Prüfen und Veröffentlichen mit `.claude/tools/release.py` – ein Aufruf statt vieler Schritte. Nicht auf GitHub warten: ein
   roter Lauf erscheint im Lagebild des nächsten Chats (siehe Parallele Chats). Nie `sleep`, nie wiederholtes Nachsehen.

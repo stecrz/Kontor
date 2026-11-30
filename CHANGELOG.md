@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.169 (2026-11-30 20:28)
+- Entwicklung: Auswertungslauf des Assistenten findet die Teile in src/; Regeln nennen die Lage der Dateien
+
 ## 3.17.168 (2026-11-30 20:01)
 - Entwicklung: Mac-Test findet die Teile in src/
 

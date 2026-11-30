@@ -1,5 +1,5 @@
 # Sicherheit – vollständige Regeln
-Teil von `CLAUDE.md` (dort die Kurzfassung). **Vor jeder Änderung an den genannten Dateien den Abschnitt lesen** – die Regeln gelten ohne Ausnahme. Gleiche Pflege wie `CLAUDE.md`: Entscheidungen des Nutzers kommen mit derselben Version hierher.
+Teil von `CLAUDE.md` (dort die Kurzfassung). **Vor jeder Änderung an den genannten Dateien den Abschnitt lesen** – die Regeln gelten ohne Ausnahme. Gleiche Pflege wie `CLAUDE.md`: Entscheidungen des Nutzers kommen mit derselben Version hierher. Dateien stehen mit ihrem Namen (jeder kommt nur einmal vor); sie liegen in `src/<bereich>/` (`CLAUDE.md`, Aufbau).
 
 ## Netzverbindungen
 Dateien: service.py, updates.py, llm_local.py, web_search.py, web_reader.py, security_names.py, pyruntime.py, price_index.py
