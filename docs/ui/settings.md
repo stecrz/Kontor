@@ -211,15 +211,16 @@ with only these the update installs with the ordinary button. Fields: **Automati
 official repository.
 
 ### settings.updates.python — Python
-The Python Kontor runs in: its version and whose it is — "des Macs (von Apple)" (it comes with macOS's command line tools;
-"ohne Sicherheitsupdates seit <date>" when python.org no longer fixes that line) or "von Kontor geladen <date>" (Kontor's own:
-one fixed build of CPython, downloaded from GitHub on a click, checked by its size and SHA-256, compared with its archive,
-tried with every part of Kontor, only then switched to). Buttons, only at the Mac: "Python <version> laden" (download, check,
-try, switch, restart), "Erneut versuchen" and "Entfernen" after one that did not start, and "Aktualisieren" beside "neuer: <version>" when a version of Kontor names a newer build. While it
-works: a bar with "Laden … x von y MB", then "Prüfen und entpacken", "Testen", "Umstellen". A red line: "… ist nicht gestartet"
-(Kontor's own Python did not get Kontor running; Kontor went on with the Mac's Python by itself) or why a download or test
-failed (nothing was switched then). "gilt ab dem nächsten Start von Kontor": chosen, not yet what runs. A green line right
-after a switch names the version Kontor runs with now.
+The first row of "Verwendete Programme" (no box of its own): the Python Kontor runs in, its version and whose it is — "Teil von
+macOS (Apple)" (the Mac's own, from macOS's command line tools; "ohne Sicherheitsupdates seit <date>" in amber when python.org
+no longer fixes that line) or "von Kontor geladen <date>" (Kontor's own: one fixed build of CPython, downloaded from GitHub on a
+click, checked by its size and SHA-256, compared with its archive, tried with every part of Kontor, only then switched to).
+Buttons on the right of the row, only at the Mac: "Python <version> laden" (download, check, try, switch, restart), "Erneut
+versuchen" and "Entfernen" after one that did not start, and "Aktualisieren" beside "neuer: <version>" when a version of Kontor
+names a newer build. Right under the row while it works: a bar with "Laden … x von y MB", then "Prüfen und entpacken", "Testen",
+"Umstellen". A red line: "… ist nicht gestartet" (Kontor's own Python did not get Kontor running; Kontor went on with the Mac's
+Python by itself) or why a download or test failed (nothing was switched then). "gilt ab dem nächsten Start von Kontor": chosen,
+not yet what runs. A green line right after a switch names the version Kontor runs with now.
 
 ### settings.updates.components — Verwendete Programme
 Everything foreign Kontor uses on this Mac, one row each: name and version in bold; below it what it is for, for a model its
@@ -231,8 +232,8 @@ KI-Assistent: no network, no access to Kontor's data), "abgeschirmt (einfach)" (
 (Python and macOS's tools: Kontor itself runs in them; llama.cpp and models only when the user switched the sandbox off).
 Rows, in this order: Python (the one Kontor runs in; Kontor's own build also says what it includes), llama.cpp, each model on
 this Mac (assistant, dictation, finding by meaning), libraries (none yet), macOS (its built-in tools, among them the Mac's
-own Python, which starts Kontor even when Kontor runs in its own). Nothing here can be changed; loading and
-removing is done under Python above and under KI-Assistent.
+own Python, which starts Kontor even when Kontor runs in its own). Python's row holds its own buttons (see settings.updates.python);
+llama.cpp and models are loaded and removed under KI-Assistent.
 
 ### settings.updates.changes — Änderungen
 "Neu in …": all changes since the installed version, when one is available. "Änderungen je Hauptversion": per major version (e.g.

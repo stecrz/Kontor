@@ -1295,8 +1295,10 @@ class Page(unittest.TestCase):
                     self.until(pg, "document.body.innerText.includes('Python des Macs bekommt keine Sicherheitsupdates mehr')")
                     pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("#py-box", timeout=15000)
                     got = pg.evaluate(text)
-                    self.assertIn("Python %s" % NOW, got); self.assertIn("des Macs (von Apple)", got); self.assertIn("ohne Sicherheitsupdates seit 31.10.2025", got)
+                    self.assertIn("Python %s" % NOW, got); self.assertIn("Teil von macOS (Apple)", got); self.assertIn("ohne Sicherheitsupdates seit 31.10.2025", got)
                     self.assertEqual(pg.evaluate(buttons), ["py-install"]); self.assertEqual(pg.inner_text("#py-install"), "Python %s laden" % NOW)
+                    self.assertTrue(pg.evaluate("!!document.querySelector('#vp-box .as-list > #py-box .vp-item .as-act #py-install')"))     # in its row of the list (user, 2026-11-30)
+                    self.assertNotEqual(pg.evaluate("getComputedStyle(document.querySelector('#py-box .as-m-warn')).color"), pg.evaluate("getComputedStyle(document.querySelector('#py-box .muted')).color"))   # no updates since: amber
                     # a build that does not start on this Mac: said, nothing switched, the button is back
                     pg.click("#py-install")
                     self.until(pg, "!!document.querySelector('#py-box .banner.err')")
@@ -1307,6 +1309,7 @@ class Page(unittest.TestCase):
                     pg.click("#py-install")
                     self.until(pg, "!!document.querySelector('#py-cancel')")
                     self.assertEqual(pg.evaluate(buttons), ["py-install off", "py-cancel"]); self.assertIn("Laden …", pg.inner_text("#py-box .prog-l"))
+                    self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth - innerWidth"), 1)      # the bar in the row of the list fits an iPhone too
                     pg.click("#py-cancel"); ok.net.slow.set()
                     self.until(pg, "!document.querySelector('#py-cancel')")
                     self.assertEqual(pg.evaluate(buttons), ["py-install"]); self.assertEqual(pyboot.read_state(self.prog), {})

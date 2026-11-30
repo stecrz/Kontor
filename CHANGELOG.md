@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.165 (2026-11-30 15:53)
+- Updates: Python nur noch in „Verwendete Programme“, Laden und Aktualisieren direkt in seiner Zeile
+
 ## 3.17.164 (2026-11-30 13:14)
 - Entwicklung: Klickpfade – Bezug zweimal geklickt: wartet auf die neue Markierung
 

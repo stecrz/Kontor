@@ -199,7 +199,7 @@ class Page(unittest.TestCase):
                 self.assertEqual(pg.inner_text("#vp-box h2").replace("?", "").strip(), "Verwendete Programme")
                 got = pg.evaluate(rows)
                 self.assertEqual(len(got), 7)
-                self.assertTrue(got[0].startswith("Python %s Darin läuft Kontor · Lizenz PSF 2.0 · GitHub: astral-sh/python-build-standalone" % R.VERSION), got[0])
+                self.assertTrue(got[0].startswith("Python %s? Darin läuft Kontor · Lizenz PSF 2.0 · GitHub: astral-sh/python-build-standalone" % R.VERSION), got[0])
                 self.assertIn("Enthält unter anderem OpenSSL (Apache 2.0) und SQLite (gemeinfrei)", got[0]); self.assertTrue(got[0].endswith("nicht abgeschirmt"), got[0])
                 self.assertEqual(got[1], "llama.cpp b9999 Führt die Modelle des Assistenten aus · Lizenz MIT · GitHub: ggml-org/llama.cpp abgeschirmt")
                 mine = next(r for r in got if r.startswith("Ein Modell"))
@@ -214,6 +214,9 @@ class Page(unittest.TestCase):
                 box = pg.evaluate("(() => { const b = document.querySelector('#vp-box').getBoundingClientRect(); return [b.right, innerWidth, document.documentElement.scrollWidth]; })()")
                 self.assertLessEqual(box[0], box[1] + 1); self.assertLessEqual(box[2], box[1] + 1)                # nothing runs out of the window
                 self.assertTrue(pg.evaluate("!!document.querySelector('#vp-box h2 .hq[data-help=\"components\"]')"))
+                # Python is a row of the list, with its own "?" -- no box of its own above it (user, 2026-11-30)
+                self.assertTrue(pg.evaluate("!!document.querySelector('#vp-box .as-list > #py-box:first-child .vp-item .hq[data-help=\"python\"]')"))
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main h2')].filter(h => h.textContent.replace('?', '').trim() === 'Python').length"), 0)
                 # the weaker level and no sandbox at all are said as they are
                 for level, word, cls in (("basic", "abgeschirmt (einfach)", "ok"), ("off", "nicht abgeschirmt", "warn")):
                     type(self).level = level

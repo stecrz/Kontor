@@ -780,7 +780,7 @@ Im Terminal aktualisiert dieselbe Zeile wie bei der [Installation](#install).
 <a id="python"></a>
 ### Python
 
-Kontor ist in Python geschrieben. Ab Werk läuft es mit dem Python, das zu macOS gehört (aus Apples Kommandozeilen-Werkzeugen) – Version 3.9, die seit dem 31.10.2025 keine Sicherheitsupdates mehr bekommt. Unter Einstellungen → Updates → **Python** lädt Kontor stattdessen ein aktuelles: eine feste Version von python.org, gebaut vom Projekt python-build-standalone und von dessen Seite auf GitHub geladen (rund 28 MB). Die Installation im Terminal richtet es gleich mit ein.
+Kontor ist in Python geschrieben. Ab Werk läuft es mit dem Python, das zu macOS gehört (aus Apples Kommandozeilen-Werkzeugen) – Version 3.9, die seit dem 31.10.2025 keine Sicherheitsupdates mehr bekommt. Unter Einstellungen → Updates → Verwendete Programme, Zeile **Python**, lädt Kontor stattdessen ein aktuelles: eine feste Version von python.org, gebaut vom Projekt python-build-standalone und von dessen Seite auf GitHub geladen (rund 28 MB). Die Installation im Terminal richtet es gleich mit ein.
 
 - **Was geladen wird**: genau eine Datei, deren Größe und Prüfsumme (SHA-256) in Kontor selbst stehen. Passt eine von beiden nicht, wird die Datei gelöscht; nichts davon wird ausgeführt.
 - **Bevor umgestellt wird**: Kontor entpackt die Datei in seinen Programmordner (`.python`), vergleicht jede entpackte Datei mit dem Archiv und testet das neue Python mit allen Teilen von Kontor – auch die Zertifikate für https und die Datenbank. Erst danach stellt es um und startet neu; du meldest dich einmal an. Schlägt ein Schritt fehl, bleibt alles, wie es war, und die Seite sagt, woran es lag.

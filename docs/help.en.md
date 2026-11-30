@@ -712,7 +712,7 @@ In Terminal, the same line as for the [installation](#install) updates.
 <a id="python"></a>
 ### Python
 
-Kontor is written in Python. Out of the box it runs with the Python that belongs to macOS (from Apple's command line tools) – version 3.9, which has had no security updates since 31 October 2025. Under Settings → Updates → **Python** Kontor downloads a current one instead: a fixed version from python.org, built by the project python-build-standalone and downloaded from its page on GitHub (about 28 MB). The installation in Terminal sets it up right away.
+Kontor is written in Python. Out of the box it runs with the Python that belongs to macOS (from Apple's command line tools) – version 3.9, which has had no security updates since 31 October 2025. Under Settings → Updates → Software Kontor uses, row **Python**, Kontor downloads a current one instead: a fixed version from python.org, built by the project python-build-standalone and downloaded from its page on GitHub (about 28 MB). The installation in Terminal sets it up right away.
 
 - **What is downloaded**: exactly one file whose size and checksum (SHA-256) are written in Kontor itself. If either does not fit, the file is deleted; nothing of it is run.
 - **Before the switch**: Kontor unpacks the file into its program folder (`.python`), compares every unpacked file with the archive and tests the new Python with every part of Kontor – including the certificates for https and the database. Only then does it switch and restart; you sign in once. If a step fails, everything stays as it was, and the page says why.

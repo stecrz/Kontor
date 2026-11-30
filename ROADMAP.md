@@ -201,6 +201,8 @@ anhängen – nie löschen.
   künftige Bibliotheken –, steht für den Nutzer mit Name, Version, Lizenz, Herkunft und „abgeschirmt ja/nein“ in einer Liste unter
   Einstellungen (Updates → „Verwendete Programme“) und kurz in der Hilfe; so angelegt, dass eine künftige Bibliothek nur einen
   Eintrag braucht. (umgesetzt in 3.17.13: `components.py`)
+  Nutzer, 30.11.: Python steht nur noch dort, als erste Zeile mit seinen Knöpfen (laden, aktualisieren, erneut versuchen, entfernen) –
+  kein eigener Kasten „Python“ mehr darüber, nichts doppelt. (umgesetzt in 3.17.165)
 - **Fertige Bibliotheken statt Eigenbau** (Nutzer, 2026-11-23): Wo bewährte offene Bibliotheken oder Modelle eine Aufgabe besser
   lösen – vor allem PDF- und Excel-Lesen, auch KI-Dokumentmodelle für schwierige PDFs –, nutzt Kontor sie: nur in abgeschirmten
   Hilfsprozessen, mit fester Version und Prüfsumme, geladen nach Klick, für den Nutzer mit Name, Version, Lizenz und Herkunft

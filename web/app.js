@@ -7082,16 +7082,17 @@ async function upInstall(ui) { if (ui.disabled) return;
     ui.disabled = true; toast(t('update_wird_installiert'), 30000);
     try { const r = await api('/api/update/install', finds.length ? {approved: rev.digest} : {}); if (!(r.ok && r.restart)) toast(r.text, 8000);
       if (r.ok && r.restart) waitAndReload(true, t('kontor_wird_aktualisiert', r.version || '')); else if (r.needs_approval) { S.STATUS = await api('/api/status'); statusMini(); softRoute(); } else ui.disabled = false; } catch (e) { ui.disabled = false; toast(e.message, 8000); } }
-// Einstellungen -> Updates: the Python Kontor runs in -- the Mac's own or Kontor's own (pyruntime.py): what runs, what can be
-// loaded, the button that fits, and while it is loaded and tried how far it is. Changed only at the Mac; every click is the
-// decision. After a switch Kontor restarts and the page waits for it.
-const PY = {timer: null, busy: false};
-function pyBox(py) {
-  if (!py) return '';
+// Einstellungen -> Updates -> Verwendete Programme, the row Python: the Python Kontor runs in -- the Mac's own or Kontor's own
+// (pyruntime.py): what runs, what can be loaded, the button that fits, and while it is loaded and tried how far it is (user,
+// 2026-11-30: one row in the list, no box of its own above it). Changed only at the Mac; every click is the decision. After a
+// switch Kontor restarts and the page waits for it.
+const PY = {timer: null, busy: false, row: null};
+function pyParts(py) {
   const run = py.running || {}, off = py.offered, have = py.loaded, job = py.job || {}, on = job.state === 'running', local = S.STATUS.local;
   const dis = on || PY.busy ? 'disabled' : local ? '' : t('disabled_title_nur_am_mac'), mb = n => Math.round((n || 0) / 1e6);
-  const sub = [run.own ? t('py_von_kontor') + (have && have.date ? ' ' + FDT(have.date) : '') : t('py_von_apple')];
-  if (run.ended) sub.push(t('py_ohne_updates', FD(run.ended)));
+  const sub = [];
+  if (run.own) sub.push(t('py_von_kontor') + (have && have.date ? ' ' + FDT(have.date) : ''));
+  if (run.ended) sub.push(`<span class="as-m-warn">${t('py_ohne_updates', FD(run.ended))}</span>`);
   if (py.restart && !on) sub.push(t('py_nach_neustart'));
   const btn = (id, key, cls, arg) => `<button class="small${cls ? ' ' + cls : ''}" id="${id}" ${dis}>${t(key, arg)}</button>`;
   let act = '';
@@ -7105,11 +7106,9 @@ function pyBox(py) {
   const err = !on && job.state === 'error' ? `<div class="banner err small">${esc(job.text || '')}</div>` : '';
   let note = '';
   try { if (run.own && LS.get('kontor.py') === '1') { LS.del('kontor.py'); note = `<div class="banner ok small">${t('py_laeuft_jetzt', esc(run.version))}${((S.CFG.ui || {}).bind || '127.0.0.1') !== '127.0.0.1' ? ' ' + t('py_firewall') : ''}</div>`; } } catch (e) { /* no note then */ }
-  return `<div data-ex="settings.updates.python" id="py-box"><h2>${t('py_titel')}${hq('python')}</h2>${note}
-    <div class="as-list"><div class="as-item"><span><b>Python ${esc(run.version || '')}</b><br><span class="muted small">${sub.join(' · ')}</span></span><span class="as-act">${act}</span></div></div>
-    ${prog}${why}${err}</div>`;
+  return {sub, act, more: note + prog + why + err};
 }
-function pyDraw(py) { const box = $('#py-box'); if (!box) return false; box.outerHTML = pyBox(py); pyBind(); return true; }
+function pyDraw(py) { const box = $('#py-box'); if (!box || !PY.row) return false; box.outerHTML = vpRow(PY.row, py); pyBind(); return true; }
 async function pyDo(action) {
   if (PY.busy) return;
   PY.busy = true;
@@ -7151,20 +7150,24 @@ function pyBind() {
   if ($('#py-cancel')) pyWatch();
 }
 // Einstellungen -> Updates: everything foreign Kontor uses, named (components.py) -- what it is and its version, what it is for,
-// its licence, where it comes from (a link you open) and whether it runs in the Mac's sandbox. Nothing to click but the links.
+// its licence, where it comes from (a link you open) and whether it runs in the Mac's sandbox. Python's row also says whose
+// it is and holds its buttons (pyParts); the models are loaded and removed under KI-Assistent.
 const VP_SITES = {github: ['GitHub', 'https://github.com/'], huggingface: ['Hugging Face', 'https://huggingface.co/'], apple: ['Apple', '']};
-function vpRow(c) {
-  const site = VP_SITES[c.site], model = c.kind === 'model', sys = c.kind === 'system';
-  const from = !site ? '' : site[1] && c.path ? `<a href="${site[1]}${esc(encodeURI(c.path))}" target="_blank" rel="noopener">${site[0]}: ${esc(c.path.split('/releases/')[0])}</a>` : c.kind === 'python' || sys ? t('vp_teil_von_macos') : site[0];
-  const lic = sys || (c.kind === 'python' && c.site === 'apple') ? '' : c.licence ? t('vp_lizenz', esc(c.licence)) : t('vp_lizenz_unbekannt');
+function vpRow(c, py) {
+  const site = VP_SITES[c.site], model = c.kind === 'model', sys = c.kind === 'system', isPy = c.kind === 'python';
+  const from = !site ? '' : site[1] && c.path ? `<a href="${site[1]}${esc(encodeURI(c.path))}" target="_blank" rel="noopener">${site[0]}: ${esc(c.path.split('/releases/')[0])}</a>` : isPy || sys ? t('vp_teil_von_macos') : site[0];
+  const lic = sys || (isPy && c.site === 'apple') ? '' : c.licence ? t('vp_lizenz', esc(c.licence)) : t('vp_lizenz_unbekannt');
   const pill = c.shielded === 'strict' ? `<span class="pill ok">${t('vp_abgeschirmt')}</span>` : c.shielded === 'basic' ? `<span class="pill ok">${t('vp_abgeschirmt_basic')}</span>`
     : `<span class="pill ${c.shielded === 'off' ? 'warn' : 'neutral'}">${t('vp_nicht_abgeschirmt')}</span>`;
-  const sub = [t(c.use), model && c.version ? esc(c.version) : '', lic, from].filter(Boolean).join(' · ');
-  return `<div class="as-item vp-item"><span><b>${esc(c.name)}${!model && c.version ? ' ' + esc(c.version) : ''}</b><br><span class="muted small">${sub}${c.holds ? '<br>' + t('vp_enthaelt') : ''}</span></span><span class="as-act">${pill}</span></div>`;
+  const p = isPy && py ? pyParts(py) : {sub: [], act: '', more: ''};
+  const sub = [t(c.use), model && c.version ? esc(c.version) : '', lic, from, ...p.sub].filter(Boolean).join(' · ');
+  const row = `<div class="as-item vp-item"><span><b>${esc(c.name)}${!model && c.version ? ' ' + esc(c.version) : ''}</b>${isPy ? hq('python') : ''}<br><span class="muted small">${sub}${c.holds ? '<br>' + t('vp_enthaelt') : ''}</span></span><span class="as-act">${p.act}${pill}</span></div>`;
+  return isPy ? `<div data-ex="settings.updates.python" id="py-box">${row}${p.more ? `<div class="py-more">${p.more}</div>` : ''}</div>` : row;
 }
-function vpBox(list) {
+function vpBox(list, py) {
   if (!list || !list.length) return '';
-  return `<div data-ex="settings.updates.components" id="vp-box"><h2>${t('vp_titel')}${hq('programme')}</h2><div class="as-list">${list.map(vpRow).join('')}</div></div>`;
+  PY.row = list.find(c => c.kind === 'python') || null;
+  return `<div data-ex="settings.updates.components" id="vp-box"><h2>${t('vp_titel')}${hq('programme')}</h2><div class="as-list">${list.map(c => vpRow(c, py)).join('')}</div></div>`;
 }
 async function vUpdates(form) {
   const r = await api('/api/update/status'), st = S.STATUS, info = r.info, finds = upFinds(info);
@@ -7172,9 +7175,8 @@ async function vUpdates(form) {
     <div class="card" id="up-avail"><div class="l">${t('verfuegbar_3')}</div><div class="v">${info ? (info.error ? '<span class="pill err">?</span>' : esc(info.available || '–') + (info.date ? `<span class="vdate">${t('vom_0', FDT(info.date))}</span>` : '')) : '–'}</div><div class="d">${info ? (info.error ? esc(info.error) : (info.newer ? `<span class="pill ${finds.length ? 'warn' : 'ok'}">${t(finds.length ? 'upd_wartet' : 'neuer_als_installiert')}</span>` : t('kontor_ist_aktuell')) + (info.newer && info.review && !finds.length ? t('upd_geprueft_ok') : '')) : t('noch_nicht_geprueft')}${r.verified ? t('geprueft') + new Date(r.verified * 1000).toLocaleString(LOCALE) : ''}</div></div></div>
     <div class="actions"><button id="up-check" class="secondary">${t('jetzt_pruefen')}</button><button id="up-install" ${finds.length ? 'class="danger" ' : ''}${info && info.newer && st.local ? '' : 'disabled'}>${t(finds.length ? 'upd_freigeben' : 'update_installieren_und_dienst_neu')}</button>${((S.CFG.updates || {}).repo || 'stecrz/Kontor') !== 'stecrz/Kontor' ? ` <span class="tag warn">${t('update_fremde_quelle', esc((S.CFG.updates || {}).repo))}</span>` : ''}</div>
     ${upReview(info)}
-    ${pyBox(r.python)}
     ${form || ''}
-    ${vpBox(r.components)}
+    ${vpBox(r.components, r.python)}
     <div data-ex="settings.updates.changes">${info && info.notes && info.newer ? `<h2>${t('neu_in_0', esc(info.since && info.since !== info.available ? t('0_bis_1', info.since, info.available) : info.available))}</h2>${clHtml(info.notes)}` : ''}
     ${clHistory(r.history)}</div>
     <div class="note">${t('updates_note', esc('https://github.com/' + ((S.CFG.updates || {}).repo || 'stecrz/Kontor')))}${more('updates')}</div></div>`;
