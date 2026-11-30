@@ -67,6 +67,8 @@ FOUND_CLICKS += [222003566, 296692425, 676662231, 395758246]     # 3.17.156 (a n
                                 # own label's text, a cell its click's retries scrolled under the names that stay, a cell drawn anew read on null
 FOUND_CLICKS += [172601686]     # 3.17.157 (a night): a reference clicked twice, then the page left -- the first click's wait for the page
                                 # ended on the next page and looked for the row there ("no longer found"); a newer wish now ends it
+FOUND_CLICKS += [606138831]     # 3.17.164 (a night, WebKit): a reference clicked twice in a row -- the walk's own: its wait ended on the
+                                # first click's mark, and its look fell into the moment the page was drawn anew, before the new mark
 KINDS = ["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -760,6 +762,11 @@ class Walk:
             return
         self.js("i => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); document.querySelector('#as-refs .as-ref-go[data-r=\"' + i + '\"]').dataset.cp = '1'; }", self.ref["i"])
         self.note("zurück zum Bezug „%s“" % self.ref["label"][:40])
+        # the mark of a click before still there (it fades after 12 s) and its "no longer found": taken away first, as if faded -- else
+        # the wait below ends on them at once, and the look after falls into the moment the same page is drawn anew, before Kontor
+        # marks it again (a night, WebKit: clicked twice in a row, "marks nothing"; 3.17.164)
+        self.js("""(() => { document.querySelectorAll('.as-mark, .as-mark-svg').forEach(e => e.classList.remove('as-mark', 'as-mark-svg'));
+            const b = document.querySelector('#toast'); if (b && b.textContent === t('ki_ref_nicht_gefunden')) b.classList.add('hidden'); })()""")
         if not self.press():
             return
         if self.ref["route"] and not self.until("r => location.hash.split('?')[0] === r.split('?')[0]", 6, self.ref["route"]):
@@ -1279,6 +1286,11 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                 pg.evaluate("location.hash = '#overview'"); T.until(pg, "S.tab === 'overview' && !document.querySelector('#main .loading')")
                 pg.evaluate("d => { asRefOpen({label: d, go: {route: '#bookings', mark: {text: d, column: 'Konto'}}}); }", there)
                 T.until(pg, MARKED, 6)
+                self.assertFalse(pg.evaluate(NOT_FOUND))
+                # clicked again on that page (3.17.164, a night): drawn anew, then marked again -- not left without a mark
+                pg.evaluate("document.querySelectorAll('.as-mark').forEach(e => e.dataset.old = '1')")
+                pg.evaluate("d => { asRefOpen({label: d, go: {route: '#bookings', mark: {text: d, column: 'Konto'}}}); }", there)
+                T.until(pg, "!document.querySelector('[data-old]') && (%s)" % MARKED, 6)          # (the page drawn anew: the old mark gone)
                 self.assertFalse(pg.evaluate(NOT_FOUND))
                 pg.evaluate("location.hash = '#overview'"); T.until(pg, "S.tab === 'overview' && !document.querySelector('#main .loading')")
                 pg.evaluate("asRefOpen({label: '31.12.1987', go: {route: '#bookings', mark: {text: '31.12.1987', column: 'Konto'}}})")

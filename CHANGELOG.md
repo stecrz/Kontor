@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.164 (2026-11-30 13:14)
+- Entwicklung: Klickpfade – Bezug zweimal geklickt: wartet auf die neue Markierung
+
 ## 3.17.163 (2026-11-30 07:05)
 - KI-Assistent: viele Buchungen ohne Kategorie und lange Kategorienliste – Ergebnis nicht mehr abgeschnitten
 - Entwicklung: Nachtlauf – verschobene gespiegelte Buchung neben gleichem Betrag: Hinweis „passt nicht mehr“ zählt
