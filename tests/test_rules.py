@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 from model import Ledger, accounts_from_export, tx_from_export  # noqa: E402
 from rules import MIRROR_MOVED_DAYS, MIRROR_TAG, Seen, bkey, plan_loan, plan_all  # noqa: E402
@@ -634,7 +635,6 @@ class CatalogTests(unittest.TestCase):
     """Texte fuer den Nutzer: ein Katalog (web/i18n.js), jeder benutzte Schluessel mit Deutsch und Englisch, gleiche Platzhalter."""
 
     def test_katalog_vollstaendig(self):
-        import glob
         import re
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         txt = open(os.path.join(here, "web", "i18n.js"), encoding="utf-8").read()
@@ -642,7 +642,7 @@ class CatalogTests(unittest.TestCase):
         js = open(os.path.join(here, "web", "app.js"), encoding="utf-8").read()
         html = open(os.path.join(here, "web", "index.html"), encoding="utf-8").read()
         used = set(re.findall(r"\bt[xn]?\('(\w+)'", js)) | set(re.findall(r'data-i18n(?:-ph|-aria)?="(\w+)"', html))
-        for f in glob.glob(os.path.join(here, "*.py")):
+        for f in program.files("*.py"):
             used |= set(re.findall(r'\btr\("(\w+)"', open(f, encoding="utf-8").read()))
         self.assertFalse(sorted(used - set(cat)), "Schluessel fehlen im Katalog")
         ph = re.compile(r"\{\d+\}|%[sdr%]|%0?\d*d|\{[a-z]+\}")
@@ -776,6 +776,33 @@ class HighlightsTests(unittest.TestCase):
             for p in points:
                 self.assertLessEqual(len(p), 150, "%s: ein Punkt, eine Zeile: %s" % (s, p))
                 self.assertNotRegex(p, r"^- (Entwicklung|Development)\s*:", s)
+
+
+class LayoutTests(unittest.TestCase):
+    """The program's parts lie in src/<area>/ and are imported by their name alone (kontor.sources; the user, 2026-11-30: the top
+    of the repository compact, grouped as it belongs together). update_guard reads them by the same rule (_inner)."""
+
+    def test_the_parts_lie_in_their_areas(self):
+        import kontor
+        import update_guard as G
+        self.assertEqual(kontor.sources(), program.SOURCES)
+        self.assertEqual(kontor.sources(os.path.join(program.ROOT, "docs")), [])          # no src/ (an update cut off): the starter still starts
+        self.assertEqual(sorted(set(os.listdir(program.SRC)) - {"__pycache__"}), sorted(os.path.basename(d) for d in program.SOURCES),
+                         "src/ holds only areas (a file beside them would give the parts a second name: src.<area>.<part>)")
+        top = sorted(f for f in os.listdir(program.ROOT) if f.endswith((".py", ".swift", ".jxa")))
+        self.assertEqual(top, ["kontor.py"], "a part of the program belongs in src/<area>/ (CLAUDE.md, Aufbau)")
+        self.assertEqual(sorted(os.path.basename(d) for d in program.SOURCES),
+                         ["access", "assistant", "documents", "finance", "macapp", "moneymoney", "server", "update"], "a new area: CLAUDE.md, Aufbau")
+        names = {}
+        for path in program.files("*.py"):
+            names.setdefault(os.path.basename(path).casefold(), []).append(path)
+        self.assertEqual([p for ps in names.values() if len(ps) > 1 for p in ps], [], "the same name in two areas: one hides the other")
+        for path in program.files("*.py"):
+            rel = os.path.relpath(path, program.ROOT).replace(os.sep, "/")
+            self.assertEqual(G._module(rel), os.path.basename(path)[:-3], rel)
+        self.assertEqual(sorted(G.OWN), ["src/update/update_guard.py", "src/update/updates.py"])
+        for rel in G.kept():
+            self.assertTrue(os.path.isfile(os.path.join(program.ROOT, rel)), "update_guard names a file that is not there: " + rel)
 
 
 class GoalTests(unittest.TestCase):
@@ -1758,19 +1785,17 @@ class WritePathTests(unittest.TestCase):
     def test_only_these_calls_exist(self):
         import re as _re
         import mm_bridge
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.assertEqual(set(mm_bridge.ALLOWED_METHODS), {"exportAccounts", "exportCategories", "exportTransactions", "exportPortfolio",
                                                            "addTransaction", "setTransaction"})
-        jxa = open(os.path.join(root, "mm_bridge.jxa"), encoding="utf-8").read()
+        jxa = open(program.path("mm_bridge.jxa"), encoding="utf-8").read()
         allowed = set(_re.findall(r"(\w+): true", jxa.split("const ERLAUBT")[1].split("};")[0]))
         self.assertEqual(allowed, set(mm_bridge.ALLOWED_METHODS))
         for word in ("createBankTransfer", "createBatchTransfer", "createDirectDebit", "createBatchDirectDebit"):
             self.assertNotIn(word, allowed)
         found = {}
-        for name in sorted(os.listdir(root)):
-            if not name.endswith(".py"):
-                continue
-            src = open(os.path.join(root, name), encoding="utf-8").read()
+        for path in program.files("*.py"):
+            name = os.path.basename(path)
+            src = open(path, encoding="utf-8").read()
             for call in ("add_transaction", "set_transaction", "append_comment", "_call"):          # append_comment: gone
                 n = len(_re.findall(r"\.%s\(" % call, src))
                 if n:
@@ -1822,12 +1847,10 @@ class WritePathTests(unittest.TestCase):
         import mm_bridge
         self.assertEqual(list(inspect.signature(mm_bridge.Bridge.set_transaction).parameters), ["self", "tx_id", "category"])
         self.assertFalse(hasattr(mm_bridge.Bridge, "append_comment"))
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        jxa = open(os.path.join(root, "mm_bridge.jxa"), encoding="utf-8").read()
+        jxa = open(program.path("mm_bridge.jxa"), encoding="utf-8").read()
         self.assertIn("const ANGABEN = {setTransaction: {id: true, categoryTo: true}};", jxa)
-        for name in os.listdir(root):
-            if name.endswith((".py", ".jxa")):
-                self.assertNotIn("commentTo", open(os.path.join(root, name), encoding="utf-8").read(), name)
+        for path in program.files("*.py") + program.files("*.jxa"):
+            self.assertNotIn("commentTo", open(path, encoding="utf-8").read(), path)
 
     def test_the_bridge_counts_only_its_own_entries(self):
         """The bridge's own check (the second lock, after Python's): only the names listed count -- nothing a list inherits
@@ -1835,8 +1858,7 @@ class WritePathTests(unittest.TestCase):
         MoneyMoney where node is there (GitHub compiles and asks it at the Mac)."""
         import shutil
         import subprocess
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        jxa = open(os.path.join(root, "mm_bridge.jxa"), encoding="utf-8").read()
+        jxa = open(program.path("mm_bridge.jxa"), encoding="utf-8").read()
         body = jxa.split("function run(argv)")[1]
         self.assertNotIn("ERLAUBT[params.method])", body); self.assertNotIn("!nur[k]", body)       # never by a plain lookup
         self.assertIn("if (!eigen(ERLAUBT, params.method)) throw", body); self.assertIn("if (!eigen(nur, k)) throw", body)
@@ -1859,7 +1881,7 @@ class WritePathTests(unittest.TestCase):
                  ({"method": "setTransaction", "args": {"id": 1, "toString": "x"}}, False),
                  ({"method": "setTransaction", "args": {"id": 1, "constructor": "x"}}, False),
                  ({"method": "setTransaction", "args": {"id": 1, "commentTo": "x"}}, False)]
-        got = subprocess.run([node, "-e", stand_in, os.path.join(root, "mm_bridge.jxa"), json.dumps([a for a, _ in asked])],
+        got = subprocess.run([node, "-e", stand_in, program.path("mm_bridge.jxa"), json.dumps([a for a, _ in asked])],
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(got.returncode, 0, got.stderr[-400:])
         for (req, through), (went, err) in zip(asked, json.loads(got.stdout)):
@@ -1944,7 +1966,7 @@ class ReferenceTests(unittest.TestCase):
         import re as _re
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         read = lambda *p: open(os.path.join(root, *p), encoding="utf-8").read()   # noqa: E731
-        js, de, en, svc = read("web", "app.js"), read("docs", "help.de.md"), read("docs", "help.en.md"), read("service.py")
+        js, de, en, svc = read("web", "app.js"), read("docs", "help.de.md"), read("docs", "help.en.md"), open(program.path("service.py"), encoding="utf-8").read()
         a_de, a_en = set(_re.findall(r'<a id="([\w-]+)"', de)), set(_re.findall(r'<a id="([\w-]+)"', en))
         self.assertEqual(a_de, a_en)                                               # the same sections in both languages
         self.assertEqual(len(_re.findall(r"^#{2,3} ", de, _re.M)), len(_re.findall(r"^#{2,3} ", en, _re.M)))

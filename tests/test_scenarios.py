@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 from model import Ledger, accounts_from_export, tx_from_export   # noqa: E402
 import core                                                         # noqa: E402
 import report                                                       # noqa: E402

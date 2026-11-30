@@ -152,6 +152,14 @@ einer dort genannten Datei den Abschnitt lesen** (nur ihn, nicht die ganze Datei
 - Auswahl der Modelle des Assistenten (`llm_local.CATALOG`) und Aufbau von `docs/ui`: `docs/rules/ui.md`.
 
 ## Aufbau
+Die Teile liegen nach Bereichen in `src/<bereich>/` und werden unter ihrem Namen importiert (`import core`): `kontor.sources()` setzt
+jeden Bereich in den Suchpfad (vor den Programmordner; `src/` hält nur Bereiche – sonst `src.<bereich>.<teil>` als zweiter Name), Tests über `tests/program.py` (Pfad einer Datei: `program.path("service.py")`), die Update-Prüfung nach
+derselben Regel (`update_guard._inner`). Oben nur `kontor.py`, `install.sh`, `Uninstall.command`, `VERSION` und Texte; jeder Name nur
+einmal (`test_rules.LayoutTests`). Bereiche: `server` (service, demo, i18n, changelog), `finance` (core, model, rules, report,
+categorize, realestate, tax, price_index, security_names, history_import, excel), `moneymoney` (mm_*), `assistant` (assistant,
+llm_local, memory, web_search, web_reader), `documents` (receipts, receipt_text, table_text, pdf_tables), `access` (access, auth,
+storage, devices, webauthn, qr, tls_cert), `update` (updates, update_guard, pyboot, pyruntime, pyselftest, components), `macapp`.
+
 | Teil | Aufgabe |
 |---|---|
 | `kontor.py` | Kommandozeile (start, open, install, uninstall, password, version – ohne Daten) |

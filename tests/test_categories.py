@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 import categorize as C            # noqa: E402
 from model import Account, Ledger, Tx   # noqa: E402
@@ -342,7 +343,7 @@ class Suggestions(unittest.TestCase):
         here = os.path.join(os.path.dirname(__file__), "..")
         txt = open(os.path.join(here, "web", "i18n.js"), encoding="utf-8").read()
         cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
-        src = open(os.path.join(here, "categorize.py"), encoding="utf-8").read()
+        src = open(program.path("categorize.py"), encoding="utf-8").read()
         kinds = {"party", "party_amount", "party_below", "party_above", "party_word", "party_reverse", "word", "meaning", "counter",
                  "counter_cat", "own_account", "catname", "common_out", "common_in", "also"}
         self.assertLessEqual(set(re.findall(r'"k": "(\w+)"', src)) | set(re.findall(r'\(\d, "(party_\w+)"', src)), kinds)

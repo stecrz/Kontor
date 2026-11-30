@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import program  # noqa: E402
 
 import auth      # noqa: E402
 import storage   # noqa: E402
@@ -849,8 +850,8 @@ class CommandLine(unittest.TestCase):
         import access
         self.prog, self.tmp = tempfile.mkdtemp(prefix="kontor-prog-"), tempfile.mkdtemp(prefix="kontor-tmp-")
         self.addCleanup(shutil.rmtree, self.prog, True); self.addCleanup(shutil.rmtree, self.tmp, True)
-        for f in ("kontor.py", "service.py", "VERSION"):
-            open(os.path.join(self.prog, f), "w").close()
+        for f in ("kontor.py", "src/server/service.py", "VERSION"):
+            os.makedirs(os.path.dirname(os.path.join(self.prog, f)), exist_ok=True); open(os.path.join(self.prog, f), "w").close()
         os.makedirs(os.path.join(self.prog, "Belege")); open(os.path.join(self.prog, "Belege", "Rechnung.pdf"), "w").close()      # receipts kept in the program folder
         key = os.urandom(32)
         st = storage.Store(self.dir, key)
@@ -1123,7 +1124,7 @@ class DemoAnswersOnlyItsOwn(unittest.TestCase):
 
     def test_every_request_is_decided(self):
         import service as MA
-        with open(os.path.join(ROOT, "service.py"), encoding="utf-8") as f:
+        with open(program.path("service.py"), encoding="utf-8") as f:
             src = f.read()
         handler = src[src.index("def make_handler("):src.index("\nBACKUP_ITER")]
         paths = set(re.findall(r'(?:u\.)?path == "(/api/[^"]+)"', handler))
@@ -1210,7 +1211,7 @@ class NothingGoesOut(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.trees = {}
-        for path in sorted(glob.glob(os.path.join(ROOT, "*.py"))):
+        for path in sorted(program.files("*.py")):
             with open(path, encoding="utf-8") as f:
                 cls.trees[os.path.basename(path)] = ast.parse(f.read())
 
@@ -1305,7 +1306,7 @@ class NothingGoesOut(unittest.TestCase):
         """Kontor's own Mac app (mac_app.swift): Kontor's address on this Mac only, nothing it fetches itself, no other program;
         the microphone only for Kontor's own page (its address, the main frame); every other address goes to the browser; the
         page's messages count only from Kontor's own page."""
-        with open(os.path.join(ROOT, "mac_app.swift"), encoding="utf-8") as f:
+        with open(program.path("mac_app.swift"), encoding="utf-8") as f:
             src = f.read()
         code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("//"))
         self.assertEqual({h.lower() for h in self.HOST.findall(code)}, {"127.0.0.1"})

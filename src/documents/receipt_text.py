@@ -26,8 +26,9 @@ from typing import Any, Dict, List, Optional
 from i18n import tr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/)
 HELPER_SRC = os.path.join(HERE, "receipt_ocr.swift")
-HELPER_DIR = os.path.join(HERE, ".receipt_ocr")
+HELPER_DIR = os.path.join(ROOT, ".receipt_ocr")
 HELPER_BIN = os.path.join(HELPER_DIR, "receipt_ocr")
 SANDBOX = "/usr/bin/sandbox-exec"
 MAX_INPUT = 60 * 1024 * 1024             # as a receipt file (receipts.MAX_FILE)

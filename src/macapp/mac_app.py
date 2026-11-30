@@ -28,12 +28,13 @@ import i18n
 log = logging.getLogger("kontor")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/)
 SRC = os.path.join(HERE, "mac_app.swift")
 ICON = os.path.join(HERE, "mac_app_icon.png")
-APP = os.path.join(HERE, "Kontor.app")
+APP = os.path.join(ROOT, "Kontor.app")
 BIN = os.path.join(APP, "Contents", "MacOS", "Kontor")
-STAMP = os.path.join(HERE, ".mac_app_build")          # what went into the build (outside the bundle: not part of its signature)
-LOCKFILE = os.path.join(HERE, ".mac_app_build.lock")   # one build at a time, also across processes (the service and `install`)
+STAMP = os.path.join(ROOT, ".mac_app_build")          # what went into the build (outside the bundle: not part of its signature)
+LOCKFILE = os.path.join(ROOT, ".mac_app_build.lock")   # one build at a time, also across processes (the service and `install`)
 BUNDLE_ID = "local.kontor.app"
 # where WebKit and macOS keep the app's own things (cookies, website data, caches, window state) -- removed on uninstall
 DATA_PATHS = ("~/Library/WebKit/%s", "~/Library/Caches/%s", "~/Library/HTTPStorages/%s", "~/Library/HTTPStorages/%s.binarycookies",
@@ -143,7 +144,7 @@ def build(force: bool = False) -> str:
                 have = ""
             if not force and ready() and have == want:
                 return "ok"
-            tmp = tempfile.mkdtemp(prefix=".mac-app-", dir=HERE)          # the same disk: the finished app is moved, not copied
+            tmp = tempfile.mkdtemp(prefix=".mac-app-", dir=ROOT)          # the same disk: the finished app is moved, not copied
             app = os.path.join(tmp, "Kontor.app")
             res, exe = os.path.join(app, "Contents", "Resources"), os.path.join(app, "Contents", "MacOS")
             os.makedirs(exe)

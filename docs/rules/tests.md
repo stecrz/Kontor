@@ -42,6 +42,7 @@ Zwei Arten auf GitHub, je ein Workflow (Nutzer, 2026-11-27: schlank, nichts verl
 ## Dateien
 
 - `fixtures.py` (erfundene Daten)
+- `program.py` (wo die Dateien des Programms liegen: `src/<bereich>/` im Suchpfad, `path()`, `files()`; `conftest.py` lädt es für pytest)
 - `test_rules`, `test_cashflow` (Abstimmung je Monat, Zufallsläufe)
 - `test_scenarios` (Lebensfälle über Bereiche: Einlagen, Kauf, Darlehen, Auslagen; Monats-/Jahreswechsel, gemischt)
 - `test_worlds` (Zufallswelten: 1–3 Privatpersonen, bis 4 Firmen, Beteiligungen untereinander, Darlehen, PayPal, Miete, Überweisungen zwischen allen – alles geht auf, nichts bleibt unklar; Zeitraum zehn Tage bis vier Jahre mit Ende 2023–2027, je Bereich ruhig, ein Jahr ohne Buchung, konstant, stark schwankend, ein Schub von Hunderten Buchungen, saisonal, Konten, die mitten im Zeitraum beginnen oder enden – ähnlich in `test_rule_worlds` und `test_cashflow`; dazu feste Sonderfälle an jeder Art Tag zwischen jeder Art Bereich)

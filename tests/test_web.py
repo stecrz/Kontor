@@ -26,6 +26,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 import assistant as A          # noqa: E402
 import service as MA           # noqa: E402
@@ -2449,7 +2450,7 @@ class Reader(unittest.TestCase):
 
     def test_no_other_way_out(self):
         """Only the reader process reaches the network: Kontor's side starts it and reads its answer, nothing else."""
-        src = lambda n: open(os.path.join(os.path.dirname(__file__), "..", n), encoding="utf-8").read()
+        src = lambda n: open(program.path(n), encoding="utf-8").read()
         for name in ("web_search.py", "assistant.py"):
             for word in ("import urllib.request", "from urllib.request", "import http.client", "urlopen(", "create_connection(", "import requests", "import socket"):
                 self.assertNotIn(word, src(name), (name, word))

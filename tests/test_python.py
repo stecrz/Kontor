@@ -25,6 +25,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 import llm_local as L      # noqa: E402
 import pyboot              # noqa: E402
@@ -185,7 +186,7 @@ signal.signal(signal.SIGTERM, term)
 say("serving")
 while True:
     time.sleep(0.1)
-''' % ROOT
+''' % os.path.dirname(program.path("pyboot.py"))
 
 
 class Starter(unittest.TestCase):
@@ -438,9 +439,9 @@ class Starter(unittest.TestCase):
     def test_the_start_runs_with_python_3_9_and_loads_nothing_of_kontor(self):
         """The Mac's own Python (3.9) starts Kontor, whatever the rest of the program needs one day: kontor.py and pyboot.py
         keep to what 3.9 reads, and pyboot.py loads only the standard library."""
-        own = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(ROOT, "*.py"))}
+        own = {os.path.basename(p)[:-3] for p in program.files("*.py")}
         for name in ("pyboot.py", "kontor.py"):
-            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            with open(program.path(name), encoding="utf-8") as f:
                 src = f.read()
             t = ast.parse(src, feature_version=(3, 9))
             if name == "pyboot.py":
@@ -506,7 +507,7 @@ class Loading(unittest.TestCase):
         self.assertEqual((st["use"], st["loaded"]["version"], st["newer"], st["failed"]), ("own", NOW, False, None))
         self.assertTrue(st["restart"])                               # chosen, not yet what runs: the service starts anew
         self.assertEqual(self.switched, [1])
-        self.assertEqual(glob.glob(os.path.join(ROOT, "__pycache__", "pyselftest*")), [])              # trying it writes nothing beside Kontor's files
+        self.assertEqual(glob.glob(os.path.join(os.path.dirname(program.path("pyselftest.py")), "__pycache__", "pyselftest*")), [])              # trying it writes nothing beside Kontor's files
 
     def test_not_the_file_named(self):
         good = archive()
@@ -781,7 +782,7 @@ class SelfTest(unittest.TestCase):
     def run_it(self, here=ROOT):
         work = tempfile.mkdtemp(prefix="kontor-selftest-")
         try:
-            r = subprocess.run([sys.executable, "-I", "-S", "-B", os.path.join(here, "pyselftest.py")], capture_output=True, text=True, timeout=300,
+            r = subprocess.run([sys.executable, "-I", "-S", "-B", os.path.join(here, "src", "update", "pyselftest.py")], capture_output=True, text=True, timeout=300,
                                env=R._env(work), cwd=work)
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -795,10 +796,11 @@ class SelfTest(unittest.TestCase):
     def test_a_part_that_is_missing_is_said(self):
         here = tempfile.mkdtemp(prefix="kontor-part-")
         try:
-            for path in glob.glob(os.path.join(ROOT, "*.py")) + [os.path.join(ROOT, x) for x in ("web", "VERSION")]:
-                if os.path.basename(path) not in ("tax.py", "pyselftest.py"):
-                    os.symlink(path, os.path.join(here, os.path.basename(path)))
-            shutil.copy(os.path.join(ROOT, "pyselftest.py"), here)
+            for path in program.files("*.py") + [os.path.join(ROOT, x) for x in ("web", "VERSION")]:
+                if os.path.basename(path) not in ("tax.py", "pyselftest.py"):         # the program as it lies, but one part
+                    dest = os.path.join(here, os.path.relpath(path, ROOT))
+                    os.makedirs(os.path.dirname(dest), exist_ok=True); os.symlink(path, dest)
+            shutil.copy(program.path("pyselftest.py"), os.path.join(here, "src", "update"))
             code, out = self.run_it(here)
         finally:
             shutil.rmtree(here, ignore_errors=True)
@@ -807,15 +809,15 @@ class SelfTest(unittest.TestCase):
     def test_the_lists_are_true(self):
         """It loads every part of Kontor by name -- a new part is added there. And every part of Python that Kontor loads is
         loaded with one of them, at its top; the few loaded only when needed are tried by name."""
-        own = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(ROOT, "*.py"))}
-        with open(os.path.join(ROOT, "pyselftest.py"), encoding="utf-8") as f:
+        own = {os.path.basename(p)[:-3] for p in program.files("*.py")}
+        with open(program.path("pyselftest.py"), encoding="utf-8") as f:
             src = f.read()
         t = ast.parse(src)
         loaded = next(n for n in ast.walk(t) if isinstance(n, ast.ClassDef) and n.name == "Loaded")
         named = {a.name for n in loaded.body if isinstance(n, ast.Import) for a in n.names}
         self.assertEqual(named, own - {"pyselftest"}, "a part of Kontor is missing in pyselftest.py (parts) or named there and gone")
         top, late = set(), set()
-        for path in glob.glob(os.path.join(ROOT, "*.py")):
+        for path in program.files("*.py"):
             if os.path.basename(path) == "pyselftest.py":
                 continue
             with open(path, encoding="utf-8") as f:
@@ -853,10 +855,10 @@ class SelfTest(unittest.TestCase):
                 pyselftest.the_macs_libraries()
 
     def test_it_connects_nowhere_and_starts_nothing_itself(self):
-        with open(os.path.join(ROOT, "pyselftest.py"), encoding="utf-8") as f:
+        with open(program.path("pyselftest.py"), encoding="utf-8") as f:
             t = ast.parse(f.read())
         mods = {a.name for n in ast.walk(t) if isinstance(n, ast.Import) for a in n.names if not isinstance(n, ast.ClassDef)}
-        own = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(ROOT, "*.py"))}
+        own = {os.path.basename(p)[:-3] for p in program.files("*.py")}
         self.assertEqual(mods - own, {"json", "os", "sys", "sqlite3", "ssl", "decimal", "gzip", "hashlib", "hmac", "io", "plistlib", "tarfile", "wave",
                                       "xml.etree.ElementTree", "zipfile", "shutil", "tempfile"})
         calls = {n.func.attr for n in ast.walk(t) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
@@ -898,8 +900,8 @@ class Service(unittest.TestCase):
         self.app, self.call = self.t.app, self.t.call
         self.prog = os.path.realpath(tempfile.mkdtemp(prefix="kontor-prog-"))
         self.addCleanup(shutil.rmtree, self.prog, True)
-        for f in ("kontor.py", "service.py", "VERSION"):
-            open(os.path.join(self.prog, f), "w").close()
+        for f in ("kontor.py", "src/server/service.py", "VERSION"):
+            os.makedirs(os.path.dirname(os.path.join(self.prog, f)), exist_ok=True); open(os.path.join(self.prog, f), "w").close()
         self.app.program_dir = self.prog
         self.restarts = []
         self.app.request_restart = lambda why="": self.restarts.append(why)
@@ -971,8 +973,8 @@ class Service(unittest.TestCase):
         import service as MA
         if os.path.exists(pyboot.folder(self.prog)):
             shutil.rmtree(pyboot.folder(self.prog))
-        for f in ("kontor.py", "service.py", "VERSION"):
-            os.makedirs(self.prog, exist_ok=True); open(os.path.join(self.prog, f), "w").close()
+        for f in ("kontor.py", "src/server/service.py", "VERSION"):
+            os.makedirs(os.path.dirname(os.path.join(self.prog, f)), exist_ok=True); open(os.path.join(self.prog, f), "w").close()
         put_build(self.prog)
         with open(os.path.join(self.app.data_dir, "kontor.log"), "w") as f:
             f.write("x")
@@ -1360,6 +1362,7 @@ class Guard(unittest.TestCase):
         G, new = self.G, dict(self.files)
         for rel, (old, repl) in edits.items():
             rel = rel.replace("__", ".")
+            rel = rel if rel in new else program.rel(rel)          # a part by its name: where it lies (src/<area>/)
             self.assertIn(old, new[rel], rel)
             new[rel] = new[rel].replace(old, repl)
         scan = G.scan(new, set(self.files))
@@ -1374,7 +1377,7 @@ class Guard(unittest.TestCase):
         asked = G.asking(found)
         self.assertEqual({f["topic"] for f in asked}, {"python"}, [(f["topic"], f["file"], f["where"]) for f in asked])
         self.assertEqual({f["level"] for f in asked}, {"critical"})
-        self.assertEqual({(f["file"], f["where"]) for f in asked if not f.get("dup")}, {("pyruntime.py", "FILES"), ("pyboot.py", "exe_in()"), ("service.py", "_python_do()")})
+        self.assertEqual({(f["file"], f["where"]) for f in asked if not f.get("dup")}, {("src/update/pyruntime.py", "FILES"), ("src/update/pyboot.py", "exe_in()"), ("src/server/service.py", "_python_do()")})
         self.assertEqual({f["title"] for f in asked}, {"upd_t_python"})
         lines = "\n".join(l for f in asked for l in f.get("lines") or [])
         self.assertTrue(any(l.startswith("+") and '"sha256": "' + "1" * 64 in l for l in lines.splitlines()), lines)        # what changes, as lines
@@ -1398,9 +1401,9 @@ class Guard(unittest.TestCase):
         self.assertFalse(G.installable(".python/cpython-3.15.2-20261110/python/bin/python3.15"))
         with open(os.path.join(ROOT, ".gitignore"), encoding="utf-8") as f:
             self.assertIn(".python/", f.read().splitlines())
-        self.assertEqual(G.RULE_LEVEL["pyruntime.py"]["FILES"], ("python", "risk")); self.assertEqual(G.RULE_LEVEL["service.py"]["_python_do"], ("python", "risk"))
-        self.assertEqual(G.RULE_LEVEL["pyboot.py"]["exe_in"], ("python", "risk"))
-        self.assertEqual(set(G.CHECKED["pyboot.py"]), {"_serve", "_again"}); self.assertEqual(set(G.CHECKED["pyruntime.py"]), {"run_python", "unmark", "sign"})
+        self.assertEqual(G.RULE_LEVEL["src/update/pyruntime.py"]["FILES"], ("python", "risk")); self.assertEqual(G.RULE_LEVEL["src/server/service.py"]["_python_do"], ("python", "risk"))
+        self.assertEqual(G.RULE_LEVEL["src/update/pyboot.py"]["exe_in"], ("python", "risk"))
+        self.assertEqual(set(G.CHECKED["src/update/pyboot.py"]), {"_serve", "_again"}); self.assertEqual(set(G.CHECKED["src/update/pyruntime.py"]), {"run_python", "unmark", "sign"})
         self.assertEqual(G.TOPIC_TEXT["python"], ("upd_t_python", "upd_w_python"))
         self.assertTrue(tr("upd_t_python") != "upd_t_python" and tr("upd_w_python") != "upd_w_python")
         # nothing new is taken for harmless: Python's parts that reach out stay as they were

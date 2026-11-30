@@ -22,6 +22,7 @@ from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402  (the program's parts on the path: src/<area>/)
 
 import fixtures as F  # noqa: E402
 import mm_bridge  # noqa: E402
@@ -1916,7 +1917,7 @@ class AppTests(_AppBase):
         self.assertNotIn(b"GEHEIM", data); self.assertNotIn(F.uid("priv.depot").upper().encode(), data)     # wirklich verschluesselt
         old = (H.keys_from_dialog, MA.is_running)
         H.keys_from_dialog = lambda salt: [bytearray(hashlib.pbkdf2_hmac(h, "ge'heim".encode(), salt, r, 32)) for _n, h, r in H.FORMATS]
-        aufbau = os.path.join(os.path.dirname(H.__file__), "mm-history-schema.txt")
+        aufbau = os.path.join(program.ROOT, "mm-history-schema.txt")       # beside the program (service.HERE)
         try:
             self.assertEqual(self._mm_upload(data, csrf=False)[0], 403)                 # ohne CSRF-Token abgewiesen
             MA.is_running = lambda: True
@@ -4216,8 +4217,8 @@ class FeatureTests(_AppBase):
         tmp = tempfile.mkdtemp(prefix="kontor-uninst-")
         prog = os.path.join(tmp, "Kontor")
         os.makedirs(os.path.join(prog, "web"))
-        for f in ("kontor.py", "service.py", "VERSION", "web/app.js"):
-            open(os.path.join(prog, f), "w").close()
+        for f in ("kontor.py", "src/server/service.py", "VERSION", "web/app.js"):
+            os.makedirs(os.path.dirname(os.path.join(prog, f)), exist_ok=True); open(os.path.join(prog, f), "w").close()
         os.makedirs(os.path.join(prog, "Dokumente")); open(os.path.join(prog, "Dokumente", "Vertrag.pdf"), "w").close()    # a linked document
         plist = os.path.join(tmp, "LaunchAgents", "de.kontor.service.plist"); os.makedirs(os.path.dirname(plist)); open(plist, "w").close()
         os.makedirs(self.belege, exist_ok=True)
@@ -4268,8 +4269,8 @@ class FeatureTests(_AppBase):
         os.makedirs(self.belege, exist_ok=True); open(os.path.join(self.belege, "Rechnung.pdf"), "w").close()
         open(os.path.join(self.dir, "Notiz.txt"), "w").close()
         prog = tempfile.mkdtemp(prefix="kontor-prog-")
-        for f in ("kontor.py", "service.py", "VERSION"):
-            open(os.path.join(prog, f), "w").close()
+        for f in ("kontor.py", "src/server/service.py", "VERSION"):
+            os.makedirs(os.path.dirname(os.path.join(prog, f)), exist_ok=True); open(os.path.join(prog, f), "w").close()
         calls = []
         old = (K.DATA_DIR, K.HERE, MA.App.uninstall_key, MA.updates.plist_path)
         K.DATA_DIR, K.HERE = self.dir, prog

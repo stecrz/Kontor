@@ -11,6 +11,7 @@ from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..")); sys.path.insert(0, HERE)
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 
 import json                   # noqa: E402
 import test_e2e as T          # noqa: E402

@@ -31,7 +31,18 @@ import time
 from typing import List, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+
+
+def sources(root: str = HERE) -> List[str]:
+    """Where the program's parts are imported from: each folder in src/, sorted -- src/<area>/<part>.py is imported as <part>
+    (a part's name is unique across the areas: tests/test_rules.py). No src/ (an update cut off): none -- the starter still starts."""
+    src = os.path.join(root, "src")
+    names = sorted(os.listdir(src)) if os.path.isdir(src) else []
+    return [os.path.join(src, d) for d in names if d[:1] not in "._" and os.path.isdir(os.path.join(src, d))]
+
+
+# the areas first: a copy of a part left in the program folder by an older version (before 3.17.167) is never loaded
+sys.path[:0] = [p for p in sources() + [HERE] if p not in sys.path]
 
 # Before any other part of Kontor is loaded: `start` may hand the service to Kontor's own Python (pyboot.py) -- this process
 # then only stays as its starter. Whatever goes wrong there is no reason not to start: the service runs here, as before.

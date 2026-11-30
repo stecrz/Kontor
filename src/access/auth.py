@@ -29,10 +29,11 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 from i18n import tr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/)
 TOUCHID_SRC = os.path.join(HERE, "touchid.swift")
 # A small app bundle (no Dock icon): started through LaunchServices it comes to the front with keyboard focus, so Touch ID
 # works without a click on the dialog. Its name appears in the dialog ("Kontor möchte deine Daten öffnen" -- or the demo).
-TOUCHID_APP = os.path.join(HERE, ".touchid", "Kontor.app")
+TOUCHID_APP = os.path.join(ROOT, ".touchid", "Kontor.app")
 TOUCHID_BIN = os.path.join(TOUCHID_APP, "Contents", "MacOS", "Kontor")
 TOUCHID_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

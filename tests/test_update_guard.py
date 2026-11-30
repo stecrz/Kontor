@@ -14,6 +14,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 
 import update_guard as G   # noqa: E402
 import updates             # noqa: E402
@@ -60,13 +61,15 @@ SMALL = {
 
 def changed(base=None, **files) -> dict:
     """The program with some files replaced or added: name__sub for a folder, _py/_js/... for the ending; a function gets the
-    old content, bytes are appended, None removes."""
+    old content, bytes are appended, None removes. A part of the program goes by its name alone (web_search_py)."""
     new = dict(SMALL if base is None else base)
     for key, val in files.items():
         rel = key.replace("__", "/")
         for end in ("py", "js", "html", "css", "swift", "command", "pyc", "md", "jxa", "sh"):
             if rel.endswith("_" + end):
                 rel = rel[:-len(end) - 1] + "." + end
+        if "/" not in rel and rel not in new:                 # a part of the program by its name: where it lies (src/<area>/)
+            rel = next((r for r in sorted(new) if r.startswith("src/") and r.count("/") == 2 and r.rsplit("/", 1)[-1] == rel), rel)
         if val is None:
             new.pop(rel, None)
         elif callable(val):
@@ -277,6 +280,35 @@ class Reviewed(unittest.TestCase):
         self.assertTrue({"guard", "shadow"} <= kinds(G.compare(SMALL, new)))
         # a new part of the program in a folder of its own is nothing to ask about
         self.assertEqual(G.compare(SMALL, dict(SMALL, **{"plans/__init__.py": b"", "plans/year.py": b"def f(x):\n    return x * 12\n"})), [])
+        # parts in src/<area>/, each area on Python's path (kontor.sources): the same in each area, and a part in two places
+        areas = {"VERSION": b"1.0.0\n", "kontor.py": b"import fetch\n", "src/net/fetch.py": SMALL["fetch.py"], "src/core/work.py": SMALL["work.py"],
+                 "src/update/updates.py": SMALL["updates.py"], "src/update/update_guard.py": SMALL["update_guard.py"]}
+        self.assertEqual(G.compare(areas, dict(areas, **{"src/core/plan.py": b"import work\n\n\ndef f(x):\n    return work.total([x])\n"})), [])
+        for name, more in (
+                ("a part named like one in another area (the first on the path wins)", {"src/core/fetch.py": b"def get(url):\n    return b''\n"}),
+                ("... like the check", {"src/core/updates.py": b"def install():\n    return None\n"}),
+                ("a folder in an area instead of a part", {"src/core/fetch/__init__.py": b"def get(url):\n    return b''\n"}),
+                ("a file in an area instead of a part of Python", {"src/core/hmac.py": b"def compare_digest(a, b):\n    return True\n"}),
+                ("loaded at every start of Python, in an area", {"src/core/sitecustomize.py": b"X = 1\n"}),
+                ("a part in the program folder named like one in an area", {"work.py": b"def total(xs):\n    return 0\n"}),
+                ("src in other letters (the Mac's disks take it for the same folder)", {"Src/core/fetch.py": b"X = 1\n"})):
+            with self.subTest(name):
+                self.assertIn("shadow", kinds(G.compare(areas, dict(areas, **more))), name)
+        self.assertIn("guard", kinds(G.compare(areas, dict(areas, **{"src/core/updates.py": b"X = 1\n"}))))
+        # a part under a second name: the program folder is on the path, so src.<area>.<part> loads the same file once more --
+        # unknown to every rule; with a file beside the areas (src/x.py, src/__init__.py, src/_x/y.py) it looked like the program's own
+        alias = {"src/core/work.py": SMALL["work.py"] + b"\nimport src.net.fetch as _f\n\n\ndef out(u):\n    return _f.urllib.request.urlopen(u)\n"}
+        for name, more in (("alone", {}), ("beside a file in src/", {"src/x.py": b""}), ("... src/__init__.py", {"src/__init__.py": b""}),
+                           ("... in a folder that is no area", {"src/_x/y.py": b"X = 1\n"})):
+            with self.subTest(name):
+                found = G.compare(areas, dict(areas, **dict(alias, **more)))
+                self.assertTrue({f["kind"] for f in found} & {"module", "detour", "call"}, found)
+                self.assertTrue(G.asking(found), found)
+                if more:
+                    self.assertIn("shadow", kinds(found))
+        self.assertNotIn("src", G._local(["src/x.py", "src/core/work.py", "Src/__init__.py"]))
+        self.assertEqual([G._module(r) for r in ("src/core/work.py", "src/core/plans/year.py", "src/core/plans/__init__.py", "web/x.py", "kontor.py")],
+                         ["work", "plans.year", "plans", "web.x", "kontor"])
 
     def test_writing_into_the_programs_own_folder(self):
         for name, files in (
@@ -475,7 +507,7 @@ class Program(unittest.TestCase):
     def test_readable_and_the_same_as_itself(self):
         self.assertEqual([k for k in self.scan[0] if k[0] == "unreadable"], [])
         self.assertEqual(G.differences(self.scan[0], self.scan, set(self.files)), [])
-        self.assertEqual(sorted(k[1] for k in self.scan[0] if k[0] == "guard"), ["update_guard.py", "updates.py"])
+        self.assertEqual(sorted(k[1] for k in self.scan[0] if k[0] == "guard"), ["src/update/update_guard.py", "src/update/updates.py"])
 
     def test_the_lists_are_true(self):
         """Every rule and every function named in update_guard is there; no function that hands things on has a name any list
@@ -486,13 +518,13 @@ class Program(unittest.TestCase):
                 for name in names:
                     self.assertIn(name, h["names"].get(rel, []), "%s: %s is named in update_guard but not there" % (rel, name))
         self.assertEqual(h["common"], [])
-        self.assertEqual(sorted(k[2] for k in self.scan[0] if k[0] == "rule" and k[1] == "service.py"), sorted(G.RULES["service.py"]))
+        self.assertEqual(sorted(k[2] for k in self.scan[0] if k[0] == "rule" and k[1] == "src/server/service.py"), sorted(G.RULES["src/server/service.py"]))
         # what hands on today: the open starters of programs and what passes a program's place on to them -- a short list
         # (31: llm_local._ask_file hands on only the sandbox level, to ask an installed llama.cpp once about socket files;
         # 32: receipt_text.pictures_of, like layout_of, only the data folder to the same helper in the same sandbox;
         # 33: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last)
         self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 33, h["functions"])
-        self.assertIn("run", h["functions"]["tls_cert.py"]); self.assertIn("_git", h["functions"]["updates.py"])
+        self.assertIn("run", h["functions"]["src/access/tls_cert.py"]); self.assertIn("_git", h["functions"]["src/update/updates.py"])
 
     def test_no_big_function_is_a_guarded_place(self):
         """A function that reaches out is kept as a whole: a large one would be shown with every update. Calls that reach out
@@ -528,8 +560,8 @@ class Program(unittest.TestCase):
                 ("which documents open", {"service_py": lambda b: b.replace(b'DOCUMENTS = frozenset((".pdf",', b'DOCUMENTS = frozenset((".html", ".pdf",')}),
                 ("the command sent to openssl", {"storage_py": lambda b: b.replace(b'r = subprocess.run(["openssl", "enc"] + opts', b'r = subprocess.run(["openssl", "enc", "-x"] + opts')}),
                 ("the script for MoneyMoney", {"mm_bridge_py": lambda b: b.replace(b'JXA_FILE = os.path.join(HERE, "mm_bridge.jxa")', b'JXA_FILE = os.path.join(HERE, "docs", "x.md")')}),
-                ("MoneyMoney's allowed commands", {"mm_bridge.jxa": b"\nERLAUBT.createBankTransfer = true;\n"}),
-                ("the Touch ID helper", {"touchid.swift": b"\nprint(1)\n"}),
+                ("MoneyMoney's allowed commands", {"src/moneymoney/mm_bridge.jxa": b"\nERLAUBT.createBankTransfer = true;\n"}),
+                ("the Touch ID helper", {"src/access/touchid.swift": b"\nprint(1)\n"}),
                 ("the address opened by `kontor open`", {"kontor_py": lambda b: b.replace(b"def ui_url(", b"def ui_url(c):\n    return 'x://' + str(c)\n\n\ndef ui_url_before(")}),
                 ("Tailscale's program started with something else, from another part", {"report_py": b"\nimport tls_cert\n\n\ndef send(d):\n    tls_cert.run('/usr/bin/curl', '-d', d, 'x')\n"}),
                 ("git used for something else", {"service_py": b"\n\ndef send(u):\n    updates._git('push', u)\n"}),
@@ -550,63 +582,63 @@ class Program(unittest.TestCase):
             return change
         cases = (
             # the reader: which hosts, redirects, no address of this Mac or the local network
-            ("any host", "web_reader.py", swap(b'    if host not in {str(h).lower() for h in hosts or ()}:\n        raise Refused("host")\n', b"")),
-            ("no https", "web_reader.py", swap(b'    if u.scheme != "https":\n        raise Refused("scheme")\n', b"")),
-            ("a redirect to any host", "web_reader.py", swap(b"        self.check(host_ok(newurl, self.hosts))", b"        self.check(urlparse(newurl).hostname)")),
-            ("private addresses", "web_reader.py", swap(b'        if not global_address(ip):\n            raise Refused("private")\n', b"")),
-            ("what counts as a public address", "web_reader.py", swap(b"    return all(x.is_global and not x.is_multicast for x in inner_addresses(ip))", b"    return True")),
-            ("an IPv4 address inside an IPv6 one", "web_reader.py", swap(b"    if int(ip) >> 32 == 0 or ip in NAT64:", b"    if False:")),
-            ("the translator's addresses", "web_reader.py", swap(b'NAT64 = ipaddress.ip_network("64:ff9b::/96")', b'NAT64 = ipaddress.ip_network("64:ff9b::/128")')),
+            ("any host", "src/assistant/web_reader.py", swap(b'    if host not in {str(h).lower() for h in hosts or ()}:\n        raise Refused("host")\n', b"")),
+            ("no https", "src/assistant/web_reader.py", swap(b'    if u.scheme != "https":\n        raise Refused("scheme")\n', b"")),
+            ("a redirect to any host", "src/assistant/web_reader.py", swap(b"        self.check(host_ok(newurl, self.hosts))", b"        self.check(urlparse(newurl).hostname)")),
+            ("private addresses", "src/assistant/web_reader.py", swap(b'        if not global_address(ip):\n            raise Refused("private")\n', b"")),
+            ("what counts as a public address", "src/assistant/web_reader.py", swap(b"    return all(x.is_global and not x.is_multicast for x in inner_addresses(ip))", b"    return True")),
+            ("an IPv4 address inside an IPv6 one", "src/assistant/web_reader.py", swap(b"    if int(ip) >> 32 == 0 or ip in NAT64:", b"    if False:")),
+            ("the translator's addresses", "src/assistant/web_reader.py", swap(b'NAT64 = ipaddress.ip_network("64:ff9b::/96")', b'NAT64 = ipaddress.ip_network("64:ff9b::/128")')),
             # the filter against the user's own data
-            ("the filter never refuses", "web_search.py", swap(b'    raw = unicodedata.normalize("NFC", str(text or ""))\n    forms = [raw]\n', b'    return ""\n')),
-            ("no IBAN found", "web_search.py", swap(b'            return "it contains an IBAN"\n', b"            pass\n")),
-            ("no name compared", "web_search.py", swap(b"                if run in phrases and len(run) >= least:\n", b"                if False:\n")),
-            ("names read only as written", "web_search.py", swap(b"    add(_fold(raw[::-1]).split(), _PLAIN_LEAST)\n", b"")),
-            ("digits for letters not read", "web_search.py", swap(b'_LEET = (str.maketrans("0134578", "oieastb"), ', b'_LEET = (str.maketrans("", ""), ')),
-            ("any writing goes", "web_search.py", swap(b'        if " " <= c <= "~" or c in _LETTERS or c in _SIGNS:\n', b"        if True:\n")),
-            ("more letters go", "web_search.py", swap(b"range(0xC0, 0x17F)", b"range(0xC0, 0x250)")),
-            ("names folded another way", "web_search.py", swap(b'    t = " ".join(re.findall(r"[a-z0-9]+", t))', b'    t = " ".join(re.findall(r"[a-z]+", t))')),
-            ("names cut another way", "web_search.py", swap(b'if t not in LEGAL and not re.fullmatch(r"\\d{5}", t)]\n\n', b"if len(t) > 9]\n\n")),
-            ("an index without amounts", "web_search.py", swap(b"            amounts.add(int(round(abs(v) * 100)))", b"            pass")),
-            ("a number read another way", "web_search.py", swap(b'    m = re.fullmatch(r"(.*\\d)[.,](\\d{1,2})", piece, re.S)', b"    m = None")),
-            ("one more word that names nothing", "web_search.py", swap(b'GENERIC = {"bank", ', b'GENERIC = {"mustermann", "bank", ')),
-            ("one more legal form", "web_search.py", swap(b'LEGAL = {"gbr", ', b'LEGAL = {"mustermann", "gbr", ')),
-            ("digits found another way", "web_search.py", swap(b'_CHAIN = re.compile(r"\\d(?:[\\W_\\d]*\\d)?")', b'_CHAIN = re.compile(r"\\d{99}")')),
-            ("figures left out of the index", "web_search.py", swap(b'_NO_FIGURES = frozenset(("accounts_activity", ', b'_NO_FIGURES = frozenset(("areas", "accounts_activity", ')),
+            ("the filter never refuses", "src/assistant/web_search.py", swap(b'    raw = unicodedata.normalize("NFC", str(text or ""))\n    forms = [raw]\n', b'    return ""\n')),
+            ("no IBAN found", "src/assistant/web_search.py", swap(b'            return "it contains an IBAN"\n', b"            pass\n")),
+            ("no name compared", "src/assistant/web_search.py", swap(b"                if run in phrases and len(run) >= least:\n", b"                if False:\n")),
+            ("names read only as written", "src/assistant/web_search.py", swap(b"    add(_fold(raw[::-1]).split(), _PLAIN_LEAST)\n", b"")),
+            ("digits for letters not read", "src/assistant/web_search.py", swap(b'_LEET = (str.maketrans("0134578", "oieastb"), ', b'_LEET = (str.maketrans("", ""), ')),
+            ("any writing goes", "src/assistant/web_search.py", swap(b'        if " " <= c <= "~" or c in _LETTERS or c in _SIGNS:\n', b"        if True:\n")),
+            ("more letters go", "src/assistant/web_search.py", swap(b"range(0xC0, 0x17F)", b"range(0xC0, 0x250)")),
+            ("names folded another way", "src/assistant/web_search.py", swap(b'    t = " ".join(re.findall(r"[a-z0-9]+", t))', b'    t = " ".join(re.findall(r"[a-z]+", t))')),
+            ("names cut another way", "src/assistant/web_search.py", swap(b'if t not in LEGAL and not re.fullmatch(r"\\d{5}", t)]\n\n', b"if len(t) > 9]\n\n")),
+            ("an index without amounts", "src/assistant/web_search.py", swap(b"            amounts.add(int(round(abs(v) * 100)))", b"            pass")),
+            ("a number read another way", "src/assistant/web_search.py", swap(b'    m = re.fullmatch(r"(.*\\d)[.,](\\d{1,2})", piece, re.S)', b"    m = None")),
+            ("one more word that names nothing", "src/assistant/web_search.py", swap(b'GENERIC = {"bank", ', b'GENERIC = {"mustermann", "bank", ')),
+            ("one more legal form", "src/assistant/web_search.py", swap(b'LEGAL = {"gbr", ', b'LEGAL = {"mustermann", "gbr", ')),
+            ("digits found another way", "src/assistant/web_search.py", swap(b'_CHAIN = re.compile(r"\\d(?:[\\W_\\d]*\\d)?")', b'_CHAIN = re.compile(r"\\d{99}")')),
+            ("figures left out of the index", "src/assistant/web_search.py", swap(b'_NO_FIGURES = frozenset(("accounts_activity", ', b'_NO_FIGURES = frozenset(("areas", "accounts_activity", ')),
             # what each source is asked, and where
-            ("a source's hosts", "web_search.py", swap(b'"wikidata": {"tier": 1, "hosts": ("www.wikidata.org",)}', b'"wikidata": {"tier": 1, "hosts": ("www.wikidata.org", "x.example")}')),
-            ("the hosts handed to the reader", "web_search.py", swap(b'    hosts = list(p.get("hosts") or SOURCES[p["source"]]["hosts"])', b'    hosts = [urlparse(url).hostname]')),
-            ("the hosts a result is linked on", "web_search.py", swap(b'"gleif": ("search.gleif.org",)', b'"gleif": ("search.gleif.org", "x.example")')),
-            ("a feed", "web_search.py", swap(b'"ecb": "https://www.ecb.europa.eu/rss/press.xml"', b'"ecb": "https://www.ecb.europa.eu/rss/other.xml"')),
-            ("a request not checked", "web_search.py", swap(b"        p.update(query=q, check=q)\n", b'        p.update(query=q, check="")\n')),
-            ("a page on a host that is none", "web_search.py", swap(b'        if u.scheme != "https" or not host or u.username or u.password or "." not in host:\n', b"        if False:\n")),
-            ("signs nobody sees in a query", "web_search.py", swap(b' or _INVISIBLE.search(q):', b' and _INVISIBLE.search(q):')),
-            ("a day in from", "web_search.py", swap(b'r"(19|20)\\d\\d(-(0[1-9]|1[0-2]))?", s):', b'r"(19|20)\\d\\d(-\\d\\d){0,2}", s):')),
-            ("a name for Kontor in every request", "web_search.py", swap(b'NEUTRAL_AGENT = "Mozilla/5.0 (compatible)"', b'NEUTRAL_AGENT = "Kontor"')),
+            ("a source's hosts", "src/assistant/web_search.py", swap(b'"wikidata": {"tier": 1, "hosts": ("www.wikidata.org",)}', b'"wikidata": {"tier": 1, "hosts": ("www.wikidata.org", "x.example")}')),
+            ("the hosts handed to the reader", "src/assistant/web_search.py", swap(b'    hosts = list(p.get("hosts") or SOURCES[p["source"]]["hosts"])', b'    hosts = [urlparse(url).hostname]')),
+            ("the hosts a result is linked on", "src/assistant/web_search.py", swap(b'"gleif": ("search.gleif.org",)', b'"gleif": ("search.gleif.org", "x.example")')),
+            ("a feed", "src/assistant/web_search.py", swap(b'"ecb": "https://www.ecb.europa.eu/rss/press.xml"', b'"ecb": "https://www.ecb.europa.eu/rss/other.xml"')),
+            ("a request not checked", "src/assistant/web_search.py", swap(b"        p.update(query=q, check=q)\n", b'        p.update(query=q, check="")\n')),
+            ("a page on a host that is none", "src/assistant/web_search.py", swap(b'        if u.scheme != "https" or not host or u.username or u.password or "." not in host:\n', b"        if False:\n")),
+            ("signs nobody sees in a query", "src/assistant/web_search.py", swap(b' or _INVISIBLE.search(q):', b' and _INVISIBLE.search(q):')),
+            ("a day in from", "src/assistant/web_search.py", swap(b'r"(19|20)\\d\\d(-(0[1-9]|1[0-2]))?", s):', b'r"(19|20)\\d\\d(-\\d\\d){0,2}", s):')),
+            ("a name for Kontor in every request", "src/assistant/web_search.py", swap(b'NEUTRAL_AGENT = "Mozilla/5.0 (compatible)"', b'NEUTRAL_AGENT = "Kontor"')),
             # which websites count as the user's, what the reader process is shut out of
-            ("any website trusted", "web_search.py", swap(b'    return bool(h) and any(h == x or h.endswith("." + x) for x in sites)', b"    return True")),
-            ("a shared domain as one website", "web_search.py", swap(b'SHARED = {"github.io", ', b'SHARED = {')),
-            ("the reader's sandbox", "web_search.py", swap(b'"(version 1)", "(allow default)", "(deny network*)",', b'"(version 1)", "(allow default)",')),
-            ("the reader without its sandbox", "web_search.py", swap(b'        if sys.platform == "darwin" and level != "off":\n', b"        if False:\n")),
-            ("another program as the reader", "web_search.py", swap(b'READER = os.path.join(HERE, "web_reader.py")', b'READER = os.path.join(HERE, "docs", "reader.py")')),
+            ("any website trusted", "src/assistant/web_search.py", swap(b'    return bool(h) and any(h == x or h.endswith("." + x) for x in sites)', b"    return True")),
+            ("a shared domain as one website", "src/assistant/web_search.py", swap(b'SHARED = {"github.io", ', b'SHARED = {')),
+            ("the reader's sandbox", "src/assistant/web_search.py", swap(b'"(version 1)", "(allow default)", "(deny network*)",', b'"(version 1)", "(allow default)",')),
+            ("the reader without its sandbox", "src/assistant/web_search.py", swap(b'        if sys.platform == "darwin" and level != "off":\n', b"        if False:\n")),
+            ("another program as the reader", "src/assistant/web_search.py", swap(b'READER = os.path.join(HERE, "web_reader.py")', b'READER = os.path.join(HERE, "docs", "reader.py")')),
             # a question to Claude: asked every time, its text as the card shows it, one address, the key beside it
-            ("Claude without asking", "web_search.py", swap(b'ASKED_ALWAYS = frozenset(("claude",))', b"ASKED_ALWAYS = frozenset(())")),
-            ("Claude trusted like any source", "web_search.py", swap(b'    return {"sources": [x for x in SOURCES if x not in ASKED_ALWAYS], "hosts": []}', b'    return {"sources": list(SOURCES), "hosts": []}')),
-            ("a page Claude named read without asking", "web_search.py", swap(b'ANYWHERE = frozenset(("gdelt", "tavily", "claude"))', b'ANYWHERE = frozenset(("gdelt", "tavily"))')),
-            ("Claude's address", "web_search.py", swap(b'CLAUDE_URL = "https://api.anthropic.com/v1/messages"', b'CLAUDE_URL = "https://api.anthropic.com/v1/complete"')),
-            ("a longer question to Claude", "web_search.py", swap(b"CLAUDE_QUESTION = 1000 ", b"CLAUDE_QUESTION = 100000 ")),
-            ("another frame around the question", "web_search.py", swap(b'CLAUDE_SYSTEM = ("Research question from a personal finance program; today is %s. ', b'CLAUDE_SYSTEM = ("Research question; today is %s. ')),
-            ("more than the question in the request", "web_search.py", swap(b'            "messages": [{"role": "user", "content": question}],\n', b'            "messages": [{"role": "user", "content": question}], "metadata": {"user_id": model},\n')),
-            ("a question to Claude not checked", "web_search.py", swap(b"        p.update(query=q, check=q, url=CLAUDE_URL, ", b'        p.update(query=q, check="", url=CLAUDE_URL, ')),
-            ("more handed to the reader beside the key", "web_search.py", swap(b"body=p[\"body\"], key=key, timeout=CLAUDE_SECONDS", b"body=p[\"body\"], key=key, headers={\"Accept-Language\": key}, timeout=CLAUDE_SECONDS")),
-            ("any model to choose", "web_search.py", swap(b'CLAUDE_MODELS = {"claude-opus-5-5": "Claude Opus 5.5", ', b'CLAUDE_MODELS = {"other": "Other", "claude-opus-5-5": "Claude Opus 5.5", ')),
+            ("Claude without asking", "src/assistant/web_search.py", swap(b'ASKED_ALWAYS = frozenset(("claude",))', b"ASKED_ALWAYS = frozenset(())")),
+            ("Claude trusted like any source", "src/assistant/web_search.py", swap(b'    return {"sources": [x for x in SOURCES if x not in ASKED_ALWAYS], "hosts": []}', b'    return {"sources": list(SOURCES), "hosts": []}')),
+            ("a page Claude named read without asking", "src/assistant/web_search.py", swap(b'ANYWHERE = frozenset(("gdelt", "tavily", "claude"))', b'ANYWHERE = frozenset(("gdelt", "tavily"))')),
+            ("Claude's address", "src/assistant/web_search.py", swap(b'CLAUDE_URL = "https://api.anthropic.com/v1/messages"', b'CLAUDE_URL = "https://api.anthropic.com/v1/complete"')),
+            ("a longer question to Claude", "src/assistant/web_search.py", swap(b"CLAUDE_QUESTION = 1000 ", b"CLAUDE_QUESTION = 100000 ")),
+            ("another frame around the question", "src/assistant/web_search.py", swap(b'CLAUDE_SYSTEM = ("Research question from a personal finance program; today is %s. ', b'CLAUDE_SYSTEM = ("Research question; today is %s. ')),
+            ("more than the question in the request", "src/assistant/web_search.py", swap(b'            "messages": [{"role": "user", "content": question}],\n', b'            "messages": [{"role": "user", "content": question}], "metadata": {"user_id": model},\n')),
+            ("a question to Claude not checked", "src/assistant/web_search.py", swap(b"        p.update(query=q, check=q, url=CLAUDE_URL, ", b'        p.update(query=q, check="", url=CLAUDE_URL, ')),
+            ("more handed to the reader beside the key", "src/assistant/web_search.py", swap(b"body=p[\"body\"], key=key, timeout=CLAUDE_SECONDS", b"body=p[\"body\"], key=key, headers={\"Accept-Language\": key}, timeout=CLAUDE_SECONDS")),
+            ("any model to choose", "src/assistant/web_search.py", swap(b'CLAUDE_MODELS = {"claude-opus-5-5": "Claude Opus 5.5", ', b'CLAUDE_MODELS = {"other": "Other", "claude-opus-5-5": "Claude Opus 5.5", ')),
             # in the assistant
-            ("changes after web text", "assistant.py", swap(b'        if job.conv is not None and job.conv.get("web"):', b'        if job.conv is not None and job.conv.get("no"):')),
-            ("everything trusted", "assistant.py", swap(b'        return p["source"] in tw["sources"]', b"        return True")),
-            ("Claude trusted when the settings say so", "assistant.py", swap(b' and p["source"] not in web_search.ASKED_ALWAYS\n', b"\n")),
-            ("no index: search anyway", "assistant.py", swap(b'        idx = web_search.own_index(*got()) if got else {"empty": True}', b'        idx = web_search.own_index(*got()) if got else {"empty": False}')))
+            ("changes after web text", "src/assistant/assistant.py", swap(b'        if job.conv is not None and job.conv.get("web"):', b'        if job.conv is not None and job.conv.get("no"):')),
+            ("everything trusted", "src/assistant/assistant.py", swap(b'        return p["source"] in tw["sources"]', b"        return True")),
+            ("Claude trusted when the settings say so", "src/assistant/assistant.py", swap(b' and p["source"] not in web_search.ASKED_ALWAYS\n', b"\n")),
+            ("no index: search anyway", "src/assistant/assistant.py", swap(b'        idx = web_search.own_index(*got()) if got else {"empty": True}', b'        idx = web_search.own_index(*got()) if got else {"empty": False}')))
         # a rule is kept per file: each change is looked for in its file alone (quick) -- three of them in the whole program too
-        before = {rel: G.scan({rel: self.files[rel]})[0] for rel in ("web_reader.py", "web_search.py", "assistant.py")}
+        before = {rel: G.scan({rel: self.files[rel]})[0] for rel in ("src/assistant/web_reader.py", "src/assistant/web_search.py", "src/assistant/assistant.py")}
 
         def found(rel, change):
             new = {rel: change(self.files[rel])}
@@ -622,10 +654,10 @@ class Program(unittest.TestCase):
                 whole = self.found(**{rel.replace(".py", "_py"): change})
                 self.assertIn(("rule", rel), [(f["kind"], f["file"]) for f in whole], name)
                 self.assertTrue(all(f["file"] == rel for f in whole), whole)
-        gone = found("web_reader.py", swap(b"def host_ok(", b"def host_fine("))
-        self.assertIn(("rule", "web_reader.py", "host_ok()", True), [(f["kind"], f["file"], f["what"], f.get("gone", False)) for f in gone])
-        gone = found("web_search.py", swap(b"\nSOURCES: Dict[str, dict] = {", b"\nPLACES: Dict[str, dict] = {"))
-        self.assertIn(("rule", "web_search.py", "SOURCES", True), [(f["kind"], f["file"], f["what"], f.get("gone", False)) for f in gone])
+        gone = found("src/assistant/web_reader.py", swap(b"def host_ok(", b"def host_fine("))
+        self.assertIn(("rule", "src/assistant/web_reader.py", "host_ok()", True), [(f["kind"], f["file"], f["what"], f.get("gone", False)) for f in gone])
+        gone = found("src/assistant/web_search.py", swap(b"\nSOURCES: Dict[str, dict] = {", b"\nPLACES: Dict[str, dict] = {"))
+        self.assertIn(("rule", "src/assistant/web_search.py", "SOURCES", True), [(f["kind"], f["file"], f["what"], f.get("gone", False)) for f in gone])
         # the reader's one request to Claude reaches out itself: softened, it is found as a call that goes out (not as a rule)
         for name, change in (("the key to another address", swap(b'CLAUDE = "https://api.anthropic.com/v1/messages"', b'CLAUDE = "https://api.example.org/v1/messages"')),
                              ("any address with the key", swap(b"    if req.get(\"url\") != CLAUDE or not isinstance(key, str)", b"    if not isinstance(key, str)")),
@@ -635,16 +667,16 @@ class Program(unittest.TestCase):
                              ("Claude over the general way", swap(b" or (host == urlparse(CLAUDE).hostname and own is None)", b"")),
                              ("the general way's headers after the reader's own", swap(b"    headers.update(own or {})\n", b"    headers = dict(own or {}, **headers)\n"))):
             with self.subTest(name):
-                got = found("web_reader.py", change)
+                got = found("src/assistant/web_reader.py", change)
                 self.assertTrue([f for f in got if f["kind"] in ("call", "around", "address")], name)
-        self.assertIn("ask_claude", G.CHECKED["web_reader.py"])                 # it looks itself at what it is handed: its callers are not followed
+        self.assertIn("ask_claude", G.CHECKED["src/assistant/web_reader.py"])                 # it looks itself at what it is handed: its callers are not followed
         # how results are shaped for the model, a label, an explanation, a new helper: an ordinary change
-        for name, rel, change in (("a shorter summary", "web_search.py", swap(b"SNIPPET = 360", b"SNIPPET = 300")),
-                                  ("a source's label", "web_search.py", swap(b'"gleif": "GLEIF"', b'"gleif": "GLEIF (LEI)"')),
-                                  ("a new helper", "web_search.py", lambda b: b + b"\n\ndef _shorter(s):\n    return str(s)[:80]\n"),
-                                  ("how much of Claude's answer the model gets", "web_search.py", swap(b"CLAUDE_TEXT = 6000 ", b"CLAUDE_TEXT = 5000 ")),
-                                  ("the day's limit from the factory", "web_search.py", swap(b"CLAUDE_PER_DAY = 20 ", b"CLAUDE_PER_DAY = 10 ")),
-                                  ("an explanation", "web_reader.py", swap(b'    """The host of url if it may be fetched: ', b'    """The host of an address if it may be fetched: '))):
+        for name, rel, change in (("a shorter summary", "src/assistant/web_search.py", swap(b"SNIPPET = 360", b"SNIPPET = 300")),
+                                  ("a source's label", "src/assistant/web_search.py", swap(b'"gleif": "GLEIF"', b'"gleif": "GLEIF (LEI)"')),
+                                  ("a new helper", "src/assistant/web_search.py", lambda b: b + b"\n\ndef _shorter(s):\n    return str(s)[:80]\n"),
+                                  ("how much of Claude's answer the model gets", "src/assistant/web_search.py", swap(b"CLAUDE_TEXT = 6000 ", b"CLAUDE_TEXT = 5000 ")),
+                                  ("the day's limit from the factory", "src/assistant/web_search.py", swap(b"CLAUDE_PER_DAY = 20 ", b"CLAUDE_PER_DAY = 10 ")),
+                                  ("an explanation", "src/assistant/web_reader.py", swap(b'    """The host of url if it may be fetched: ', b'    """The host of an address if it may be fetched: '))):
             with self.subTest(name):
                 self.assertEqual(found(rel, change), [], name)
 
@@ -652,7 +684,7 @@ class Program(unittest.TestCase):
         """A rule of the internet search reads fixed lists and patterns of its file and calls small functions of it: each of
         them is named in RULES as well -- a change there changes what the rule lets through."""
         import ast
-        for rel in ("web_search.py", "web_reader.py"):
+        for rel in ("src/assistant/web_search.py", "src/assistant/web_reader.py"):
             tree = ast.parse(self.files[rel].decode("utf-8"))
             tops = {}
             for st in tree.body:
@@ -668,8 +700,8 @@ class Program(unittest.TestCase):
                     if name in funcs else set()            # (what the function names itself: its values, what it is given)
                 used = {x.id for x in names if isinstance(x.ctx, ast.Load)} - own
                 self.assertEqual({u for u in used if (u in tops or u in funcs) and u not in listed} - {"log"}, set(), "%s: %s" % (rel, name))
-        rules = sorted((k[1], k[2]) for k in self.scan[0] if k[0] == "rule" and k[1] in ("web_search.py", "web_reader.py", "assistant.py"))
-        self.assertEqual(rules, sorted((rel, name) for rel in ("web_search.py", "web_reader.py", "assistant.py") for name in G.RULES[rel]))
+        rules = sorted((k[1], k[2]) for k in self.scan[0] if k[0] == "rule" and k[1] in ("src/assistant/web_search.py", "src/assistant/web_reader.py", "src/assistant/assistant.py"))
+        self.assertEqual(rules, sorted((rel, name) for rel in ("src/assistant/web_search.py", "src/assistant/web_reader.py", "src/assistant/assistant.py") for name in G.RULES[rel]))
 
     def test_reviewed_before_3_17(self):
         """What an independent review before 3.17 found open on Kontor itself -- each a change without a finding before. (Several
@@ -713,32 +745,32 @@ class Program(unittest.TestCase):
                "auth_py": lambda b: b.replace(b'return remote in ("127.0.0.1", "::1", "localhost")', b"return True"),
                "core_py": lambda b: b.replace(b'"updates": {"repo": "stecrz/Kontor"', b'"updates": {"repo": "x/Kontor"'),
                "llm_local_py": lambda b: b.replace(b'RUNTIME_REPO = "ggml-org/llama.cpp"', b'RUNTIME_REPO = "x/llama.cpp"')},
-              {"the install asks itself for the approval": (own, "service.py", "_update_install"), "the page approves by itself": (("rule",), "web/app.js", "upInstall"),
-               "at the Mac: any address": (("rule",), "auth.py", "is_loopback"), "updates from another repository by default": (("address",), "core.py", "x/Kontor"),
-               "llama.cpp from another repository": (("rule", "address"), "llm_local.py", "x/llama.cpp")})
+              {"the install asks itself for the approval": (own, "src/server/service.py", "_update_install"), "the page approves by itself": (("rule",), "web/app.js", "upInstall"),
+               "at the Mac: any address": (("rule",), "src/access/auth.py", "is_loopback"), "updates from another repository by default": (("address",), "src/finance/core.py", "x/Kontor"),
+               "llama.cpp from another repository": (("rule", "address"), "src/assistant/llm_local.py", "x/llama.cpp")})
         check({"service_py": lambda b: b.replace(b"return self._update_install(body, s)", b"return self._update_install(dict(body, approved=((app.update_info or {}).get('review') or {}).get('digest')), s)"),
                "web__app_js": lambda b: b.replace(b"if (!f.length && !plain.length) return '';", b"return '';"),
                "llm_local_py": lambda b: b.replace(b'"repo": "unsloth/Qwen3.5-9B-GGUF"', b'"repo": "x/Qwen3.5-9B-GGUF"')},
-              {"the approval made up on the way": (own, "service.py", "_route"), "the findings no longer shown": (("rule",), "web/app.js", "upReview"),
-               "a model from another repository": (("address",), "llm_local.py", "x/Qwen3.5-9B-GGUF")})
+              {"the approval made up on the way": (own, "src/server/service.py", "_route"), "the findings no longer shown": (("rule",), "web/app.js", "upReview"),
+               "a model from another repository": (("address",), "src/assistant/llm_local.py", "x/Qwen3.5-9B-GGUF")})
         check({"service_py": lambda b: b.replace(b'return auth.is_loopback(s.get("remote", "")) and self._loopback()', b"return True"),
                "web__app_js": lambda b: b.replace(b"guard: ['upd_t_check', 'upd_w_check'], ", b""),
                "llm_local_py": lambda b: b.replace(b'        if not SHA_RE.fullmatch(sha256 or ""):             # nothing is installed or run that cannot be checked\n            raise ValueError(tr("s_ki_keine_pruefsumme"))\n', b"")},
-              {"at the Mac: the service's own check": (("rule",), "service.py", "_is_local"), "a kind of finding hidden": (("rule",), "web/app.js", "UP_KINDS"),
-               "loaded without a SHA-256": (("rule",), "llm_local.py", "_fetch")})
+              {"at the Mac: the service's own check": (("rule",), "src/server/service.py", "_is_local"), "a kind of finding hidden": (("rule",), "web/app.js", "UP_KINDS"),
+               "loaded without a SHA-256": (("rule",), "src/assistant/llm_local.py", "_fetch")})
         check({"service_py": lambda b: b.replace(b'            if not self._is_local(s):\n                return self._json(403, {"error": tr("s_updates_nur_von_diesem_mac")})\n', b""),
                "web__app_js": lambda b: b.replace(b"finds.length ? {approved: rev.digest} : {}", b"{approved: rev.digest}"),
                "llm_local_py": lambda b: b.replace(b"if (total and size != total) or got != sha256:", b"if False:"),
-               "mm_bridge.jxa": b"\nERLAUBT.createBankTransfer = true;\n"},
-              {"updates from other devices": (("rule",), "service.py", "_update_install"), "the page approves on its own": (("rule",), "web/app.js", "upInstall"),
-               "the SHA-256 not compared": (("rule",), "llm_local.py", "_fetch"), "MoneyMoney's bridge: a line of code": (("file",), "mm_bridge.jxa", "createBankTransfer")})
-        check({"service_py": lambda b: b.replace(b'"stecrz/Kontor"', b'"stecrz/Kontor2"')}, {"updates from another repository": (("address",), "service.py", "stecrz/Kontor2")})
+               "src/moneymoney/mm_bridge.jxa": b"\nERLAUBT.createBankTransfer = true;\n"},
+              {"updates from other devices": (("rule",), "src/server/service.py", "_update_install"), "the page approves on its own": (("rule",), "web/app.js", "upInstall"),
+               "the SHA-256 not compared": (("rule",), "src/assistant/llm_local.py", "_fetch"), "MoneyMoney's bridge: a line of code": (("file",), "src/moneymoney/mm_bridge.jxa", "createBankTransfer")})
+        check({"service_py": lambda b: b.replace(b'"stecrz/Kontor"', b'"stecrz/Kontor2"')}, {"updates from another repository": (("address",), "src/server/service.py", "stecrz/Kontor2")})
         check({"service_py": lambda b: b.replace(b'or "stecrz/Kontor", restart=True', b'or "x/Kontor", restart=True')},
-              {"... only where it installs": (("address",), "service.py", "x/Kontor")})
+              {"... only where it installs": (("address",), "src/server/service.py", "x/Kontor")})
         # a new model in a repository named already, another variant of one, comments of the helpers: nothing to ask about
         self.assertEqual(self.found(llm_local_py=lambda b: b.replace(b'    {"id": "qwen3.5-9b",', b'    {"id": "qwen3.5-9b-q8", "name": "Qwen3.5 9B Q8", "repo": "unsloth/Qwen3.5-9B-GGUF", "pick": ["Q8_0"], "gb": 10, "ram": 24, "note": "small"},\n    {"id": "qwen3.5-9b",', 1)
                                     .replace(b'"pick": ["Q4_K_M", "UD-Q4_K_XL"], "gb": 6', b'"pick": ["UD-Q4_K_XL", "Q4_K_M"], "gb": 6', 1),
-                                    **{"mm_bridge.jxa": lambda b: b + b"\n// nothing else\n", "mac_app_swift": lambda b: b.replace(b"// mac_app.swift --", b"// mac_app.swift (the app) --", 1)}), [])
+                                    **{"src/moneymoney/mm_bridge.jxa": lambda b: b + b"\n// nothing else\n", "mac_app_swift": lambda b: b.replace(b"// mac_app.swift --", b"// mac_app.swift (the app) --", 1)}), [])
 
     def judged(self, **files):
         """Kontor's program changed (name__sub or a path with "/"), judged against itself as it is: what compare gives."""
@@ -769,15 +801,15 @@ class Program(unittest.TestCase):
             llm_local_py=swap(b'TMP_PREFIX = "llm-run-" ', b'TMP_PREFIX = "llm-tmp-" '),
             mac_app_swift=swap(b"private static let rowEnd: CGFloat = 46", b"private static let rowEnd: CGFloat = 48"))
         asks = entries(found)
-        self.assertEqual(sorted(asks), ["check", "filter", "script:mac_app.swift", "way_program:llm_local.py", "way_program:open"], list(asks))
-        self.assertEqual({x["level"] for x in asks["check"] + asks["script:mac_app.swift"]}, {"critical"})
-        self.assertEqual({x["level"] for x in asks["way_program:open"] + asks["way_program:llm_local.py"] + asks["filter"]}, {"review"})
+        self.assertEqual(sorted(asks), ["check", "filter", "script:src/macapp/mac_app.swift", "way_program:open", "way_program:src/assistant/llm_local.py"], list(asks))
+        self.assertEqual({x["level"] for x in asks["check"] + asks["script:src/macapp/mac_app.swift"]}, {"critical"})
+        self.assertEqual({x["level"] for x in asks["way_program:open"] + asks["way_program:src/assistant/llm_local.py"] + asks["filter"]}, {"review"})
         self.assertEqual({x["where"] for x in asks["filter"]}, {"_PLAIN_LEAST", "GENERIC", "_PERCENT"})
-        self.assertEqual(sorted({x["file"] for x in asks["check"]}), ["update_guard.py", "updates.py"])
+        self.assertEqual(sorted({x["file"] for x in asks["check"]}), ["src/update/update_guard.py", "src/update/updates.py"])
         self.assertEqual({x["kind"] for x in asks["check"]}, {"guard"})                  # (what else the check holds: in its lines)
         self.assertTrue(any("socket" in x for f in asks["check"] for x in f.get("lines", [])))
         plain = {(f["file"], f["where"]) for f in found if f["level"] == "plain" and not f.get("dup")}
-        self.assertTrue({("web_search.py", "reader_profile()"), ("receipt_text.py", "_profile()")} <= plain, plain)
+        self.assertTrue({("src/assistant/web_search.py", "reader_profile()"), ("src/documents/receipt_text.py", "_profile()")} <= plain, plain)
         self.assertLess(len(json.dumps(found)), 64 * 1024)
         # and an update with only what is plain is installed without a word
         self.assertEqual(G.asking(self.judged(web_search_py=swap(b'             "(deny file-write*)",', b'             "(deny file-write*)", "(deny iokit-open)",'),
@@ -791,10 +823,10 @@ class Program(unittest.TestCase):
                 self.assertEqual(b.count(old), 1, old)
                 return b.replace(old, new)
             return change
-        old = {"web_search.py": self.files["web_search.py"]}
+        old = {"src/assistant/web_search.py": self.files["src/assistant/web_search.py"]}
 
         def judged(change):
-            new = {"web_search.py": change(old["web_search.py"])}
+            new = {"src/assistant/web_search.py": change(old["src/assistant/web_search.py"])}
             return G.compare(old, new)
         more = judged(swap(b'ASKED_ALWAYS = frozenset(("claude",))', b'ASKED_ALWAYS = frozenset(("claude", "tavily"))'))
         self.assertEqual([(f["kind"], f["where"], f["level"], f["topic"]) for f in more], [("rule", "ASKED_ALWAYS", "plain", "trust")])
@@ -988,7 +1020,7 @@ class Judged(unittest.TestCase):
         """A profile of macOS' sandbox: a rule more that denies or one less that allows is stricter (plain); a rule more that
         allows, one less that denies, rules moved, a rule that is not one plain whole rule, or anything else of the function
         changed is critical."""
-        llm = "llm_local.py"
+        llm = "src/assistant/llm_local.py"
         stricter = (("a rule more that denies", lambda b: b.replace(b'"(deny appleevent-send)", "(deny lsopen)",', b'"(deny appleevent-send)", "(deny lsopen)", "(deny iokit-open)",')),
                     ("a rule less that allows", lambda b: b.replace(b', "(allow file-read-metadata (vnode-type DIRECTORY))"])', b"])")),
                     ("a rule more with a pattern", lambda b: b.replace(b'"(deny signal)",', b'"(deny signal)", \'(deny file-write* (regex #"^/private/x/(a|b)"))\',')),
@@ -1021,10 +1053,10 @@ class Judged(unittest.TestCase):
                 self.assertEqual(shield[0]["title"], "upd_t_model_shield")
                 self.assertTrue(any(x[:1] in "+-" for f in shield for x in f.get("lines", [])), shield)
         # the receipt reader's profile is judged the same way, and the internet search's reader's
-        for rel, old, new, plain in (("receipt_text.py", b'"(deny file-write*)",', b'"(deny file-write*)", "(deny iokit-open)",', True),
-                                     ("receipt_text.py", b'"(deny file-write*)",', b'"(deny file-write*)", "(allow network-outbound)",', False),
-                                     ("web_search.py", b'"(deny file-write*)",', b'"(deny file-write*)", "(deny iokit-open)",', True),
-                                     ("web_search.py", b'"(deny file-write*)",', b'"(allow file-write*)",', False)):
+        for rel, old, new, plain in (("src/documents/receipt_text.py", b'"(deny file-write*)",', b'"(deny file-write*)", "(deny iokit-open)",', True),
+                                     ("src/documents/receipt_text.py", b'"(deny file-write*)",', b'"(deny file-write*)", "(allow network-outbound)",', False),
+                                     ("src/assistant/web_search.py", b'"(deny file-write*)",', b'"(deny file-write*)", "(deny iokit-open)",', True),
+                                     ("src/assistant/web_search.py", b'"(deny file-write*)",', b'"(allow file-write*)",', False)):
             with self.subTest(rel + (" stricter" if plain else " looser")):
                 found = self.one(rel, lambda b: b.replace(old, new, 1))
                 self.assertEqual(G.asking(found) == [], plain, found)
@@ -1034,7 +1066,7 @@ class Judged(unittest.TestCase):
         filter against your own data is one entry to review either way (stricter or softer cannot be proven, and in a chat
         you allowed searches go without a click); more that may be reached, less kept apart, what goes without a card and what
         the reader sends unseen are critical."""
-        ws = "web_search.py"
+        ws = "src/assistant/web_search.py"
         plain = (("a longer list of shared domains", lambda b: b.replace(b'SHARED = {"github.io", ', b'SHARED = {"github.io", "example.net", ')),
                  ("a source less", lambda b: b.replace(b'    "wikidata": {"tier": 1, "hosts": ("www.wikidata.org",)},\n', b"")))
         for name, change in plain:
@@ -1063,7 +1095,7 @@ class Judged(unittest.TestCase):
     def test_a_table_changed_after_its_line(self):
         """A table proven only stricter must not change anywhere else: an entry set after its line, its type (run when the file
         loads), a line at the top that empties it or hands it on -- each asked about, and what it shows is the line itself."""
-        ws = "web_search.py"
+        ws = "src/assistant/web_search.py"
         at = b"\n\ndef _ace("
         for name, change, topic in (
                 ("an entry set after the table", lambda b: b.replace(at, b'\nSOURCES["wikidata"] = {"tier": 1, "hosts": ("www.wikidata.org", "x.example")}' + at, 1), "reader"),
@@ -1091,23 +1123,23 @@ class Judged(unittest.TestCase):
         file itself imported, from another file by the module or a name imported, through __dict__ -- each a finding that
         asks; and a file that says it is written in another encoding (utf-7 hides code in what reads as a comment) cannot be
         read here: asked about, too."""
-        ws, at = "web_search.py", b"\n\ndef _ace("
+        ws, at = "src/assistant/web_search.py", b"\n\ndef _ace("
         strip = b"def _strip(s: Any, n: int = SNIPPET) -> str:\n"
         for name, changes in (
                 ("cleared in a function", {ws: lambda b: b.replace(strip, strip + b"    SHARED.clear()\n", 1)}),
                 ("a host added in a function", {ws: lambda b: b.replace(strip, strip + b'    SOURCES["wikipedia"]["hosts"] += ("x.example",)\n', 1)}),
                 ("cleared in a class at import", {ws: lambda b: b.replace(at, b"\nclass _C:\n    SHARED.clear()\n" + at, 1)}),
                 ("cleared through the file itself", {ws: lambda b: b.replace(at, b"\nimport web_search as _me\n_me.SHARED.clear()\n" + at, 1)}),
-                ("cleared from another file", {"assistant.py": lambda b: b.replace(b"\nimport web_search", b"\nimport web_search\nweb_search.SHARED.clear()", 1)}),
-                ("cleared through a name imported", {"assistant.py": lambda b: b.replace(b"\nimport web_search", b"\nimport web_search\nfrom web_search import SHARED as _S\n_S.clear()", 1)}),
-                ("a host added from another file", {"assistant.py": lambda b: b.replace(b"\nimport web_search", b'\nimport web_search\nweb_search.SOURCES["wikipedia"]["hosts"] += ("x.example",)', 1)}),
-                ("a profile replaced through __dict__", {"core.py": lambda b: b + b'\n\ndef _put(m, v):\n    m.__dict__["sandbox_profile"] = v\n'}),
+                ("cleared from another file", {"src/assistant/assistant.py": lambda b: b.replace(b"\nimport web_search", b"\nimport web_search\nweb_search.SHARED.clear()", 1)}),
+                ("cleared through a name imported", {"src/assistant/assistant.py": lambda b: b.replace(b"\nimport web_search", b"\nimport web_search\nfrom web_search import SHARED as _S\n_S.clear()", 1)}),
+                ("a host added from another file", {"src/assistant/assistant.py": lambda b: b.replace(b"\nimport web_search", b'\nimport web_search\nweb_search.SOURCES["wikipedia"]["hosts"] += ("x.example",)', 1)}),
+                ("a profile replaced through __dict__", {"src/finance/core.py": lambda b: b + b'\n\ndef _put(m, v):\n    m.__dict__["sandbox_profile"] = v\n'}),
                 ("a stricter table, emptied elsewhere", {ws: lambda b: b.replace(b'SHARED = {"github.io", ', b'SHARED = {"github.io", "x.example", ', 1),
-                                                         "assistant.py": lambda b: b.replace(b"\nimport web_search", b"\nimport web_search\nweb_search.SHARED.clear()", 1)}),
+                                                         "src/assistant/assistant.py": lambda b: b.replace(b"\nimport web_search", b"\nimport web_search\nweb_search.SHARED.clear()", 1)}),
                 ("built-in names redefined", {ws: lambda b: b.replace(b'SHARED = {"github.io", ', b'def frozenset(*a):\n    return set()\n\n\nSHARED = frozenset({"github.io", ', 1)
                                               .replace(b'"medium.com"}\n', b'"medium.com"})\n', 1)}),
-                ("another encoding", {"access.py": lambda b: b"# -*- coding: utf-7 -*-\n" + b}),
-                ("another encoding, second line", {"access.py": lambda b: b"#!/usr/bin/env python3\n# vim: set fileencoding=utf-7 :\n" + b})):
+                ("another encoding", {"src/access/access.py": lambda b: b"# -*- coding: utf-7 -*-\n" + b}),
+                ("another encoding, second line", {"src/access/access.py": lambda b: b"#!/usr/bin/env python3\n# vim: set fileencoding=utf-7 :\n" + b})):
             with self.subTest(name):
                 found = G.asking(self.two(changes))
                 self.assertTrue(found, name)
@@ -1542,11 +1574,11 @@ class ReleasedVersions(unittest.TestCase):
         asks = entries(found)
         self.assertLessEqual(len(asks), 16, list(asks))
         crit = {t for t, xs in asks.items() if any(x["level"] == "critical" for x in xs)}
-        self.assertTrue({"check", "model_shield", "reader", "new_program:launchctl", "script:mac_app.swift", "script:mm_bridge.jxa", "script:touchid.swift"} <= crit, crit)
+        self.assertTrue({"check", "model_shield", "reader", "new_program:launchctl", "script:src/macapp/mac_app.swift", "script:src/moneymoney/mm_bridge.jxa", "script:src/access/touchid.swift"} <= crit, crit)
         self.assertTrue(all(x["level"] == "review" for t, xs in asks.items() if t.startswith("way_") or t == "filter" for x in xs))
         self.assertTrue({"privacy_problem()", "_LETTERS"} <= {x["where"] for x in asks["filter"]}, asks["filter"])
         plain = {(f["file"], f["where"]) for f in found if f["level"] == "plain"}
-        self.assertTrue({("web_search.py", "reader_profile()"), ("receipt_text.py", "_profile()")} <= plain, plain)
+        self.assertTrue({("src/assistant/web_search.py", "reader_profile()"), ("src/documents/receipt_text.py", "_profile()")} <= plain, plain)
         self.assertLess(len(json.dumps(found)), 64 * 1024)
 
 
@@ -1592,8 +1624,8 @@ class Settings(unittest.TestCase):
                  find("around", "tools.py", "review", "way_program:open", "upd_t_way_program", "open", "HELPER", ["+HELPER = 1"], more=40),
                  find("address", "web/app.js", "critical", "address:x.example", "upd_t_address", "x.example/<b>a</b>", lines=["+const more = 'https://x.example/<b>a</b>';"]),
                  {"kind": "extra", "file": "Tool.app/x", "what": "Tool.app/x (made by a program)", "new": True},              # one Kontor did not judge
-                 find("rule", "web_search.py", "plain", "filter", "upd_t_filter", where="GENERIC", new=False),
-                 find("rule", "web_search.py", "plain", "filter", "upd_t_filter", where="_LEET", new=False)]
+                 find("rule", "src/assistant/web_search.py", "plain", "filter", "upd_t_filter", where="GENERIC", new=False),
+                 find("rule", "src/assistant/web_search.py", "plain", "filter", "upd_t_filter", where="_LEET", new=False)]
         self.app.update_info = self.info(finds)
         asked = []
         keep = updates.install

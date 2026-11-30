@@ -20,6 +20,7 @@ from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 import webauthn as W  # noqa: E402
 import devices as D  # noqa: E402
@@ -827,7 +828,7 @@ class OverHttp(unittest.TestCase):
         unless it changes nothing (CONFIRM_FREE, CONFIRM_MAYBE as asked) or is a way in."""
         import re
         p, key = self.pair()
-        with open(os.path.join(os.path.dirname(__file__), "..", "service.py"), encoding="utf-8") as f:
+        with open(program.path("service.py"), encoding="utf-8") as f:
             src = f.read()
         handler = src[src.index("def make_handler("):src.index("\nBACKUP_ITER")]
         posts = set(self.MA.DEMO_POST | self.MA.DEMO_NEVER) - set(self.MA.DEMO_GET) - {"/api/offline/verifier", "/api/log", "/api/remote/acl",

@@ -11,6 +11,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 import assistant as A  # noqa: E402
 
 FOLDER = os.path.join(ROOT, *A.SCREEN_DIR)

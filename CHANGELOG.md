@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.167 (2026-11-30 19:03)
+- Updates: Programmordner neu aufgebaut – diese Version neu installieren (install.sh), nicht über die Update-Seite
+- Entwicklung: Code nach Bereichen in src/ (server, finance, moneymoney, assistant, documents, access, update, macapp), Hauptordner kompakt
+
 ## 3.17.166 (2026-11-30 17:01)
 - Entwicklung: Tippflächen-Prüfung am iPhone – zweiter Blick, nennt Verdeckendes
 

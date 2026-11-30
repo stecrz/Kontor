@@ -47,8 +47,8 @@ def affected(files: list) -> list:
         for key, names in TEXTS.items():
             if f == key or (key.endswith("/") and f.startswith(key)):
                 pick.update(names)
-        if f.endswith(".py") and "/" not in f:            # a module of the program: every test that names it
-            stem = f[:-3]
+        if f.endswith(".py") and ("/" not in f or f.startswith("src/") and f.count("/") == 2):     # a part of the program (src/<area>/): every test that names it
+            stem = os.path.basename(f)[:-3]
             pick.update(t for t, src in texts.items() if re.search(r"\b%s\b" % re.escape(stem), src))
             if stem in ("updates", "update_guard") or re.search(r"\b(subprocess|urllib|socket)\b", open(os.path.join(ROOT, f), encoding="utf-8").read() if os.path.exists(os.path.join(ROOT, f)) else ""):
                 pick.update({"test_update_guard.py", "test_security.py"})       # it can reach out: what an update would report

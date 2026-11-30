@@ -673,6 +673,12 @@ anhängen – nie löschen.
   neu sind Zuordnungen, die auf MoneyMoney warteten (nicht erreichbar) und beim Abgleich auf eine inzwischen gesetzte andere Kategorie treffen – statt
   sie still zu verwerfen, stehen sie unter Kategorisieren → Konflikte (MoneyMoney behalten / meine eintragen). Die Karte des
   Assistenten zählt als „von sich aus“: dort gilt MoneyMoneys Kategorie ohne Konflikt. (umgesetzt in 3.17.146)
+- **Aufbau des Repositorys** (Nutzer, 2026-11-30): Die Hauptebene kompakt, alles nach Zusammenhang in Unterordnern. Umgesetzt:
+  die Teile in `src/<bereich>/` (server, finance, moneymoney, assistant, documents, access, update, macapp), importiert weiter
+  unter ihrem Namen (`kontor.sources`); oben nur `kontor.py` (Start und launchd), `install.sh`, `Uninstall.command`, `VERSION` und
+  die Texte. Nicht rückwärtskompatibel – er installiert neu (`install.sh`): die Prüfung der alten Version kennt die verschobenen
+  Teile nicht und meldete über die Update-Seite rund 2400 Funde (eine Brückenversion, die sie zuordnet, wäre viel Aufwand für
+  einen Umzug, den er ohnehin mit Neuinstallation macht). (umgesetzt in 3.17.167)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **44 pt am iPhone für Felder, Menüs, Knöpfe, Reiter und Haken behalten?** (gefragt 2026-11-28, nach „nicht zu streng nach Apple“):

@@ -44,8 +44,8 @@ SEEN = os.path.join(GIT_DIR, "kontor-seen")                      # the main the 
 PY = os.path.expanduser("~/kontor-venv/bin/python") if os.path.exists(os.path.expanduser("~/kontor-venv/bin/python")) else sys.executable
 PY39 = os.path.expanduser("~/py39/bin/python")
 OWN = ("VERSION", "CHANGELOG.md")                                   # written by this script only
-CALC = ("rules.py", "model.py", "report.py", "core.py", "realestate.py", "tax.py", "tests/test_fuzz.py")   # money logic: more random cases
-STARTER = ("kontor.py", "pyboot.py", "tests/test_python.py")       # what Apple's Python 3.9 runs
+CALC = tuple("src/finance/%s.py" % m for m in ("rules", "model", "report", "core", "realestate", "tax")) + ("tests/test_fuzz.py",)   # money logic: more random cases
+STARTER = ("kontor.py", "src/update/pyboot.py", "tests/test_python.py")       # what Apple's Python 3.9 runs
 HELP_SEARCH = ("docs/help.de.md", "docs/help.en.md", "tests/search_words.json", "tests/test_findable.py")  # the help page's search: in a browser
 POINT = re.compile(r"^[^:\n]{2,40}: \S[^\n]*$")
 BIG = 2 * 1024 * 1024
@@ -137,7 +137,7 @@ def run_checks(extra):
     quiet = dict(env, PYTHONPATH=no_browser() + os.pathsep + env.get("PYTHONPATH", ""))
     steps = [("node --check " + f, ["node", "--check", f], env) for f in ("web/app.js", "web/i18n.js", "web/sw.js")
              if os.path.exists(os.path.join(ROOT, f))]
-    py = sorted(glob.glob(os.path.join(ROOT, "*.py")) + glob.glob(os.path.join(ROOT, "tests", "*.py"))
+    py = sorted(glob.glob(os.path.join(ROOT, "*.py")) + glob.glob(os.path.join(ROOT, "src", "*", "*.py")) + glob.glob(os.path.join(ROOT, "tests", "*.py"))
                 + glob.glob(os.path.join(ROOT, ".claude", "hooks", "*.py")) + glob.glob(os.path.join(ROOT, ".claude", "tools", "*.py")))
     steps.append(("pyflakes", [PY, "-m", "pyflakes"] + [os.path.relpath(p, ROOT) for p in py], env))
     if any(f.startswith(("web/", ".github/eslint")) for f in files):

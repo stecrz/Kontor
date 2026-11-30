@@ -27,6 +27,7 @@ import unittest
 import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 
 import llm_local as L   # noqa: E402
 

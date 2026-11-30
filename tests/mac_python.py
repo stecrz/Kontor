@@ -26,6 +26,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+import program  # noqa: E402
 
 PASSWORD = "nur-ein-test-passwort"
 PORT = 8765
@@ -82,7 +83,7 @@ def build() -> None:
 def parts(exe: str) -> None:
     import pyruntime as R
     own = lambda code, **kw: subprocess.run([exe, "-I", "-S", "-c", "import sys; sys.path.insert(0, %r)\n%s" % (ROOT, code)], capture_output=True, text=True, timeout=300, **kw)
-    r = subprocess.run([exe, "-I", "-S", "-B", os.path.join(ROOT, "pyselftest.py")], capture_output=True, text=True, timeout=300, cwd=tempfile.gettempdir())
+    r = subprocess.run([exe, "-I", "-S", "-B", program.path("pyselftest.py")], capture_output=True, text=True, timeout=300, cwd=tempfile.gettempdir())
     print(r.stdout, r.stderr)
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["ok"] and out["version"] == R.VERSION, out

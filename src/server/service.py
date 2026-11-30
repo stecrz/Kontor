@@ -78,7 +78,7 @@ from excel import Sheet, workbook
 from i18n import tr
 
 log = logging.getLogger("kontor.app")
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # the program folder (this file: src/<area>/)
 WEB_DIR = os.path.join(HERE, "web")
 MAX_BODY = 2 * 1024 * 1024
 MAX_UPLOAD = 90 * 1024 * 1024      # Base64 eines 60-MB-Belegs
@@ -2275,7 +2275,7 @@ class App:
         if cdata in (home, "/") or under(home, cdata) or not os.path.isdir(data) or not _KONTOR_FILE.search(" ".join(os.listdir(data))):
             return {"error": tr("s_deinstall_ordner_unklar") % data}
         if program and (cprog in (home, "/") or under(home, cprog) or under(cdata, cprog)
-                        or not all(os.path.exists(os.path.join(prog, f)) for f in ("kontor.py", "service.py", "VERSION"))):
+                        or not all(os.path.exists(os.path.join(prog, f)) for f in ("kontor.py", os.path.join("src", "server", "service.py"), "VERSION"))):
             return {"error": tr("s_deinstall_ordner_unklar") % prog}
         if under(cprog, cdata):                       # the program inside the data folder: only together with the program
             if not program:

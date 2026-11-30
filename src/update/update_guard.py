@@ -153,21 +153,23 @@ PAGE_FILES = (".js", ".mjs", ".html", ".htm", ".css", ".svg", ".webmanifest", ".
 # files that hold no program: read by Kontor as text or shown as a picture
 PASSIVE = (".md", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".icns", ".json", ".pdf", ".csv")
 PASSIVE_NAMES = frozenset(("LICENSE", "NOTICE", "VERSION", "CHANGELOG.md", "README.md", "ROADMAP.md", "CLAUDE.md"))
-OWN = frozenset(("updates.py", "update_guard.py"))          # this check: any change to it is shown
+OWN = frozenset(("src/update/updates.py", "src/update/update_guard.py"))          # this check: any change to it is shown
+OWN_MODULES = frozenset(o.rsplit("/", 1)[-1][:-3] for o in OWN)                    # ... by the name it is imported with
+SRC = "src"         # the program's parts: src/<area>/<part>.py, imported as <part> -- each area is on Python's path (kontor.sources)
 # ... and what the rest of the program may use of it (anything else of these two files, touched from outside, is shown)
 # (updates.install is not among them: it is used in one small function of the service, a rule below -- anywhere else it is shown)
 OWN_OPEN = frozenset(("updates.check", "updates.current_version", "updates.changelog", "updates.installed_date",
                       "updates.plist_path", "updates.LABEL", "updates.schedule_restart"))
 # rules that decide where Kontor listens, what its pages may reach, which addresses downloads may use and what the assistant's
 # model is shut out of -- no call of their own reaches out, so they are named here (a test keeps the list true)
-RULES = {"service.py": ("bind_allowed", "_sec_headers", "_host_ok", "_origin_ok", "_static"),
+RULES = {"src/server/service.py": ("bind_allowed", "_sec_headers", "_host_ok", "_origin_ok", "_static"),
          # the assistant's internet search (a name set at the top of a file counts like a function: the fixed lists and patterns
          # such a rule goes by) -- where its reader may connect (the hosts named, redirects, no address of this Mac or the local
          # network) ...
-         "web_reader.py": ("host_ok", "public", "global_address", "inner_addresses", "NAT64", "NAT64_LOCAL", "redirect_request"),
+         "src/assistant/web_reader.py": ("host_ok", "public", "global_address", "inner_addresses", "NAT64", "NAT64_LOCAL", "redirect_request"),
          # ... what Kontor keeps back of your own data and how it compares it, what each source is asked and on which hosts, which
          # websites count as yours, what the reader process is shut out of ...
-         "web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok", "own_index",
+         "src/assistant/web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok", "own_index",
                            "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "IBAN_LENGTH", "_IBAN_RUN", "_CODE", "_NO_AMOUNT",
                            "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_TERM", "_TERM_MAX", "_date", "_LEET", "_PLAIN_LEAST",
                            "prepare", "prepare_read", "_q", "_month", "_since", "_last", "_req", "link_hits", "user_agent", "NEUTRAL_AGENT",
@@ -179,50 +181,50 @@ RULES = {"service.py": ("bind_allowed", "_sec_headers", "_host_ok", "_origin_ok"
                            "claude_body", "CLAUDE_MODELS", "CLAUDE_TOKENS", "CLAUDE_SEARCHES", "CLAUDE_QUESTION", "CLAUDE_SYSTEM",
                            "claude_request", "CLAUDE_URL", "CLAUDE_SECONDS", "CLAUDE_BYTES", "CLAUDE_SAID", "ASKED_ALWAYS", "ANYWHERE"),
          # ... and in the assistant: the index it is checked against, what goes without a card, no change once web text is there
-         "assistant.py": ("_own", "_trusted", "_propose"),
-         "llm_local.py": ("sandbox_profile", "host_allowed", "_safe_join"),
-         "security_names.py": ("valid_isin",), "mm_bridge.py": (), "receipts.py": ("external_ok", "inside")}
+         "src/assistant/assistant.py": ("_own", "_trusted", "_propose"),
+         "src/assistant/llm_local.py": ("sandbox_profile", "host_allowed", "_safe_join"),
+         "src/finance/security_names.py": ("valid_isin",), "src/moneymoney/mm_bridge.py": (), "src/documents/receipts.py": ("external_ok", "inside")}
 # functions that look themselves at what they are handed before it reaches out (a fixed program, a fixed address, a path that
 # is checked): who calls them cannot make them do anything else, so their callers are not followed. Each is kept as a whole.
 CHECKED: Dict[str, Tuple[str, ...]] = {
-    "storage.py": ("encrypt", "decrypt", "_openssl_run", "_pass_mode"),     # openssl with fixed commands; the key goes in as a value (over a pipe)
-    "mm_bridge.py": ("_call",),                                           # one fixed script, only the listed commands of MoneyMoney
-    "auth.py": ("touchid_verify", "touchid_unseal", "_helper_line"),     # Kontor's own helper; the text is what its window says, the rest base64/hex Kontor made
+    "src/access/storage.py": ("encrypt", "decrypt", "_openssl_run", "_pass_mode"),     # openssl with fixed commands; the key goes in as a value (over a pipe)
+    "src/moneymoney/mm_bridge.py": ("_call",),                                           # one fixed script, only the listed commands of MoneyMoney
+    "src/access/auth.py": ("touchid_verify", "touchid_unseal", "_helper_line"),     # Kontor's own helper; the text is what its window says, the rest base64/hex Kontor made
     "kontor.py": ("service_answers", "stop_service"),                     # 127.0.0.1 only; launchctl with Kontor's own label
-    "llm_local.py": ("_open", "_env", "ensure", "install_runtime"),       # allowed hosts only; program and model from Kontor's own lists
-    "mm_history.py": ("_wipe", "decrypt_in_place", "_page1_ok", "receive", "MemDB", "keys_from_dialog", "run"),     # the uploaded bytes, in memory
-    "core.py": ("_cached", "refresh_accounts"), "model.py": ("ledger_to_bytes", "without_planned"),     # values copied from one of Kontor's objects to another
-    "service.py": ("show_in_finder", "open_document", "choose_on_mac", "timemachine_set", "timemachine_status"),     # a path or a line of text
-    "updates.py": ("_get",),                                              # allowed hosts only
-    "tls_cert.py": ("setup", "renew_if_due", "cert_expiry", "ask"),       # Tailscale's own program (found by Kontor), paths in Kontor's data folder; fixed questions, read only
-    "security_names.py": ("_post", "lookup"),                             # one fixed address; ISINs only
+    "src/assistant/llm_local.py": ("_open", "_env", "ensure", "install_runtime"),       # allowed hosts only; program and model from Kontor's own lists
+    "src/moneymoney/mm_history.py": ("_wipe", "decrypt_in_place", "_page1_ok", "receive", "MemDB", "keys_from_dialog", "run"),     # the uploaded bytes, in memory
+    "src/finance/core.py": ("_cached", "refresh_accounts"), "src/finance/model.py": ("ledger_to_bytes", "without_planned"),     # values copied from one of Kontor's objects to another
+    "src/server/service.py": ("show_in_finder", "open_document", "choose_on_mac", "timemachine_set", "timemachine_status"),     # a path or a line of text
+    "src/update/updates.py": ("_get",),                                              # allowed hosts only
+    "src/access/tls_cert.py": ("setup", "renew_if_due", "cert_expiry", "ask"),       # Tailscale's own program (found by Kontor), paths in Kontor's data folder; fixed questions, read only
+    "src/finance/security_names.py": ("_post", "lookup"),                             # one fixed address; ISINs only
     # Kontor's own Python: the starter runs only the program inside Kontor's own .python/ that the state file names, with
     # Kontor's own kontor.py (or itself anew); a build is tried alone (-I -S -B) and only from inside that folder; Apple's
     # xattr and codesign only on a folder inside it
-    "pyboot.py": ("_serve", "_again"), "pyruntime.py": ("run_python", "unmark", "sign"),
-    "web_reader.py": ("ask_claude",),                                     # one fixed address (Anthropic's interface), the key in its header; nothing else of the request counts
+    "src/update/pyboot.py": ("_serve", "_again"), "src/update/pyruntime.py": ("run_python", "unmark", "sign"),
+    "src/assistant/web_reader.py": ("ask_claude",),                                     # one fixed address (Anthropic's interface), the key in its header; nothing else of the request counts
 }
 # -- more rules (review before 3.17), kept apart from the lists above: who may install an update and with whose approval (only
 # at the Mac; the approval the page sent, never one made up by the program; a backup cannot change where updates come from),
 # where the assistant's downloads come from and that nothing is loaded without a SHA-256 that fits. A name stands for a
 # function or for a setting at the top of the file. The function that installs an update is also CHECKED: it looks itself
 # at where the request comes from, and what it hands on is the approval the page sent.
-for _rel, _names in (("service.py", ("_is_local", "_loopback", "_update_install", "restored_config", "_proxied", "PROXIED", "_at_mac")),
-                     ("auth.py", ("is_loopback",)),
-                     ("llm_local.py", ("_fetch", "pick_asset", "listing", "repo_files", "latest_runtime", "RUNTIME_REPO", "RELEASES_URL")),
+for _rel, _names in (("src/server/service.py", ("_is_local", "_loopback", "_update_install", "restored_config", "_proxied", "PROXIED", "_at_mac")),
+                     ("src/access/auth.py", ("is_loopback",)),
+                     ("src/assistant/llm_local.py", ("_fetch", "pick_asset", "listing", "repo_files", "latest_runtime", "RUNTIME_REPO", "RELEASES_URL")),
                      # Kontor's own Python (3.17.12): the one build that is loaded and from where, with its size and SHA-256; that
                      # it is compared with its archive and tried before the switch, in this order; which program the starter
                      # takes for the service and which one launchd starts; who may ask for it (only at the Mac)
-                     ("pyruntime.py", ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work")),
-                     ("pyboot.py", ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python")),
-                     ("service.py", ("_python_do",))):
+                     ("src/update/pyruntime.py", ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work")),
+                     ("src/update/pyboot.py", ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python")),
+                     ("src/server/service.py", ("_python_do",))):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + _names
-CHECKED["service.py"] = CHECKED["service.py"] + ("_update_install",)
+CHECKED["src/server/service.py"] = CHECKED["src/server/service.py"] + ("_update_install",)
 # ... on the pages: what the update page shows of the findings and how it sends the approval, each as a whole
 PAGE_RULES = {"web/app.js": ("UP_KINDS", "upFinds", "upPlain", "upLines", "upEntry", "upReview", "upInstall")}
 # ... words that carry an approval: where one of them turns up in these files (as a text or as the name of an argument), the
 # function around it is kept as a whole
-WORDS = {"service.py": ("approved",)}
+WORDS = {"src/server/service.py": ("approved",)}
 # ... where something is fetched from: a fixed text given to a key or name like this ({"repo": "a/b"}, RUNTIME_REPO = "a/b",
 # x.get("repo") or "a/b") is kept as an address -- another one is shown, more of the same (a new model in a repository named
 # already) is not
@@ -252,29 +254,29 @@ L_CRITICAL, L_REVIEW, L_PLAIN = "critical", "review", "plain"
 RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     # the check itself: who may install an update, with whose approval, what a backup may change of it, what the update page
     # shows of the findings and sends (a change could hide a finding or approve by itself) -- always asked about
-    ("check", "risk", {"service.py": ("_update_install", "restored_config"), "web/app.js": PAGE_RULES["web/app.js"]}),
+    ("check", "risk", {"src/server/service.py": ("_update_install", "restored_config"), "web/app.js": PAGE_RULES["web/app.js"]}),
     # where Kontor listens, who counts as "at the Mac", what its pages may load and from where -- a change can open Kontor
-    ("access", "risk", {"service.py": ("bind_allowed", "_sec_headers", "_host_ok", "_origin_ok", "_static", "_is_local", "_loopback", "_proxied", "PROXIED", "_at_mac"),
-                        "auth.py": ("is_loopback",)}),
+    ("access", "risk", {"src/server/service.py": ("bind_allowed", "_sec_headers", "_host_ok", "_origin_ok", "_static", "_is_local", "_loopback", "_proxied", "PROXIED", "_at_mac"),
+                        "src/access/auth.py": ("is_loopback",)}),
     # where the internet search's reader may connect (hosts, redirects, no address of this Mac or the local network), the
     # headers it sends (not on the card), which results the page links -- a change can reach other places unseen
-    ("reader", "risk", {"web_reader.py": ("host_ok", "public", "global_address", "inner_addresses", "NAT64", "NAT64_LOCAL", "redirect_request"),
-                        "web_search.py": ("_req", "link_hits", "user_agent", "NEUTRAL_AGENT",
+    ("reader", "risk", {"src/assistant/web_reader.py": ("host_ok", "public", "global_address", "inner_addresses", "NAT64", "NAT64_LOCAL", "redirect_request"),
+                        "src/assistant/web_search.py": ("_req", "link_hits", "user_agent", "NEUTRAL_AGENT",
                                           # a question to Claude: what the reader is handed beside the card's text -- the address, your
                                           # key, how long and how much, the words an error is looked through for
                                           "claude_request", "CLAUDE_URL", "CLAUDE_SECONDS", "CLAUDE_BYTES", "CLAUDE_SAID")}),
     # ... the sources, their hosts, the hosts results are linked on, the fixed feeds: fewer is stricter
-    ("reader", "allow", {"web_search.py": ("SOURCES", "LINK_HOSTS", "FEEDS")}),
+    ("reader", "allow", {"src/assistant/web_search.py": ("SOURCES", "LINK_HOSTS", "FEEDS")}),
     # ... the reader's own process: its sandbox profile (judged by its rules), and which program runs as the reader
-    ("reader_shield", "shield", {"web_search.py": ("reader_profile",)}),
-    ("reader_shield", "risk", {"web_search.py": ("command", "python_exe", "READER", "SANDBOX", "HERE")}),
+    ("reader_shield", "shield", {"src/assistant/web_search.py": ("reader_profile",)}),
+    ("reader_shield", "risk", {"src/assistant/web_search.py": ("command", "python_exe", "READER", "SANDBOX", "HERE")}),
     # what goes without a card in a chat you allowed: trusted sources and websites -- a change can let more out unasked
-    ("trust", "risk", {"web_search.py": ("site", "_ace", "trusted", "trusted_site", "trusted_default", "HOSTS_MAX"), "assistant.py": ("_trusted",)}),
+    ("trust", "risk", {"src/assistant/web_search.py": ("site", "_ace", "trusted", "trusted_site", "trusted_default", "HOSTS_MAX"), "src/assistant/assistant.py": ("_trusted",)}),
     # ... domains shared by many websites and second-level names (each subdomain its own website): more is stricter -- so are
     # the sources asked on a card every time (Claude) and those whose results stand on any website (a page there is asked for)
-    ("trust", "deny", {"web_search.py": ("SHARED", "_SECOND", "ASKED_ALWAYS", "ANYWHERE")}),
+    ("trust", "deny", {"src/assistant/web_search.py": ("SHARED", "_SECOND", "ASKED_ALWAYS", "ANYWHERE")}),
     # the filter that keeps your own data out of a lookup and how a lookup is put together: behind the card (see "card")
-    ("filter", "card", {"web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok",
+    ("filter", "card", {"src/assistant/web_search.py": ("privacy_problem", "_own_in", "_not_plain", "_fold", "_name_tokens", "_readings", "_figure", "_iban", "_lei_ok",
                                           "own_index", "_INVISIBLE", "_LETTERS", "_SIGNS", "_BASE", "_PERCENT", "LEGAL", "GENERIC", "IBAN_LENGTH",
                                           "_IBAN_RUN", "_CODE", "_NO_AMOUNT", "_NO_FIGURES", "_PERIOD", "_NUMBER", "_YEAR", "_RUN", "_CHAIN", "_TERM",
                                           "_TERM_MAX", "_date", "_LEET",
@@ -282,28 +284,28 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
                                           "_LEI", "_QID",
                                           # the text of a question to Claude: on its card whole, and that card is clicked every time
                                           "claude_body", "CLAUDE_MODELS", "CLAUDE_TOKENS", "CLAUDE_SEARCHES", "CLAUDE_QUESTION", "CLAUDE_SYSTEM"),
-                        "assistant.py": ("_own",)}),
+                        "src/assistant/assistant.py": ("_own",)}),
     # no change once text from the internet is in a chat -- not a way out, but what keeps foreign text from acting on your data
-    ("web_changes", "risk", {"assistant.py": ("_propose",)}),
+    ("web_changes", "risk", {"src/assistant/assistant.py": ("_propose",)}),
     # what the language model is shut out of (judged by its rules)
-    ("model_shield", "shield", {"llm_local.py": ("sandbox_profile",)}),
+    ("model_shield", "shield", {"src/assistant/llm_local.py": ("sandbox_profile",)}),
     # where the assistant's programs and models come from and that each file is checked
-    ("downloads", "risk", {"llm_local.py": ("host_allowed", "_safe_join", "_fetch", "pick_asset", "listing", "repo_files", "latest_runtime", "RUNTIME_REPO", "RELEASES_URL")}),
+    ("downloads", "risk", {"src/assistant/llm_local.py": ("host_allowed", "_safe_join", "_fetch", "pick_asset", "listing", "repo_files", "latest_runtime", "RUNTIME_REPO", "RELEASES_URL")}),
     # Kontor's own Python: which build is loaded from where and that it is checked, compared and tried before anything is
     # switched; which program runs the service -- a change can load, start or keep another program. A newer build changes
     # the lines that name it: asked about as well, as one entry
-    ("python", "risk", {"pyruntime.py": ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work"),
-                        "pyboot.py": ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python"),
-                        "service.py": ("_python_do",)}),
+    ("python", "risk", {"src/update/pyruntime.py": ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work"),
+                        "src/update/pyboot.py": ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python"),
+                        "src/server/service.py": ("_python_do",)}),
     # what goes to OpenFIGI (only ISINs) -- after a click, but not shown before
-    ("isin", "risk", {"security_names.py": ("valid_isin",)}),
+    ("isin", "risk", {"src/finance/security_names.py": ("valid_isin",)}),
     # which receipt files Kontor hands out or opens
-    ("receipts", "risk", {"receipts.py": ("external_ok", "inside")}),
+    ("receipts", "risk", {"src/documents/receipts.py": ("external_ok", "inside")}),
 )
 # ... the words that carry an approval belong to the check
 WORD_TOPIC = "check"
 # sandbox profiles that are no rule above but feed a call that reaches out (an "around"): judged by their rules as well
-PROFILES = {"receipt_text.py": {"_profile": "receipt_shield"}}
+PROFILES = {"src/documents/receipt_text.py": {"_profile": "receipt_shield"}}
 RULE_LEVEL: Dict[str, Dict[str, Tuple[str, str]]] = {}
 for _topic, _policy, _files in RULE_GROUPS:
     for _rel, _names in _files.items():
@@ -454,8 +456,20 @@ def _alike(rel: str) -> str:
 
 
 def _own(rel: str) -> bool:
-    """Is this file (part of) the update check itself -- by the name it is loaded with, whatever kind of file it is?"""
-    return _alike(rel) in {_alike(o) for o in OWN} or _alike(rel.split("/")[0]) in {_alike(o[:-3]) for o in OWN}
+    """Is this file (part of) the update check itself -- by the name it is loaded with, whatever kind of file it is (also one
+    of that name in another area: it would be loaded in its place)?"""
+    first = _alike(_inner(rel).split("/")[0])
+    return _alike(rel) in {_alike(o) for o in OWN} or first in {_alike(m) for m in OWN_MODULES} | {_alike(m + ".py") for m in OWN_MODULES}
+
+
+def _inner(rel: str) -> str:
+    """A path as Python finds it: inside its area for a part of the program (src/<area>/x/y.py -> x/y.py), else as it is (the
+    program folder is on the path, too). An area is each folder in src/ but those starting with a dot or an underscore -- as
+    kontor.sources takes them; the name compared as the Mac's disks do."""
+    parts = rel.split("/")
+    if len(parts) >= 3 and _alike(parts[0]) == _alike(SRC) and parts[1][:1] not in "._":
+        return "/".join(parts[2:])
+    return rel
 
 
 # ---------------------------------------------------------------------------
@@ -871,8 +885,7 @@ class _Py:
             if how and real.split(".")[0] not in self.local:
                 return ("detour", path) if how == "whole" or self._risky_path(real) else None
             path = real
-            own = path.split(".")[0] + ".py"
-            if own in OWN and self.rel not in OWN and ".".join(path.split(".")[:2]) not in OWN_OPEN:
+            if path.split(".")[0] in OWN_MODULES and _module(self.rel) not in OWN_MODULES and ".".join(path.split(".")[:2]) not in OWN_OPEN:
                 return "detour", path                          # the update check, touched from outside
             if isinstance(getattr(node, "ctx", None), (ast.Store, ast.Del)) and parts and (root in self.modules or path.split(".")[0] in self.local):
                 return "detour", path + " ="                   # something of another part of the program replaced from outside
@@ -1315,7 +1328,8 @@ class _Py:
                 if root in self.bound and parts and not self.bound[root].startswith("."):
                     path = self._through(".".join([self.bound[root]] + parts))[0].split(".")
                     if len(path) >= 2:
-                        defs = writers.get("/".join(path[:-1]) + ".py", {}).get(path[-1], [])
+                        other = self.world.get(".".join(path[:-1]))
+                        defs = writers.get(other.rel if other is not None else "/".join(path[:-1]) + ".py", {}).get(path[-1], [])
                 elif f.attr in methods:
                     defs = methods[f.attr]
             if not defs:
@@ -1444,8 +1458,10 @@ class _Py:
                 what, defs = root, mine[root]
             elif root in self.bound and not self.bound[root].startswith("."):
                 path = (self.bound[root] + "." + ".".join(parts)).rstrip(".").split(".")
-                if len(path) >= 2 and path[1] in passing.get(path[0] + ".py", {}):
-                    what, defs = "%s.%s" % (path[0], path[1]), passing[path[0] + ".py"][path[1]]
+                other = self.world.get(path[0])
+                given = passing.get(other.rel if other is not None else path[0] + ".py", {})
+                if len(path) >= 2 and path[1] in given:
+                    what, defs = "%s.%s" % (path[0], path[1]), given[path[1]]
             if what is None and parts and parts[-1] in methods and not (root in self.bound):
                 what, defs = "." + parts[-1], methods[parts[-1]]
             if not what:
@@ -1800,8 +1816,8 @@ def _analyse(files: Dict[str, bytes], names: List[str], local: Set[str]) -> Tupl
 
 
 def _module(rel: str) -> str:
-    """The name a program file is imported with: a.py -> a, pkg/__init__.py -> pkg, pkg/b.py -> pkg.b."""
-    parts = rel[:-3].split("/")
+    """The name a program file is imported with: a.py -> a, pkg/__init__.py -> pkg, pkg/b.py -> pkg.b (src/<area>/a.py -> a)."""
+    parts = _inner(rel)[:-3].split("/")
     return ".".join(parts[:-1] if parts[-1] == "__init__" and len(parts) > 1 else parts)
 
 
@@ -1831,8 +1847,10 @@ def handing_on(files: Dict[str, bytes]) -> Dict[str, object]:
 
 
 def _local(names: Iterable[str]) -> Set[str]:
-    """The program's own parts by the name they are imported with."""
-    return {r.split("/")[0][:-3] if "/" not in r else r.split("/")[0] for r in names if r.endswith(".py")}
+    """The program's own parts by the name they are imported with -- never src itself: the program folder is on the path too,
+    so src.<area>.<part> would be a second name for a part that no rule knows (a file in src/ outside an area: _shadows)."""
+    out = {_inner(r)[:-3] if "/" not in _inner(r) else _inner(r).split("/")[0] for r in names if r.endswith(".py")}
+    return {n for n in out if _alike(n) != _alike(SRC)}
 
 
 # ---------------------------------------------------------------------------
@@ -2305,15 +2323,22 @@ def _shadows(names: Iterable[str], before: Iterable[str] = ()) -> Dict[Tuple[str
     """Files and folders that take the place of another part: a folder named like a part of the program or of Python (it is
     loaded instead of the file), a file named like a part of Python, a translated or compiled part beside its text, what
     Python loads by itself (sitecustomize, *.pth, the folder's own __init__/__main__), and names that differ only in their
-    letters' case or composition (the Mac's disks take them for one file: one overwrites the other)."""
+    letters' case or composition (the Mac's disks take them for one file: one overwrites the other). The same in each area of
+    src/ (on Python's path like the program folder: _inner), and a part named like one in another area (the area first in
+    Python's path wins)."""
     names = sorted(names)
     out: Dict[Tuple[str, str, str], str] = {}
-    stems = {r[:-3] for r in names if "/" not in r and r.endswith(".py")} | {k[:-3] for k in kept() if "/" not in k and k.endswith(".py")}
+    stems = {_inner(r)[:-3] for r in names if "/" not in _inner(r) and r.endswith(".py")} | {
+        _inner(k)[:-3] for k in kept() if "/" not in _inner(k) and k.endswith(".py")}
     alike_stems = {_alike(x) for x in stems}
     alike_lib = {_alike(x) for x in STDLIB}
+    parts_by_name: Dict[str, Set[str]] = {}
     for rel in names:
-        parts = rel.split("/")
+        inner = _inner(rel)
+        parts = inner.split("/")
         base = parts[-1]
+        if len(parts) == 1 and LOADED.search(base):
+            parts_by_name.setdefault(_alike(base.split(".")[0]), set()).add(rel)
         if len(parts) == 1:
             low, stem = base.lower(), base.split(".")[0]
             if low in STARTUP or low.endswith(".pth") or re.match(r"__(?:init|main)__\.", low):
@@ -2323,7 +2348,15 @@ def _shadows(names: Iterable[str], before: Iterable[str] = ()) -> Dict[Tuple[str
             elif LOADED.search(base) and not low.endswith(".py") and _alike(stem) in alike_stems:
                 out[("shadow", rel, "")] = "%s → %s.py" % (base, stem)
         elif _alike(parts[0]) in alike_stems or _alike(parts[0]) in alike_lib:
-            out[("shadow", parts[0] + "/", "")] = "%s/ → %s" % (parts[0], parts[0] + (".py" if _alike(parts[0]) in alike_stems else " (Python)"))
+            out[("shadow", rel[:len(rel) - len(inner)] + parts[0] + "/", "")] = "%s/ → %s" % (parts[0], parts[0] + (".py" if _alike(parts[0]) in alike_stems else " (Python)"))
+    for rel in names:                                          # src/ holds only areas: a file beside them, or in a folder that is none
+        parts = rel.split("/")
+        if _alike(parts[0]) == _alike(SRC) and (len(parts) == 2 or parts[1][:1] in "._"):
+            out[("shadow", rel, "")] = "%s (src/: %s)" % (rel, "/".join(parts[:2]))
+    for group in parts_by_name.values():                       # the same part in two places (also beside its translated form)
+        if len({r[:len(r) - len(_inner(r))] for r in group}) > 1:
+            for rel in group:
+                out[("shadow", rel, "")] = " = ".join(sorted(group))
     groups: Dict[str, Set[str]] = {}
     for rel in list(names) + sorted(kept()) + list(before):
         groups.setdefault(_alike(rel), set()).add(rel)

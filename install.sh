@@ -20,7 +20,7 @@ if ! xcode-select -p >/dev/null 2>&1; then
 fi
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
-if [ -n "$SELF" ] && [ -f "$SELF/kontor.py" ] && [ -f "$SELF/service.py" ]; then
+if [ -n "$SELF" ] && [ -f "$SELF/kontor.py" ] && [ -f "$SELF/src/server/service.py" ]; then
   DIR="$SELF"                                   # im Programmordner aufgerufen
 else
   REPO="${KONTOR_REPO:-stecrz/Kontor}"

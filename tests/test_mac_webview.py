@@ -18,6 +18,7 @@ from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 
 ON_MAC = sys.platform == "darwin" and shutil.which("swiftc") is not None
 HERE = os.path.dirname(os.path.abspath(__file__))

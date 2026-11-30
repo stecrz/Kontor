@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 
 import kontor      # noqa: E402
 import mm_bridge   # noqa: E402

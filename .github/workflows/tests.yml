@@ -105,7 +105,7 @@ jobs:
         if: matrix.checks                     # once is enough: syntax, unused and undefined names in Python and in the interface
         run: |
           uv pip install -q pyflakes
-          python -m pyflakes *.py tests/*.py .claude/hooks/*.py .claude/tools/*.py
+          python -m pyflakes *.py src/*/*.py tests/*.py .claude/hooks/*.py .claude/tools/*.py
           npm install -s --no-save --no-package-lock eslint@9 globals
           npx --no-install eslint -c .github/eslint.config.mjs web
       - name: A real build of Python (tests of Kontor's own Python start the service in it; python-build-standalone, checked)
@@ -140,16 +140,16 @@ jobs:
         run: |
           python3 --version
           python3 -m compileall -q -x '(^|/)(node_modules|\.git)/' .
-          python3 -c "import glob, importlib; [importlib.import_module(f[:-3]) for f in sorted(glob.glob('*.py'))]"   # every module, new ones too
+          python3 -c "import glob, importlib, os, kontor; [importlib.import_module(os.path.basename(f)[:-3]) for f in sorted(glob.glob('src/*/*.py'))]"   # every part, new ones too (kontor puts src/<area>/ on the path)
       - name: Internet reader in the sandbox
         run: |
           # the assistant's reader process starts inside its sandbox profile and refuses a host it was not given (no network used)
-          python3 -c "import tempfile, web_search as W; r = W.Reader(tempfile.mkdtemp(), lambda: 'strict'); assert r.command()[0] == W.SANDBOX; out = r({'url': 'https://example.org/x', 'hosts': ['de.wikipedia.org'], 'as': 'json', 'timeout': 5}); print(out); assert out == {'ok': False, 'error': 'host'}, out"
+          python3 -c "import tempfile, kontor, web_search as W; r = W.Reader(tempfile.mkdtemp(), lambda: 'strict'); assert r.command()[0] == W.SANDBOX; out = r({'url': 'https://example.org/x', 'hosts': ['de.wikipedia.org'], 'as': 'json', 'timeout': 5}); print(out); assert out == {'ok': False, 'error': 'host'}, out"
       - name: Model and reader in the sandbox (own temporary folder; never Kontor's, never the compilers' modules)
         run: |
           python3 - <<'EOF'
           import os, shutil, subprocess as S, tempfile
-          import llm_local as L, web_search as W
+          import kontor, llm_local as L, web_search as W
           os.environ["TMPDIR"] = S.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True).stdout.strip()
           tempfile.tempdir = None
           d = os.path.realpath(tempfile.mkdtemp()); os.makedirs(d + "/assistant/runtime")
@@ -177,12 +177,12 @@ jobs:
         run: python3 tests/test_mac_model.py -v RealLlama
       - name: Swift helpers
         run: |
-          swiftc -O -o "$RUNNER_TEMP/touchid" touchid.swift
-          swiftc -O -o "$RUNNER_TEMP/mm_history" mm_history.swift
+          swiftc -O -o "$RUNNER_TEMP/touchid" src/access/touchid.swift
+          swiftc -O -o "$RUNNER_TEMP/mm_history" src/moneymoney/mm_history.swift
       - name: Data key (openssl over a pipe, Touch ID's answer wrapped in Swift, unwrapped in Python)
         run: |
           python3 - <<'EOF'
-          import base64, os, secrets, subprocess, storage, auth
+          import base64, os, secrets, subprocess, kontor, storage, auth
           k = os.urandom(32)
           assert storage.decrypt(k, storage.encrypt(k, b"x")) == b"x"
           assert storage._pass_mode() == "fd", storage._pass_mode()       # Apple's openssl reads the secret from a pipe
@@ -201,18 +201,18 @@ jobs:
           EOF
       - name: Kontor's own app
         run: |
-          python3 -c "import mac_app, sys; r = mac_app.build(force=True); print(r); sys.exit(r != 'ok')"
+          python3 -c "import kontor, mac_app, sys; r = mac_app.build(force=True); print(r); sys.exit(r != 'ok')"
           codesign --verify --deep --strict Kontor.app
           plutil -lint Kontor.app/Contents/Info.plist Kontor.app/Contents/Resources/*.lproj/InfoPlist.strings
           test -s Kontor.app/Contents/Resources/AppIcon.icns
-          python3 -c "import mac_app; assert mac_app.build() == 'ok' and mac_app.ready()"     # built once: not again (macOS would ask again)
+          python3 -c "import kontor, mac_app; assert mac_app.build() == 'ok' and mac_app.ready()"     # built once: not again (macOS would ask again)
       - name: Pages in macOS's WebKit, the Mac app's engine (a real right click selects the word under the pointer there)
         run: python3 tests/test_mac_webview.py -v
       - name: Receipt reader (text of a PDF and a picture, in its sandbox)
         run: |
           python3 - <<'EOF'
           import tempfile
-          import receipt_text as R
+          import kontor, receipt_text as R
           # a made-up one-page receipt with a text layer, offsets counted for its table
           body = b"BT /F1 18 Tf 20 100 Td (Gesamtbetrag 114,99 EUR) Tj ET"
           objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
@@ -260,14 +260,14 @@ jobs:
           python3 tests/test_pdf_tables.py -v OnMac
       - name: MoneyMoney bridge
         run: |
-          osacompile -l JavaScript -o "$RUNNER_TEMP/mm_bridge.scpt" mm_bridge.jxa
+          osacompile -l JavaScript -o "$RUNNER_TEMP/mm_bridge.scpt" src/moneymoney/mm_bridge.jxa
           # transfers and direct debits stay blocked, before MoneyMoney is even asked
           for m in createBankTransfer createDirectDebit; do
-            if out=$(osascript -l JavaScript mm_bridge.jxa "{\"method\":\"$m\",\"args\":null}" 2>&1); then echo "$m let through"; exit 1; fi
+            if out=$(osascript -l JavaScript src/moneymoney/mm_bridge.jxa "{\"method\":\"$m\",\"args\":null}" 2>&1); then echo "$m let through"; exit 1; fi
             echo "$out" | grep -q "nicht erlaubt" || { echo "unexpected: $out"; exit 1; }
           done
           # a transaction's comment (anything but its category) stays blocked too
-          if out=$(osascript -l JavaScript mm_bridge.jxa '{"method":"setTransaction","args":{"id":1,"commentTo":"x"}}' 2>&1); then echo "comment let through"; exit 1; fi
+          if out=$(osascript -l JavaScript src/moneymoney/mm_bridge.jxa '{"method":"setTransaction","args":{"id":1,"commentTo":"x"}}' 2>&1); then echo "comment let through"; exit 1; fi
           echo "$out" | grep -q "Angabe nicht erlaubt" || { echo "unexpected: $out"; exit 1; }
       - name: Kontor's own Python (the build Kontor names, from GitHub -- a wrong file refused; made runnable; tried)
         timeout-minutes: 10

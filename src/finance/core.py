@@ -32,7 +32,7 @@ from i18n import tr, trn
 log = logging.getLogger("kontor.core")
 RUN_LOCK = threading.Lock()
 REPORT_LOCK = threading.Lock()          # building the report (dataset.json): one at a time, beside a run
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # the program folder (this file: src/<area>/)
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "dry_run": True,

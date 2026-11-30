@@ -20,6 +20,7 @@ from datetime import date
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
+__import__("kontor")      # puts the program's parts on the path (src/<area>/)
 import price_index as P   # noqa: E402
 
 URL = P.URL % "1991-01"
@@ -39,7 +40,7 @@ def main() -> int:
     for m in sorted(got):
         years.setdefault(m[:4], []).append(("%.1f" % got[m]))
     text = "\n".join("%s %s" % (y, " ".join(v)) for y, v in sorted(years.items()))
-    path = os.path.join(ROOT, "price_index.py")
+    path = os.path.join(ROOT, "src", "finance", "price_index.py")
     src = open(path, encoding="utf-8").read()
     src = re.sub(r'BUNDLED_TEXT = """\n.*?\n"""', lambda _: 'BUNDLED_TEXT = """\n%s\n"""' % text, src, count=1, flags=re.S)
     src = re.sub(r'BUNDLED_UNIT = "[^"]*"', 'BUNDLED_UNIT = "%s"' % unit, src, count=1)

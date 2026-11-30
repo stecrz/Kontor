@@ -12,13 +12,15 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/)
 
 
 def parts() -> None:
     """Every part of Kontor, loaded once -- and with them every part of Python they load themselves (the few Kontor loads
     only when it needs them are tried in works(); tests/test_python.py keeps both true as the program grows)."""
     class Loaded:
-        import access, assistant, auth, categorize, changelog, components, core, demo, excel, history_import, i18n, kontor, llm_local, mac_app
+        import kontor                               # first: it puts the folders of the parts on the path (kontor.sources)
+        import access, assistant, auth, categorize, changelog, components, core, demo, excel, history_import, i18n, llm_local, mac_app
         import memory, mm_bridge, mm_categories, mm_history, model, pdf_tables, price_index, pyboot, pyruntime, realestate, receipt_text
         import receipts, report, rules, security_names, service, storage, table_text, tax, tls_cert, update_guard, updates
         import web_reader, web_search, webauthn, devices, qr
@@ -141,7 +143,7 @@ def the_macs_libraries() -> None:
 
 
 def main() -> int:
-    sys.path.insert(0, HERE)
+    sys.path.insert(0, ROOT)
     out = {"ok": False, "version": "%d.%d.%d" % sys.version_info[:3]}
     try:
         parts()

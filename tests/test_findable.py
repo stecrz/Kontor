@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
+import program  # noqa: E402
 import assistant as A  # noqa: E402
 import i18n  # noqa: E402
 import memory  # noqa: E402
@@ -65,7 +66,7 @@ class Words(unittest.TestCase):
         js = read("web", "app.js")
         page = set(js[js.index("const HELP_STOP = new Set(`") + 27:js.index("`.split(/\\s+/));")].split())
         self.assertEqual(page, set(memory.STOP))
-        src = read("assistant.py")
+        src = open(program.path("assistant.py"), encoding="utf-8").read()
         # the endings taken off, and how many letters must stay
         ends = lambda text: (re.findall(r"['\"](\w+)['\"]", re.search(r"['\"]ern['\"][^\])]*", text).group(0)), re.search(r">= (\d)\)", text).group(1))  # noqa: E731
         self.assertEqual(ends(js[js.index("function helpWords"):]), ends(src[src.index("def _search_words"):]))

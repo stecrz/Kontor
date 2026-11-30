@@ -34,6 +34,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 import assistant as A          # noqa: E402
 TOLD = A.THINK_TOLD.format(A.THINK_BUDGET * 5 // 8)      # Kontor's line after a question with "balanced", for a model without levels of its own
@@ -270,10 +271,10 @@ class Hosts(unittest.TestCase):
         """The modules of the assistant reach the network only through _open; the model is talked to at one place, over the
         socket file of its start -- never at an address."""
         for name in ("llm_local.py", "assistant.py"):
-            src = open(os.path.join(HERE, "..", name), encoding="utf-8").read()
+            src = open(program.path(name), encoding="utf-8").read()
             self.assertNotIn("urlopen(", src)
             self.assertNotIn("requests", src.replace("requests answered", ""))
-        src = open(os.path.join(HERE, "..", "llm_local.py"), encoding="utf-8").read()
+        src = open(program.path("llm_local.py"), encoding="utf-8").read()
         self.assertEqual(src.count("build_opener("), 1)
         code = "\n".join(line.split("#")[0] for line in src.split('"""', 2)[2].split("\n"))     # (below the module's own words, without comments)
         self.assertEqual(re.findall(r"HTTPConnection\(", code), [])                            # only what _OnFile is built on: never made with an address
@@ -285,7 +286,7 @@ class Hosts(unittest.TestCase):
             L._OnFile("/var/run/mDNSResponder", timeout=1).connect()
         with self.assertRaises(OSError):
             L._OnFile(os.path.join(tempfile.gettempdir(), "kontor-x", L.SOCK_NAME), timeout=1).connect()
-        self.assertNotIn("http.client", open(os.path.join(HERE, "..", "assistant.py"), encoding="utf-8").read())
+        self.assertNotIn("http.client", open(program.path("assistant.py"), encoding="utf-8").read())
 
 
 class Sandbox(unittest.TestCase):
@@ -401,15 +402,15 @@ class Sandbox(unittest.TestCase):
         kontor-... (a new one too) -- but the folders handed to a sandboxed process as its own."""
         own = {("llm_local.py", "TMP_PREFIX"), ("receipt_text.py", '"rcpt-"')}       # the model's and the receipt reader's own folder of a run
         seen = set()
-        root = os.path.join(HERE, "..")
-        for name in sorted(f for f in os.listdir(root) if f.endswith(".py")):
-            with open(os.path.join(root, name), encoding="utf-8") as f:
+        for path in program.files("*.py"):
+            name = os.path.basename(path)
+            with open(path, encoding="utf-8") as f:
                 src = f.read()
             self.assertEqual(re.findall(r"\b(mkstemp|mktemp|NamedTemporaryFile|TemporaryDirectory|TemporaryFile|SpooledTemporaryFile)\(", src), [],
                              "%s: a temporary file of Kontor's goes into a folder made with mkdtemp(prefix=\"kontor-...\")" % name)
             for args in re.findall(r"\bmkdtemp\(([^()]*)\)", src):
                 self.assertNotEqual(args.strip(), "", name)
-                prefix = re.fullmatch(r'prefix=("[^"]*"|\w+)(, dir=HERE)?', args.strip())
+                prefix = re.fullmatch(r'prefix=("[^"]*"|\w+)(, dir=(?:HERE|ROOT))?', args.strip())
                 self.assertIsNotNone(prefix, "%s: mkdtemp(%s)" % (name, args))
                 seen.add((name, prefix.group(1)))
                 if prefix.group(2) or (name, prefix.group(1)) in own:                 # (beside the program, not in the temporary folder: mac_app.py)

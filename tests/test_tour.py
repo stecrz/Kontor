@@ -18,6 +18,7 @@ from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 from test_e2e import MockBridge, config_for_test, patch_today, reset_mock  # noqa: E402
 from service import App, make_handler  # noqa: E402
 from fixtures import new_store  # noqa: E402

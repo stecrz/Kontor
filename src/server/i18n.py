@@ -6,7 +6,7 @@ import json
 import os
 import re
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # the program folder (this file: src/<area>/)
 CATALOG = os.path.join(HERE, "web", "i18n.js")
 LANGS = ("de", "en")
 _cat = None

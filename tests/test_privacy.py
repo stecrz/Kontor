@@ -35,7 +35,7 @@ class PrivacyTests(unittest.TestCase):
                 text = open(os.path.join(ROOT, name), encoding="utf-8").read()
             except (UnicodeDecodeError, OSError):
                 continue
-            in_tests = name.startswith("tests/") or name == "demo.py"          # made-up data: the tests' and the demo's world
+            in_tests = name.startswith("tests/") or name == "src/server/demo.py"          # made-up data: the tests' and the demo's world
             for m in IBAN.finditer(text):
                 iban = m.group(0).replace(" ", "")
                 if not (in_tests and iban in SAMPLE_IBANS):

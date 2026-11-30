@@ -38,7 +38,7 @@ from i18n import tr
 import update_guard
 
 log = logging.getLogger("kontor.update")
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # the program folder (this file: src/<area>/)
 ALLOWED_HOSTS = ("api.github.com", "codeload.github.com", "github.com", "raw.githubusercontent.com", "objects.githubusercontent.com")
 TIMEOUT = 25
 KEEP = {".touchid", "web/.DS_Store"}       # nicht ueberschreiben/loeschen

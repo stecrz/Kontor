@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+import program  # noqa: E402
 
 import components as C     # noqa: E402
 import llm_local as L      # noqa: E402
@@ -112,7 +113,7 @@ class Named(unittest.TestCase):
             self.assertIn("%s: [" % site, js.split("const VP_SITES = ")[1].split("\n")[0], site)
 
     def test_it_only_reads(self):
-        with open(os.path.join(ROOT, "components.py"), encoding="utf-8") as f:
+        with open(program.path("components.py"), encoding="utf-8") as f:
             t = ast.parse(f.read())
         mods = {a.name for n in ast.walk(t) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(t) if isinstance(n, ast.ImportFrom)}
         self.assertEqual(mods, {"__future__", "platform", "sys", "typing", "llm_local", "pyruntime"})
