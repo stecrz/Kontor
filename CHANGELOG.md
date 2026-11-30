@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.163 (2026-11-30 07:05)
+- KI-Assistent: viele Buchungen ohne Kategorie und lange Kategorienliste – Ergebnis nicht mehr abgeschnitten
+- Entwicklung: Nachtlauf – verschobene gespiegelte Buchung neben gleichem Betrag: Hinweis „passt nicht mehr“ zählt
+
 ## 3.17.162 (2026-11-29 23:13)
 - Planung: spätere Zinsänderung aus der Buchungsregel gilt in der Vorschau ab ihrem Datum
 

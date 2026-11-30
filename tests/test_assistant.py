@@ -4810,6 +4810,21 @@ class Categories(_Assist):
         self.assertEqual({categorize.mm_of(t) for t in self.app.ledger.txs if t.id in self.ids}, {""})
         self.assertEqual(self.a.changes()[0]["state"], "undone")
 
+    def test_many_category_names_leave_room_for_the_groups(self):
+        """Nightly 3.17.162: 300 long category names beside the groups -- the names take at most two fifths of the room (the rest
+        said, with where to find them), the result is never cut; every name can still be proposed."""
+        paths = ["Hauptkategorie %03d / Unterkategorie mit einem langen Namen %03d" % (i, i) for i in range(300)]
+        self.a.hooks["category_paths"] = lambda: list(paths)
+        got = self.tool("get_uncategorized")
+        names = got["category_names"]
+        self.assertEqual(names, paths[:len(names)]); self.assertTrue(20 < len(names) < 300, len(names))
+        self.assertTrue(got["more_category_names"].startswith("%d more: get_categories" % (300 - len(names))), got["more_category_names"])
+        self.assertLessEqual(len(json.dumps(names, ensure_ascii=False, separators=(",", ":"))), (A.MAX_RESULT - 400) * 2 // 5)
+        self.assertIn("Bauhaus", [g["counterparty"] for g in got["by_counterparty"]]); self.assertNotIn("shortened", got)
+        self.a.hooks["category_paths"] = lambda: paths[:3]                              # a few: all of them, nothing more said
+        got = self.tool("get_uncategorized")
+        self.assertEqual(got["category_names"], paths[:3]); self.assertNotIn("more_category_names", got)
+
     def test_from_elsewhere_waits_for_the_mac(self):
         g = self.group()
         n0 = len(self.sets())

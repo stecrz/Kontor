@@ -453,6 +453,22 @@ class Shortened(unittest.TestCase):
         # series side by side with their months: never shortened (a value must not slip to another month) -- cut as before
         self.assertIsNone(A._shortened({"months": ["2026-%02d" % m for m in range(1, 13)] * 5, "series": {k: [1234.56] * 60 for k in "abcdefghij"}}, 2000))
 
+    def test_structures_too_many_for_their_own_fields_end_early(self):
+        """Nightly 3.17.162: groups each with a long name and two examples, beside a long list of names -- their own fields alone
+        are more than the room: the first ones whole as far as they fit, how many are left out said, never cut."""
+        group = lambda i: {"group": "g%02d" % i, "counterparty": "Gegenpartei mit einem sehr langen Namen Nummer %02d GmbH & Co. KG" % i,
+                           "examples": [{"date": "2026-07-%02d" % k, "purpose": "Verwendungszweck %02d.%d" % (i, k)} for k in (1, 2)]}
+        res = {"period": "p", "by_counterparty": [group(i) for i in range(40)], "names": ["Kategorie %03d" % i for i in range(150)]}
+        out = A._shortened(res, 7000)
+        self.assertIsNotNone(out); self.assertLessEqual(len(out), 7000)
+        got = no_nan(out)
+        kept = got["by_counterparty"]
+        self.assertTrue(0 < len(kept) < 40, len(kept))
+        self.assertEqual([g["group"] for g in kept], ["g%02d" % i for i in range(len(kept))])          # the first ones, in order
+        self.assertEqual(got["left_out"]["by_counterparty"], 40 - len(kept))
+        self.assertFalse([k for k in got["left_out"] if k.startswith("by_counterparty[") and int(k[16:k.index("]")]) >= len(kept)])   # nothing said of what is not there
+        self.assertEqual(got["names"], res["names"])                                     # plain values: as they are
+
     def test_every_part_of_a_structure_keeps_its_share(self):
         """One large section beside small ones: every section stays, the large one is shortened, the small ones whole."""
         row = lambda name, k: {"row": "%s %d" % (name, k), "amounts": {"2026-%02d" % m: -123.45 * m for m in range(1, 13)}}

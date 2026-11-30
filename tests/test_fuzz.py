@@ -209,8 +209,10 @@ class FuzzTests(unittest.TestCase):
                 o = renumbered[o["id"]]
             if o in self.txs() and abs((t["bookingDate"] - o["bookingDate"]).days) > rules.MIRROR_MOVED_DAYS:
                 moved.append(t)
-        for t in moved:
-            self.assertTrue([w for w in end["warnings"] if "kein Original mehr" in w and fmt_eur(t["amount"]) in w],
+        for t in moved:          # (another booking of yours of that amount up to MIRROR_MOVED_DAYS from it: taken for its original, the note "does not match")
+            near = [o for o in self.txs() if o["accountUuid"] in {F.uid(MINE), F.uid(THEIRS)} - {t["accountUuid"]} and not marks_in(o.get("purpose")) and abs(o["amount"] + t["amount"]) < 0.005
+                    and abs((o["bookingDate"] - t["bookingDate"]).days) <= rules.MIRROR_MOVED_DAYS]
+            self.assertTrue([w for w in end["warnings"] if fmt_eur(t["amount"]) in w and ("kein Original mehr" in w or near and "passt nicht mehr zum Original" in w)],
                             "seed %d: a moved mirrored booking without its original, no note" % seed)
         if cfg["account_mirrors"][0]["from_date"] == "all" and not touched_mirror and not moved:      # (an original you changed: a note, Kontor changes nothing)
             self.assertEqual(mine, theirs, "seed %d: mirror incomplete" % seed)

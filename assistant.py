@@ -403,7 +403,8 @@ def _shortened(res: Any, most: int) -> Optional[str]:
     JSON in the middle: a list of records (transactions, accounts, categories -- each a whole of its own, in the tool's order)
     ends early; a list of structures (areas, sections, each with lists inside) keeps every item, each shortened in proportion to
     its size, as do the lists side by side in one object. Lists of plain values (series aligned with months) are never shortened
-    -- a value must not slip to another month. What is left out is said (left_out: where, how many). None: it cannot be made to
+    -- a value must not slip to another month. Structures whose own fields alone take more than the room end early too. What is
+    left out is said (left_out: where, how many). None: it cannot be made to
     fit that way (then the text is cut, as before)."""
     if not isinstance(res, dict):
         return None
@@ -427,9 +428,22 @@ def _shortened(res: Any, most: int) -> Optional[str]:
         if n <= room:
             return x
         if isinstance(x, list) and x and all(isinstance(v, dict) for v in x):
-            if all(nested(v) for v in x):                # structures: all kept, each in its share of the room
-                got = shares([size(v) for v in x], room - len(x) - 1)
-                return [fit(v, got[i], "%s[%d]" % (path, i), left) for i, v in enumerate(x)]
+            if all(nested(v) for v in x):                # structures: all kept, each in its share of the room ...
+                def first(k: int, into: Dict[str, int]) -> list:
+                    got = shares([size(v) for v in x[:k]], room - k - 1)
+                    return [fit(v, got[i], "%s[%d]" % (path, i), into) for i, v in enumerate(x[:k])]
+                mine: Dict[str, int] = {}
+                out = first(len(x), mine)
+                if size(out) > room:                     # ... unless their own fields alone take more: the last ones left out
+                    lo, hi = 0, len(x) - 1
+                    while lo < hi:                       # (the most that fit)
+                        mid = (lo + hi + 1) // 2
+                        lo, hi = (mid, hi) if size(first(mid, {})) <= room else (lo, mid - 1)
+                    mine = {}
+                    out = first(lo, mine)
+                    mine[path] = len(x) - lo
+                left.update(mine)
+                return out
             out, used = [], 2                            # records: as many as fit, from the first
             for v in x:
                 if used + size(v) + 1 > room:
@@ -3140,6 +3154,16 @@ class Assistant:
                            "examples": [{"date": t.get("date"), "amount": _num(t.get("amount")), "purpose": str(t.get("purpose") or "")[:80], "account": t.get("account")} for t in tx[:2]]})
         per = got.get("period") or {}
         when = year or "%s to %s (the period the user chose under %s)" % (per.get("from") or "the first", per.get("to") or "today", tr("nav_zuordnen"))
+        names: Dict[str, Any] = {}
+        if self.settings()["rights"]["categorize"] and self.settings()["rights"]["figures"]:
+            every, room, used = self.hooks["category_paths"]()[:300], (ctx.get("room", MAX_RESULT) - 400) * 2 // 5, 2
+            for i, n in enumerate(every):                # as many as fit in two fifths of the room: the groups are what it is about
+                used += len(json.dumps(n, ensure_ascii=False)) + 1
+                if used > room:
+                    names = {"category_names": every[:i], "more_category_names": "%d more: get_categories (text: a word) lists them" % (len(every) - i)}
+                    break
+            else:
+                names = {"category_names": every}
         return {"without_category": got.get("open", 0), "period": when, "by_counterparty": groups,
                 **({"more_groups": got["groups_total"] - len(groups)} if (got.get("groups_total") or 0) > len(groups) else {}),
                 "assigned_in_kontor_waiting_for_the_next_sync": got.get("waiting", 0),
@@ -3149,7 +3173,7 @@ class Assistant:
                          if self.settings()["rights"]["categorize"] else
                          "categories are assigned by the user on the page %s -- you cannot assign them; a suggestion is Kontor's guess (suggestion_level: how "
                          "sure -- unsure is only a guess)" % tr("nav_zuordnen")),
-                **({"category_names": self.hooks["category_paths"]()[:300]} if self.settings()["rights"]["categorize"] and self.settings()["rights"]["figures"] else {})}
+                **names}
 
     def t_assign_categories(self, a: dict, ctx: dict) -> Any:
         """A category for the bank transactions without one of a counterparty (a group of get_uncategorized): one change per group."""
