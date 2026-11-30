@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.166 (2026-11-30 17:01)
+- Entwicklung: Tippflächen-Prüfung am iPhone – zweiter Blick, nennt Verdeckendes
+
 ## 3.17.165 (2026-11-30 15:53)
 - Updates: Python nur noch in „Verwendete Programme“, Laden und Aktualisieren direkt in seiner Zeile
 

@@ -69,6 +69,7 @@ FOUND_CLICKS += [172601686]     # 3.17.157 (a night): a reference clicked twice,
                                 # ended on the next page and looked for the row there ("no longer found"); a newer wish now ends it
 FOUND_CLICKS += [606138831]     # 3.17.164 (a night, WebKit): a reference clicked twice in a row -- the walk's own: its wait ended on the
                                 # first click's mark, and its look fell into the moment the page was drawn anew, before the new mark
+                                # (the night before, still on 3.17.163, met the same with 172601686: steps 15 and 16)
 KINDS = ["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}

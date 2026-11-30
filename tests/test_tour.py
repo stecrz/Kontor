@@ -144,8 +144,10 @@ KEYS = r"""(async () => { const out = [];
 # on a touch screen every control can be hit: a target of at least 44 x 44 pt (Apple's Human Interface Guidelines, also WCAG
 # 2.5.5). Tapped around: 21 px left, right, above and below the control's middle the tap still reaches it (itself, something in
 # it, its label) -- and nothing else, so two targets do not lie over each other either. Each control is brought into view first;
-# a point outside the window or behind a bar that stays (the page's head, a table's first column) is not asked. A link in a
-# sentence is no target of its own (WCAG's exception); a figure of a table follows its table (KEYS).
+# a point outside the window, behind a bar that stays (the page's head, a table's first column) or under the note at the bottom
+# (#toast: there for a few seconds, over the page on purpose) is not asked. A link in a sentence is no target of its own (WCAG's
+# exception); a figure of a table follows its table (KEYS). What lies at the point that failed is named (another control: "daneben
+# liegt", anything else: "darüber liegt").
 TAPS = r"""(async () => { const out = new Map();
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const vis = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
@@ -161,9 +163,9 @@ TAPS = r"""(async () => { const out = new Map();
     let bad = '';
     for (const [dx, dy] of [[-21, 0], [21, 0], [0, -21], [0, 21]]) { const x = cx + dx, y = cy + dy;
       if (x < 1 || y < 1 || x > innerWidth - 1 || y > innerHeight - 1) continue;
-      const t = document.elementFromPoint(x, y); if (mine(t)) continue;
+      const t = document.elementFromPoint(x, y); if (mine(t) || t && t.closest('#toast')) continue;
       const other = t && t.closest('button, a[href], input, select, textarea, summary, [role=button], [role=switch], label, .hq');
-      bad = Math.round(r.width) + 'x' + Math.round(r.height) + (other ? ', daneben liegt ' + desc(other) : ''); break; }
+      bad = Math.round(r.width) + 'x' + Math.round(r.height) + (other ? ', daneben liegt ' + desc(other) : ', darüber liegt ' + (t ? desc(t) : 'nichts')); break; }
     if (bad && !out.has(desc(el))) out.set(desc(el), desc(el) + ' ' + bad); }
   pageTo(y0);
   return [...out.values()]; })()"""
@@ -183,6 +185,19 @@ SMALL_TAPS = {
     # "?", names with a hover box, cells and names of the heat map
     "span.hq", "span.tag", "span#lc-sel-title", "span.cf-heat-c", "span.cf-heat-n"}
 SMALL_TAPS_WEBKIT = set()          # ... and those only Safari's engine lays out too small
+
+
+def taps(pg, allowed):
+    """The page's targets under 44 pt (TAPS): all it found (for the list's "large enough now"), and those that count -- one outside
+    the list only if a second look after a pause finds it too (that look's words). A real one stays; what passed over the page for a
+    moment does not count (GitHub, WebKit, 3.17.166: two controls of 44 x 44 on the iPhone, covered once by something passing,
+    clear again in every run after)."""
+    first = pg.evaluate(TAPS)
+    if all(tap_kind(m) in allowed for m in first):
+        return first, first
+    pg.wait_for_timeout(1000); settle(pg)
+    again = {m.split(" ")[0]: m for m in pg.evaluate(TAPS)}
+    return first, [m if tap_kind(m) in allowed else again[m.split(" ")[0]] for m in first if tap_kind(m) in allowed or m.split(" ")[0] in again]
 
 
 def tap_kind(miss):
@@ -331,6 +346,35 @@ class CheckerTest(unittest.TestCase):
             got = pg.evaluate(NAMED)
             b.close()
         self.assertEqual(got, ["button#icon", "input#bare", "select#menu", "textarea#note", "rect#shape", "td#empty"])
+
+    def test_names_what_lies_over_a_target(self):
+        """A target of 44 x 44 with something over a part of it: named -- another control ("daneben liegt"), anything else ("darüber
+        liegt"); the note at the bottom (#toast, there for a few seconds) is no cover; one under 44 pt is found as before. A second
+        look finds again what stays and nothing that has gone since (3.17.166)."""
+        sync_playwright = _playwright()
+        btn = "position:absolute;width:44px;height:44px;padding:0;border:0"
+        page = """<html><body style="margin:0"><script>function pageY() { return scrollY; } function pageTo(y) { scrollTo(0, y); }</script><div id="main">
+          <button id="free" style="%s;left:20px;top:20px">a</button><button id="small" style="position:absolute;left:100px;top:20px;width:30px;height:30px;padding:0;border:0">b</button>
+          <button id="covered" style="%s;left:20px;top:120px">c</button><div id="cover" style="position:absolute;left:52px;top:120px;width:30px;height:44px"></div>
+          <button id="beside" style="%s;left:20px;top:220px">d</button><button id="other" style="%s;left:52px;top:220px">e</button>
+          <button id="under-note" style="%s;left:20px;top:320px">f</button></div>
+          <div id="toast" style="position:fixed;left:52px;top:320px;width:60px;height:44px">Gespeichert</div></body></html>""" % ((btn,) * 5)
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 400, "height": 600})
+            pg.set_content(page)
+            got = pg.evaluate(TAPS)
+            found, misses = taps(pg, {"button#small"})
+            pg.evaluate("document.querySelector('#cover').remove()")
+            found2, misses2 = taps(pg, set())
+            pg.evaluate("setTimeout(() => document.querySelector('#cover2').remove(), 300); document.body.insertAdjacentHTML('beforeend', '<div id=\"cover2\" style=\"position:absolute;left:52px;top:20px;width:30px;height:44px\"></div>')")
+            found3, misses3 = taps(pg, {"button#small", "button#beside"})
+            b.close()
+        self.assertEqual(sorted(got), ["button#beside 44x44, daneben liegt button#other", "button#covered 44x44, darüber liegt div#cover",
+                                       "button#small 30x30, darüber liegt body"])          # (#other lies on top: its own points are its)
+        self.assertEqual(sorted(found), sorted(got)); self.assertEqual(sorted(misses), sorted(got))           # what stays: found again
+        self.assertNotIn("button#covered", " ".join(misses2)); self.assertIn("button#small 30x30", " ".join(misses2))
+        self.assertIn("button#free 44x44, darüber liegt div#cover2", found3)                                 # passing over the page once:
+        self.assertNotIn("button#free", " ".join(misses3))                                                    # gone at the second look
 
     def test_finds_what_is_unexplained(self):
         sync_playwright = _playwright()
@@ -635,9 +679,11 @@ class PageTourTest(unittest.TestCase):
                 for miss in pg.evaluate(KEYS):
                     problems.append("%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, miss))
                 if device == "iphone" and theme == "dark" and lang == "de" and tab != "help":
-                    for miss in pg.evaluate(TAPS):
-                        small.add(tap_kind(miss))
-                        if tap_kind(miss) not in SMALL_TAPS | (SMALL_TAPS_WEBKIT if engine == "webkit" else set()):
+                    allowed = SMALL_TAPS | (SMALL_TAPS_WEBKIT if engine == "webkit" else set())
+                    found, misses = taps(pg, allowed)
+                    small |= {tap_kind(m) for m in found}
+                    for miss in misses:
+                        if tap_kind(miss) not in allowed:
                             problems.append("%s %s: Tippfläche unter 44 pt (oder eine andere liegt darauf): %s" % (view, h, miss))
                 if (device, theme, lang) == VIEWS[0] and tab not in HIDDEN:
                     for miss in pg.evaluate(PLACES, known):
