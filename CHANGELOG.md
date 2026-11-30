@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.168 (2026-11-30 20:01)
+- Entwicklung: Mac-Test findet die Teile in src/
+
 ## 3.17.167 (2026-11-30 19:03)
 - Updates: Programmordner neu aufgebaut – diese Version neu installieren (install.sh), nicht über die Update-Seite
 - Entwicklung: Code nach Bereichen in src/ (server, finance, moneymoney, assistant, documents, access, update, macapp), Hauptordner kompakt

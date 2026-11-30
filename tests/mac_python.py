@@ -82,7 +82,8 @@ def build() -> None:
 # ---------------------------------------------------------------------------------------------------------------------------
 def parts(exe: str) -> None:
     import pyruntime as R
-    own = lambda code, **kw: subprocess.run([exe, "-I", "-S", "-c", "import sys; sys.path.insert(0, %r)\n%s" % (ROOT, code)], capture_output=True, text=True, timeout=300, **kw)
+    own = lambda code, **kw: subprocess.run([exe, "-I", "-S", "-c", "import sys; sys.path[:0] = %r\n%s" % (program.SOURCES + [ROOT], code)],      # the parts' areas, as kontor.sources
+                                            capture_output=True, text=True, timeout=300, **kw)
     r = subprocess.run([exe, "-I", "-S", "-B", program.path("pyselftest.py")], capture_output=True, text=True, timeout=300, cwd=tempfile.gettempdir())
     print(r.stdout, r.stderr)
     out = json.loads(r.stdout.strip().splitlines()[-1])
@@ -98,7 +99,7 @@ def parts(exe: str) -> None:
     used, refused, fetched = json.loads(r.stdout.strip().splitlines()[-1])
     assert os.path.realpath(used) == os.path.realpath(exe) and refused == {"ok": False, "error": "host"}, (used, refused)
     # ... and fetches as it does in Apple's Python (the sandbox the same, the certificates the Mac's)
-    r = subprocess.run([sys.executable, "-c", "import json, tempfile, web_search as W\n"
+    r = subprocess.run([sys.executable, "-c", "import kontor, json, tempfile, web_search as W\n"
                         "print(json.dumps(W.Reader(tempfile.mkdtemp(), lambda: 'strict')({'url': 'https://raw.githubusercontent.com/stecrz/Kontor/main/VERSION', 'hosts': ['raw.githubusercontent.com'], 'as': 'text', 'timeout': 30})))"],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     apple = json.loads(r.stdout.strip().splitlines()[-1])
