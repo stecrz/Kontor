@@ -2,6 +2,9 @@
 
 # Kontor
 
+[![Tests](https://github.com/stecrz/Kontor/actions/workflows/tests.yml/badge.svg)](https://github.com/stecrz/Kontor/actions/workflows/tests.yml)
+[![Nachtlauf](https://github.com/stecrz/Kontor/actions/workflows/nightly.yml/badge.svg)](https://github.com/stecrz/Kontor/actions/workflows/nightly.yml)
+
 **Dein digitaler CFO.** Der Überblick über dein Privatvermögen und die Gesellschaften dahinter – Bilanz, Cashflow, Planung und Steuerübersicht auf Basis von [MoneyMoney](https://moneymoney-app.com) (macOS), für dich privat und für jede Gesellschaft getrennt – und ein KI-Assistent, der nur auf deinem Mac läuft, sich erinnert und Routine abnimmt.
 
 Ein kleiner Dienst, der dauerhaft auf dem Mac läuft, mit einer Oberfläche unter `http://127.0.0.1:8765/` – im Browser, als eigene Mac-App und vom iPhone. Nur Bordmittel von macOS (`openssl`, `osascript`, Swift für kleine Helfer) und Python – das des Macs oder ein aktuelles, das Kontor geprüft in seinen eigenen Ordner lädt –, keine Fremdbibliotheken, keine Zugangsdaten außerhalb von MoneyMoney. Kontor enthält keine Annahmen über deine Konten: Alles wird in der Oberfläche eingerichtet.
