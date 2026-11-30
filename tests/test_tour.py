@@ -142,74 +142,6 @@ KEYS = r"""(async () => { const out = [];
     if (kc.length && n !== 1) out.push('table' + (t.className ? '.' + t.className.split(/\s+/)[0] : '') + ': ' + n + ' stops for Tab'); }
   return [...new Set(out)]; })()"""
 
-# on a touch screen every control can be hit: a target of at least 44 x 44 pt (Apple's Human Interface Guidelines, also WCAG
-# 2.5.5). Tapped around: 21 px left, right, above and below the control's middle the tap still reaches it (itself, something in
-# it, its label) -- and nothing else, so two targets do not lie over each other either. Each control is brought into view first;
-# a point outside the window, behind a bar that stays (the page's head, a table's first column) or under the note at the bottom
-# (#toast: there for a few seconds, over the page on purpose) is not asked. A link in a sentence is no target of its own (WCAG's
-# exception); a figure of a table follows its table (KEYS). What lies at the point that failed is named (another control: "daneben
-# liegt", anything else: "darüber liegt").
-TAPS = r"""(async () => { const out = new Map();
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const vis = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
-  const desc = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
-  const y0 = pageY();
-  for (const R of document.querySelectorAll('#main, .topbar, #drawer.open')) for (const el of R.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch], [tabindex="0"]:not([data-kc])')) {
-    if (!vis(el) || el.disabled || el instanceof SVGElement) continue;
-    if (el.matches('a') && getComputedStyle(el).display.startsWith('inline') && el.parentElement.textContent.trim().length > el.textContent.trim().length + 3) continue;
-    el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, lab = el.closest('label') || (el.labels && el.labels[0]);
-    const mine = t => !!t && (t === el || el.contains(t) || t.contains(el) && (t === lab || t.matches('td, th') && t.querySelectorAll('button, a[href], input, select, textarea').length === 1) || !!lab && lab.contains(t));
-    if (!mine(document.elementFromPoint(cx, cy))) continue;          // behind a bar that stays, or not to be brought into view: not judged here
-    let bad = '';
-    for (const [dx, dy] of [[-21, 0], [21, 0], [0, -21], [0, 21]]) { const x = cx + dx, y = cy + dy;
-      if (x < 1 || y < 1 || x > innerWidth - 1 || y > innerHeight - 1) continue;
-      const t = document.elementFromPoint(x, y); if (mine(t) || t && t.closest('#toast')) continue;
-      const other = t && t.closest('button, a[href], input, select, textarea, summary, [role=button], [role=switch], label, .hq');
-      bad = Math.round(r.width) + 'x' + Math.round(r.height) + (other ? ', daneben liegt ' + desc(other) : ', darüber liegt ' + (t ? desc(t) : 'nichts')); break; }
-    if (bad && !out.has(desc(el))) out.set(desc(el), desc(el) + ' ' + bad); }
-  pageTo(y0);
-  return [...out.values()]; })()"""
-
-# Kinds of controls whose hit target is still below 44 pt on the iPhone (measured 2026-11-28, after fields, menus, buttons of the
-# usual size, the bars of tabs and areas and checkboxes got theirs: app.css, "touch"). The tour fails on any kind not listed -- nothing new may be small -- and
-# on a listed kind that is large enough now: the list only gets shorter. It need not get empty (the user, 2026-11-28: not too
-# strictly by Apple's guidelines, Kontor stays technical and functional): what is left would need the iPhone's layout itself
-# made looser -- rows of tables under 44 pt, "?" between a label and its field, links standing alone, small buttons side by side.
-SMALL_TAPS = {
-    # links standing alone in a line (16 to 32 high), pills
-    "a", "a.cf-set", "a.mode-chip", "a.next", "a.ov-todo-i", "a.pill", "a.pv-diff", "a.small",
-    # small buttons (in tables, beside headings), the parts of a switch between views, arrows and marks of a few pixels
-    "button", "button.small", "button.on", "button.cf-lv-btn", "button.cf-shift", "button.disc", "button.lc-big", "button.th-mv",
-    # checkboxes in rows closer than 44 (tables, lists of settings): their areas lie on each other
-    "input", "input#bk-all", "input#sel-all", "input.as-right", "input.b-k", "input.bk-on", "input.sel",
-    # "?", names with a hover box, cells and names of the heat map
-    "span.hq", "span.tag", "span#lc-sel-title", "span.cf-heat-c", "span.cf-heat-n"}
-SMALL_TAPS_WEBKIT = set()          # ... and those only Safari's engine lays out too small
-
-
-def taps(pg, allowed):
-    """The page's targets under 44 pt (TAPS): all it found (for the list's "large enough now"), and those that count -- one outside
-    the list only if a second look after a pause finds it too (that look's words). A real one stays; what passed over the page for a
-    moment does not count (GitHub, WebKit, 3.17.166: two controls of 44 x 44 on the iPhone, covered once by something passing,
-    clear again in every run after)."""
-    first = pg.evaluate(TAPS)
-    if all(tap_kind(m) in allowed for m in first):
-        return first, first
-    pg.wait_for_timeout(1000); settle(pg)
-    again = {m.split(" ")[0]: m for m in pg.evaluate(TAPS)}
-    return first, [m if tap_kind(m) in allowed else again[m.split(" ")[0]] for m in first if tap_kind(m) in allowed or m.split(" ")[0] in again]
-
-
-def tap_kind(miss):
-    """A control's kind as the list names it: its tag with its id -- without one, with its first class."""
-    d = miss.split(" ")[0]
-    tag, _, rest = d.partition(".")
-    if "small" in rest.split("."):          # a small button, whatever its name: one kind
-        return tag.split("#")[0] + ".small"
-    return tag if "#" in tag else (tag + "." + rest.split(".")[0] if rest else tag)
-
-
 CHECKS = r"""(() => {
   const out = {overflow: null, keys: [], junk: [], contrast: []};
   const vis = el => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0; };
@@ -347,35 +279,6 @@ class CheckerTest(unittest.TestCase):
             got = pg.evaluate(NAMED)
             b.close()
         self.assertEqual(got, ["button#icon", "input#bare", "select#menu", "textarea#note", "rect#shape", "td#empty"])
-
-    def test_names_what_lies_over_a_target(self):
-        """A target of 44 x 44 with something over a part of it: named -- another control ("daneben liegt"), anything else ("darüber
-        liegt"); the note at the bottom (#toast, there for a few seconds) is no cover; one under 44 pt is found as before. A second
-        look finds again what stays and nothing that has gone since (3.17.166)."""
-        sync_playwright = _playwright()
-        btn = "position:absolute;width:44px;height:44px;padding:0;border:0"
-        page = """<html><body style="margin:0"><script>function pageY() { return scrollY; } function pageTo(y) { scrollTo(0, y); }</script><div id="main">
-          <button id="free" style="%s;left:20px;top:20px">a</button><button id="small" style="position:absolute;left:100px;top:20px;width:30px;height:30px;padding:0;border:0">b</button>
-          <button id="covered" style="%s;left:20px;top:120px">c</button><div id="cover" style="position:absolute;left:52px;top:120px;width:30px;height:44px"></div>
-          <button id="beside" style="%s;left:20px;top:220px">d</button><button id="other" style="%s;left:52px;top:220px">e</button>
-          <button id="under-note" style="%s;left:20px;top:320px">f</button></div>
-          <div id="toast" style="position:fixed;left:52px;top:320px;width:60px;height:44px">Gespeichert</div></body></html>""" % ((btn,) * 5)
-        with sync_playwright() as p:
-            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 400, "height": 600})
-            pg.set_content(page)
-            got = pg.evaluate(TAPS)
-            found, misses = taps(pg, {"button#small"})
-            pg.evaluate("document.querySelector('#cover').remove()")
-            found2, misses2 = taps(pg, set())
-            pg.evaluate("setTimeout(() => document.querySelector('#cover2').remove(), 300); document.body.insertAdjacentHTML('beforeend', '<div id=\"cover2\" style=\"position:absolute;left:52px;top:20px;width:30px;height:44px\"></div>')")
-            found3, misses3 = taps(pg, {"button#small", "button#beside"})
-            b.close()
-        self.assertEqual(sorted(got), ["button#beside 44x44, daneben liegt button#other", "button#covered 44x44, darüber liegt div#cover",
-                                       "button#small 30x30, darüber liegt body"])          # (#other lies on top: its own points are its)
-        self.assertEqual(sorted(found), sorted(got)); self.assertEqual(sorted(misses), sorted(got))           # what stays: found again
-        self.assertNotIn("button#covered", " ".join(misses2)); self.assertIn("button#small 30x30", " ".join(misses2))
-        self.assertIn("button#free 44x44, darüber liegt div#cover2", found3)                                 # passing over the page once:
-        self.assertNotIn("button#free", " ".join(misses3))                                                    # gone at the second look
 
     def test_finds_what_is_unexplained(self):
         sync_playwright = _playwright()
@@ -639,7 +542,7 @@ class PageTourTest(unittest.TestCase):
         cls.srv.shutdown(); cls.srv.server_close()
 
     def tour(self, browser, engine):
-        problems, contrast, pages, small = [], {}, set(), set()
+        problems, contrast, pages = [], {}, set()
         known = sorted(assistant.screen_notes(os.path.join(os.path.dirname(__file__), "..", *assistant.SCREEN_DIR)))
         self.app.config.setdefault("ui", {})["language"] = "de"
         for device, theme, lang in VIEWS:
@@ -679,13 +582,6 @@ class PageTourTest(unittest.TestCase):
                     problems.append("%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, miss))
                 for miss in pg.evaluate(KEYS):
                     problems.append("%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, miss))
-                if device == "iphone" and theme == "dark" and lang == "de" and tab != "help":
-                    allowed = SMALL_TAPS | (SMALL_TAPS_WEBKIT if engine == "webkit" else set())
-                    found, misses = taps(pg, allowed)
-                    small |= {tap_kind(m) for m in found}
-                    for miss in misses:
-                        if tap_kind(miss) not in allowed:
-                            problems.append("%s %s: Tippfläche unter 44 pt (oder eine andere liegt darauf): %s" % (view, h, miss))
                 if (device, theme, lang) == VIEWS[0] and tab not in HIDDEN:
                     for miss in pg.evaluate(PLACES, known):
                         problems.append("%s %s: nicht beschrieben (data-ex, docs/ui): %s" % (view, h, miss))
@@ -739,8 +635,6 @@ class PageTourTest(unittest.TestCase):
             problems += ["Kontrast %s" % x for x in low]
         elif low:
             warnings.warn("%s: %d Texte unter dem Kontrast nach Apples Richtlinien:\n  %s" % (engine, len(low), "\n  ".join(low)))
-        if engine == "chromium":            # the list only gets shorter: what is large enough now leaves it
-            problems += ["Tippfläche jetzt groß genug – aus SMALL_TAPS streichen: %s" % k for k in sorted(SMALL_TAPS - small)]
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_top_bar_makes_room(self):

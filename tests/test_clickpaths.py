@@ -228,8 +228,8 @@ LAYOUT = r"""(() => {
     if (['Top', 'Right', 'Bottom', 'Left'].some(k => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && !clear(s['border' + k + 'Color']))) return true;
     return [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
   };
-  // (a checkbox's or radio button's area to tap -- 44 x 44 on the iPhone, its square drawn inside -- reaching into the text of
-  // its own label covers nothing: one control, a tap on either sets it; a night, 3.17.148)
+  // (a checkbox's or radio button's area to tap reaching into the text of its own label covers nothing: one control, a tap on
+  // either sets it; a night, 3.17.148, when the iPhone gave it 44 x 44)
   const one = (box, e) => box.matches('input[type="checkbox"], input[type="radio"]') && [...(box.labels || [])].some(l => l.contains(e))
     && !e.matches('a, button, input, select, textarea, summary, [role="button"], [tabindex="0"]');
   const own = (el, top) => one(top, el) || one(el, top);
@@ -1447,8 +1447,9 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(free, "layer")
 
     def test_the_side_windows_close_covers_nothing_on_the_iphone(self):
-        """On the iPhone the ✕ of a side window (an area of 44 x 44) stands beside its title, a long one too, and above the first
-        line under it -- at 12/14 px it reached into that line: a tap on the end of the link there closed the window (a night, 3.17.148)."""
+        """On the iPhone the ✕ of a side window stands beside its title, a long one too, and above the first line under it -- when it
+        had an area of 44 x 44 (3.17.143 to 3.17.169), at 12/14 px it reached into that line: a tap on the end of the link there closed
+        the window (a night, 3.17.148)."""
         sync_playwright = TT._playwright()
         css = open(os.path.join(os.path.dirname(__file__), "..", "web", "app.css"), encoding="utf-8").read()
         with sync_playwright() as p:
@@ -1462,11 +1463,11 @@ class CheckerTest(unittest.TestCase):
                     return [Math.round(x.width), Math.round(x.height), [...r.getClientRects()].filter(hit).length, [...document.querySelector('#cftx-page').getClientRects()].filter(hit).length,
                             document.querySelector('#drawer .note').getBoundingClientRect().top >= x.bottom - 0.5]; })()"""))
             b.close()
-        self.assertEqual(got, [[44, 44, 0, 0, True]] * 3)
+        self.assertEqual([g[2:] for g in got], [[0, 0, True]] * 3, got)
 
     def test_a_checkboxs_area_over_its_own_label_covers_nothing(self):
-        """A checkbox's area to tap (44 x 44 on the iPhone, its margins take it back out of the layout) reaching into the text of its own
-        label: one control, nothing covered -- over another label's text it is (a night's click path, 3.17.148)."""
+        """A checkbox's area to tap (larger than its square, its margins take it back out of the layout) reaching into the text of its
+        own label: one control, nothing covered -- over another label's text it is (a night's click path, 3.17.148)."""
         sync_playwright = TT._playwright()
         box = "position:relative;width:44px;height:44px;margin:-12px;flex:none;appearance:none;-webkit-appearance:none;background:none;border:0"
         page = """<html><body style="margin:0;font:14px sans-serif"><div style="padding:40px">

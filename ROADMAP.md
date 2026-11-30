@@ -661,7 +661,8 @@ anhängen – nie löschen.
   die Tastatur“ – gemeint war die Bedienung mit der Tastatur am Mac, nicht die Bildschirmtastatur; am iPhone ändert sie nichts).
   Was daraus folgt (Lesart des Chats, dem Nutzer so gesagt): Standards gelten, wo sie nichts an Dichte und Funktion kosten – Namen
   für VoiceOver, Bedienung mit der Tastatur, Kontrast. Kein Umbau, der Kontor am iPhone lockerer macht: Tabellenzeilen werden
-  nicht höher, Formulare nicht weiter, nur damit jede Tippfläche 44 pt erreicht – die Liste `SMALL_TAPS` muss nicht leer werden.
+  nicht höher, Formulare nicht weiter, nur damit jede Tippfläche 44 pt erreicht – die Liste `SMALL_TAPS` muss nicht leer werden
+  (die Liste entfiel mit „Keine 44 pt am iPhone“, 3.17.170).
   In Texten für den Nutzer „mit der Tastatur bedienen“ sagen, nie „die Tastatur öffnen“.
 - **Update mit Funden ohne zweite Frage** (Nutzer, 2026-11-28): Kein Pop-up „mit den gezeigten Funden installieren?“ mehr nach
   „Freigeben und installieren“ – die Funde stehen auf der Seite, der Klick ist die Freigabe. Grund: die Nachfrage verschreckt und
@@ -679,12 +680,13 @@ anhängen – nie löschen.
   die Texte. Nicht rückwärtskompatibel – er installiert neu (`install.sh`): die Prüfung der alten Version kennt die verschobenen
   Teile nicht und meldete über die Update-Seite rund 2400 Funde (eine Brückenversion, die sie zuordnet, wäre viel Aufwand für
   einen Umzug, den er ohnehin mit Neuinstallation macht). (umgesetzt in 3.17.167)
+- **Keine 44 pt am iPhone** (Nutzer, 2026-12-01, auf die Frage, ob die 44 pt aus 3.17.143 bleiben): nein – Felder, Menüs,
+  Knöpfe, Reiter- und Bereichsleiste und Haken haben am iPhone dieselbe Größe wie am Mac, damit man möglichst viel erkennt. Das
+  iPhone hat er noch nicht angesehen; er sieht es sich später an und sagt dann, was sich ändern soll. Zurückgenommen: der Abschnitt
+  „touch“ in `web/app.css` und die Prüfung der Tippflächen im Rundgang (`TAPS`, `SMALL_TAPS` in `tests/test_tour.py`).
+  (umgesetzt in 3.17.170)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **44 pt am iPhone für Felder, Menüs, Knöpfe, Reiter und Haken behalten?** (gefragt 2026-11-28, nach „nicht zu streng nach Apple“):
-  Seit 3.17.143 sind sie am iPhone 44 pt hoch; Formulare und Leisten sind dadurch etwas höher, Tabellen mit Zahlen unverändert
-  dicht. Empfehlung: behalten – trifft sich besser, kostet in den Zahlen-Tabellen nichts. Sagt er nein: den Abschnitt „touch“ in
-  `web/app.css` und `TAPS`/`SMALL_TAPS` in `tests/test_tour.py` zurücknehmen.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
@@ -816,12 +818,9 @@ Fertig, wenn
   jeder Seite – erledigt in 3.17.135: jedes Bedienelement hat einen Namen für VoiceOver (35 Arten von Feldern und Menüs hatten
   keinen; `NAMED`). Gemessen am 28.11.2026 am iPhone über 70 Seiten, noch ohne Prüfung, weil erst ein Umbau sie grün machte:
   Tippflächen – 159 Arten von Bedienelementen unter 24 px (WCAG 2.2 AA; darunter die Sprünge und Links im Text der Hilfe, die
-  WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; seit 3.17.143 sind Felder, Menüs,
-  Knöpfe üblicher Größe, Reiter- und Bereichsleiste und Haken 44 pt, der Rundgang tippt um jedes Bedienelement (`TAPS`) – offen
-  sind die 28 Arten in `SMALL_TAPS` (`tests/test_tour.py`): kleine Knöpfe in Tabellen und neben Überschriften, die Teile der
-  Umschalter, „?“, einzeln stehende Links, Haken in Zeilen unter 44 pt, Felder der Heatmap. Sie bräuchten am iPhone höhere
-  Tabellenzeilen und Formulare mit Abstand zwischen Label, „?“ und Feld – das wird nicht gebaut (Nutzer, 2026-11-28: nicht zu
-  streng nach Apple, technisch und funktional bleiben; siehe „Entschieden“). Die Liste hält nur fest, dass nichts Neues kleiner wird; Tastatur – 56 Arten klickbarer
+  WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; 3.17.143 bis 3.17.169 waren Felder, Menüs,
+  Knöpfe, Leisten und Haken am iPhone 44 pt, geprüft im Rundgang (`TAPS`, `SMALL_TAPS`) – zurückgenommen, am iPhone bleibt alles
+  so dicht wie am Mac (siehe Entschieden „Keine 44 pt am iPhone“); Tastatur – 56 Arten klickbarer
   Tabellenzellen (Umsätze, Planung, Cashflow, Bilanz) waren mit Tab nicht erreichbar: erledigt in 3.17.140 (`keyCells`, `KEYS`). Dann: sichtbarer Fokus auf jedem
   Bedienelement, Esc/Enter in jedem Dialog, weniger Bewegung respektiert – je als Prüfung im Rundgang wie `NAMED`; (4) dieselben Sonderfälle in den
   Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).

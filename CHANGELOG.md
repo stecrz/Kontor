@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.170 (2026-12-01 00:30)
+- iPhone: Felder, Menüs, Knöpfe und Haken wieder so groß wie am Mac – mehr auf einen Blick
+- Entwicklung: Prüfung der Tippflächen am iPhone aus dem Rundgang entfernt
+
 ## 3.17.169 (2026-11-30 20:28)
 - Entwicklung: Auswertungslauf des Assistenten findet die Teile in src/; Regeln nennen die Lage der Dateien
 
