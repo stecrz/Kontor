@@ -719,6 +719,9 @@ anhängen – nie löschen.
   Unter Protokoll farbig hinterlegt und mit „Internet“ allein zu sehen (aus der ganzen Datei). Nie, was gefragt oder gesendet wurde (Suchbegriffe, ISINs,
   Frage, Schlüssel) – `kontor.log` ist Klartext; einen Pfad nur bei festen, öffentlichen Adressen (GitHub, Hugging Face).
   `test_security.NothingGoesOut` hält fest, dass kein Aufruf nach außen daran vorbeigeht. (umgesetzt in 3.17.173)
+- **Lokaler Zweig: nicht mehr erwähnen** (Nutzer, 2026-12-01): Chats sagten im Abschluss jedes Mal, dass der Zweig `claude/…` der
+  Sitzung nicht gepusht wird – das weiß er; es steht nicht mehr in der Antwort (`CLAUDE.md`, Parallele Chats; Skill `release`).
+  (umgesetzt in 3.17.174)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

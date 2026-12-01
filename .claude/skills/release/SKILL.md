@@ -36,4 +36,5 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
    nichts nachschieben – eine Korrektur ist eine neue Version. Nur Regeln, Tests oder CI geändert: mit der nächsten Version
    mitnehmen, außer es muss sofort für die anderen Chats gelten.
 5. **Antwort an den Nutzer:** auf Deutsch, kurz – was sich für ihn ändert und die Version. Keine Aufzählung der Arbeitsschritte.
-   Den Mac aktualisiert der Nutzer selbst: nicht darauf zugreifen, nicht erwähnen.
+   Den Mac aktualisiert der Nutzer selbst: nicht darauf zugreifen, nicht erwähnen. Ebenso nicht erwähnen, dass der Zweig `claude/…`
+   der Sitzung lokal bleibt – er weiß es.

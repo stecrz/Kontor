@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.174 (2026-12-01 03:03)
+- Entwicklung: Mac-Test zählt den Download von Kontors Python im neuen Protokollformat
+- Entwicklung: Regel – lokaler Zweig der Sitzung wird im Abschluss nicht mehr erwähnt
+
 ## 3.17.173 (2026-12-01 02:31)
 - Protokoll: jede Internetverbindung als eigene Zeile, farbig hinterlegt – Ziel, Zweck, Ergebnis, Größe, Dauer; nie Suchbegriffe oder Inhalte
 - Protokoll: Ansicht „Internet“ zeigt nur die Verbindungen ins Internet

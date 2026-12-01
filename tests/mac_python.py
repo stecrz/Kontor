@@ -230,7 +230,7 @@ def service() -> None:
     # no way back by choice (user, 2026-11-23: always the newest Python): the page cannot ask for the Mac's Python
     code, r = c.call("/api/python", {"action": "apple"})
     assert code == 400, (code, r)
-    loads = lambda: open(LOG, encoding="utf-8").read().count("GET https://github.com/astral-sh/")
+    loads = lambda: open(LOG, encoding="utf-8").read().count("GET github.com/astral-sh/")                 # netlog's line: host and path, no scheme
     before = loads()
     third = first
     # started anew by launchd while it runs in its own Python (as after an update): in its own again, and nothing is noted

@@ -73,7 +73,8 @@ Rückfrage (Skill `major`), erste nie. Den Mac aktualisiert der Nutzer selbst �
 ## Parallele Chats
 Mehrere Chats arbeiten gleichzeitig, jeder in seinem Klon, abgestimmt nur über GitHub, ein Commit je Version direkt auf `main`
 (keine Zweige: auf GitHub nur `main`). Den Zweig `claude/…`, den die Cloud-Sitzung zum Pushen vorgibt, nie pushen – er bleibt
-lokal, `release.py` pusht `HEAD:main`, der Guard sperrt den Push dorthin. Einzelheiten: `docs/rules/parallel.md`.
+lokal, `release.py` pusht `HEAD:main`, der Guard sperrt den Push dorthin; im Abschluss nicht erwähnen (der Nutzer weiß es).
+Einzelheiten: `docs/rules/parallel.md`.
 - **Lagebild** (`.claude/hooks/briefing.py`) zu Beginn jeder Aufgabe: was andere veröffentlicht haben, Überschneidungen, Tests auf
   GitHub. Früh daraufsetzen (`git pull --rebase origin main`), genannte Dateien vor dem Ändern neu lesen; klein veröffentlichen.
 - **Rot auf GitHub** – eine Version oder der Nachtlauf: der nächste Chat, der es im Lagebild sieht, behebt es zuerst, als eigene
