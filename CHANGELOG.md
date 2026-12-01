@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.17.178 (2026-12-01 05:54)
+- Planung: „Wie Vorjahr“ nimmt nie mehr den laufenden Monat – am Monatsanfang stand der Plan ein Jahr später auf 0
+- Planung: fester Betrag und Jahresbetrag zählen bei Ausgaben immer als Abfluss
+- Planung: unmögliche Monate und Prozentsätze außerhalb −100 bis 1000 mit Meldung abgelehnt
+- Planung: Fehler in den Planeinstellungen nimmt Bilanz und Cashflow nicht mehr mit
+- Planung: Zahlungen an andere Bereiche senken das geplante Nettovermögen; Kalkulationsdarlehen ohne gebuchte Rate mit Zins und Tilgung
+- Cashflow: zwei gleichnamige Konten (etwa zwei Darlehen) haben eigene Zeilen und werden beide geplant
+- Cashflow: Rate mit mehrstufiger Kategorie in Tilgung und Zinsen geteilt; Sparen auf ein Konto ohne Kontostände zählt als „ohne Zielkonto“
+- Kontostände: „Monat ergänzen“ nimmt nur echte Monate; Paket ohne Planung
+
 ## 3.17.177 (2026-12-01 05:25)
 - KI-Assistent: merkt sich Zugangsdaten auch in Worten nicht (Passwort als Wort, Seed-Phrase, Tresor-Kombination, PIN in Worten)
 - KI-Assistent: „Vergiss …“ und Löschen vergessen auch die ersetzten Fassungen einer Notiz

@@ -166,7 +166,8 @@ whose counter-booking is missing ("Bitte wählen": until chosen they stand under
   Kategorie", "Bitte wählen" (no target known; row marked), an own account, or "Kein Konto in MoneyMoney" (the money leaves the
   wealth Kontor sees). "Vorschlag: <Konto>" is a proposal that counts only once taken and saved.
 Without a target the net worth is still right; the payment then shows in the cash flow as value change "Anlage ohne Zielkonto"
-instead of being split into payment and gain.
+instead of being split into payment and gain. A target only takes the money when it is an account kept by its balances (a depot,
+an asset whose balances are entered): one kept by its bookings shows nothing arriving, so a choice of it counts as no target.
 
 ## accounts.rules — Buchungsregeln
 What Kontor books by itself into the user's offline (manual) accounts in MoneyMoney – never into bank accounts, never transfers.

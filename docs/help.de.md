@@ -439,8 +439,8 @@ Wo es eindeutig ist, schlägt Kontor ein Depot vor (gleiche Bank wie die IBAN de
 
 Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidität. Sie schreibt die Vergangenheit fort – nach Regeln auf drei Ebenen: dem **Standard des Bereichs** (je eine Regel für Einnahmen und Ausgaben, unter Parameter), der **Position** und der **Kategorie** darin. Es gilt die tiefste Ebene, die etwas festlegt – Methode und Steigerung jede für sich. Eine Position mit Kategorien ist die Summe ihrer Kategorien; jede Kategorie folgt der Position, bis sie eine eigene Regel bekommt (Ebene „Details“).
 
-- **Methode**: Ø der letzten 12 oder 6 abgeschlossenen Monate, Vorjahresmonat, fester Betrag je Monat, Jahresbetrag (÷ 12), MoneyMoney-Budget (ohne Budget: Ø 12 Monate), keine. Einen festen Betrag oder ein Budget der Position teilen sich ihre Kategorien nach ihrem Anteil der letzten 12 Monate (Erstattungen bekommen nichts davon).
-- **Steigerung**: Standard (Einnahmen: „Steigerung Einnahmen“, Ausgaben: „Steigerung Ausgaben“ bzw. die Inflation), ohne oder eigene % p.a.
+- **Methode**: Ø der letzten 12 oder 6 abgeschlossenen Monate, Vorjahresmonat, fester Betrag je Monat, Jahresbetrag (÷ 12), MoneyMoney-Budget (ohne Budget: Ø 12 Monate), keine. Einen festen Betrag oder ein Budget der Position teilen sich ihre Kategorien nach ihrem Anteil der letzten 12 Monate (Erstattungen bekommen nichts davon). Bei Ausgaben zählt ein fester Betrag oder Jahresbetrag immer als Abfluss, gleich mit welchem Vorzeichen du ihn eingibst (wie ein Budget); bei Investitionen und Finanzierung gilt dein Vorzeichen. Der Vorjahresmonat ist nie der laufende Monat (er ist noch nicht vollständig): Dann zählt derselbe Monat ein Jahr früher, mit der Steigerung zweier Jahre; gibt es keinen, der Ø der abgeschlossenen Monate.
+- **Steigerung**: Standard (Einnahmen: „Steigerung Einnahmen“, Ausgaben: „Steigerung Ausgaben“ bzw. die Inflation), ohne oder eigene % p.a. (von −100 bis 1000).
 - **Planungsmodell**: Gleichmäßig, Vorsichtig, Wie Vorjahr oder Budget setzt mit einem Klick den Standard des Bereichs (was jedes tut, steht in seinem Tooltip).
 - **Eigene Werte**: Doppelklick auf eine Planzelle, auch bei einer Kategorie; die Regel gilt für die übrigen Monate weiter, ↺ holt den Vorschlag zurück. Ein eigener Wert einer Position verteilt sich auf ihre Kategorien ohne eigenen Wert.
 - **Nachfragen**: Änderst du eine Regel, unter der eigene Werte oder Regeln stehen, listet Kontor sie mit dem neuen Wert – **Behalten** oder **Ersetzen**. Ohne deine Wahl wird nichts ersetzt; dasselbe gilt für Vorschläge des Assistenten.
@@ -455,6 +455,7 @@ Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidit
 - **Immobilien**: aktive Kalkulationen fließen mit Miete, Kosten, Zins, Tilgung, Restschuld und Objektwert ein.
 - Der Plan reicht immer bis Dezember; „inflationsbereinigt“ zeigt Planwerte in heutiger Kaufkraft.
 - Die fortgeschriebene Bilanz je Position und Konto steht in den Planspalten unter Bilanz (mit „Plan“) und im Excel-Export. Der Plan gilt je Bereich.
+- Lässt sich mit den Einstellungen eines Bereichs einmal nicht rechnen, zeigt Kontor seine Planung nach dem Standard und nennt das unter den Hinweisen der Übersicht – Bilanz und Cashflow bleiben. „Plan zurücksetzen“ (unter Parameter) räumt die Einstellungen ab.
 
 <a id="properties"></a>
 ## Immobilien

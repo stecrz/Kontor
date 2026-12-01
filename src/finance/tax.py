@@ -23,7 +23,7 @@ from typing import Dict, List, Optional
 
 from model import Ledger, Tx, norm_cat
 from report import ASSET_ROLES, COST_WORDS, account_roles, foreign_currency, purchase_kind, deposit_category, _is_cost
-from model import MARK, marks_in
+from model import MARK, marks_in, part
 from i18n import tr
 
 POSITION_HINTS = [
@@ -195,7 +195,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 obj_out[name] = {"kinds": {k: round(v, 2) for k, v in sorted(o["kinds"].items())},
                                  "debt_interest": o["debt_interest"], "depreciation": afa_val, "depreciation_source": afa_quelle, "income_sum": einnahmen,
                                  "deductible_costs": werbung, "loan_interest": zinsen, "result": ergebnis,
-                                 "share_result": round(ergebnis * e["share"], 2) if e["share"] else None}
+                                 "share_result": part(ergebnis, e["share"]) if e["share"] else None}       # (a share: as everywhere, half a cent up)
             # Positionen (privat) bzw. Kategorien
             positionen: Dict[str, dict] = defaultdict(lambda: {"amount": 0.0, "categories": []})
             for path, v in cats.items():

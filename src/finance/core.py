@@ -45,8 +45,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "assign_to": "",               # ... up to this day (ISO); "": no end
     "areas": [],
     "real_estate": [],
-    "balance": {"months_back": 0, "roles": {}, "history_source": {}, "illiquid_roles": ["participations", "real_estate", "tangibles"],
-               "illiquid_accounts": [], "inactive_months": 12, "hidden_accounts": [], "always_show": [], "view": "positions"},
+    "balance": {"months_back": 0, "roles": {}, "history_source": {},
+               "inactive_months": 12, "hidden_accounts": [], "always_show": [], "view": "positions"},
     "cashflow": {"positions": {}, "category_to_account": {},
                      "recipient_to_account": {},      # per area: recipient (IBAN, else name) -> the account saving goes into | "extern"
                      "transfer_categories": ["Umbuchung"], "transfer_pairing": True, "pairing_manual_accounts": True},
@@ -178,7 +178,7 @@ def _shape(cfg: dict) -> dict:
         for f in ("roles", "history_source", "accounts_mapping"):
             if f in bil:
                 bil[f] = {k: v for k, v in bil[f].items() if isinstance(k, str) and isinstance(v, dict if f == "accounts_mapping" else str)} if isinstance(bil[f], dict) else {}
-        for f in ("illiquid_accounts", "hidden_accounts", "always_show", "illiquid_roles"):
+        for f in ("hidden_accounts", "always_show"):
             if f in bil:
                 bil[f] = texts(bil[f])
         for f in ("months_back", "inactive_months"):         # months: none, or up to a hundred years (more would only make Kontor count)
@@ -928,8 +928,6 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         for x in (a, q):
             if x.uuid in with_stake and roles.get(x.uuid) in rules.VALUE_OFF:
                 add("warning", tr("s_s_doppelt_gezaehlt") % (with_stake[x.uuid], x.name))
-    for r in bil.get("illiquid_accounts") or []:
-        setting(tr("s_chk_bilanz_illiquide"), r)
     for k, v in (bil.get("roles") or {}).items():
         if not k.startswith("_"):
             setting(tr("s_position_fuer"), k)
@@ -1312,7 +1310,7 @@ def account_deleted(ledger: Ledger, r) -> bool:
 
 
 def prune_account_settings(config: dict, ledger: Optional[Ledger]) -> dict:
-    """Settings kept per account (position, history, shown/hidden, illiquid) of accounts that no longer exist in MoneyMoney
+    """Settings kept per account (position, history, shown/hidden) of accounts that no longer exist in MoneyMoney
     are dropped -- nothing you could correct, and they must not stand in the way of saving something else."""
     if ledger is None or not ledger.accounts:
         return config
@@ -1324,14 +1322,14 @@ def prune_account_settings(config: dict, ledger: Optional[Ledger]) -> dict:
     def known(r) -> bool:
         return not account_deleted(ledger, r)
     refs = [k for key in ("roles", "history_source") if isinstance(bil.get(key), dict) for k in bil[key] if not str(k).startswith("_")] \
-        + [r for key in ("illiquid_accounts", "hidden_accounts", "always_show") if isinstance(bil.get(key), list) for r in bil[key]]
+        + [r for key in ("hidden_accounts", "always_show") if isinstance(bil.get(key), list) for r in bil[key]]
     lost = len({str(r).split("|")[0].strip() for r in refs if not known(r)})
     if lost > max(3, len({str(r).split("|")[0].strip() for r in refs}) // 2):     # other accounts altogether (another database open): nothing is dropped
         return config
     for key in ("roles", "history_source"):
         if isinstance(bil.get(key), dict):
             bil[key] = {k: v for k, v in bil[key].items() if str(k).startswith("_") or known(k)}
-    for key in ("illiquid_accounts", "hidden_accounts", "always_show"):
+    for key in ("hidden_accounts", "always_show"):
         if isinstance(bil.get(key), list):
             bil[key] = [r for r in bil[key] if known(r)]
     return cfg
@@ -1617,7 +1615,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         lo, hi = 0.25 + 0.5 * done_w / total_w, 0.25 + 0.5 * (done_w + weights[i]) / total_w
         done_w += weights[i]
         step(lo, tr("s_bereich_n") % b["name"])
-        sub = (lambda f, t, lo=lo, hi=hi, name=b["name"]: step(lo + (hi - lo) * f, "Bereich %s: %s" % (name, t)))
+        sub = (lambda f, t, lo=lo, hi=hi, name=b["name"]: step(lo + (hi - lo) * f, "%s: %s" % (tr("s_bereich_n") % name, t)))
         try:
             ds = build_dataset(ledger, config, state, today, b, roles, warnings if (haupt and b["id"] == haupt["id"]) else [], sub, kat)
             ds["budgets"] = budgets
@@ -2022,7 +2020,6 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
         if isinstance(b, dict):
             b["accounts"] = [fn("areas.accounts", x) for x in (b.get("accounts") or [])]
     bil = cfg.setdefault("balance", {})
-    bil["illiquid_accounts"] = [fn("balance.illiquid_accounts", x) for x in (bil.get("illiquid_accounts") or [])]
     for key in ("hidden_accounts", "always_show"):
         if bil.get(key):
             bil[key] = [fn("balance." + key, x) for x in bil[key]]
@@ -2055,9 +2052,10 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
 
 
 def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids: bool = False,
-                   plan: Optional[dict] = None, ledger: Optional[Ledger] = None) -> dict:
+                   ledger: Optional[Ledger] = None) -> dict:
     """Einstellungen als weitergebbares Paket. strip_uuids: Kontoreferenzen als Pfad (wenn ein Ledger
-    vorliegt) bzw. Name statt UUID -- fuer eine andere MoneyMoney-Installation."""
+    vorliegt) bzw. Name statt UUID -- fuer eine andere MoneyMoney-Installation. The planning is never in it (it holds your
+    own figures; a backup carries it)."""
     cfg = copy.deepcopy(merged_config(config))
     cfg.pop("ui", None)
     cfg.pop("updates", None)
@@ -2079,10 +2077,7 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
                 return ledger.accounts[uuid].path
             return label
         _walk_refs(cfg, strip)
-    pkg = {"kontor_package": 1, "name": name, "version": version(), "created": datetime.now().strftime("%Y-%m-%d"), "config": cfg}
-    if plan:
-        pkg["plan"] = plan
-    return pkg
+    return {"kontor_package": 1, "name": name, "version": version(), "created": datetime.now().strftime("%Y-%m-%d"), "config": cfg}
 
 
 FILE_FORMAT_SINCE = (3, 17, 0)        # packages and backups: only from this version on (nothing older is read or converted)
@@ -2187,7 +2182,7 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
                 for kk, vv in v.items():
                     if isinstance(vv, dict) and isinstance(base[k].get(kk), dict):
                         base[k][kk].update(vv)
-                    elif isinstance(vv, list) and kk in ("illiquid_accounts", "areas", "transfer_categories", "entities"):
+                    elif isinstance(vv, list) and kk in ("areas", "transfer_categories", "entities"):
                         base[k][kk] = list(dict.fromkeys((base[k].get(kk) or []) + vv))
                     else:
                         base[k][kk] = vv

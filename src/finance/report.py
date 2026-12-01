@@ -1,28 +1,28 @@
-"""Bilanz, Kapitalflussrechnung und Planung je Bereich aus MoneyMoney-Daten.
+"""Balance sheet, cash flow and planning per area from MoneyMoney's data.
 
-Ein Bereich ist eine Menge von Konten (meist eine Kontengruppe der obersten Ebene, kann aber
-beliebig zusammengestellt sein). Die Bilanz ist von der Gruppierung in MoneyMoney unabhaengig:
-jedes Konto bekommt eine Position (Rolle) -- Liquiditaet, Wertpapiere, Geldanlagen, Immobilien,
-Beteiligungen, Sachwerte, Forderungen, Sonstiges, Verbindlichkeiten -- aus Konfiguration,
-Gruppennamen oder Kontotyp.
+An area is a set of accounts (mostly a top-level group of accounts, but it can be put together freely). The balance sheet
+does not depend on the grouping in MoneyMoney: every account has a position (role) -- cash, securities, term investments,
+real estate, participations, tangibles, receivables, other, liabilities -- from the settings, the names of its groups or
+its kind of account.
 
-Saldoverlauf je Konto ("verlauf"):
-  umsaetze  aus dem aktuellen Saldo rueckwaerts ueber die Umsaetze (Startsalden spielen keine Rolle)
-  stand     Monatsend-Staende: von Kontor aufgezeichnet (ab dem ersten Lauf), von Hand eingetragen
-            oder aus einem Saldenexport importiert -- fuer Depots und alles ohne Umsatzhistorie
-Vor dem ersten bekannten Stand wird der erste bekannte Wert fortgeschrieben (Hinweis).
+Balance history per account (history_source):
+  transactions  from today's balance backwards over the bookings (opening balances play no part)
+  balances      month-end balances: recorded by Kontor (from its first run on), entered by hand or taken from
+                MoneyMoney's database (mm_history) -- for depots and everything without a history of bookings
+Before the first known balance the first known value is carried back (with a note).
 
-Kapitalfluss:
-  Einnahmen / Ausgaben        je MoneyMoney-Kategorie, hierarchisch (Oberkategorie = Gruppe)
-  Investitionen               Umschichtungen in Wertpapiere/Anlagen/Immobilien/Sachwerte, Einlagen in
-                              Beteiligungen, Forderungen (Rueckzahlung / Zinsen)
-  Finanzierung                je Darlehen: Tilgung (= Zahlung - Zinsen) und Zinsen
-  Bewertung                   nicht zahlungswirksam: Wertaenderungen, manuelle Buchungen
-  Unklar                      Umbuchungen ohne erkennbaren Partner, Konten ohne Position
-Jede Zeile traegt nw=true, wenn sie das Nettovermoegen veraendert.
+Cash flow:
+  income / expenses   fixed positions, one outline for all areas (POSITIONS); MoneyMoney's categories count in them and
+                      stand inside them as details
+  investing           transfers into securities, deposits, real estate and tangibles, contributions to participations,
+                      loans granted and paid back, interest and dividends received
+  financing           per loan: taken up, repayment (= payment - interest) and interest; partners' contributions
+  valuation           no payment: changes in value, corrections of balances, bookings by hand
+  unclear             transfers without a recognisable other side, accounts without a position
+A row carries nw=True when it changes the net worth.
 
-Planung (apply_plan): Planwerte je Zeile, Ereignisse (einmalig/wiederkehrend), Darlehensplan,
-Immobilienkalkulationen (Monatsreihen), Fortschreibung je Konto und Position, Kennzahlen.
+Planning (apply_plan): plan values per row by rules on three levels, events (once or recurring), the loan plan, property
+calculations (series per month), every account and position carried forward, key figures.
 """
 from __future__ import annotations
 
@@ -47,6 +47,9 @@ ROLE_KEYS = {"cash": "pos_bankguthaben", "securities": "pos_wertpapiere", "term_
              "participations": "beteiligungen", "tangibles": "sachwerte", "receivables": "pos_forderungen", "other": "sonstiges",
              "liabilities": "pos_verbindlichkeiten", "contingent": "role_eventual",
              "ignore": "nicht_bilanzieren"}       # Schluessel in web/i18n.js
+
+
+MONTH_KEY = re.compile(r"(?:19|20|21)[0-9][0-9]-(?:0[1-9]|1[0-2])")      # a month as it is kept: YYYY-MM, 01 to 12 (never a month 13 or 00)
 
 
 def month_text(key: str) -> str:
@@ -280,7 +283,8 @@ def account_balance_series(ledger: Ledger, acc: Account, months: List[Tuple[int,
     past = [(y, m) for (y, m) in months if "%04d-%02d" % (y, m) < cur_key]
     h: Dict[str, Optional[float]] = {}
     hinweis = None
-    manual = {k: float(v) for k, v in (manual_raw or {}).items() if v is not None}
+    # (a balance kept under a key that is no month -- "2019-13" -- is no balance of any month: left out, never calculated with)
+    manual = {k: float(v) for k, v in (manual_raw or {}).items() if v is not None and isinstance(k, str) and MONTH_KEY.fullmatch(k)}
     # Aus MoneyMoney uebernommene Monatsstaende: zaehlen wie eigene Werte, eigene Eintraege gehen aber vor
     for k, v in (mm_raw or {}).items():
         if v is not None and k < month_key(today) and k not in manual:
@@ -372,20 +376,14 @@ def balance_history(ledger: Ledger, leaves: List[Account], months: List[Tuple[in
 
 
 def account_months(ledger: Ledger, acc: Account, today: date, extra_keys=()) -> List[Tuple[int, int]]:
-    """Monate fuer die Verlaufsansicht eines Kontos: ab der ersten Buchung bzw. dem ersten bekannten Wert, mindestens 12."""
+    """The months of an account's history view: from its first booking or the first known value on, at least 12. A key that
+    is no month (YYYY-MM, 01 to 12) never counts: from a month 13 the count went on without end."""
     first = min((t.booking_date for t in ledger.transactions(acc.uuid)), default=today)
-    fk = min(extra_keys, default=None)
-    y, m = first.year, first.month
-    if fk and fk < "%04d-%02d" % (y, m):
-        y, m = int(fk[:4]), int(fk[5:7])
-    ly, lm = add_months(today, -11)
-    if (y, m) > (ly, lm):
-        y, m = ly, lm
-    out = []
-    while (y, m) <= (today.year, today.month):
-        out.append((y, m))
-        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    return out
+    fk = min((k for k in extra_keys if isinstance(k, str) and MONTH_KEY.fullmatch(k)), default=None)
+    start = date(first.year, first.month, 1)
+    if fk and fk < month_key(start):
+        start = date(int(fk[:4]), int(fk[5:7]), 1)
+    return months_between(min(start, date(*add_months(today, -11), 1)), today)
 
 
 def _seen_month(seen: Optional[Dict[str, str]], uuid: str) -> Optional[int]:
@@ -458,9 +456,51 @@ def activity_limits(ledger: Ledger, leaves: List[Account], hist: Dict[str, Dict[
 # Kapitalfluss
 # ---------------------------------------------------------------------------
 
+def _cents(x: float) -> int:
+    """An amount in whole cents (amounts are compared and looked up by them)."""
+    return int(round(x * 100))
+
+
 def _is_cost(t: Tx, cost_words: List[str]) -> bool:
     low = t.text.lower()
     return any(w in low for w in cost_words)
+
+
+def row_names(leaves: List[Account]) -> Dict[str, str]:
+    """The name an account's rows carry in the cash flow (and with it the key of your planning): its own name. Where several
+    accounts of the area share a name, each has its path instead (its groups in MoneyMoney before the name); where the path
+    is the same too, the path with the end of its number (IBAN, else account number), else numbered in the order of their
+    ids (which never changes). One account, one name: under a shared name the rows of two loans ran into one, the first
+    account stood for both, and the plan repaid only that one."""
+    by_name: Dict[str, List[Account]] = defaultdict(list)
+    for a in leaves:
+        by_name[a.name].append(a)
+    out: Dict[str, str] = {}
+    for name, accs in by_name.items():
+        if len(accs) == 1:
+            out[accs[0].uuid] = name
+            continue
+        by_path: Dict[str, List[Account]] = defaultdict(list)
+        for a in accs:
+            by_path[a.path or name].append(a)
+        for path, same in by_path.items():
+            if len(same) == 1:
+                out[same[0].uuid] = path
+                continue
+            same = sorted(same, key=lambda a: a.uuid)
+            ends = [re.sub(r"\s", "", a.iban or a.account_number or "")[-4:] for a in same]
+            apart = all(ends) and len(set(ends)) == len(ends)
+            for i, a in enumerate(same):
+                out[a.uuid] = "%s (%s)" % (path, "…" + ends[i] if apart else i + 1)
+    own = {a.uuid: a.name for a in leaves}
+    taken = defaultdict(list)                            # (a name made up above that another account has as its own: with its id)
+    for u, n in out.items():
+        taken[n].append(u)
+    for n, us in taken.items():
+        for u in us if len(us) > 1 else ():
+            if own[u] != n:
+                out[u] = "%s [%s]" % (n, u[:8])
+    return out
 
 
 class Rows:
@@ -515,11 +555,10 @@ def transit_series(ledger: Ledger, leaves: List[Account], roles: Dict[str, str],
     own = ledger.own_ibans()
     first = date(months[0][0], months[0][1], 1) - timedelta(days=6)
     last = month_end(months[-1][0], months[-1][1])
-    cents = lambda x: int(round(x * 100))
     by_amt: Dict[int, List[Tx]] = defaultdict(list)
     for t in ledger.txs:
         if t.booked and t.account_uuid in area and first <= t.booking_date <= last:
-            by_amt[cents(t.amount)].append(t)
+            by_amt[_cents(t.amount)].append(t)
     used: Set[int] = set()
     pairs: List[Tuple[date, date, float, str, str]] = []
     for c, outs in by_amt.items():
@@ -678,7 +717,6 @@ def best_pairs(cands: list) -> List[Tuple[Tx, Tx]]:
     not split up for two pairs days apart (that would invent money in transit for what went elsewhere). Per group of bookings
     that could pair with each other; a pair always joins money out and money in. A group larger than PAIR_EXACT, or one with a
     booking of 0.00, the closest first, as before."""
-    cents = lambda x: int(round(x * 100))
     edge: Dict[Tuple[int, int], tuple] = {}
     for c in cands:
         if (c[1], c[2]) not in edge or c[0] < edge[(c[1], c[2])][0]:
@@ -704,7 +742,7 @@ def best_pairs(cands: list) -> List[Tuple[Tx, Tx]]:
     for g in sorted(groups):
         es = sorted(groups[g], key=lambda c: c[:3])
         members = {i for c in es for i in (c[1], c[2])}
-        if len(members) > PAIR_EXACT or any(cents(tx[n].amount) == 0 for n in members):
+        if len(members) > PAIR_EXACT or any(_cents(tx[n].amount) == 0 for n in members):
             taken: Set[int] = set()
             for c in es:
                 if c[1] not in taken and c[2] not in taken:
@@ -774,7 +812,6 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
     for a in ledger.accounts.values():
         if a.iban:
             same_iban[a.iban.replace(" ", "").upper()].append(a.uuid)
-    cents = lambda x: int(round(x * 100))
     idx = ledger.__dict__.get("_tx_index")
     if idx is None or idx[0] != len(ledger.txs):
         tags: Dict[str, List[Tx]] = defaultdict(list)
@@ -807,7 +844,10 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
             for o in cands:
                 if o is None or o.account_uuid == t.account_uuid:
                     continue
-                if o.account_uuid in root and t.id not in mate and o.id not in mate:
+                # (only with the payment's own amount: a mirrored booking whose amount was changed in MoneyMoney is no longer
+                # its other side -- it stands in a row of its own, the payment counts by itself; paired, the payment counted
+                # whole as repayment and the difference stayed a rest in the check)
+                if o.account_uuid in root and t.id not in mate and o.id not in mate and _cents(o.amount) == -_cents(t.amount):
                     join(t, o)
                 elif t.id not in partner:
                     partner[t.id] = o.account_uuid
@@ -819,7 +859,7 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
         if u not in near:
             m: Dict[int, List[Tx]] = defaultdict(list)
             for o in ledger.transactions(u):
-                m[cents(o.amount)].append(o)
+                m[_cents(o.amount)].append(o)
             near[u] = m
         return near[u]
     # first close by, then -- for bookings that name each other -- up to two weeks apart (a missing booking does not shift the
@@ -837,7 +877,7 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
                 partner.setdefault(t.id, p)
                 continue
             best = None
-            for o in (x for u in accs for x in bookings_of(u).get(-cents(t.amount), ())):
+            for o in (x for u in accs for x in bookings_of(u).get(-_cents(t.amount), ())):
                 if o.id in mate:
                     continue
                 gap = abs((o.booking_date - t.booking_date).days)
@@ -868,7 +908,7 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
         pools: Dict[str, Dict[int, List[Tx]]] = {"open": defaultdict(list), "offline": defaultdict(list), "liquid": defaultdict(list)}
         for name, lst in (("open", open_tx), ("offline", offline), ("liquid", liquid)):
             for o in lst:
-                pools[name][cents(o.amount)].append(o)
+                pools[name][_cents(o.amount)].append(o)
         kinds: Dict[int, Set[str]] = defaultdict(set)
         for name, lst in (("open", open_tx), ("offline", offline), ("liquid", liquid)):
             for o in lst:
@@ -881,7 +921,7 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
             k = kinds[t.id]
             search = (["open"] if "open" in k else []) + (["liquid"] if "offline" in k else []) + (["offline"] if "liquid" in k else [])
             for name in search:
-                for o in pools[name].get(-cents(t.amount), ()):
+                for o in pools[name].get(-_cents(t.amount), ()):
                     if o.id == t.id:
                         continue
                     gap = abs((o.booking_date - t.booking_date).days)
@@ -959,8 +999,6 @@ def earned(pos: Optional[str]) -> bool:
 def plan_sec(section: str, z: dict) -> str:
     """The side a row is planned on: investment income like income (its growth, its sign), wherever it stands."""
     return "income" if z.get("kind") == "capital_income" else section
-# words in a category's name -> (position when the money comes in, when it goes out); the first hit wins. Context words in the
-# path first (a category under "Vermietung" is about a property), then the category's own name, then its whole path.
 # words in a category's name -> (position when the money comes in, when it goes out); the first hit wins: saving, financing and
 # interest first (name, then whole path), then the context (a category under "Vermietung" is about a property), then the rest
 # (name, then path). Folded (ae, oe, ue, ss); German names are compounds, so parts of words count -- words of up to three
@@ -1019,9 +1057,9 @@ HOME_COSTS = ("hausgeld", "instandhalt", "reparatur", "hausverwalt", "grundsteue
 POSITION_HINTS = [
     # paid for others and paid back (e.g. fuel for your company) -- both in one category: it cancels out; before "erstattung"
     (("auslage", "verauslag", "durchlaufend"), "advances", "advances"),
-    # furnishings and household appliances are no housing costs (rent, utilities) but household goods -- a company's: an
-    # investment (as the recommended categories say); after the fees below ("Einrichtungsgebühr"), before "wohnung" and "miete"
     (("steuerberat", "beratung", "notar", "anwalt", "kontofuehr", "gebuehr", "bankgeb", "buchhalt", "buchfuehr", "geldverkehr"), "other_income", "administration"),
+    # furnishings and household appliances are no housing costs (rent, utilities) but household goods -- a company's: an
+    # investment (as the recommended categories say); after the fees above ("Einrichtungsgebühr"), before "wohnung" and "miete"
     (("einricht", "ausstatt", "moebel", "mobiliar", "haushaltsger", "haushaltsgeraet"), "refunds", ("saving", "living")),
     # a company's: fixed assets are an investment; travel, entertaining, office supplies, postage and advertising run the business
     # (before "material" below: "Büromaterial" is no purchase of goods)
@@ -1435,6 +1473,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     put into accounts kept by balances that are no depot. area_id: this area (your choices per recipient are per area)."""
     kf = config.get("cashflow", {}) or {}
     root_leaves = {a.uuid for a in leaves}
+    row_name = row_names(leaves)
+    nm = lambda a: row_name.get(a.uuid, a.name)       # an account in the names of its rows: its own name, unless shared (row_names)
     areas = areas or {}
     is_transfer = transfer_check(config)
     cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS)]
@@ -1467,6 +1507,13 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     flows = {u for u in root_leaves if u in ledger.accounts and not _valuation_account(ledger.accounts[u], verlauf.get(u, ""))}
     depots = [u for u in root_leaves if u in ledger.accounts and u not in flows]
     in_root = [t for t in ledger.txs if t.account_uuid in flows and t.booked and first <= t.booking_date <= last]
+
+    def takes(u: Optional[str]) -> bool:
+        """An account money can go into without a booking of its own there: one kept by its balances (a depot, an asset whose
+        balances you enter). Any other account changes by its bookings only -- saving sent there by a choice of yours (made
+        while it was kept by balances, or through the interface) would be a transfer that arrives nowhere: a rest in the
+        check. It counts as "without target account" instead, until you name one that takes it."""
+        return u in depots or (u in root_leaves and verlauf.get(u) == "balances" and roles.get(u) in ASSET_LIKE)
 
     R = Rows()
     warnings: List[str] = []
@@ -1528,22 +1575,19 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             mirror_areas[mb].add(areas[ma])
     stake_company = {u: g for g, u in stakes.items()}
 
-    def tied(o: Tx, name: str) -> bool:
+    def tied(o: Tx, name: str, whole: bool = False) -> bool:
+        """A booking in an account tied to another area: a mirror into it, its participation, or its name in the account or the
+        booking -- whole: only as a whole word ("Privat", not "Privatdarlehen Meier")."""
         oa, n = ledger.accounts[o.account_uuid], name.casefold()
+        said = re.compile(r"(?<!\w)" + re.escape(n) + r"(?!\w)").search if whole else (lambda x: n in x)
         return name in mirror_areas.get(oa.uuid, ()) or stake_company.get(oa.uuid) == name \
-            or any(n in (x or "").casefold() for x in (oa.name, o.name, o.purpose))
+            or any(said((x or "").casefold()) for x in (oa.name, o.name, o.purpose))
 
     def claimable(o: Tx) -> bool:
         """A booking by you in a manual account (capital account, stake, loan) that a payment into another area may claim below."""
         oa = ledger.accounts[o.account_uuid]
         return roles.get(oa.uuid, "other") in ("participations", "receivables", "liabilities") and oa.offline and oa.uuid not in depots \
             and not _value_adjustment(o) and not foreign_currency(oa) and not _is_cost(o, cost_words)
-    def tied_word(o: Tx, name: str) -> bool:
-        """As tied, but the area's name only as a whole word ("Privat", not "Privatdarlehen Meier")."""
-        oa = ledger.accounts[o.account_uuid]
-        word = re.compile(r"(?<!\w)" + re.escape(name.casefold()) + r"(?!\w)")
-        return name in mirror_areas.get(oa.uuid, ()) or stake_company.get(oa.uuid) == name \
-            or any(word.search((x or "").casefold()) for x in (oa.name, o.name, o.purpose))
     # kept for that: a booking in an account tied to another area (its name as a word, a mirror into it, its participation) with
     # a payment to (from) that area of the opposite amount close by, at least as close as any payment it could pair with by
     # amount alone -- not taken for that other payment first (a loan to your partner booked on "Darlehen an Partnerin" next to
@@ -1593,7 +1637,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         # (only a payment that may pair with it by amount at all -- a transfer or pairable, never one paid for something: an
         # insurance of that amount on the day must not let a top-up take the contribution's counter-booking)
         near = min((gap(t) for t in by_amount.get(k, ()) if (says(t) or pairable(t)) and rival(t) and not own_other(t, o)), default=COUNTER_DAYS)
-        wants.extend((gap(t), t.id, o.id) for t, name in to_area[k] if gap(t) <= min(near, COUNTER_DAYS) and tied_word(o, name))
+        wants.extend((gap(t), t.id, o.id) for t, name in to_area[k] if gap(t) <= min(near, COUNTER_DAYS) and tied(o, name, whole=True))
     # one booking per payment to the area, the closest first: of two bookings by hand beside one such payment (lent by transfer
     # and the same amount in cash on that day) only one is kept -- the other still pairs by amount with the payment without
     # an IBAN (kept as well, it stayed a change in value, and the cash "without category")
@@ -1610,7 +1654,6 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     n_virtual = 0
     if int(((config.get("balance") or {}).get("months_back", 0) or 0)) <= 0 and months:
         first_mk = "%04d-%02d" % months[0]
-        cents = lambda x: int(round(x * 100))
         for u in sorted(flows, key=lambda x: ledger.accounts[x].name):
             own_txs = ledger.transactions(u)
             if not own_txs or verlauf.get(u) == "balances":
@@ -1622,7 +1665,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # only a booking nothing else explains: no category of income or expenses, no other account on its other side
             cands = [x for x in in_root if x.account_uuid != u and roles.get(x.account_uuid) == "cash" and x.id not in mate
                      and (by_cat[x.id] or pairable(x)) and partner.get(x.id) in (None, u)
-                     and month_key(x.booking_date) == fm and cents(x.amount) == -cents(op)]
+                     and month_key(x.booking_date) == fm and _cents(x.amount) == -_cents(op)]
             if len(cands) == 1:
                 o = cands[0]
                 n_virtual += 1
@@ -1640,11 +1683,10 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     # stays; not a change in value. Only offline accounts, never a car or a depot; one payment to one booking only: first where
     # the account is tied to the other area (an account mirror into it, its participation, its name in the account or booking),
     # then the rest -- a booking that two payments could claim stays as it was.
-    cents_ = lambda x: int(round(x * 100))
     pool: Dict[int, List[Tx]] = defaultdict(list)
     for o in in_root:
         if claimable(o) and mate.get(o.id) is None:
-            pool[cents_(o.amount)].append(o)
+            pool[_cents(o.amount)].append(o)
     claims_by: List[Tuple[Tx, List[Tx], List[Tx]]] = []
     rivals: Dict[int, List[Tx]] = defaultdict(list)      # amount in cents -> payments that pair by amount alone (no IBAN of yours)
     for amount_, lst in by_amount.items():
@@ -1661,7 +1703,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         if not name or name == self_name or (p_t in ledger.accounts and foreign_currency(ledger.accounts[p_t])) \
                 or paid_for_something(t):
             continue                                     # paid for something, or into another currency: no contribution
-        c = [o for o in pool.get(-cents_(t.amount), []) if abs((o.booking_date - t.booking_date).days) <= COUNTER_DAYS]
+        c = [o for o in pool.get(-_cents(t.amount), []) if abs((o.booking_date - t.booking_date).days) <= COUNTER_DAYS]
         lk = [o for o in c if tied(o, name)]
         # a booking not tied to that area which a payment without an IBAN could just as well belong to (the opposite amount, as
         # near or nearer, within PAIR_DAYS -- unpaired, or paired by amount alone with another booking by hand: among many of
@@ -1674,7 +1716,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             and (t.name or "").strip().casefold() != o.name.strip().casefold()
         c = [o for o in c if o in lk or not any(
             abs((r.booking_date - o.booking_date).days) <= (PAIR_DAYS if named(r, o) else min(PAIR_DAYS, abs((o.booking_date - t.booking_date).days)))
-            for r in rivals.get(cents_(t.amount), ()))]
+            for r in rivals.get(_cents(t.amount), ()))]
         if c:
             claims_by.append((t, lk, c))
     # in steps by distance (the same day, up to PAIR_DAYS, up to COUNTER_DAYS), each with the tied accounts first, and within a
@@ -1704,8 +1746,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         for ids, members in alike.items():
             if len(members) + len(ids) < 3 or any(n_claims[i] != len(members) for i in ids):
                 continue
-            same_t = len({(t.account_uuid, cents_(t.amount), t.booking_date, partner.get(t.id)) for t, _ in members}) == 1
-            same_o = len({(o.account_uuid, cents_(o.amount), o.booking_date) for o in members[0][1]}) == 1
+            same_t = len({(t.account_uuid, _cents(t.amount), t.booking_date, partner.get(t.id)) for t, _ in members}) == 1
+            same_o = len({(o.account_uuid, _cents(o.amount), o.booking_date) for o in members[0][1]}) == 1
             if not ((same_t and len(ids) <= len(members)) or (same_o and len(members) <= len(ids))):
                 continue
             books = sorted({o.id: o for o in members[0][1]}.values(), key=lambda o: (o.booking_date, o.id))
@@ -1729,7 +1771,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         loan taken up or repaid). Named \"<other area>: <account>\"; its counter-booking is behind the figure too."""
         ca = ledger.accounts[cb.account_uuid]
         r_c = roles.get(ca.uuid, "other")
-        row, kind = "Einlage/Entnahme %s / %s" % (other, ca.name), "external"
+        row, kind = "Einlage/Entnahme %s / %s" % (other, nm(ca)), "external"
         if r_c in ("participations", "receivables"):
             sec, grp = "investing", _grp(INVEST_GROUPS, r_c)
         elif company:
@@ -1737,7 +1779,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         else:                                            # a loan of yours: taken up and repaid apart (never a negative loan taken up)
             sec, grp = "financing", _grp(FIN_GROUPS, "drawdown" if t.amount > 0 else "repayment")
             row, kind = row + (" / Aufnahme" if t.amount > 0 else " / Tilgung"), ("drawdown" if t.amount > 0 else "repayment")
-        R.add(sec, row=row, mk=mk, amount=t.amount, account=ca.uuid, kind=kind, nw=False, lbl=("cf_einlage_auf", other, ca.name), **grp)
+        R.add(sec, row=row, mk=mk, amount=t.amount, account=ca.uuid, kind=kind, nw=False, lbl=("cf_einlage_auf", other, nm(ca)), **grp)
         R.ids[(sec, row)][mk].append(cb.id)
 
     def property_row(t: Tx, cat: str, obj: str, mk: str, det: str) -> None:
@@ -1788,30 +1830,31 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         the receivable paid back, the asset sold -- which lists no booking (it is listed with the interest or the category)."""
         nonlocal unclear
         loan = role in ("liabilities", "receivables")
+        name = nm(acc)
         if not loan and role not in ASSET_LIKE:
-            R.add("unclear", "Konto ohne Position", acc.name + " (Position unbekannt)", mk, t.amount, kind="unclear", tx=t.id,
-                  lbl=("cf_position_unbekannt", acc.name), glbl=("cf_konto_ohne_position",)); unclear += 1
+            R.add("unclear", "Konto ohne Position", name + " (Position unbekannt)", mk, t.amount, kind="unclear", tx=t.id,
+                  lbl=("cf_position_unbekannt", name), glbl=("cf_konto_ohne_position",)); unclear += 1
             return
         pos, obj = own_category(t)
         interest = loan and (_is_cost(t, cost_words) or (not obj and (pos == "loan_interest" or (role == "receivables" and pos == "capital_income"))))
         if interest and role == "liabilities":
-            R.add("financing", row=acc.name + " / Zinsen", mk=mk, amount=t.amount, account=acc.uuid, kind="interest", nw=True, lbl=("cf_name", acc.name), **_grp(FIN_GROUPS, "interest"))
+            R.add("financing", row=name + " / Zinsen", mk=mk, amount=t.amount, account=acc.uuid, kind="interest", nw=True, lbl=("cf_name", name), **_grp(FIN_GROUPS, "interest"))
             charged[acc.uuid][mk].append(t)
         elif interest:
             # interest on a loan you granted is investment income like any interest received (user, 2026-11-25) -- under
             # investing with it (DRS 21, user 2026-11-26); interest you pay stays with financing
             capital_row(t, mk, norm_cat(t.category_path))
         elif not category_row(t, pos, obj, mk):
-            R.add("valuation", acc.name, acc.name, mk, t.amount, account=acc.uuid, kind="account", nw=True)
+            R.add("valuation", name, name, mk, t.amount, account=acc.uuid, kind="account", nw=True)
             return
         if role == "liabilities" and not interest and t.amount < 0:      # a bill booked as owed: a debt taken up (never a negative repayment)
-            R.add("financing", row=acc.name + " / Aufnahme", mk=mk, amount=-t.amount, account=acc.uuid, kind="drawdown", nw=False, lbl=("cf_name", acc.name), tx=-1, **_grp(FIN_GROUPS, "drawdown"))
+            R.add("financing", row=name + " / Aufnahme", mk=mk, amount=-t.amount, account=acc.uuid, kind="drawdown", nw=False, lbl=("cf_name", name), tx=-1, **_grp(FIN_GROUPS, "drawdown"))
         elif role == "liabilities":
-            R.add("financing", row=acc.name + " / Tilgung", mk=mk, amount=-t.amount, account=acc.uuid, kind="repayment", nw=False, lbl=("cf_name", acc.name), tx=-1, **_grp(FIN_GROUPS, "repayment"))
+            R.add("financing", row=name + " / Tilgung", mk=mk, amount=-t.amount, account=acc.uuid, kind="repayment", nw=False, lbl=("cf_name", name), tx=-1, **_grp(FIN_GROUPS, "repayment"))
         elif role == "receivables":
-            R.add("investing", row=acc.name + " / Rückzahlung", mk=mk, amount=-t.amount, account=acc.uuid, kind="payback", nw=False, lbl=("cf_name", acc.name), tx=-1, **_grp(INVEST_GROUPS, "receivables"))
+            R.add("investing", row=name + " / Rückzahlung", mk=mk, amount=-t.amount, account=acc.uuid, kind="payback", nw=False, lbl=("cf_name", name), tx=-1, **_grp(INVEST_GROUPS, "receivables"))
         else:
-            R.add("investing", row=acc.name, mk=mk, amount=-t.amount, account=acc.uuid, kind="account", nw=False, tx=-1, **_grp(INVEST_GROUPS, role))
+            R.add("investing", row=name, mk=mk, amount=-t.amount, account=acc.uuid, kind="account", nw=False, tx=-1, **_grp(INVEST_GROUPS, role))
 
     # Money moved into (or out of) an account that has balances only -- a depot, a fixed deposit, a P2P account: its other
     # side is no booking, so nothing pairs. A booking without a category of its own (none, or a transfer's without a counterpart)
@@ -1873,8 +1916,10 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         e_to = emp_zu_konto.get(party_key(t))
         if e_to == "external":
             return None, "external", est
-        if e_to in root_leaves:
+        if takes(e_to):
             return e_to, "recipient", est
+        if e_to in root_leaves:                          # an account you chose that takes nothing: open, not Kontor's estimate in its place
+            return None, "", est
         if est:
             return est, "estimated", est
         return (None, "", None) if transfer or held else None
@@ -1928,7 +1973,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     by_loan: Dict[str, List[Tx]] = {u: [] for u in sorted(root_leaves) if roles.get(u) == "liabilities" and u in ledger.accounts
                                     and u not in capital and "kaution" not in fold_text(ledger.accounts[u].name)}
     paid: Dict[int, List[Tx]] = defaultdict(list)       # cents -> payments from the bank without a counterpart
-    own_cat = lambda x: bool(x.category_path) and not is_transfer(x.category_path) and place(x.category_path)[0] != "repayment"
+    own_cat = lambda x: bool(x.category_path) and not is_transfer(x.category_path) and place(norm_cat(x.category_path))[0] != "repayment"
     for x in in_root:
         if x.account_uuid in by_loan:
             by_loan[x.account_uuid].append(x)
@@ -2027,7 +2072,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             continue
         if t.id in part_of:                              # a rate of which the loan credits only the repayment (see above)
             x = part_of[t.id]
-            name = ledger.accounts[x.account_uuid].name
+            name = nm(ledger.accounts[x.account_uuid])
             paired.add(t.id)
             R.add("financing", row=name + " / Tilgung", mk=mk, amount=-x.amount, account=x.account_uuid, kind="repayment", nw=False, lbl=("cf_name", name),
                   **_grp(FIN_GROUPS, "repayment"))
@@ -2041,30 +2086,31 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             pacc = ledger.accounts[o.account_uuid]
             if o_role == "cash":
                 continue
+            pname = nm(pacc)
             if o_role in ASSET_LIKE:
-                R.add("investing", row=pacc.name, mk=mk, amount=t.amount, account=pacc.uuid, kind="account", nw=False, **_grp(INVEST_GROUPS, o_role))
+                R.add("investing", row=pname, mk=mk, amount=t.amount, account=pacc.uuid, kind="account", nw=False, **_grp(INVEST_GROUPS, o_role))
                 inbound[pacc.uuid][mk] += -t.amount
             elif o_role == "receivables":
-                R.add("investing", row=pacc.name + " / Rückzahlung", mk=mk, amount=t.amount, account=pacc.uuid, kind="payback", nw=False,
-                      lbl=("cf_name", pacc.name), **_grp(INVEST_GROUPS, "receivables"))
+                R.add("investing", row=pname + " / Rückzahlung", mk=mk, amount=t.amount, account=pacc.uuid, kind="payback", nw=False,
+                      lbl=("cf_name", pname), **_grp(INVEST_GROUPS, "receivables"))
             elif o_role == "liabilities" and t.amount > 0:      # paid out by the lender: a loan taken up (never "negative repayment")
-                R.add("financing", row=pacc.name + " / Aufnahme", mk=mk, amount=t.amount, account=pacc.uuid, kind="drawdown", nw=False,
-                      lbl=("cf_name", pacc.name), **_grp(FIN_GROUPS, "drawdown"))
+                R.add("financing", row=pname + " / Aufnahme", mk=mk, amount=t.amount, account=pacc.uuid, kind="drawdown", nw=False,
+                      lbl=("cf_name", pname), **_grp(FIN_GROUPS, "drawdown"))
             elif o_role == "liabilities":
-                R.add("financing", row=pacc.name + " / Tilgung", mk=mk, amount=t.amount, account=pacc.uuid, kind="repayment", nw=False,
-                      lbl=("cf_name", pacc.name), **_grp(FIN_GROUPS, "repayment"))
+                R.add("financing", row=pname + " / Tilgung", mk=mk, amount=t.amount, account=pacc.uuid, kind="repayment", nw=False,
+                      lbl=("cf_name", pname), **_grp(FIN_GROUPS, "repayment"))
             else:
-                R.add("unclear", "Umbuchung", "Umbuchung nach " + pacc.name, mk, t.amount, kind="unclear", tx=t.id,
-                      lbl=("cf_umbuchung_mit", pacc.name), glbl=("cf_umbuchung",)); unclear += 1
+                R.add("unclear", "Umbuchung", "Umbuchung nach " + pname, mk, t.amount, kind="unclear", tx=t.id,
+                      lbl=("cf_umbuchung_mit", pname), glbl=("cf_umbuchung",)); unclear += 1
             continue
         if p is not None and p in depots:               # into a depot valued by its balances: its valuation takes the rest
             pacc = ledger.accounts[p]
-            R.add("investing", row=pacc.name, mk=mk, amount=t.amount, account=p, kind="account", nw=False, **_grp(INVEST_GROUPS, "securities"))
+            R.add("investing", row=nm(pacc), mk=mk, amount=t.amount, account=p, kind="account", nw=False, **_grp(INVEST_GROUPS, "securities"))
             inbound[p][mk] += -t.amount
             continue
         if p is not None and p in root_leaves:          # an account of the area, but its booking is missing
-            R.add("unclear", "Umbuchung", "Umbuchung nach %s ohne Gegenbuchung" % ledger.accounts[p].name, mk, t.amount, kind="unclear", tx=t.id,
-                  lbl=("cf_ohne_gegenbuchung", ledger.accounts[p].name), glbl=("cf_umbuchung",)); unclear += 1
+            R.add("unclear", "Umbuchung", "Umbuchung nach %s ohne Gegenbuchung" % nm(ledger.accounts[p]), mk, t.amount, kind="unclear", tx=t.id,
+                  lbl=("cf_ohne_gegenbuchung", nm(ledger.accounts[p])), glbl=("cf_umbuchung",)); unclear += 1
             continue
         if p is not None and p in ledger.accounts and foreign_currency(ledger.accounts[p]):    # into another currency
             name = ledger.accounts[p].name
@@ -2123,7 +2169,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             note_recipient(t, party_key(t), cat0, target, how, (est, "depot" if est else ""))
             if target:
                 kind = roles.get(target) if roles.get(target) in INVEST_GROUPS else "other"
-                R.add("investing", row=ledger.accounts[target].name, mk=mk, amount=t.amount, account=target, kind="account", nw=False, **_grp(INVEST_GROUPS, kind))
+                R.add("investing", row=nm(ledger.accounts[target]), mk=mk, amount=t.amount, account=target, kind="account", nw=False, **_grp(INVEST_GROUPS, kind))
                 if target in depots:
                     inbound[target][mk] += -t.amount
                 elif verlauf.get(target) == "balances" and roles.get(target) in ASSET_LIKE:
@@ -2185,10 +2231,11 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # asset's account it is found as any transfer, without one it stands as "without target account" until you name it.
             buy = purchase_kind(cat)
             costs = buy == "costs"
-            auto = (c_to, "category") if c_to in root_leaves else (None, "external") if costs and not c_to \
+            auto = (c_to, "category") if takes(c_to) else (None, "external") if costs and not c_to \
                 else (None, "") if buy == "price" and not c_to \
                 else (depots[0], "depot") if len(depots) == 1 and not c_to else (None, "")
-            target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if e_to in root_leaves else auto
+            # (an account you chose that takes nothing: no target -- not Kontor's own choice in its place)
+            target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if takes(e_to) else (None, "") if e_to in root_leaves else auto
             kind = roles.get(target, "saving_group") if target else "saving_group"          # the kind of the account it goes into, else "saving"
             # one row per category -- what your choice per recipient sends elsewhere has a row of its own (its account, its
             # effect on the net worth); the category's row keeps its name (the key of your planning)
@@ -2196,9 +2243,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             if how == "external":
                 zeile, lbl = cat + " → extern", ("cf_anlage_extern", cat)
             elif how == "recipient" and target != auto[0]:
-                acc_t = ledger.accounts[target]                   # by its path where another account of the area has its name
-                same = any(ledger.accounts[u].name == acc_t.name for u in root_leaves if u != target and u in ledger.accounts)
-                zeile = "%s → %s" % (cat, acc_t.path if same else acc_t.name)
+                zeile = "%s → %s" % (cat, nm(ledger.accounts[target]))      # (by its path where another account of the area has its name)
             R.add("investing", row=zeile, mk=mk, amount=t.amount, account=target, kind="category", nw=how == "external",
                   **({"lbl": lbl} if lbl else {}), **_saving_grp(kind, company))
             if target in depots:
@@ -2241,7 +2286,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     # what it was for the plan (plan_hist): the usual payment, and a debt that keeps growing by its interest.
     R.plan_hist = {}
     for u, per in charged.items():
-        key = ("financing", ledger.accounts[u].name + " / Tilgung")
+        key = ("financing", nm(ledger.accounts[u]) + " / Tilgung")
         if key not in R.vals or roles.get(u) != "liabilities":
             continue
         credits: Dict[str, float] = defaultdict(float)
@@ -2253,19 +2298,19 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             more = round(min(max(R.vals[key].get(mk, 0.0), 0.0), max(-sum(x.amount for x in ts) - credits.get(mk, 0.0), 0.0)), 2)
             if more >= 0.005:
                 R.vals[key][mk] -= more
-                name = ledger.accounts[u].name
+                name = nm(ledger.accounts[u])
                 for i, x in enumerate(ts):
                     R.add("financing", row=name + " / Aufnahme", mk=mk, amount=more if i == 0 else 0.0, account=u, kind="drawdown", nw=False, lbl=("cf_name", name),
                           tx=x.id, **_grp(FIN_GROUPS, "drawdown"))
                 R.plan_hist[key] = before
     for u, fm, op in openings:
-        acc = ledger.accounts[u]
-        R.add("valuation", acc.name, acc.name + " / Anfangssaldo", fm, op, account=u, kind="opening", nw=True, lbl=("cf_anfangssaldo", acc.name))
+        name = nm(ledger.accounts[u])
+        R.add("valuation", name, name + " / Anfangssaldo", fm, op, account=u, kind="opening", nw=True, lbl=("cf_anfangssaldo", name))
     # a participation took a contribution: what it is worth more (or less) than the money paid in is its valuation
     for st, per in stake_in.items():
-        acc = ledger.accounts[st]
+        name = nm(ledger.accounts[st])
         for mk, v in per.items():
-            R.add("valuation", acc.name, acc.name, mk, -v, account=st, kind="account", nw=True)
+            R.add("valuation", name, name, mk, -v, account=st, kind="account", nw=True)
     # saving whose account is unknown: out of the net worth Kontor sees, until you name the account (Cashflow-Positionen) --
     # where it did go into a depot, that depot's change in value holds it, and this row takes it out again
     # a loan taken up or repaid by category: its debt is in none of your accounts, so the net worth Kontor sees moves by it
@@ -2376,7 +2421,7 @@ def reconcile(sektionen: List[dict], nw: Dict[str, float], liq: Dict[str, Option
 def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereich: dict, roles: Dict[str, str],
                   rule_warnings: Optional[List[str]] = None, progress: Optional[Callable[[float, str], None]] = None,
                   learned: Optional[dict] = None) -> dict:
-    """bereich: {"id", "name", "art", "anteil", "leaves": [Account]}; learned: patterns from your categories (categorize)"""
+    """bereich: {"id", "name", "kind", "share", "leaves": [Account]}; learned: patterns from your categories (categorize)"""
     step = progress or (lambda f, t: None)
     order = ledger.order()                      # Konten in der Reihenfolge von MoneyMoney
     bcfg = config.get("balance", {}) or {}
@@ -2388,10 +2433,13 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
     leaf_ids = {a.uuid for a in leaves}
     back = int(bcfg.get("months_back", 0) or 0)
     if back <= 0:
-        first_tx = min((t.booking_date for t in ledger.txs if t.account_uuid in leaf_ids), default=today)
+        # from the first booking on -- never from after today: an area whose only booking is still pending or dated ahead (a
+        # standing order next month) has the running month, not none (it stopped with "list index out of range")
+        first_tx = min(min((t.booking_date for t in ledger.txs if t.account_uuid in leaf_ids and t.booked), default=today), today)
         hist_cfg = state.get("history") or {}
         mm_cfg = state.get("history_mm") or {}
-        first_hist = min((k for u in leaf_ids for k in list(hist_cfg.get(u) or {}) + list(mm_cfg.get(u) or {})), default=None)
+        first_hist = min((k for u in leaf_ids for k in list(hist_cfg.get(u) or {}) + list(mm_cfg.get(u) or {})
+                          if isinstance(k, str) and MONTH_KEY.fullmatch(k)), default=None)          # (a key that is no month: never a first month)
         if first_hist and first_hist < month_key(first_tx):
             first_tx = date(int(first_hist[:4]), int(first_hist[5:]), 1)
         y0, m0 = first_tx.year, first_tx.month
@@ -2442,9 +2490,11 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
 
     # Konten mit Kontostaende-Verlauf: Depots -> Bewertung = Wertaenderung - Zufluesse;
     # andere Konten -> Korrektur = Saldoaenderung - eigene Buchungen (nur dort, wo ein eingetragener Stand abweicht)
+    row_name = row_names(leaves)                 # an account in the names of its rows (its own name, unless shared), as in classify
     for acc in leaves:
         if quelle.get(acc.uuid) == "balances":
             h = hist[acc.uuid]
+            name = row_name[acc.uuid]
             own: Dict[str, float] = defaultdict(float)
             if not acc.portfolio:
                 for t in ledger.transactions(acc.uuid):
@@ -2457,20 +2507,17 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                     val = round(delta - inbound[acc.uuid].get(mk, 0.0), 2)
                     first = fortgeschrieben.get(acc.uuid)
                     if abs(val) >= 0.005 and first and mk <= first:      # no balance known before: the first one carried back -- its own row
-                        R.add("valuation", acc.name, acc.name + " / unbekannt", mk, val, account=acc.uuid, kind="depot", nw=True,
-                              lbl=("cf_wert_unbekannt", acc.name, month_text(first)))
+                        R.add("valuation", name, name + " / unbekannt", mk, val, account=acc.uuid, kind="depot", nw=True,
+                              lbl=("cf_wert_unbekannt", name, month_text(first)))
                     elif abs(val) >= 0.005:
-                        R.add("valuation", acc.name, acc.name, mk, val, account=acc.uuid, kind="depot", nw=True)
+                        R.add("valuation", name, name, mk, val, account=acc.uuid, kind="depot", nw=True)
                 else:                                   # saving you sent there without a booking counts as paid in
                     val = round(delta - own.get(mk, 0.0) - ((getattr(R, "mapped_in", None) or {}).get(acc.uuid) or {}).get(mk, 0.0), 2)
                     if abs(val) >= 0.005:
-                        R.add("valuation", acc.name, acc.name + " / Korrektur Kontostand", mk, val, account=acc.uuid, kind="correction", nw=True,
-                              lbl=("cf_korrektur", acc.name))
+                        R.add("valuation", name, name + " / Korrektur Kontostand", mk, val, account=acc.uuid, kind="correction", nw=True,
+                              lbl=("cf_korrektur", name))
 
-    illiquid_roles = set(ILLIQUID_DEFAULT)      # fest nach Position (Liquiditaet und Wertpapiere gelten als verfuegbar)
-    illiquid_refs: Set[str] = set()
-
-    # Bilanzzeilen nach Positionen
+    # Bilanzzeilen nach Positionen ("illiquid": fixed by position, ILLIQUID_DEFAULT -- cash and securities count as available)
     bilanz_rows: List[dict] = []
     pos_sums: Dict[str, Dict[str, float]] = {}
     for role in ROLES:
@@ -2482,15 +2529,16 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
         werte = {mk: round(sum((hist[a.uuid][mk] or 0.0) for a in accs), 2) for mk in mkeys}
         pos_sums[role] = werte
         bilanz_rows.append({"id": "pos:" + role, "name": role_label(role), "path": role_label(role), "depth": 0, "group": True,
-                            "role": role, "illiquid": role in illiquid_roles, "depot": False, "offline": False, "inactive": False,
+                            "role": role, "illiquid": role in ILLIQUID_DEFAULT, "depot": False, "offline": False, "inactive": False,
                             "liabilities_side": role == "liabilities", "amounts": werte, "count": len(accs),
                             "inactive_list": sum(1 for a in accs if a.uuid in inactive)})
         for a in sorted(accs, key=lambda x: order.get(x.uuid, 10**9)):
-            illiq = (role in illiquid_roles) or (a.uuid in illiquid_refs) or any(x.uuid in illiquid_refs for x in ledger.ancestors(a.uuid))
             row = {"id": a.uuid, "name": a.name, "path": a.path, "depth": 1, "group": False, "role": role,
-                   "illiquid": illiq, "depot": a.portfolio, "offline": a.offline, "inactive": a.uuid in inactive,
+                   "illiquid": role in ILLIQUID_DEFAULT, "depot": a.portfolio, "offline": a.offline, "inactive": a.uuid in inactive,
                    "liabilities_side": role == "liabilities", "history_source": quelle.get(a.uuid, "transactions"), "projected_before": fortgeschrieben.get(a.uuid),
                    "amounts": {mk: hist[a.uuid][mk] for mk in mkeys}}
+            if row_name[a.uuid] != a.name:               # its name in the cash flow's rows, where another account has its name (row_names)
+                row["row_name"] = row_name[a.uuid]
             if a.portfolio:
                 wp = depot_holdings(a, row["amounts"], mkeys, today, state, (getattr(ledger, "portfolios", None) or {}).get(a.uuid), config)
                 if wp:
@@ -2625,7 +2673,7 @@ def shareholder_ids(ledger: Ledger) -> Set[str]:
 
 def equity_ratio(ledger: Ledger, config: dict, roles: Dict[str, str], bereiche: List[dict], datasets: Dict[str, dict]) -> None:
     """Equity ratio looking through the companies (alpha): equity / (equity + debts) per month, written to
-    ds["bilanz"]["ek_quote"] with every part, so the calculation can be followed in the interface.
+    ds["balance"]["equity_ratio"] with every part, so the calculation can be followed in the interface.
 
     - Debts: accounts with a negative balance -- not participations (their debts come in through the look-through) and not
       capital or shareholder accounts (equity of the partners, also as loans) -- plus, for each company linked by a
@@ -2725,30 +2773,6 @@ PLAN_MODELS = {
 PLAN_SIDES = {"income": ("income",), "expenses": ("expenses", "investing", "financing")}     # the sections each side's default plans
 
 
-# plan keys of rows that moved: interest and dividends received went from income to investing (DRS 21, 3.17.101)
-PLAN_ROWS_MOVED = {"income/Kapitalerträge": "investing/Kapitalerträge"}
-
-
-def moved_plan_rows(rows: Dict[str, Any]) -> Dict[str, Any]:
-    """The plan's rows (key -> your settings) with the keys of moved rows renamed: your plan of a row goes with it, the old key
-    goes. Where both stand, they are joined field by field -- the new key's settings, own values and categories win. The
-    service renames them in plan.json as it reads it, so that a change or a reset afterwards works on the one key."""
-    out = dict(rows)
-    for old, new in PLAN_ROWS_MOVED.items():
-        if old not in out:
-            continue
-        was, now = out.pop(old), out.get(new)
-        if not isinstance(was, dict) or not isinstance(now, dict):
-            out[new] = now if isinstance(now, dict) else was
-            continue
-        joined = dict(was, **now)
-        for k in ("amounts", "categories"):
-            if isinstance(was.get(k), dict) and isinstance(now.get(k), dict):
-                joined[k] = dict(was[k], **now[k])
-        out[new] = joined
-    return out
-
-
 def plan_side(section: str) -> str:
     return "income" if section == "income" else "expenses"
 
@@ -2769,6 +2793,18 @@ def _plan_num(v: Any) -> Optional[float]:
     return f if f == f and abs(f) != float("inf") else None
 
 
+# % a year a rate of the planning may be (an increase, the inflation, a return, a loan's interest): below -100 % nothing is
+# left to shrink (and a month's part of it would be no real number), above the upper end the figures run out of every range.
+# The service refuses anything else (service.plan_percent); what a file holds all the same is taken as the nearest end.
+PLAN_RATE_MIN, PLAN_RATE_MAX = -100.0, 1000.0
+
+
+def plan_rate(v: Any, default: float = 0.0) -> float:
+    """A rate in % a year as the plan takes it: within PLAN_RATE_MIN ... PLAN_RATE_MAX; no number: the default."""
+    f = _plan_num(v)
+    return default if f is None else max(PLAN_RATE_MIN, min(PLAN_RATE_MAX, f))
+
+
 def plan_rule(cfg: Any, area: bool = False) -> dict:
     """The own rule of a position, a category or a side of the area's default -- only what it sets: the method (fixed amount and
     annual amount with their amount) and the increase in % p.a. (0: none)."""
@@ -2782,19 +2818,18 @@ def plan_rule(cfg: Any, area: bool = False) -> dict:
             out["amount"] = _plan_num(cfg.get("amount")) or 0.0
     g = _plan_num(cfg.get("increase_percent_pa"))
     if g is not None:
-        out["increase_percent_pa"] = g
+        out["increase_percent_pa"] = plan_rate(g)
     return out
 
 
 def plan_defaults(plan: dict) -> Dict[str, dict]:
-    """The area's default rule for each side (income; expenses with investing and financing): its method and, where set, its
-    increase. Settings from before the rules per side: "default_method" for both."""
-    dm = plan.get("default_method") if plan.get("default_method") in PLAN_AREA_METHODS else "rolling12"
+    """The area's default rule for each side (income; expenses with investing and financing): its method (none set: the
+    average of 12 months) and, where set, its increase."""
     d = plan.get("defaults") if isinstance(plan.get("defaults"), dict) else {}
     out = {}
     for side in ("income", "expenses"):
         r = plan_rule(d.get(side), area=True)
-        r.setdefault("method", dm)
+        r.setdefault("method", "rolling12")
         out[side] = r
     return out
 
@@ -2810,6 +2845,36 @@ def plan_model(plan: dict) -> Optional[str]:
 
 def _year_before(mk: str) -> str:
     return "%04d-%s" % (int(mk[:4]) - 1, mk[5:])
+
+
+def _year_ago(actual: Dict[str, float], closed: Set[str], planned: Dict[str, float], mk: str) -> Tuple[Optional[float], Optional[str], int]:
+    """What "the month a year before" is for the plan month mk: (its amount, the month, years back). The closed month a year
+    before, else that month's plan. Never the running month -- it is not complete (on its second day nothing of it is booked
+    yet, and the plan a year on was 0): the closed month a year further back instead, with the increase of two years. Neither
+    known (before the first month of the data): (None, None, 0) -- planned as the average of the last 12 closed months."""
+    ly = _year_before(mk)
+    if ly in closed:
+        return actual.get(ly, 0.0), ly, 1
+    if ly in planned:
+        return planned[ly], ly, 1
+    ly2 = _year_before(ly)
+    if ly2 in closed:
+        return actual.get(ly2, 0.0), ly2, 2
+    return None, None, 0
+
+
+def _prev_year_plan(p: dict, actual: Dict[str, float], closed: Set[str], mk: str, average: float, growth: float, i: int) -> float:
+    """The plan month mk (the i-th) by the month a year before (_year_ago) and its increase. Where that is not the plain month
+    a year before, p["prev"][mk] says what it rests on, for the explanation: {"month", "value", "years": 2} -- the running
+    month's place taken by the year before it --, or {"average": True} -- no such month known: as the average of 12 months
+    plans it (p["base"])."""
+    v, month, years = _year_ago(actual, closed, p["amounts"], mk)
+    if v is None:
+        p.setdefault("prev", {})[mk] = {"average": True}
+        return average * _plan_factor("", growth, i)
+    if years != 1:
+        p.setdefault("prev", {})[mk] = {"month": month, "value": round(v, 2), "years": years}
+    return v * _plan_factor("prev_year", growth, i) ** years
 
 
 def _round_group(raws: List[float]) -> List[float]:
@@ -2860,12 +2925,16 @@ def _plan_basis(method: str, hist: List[float], months: List[str], amount: Optio
 
 
 def _plan_factor(method: str, growth: float, i: int) -> float:
-    """The increase of the i-th plan month (0: the first): month by month; prev_year: one year on the month a year before."""
-    return 1 + growth / 100.0 if method == "prev_year" else (1 + growth / 100.0) ** ((i + 1) / 12.0)
+    """The increase of the i-th plan month (0: the first): month by month; prev_year: one year on the month a year before.
+    (Never below -100 % a year: a month's part of less would be no real number.)"""
+    base = 1 + max(growth, PLAN_RATE_MIN) / 100.0
+    return base if method == "prev_year" else base ** ((i + 1) / 12.0)
 
 
 def _overrides(cfg: dict, future: List[str]) -> Dict[str, float]:
-    return {mk: float(v) for mk, v in (cfg.get("amounts") or {}).items() if mk in future and _plan_num(v) is not None}
+    """Your own values of a row or category for plan months (what is no number does not count)."""
+    own = cfg.get("amounts") if isinstance(cfg.get("amounts"), dict) else {}
+    return {mk: _plan_num(v) for mk, v in own.items() if mk in future and _plan_num(v) is not None}
 
 
 def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], full_months: List[str],
@@ -2879,8 +2948,12 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
     own by their suggestion."""
     key = sec + "/" + z["row"]
     sign = (lambda v: v) if plan_sec(sec, z) == "income" else (lambda v: -abs(v))
+    # a fixed or annual amount of an expense is money out, however you write it -- as a budget is (1000 planned +1000, and
+    # the month's expenses rose by it); investing and financing go both ways: there the sign you give counts
+    outflow = (lambda v: v if v is None else -abs(v) + 0.0) if sec == "expenses" else (lambda v: v)
+    closed = set(full_months)
     ov = _overrides(cfg, future)
-    method, amount, g = rule["method"], rule.get("amount"), rule["increase"]
+    method, amount, g = rule["method"], outflow(rule.get("amount")), rule["increase"]
     head = {"method": method, "from": rule["from"], "increase": g, "inc_from": rule["inc_from"]}
     if method in ("fix", "yearly_amount"):
         head["amount"] = amount
@@ -2894,12 +2967,11 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
                          "amounts": {}, "proposal": {}, "overwritten": sorted(ov), "rule": head, "base": info}
         for i, mk in enumerate(future):
             if method == "prev_year":
-                ly = _year_before(mk)
-                v = (z["amounts"][ly] if ly in z["amounts"] else p["amounts"].get(ly, 0.0)) * _plan_factor(method, g, i)
+                v = _prev_year_plan(p, z["amounts"], closed, mk, basis, g, i)
             else:
                 v = basis * _plan_factor(method, g, i)
-            p["proposal"][mk] = round(v, 2)
-            p["amounts"][mk] = ov.get(mk, round(v, 2))
+            p["proposal"][mk] = round(v, 2) + 0.0            # (+ 0.0: never −0,00 -- an expense that an increase of −100 % takes to nothing)
+            p["amounts"][mk] = ov.get(mk, p["proposal"][mk])
         return
     ccfg = cfg.get("categories") if isinstance(cfg.get("categories"), dict) else {}
     cats = []
@@ -2907,7 +2979,7 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
         c = d.get("category") or ""
         own_cfg = ccfg.get(c) if isinstance(ccfg.get(c), dict) else {}
         own = plan_rule(own_cfg)
-        r = {"method": own["method"], "from": "category", "amount": own.get("amount")} if "method" in own else {"method": method, "from": rule["from"], "amount": amount}
+        r = {"method": own["method"], "from": "category", "amount": outflow(own.get("amount"))} if "method" in own else {"method": method, "from": rule["from"], "amount": amount}
         r["increase"], r["inc_from"] = (own["increase_percent_pa"], "category") if "increase_percent_pa" in own else (g, rule["inc_from"])
         hist = [d["amounts"].get(mk, 0.0) for mk in full_months]
         cats.append({"d": d, "cat": c, "r": r, "own": own, "ov": _overrides(own_cfg, future), "hist": hist, "w": sum(hist[-12:]),
@@ -2956,11 +3028,10 @@ def plan_position(z: dict, sec: str, cfg: dict, rule: dict, future: List[str], f
             if c["group"]:
                 raw[k] = c["base"] * _plan_factor("", gr, i)
             elif m == "prev_year":
-                ly, dp = _year_before(mk), c["d"]["plan"]
-                raw[k] = (c["d"]["amounts"][ly] if ly in c["d"]["amounts"] else dp["amounts"].get(ly, 0.0)) * _plan_factor(m, gr, i)
+                raw[k] = _prev_year_plan(c["d"]["plan"], c["d"]["amounts"], closed, mk, c["base"], gr, i)
             else:
                 raw[k] = c["base"] * _plan_factor(m, gr, i)
-        prop = {k: round(v, 2) for k, v in raw.items()}
+        prop = {k: round(v, 2) + 0.0 for k, v in raw.items()}
         for members in groups.values():                   # a shared amount: its parts add up to it to the cent
             ks = [cats.index(c) for c in members]
             for k, v in zip(ks, _round_group([raw[k] for k in ks])):
@@ -3036,11 +3107,14 @@ def _from_actual_value(series: Dict[str, float], value: float, last: str, future
 
 
 def _event_months(ev: dict, future: List[str]) -> List[str]:
+    """The plan months an event falls into. A month that is none (the service takes YYYY-MM only): never; an end that is
+    none: as without one."""
     start = str(ev.get("month") or "")[:7]
-    if len(start) != 7:
+    if not MONTH_KEY.fullmatch(start):
         return []
     rep = ev.get("recurrence") or "once"
-    bis = str(ev.get("date_to") or "")[:7] or future[-1]
+    bis = str(ev.get("date_to") or "")[:7]
+    bis = bis if MONTH_KEY.fullmatch(bis) else future[-1]
     out = []
     for mk in future:
         if mk < start or mk > bis:
@@ -3060,24 +3134,26 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     """Planung auf einen Bereichs-Datensatz anwenden (in place).
     fremd_nw: Nettovermoegensplan anderer Bereiche (id -> {mk: nw}) fuer Beteiligungskonten.
     immo: Immobilienkalkulationen dieses Bereichs mit Planreihen (siehe realestate.planreihen) und Zuordnungen."""
-    horizon = max(1, min(240, int(plan.get("horizon_months", 24))))
+    # what plan.json holds is read so that nothing in it stops the plan: a figure that is no number counts as not set, a rate
+    # outside PLAN_RATE_MIN ... PLAN_RATE_MAX as its nearest end (the service refuses both when you enter them)
+    months_ahead = _plan_num(plan.get("horizon_months"))
+    horizon = max(1, min(240, int(months_ahead if months_ahead is not None else 24)))
     defaults = plan_defaults(plan)
-    inflation = float(plan.get("inflation_percent_pa", 2.0) or 0.0)
-    growth_default = {"expenses": float(plan.get("expense_increase_percent_pa", inflation) if plan.get("expense_increase_percent_pa") is not None else inflation),
-                      "income": float(plan.get("income_increase_percent_pa") or 0.0)}
-    rendite = float(plan.get("return_percent_pa") or 0.0)
+    inflation = plan_rate(plan.get("inflation_percent_pa"), 2.0)
+    growth_default = {"expenses": plan_rate(plan.get("expense_increase_percent_pa"), inflation), "income": plan_rate(plan.get("income_increase_percent_pa"))}
+    rendite = plan_rate(plan.get("return_percent_pa"))
     budgets: Dict[str, float] = dataset.get("budgets") or {}
-    rows_cfg: Dict[str, dict] = {k: v for k, v in (plan.get("rows", {}) or {}).items() if isinstance(v, dict)}
-    rows_cfg = moved_plan_rows(rows_cfg)               # a row that moved to another section keeps your plan of it
+    rows_cfg: Dict[str, dict] = {k: v for k, v in (plan.get("rows") or {}).items() if isinstance(v, dict)} if isinstance(plan.get("rows"), dict) else {}
     row_of_cat: Dict[str, str] = {}               # category -> the row it counts in (budgets of a category above several rows)
     for sek in dataset.get("cashflow", {}).get("sections", []):
         for z in sek["rows"]:
             for d in z.get("details") or []:
                 if d["category"]:
                     row_of_cat[d["category"]] = sek["name"] + "/" + z["row"]
-    loans_plan: Dict[str, dict] = plan.get("loans", {}) or {}
-    wert_cfg: Dict[str, dict] = plan.get("appreciation", {}) or {}
-    events: List[dict] = [e for e in (plan.get("events") or []) if isinstance(e, dict) and e.get("active", True)]
+    per_name = lambda v: {k: x for k, x in v.items() if isinstance(x, dict)} if isinstance(v, dict) else {}
+    loans_plan: Dict[str, dict] = per_name(plan.get("loans"))
+    wert_cfg: Dict[str, dict] = per_name(plan.get("appreciation"))
+    events: List[dict] = [e for e in (plan.get("events") if isinstance(plan.get("events"), list) else []) if isinstance(e, dict) and e.get("active", True)]
     ist = dataset["months"]
     cur = dataset["actual_until"]
     full_months = [mk for mk in ist if mk < cur]
@@ -3099,7 +3175,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     sec_by_name = {s["name"]: s for s in sektionen}
 
     def resolve_ref(ref: Optional[str]) -> Optional[str]:
-        if not ref:
+        if not ref or not isinstance(ref, str):
             return None
         u = ref.split("|", 1)[0].strip()
         if u in by_uuid:
@@ -3122,7 +3198,8 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     payout: Dict[str, float] = {}                                 # geplante Ausschuettungen aller Objekte je Monat
     for im in immo or []:
         reihen = im.get("series_data") or {}
-        name = str(im.get("name") or "Immobilie")
+        name = str(im.get("name") or "Immobilie")           # (in the rows' names, the keys of your planning; shown: lbl)
+        shown = str(im.get("name") or tr("immobilie"))
         rent = reihen.get("rent", {})
         costs = {mk: reihen.get("costs", {}).get(mk, 0.0) + reihen.get("reserve", {}).get(mk, 0.0) for mk in future}
         # the property's own rows (its categories, classify: objekt) take the calculation; without actual figures new rows
@@ -3136,7 +3213,7 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
                         immo_rows[(sec_name, z["row"])] = series
             else:
                 immo_extra.append({"section": sec_name, "group": row, "row": row, "kind": "property", "nw": True, "amounts": series,
-                                   "property_name": name, "lbl": [key, name]})
+                                   "property_name": name, "lbl": [key, shown]})
         for lname, ref in (im.get("loan_accounts") or {}).items():
             u = resolve_ref(ref)
             if u and lname in (reihen.get("loans") or {}):
@@ -3171,23 +3248,42 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     for u in list(immo_wert):
         if now.get(u) is not None:
             immo_wert[u] = _from_actual_value(immo_wert[u], now[u], ist[-1], future)
+    # A calculation's loan the cash flow has no rows for yet (paid out, no rate booked so far): its interest and repayment get
+    # rows of their own, as the calculation's rent and costs do -- named as the first booked rate will name them. (The planned
+    # debt followed the calculation all the same: the rates were missing in the bank balance, and the net worth rose by
+    # them as a change in value.)
+    for u, series in immo_loans.items():
+        acc = by_uuid.get(u)
+        if acc is None:
+            continue
+        have = {z["kind"] for z in sec_by_name["financing"]["rows"] if z.get("account") == u and (z.get("lbl") or [""])[0] != "cf_einlage_auf"}
+        label = acc.get("row_name") or acc["name"]
+        for kind, tail, changes_nw in (("repayment", " / Tilgung", False), ("interest", " / Zinsen", True)):
+            if kind not in have and any(abs(float((series.get(kind) or {}).get(mk, 0.0))) >= 0.005 for mk in future):
+                g = _grp(FIN_GROUPS, kind)
+                sec_by_name["financing"]["rows"].append({"row": label + tail, "group": g["group"], "account": u, "kind": kind, "nw": changes_nw,
+                                                         "lbl": ["cf_name", label], "glbl": list(g["glbl"]), "ord": g["ord"],
+                                                         "amounts": {mk: 0.0 for mk in ist}, "synthetic": True})
 
     # 0b. Ereignisse: Zeilen anlegen
     event_moves: Dict[str, List[Tuple[Optional[str], Optional[str], float]]] = defaultdict(list)   # mk -> [(von, nach, betrag)]
     liquid_ids = {r["id"] for r in leaf_rows if r["role"] == "cash"}
     event_rows: Dict[Tuple[str, str], Dict[str, float]] = {}
+    event_lbl: Dict[str, list] = {}                # the row of an event (the key of your planning) -> how it is shown in your language
     for ev in events:
-        betrag = float(str(ev.get("amount") or 0).replace(",", ".") or 0)
+        betrag = _plan_num(ev.get("amount")) or 0.0
         months_ = _event_months(ev, future)
         if not betrag or not months_:
             continue
         art = ev.get("kind") or "reallocation"
-        text = ev.get("text") or "Ereignis"
+        text = str(ev.get("text") or "").strip()
+        zeile = ("Ereignis: " + text) if text else "Ereignis"
+        event_lbl[zeile] = ["cf_ereignis", text] if text else ["cf_ereignis_ohne"]
         von = resolve_ref(ev.get("date_from"))
         nach = resolve_ref(ev.get("after"))
         if art in ("income", "expense"):
             sec = "income" if art == "income" else "expenses"
-            key = (sec, "Ereignis: " + text)
+            key = (sec, zeile)
             event_rows.setdefault(key, {})
             for mk in months_:
                 event_rows[key][mk] = event_rows[key].get(mk, 0.0) + (betrag if art == "income" else -betrag)
@@ -3203,14 +3299,14 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             other = nach if von_liq else von
             orow = by_uuid.get(other, {})
             sec = "financing" if orow.get("role") == "liabilities" else "investing"
-            key = (sec, "Ereignis: " + text)
+            key = (sec, zeile)
             event_rows.setdefault(key, {})
             for mk in months_:
                 event_rows[key][mk] = event_rows[key].get(mk, 0.0) + (-betrag if von_liq else betrag)
     for (sec, zeile), vals in event_rows.items():
         sek = sec_by_name[sec]
-        sek["rows"].append({"row": zeile, "group": "Geplante Ereignisse", "account": None, "kind": "event",
-                              "nw": sec in ("income", "expenses"), "amounts": {mk: 0.0 for mk in ist}, "synthetic": True})
+        sek["rows"].append({"row": zeile, "group": "Geplante Ereignisse", "account": None, "kind": "event", "lbl": event_lbl[zeile],
+                              "glbl": ["cf_g_ereignisse"], "nw": sec in ("income", "expenses"), "amounts": {mk: 0.0 for mk in ist}, "synthetic": True})
         fixed_rows[(sec, zeile)] = (vals, "event")
 
     # 1. Planwerte je Zeile: the deepest rule counts, field by field -- the category's, the position's, the area's default
@@ -3262,10 +3358,11 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             for part, key in (("interest", "interest"), ("repayment", "repayment")):
                 z = parts.get(part)
                 if z:
+                    yours = _overrides(rows_cfg.get("financing/" + z["row"], {}), future)
                     for mk in future:
                         v = round(float(series.get(key, {}).get(mk, 0.0)), 2)
                         z["plan"]["proposal"][mk] = v
-                        if mk not in (rows_cfg.get("financing/" + z["row"], {}).get("amounts") or {}):
+                        if mk not in yours:
                             z["plan"]["amounts"][mk] = v
                     z["plan"]["method"] = "property"
                     z["plan"]["rule"] = {"method": "property", "from": "fixed"}
@@ -3273,8 +3370,8 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
         lp = dict(loans_cfg.get(uuid, {}))
         lp.update(loans_plan.get(name, {}))
         rate, rates = None, []
-        if lp.get("interest_percent_pa") is not None:
-            rate = float(lp["interest_percent_pa"])
+        if _plan_num(lp.get("interest_percent_pa")) is not None:
+            rate = plan_rate(lp["interest_percent_pa"])
         elif lp.get("rate_list"):
             rates = lp["rate_list"]          # the booking rule's rates: a change entered for a later date counts from then, as booked
             rate = _rate_at(rates, date(int(future[0][:4]), int(future[0][5:]), 1))
@@ -3282,13 +3379,13 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             continue
         tilg, zins = parts.get("repayment"), parts.get("interest")
         pay_hist = [((tilg.get("plan_hist") or tilg["amounts"])[mk] if tilg else 0.0) + (zins["amounts"][mk] if zins else 0.0) for mk in full_months[-12:]]
-        payment = float(lp.get("payment") or (round(-sum(pay_hist) / len(pay_hist), 2) if pay_hist else 0.0))
+        payment = _plan_num(lp.get("payment")) or (round(-sum(pay_hist) / len(pay_hist), 2) if pay_hist else 0.0)
         kind = lp.get("kind") or ("liability" if acc.get("role") == "liabilities" else "forderung" if acc.get("role") == "receivables" else None)
         loan_state[uuid] = {"rate": rate, "rates": rates, "payment": payment, "model": lp.get("model", "remaining_debt_monthly"), "kind": kind,
                             "base_set": {str(k): abs(_plan_num(v)) for k, v in (lp.get("base_override") or {}).items() if _plan_num(v) is not None},
                             "repay": tilg, "interest": zins, "name": name,
-                            "ov_t": (rows_cfg.get("financing/" + tilg["row"], {}).get("amounts") or {}) if tilg else {},
-                            "ov_z": (rows_cfg.get("financing/" + zins["row"], {}).get("amounts") or {}) if zins else {}}
+                            "ov_t": _overrides(rows_cfg.get("financing/" + tilg["row"], {}), future) if tilg else {},
+                            "ov_z": _overrides(rows_cfg.get("financing/" + zins["row"], {}), future) if zins else {}}
 
     # 3. Fortschreibung je Konto
     liq_total = {mk: round(sum((r["amounts"][mk] or 0.0) for r in leaf_rows if r["role"] == "cash"), 2) for mk in ist}
@@ -3308,9 +3405,10 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     for r in leaf_rows:
         w = wert_cfg.get(r["name"]) or wert_cfg.get(r["path"]) or wert_cfg.get(r["id"])
         if w and w.get("area"):
-            fremd_link[r["id"]] = (str(w["area"]), float(w.get("share", 1.0)))
+            share = _plan_num(w.get("share"))
+            fremd_link[r["id"]] = (str(w["area"]), 1.0 if share is None else share)
         elif w and (w.get("percent_pa") not in (None, "") or w.get("base") not in (None, "")):
-            growth_of[r["id"]] = (float(w.get("percent_pa") or 0.0), (float(w["base"]) if w.get("base") not in (None, "") else None))
+            growth_of[r["id"]] = (plan_rate(w.get("percent_pa")), _plan_num(w.get("base")))
         elif rendite and (r["depot"] or r["role"] in ("securities", "term_investments")):
             growth_of[r["id"]] = (rendite, None)
 
@@ -3401,7 +3499,10 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
             v = z["plan"]["amounts"].get(mk, 0.0)
             if z.get("account") in bal and (z["kind"] in ("account", "category", "payback") or z in counter_rows):
                 bal[z["account"]] = round(bal[z["account"]] - v, 2)
-            elif z["kind"] == "external":
+            elif z["kind"] == "external" and not z["nw"]:
+                # into a participation held here: it stays in the net worth (carried on as "contributions"). A payment that
+                # leaves it -- to another area of yours, to a company not kept here (nw) -- is planned as it counts in the
+                # actual months: the net worth falls by it (it stood among the participations, with a change in value to match)
                 einlagen_plan[mk] = einlagen_plan.get(mk, 0.0) - v
         # Wertentwicklung / Kalkulation / Beteiligung an anderem Bereich
         for uuid, (pct, basis) in growth_of.items():
@@ -3489,9 +3590,10 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     dataset["plan"] = {"horizon_months": horizon, "inflation_percent_pa": inflation,
                        "income_increase_percent_pa": growth_default["income"], "expense_increase_percent_pa": growth_default["expenses"],
                        "expense_rate_own": plan.get("expense_increase_percent_pa") is not None,
-                       "return_percent_pa": rendite, "fi_real_return_percent": float(plan.get("fi_real_return_percent") or 3.0),
+                       "return_percent_pa": rendite, "fi_real_return_percent": plan_rate(plan.get("fi_real_return_percent")) or 3.0,
                        "defaults": defaults, "model": plan_model(plan), "models": PLAN_MODELS,
-                       "rows": rows_cfg, "loans": loans_plan, "appreciation": wert_cfg, "events": plan.get("events") or []}
+                       "rows": rows_cfg, "loans": loans_plan, "appreciation": wert_cfg,
+                       "events": [e for e in plan.get("events") or [] if isinstance(e, dict)] if isinstance(plan.get("events"), list) else []}
     return dataset
 
 
@@ -3531,7 +3633,7 @@ def kennzahlen(dataset: dict, plan: dict, liq_total: Dict[str, float], full_mont
     operativ = sum(sums[mk]["operating"] for mk in last12)
     cur = dataset["actual_until"]
     liq = liq_total.get(cur, 0.0)
-    real = float(plan.get("fi_real_return_percent") or 3.0)
+    real = plan_rate(plan.get("fi_real_return_percent")) or 3.0
     monatlich = ausgaben + zinsen
     benoetigt = round(monatlich * 12 / (real / 100.0), 2) if real > 0 and monatlich > 0 else None
     lnw = dataset["balance"]["liquid_net_worth"][cur]

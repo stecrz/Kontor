@@ -664,6 +664,31 @@ class CashflowCases(Reconciles):
         finally:
             i18n.set_lang("de")
 
+    def test_an_area_whose_only_booking_lies_ahead_has_the_running_month(self):
+        """An area with nothing but a booking dated after today (a standing order next month, booked or still pending): its
+        months began after the running one -- none at all, and the area stopped with "list index out of range". It has the
+        running month; a pending booking counts for no month's start."""
+        today = date(2026, 12, 1)
+        for extra in ({}, {"booked": False}):
+            data = build([(1, "giro", date(2026, 11, 5), 3000.0, {"cat": "Gehalt"}), (2, "kind", date(2027, 1, 2), 50.0, dict({"name": "Oma"}, **extra))], today=today)
+            self.assertAddsUp(data)
+            self.assertEqual((data["Kinder"]["months"], data["Kinder"]["actual_until"], data["Privat"]["months"]), (["2026-12"], "2026-12", ["2026-11", "2026-12"]), extra)
+            report.apply_plan(data["Kinder"], {}, core.merged_config({}))        # and its plan is calculated
+            self.assertEqual(data["Kinder"]["plan_months"][0], "2027-01")
+        # an old pending booking is no first month either (nothing of it is booked)
+        data = build([(1, "giro", date(2026, 11, 5), 3000.0, {"cat": "Gehalt"}), (2, "giro", date(2026, 8, 2), -50.0, {"cat": "Lebensmittel", "booked": False})], today=today)
+        self.assertEqual(data["Privat"]["months"], ["2026-11", "2026-12"])
+        # the months of an account's history view: a balance kept under a key that is no month never counts (from "2019-13" the
+        # months were counted on without end -- the view never answered), nor does it start an area's months
+        led = make_ledger([(1, "giro", date(2026, 11, 5), 3000.0, {})])
+        ms = report.account_months(led, led.accounts["giro"], today, ["2019-13", "2019-00", "03/2027", 7, "2025-06"])
+        self.assertEqual((ms[0], ms[-1], len(ms)), ((2025, 6), (2026, 12), 19))
+        for source in ("transactions", "balances"):
+            config = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}, "history_source": {"Giro": source}}})
+            ds = report.build_dataset(led, config, {"history": {"giro": {"2019-13": 5.0, "2019-00": 5.0}}}, today,
+                                      next(b for b in core.bereiche_for(led, config) if b["name"] == "Privat"), {k: v[2] for k, v in ACCOUNTS.items()})
+            self.assertEqual((ds["months"], ds["balance"]["net_worth"]["2026-12"]), (["2026-11", "2026-12"], 3000.0), source)
+
 
 class ReviewCases(Reconciles):
     """Cases found in the independent review of 3.13.4."""
@@ -1025,11 +1050,31 @@ class Positions(Reconciles):
         self.assertEqual(r["Sparen / ETF"]["amounts"].get("2026-02", 0.0), 0.0)
 
     def test_target_account_counts_below_too(self):
+        """The account set for a saving category counts for the categories below it -- an account that takes money without a
+        booking of its own (kept by its balances). One kept by its bookings takes nothing (a choice from before its history
+        was changed, or made through the interface): the payment stands "without target account", as with none -- its row
+        said a transfer that arrived nowhere, and the check kept a rest of the whole amount."""
+        roles = {k: v[2] for k, v in ACCOUNTS.items()}
+        txs = [(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Gehalt"}), (2, "giro", date(2026, 2, 5), -400.0, {"cat": "Sparen\\Bausparvertrag"})]
         cfg = {"cashflow": {"category_to_account": {"Sparen": "Auto"}}}
-        data = build([(1, "giro", date(2026, 2, 5), -400.0, {"cat": "Sparen\\Bausparvertrag"})], cfg)
+        data = build(txs, dict(cfg, balance={"roles": roles, "history_source": {"Auto": "balances"}}))
         self.assertAddsUp(data)
         z = rows(data["Privat"])["Sparen / Bausparvertrag"]
         self.assertEqual((z["account"], z["nw"]), ("auto", False))
+        data = build(txs, cfg)                                                  # "Auto" kept by its bookings: nothing arrives there
+        self.assertAddsUp(data)
+        r = rows(data["Privat"])
+        self.assertEqual((r["Sparen / Bausparvertrag"]["account"], r["Sparen / Bausparvertrag"]["nw"]), (None, False))
+        self.assertEqual(r["Anlage ohne Zielkonto"]["amounts"]["2026-02"], -400.0)
+        self.assertEqual(data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "")          # open: "please choose"
+        # ... chosen for the recipient: open as well -- not the area's only depot in its place (you said where it went)
+        who = report.party_key(next(t for t in make_ledger(txs).txs if t.id == 2))
+        for name in ("Auto", "Tagesgeld"):
+            data = build(txs, {"cashflow": {"recipient_to_account": {"g-Privat": {who: name}}}})
+            self.assertAddsUp(data)
+            r = rows(data["Privat"])
+            self.assertEqual((r["Sparen / Bausparvertrag"]["account"], r["Anlage ohne Zielkonto"]["amounts"]["2026-02"]), (None, -400.0), name)
+            self.assertEqual((data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "Depot" in rows(data["Privat"], "valuation")), ("", False), name)
 
     def test_learned_from_transfers_is_no_estimate(self):
         import categorize as C
@@ -1096,6 +1141,11 @@ class Positions(Reconciles):
         kinds = [dict(e["years"]["2026"]["properties_list"]["Parkweg"]["kinds"]) for e in tax.build_tax(led, config, TODAY)["entities"]
                  if "Parkweg" in e["years"].get("2026", {}).get("properties_list", {})]
         self.assertEqual(kinds, [{"Hausgeld": -800.0, "Miete": 1500.0}])
+        # your share of a property's result: to the cent as every share (half a cent up -- round() made 500.02 of 1000.05 x 0.5)
+        led = make_ledger([(1, "kk", date(2026, 2, 5), 1800.05, {"cat": "Vermietung\\Parkweg\\Miete"}), (2, "kk", date(2026, 2, 3), -800.0, {"cat": "Vermietung\\Parkweg\\Hausgeld"})])
+        areas = [dict(b, share=0.5) if b["name"] == "Muster GbR" else b for b in core.bereiche_for(led, config)]
+        o = next(e for e in tax.build_tax(led, config, TODAY, areas)["entities"] if e["name"] == "Muster GbR")["years"]["2026"]["properties_list"]["Parkweg"]
+        self.assertEqual((o["result"], o["share_result"]), (1000.05, 500.03))
 
     def test_transfer_follows_your_choice(self):
         cfg = {"cashflow": {"positions": {"Haushalt": "living", "Umbuchung / Sparplan": "other_expenses"}}}
@@ -1400,6 +1450,22 @@ class Positions(Reconciles):
             rest = sum(z["amounts"].get("2026-02", 0) for sec in ("unclear", "expenses") for z in rows(data["Privat"], sec).values())
             self.assertEqual(round(rest, 2), -1000.0, extra)                                         # the rate: where it stood
 
+    def test_a_rate_in_a_category_below_another_you_count_as_repayment(self):
+        """A rate whose category you count as repayment is split the same way whether the category has one level or lies below
+        another (MoneyMoney's path "Haus\\Rate"; your choice for it or for the one above): the credit is the repayment, the rest
+        the interest (the path was looked up as MoneyMoney writes it -- the rate stood whole under "Tilgung", the interest
+        was missing and the credit a change in value)."""
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        for cat, key in (("Hausrate", "Hausrate"), ("Haus\\Rate", "Haus / Rate"), ("Haus\\Rate", "Haus")):
+            data = build([(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Gehalt"}), (2, "darl", date(2026, 1, 6), -100000.0, {"purpose": "Auszahlung"}),
+                          (3, "giro", date(2026, 1, 6), 100000.0, {"iban": "DE13"}),
+                          (10, "giro", date(2026, 2, 1), -500.0, {"name": "Hausbank", "purpose": "Darlehen Hausbau Rate 02/2026", "cat": cat}),
+                          (11, "darl", date(2026, 2, 2), 450.0, {"name": "Hausbank", "purpose": "Gutschrift"})], {"cashflow": {"positions": {key: "repayment"}}})
+            self.assertAddsUp(data)
+            f = rows(data["Privat"], "financing")
+            self.assertEqual((nz(f["Darlehen Hausbau / Tilgung"]), nz(f["Darlehen Hausbau / Zinsen"])), ({"2026-02": -450.0}, {"2026-02": -50.0}), (cat, key))
+            self.assertFalse([z["row"] for z in rows(data["Privat"], "valuation").values() if z["amounts"].get("2026-02")], (cat, key))
+
     def test_a_rent_deposit_is_owed_back(self):
         """The user, 2026-11-25: a deposit received from a tenant is a liability -- best an account of its own with the
         counter-booking; by a category it is debt taken up and paid back, never rent (it counted as the property's rent, in
@@ -1593,13 +1659,13 @@ def plan_txs():
     return out
 
 
-def plan_ds(plan=None, budgets=None, txs=None, cfg=None):
+def plan_ds(plan=None, budgets=None, txs=None, cfg=None, today=TODAY, immo=None):
     led = make_ledger(txs or plan_txs())
     config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **(cfg or {})))
-    ds = report.build_dataset(led, config, {}, TODAY, next(x for x in core.bereiche_for(led, config) if x["name"] == "Privat"), {k: v[2] for k, v in ACCOUNTS.items()})
+    ds = report.build_dataset(led, config, {}, today, next(x for x in core.bereiche_for(led, config) if x["name"] == "Privat"), {k: v[2] for k, v in ACCOUNTS.items()})
     if budgets:
         ds["budgets"] = core.budgets_from_categories(budgets)
-    report.apply_plan(ds, plan or {}, config)
+    report.apply_plan(ds, plan or {}, config, immo=immo)
     return ds
 
 
@@ -1765,15 +1831,15 @@ class PlanRules(PlanAddsUp):
         self.assertEqual(report._shares([-5.0, 2.0, 0.0], -1), [1.0, 0.0, 0.0])
         self.assertEqual(report._shares([2.0, 3.0], -1), [0.5, 0.5])               # none in the direction: equal parts
 
-    def test_settings_from_before_still_count(self):
-        """Settings of an older Kontor: the default method for both sides, rules and values per position ("section/row")."""
-        old = {"default_method": "prev_year", "inflation_percent_pa": 0,
+    def test_the_areas_default_per_side_with_rules_and_values_per_position(self):
+        """The area's default per side with a rule and values of your own per position ("section/row")."""
+        own = {"defaults": {"income": {"method": "prev_year"}, "expenses": {"method": "prev_year"}}, "inflation_percent_pa": 0,
                "rows": {"expenses/Wohnen": {"method": "fix", "amount": -1000, "amounts": {"2026-09": -1100.0}}, "income/Arbeitseinkommen": {"increase_percent_pa": 2}}}
-        ds = plan_ds(old)
+        ds = plan_ds(own)
         self.assertPlanAddsUp(ds)
-        self.assertEqual(report.plan_defaults(old), {"income": {"method": "prev_year"}, "expenses": {"method": "prev_year"}})
+        self.assertEqual(report.plan_defaults(own), {"income": {"method": "prev_year"}, "expenses": {"method": "prev_year"}})
+        self.assertEqual(report.plan_defaults({}), {"income": {"method": "rolling12"}, "expenses": {"method": "rolling12"}})
         self.assertIsNone(ds["plan"]["model"])
-        self.assertNotIn("default_method", ds["plan"])                         # one truth: the area's default per side
         r = rows(ds)
         self.assertEqual((r["Wohnen"]["plan"]["proposal"]["2026-07"], r["Wohnen"]["plan"]["amounts"]["2026-09"]), (-1000.0, -1100.0))
         self.assertEqual(r["Lebenshaltung"]["plan"]["rule"]["method"], "prev_year")
@@ -1782,7 +1848,7 @@ class PlanRules(PlanAddsUp):
     def test_models(self):
         self.assertEqual(report.plan_model({}), "even")
         for k, m in report.PLAN_MODELS.items():
-            self.assertEqual(report.plan_model({"defaults": m, "default_method": "none"}), k)
+            self.assertEqual(report.plan_model({"defaults": m}), k)
         self.assertIsNone(report.plan_model({"defaults": {"income": {"method": "rolling6"}}}))
         self.assertEqual(report.plan_rule({"method": "nonsense", "increase_percent_pa": "x"}), {})
         self.assertEqual(report.plan_rule({"method": "fix"}), {"method": "fix", "amount": 0.0})
@@ -1799,6 +1865,143 @@ class PlanRules(PlanAddsUp):
         poor = plan_ds({"rows": {"income/Arbeitseinkommen": {"method": "none"}}})["plan_figures"]
         self.assertIsNone(poor["saving_rate"])
         self.assertEqual(poor["runway_months"], round(poor["cash"] / -poor["cash_change_month"], 1))
+
+    def test_the_running_month_is_never_the_month_a_year_before(self):
+        """"As last year" on the second day of a month: nothing of the running month is booked yet, and the plan month a year on
+        took it for its month a year before -- 0 for that month's expenses, in the plan and in its key figures. The running
+        month never counts: the closed month a year further back does, with the increase of two years. A month before the first
+        one of the data: the average of the closed months, as "Ø 12 months" plans it (it was 0 as well)."""
+        early, late = date(2026, 6, 2), date(2026, 6, 20)
+        for today in (early, late):
+            txs = [t for t in plan_txs() if t[2] <= today]            # what MoneyMoney holds on that day (June: the salary only, then all)
+            ds = plan_ds({"defaults": report.PLAN_MODELS["prev_year"]}, txs=txs, today=today)
+            self.assertPlanAddsUp(ds)
+            r = rows(ds)
+            w, c = r["Wohnen"]["plan"], cats_of(r["Wohnen"])
+            self.assertEqual((w["amounts"]["2027-05"], w["amounts"]["2027-06"], w["amounts"]["2027-07"]), (-976.0, -965.0, -966.0), today)      # May 2026, June 2025, July 2025
+            self.assertEqual(w["amounts"]["2028-06"], -965.0, today)                                 # a year on: the plan of the year before
+            self.assertEqual(c["Wohnen / Strom"]["plan"]["prev"], {"2027-06": {"month": "2025-06", "value": -65.0, "years": 2}}, today)
+            self.assertEqual(r["Arbeitseinkommen"]["plan"]["amounts"]["2027-06"], 3050.0, today)   # not the running month's salary
+            self.assertEqual(ds["cashflow"]["sums"]["2027-06"]["expenses"], -1390.0, today)
+            self.assertLess(ds["plan_figures"]["surplus"], ds["plan_figures"]["income"] - 12 * 1300, today)      # every month has its expenses
+        # with an increase: two years of it on the month two years back, one on every other
+        ds = plan_ds({"defaults": {"expenses": {"method": "prev_year", "increase_percent_pa": 10}}}, txs=[t for t in plan_txs() if t[2] <= early], today=early)
+        self.assertPlanAddsUp(ds)
+        miete = cats_of(rows(ds)["Wohnen"])["Wohnen / Miete"]["plan"]["proposal"]
+        self.assertEqual((miete["2027-05"], miete["2027-06"], miete["2028-06"]), (-990.0, -1089.0, round(-1089.0 * 1.1, 2)))
+        # a year of data is not there yet: the months without a month a year before take the average of the closed ones
+        short = [t for t in plan_txs() if t[2] >= date(2026, 3, 1)]
+        ds = plan_ds({"defaults": report.PLAN_MODELS["prev_year"]}, txs=short)
+        self.assertPlanAddsUp(ds)
+        m = cats_of(rows(ds)["Wohnen"])["Wohnen / Miete"]["plan"]
+        self.assertEqual([m["proposal"][mk] for mk in ("2026-07", "2027-03", "2027-06", "2027-07")], [-900.0] * 4)
+        self.assertEqual((m["prev"]["2026-07"], m["prev"]["2027-06"], "2027-03" in m["prev"], "2027-07" in m["prev"]), ({"average": True}, {"average": True}, False, False))
+        s = cats_of(rows(ds)["Wohnen"])["Wohnen / Strom"]["plan"]
+        self.assertEqual((s["base"]["n"], s["proposal"]["2026-07"], s["proposal"]["2027-04"]), (3, -75.0, -75.0))       # Ø of March to May 2026; April 2026
+
+    def test_a_rate_or_figure_out_of_range_never_stops_the_plan(self):
+        """What plan.json may hold from a request of its own or a damaged file: an increase below -100 % (a month's part of it is
+        no real number: the area stopped with a TypeError), figures that are no numbers, a month that is none, an account that
+        is a number. Each is read as not set or as the nearest end of the range -- the plan is calculated, and adds up."""
+        ev = lambda **kw: {"events": [dict({"text": "Dach", "kind": "expense", "amount": 500, "month": "2026-09"}, **kw)]}
+        for plan in ({"rows": {"expenses/Wohnen": {"increase_percent_pa": -150}}}, {"inflation_percent_pa": -120}, {"expense_increase_percent_pa": -200},
+                     {"income_increase_percent_pa": float("nan")}, {"inflation_percent_pa": "abc"}, {"return_percent_pa": [3]}, {"horizon_months": "+-5"},
+                     {"horizon_months": None}, {"fi_real_return_percent": "x"}, {"rows": {"expenses/Wohnen": {"amounts": [1], "categories": 7}}}, {"rows": [1]},
+                     ev(month="2027-Q1", recurrence="quarterly"), ev(month="03/2027"), ev(month="2026-13"), ev(amount="1.000,50"), ev(date_to="2027-Q4", recurrence="monthly"),
+                     ev(kind="reallocation", date_from=7, after=8), {"events": "x"}, {"loans": {"Darlehen Hausbau": {"interest_percent_pa": "x", "payment": "y"}}},
+                     {"loans": [1]}, {"appreciation": {"Depot": {"area": "g-Kinder", "share": "abc"}, "Auto": {"percent_pa": "x", "base": "y"}}}):
+            ds = plan_ds(plan)
+            self.assertPlanAddsUp(ds)
+            self.assertEqual(len(ds["plan_months"]) % 12, 6, plan)                     # to the end of a year, whatever the horizon says
+        z = rows(plan_ds({"rows": {"expenses/Wohnen": {"increase_percent_pa": -150}}}))["Wohnen"]["plan"]
+        self.assertEqual((z["rule"]["increase"], z["amounts"]["2026-07"], str(z["amounts"]["2026-07"])), (-100.0, 0.0, "0.0"))      # nothing left -- and never "-0.0"
+        self.assertEqual(plan_ds({"inflation_percent_pa": 5000})["plan"]["inflation_percent_pa"], 1000.0)
+        self.assertEqual([report.plan_rate(v, 2.0) for v in (None, "", "x", float("inf"), -100.5, 1000.5, "3,5", 0)], [2.0, 2.0, 2.0, 2.0, -100.0, 1000.0, 3.5, 0.0])
+        # an event whose month is none is never planned; one whose end is none runs as without an end
+        self.assertNotIn("Ereignis: Dach", rows(plan_ds(ev(month="2027-Q1", recurrence="quarterly"))))
+        z = rows(plan_ds(ev(date_to="2027-Q4", recurrence="monthly")))["Ereignis: Dach"]["plan"]["amounts"]
+        self.assertEqual((z["2026-08"], z["2026-09"], z["2028-12"]), (0.0, -500.0, -500.0))
+
+    def test_a_fixed_amount_of_an_expense_is_money_out(self):
+        """A fixed or annual amount of an expense position or of a category in it counts as money out however it is written, as a
+        budget does (1000 was planned as +1000: the month's expenses rose by it, and its share went to the refunds). Investing
+        and financing go both ways: there the sign given counts."""
+        for amount in (1000, -1000):
+            ds = plan_ds({"inflation_percent_pa": 0, "rows": {"expenses/Wohnen": {"method": "fix", "amount": amount},
+                                                              "expenses/Lebenshaltung": {"categories": {"Lebensmittel / Markt": {"method": "yearly_amount", "amount": abs(amount) * 1.2}}}}})
+            self.assertPlanAddsUp(ds)
+            r = rows(ds)
+            self.assertEqual((r["Wohnen"]["plan"]["amounts"]["2026-07"], r["Wohnen"]["plan"]["rule"]["amount"]), (-1000.0, -1000.0), amount)
+            self.assertEqual(cats_of(r["Lebenshaltung"])["Lebensmittel / Markt"]["plan"]["amounts"]["2026-07"], -100.0, amount)
+            self.assertEqual(sum(d["plan"]["amounts"]["2026-07"] for d in cats_of(r["Wohnen"]).values()), -1000.0, amount)
+        ds = plan_ds({"rows": {"income/Arbeitseinkommen": {"method": "fix", "amount": -50, "increase_percent_pa": 0}}})       # income: as written
+        self.assertEqual(rows(ds)["Arbeitseinkommen"]["plan"]["amounts"]["2026-07"], -50.0)
+
+    def test_a_payment_to_another_area_lowers_the_planned_net_worth(self):
+        """Money that leaves the net worth in the actual months (to another area of yours that is no participation here) leaves it
+        in the plan too: a planned 1000 a month stood among the participations ("contributions") instead, the net worth stayed,
+        and a change in value of +1000 a month made up for it."""
+        txs = [(1, "giro", date(2026, 1, 5), 30000.0, {"cat": "Gehalt"})]
+        for m in range(1, 7):
+            txs += [(10 + 2 * m, "giro", date(2026, m, 10), -1000.0, {"iban": "DE31"}), (11 + 2 * m, "kind", date(2026, m, 10), 1000.0, {"iban": "DE11"})]
+        ds = plan_ds({"horizon_months": 6, "defaults": {"income": {"method": "none"}},          # (nothing else planned: the salary came once)
+                      "rows": {"investing/Einlage/Entnahme Kinder": {"method": "fix", "amount": -1000, "increase_percent_pa": 0}}}, txs=txs)
+        self.assertPlanAddsUp(ds)
+        z = rows(ds, "investing")["Einlage/Entnahme Kinder"]
+        self.assertEqual((z["nw"], z["kind"], z["amounts"]["2026-06"], z["plan"]["amounts"]["2026-07"]), (True, "external", -1000.0, -1000.0))
+        nw, proj, sums = ds["balance"]["net_worth"], ds["balance"]["projection"], ds["cashflow"]["sums"]
+        self.assertEqual(round(nw["2026-06"] - nw["2026-05"], 2), -1000.0)
+        self.assertEqual([round(proj["net_worth"][mk] - nw["2026-06"], 2) for mk in ("2026-07", "2026-08", "2026-12")], [-1000.0, -2000.0, -6000.0])
+        self.assertEqual([sums[mk]["valuation"] for mk in ds["plan_months"]], [0.0] * 6)
+        self.assertFalse([r for r in proj["rows"] if r["id"] == "contributions"])
+
+    def test_a_calculations_loan_without_rates_yet_is_planned_with_its_rates(self):
+        """A property calculation's loan that was paid out but has no rate booked yet: the plan had no row for interest and
+        repayment (they were written into existing rows only), while the planned debt followed the calculation -- the rates were
+        missing in the bank balance and the net worth rose by them as a change in value. They get rows of their own, named as
+        the first booked rate names them."""
+        fut = ["2026-%02d" % m for m in range(6, 13)]
+        series = {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {},
+                  "loans": {"L": {"interest": {m: -300.0 for m in fut}, "repayment": {m: -200.0 for m in fut},
+                                  "balance_amount": {m: -100000.0 + 200.0 * i for i, m in enumerate(fut)}}}}
+        immo = [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {"L": "Darlehen Hausbau"}, "series_data": series}]
+        txs = [(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Gehalt"}), (2, "darl", date(2026, 5, 20), -100000.0, {"name": "Bank", "purpose": "Auszahlung"}),
+               (3, "giro", date(2026, 5, 20), 100000.0, {"iban": "DE13"})]
+        ds = plan_ds({"horizon_months": 6, "defaults": {"income": {"method": "none"}}}, txs=txs, immo=immo)
+        self.assertPlanAddsUp(ds)
+        f = rows(ds, "financing")
+        self.assertEqual({k: (f[k]["kind"], f[k]["nw"], f[k]["account"], f[k]["plan"]["amounts"]["2026-07"], f[k]["plan"]["method"]) for k in f if k != "Darlehen Hausbau / Aufnahme"},
+                         {"Darlehen Hausbau / Tilgung": ("repayment", False, "darl", -200.0, "property"), "Darlehen Hausbau / Zinsen": ("interest", True, "darl", -300.0, "property")})
+        self.assertEqual((f["Darlehen Hausbau / Zinsen"]["lbl"], f["Darlehen Hausbau / Zinsen"]["glbl"]), (["cf_name", "Darlehen Hausbau"], ["cf_g_zinsen"]))
+        proj, sums = ds["balance"]["projection"], ds["cashflow"]["sums"]
+        debt = next(r for r in proj["rows"] if r["id"] == "darl")["amounts"]
+        self.assertEqual((debt["2026-07"], debt["2026-12"]), (-99800.0, -98800.0))
+        self.assertEqual((round(sums["2026-07"]["bank"] - sums["2026-06"]["bank"], 2), sums["2026-07"]["valuation"], sums["2026-07"]["net_worth_delta"]), (-500.0, 0.0, -300.0))
+        # with the first rate booked the rows are the same ones (no second pair beside them)
+        ds = plan_ds({"horizon_months": 6}, txs=txs + [(5, "giro", date(2026, 6, 1), -500.0, {"iban": "DE13"}), (6, "darl", date(2026, 6, 1), 500.0, {"iban": "DE11"}),
+                                                       (7, "darl", date(2026, 6, 1), -300.0, {"purpose": "Zinsen"})], immo=immo)
+        self.assertEqual(sorted(rows(ds, "financing")), ["Darlehen Hausbau / Aufnahme", "Darlehen Hausbau / Tilgung", "Darlehen Hausbau / Zinsen"])
+
+    def test_events_are_named_in_your_language(self):
+        """The rows of planned events keep their names (the keys of your own values) and say how they are shown: "Ereignis: …"
+        and the group "Geplante Ereignisse" stood in the dataset as fixed German text, in the English pages too."""
+        from i18n import tr, set_lang
+        ds = plan_ds({"events": [{"text": "Dach", "kind": "expense", "amount": 500, "month": "2026-09"}, {"kind": "income", "amount": 70, "month": "2026-10"}],
+                      "rows": {"expenses/Ereignis: Dach": {"amounts": {"2026-09": -650.0}}}})
+        self.assertPlanAddsUp(ds)
+        r = rows(ds)
+        self.assertEqual((r["Ereignis: Dach"]["lbl"], r["Ereignis: Dach"]["glbl"], r["Ereignis: Dach"]["plan"]["amounts"]["2026-09"]), (["cf_ereignis", "Dach"], ["cf_g_ereignisse"], -650.0))
+        self.assertEqual((r["Ereignis"]["lbl"], r["Ereignis"]["plan"]["amounts"]["2026-10"]), (["cf_ereignis_ohne"], 70.0))
+        nameless = [{"name": "", "category": "Vermietung", "series_data": {"rent": {"2026-09": 700.0}, "costs": {}, "reserve": {}}}]     # a calculation without a name
+        try:
+            set_lang("en")
+            self.assertEqual([tr(*r[k]["lbl"]) for k in ("Ereignis: Dach", "Ereignis")] + [tr(*r["Ereignis"]["glbl"])], ["Event: Dach", "Event", "Planned events"])
+            z = rows(plan_ds(immo=nameless))["Immobilie · Miete"]                 # (the row's name: the key of your values, the same in every language)
+            self.assertEqual((tr(*z["lbl"]), z["plan"]["amounts"]["2026-09"]), ("Property · rent", 700.0))
+        finally:
+            set_lang("de")
+        self.assertEqual(tr(*r["Ereignis: Dach"]["lbl"]), "Ereignis: Dach")
+        self.assertEqual(tr(*rows(plan_ds(immo=nameless))["Immobilie · Miete"]["lbl"]), "Immobilie · Miete")
 
 
 class StatementGroups(Reconciles):
@@ -1879,6 +2082,62 @@ class StatementGroups(Reconciles):
         p = rows(data["Privat"], "investing")["Einlagen & Entnahmen"]
         self.assertEqual((p["amounts"]["2026-03"], p["group"]), (-2500.0, "Beteiligungen"))
         self.assertNotIn("Sonstige Ausgaben", rows(data["Muster GbR"]))
+
+    def test_two_accounts_of_one_name_keep_rows_of_their_own(self):
+        """Two loans of one name in an area: their rows ran into one ("… / Tilgung" with both rates), the first account stood for
+        both, and the plan repaid only that one -- the other's debt stayed for good. Each has its rows, told apart here by the
+        end of its number (they lie in the same group, so their path is the same too). An account whose name is its own keeps
+        the names of its rows."""
+        from unittest import mock
+        with mock.patch.dict(ACCOUNTS, {"kredit": ("Darlehen Hausbau", "Privat", "liabilities", "DE19", "bank")}):
+            txs = [(1, "giro", date(2025, 1, 5), 300000.0, {"cat": "Gehalt"}),
+                   (2, "darl", date(2025, 1, 6), -100000.0, {"purpose": "Auszahlung"}), (3, "giro", date(2025, 1, 6), 100000.0, {"iban": "DE13"}),
+                   (4, "kredit", date(2025, 1, 6), -50000.0, {"purpose": "Auszahlung"}), (5, "giro", date(2025, 1, 7), 50000.0, {"iban": "DE19"}),
+                   (6, "giro", date(2025, 2, 3), -900.0, {"iban": "DE15"})]
+            for k in range(1, 18):
+                y, m = 2025 + k // 12, 1 + k % 12
+                txs += [(100 + 4 * k, "giro", date(y, m, 1), -1000.0, {"iban": "DE13"}), (101 + 4 * k, "darl", date(y, m, 1), 1000.0, {"iban": "DE11"}),
+                        (102 + 4 * k, "giro", date(y, m, 2), -300.0, {"iban": "DE19"}), (103 + 4 * k, "kredit", date(y, m, 2), 300.0, {"iban": "DE11"})]
+            ds = plan_ds({"horizon_months": 6, "loans": {"Darlehen Hausbau": {"interest_percent_pa": 0.0}}}, txs=txs)
+        self.assertAddsUp({"Privat": ds})
+        one, two = "Privat / Darlehen Hausbau (…DE13)", "Privat / Darlehen Hausbau (…DE19)"
+        f = rows(ds, "financing")
+        self.assertEqual({k: (z["account"], z["amounts"]["2026-05"], z["lbl"][1]) for k, z in f.items() if z["kind"] == "repayment"},
+                         {one + " / Tilgung": ("darl", -1000.0, one), two + " / Tilgung": ("kredit", -300.0, two)})
+        self.assertEqual({r["id"]: r.get("row_name") for r in ds["balance"]["rows"] if r["id"] in ("darl", "kredit", "depot")}, {"darl": one, "kredit": two, "depot": None})
+        self.assertIn("Depot", rows(ds, "investing"))                           # a name of its own: as ever
+        owed = {r["id"]: r["amounts"]["2026-06"] for r in ds["balance"]["rows"]}
+        plan = {r["id"]: r["amounts"]["2026-12"] for r in ds["balance"]["projection"]["rows"]}
+        self.assertEqual((owed["darl"], owed["kredit"], plan["darl"], plan["kredit"]), (-83000.0, -44900.0, -77000.0, -43100.0))      # both repaid on
+        # the names: its own; shared -- the path; the same path -- the end of the number, else numbered by id; never one name for two
+        from model import Account
+        acc = lambda u, name, path, iban=None: Account(uuid=u, name=name, type="Giro", group=False, indentation=1, balance=0.0, currency="EUR", iban=iban, path=path)
+        for accs, want in (([acc("a", "Depot", "Privat / Depot"), acc("b", "Auto", "Privat / Auto")], {"a": "Depot", "b": "Auto"}),
+                           ([acc("a", "Depot", "Bank A / Depot"), acc("b", "Depot", "Bank B / Depot"), acc("c", "Auto", "Auto")], {"a": "Bank A / Depot", "b": "Bank B / Depot", "c": "Auto"}),
+                           ([acc("b", "Darlehen", "Haus / Darlehen"), acc("a", "Darlehen", "Haus / Darlehen")], {"a": "Haus / Darlehen (1)", "b": "Haus / Darlehen (2)"}),
+                           ([acc("a", "Darlehen", "Haus / Darlehen", "DE00 1111"), acc("b", "Darlehen", "Haus / Darlehen", "DE00 2222")],
+                            {"a": "Haus / Darlehen (…1111)", "b": "Haus / Darlehen (…2222)"}),
+                           ([acc("a", "Darlehen", "Haus / Darlehen", "DE00 1111"), acc("b", "Darlehen", "Haus / Darlehen", "DE99 1111")],
+                            {"a": "Haus / Darlehen (1)", "b": "Haus / Darlehen (2)"}),
+                           ([acc("x1", "Depot", "A / Depot"), acc("x2", "Depot", "B / Depot"), acc("x3", "A / Depot", "A / Depot")],
+                            {"x1": "A / Depot [x1]", "x2": "B / Depot", "x3": "A / Depot"})):
+            self.assertEqual(report.row_names(accs), want)
+
+    def test_kontors_repayment_changed_in_moneymoney_is_no_longer_the_payments_other_side(self):
+        """Kontor's repayment booking names its payment (#kontor-tx-…). Its amount changed in MoneyMoney (450 of a rate of 500): the
+        two were still paired, the whole rate counted as repayment and the check kept a rest of 50. Only with the payment's own
+        amount it is its other side; else each counts by itself and every month adds up."""
+        base = [(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Gehalt"}), (2, "kredit", date(2026, 1, 6), -10000.0, {"purpose": "Auszahlung"}),
+                (3, "giro", date(2026, 1, 6), 10000.0, {"name": "Bank"}), (10, "giro", date(2026, 2, 1), -500.0, {"name": "Bank", "purpose": "Rate"})]
+        data = build(base + [(11, "kredit", date(2026, 2, 1), 500.0, {"purpose": "Tilgung #kontor-tx-10"})])
+        self.assertAddsUp(data)
+        self.assertEqual(rows(data["Privat"], "financing")["Privatkredit / Tilgung"]["amounts"]["2026-02"], -500.0)
+        data = build(base + [(11, "kredit", date(2026, 2, 1), 450.0, {"purpose": "Tilgung #kontor-tx-10"})])
+        self.assertAddsUp(data)
+        p = data["Privat"]
+        self.assertFalse(rows(p, "financing").get("Privatkredit / Tilgung", {"amounts": {}})["amounts"].get("2026-02"))
+        self.assertEqual(rows(p, "valuation")["Privatkredit"]["amounts"]["2026-02"], 450.0)
+        self.assertEqual(round(sum(z["amounts"]["2026-02"] for s in ("expenses", "unclear") for z in rows(p, s).values()), 2), -500.0)       # the rate: counted once, by itself
 
 
 class OpeningBalance(Reconciles):
@@ -2197,8 +2456,9 @@ class SavingByRecipient(Reconciles):
             self.assertTrue(rows(ds, "investing")["Sparen → Depot Zwei"]["plan"])
 
     def test_an_account_kept_by_balances_takes_it_as_paid_in(self):
-        """An asset kept by balances (no depot): the payment is paid in, not a correction of its balance; a bank account set
-        for the category keeps its old way (no "without target account")."""
+        """An asset kept by balances (no depot): the payment is paid in, not a correction of its balance. A bank account set
+        for the category, or chosen for the recipient, takes nothing without its own booking: "without target account" -- and
+        the check adds up (the row named the bank account, nothing arrived there, a rest stayed)."""
         area, _, _ = self.data(self.txs())
         txs = self.txs()[:1] + [(5, "giro", date(2026, 2, 3), -1000.0, {"cat": "Sparen", "name": "Goldhandel", "iban": self.TWO})]
         cfg = {"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}, "history_source": {"Auto": "balances"}},
@@ -2210,8 +2470,10 @@ class SavingByRecipient(Reconciles):
         self.assertAddsUp({"Privat": ds})
         r = rows(ds)
         self.assertNotIn("Auto / Korrektur Kontostand", r); self.assertEqual(r["Sparen → Auto"]["account"], "auto")
-        _, _, ds = self.data(txs, {"cashflow": {"positions": {"Sparen": "saving"}, "category_to_account": {"Sparen": "Tagesgeld"}}})
-        self.assertNotIn("Anlage ohne Zielkonto", rows(ds)); self.assertEqual(rows(ds)["Sparen"]["account"], "tg")
+        for where in ({"category_to_account": {"Sparen": "Tagesgeld"}}, {"recipient_to_account": {area: {self.TWO: "Tagesgeld"}}}):
+            _, _, ds = self.data(txs, {"cashflow": dict({"positions": {"Sparen": "saving"}}, **where)})
+            self.assertAddsUp({"Privat": ds})
+            self.assertEqual((rows(ds)["Sparen"]["account"], rows(ds)["Anlage ohne Zielkonto"]["amounts"]["2026-02"]), (None, -1000.0), where)
 
     def test_the_category_account_elsewhere_keeps_the_depot_out(self):
         """As before: a category whose account lies in another area does not go into this area's only depot by guess."""
@@ -2398,13 +2660,10 @@ class InterestAndDividends(Reconciles, PlanAddsUp):
         f = ds["plan_figures"]
         self.assertEqual(f["income"], round(sum(ds["cashflow"]["sums"][mk]["income"] for mk in pm[:12]), 2))
         self.assertTrue(all(abs(ds["cashflow"]["sums"][mk]["investing"] - z["plan"]["amounts"][mk]) < 0.005 for mk in pm))
-        # a plan made while the row stood under income (before 3.17.101) still counts; one under its new key wins
-        old = plan_ds({"rows": {"income/Kapitalerträge": {"method": "fix", "amount": 200, "increase_percent_pa": 0}}}, txs=txs)
-        z = rows(old, "investing")["Kapitalerträge"]
-        self.assertEqual((z["plan"]["rule"]["method"], z["plan"]["rule"]["from"], z["plan"]["amounts"][pm[0]]), ("fix", "position", 200.0))
-        both = plan_ds({"rows": {"income/Kapitalerträge": {"method": "fix", "amount": 200, "increase_percent_pa": 0},
-                                 "investing/Kapitalerträge": {"method": "fix", "amount": 80, "increase_percent_pa": 0}}}, txs=txs)
-        self.assertEqual(rows(both, "investing")["Kapitalerträge"]["plan"]["amounts"][pm[0]], 80.0)
+        # your rule for the row, where it stands (investing): a fixed amount received stays what you wrote -- money in
+        own = plan_ds({"rows": {"investing/Kapitalerträge": {"method": "fix", "amount": 80, "increase_percent_pa": 0}}}, txs=txs)
+        z = rows(own, "investing")["Kapitalerträge"]
+        self.assertEqual((z["plan"]["rule"]["method"], z["plan"]["rule"]["from"], z["plan"]["amounts"][pm[0]]), ("fix", "position", 80.0))
 
 
 class MirrorsAndCompanies(Reconciles):

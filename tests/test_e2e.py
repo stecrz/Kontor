@@ -188,8 +188,7 @@ def config_for_test(belege_dir=None):
         "companies": [
             {"area": F.uid("ga"), "participation": F.uid("priv.bet.ga") + " | Beteiligung an Alpha GbR", "retroactive_from": TODAY.isoformat()},
             {"area": F.uid("gb"), "participation": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "retroactive_from": TODAY.isoformat()}],
-        "balance": {"months_back": 24, "illiquid_roles": ["participations"],
-                   "illiquid_accounts": [F.uid("priv.darl") + " | Darlehen Lindenstraße"]},
+        "balance": {"months_back": 24},
         "cashflow": {"category_to_account": {"Investments\\ETF": F.uid("priv.depot") + " | Depot"}},
         "tax": {"depreciation": {"Parkweg": {"2026": 40000}}},
         "updates": {"check_mode": "aus"},
@@ -425,6 +424,20 @@ class CoreTests(unittest.TestCase):
         booking = [x for x in steps if x[0] == "buchen"]
         self.assertEqual(len(booking), res["booked_count"]); self.assertEqual([x[1] for x in booking], list(range(res["booked_count"])))
         self.assertEqual({x[2] for x in booking}, {res["booked_count"]}); self.assertEqual(res["booked_count"], res["written"])
+
+    def test_report_progress_names_the_area_in_your_language(self):
+        """What the page shows while the report is built: the steps inside an area said "Bereich …" in the English pages too."""
+        import i18n
+        cfg = core.merged_config(self.store.load("config.json"))
+        led = core.fetch(MockBridge(True), cfg, TODAY)
+        said = []
+        try:
+            i18n.set_lang("en")
+            core.build_report(self.store, led, cfg, {}, TODAY, [], progress=lambda f, t: said.append(t))
+        finally:
+            i18n.set_lang("de")
+        self.assertTrue([t for t in said if t.startswith("Area ") and ": " in t], said[:6])
+        self.assertFalse([t for t in said if "Bereich" in t])
 
     def test_run_twice_then_dataset(self):
         cfg = core.merged_config(self.store.load("config.json"))
@@ -2328,6 +2341,12 @@ class AppTests(_AppBase):
         self.assertFalse(r["ok"]); self.assertEqual(r["unresolved"][0]["label"], "Darlehen Fremd")
         code, r = self.call("/api/package/import", {"package": pkg, "mode": "merge", "assignment": {"Darlehen Fremd": F.uid("ga.vd") + " | Verkäuferdarlehen"}})
         self.assertTrue(r["ok"], r); self.assertEqual(len(r["config"]["loans"]), 1)
+        # a package never brings a planning (no export writes one): a "plan" in the file is not read, whatever the request says --
+        # one in another form was saved unchecked, and the planning answered with an error until a reset
+        mine = self.app.plan_all()
+        code, r = self.call("/api/package/import", {"package": dict(pkg, plan=[1, 2, 3]), "mode": "merge", "anyway": True, "with_plan": True})
+        self.assertEqual((code, r["ok"], self.app.plan_all()), (200, True, mine))
+        self.assertEqual(self.call("/api/dataset")[0], 200)
         # Diagnose maskiert, Update-Status; MoneyMoney-Aktualisierung gibt es nicht mehr
         code, data, hdr = self.call("/api/diagnostics", raw=True)
         self.assertEqual(code, 200); self.assertNotIn(F.SELLER_IBAN, data.decode()); self.assertNotIn("Stadtbank Kontokorrent", data.decode())
@@ -3490,6 +3509,112 @@ class FeatureTests(_AppBase):
         gbr_nw = ds["areas"][F.uid("ga")]["balance"]["projection"]["net_worth"]
         self.assertAlmostEqual(pr[F.uid("priv.bet.ga")]["amounts"][fm[5]], round(gbr_nw[fm[5]] * 0.4, 2), 0)
 
+    def test_plan_and_history_take_only_what_is_calculated_and_read_back(self):
+        """What /api/plan and /api/history save, the planning calculates and a backup reads back (backup_parts) -- always. A month
+        that is none ("2019-13" sent the history's months on without end, "2027-Q1" stopped the planning, either made every
+        backup unreadable), a figure that is no number or out of its range ("nan" made the answer no JSON, an increase of
+        -150 % stopped the area) is refused, saying what is wrong, and nothing is saved."""
+        import service
+        self.login(); self.run_and_wait()
+        P = self.call("/api/dataset")[1]["main_area"]
+        depot = F.uid("priv.depot")
+        state = lambda: self.app.store.load("state.json", {}) or {}
+        plan = lambda: self.app.plan_all()["areas"].get(P) or {}
+        for mk in ("2019-13", "2019-00", "03/2027", "2027-Q1", "9.2023", "2026-1", "", "20２６-01"):
+            code, r = self.call("/api/history", {"account": depot, "amounts": {"2026-09": 1.0, mk: 5.0}})
+            self.assertEqual((code, mk[:7] in r["error"] if mk else True), (400, True), (mk, r))
+        self.assertNotIn(depot, state().get("history") or {})                          # nothing of those requests
+        self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {"2026-09": 80000, "2026-10-31": "81000"}})[0], 200)
+        self.assertEqual(state()["history"][depot], {"2026-09": 80000.0, "2026-10": 81000.0})
+        # (a month that is none, kept from before, can still be taken out -- and the history's months never count on from it)
+        self.app.store.update("state.json", lambda st: st["history"][depot].update({"2019-13": 7.0}), {})
+        code, h = self.call("/api/history?account=" + depot)
+        self.assertEqual((code, min(h["amounts"]) >= "2019-01", len(h["amounts"]) < 200), (200, True, True))
+        self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {"2019-13": ""}})[0], 200)
+        self.assertEqual(sorted(state()["history"][depot]), ["2026-09", "2026-10"])
+        ev = lambda **kw: {"area": P, "event": dict({"text": "Dach", "kind": "expense", "amount": 500, "month": "2027-03"}, **kw)}
+        bad = [ev(month="03/2027"), ev(month="2027-Q1", recurrence="quarterly"), ev(month="2027-13"), ev(month="11.2026"), ev(month=""), ev(date_to="2027-Q4"),
+               ev(date_to="2028-00"), ev(amount="1.000,50"), ev(amount="nan"),
+               {"area": P, "parameter": {"inflation_percent_pa": "abc"}}, {"area": P, "parameter": {"inflation_percent_pa": -120}},
+               {"area": P, "parameter": {"return_percent_pa": "nan"}}, {"area": P, "parameter": {"income_increase_percent_pa": 1001}},
+               {"area": P, "parameter": {"horizon_months": "abc"}}, {"area": P, "parameter": {"horizon_months": 0}}, {"area": P, "parameter": {"horizon_months": 241}},
+               {"area": P, "parameter": {"horizon_months": 24.5}}, {"area": P, "parameter": [1]},
+               {"area": P, "loans": {"Darlehen Lindenstraße": "x"}}, {"area": P, "loans": {"Darlehen Lindenstraße": {"interest_percent_pa": "nan"}}},
+               {"area": P, "loans": {"Darlehen Lindenstraße": {"payment": "viel"}}}, {"area": P, "loans": [1]},
+               {"area": P, "appreciation": {"Depot": {"percent_pa": "nan"}}}, {"area": P, "appreciation": {"Depot": {"percent_pa": -101}}},
+               {"area": P, "appreciation": {"Depot": {"base": "1.000,00"}}}, {"area": P, "appreciation": {"Depot": {"area": F.uid("ga"), "share": 1.5}}},
+               {"area": P, "appreciation": {"Depot": 5}}, {"area": P, "row": "expenses/Wohnen", "increase": "-150"}, {"area": P, "row": "expenses/Wohnen", "increase": "inf"},
+               {"area": P, "row": "expenses/Wohnen", "month": "2027-13", "value": "5"}, {"area": P, "row": "expenses/Wohnen", "months": {"2027-02": "5", "Q1": "6"}},
+               {"area": P, "defaults": {"income": {"increase": "2000"}}}]
+        for body in bad:
+            code, r = self.call("/api/plan", body)
+            self.assertEqual((code, bool(r.get("error"))), (400, True), (body, r))
+        self.assertEqual(plan(), {})                                                    # nothing of them saved
+        self.assertEqual(self.call("/api/plan", ev(month="2027-13"))[1]["error"], "Kein Monat: 2027-13 (JJJJ-MM, Monat 01 bis 12).")
+        self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"inflation_percent_pa": -120}})[1]["error"], "Prozent im Jahr: nur von -100 bis 1000 (nicht -120).")
+        good = [ev(month="2027-03-15", date_to="2027-12", recurrence="quarterly", date_from=F.uid("priv.depot") + " | Depot"), ev(id="e2", text="", amount="250,5"),
+                {"area": P, "parameter": {"horizon_months": "36", "inflation_percent_pa": "-100", "income_increase_percent_pa": 1000, "expense_increase_percent_pa": "",
+                                          "return_percent_pa": "4,5", "fi_real_return_percent": 3}},
+                {"area": P, "loans": {"Darlehen Lindenstraße": {"interest_percent_pa": "3.6", "model": "yearly_base", "payment": "1200"}, "Nichts": {"interest_percent_pa": "", "model": "?"}}},
+                {"area": P, "appreciation": {"Depot": {"percent_pa": "5", "base": ""}, "Beteiligung an Alpha GbR": {"area": F.uid("ga"), "share": "0.4"}}},
+                {"area": P, "row": "expenses/Wohnen", "method": "fix", "amount": "1000", "increase": "-100"},
+                {"area": P, "row": "expenses/Wohnen", "months": {"2027-02": "-5", "2027-03-01": 6}}, {"area": P, "defaults": {"income": {"method": "prev_year", "increase": "0"}}}]
+        for body in good:
+            code, r = self.call("/api/plan", body)
+            self.assertEqual((code, r.get("ok")), (200, True), (body, r))
+        p = plan()
+        self.assertEqual([(e["id"], e["text"], e["month"], e["date_to"], e["amount"]) for e in p["events"]],
+                         [(p["events"][0]["id"], "Dach", "2027-03", "2027-12", 500.0), ("e2", "", "2027-03", None, 250.5)])
+        self.assertEqual({k: p[k] for k in service.PLAN_PARAMS if k in p}, {"horizon_months": 36, "inflation_percent_pa": -100.0, "income_increase_percent_pa": 1000.0,
+                                                                            "return_percent_pa": 4.5, "fi_real_return_percent": 3.0})
+        self.assertEqual(p["loans"], {"Darlehen Lindenstraße": {"interest_percent_pa": 3.6, "payment": 1200.0, "model": "yearly_base"}})
+        self.assertEqual(p["appreciation"], {"Depot": {"percent_pa": 5.0}, "Beteiligung an Alpha GbR": {"share": 0.4, "area": F.uid("ga")}})
+        self.assertEqual(p["rows"]["expenses/Wohnen"], {"method": "fix", "amount": 1000.0, "increase_percent_pa": -100.0, "amounts": {"2027-02": -5.0, "2027-03": 6.0}})
+        # what was saved: read back by a backup, and calculated (the event without a text has its row, named in your language)
+        parts = service.backup_parts({"plan": self.app.plan_all(), "history": state()["history"]})
+        self.assertEqual((parts["plan"]["areas"][P], parts["history"][depot]), (p, {"2026-09": 80000.0, "2026-10": 81000.0}))
+        code, ds = self.call("/api/dataset")
+        b = ds["areas"][P]
+        self.assertEqual((code, "error" in b, "plan_error" in b, len(b["plan_months"])), (200, False, False, 36 + 1))       # (to the end of the year)
+        ez = {z["row"]: z for s in b["cashflow"]["sections"] if s["name"] == "expenses" for z in s["rows"]}
+        self.assertEqual((ez["Ereignis"]["lbl"], ez["Ereignis"]["plan"]["amounts"]["2027-03"], ez["Ereignis: Dach"]["plan"]["amounts"]["2027-06"]), (["cf_ereignis_ohne"], -250.5, -500.0))
+        self.assertEqual(ez["Wohnen"]["plan"]["proposal"]["2027-01"], 0.0)              # 1000 a month is money out; -100 % a year leaves nothing of it
+        # the backup's own check refuses what the requests refuse
+        for broken in ({"events": [{"month": "2027-03", "date_to": "2027-Q4"}]}, {"inflation_percent_pa": -150}, {"rows": {"x": {"increase_percent_pa": 5000}}},
+                       {"loans": {"L": {"interest_percent_pa": "nan"}}}, {"appreciation": {"D": {"percent_pa": -200}}}):
+            with self.assertRaises(ValueError, msg=broken):
+                service.backup_parts({"plan": {"areas": {P: broken}}})
+
+    def test_planning_settings_that_cannot_be_calculated_take_only_the_planning(self):
+        """Settings in plan.json the planning cannot calculate (here: made so by hand; the requests refuse them) took the whole
+        area with them -- balance sheet, cash flow and planning read "no data yet", nothing left to put it right on. Only the
+        planning falls back, to Kontor's standard, and the area says so; the other areas are untouched; a reset clears it."""
+        from unittest import mock
+        import service
+        self.login(); self.run_and_wait()
+        ds = self.call("/api/dataset")[1]
+        P = ds["main_area"]
+        nw = ds["areas"][P]["balance"]["net_worth"]
+        self.app.store.save("plan.json", {"areas": {P: {"horizon_months": 12, "inflation_percent_pa": 7}}})
+        real = service.apply_plan
+
+        def picky(dataset, plan, *a, **kw):                  # stands for anything in the settings the calculation trips over
+            if plan.get("inflation_percent_pa") == 7:
+                raise ValueError("no such rate")
+            return real(dataset, plan, *a, **kw)
+        with mock.patch.object(service, "apply_plan", picky):
+            code, ds = self.call("/api/dataset")
+        b = ds["areas"][P]
+        said = __import__("i18n").tr("s_planung_nur_standard")
+        self.assertEqual((code, "error" in b, b["plan_error"]), (200, False, said))
+        self.assertEqual((b["warnings"][0], b["balance"]["net_worth"], b["plan"]["inflation_percent_pa"], len(b["plan_months"]) >= 24), (b["plan_error"], nw, 2.0, True))
+        self.assertTrue(all("error" not in x and "plan_error" not in x for k, x in ds["areas"].items() if k != P))
+        self.assertTrue(b["cashflow"]["sums"][b["plan_months"][0]]["bank"])           # everything the pages read is there
+        self.assertNotIn("no such rate", json.dumps(ds))                                # what went wrong stands in the log, readable text on the page
+        self.assertEqual(self.call("/api/plan", {"area": P, "reset_flag": True})[0], 200)
+        b = self.call("/api/dataset")[1]["areas"][P]
+        self.assertNotIn("plan_error", b); self.assertNotIn(said, b["warnings"])
+
     def test_plan_rules_ask_before_replacing(self):
         """A changed rule of the planning asks before it replaces what is yours beneath it: your values whose suggestion it changes
         (with the value that would come instead) and your rules further down that set what it changes -- kept, nothing of yours
@@ -3548,19 +3673,11 @@ class FeatureTests(_AppBase):
         self.assertEqual(plan()["defaults"]["expenses"], {"method": "rolling12", "increase_percent_pa": 0.0})
         for bad in ({"row": "expenses/Wohnen", "method": "magic"}, {"model": "magic"}, {"defaults": {"income": {"method": "fix"}}}):
             self.assertEqual(self.call("/api/plan", dict(bad, area=P))[0], 400, bad)
-        # settings of an older Kontor: one default method for both sides, a position's rule and value -- as they were
-        self.app.store.save("plan.json", {"areas": {P: {"default_method": "prev_year", "rows": {"expenses/Wohnen": {"method": "fix", "amount": -1000, "amounts": {fm[0]: -1100}}}}}})
-        b = self.call("/api/dataset")[1]["areas"][P]
-        self.assertEqual(b["plan"]["defaults"], {"income": {"method": "prev_year"}, "expenses": {"method": "prev_year"}})
-        w = rows(b)["expenses/Wohnen"]["plan"]
-        self.assertEqual((w["amounts"][fm[0]], w["rule"]["method"], w["rule"]["from"]), (-1100.0, "fix", "position"))
-        self.assertEqual(rows(b)["income/Arbeitseinkommen"]["plan"]["rule"]["method"], "prev_year")
 
-    def test_plan_of_a_moved_row_goes_with_it(self):
-        """Interest and dividends received moved from income to investing (DRS 21, 3.17.101): a plan saved under the old key
-        counts for the row and is renamed with the next change -- a value typed in keeps the old rule and values, a reset clears
-        them for good. The area's default for income plans the row (asks about it), the one for expenses does not."""
-        import report
+    def test_the_income_default_plans_interest_and_dividends(self):
+        """Interest and dividends received stand under investing (DRS 21) and are planned like income: your rule and values for
+        the row count under its key there, the area's default for income plans the row (and asks about your rule for it), the
+        one for expenses does not reach it."""
         y, m = 2025, 1
         while date(y, m, 1) <= TODAY:
             MockBridge.state["txs"].append(F.tx("priv.giro", date(y, m, 15), 100.0, "Broker", "Dividende", "Einnahmen\\Kapitalerträge"))
@@ -3571,13 +3688,10 @@ class FeatureTests(_AppBase):
         row = lambda: next(z for s in self.call("/api/dataset")[1]["areas"][P]["cashflow"]["sections"] if s["name"] == "investing"
                            for z in s["rows"] if z["row"] == "Kapitalerträge")
         self.assertNotIn("Kapitalerträge", [z["row"] for s in ds["areas"][P]["cashflow"]["sections"] if s["name"] == "income" for z in s["rows"]])
-        self.app.store.save("plan.json", {"areas": {P: {"rows": {"income/Kapitalerträge": {"method": "fix", "amount": 200, "increase_percent_pa": 0,
-                                                                                             "amounts": {fm[3]: 999.0}}}}}})
-        z = row()
-        self.assertEqual((z["plan"]["rule"]["method"], z["plan"]["amounts"][fm[0]], z["plan"]["amounts"][fm[3]]), ("fix", 200.0, 999.0))
-        self.assertEqual(self.call("/api/plan", {"area": P, "row": "investing/Kapitalerträge", "month": fm[1], "value": "150"})[0], 200)
-        self.assertEqual(plan()["rows"], {"investing/Kapitalerträge": {"method": "fix", "amount": 200.0, "increase_percent_pa": 0,
-                                                                      "amounts": {fm[3]: 999.0, fm[1]: 150.0}}})     # one key, nothing lost
+        self.assertEqual(self.call("/api/plan", {"area": P, "row": "investing/Kapitalerträge", "method": "fix", "amount": "200", "increase": "0"})[0], 200)
+        self.assertEqual(self.call("/api/plan", {"area": P, "row": "investing/Kapitalerträge", "months": {fm[3]: "999", fm[1]: "150"}})[0], 200)
+        self.assertEqual(plan()["rows"], {"investing/Kapitalerträge": {"method": "fix", "amount": 200.0, "increase_percent_pa": 0.0,
+                                                                      "amounts": {fm[3]: 999.0, fm[1]: 150.0}}})
         z = row()
         self.assertEqual([z["plan"]["amounts"][k] for k in fm[:4]], [200.0, 150.0, 200.0, 999.0])
         # the area's defaults: income's plans the row -- your rule beneath it is asked about; expenses' does not reach it
@@ -3585,13 +3699,10 @@ class FeatureTests(_AppBase):
         self.assertNotIn("investing/Kapitalerträge", [x["row"] for x in (r.get("conflicts") or {}).get("rules", [])])
         code, r = self.call("/api/plan", {"area": P, "defaults": {"income": {"method": "rolling6"}}, "conflicts": "ask"})
         self.assertIn("investing/Kapitalerträge", [x["row"] for x in r["conflicts"]["rules"]])
-        # a reset of its own values: gone for good (the old key does not bring them back)
+        # a reset of its own values: gone, the rule stays
         self.call("/api/plan", {"area": P, "row": "investing/Kapitalerträge", "clear_all_overrides": True})
-        self.assertEqual(plan()["rows"], {"investing/Kapitalerträge": {"method": "fix", "amount": 200.0, "increase_percent_pa": 0}})
+        self.assertEqual(plan()["rows"], {"investing/Kapitalerträge": {"method": "fix", "amount": 200.0, "increase_percent_pa": 0.0}})
         self.assertEqual(row()["plan"]["amounts"][fm[3]], 200.0)
-        self.assertEqual(report.moved_plan_rows({"income/Kapitalerträge": {"method": "fix", "amount": 1, "amounts": {"a": 1, "b": 2}},
-                                                 "investing/Kapitalerträge": {"amounts": {"b": 3}}, "expenses/Wohnen": {}}),
-                         {"investing/Kapitalerträge": {"method": "fix", "amount": 1, "amounts": {"a": 1, "b": 3}}, "expenses/Wohnen": {}})
 
     def test_plan_keeps_or_replaces_exactly_what_was_shown(self):
         """Behalten/Ersetzen act on exactly the list that was shown: changed meanwhile (here: a longer horizon brings another value of

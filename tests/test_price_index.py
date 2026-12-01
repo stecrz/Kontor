@@ -269,6 +269,30 @@ class Fetched(unittest.TestCase):
         self.assertTrue(P.due({"tried": now - 15 * 86400, "fetched_at": now - 15 * 86400}, fresh, now))
         self.assertTrue(P.due({"tried": now + 365 * 86400}, stale, now))       # a clock that ran a year ahead once: no block
         self.assertTrue(P.due({"tried": now - 15 * 86400, "fetched_at": now + 86400}, fresh, now))
+        # a damaged state (no number where a time stands) counts as never asked: it stopped the page's question for good
+        # ("abc": ValueError at every /api/price_index) or kept Kontor from ever asking again (not-a-number)
+        for bad in ("abc", [1], {"x": 1}, float("nan"), float("inf"), -float("inf")):
+            self.assertTrue(P.due({"tried": bad, "fetched_at": bad}, fresh, now), bad)
+            self.assertTrue(P.due({"tried": bad}, stale, now), bad)
+
+    def test_the_bundled_table_counts_for_its_final_months(self):
+        """Months kept from before this version (one of them an estimate when it was fetched) no longer stand over its newer
+        table until the next fetch: for the bundled months that are final the table counts; for its last two (they may have been
+        estimates) and every later month what was fetched. A newer base year chained on counts as a whole, as before."""
+        ms = sorted(P.BUNDLED)
+        old, last, nxt = ms[-20], ms[-1], P.add(ms[-1], 1)
+        kept = {m: P.BUNDLED[m] + 0.3 for m in ms[-22:]}
+        kept[nxt] = P.BUNDLED[last] + 0.5
+        st = {"unit": P.BUNDLED_UNIT, "series": "BBDP1.M.DE.N.VPI.C.A00000.I20.A", "values": kept}
+        k = P.known(st)
+        self.assertEqual((k[old], k[ms[-3]], k[ms[-2]], k[last], k[nxt]),
+                         (P.BUNDLED[old], P.BUNDLED[ms[-3]], P.BUNDLED[ms[-2]] + 0.3, P.BUNDLED[last] + 0.3, P.BUNDLED[last] + 0.5))
+        self.assertTrue(P.counts(st))
+        before = dict(st, values={m: P.BUNDLED[m] + 0.3 for m in ms[-22:-2]})   # all of them final in this version's table: nothing of them counts
+        self.assertEqual(P.known(before), P.BUNDLED); self.assertFalse(P.counts(before))
+        self.assertEqual(P.known({"unit": P.BUNDLED_UNIT, "values": kept})[old], P.BUNDLED[old])          # (a state that names no series: the bundled one's)
+        chained = dict(st, series="BBDP1.M.DE.N.VPI.C.A00000.I25.A")
+        self.assertEqual((P.known(chained)[old], P.known(chained)[nxt]), (P.BUNDLED[old] + 0.3, P.BUNDLED[last] + 0.5))
 
 
 # -- the service: the factors for the page, a fetch only when the page asks, never in the demo, Excel as the page ---------------

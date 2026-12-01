@@ -651,7 +651,7 @@ class BackupReadBack(unittest.TestCase):
 
     def test_every_part_in_its_form_or_none(self):
         P = self.MA.backup_parts
-        good = {"plan": {"areas": {"b1": {"horizon_months": 24, "default_method": "rolling12", "inflation_percent_pa": 2.0,
+        good = {"plan": {"areas": {"b1": {"horizon_months": 24, "defaults": {"income": {"method": "prev_year", "increase_percent_pa": 0.0}}, "inflation_percent_pa": 2.0,
                                            "rows": {"income/Gehalt": {"method": "fix", "amount": 7000.0, "increase_percent_pa": 2.0, "amounts": {"2027-01": 5.0}}},
                                            "loans": {"Darlehen": {"interest_percent_pa": 3.0, "model": "remaining_debt_monthly", "payment": "1500"}},
                                            "appreciation": {"Haus": {"percent_pa": 2.0, "base": "", "share": 1.0, "area": "b2"}},

@@ -7,7 +7,9 @@ area's default (one for income, one for expenses), a position (a row of the cash
 deepest level that sets a field counts, method and increase each on its own. A position with categories is the sum of its
 categories. The plan of each area is saved apart (the area switch chooses it); its projected balances also appear in the plan columns
 of the balance sheet and the Cashflow page. "Monate / Jahre" changes the table's columns; "inflationsbereinigt" shows plan values in
-today's money.
+today's money. Should an area's plan settings ever not be calculable, only its planning falls back -- to Kontor's standard (no rules,
+no events, the default rates), named as the first note of the area on the overview ("Planung: Mit deinen Einstellungen …"); balance
+sheet and cash flow stay as they are, and "Plan zurücksetzen" clears the settings.
 
 ## planning.params — Parameter
 The plan's settings for the whole area. "Einnahmen" and "Ausgaben": the area's default rule for rows without a rule of their own –
@@ -20,7 +22,11 @@ received, under Investitionen): the Einnahmen rule and its increase plan them, a
 "inflationsbereinigt"), "Steigerung Einnahmen" (% p.a., default 0), "Steigerung Ausgaben" (% p.a.; empty = the inflation), "Rendite
 Wertpapiere/Anlagen" (% p.a., default 0: the yearly change in value of portfolios, securities and term investments without an entry
 under Wertentwicklung je Konto). An increase applies month by month: the n-th plan month gets the base × (1 + rate)^(n/12);
-Vorjahresmonat: the month a year before × (1 + rate). "Übernehmen" saves; "Plan zurücksetzen" deletes every plan setting of this area.
+Vorjahresmonat: the month a year before × (1 + rate) -- a closed actual month, else that month's plan. Never the running month
+(it is not complete): then the closed month a year further back × (1 + rate)², and where there is none (a month before the
+first one of the data) the average of the last 12 closed months, planned as Ø 12 Monate plans it. Every rate in % p.a. lies
+between −100 and 1000; a month is YYYY-MM; anything else is refused when saved.
+"Übernehmen" saves; "Plan zurücksetzen" deletes every plan setting of this area.
 
 ### planning.params.model — Planungsmodell
 The area's default rule for income and expenses with one click; the active one is highlighted, "eigenes" when the rules above match
@@ -54,15 +60,17 @@ months it adds up, how many of them are your own, the rule. A cell with a blue b
 by the loan schedule, a property's rows by its calculation, planned events as "Ereignis: <text>". Not planned (0) unless given a rule:
 Wertänderungen, Unklar, contributions and withdrawals, loans taken up, transfers into or out of accounts. The sums follow from the rows:
 Veränderung Bankguthaben = the planned rows; "Bankguthaben am Ende" = the month before + that change; "Nettovermögen am Ende" = planned
-cash + projected balance of every account + planned contributions; Wertänderungen in plan columns = planned changes in value without a
-row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden.
+cash + projected balance of every account + planned contributions into participations held here (a planned payment to another area
+of the user's, or to a company not kept here, lowers the planned net worth as it does in the actual months); Wertänderungen in plan
+columns = planned changes in value without a row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden.
 
 ### planning.table.row — Zeile mit Planregel
 A position or account row of the plan. Beside its name a tag with the method in effect (Ø 12 Monate, Ø 6 Monate, Vorjahresmonat,
 fester Betrag/Monat, Jahresbetrag/12, MoneyMoney-Budget, Keine; " · Budget <amount>" = the position's budget in MoneyMoney per month;
 "· n Kategorien anders" = categories with a rule of their own); a framed tag = the row has a rule of its own; the tag's tooltip names
 where method and increase come from. Below the name the row's own rule: method ("Standard" = the area's default), "Betrag" (only for
-fester Betrag = per month, Jahresbetrag = per year, ÷ 12), increase ("Steigerung: Standard" = from the area, "ohne Steigerung" = 0 %,
+fester Betrag = per month, Jahresbetrag = per year, ÷ 12; for an expense position or a category in it always money out, whatever
+sign it is typed with -- as a budget; under Investitionen and Finanzierung the sign typed counts, − = money out), increase ("Steigerung: Standard" = from the area, "ohne Steigerung" = 0 %,
 "eigene Steigerung" = % p.a. beside it); ✓ saves, ↺ deletes the row's own values. A position with categories is the sum of its
 categories in every plan month: each category planned by its own rule, else the position's. A fixed or annual amount or a budget of
 the position is shared by its categories that follow it, by their share of the last 12 closed months in its direction (a category
@@ -96,7 +104,8 @@ in the table (unless a cell is overridden) and the loan's balance in the balance
 calculation follow that calculation's terms from what the loan account owes at the end of the last actual month: the calculation's
 payment each month, interest at its rate on the debt really left (an extra repayment the calculation does not hold lowers it), the
 rest repays (a loan settled once a year: the ratio of the two debts at the last year end holds for the whole year); where account
-and calculation agree to the euro, exactly the calculation. "Keine Darlehenszeilen im Cashflow." = no such loan.
+and calculation agree to the euro, exactly the calculation. A calculation's loan with no rate booked yet (just paid out) has its
+rows Zinsen and Tilgung in the plan all the same, from the calculation. "Keine Darlehenszeilen im Cashflow." = no such loan.
 
 ## planning.appreciation — Wertentwicklung je Konto
 One row per account of the area except bank accounts (also liabilities and hidden accounts, tag "ausgeblendet"): "Konto" (its path),

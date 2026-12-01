@@ -2023,7 +2023,7 @@ function kontoHidden(vis, auto) { return vis === 'hide' || (vis === '' && !!auto
 function autoHidden(grenze, n) { n = +n || 0; return n > 0 && n <= (+grenze || 0); }      // "nach Aktivität": ohne Bestand und Umsatz seit N Monaten
 function collectKonten() {
   const cfg = JSON.parse(JSON.stringify(S.CFG)); const b = cfg.balance = cfg.balance || {};
-  b.roles = {}; b.history_source = {}; b.illiquid_accounts = []; b.hidden_accounts = []; b.always_show = []; b.accounts_mapping = b.accounts_mapping || {};
+  b.roles = {}; b.history_source = {}; b.hidden_accounts = []; b.always_show = []; b.accounts_mapping = b.accounts_mapping || {};
   $$('tr[data-uuid]').forEach(tr => { const ref = tr.dataset.ref;
     // Position und Verlauf werden fest gespeichert: spätere Änderungen an Name, Typ oder Gruppe in MoneyMoney verschieben nichts
     b.accounts_mapping[ref] = {area: $('.k-bereich', tr).value, position: $('.k-rolle', tr).value, confirmed: true};
@@ -3741,8 +3741,11 @@ function planWhy(D, sec, z, d, m) {
   const n = (D.plan_months || []).indexOf(m) + 1, g = +(r.increase || 0);
   if (r.method === 'none') L.push(t('pw_keine'));
   else if (r.method === 'prev_year') {
-    const ly = (+m.slice(0, 4) - 1) + m.slice(4), act = !!x.amounts && ly in x.amounts;
-    L.push(t('pw_vorjahr', ML(ly), F(act ? x.amounts[ly] : (p.amounts || {})[ly] ?? 0)) + (act ? '' : ' ' + t('pw_plan_kl')));
+    const ly = (+m.slice(0, 4) - 1) + m.slice(4), act = !!x.amounts && ly in x.amounts, pv = (p.prev || {})[m];
+    // (p.prev: not the plain month a year before -- that one is still running: the year before it; or not known: the average)
+    if (pv && pv.month) L.push(t('pw_vorjahr_lauf', ML(ly), ML(pv.month), F(pv.value)));
+    else if (pv) L.push(t('pw_vorjahr_fehlt', ML(ly)), b.n ? tn('pw_avg', b.n, ML(b.months[0]), ML(b.months[1]), F(b.value)) : t('pw_avg_leer'));
+    else L.push(t('pw_vorjahr', ML(ly), F(act ? x.amounts[ly] : (p.amounts || {})[ly] ?? 0)) + (act ? '' : ' ' + t('pw_plan_kl')));
   } else if (b.share != null && b.budget_of) L.push(t('pw_anteil_budget', planShare(b.share), CP(b.budget_of), F(b.budget), F(b.value)));
   else if (b.share != null) L.push(t(b.of_kind === 'yearly_amount' ? 'pw_anteil_jahr' : 'pw_anteil', planShare(b.share), F(b.of), F(b.value)));
   else if (b.budget != null) L.push(t('pw_budget', F(b.budget)));
@@ -3750,7 +3753,8 @@ function planWhy(D, sec, z, d, m) {
   else if (r.method === 'yearly_amount') L.push(t('pw_jahr', F(b.amount), F(b.value)));
   else { if (b.fallback) L.push(t('pw_kein_budget')); L.push(b.n ? tn('pw_avg', b.n, ML(b.months[0]), ML(b.months[1]), F(b.value)) : t('pw_avg_leer')); }
   if (r.method !== 'none') {
-    if (g) L.push(r.method === 'prev_year' ? t('pw_faktor_vj', FN(1 + g / 100, 4), FN(g, 1)) : t('pw_faktor', FN(Math.pow(1 + g / 100, n / 12), 4), FN(g, 1), tn('pw_monate', n)));
+    const pv = r.method === 'prev_year' ? (p.prev || {})[m] : null;
+    if (g) L.push(pv && pv.month ? t('pw_faktor_vj2', FN(Math.pow(1 + g / 100, 2), 4), FN(g, 1)) : r.method === 'prev_year' && !pv ? t('pw_faktor_vj', FN(1 + g / 100, 4), FN(g, 1)) : t('pw_faktor', FN(Math.pow(1 + g / 100, n / 12), 4), FN(g, 1), tn('pw_monate', n)));
     L.push(t('pw_ergebnis', F(s)));
   }
   return L.concat(planRuleLines(r, !!d, planSec(sec, z), P)).join('\n');
@@ -6969,8 +6973,8 @@ function pkgPreview() {
   const el = $('#pk-preview'); if (!PKG) { el.innerHTML = ''; return; }
   const c = PKG.config || {};
   let h = `<div class="card" style="margin-top:12px"><h3>${esc(PKG.name || t('paket'))} <span class="muted">${t('version_0_1', esc(PKG.version || '?'), esc(PKG.created || ''))}</span></h3>
-    <div class="small">${t('0_darlehen_1_beteiligungen_2', (c.loans || []).length, (c.companies || []).length, Object.keys((c.cashflow || {}).positions || {}).length, Object.keys((c.tax || {}).positions || {}).length, PKG.plan ? t('planung_enthalten') : '')}</div>
-    <div class="row tight" style="margin-top:8px"><div class="seg" id="pk-mode"><button data-m="merge" class="on">${t('ergaenzen_regeln_hinzufuegen_zuordnung')}</button><button data-m="replace">${t('ersetzen_vorhandene_regeln_verwerfen')}</button></div>${PKG.plan ? `<label class="chk"><input type="checkbox" id="pk-withplan"> ${t('planung_uebernehmen')}</label>` : ''}<button id="pk-import" class="small">${t('uebernehmen')}</button></div>`;
+    <div class="small">${t('0_darlehen_1_beteiligungen_2', (c.loans || []).length, (c.companies || []).length, Object.keys((c.cashflow || {}).positions || {}).length, Object.keys((c.tax || {}).positions || {}).length)}</div>
+    <div class="row tight" style="margin-top:8px"><div class="seg" id="pk-mode"><button data-m="merge" class="on">${t('ergaenzen_regeln_hinzufuegen_zuordnung')}</button><button data-m="replace">${t('ersetzen_vorhandene_regeln_verwerfen')}</button></div><button id="pk-import" class="small">${t('uebernehmen')}</button></div>`;
   if (PKG_UNRES && PKG_UNRES.length) {
     h += `<h3 style="margin-top:12px">${t('nicht_gefundene_konten_zuordnen')}</h3><div class="list">` + PKG_UNRES.map((u, i) => `<div class="row tight"><span style="min-width:280px"><b>${esc(u.label)}</b> <span class="small muted">(${esc(u.field)})</span></span><select class="pk-map" data-ref="${esc(u.ref)}">${acctOptions('')}</select></div>`).join('') + `</div><div class="row tight"><button id="pk-import2" class="small">${t('mit_zuordnung_uebernehmen')}</button><button id="pk-force" class="small secondary">${t('ohne_zuordnung_uebernehmen_namen_bleib')}</button></div>`;
   }
@@ -6979,7 +6983,7 @@ function pkgPreview() {
   $$('#pk-mode button').forEach(b => b.onclick = () => { $$('#pk-mode button').forEach(x => x.classList.remove('on')); b.classList.add('on'); mode = b.dataset.m; });
   const doImport = async (mapping, force) => {
     try {
-      const r = await api('/api/package/import', {package: PKG, mode: mode, assignment: mapping || {}, anyway: !!force, with_plan: !!($('#pk-withplan') && $('#pk-withplan').checked)});
+      const r = await api('/api/package/import', {package: PKG, mode: mode, assignment: mapping || {}, anyway: !!force});
       if (!r.ok) { PKG_UNRES = r.unresolved; pkgPreview(); showFindings($('#pk-report'), [], r.hint + t('n_offen', r.unresolved.length), 'warning'); return; }
       S.CFG = r.config; PKG_UNRES = null; showFindings($('#pk-report'), r.findings, t('uebernommen_2') + r.report.join(' · '), 'ok'); toast(t('paket_uebernommen'));
     } catch (e) { showFindings($('#pk-report'), [], e.message, 'error'); }

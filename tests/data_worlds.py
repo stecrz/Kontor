@@ -611,7 +611,7 @@ class World:
                        "interest": {"model": "yearly_base", "rate_list": [{"from_date": ln["buy"].isoformat(), "percent": 3.0}], "booking_day": "with_payment"},
                        "booking": {"counterparty": self.payee("seller"), "category_repayment": "Umbuchung", "category_interest": "Finanzierung\\Zinsen"}}
                       for ln in self.loans],
-            "balance": {"months_back": max(13, min(60, self.months + 1)), "illiquid_roles": ["participations"]},
+            "balance": {"months_back": max(13, min(60, self.months + 1))},
             "cashflow": {"category_to_account": {"Investments\\ETF": self.ref("priv.depot")}} if any(x[0] == "priv.depot" for x in self.layout) else {},
             "real_estate": [self._property(i, p) for i, p in enumerate(self.properties)],
             "updates": {"check_mode": "aus"},

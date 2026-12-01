@@ -119,6 +119,7 @@ def _parse_bundled(text: str) -> Dict[str, float]:
 
 BUNDLED: Dict[str, float] = _parse_bundled(BUNDLED_TEXT)
 BUNDLED_FIRST, BUNDLED_LAST = min(BUNDLED), max(BUNDLED)
+BUNDLED_FINAL = sorted(BUNDLED)[:-2]      # all but its last two months, which may have been estimates when it was made (as in merge)
 
 
 def _plausible(series: Dict[str, float]) -> bool:
@@ -146,14 +147,34 @@ def known(state: Optional[dict]) -> Dict[str, float]:
         return dict(BUNDLED)
     out = dict(BUNDLED)
     out.update({m: float(v) for m, v in got.items()})
+    if _own_series(st):
+        # the bundled months that are final count as bundled: months kept from before this version (one of them an estimate
+        # when it was fetched) no longer stand over its newer table until the next fetch. Not where the months kept are
+        # another base year's, chained on -- that series counts as a whole (merge), or it would not join on at its start.
+        out.update({m: BUNDLED[m] for m in BUNDLED_FINAL})
     return out if _plausible(out) else dict(BUNDLED)
+
+
+def _own_series(st: dict) -> bool:
+    """Are the months kept the bundled index's own series (its base year) -- not a newer base year's chained on?"""
+    m = SERIES_RE.fullmatch(str(st.get("series") or ""))
+    return m is None or m.group(1) == BUNDLED_UNIT[2:4]
+
+
+def _seconds(v: Any) -> float:
+    """A point in time kept in state.json; what is no number (a damaged file) counts as never."""
+    try:
+        t = float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return t if math.isfinite(t) else 0.0
 
 
 def due(state: Optional[dict], today: date, now: float) -> bool:
     """Is it time to ask for newer months? While a newer month may be out (Kontor's last one is before last month): once a
     day; else every two weeks (the newest month may have been an estimate). Never twice within RETRY."""
     st = state if isinstance(state, dict) else {}
-    tried, fetched = (float(st.get(k) or 0) for k in ("tried", "fetched_at"))
+    tried, fetched = (_seconds(st.get(k)) for k in ("tried", "fetched_at"))      # (damaged: as never -- it asks again, never stops)
     tried, fetched = (0.0 if t > now else t for t in (tried, fetched))      # (a clock that once ran ahead blocks nothing)
     if now - tried < RETRY:
         return False

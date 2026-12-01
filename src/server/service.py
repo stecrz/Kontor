@@ -71,7 +71,8 @@ from core import (REPORT_LOCK, with_property_categories, assign_period, assign_s
                      immo_results, import_package, ledger_fp, merge_holdings, merged_config, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
 from model import Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, role_label
-from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, moved_plan_rows, plan_defaults, plan_one_off, plan_rule, plan_sec
+from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
+from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN
 from model import marks_in
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
@@ -85,7 +86,7 @@ MAX_BODY = 2 * 1024 * 1024
 MAX_UPLOAD = 90 * 1024 * 1024      # Base64 eines 60-MB-Belegs
 MAX_RESTORE = 64 * 1024 * 1024     # a backup to restore (with everything the assistant was told to remember)
 MAX_SPEECH = 28 * 1024 * 1024      # a dictated recording (base64 of at most 20 MB of WAV: ten minutes), a receipt given to the assistant (20 MB)
-PLAN_PARAMS = ("horizon_months", "default_method", "inflation_percent_pa", "income_increase_percent_pa",
+PLAN_PARAMS = ("horizon_months", "inflation_percent_pa", "income_increase_percent_pa",
                "expense_increase_percent_pa", "return_percent_pa", "fi_real_return_percent")
 
 
@@ -1929,15 +1930,13 @@ class App:
     # -- Daten fuer die Oberflaeche ---------------------------------------
     def plan_all(self) -> dict:
         plan = self.store.load("plan.json", {}) or {}
-        if not isinstance(plan.get("areas"), dict):
+        if not isinstance(plan, dict) or not isinstance(plan.get("areas"), dict):
             return {"areas": {}}
-        for a in plan["areas"].values():               # rows that moved (report.PLAN_ROWS_MOVED): under their new key, saved so
-            if isinstance(a, dict) and isinstance(a.get("rows"), dict):     # with the next change -- one key to change or reset
-                a["rows"] = moved_plan_rows(a["rows"])
         return plan
 
     def plan_for(self, bereich: str) -> dict:
-        return (self.plan_all().get("areas") or {}).get(bereich) or {}
+        plan = (self.plan_all().get("areas") or {}).get(bereich)
+        return plan if isinstance(plan, dict) else {}
 
     # -- Kategorien: MoneyMoney ist massgeblich, Kontor traegt dort ein -------------------
     @property
@@ -2211,11 +2210,24 @@ class App:
             b = bereiche[bid]
             if "error" in b:
                 return
+            more = {"fremd_nw": fremd, "immo": immo_for_plan(cfg, bid, immo_res), "ledger_resolve": resolve}
             try:
-                apply_plan(b, self.plan_for(bid), cfg, fremd_nw=fremd, immo=immo_for_plan(cfg, bid, immo_res), ledger_resolve=resolve)
-            except Exception as e:  # pragma: no cover - fehlerhafte Plandaten duerfen die Anzeige nicht stoppen
+                apply_plan(b, self.plan_for(bid), cfg, **more)
+            except Exception:
+                # Planning settings that cannot be calculated take only the area's planning with them, never its balance sheet
+                # and cash flow (the whole area read "no data yet", the planning page with it -- nothing left to put it right
+                # on): the area is planned without them, by Kontor's standard, and says so ("plan_error"; first of its notes).
                 log.exception("Planning for area %s", bid)
-                b["error"] = tr("s_planung_fehlgeschlagen") % e
+                b = bereiche[bid] = copy.deepcopy(raw["areas"][bid])
+                try:
+                    apply_plan(b, {}, cfg, **more)
+                except Exception as e:                   # not the settings: nothing of the area can be shown
+                    log.exception("Planning for area %s without its settings", bid)
+                    b = bereiche[bid] = copy.deepcopy(raw["areas"][bid])
+                    b["error"] = tr("s_planung_fehlgeschlagen") % e
+                    return
+                b["plan_error"] = tr("s_planung_nur_standard")
+                b["warnings"] = [b["plan_error"]] + list(b.get("warnings") or [])
 
         # 1. Durchgang: alle Bereiche; 2. Durchgang: Bereiche mit Beteiligungs-Verknuepfung auf andere Bereiche
         for bid in bereiche:
@@ -2772,16 +2784,65 @@ def number_in(v) -> float:
     return x
 
 
+LOAN_MODELS = ("remaining_debt_monthly", "yearly_base")      # how a loan's interest is planned (as the booking rules have it)
+
+
+def plan_percent(v) -> float:
+    """A rate of the planning in % a year (an increase, the inflation, a return, a loan's interest): a number within
+    report.PLAN_RATE_MIN ... PLAN_RATE_MAX. Anything else is refused -- below -100 % the plan could not be calculated at all
+    (the area stopped), and nothing is cut to fit without saying so."""
+    x = number_in(v)
+    if not PLAN_RATE_MIN <= x <= PLAN_RATE_MAX:
+        raise ValueError(tr("s_plan_prozent") % ("%g" % PLAN_RATE_MIN, "%g" % PLAN_RATE_MAX, str(v)[:20]))
+    return x
+
+
+def plan_horizon(v) -> int:
+    """How many months the planning looks ahead: a whole number from 1 to 240 (as the page offers it)."""
+    x = number_in(v)
+    if x != int(x) or not 1 <= x <= 240:
+        raise ValueError(tr("s_plan_horizont") % str(v)[:20])
+    return int(x)
+
+
+def plan_share(v) -> float:
+    """The share of another area's net worth an account follows: from 0 to 1."""
+    x = number_in(v)
+    if not 0 <= x <= 1:
+        raise ValueError(tr("s_plan_anteil") % str(v)[:20])
+    return x
+
+
+def _named(v, what: str) -> dict:
+    """A part of a request that holds entries by name (not sent, or null: none). Anything else is refused."""
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        raise ValueError(tr("s_ungueltige_anfrage_s") % what)
+    return v
+
+
+def month_in(v, gone: bool = False) -> str:
+    """A month as the pages send it: YYYY-MM with a month from 01 to 12 (a day after it is cut off). Anything else is refused
+    ("2019-13", "2019-00", "03/2027", "2027-Q1": the history counted on from a month 13 without end, an event in "Q1" stopped
+    the planning, and a backup holding either could not be read back). gone: the entry is being taken out -- then as it is."""
+    mk = str(v or "")[:7]
+    if MONTH_KEY.fullmatch(mk) is None:
+        if gone:
+            return str(v)
+        raise ValueError(tr("s_monat_unlesbar") % str(v)[:20])
+    return mk
+
+
 def account_history_set(app: "App", body: dict) -> dict:
     uuid = str(body.get("account") or "")
     if not uuid:
         raise ValueError(tr("s_konto_fehlt"))
     n = 0
     sent: Dict[str, Optional[float]] = {}          # read before anything is changed: one value that is no number, and nothing is saved
-    for mk, v in (body.get("amounts") or {}).items():
-        mk = str(mk)[:7]
-        if len(mk) == 7 and mk[:4].isdigit() and mk[5:7].isdigit():
-            sent[mk] = None if v in (None, "") else number_in(v)
+    for key, v in (body.get("amounts") or {}).items():
+        mk = month_in(key, gone=v in (None, ""))         # (a month that is none can still be taken out)
+        sent[mk] = None if v in (None, "") else number_in(v)
 
     def _apply(st):
         nonlocal n
@@ -2835,7 +2896,7 @@ def _plan_rule_set(rule: dict, body: dict, area: bool = False) -> Set[str]:
             if v is None or str(v).strip() == "":
                 rule.pop(dst, None)
             else:
-                rule[dst] = number_in(v)
+                rule[dst] = plan_percent(v) if fld == "increase" else number_in(v)
     if rule.get("method") in ("fix", "yearly_amount"):     # the amount is the method's: kept only where the method uses it
         rule.setdefault("amount", 0.0)
     else:
@@ -2999,49 +3060,51 @@ def _plan_update(app: "App", body: dict) -> dict:
         app.store.save("plan.json", plan_all)
         return {"ok": True, "plan": {}}
     change: Optional[dict] = None
+    # Nothing is taken that the planning cannot calculate or a backup would not read back (_plan_form): figures are numbers
+    # within their range, months are months, an account is named as the pages name it -- refused with what is wrong, nothing saved.
     if "parameter" in body:
-        for k, v in (body["parameter"] or {}).items():
+        for k, v in _named(body["parameter"], "parameter").items():
             if k in PLAN_PARAMS:
                 if v in (None, ""):
                     plan.pop(k, None)
                 else:
-                    plan[k] = v
+                    plan[k] = plan_horizon(v) if k == "horizon_months" else plan_percent(v)
     if "loans" in body:
         d = plan.setdefault("loans", {})
-        for name, params in (body["loans"] or {}).items():
-            if params is None:
-                d.pop(name, None)
-            else:
-                d[name] = {k: v for k, v in params.items() if k in ("interest_percent_pa", "model", "payment") and v not in (None, "")}
-                if not d[name]:
-                    d.pop(name, None)
+        for name, params in _named(body["loans"], "loans").items():
+            d.pop(name, None)
+            entry = {k: (plan_percent if k == "interest_percent_pa" else number_in)(v) for k, v in _named(params, "loans").items()
+                     if k in ("interest_percent_pa", "payment") and v not in (None, "")}
+            if (params or {}).get("model") in LOAN_MODELS:
+                entry["model"] = params["model"]
+            if entry:
+                d[name] = entry
     if "appreciation" in body:
         w = plan.setdefault("appreciation", {})
-        for name, params in (body["appreciation"] or {}).items():
-            if params is None:
-                w.pop(name, None)
-            else:
-                entry = {k: float(v) for k, v in params.items() if k in ("percent_pa", "base", "share") and v not in (None, "")}
-                if params.get("area"):
-                    entry["area"] = str(params["area"])
-                    entry.setdefault("share", 1.0)
+        for name, params in _named(body["appreciation"], "appreciation").items():
+            w.pop(name, None)
+            entry = {k: (plan_percent if k == "percent_pa" else plan_share if k == "share" else number_in)(v)
+                     for k, v in _named(params, "appreciation").items() if k in ("percent_pa", "base", "share") and v not in (None, "")}
+            if (params or {}).get("area"):
+                entry["area"] = str(params["area"])
+                entry.setdefault("share", 1.0)
+            if entry:
                 w[name] = entry
-                if not w[name]:
-                    w.pop(name, None)
     if "event" in body:
-        ev = body["event"] or {}
+        ev = _named(body["event"], "event")
         lst = plan.setdefault("events", [])
         if ev.get("delete"):
             plan["events"] = [e for e in lst if str(e.get("id")) != str(ev.get("id"))]
         else:
-            clean = {"id": str(ev.get("id") or ("e%d" % int(time.time() * 1000 % 10 ** 9))), "text": str(ev.get("text") or "Ereignis")[:80],
-                     "month": str(ev.get("month") or "")[:7], "amount": number_in(ev.get("amount") or 0),
-                     "kind": ev.get("kind") if ev.get("kind") in ("reallocation", "income", "expense") else "reallocation",
-                     "date_from": ev.get("date_from") or None, "after": ev.get("after") or None,
-                     "recurrence": ev.get("recurrence") if ev.get("recurrence") in ("once", "monthly", "quarterly", "yearly") else "once",
-                     "date_to": (str(ev.get("date_to") or "")[:7] or None), "active": ev.get("active", True)}
-            if len(clean["month"]) != 7:
+            if not str(ev.get("month") or "").strip():
                 raise ValueError(tr("s_monat_fehlt"))
+            ref = lambda v: (v if isinstance(v, str) else str(v)) if v else None      # an account as the pages name it: "<id> | <name>"
+            clean = {"id": str(ev.get("id") or ("e%d" % int(time.time() * 1000 % 10 ** 9))), "text": str(ev.get("text") or "").strip()[:80],
+                     "month": month_in(ev["month"]), "amount": number_in(ev.get("amount") or 0),
+                     "kind": ev.get("kind") if ev.get("kind") in ("reallocation", "income", "expense") else "reallocation",
+                     "date_from": ref(ev.get("date_from")), "after": ref(ev.get("after")),
+                     "recurrence": ev.get("recurrence") if ev.get("recurrence") in ("once", "monthly", "quarterly", "yearly") else "once",
+                     "date_to": month_in(ev["date_to"]) if str(ev.get("date_to") or "").strip() else None, "active": bool(ev.get("active", True))}
             idx = next((i for i, e in enumerate(lst) if str(e.get("id")) == clean["id"]), None)
             if idx is None:
                 lst.append(clean)
@@ -3064,9 +3127,9 @@ def _plan_update(app: "App", body: dict) -> dict:
             werte = target.setdefault("amounts", {})
             for mk, val in ([(body["month"], body.get("value", ""))] if "month" in body else list(body["months"].items())):
                 if val is None or str(val).strip() == "":
-                    werte.pop(mk, None)
+                    werte.pop(month_in(mk, gone=True), None)
                 else:
-                    werte[mk] = number_in(val)
+                    werte[month_in(mk)] = number_in(val)
         if body.get("clear_all_overrides"):
             target.pop("amounts", None)
         fields = _plan_rule_set(target, body)
@@ -3106,6 +3169,8 @@ def _plan_update(app: "App", body: dict) -> dict:
             plan_all["areas"][bereich] = replaced
     if mode == "check":
         return {"ok": True, "changed": bool(change), "conflicts": {"values": [], "rules": []}, "defaults": plan_defaults(plan)}
+    if not _plan_form({"areas": {bereich: plan_all["areas"].get(bereich)}}):      # what is saved, a backup reads back -- always
+        raise ValueError(tr("s_ungueltige_anfrage_s") % tr("s_teil_planung"))
     app.store.save("plan.json", plan_all)
     return {"ok": True, "plan": plan_all["areas"].get(bereich, {})}
 
@@ -3338,7 +3403,7 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
             prow.append([tr("x_liq_plan")] + [_last(pr.get("cash", {}), ms) for _, ms, _p in pcols])
             sheets.append(Sheet(tr("x_fortschreibung"), [tr("x_position")] + [c[0] for c in pcols], prow, bold_rows=pbold))
             P = b.get("plan", {})
-            prm = [[k, P.get(k)] for k in PLAN_PARAMS if k != "default_method"] + [["defaults", json.dumps(P.get("defaults") or {}, ensure_ascii=False)]]
+            prm = [[k, P.get(k)] for k in PLAN_PARAMS] + [["defaults", json.dumps(P.get("defaults") or {}, ensure_ascii=False)]]
             for zn, zc in (P.get("rows") or {}).items():
                 prm.append([tr("x_zeile") % zn, json.dumps(zc, ensure_ascii=False)])
             sheets.append(Sheet(tr("x_parameter"), [tr("x_parameter"), tr("x_wert")], prm, widths=[40, 60], freeze="A2"))
@@ -3800,7 +3865,7 @@ def make_handler(app: App):
             if path == "/api/package/export":
                 name = (q.get("name") or "Kontor-Einstellungen").replace('"', "")
                 # zum Weitergeben an eine andere MoneyMoney-Installation: Konten ueber Namen/Pfade, ohne Planung und Daten
-                pkg = export_package(app.config, name, strip_uuids=True, plan=None, ledger=app.ledger)
+                pkg = export_package(app.config, name, strip_uuids=True, ledger=app.ledger)
                 return self._raw(200, json.dumps(pkg, ensure_ascii=False, indent=2).encode("utf-8"), "application/json; charset=utf-8",
                                  {"Content-Disposition": 'attachment; filename="%s.kontor.json"' % name})
             if path == "/api/assistant/status":
@@ -4820,9 +4885,7 @@ def make_handler(app: App):
                     return self._json(200, {"ok": False, "unresolved": unresolved, "report": report,
                                             "hint": tr("s_konten_zuordnen_oder_trotzdem_ueberneh")})
                 findings = check_config(app.ledger, app.categories_raw, cfg) if app.ledger is not None else []
-                app.save_config(cfg)
-                if pkg.get("plan") and body.get("with_plan"):
-                    app.store.save("plan.json", pkg["plan"])
+                app.save_config(cfg)                       # (a package never brings a planning: a "plan" in the file is not read)
                 log.info("Settings package '%s' imported (%s)", pkg.get("name"), body.get("mode") or "merge")
                 return self._json(200, {"ok": True, "report": report, "findings": findings, "config": app.config})
             if path == "/api/update/check":
@@ -5513,11 +5576,16 @@ def restored_config(current: dict, incoming: dict) -> dict:
 
 # A backup read back: every part in the form the program reads it in, checked before anything is written (backup_parts) --
 # a part in another form would stop the pages that read it (a sync, the transactions, the receipts) until a reset.
-_MONTH_KEY = re.compile(r"(?:19|20|21)\d\d-(?:0[1-9]|1[0-2])")
+_MONTH_KEY = MONTH_KEY                # YYYY-MM, 01 to 12: one pattern for what is saved, calculated and read back
 
 
 def _is_num(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
+
+
+def _rate(v: Any) -> bool:
+    """A rate of the planning in % a year: a number (or a text read as one) within the range plan_percent takes."""
+    return _reads_as_num(v) and PLAN_RATE_MIN <= float(v) <= PLAN_RATE_MAX
 
 
 def _reads_as_num(v: Any, comma: bool = False) -> bool:
@@ -5547,18 +5615,16 @@ def _plan_form(plan: Any) -> bool:
     for a in (plan.get("areas") or {}).values():
         if not isinstance(a, dict):
             return False
-        h = a.get("horizon_months")                      # (int(...): a number, or a text of digits)
+        h = a.get("horizon_months")                      # (a number, or a text of digits)
         if "horizon_months" in a and not (_is_num(h) and abs(h) < 1e9 or isinstance(h, str) and h.strip().lstrip("+-").isdigit()):
             return False
-        if not _opt(a.get("default_method"), str):
-            return False
-        if any(a.get(k) is not None and not _reads_as_num(a[k]) for k in PLAN_PARAMS if k not in ("horizon_months", "default_method")):
+        if any(a.get(k) is not None and not _rate(a[k]) for k in PLAN_PARAMS if k != "horizon_months"):
             return False
         rows, loans, appr, events, dflt = (a.get(k) for k in ("rows", "loans", "appreciation", "events", "defaults"))
         if not (_opt(rows, dict) and _opt(loans, dict) and _opt(appr, dict) and _opt(events, list) and _opt(dflt, dict)):
             return False
         rule = lambda r: isinstance(r, dict) and _opt(r.get("method"), str) and (r.get("amount") is None or _is_num(r["amount"])) \
-            and ("increase_percent_pa" not in r or _is_num(r["increase_percent_pa"])) \
+            and ("increase_percent_pa" not in r or (_is_num(r["increase_percent_pa"]) and _rate(r["increase_percent_pa"]))) \
             and (r.get("amounts") is None or (isinstance(r["amounts"], dict) and all(_is_num(x) for x in r["amounts"].values())))
         for r in (rows or {}).values():                  # a position, with the rules and values of its categories
             if not rule(r) or not _opt(r.get("categories"), dict) or not all(rule(c) and "categories" not in c for c in (r.get("categories") or {}).values()):
@@ -5567,16 +5633,19 @@ def _plan_form(plan: Any) -> bool:
             return False
         for d in (loans or {}).values():
             if not isinstance(d, dict) or not _opt(d.get("model"), str) or "rate_list" in d \
-                    or any(d.get(k) not in (None, "") and not _reads_as_num(d[k]) for k in ("interest_percent_pa", "payment")):
+                    or (d.get("interest_percent_pa") not in (None, "") and not _rate(d["interest_percent_pa"])) \
+                    or (d.get("payment") not in (None, "") and not _reads_as_num(d["payment"])):
                 return False
         for w in (appr or {}).values():
             if not isinstance(w, dict) or not _opt(w.get("area"), str) or ("share" in w and not _is_num(w["share"])) \
-                    or any(w.get(k) not in (None, "") and not _reads_as_num(w[k]) for k in ("percent_pa", "base")):
+                    or (w.get("percent_pa") not in (None, "") and not _rate(w["percent_pa"])) \
+                    or (w.get("base") not in (None, "") and not _reads_as_num(w["base"])):
                 return False
         for e in events or []:
             if not isinstance(e, dict) or (e.get("amount") not in (None, "") and not _reads_as_num(e["amount"], comma=True)) \
                     or not all(_opt(e.get(k), str) for k in ("text", "kind", "date_from", "after", "recurrence", "date_to", "month")) \
-                    or (e.get("month") and _MONTH_KEY.fullmatch(e["month"][:7]) is None) or not _opt(e.get("id"), (str, int, float)):
+                    or any(e.get(k) and _MONTH_KEY.fullmatch(e[k][:7]) is None for k in ("month", "date_to")) \
+                    or not _opt(e.get("id"), (str, int, float)):
                 return False
     return True
 
