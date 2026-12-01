@@ -366,6 +366,8 @@ Ordnest du zu, während MoneyMoney nicht erreichbar ist (gesperrt, beendet), war
 
 Ordnest du einen Umsatz mit Konflikt neu zu, gilt die neue Zuordnung. Was der Assistent auf seiner Karte zugeordnet hat, trägt Kontor nur ein, wo MoneyMoney keine Kategorie zeigt – eine dort von dir gesetzte gilt, ohne Konflikt. Ordnest du direkt am Mac zu, während MoneyMoney läuft, fragt Kontor sofort nach (siehe oben).
 
+Eine wartende Zuordnung trägt Kontor nur ein, solange der Umsatz noch derselbe ist (Konto, Datum, Betrag, Name) und es die Kategorie in MoneyMoney noch gibt – hast du sie dort umbenannt oder verschoben, folgt Kontor ihr. Sonst verwirft es die Zuordnung, statt sie woanders einzutragen, und nennt sie nach dem Abgleich unter **Auto-Buchungen → Hinweise**; ordne den Umsatz dann neu zu.
+
 <a id="categories-positions"></a>
 ### Cashflow-Positionen
 
@@ -476,7 +478,7 @@ Ergebnis: Monats- und Jahrestabelle (Miete, Kosten, Zinsen, Tilgung, AfA, steuer
 <a id="tax"></a>
 ## Steuer
 
-Die Zahlen für die Steuererklärung (Einnahmen und Werbungskosten je Objekt, Schuldzinsen, AfA) – je Entität (Hauptbereich = privat, jede Gesellschaft mit deinem Anteil aus den Bereichen) und Jahr: Vermietung je Objekt aus den Kategorien `Vermietung \ Objekt \ Art` (beliebig viele Objekte, auch privat), Schuldzinsen je Darlehen (Zins- und Gebührenbuchungen im Darlehenskonto; Zuordnung Darlehen → Objekt unter Konten & Regeln → Steuer), AfA, Steuerpositionen aus Kategorienamen (anpassbar unter Konten & Regeln → Steuer) und Buchungen ohne Kategorie als Prüfposten. Die Belege eines Jahres lassen sich als ZIP mit Übersicht exportieren. Keine Steuerberatung.
+Die Zahlen für die Steuererklärung (Einnahmen und Werbungskosten je Objekt, Schuldzinsen, AfA) – je Entität (Hauptbereich = privat, jede Gesellschaft mit deinem Anteil aus den Bereichen) und Jahr: Vermietung je Objekt aus den Kategorien `Vermietung \ Objekt \ Art` (beliebig viele Objekte, auch privat), Schuldzinsen je Darlehen (Zins- und Gebührenbuchungen im Darlehenskonto; Zuordnung Darlehen → Objekt unter Konten & Regeln → Steuer), AfA, Steuerpositionen aus Kategorienamen (anpassbar unter Konten & Regeln → Steuer) und Buchungen ohne Kategorie als Prüfposten. Kaufpreis, Kaufnebenkosten und Kaution unter der Vermietungskategorie zählen weder als Einnahme noch als Ausgabe (der Kauf wird über die AfA abgeschrieben, eine Kaution schuldest du zurück) – sie stehen als eigene Gruppe bei den Steuerpositionen. Die Belege eines Jahres lassen sich als ZIP mit Übersicht exportieren. Keine Steuerberatung.
 
 <a id="receipts"></a>
 ## Umsätze und Belege

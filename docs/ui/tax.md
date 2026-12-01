@@ -4,14 +4,16 @@ categorised in MoneyMoney, not tax advice. Toolbar: Jahr (every year with booked
 year is incomplete) and Entität (name, kind – privat, Gesellschaft, GbR, GmbH – and, for a company, the user's share). All figures
 are sums of booked transactions of that entity's accounts in that calendar year, in € (inflows positive, outflows negative). Left
 out everywhere: transfers (counter IBAN of an own account of the entity, the user's transfer categories, Kontor's repayment, value
-and mirror bookings), portfolios, accounts set to "nicht bilanzieren" and guarantees, bookings on asset accounts (value
+and mirror bookings – known by Kontor's mark in a booking Kontor made, never by one in the text of a bank payment, which its
+sender wrote), portfolios, accounts set to "nicht bilanzieren" and guarantees, bookings on asset accounts (value
 bookings are no income) and on loan accounts (only their interest counts, as Schuldzinsen), and accounts kept in another currency
 (Kontor does not convert: a note below the cards names them). Alpha: still being finished.
 
 ## tax.cards — Kennzahlen des Jahres
 "Einnahmen (kategorisiert)": the sum of all categories whose total for the year is positive (each category netted first).
 "Ausgaben (kategorisiert)": the sum of all categories whose total is negative. Both in whole €, both including the rental
-categories. "Schuldzinsen": interest and fees booked on the entity's loan and receivable accounts in the year (bookings whose
+categories – but not a property's price, purchase costs or deposit below the rental category (no income, no expense: the
+purchase is written off as AfA, a deposit is owed back). "Schuldzinsen": interest and fees booked on the entity's loan and receivable accounts in the year (bookings whose
 text contains Zins, Gebühr, Entgelt, Provision, Bereitstellung or Kontor's interest mark) – negative = paid. "Ohne Kategorie":
 orange "N Buchungen" = booked transactions of the year without a category (that would count here), green "keine" = none; below
 their sum in € with cents and a link to them under Umsätze & Belege. Below the cards, only if the entity has accounts in another
@@ -32,7 +34,9 @@ Schuldzinsen − AfA (green surplus, red loss). "davon Anteil N %" (companies on
 ## tax.positions — Steuerpositionen / Oberkategorien
 Every category with booked transactions in the year, grouped. For the private entity "Steuerpositionen": the position the user
 assigned to the category (Konten & Regeln → Steuer), else one guessed from the name (e.g. Gehalt → Anlage N, Dividenden → Anlage
-KAP, Spenden → Sonderausgaben, Handwerker → § 35a, Wohnen → nicht abziehbar); rental categories always "Anlage V (Vermietung)",
+KAP, Spenden → Sonderausgaben, Handwerker → § 35a, Wohnen → nicht abziehbar); rental categories always "Anlage V (Vermietung)" –
+except a property's price, purchase costs and deposit, which stand in a group of their own, "Vermietung: Kauf und Kaution (weder
+Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
 the rest "ohne Zuordnung". For a company "Oberkategorien": grouped by top-level category. Group rows: position name and its sum.
 Rows below: category (A › B), Betrag = its sum in the year, Buchungen = number of transactions. Groups alphabetical, categories by
 size of the amount.

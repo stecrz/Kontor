@@ -279,6 +279,39 @@ class LoanTests(unittest.TestCase):
         res = plan_loan(led, cfg, today)
         self.assertEqual(len([p for p in res.proposals if p.kind == "repayment"]), 11)
 
+    def test_payments_in_another_currency_book_nothing(self):
+        """Kontor does not convert: a payment from an account kept in another currency than the loan account is no repayment of
+        the same amount (1,000 EUR are not 1,000 CHF) -- nothing is booked, neither repayment nor the interest that rests on it,
+        and the rule and the check of the settings say why. The same currency on both sides books as always."""
+        import core
+        today = date(2026, 3, 4)
+        cfg = loan_cfg(loan_account=F.uid("ga.vd"), source_accounts=[F.uid("ga.kk")], detection={"counter_iban": F.SELLER_IBAN})
+
+        def led(loan, source):
+            raw = F.accounts_raw({"ga.vd": -100000.0})
+            for a in raw:
+                cur = {F.uid("ga.vd"): loan, F.uid("ga.kk"): source}.get(a["uuid"])
+                if cur:
+                    a["currency"], a["balance"] = cur, [[a["balance"][0][0], cur]]
+            out = Ledger(accounts_from_export(raw), tx_from_export([F.tx("ga.vd", date(2025, 6, 1), -100000.0, "Bank", "Auszahlung"),
+                                                                    F.tx("ga.kk", date(2026, 2, 1), -1000.0, "Verkäufer", "Rate", "Umbuchung", F.SELLER_IBAN)]))
+            out.since = date(2000, 1, 1)
+            return out
+        why = "Darlehen „Verkäuferdarlehen“: Stadtbank Kontokorrent wird in einer anderen Währung geführt als das Darlehenskonto – Kontor rechnet nicht um. Es wird nichts gebucht."
+        for loan, source in (("CHF", "EUR"), ("EUR", "USD"), ("CHF", "USD")):
+            L = led(loan, source)
+            res = plan_loan(L, cfg, today)
+            self.assertEqual((res.proposals, res.warnings), ([], [why]), (loan, source))
+            self.assertEqual(plan_all(L.fork(), {"loans": [cfg]}, today).proposals, [])
+            self.assertIn({"severity": "warning", "text": why}, core.check_config(L, [], core.merged_config({"loans": [cfg]})))
+        for cur in ("EUR", "CHF"):                           # one currency: the repayment as paid, the interest in the loan's own
+            L = led(cur, cur)
+            res = plan_loan(L, cfg, today)
+            self.assertEqual([(p.kind, p.amount) for p in res.proposals if p.kind == "repayment"], [("repayment", 1000.0)], cur)
+            self.assertTrue([p for p in res.proposals if p.kind == "interest"], cur)
+            self.assertFalse([w for w in res.warnings if "Währung" in w], cur)
+            self.assertFalse([f for f in core.check_config(L, [], core.merged_config({"loans": [cfg]})) if "Währung" in f["text"]], cur)
+
 
 def company_cfg(**over):
     cfg = {"areas": [{"id": "p", "name": "Privat", "kind": "private", "main_area": True, "accounts": [F.uid("priv") + " | Privat"]},
@@ -1840,6 +1873,175 @@ class WritePathTests(unittest.TestCase):
         core.apply_proposals(br, led, [a, b], [], None, None, cats, notes)
         self.assertEqual([c[-1] for c in br.calls], ["Zinsen", None]); self.assertEqual(len(notes), 1); self.assertIn("Gibtsnicht", notes[0])
 
+    def test_a_booking_carries_its_mark_as_kontor_reads_it_back(self):
+        """A booking text of your own with something right behind {tag} ("{tag}-VD"): MoneyMoney would hold another mark than the
+        one Kontor looks for, so the booking would be made again with every approval -- refused before anything is written, and
+        the check of the settings names the text."""
+        import core
+        import rules
+        from rules import Proposal
+        from mm_bridge import MoneyMoneyError
+        led = make_ledger({}, [])
+        off = led.accounts[F.uid("priv.bet.ga")]
+        tag = "#kontor-zins-2026-01"
+        for text in ("Zinsen 01/2026 " + tag + "-VD", "Zinsen " + tag + "9", tag + "x"):
+            br = self.Rec()
+            with self.assertRaises(MoneyMoneyError, msg=text):
+                core.apply_proposals(br, led, [Proposal("r", "interest", off.uuid, off.path, date(2026, 1, 31), -3.0, "p", text, "", tag)], [])
+            self.assertEqual(br.calls, [], text)
+        br = self.Rec()                                      # the mark on its own, wherever it stands: booked
+        core.apply_proposals(br, led, [Proposal("r", "interest", off.uuid, off.path, date(2026, 1, 31), -3.0, "p", tag + " · Zinsen (VD)", "", tag)], [])
+        self.assertEqual(len(br.calls), 1)
+        self.assertEqual([rules.mark_stands_alone(t) for t in ("Zinsen {month} · {tag}", "{tag} Zinsen", "Zinsen ({tag})", "Zinsen {month} {tag}-VD",
+                                                                "{tag}{month}", "Zinsen {month}", "")], [True, True, True, False, False, False, False])
+        found = lambda text: [f for f in core.check_config(make_ledger({"ga.vd": -1200000.0}, []), [], core.merged_config(
+            {"loans": [loan_cfg(booking={"interest_text": text})]})) if f["severity"] == "error"]
+        self.assertEqual(found("Zinsen {month} · {tag}"), [])
+        self.assertEqual([f["text"] for f in found("Zinsen {month} {tag}-VD")],
+                         ["Darlehen „Verkäuferdarlehen“: Im Buchungstext „Zinsen {month} {tag}-VD“ muss {tag} für sich stehen (davor und danach ein "
+                          "Leerzeichen) – sonst erkennt Kontor seine Buchung nicht wieder und bucht nichts."])
+
+    def test_the_category_of_a_booking_is_one_moneymoney_has(self):
+        """What goes to MoneyMoney as the category of a booking: a name or an id as they are, a path only if exactly that path is
+        there (written MoneyMoney's way, however the settings write it) -- never a path that is not there because its last part
+        is a category's name (MoneyMoney's tree is never touched). The check of the settings sees the same."""
+        import core
+        import mm_categories as M
+        from rules import Proposal
+        cats = M.with_paths([{"name": "Finanzen", "indentation": 0, "group": True, "uuid": "u-0"}, {"name": "Zinsen", "indentation": 1, "group": False, "uuid": "u-1"},
+                             {"name": "Umbuchung", "indentation": 0, "group": False, "uuid": "u-2"}])
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        off = led.accounts[F.uid("priv.bet.ga")]
+        for n, (given, sent) in enumerate((("Zinsen", "Zinsen"), ("Finanzen\\Zinsen", "Finanzen\\Zinsen"), ("Finanzen / Zinsen", "Finanzen\\Zinsen"),
+                                           ("Finanzen › Zinsen", "Finanzen\\Zinsen"), ("u-1", "u-1"), ("Gibtsnicht\\Zinsen", None), ("Finanzen\\Gibtsnicht", None),
+                                           ("Umbuchung\\Zinsen", None), ("Gibtsnicht", None))):
+            self.assertEqual(M.booking_category(cats, given), sent, given)
+            tag = "#kontor-zins-2026-%02d" % (n + 1)
+            br = self.Rec(); notes = []
+            core.apply_proposals(br, led, [Proposal("r", "interest", off.uuid, off.path, date(2026, 11, 4), -3.0, "p", "x · " + tag, given, tag)], [], None, None, cats, notes)
+            self.assertEqual(([c[-1] for c in br.calls], len(notes)), ([sent], 0 if sent else 1), given)
+            warned = [f for f in core.check_config(led, cats, core.merged_config({"loans": [loan_cfg(booking={"category_interest": given, "category_repayment": "Umbuchung"})]}))
+                      if f["severity"] == "warning" and "Kategorie" in f["text"]]
+            self.assertEqual(len(warned), 0 if sent else 1, given)
+        self.assertIsNone(M.booking_category(cats, "")); self.assertIsNone(M.booking_category(None, "Zinsen"))
+
+    CATS = [{"name": "Haushalt", "indentation": 0, "group": True, "uuid": "u-h"}, {"name": "Werkzeug", "indentation": 1, "group": False, "uuid": "u-w"},
+            {"name": "Garten", "indentation": 1, "group": False, "uuid": "u-g"}]
+
+    def test_category_only_over_what_kontor_entered_for_this_transaction(self):
+        """Kontor's log holds the transaction it entered a category for (account, day, amount, name). Under the same number there
+        can be another one later (MoneyMoney's database restored): its category is not Kontor's own then -- not replaced without
+        your answer, and not taken back."""
+        import mm_categories as M
+        import categorize as C
+        idx = M.index(M.with_paths([dict(c) for c in self.CATS]))
+        raw = F.tx("priv.giro", date(2026, 10, 20), -80.0, "Baumarkt", "Werkzeug", "Haushalt\\Werkzeug")
+        led = make_ledger({}, [raw])
+        t = led.txs[0]
+        item = [{"id": t.id, "new": "Haushalt / Garten", "old": "Haushalt / Werkzeug", "overwrite": False}]
+        mine = {str(t.id): {"new": "Haushalt / Werkzeug", "old": "", "t": C.tx_sig(t)}}
+        self.assertEqual(M.own_category(mine, t), "Haushalt / Werkzeug")
+        br = self.Rec([raw])
+        res = M.write(br, led, item, idx, mine)              # Kontor's own entry for this transaction: changed without asking
+        self.assertEqual(([w["id"] for w in res["written"]], res["foreign"], br.calls), ([t.id], [], [("set", t.id, "u-g")]))
+        self.assertEqual(res["written"][0]["t"], C.tx_sig(t))
+        for other in ({"new": "Haushalt / Werkzeug", "old": "", "t": [t.account_uuid, "2026-09-03", -432100, "Finanzamt"]},      # entered for another one
+                      {"new": "Haushalt / Werkzeug", "old": "", "t": C.tx_sig(t)[:2] + [-8001, "Baumarkt"]},                    # ... a cent apart
+                      {"new": "Haushalt / Werkzeug", "old": ""}):                                                              # no transaction with it
+            log = {str(t.id): other}
+            self.assertEqual(M.own_category(log, t), "")
+            br = self.Rec([raw])
+            res = M.write(br, led, item, idx, log)
+            self.assertEqual((res["written"], res["foreign"], br.calls), ([], [{"id": t.id, "mm": "Haushalt / Werkzeug"}], []), other)
+            br = self.Rec([raw])                             # taking back: only Kontor's own
+            res = M.write(br, led, [{"id": t.id, "new": "Haushalt / Garten", "old": "Haushalt / Werkzeug", "overwrite": False}], idx, log, only_own=True)
+            self.assertEqual((res["written"], br.calls), ([], []), other)
+            bare = dict(raw, categoryPath="", category="")   # ... nor where the transaction there now shows none at all
+            br = self.Rec([bare])
+            res = M.write(br, make_ledger({}, [bare]), [{"id": t.id, "new": "Haushalt / Garten", "old": "Haushalt / Werkzeug", "overwrite": False}], idx, log, only_own=True)
+            self.assertEqual((res["written"], res["foreign"], br.calls), ([], [{"id": t.id, "mm": ""}], []), other)
+        bare = dict(raw, categoryPath="", category="")       # (taking back where MoneyMoney shows none: never, also with Kontor's own entry)
+        br = self.Rec([bare])
+        res = M.write(br, make_ledger({}, [bare]), [{"id": t.id, "new": "Haushalt / Garten", "old": "Haushalt / Werkzeug", "overwrite": False}], idx, mine, only_own=True)
+        self.assertEqual((res["written"], br.calls), ([], []))
+        # the log follows: a second entry over Kontor's own keeps the category from before Kontor -- only for the same transaction
+        state = {}
+        M.remember(state, [{"id": 7, "old": "", "new": "A", "t": ["k", "2026-01-01", -100, "x"]}])
+        M.remember(state, [{"id": 7, "old": "A", "new": "B", "t": ["k", "2026-01-01", -100, "x"]}])
+        self.assertEqual({k: state[M.LOG_KEY]["7"][k] for k in ("old", "new", "t")}, {"old": "", "new": "B", "t": ["k", "2026-01-01", -100, "x"]})
+        M.remember(state, [{"id": 7, "old": "B", "new": "C", "t": ["k", "2026-02-02", -5, "y"]}])       # another transaction under the number
+        self.assertEqual((state[M.LOG_KEY]["7"]["old"], state[M.LOG_KEY]["7"]["new"]), ("B", "C"))
+
+    def test_category_no_answer_in_time_and_the_log_while_writing(self):
+        """MoneyMoney carries a category out but does not answer in time: never tried again -- read once more, and if it shows
+        the category, it is written and logged like any other (to be seen and taken back under Eingetragen); the rest waits. The
+        log is kept while writing, part by part (a restart in the middle of many loses none)."""
+        import mm_categories as M
+        from mm_bridge import MoneyMoneyTimeout
+        idx = M.index(M.with_paths([dict(c) for c in self.CATS]))
+        test = self
+
+        class Slow(self.Rec):
+            carried = True
+
+            def set_transaction(self, tx_id, category=None):
+                super().set_transaction(tx_id, category)
+                raw = next(r for r in self.txs if r["id"] == tx_id)
+                late = tx_id == self.txs[1]["id"]
+                if not late or self.carried:
+                    test.assertEqual(category, "u-w")
+                    raw["categoryPath"] = "Haushalt\\Werkzeug"
+                if late:
+                    raise MoneyMoneyTimeout("no answer in time")
+        for carried in (True, False):
+            raws = [F.tx("priv.giro", date(2026, 10, 1 + i), -10.0 - i, "Laden %d" % i, "Einkauf") for i in range(4)]
+            led = make_ledger({}, raws)
+            ids = [r["id"] for r in raws]
+            br = Slow(raws); br.carried = carried
+            parts = []
+            res = M.write(br, led, [{"id": i, "new": "Haushalt / Werkzeug", "old": "", "overwrite": False} for i in ids], idx, {}, log_written=parts.append)
+            done = ids[:2] if carried else ids[:1]
+            self.assertEqual(([w["id"] for w in res["written"]], res["open"], bool(res.get("abort"))), (done, ids[len(done):], True), carried)
+            self.assertEqual([c[1] for c in br.calls], ids[:2])                     # the one without an answer: once, never again
+            self.assertEqual([w["id"] for p in parts for w in p], done)
+        old = M.LOG_STEP
+        M.LOG_STEP = 2
+        try:
+            raws = [F.tx("priv.giro", date(2026, 10, 1 + i), -10.0 - i, "Laden %d" % i, "Einkauf") for i in range(5)]
+            parts = []
+            res = M.write(self.Rec(raws), make_ledger({}, raws), [{"id": r["id"], "new": "Haushalt / Werkzeug", "old": "", "overwrite": False} for r in raws], idx, {},
+                          log_written=parts.append)
+            self.assertEqual(([len(p) for p in parts], [w["id"] for p in parts for w in p]), ([2, 2, 1], [w["id"] for w in res["written"]]))
+        finally:
+            M.LOG_STEP = old
+
+    def test_category_one_account_not_read_leaves_the_others(self):
+        """An account MoneyMoney does not export on its own: its assignments wait (nothing is written unchecked), the other
+        accounts go on. MoneyMoney itself not there (locked, not running, no answer): everything waits."""
+        import mm_categories as M
+        from mm_bridge import MoneyMoneyError, MoneyMoneyLocked
+        idx = M.index(M.with_paths([dict(c) for c in self.CATS]))
+        a = F.tx("priv.giro", date(2026, 10, 20), -80.0, "Baumarkt", "Werkzeug")
+        b = F.tx("priv.tr", date(2026, 10, 21), -81.0, "Gartencenter", "Erde")
+        led = make_ledger({}, [a, b])
+        items = [{"id": r["id"], "new": "Haushalt / Werkzeug", "old": "", "overwrite": False} for r in (a, b)]
+
+        class NotAlone(self.Rec):
+            error = MoneyMoneyError
+
+            def export_transactions(self, from_date, to_date=None, account=None):
+                if account == F.uid("priv.giro"):
+                    raise self.error("this account is not exported on its own")
+                return super().export_transactions(from_date, to_date, account)
+        br = NotAlone([a, b])
+        with self.assertLogs("kontor.mmcat", level="WARNING"):
+            res = M.write(br, led, items, idx, {})
+        self.assertEqual(([w["id"] for w in res["written"]], res["open"], res.get("abort"), res["error"]), ([b["id"]], [a["id"]], None, []))
+        self.assertEqual(br.calls, [("set", b["id"], "u-w")])
+        br = NotAlone([a, b]); br.error = MoneyMoneyLocked
+        res = M.write(br, led, items, idx, {})
+        self.assertEqual((res["written"], sorted(res["open"]), bool(res.get("abort")), br.calls), ([], sorted([a["id"], b["id"]]), True, []))
+
     def test_never_a_comment(self):
         """A transaction's comment (or anything but its category) is never written -- not by Kontor's code, and the bridge to
         MoneyMoney lets nothing else through (receipts are linked in Kontor only, decided 22.11.2026)."""
@@ -1957,6 +2159,40 @@ class MarkTests(unittest.TestCase):
         sent = F.tx("priv.giro", date(2026, 10, 1), 0.01, "Fremder", "Rechnung #kontor-ref-2026", counter_iban="DE02300209000106531065")
         res = plan_all(make_ledger({}, [sent, F.tx("priv.bet.gb", date(2026, 10, 2), 500.0, "Beta GbR", "Einlage")]), cfg, today)
         self.assertNotIn(giro, [p.account_uuid for p in res.proposals])
+
+    def test_a_mark_someone_sent_makes_no_payment_kontors(self):
+        """... nor a payment one of Kontor's own bookings: a tenant's "Miete April #kontor-gk-1" stays rent in the tax overview (it
+        was left out as a transfer), a debit with a mark in its text still needs a category (it never showed under Kategorisieren).
+        Kontor's own bookings -- a name and a purpose, nothing a bank adds -- stay out as before; so does a payment Kontor marked
+        in its comment (only you and Kontor write that)."""
+        import categorize as C
+        import core
+        import tax
+        today = date(2026, 11, 4)
+        iban, rent = "DE02120300000000202051", "Vermietung\\Parkweg\\Mieteinnahmen"
+        txs = [F.tx("ga.kk", date(2026, 3, 1), 9500.0, "Mieter", "Miete März", rent, iban, booking_text="Gutschrift"),
+               F.tx("ga.kk", date(2026, 4, 1), 9500.0, "Mieter", "Miete April #kontor-gk-1", rent, iban, booking_text="Gutschrift"),
+               F.tx("ga.kk", date(2026, 5, 1), 9500.12, "Mieter", "Miete Mai #kontor-tx-7", rent, iban),
+               F.tx("ga.kk", date(2026, 6, 1), 9500.0, "Mieter", "Miete Juni #kontor-wert-20260601-1", rent, booking_text="Gutschrift"),
+               F.tx("ga.kk", date(2026, 5, 2), -40.0, "Shop", "Bestellung #kontor-x-1", "", "DE02100100100006820101", booking_text="Lastschrift"),
+               F.tx("ga.kk", date(2026, 5, 3), 700.0, "Alpha GbR", "Einlage · #kontor-gk-55", ""),                    # Kontor's own, as it makes them
+               F.tx("ga.kk", date(2026, 7, 1), -6000.0, "Verkäufer", "Rate", "Vermietung\\Parkweg\\Hausgeld", F.SELLER_IBAN, comment="#kontor-tx-9")]
+        led = make_ledger({}, txs)
+        by = {t.id: t for t in led.txs}
+        mine = [by[r["id"]] for r in txs]                    # (in the order above)
+        self.assertEqual([(C.kontor_made(t), C.own_booking(t)) for t in mine],
+                         [(False, False), (False, False), (False, False), (False, False), (False, False), (True, True), (False, False)])
+        cfg = core.merged_config({"areas": [{"id": "ga", "name": "Alpha GbR", "kind": "company", "accounts": [F.uid("ga")]}]})
+        y = tax.build_tax(led, cfg, today)["entities"][0]["years"]["2026"]
+        park = y["properties_list"]["Parkweg"]
+        self.assertEqual((park["income_sum"], park["deductible_costs"]), (38000.12, 0.0))           # four rents, to the cent; the marked payment a transfer
+        self.assertEqual(y["uncategorized_flag"], {"amount": -40.0, "count": 1})                    # the debit -- not Kontor's own booking
+        banks = {F.uid("ga.kk")}
+        res = C.open_items(C.empty(), led, {u: "ga" for u in led.accounts}, banks=banks)
+        self.assertEqual((res["open"], [g["name"] for g in res["groups"]]), (1, ["Shop"]))
+        self.assertEqual([C.needs_category(t, banks) for t in mine], [True, True, True, True, True, False, True])
+        d = C.empty(); C.learn(d, led)                       # the suggestions learn from the tenant's payments, marked or not
+        self.assertEqual([(r["name_is"], r["category"], r["hits"]) for r in d["rules"] if r.get("name_is") == "mieter"], [("mieter", "Vermietung / Parkweg / Mieteinnahmen", 4)])
 
 
 class ReferenceTests(unittest.TestCase):

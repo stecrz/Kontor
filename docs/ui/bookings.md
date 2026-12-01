@@ -39,7 +39,10 @@ for an unticked booking before it (it is computed from the balance before), come
 Warnings of the last check, one per banner, in words with their own figures: e.g. no matching loan payment for 35 days or since a
 date, a repayment of Kontor's whose payment is gone, interest booked twice or not matching the debt or rate any more (with the right
 amounts per month), a company's value unknown (foreign currency), a balance after booking other than expected, MoneyMoney changed
-meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed.
+meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed. Also, beginning with
+"Kategorisieren:", category assignments that waited for this sync and were not entered: the transaction under that number is
+another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
+(named) – dropped, to be assigned again; shown until the next sync that finds a change.
 
 ## bookings.calc — Rechenwege (N)
 N = number of lines: how the rules computed, without warnings. E.g. "<rule>: Zinsbasis 2026 = 1.200.000,00 €, 3 % p.a. =

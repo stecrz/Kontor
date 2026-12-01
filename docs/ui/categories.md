@@ -11,14 +11,17 @@ on this page changes a figure except through the category written into MoneyMone
 ## categories.open — Offen
 The transactions without a category, grouped by counterparty (by its IBAN, else its name, else the first words of the purpose), sorted by
 the size of the group's sum (largest absolute sum first), at most 300 groups. Only transactions that need a category: booked (not
-pending), on accounts with the position Bankguthaben, not Kontor's own bookings (#kontor marks), not a transfer between two accounts
+pending), on accounts with the position Bankguthaben, not Kontor's own bookings (a #kontor mark in a booking as Kontor makes
+them: no counterparty account, no booking text – a mark in the text of a bank payment, which its sender wrote, does not count), not a transfer between two accounts
 of the same area (counter IBAN of an own account in the same area, or paired with a counter-booking by the cash flow). Payments
 between two of the user's areas do appear (a contribution, withdrawal, salary or rent needs a category).
 Filters above the list: area chips (only ticked areas are listed and counted; the others' positions the cash flow estimates;
 saved), the period (categories.period; saved), "ab … €" (only transactions whose absolute amount is at least this; this view only,
 not saved, not in the sidebar's count), the level filter (categories.levels). The note "N Umsätze ohne Kategorie in MoneyMoney"
 counts the transactions matching these filters (not the groups). A blue banner counts assignments made
-from another device that wait to be written at the next sync at the Mac (they already count in Kontor). "Wahrscheinliche
+from another device that wait to be written at the next sync at the Mac (they already count in Kontor; entered only while the
+transaction still is the one assigned – same account, day, amount and name – and the category still exists in MoneyMoney, else
+dropped and named under Auto-Buchungen → Hinweise). "Wahrscheinliche
 übernehmen (N)": N = transactions of the groups the level filter shows, not deselected, whose own suggestion is "wahrscheinlich";
 in the filter "Möglich" the button reads "Mögliche übernehmen (N)" and N also counts "möglich" ones; never "unsicher"
 ones (no button in that filter). The card "Nichts offen" means no transaction matches.
@@ -143,5 +146,6 @@ Every category Kontor wrote into MoneyMoney, newest first (at most 2,000 rows; "
 rows that can be taken back, at the Mac or on an added iPhone), "Eingetragen am" (date and time Kontor wrote it), Datum (booking date of the
 transaction; "–" if it is outside what Kontor reads), Konto, Name (counterparty), Betrag (€, signed), Vorher (the category before
 Kontor's – "ohne Kategorie" if none), Eingetragen (the category Kontor wrote). A pale row with a tag cannot be taken back: "in
-MoneyMoney geändert" = MoneyMoney now shows another category (it stays); "nicht im Abgleich" = the transaction is outside what
-Kontor reads. Taking back gives MoneyMoney the category from before (none: "Unkategorisiert").
+MoneyMoney geändert" = MoneyMoney now shows another category (it stays), or another transaction stands under that number by
+now (Kontor entered the category for a transaction with this account, day, amount and name only); "nicht im Abgleich" = the
+transaction is outside what Kontor reads. Taking back gives MoneyMoney the category from before (none: "Unkategorisiert").

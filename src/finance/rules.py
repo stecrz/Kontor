@@ -29,7 +29,7 @@ def bkey(account_uuid: str, tag: str) -> str:
 @dataclass
 class Proposal:
     rule: str
-    kind: str                 # tilgung | zins | wert | spiegel
+    kind: str                 # repayment | interest | value | mirror
     account_uuid: str
     account_path: str
     booking_date: date
@@ -107,7 +107,7 @@ def present_marks(ledger: Ledger) -> set:
 
 
 def not_booked_keys(config: Optional[dict]) -> set:
-    """Your "Don't book" decisions (settings: nicht_buchen), as account|mark."""
+    """Your "Don't book" decisions (settings: not_book), as account|mark."""
     out = set()
     for x in (config or {}).get("not_book") or []:
         acc, _, tag = str((x or {}).get("key") if isinstance(x, dict) else "").partition("|")
@@ -151,6 +151,15 @@ def _fill(template: str, **kw) -> str:
     for k, v in kw.items():
         out = out.replace("{" + k + "}", str(v))
     return out
+
+
+def mark_stands_alone(template: str) -> bool:
+    """A booking text of your own (a loan's repayment_text, interest_text): is Kontor's mark read back from it exactly as it was
+    put in? Not without {tag}, and not with a letter, digit or hyphen right behind it ("{tag}-VD" reads as another mark: the
+    booking would not be recognised and be made again)."""
+    tag = MARK + "x-2026-01"
+    return tag in marks_in(_fill(template, kind="Zahlung", date="01.01.2026", source="A", amount="1", month="2026-01",
+                                 percent="1", base="1", tag=tag))
 
 
 def _rate_at(rates: List[dict], day: date) -> Optional[float]:
@@ -297,7 +306,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
     held: List[date] = []                                # ... of those you left out of this approval
     res = RuleResult()
     name = cfg.get("name") or cfg.get("loan_account")
-    rule = "Darlehen „%s“" % name                    # your name quoted: "Darlehen „Darlehen Immo A“"
+    rule = tr("s_regel_darlehen") % name             # your name quoted: "Darlehen „Darlehen Immo A“"
     try:
         loan = ledger.resolve(cfg["loan_account"])
         sources = [ledger.resolve(s) for s in cfg.get("source_accounts", [])]
@@ -310,9 +319,13 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
     if not ledger.writable(loan.uuid, config):
         res.warnings.append(tr("s_s_konto_hat_eine_bankanbindung") % rule)
         return res
+    other = [s.name for s in sources if not s.group and (s.currency or "EUR").upper() != (loan.currency or "EUR").upper()]
+    if other:                    # Kontor does not convert: a payment in another currency is no repayment of the same amount --
+        res.warnings.append(tr("s_s_darlehen_waehrung") % (rule, ", ".join(other)))      # nothing is booked (the interest rests on them)
+        return res
 
     ab = date.fromisoformat(cfg["from_date"])
-    richtung = cfg.get("kind", "liability")       # verbindlichkeit | forderung
+    richtung = cfg.get("kind", "liability")       # "liability" (you pay) | anything else (you are paid; the page writes "forderung")
     sign = -1.0 if richtung == "liability" else 1.0
     texts = dict(DEFAULT_TEXTS)
     texts.update(cfg.get("booking", {}) or {})
@@ -791,7 +804,7 @@ def _mirror_of(t: Tx) -> Optional[int]:
 def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, config: Optional[dict], pv: dict,
                 skip: Optional[set] = None, edits: Optional[Dict[str, dict]] = None, group: str = "",
                 owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None, start=None, auto: bool = False) -> None:
-    """Account mirror ("Kontenspiegel", config key gegenkonten; owner: account -> who it belongs to, the sender or recipient
+    """Account mirror ("Kontenspiegel", config key account_mirrors; owner: account -> who it belongs to, the sender or recipient
     of a mirrored booking -- the company or person, not the account): every booking of one account from `start` on (a day,
     "alles"; None: what is new since the last check) comes into the other with the opposite sign -- same day, its text, a mark
     naming the original (#kontor-gk-<id>) -- into each side that is an offline account. A mirrored booking is never mirrored
@@ -1033,7 +1046,7 @@ def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Opti
                  config: Optional[dict] = None, skip: Optional[set] = None, edits: Optional[Dict[str, dict]] = None,
                  owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None, auto: bool = False) -> RuleResult:
     """One company (an area of the kind "Gesellschaft"): the participation account follows share x value of the company (its
-    accounts without the partners' equity), from "Buchen ab" of the company on (rueckwirkend_ab). The account mirrors are
+    accounts without the partners' equity), from "Buchen ab" of the company on (retroactive_from). The account mirrors are
     planned before (plan_account_mirror), so what was mirrored into the company counts in its value."""
     seen = seen or Seen()
     res = RuleResult()
@@ -1083,7 +1096,7 @@ def _review(r: RuleResult, cfg: dict) -> RuleResult:
 
 def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = None, edits: Optional[Dict[str, dict]] = None,
              seen: Optional[Seen] = None, auto: bool = False) -> RuleResult:
-    """All rules on the ledger (it receives the planned bookings). Not proposed: your "Don't book" (config nicht_buchen) and
+    """All rules on the ledger (it receives the planned bookings). Not proposed: your "Don't book" (config not_book) and
     hold (left out of this run: what follows is planned without it). edits: your changes from the approval. seen: what is new
     since the last check. auto: what booking fully automatically books -- only what is new, everything after an older
     booking planned without it (in one pass)."""

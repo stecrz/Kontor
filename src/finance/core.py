@@ -41,20 +41,20 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "assign_without": None,        # areas whose transactions you do not categorise (their ids): left out under Kategorisieren;
                                    # None: not chosen yet -- all but the private areas (assign_skipped)
     "assign_from": None,           # Kategorisieren lists and counts transactions booked from this day (ISO); "": no start;
-                                   # None: not chosen yet -- the running year, to as well (assign_period); was assign_ignore_before
+                                   # None: not chosen yet -- the running year, to as well (assign_period)
     "assign_to": "",               # ... up to this day (ISO); "": no end
     "areas": [],
     "real_estate": [],
     "balance": {"months_back": 0, "roles": {}, "history_source": {},
                "inactive_months": 12, "hidden_accounts": [], "always_show": [], "view": "positions"},
     "cashflow": {"positions": {}, "category_to_account": {},
-                     "recipient_to_account": {},      # per area: recipient (IBAN, else name) -> the account saving goes into | "extern"
+                     "recipient_to_account": {},      # per area: recipient (IBAN, else name) -> the account saving goes into | "external"
                      "transfer_categories": ["Umbuchung"], "transfer_pairing": True, "pairing_manual_accounts": True},
     "tax": {"rental_category": "Vermietung", "property_loans": {}, "depreciation": {}, "positions": {}, "entities": []},
     "receipts": {"folder": "~/Documents/Kontor-Belege", "subfolder": "{year}", "folder_confirmed": False},
     "fetch": {"online": [], "offline": []},      # eigene Festlegung: Konto wird von MoneyMoney abgerufen / nicht (sonst erkannt)
-    "not_book": [],      # bookings of the rules you chose not to book: {"key": account|mark, "datum", "betrag", "konto", "art", "text", "regel", "seit"}
-    "updates": {"repo": "stecrz/Kontor", "check_mode": "daily"},   # pruefen: taeglich | woechentlich | aus
+    "not_book": [],      # bookings of the rules you chose not to book: {"key": account|mark, "date", "amount", "account", "kind", "text", "rule", "since"}
+    "updates": {"repo": "stecrz/Kontor", "check_mode": "daily"},   # check_mode: daily | weekly | off
     "assistant": {},     # the assistant (assistant.py: its switch, model, rights): changed only under Einstellungen -> Assistent, at the Mac
     "ui": {"lock_minutes": 15, "touchid": True, "port": 8765, "bind": "127.0.0.1", "tls_cert": "", "tls_key": "", "webapp": False},
 }
@@ -92,7 +92,7 @@ def _shape(cfg: dict) -> dict:
     for k, v in DEFAULT_CONFIG.items():
         if k in cfg and isinstance(v, dict) and not isinstance(cfg[k], dict):
             cfg.pop(k)
-        elif k in cfg and isinstance(v, list) and k != "assign_without":       # lists of entries (zuordnen_ohne: of area ids, below)
+        elif k in cfg and isinstance(v, list) and k != "assign_without":       # lists of entries (assign_without: of area ids, below)
             cfg[k] = dicts(cfg[k])
     ui = cfg.get("ui")
     if isinstance(ui, dict):                    # a number that is none (or out of range): the default applies -- the service must start
@@ -100,6 +100,14 @@ def _shape(cfg: dict) -> dict:
             v = ui.get(f)
             if f in ui and not (isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi):
                 ui.pop(f)
+    sch = cfg.get("schedule")
+    if isinstance(sch, dict):                   # the same for the sync: a text here would stop the timer for good and reach the pages as it is
+        for f, lo, hi in (("interval_minutes", 1, 100000), ("full_read_days", 1, 3650)):
+            v = sch.get(f)
+            if f in sch and not (isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi):
+                sch.pop(f)
+        if "automatic" in sch and not isinstance(sch["automatic"], bool):
+            sch.pop("automatic")
     for sec, fields in (("ui", ("bind", "tls_cert", "tls_key")), ("receipts", ("folder", "subfolder")), ("updates", ("repo", "check_mode"))):
         part = cfg.get(sec)                     # an address, a path or a name that is no text: the default applies
         if isinstance(part, dict):
@@ -156,9 +164,6 @@ def _shape(cfg: dict) -> dict:
                 g[f] = text(g[f])
         if "threshold" in g:
             g["threshold"] = number(g["threshold"], 0.01)
-    old = cfg.pop("assign_ignore_before", None)           # before 3.17.115: one day, "ignore before" -- now the start of the period
-    if "assign_from" not in cfg and isinstance(old, str) and day(old):
-        cfg["assign_from"] = day(old)
     if "assign_from" in cfg:
         cfg["assign_from"] = day(cfg["assign_from"]) if isinstance(cfg["assign_from"], str) else None
     if "assign_to" in cfg:
@@ -178,6 +183,8 @@ def _shape(cfg: dict) -> dict:
         for f in ("roles", "history_source", "accounts_mapping"):
             if f in bil:
                 bil[f] = {k: v for k, v in bil[f].items() if isinstance(k, str) and isinstance(v, dict if f == "accounts_mapping" else str)} if isinstance(bil[f], dict) else {}
+        if "roles" in bil:                      # only positions there are ("_...": a note of yours, read nowhere): any other text would reach the page
+            bil["roles"] = {k: v for k, v in bil["roles"].items() if v in ROLES or k.startswith("_")}
         for f in ("hidden_accounts", "always_show"):
             if f in bil:
                 bil[f] = texts(bil[f])
@@ -614,7 +621,7 @@ def _bereich_art(name: str) -> str:
 
 def bereiche_for(ledger: Ledger, config: dict) -> List[dict]:
     """Bereiche mit aufgeloesten Konten: konfiguriert, sonst alle Kontengruppen der obersten Ebene.
-    Jeder Bereich: {"id", "name", "art", "anteil", "haupt", "konten" (Referenzen), "leaves" (Account), "gruppen"}."""
+    Jeder Bereich: {"id", "name", "kind", "share", "main_area", "accounts" (Referenzen), "leaves" (Account), "groups"}."""
     out: List[dict] = []
     cfg = [b for b in (config.get("areas") or []) if isinstance(b, dict) and b.get("active", True)]
     if cfg:
@@ -670,7 +677,7 @@ def bereiche_for(ledger: Ledger, config: dict) -> List[dict]:
 
 
 def abruf_arten(ledger: Ledger, config: dict) -> Dict[str, Dict[str, str]]:
-    """uuid -> {"art": "online"|"offline", "grund": Text} fuer alle Konten (keine Gruppen). Online = MoneyMoney ruft bei
+    """uuid -> {"kind": "online"|"offline", "reason": Text} fuer alle Konten (keine Gruppen). Online = MoneyMoney ruft bei
     Bank oder Dienst ab; offline = von Hand gefuehrt, kein Abruf (zaehlt nicht fuer den Datenstand). MoneyMoney setzt den
     Abrufzeitpunkt auch bei Offline-Konten (z. B. nach einer Buchung), deshalb mehrere Merkmale; eigene Festlegung geht vor."""
     out: Dict[str, Dict[str, str]] = {}
@@ -682,7 +689,8 @@ def abruf_arten(ledger: Ledger, config: dict) -> Dict[str, Dict[str, str]]:
 
 
 def freeze_assignments(ledger: Ledger, config: dict) -> Optional[dict]:
-    """Bestaetigte Konten ohne feste Position/Verlaufsquelle (aeltere Einrichtung mit "auto") auf den heute erkannten Wert
+    """Bestaetigte Konten ohne feste Position/Verlaufsquelle (aus einem Paket oder von Hand geschrieben -- die Seite Konten
+    speichert beide immer mit) auf den heute erkannten Wert
     festlegen, damit spaetere Aenderungen an Name, Typ oder Gruppe in MoneyMoney die Zuordnung nicht verschieben.
     Liefert die geaenderte Konfiguration oder None, wenn nichts zu tun ist. Unbestaetigte (neue) Konten bleiben Vorschlag."""
     bil = config.get("balance") or {}
@@ -756,8 +764,6 @@ def _acct_name(ledger, ref: str) -> str:
 
 def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[Dict[str, str]]:
     out: List[Dict[str, str]] = []
-    cat_names = {str(c.get("name") or "") for c in categories}
-    cat_names |= {str(c.get("path") or "").split("\\")[-1] for c in categories}
 
     def add(level, text):
         out.append({"severity": level, "text": text})
@@ -785,24 +791,32 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         return ref(label, r, **kw)
 
     def cat(label, name):
-        name = norm_cat(name).replace(" / ", "\\") if name else name      # paths as Kontor's pages write them ("A / B", "A › B")
-        if name and categories and name not in cat_names and name.split("\\")[-1] not in cat_names:
+        # the same look as when it is booked (apply_proposals): a name, or a whole path that is in MoneyMoney
+        if name and categories and mm_categories.booking_category(categories, name) is None:
             add("warning", tr("s_s_kategorie_s_existiert_nicht") % (label, name))
 
     for l in config.get("loans", []) or []:
-        n = l.get("name", "?") + ("" if l.get("active", True) else " (inaktiv)")
-        ref(tr("s_darlehen_s_konto") % n, l.get("loan_account", ""), want_offline=True, group_ok=False)
-        for s_ in l.get("source_accounts", []) or []:
-            ref("Darlehen „%s“: Quelle" % n, s_, group_ok=False)
+        n = l.get("name", "?") + ("" if l.get("active", True) else tr("s_regel_inaktiv"))
+        la = ref(tr("s_darlehen_s_konto") % n, l.get("loan_account", ""), want_offline=True, group_ok=False)
+        srcs = [ref(tr("s_darlehen_s_quelle") % n, s_, group_ok=False) for s_ in l.get("source_accounts", []) or []]
+        other = [x.name for x in srcs if x is not None and la is not None and not x.group
+                 and (x.currency or "EUR").upper() != (la.currency or "EUR").upper()]
+        if other:                                               # as the rule says it (rules.plan_loan): nothing is booked
+            add("warning", tr("s_s_darlehen_waehrung") % (tr("s_regel_darlehen") % n, ", ".join(other)))
         b = l.get("booking", {}) or {}
-        cat("Darlehen „%s“" % n, b.get("category_repayment"))
-        cat("Darlehen „%s“" % n, b.get("category_interest"))
+        cat(tr("s_regel_darlehen") % n, b.get("category_repayment"))
+        cat(tr("s_regel_darlehen") % n, b.get("category_interest"))
+        for f in ("repayment_text", "interest_text"):          # a text of your own: Kontor must find its mark in it again
+            if isinstance(b.get(f), str) and not rules.mark_stands_alone(b[f]):
+                add("error", tr("s_darlehen_s_text_markierung") % (n, b[f]))
         erk = l.get("detection") or {}
-        iban = (erk.get("counter_iban") or "").replace(" ", "")
-        if not iban and not erk.get("text_contains"):
+        ibans = erk.get("counter_iban") or []                   # one, or several (as rules._matches reads them)
+        ibans = [str(x).replace(" ", "") for x in ([ibans] if isinstance(ibans, str) else ibans) if x]
+        if not ibans and not erk.get("text_contains"):
             add("error", tr("s_darlehen_s_erkennung_braucht_gegen") % n)
-        if iban and not re.match(r"^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$", iban):
-            add("error", tr("s_darlehen_s_s_ist_keine") % (n, iban))
+        for iban in ibans:
+            if not re.match(r"^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$", iban):
+                add("error", tr("s_darlehen_s_s_ist_keine") % (n, iban))
         try:
             date.fromisoformat(l.get("from_date", ""))
         except ValueError:
@@ -833,7 +847,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         if sh is not None and not (isinstance(sh, (int, float)) and not isinstance(sh, bool) and 0 < sh <= 1):
             add("error", tr("s_bereich_s_anteil") % b.get("name"))
         for r in b.get("accounts") or []:
-            ref("Bereich %s" % b.get("name"), r)
+            ref(tr("s_chk_bereich") % b.get("name"), r)
     bereiche = bereiche_for(ledger, config)
     seen_leaf: Dict[str, str] = {}
     roles = account_roles(ledger, config)
@@ -942,14 +956,14 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
     for im in config.get("real_estate") or []:
         n = im.get("name") or "?"
         if im.get("property_account"):
-            ref("Immobilie %s: Objektkonto" % n, im["property_account"], group_ok=False)
+            ref(tr("s_chk_immobilie_objektkonto") % n, im["property_account"], group_ok=False)
         for ln, r in (im.get("loan_accounts") or {}).items():
             if r:
-                ref("Immobilie %s: Darlehen „%s“" % (n, ln), r, group_ok=False)
+                ref(tr("s_chk_immobilie_darlehen") % (n, ln), r, group_ok=False)
         if im.get("area") and not any(b["id"] == im["area"] for b in bereiche):
             add("warning", tr("s_immobilie_s_bereich_s_existiert") % (n, im["area"]))
         if im.get("category"):
-            cat("Immobilie %s" % n, str(im["category"]).split("\\")[-1])
+            cat(tr("s_chk_immobilie") % n, str(im["category"]).split("\\")[-1])
     kfc = config.get("cashflow", {}) or {}
     for k, v in (kfc.get("positions") or {}).items():      # a category gone in MoneyMoney: its entry is ignored (no finding)
         if v not in POS and v != "transfer":
@@ -986,7 +1000,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
 # ---------------------------------------------------------------------------
 
 def not_booked_entry(row: dict, key: str) -> dict:
-    """An entry of "Don't book" (config nicht_buchen): the booking as it was shown, so the list can name it."""
+    """An entry of "Don't book" (config not_book): the booking as it was shown, so the list can name it."""
     def num(v):
         try:
             return round(float(v), 2)
@@ -1051,8 +1065,6 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
     progress("buchen", n, of) before each one."""
     done = 0
     present = rules.present_marks(ledger)                 # in MoneyMoney already (the last read)
-    cats = {str(c.get(f) or "") for c in categories or [] if isinstance(c, dict) for f in ("name", "path", "uuid")}
-    cats |= {str(c.get("path") or "").split("\\")[-1] for c in categories or [] if isinstance(c, dict)}
     unknown: set = set()
     for pr in proposals:
         if progress:
@@ -1061,17 +1073,17 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
         if acc is None or acc.group or not ledger.writable(pr.account_uuid, config):
             raise MoneyMoneyError(tr("s_verweigert_s_ist_kein_manuell") % (acc.path if acc is not None else pr.account_path))
         amount = round(float(pr.amount), 2)
-        if not pr.tag or pr.tag not in (pr.purpose or "") or not rules.TAG_RE.fullmatch(pr.tag):
+        # its mark as Kontor reads it back (a text of your own with something right behind {tag} makes another mark of it)
+        if not pr.tag or pr.tag not in marks_in(pr.purpose or "") or not rules.TAG_RE.fullmatch(pr.tag):
             raise MoneyMoneyError(tr("s_verweigert_ohne_markierung") % acc.name)       # without its mark it could be made twice
         if amount != amount or abs(amount) > 1e10:
             raise MoneyMoneyError(tr("s_verweigert_betrag") % acc.name)
         if abs(amount) < 0.005 or (acc.uuid, pr.tag) in present:      # nothing to book, or there already (never twice)
             log.warning("Booking skipped: %s (%s)", "no amount" if abs(amount) < 0.005 else "its mark is in the account already", pr.kind)
             continue
-        cat = pr.category or None
-        if cat and cat not in cats and cat.split("\\")[-1] not in cats:
-            unknown.add(cat)
-            cat = None
+        cat = mm_categories.booking_category(categories, pr.category) if pr.category else None
+        if pr.category and cat is None:
+            unknown.add(pr.category)
         bridge.add_transaction(acc.uuid, pr.booking_date, pr.payee, amount, pr.purpose, cat)
         present.add((acc.uuid, pr.tag))
         if made is not None and not bridge.dry_run:
@@ -1235,7 +1247,11 @@ def immo_for_plan(config: dict, bereich_id: str, results: Dict[str, dict]) -> Li
 
 
 def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict[str, str], today: date) -> List[dict]:
-    """Jahresvergleich Kalkulation (Soll) gegen MoneyMoney (Ist): Miete, Kosten, Zinsen, Restschuld."""
+    """Jahresvergleich Kalkulation (Soll) gegen MoneyMoney (Ist): Miete, Kosten, Zinsen, Restschuld. An account kept in another
+    currency is in none of them (Kontor does not convert): its bookings are left out, a linked loan account of that kind leaves
+    the remaining debt unknown (None) -- "foreign" names these accounts per year."""
+    from report import foreign_currency          # imported here (as positions_overview does)
+    fx = {u for u, a in ledger.accounts.items() if foreign_currency(a)}
     cat = norm_cat(im.get("category") or "").lower()
     loans: Dict[str, str] = {}
     for ln, ref in (im.get("loan_accounts") or {}).items():
@@ -1250,6 +1266,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)
         miete = kosten = 0.0
+        left: Set[str] = set()                          # accounts in another currency left out of this year
         if cat:
             for t in ledger.txs:
                 if not t.booked or t.booking_date.year != y:
@@ -1260,6 +1277,9 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
                         continue                         # price and purchase costs: an investment; a deposit: owed back -- no rent, no costs
                     if is_transfer(t.category_path):
                         continue                         # a transfer below the property's category ("Umbuchung (AHS)"): no rent, no costs either
+                    if t.account_uuid in fx:
+                        left.add(ledger.accounts[t.account_uuid].name)
+                        continue
                     if t.amount > 0:
                         miete += t.amount
                     else:
@@ -1267,6 +1287,9 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
         zins = 0.0
         rest = 0.0
         for ln, u in loans.items():
+            if u in fx:
+                left.add(ledger.accounts[u].name)
+                continue
             for t in ledger.transactions(u):
                 if t.booking_date.year == y and any(w in t.text.lower() for w in cost_words):
                     zins += t.amount
@@ -1274,25 +1297,29 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
         out.append({"year": y, "rent_target": soll["rent"], "rent_actual": round(miete, 2), "costs_target": soll["costs"] + soll["reserve"],
                     "costs_actual": round(kosten, 2), "interest_target": soll["interest"], "interest_actual": round(zins, 2),
                     # the debt as the calculation counts it: what is owed, above zero (the loan accounts stand below zero)
-                    "remaining_debt_target": soll["remaining_debt"], "remaining_debt_actual": round(-rest, 2) if loans else None})
+                    "remaining_debt_target": soll["remaining_debt"],
+                    "remaining_debt_actual": round(-rest, 2) if loans and not any(u in fx for u in loans.values()) else None,
+                    "foreign": sorted(left)})
     return out
 
 
 
 
-def _kat_sig(store: Store, config: dict, categories: Optional[List[dict]]) -> tuple:
-    return (store.stamp(categorize.FILE), json.dumps(config.get("categories") or {}, sort_keys=True), len(categories or []))
+def _kat_sig(store: Store, ledger: Ledger, categories: Optional[List[dict]]) -> tuple:
+    # (_cat_rev: a category Kontor entered or took back in MoneyMoney since, put on this state -- mm_categories.apply_to_ledger)
+    return (store.stamp(categorize.FILE), len(categories or []), getattr(ledger, "_cat_rev", 0))
 
 
 def prepare_categories(store: Store, ledger: Ledger, config: dict, categories: Optional[List[dict]],
                        progress: Optional[Callable[[float, str], None]] = None) -> dict:
-    """Kontor-Kategorien: MoneyMoney-Baum als Vorschlag uebernehmen, Regeln lernen, Luecken fuellen, auf den Ledger legen.
-    Unveraendert seit dem letzten Mal (gleicher MoneyMoney-Stand, gleiche Kategorien-Datei)? Dann nichts tun."""
+    """The categories on the ledger: MoneyMoney's, on top only your assignments that wait to be written there; the patterns
+    for the suggestions learned (_prepare_categories). Nothing changed since the last time (the same state from MoneyMoney, the
+    same categories file)? Then nothing is done."""
     cached = getattr(ledger, "_kat_cache", None)
-    if cached and cached[0] == _kat_sig(store, config, categories):
+    if cached and cached[0] == _kat_sig(store, ledger, categories):
         return cached[1]
     kat = _prepare_categories(store, ledger, config, categories, progress or (lambda f, t: None))
-    ledger._kat_cache = (_kat_sig(store, config, categories), kat)
+    ledger._kat_cache = (_kat_sig(store, ledger, categories), kat)
     return kat
 
 
@@ -1411,8 +1438,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
 
 
 def save_positions(config: dict, body: dict, ledger: Optional[Ledger]) -> dict:
-    """The settings with your positions (Kategorien -> Cashflow-Positionen): {pfad: position | "umbuchung" | "" (Kontor's
-    proposal)}, the account saving of a category goes into {pfad: account}. Only the categories sent change. "confirmed": true
+    """The settings with your positions (Kategorien -> Cashflow-Positionen): {path: position | "transfer" | "" (Kontor's
+    proposal)}, the account saving of a category goes into {path: account}. Only the categories sent change. "confirmed": true
     marks the positions as taken over as they stand -- Kontor's proposals included (the setup's step is done then)."""
     cfg = copy.deepcopy(config)
     kf = cfg.setdefault("cashflow", {})
@@ -1444,7 +1471,7 @@ def save_positions(config: dict, body: dict, ledger: Optional[Ledger]) -> dict:
             raise ValueError("mixed_ok")
         have = [int(i) for i in (kf.get("mixed_ok") or []) if isinstance(i, int)]
         kf["mixed_ok"] = (have + [i for i in ok_new if i not in set(have)])[-5000:]
-    # the account saving goes into, per area and recipient: {area: {recipient: account | "extern" | "" (Kontor's)}}
+    # the account saving goes into, per area and recipient: {area: {recipient: account | "external" | "" (Kontor's)}}
     emp = {a: dict(m) for a, m in (kf.get("recipient_to_account") or {}).items() if isinstance(m, dict)}
     sent = body.get("recipient", {})
     if not isinstance(sent, dict):
@@ -1793,7 +1820,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
              progress: Optional[Callable[[str, int, int], None]] = None) -> dict:
     """approve (a live run from "Approve" under Auto bookings): account|mark -> changes (amount, date, purpose) of the
     bookings you approved; only these are written, the others keep waiting. None: booking fully automatically, what is new
-    since the last check (see wanted). What you chose not to book (settings: nicht_buchen) is never proposed.
+    since the last check (see wanted). What you chose not to book (settings: not_book) is never proposed.
     "shown" in an approval: the amount the page showed (another one now: nothing is written) -- or, from the assistant's card,
     the whole booking as shown (amount, date, counterparty, text, category): each is booked only if it waits exactly so and
     carries no note (not_as_shown); the others are left out like bookings not approved, with the reason in _refused.
@@ -2097,13 +2124,37 @@ def check_file_version(d: dict) -> None:
         raise ValueError(tr("s_datei_zu_alt", str(v)))
 
 
+def _checked_properties(items, report: List[str]) -> List[dict]:
+    """The properties of a package: the inputs of each calculation through the same check as when you save one on the page
+    (realestate.pruefe) -- a text where a number or a day belongs would reach the pages and the figures as it is. A calculation
+    that does not pass is left out and named; the property itself stays."""
+    out = []
+    for im in items if isinstance(items, list) else []:
+        if not isinstance(im, dict):
+            continue
+        calcs = []
+        for k in im["calcs"] if isinstance(im.get("calcs"), list) else []:
+            try:
+                realestate.pruefe(realestate.normalize(k["inputs"]))
+            except Exception as e:                           # no entry, no inputs, or of another shape altogether
+                why = str(e) if isinstance(e, ValueError) else type(e).__name__
+                report.append(tr("s_paket_kalkulation_ausgelassen") % (im.get("name") or im.get("id") or "?", why))
+                continue
+            calcs.append(k)
+        im = dict(im, calcs=calcs)
+        if not isinstance(im.get("loan_accounts", {}), dict):
+            im.pop("loan_accounts")
+        out.append(im)
+    return out
+
+
 def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str = "merge",
                    mapping: Optional[Dict[str, str]] = None) -> Tuple[dict, List[dict], List[str]]:
     """Paket in die Konfiguration uebernehmen. Liefert (config, unaufgeloeste Referenzen, Bericht)."""
     if not isinstance(pkg, dict) or not isinstance(pkg.get("config"), dict):
         raise ValueError(tr("s_keine_einstellungsdatei"))
     check_file_version(pkg)
-    inc = copy.deepcopy(pkg["config"])
+    inc = _shape(copy.deepcopy(pkg["config"]))      # of the wrong kind: dropped before it could replace a setting of yours
     for k in ("ui", "updates", "not_book", "assistant", "dry_run"):
         inc.pop(k, None)
     if isinstance(inc.get("receipts"), dict):      # where your receipts lie: yours
@@ -2114,6 +2165,8 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
     mapping = mapping or {}
     unresolved: List[dict] = []
     report: List[str] = []
+    if "real_estate" in inc:
+        inc["real_estate"] = _checked_properties(inc["real_estate"], report)
 
     def resolve(field: str, ref: str) -> str:
         if not ref:

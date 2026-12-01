@@ -76,7 +76,9 @@ whole €; green = better than planned (more rent, less cost or interest, less r
 included; Soll excludes them). Kosten Soll = costs + reserve; Ist = negative transactions of that category (without the purchase: categories named as its
 price or purchase costs, e.g. "… › Kaufpreis", "… › Kaufnebenkosten", are an investment). Zinsen Ist = interest
 and fee bookings on the linked loan accounts. Restschuld Ist = what is owed on the linked loan accounts at 31 Dec (this year: today),
-above zero like Soll; empty without linked loan accounts. This year is incomplete.
+above zero like Soll; empty without linked loan accounts. This year is incomplete. Accounts kept in another currency than
+the euro are in none of the Ist figures (Kontor does not convert): their bookings are left out, and with a linked loan account
+of that kind Restschuld Ist is "–" (unknown); the note below the table names them.
 
 ## properties.documents — Dokumente
 Links to files on the Mac (contract, appraisal …): title, kind as a tag, path, date linked. The files stay where they are; no

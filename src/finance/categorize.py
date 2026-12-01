@@ -3,7 +3,7 @@
 * A transaction's category is the one in MoneyMoney. Kontor has no categories of its own and never overrides MoneyMoney.
 * What has no category in MoneyMoney you assign in Kontor (Zuordnen); Kontor writes it into MoneyMoney right away (only the
   category field, see mm_categories) -- at the Mac directly, from elsewhere at the next sync at the Mac. Until it is written
-  the assignment waits in Kontor (zuordnung: {"k": path, "q": "manuell", "p": 1}) and counts already.
+  the assignment waits in Kontor (assignment: {"k": path, "p": 1, "t": the transaction as you saw it}) and counts already.
 * Kontor never assigns by itself: patterns learned from your categories are only suggestions.
 * Fixed rules belong in MoneyMoney (settings of a category); Kontor proposes them in MoneyMoney's search syntax.
 * MoneyMoney's default category ("Unkategorisiert") counts as none.
@@ -33,7 +33,7 @@ log = logging.getLogger("kontor.categorize")
 
 
 def empty() -> dict:
-    return {"version": 3, "assignment": {}, "rules": [], "learned_at": None}
+    return {"version": 3, "assignment": {}, "rules": [], "conflicts": {}, "learned_at": None}
 
 
 def load(store) -> dict:
@@ -72,6 +72,18 @@ def digest(d: dict) -> Dict[str, str]:
 # A transaction's category
 # ---------------------------------------------------------------------------
 
+def kontor_made(t: Tx) -> bool:
+    """A booking as Kontor makes them: a name and a purpose, nothing a bank adds (no account of the other side, no booking
+    text) -- as Ledger.kontor_marked. The purpose of a payment is written by whoever sends it: Kontor's mark in it must never
+    make the payment one of Kontor's bookings (a tenant's "Miete April #kontor-gk-1" stays rent, and needs a category)."""
+    return not (t.counter_iban or t.booking_text)
+
+
+def own_booking(t: Tx) -> bool:
+    """One of Kontor's own bookings (mirror, interest, value, repayment): its mark in the purpose of a booking as Kontor makes them."""
+    return has_mark(t.purpose) and kontor_made(t)
+
+
 def mm_of(t: Tx) -> str:
     """The transaction's category in MoneyMoney (canonical; MoneyMoney's default category counts as none)."""
     p = norm_cat(t.mm_category_path if t.mm_category_path is not None else t.category_path)
@@ -84,8 +96,8 @@ def waiting(z: Optional[dict]) -> bool:
 
 
 def effective(d: dict, t: Tx) -> Tuple[str, str]:
-    """(path, source): MoneyMoney's category; without one an assignment of yours that waits to be written ("wartet");
-    otherwise ''."""
+    """(path, source): MoneyMoney's category ("moneymoney"); without one an assignment of yours that waits to be written
+    ("waiting"); otherwise ''."""
     mm = mm_of(t)
     if mm:
         return mm, "moneymoney"
@@ -138,16 +150,36 @@ def open_conflicts(d: dict, ledger) -> Dict[str, dict]:
     return out
 
 
-def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = False) -> int:
+def tx_sig(t: Tx) -> list:
+    """A transaction as you saw it when you gave it a category: account, booking day, amount in cents, name. MoneyMoney's
+    number alone is not the transaction -- another one can stand under it later (its database restored, or another one opened):
+    what waits or was entered for a transaction counts only while it still is this one."""
+    return [t.account_uuid, t.booking_date.isoformat(), int(round(t.amount * 100)), t.name]
+
+
+def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = False, by_id: Optional[Dict[int, Tx]] = None,
+                cat_id: str = "") -> int:
     """Your assignment, to be written into MoneyMoney ('' takes back what still waits). only_empty ("e"): from the assistant's
-    card -- written, also later, only where MoneyMoney shows no category at all."""
+    card -- written, also later, only where MoneyMoney shows no category at all. by_id (the transactions Kontor holds, by their
+    number): only these are set waiting, each with what it looks like ("t", tx_sig) -- it is entered later only while it still
+    is that transaction. cat_id ("u"): the category's id in MoneyMoney, so the assignment follows a category renamed or moved
+    there meanwhile. Returns how many were set (or taken back)."""
     path = norm_cat(path)
     n = 0
     for tid in tx_ids:
+        if path and by_id is not None and tid not in by_id:         # no transaction Kontor holds: nothing to wait for
+            continue
         if not only_empty:                                          # a new decision of yours ends a conflict about it (not the card's)
             d.setdefault("conflicts", {}).pop(str(tid), None)
         if path:
-            d["assignment"][str(tid)] = dict({"k": path, "q": "manual", "p": 1}, **({"e": 1} if only_empty else {}))
+            z: Dict[str, Any] = {"k": path, "p": 1}
+            if only_empty:
+                z["e"] = 1
+            if by_id is not None:
+                z["t"] = tx_sig(by_id[tid])
+            if cat_id:
+                z["u"] = cat_id
+            d["assignment"][str(tid)] = z
         else:
             d["assignment"].pop(str(tid), None)
         n += 1
@@ -232,7 +264,7 @@ def learn(d: dict, ledger: Ledger, min_count: int = 2, min_share: float = 0.9, p
         if progress and i % 20000 == 0:
             progress(0.5 * i / n_all)
         path, q = effective(d, t)
-        if path and not has_mark(t.purpose):
+        if path and not own_booking(t):
             samples.append((t, path))
     groups: Dict[Tuple[str, str], Counter] = defaultdict(Counter)
     for i, (t, path) in enumerate(samples):
@@ -389,7 +421,7 @@ class Hints:
         self._mean: Optional[tuple] = None
         self._meant: Dict[int, Any] = {}
         for t in ledger.txs:
-            if not t.booked or t.id <= 0 or has_mark(t.purpose):
+            if not t.booked or t.id <= 0 or own_booking(t):
                 continue
             path = effective(d, t)[0]
             if counter_accounts is None or t.account_uuid in counter_accounts:
@@ -795,7 +827,7 @@ def combine(hs: List[tuple]) -> Optional[dict]:
 def needs_category(t: Tx, banks: Optional[set]) -> bool:
     """A transaction a category matters for: booked, of a bank account (loans, assets and the like count by their account,
     not their category), not one of Kontor's own bookings (mirror, interest, value)."""
-    return t.booked and t.id > 0 and (banks is None or t.account_uuid in banks) and not has_mark(t.purpose)
+    return t.booked and t.id > 0 and (banks is None or t.account_uuid in banks) and not own_booking(t)
 
 
 def transfers(ledger: Ledger, area_of: Optional[Dict[str, str]] = None) -> set:
@@ -1190,7 +1222,7 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
     purpose (or the direction of the payment) that only this category has. Proposed only if it catches nothing of another
     category. assignable: categories that exist in MoneyMoney (others are left out)."""
     _TXT.clear()
-    by_id = {t.id: t for t in ledger.txs if t.id > 0 and t.booked and not has_mark(t.purpose)}
+    by_id = {t.id: t for t in ledger.txs if t.id > 0 and t.booked and not own_booking(t)}
     cats = {i: effective(d, t)[0] for i, t in by_id.items()}
     cat_of = lambda t: cats.get(t.id, "")
     done = set(d.get("rule_done") or [])

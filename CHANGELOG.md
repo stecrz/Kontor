@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.17.179 (2026-12-01 06:37)
+- Kategorisieren: steht die Kategorie in MoneyMoney schon, erscheint der Umsatz nicht wieder als offen; Zuordnen während eines Abgleichs geht nicht verloren
+- Kategorisieren: nach „Rückgängig“ stimmen Zahlen und Liste sofort
+- Kategorisieren: wartende Zuordnung wird nur eingetragen, solange der Umsatz derselbe ist – sonst verworfen und unter Auto-Buchungen genannt; einer umbenannten Kategorie folgt Kontor
+- Kategorisieren: ein nicht lesbares Konto hält die übrigen Zuordnungen nicht auf
+- Buchungsregeln: Darlehen mit Zahlungskonto in anderer Währung bucht nichts und sagt warum
+- Kontostände: CSV mit Tausenderkomma im Betrag abgelehnt statt falsch gelesen
+- Steuer: Kaufpreis, Kaufnebenkosten und Kaution zählen weder als Einnahme noch als Ausgabe
+- Immobilien: Soll/Ist ohne Fremdwährungskonten (genannt); ein Paket mit falschen Werten ersetzt nichts Eigenes
+
 ## 3.17.178 (2026-12-01 05:54)
 - Planung: „Wie Vorjahr“ nimmt nie mehr den laufenden Monat – am Monatsanfang stand der Plan ein Jahr später auf 0
 - Planung: fester Betrag und Jahresbetrag zählen bei Ausgaben immer als Abfluss

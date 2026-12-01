@@ -41,6 +41,27 @@ class Truth(unittest.TestCase):
         finally:
             C.STANDARD = set()
 
+    def test_what_waits_knows_its_transaction(self):
+        """An assignment waits for the transaction you saw -- account, day, amount to the cent, name: MoneyMoney's number alone is
+        not the transaction -- and for its category by MoneyMoney's id. Only transactions Kontor holds are set waiting."""
+        L = ledger([(1, "Shop", "", -5.0, "", ""), (2, "Laden", "", -6.05, "", "")])
+        by_id = {t.id: t for t in L.txs}
+        d = C.empty()
+        self.assertEqual(sorted(d), ["assignment", "conflicts", "learned_at", "rules", "version"])
+        self.assertEqual(C.set_waiting(d, [1, 2, 99], "Garten", by_id=by_id, cat_id="u-g"), 2)           # 99: no such transaction
+        self.assertEqual(d["assignment"], {"1": {"k": "Garten", "p": 1, "t": ["giro", "2026-01-02", -500, "Shop"], "u": "u-g"},
+                                           "2": {"k": "Garten", "p": 1, "t": ["giro", "2026-01-03", -605, "Laden"], "u": "u-g"}})
+        self.assertEqual(C.set_waiting(d, [2], "Haushalt", only_empty=True, by_id=by_id), 1)
+        self.assertEqual(d["assignment"]["2"], {"k": "Haushalt", "p": 1, "e": 1, "t": ["giro", "2026-01-03", -605, "Laden"]})
+        t = by_id[1]
+        same = C.tx_sig(t)
+        for field, value in (("amount", -5.01), ("name", "Shop GmbH"), ("booking_date", date(2026, 1, 3)), ("account_uuid", "depot")):
+            other = Tx(**dict(t.__dict__, **{field: value}))
+            self.assertNotEqual(C.tx_sig(other), same, field)
+        self.assertEqual(C.tx_sig(Tx(**dict(t.__dict__, purpose="anderer Text", category_path="Garten"))), same)       # (what MoneyMoney or you may change)
+        self.assertEqual(C.set_waiting(d, [1, 99], ""), 2)                # taking back what waits needs no transaction
+        self.assertEqual(list(d["assignment"]), ["2"])
+
     def test_only_bank_accounts_and_never_kontors_own_bookings(self):
         L = ledger([(1, "Bank", "Zinsen · #kontor-zins-2026-01", -50.0, "", ""), (2, "Shop", "", -6.0, "", "")])
         self.assertEqual([g["ids"] for g in C.open_items(C.empty(), L, {})["groups"]], [[2]])

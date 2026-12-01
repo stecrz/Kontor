@@ -414,6 +414,33 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(r["status"], "ok")
         led = core.fetch(MockBridge(True), m, TODAY)
         self.assertTrue(core.check_config(led, [], m))                                  # named, not crashed
+        # the sync's schedule: whole numbers within limits and a switch -- anything else is the default (a text there stopped the
+        # timer for good and reached the pages as it was); a position that is none is dropped (a note of yours, "_...", stays)
+        bad = '"><img src=x onerror=alert(1)>'
+        S = lambda **k: core.merged_config({"schedule": k})["schedule"]
+        self.assertEqual(S(interval_minutes=bad, full_read_days=bad, automatic="ja"), {"interval_minutes": 30, "automatic": True, "full_read_days": 30})
+        self.assertEqual(S(interval_minutes=45, full_read_days=7, automatic=False), {"interval_minutes": 45, "automatic": False, "full_read_days": 7})
+        self.assertEqual(S(interval_minutes=1, full_read_days=3650), {"interval_minutes": 1, "automatic": True, "full_read_days": 3650})       # the limits themselves
+        for v in (0, -5, 100001, 2.5, True, None, [30], "30"):
+            self.assertEqual(S(interval_minutes=v)["interval_minutes"], 30, v)
+        for v in (0, 3651, 1.0, False, None, "7"):
+            self.assertEqual(S(full_read_days=v)["full_read_days"], 30, v)
+        for v in (1, 0, "true", None):
+            self.assertIs(S(automatic=v)["automatic"], True, v)
+        self.assertEqual(core.merged_config({"schedule": "oft"})["schedule"], core.DEFAULT_CONFIG["schedule"])
+        roles = core.merged_config({"balance": {"roles": {"a | Giro": bad, "b | Depot": "securities", "c | Haus": "Immobilien", "d | X": 5, "_merke": "meins"}}})["balance"]["roles"]
+        self.assertEqual(roles, {"b | Depot": "securities", "_merke": "meins"})
+        # several IBANs for a loan's payments (the rules read a list): the check reads them too -- each one checked, nothing fails
+        import rules
+        loan = config_for_test()["loans"][0]
+        two = core.merged_config({"loans": [dict(loan, detection={"counter_iban": [F.SELLER_IBAN, "DE02 1203 0000 0000 2020 51"]})]})
+        self.assertEqual(two["loans"][0]["detection"]["counter_iban"], [F.SELLER_IBAN, "DE02 1203 0000 0000 2020 51"])
+        self.assertFalse([f for f in core.check_config(led, [], two) if f["severity"] == "error"])
+        self.assertTrue(rules.plan_all(led.fork(), two, TODAY).proposals)
+        odd = core.merged_config({"loans": [dict(loan, detection={"counter_iban": [F.SELLER_IBAN, "keine IBAN"]})]})
+        self.assertEqual([f["text"] for f in core.check_config(led, [], odd) if f["severity"] == "error"], ["Darlehen „Verkäuferdarlehen“: „keineIBAN“ ist keine IBAN."])
+        none = core.merged_config({"loans": [dict(loan, detection={"counter_iban": []})]})
+        self.assertIn("Darlehen „Verkäuferdarlehen“: Erkennung braucht Gegen-IBAN oder Text.", [f["text"] for f in core.check_config(led, [], none)])
 
     def test_run_progress(self):
         """Reading, rules, then each booking (n of m) -- what the interface shows while a run goes on."""
@@ -544,6 +571,46 @@ class CoreTests(unittest.TestCase):
         self.assertIn("Anlage N (Arbeitslohn)", priv["positions"])
         self.assertAlmostEqual(priv["positions"]["Anlage N (Arbeitslohn)"]["amount"], 11 * 6500.0, 2)
         self.assertFalse(any("Umbuchung" in k["path"] for p in priv["positions"].values() for k in p["categories"]))
+        # a property's price, its purchase costs and a deposit below the rental category: no income and no expense -- nowhere (they
+        # were left out of the property's figures, but stood in "Anlage V" and in the year's expenses: -289,000 for 11,000)
+        self.assertEqual((j["positions"]["Anlage V (Vermietung)"]["amount"], j["sum_income"], j["sum_expenses"]), (95700.0, 104500.0, -8800.0))
+        extra = [F.tx("ga.kk", date(2026, 3, 2), -300000.0, "Verkäufer", "Kaufpreis", "Vermietung\\Parkweg\\Kaufpreis"),
+                 F.tx("ga.kk", date(2026, 3, 3), -21000.55, "Notar", "Grunderwerbsteuer", "Vermietung\\Parkweg\\Kaufnebenkosten"),
+                 F.tx("ga.kk", date(2026, 3, 4), 2400.0, "Mieter", "Kaution", "Vermietung\\Parkweg\\Kaution")]
+        led2 = Ledger(accounts_from_export(MockBridge.state["accounts"]), tx_from_export(MockBridge.state["txs"] + extra))
+        j2 = [e for e in build_tax(led2, cfg, TODAY)["entities"] if e["name"] == "Alpha GbR"][0]["years"]["2026"]
+        self.assertEqual(j2["properties_list"]["Parkweg"], j["properties_list"]["Parkweg"])
+        self.assertEqual((j2["positions"]["Anlage V (Vermietung)"]["amount"], j2["sum_income"], j2["sum_expenses"]), (95700.0, 104500.0, -8800.0))
+        aside = j2["positions"]["Vermietung: Kauf und Kaution (weder Einnahme noch Ausgabe)"]
+        self.assertEqual((aside["amount"], sorted(c["path"].split(" / ")[-1] for c in aside["categories"])), (-318600.55, ["Kaufnebenkosten", "Kaufpreis", "Kaution"]))
+        self.assertEqual(round(sum(p["amount"] for p in j2["positions"].values()), 2), round(sum(c["amount"] for c in j2["categories"]), 2))     # every category in one group
+
+    def test_property_actuals_leave_out_other_currencies(self):
+        """Immobilien -> Soll/Ist: an account kept in another currency is in no euro figure (1,000 EUR and 9,500 USD of rent were
+        10,500; a USD loan was a remaining debt in euros) -- its bookings are left out, the remaining debt is unknown with such a
+        loan account, and the accounts are named."""
+        from report import account_roles
+
+        def actual(foreign):
+            raw = F.accounts_raw({"ga.vd": -5000.0, "gb.d1": -70000.0})
+            for a in raw:
+                if a["uuid"] in [F.uid(k) for k in foreign]:
+                    a["currency"], a["balance"] = "USD", [[a["balance"][0][0], "USD"]]
+            led = Ledger(accounts_from_export(raw), tx_from_export([
+                F.tx("ga.kk", date(2026, 3, 1), 1000.0, "Mieter", "Miete", "Vermietung\\Parkweg\\Mieteinnahmen"),
+                F.tx("ga.kk", date(2026, 3, 5), -120.5, "Verwaltung", "Hausgeld", "Vermietung\\Parkweg\\Hausgeld"),
+                F.tx("gb.kk", date(2026, 3, 2), 9500.0, "Tenant", "Rent", "Vermietung\\Parkweg\\Mieteinnahmen"),
+                F.tx("gb.kk", date(2026, 3, 6), -300.0, "Manager", "Fee", "Vermietung\\Parkweg\\Hausgeld"),
+                F.tx("ga.vd", date(2026, 3, 3), -70.0, "Bank", "Zinsen"), F.tx("gb.d1", date(2026, 3, 4), -210.25, "Bank", "Zinsen")]))
+            im = {"id": "p1", "name": "Parkweg", "category": "Vermietung\\Parkweg", "loan_accounts": {"L": F.uid("ga.vd"), "M": F.uid("gb.d1")}}
+            cfg = core.merged_config({"real_estate": [im]})
+            res = {"years": [{"year": 2026, "rent": 0, "costs": 0, "reserve": 0, "interest": 0, "remaining_debt": 0}]}
+            row = core.immo_soll_ist(led, cfg, im, res, account_roles(led, cfg), TODAY)[0]
+            return tuple(row[k] for k in ("rent_actual", "costs_actual", "interest_actual", "remaining_debt_actual", "foreign"))
+        self.assertEqual(actual([]), (10500.0, -420.5, -280.25, 75000.0, []))
+        self.assertEqual(actual(["gb.kk"]), (1000.0, -120.5, -280.25, 75000.0, ["Stadtbank Kontokorrent"]))
+        self.assertEqual(actual(["gb.kk", "ga.vd"]), (1000.0, -120.5, -210.25, None, ["Stadtbank Kontokorrent", "Verkäuferdarlehen"]))
+        self.assertEqual(actual(["ga.vd", "gb.d1"]), (10500.0, -420.5, 0.0, None, ["Darlehen Beta fest", "Verkäuferdarlehen"]))
 
     def test_check_config_findings(self):
         led = Ledger(accounts_from_export(MockBridge.state["accounts"]), tx_from_export(MockBridge.state["txs"]))
@@ -585,6 +652,26 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(unresolved, []); self.assertIn(F.uid("ga.vd"), new_cfg["loans"][0]["loan_account"])
         again, _, _ = core.import_package(new_cfg, pkg, led, "merge")
         self.assertEqual(len(again["loans"]), 1)
+        # a package with the wrong kind of value: it replaces no setting of yours (the sync went on with yours, not with a text),
+        # and a property's calculation goes through the same check as when saved on the page -- one that fails it is left out, named
+        bad = '"><img src=x onerror=alert(1)>'
+        calc = lambda share: {"id": "k%s" % share, "name": "Basis", "active": True, "inputs": {
+            "name": "Haus", "purchase_price": 100000, "transfer_date": "2026-01-01", "partners": [{"name": "A", "share_percent": share, "tax_rate_percent": 42}]}}
+        odd = {"kontor_package": 1, "name": "x", "config": {
+            "schedule": {"interval_minutes": bad, "full_read_days": bad, "automatic": "yes"}, "balance": {"roles": {"a | Giro": bad}},
+            "real_estate": [{"id": "i1", "name": "Haus", "calcs": [calc(bad), calc(100), {"id": "k3"}, "x", calc("100")]}, "kein Objekt", {"id": "i2", "name": "Hof", "calcs": "x"}]}}
+        mine = core.merged_config({"schedule": {"interval_minutes": 45, "full_read_days": 7, "automatic": False}})
+        got, _, report = core.import_package(mine, odd, None, "merge")
+        self.assertEqual(got["schedule"], {"interval_minutes": 45, "automatic": False, "full_read_days": 7}); self.assertEqual(got["balance"]["roles"], {})
+        self.assertEqual([[k["inputs"]["partners"][0]["share_percent"] for k in im["calcs"]] for im in got["real_estate"]], [[100, "100"], []])
+        self.assertEqual(len([r for r in report if r.startswith("Immobilie Haus: Kalkulation ausgelassen")]), 3)
+        self.assertNotIn(bad, json.dumps(got))
+        got, _, _ = core.import_package(mine, odd, None, "replace")
+        self.assertEqual(got["schedule"], core.DEFAULT_CONFIG["schedule"]); self.assertNotIn(bad, json.dumps(got))
+        import realestate
+        for im in got["real_estate"]:                        # what stayed can be worked out
+            for k in im["calcs"]:
+                self.assertIn("figures", realestate.berechne(k["inputs"], TODAY))
 
     def test_diagnose_masks(self):
         cfg = core.merged_config(self.store.load("config.json"))
@@ -1311,7 +1398,7 @@ class AppTests(_AppBase):
 
     def test_period_settings(self):
         """How the period is read from the settings: not chosen -- the running year (moves on with it); a value that is no day
-        -- open; the old "Ignorieren vor" (before 3.17.115) becomes the start, never over a period already chosen."""
+        -- open."""
         P = core.assign_period
         self.assertEqual(P({}, date(2026, 11, 4)), (date(2026, 1, 1), date(2026, 12, 31)))
         self.assertEqual(P({"assign_from": None, "assign_to": "2026-06-30"}, date(2027, 1, 2)), (date(2027, 1, 1), date(2027, 12, 31)))   # the new year, whole
@@ -1320,10 +1407,6 @@ class AppTests(_AppBase):
         self.assertEqual(P({"assign_from": "kein Tag", "assign_to": "2025-02-30"}), (None, None))
         m = core.merged_config
         self.assertEqual((m({})["assign_from"], m({})["assign_to"]), (None, ""))
-        old = m({"assign_ignore_before": "2025-03-01"})
-        self.assertEqual((old["assign_from"], old["assign_to"], "assign_ignore_before" in old), ("2025-03-01", "", False))
-        self.assertIsNone(m({"assign_ignore_before": ""})["assign_from"])                              # was empty: the running year
-        self.assertEqual(m({"assign_ignore_before": "2025-03-01", "assign_from": ""})["assign_from"], "")      # chosen already: kept
         self.assertEqual((m({"assign_from": 5, "assign_to": 7})["assign_from"], m({"assign_from": 5, "assign_to": 7})["assign_to"]), (None, ""))
         self.assertEqual(m({"assign_from": "2025-02-30"})["assign_from"], "")                            # edited by hand, no day: open
 
@@ -1496,7 +1579,8 @@ class AppTests(_AppBase):
             r = self.call("/api/categories/assign", {"ids": [a, b, c, d, e], "category": "Haushalt / Werkzeug", "wait": True})[1]
             self.assertEqual(r["mm"]["later"], 5)
             with categorize.LOCK:                                # from the assistant's card: only where MoneyMoney shows none
-                kat = categorize.load(self.store); categorize.set_waiting(kat, [f], "Haushalt / Werkzeug", only_empty=True); categorize.save(self.store, kat)
+                kat = categorize.load(self.store)
+                categorize.set_waiting(kat, [f], "Haushalt / Werkzeug", only_empty=True, by_id={t.id: t for t in self.app.ledger.txs}); categorize.save(self.store, kat)
         finally:
             self.app.mm_write_allowed = orig
         # meanwhile by hand in MoneyMoney: a the same, b, d, e and f another one; c none
@@ -1576,6 +1660,226 @@ class AppTests(_AppBase):
         finally:
             self.app.ledger = led
         self.assertEqual(self.call("/api/status")[1]["category_conflicts"], 1)
+
+    def _categories_world(self, txs):
+        """Signed in, read, with some transactions without a category and categories to assign: (ids by name, MoneyMoney's rows by
+        id, what was set there)."""
+        self.login(); self.run_and_wait()
+        MockBridge.state["txs"] += txs
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
+        self.app.do_run(True, False, full=True)
+        names = {t["name"] for t in txs}
+        return ({t.name: t.id for t in self.app.ledger.txs if t.name in names}, {t["id"]: t for t in MockBridge.state["txs"]},
+                lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "set" and w[2] is not None])
+
+    def test_kontor_holds_what_moneymoney_shows_after_assigning(self):
+        """After you assign a category Kontor holds what MoneyMoney shows -- also where nothing was written: the same category
+        was there already, or another one that stays. (Before: listed as open again, for up to 30 days -- older transactions are
+        not read again by a quick sync -- and assigning it once more changed nothing.) And a category assigned while a sync is
+        reading MoneyMoney is not lost when the sync takes over what it read before."""
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 8, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 8, 21), -81.0, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 8, 22), -82.0, "Saegewerk Nord", "Säge"),
+                                                 F.tx("priv.giro", date(2026, 10, 30), -83.0, "Hobelhaus", "Hobel")])
+        a, b, c, d = tid["Eisenkrause"], tid["Zangenmeier"], tid["Saegewerk Nord"], tid["Hobelhaus"]
+        held = lambda i: categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == i))
+        open_ids = lambda: {i for g in self.call("/api/categories/unassigned")[1]["groups"] for i in g["ids"]}
+        self.assertTrue({a, b, c, d} <= open_ids())
+        # set by hand in MoneyMoney meanwhile, Kontor has not read it: a the same category, b another one
+        raw[a].update(categoryPath="Haushalt\\Werkzeug", category="Werkzeug"); raw[b].update(categoryPath="Haushalt\\Garten", category="Garten")
+        n = len(sets())
+        r = self.call("/api/categories/assign", {"ids": [a, b], "category": "Haushalt / Werkzeug"})[1]
+        self.assertEqual((r["mm"]["written"], r["mm"]["foreign"], len(sets())), (0, [{"id": b, "mm": "Haushalt / Garten"}], n))
+        self.assertEqual((held(a), held(b)), ("Haushalt / Werkzeug", "Haushalt / Garten"))
+        self.assertFalse({a, b} & open_ids())
+        shown = {x["id"]: (x["category"], x["source"]) for x in self.call("/api/transactions?limit=5000")[1]["transactions"] if x["id"] in (a, b)}
+        self.assertEqual(shown, {a: ("Haushalt / Werkzeug", "moneymoney"), b: ("Haushalt / Garten", "moneymoney")})
+        self.app.do_run(True, False, full=False); self.wait_report()        # a quick sync does not read them again: still so
+        self.assertEqual((held(a), held(b)), ("Haushalt / Werkzeug", "Haushalt / Garten")); self.assertFalse({a, b} & open_ids())
+        self.assertEqual(categorize.load(self.store)["assignment"], {})
+        # assigned while a sync reads: the sync has MoneyMoney's rows from before the category was there, and takes them over after
+        real = MockBridge.export_transactions
+        giro = next(x for x in MockBridge.state["accounts"] if x["uuid"] == F.uid("priv.giro"))
+        for tx_id, full in ((c, True), (d, False)):          # reading everything; a quick read (a transaction of the last days)
+            done = []
+            MockBridge.state["txs"].append(F.tx("priv.giro", TODAY, -3.2, "Bäckerei", "Brötchen", "Lebensmittel"))      # what the sync comes for
+            giro["balance"][0][0] = round(giro["balance"][0][0] - 3.2, 2)
+
+            def reading(bridge, from_date, to_date=None, account=None):
+                rows = copy.deepcopy(real(bridge, from_date, to_date, account))       # MoneyMoney as it is at this moment ...
+                if account is None and not done:                                        # ... and before the sync goes on, you assign
+                    done.append(self.call("/api/categories/assign", {"ids": [tx_id], "category": "Haushalt / Garten"}, warten=False)[1])
+                return rows
+            MockBridge.export_transactions = reading
+            try:
+                self.assertEqual(self.app.do_run(True, False, full=full)["status"], "ok")
+            finally:
+                MockBridge.export_transactions = real
+            self.assertEqual((done[0]["mm"]["written"], raw[tx_id]["categoryPath"]), (1, "Haushalt\\Garten"), full)
+            self.assertEqual(held(tx_id), "Haushalt / Garten", full)                  # not the state read before it was written
+            self.wait_report()
+            self.assertNotIn(tx_id, open_ids())
+            shown = [(x["category"], x["source"]) for x in self.call("/api/transactions?limit=5000")[1]["transactions"] if x["id"] == tx_id]
+            self.assertEqual(shown, [("Haushalt / Garten", "moneymoney")], full)
+            self.assertIn(tx_id, [x["id"] for x in self.call("/api/categories/written")[1]["items"] if x["undo"]])
+            raw[tx_id]["purpose"] += " (Nachtrag)"           # MoneyMoney changed: the next sync takes its state over -- it shows the category
+            self.app.do_run(True, False, full=True)
+            self.assertEqual(held(tx_id), "Haushalt / Garten", full)
+        # ... and the figures follow what Kontor holds, also where nothing else changed: a category taken back counted on (the
+        # category each transaction counts with and the report's figures were kept until the next sync)
+        self.wait_report()
+        total = lambda: {k: v for k, v in self.call("/api/dataset")[1]["categories"]["total"].items() if k in ("moneymoney", "without")}
+        before = total()
+        self.assertEqual(next(t for t in self.app.ledger.txs if t.id == c).category_path, "Haushalt\\Garten")
+        self.assertEqual(self.call("/api/categories/undo", {"ids": [c]})[1]["undone"], 1)
+        self.assertEqual((held(c), next(t for t in self.app.ledger.txs if t.id == c).category_path), ("", ""))
+        self.assertEqual(total(), {"moneymoney": before["moneymoney"] - 1, "without": before["without"] + 1})
+        self.assertIn(c, open_ids())
+
+    def test_waiting_category_only_for_the_transaction_you_assigned(self):
+        """What waits for the sync at the Mac is entered only while the transaction still is the one you assigned (account, day,
+        amount, name as you saw them) and its category still is in MoneyMoney. Under the same number another transaction
+        (MoneyMoney's database restored, another one opened), or none: dropped and named among the sync's notes -- never written
+        to something else, no conflict about a transaction you never saw. A category renamed meanwhile is followed by its id."""
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 10, 21), -35.5, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 10, 22), -12.0, "Saegewerk Nord", "Säge"),
+                                                 F.tx("priv.giro", date(2026, 10, 23), -7.0, "Hobelhaus", "Hobel"),
+                                                 F.tx("priv.giro", date(2026, 10, 24), -9.0, "Leimladen", "Leim"),
+                                                 F.tx("priv.giro", date(2026, 10, 25), -3.0, "Nagelkiste", "Nägel")])
+        a, b, c, d, e, f = (tid[k] for k in ("Eisenkrause", "Zangenmeier", "Saegewerk Nord", "Hobelhaus", "Leimladen", "Nagelkiste"))
+        orig = self.app.mm_write_allowed
+
+        def later(ids, category="Haushalt / Werkzeug"):
+            self.app.mm_write_allowed = lambda local: False      # as from elsewhere: it waits for the sync at the Mac
+            try:
+                return self.call("/api/categories/assign", {"ids": ids, "category": category})[1]["mm"]
+            finally:
+                self.app.mm_write_allowed = orig
+        mm = later([a, b, c, d, 999999991])
+        self.assertEqual((mm["later"], mm["error"]), (4, 1))                          # no such transaction: nothing waits for it
+        kat = categorize.load(self.store)["assignment"]
+        self.assertEqual(sorted(kat), sorted(str(i) for i in (a, b, c, d)))
+        self.assertEqual(kat[str(a)], {"k": "Haushalt / Werkzeug", "p": 1, "t": [F.uid("priv.giro"), "2026-10-20", -8000, "Eisenkrause"], "u": F.uid("cat:Werkzeug")})
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["waiting"], 4)
+        # meanwhile in MoneyMoney: under a's number another transaction, under d's another one with a category; b is gone
+        other = dict(bookingDate=F._dt(date(2026, 9, 3)), valueDate=F._dt(date(2026, 9, 3)))
+        raw[a].update(name="Finanzamt", purpose="Einkommensteuer", amount=-4321.0, **other)
+        raw[d].update(name="Stadtwerke", purpose="Abschlag", amount=-70.0, categoryPath="Haushalt\\Garten", category="Garten", **other)
+        MockBridge.state["txs"].remove(raw[b])
+        giro = next(x for x in MockBridge.state["accounts"] if x["uuid"] == F.uid("priv.giro"))
+        giro["balance"][0][0] = round(giro["balance"][0][0] - 4321.0 + 80.0 - 70.0 + 7.0 + 35.5, 2)
+        n = len(sets())
+        with self.assertLogs("kontor.app", level="WARNING") as logs:
+            res = self.app.do_run(True, False, full=True)
+        self.assertEqual([w[1] for w in sets()[n:]], [c])                             # only the one that still is what you assigned
+        self.assertEqual((raw[a]["categoryPath"], raw[d]["categoryPath"]), ("", "Haushalt\\Garten"))
+        kat = categorize.load(self.store)
+        self.assertEqual((kat["assignment"], kat["conflicts"]), ({}, {}))
+        note = ("Kategorisieren: 3 wartende Zuordnungen nicht eingetragen – die Umsätze sind in MoneyMoney inzwischen andere oder nicht mehr da "
+                "(Eisenkrause, 20.10.2026, %s; Zangenmeier, 21.10.2026, %s; Hobelhaus, 23.10.2026, %s). Bitte neu zuordnen." % (fmt_eur(-80.0), fmt_eur(-35.5), fmt_eur(-7.0)))
+        self.assertEqual([w for w in res["warnings"] if "Kategorisieren" in w], [note])
+        self.assertIn(note, self.store.load("state.json")["last_run"]["warnings"])
+        self.assertIn(note, self.call("/api/status")[1]["last_result"]["warnings"])
+        self.wait_report()
+        self.assertIn(note, self.call("/api/dataset")[1]["warnings"])                 # ... and in the report (the overview names it)
+        for line in logs.output:                             # the plain-text log: how many, never which
+            for word in ("Eisenkrause", "Zangenmeier", "Hobelhaus", "80,00"):
+                self.assertNotIn(word, line)
+        self.assertEqual([w for w in self.app.do_run(True, False, full=True).get("warnings") or [] if "Kategorisieren" in w], [])     # said once
+        # changed in MoneyMoney between Kontor's read and the writing (what Kontor holds is what you saw): found by the fresh read -- named too
+        self.assertEqual(later([e])["later"], 1)
+        raw[e].update(name="Farbenhaus", amount=-90.0)
+        n = len(sets())
+        self.app.flush_pending_categories()
+        self.assertEqual((len(sets()), categorize.load(self.store)["assignment"]), (n, {}))
+        self.assertEqual(self.app.category_notes, ["Kategorisieren: 1 wartende Zuordnung nicht eingetragen – der Umsatz ist in MoneyMoney inzwischen ein anderer "
+                                                   "oder nicht mehr da (Leimladen, 24.10.2026, %s). Bitte neu zuordnen." % fmt_eur(-9.0)])
+        raw[e].update(name="Leimladen", amount=-9.0)
+        # Kontor's log holds the transaction too: its category under c's number is not Kontor's own for another transaction there --
+        # not to take back, and not replaced without your answer
+        self.assertEqual([(x["id"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"]], [(c, True)])
+        raw[c].update(name="Autohaus", purpose="Anzahlung", amount=-5000.0, **other)
+        giro["balance"][0][0] = round(giro["balance"][0][0] - 5000.0 + 12.0, 2)
+        self.app.do_run(True, False, full=True)
+        self.assertEqual([(x["id"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"]], [(c, False)])
+        n = len(sets())
+        r = self.call("/api/categories/undo", {"ids": [c]})[1]
+        self.assertEqual((r["undone"], r["changed"], len(sets())), (0, 1, n))
+        r = self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Garten"})[1]
+        self.assertEqual((r["mm"]["written"], r["mm"]["foreign"], len(sets())), (0, [{"id": c, "mm": "Haushalt / Werkzeug"}], n))
+        # a category renamed in MoneyMoney while an assignment waits (the same category, its id stays): followed; deleted: named
+        self.assertEqual(later([e])["later"], 1)
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeuge", 1, False, {}), ("Garten", 1, False, {})]
+        F.U["cat:Werkzeuge"] = F.uid("cat:Werkzeug")
+        try:
+            res = self.app.do_run(True, False, full=True)
+            self.assertEqual((sets()[-1], raw[e]["categoryPath"]), (("set", e, F.uid("cat:Werkzeug")), "Haushalt\\Werkzeuge"))
+            self.assertEqual(([w for w in res.get("warnings") or [] if "Kategorisieren" in w], categorize.load(self.store)["assignment"]), ([], {}))
+            self.assertEqual(categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == e)), "Haushalt / Werkzeuge")
+        finally:
+            F.U.pop("cat:Werkzeuge", None)
+        self.assertEqual(later([f], "Haushalt / Garten")["later"], 1)
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeuge", 1, False, {})]          # "Garten" deleted there
+        n = len(sets())
+        res = self.app.do_run(True, False, full=True)
+        self.assertEqual((len(sets()), categorize.load(self.store)["assignment"]), (n, {}))
+        self.assertEqual([w for w in res["warnings"] if "Kategorisieren" in w],
+                         ["Kategorisieren: Wartende Zuordnungen nicht eingetragen – die Kategorie gibt es in MoneyMoney nicht mehr (Haushalt / Garten). Bitte neu zuordnen."])
+
+    def test_waiting_categories_one_account_and_no_answer(self):
+        """An account MoneyMoney does not export on its own does not hold up what waits for the others (it keeps waiting itself).
+        MoneyMoney carried a category out without answering in time: entered, so it is under Eingetragen and can be taken back.
+        The requests take a list of whole transaction numbers and nothing else."""
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.tr", date(2026, 10, 21), -81.0, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 10, 22), -82.0, "Saegewerk Nord", "Säge")])
+        a, b, c = tid["Eisenkrause"], tid["Zangenmeier"], tid["Saegewerk Nord"]
+        orig = self.app.mm_write_allowed
+        self.app.mm_write_allowed = lambda local: False
+        try:
+            self.call("/api/categories/assign", {"ids": [a], "category": "Haushalt / Werkzeug"}); self.call("/api/categories/assign", {"ids": [b], "category": "Haushalt / Garten"})
+        finally:
+            self.app.mm_write_allowed = orig
+        real = MockBridge.export_transactions
+
+        def not_alone(bridge, from_date, to_date=None, account=None):
+            if account == F.uid("priv.giro"):
+                raise mm_bridge.MoneyMoneyError("this account is not exported on its own")
+            return real(bridge, from_date, to_date, account)
+        MockBridge.export_transactions = not_alone
+        try:
+            for _ in range(2):
+                self.app.flush_pending_categories()
+                self.assertEqual(([w[1] for w in sets()], sorted(categorize.load(self.store)["assignment"])), ([b], [str(a)]))
+                self.assertEqual(self.app.category_notes, [])
+        finally:
+            MockBridge.export_transactions = real
+        self.app.flush_pending_categories()
+        self.assertEqual(([w[1] for w in sets()], categorize.load(self.store)["assignment"]), ([b, a], {}))
+        # no answer in time for the last one, though MoneyMoney carried it out
+        real_set = MockBridge.set_transaction
+
+        def slow(bridge, tx_id, category=None):
+            real_set(bridge, tx_id, category)
+            if tx_id == c:
+                raise mm_bridge.MoneyMoneyTimeout("no answer in time")
+        MockBridge.set_transaction = slow
+        try:
+            r = self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Werkzeug"})[1]
+        finally:
+            MockBridge.set_transaction = real_set
+        self.assertEqual((r["mm"]["written"], r["mm"]["later"], raw[c]["categoryPath"]), (1, 0, "Haushalt\\Werkzeug"))
+        self.assertEqual(sorted((x["id"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"]), sorted([(a, True), (b, True), (c, True)]))
+        r = self.call("/api/categories/undo", {"ids": [c]})[1]
+        self.assertEqual((r["undone"], r["error"], raw[c]["categoryPath"]), (1, 0, "Unkategorisiert"))
+        # only a list of whole numbers (or their digits, service.id_list) names transactions ("12" is not 1 and 2; 1.9 and true are not 1)
+        for path, body in (("/api/categories/assign", {"category": "Haushalt / Werkzeug"}), ("/api/categories/undo", {}), ("/api/categories/conflicts", {"take": "mm"})):
+            for ids in ("12", [1.9], [True], 5, [None], ["x"], [[1]], {"1": 2}):
+                code, r = self.call(path, dict(body, ids=ids))
+                self.assertEqual((code, r.get("error")), (400, "Ungültige Umsätze angegeben."), (path, ids))
+            self.assertEqual(self.call(path, dict(body, ids=[]))[1].get("error"), "Keine Umsätze angegeben.", path)
+        self.assertEqual(categorize.load(self.store)["assignment"], {})
 
     def test_mixed_category_hint_and_confirmed(self):
         """A payment far larger than the rest of its category (a purchase among the insurance premiums): "gemischt?" under
@@ -4050,6 +4354,17 @@ class FeatureTests(_AppBase):
                         "Konto,2025-01-31,2025-02-28\nGiro,1,234.56,2000\n"):
             with self.assertRaises(ValueError, msg=slipped):      # a comma inside an amount, not in quotes: refused (not 234,56 €, the January row lost)
                 _parse_balance_csv(slipped)
+        # ... also where every row is as wide as the head: no head at all, a head with a column left empty, an account beside it,
+        # whole amounts, a sign or a currency before it, a row of several balances that ends early (not 234,56 or 1,00 € for 1.234,56 €)
+        for slipped in ("2025-01-31,1,234.56\n2025-02-28,2,345.67\n", "Date,Balance,Note\n2025-01-31,1,234.56\n2025-02-28,2,345.67\n",
+                        "2025-01-31,Giro,1,234.56\n2025-02-28,Giro,2,345.67\n", "Date,Balance,Note\n2025-01-31,1,234\n2025-02-28,950,ok\n",
+                        "2025-01-31,-1,234.56\n", "2025-01-31,€ 12,345.00\n", "2025-01-31,1,234,567.89\n", "Konto,2025-01-31,2025-02-28\nGiro,1,234.56\n"):
+            with self.assertRaises(ValueError, msg=slipped):
+                _parse_balance_csv(slipped)
+        for fine, want in (("Konto,2025-01-31,2025-02-28\nGiro,100,200\nDepot,950.10,980.20\n", {"Giro": {"2025-01": 100.0, "2025-02": 200.0}, "Depot": {"2025-01": 950.1, "2025-02": 980.2}}),
+                           ("Datum,Giro,Depot\n2025-01-31,1500.00,250.00\n", {"Giro": {"2025-01": 1500.0}, "Depot": {"2025-01": 250.0}}),
+                           ("Datum,Konto,Saldo\n2025-01-31,Konto 12,345.67\n", {"Konto 12": {"2025-01": 345.67}})):
+            self.assertEqual(_parse_balance_csv(fine), want, fine)      # figures side by side that are no cut amount: read as before
         p = _parse_balance_csv("Kontostand-Export Depot\nDatum,Saldo\n2025-01-31,1000.00\n2025-02-28,1100.00\n")     # a title above the table: read
         self.assertEqual(p[""], {"2025-01": 1000.0, "2025-02": 1100.0})
 
@@ -4221,7 +4536,7 @@ class FeatureTests(_AppBase):
         inner["categories"]["rule_done"] = ["erfunden"]
         with categorize.LOCK:
             kat = categorize.load(self.store)
-            categorize.set_waiting(kat, [b], "Wohnen\\Miete")           # yours, here, still waiting for the next sync
+            categorize.set_waiting(kat, [b], "Wohnen\\Miete", by_id={t.id: t for t in self.app.ledger.txs})    # yours, here, still waiting for the next sync
             categorize.save(self.store, kat)
         writes = lambda tid: [w for i in MockBridge.instances for w in i.written if w[0] == "set" and w[1] == tid]
         code, r = self.call("/api/backup/restore", {"backup": inner})

@@ -5518,7 +5518,8 @@ function vImmoSollIst(d) {
   const dv = (soll, ist, more = 1) => ist == null || soll == null ? '<td></td>' : `<td class="num ${Math.abs(ist - soll) < 0.5 ? '' : (ist - soll) * more > 0 ? 'pos' : 'neg'}">${F0(ist - soll)}</td>`;
   return `<div class="wrap auto" data-ex="properties.target"><table class="plain"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete_soll')}</th><th class="num">${t('miete_ist')}</th><th class="num">Δ</th><th class="num">${t('kosten_soll')}</th><th class="num">${t('kosten_ist')}</th><th class="num">Δ</th><th class="num">${t('zinsen_soll')}</th><th class="num">${t('zinsen_ist')}</th><th class="num">Δ</th><th class="num">${t('restschuld_soll')}</th><th class="num">${t('restschuld_ist')}</th><th class="num">Δ</th></tr></thead><tbody>`
     + rows.map(r => `<tr><td>${r.year}</td>${c(r.rent_target)}${c(r.rent_actual)}${dv(r.rent_target, r.rent_actual)}${c(r.costs_target)}${c(r.costs_actual)}${dv(r.costs_target, r.costs_actual)}${c(r.interest_target)}${c(r.interest_actual)}${dv(r.interest_target, r.interest_actual)}${c(r.remaining_debt_target)}${c(r.remaining_debt_actual)}${dv(r.remaining_debt_target, r.remaining_debt_actual, -1)}</tr>`).join('')
-    + `</tbody></table></div><div class="note">${t('ist_kategorisierte_umsaetze_der_vermie')}</div>`;
+    + `</tbody></table></div><div class="note">${t('ist_kategorisierte_umsaetze_der_vermie')}</div>`
+    + (rows.some(r => (r.foreign || []).length) ? `<div class="note">${t('soll_ist_fremdwaehrung', esc([...new Set(rows.flatMap(r => r.foreign || []))].join(', ')))}</div>` : '');
 }
 function vImmoDokumente(im) {
   const docs = im.documents || [];

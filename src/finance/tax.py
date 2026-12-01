@@ -24,6 +24,7 @@ from typing import Dict, List, Optional
 from model import Ledger, Tx, norm_cat
 from report import ASSET_ROLES, COST_WORDS, account_roles, foreign_currency, purchase_kind, deposit_category, _is_cost
 from model import MARK, marks_in, part
+from categorize import kontor_made
 from i18n import tr
 
 POSITION_HINTS = [
@@ -128,6 +129,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         fx_ids = {a.uuid for a in fx}
         for y in years:
             cats: Dict[str, Dict[str, float]] = defaultdict(lambda: {"amount": 0.0, "count": 0})
+            aside: set = set()                               # a property's price, purchase costs, deposit: no income, no expense
             no_cat = {"amount": 0.0, "count": 0}
             objekte: Dict[str, dict] = {}
             schuldzinsen: Dict[str, float] = defaultdict(float)
@@ -136,10 +138,13 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     continue
                 acc = ledger.accounts[t.account_uuid]
                 role = roles.get(acc.uuid)
+                # Kontor's mark counts in the purpose only of a booking as Kontor makes them (the purpose of a payment is written by
+                # whoever sends it: "Miete April #kontor-gk-1" stays rent); the comment is yours and Kontor's alone
+                marked = t.purpose if kontor_made(t) else ""
                 is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
                               (bool(t.category_path) and transfer_cat(t.category_path)) or \
-                              any(tag.startswith(MARK + "tx-") for tag in marks_in(t.purpose + " " + t.comment)) or \
-                              any(tag.startswith((MARK + "wert-", MARK + "gk-")) for tag in marks_in(t.purpose))
+                              any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
+                              any(tag.startswith((MARK + "wert-", MARK + "gk-")) for tag in marks_in(marked))
                 if acc.portfolio:
                     continue
                 if role in ("liabilities", "receivables"):
@@ -156,8 +161,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     continue
                 cats[path]["amount"] += t.amount; cats[path]["count"] += 1
                 parts = path.split(" / ")
-                # (price and purchase costs of a property are no income-related expenses: they are written off -- AfA)
-                if parts[0].lower() == verm and not purchase_kind(path) and not deposit_category(path):
+                # (price and purchase costs of a property are no income-related expenses: they are written off -- AfA; a deposit is
+                # owed back) -- shown as a position of their own, in no sum of income or expenses
+                if parts[0].lower() == verm and (purchase_kind(path) or deposit_category(path)):
+                    aside.add(path)
+                elif parts[0].lower() == verm:
                     obj = parts[1] if len(parts) >= 3 else "(allgemein)"
                     art = parts[-1] if len(parts) >= 2 else tr("tax_ohne_art")
                     o = objekte.setdefault(obj, {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
@@ -199,7 +207,9 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             # Positionen (privat) bzw. Kategorien
             positionen: Dict[str, dict] = defaultdict(lambda: {"amount": 0.0, "categories": []})
             for path, v in cats.items():
-                if path.split(" / ")[0].lower() == verm:
+                if path in aside:
+                    pos = tr("tax_pos_anschaffung")
+                elif path.split(" / ")[0].lower() == verm:
                     pos = "Anlage V (Vermietung)"
                 else:
                     pos = _position_for(path, pos_map) if e["kind"] == "private" else path.split(" / ")[0]
@@ -215,8 +225,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 "properties_list": obj_out,
                 "debt_interest": {k: round(v, 2) for k, v in schuldzinsen.items()},
                 "positions": dict(sorted(positionen.items())),
-                "sum_income": round(sum(v["amount"] for v in cats.values() if v["amount"] > 0), 2),
-                "sum_expenses": round(sum(v["amount"] for v in cats.values() if v["amount"] < 0), 2),
+                "sum_income": round(sum(v["amount"] for k, v in cats.items() if v["amount"] > 0 and k not in aside), 2),
+                "sum_expenses": round(sum(v["amount"] for k, v in cats.items() if v["amount"] < 0 and k not in aside), 2),
             }
         out["entities"].append(ent)
     return out

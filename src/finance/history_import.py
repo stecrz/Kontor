@@ -187,9 +187,27 @@ def read_csv_rows(text: str) -> List[List[Any]]:
     counts = {d: sample.count(d) for d in (";", "\t", ",")}
     delim = max(counts, key=lambda d: counts[d]) if any(counts.values()) else ";"
     rows = [r for r in csv.reader(io.StringIO(text), delimiter=delim) if any(str(c).strip() for c in r)]
-    if delim == "," and _slipped(rows):  # a comma inside an amount (1,234.56) not in quotes: the columns slip -- read nothing rather than wrong figures
+    if delim == "," and (_slipped(rows) or _split_amount(rows)):  # a comma inside an amount (1,234.56) not in quotes: the columns slip -- read nothing rather than wrong figures
         raise ValueError(tr("s_csv_spalten_ungleich"))
     return rows
+
+
+_AMOUNT_HEAD = re.compile(r"[+\-−(]?\s*(?:€|\$|£|EUR|USD|CHF|GBP)?\s*[+\-−]?\d{1,3}")
+_AMOUNT_TAIL = re.compile(r"\d{3}(?:\.\d+)?[\-−]?\s*(?:€|\$|£|EUR|USD|CHF|GBP)?\)?")
+
+
+def _split_amount(rows: List[List[Any]]) -> bool:
+    """A cell of one to three digits right before a cell of exactly three digits: an amount written 1,234.56 that the separator
+    cut in two -- also where every row is as wide as the head (no head at all, or one with a column left empty). In a row with
+    its date (date, account, balance) any such pair counts -- two small whole figures side by side read the same: refused as
+    well, never guessed. In a row of several balances (dates in the head) whole figures stand side by side anyway: there only
+    a pair whose second part has cents (1 before 234.56)."""
+    for r in rows:
+        cells = [str(c).strip() for c in r]
+        dated = any(parse_date_cell(c) is not None for c in cells)
+        if any(_AMOUNT_HEAD.fullmatch(a) and _AMOUNT_TAIL.fullmatch(b) and (dated or "." in b) for a, b in zip(cells, cells[1:])):
+            return True
+    return False
 
 
 def _slipped(rows: List[List[Any]]) -> bool:
