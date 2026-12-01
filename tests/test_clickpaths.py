@@ -71,7 +71,11 @@ FOUND_CLICKS += [172601686]     # 3.17.157 (a night): a reference clicked twice,
 FOUND_CLICKS += [606138831]     # 3.17.164 (a night, WebKit): a reference clicked twice in a row -- the walk's own: its wait ended on the
                                 # first click's mark, and its look fell into the moment the page was drawn anew, before the new mark
                                 # (the night before, still on 3.17.163, met the same with 172601686: steps 15 and 16)
-KINDS = ["test", "random", "demo", "empty"]
+FOUND_CLICKS += [238293706, 595238799]     # 3.18.1 (a night, iPhone, WebKit and Chromium; eight more alike): the last level under
+                                           # Kategorisieren ("Unsicher (1)") reached under its "?" -- since 3.17.187 no level broke its line
+FOUND_CLICKS += [307863949]     # 3.18.1 (a night, Mac): back to a column's reference, then a right click before it was marked -- the
+                                # mark's scroll a moment later closed the menu (a click of yours meanwhile now leaves the page as it is)
+KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
 MAC_SIZES = [(1440, 900), (1512, 945), (1280, 800)]          # a 14-inch MacBook, the window nearly full screen (and a bit smaller)

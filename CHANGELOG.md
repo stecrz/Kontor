@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.1 (2026-12-02 00:19)
+- Konten & Regeln: Anteil außerhalb 0–100 % stoppt den Bericht nicht mehr, Beteiligung bucht damit nicht
+- Kategorisieren: kein Fehler mehr bei ungültigen Umbuchungs-Kategorien, auch beim Paket-Import
+- Kategorisieren: Stufen am iPhone in einer Zeile, bei wenig Platz nur Punkt und Anzahl
+- KI-Assistent: Sprung zum Bezug scrollt nicht nach, wenn du inzwischen geklickt hast
+- Entwicklung: Fälle der Nachtläufe als feste Tests
+
 ## 3.18.0 (2026-12-01 16:04)
 - Hilfe: deutsch durchgesehen und berichtigt, englisch vollständig und auf dem Stand jeder Seite
 - README: Überblick und Bilder für Hilfe und README neu (deutsch und englisch)

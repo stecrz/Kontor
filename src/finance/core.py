@@ -69,6 +69,12 @@ REF_FIELDS = [
 MONTHS_MAX = 1200                               # months a setting may name (balance.months_back, inactive_months)
 
 
+def valid_share(v: Any) -> Optional[float]:
+    """Your part of an area as a fraction: above nothing, at most all of it -- else none (check_config names a wrong one, nothing
+    is counted or booked with it)."""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 1 else None
+
+
 def _same_kind(v: Any, default: Any) -> bool:
     """Is v of the kind of a setting's default: a table, a list, yes/no, a finite number, a text (None: anything)?"""
     if default is None:
@@ -165,6 +171,8 @@ def _shape(cfg: dict) -> dict:
         e = kf["recipient_to_account"]
         kf["recipient_to_account"] = {str(a): {str(k): v for k, v in m.items() if isinstance(v, str) and v}
                                      for a, m in (e.items() if isinstance(e, dict) else []) if isinstance(m, dict)}
+    if isinstance(kf, dict) and "transfer_categories" in kf:     # names of categories: a text each (a table there stopped Kategorisieren)
+        kf["transfer_categories"] = texts(kf["transfer_categories"])
     for b in cfg.get("areas") or []:
         for f in ("id", "name", "kind"):
             if f in b and not isinstance(b[f], str):
@@ -704,10 +712,9 @@ def bereiche_for(ledger: Ledger, config: dict) -> List[dict]:
             if not leaves and not b.get("accounts"):
                 continue
             first_group = gruppen[0] if gruppen else None
-            anteil = b.get("share")
             out.append({"id": str(b.get("id")), "name": b.get("name") or (first_group.name if first_group else "Bereich"),
                         "kind": b.get("kind") or _bereich_art(b.get("name") or (first_group.name if first_group else "")),
-                        "share": float(anteil) if anteil not in (None, "") else None, "main_area": bool(b.get("main_area")),
+                        "share": valid_share(b.get("share")), "main_area": bool(b.get("main_area")),
                         "accounts": list(b.get("accounts") or []), "leaves": leaves, "groups": gruppen})
     if not out:
         for g in ledger.roots():
@@ -904,7 +911,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         if not b.get("accounts"):
             add("error", tr("s_bereich_s_hat_keine_konten") % b.get("name"))
         sh = b.get("share")                    # your part of it: more than nothing, at most all of it
-        if sh is not None and not (isinstance(sh, (int, float)) and not isinstance(sh, bool) and 0 < sh <= 1):
+        if sh is not None and valid_share(sh) is None:
             add("error", tr("s_bereich_s_anteil") % b.get("name"))
         for r in b.get("accounts") or []:
             ref(tr("s_chk_bereich") % b.get("name"), r)
@@ -923,6 +930,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             add("warning", tr("s_s_konten_ohne_position_umsaetze")
                 % (b["name"], "; ".join(missing[:8]) + (" …" if len(missing) > 8 else "")))
     by_id = {b["id"]: b for b in bereiche}
+    given = {str(b.get("id")) for b in config.get("areas") or [] if isinstance(b, dict) and b.get("share") not in (None, "")}
     used: Dict[str, str] = {}
     for g in config.get("companies") or []:
         if not isinstance(g, dict) or not g.get("participation"):
@@ -939,7 +947,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             add("error", tr("s_s_rueckwirkend_ungueltig") % (n, g["retroactive_from"]))
         targets = []
         if g.get("participation"):
-            if b.get("share") is None:
+            if b.get("share") is None and b["id"] not in given:           # (one given but wrong: named above, with the area)
                 add("error", tr("s_s_anteil_fehlt") % (tr("s_regel_beteiligung") % n))
             a = ref(tr("s_regel_beteiligung") % n, g["participation"], want_offline=True, group_ok=False)
             if a is not None:
@@ -2323,7 +2331,10 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
                     if isinstance(vv, dict) and isinstance(base[k].get(kk), dict):
                         base[k][kk].update(vv)
                     elif isinstance(vv, list) and kk in ("areas", "transfer_categories", "entities"):
-                        base[k][kk] = list(dict.fromkeys((base[k].get(kk) or []) + vv))
+                        both = {}                        # each once, a table among them too (tax.entities)
+                        for x in (base[k].get(kk) if isinstance(base[k].get(kk), list) else []) + vv:
+                            both.setdefault(json.dumps(x, sort_keys=True, default=str), x)
+                        base[k][kk] = list(both.values())
                     else:
                         base[k][kk] = vv
                 report.append(tr("s_s_ergaenzt") % k)

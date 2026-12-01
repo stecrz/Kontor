@@ -662,6 +662,13 @@ class CoreTests(unittest.TestCase):
             self.assertEqual("im2" in by, mode == "merge")
         got, _, _ = core.import_package(mine, {"kontor_package": 1, "config": {"schedule": {"interval_minutes": 45}}}, None, "merge")
         self.assertEqual(got["real_estate"][0]["documents"], [doc])             # (a package without properties: nothing of them changes)
+        # lists of a section added to yours, each once -- a table among them too (3.18.1: tax.entities with one stopped the import,
+        # "unhashable type: 'dict'"); the transfer categories as texts only
+        mine2 = core.merged_config({"tax": {"entities": ["GbR", {"group": "g"}]}, "cashflow": {"transfer_categories": ["Umbuchung"]}})
+        got, _, _ = core.import_package(mine2, {"kontor_package": 1, "config": {"tax": {"entities": [{"group": "g"}, {"group": "h"}, "GbR"]},
+                                                                                "cashflow": {"transfer_categories": ["Umbuchung", {"x": 1}, "Übertrag"]}}}, None, "merge")
+        self.assertEqual(got["tax"]["entities"], ["GbR", {"group": "g"}, {"group": "h"}])
+        self.assertEqual(got["cashflow"]["transfer_categories"], ["Umbuchung", "Übertrag"])
 
     def test_package_roundtrip_and_mapping(self):
         led = Ledger(accounts_from_export(MockBridge.state["accounts"]), tx_from_export(MockBridge.state["txs"]))
@@ -10381,6 +10388,27 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # ... each level on one line, its count a little smaller beside it ("Alle / (1)" took two)
                 got = pg.evaluate("[[...document.querySelectorAll('.kz-lvs button')].map(b => Math.round(b.getBoundingClientRect().height)), document.querySelectorAll('.kz-lvs .kz-n').length]")
                 self.assertEqual(len(set(got[0])), 1, got); self.assertLess(got[0][0], 26, got); self.assertGreater(got[1], 0)
+                # ... and none reaches beyond the bar under its "?" (3.18.1, a night: "Unsicher (1)" did): too little room -- the others
+                # as dot and count, the chosen one whole, each name still there for VoiceOver; hundreds open as with a company
+                fits = """(() => { const seg = document.querySelector('.kz-lvs'), s = seg.getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect();
+                    const bs = [...seg.querySelectorAll('button')], on = seg.querySelector('button.on .nw');
+                    const dots = [...seg.querySelectorAll('.kz-dot')].every(d => { const r = d.getBoundingClientRect(), n = d.closest('.nw').getBoundingClientRect(); return r.width >= 7 && r.left >= n.left - 0.5 && r.right <= n.right + 0.5; });
+                    return [bs.every(b => b.getBoundingClientRect().right <= s.right + 0.5) && s.right <= q.left && dots, on.scrollWidth <= on.clientWidth + 1,
+                            bs.every(b => b.textContent.replace(/\\s+/g, ' ').trim().length > 3), seg.classList.contains('tight'), document.documentElement.scrollWidth <= innerWidth]; })()"""
+                self.assertEqual(pg.evaluate(fits)[:2], [True, True])
+                pg.evaluate("""(() => { document.querySelectorAll('.kz-lvs button').forEach((b, i) => { let n = b.querySelector('.kz-n'); if (!n) { n = b.appendChild(document.createElement('span')); n.className = 'kz-n'; }
+                    n.textContent = '(' + [1234, 456, 789, 321][i] + ')'; }); kzLevelsFit(document.querySelector('#main')); })()""")
+                self.assertEqual(pg.evaluate(fits), [True, True, True, True, True])
+                pg.set_viewport_size({"width": 1180, "height": 844}); pg.wait_for_timeout(150)          # turned sideways (an iPad): room for every name again
+                self.assertEqual(pg.evaluate(fits)[1:4], [True, True, False])
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(150)
+                self.assertEqual(pg.evaluate(fits), [True, True, True, True, True])
+                for w in (390, 375):                       # each level chosen in turn (the chosen one whole, or "…" where even that is too long)
+                    pg.set_viewport_size({"width": w, "height": 844}); pg.wait_for_timeout(150)
+                    for i in range(4):
+                        pg.evaluate("i => { document.querySelectorAll('.kz-lvs button').forEach((b, k) => b.classList.toggle('on', k === i)); kzLevelsFit(document.querySelector('#main')); }", i)
+                        self.assertEqual(pg.evaluate(fits)[0], True, (w, i))
+                pg.set_viewport_size({"width": 390, "height": 844})
                 # --- Konten & Regeln, Bereiche: a group's name and its note one text (they stood as two columns, "Alpha / GbR"), its box at the first line
                 pg.evaluate("location.hash = '#accounts/areas'"); pg.wait_for_selector(".b-konten label.chk"); quiet(pg)
                 got = pg.evaluate("""[...document.querySelectorAll('.b-konten label.chk')].filter(l => { const sp = l.querySelectorAll(':scope > span');

@@ -3737,7 +3737,8 @@ class Assistant:
         cfg = self.app.config
         name = lambda ref: (str(ref).split("|", 1)[1].strip() if "|" in str(ref) else str(ref)) if ref else None
         areas = {str(b.get("id")): b.get("name") for b in cfg.get("areas") or []}
-        return {"areas": [{"name": b.get("name"), "kind": b.get("kind"), "your_share": b.get("share"), "main": bool(b.get("main_area")) or None,
+        share = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 1 else None   # as core.valid_share: a wrong one counts nowhere
+        return {"areas": [{"name": b.get("name"), "kind": b.get("kind"), "your_share": share(b.get("share")), "main": bool(b.get("main_area")) or None,
                            "account_groups": [name(x) for x in b.get("accounts") or []]} for b in cfg.get("areas") or []],
                 "loans": [{"name": d.get("name"), "loan_account": name(d.get("loan_account")), "paid_from": [name(x) for x in d.get("source_accounts") or []], "from": d.get("from_date"),
                            "interest": {k: v for k, v in (d.get("interest") or {}).items() if k in ("model", "rate_list", "booking_day")},

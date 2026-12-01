@@ -36,7 +36,8 @@ import service                        # noqa: E402
 from mm_bridge import MoneyMoneyError  # noqa: E402
 from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
 
-FOUND = []                              # sequences a night found -- once fixed, their number goes here
+FOUND = [444030935, 780602242]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+# 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself
 ANSWERS = (200, 202, 400, 404, 409)     # a result or a rejection with a message -- never a service error
 # names as nobody would choose them -- and some that look like something else
 ODD_NAMES = ["", " ", "\t\n", "<b>x</b>", "<script>alert(1)</script>", "a" * 400, "Privat", "Privat", "{0}", "%s", "x / y", "x\\y",
@@ -106,7 +107,7 @@ class Sequence:
         r = self.rnd.random()
         if not txs or r < 0.12:
             return copy.deepcopy(self.rnd.choice(ODD_IDS))
-        n = 1 if r < 0.6 else self.rnd.randint(2, min(40, len(txs)))
+        n = 1 if r < 0.6 or len(txs) < 2 else self.rnd.randint(2, min(40, len(txs)))     # (a world with a single booking)
         ids = self.rnd.sample(txs, min(n, len(txs)))
         if self.rnd.random() < 0.1:
             ids = ids + ids                         # the same twice
@@ -437,6 +438,33 @@ class Found(unittest.TestCase):
             cfg["areas"][0]["share"] = share
             got = [f for f in service.check_config(app.ledger, app.categories_raw, service.merged_config(cfg)) if f["severity"] == "error" and "Anteil" in f["text"]]
             self.assertEqual(bool(got), bad, (share, got))
+            # named by the check, but none for the figures and the rules (3.18.1: saved anyway, 10^30 stopped the report -- the tax
+            # took the result times the share -- and a participation would have been booked with it)
+            area = next((b for b in service.bereiche_for(app.ledger, service.merged_config(cfg)) if b["id"] == str(cfg["areas"][0].get("id"))), None)
+            if area is not None:
+                self.assertEqual(area["share"], None if bad or isinstance(share, bool) or not isinstance(share, (int, float)) else float(share), share)
+        # a company with a participation: a wrong share named once, with its area -- not again as missing; none: missing
+        co = next((g for g in app.config.get("companies") or [] if g.get("participation")), None)
+        if co is not None:
+            for share, missing in ((2, False), (0, False), (10 ** 30, False), (None, True), (0.25, False)):
+                cfg = copy.deepcopy(app.config)
+                for b in cfg["areas"]:
+                    if str(b.get("id")) == str(co.get("area")):
+                        b["share"] = share
+                texts = [f["text"] for f in service.check_config(app.ledger, app.categories_raw, service.merged_config(cfg)) if f["severity"] == "error"]
+                fehlt = service.tr("s_s_anteil_fehlt").split("%s")[-1].strip()[:12]
+                self.assertEqual(any(fehlt in x for x in texts), missing, (share, texts))
+        before = copy.deepcopy(app.config)
+        save = lambda c: self.svc.call("/api/config", {"config": c, "rules_seen": [app.config.get(k) or [] for k in service.RULE_SECTIONS], "anyway": True})
+        try:
+            cfg = copy.deepcopy(before)
+            cfg["areas"][0]["share"] = 10 ** 30
+            code, r = save(cfg)
+            self.assertEqual(code, 200, r)
+            ok, err = app.rebuild_report(wait=True, grund="test")
+            self.assertTrue(ok, err)
+        finally:
+            save(before)
 
     def test_area_without_any_account(self):
         app = self.svc.app

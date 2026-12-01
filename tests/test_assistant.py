@@ -7792,6 +7792,19 @@ class Browser(unittest.TestCase):
                 self.assertEqual(pg.inner_text("#as-refs .as-ref-l"), "Nettovermögen: " + kpi)
                 pg.goto(url + "#balance"); pg.wait_for_selector("#main .bil-tbl"); pg.evaluate("asDrawnWait()")
                 pg.click("#as-refs .as-ref-go"); until(pg, "location.hash === '#overview' && !!document.querySelector('#main #ov-fig-nw .ov-v.as-mark')")
+                # ... but a click of yours on the page while the jump is on its way: the page stays as it is then, nothing marked or
+                # scrolled a moment later (3.18.1, a night: that scroll closed the menu of a right click made meanwhile)
+                pg.goto(url + "#balance"); pg.wait_for_selector("#main .bil-tbl"); pg.evaluate("asDrawnWait()")
+                pg.click("#as-refs .as-ref-go"); pg.evaluate("document.querySelector('#main').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, clientX: 5, clientY: 5}))")
+                until(pg, "location.hash === '#overview'"); pg.evaluate("asDrawnWait()"); pg.wait_for_timeout(300)
+                self.assertIsNone(pg.query_selector("#main .as-mark"))
+                # ... a double click on it is one wish: in a narrow window the panel steps aside after the first press, the second
+                # lands on the page at the same spot -- still marked
+                vp = pg.viewport_size
+                pg.set_viewport_size({"width": 800, "height": 900}); pg.goto(url + "#balance"); pg.wait_for_selector("#main .bil-tbl"); pg.evaluate("asDrawnWait()")
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-refs .as-ref-go")
+                pg.dblclick("#as-refs .as-ref-go"); until(pg, "location.hash === '#overview' && !!document.querySelector('#main #ov-fig-nw .ov-v.as-mark')")
+                pg.set_viewport_size(vp); pg.evaluate("asShow(true)")
                 pg.evaluate("AS.refs = []; asRefsDraw()")
                 pg.goto(url + "#overview"); pg.wait_for_selector("#main .ov-card .ov-plot"); pg.evaluate("asDrawnWait()")
                 # a chart: the point under the pointer (what its hover box shows) and the chart; or print it alone

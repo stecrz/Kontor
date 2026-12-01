@@ -260,12 +260,21 @@ class Found(unittest.TestCase):
                 ("schedule.full_read_days", lambda c: c["schedule"].__setitem__("full_read_days", []), lambda c: c["schedule"]["full_read_days"] == 30),
                 ("dry_run", lambda c: c.__setitem__("dry_run", "no"), lambda c: c["dry_run"] is True),
                 ("a category's account", lambda c: c["cashflow"].setdefault("category_to_account", {}).__setitem__("X\\Y", 2),
-                 lambda c: "X\\Y" not in c["cashflow"]["category_to_account"])):
+                 lambda c: "X\\Y" not in c["cashflow"]["category_to_account"]),
+                # 3.18.1 (a night): a table or a list among the transfer categories stopped Kategorisieren ("unhashable type")
+                ("cashflow.transfer_categories", lambda c: c["cashflow"].__setitem__("transfer_categories", [{"": None}, [1, "x"], None, 5, "Umbuchung"]),
+                 lambda c: c["cashflow"]["transfer_categories"] == ["Umbuchung"])):
             with self.subTest(name):
-                code, r = self.save(change)
-                self.assertEqual(code, 200, r)                      # saved -- the value of the wrong kind as its default
-                self.assertTrue(kept(self.svc.app.config), self.svc.app.config)
-                self.save(lambda c: c.clear() or c.update(copy.deepcopy(base)))
+                try:
+                    code, r = self.save(change)
+                    self.assertEqual(code, 200, r)                      # saved -- the value of the wrong kind as its default
+                    self.assertTrue(kept(self.svc.app.config), self.svc.app.config)
+                    self.svc.app.rebuild_report(wait=True, grund="test")
+                    for path in ("/api/categories/unassigned?min=0", "/api/dataset", "/api/categories"):
+                        code, r = self.svc.call(path)
+                        self.assertEqual(code, 200, "%s: %s" % (path, r))
+                finally:
+                    self.save(lambda c: c.clear() or c.update(copy.deepcopy(base)))
 
     def test_a_property_and_a_loan(self):
         app = self.svc.app

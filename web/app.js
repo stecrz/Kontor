@@ -6247,10 +6247,10 @@ const betCandidate = (bid) => k => !k.group && k.manual && k.role === 'participa
 const taktTip = takt => { const auto = S.CFG.dry_run === false, monthly = takt === 'monthly'; return auto && monthly ? t('takt_tipp_taeglich') : !auto && !monthly ? t('takt_tipp_monatlich') : ''; };
 function companyCard(b, g) {
   // all settings of a company in one card, nothing folded away; no account chosen in advance (choosing one starts the bookings)
-  const has = b.share != null && b.share !== '', bid = String(b.id);
+  const has = b.share != null && b.share !== '', ok = typeof b.share === 'number' && b.share > 0 && b.share <= 1, bid = String(b.id);          // (a wrong one: named by the check)
   const row = (label, help, field) => `<div class="co-row"><div class="co-l">${label}${hq(help)}</div><div class="co-f">${field}</div></div>`;
   return `<div class="co-card" data-b="${esc(bid)}"${g.review ? ' data-review="1"' : ''}><div class="co-head"><h3>${esc(b.name)}</h3>${reviewMark(g)}`
-    + (has ? `<a class="pill neutral" href="#accounts/areas">${t('anteil_0', pctText(b.share))}</a>` : `<a class="pill warn" href="#accounts/areas">${t('anteil_fehlt')}</a>`) + hq('h_co_anteil') + `</div>`
+    + (has ? `<a class="pill ${ok ? 'neutral' : 'warn'}" href="#accounts/areas">${t('anteil_0', pctText(b.share))}</a>` : `<a class="pill warn" href="#accounts/areas">${t('anteil_fehlt')}</a>`) + hq('h_co_anteil') + `</div>`
     + row(t('co_beteiligung'), 'h_co_bet', `${acctSel('c-bet', g.participation, betCandidate(bid), t('keine_2'))}<div class="pv small" data-pv="b" data-ex="accounts.rules.companies.preview"></div>`)
     + row(t('co_takt'), 'h_co_takt', `<select class="c-takt"><option value="daily" ${g.cycle !== 'monthly' ? 'selected' : ''}>${t('takt_taeglich')}</option><option value="monthly" ${g.cycle === 'monthly' ? 'selected' : ''}>${t('takt_monatlich')}</option></select><div class="small muted c-takt-tip">${taktTip(g.cycle)}</div>`)
     + row(t('co_rueck'), 'h_co_rueck', backField(g.retroactive_from))
@@ -6890,7 +6890,7 @@ async function vZuordnen() {
   for (const g of off.groups) if (KZ.aus[g.key]) { const ids = new Set(g.ids); for (const i of [...KZ.aus[g.key]]) if (!ids.has(i)) KZ.aus[g.key].delete(i); }
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
   // a level's button: dot, name and its count (a little smaller) on one line; nothing in it: its name alone, as a tab without a count
-  const lvLabel = (k, n, dot = '') => { const s = t(k, n), m = s.match(/^(.*?)\s*(\(\d+\))$/); return `<span class="nw">${dot}${esc(m ? m[1] : s)}</span>${m && n ? ` <span class="kz-n">${m[2]}</span>` : ''}`; };
+  const lvLabel = (k, n, dot = '') => { const s = t(k, n), m = s.match(/^(.*?)\s*(\(\d+\))$/), w = esc(m ? m[1] : s); return `<span class="nw">${dot}${dot ? `<span class="kz-name">${w}</span>` : w}</span>${m && n ? ` <span class="kz-n">${m[2]}</span>` : ''}`; };
   // the areas you categorise: the others (a company with countless bookings, say) stay out of the list and of the count
   const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
   const chips = areas.length > 1 ? `<div class="kz-areas" role="group" aria-label="${esc(t('kz_bereiche'))}" title="${esc(t('kz_bereiche_tip'))}">${areas.map(k => `<label class="lc-chip"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}>${esc(BN(k))}</label>`).join('')}</div>` : '';
@@ -6918,6 +6918,15 @@ async function vZuordnen() {
   }
   return h + '</div>';
 }
+// too little room for the levels beside their "?" (iPhone, many open bookings): the others as their dot and count, the chosen one
+// whole -- each name stays for VoiceOver (app.css: .kz-lvs.tight)
+function kzLevelsFit(main) {
+  const seg = $('.kz-lvs', main); if (!seg) return;
+  seg.classList.toggle('tight', false);
+  seg.classList.toggle('tight', $$('.nw', seg).some(n => n.scrollWidth > n.clientWidth + 1));
+}
+window.addEventListener('resize', () => { if (S.tab === 'categories' && !PRINT.on) kzLevelsFit($('#main')); });
+
 function bindZuordnen(main) {
   const km = $('#kz-min', main); if (km) km.addEventListener('change', e => { KZ.min = e.target.value; KZ.aus = {}; route(); });
   const ka = $('.kz-areas', main); if (ka) ka.addEventListener('change', async () => {
@@ -6938,6 +6947,7 @@ function bindZuordnen(main) {
   $$('.kz-toggle', main).forEach(b => b.addEventListener('click', e => { const k = e.target.closest('.kz-group').dataset.key; KZ.expanded[k] = !KZ.expanded[k]; route(); }));
   // the level filter: which suggestions to look at (the least sure ones first, say) -- kept while the page is open
   $$('.kz-lvs button', main).forEach(b => b.addEventListener('click', () => { KZ.level = b.dataset.lv; route(); }));
+  kzLevelsFit(main);
   // einzelne Umsätze einer Gegenpartei abwählen (z. B. ein Händler, bei dem du Verschiedenes kaufst) -- ohne neu zu laden
   const updGroup = box => {
     const g = KZ.open.groups.find(x => x.key === box.dataset.key), aus = KZ.aus[g.key] || new Set(), n = g.ids.length - aus.size;
@@ -9537,6 +9547,18 @@ async function asMark(mark) {
   AS.markT = setTimeout(() => $$('.as-mark').forEach(x => x.classList.remove('as-mark')), 12000);
   return {found: true, what: hit.what, label: hit.label, column: hit.column};
 }
+// what you did on the page while a jump was on its way (a click, a key, a scroll -- not in the assistant's panel): it leaves the
+// page as it is then -- the column marked and scrolled into view a moment later closed the menu of a right click made meanwhile
+// (a night, 3.18.1)
+// A double click (a double tap) on a reference is one wish: its second press lands on the page where the panel stepped aside
+// (up to 900 px) -- at the same spot, at once
+const AS_TOUCH = {n: 0, at: null};
+for (const ev of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(ev, e => {
+  const a = AS_TOUCH.at, now = performance.now();
+  if (e.target && e.target.closest && e.target.closest('#assist')) { if (ev === 'pointerdown') AS_TOUCH.at = {t: now, x: e.clientX, y: e.clientY}; return; }
+  if (ev === 'pointerdown' && a && now - a.t < 600 && Math.abs(e.clientX - a.x) < 8 && Math.abs(e.clientY - a.y) < 8) return;
+  AS_TOUCH.n++;
+}, {passive: true, capture: true});
 async function asDrawnWait(at) {          // until the page asked for has been drawn (a slow connection: up to ten seconds) -- false: another page was asked for meanwhile (at: the address it was asked for at)
   let last = -1, same = 0;
   for (let i = 0; i < 70 && same < 2; i++) { await new Promise(x => setTimeout(x, 140)); if (at && location.hash !== at) return false; const n = $('#main').innerHTML.length; same = n === last && asDrawn() ? same + 1 : 0; last = n; }
@@ -9554,12 +9576,13 @@ async function asOpen(ev) {
     if (ev.route === '#cashflow') { S.cfZeit = ev.year; S.cfBrZoom = S.cfWbZoom = null; }
   }
   if ([0, 1, 2, 3].includes(ev.detail) && (ev.route === '#cashflow' || ev.route === '#planning')) { S[ev.route === '#planning' ? 'planEbene' : 'cfEbene'] = ev.detail; S.cfTog = {}; }
-  const seq = AS.openSeq = (AS.openSeq || 0) + 1;
+  const seq = AS.openSeq = (AS.openSeq || 0) + 1, touch = AS_TOUCH.n;
   if (location.hash === ev.route) await route(); else go(ev.route);
   if (!ev.mark) return null;
   // clicked on meanwhile -- another page, or this place asked for again: the newer wish is what counts, nothing marked or said here
-  // (seen: the wait went on while the page was left, and the row was looked for on the next page: "no longer found"; 3.17.157)
-  if (!await asDrawnWait(ev.route) || seq !== AS.openSeq) return {moved: true};
+  // (seen: the wait went on while the page was left, and the row was looked for on the next page: "no longer found"; 3.17.157);
+  // so is a click, a key or a scroll of yours on the page (AS_TOUCH)
+  if (!await asDrawnWait(ev.route) || seq !== AS.openSeq || AS_TOUCH.n !== touch) return {moved: true};
   return asMark(ev.mark);
 }
 async function asUi(ev) {
@@ -9942,14 +9965,15 @@ function refMarkCol(col) {          // a column by its heading: the heading and 
 }
 async function asRefOpen(r) {
   const g = r && r.go; if (!g || !/^#[\w/-]+$/.test(g.route || '')) return;
+  const touch = AS_TOUCH.n, meanwhile = () => seq !== AS.openSeq || AS_TOUCH.n !== touch;
   if (matchMedia('(max-width: 900px)').matches && S.tab !== 'assistant') asShow(false);          // the panel covers the page there: it steps aside
   else if (matchMedia('(max-width: 900px)').matches) { AS.open = false; try { LS.set('kontor.assist', ''); } catch (e) {} }
   const seq = (AS.openSeq || 0) + 1;          // the number asOpen gives this wish (set before its first wait)
   const res = await asOpen(Object.assign({}, g, {mark: g.mark && g.mark.text ? g.mark : null, fig: undefined}));
   if (res && res.moved) return;          // clicked on meanwhile: left as it is
   let found = !g.mark || !!(res && res.found);
-  if (g.col) { if (!await asDrawnWait(g.route) || seq !== AS.openSeq) return; found = refMarkCol(g.col); }
-  if (g.fig && (g.fig.tip || g.fig.value)) { if (!await asDrawnWait(g.route) || seq !== AS.openSeq) return; found = refMarkFig(g.fig) || found; }
+  if (g.col) { if (!await asDrawnWait(g.route) || meanwhile()) return; found = refMarkCol(g.col); }
+  if (g.fig && (g.fig.tip || g.fig.value)) { if (!await asDrawnWait(g.route) || meanwhile()) return; found = refMarkFig(g.fig) || found; }
   if (!found) toast(t('ki_ref_nicht_gefunden'), 4000);
 }
 // stopped before Kontor has taken the question (its answer has no number yet): said again as soon as it has one (asSend) -- a click
