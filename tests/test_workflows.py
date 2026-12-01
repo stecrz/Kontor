@@ -240,7 +240,8 @@ class NightJobs(unittest.TestCase):
                                  "          KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}\n")
         self.assertEqual((jobs, limit), ([("Cashflow · feste + neue Fälle", "tests/test_cashflow.py", 170),
                                           ("Seiten", "tests/test_data_worlds.py -k Pages", 150)], 240))
-        self.assertEqual(sorted(t for _, _, t in chosen(jobs[0][1])), ["test_random_months_add_up", "test_random_plans_add_up"])
+        self.assertEqual(sorted(t for _, _, t in chosen(jobs[0][1])),
+                         ["test_random_calculations_loans_beside_rows_by_category", "test_random_months_add_up", "test_random_plans_add_up"])
 
 
 class PushJobs(unittest.TestCase):

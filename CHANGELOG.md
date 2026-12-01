@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.17.186 (2026-12-01 14:24)
+- Entwicklung: der Zufallstest der Kalkulationsdarlehen läuft nachts in einem eigenen Job (CI war rot)
+
 ## 3.17.185 (2026-12-01 13:58)
 - Planung: läuft die Rate eines Kalkulationsdarlehens über eine Kategorie, plant Kontor sie dort nur, wo eindeutig ist, wessen Rate es ist – sonst aus der Kalkulation, mit einem Hinweis unter dem Darlehensplan, dass sie doppelt stehen kann und was zu tun ist
 - Planung: ein getilgtes Kalkulationsdarlehen bekommt keine Raten mehr; Sondertilgungen und tilgungsfreie Zeiten verfälschen die Zuordnung nicht
