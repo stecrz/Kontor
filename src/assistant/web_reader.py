@@ -43,6 +43,7 @@ CLAUDE_SECONDS = 300
 CLAUDE_KEY = re.compile(r"sk-ant-api[A-Za-z0-9_\-]{20,300}")
 SKIP = {"script", "style", "noscript", "svg", "template", "iframe", "nav", "footer", "header", "form", "aside", "button", "select", "canvas", "object"}
 BLOCK = {"p", "div", "br", "li", "ul", "ol", "tr", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "main", "blockquote", "pre", "dd", "dt", "dl"}
+VOID = {"br", "hr", "img", "meta", "link", "input", "source", "wbr", "area", "col", "embed", "param", "track"}      # elements without content: they open nothing
 
 
 class Refused(Exception):
@@ -56,7 +57,7 @@ def host_ok(url: str, hosts) -> str:
     host = (u.hostname or "").lower().rstrip(".")
     if u.scheme != "https":
         raise Refused("scheme")
-    if not host or u.username or u.password or "@" in u.netloc:
+    if not host or u.username or u.password or "@" in u.netloc or not host.isascii():      # (other letters: Python would look up another spelling -- strasse for straße; Kontor names such a host as xn--...)
         raise Refused("host")
     try:
         port = u.port
@@ -81,7 +82,7 @@ def public(host: str) -> str:
     network, not Tailscale's 100.64.0.0/10, nothing reserved) -- the connection then goes to exactly the one checked here."""
     try:
         infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-    except socket.gaierror:
+    except (socket.gaierror, UnicodeError):             # (UnicodeError: a name that cannot be written for the lookup -- a part too long, an empty one)
         raise Refused("dns")
     ips = []
     for info in infos:
@@ -201,7 +202,7 @@ def fetch(req: dict, open_=None, own=None, longest: float = MAX_SECONDS) -> dict
         return dict({"ok": False, "error": "http", "status": e.code}, **_said(e, req.get("error_words")))
     except Refused:
         raise
-    except (urllib.error.URLError, OSError, ssl.SSLError, ValueError) as e:
+    except (urllib.error.URLError, OSError, ssl.SSLError, ValueError, http.client.HTTPException) as e:      # (HTTPException: an answer that is no HTTP)
         if isinstance(getattr(e, "reason", None), Refused):
             raise e.reason
         return {"ok": False, "error": "timeout" if isinstance(getattr(e, "reason", e), socket.timeout) else "network"}
@@ -221,6 +222,8 @@ def fetch(req: dict, open_=None, own=None, longest: float = MAX_SECONDS) -> dict
                 return {"ok": False, "error": "timeout"}
             try:
                 chunk = resp.read(65536)
+            except http.client.HTTPException:           # the answer broke off before its end
+                return {"ok": False, "error": "network"}
             except (socket.timeout, OSError):
                 return {"ok": False, "error": "timeout"}
             if not chunk:
@@ -320,6 +323,7 @@ class _Text(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.focus = set(focus or ())
         self.parts, self.inside, self.skip, self.depth = {"all": [], "focus": []}, 0, 0, []
+        self.open = {}                                # tag -> how many of it are open (in depth)
         self.title, self.in_title, self.lang, self.ld, self.in_ld, self.closed = "", False, "", [], False, False
 
     def handle_starttag(self, tag, attrs):
@@ -334,11 +338,12 @@ class _Text(HTMLParser):
             self.closed = True                        # <meta itemprop="isAccessibleForFree" content="false">, <link ... href="https://schema.org/False">
         classes = set(str(a.get("class") or "").split())
         hit = bool(classes & self.focus) or (not self.focus and tag in ("article", "main"))
-        if tag in ("br", "hr", "img", "meta", "link", "input", "source", "wbr", "area", "col", "embed", "param", "track"):
+        if tag in VOID:
             if tag == "br":
                 self._add("\n")
             return
         self.depth.append((tag, hit))
+        self.open[tag] = self.open.get(tag, 0) + 1
         if hit:
             self.inside += 1
         if tag in SKIP:
@@ -346,13 +351,19 @@ class _Text(HTMLParser):
         if tag in BLOCK:
             self._add("\n")
 
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:                           # (<br/>, <img ... />: nothing was opened, nothing to close)
+            self.handle_endtag(tag)
+
     def handle_endtag(self, tag):
         if tag == "title":
             self.in_title = False
         if tag == "script":
             self.in_ld = False
-        while self.depth:
+        while self.open.get(tag):                     # (an end tag nothing opened closes nothing: <br/>, <img/>, a stray </p>)
             t, hit = self.depth.pop()
+            self.open[t] -= 1
             if hit:
                 self.inside -= 1
             if t in SKIP:
@@ -478,8 +489,13 @@ def main() -> int:
     except ValueError:
         req = {}
     req.pop("_check", None)                             # (only the tests of this module skip the name lookup)
-    out = handle(req) if req else {"ok": False, "error": "request"}
-    sys.stdout.write(json.dumps(out, ensure_ascii=False))
+    try:
+        out = handle(req) if req else {"ok": False, "error": "request"}
+    except Exception:                                   # nothing foreseen: said as such (the request may have gone out), never a silent end
+        out = {"ok": False, "error": "ended"}
+    sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps(out, ensure_ascii=False).encode("utf-8", "replace"))      # (half a character in an answer -- a lone surrogate -- as "?")
+    sys.stdout.buffer.flush()
     return 0
 
 

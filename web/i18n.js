@@ -2854,6 +2854,7 @@ const I18N = {
 "ki_w_f_stopp":["Gestoppt – die Anfrage war schon unterwegs.", "Stopped – the request was already on its way."],
 "ki_w_f_protokoll":["Nicht abgerufen – das Änderungsprotokoll lässt sich nicht schreiben.", "Not fetched – the log of changes cannot be written."],
 "ki_w_f_start":["Der abgeschirmte Abruf ließ sich nicht starten.", "The sealed-off reader did not start."],
+"ki_w_f_abbruch":["Der abgeschirmte Abruf endete ohne Antwort – die Anfrage kann trotzdem hinausgegangen sein.", "The sealed-off reader ended without an answer – the request may have gone out all the same."],
 "ki_w_f_abgelehnt":["Die Quelle lehnt die Anfrage ab (oder zu viele Anfragen) – eine andere Quelle oder später.", "The source refuses the request (or too many requests) – another source or later."],
 "ki_w_src_ecb":["EZB", "ECB"],
 "ki_w_src_ris":["Rechtsinformationen des Bundes", "Federal legal information"],

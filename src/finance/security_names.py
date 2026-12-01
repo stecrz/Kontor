@@ -2,7 +2,8 @@
 Kontostaende"), never on its own.
 
 What leaves the Mac: only the ISINs of the securities that have no name in MoneyMoney -- no amounts, quantities, accounts,
-names or anything else. HTTPS to one fixed host (api.openfigi.com, a free service for security identifiers), no API key.
+names or anything else. HTTPS to one fixed host (api.openfigi.com, a free service for security identifiers), no API key,
+under the same plain name the internet search sends (nothing about Kontor); a redirect is not followed.
 What is kept: the names found (state "wp_suche", ISIN -> name; changeable in the list right after the lookup), used only where
 MoneyMoney has no name; removable at any time. MoneyMoney's own data (name, ISIN) is never changed and stays visible on hover.
 """
@@ -27,6 +28,7 @@ BATCH = 10            # jobs per request without an API key
 PAUSE = 2.6           # seconds between requests (at most 25 per minute without an API key)
 TIMEOUT = 20
 ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
+AGENT = "Mozilla/5.0 (compatible)"      # the User-Agent: the plain name of the internet search (web_search.NEUTRAL_AGENT) -- nothing about Kontor
 
 
 def valid_isin(s: str) -> bool:
@@ -90,11 +92,19 @@ def set_names(found: dict, names: Dict[str, str], known: Dict[str, str]) -> None
     found["own"] = own
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """OpenFIGI answers at its one address: a redirect is followed nowhere -- it ends the lookup as an error (HTTPError)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _post(jobs: list) -> list:
     req = urllib.request.Request(URL, data=json.dumps(jobs).encode("utf-8"), method="POST",
-                                 headers={"Content-Type": "application/json", "User-Agent": "Kontor"})
+                                 headers={"Content-Type": "application/json", "User-Agent": AGENT})
+    opener = urllib.request.build_opener(_NoRedirect)
     with netlog.connection("names of securities, %d ISINs" % len(jobs), "POST", URL, path=True) as rec, \
-            urllib.request.urlopen(req, timeout=TIMEOUT) as r:          # in the log, always (how many, never which)
+            opener.open(req, timeout=TIMEOUT) as r:                     # in the log, always (how many, never which)
         rec["status"], rec["via"] = r.status, r.geturl()
         if urlparse(r.geturl()).netloc != HOST:
             raise ValueError("redirect to another host: %s" % r.geturl())

@@ -17,12 +17,13 @@ and how it should answer. A second brain on this Mac, kept beside the model (the
 Only Kontor reads and writes here. The model has no way to this file: it runs in a sandbox that cannot read Kontor's data, and
 it has no tool that writes a note. What becomes a note is decided outside its answer (assistant.py).
 
-A note that replaces another names it (replaces); the older one stays, marked as replaced, until the user deletes it -- taking
-the newer one away brings it back. Forgetting deletes: the note is gone from its file at once.
+A note that replaces another names it (replaces); the older one stays, marked as replaced, until the user deletes it. Taking
+a note just made back brings the one it had replaced back. Forgetting deletes: the note is gone from its file at once, and
+with it the wordings it had replaced (forgotten means gone -- an older wording does not count again).
 
 Never remembered: passwords, PINs, TANs, keys, card numbers (secret_problem) -- Kontor stores no credentials.
 A backup is a file from outside: what comes back from one says so (how "backup"), is told to the log, is never pinned and can
-replace nothing that was there.
+replace nothing that was there; a note forgotten since does not come back with it (Forgotten).
 Carried elsewhere: export_file writes everything remembered as one text in an open format ("kontor-memory": Markdown to read,
 the same as JSON for programs); import_file reads such a file -- or a plain list, a note per line -- checked as a whole first,
 all of it or nothing, every note checked like one typed by hand, marked (how "import"), never pinned, replacing nothing there.
@@ -95,7 +96,6 @@ _VEC_NAME = re.compile(r"memory-vectors-(\d{4,6})\.json(?:\.enc)?")
 _TALK_NAME = re.compile(r"memory-chats-(\d{4,6})\.json(?:\.enc)?")
 _CID = re.compile(r"[0-9a-f]{8,32}")
 _NOTE_ID = re.compile(r"n[0-9a-f]{10}")
-_MORE_INVISIBLE = re.compile("[\u180b-\u180d\u2800\U000e0100-\U000e01ef]")      # further characters nobody sees (variation selectors, a blank braille cell)
 
 
 class NoteError(ValueError):
@@ -280,7 +280,7 @@ def clean(text: Any) -> str:
     """A note's text as it is kept: one paragraph, no control or invisible characters (text nobody sees must not reach the
     model), spaces put in order."""
     t = unicodedata.normalize("NFC", str(text or ""))
-    t = _MORE_INVISIBLE.sub("", _INVISIBLE.sub("", "".join(" " if c in "\r\n\t\u2028\u2029" else c for c in t)))
+    t = _INVISIBLE.sub("", "".join(" " if c in "\r\n\t\u2028\u2029" else c for c in t))
     t = "".join(c for c in t if unicodedata.category(c) not in ("Cc", "Cf", "Co", "Cs", "Cn"))
     return re.sub(r"\s+", " ", t).strip()
 
@@ -291,17 +291,24 @@ _NOT_IN_A_WORD = r"(?<![%s])" % _L, r"(?![%s])(?!-[%s])" % (_L, _L)       # not 
 #   p  a password by any name: its value can be anything -- a number, a word with digits or a capital inside, what follows "ist" or ":"
 #   n  a number that is a secret (PIN, TAN, a card's check number, a door code): its value is digits or a word with digits
 #   w  Code, Schlüssel, Key by themselves -- everyday words: only what stands right behind them, or behind "ist" and ":", counts
+#   l  a lock with a combination (Kombination, Zahlenschloss, Tresor, Safe) -- everyday words too: only digits in groups behind
+#      them (12 34 56), a number right behind them or behind what they lock (Zahlenschloss Fahrrad 4711), digits as words
 _SECRET_P = (r"[%s]*(?:passwort(?:e|es|s)?|passw(?:ö|oe)rtern?|passwords?|passphrases?|kennwort(?:e|es|s)?|kennw(?:ö|oe)rtern?)" % _L
              + r"|pw|pwd|passcodes?|secrets?|tokens?|log-?ins?|zugangscodes?|(?:zugangs|anmelde|log-?in)[\s-]?daten|credentials"
-             r"|(?:api|private|secret|recovery|security|licen[cs]e|product|activation|master|wi-?fi|wlan)[\s_-]?keys?|(?:recovery|seed)[\s-]?phrases?"
+             r"|(?:api|private|secret|recovery|security|licen[cs]e|product|activation|master|wi-?fi|wlan)[\s_-]?keys?"
+             r"|(?:recovery|seed|wallet|backup|mnemonic)[\s-]?(?:phrases?|phrasen|w(?:ö|oe)rter|words)|mnemonics?|wiederherstellungs(?:phrasen?|w(?:ö|oe)rter|satz)"
              r"|(?:api[\s_-]?|wiederherstellungs|sicherheits|lizenz|produkt|aktivierungs|zugangs|geheim|privat|master|haupt|wlan-?|netzwerk|entsperr|krypto|verschl(?:ü|ue)sselungs)"
              r"schl(?:ü|ue)ssel[ns]?")
 _SECRET_N = (r"(?:(?:karten|handy|sim|konto|online|banking|ec|giro|app|super|telefon|depot|m|i|sms|push|photo|chip|smart|flicker|qr)[\s-]?)?(?:pins?|pin[\s-]?codes?|puks?|tans?)"
              r"|cvv2?|cvc2?|geheimzahl(?:en)?|pr(?:ü|ue)fziffern?|kartenpr(?:ü|ue)fnummern?|(?:kredit|bank|giro|ec-?)?kartennummern?|card[\s-]?numbers?"
              r"|(?:sicherheits|entsperr|freischalt|aktivierungs|best(?:ä|ae)tigungs|t(?:ü|ue)r|tresor|alarm|geheim|master|backup|recovery|log-?in|einmal|sms-?|security|access|unlock|door)"
              r"[\s-]?codes?")
-_SECRET = re.compile(r"(?:%s(?:[%s]+-)*(?:(?P<p>%s)|(?P<n>%s))|(?<![%s-])(?P<w>codes?|schl(?:ü|ue)ssel[ns]?|keys?))%s"
-                     % (_NOT_IN_A_WORD[0], _L, _SECRET_P, _SECRET_N, _L, _NOT_IN_A_WORD[1]), re.I)
+_SECRET_L = (r"[%s]*kombination(?:en)?|(?:zahlen|fahrrad|vorh(?:ä|ae)nge|koffer|b(?:ü|ue)gel|ketten|spind)schl(?:o|ö|oe)ss(?:es|er|ern)?|[%s]*tresor(?:e|s|en)?"
+             r"|(?-i:Safes?)|combinations?|(?:combination|bike|pad)[\s-]?locks?" % (_L, _L))       # (Safe: the noun, with its capital -- "safe" is an everyday word)
+_SECRET = re.compile(r"(?:%s(?:[%s]+-)*(?:(?P<p>%s)|(?P<n>%s)|(?P<l>%s))|(?<![%s-])(?P<w>codes?|schl(?:ü|ue)ssel[ns]?|keys?))%s"
+                     % (_NOT_IN_A_WORD[0], _L, _SECRET_P, _SECRET_N, _SECRET_L, _L, _NOT_IN_A_WORD[1]), re.I)
+# a password by its own name (not a login, a token, a key of a door): the word right behind it is its value, unless it is an everyday word
+_PASSWORD = re.compile(r"pass|kennw|pwd?$|phrase|w(?:ö|oe)rter|words|mnemonic|wlan|wi-?fi|netzwerk", re.I)
 _QUOTE = "\"'„“‚‘«»"
 _FILLER = (r"jetzt|nun|neu|neuerdings|ab\s+sofort|aktuell|derzeit|momentan|k(?:ü|ue)nftig|wieder|immer|noch|weiterhin|seit\s+heute|now|currently|still|again"
            r"|die|der|das|the|nr\.?|nummer|number")                    # words between "ist" and the value that say nothing (ist jetzt ..., lautet wieder ...)
@@ -327,8 +334,43 @@ _ALONE = re.compile(r"\s*(?:$|[,.;!?)%s]|(?:und|and|oder|or)(?![%s]))" % (_QUOTE
 _SAID_AS = re.compile(r"\s*(?:[:=]|lautet|hei(?:ß|ss)t)", re.I)            # links that name the value (Passwort: ..., lautet ..., heißt ...)
 _NUMBER_WORDS = re.compile(r"(?<![%s])(?:(?:null|eins?|zwei|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht|neun|zero|one|two|three|four|five|six|seven|eight|nine)"
                            r"(?:[\s,-]+|$)){3,}" % _L, re.I)                  # PIN: vier sieben eins eins
+# the parts a number written out is made of (siebenundvierzig: sieben, vierzig) ...
+_NUMERAL = (r"drei(?:ß|ss)ig|vierzig|f(?:ü|ue)nfzig|sechzig|siebzig|achtzig|neunzig|zwanzig|sechzehn|siebzehn|hundert|tausend|sieben|null|eine|eins|ein|zwei|zwo|drei|vier"
+            r"|f(?:ü|ue)nf|sechs|acht|neun|zehn|elf|zw(?:ö|oe)lf|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand"
+            r"|eleven|twelve|seven|three|eight|zero|four|five|nine|one|two|six|ten")
+_NUMERAL_WORD = re.compile(r"(?:%s|und|and|-)+" % _NUMERAL, re.I)          # ... and a word made of nothing else
+_NEXT_WORD, _NEXT_NUMERAL = re.compile(r"[\s,]*([%s]+)" % _L), re.compile(r"[\s,]*([%s-]+)" % _L)
+_SEED_SAID = re.compile(r"(?<![%s])(?:recovery|seed|mnemonic|wiederherstellung)\s*[:=]" % _L, re.I)      # a seed phrase by half its name (Recovery: apple banana ...)
+# the word right behind a password's name (WLAN-Passwort Gartenzwerg) -- or, at the end, behind what it is for (Kennwort fürs Depot Rosenhain)
+_PASSWORD_VALUE = re.compile(r"(?:(?:f(?:ü|ue)rs?|bei|beim|vom|von|for|at|of)\s+(?:(?:der|die|das|dem|den|des|the|mein\w*|unser\w*|my|our)\s+)?[%s]+\s+(?=[A-ZÄÖÜ][%s]+%s))?"
+                             r"([%s]+(?:-[%s]+)*)(?![%s\d])" % (_L, _L, _ALONE.pattern, _L, _L, _L))
+# Words that say something about a password without being one -- behind "Passwort", "ist", ":" (what it does, how it is, where
+# it lies, what it is for). Any other word there counts as its value: rather a note too few than a password kept.
+_EVERYDAY = frozenset("""ändere ändert änderst änderte wechsle wechselt wechselte merke merkt speichere speichert notiere notiert schreibe schreibt nutze nutzt benutze benutzt
+verwende verwendet teile teilt verrate verrät gebe gibt kenne kennt weiß weiss vergesse vergisst vergaß brauche braucht erneuere erneuert tausche tauscht setze setzt lege legt
+liegt lag steht stand gilt galt kommt kam bleibt blieb fehlt fehlte stimmt stimmte passt läuft lief funktioniert klappt beginnt endet enthält besteht lautet heißt reicht
+hinterlegt verschlüsselt verwahrt versteckt verloren vergeben erneuert unverändert unbekannt zurück dabei drin dasselbe dieselbe derselbe leider bereits vielleicht vermutlich
+meist meistens oft selten nie niemals irgendwo nirgendwo zuhause daheim mindestens höchstens maximal genau etwa ungefähr circa fast kaum bald demnächst gestern heute morgen
+damals früher später fürs beim vom zum zur ans aufs ins hat hatte habe wird wurde werde muss müsste soll sollte darf kann könnte lässt lasse
+manager managers tresor safe änderung änderungen wechsel reset richtlinie richtlinien regel regeln schutz sicherheit länge abfrage eingabe hinweis liste datei app generator
+feld zettel notiz notizbuch buch ordner mappe bank depot konto banking onlinebanking router wlan handy laptop computer rechner mac mail email postfach portal cloud server
+policy hint change changes changed length protection strength vault rotation recovery expires expired works lives stays remains needs contains starts begins ends
+lautete taugt wirkt schützt erfüllt ging bekam schickt sende sendet verlangt erhielt genug wohl eher halt gerade sogar zumindest jedenfalls anscheinend übrigens
+inzwischen mittlerweile trotzdem deshalb daher darum außerdem ebenfalls ebenso genauso komplett total absolut extra bewusst gäste gast büro firma arbeit familie kinder eltern
+something nothing everything always never often usually stored saved kept written correct wrong right enough already really quite soon again includes requires uses gets got
+goes went keeps protects looks seems lasts
+per pro via laut statt samt dank trotz wegen neben während damit davon dafür dazu daran darin darauf dadurch hierfür wofür womit obwohl falls sobald solange sodass bevor
+nachdem seitdem indem sowie sowohl weder entweder jedoch sondern außer innerhalb außerhalb jemand niemand jeder jede jedes manche einige mehrere beide welches irgendwann
+online offline zuerst danach vorher nachher sofort schnell lieber erst nochmal erneut direkt selbst allein woanders anderswo digital zweimal dreimal mehrfach doppelt manchmal
+dauernd zuletzt zunächst letztens vorgestern ansonsten sonst stets gern gerne unbedingt keinesfalls niemandem jemandem irgendwie irgendwas
+since unless though although whether without within during between against despite every each both either neither someone anyone nobody myself itself please today tomorrow
+yesterday first later yet instead somewhere anywhere elsewhere anymore maybe perhaps probably never ever sometimes
+null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf zero one two three four five six seven eight nine ten""".split())
 _SENTENCE = re.compile(r"(?<=[a-zäöüß)\]%s]{2}[.!?])\s+(?=[%s(]?[A-ZÄÖÜ])|\n+" % (_QUOTE, _QUOTE))       # (not after "3." or "Nr.": rather a sentence too long than a value cut off from its word)
 _CODE_PART = re.compile(r"[A-Za-z0-9_+=]{20,}")      # a long random code: a part of twenty and more characters with small and capital letters and digits
+# ... or one behind the word a request carries its key with (Bearer ...), or with the mark of a service's key before it (sk-..., tvly-..., ghp_...)
+_KEY_SHAPED = re.compile(r"(?<![%s])(?:bearer|authorization)[\s:=\"']+(?:bearer\s+)?([A-Za-z0-9_\-.+/=]{16,})"
+                         r"|(?<![A-Za-z0-9])(?-i:sk|tvly|gh[pousr]|github_pat|glpat|xox[abpsr]|hf|shpat)[-_]([A-Za-z0-9_\-]{16,})" % _L, re.I)      # (the marks in small letters, as keys carry them: not "SK-...")
 _DIGITS = re.compile(r"(?<!\w)\d(?:[ .\-]?\d)*(?!\w)")                # a run of digits, also in groups
 _CARD_WORD = re.compile(r"(?<![%s])(?:[%s]*karten?|cards?|visa|master(?:card)?|amex|american\s+express|maestro|girocard|giro|discover|diners|jcb|unionpay|debit|kredit\w*)(?![%s])" % (_L, _L, _L), re.I)
 # what says that a long number is no card (right before it): Vertragsnummer 1234 ..., Tel. ..., IMEI ...
@@ -404,12 +446,62 @@ def _behind(s: str, pos: int, ends: Set[int]) -> bool:
         head = head[:m.start()]
 
 
+def _everyday(v: str, after: str = "") -> bool:
+    """Whether a word behind a password's name is an everyday word that says something about the password -- and not the
+    password itself: a word of the lists, how something is (sicher, verwahrt), a verb by its form (ändern; ändere ich).
+    after: what follows it."""
+    low = v.lower()
+    if len(low) < 3 or _fold(v) in STOP or low in _SOFT or low in _EVERYDAY or low in _BRANDS or _SECRET.fullmatch(v) is not None:
+        return True
+    if not v[:1].islower():
+        return False
+    return (_ADJ.fullmatch(low) is not None or re.fullmatch(r"[a-zäöüß]{2,}(?:en|ern|eln|ing)", low) is not None
+            or (low.endswith("e") and re.match(r"\s+(?:ich|man|er|sie|es|wir|du)(?![%s])" % _L, after, re.I) is not None))
+
+
+def _phrase(s: str, pos: int) -> int:
+    """How many words in a row at pos are no everyday words (horse battery staple: three)."""
+    n = 0
+    for m in _NEXT_WORD.finditer(s, pos):
+        if m.start() != pos or _everyday(m.group(1), s[m.end():]):
+            break
+        n, pos = n + 1, m.end()
+    return n
+
+
+def _spelled(s: str, pos: int) -> bool:
+    """Whether a number written out stands at pos: two words of it and more, or one put together of several (siebenundvierzig
+    elf, viertausendsiebenhundertelf) -- not a count of something (zwölf Zeichen, zwei Jahre)."""
+    parts = 0
+    for m in _NEXT_NUMERAL.finditer(s, pos):
+        if m.start() != pos or _NUMERAL_WORD.fullmatch(m.group(1)) is None:
+            break
+        parts, pos = parts + len(re.findall(_NUMERAL, m.group(1), re.I)), m.end()
+    return parts >= 2 and _UNIT.match(s, pos) is None
+
+
+def _combination(tail: str) -> bool:
+    """Whether what follows a lock's word holds its combination: digits in groups (12 34 56 · 12-34-56), a number right behind
+    it, behind what it locks or behind "ist" (Zahlenschloss Fahrrad 4711, Tresor geht mit 4711 auf), digits written as words --
+    no amount, weight or count."""
+    for g in re.finditer(r"(?<![\w.,/])\d{1,4}(?:[ \-]\d{1,4})+(?!\w|[.,/:]\d)", tail):
+        groups = re.split(r"[ \-]", g.group(0))
+        if sum(map(len, groups)) >= 3 and _UNIT.match(tail, g.end()) is None and not all(re.fullmatch(r"(?:19|20)\d\d", x) for x in groups):
+            return True
+    g = re.match(r"[\s:=]*(?:(?:f(?:ü|ue)rs?|vom|am|an|des|der|die|das|den|dem|of|for|the)\s+){0,2}(?:[A-ZÄÖÜ][%s]+[\s:=]+)?"
+                 r"(?:(?:ist|is|lautet|(?:geht|(?:ö|oe)ffnet)(?:\s+sich)?(?:\s+nur)?\s+mit|opens\s+with)\s+)?(\d{3,8})(?!\w|[.,/:]\d)" % _L, tail)
+    if (g is not None and _UNIT.match(tail, g.end()) is None) or _NUMBER_WORDS.search(tail) is not None:
+        return True
+    said = re.match(r"[\s:=]*(?:(?:ist|is|lautet)\s+)?", tail)       # Kombination: zwölf vierunddreißig
+    return said is not None and _spelled(tail, said.end())
+
+
 def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
     """Whether a sentence that names a secret (found: where, and of which kind) also holds its value."""
     ends = {b for _, b, _ in found}
     own = lambda a, b: any(a < y and x < b for x, y, _ in found)       # (a part of the secret word itself: CVV2, FileVault-...)
     code = lambda v: bool(v) and _COUNT.fullmatch(v) is None and v.lower() not in _NO_VALUE and any(c.isdigit() for c in v) and (any(c.isalpha() for c in v) or sum(c.isdigit() for c in v) >= 3)
-    if any(k != "w" for _, _, k in found):
+    if any(k in ("p", "n") for _, _, k in found):
         for m in re.finditer(r"\d(?:[ \-]?\d)*", s):     # a number: three digits and more, also in groups -- no amount, date, length
             before, after = s[:m.start()], s[m.end():]
             if own(m.start(), m.end()) or (before[-1:] and (before[-1].isalnum() or before[-1] in ".,/§")) or re.match(r"[%s]|[.,/:]\d|-[%s]" % (_L, _L), after):
@@ -429,9 +521,22 @@ def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
         if _NUMBER_WORDS.search(s):                      # digits written as words
             return True
     for a, b, kind in found:                             # what follows "ist", "lautet", ":" or "=" (within the sentence, soon after the word)
+        if kind == "l":                                  # a lock: only its combination
+            if _combination(s[b:]):
+                return True
+            continue
+        direct = len(s) - len(s[b:].lstrip(" \t" + _QUOTE))      # where the word right behind it begins
+        if kind != "w" and _spelled(s, direct):          # PIN siebenundvierzig elf
+            return True
+        if kind == "p" and _PASSWORD.search(s[a:b]):     # Passwort Tulpe, WLAN-Passwort Gartenzwerg -- not "Passwort ändern"
+            got = _PASSWORD_VALUE.match(s, direct)
+            if got and not own(got.start(1), got.end(1)) and not _everyday(got.group(1), s[got.end():]):
+                return True
         for m in _LINK.finditer(s, b):
             if m.start() - b > 60:
                 break
+            if kind != "w" and _spelled(s, m.end()):     # PIN: siebenundvierzig elf · lautet viertausendsiebenhundertelf
+                return True
             got = _TOKEN.match(s, m.end())
             v = got.group(0).strip(".:!?") if got else ""
             if len(v) < 3 or _COUNT.fullmatch(v) is not None:
@@ -447,10 +552,13 @@ def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
                 continue
             soft = v.lower() in _SOFT or (v[:1].islower() and _ADJ.fullmatch(v.lower()) is not None)
             alone = _ALONE.match(s, got.end()) is not None if got else False
+            after = s[got.end():] if got else ""
             if _SAID_AS.match(m.group(0)):               # Passwort: geheim, lautet hunter, heißt Tulpe
-                if alone or (not soft and (v[:1].isupper() or len(v) >= 8)):
+                if alone or (not soft and (v[:1].isupper() or len(v) >= 8 or not _everyday(v, after))):
                     return True
-            elif not soft and (v[:1].isupper() or len(v) >= 8 or alone):          # ist Tulpe, ist hunter -- not "ist sicher verwahrt"
+            elif not soft and (v[:1].isupper() or len(v) >= 8 or alone or not _everyday(v, after)):      # ist Tulpe, ist hunter, ist tulpe für alles -- not "ist sicher verwahrt"
+                return True
+            if got and _everyday(v, after) and _phrase(s, got.end()) >= 2:       # is correct horse battery staple: an everyday word, then words that are none
                 return True
         if kind == "w":                                  # Code 4711, Key ABCD-1234
             got = _TOKEN.match(s, len(s) - len(s[b:].lstrip(" \t" + _QUOTE)))
@@ -460,17 +568,26 @@ def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
 
 
 def secret_problem(text: str) -> bool:
-    """Whether a text holds a credential: a long random code; a card number of any brand (also with its expiry date or check
-    number behind it); or a sentence that names a secret -- a password, PIN, TAN, key, code, a card's number or check number,
-    login data -- together with a value: a number of three digits and more (also in groups: 47 11), a word with digits or,
-    for a password, with a capital inside, or what follows "ist", "lautet", ":" (also with "jetzt", "wieder" between). A
-    sentence without a value ("Passwörter ändere ich jeden Monat") and an IBAN are none. In doubt yes -- the user is told
-    and can say it without the value."""
+    """Whether a text holds a credential: a long random code (also one of small letters and digits behind "Bearer", or with
+    the mark of a service's key before it: sk-, tvly-, ghp_ ...); a card number of any brand (also with its expiry date or
+    check number behind it); or a sentence that names a secret -- a password, PIN, TAN, key, code, a seed phrase, a card's
+    number or check number, login data, a lock's combination -- together with a value: a number of three digits and more
+    (also in groups: 47 11), a number written out (siebenundvierzig elf), a word with digits or, for a password, with a
+    capital inside, the word right behind a password's name (WLAN-Passwort Gartenzwerg), or what follows "ist", "lautet",
+    ":" (also with "jetzt", "wieder" between) -- unless it is an everyday word (ist sicher, Passwort ändern). A sentence
+    without a value ("Passwörter ändere ich jeden Monat", "Der Safe steht im Keller") and an IBAN are none. In doubt yes --
+    the user is told and can say it without the value."""
     text = str(text or "")
     for m in _CODE_PART.finditer(text):
         v = m.group(0)
         if all(re.search(p, v) for p in (r"[a-z]", r"[A-Z]", r"\d")):
             return True
+    for m in _KEY_SHAPED.finditer(text):                 # Bearer 5f4dcc3b5aa7..., tvly-..., ghp_...: letters and digits, long
+        v = m.group(1) or m.group(2)
+        if re.search(r"[A-Za-z]", v) and re.search(r"\d", v):
+            return True
+    if any(_phrase(text, m.end()) >= 4 for m in _SEED_SAID.finditer(text)):      # Recovery: apple banana cherry dolphin ...
+        return True
     if sum(c.isdigit() for c in text) >= 12 and _card_number(text):
         return True
     if _SECRET.search(text) is None:
@@ -521,7 +638,7 @@ def _valid(n: Any) -> Optional[dict]:
     if out["source"]["how"] == "import" and re.fullmatch(r"[0-9a-f]{12}", str(src.get("batch") or "")):
         # which import brought it, when, and a key of its text as it came (to take that import back: only what is unchanged)
         out["source"].update(batch=src["batch"], at=_stamp(src.get("at"), created), **({"as": src["as"]} if re.fullmatch(r"[0-9a-f]{16}", str(src.get("as") or "")) else {}))
-    if src.get("answer") is True and out["source"]["how"] == "chat":      # from the assistant's answer in a conversation (not the user's words)
+    if src.get("answer") is True:                       # from the assistant's answer in a conversation (not the user's words) -- also back from a backup or a file
         out["source"]["answer"] = True
     if n.get("pinned") is True:
         out["pinned"] = True
@@ -678,7 +795,7 @@ def _export_notes(doc: dict) -> List[dict]:
         if count > IMPORT_MAX:
             raise TransferError(tr("s_ki_g_x_zu_viele", _count(IMPORT_MAX)))
         out.append({"at": i, "text": e["text"], "created": e.get("created"), "changed": e.get("changed"), "kind": e.get("kind"),
-                    "names": e.get("names"), "replaces": rep})
+                    "names": e.get("names"), "replaces": rep, "answer": e.get("origin") == "answer"})
     return out
 
 
@@ -755,7 +872,7 @@ def read_file(text: Any) -> Tuple[str, List[dict]]:
     """A file's text as the notes it would bring: ("kontor", ...) for an exported memory -- the JSON by itself or in the
     Markdown file export_file writes -- or ("list", ...) for any other text, a note per line. Each note {"at": its number
     in the file (a list: its line), "text"}, from an export also "created", "changed", "kind", "names", "replaces"
-    [{"text", "created"}] -- nothing of it checked yet (Memory.import_file does that). TransferError for what is no such
+    [{"text", "created"}], "answer" (its origin: the assistant's answer) -- nothing of it checked yet (Memory.import_file does that). TransferError for what is no such
     file: no text, another kind of file, an export that is damaged (its data cut off or missing) or of a newer format."""
     if not isinstance(text, str) or not text.replace("\ufeff", "").strip():
         raise TransferError(tr("s_ki_g_x_leer"))
@@ -1164,10 +1281,10 @@ class Memory:
         return t
 
     def add(self, text: Any, how: str = "manual", chat: str = "", pinned: bool = False, kind: str = "", replaces: Iterable[str] = (),
-            pasted: bool = False, names: Optional[Iterable[str]] = None, quiet: bool = False, by: str = "", answer: bool = False) -> dict:
+            pasted: bool = False, names: Optional[Iterable[str]] = None, by: str = "", answer: bool = False) -> dict:
         """Remembers a note. replaces: notes it takes the place of (they stay, marked as replaced). The same text as a note
         that counts: that one is returned (known), nothing is added. names: the names in it as the look that made it named
-        them (a list, empty too: named; None: not yet -- unnamed). quiet: not told to the log; by: who asked for it
+        them (a list, empty too: named; None: not yet -- unnamed). by: who asked for it
         ("settings": the user in the settings, "chat": said in a conversation) -- for the log. answer: it comes from the
         assistant's answer in that conversation, not from the user's words (shown so)."""
         t = self.check(text)
@@ -1197,8 +1314,7 @@ class Memory:
                 self.epoch += 1
             old = [notes[r]["text"] for r in rep]
             out = dict(n)
-        if not quiet:
-            self._tell("replace" if rep else "remember", out, old=old, old_ids=rep, by=by)
+        self._tell("replace" if rep else "remember", out, old=old, old_ids=rep, by=by)
         return out
 
     def _change(self, nid: str, fn: Callable[[dict], None]) -> dict:
@@ -1247,75 +1363,95 @@ class Memory:
                 n.pop("pinned", None)
         return self._change(nid, fn)
 
-    def delete(self, nid: str, quiet: bool = False, by: str = "") -> dict:
-        """Forgets a note: gone from its file at once. Returns it (the caller may keep it in memory for a while, to bring it
-        back with restore). A note it had replaced counts again."""
-        if self.on_forget is not None:                   # first what makes it last (outside the lock: it reads the saved conversations)
-            before = self.get(nid)
-            if before is None:
+    def _earlier(self, nid: str) -> List[dict]:
+        """The wordings a note has replaced, all the way back -- the earliest first. Called with the lock held."""
+        notes, out, seen, todo = self._notes or {}, [], {nid}, [nid]
+        while todo:
+            cur = todo.pop()
+            for old in notes[cur].get("replaces") or []:
+                if old in notes and old not in seen and self._replaced.get(old) == cur:
+                    seen.add(old)
+                    out.append(notes[old])
+                    todo.append(old)
+        return out[::-1]
+
+    def delete(self, nid: str, quiet: bool = False, by: str = "", earlier: bool = True) -> dict:
+        """Forgets a note: gone from its file at once -- and with it the wordings it had replaced, all the way back (forgotten
+        means gone: an older wording must not count again). earlier=False keeps them: the one it had replaced counts again
+        (a note just made is taken back). Returns the note, with what went along as "earlier" (the caller may keep it in
+        memory for a while, to bring it all back with restore). The earlier wordings go first, the note itself last: a file
+        that cannot be written leaves the notes as the files have them -- the note is then still there -- and raises."""
+        with self.lock:
+            first = self._load().get(str(nid))
+            if first is None:
                 raise NoteError(tr("s_ki_g_weg"))
-            self.on_forget([before], False)
+            chain = [dict(o) for o in (self._earlier(first["id"]) if earlier else [])] + [dict(first)]
+        if self.on_forget is not None:                   # first what makes it last (outside the lock: it reads the saved conversations)
+            self.on_forget(chain, False)
         with self.lock:
             notes = self._load()
             n = notes.get(str(nid))
             if n is None:
                 raise NoteError(tr("s_ki_g_weg"))
-            if n["id"] in self._vec:                     # its embedding first: a file that cannot be written leaves the note as it is
-                vec = self._vec.pop(n["id"])
-                try:
-                    self._write_vectors(self._seg[n["id"]])
-                except Exception:
-                    self._vec[n["id"]] = vec
-                    raise
-            where = list(notes).index(n["id"])
-            notes.pop(n["id"])
-            seg = self._seg[n["id"]]
-            at = self._by_seg[seg].index(n["id"])
-            self._take(n["id"])
+            olds = [notes[o["id"]] for o in chain[:-1] if o["id"] in notes]
+            ids = [o["id"] for o in olds] + [n["id"]]
+            segs = list(dict.fromkeys(self._seg[i] for i in ids))
+            segs.sort(key=lambda g: g == self._seg[n["id"]])       # (its own file last)
             try:
-                self._write(seg)
-            except Exception:                            # back where it was
-                items = list(notes.items())
-                items.insert(where, (n["id"], n))
-                notes.clear()
-                notes.update(items)
-                self._seg[n["id"]] = seg
-                self._by_seg.setdefault(seg, []).insert(at, n["id"])
+                had = [i for i in ids if self._vec.pop(i, None) is not None]
+                for seg in list(dict.fromkeys(self._seg[i] for i in had)):      # their embeddings first: a file that cannot be written leaves the notes as they are
+                    self._write_vectors(seg)
+                for i in ids:
+                    notes.pop(i)
+                    self._take(i)
+                for seg in segs:
+                    self._write(seg)
+            except Exception:
+                self._notes, self._ix = None, None       # as the files have it (read anew with the next use)
+                self._rev += 1
                 raise
-            if self._used.pop(n["id"], None) is not None:          # when it helped an answer goes too
+            if [i for i in ids if self._used.pop(i, None) is not None]:          # when they helped an answer goes too
                 try:
                     self.store.save(USED_FILE, {"v": FORMAT, "used": self._used})
                 except Exception as e:
                     log.warning("Memory: used notes not written (%s)", type(e).__name__)
             self._relink()
             self.epoch += 1
+            olds = [dict(o) for o in olds]
         if not quiet:
-            self._tell("forget", n, by=by)
-        return dict(n)
+            self._tell("forget", n, by=by, **({"notes": olds} if olds else {}))
+        return dict(n, **({"earlier": olds} if olds else {}))
 
-    def restore(self, note: dict, quiet: bool = False, by: str = "") -> dict:
-        """Brings a note back that was just forgotten (as it was, with its id and date)."""
+    def restore(self, note: dict, by: str = "") -> dict:
+        """Brings a note back that was just forgotten (as it was, with its id and date) -- and with it the wordings it had
+        replaced that were forgotten along with it (note["earlier"]: replaced again, as they were)."""
         n = _valid(note)
         if n is None:
             raise NoteError(tr("s_ki_g_weg"))
+        more = [o for o in map(_valid, note["earlier"]) if o is not None] if isinstance(note.get("earlier"), list) else []
         with self.lock:
             notes = self._load()
-            new = n["id"] not in notes
+            new = [o for o in more + [n] if o["id"] not in notes]
+            came = n["id"] not in notes
             if new:
-                seg = self._free_segment()
-                notes[n["id"]] = n
-                self._put(n["id"], seg)
+                segs = []
                 try:
-                    self._write(seg)
+                    for o in new:
+                        seg = self._free_segment()
+                        notes[o["id"]] = o
+                        self._put(o["id"], seg)
+                        segs.append(seg)
+                    for seg in dict.fromkeys(segs):
+                        self._write(seg)
                 except Exception:
-                    notes.pop(n["id"], None)
-                    self._take(n["id"])
+                    self._notes, self._ix = None, None   # as the files have it (read anew with the next use)
+                    self._rev += 1
                     raise
                 self._relink()
                 self.epoch += 1
             out = dict(notes[n["id"]])
-        if new and not quiet:
-            self._tell("restore", out, by=by)
+        if came:
+            self._tell("restore", out, by=by, **({"notes": [dict(o) for o in new if o["id"] != n["id"]]} if len(new) > 1 else {}))
         return out
 
     def forget_all(self, quiet: bool = False, by: str = "") -> int:
@@ -1356,19 +1492,24 @@ class Memory:
         """Notes of a backup back into the memory: those not there (by their id, or with the same text) are added, nothing
         there is changed or removed. A backup is a file from outside, so what it brings says so (how "backup"), is never
         pinned (it would push the user's own notes out of the profile), and a note of it can replace only another note of
-        the same backup -- never one that was there. Told to the log (how many). Returns
+        the same backup -- never one that was there. A note forgotten since the backup was made stays forgotten: one the
+        list of what was forgotten names (Forgotten) does not come back. Told to the log (how many). Returns
         how many were added; a file that cannot be written ends it there (what was written stays, the rest is not there)."""
         if not isinstance(data, dict) or not isinstance(data.get("notes"), list) or not isinstance(data.get("v"), int) or data["v"] > FORMAT:
             return 0
-        added, failed = 0, None
+        added, failed, left = 0, None, 0
         with self.lock:
             notes = self._load()
+            forgotten = Forgotten(self.store).note       # (read anew from its file: the list itself is kept by the search in conversations, Talks.gone)
             have = {same_text(n["text"]) for n in notes.values()}
             fresh: List[dict] = []
             ids: Set[str] = set()
             for raw in data["notes"][:200000]:
                 n = _valid(raw)
                 if n is None or n["id"] in notes or n["id"] in ids or same_text(n["text"]) in have or secret_problem(n["text"]):
+                    continue
+                if forgotten(n["id"]):                   # forgotten since: it stays so
+                    left += 1
                     continue
                 n["source"]["how"] = "backup"
                 for k in ("batch", "at", "as"):          # (what an import had noted with it: a backup's notes are no import to take back)
@@ -1406,8 +1547,9 @@ class Memory:
             if added:
                 self._relink()
                 self.epoch += 1
+        if added or left:
+            log.info("Memory: %d note(s) restored from a backup, %d left out (forgotten since)", added, left)
         if added:
-            log.info("Memory: %d note(s) restored from a backup", added)
             if not quiet:
                 self._tell("backup", {}, count=added, by="backup")
         if failed is not None:
@@ -1479,7 +1621,8 @@ class Memory:
             out[3:3] = ["", trn("s_ki_g_x_ohne", count - len(rows), _count(count - len(rows)))]
         for n in rows:
             out.append("- " + _md(n["text"]))
-            out.append("  - " + " · ".join([_day(n["created"]), tr(said[origin(n)])] + ([tr("s_ki_g_x_angeheftet")] if n.get("pinned") else [])))
+            came = [tr(said[n["source"]["how"]])] if n["source"].get("answer") and n["source"]["how"] in ("backup", "import") else []      # (from an answer, and back from a backup or a file)
+            out.append("  - " + " · ".join([_day(n["created"])] + came + [tr(said[origin(n)])] + ([tr("s_ki_g_x_angeheftet")] if n.get("pinned") else [])))
             out += ["  - %s (%s)" % (tr("ki_g_ersetzt", _md(o["text"])), _day(o["created"])) for o in flat(n["olds"])]
         if not rows:
             out.append(tr("ki_g_leer"))
@@ -1494,7 +1637,8 @@ class Memory:
         through (invisible characters out, not empty, not longer than a note may be, never a credential), and one that does
         not pass refuses the file (problems: where and why). What comes in says so (how "import"), is never pinned, and
         replaces nothing that was there (a note of the file can replace only earlier wordings the same file brings: they
-        come along as replaced, each by what the file says replaced it). A note there already -- the same text, counting or
+        come along as replaced, each by what the file says replaced it); one the file says came from an answer of the
+        assistant (origin "answer") stays marked so -- never the user's own words. A note there already -- the same text, counting or
         replaced -- is left out (known; an earlier wording that is there is not made again: what it had replaced moves up), also
         one the file holds twice. Names a file gives for a note count only where they stand in it, and the model still
         looks at it (never "named" by a file). check: nothing is written -- what would happen is told. Told to the log (how
@@ -1555,13 +1699,14 @@ class Memory:
             ids: Set[str] = set()
             batch = secrets.token_hex(6)                 # this import, named in each of its notes (undo_import)
 
-            def note(text: str, created: Any, changed: Any = None, **more) -> dict:
+            def note(text: str, created: Any, changed: Any = None, answer: bool = False, **more) -> dict:
                 made = _when(created, now)
                 nid = "n" + secrets.token_hex(5)
                 while nid in notes or nid in ids:  # pragma: no cover - 40 random bits
                     nid = "n" + secrets.token_hex(5)
                 ids.add(nid)
-                n = _valid(dict(more, id=nid, text=text, created=made, changed=_when(changed, made), source={"how": "import", "batch": batch, "at": now, "as": _text_key(text)}))
+                n = _valid(dict(more, id=nid, text=text, created=made, changed=_when(changed, made),
+                                source={"how": "import", "batch": batch, "at": now, "as": _text_key(text), "answer": answer is True}))
                 assert n is not None
                 return n
 
@@ -1581,7 +1726,7 @@ class Memory:
                 return made
             for e in reversed(fresh):                    # the last of the file first: so its first is the latest (as a file exported: the latest first)
                 olds = earlier(e["replaces"])
-                added.append(note(e["text"], e.get("created"), e.get("changed"), kind=e.get("kind"), names=e.get("names"), replaces=olds))
+                added.append(note(e["text"], e.get("created"), e.get("changed"), e.get("answer") is True, kind=e.get("kind"), names=e.get("names"), replaces=olds))
             seg = self._free_segment()
             room = SEGMENT - len(self._by_seg.get(seg) or [])
             old_file = seg if self._by_seg.get(seg) else 0       # the file that was there and takes the first of them: written last
@@ -1801,8 +1946,9 @@ class Memory:
         return words, phrases
 
 
-_MAYBE_SECRET = re.compile(r"(?i)pass|kennw|pin|tan|code|schl(?:ü|ue)ssel|key|cvv|cvc|kart|card|log-?in|zugang|geheim|token|secret|credential|phrase"
-                           r"|\d{4}[ .-]?\d{4}[ .-]?\d{4}")
+_MAYBE_SECRET = re.compile(r"(?i)pass|kennw|pwd?\b|pin|puk|tan|code|schl(?:ü|ue|o|ö|oe)ss|key|cvv|cvc|kart|card|log-?in|zugang|geheim|token|secret|credential|phrase"
+                           r"|pr(?:ü|ue)fz|bearer|authori[sz]ation|kombination|combination|tresor|safe|lock|seed|mnemonic|recovery|wiederherstellung"
+                           r"|\d{4}[ .-]?\d{4}[ .-]?\d{4}|[A-Za-z0-9_+=\-]{20,}")
 
 
 def _answer_ok(text: str) -> bool:
@@ -1816,8 +1962,9 @@ class Forgotten:
     """What was forgotten, kept so that it stays forgotten in the search in saved conversations whatever happens to that
     search's own files: the ids of forgotten notes and the keys of the turns hidden for them (Talks.key: a checksum of the
     turn's text) -- never a text. One encrypted file in Kontor's data folder (GONE_FILE), written before a note goes: a
-    list that cannot be written means nothing is forgotten (the user is told). Deleted with all saved conversations
-    (nothing is left to hide then) and with a reset; never in the backup."""
+    list that cannot be written means nothing is forgotten (the user is told). The notes it names do not come back from a
+    backup either (Memory.merge). With all saved conversations the hidden turns go (nothing is left to hide then), the
+    notes stay listed; a reset deletes the list. Never in the backup."""
 
     def __init__(self, store):
         self.store = store
@@ -1892,8 +2039,22 @@ class Forgotten:
                     self._notes.pop(x)
                 self._save()
 
-    def clear(self) -> None:
-        """Nothing left to hide (every saved conversation deleted, Kontor reset): the list goes."""
+    def clear(self, notes: bool = True) -> None:
+        """Kontor is reset: the list goes. notes=False: every saved conversation was deleted -- nothing is left to hide, so the
+        hidden turns go; the notes forgotten stay listed (a backup from before must not bring them back)."""
+        if not notes:
+            with self.lock:
+                try:
+                    self._load()
+                    if self._notes:
+                        self._turns = {}
+                        self._save()
+                        return
+                except StoreLocked:                      # (nobody signed in: left as it is -- the turns it names hide nothing that is there)
+                    return
+                except Exception as e:
+                    log.warning("Memory: the list of what was forgotten not written (%s)", type(e).__name__)
+                    return
         with self.lock, self.store.held():
             for name in (self.store.path(GONE_FILE), self.store.path(GONE_FILE) + ".tmp", self.store.path(GONE_FILE) + ".renew"):
                 try:
@@ -2095,7 +2256,7 @@ class Talks:
                 self._docs, self._seg, self._ix = None, {}, None
                 self._terms, self._vecs = {}, {}
                 self._rev += 1
-                self.gone.clear()                        # no conversation left: nothing to hide
+                self.gone.clear(notes=False)             # no conversation left: no turn to hide (the notes forgotten stay listed)
                 return
             docs = self._load()
             segs = {self._seg.pop(c) for c in list(cids) if docs.pop(c, None) is not None and c in self._seg}

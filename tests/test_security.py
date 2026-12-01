@@ -1185,7 +1185,7 @@ class NothingGoesOut(unittest.TestCase):
              # internet search's sealed reader, only while the switch is on (price_index.py opens no connection itself)
              "price_index.py": {"api.statistiken.bundesbank.de"},
              # the internet search's sources (each fetch after your click; the reader checks the host again) -- and, named only:
-             # the program's page (in its User-Agent), the ECB's and GLEIF's pages that results link to
+             # the ECB's and GLEIF's pages that results link to
              "web_search.py": {"www.wikidata.org", "www.gesetze-im-internet.de", "api.gleif.org", "data-api.ecb.europa.eu", "api.statistiken.bundesbank.de",
                                "ec.europa.eu", "www.tagesschau.de", "api.gdeltproject.org", "api.tavily.com", "data.ecb.europa.eu", "search.gleif.org",
                                "testphase.rechtsinformationen.bund.de", "www.bundesfinanzministerium.de", "www.bundesbank.de", "www.ecb.europa.eu",
@@ -1252,6 +1252,8 @@ class NothingGoesOut(unittest.TestCase):
                          ("api.statistiken.bundesbank.de", ["api.statistiken.bundesbank.de"], "GET", "csv", "api.statistiken.bundesbank.de", "https"))
         self.assertEqual(req["url"], price_index.URL % price_index.add(price_index.BUNDLED_LAST, -price_index.BACK))
         self.assertEqual((req["headers"], req["user_agent"]), ({}, web_search.NEUTRAL_AGENT))
+        self.assertEqual((security_names.AGENT, web_search.user_agent()), (web_search.NEUTRAL_AGENT,) * 2)      # one plain name to every source, OpenFIGI too: nothing about Kontor
+        self.assertNotIn("kontor", web_search.NEUTRAL_AGENT.lower())
         self.assertEqual({s: set(v["hosts"]) for s, v in web_search.SOURCES.items()},
                          {"wikipedia": {"de.wikipedia.org", "en.wikipedia.org"}, "wikidata": {"www.wikidata.org"}, "laws": {"www.gesetze-im-internet.de"},
                           "gleif": {"api.gleif.org"}, "ecb": {"data-api.ecb.europa.eu"}, "bundesbank": {"api.statistiken.bundesbank.de"}, "eurostat": {"ec.europa.eu"},

@@ -174,7 +174,7 @@ def request() -> dict:
     start = add(BUNDLED_LAST, -BACK)
     url = URL % start
     return {"url": url, "hosts": [HOST], "method": "GET", "as": "csv", "max_bytes": MAX_BYTES, "max_text": 1000,
-            "timeout": TIMEOUT, "user_agent": web_search.user_agent(url), "headers": {}}
+            "timeout": TIMEOUT, "user_agent": web_search.user_agent(), "headers": {}}
 
 
 def candidates(rows: Any, today: date) -> List[Tuple[str, str, Dict[str, float]]]:

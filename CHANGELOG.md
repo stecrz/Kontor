@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.17.177 (2026-12-01 05:25)
+- KI-Assistent: merkt sich Zugangsdaten auch in Worten nicht (Passwort als Wort, Seed-Phrase, Tresor-Kombination, PIN in Worten)
+- KI-Assistent: „Vergiss …“ und Löschen vergessen auch die ersetzten Fassungen einer Notiz
+- KI-Assistent: Vergessenes kommt mit einer älteren Sicherung nicht zurück
+- KI-Assistent: „aus der Antwort“ bleibt an der Notiz – auch nach Sicherung, Export und Import
+- KI-Assistent: „Import zurücknehmen“ leert auch das Änderungsprotokoll
+- Internetsuche: Seiten mit <br/> oder <img/> werden nicht mehr abgeschnitten
+- Internetsuche: Datum mit Monatsname („21. November 1990“) geht nicht mehr hinaus
+- Internetsuche: Abruf ohne Antwort eigens gemeldet; OpenFIGI ohne Kontor-Kennung und ohne Weiterleitungen
+
 ## 3.17.176 (2026-12-01 04:35)
 - Kategorisieren: ungültige Umsatz-Nummern mit Meldung abgelehnt statt Dienstfehler
 - Bereiche: Anteil über 100 % oder bis 0 als Fehler gemeldet

@@ -2,6 +2,8 @@
 for each way out -- update check and download, Kontor's own Python and the assistant's downloads, OpenFIGI, the sealed reader
 (the assistant's lookups, a question to Claude, the price index) -- also when it fails, and never what was asked or sent (search
 words, ISINs, a key). That no call out stands anywhere else: test_security.NothingGoesOut."""
+import email.message
+import io
 import json
 import os
 import shutil
@@ -10,6 +12,7 @@ import sys
 import time
 import unittest
 import urllib.error
+import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -166,12 +169,37 @@ class EveryWayOut(unittest.TestCase):
     def test_openfigi_says_how_many_never_which(self):
         isins = ["DE000TEST0001", "US00TEST0002"]
         jobs = [{"idType": "ID_ISIN", "idValue": i} for i in isins]
-        with mock.patch.object(SN.urllib.request, "urlopen", lambda req, timeout=None: Answer(SN.URL, b"[]")), \
-                self.assertLogs("kontor.net", "INFO") as cm:
+        seen, opener = [], mock.Mock()
+        opener.open.side_effect = lambda req, timeout=None: seen.append(req) or Answer(SN.URL, b"[]")
+        with mock.patch.object(SN.urllib.request, "build_opener", lambda *a: opener), self.assertLogs("kontor.net", "INFO") as cm:
             self.assertEqual(SN._post(jobs), [])
         self.assertIn("POST api.openfigi.com/v3/mapping (names of securities, 2 ISINs): 200, 2 bytes", cm.output[0])
         for i in isins:
             self.assertNotIn(i, cm.output[0])
+        # under the plain name the internet search sends -- nothing about Kontor (the review before 3.18.0)
+        self.assertEqual((seen[0].get_header("User-agent"), SN.AGENT, seen[0].full_url, seen[0].get_method()), (W.NEUTRAL_AGENT, W.NEUTRAL_AGENT, SN.URL, "POST"))
+        self.assertNotIn("kontor", json.dumps(seen[0].header_items()).lower())
+
+    def test_openfigi_follows_no_redirect(self):
+        """A redirect is followed nowhere -- before, urlopen went there first and the host was looked at afterwards: it ends the
+        lookup as an error, in the log. (Python's own opener would go: a GET to the other host.)"""
+        req = urllib.request.Request(SN.URL, data=b"[]", method="POST")
+        hdrs = email.message.Message()
+        hdrs["Location"] = "https://elsewhere.example/v3/mapping"
+        opener = urllib.request.build_opener(SN._NoRedirect)
+        for code in (301, 302, 303, 307, 308):
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                opener.error("http", req, io.BytesIO(b""), code, "Moved", hdrs)
+            self.assertEqual(cm.exception.code, code)
+        self.assertIsNotNone(urllib.request.HTTPRedirectHandler().redirect_request(req, io.BytesIO(b""), 302, "Found", hdrs, hdrs["Location"]))
+        gone = mock.Mock()
+        gone.open.side_effect = urllib.error.HTTPError(SN.URL, 302, "Found", hdrs, None)
+        with mock.patch.object(SN.urllib.request, "build_opener", lambda *a: self.assertEqual(a, (SN._NoRedirect,)) or gone), \
+                self.assertLogs("kontor.net", "INFO") as cm, self.assertRaises(urllib.error.HTTPError):
+            SN.lookup(["DE0007164600"], sleep=lambda s: None)
+        self.assertEqual(cm.records[0].levelname, "WARNING")
+        self.assertIn("POST api.openfigi.com/v3/mapping (names of securities, 1 ISINs): failed: HTTPError 302", cm.output[0])
+        self.assertNotIn("elsewhere", cm.output[0])
 
 
 class Sealed(W.Reader):
@@ -212,6 +240,15 @@ class TheSealedReader(unittest.TestCase):
             res = Sealed({"ok": False, "error": "http", "status": 503})(req)                 # the price index: a call, no stop
         self.assertFalse(res["ok"]); self.assertEqual(cm.records[0].levelname, "WARNING")
         self.assertIn("GET api.statistiken.bundesbank.de (price index): failed: http 503", cm.output[0])
+
+    def test_ended_without_an_answer_is_not_never_started(self):
+        """The reader ran and handed nothing back: said as that -- "failed: start" was said before, as if nothing had gone out."""
+        req = {"url": "https://api.anthropic.com/v1/messages", "key": "sk-ant-api03-" + "x" * 40, "body": "{}", "timeout": 5}
+        with self.assertLogs("kontor.net", "INFO") as cm, self.assertLogs("kontor.assistant", "WARNING"):
+            res = Sealed(None).run(req, None)
+        self.assertEqual(res, {"ok": False, "error": "ended"})
+        self.assertEqual(cm.records[0].levelname, "WARNING")
+        self.assertIn("POST api.anthropic.com (question to Claude): failed: ended", cm.output[0])
 
     def test_not_even_started_still_in_the_log(self):
         req = {"url": "https://www.wikidata.org/w/api.php?search=x"}

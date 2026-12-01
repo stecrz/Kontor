@@ -134,7 +134,7 @@ class Notes(_Mem):
         self.assertEqual(self.told[-1][0], "replace"); self.assertEqual(self.told[-1][2]["old"], ["Ziel: mit 50 finanziell frei"])
         m2 = self.again()
         self.assertEqual([x["text"] for x in m2.active()], ["Ziel: mit 45 finanziell frei"])
-        m2.delete(new["id"])                                                      # taken back: the older one counts again
+        m2.delete(new["id"], earlier=False)                                       # taken back: the older one counts again
         self.assertEqual([x["text"] for x in self.again().active()], ["Ziel: mit 50 finanziell frei"])
 
     def test_a_few_notes_per_file(self):
@@ -543,8 +543,8 @@ class Carried(_Mem):
         m3, _ = self.other()
         self.assertEqual(m3.import_file(json.dumps(self.data(out["text"])))["added"], 4)
         self.assertEqual({n["text"] for n in m3.active()}, {n["text"] for n in self.m.active()})
-        # the latest wording forgotten: the one before it counts again -- and only that one, as where it came from
-        m3.delete(next(n["id"] for n in m3.active() if n["text"] == "Ziel: mit 45 finanziell frei"))
+        # the latest wording taken back: the one before it counts again -- and only that one, as where it came from
+        m3.delete(next(n["id"] for n in m3.active() if n["text"] == "Ziel: mit 45 finanziell frei"), earlier=False)
         self.assertEqual([n["text"] for n in m3.active() if n["text"].startswith("Ziel")], ["Ziel: mit 50 finanziell frei"])
         # what was imported is exported as imported
         self.assertEqual({n["origin"] for n in self.data(m2.export_file("9.8.7")["text"])["notes"]}, {"import"})
@@ -950,7 +950,7 @@ class Search(_Mem):
         self.assertEqual(old["text"], self.NOTES[0])
         new = self.m.add("Im März war der Urlaub in Spanien", replaces=[old["id"]])
         self.assertEqual(self.found("Urlaub Italien"), [new["text"]])             # the replaced one is not found (the newer one is)
-        self.m.delete(new["id"])
+        self.m.delete(new["id"], earlier=False)                                   # (taken back)
         self.assertEqual(self.found("Urlaub"), [self.NOTES[0]])                   # counts again
         self.m.delete(old["id"])
         self.assertEqual(self.found("Urlaub"), [])                                # forgotten: gone
@@ -1785,7 +1785,7 @@ class Fitting(_Assist):
         self.assertTrue([e for e in evs if e["type"] == "basis"])
         self.a.memory.forget_all(quiet=True)
         self.target = self.a.memory.add(self.URLAUB, by="settings")
-        self.a.memory.merge({"v": 1, "notes": [{"id": "n%010x" % i, "text": "Notiz %d ohne Bezug, %s" % (i, "ein ruhiger Satz " * 4)} for i in range(300)]}, quiet=True)
+        self.a.memory.merge({"v": 1, "notes": [{"id": "n%010x" % i, "text": "Notiz %d ohne Bezug, %s" % (i, "ein ruhiger Satz " * 4)} for i in range(1000, 1300)]}, quiet=True)      # (other ones: what was forgotten does not come back)
         r = self.a.ask({"question": "Wie teuer war der Urlaub in Italien?", "conversation": ""}, may_note=False)
         evs = TA.events(self.a, r["job"])
         self.assertTrue([e for e in evs if e["type"] == "basis"])                 # shown ...
@@ -2523,7 +2523,8 @@ class Http(_Assist):
         plain = MA.backup_decrypt(wrapped, "sicherungs-passwort-1")
         self.assertEqual([n["text"] for n in plain["memory"]["notes"]], ["Ziel: mit 45 finanziell frei"])
         self.assertNotIn("Hallo Kontor", json.dumps(plain, ensure_ascii=False))
-        self.a.memory_do({"action": "forget_all"})
+        with mock.patch.object(self.a.memory, "on_forget", None):                 # the notes are lost (not forgotten: what was forgotten stays so, Major318Chat)
+            self.a.memory.forget_all(quiet=True)
         self.a.memory_do({"action": "add", "text": "Seit der Sicherung dazugekommen"})
         code, r = self.call("/api/backup/restore", {"backup": wrapped, "password": "sicherungs-passwort-1", "wait": True})
         self.assertEqual(code, 200, r)
@@ -2533,6 +2534,8 @@ class Http(_Assist):
         self.assertEqual([(c["what"], c["count"], c["by"], c["title"]) for c in self.a.changes() if c["what"] == "backup"], [("backup", 1, "backup", "")])
         code, r = self.call("/api/backup/restore", {"backup": wrapped, "password": "sicherungs-passwort-1", "wait": True})
         self.assertNotIn("Gedächtnis", r["parts"])                               # nothing new the second time
+        self.a.memory_do({"action": "add", "text": "Wird gleich wieder vergessen"})
+        self.a.memory_do({"action": "delete", "id": self.a.memory.active()[0]["id"]})      # (something forgotten: its list beside the notes)
         mine = lambda: [n for n in os.listdir(self.app.data_dir) if n.startswith("memory-") and not n.startswith(("memory-chats", "memory-forgotten"))]
         self.assertEqual(mine(), ["memory-notes-0001.json.enc"])
         self.assertIn("memory-forgotten.json.enc", os.listdir(self.app.data_dir))           # (what was forgotten stays hidden in the saved conversations' search -- never in the backup)
@@ -2549,7 +2552,8 @@ class Http(_Assist):
         code, wrapped = self.call("/api/backup", {"password": "sicherungs-passwort-1"})
         self.assertEqual(code, 200)
         self.assertGreater(len(json.dumps(wrapped)), MA.MAX_BODY)                 # larger than an ordinary request may be
-        self.a.memory.forget_all(quiet=True)
+        with mock.patch.object(self.a.memory, "on_forget", None):                 # (lost, not forgotten)
+            self.a.memory.forget_all(quiet=True)
         code, r = self.call("/api/backup/restore", {"backup": wrapped, "password": "sicherungs-passwort-1", "wait": True})
         self.assertEqual(code, 200, r)
         self.assertEqual(self.a.memory_list({})["notes"], 10000)
@@ -2685,8 +2689,12 @@ class ReviewTalks(_Mem):
         with mock.patch.object(self.store, "save", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
                 t3.forget(["n1111111111"], ["Garage kostet 80"])
-        # all conversations deleted: nothing left to hide
+        # all conversations deleted: no turn left to hide -- the notes forgotten stay listed (a backup must not bring them back)
         t3.drop(everything=True)
+        self.assertEqual(self.files(), ["memory-forgotten.json.enc"])
+        self.assertEqual((self.store.load(M.GONE_FILE)["notes"], self.store.load(M.GONE_FILE)["turns"]), (["n0123456789", "n9876543210"], []))
+        self.assertTrue(M.Talks(self.store).gone.note("n0123456789"))
+        t3.gone.clear()                                                           # a reset: the list goes
         self.assertEqual(self.files(), [])
 
     def test_a_note_that_is_only_missing_is_not_forgotten(self):
@@ -2957,6 +2965,250 @@ def until(pg, js, seconds=15.0):
             return
         time.sleep(0.05)
     raise AssertionError("not reached: %s" % js)
+
+
+class Major318(_Mem):
+    """Findings of the review before 3.18.0, each as it was shown -- the notes by themselves (memory.py)."""
+
+    # credentials said in words: the eight of the review, and more of their kind ...
+    SECRETS = ("WLAN-Passwort Gartenzwerg", "Das Kennwort Sommerregen gilt für die Bank", "Mein Passwort ist tulpe für alles", "my password is correct horse battery staple",
+               "Seed-Phrase: apple banana cherry dolphin eagle falcon", "Kombination Safe 12 34 56", "Die PIN lautet siebenundvierzig elf", "Bearer " + "5f4dcc3b5aa7" + "65d61d8327deb882cf99")
+    MORE = ("Passwort Tulpe", "password tulip", "PW tulpe", "Bank-Login max.muster, Passwort Tulpenfeld", "Kennwort fürs Depot Rosenhain", "WLAN-Schlüssel Gartenzwerg",
+            "Depot-Passwort Rosenhain", "mein passwort ist gartenzwerg", "Passphrase: correct horse battery staple", "Meine Seed Phrase apple banana cherry dolphin eagle falcon",
+            "Die Seed-Phrase lautet apfel birne kirsche dattel", "recovery words: apple banana cherry", "Recovery: apple banana cherry dolphin eagle falcon garden hazel island jungle kiwi lemon",
+            "PIN der Karte: viertausendsiebenhundertelf", "my pin is forty-seven eleven",
+            "Tresor 12-34-56", "Der Tresor geht mit 12-34-56 auf", "Der Safe geht mit 4711 auf", "Zahlenschloss Fahrrad 4711", "Fahrradschloss 2580",
+            "Die Kombination vom Zahlenschloss ist 2580", "Die Kombination ist zwölf vierunddreißig sechsundfünfzig", "Authorization: Bearer " + "0a1b2c3d4e5f" + "6a7b8c9d0e1f",
+            "tvly-" + "abcdefghijklmnopqrstuvwxyz012345", "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789", "Mein WLAN-Passwort Gartenzwerg gilt auch im Keller, oder?")      # (made up, and put together here: no key stands in this file)
+    # ... and everyday sentences with the same words: they stay
+    HARMLESS = ("Ich habe mein Passwort geändert", "Der Safe steht im Keller", "Frag mich nie nach dem Passwort", "Mein Passwort ist sicher im Passwortmanager",
+                "Das Passwort ändere ich alle drei Monate", "Passwort vergessen: dann hilft die Bank am Telefon", "Die Kombination aus Tagesgeld und ETF gefällt mir",
+                "Mein Passwort verrate ich niemandem", "Das Kennwort steht im Notizbuch im Tresor", "Der Tresor steht im Arbeitszimmer", "Das Zahlenschloss am Fahrrad klemmt",
+                "Die Seed-Phrase liegt im Bankschließfach", "Den Token für die Steuer-App erneuere ich jährlich", "The password manager holds all my passwords",
+                "Wo ist mein Passwort gespeichert?", "Bearer-Token laufen nach einer Stunde ab", "Der Safe im Hotel kostet 5 Euro am Tag", "Im Tresor liegen 250 Gramm Gold und 2 000 Euro",
+                "Passwort ändern", "Das Passwort ist leider weg", "Das Passwort gilt für alle Konten", "Passwort bei der Bank geändert", "Das Passwort ist zwölf Zeichen lang",
+                "Die PIN ist eine vierstellige Zahl", "Die PIN ist sechzig Tage gültig", "Is it safe to invest 1000 in ETFs?", "Die Kombination aus 70 % Aktien und 30 % Anleihen passt",
+                "Kombination 60/40 beibehalten", "Tresor 120 kg, feuerfest", "Den Safe habe ich 2021 gekauft", "Das WLAN-Passwort steht auf dem Router", "Bearer bonds are rare in Germany",
+                "Meine Frau kennt die Kombination vom Tresor", "Hauptschlüssel Wohnung liegt beim Nachbarn", "Die Seed-Phrase besteht aus 24 Wörtern", "PIN dreimal falsch eingegeben, Karte gesperrt",
+                "Seed: 500 000 Euro von zwei Investoren", "Recovery: dauert nach der Operation sechs Wochen", "Passwort per Post bekommen", "Can you remember my password please?", "Ändere das Passwort sofort", "Das Passwort teile ich mit niemandem", "Login Sparkasse funktioniert nicht")
+
+    def other(self):
+        d = tempfile.mkdtemp(prefix="kontor-mem2-")
+        self.addCleanup(shutil.rmtree, d, True)
+        return M.Memory(Store(d, secrets.token_bytes(32)))
+
+    def test_credentials_said_in_words_are_not_kept(self):
+        for text in self.SECRETS + self.MORE:
+            self.assertTrue(M.secret_problem(text), text)
+            with self.assertRaises(M.NoteError, msg=text):
+                self.m.add(text)
+        self.assertEqual(self.m.active(), [])
+        for text in self.HARMLESS:
+            self.assertFalse(M.secret_problem(text), text)
+            self.assertEqual(self.m.add(text)["text"], text)
+        self.assertEqual(self.m.stats()["notes"], len(self.HARMLESS))
+
+    def test_nor_do_they_come_in_or_go_out_another_way(self):
+        # a file: refused as a whole, each of them named with its place
+        got = self.m.import_file("\n".join("- " + t for t in ("Hausbank: Volksbank",) + self.SECRETS))
+        self.assertEqual((got["ok"], got["problem_count"], [(p["at"], p["why"]) for p in got["problems"]], "added" in got), (False, 8, [(i, "secret") for i in range(2, 10)], False))
+        got = self.m.import_file(json.dumps({"format": "kontor-memory", "version": 1, "notes": [{"text": "Hausbank: Volksbank", "replaces": [{"text": self.SECRETS[0]}]}]}))
+        self.assertEqual((got["ok"], got["problems"]), (False, [{"at": 1, "why": "secret"}]))          # ... also as an earlier wording
+        self.assertEqual(self.m.import_file("\n".join("- " + t for t in self.HARMLESS[:12]))["added"], 12)
+        # a backup: left out
+        notes = [{"id": "n%010x" % i, "text": t} for i, t in enumerate(self.SECRETS + ("Ziel: mit 45 finanziell frei",))]
+        self.assertEqual(self.m.merge({"v": 1, "notes": notes}), 1)
+        self.assertEqual(self.m.stats()["notes"], 13)
+        # notes a laxer check once let in (written into their file as they are): never out in an export
+        m2 = self.other()
+        m2.store.write_bytes(M.FILE % 1, json.dumps({"v": 1, "notes": notes}).encode("utf-8"))
+        out = m2.export_file("9.8.7")
+        self.assertEqual((out["notes"], out["left_out"]), (1, 8))
+        for word in ("Gartenzwerg", "Sommerregen", "tulpe", "horse", "banana", "12 34 56", "siebenundvierzig", "5f4dcc3b"):
+            self.assertNotIn(word, out["text"])
+        # the search in saved conversations: a question with one never comes in, an answer that repeats one only as its question
+        t = M.Talks(self.store)
+        said = [(q, "Gut.") for q in self.SECRETS] + [("Wie war das Passwort fürs WLAN?", "Dein WLAN-Passwort Gartenzwerg gilt im ganzen Haus."),
+                                                      ("Ich habe mein Passwort geändert, wo steht der Safe?", "Der Safe steht im Keller.")]
+        t.put("aa11bb22", "2026-12-01", TalksIndex.turns(self, *said), False)
+        kept = [(it["q"], it["a"]) for it in self.store.load(M.TALKS_FILE % 1)["chats"]["aa11bb22"]["items"]]
+        self.assertEqual(kept, [("Wie war das Passwort fürs WLAN?", ""), ("Ich habe mein Passwort geändert, wo steht der Safe?", "Der Safe steht im Keller.")])
+
+    def test_forgetting_a_note_forgets_what_it_had_replaced(self):
+        first = self.m.add("Mein Gehalt: 4.000 Euro brutto")
+        old = self.m.add("Mein Gehalt: 5.000 Euro brutto", replaces=[first["id"]])
+        new = self.m.add("Mein Gehalt: 6.000 Euro brutto", replaces=[old["id"]], pinned=True)
+        self.m.add("Hausbank: Volksbank")
+        texts = lambda m=None: sorted(n["text"] for n in (m or self.m).active())
+        last = []
+        self.m.on_forget = lambda notes, everything: last.append([n["text"] for n in notes])
+        del self.told[:]
+        gone = self.m.delete(new["id"], by="settings")
+        self.assertEqual(texts(), ["Hausbank: Volksbank"])                        # the older wordings do not count again ...
+        self.assertEqual((self.m.listing(replaced=True)["total"], self.m.search("Gehalt"), [n["text"] for n in self.m.profile()]), (1, [], ["Hausbank: Volksbank"]))
+        self.assertEqual([n["text"] for n in self.again().listing(replaced=True)["items"]], ["Hausbank: Volksbank"])       # ... nor after a restart: gone from their files
+        self.assertEqual(last, [["Mein Gehalt: 4.000 Euro brutto", "Mein Gehalt: 5.000 Euro brutto", "Mein Gehalt: 6.000 Euro brutto"]])      # each made to last first
+        self.assertEqual([(t[0], t[1], [n["text"] for n in t[2]["notes"]]) for t in self.told],
+                         [("forget", "Mein Gehalt: 6.000 Euro brutto", ["Mein Gehalt: 4.000 Euro brutto", "Mein Gehalt: 5.000 Euro brutto"])])
+        self.assertEqual([n["id"] for n in gone["earlier"]], [first["id"], old["id"]])
+        # brought back right after: all of it as it was
+        self.m.restore(gone, by="chat")
+        self.assertEqual((texts(), self.m.stats()["replaced"], self.again().get(new["id"]).get("pinned")), (["Hausbank: Volksbank", "Mein Gehalt: 6.000 Euro brutto"], 2, True))
+        self.assertEqual((self.told[-1][0], [n["id"] for n in self.told[-1][2]["notes"]]), ("restore", [first["id"], old["id"]]))
+        m2 = self.again()
+        self.assertEqual(m2.view(m2.get(old["id"]))["replaced_by"], new["id"])
+        # a note taken back (not forgotten): only that one -- the one before it counts again
+        self.m.delete(new["id"], earlier=False)
+        self.assertEqual((texts(), self.m.stats()["replaced"]), (["Hausbank: Volksbank", "Mein Gehalt: 5.000 Euro brutto"], 1))
+        # a replaced wording forgotten by itself: the note that replaced it stays
+        self.m.delete(first["id"])
+        self.assertEqual((texts(), self.m.stats()["replaced"]), (["Hausbank: Volksbank", "Mein Gehalt: 5.000 Euro brutto"], 0))
+        # a file that cannot be written: nothing goes
+        newer = self.m.add("Mein Gehalt: 7.000 Euro brutto", replaces=[old["id"]])
+        with mock.patch.object(self.store, "write_bytes", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.m.delete(newer["id"])
+        for m in (self.m, self.again()):
+            self.assertEqual((texts(m), m.stats()["replaced"]), (["Hausbank: Volksbank", "Mein Gehalt: 7.000 Euro brutto"], 1))
+
+    def test_the_earlier_wordings_go_first_whatever_file_they_are_in(self):
+        segment, M.SEGMENT = M.SEGMENT, 2
+        self.addCleanup(setattr, M, "SEGMENT", segment)
+        first = self.m.add("Mein Gehalt: 4.000 Euro brutto")
+        old = self.m.add("Mein Gehalt: 5.000 Euro brutto", replaces=[first["id"]])
+        new = self.m.add("Mein Gehalt: 6.000 Euro brutto", replaces=[old["id"]])
+        self.m.add("Hausbank: Volksbank")
+        self.assertEqual(self.files(), ["memory-notes-0001.json.enc", "memory-notes-0002.json.enc"])
+        real = self.store.write_bytes
+        with mock.patch.object(self.store, "write_bytes", side_effect=lambda name, raw: (_ for _ in ()).throw(OSError("disk full")) if name == M.FILE % 2 else real(name, raw)):
+            with self.assertRaises(OSError):                                      # its own file cannot be written: the note stays -- never an older wording in its place
+                self.m.delete(new["id"])
+        for m in (self.m, self.again()):
+            self.assertEqual(([n["text"] for n in m.active()], m.stats()["replaced"]), (["Hausbank: Volksbank", "Mein Gehalt: 6.000 Euro brutto"], 0))
+        self.m.delete(new["id"])
+        self.assertEqual(([n["text"] for n in self.again().active()], self.files()), (["Hausbank: Volksbank"], ["memory-notes-0002.json.enc"]))
+
+    def test_from_an_answer_stays_marked_wherever_the_note_goes(self):
+        worked = self.m.add("Der Grundfreibetrag 2026 liegt bei 12.348 Euro", how="chat", chat="abcdef0123", answer=True)
+        said = self.m.add("Ziel: mit 45 finanziell frei", how="chat", chat="abcdef0123")
+        marks = lambda m: {x["text"]: (x["how"], x["answer"]) for x in m.listing()["items"]}
+        # a backup read into another Kontor -- and that Kontor started anew
+        m2 = self.other()
+        self.assertEqual(m2.merge(json.loads(json.dumps(self.m.export()))), 2)
+        for m in (m2, M.Memory(m2.store)):
+            self.assertEqual(marks(m), {worked["text"]: ("backup", True), said["text"]: ("backup", False)})
+            self.assertTrue(m.get(worked["id"])["source"]["answer"])              # (what assistant._notice goes by: never the user's words)
+        # exported and imported -- and started anew
+        out = self.m.export_file("9.8.7")
+        self.assertEqual([n["origin"] for n in json.loads(M._blocks(out["text"])[0])["notes"]], ["chat", "answer"])
+        m3 = self.other()
+        self.assertEqual(m3.import_file(out["text"])["added"], 2)
+        for m in (m3, M.Memory(m3.store)):
+            self.assertEqual(marks(m), {worked["text"]: ("import", True), said["text"]: ("import", False)})
+        again = M.Memory(m3.store).export_file("9.8.7")["text"]                   # ... and from there on: still from an answer, and said to be imported
+        self.assertEqual(sorted(n["origin"] for n in json.loads(M._blocks(again)[0])["notes"]), ["answer", "import"])
+        self.assertIn(" · importiert · aus einer Antwort des Assistenten\n", again)
+        back = M.Memory(m2.store).export_file("9.8.7")["text"]
+        self.assertIn(" · aus einer Sicherung · aus einer Antwort des Assistenten\n", back)
+        # a file says so with the one word, nothing else
+        m4 = self.other()
+        doc = {"format": "kontor-memory", "version": 1, "notes": [{"text": "Eins gemerkt", "origin": ["answer"]}, {"text": "Zwei gemerkt", "origin": True}, {"text": "Drei gemerkt", "origin": "Answer"},
+                                                                    {"text": "Vier gemerkt", "origin": "answer"}]}
+        self.assertEqual(m4.import_file(json.dumps(doc))["added"], 4)
+        self.assertEqual({t: a for t, (_, a) in marks(m4).items()}, {"Eins gemerkt": False, "Zwei gemerkt": False, "Drei gemerkt": False, "Vier gemerkt": True})
+
+    def test_a_backup_from_before_does_not_bring_back_what_was_forgotten(self):
+        t = M.Talks(self.store)
+        self.m.on_forget = lambda notes, everything: t.gone.add(notes=[n["id"] for n in notes])       # (as the assistant keeps the list: assistant._memory_forgetting)
+        old = self.m.add("Hypothek bei der Nordlicht Bank")
+        new = self.m.add("Hypothek bei der Südwind Bank", replaces=[old["id"]])
+        self.m.add("Ziel: mit 45 finanziell frei")
+        lost = self.m.add("Hausbank: Volksbank")
+        backup = json.loads(json.dumps(self.m.export()))
+        self.m.delete(new["id"])                                                  # forgotten, with the wording it had replaced
+        with mock.patch.object(self.m, "on_forget", None):
+            self.m.delete(lost["id"])                                             # lost, not forgotten
+        del self.told[:]
+        with self.assertLogs("kontor.memory", "INFO") as cm:
+            self.assertEqual(self.m.merge(backup), 1)
+        self.assertIn("1 note(s) restored from a backup, 2 left out (forgotten since)", cm.output[0])
+        self.assertEqual((sorted(n["text"] for n in self.m.active()), self.m.listing(replaced=True)["total"]), (["Hausbank: Volksbank", "Ziel: mit 45 finanziell frei"], 2))
+        self.assertEqual(self.told, [("backup", None, {"count": 1, "by": "backup"})])
+        # ... nor once every saved conversation is deleted (the notes stay listed), nor after a restart
+        t.drop(everything=True)
+        self.assertEqual(self.again().merge(backup), 0)
+        self.assertNotIn("Hypothek", json.dumps(self.store.load(M.GONE_FILE), ensure_ascii=False))       # (ids, never a text)
+        # after a reset the list is gone: a backup brings everything it holds
+        t.gone.clear()
+        self.assertEqual(self.m.merge(backup), 2)
+        self.assertEqual((sorted(n["text"] for n in self.m.active()), self.m.stats()["replaced"]),
+                         (["Hausbank: Volksbank", "Hypothek bei der Südwind Bank", "Ziel: mit 45 finanziell frei"], 1))
+
+
+class Major318Chat(_Assist):
+    """... and as the assistant uses them (assistant.py)."""
+
+    def test_vergiss_takes_the_earlier_wording_along(self):
+        old = self.a.memory.add("Mein Gehalt: 5.000 Euro brutto", by="settings")
+        new = self.a.memory.add("Mein Gehalt: 6.000 Euro brutto", replaces=[old["id"]], how="chat", by="chat")
+        self.assertIn("5.000 Euro", json.dumps(self.a.changes(), ensure_ascii=False))
+        self.says({"notes": [], "forget": [new["id"]]})
+        evs = self.ask("Vergiss mein Gehalt")
+        self.assertEqual([(e["state"], e["text"]) for e in evs if e["type"] == "memory"], [("forgotten", "Mein Gehalt: 6.000 Euro brutto")])
+        self.assertEqual((self.notes(), self.a.memory.listing(replaced=True)["total"]), ([], 0))       # the older wording does not count again: forgotten with it
+        self.assertNotIn("Euro brutto", json.dumps(self.a.changes(), ensure_ascii=False))             # ... and neither wording stays in the log
+        self.assertTrue(self.a.talks.gone.note(old["id"]) and self.a.talks.gone.note(new["id"]))
+        os.remove(self.beside("notice-says"))
+        self.assertNotIn("Euro brutto", self.system("Was weißt du über mich?", conversation=""))
+        # taken back under the answer while Kontor runs: both are there again, the older one replaced as before
+        self.assertEqual(self.a.memory_undo(new["id"])["state"], "restored")
+        self.assertEqual((self.notes(), self.a.memory.stats()["replaced"]), (["Mein Gehalt: 6.000 Euro brutto"], 1))
+        self.assertFalse(self.a.talks.gone.note(old["id"]) or self.a.talks.gone.note(new["id"]))
+        # forgotten in the settings: the same
+        self.a.memory_do({"action": "delete", "id": new["id"]})
+        self.assertEqual((self.notes(), self.a.memory.listing(replaced=True)["total"]), ([], 0))
+        self.assertNotIn("Euro brutto", json.dumps(self.a.changes(), ensure_ascii=False))
+
+    def test_an_import_taken_back_leaves_no_note_text_in_the_log(self):
+        self.a.memory_import({"text": "- Lieblingsblume: Tulpenrot im Garten\n- Ziel: mit 45 finanziell frei\n"})
+        nid = next(n["id"] for n in self.a.memory.active() if "Tulpenrot" in n["text"])
+        self.a.memory_do({"action": "edit", "id": nid, "text": "Lieblingsblume: Rosenrot im Garten"})
+        self.a.memory_do({"action": "edit", "id": nid, "text": "Lieblingsblume: Tulpenrot im Garten"})      # as it came again: it goes with its import
+        self.assertIn("Rosenrot", json.dumps(self.a.changes(), ensure_ascii=False))
+        got = self.a.memory_import_undo({"batch": self.a.memory.last_import()["batch"]})
+        self.assertEqual((got["removed"], got["stay"], self.notes()), (2, 0, []))
+        log = self.a.changes()
+        self.assertEqual([(c["what"], c.get("count"), c["title"], c["rows"]) for c in log], [("import_undo", 2, "", []), ("edit", None, "", []), ("edit", None, "", []), ("import", 2, "", [])])
+        for word in ("Tulpenrot", "Rosenrot", "Lieblingsblume", "finanziell"):
+            self.assertNotIn(word, json.dumps(log, ensure_ascii=False))
+
+    def test_a_note_from_an_answer_is_no_word_of_the_users_back_from_a_backup_either(self):
+        self.a.memory.add("Fantasie GmbH größter Kunde", how="chat", answer=True, by="chat")
+        backup = json.loads(json.dumps(self.a.memory.export()))
+        with mock.patch.object(self.a.memory, "on_forget", None):                 # lost (not forgotten) ...
+            self.a.memory.forget_all(quiet=True)
+        self.assertEqual(self.a.memory.merge(backup), 1)                          # ... back from the backup ...
+        self.a.memory._notes = None                                               # ... and Kontor started anew: read from its files
+        self.assertEqual([(x["how"], x["answer"]) for x in self.a.memory_list({})["items"]], [("backup", True)])
+        self.says({"notes": [{"text": "Fantasie GmbH größter Kunde bevorzugen", "from": "said", "kind": "preference", "names": []}]})
+        self.assertEqual([e for e in self.ask("Was ist mit der Fantasie GmbH?") if e["type"] == "memory"], [])       # the user's will cannot rest on it
+        self.assertEqual(self.notes(), ["Fantasie GmbH größter Kunde"])
+
+    def test_what_was_forgotten_stays_so_when_an_older_backup_is_restored(self):
+        for text in ("Hypothek bei der Nordlicht Bank", "Ziel: mit 45 finanziell frei"):
+            self.a.memory_do({"action": "add", "text": text})
+        code, wrapped = self.call("/api/backup", {"password": "sicherungs-passwort-1"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.a.chats(), [])                                      # (no saved conversation: listed as forgotten all the same)
+        self.a.memory_do({"action": "delete", "id": next(n["id"] for n in self.a.memory.active() if "Hypothek" in n["text"])})
+        code, r = self.call("/api/backup/restore", {"backup": wrapped, "password": "sicherungs-passwort-1", "wait": True})
+        self.assertEqual(code, 200, r)
+        self.assertNotIn("Gedächtnis", r["parts"])
+        self.assertEqual(self.notes(), ["Ziel: mit 45 finanziell frei"])
+        self.a.memory_do({"action": "forget_all"})                                # everything forgotten: nothing of it comes back either
+        code, r = self.call("/api/backup/restore", {"backup": wrapped, "password": "sicherungs-passwort-1", "wait": True})
+        self.assertEqual((code, self.notes()), (200, []))
+        self.assertNotIn("Hypothek", json.dumps(self.app.store.load(M.GONE_FILE), ensure_ascii=False))
 
 
 class Browser(unittest.TestCase):

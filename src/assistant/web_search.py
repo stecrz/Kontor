@@ -1,4 +1,4 @@
-"""The assistant's internet search -- read only, free, official interfaces only, in three tiers (the assistant takes the first
+"""The assistant's internet search -- read only, free, official interfaces only, in four tiers (the assistant takes the first
 that fits):
   1 knowledge, law, figures, no account: Wikipedia (de/en), Wikidata, Gesetze im Internet (federal law), GLEIF (companies,
     parents and subsidiaries), the ECB, the Bundesbank and Eurostat (statistics);
@@ -159,7 +159,7 @@ class WebError(Exception):
 NEUTRAL_AGENT = "Mozilla/5.0 (compatible)"
 
 
-def user_agent(url: str = "") -> str:
+def user_agent() -> str:
     """The same plain name to every source -- nothing about Kontor, its version or where it comes from. Wikimedia asks programs
     to name themselves with a contact; it blocks requests without a name and the defaults of libraries (2025), not this one --
     should a source refuse it some day, the card says so ("the source refuses"), nothing is tried around it."""
@@ -401,10 +401,6 @@ def _fold(s: Any, umlauts: bool = True) -> str:
     t = "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
     t = " ".join(re.findall(r"[a-z0-9]+", t))
     return t if umlauts else re.sub(r"([aou])e", r"\1", t)
-
-
-def _words(s: Any) -> str:
-    return _fold(s)
 
 
 def _name_tokens(s: Any, umlauts: bool = True) -> List[str]:
@@ -665,8 +661,19 @@ _TERM = re.compile(r"\b(Q|H|KW ?)(\d{1,2})(?=[\s/\-]+(?:19|20)\d\d(?!\d))", re.I
 _TERM_MAX = {"Q": 4, "H": 2, "KW": 53}
 
 
-def _date(groups: List[str]) -> bool:
-    """Day, month and year in either order (21/11/1990 · 1990/11/21 · 3_4_2025): a day of someone's life, never sent."""
+def _date(groups: List[str], text: str = "") -> bool:
+    """Day, month and year in either order (21/11/1990 · 1990/11/21 · 3_4_2025): a day of someone's life, never sent. text: a
+    day written out in it -- with the month's name and the year, German or English, also shortened (21. November 1990 ·
+    21 Nov 1990 · November 21, 1990), or as day and month alone (am 3.4.). A month with its year and no day (Juli 2026)
+    is none."""
+    if text:
+        month = (r"(?:jan(?:uar|uary)?|j(?:ä|ae)nner|feb(?:ruar|ruary)?|m(?:ä|ae)rz?|mrz|mar(?:ch)?|apr(?:il)?|mai|may|jun[ie]?|jul[iy]?|aug(?:ust)?"
+                 r"|sep(?:t|tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|dez(?:ember)?|dec(?:ember)?)(?![a-zäöüß])\.?")
+        year = r"(?:(?:19|20)\d\d|['\u2019]\d\d)(?!\d)"
+        days = [m.group(1) for m in re.finditer(r"(?<!\d)(\d{1,2})(?:\.|st|nd|rd|th)?[\s.\-/_]*(?:of\s+)?%s[\s,.\-/_]*(?:of\s+)?%s" % (month, year), text, re.I)]
+        days += [m.group(1) for m in re.finditer(r"(?<![a-zäöüß])%s[\s.\-/_]*(\d{1,2})(?:st|nd|rd|th)?[\s,.\-/_]+%s" % (month, year), text, re.I)]
+        return any(1 <= int(d) <= 31 for d in days) or any(1 <= int(m.group(1)) <= 31 and 1 <= int(m.group(2)) <= 12
+                                                            for m in re.finditer(r"(?<![\w./])(\d{1,2})\. ?(\d{1,2})\.(?!\w)", text))      # (not inside a statistic's code: J8.4.VAL)
     if len(groups) != 3 or not (_YEAR.fullmatch(groups[0]) or _YEAR.fullmatch(groups[2])):
         return False
     a, b = (groups[1], groups[2]) if _YEAR.fullmatch(groups[0]) else (groups[0], groups[1])
@@ -722,6 +729,8 @@ def _own_in(raw: str, idx: dict, strict: bool, source: str) -> str:
         rest = re.sub(r"\b[A-Z0-9]{18}\d{2}\b", lambda m: " " if _lei_ok(m.group(0)) else m.group(0), rest)
     if strict:                                           # (its digits left out: the year and anything after it still count)
         rest = _TERM.sub(lambda m: m.group(1) if 1 <= int(m.group(2)) <= _TERM_MAX[m.group(1).replace(" ", "").upper()] else m.group(0), rest)
+        if _date([], text):
+            return "it contains a date (a day with its month -- a month and its year alone may go: Juli 2026)"
     for chain in _CHAIN.findall(rest):
         runs = _RUN.findall(chain)
         for run in runs:
@@ -758,7 +767,7 @@ def privacy_problem(text: str, idx: dict, strict: bool = True, source: str = "")
     with or without separators, with or without its legal form or an "und" in it) or a telling word of your own names (also as
     the start of a word: Mustermanns); an amount of yours (also written with one decimal, and also when it looks like a
     year), any number with cents, any run of five digits or more (whatever stands between the digits, as long as it is no
-    letter), a date however it is written. Years, a quarter, half or calendar week before a year (Q3 2025, H1/2026, KW 12 2025), sections of a law (§ 7) and
+    letter), a date however it is written (21.11.1990, 21/11/1990, 21. November 1990, 21 Nov 1990, am 3.4.). A month with its year (Juli 2026), years, a quarter, half or calendar week before a year (Q3 2025, H1/2026, KW 12 2025), sections of a law (§ 7) and
     codes of a statistic (EXR/M.USD.EUR.SP00.A) pass; a Wikidata id only to
     Wikidata, a company's LEI only to GLEIF.
     strict=False for the address of a result a search gave (its numbers are the source's own: only your names, account numbers
@@ -985,6 +994,15 @@ def prepare_read(url: str, hit: Optional[dict]) -> dict:
             raise WebError("not a page on a named host")
         except ValueError:
             pass
+        if not host.isascii():                           # other letters (straße.de): as addresses carry them (_ace) -- Python itself would connect to another
+            try:                                         # spelling (strasse.de) than the one compared with your websites and shown on the card
+                port = u.port
+            except ValueError:
+                port = -1
+            host = _ace(host)
+            if not host or port not in (None, 443):
+                raise WebError("only https pages can be read")
+            url = u._replace(netloc=host).geturl()
         p["url"], p["hosts"] = url, (host,)
     else:
         raise WebError("this result cannot be read")
@@ -1003,7 +1021,7 @@ def link_hits(source: str, hits: List[dict], res: Any) -> List[str]:
 def _req(p: dict, url: str, as_: str, **more) -> dict:
     hosts = list(p.get("hosts") or SOURCES[p["source"]]["hosts"])
     return dict({"url": url, "hosts": hosts, "method": "GET", "as": as_, "max_bytes": 6 << 20, "max_text": 60000, "timeout": 12,
-                 "user_agent": user_agent(url), "headers": {}}, **more)
+                 "user_agent": user_agent(), "headers": {}}, **more)
 
 
 def _got(res: Any, kind: type) -> Any:
@@ -1019,7 +1037,8 @@ def _got(res: Any, kind: type) -> Any:
         text, page = {"http": ("the source answered with an error (HTTP %s)" % res.get("status"), "http"), "timeout": ("the source did not answer in time", "zeit"),
                       "size": ("the answer is too large", "gross"), "network": ("no connection to the source", "netz"), "dns": ("no connection to the source", "netz"),
                       "private": ("the address is not a public one", "regel"), "type": ("not a page of text", "format"), "parse": ("the answer could not be read", "format"),
-                      "start": ("the sealed-off reader did not start", "start")}.get(code, ("refused (%s)" % code, "regel"))
+                      "start": ("the sealed-off reader did not start", "start"),
+                      "ended": ("the sealed-off reader ended without an answer -- the request may have gone out all the same", "abbruch")}.get(code, ("refused (%s)" % code, "regel"))
         raise WebError(text, page)
     if not isinstance(res.get("data"), kind):
         raise WebError("the answer is not what the source should give")
@@ -1170,16 +1189,16 @@ def run(p: dict, fetch: Callable[[dict], dict], key: str = "") -> Tuple[dict, Li
         hosts = SOURCES["feeds"]["hosts"]
         res = []
         for r in recs:
-            if not isinstance(r, dict) or r.get("@tag") not in ("item", "entry"):
+            if not isinstance(r, dict) or r.get("@tag") != "item":
                 continue
-            link = str(r.get("link") or r.get("@href") or "").replace("europa.eu//", "europa.eu/")
+            link = str(r.get("link") or "").replace("europa.eu//", "europa.eu/")
             if urlparse(link).scheme != "https" or (urlparse(link).hostname or "").lower() not in hosts:
                 continue
-            text = _fold(" ".join(str(r.get(k) or "") for k in ("title", "description", "summary")))
+            text = _fold(" ".join(str(r.get(k) or "") for k in ("title", "description")))
             if want and not all(w in text for w in want):
                 continue
-            res.append({"title": _strip(r.get("title"), 240), "date": _strip(r.get("pubDate") or r.get("updated") or r.get("date"), 40),
-                        "summary": _strip(r.get("description") or r.get("summary"), 300), "url": link})
+            res.append({"title": _strip(r.get("title"), 240), "date": _strip(r.get("pubDate") or r.get("date"), 40),
+                        "summary": _strip(r.get("description"), 300), "url": link})
             hits.append({"url": link, "source": src})
             if len(res) >= 10:
                 break
@@ -1255,7 +1274,9 @@ _CLAUDE_REFUSED = {
     529: ("Anthropic is overloaded or has a fault right now -- later, or tiers 1 to 3", "c_last"),
     "web search": ("the web search is switched off for the user's organization at Anthropic (in its Console)", "c_websuche"),
     "": ("Anthropic does not take the request (the model may not be available for this key)", "c_anfrage")}
-CLAUDE_FREE = frozenset(("c_schluessel", "c_guthaben", "c_recht", "c_limit", "c_last", "c_websuche", "c_anfrage", "start", "regel"))     # nothing was answered (so nothing billed): not counted for the day
+# nothing was answered (so nothing billed): not counted for the day. Not among them: a reader that ran and handed nothing back
+# ("abbruch") -- the question may have gone out
+CLAUDE_FREE = frozenset(("c_schluessel", "c_guthaben", "c_recht", "c_limit", "c_last", "c_websuche", "c_anfrage", "start", "regel"))
 
 
 def _claude_got(res: Any) -> dict:
@@ -1585,8 +1606,9 @@ class Reader:
                 got = json.loads(out.decode("utf-8", "replace") or "null")
             except ValueError:
                 got = None
-            if not isinstance(got, dict):
+            if not isinstance(got, dict):                # it ran and handed nothing back: not "did not start" -- the request may have gone out
                 log.warning("Assistant: web reader ended without an answer (exit %s)", proc.returncode)
+                res = {"ok": False, "error": "ended"}
                 return res
             res = got
             return res

@@ -1938,12 +1938,13 @@ class Assistant:
             self.offered.clear()
         if gone:                                         # (never found again in the saved conversations: made sure before it went, _memory_forgetting)
             self._scrub(nid, str(note.get("text") or "")) if what == "forget" else self._scrub()
-        if what == "import_undo":                        # an import taken back: its notes are forgotten, each as one is
-            for n in more.get("notes") or []:
-                self._scrub(str(n.get("id") or ""), str(n.get("text") or ""))
+        also = [n for n in more.get("notes") or [] if isinstance(n, dict)]      # what went (or came back) with it: an import's notes, the wordings a note had replaced
+        ids = {str(n["id"]) for n in also if n.get("id") and what in ("forget", "import_undo")} | ({nid} if what == "forget" else set())
+        for n in also if ids else []:                    # ... each forgotten as one is
+            self._scrub(str(n.get("id") or ""), str(n.get("text") or ""))
         if what == "restore":                            # brought back: it counts again (what rests on it from now on is found)
             try:
-                self.talks.gone.back([nid])
+                self.talks.gone.back([nid] + [str(n.get("id") or "") for n in also])
             except Exception as e:
                 log.warning("Assistant: a note brought back still listed as forgotten (%s)", type(e).__name__)
         rec = {"id": secrets.token_hex(6), "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "kind": "memory", "what": what,
@@ -1953,11 +1954,11 @@ class Assistant:
                "rows": [] if gone else [{"text": str(o)[:memory_mod.TEXT_MAX]} for o in more.get("old") or []]}
 
         def add(lst: list) -> None:
-            for r in lst if gone else []:
+            for r in lst if gone or ids else []:
                 if isinstance(r, dict) and r.get("kind") == "memory":
-                    if what == "forget_all" or r.get("note") == nid:
+                    if what == "forget_all" or (r.get("note") or "") in ids:
                         r["title"], r["rows"], r["olds"] = "", [], []
-                    elif nid in (r.get("olds") or []):       # it had been replaced: the entry of its replacement no longer quotes it
+                    elif ids.intersection(r.get("olds") or []):       # it had been replaced: the entry of its replacement no longer quotes it
                         r["rows"], r["olds"] = [], []
             lst.append(rec)
         try:
@@ -1969,8 +1970,8 @@ class Assistant:
 
     def _note_gone(self, nid: str) -> bool:
         """Whether a note a turn of a conversation was made from or rested on is forgotten: not there any more and named by
-        the list of what was forgotten -- or, forgotten before that list was kept (before 3.17), not there while every file
-        of notes can be read. A note that is only missing because its file cannot be read just now is not forgotten: its
+        the list of what was forgotten -- or, no longer named there (the list holds the latest ones; a reset begins it anew),
+        not there while every file of notes can be read. A note that is only missing because its file cannot be read just now is not forgotten: its
         turns stay in the search in conversations."""
         if self.memory.get(nid) is not None:
             return False
@@ -1986,9 +1987,10 @@ class Assistant:
             return
         files = self._chat_files()
         known = self.talks.known()
-        if not files and not known:                      # no saved conversation: nothing to hide
-            return
         ids, texts = [str(n.get("id") or "") for n in notes], [str(n.get("text") or "") for n in notes]
+        if not files and not known:                      # no saved conversation: nothing to hide -- listed as forgotten all the same (a backup from before does not bring them back)
+            self.talks.gone.add(notes=ids)
+            return
         meta = {c["id"]: c for c in self.chats()} if files else {}
         more: List[str] = []
         for cid in sorted(files):                        # not in the search yet (or further on than it): looked at here
@@ -2488,7 +2490,7 @@ class Assistant:
         note = self.memory.get(mid)
         if note is None or note["source"].get("how") != "chat":
             raise ValueError(tr("s_ki_g_weg"))
-        self.memory.delete(mid, by="chat")
+        self.memory.delete(mid, by="chat", earlier=False)        # (taken back, not forgotten: what it had replaced counts again)
         self._chat_memory(str(note["source"].get("chat") or ""), mid, "undone")
         return {"state": "undone", "id": mid}
 

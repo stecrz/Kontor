@@ -23,6 +23,7 @@ import time
 import unittest
 import urllib.error
 from datetime import date, timedelta
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -186,7 +187,7 @@ class Flow(_Web):
         self.assertEqual((self.cards(evs), self.states(evs)), (["run", "done"], [("done", 2)]))
         self.assertEqual([e["links"] for e in evs if e["type"] == "web_item" and e["state"] == "done"],          # what was fetched, and the results of a source with fixed hosts
                          [[req["url"], "https://de.wikipedia.org/wiki/Abgeltungsteuer", "https://de.wikipedia.org/wiki/Kapitalertragsteuer"]])
-        self.assertEqual({req["user_agent"], W.user_agent("https://api.gleif.org/x"), W.user_agent("https://www.wikidata.org/x")}, {W.NEUTRAL_AGENT})   # one plain name for all
+        self.assertEqual({req["user_agent"], W.user_agent()}, {W.NEUTRAL_AGENT})   # one plain name for all (whatever the address: the name takes none)
         self.assertNotIn("Kontor", W.NEUTRAL_AGENT); self.assertNotIn("github", W.NEUTRAL_AGENT); self.assertNotIn(".", W.NEUTRAL_AGENT.split("(")[0].replace("5.0", ""))
         self.assertEqual(evs[-1]["type"], "done")
         res = self.told()
@@ -252,7 +253,7 @@ class Flow(_Web):
             ds = self.app.dataset()
         self.assertTrue(ds.get("area_names"), "no area names in the saved figures")
         area = next(iter(ds["area_names"].values()))
-        if W._words(area) not in W.GENERIC and len(W._words(area)) >= 4:
+        if W._fold(area) not in W.GENERIC and len(W._fold(area)) >= 4:
             evs = self.ask("call web_search %s" % json.dumps({"source": "wikipedia", "query": "Bilanz " + area}))
             self.assertIn("Refused by Kontor", TA.text_of(evs))
 
@@ -1428,7 +1429,8 @@ class Claude(_Web):
                                   ({"status": 403}, "ki_w_f_c_recht", 0), ({"status": 429}, "ki_w_f_c_limit", 0), ({"status": 529}, "ki_w_f_c_last", 0), ({"status": 500}, "ki_w_f_c_last", 0),
                                   ({"status": 504}, "ki_w_f_c_last", 0), ({"status": 400, "said": ["web search"]}, "ki_w_f_c_websuche", 0), ({"status": 400}, "ki_w_f_c_anfrage", 0),
                                   ({"status": 404, "message": evil}, "ki_w_f_c_anfrage", 0), ({"error": "start"}, "ki_w_f_start", 0), ({"error": "request"}, "ki_w_f_regel", 0),
-                                  ({"error": "timeout"}, "ki_w_f_zeit", 1), ({"error": "network"}, "ki_w_f_netz", 1), ({"error": "size"}, "ki_w_f_gross", 1)):
+                                  ({"error": "timeout"}, "ki_w_f_zeit", 1), ({"error": "network"}, "ki_w_f_netz", 1), ({"error": "size"}, "ki_w_f_gross", 1),
+                                  ({"error": "ended"}, "ki_w_f_abbruch", 1)):         # (the reader ran and handed nothing back: the question may have gone out)
             self.a.reset()
             used, n = self.used(), len(self.fake.calls)
             self.fake.answers[CLAUDE] = dict({"ok": False, "error": "http"}, **res)
@@ -1963,6 +1965,15 @@ class Sources(unittest.TestCase):
         self.assertTrue(out["text"].startswith("Freier Text."))
         with self.assertRaises(W.WebError):
             W.prepare_read("https://zeitung.example.de/a", None)
+        # a host in other letters: read as addresses carry it -- one and the same name is compared with the user's websites, shown
+        # on the card and connected to (Python by itself would connect to "strasse.de")
+        for url, host in (("https://straße.de/artikel?x=1", "xn--strae-oqa.de"), ("https://www.MÜLLER.example.org:443/a", "www.xn--mller-kva.example.org")):
+            p = W.prepare_read(url, {"source": "tavily"})
+            self.assertEqual((p["hosts"], p["url"], p["addresses"], p["query"]), ((host,), "https://%s/%s" % (host, url.split("/", 3)[3]), ["https://%s/%s" % (host, url.split("/", 3)[3])], url))
+            self.assertEqual(R.host_ok(p["url"], p["hosts"]), host)
+        self.assertEqual((W.trusted_site(p["hosts"][0], [W.site("müller.example.org")]), W.trusted_site("xn--strae-oqa.de", [W.site("strasse.de")])), (True, False))
+        with self.assertRaises(W.WebError):
+            W.prepare_read("https://straße.de:8443/a", {"source": "gdelt"})
         gl = ok({"data": [{"type": "lei-records", "id": "5493001KJTIIGC8Y1R12", "attributes": {"lei": "5493001KJTIIGC8Y1R12", "entity": {
             "legalName": {"name": "Beispiel Holding GmbH"}, "legalAddress": {"city": "Musterstadt", "country": "DE"}, "status": "ACTIVE"}, "registration": {"status": "ISSUED"}}}]})
         out, hits, _ = self.run_(W.prepare("gleif", {"query": "Beispiel Holding"}, "de"), {"https://api.gleif.org/api/v1/lei-records?": gl})
@@ -2400,6 +2411,90 @@ class Reader(unittest.TestCase):
         self.assertEqual(res["data"]["text"], "EZB\n\nDie EZB senkt.")
         self.assertEqual(R.handle(self.req(**{"as": "html"}), lambda r, timeout: self.Resp(b"%PDF", "application/pdf"))["error"], "type")
 
+    def test_tags_that_close_nothing_cut_no_page(self):
+        """<br/>, <img ... /> and a stray </p> close nothing (the review before 3.18.0: the page ended there, or its menu and
+        forms came in)."""
+        body = ("Absatz mit genug Text, damit er zählt. " * 20).strip()
+        page = lambda inner: "<html><body><nav>Menü Start Kontakt</nav>%s<footer>Impressum</footer></body></html>" % inner
+        text = lambda inner: R.html_text(page(inner))["text"]
+        self.assertEqual(text("<article><h1>Titel</h1><img src='a.png' /><p>%s</p><p>Schluss.</p></article>" % body), "Titel\n\n%s\n\nSchluss." % body)
+        broken = text("<article><h1>Titel</h1><p>Erster Satz.<br/>%s</p><p>Schluss.</p></article>" % body)
+        self.assertEqual(broken, "Titel\n\nErster Satz.\n%s\n\nSchluss." % body)
+        self.assertEqual(broken, text("<article><h1>Titel</h1><p>Erster Satz.<br>%s</p><p>Schluss.</p></article>" % body))       # (as with a plain <br>)
+        self.assertEqual(R.html_text("<html><body><nav><img src='logo.png'/>Menü Start Kontakt <form><input type='text'/>Suche Login</form></nav>"
+                                     "<div><p>%s</p></div><footer><hr/>Impressum</footer></body></html>" % body)["text"], body)        # the menu and its form stay out
+        self.assertEqual(text("<article><h1>Titel</h1></p><p>%s</p></article>" % body), "Titel\n\n%s" % body)
+        self.assertEqual(text("<article><meta itemprop='x' content='y'/><link rel='x' href='y'/><p>%s<wbr/> Ende.</p></article>" % body), body + " Ende.")
+        # an element opened and never closed still ends with what holds it
+        self.assertEqual(R.html_text("<ul><li>Eins<li>Zwei</ul><nav><p>Menü</nav><p>Text</p>")["text"], "Eins\nZwei\n\nText")
+        res = R.handle(self.req(**{"as": "html"}), lambda r, timeout: self.Resp(page("<article><img src='a.png'/><p>%s</p></article>" % body).encode(), "text/html; charset=utf-8"))
+        self.assertEqual(res["data"]["text"], body)
+
+    def test_an_answer_that_breaks_off_and_a_name_that_cannot_be_looked_up(self):
+        """What the reader did not catch (the review before 3.18.0): it ended without an answer. Each is said as what it is."""
+        import http.client
+
+        class Broken(self.Resp):
+            def read(self, n=-1):
+                raise http.client.IncompleteRead(b"x", 10)
+        self.assertEqual(R.handle(self.req(), lambda r, timeout: Broken()), {"ok": False, "error": "network"})
+        for exc in (http.client.BadStatusLine("x"), http.client.RemoteDisconnected("x"), http.client.LineTooLong("header line")):
+            self.assertEqual(R.handle(self.req(), lambda r, timeout, exc=exc: (_ for _ in ()).throw(exc)), {"ok": False, "error": "network"}, exc)
+        for host in ("a" * 64 + ".example.org", "exa\u2028mple.org", "a..example.org"):      # (no lookup is made for them: the name cannot be written)
+            with self.assertRaises(R.Refused, msg=host) as cm:
+                R.public(host)
+            self.assertEqual(str(cm.exception), "dns")
+        req = dict(self.req("https://%s.example.org/x" % ("a" * 64)), hosts=["a" * 64 + ".example.org"])
+        del req["_check"]
+        self.assertEqual(R.handle(req, lambda r, timeout: self.Resp(b"{}")), {"ok": False, "error": "dns"})
+        # a host in other letters is never looked up here (Python would take another spelling of it: strasse.de)
+        seen = []
+        self.assertEqual(R.handle(dict(self.req("https://straße.de/x"), hosts=["straße.de"]), lambda r, timeout: seen.append(r) or self.Resp(b"{}")), {"ok": False, "error": "host"})
+        self.assertEqual(seen, [])
+
+    def test_what_the_process_writes(self):
+        """Half a character in an answer (a lone surrogate) is written as "?" -- the process ended without an answer over it;
+        anything unforeseen is said as "ended", never a silent end."""
+        class Out:
+            def __init__(self):
+                self.buffer = io.BytesIO()
+
+            def flush(self):
+                pass
+
+        def run(handle):
+            out = Out()
+            with mock.patch.object(R.sys, "stdin", io.StringIO('{"url": "https://de.wikipedia.org/x", "_check": "x"}')), mock.patch.object(R.sys, "stdout", out), \
+                    mock.patch.object(R, "handle", handle):
+                self.assertEqual(R.main(), 0)
+            return json.loads(out.buffer.getvalue().decode("utf-8"))
+        self.assertEqual(run(lambda req: {"ok": True, "data": {"title": "caf\ud83d kaputt", "text": "Grüße"}}), {"ok": True, "data": {"title": "caf? kaputt", "text": "Grüße"}})
+        self.assertEqual(run(lambda req: (_ for _ in ()).throw(RuntimeError("x"))), {"ok": False, "error": "ended"})
+        got = R.handle(self.req(), lambda r, timeout: self.Resp(b'{"title": "caf\\ud83d kaputt"}'))      # (how it comes in: a JSON answer with half a character)
+        self.assertEqual(got["data"], {"title": "caf\ud83d kaputt"})
+
+    def test_a_reader_that_ends_without_an_answer_is_not_one_that_never_started(self):
+        """... and Kontor's side: "did not start" only where nothing was started -- a process that ran and handed nothing back
+        may have sent its request: a code of its own, which counts a question to Claude for the day."""
+        d = tempfile.mkdtemp(prefix="kontor-web-")
+        ends = os.path.join(d, "ends.py")
+        with open(ends, "w") as f:
+            f.write("import sys\nsys.stdin.read()\nsys.exit(1)\n")
+        rd = W.Reader(d, lambda: "off")
+        req = {"url": "https://de.wikipedia.org/x", "hosts": ["de.wikipedia.org"], "timeout": 5}
+        with mock.patch.object(W, "READER", ends), self.assertLogs("kontor.assistant", "WARNING"):
+            self.assertEqual(rd(req), {"ok": False, "error": "ended"})
+        with mock.patch.object(W, "python_exe", lambda: os.path.join(d, "no-such-python")):
+            self.assertEqual(rd(req), {"ok": False, "error": "start"})                  # nothing was started: nothing went out
+        codes = {}
+        for error in ("ended", "start"):
+            with self.assertRaises(W.WebError) as cm:
+                W._claude_got({"ok": False, "error": error})
+            codes[error] = cm.exception.code
+        self.assertEqual(codes, {"ended": "abbruch", "start": "start"})
+        self.assertEqual(("abbruch" in W.CLAUDE_FREE, "start" in W.CLAUDE_FREE), (False, True))
+        self.assertNotEqual(A.tr("ki_w_f_abbruch"), "ki_w_f_abbruch")
+
     def test_more_paywall_marks_and_odd_charsets(self):
         body = "<html><body><article><p>%s</p></article></body></html>" % ("Text " * 60)
         for mark in ('<script type="application/ld+json">{"isAccessibleForFree": "FALSE"}</script>',
@@ -2522,6 +2617,25 @@ class Privacy(unittest.TestCase):
                 "Inflation Q3 2025", "BIP H1/2026", "Arbeitsmarkt KW 12 2025", "q4-2024 Umsatz", "Q1 2025 bis Q3 2026", "Inflation 2024/2025", "1/2/3", "Quote 12/2025")          # (3.17.159: a period before a year)
         for q in good:
             self.assertEqual(W.privacy_problem(q, idx), "", q)
+
+    def test_a_date_with_the_months_name_never_goes_out(self):
+        """Every date (docs/rules/security.md): also a day with the month's name and the year -- German or English, shortened too --
+        and a day with its month alone (am 3.4.). A month with its year and no day goes, as a year, a quarter, a week do."""
+        bad = ("geboren am 21. November 1990", "21 Nov 1990", "3. April 1990", "am 3.4. geboren", "21st of November 1990", "November 21, 1990", "Nov 21 1990", "Sept. 21st, 1990",
+               "Stichtag 31. Dezember 2025", "Frist 31. Juli 2026", "1. März 2026", "1. Maerz 2026", "3 Mär 2026", "2. Jänner 1988", "21. Nov. 1990", "21-Nov-1990", "21.November1990",
+               "21. Nov '90", "12 may 2025", "5th Oct 2024", "December 5 2024", "31 Dez. 2025", "geb.21 November 1990", "3. 4.", "21.11.", "am 03.04.", "Termin 7.12. Notar")
+        for q in bad:
+            self.assertTrue(W.privacy_problem(q, self.NONE), q)
+            self.assertTrue(W.privacy_problem(q, self.IDX), q)
+        self.assertIn("a date", W.privacy_problem("geboren am 21. November 1990", self.NONE))
+        good = ("Juli 2026", "Inflation Juli 2026", "Leitzins März 2026", "Sep 2025 Inflation", "Mai 2025", "Juni/Juli 2026", "Inflation 2025 Mai 2026", "Dezember 2025 Leitzins 2 Prozent",
+                "Q3 2025", "H1/2026", "KW 12 2025", "Grundfreibetrag 2025", "1. Halbjahr 2026", "2. Quartal 2026", "3 Marken 2025", "2 Novellen 2025", "4 Augen 2025",
+                "10 Dezernate 2025", "3 Juniorprofessuren 2025", "3 Mainzer 2025", "21 November", "am 21. November", "Leitzins 4.5", "Version 3.4", "1.2.3", "Quote 12/2025",
+                "TRD/M.I8.Y.M.TTT.J8.4.VAL", "BSI/M.U2.N.A.A20.A.1.2.Z01.E")          # (the code of a statistic is no date)
+        for q in good:
+            self.assertEqual(W.privacy_problem(q, self.NONE), "", q)
+        # the address of a result is the source's own: its dates stay (strict=False)
+        self.assertEqual(W.privacy_problem("/2025/nov/21/artikel-vom-21-november-2025", self.NONE, strict=False), "")
 
     def test_public_codes_only_to_their_own_source(self):
         self.assertEqual(W.privacy_problem("5493001KJTIIGC8Y1R12", self.NONE, source="gleif"), "")
