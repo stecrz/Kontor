@@ -6136,11 +6136,12 @@ class BrowserTest(unittest.TestCase):
                     self.assertEqual(pg.evaluate("location.hash"), h); self.assertTrue(pg.query_selector("#main").inner_html().strip(), h)
                     self.assertIsNone(pg.query_selector("#main .banner.err"), h)
                 # Updates: changes by major version -- the newest three with their overview in view, single versions folded
-                # (a click shows them), the older major versions folded together
-                pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("#main .cl-series .cl li")
+                # (a click shows them), the older major versions folded together; one in work before its overview is written (the
+                # first steps after a big one, 3.18.1): its topics in view instead
+                pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("#main .cl-series h3")
                 cl = pg.evaluate("""(() => { const s = [...document.querySelectorAll('#main .cl-series')];
-                  const shown = s.filter(x => !x.closest('.cl-older'));
-                  return {shown: shown.map(x => x.dataset.series), older: s.length - shown.length, first: shown[0].querySelector(':scope > .cl li').offsetHeight,
+                  const shown = s.filter(x => !x.closest('.cl-older')), over = shown[0].querySelector(':scope > .cl li, :scope > .cl-topics');
+                  return {shown: shown.map(x => x.dataset.series), older: s.length - shown.length, first: over ? over.offsetHeight : 0,
                           open: shown.some(x => x.querySelector('.cl-versions').open), folded: !document.querySelector('.cl-older').open}; })()""")
                 self.assertEqual(len(cl["shown"]), 3); self.assertEqual(cl["shown"][0], changelog.release_of(updates.current_version()))
                 self.assertGreater(cl["first"], 0); self.assertFalse(cl["open"]); self.assertTrue(cl["folded"]); self.assertGreater(cl["older"], 0)
@@ -9712,7 +9713,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP",
+        "work on its way: timers, counters, flags (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts: the help, where a tooltip leads": "HELP HELP_AT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",

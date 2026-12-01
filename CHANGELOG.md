@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.2 (2026-12-02 00:59)
+- Entwicklung: Tests der Sperre und der Update-Seite an 3.18.1 angepasst
+
 ## 3.18.1 (2026-12-02 00:19)
 - Konten & Regeln: Anteil außerhalb 0–100 % stoppt den Bericht nicht mehr, Beteiligung bucht damit nicht
 - Kategorisieren: kein Fehler mehr bei ungültigen Umbuchungs-Kategorien, auch beim Paket-Import
