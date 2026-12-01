@@ -7,9 +7,14 @@ area's default (one for income, one for expenses), a position (a row of the cash
 deepest level that sets a field counts, method and increase each on its own. A position with categories is the sum of its
 categories. The plan of each area is saved apart (the area switch chooses it); its projected balances also appear in the plan columns
 of the balance sheet and the Cashflow page. "Monate / Jahre" changes the table's columns; "inflationsbereinigt" shows plan values in
-today's money. Should an area's plan settings ever not be calculable, only its planning falls back -- to Kontor's standard (no rules,
-no events, the default rates), named as the first note of the area on the overview ("Planung: Mit deinen Einstellungen …"); balance
-sheet and cash flow stay as they are, and "Plan zurücksetzen" clears the settings.
+today's money. Should an area's plan settings ever not be calculable (an amount beyond every range, kept from an older version),
+only its planning falls back: the figures show Kontor's standard (no rules, no events, the default rates), said in a red line at
+the top of this page -- it names an entry that cannot be read -- and as the first note of the area on the overview; balance sheet
+and cash flow stay as they are. The settings on the page stay the saved ones (rates, rules, loans, events with "Löschen"), to be
+put right there; the user's own values per month, which the table then does not show, are listed under the red line, the largest
+first, each with "Löschen". Deleting always saves; another change is refused while an entry cannot be read, and the refusal names
+it; "Plan zurücksetzen" clears everything. If the area cannot be shown at all, every page shows its message instead (no advice:
+no change of the planning helps there).
 
 ## planning.params — Parameter
 The plan's settings for the whole area. "Einnahmen" and "Ausgaben": the area's default rule for rows without a rule of their own –
@@ -62,7 +67,9 @@ Wertänderungen, Unklar, contributions and withdrawals, loans taken up, transfer
 Veränderung Bankguthaben = the planned rows; "Bankguthaben am Ende" = the month before + that change; "Nettovermögen am Ende" = planned
 cash + projected balance of every account + planned contributions into participations held here (a planned payment to another area
 of the user's, or to a company not kept here, lowers the planned net worth as it does in the actual months); Wertänderungen in plan
-columns = planned changes in value without a row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden.
+columns = planned changes in value without a row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden. While it is on,
+the tooltip explains the amounts of the month itself and adds "In heutiger Kaufkraft: <the figure shown>"; cells take no value of
+your own then (switched off: a double click; ↩ takes it, leaving the field unchanged saves nothing).
 
 ### planning.table.row — Zeile mit Planregel
 A position or account row of the plan. Beside its name a tag with the method in effect (Ø 12 Monate, Ø 6 Monate, Vorjahresmonat,
@@ -77,7 +84,10 @@ the position is shared by its categories that follow it, by their share of the l
 against it – refunds in an expense position – gets no part: 0); a value of your own for the position goes to its categories without
 a value of their own, by their suggestion in the same direction (where every category has a value of its own, theirs count and the
 position's value shows without the blue bar, its tooltip saying it does not count). Rows of a loan show "Darlehensplan (Zins auf Restsaldo)", of events "aus geplantem Ereignis", of a property
-calculation "aus der Immobilienkalkulation": no rule of their own. Expenses negative, income positive.
+calculation "aus der Immobilienkalkulation": no rule of their own. A row "Nach Kategorie" (Zinsen, Tilgung) is planned no further
+("Keine – die Rate läuft jetzt über das Darlehenskonto") once its rate moved into the rows of a property calculation's loan: paid
+every month (its last three), then no more, and in every closed month since (one at least) that loan's own row of the kind was
+booked in its place, at about that size (80–125 %); a rule of its own still counts. Expenses negative, income positive.
 
 ### planning.table.category — Kategorie in der Planung
 A category of MoneyMoney inside a position ("geschätzt" = bookings without a category, placed by Kontor). Actual months: its
@@ -89,26 +99,31 @@ shared by their share of the last 12 months), by its own amount, or as its share
 the sum of its categories, to the cent.
 
 ## planning.loans — Darlehensplan
-One row per loan of the area that has repayment or interest rows in the cash flow. Columns: "Darlehen" (the loan account; tag
-"Regel: <Modell>" when a booking rule for it exists – Jahresbasis (31.12.) or Restschuld monatlich),
-"Zins p.a." (interest rate in %, for the whole plan; empty = the booking rule's rates, each month the one in force – a change entered there for a later date counts from then, on the year's base from the year it applies on 1 January; without a rule rate at the first plan month either, the loan's rows are
+One row per loan account of the area that has repayment or interest rows in the cash flow (two loans of one name: a row each,
+named as there; their settings, kept under the name, are shared). Columns: "Darlehen" (the loan account; tag
+"Regel: <Modell>" where a booking rule for it exists),
+"Zins p.a." (% for the whole plan; empty = the booking rule's rates, each month the one in force – a change entered there for a later date counts from then, on the year's base from the year it applies on 1 January; without a rule rate at the first plan month either, the loan's rows are
 planned by their method instead), "Modell" ("Restschuld monatlich": each month's interest on the current remaining debt;
-"Jahresbasis (31.12.)": on the debt at the end of the year before (or the base the booking rule sets for that year), a twelfth of the year's interest each month and December the cent left over; each month's interest computed exactly and rounded to the cent half a cent up, as the booking rule books it; without an own entry a loan with a booking rule uses the rule's
-model, and the selection shows it), "Zahlung je Monat" (interest + repayment per month; empty = the average of the
-last up to 12 closed months). A loan with nothing owed (repaid, or overpaid: its balance on the other side of what its booking rule or its account's role
-says) gets no interest and no repayment in the plan.
+"Jahresbasis (31.12.)": on the debt at the end of the year before (or the base the booking rule sets for that year), a twelfth of the year's interest each month and December the cent left over; each month's interest computed exactly and rounded to the cent half a cent up, as the booking rule books it; without an own entry a loan uses its booking rule's
+model, shown in the selection), "Zahlung je Monat" (interest + repayment per month; empty = the average of the
+last up to 12 closed months). A loan with nothing owed (repaid, or overpaid: its balance on the other side of what its booking
+rule or its account's role says) gets neither in the plan.
 
-Per plan month: interest = debt (Jahresbasis: the debt at the end of the year before) × rate ÷ 12, repayment = payment − interest
-(not below 0, never more than the debt left), the debt falls by the repayment. These values fill the loan's rows Zinsen and Tilgung
-in the table (unless a cell is overridden) and the loan's balance in the balance sheet's plan columns. Loans of a property
+Per plan month: interest = the model's base × rate ÷ 12, repayment = payment − interest (not below 0, never more than the debt
+left), the debt falls by the repayment. They fill the loan's rows Zinsen and Tilgung (unless a cell is overridden) and its
+balance in the balance sheet's plan columns. Loans of a property
 calculation follow that calculation's terms from what the loan account owes at the end of the last actual month: the calculation's
 payment each month, interest at its rate on the debt really left (an extra repayment the calculation does not hold lowers it), the
 rest repays (a loan settled once a year: the ratio of the two debts at the last year end holds for the whole year); where account
-and calculation agree to the euro, exactly the calculation. A calculation's loan with no rate booked yet (just paid out) has its
-rows Zinsen and Tilgung in the plan all the same, from the calculation. "Keine Darlehenszeilen im Cashflow." = no such loan.
+and calculation agree to the euro, exactly the calculation. A kind (Zinsen, Tilgung) such a loan has no row for gets one from the
+calculation -- unless booked elsewhere: since the loan owes, the rows "Nach Kategorie" pay at least 80 % of the calculation's
+figure more a month than before (less what another such loan's rate was found in, plus what another of the user's areas books
+against the loan; the whole rate under one kind counts for both). In doubt the row is planned. "Keine Darlehenszeilen im
+Cashflow." = no such loan.
 
 ## planning.appreciation — Wertentwicklung je Konto
-One row per account of the area except bank accounts (also liabilities and hidden accounts, tag "ausgeblendet"): "Konto" (its path),
+One row per account of the area except bank accounts (also liabilities and hidden accounts, tag "ausgeblendet"; kept per account,
+so two accounts of one name each have their own): "Konto" (its path),
 "Position" (its balance-sheet position), "% p.a." (yearly change in value), "Basis (€, optional)" (a fixed amount the percentage
 applies to; empty = the projected balance itself), "Kopplung an Bereich" (another area), "Anteil" (0–1, empty = 1). Per plan month:
 balance + (Basis or balance) × % ÷ 12. Coupled: the balance = Anteil × that area's planned net worth (a participation at its share).
@@ -120,8 +135,10 @@ the plan columns and in the projected net worth.
 ## planning.events — Geplante Ereignisse
 One line per planned event, the last one empty for a new event. Fields: "Bezeichnung", kind (Umschichtung, Ausgabe, Einnahme),
 "Betrag" (€), "Monat" (its first month), repetition (einmalig, monatlich, je Quartal, jährlich), "bis" (the last month; empty = to
-the end of the plan), "Von" → "Nach" (accounts; empty = "Bankguthaben (Bereich)", the area's cash), "aktiv" (inactive events do not
-count). Only plan months count.
+the end of the plan), "Von" → "Nach" (accounts; empty = "Bankguthaben (Bereich)", the area's cash; "fehlt: <name>" = the account
+stored for the event is not in the area any more – it counts as the area's cash until another is chosen), "aktiv" (inactive events
+do not count). Only plan months count; "Monat" and "bis" are months as JJJJ-MM (anything else is refused), a new event starts in
+the first plan month.
 
 Effect: Einnahme/Ausgabe = a row "Ereignis: <text>" under "Geplante Ereignisse" in Einnahmen or Ausgaben with + or − the amount in
 each event month – it changes cash and net worth (Von/Nach do not matter). Umschichtung = the amount moves from Von to Nach: between

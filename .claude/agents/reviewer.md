@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Unabhängige Prüfung einer Änderung an Kontor vor dem Release – Sicherheit, Korrektheit, Sonderfälle, Geldbeträge, Texte, Tests. Verwenden, bevor Rechenlogik, Buchungsregeln oder Schreibzugriffe auf MoneyMoney veröffentlicht werden.
+description: Unabhängige Prüfung einer Änderung an Kontor vor dem Release – Sicherheit, Korrektheit, Sonderfälle, Geldbeträge, Texte, Tests. Verwenden bei neuen Wegen nach außen, Schreiben nach MoneyMoney, Zugang und Daten; beim großen Versionssprung auf alles seit dem letzten Sprung, auch Rechenlogik und Buchungsregeln (Tabelle „Prüfen“ in CLAUDE.md).
 tools: Read, Grep, Glob, Bash
 ---
 

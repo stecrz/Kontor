@@ -1,5 +1,49 @@
 # Änderungen
 
+## 3.17.181 (2026-12-01 09:33)
+- Zugang: gesperrt bleibt nichts von deinen Daten in der Seite – keine Rückfrage, kein Menü, auch nicht in einem verdeckten Fenster; nach der Anmeldung ist alles wieder da
+- Zugang: Getipptes, das beim Sperren noch nicht gespeichert war, bleibt stehen; nach dem Sperren fragt nichts mehr im Hintergrund; ⌘L sperrt auch, wenn der Dienst gerade nicht antwortet
+- Zugang: „Nur mit Face ID“ gilt auch ohne Zertifikat und bleibt an, wenn kein iPhone mehr hinzugefügt ist; am Mac lässt es sich immer ausschalten
+- Zugang: lädt das Zertifikat nicht, ist Kontor von unterwegs nicht erreichbar statt unverschlüsselt; antwortet Tailscale nicht, steht der Grund da
+- Sicherung: vom iPhone ohne das Gedächtnis des Assistenten; ein Belegordner aus einer Sicherung muss an diesem Mac bestätigt sein
+- Einstellungspaket: ohne verknüpfte Dateien; Verknüpfungen zu Dateien am Mac lassen sich nur am Mac ändern
+- Einstellungen: gleichzeitiges Speichern überschreibt nicht mehr, was der Abgleich nachzieht; beim Verlassen wird gespeichert statt gefragt
+- Belege & Exporte: Dateien mit „€“, Gedankenstrich oder zerlegten Umlauten im Namen lassen sich wieder laden; gleichnamige Belege bleiben im Export beide erhalten
+- Updates: Neustart erst, wenn alle neuen Dateien da sind; „Freigeben und installieren“ gibt genau die gezeigten Funde frei; jede Änderung an Kontors eigenem Python wird vorher gezeigt
+- KI-Assistent: „Vergiss das“, „Merk dir nichts davon“ und „Merk dir das. Ne.“ merken nichts; ist unklar, ob du etwas merken lassen willst, fragt Kontor
+- KI-Assistent: eine eigene oder angeheftete Notiz wird erst nach deinem Klick ersetzt, wenn das Neue nicht in deinen Worten steht
+- KI-Assistent: mehrere Planregeln auf einer Karte werden alle ausgeführt; Zurücknehmen lässt andere Änderungen stehen
+- KI-Assistent: Diagramm zeigt Vermögen und Verbindlichkeiten wie die Antwort daneben; Kontostände für zwei gleichnamige Konten in einer Antwort
+- KI-Assistent: Kurzerklärung und Datei ohne Frage führen nichts aus, was nicht angeboten war; Buchungsregeln nur mit Datum JJJJ-MM-TT
+- KI-Assistent: „Ältere als ein Jahr löschen“ funktioniert; eine Frage landet nach „Neue Unterhaltung“ nicht in der alten
+- Belege lesen: als Betrag gilt nur, was das Summenwort nennt (nie Steuer, Gegebenes, Datum oder Kundennummer) – sonst bleibt er offen; eine Kundennummer ist keine IBAN
+- PDF-Tabellen: (-2.500,00) bleibt negativ, Monatsangaben wie 9.2025 bleiben Text; sehr lange Listen in Sekunden gelesen
+- CSV: ein Dezimalkomma wird nie zum Spaltentrenner (Miete,850,00 bleibt beisammen und gilt als unsicher); „€ 5,00“ zählt als Zahl
+- Modelle: ein Download bricht ab, wenn mehr ankommt als angekündigt, und startet nicht ohne genannte Größe
+- Planung: Zins und Tilgung des Darlehens einer Kalkulation stehen genau einmal im Plan – auch neben einem zweiten Darlehen oder wenn die Rate von der Kategorie aufs Darlehenskonto wechselt
+- Planung: lässt sich mit deinen Einstellungen nicht rechnen, nennt die Seite den Eintrag; Löschen und „Plan zurücksetzen“ gehen immer
+- Planung: eine unverändert verlassene Planzelle wird kein eigener Wert; Monat und „bis“ nur als JJJJ-MM; „nan“, „inf“ und Zahlen über 10 Billionen werden nirgends übernommen
+- Cashflow und Planung: gleichnamige Konten bleiben auseinander – eigene Planwerte beim richtigen Konto
+- Konten & Regeln: Bereich umbenennen stellt Art und Anteil nicht mehr um; „Konten“ speichern lässt nicht gezeigte Konten stehen und entfernt gelöschte
+- Konten & Regeln: „Trotzdem speichern“ rechnet neu; „Zahlungen von“ nennt weitere Zahlungskonten eines Darlehens
+- Umsätze & Belege: der Sprung von einer Kategorie unter Cashflow-Positionen blendet danach keine Umsätze mehr aus
+- Immobilien: „Szenario löschen“ entfernt nie zwei
+- Einrichtung: „Einrichtung abschließen“ führt wieder zur Übersicht
+- Oberfläche: schlägt eine Anfrage fehl, steht es da; kein „-0“ mehr; „Noch kein Lauf“ statt „Nichts offen“
+- Demo: Einstellungen → Belege speichert wieder
+- Gedächtnis: Zugangsdaten werden in jeder Satzstellung erkannt, auch abgekürzt oder buchstabiert; gewöhnliche Sätze über Passwörter, ISIN oder Kostenstellen bleiben
+- Sicherung: „Sicherung laden“ nennt, wie viele Notizen draußen blieben; Zurücksetzen löscht immer alles
+- Internetsuche: ein Geburtsdatum geht in keiner Schreibweise hinaus; „Abgabefrist 31.7.“ und „Version 3.4.“ gehen wieder
+- Kategorisieren: trägt MoneyMoney eine Kategorie erst nach Kontors Wartezeit ein, steht sie nach dem nächsten Abgleich unter „Eingetragen“
+- Kategorisieren: Konflikte und wartende Zuordnungen gelten nur für genau den zugeordneten Umsatz und folgen einer umbenannten Kategorie
+- Kategorisieren: Hinweise auf verworfene Zuordnungen bleiben, bis du die Seite öffnest; in MoneyMoney von Hand Zurückgenommenes zeigt Kontor nicht weiter an
+- Kontostände: eine CSV mit Komma als Trennzeichen wird nie falsch gelesen – Unklares wird mit Grund abgelehnt; Spalten wie „Depotwert“ sind Kontonamen, bei „Betrag“ und „Saldo“ zählt der Saldo
+- Cashflow, Steuer: Kontors Markierung im Text einer Bankzahlung macht sie nicht zu Kontors Buchung
+- Entwicklung: Push-Prüfung in Gits eigenem Hook; der Guard liest Befehlszeilen Wort für Wort (Force-Push, --no-verify, core.hooksPath in jeder Form gesperrt, auch gekürzt)
+- Entwicklung: Sperren für Datenordner, MoneyMoney und Überweisungen gelten für jedes Werkzeug, das den Mac erreicht – auch bei geteiltem Pfad
+- Entwicklung: release.py prüft jede Version auf Persönliches, lässt keinen Versions-Commit liegen; verlorene Zeilen gegen alle Versionen seit dem Ausgangsstand
+- Entwicklung: auf GitHub ist ein fehlender Browser ein Fehler; QR-Code wird in den Tests wirklich gelesen; nichts im Seitencode, was ein älteres Safari nicht kennt
+
 ## 3.17.180 (2026-12-01 08:43)
 - Einstellungen: Jeder Wert jeder Einstellung geprüft – ein Wert der falschen Art führt nie mehr zu einem Dienstfehler, sein Standard gilt
 - Cashflow-Positionen: ungültige Eingaben mit Meldung abgelehnt

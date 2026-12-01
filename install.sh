@@ -3,7 +3,7 @@
 #
 #   bash <(curl -fsSL https://raw.githubusercontent.com/stecrz/Kontor/main/install.sh)
 #
-# Laedt Kontor nach ~/Applications/Kontor (der Programme-Ordner des Benutzers; git, ohne git als ZIP), richtet den Hintergrunddienst ein (startet beim Anmelden),
+# Laedt Kontor mit git nach ~/Applications/Kontor (der Programme-Ordner des Benutzers), richtet den Hintergrunddienst ein (startet beim Anmelden),
 # uebersetzt den Touch-ID-Helfer, baut Kontors eigene App (Kontor.app) und oeffnet sie. Jederzeit wiederholbar; Einstellungen und Daten bleiben.
 # Im Programmordner aufgerufen (bash install.sh) wird nichts geladen, nur eingerichtet.
 # Kontor laeuft danach mit seinem eigenen, aktuellen Python: eine feste Version, von GitHub geladen, an ihrer Pruefsumme geprueft und
@@ -54,7 +54,7 @@ echo "Kontor $(cat VERSION) in $DIR (Python $("$PY" -c 'import sys; print(".".jo
 "$PY" kontor.py open || true
 cat <<TXT
 
-Fertig. Kontor laeuft dauerhaft unter http://127.0.0.1:8765/
+Fertig. Kontor laeuft dauerhaft unter der oben genannten Adresse ("Oberflaeche").
 Dort zuerst ein Passwort festlegen, dann fuehrt die Einrichtung Schritt fuer Schritt weiter.
 Kontor als eigene App: Kontor.app im Programmordner (oeffnet sich jetzt) -- im Dock: rechte Maustaste, Optionen -> Im Dock behalten.
 Fragt macOS, ob Kontor MoneyMoney steuern darf: bitte erlauben.

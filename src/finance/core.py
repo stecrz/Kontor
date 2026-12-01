@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
-from model import UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, has_mark, marks_in, month_key, tx_from_export, norm_cat
+from model import UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
 import realestate
 import categorize
@@ -235,6 +235,22 @@ def _shape(cfg: dict) -> dict:
         for f in ("months_back", "inactive_months"):         # months: none, or up to a hundred years (more would only make Kontor count)
             if f in bil and not (number(bil[f]) is not None and 0 <= bil[f] <= MONTHS_MAX):
                 bil.pop(f)
+    # what is kept per category, account or property (name -> text): a text or a list in its place, or an entry that is no text,
+    # is dropped -- reading a package went on through them and failed ("'str' object has no attribute 'items'")
+    for sec, fields in (("cashflow", ("positions", "category_to_account")), ("tax", ("property_loans", "positions"))):
+        part = cfg.get(sec)
+        for f in fields if isinstance(part, dict) else ():
+            if f in part:
+                part[f] = {str(k): v for k, v in part[f].items() if isinstance(v, str)} if isinstance(part[f], dict) else {}
+    st = cfg.get("tax")
+    if isinstance(st, dict):
+        if "depreciation" in st and not isinstance(st["depreciation"], dict):
+            st.pop("depreciation")
+        if "entities" in st:
+            st["entities"] = [e for e in st["entities"] if isinstance(e, (str, dict))] if isinstance(st["entities"], list) else []
+    for im in cfg.get("real_estate") or []:
+        if "loan_accounts" in im:
+            im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)} if isinstance(im["loan_accounts"], dict) else {}
     ab = cfg.get("fetch")
     if isinstance(ab, dict):
         for f in ("online", "offline"):
@@ -846,7 +862,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         other = [x.name for x in srcs if x is not None and la is not None and not x.group
                  and (x.currency or "EUR").upper() != (la.currency or "EUR").upper()]
         if other:                                               # as the rule says it (rules.plan_loan): nothing is booked
-            add("warning", tr("s_s_darlehen_waehrung") % (tr("s_regel_darlehen") % n, ", ".join(other)))
+            add("warning", trn("s_s_darlehen_waehrung", len(other)) % (tr("s_regel_darlehen") % n, ", ".join(other)))
         b = l.get("booking", {}) or {}
         cat(tr("s_regel_darlehen") % n, b.get("category_repayment"))
         cat(tr("s_regel_darlehen") % n, b.get("category_interest"))
@@ -1179,7 +1195,7 @@ def compact_transactions(ledger: Ledger, bereiche: List[dict], store: Optional[S
         cur = (ledger.accounts[t.account_uuid].currency or "EUR").upper()
         if cur != "EUR":
             row["currency"] = cur                     # an account in another currency: its amounts are in it (never converted)
-        if t.id > 0 and not (t.counter_iban or t.booking_text) and has_mark(t.purpose) and ledger.writable(t.account_uuid):
+        if t.id > 0 and own_booking(t) and ledger.writable(t.account_uuid):
             row["kontor"] = True                      # a booking of Kontor's rules: its mark, in an account Kontor books into (never a bank's payment)
         if t.id in skip:
             row["transfer"] = True                    # between your accounts: counts as a transfer, no category needed
@@ -2140,6 +2156,9 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     (cfg.get("receipts") or {}).pop("folder_confirmed", None)
     (cfg.get("cashflow") or {}).pop("recipient_to_account", None)       # so do your recipients (their IBANs)
     (cfg.get("receipts") or {}).pop("folder", None)
+    for im in cfg.get("real_estate") or []:   # ... and the files you linked to a property: paths on this Mac
+        if isinstance(im, dict):
+            im.pop("documents", None)
     ids = {str(b.get("id")) for b in cfg.get("areas") or [] if isinstance(b, dict)}
     if ids:                                   # rules of companies whose area no longer exists do not travel along
         cfg["companies"] = [g for g in cfg.get("companies") or [] if isinstance(g, dict) and str(g.get("area")) in ids]
@@ -2170,6 +2189,25 @@ def check_file_version(d: dict) -> None:
         old = True
     if old:
         raise ValueError(tr("s_datei_zu_alt", str(v)))
+
+
+def keep_documents(cfg: dict, stored: dict) -> dict:
+    """Settings as sent or read from a file, with each property's links to files on this Mac ("documents") as they are stored
+    -- whatever was sent for them (a property not there yet gets none): they are set only at the Mac itself (/api/properties,
+    "doc_add"), never by a package and never from another device."""
+    if not isinstance(cfg.get("real_estate"), list):
+        return cfg
+    was = {str(x.get("id")): x for x in stored.get("real_estate") or [] if isinstance(x, dict)}
+    out = []
+    for im in cfg["real_estate"]:
+        if isinstance(im, dict):
+            im, old = dict(im), was.get(str(im.get("id")))
+            if old is not None and "documents" in old:
+                im["documents"] = copy.deepcopy(old["documents"])
+            else:
+                im.pop("documents", None)
+        out.append(im)
+    return dict(cfg, real_estate=out)
 
 
 def _checked_properties(items, report: List[str]) -> List[dict]:
@@ -2291,7 +2329,8 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
             else:
                 base[k] = v
                 report.append(tr("s_paket_gesetzt") % k)
-    return merged_config(base), unresolved, report
+    # links to files on this Mac: a package brings none (paths on another Mac), a property that was here keeps its own
+    return merged_config(keep_documents(base, current)), unresolved, report
 
 
 # ---------------------------------------------------------------------------

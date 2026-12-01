@@ -13,6 +13,7 @@ import tempfile
 import threading
 import unittest
 import time as _t
+from unittest import mock
 import urllib.error
 import urllib.request
 from http.cookiejar import CookieJar
@@ -327,6 +328,115 @@ class StricterChecks(unittest.TestCase):
             W.verify_assertion(*k.get(ch), ch, ORIGIN, RP, k.x, k.y, 0, backup_eligible=True)
 
 
+def qr_read(m):
+    """What a scanner reads from the modules of a QR code (rows of True = dark, no quiet zone): (text, {version, level, mask}).
+    ISO/IEC 18004 written here anew, apart from qr.py -- none of its tables or functions is asked, so a slip there (a mask, the
+    spread over the blocks, a codeword out of place) does not read back as right: the patterns a scanner looks for, the format
+    bits (both copies, their BCH code), the version (from the size; from version 7 both copies of its bits), the modules in
+    their zigzag order with the mask taken off, the blocks put apart again, every block's Reed-Solomon check (all syndromes
+    zero: nothing to mend), then the text in byte mode and the padding after it. ValueError where a scanner would give up or
+    would have to mend."""
+    n = len(m)
+    version = (n - 17) // 4
+    if n < 21 or (n - 17) % 4 or version > 40 or any(len(row) != n for row in m):
+        raise ValueError("no size of a QR code")
+    function = [[False] * n for _ in range(n)]
+
+    def need(ok, what):
+        if not ok:
+            raise ValueError(what)
+
+    def fixed(x, y, dark=None):
+        function[y][x] = True
+        need(dark is None or bool(m[y][x]) == dark, "pattern broken at %d, %d" % (x, y))
+    for cx, cy in ((3, 3), (n - 4, 3), (3, n - 4)):                                     # finders, their light separators
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if 0 <= cx + dx < n and 0 <= cy + dy < n:
+                    fixed(cx + dx, cy + dy, max(abs(dx), abs(dy)) in (0, 1, 3))
+    for i in range(8, n - 8):                                                           # timing
+        fixed(i, 6, i % 2 == 0)
+        fixed(6, i, i % 2 == 0)
+    count = version // 7 + 2 if version > 1 else 0                                      # alignment patterns: where the standard puts them
+    step = 26 if version == 32 else (version * 4 + count * 2 + 1) // (count * 2 - 2) * 2 if count else 0
+    centres = [6] + [n - 7 - i * step for i in range(count - 2, -1, -1)] if count else []
+    for cx in centres:
+        for cy in centres:
+            if (cx, cy) not in ((6, 6), (6, n - 7), (n - 7, 6)):
+                for dy in range(-2, 3):
+                    for dx in range(-2, 3):
+                        fixed(cx + dx, cy + dy, max(abs(dx), abs(dy)) != 1)
+    fixed(8, n - 8, True)                                                               # the dark module
+
+    def bch(value, bits, poly, length):                                                 # the check bits that belong to `value`
+        rem = value << length
+        for i in range(bits + length - 1, length - 1, -1):
+            if rem >> i & 1:
+                rem ^= poly << (i - length)
+        return rem
+    first = [(8, i) for i in range(6)] + [(8, 7), (8, 8), (7, 8)] + [(14 - i, 8) for i in range(9, 15)]     # format bits 0..14, twice
+    second = [(n - 1 - i, 8) for i in range(8)] + [(8, n - 15 + i) for i in range(8, 15)]
+    words = []
+    for cells in (first, second):
+        for x, y in cells:
+            fixed(x, y)
+        words.append(sum(bool(m[y][x]) << i for i, (x, y) in enumerate(cells)) ^ 0x5412)
+    need(words[0] == words[1], "the two copies of the format bits differ")
+    data = words[0] >> 10
+    need(bch(data, 5, 0x537, 10) == words[0] & 0x3FF, "format bits: check bits wrong")
+    level, mask = "MLHQ"[data >> 3], data & 7
+    if version >= 7:                                                                    # version bits 0..17, twice
+        copies = []
+        for cells in ([(n - 11 + i % 3, i // 3) for i in range(18)], [(i // 3, n - 11 + i % 3) for i in range(18)]):
+            for x, y in cells:
+                fixed(x, y)
+            copies.append(sum(bool(m[y][x]) << i for i, (x, y) in enumerate(cells)))
+        need(copies[0] == copies[1] and copies[0] >> 12 == version and bch(version, 6, 0x1F25, 12) == copies[0] & 0xFFF, "version bits wrong")
+    masks = (lambda x, y: (x + y) % 2 == 0, lambda x, y: y % 2 == 0, lambda x, y: x % 3 == 0, lambda x, y: (x + y) % 3 == 0,
+             lambda x, y: (y // 2 + x // 3) % 2 == 0, lambda x, y: x * y % 2 + x * y % 3 == 0,
+             lambda x, y: (x * y % 2 + x * y % 3) % 2 == 0, lambda x, y: ((x + y) % 2 + x * y % 3) % 2 == 0)
+    bits, right, up = [], n - 1, True
+    while right > 0:                                                                    # two columns at a time, from the right, up and down
+        right -= right == 6                                                             # (the timing column is skipped)
+        for y in (range(n - 1, -1, -1) if up else range(n)):
+            for x in (right, right - 1):
+                if not function[y][x]:
+                    bits.append(bool(m[y][x]) ^ masks[mask](x, y))
+        right, up = right - 2, not up
+    codewords = [sum(b << (7 - i) for i, b in enumerate(bits[k:k + 8])) for k in range(0, len(bits) - len(bits) % 8, 8)]
+    need(version <= 10 and level == "M", "only level M up to version 10 is known here")
+    need(len(codewords) == (26, 44, 70, 100, 134, 172, 196, 242, 292, 346)[version - 1], "codewords of this version")
+    ec, blocks = ((10, 1), (16, 1), (26, 1), (18, 2), (24, 2), (16, 4), (18, 4), (22, 4), (22, 5), (26, 5))[version - 1]    # level M: check codewords per block, blocks
+    short, longer = len(codewords) // blocks - ec, len(codewords) % blocks              # data codewords of a short block; blocks with one more
+    sizes = [short + (b >= blocks - longer) for b in range(blocks)]
+    order = [b for j in range(short + 1) for b in range(blocks) if j < sizes[b]] + [b for j in range(ec) for b in range(blocks)]
+    parts = [[] for _ in range(blocks)]
+    for b, c in zip(order, codewords):
+        parts[b].append(c)
+    exp = [1] * 255                                                                     # GF(256), x^8 + x^4 + x^3 + x^2 + 1
+    for i in range(1, 255):
+        exp[i] = exp[i - 1] << 1 ^ (0x11D if exp[i - 1] & 0x80 else 0)
+    log = {v: i for i, v in enumerate(exp)}
+    for block in parts:
+        for root in range(ec):                                                          # the block as a polynomial, at each root of the generator
+            value = 0
+            for c in block:
+                value = (exp[(log[value] + root) % 255] if value else 0) ^ c
+            need(value == 0, "a block's error correction does not fit its data")
+    stream = "".join(format(c, "08b") for b, block in enumerate(parts) for c in block[:sizes[b]])
+    need(stream[:4] == "0100", "not byte mode")
+    width = 8 if version < 10 else 16
+    length = int(stream[4:4 + width], 2)
+    end = 4 + width + 8 * length
+    need(end <= len(stream), "longer than the code")
+    rest = stream[end:]
+    pad = rest[min(4, len(rest)):]                                                      # the terminator, zeros to the next codeword, then EC 11 EC 11 ...
+    pad = pad[(len(stream) - len(pad)) % 8 and 8 - (len(stream) - len(pad)) % 8:] if pad else pad
+    need(set(rest[:len(rest) - len(pad)]) <= {"0"} and all(pad[k:k + 8] == ("11101100", "00010001")[k // 8 % 2] for k in range(0, len(pad), 8)), "padding wrong")
+    raw = bytes(int(stream[k:k + 8], 2) for k in range(4 + width, end, 8))
+    return raw.decode("utf-8"), {"version": version, "level": level, "mask": mask}
+
+
 class QrCode(unittest.TestCase):
     def test_reed_solomon_and_bits(self):
         # the classic example ("HELLO WORLD", version 1-M): its data codewords and the error correction that belongs to them
@@ -348,23 +458,55 @@ class QrCode(unittest.TestCase):
         with self.assertRaises(ValueError):
             qr.matrix("x" * 214)
 
-    def test_decodes(self):
-        try:
-            import cv2
-            import numpy as np
-        except ImportError:
-            self.skipTest("OpenCV not installed (decoding only checked where it is)")
-        det = cv2.QRCodeDetectorAruco() if hasattr(cv2, "QRCodeDetectorAruco") else cv2.QRCodeDetector()
-        for n in (20, 60, 95, 130, 180, 213):
-            text = ("https://%s:%d/#pair=" % (RP, PORT) + secrets.token_urlsafe(200))[:n]
-            m = qr.matrix(text)
-            img = np.full((len(m) + 8, len(m) + 8), 255, np.uint8)
-            for y, row in enumerate(m):
-                for x, v in enumerate(row):
-                    if v:
-                        img[y + 4, x + 4] = 0
-            img = cv2.resize(img, (img.shape[0] * 8,) * 2, interpolation=cv2.INTER_NEAREST)
-            self.assertEqual(det.detectAndDecode(img)[0], text, n)
+    def test_a_scanner_reads_it(self):
+        """The code read back the way a scanner does (qr_read, written apart from qr.py) -- on every machine, no library: a
+        link of every length a code can hold (each version up to 10 with its block layout, whatever mask Kontor chose), always
+        in the smallest code that holds it."""
+        holds = (14, 26, 42, 62, 84, 106, 122, 152, 180, 213)                          # bytes a version holds at level M
+        for n in range(1, 214):
+            link = ("https://%s:%d/#pair=" % (RP, PORT) + secrets.token_urlsafe(200))[:n]
+            text, how = qr_read(qr.matrix(link))
+            self.assertEqual((text, how["version"], how["level"]), (link, 1 + sum(n > h for h in holds), "M"), n)
+        self.assertEqual(qr_read(qr.matrix("Zugang für Küche & Büro – größer"))[0], "Zugang für Küche & Büro – größer")     # UTF-8
+
+    def test_every_mask_is_read(self):
+        # Kontor takes the mask with the lowest penalty; a scanner reads whichever the format bits name -- all eight, small and large
+        for text in ("https://%s:%d/#pair=abc" % (RP, PORT), "https://%s:%d/#pair=" % (RP, PORT) + "k" * 150):
+            raw = text.encode("utf-8")
+            version = len(qr.matrix(text)) // 4 - 4
+            for mask in range(8):
+                g = qr._Grid(version)
+                g.functions()
+                g.place(qr._interleave(qr._data_codewords(raw, version), version))
+                g.format(mask)
+                self.assertEqual(qr_read(g.masked(mask)), (text, {"version": version, "level": "M", "mask": mask}))
+
+    def test_the_reader_gives_up_on_a_wrong_code(self):
+        # the reader is no rubber stamp: what a scanner could not read (or would have to mend) is refused
+        text = "https://%s:%d/#pair=" % (RP, PORT) + "k" * 80
+        good = qr.matrix(text)
+        n = len(good)
+        self.assertEqual(qr_read(good)[0], text)
+
+        def changed(*cells):
+            m = [list(row) for row in good]
+            for x, y in cells:
+                m[y][x] = not m[y][x]
+            return m
+        for what, bad in (("a data module", changed((n - 1, n - 1))), ("one in the middle", changed((n // 2 + 2, n // 2 + 1))),
+                          ("a format bit", changed((8, 0), (n - 1, 8))), ("a finder pattern", changed((3, 3))),
+                          ("the timing pattern", changed((6, 10))), ("the dark module", changed((8, n - 8))),
+                          ("not a square", good[:-1]), ("no size of a code", [row[:-1] for row in good[:-1]])):
+            with self.assertRaises(ValueError, msg=what):
+                qr_read(bad)
+        g = qr._Grid(n // 4 - 4)                                                       # the mask named is not the mask used
+        g.functions()
+        g.place(qr._interleave(qr._data_codewords(text.encode("utf-8"), g.version), g.version))
+        g.format(3)
+        with self.assertRaises(ValueError):
+            qr_read(g.masked(5))
+        g.format(5)
+        self.assertEqual(qr_read(g.masked(5))[0], text)
 
 
 class FakeStore:
@@ -469,6 +611,35 @@ class Devices(unittest.TestCase):
         self.assertIsNone(self.d.get(dev["id"])); self.assertIsNone(self.d.challenge_take(c, "confirm", "s1"))     # its challenges went with it
         self.assertIsNone(self.d.remove(dev["id"])); self.assertIsNone(self.d.get("../x"))
         self.assertEqual(D.clean_name(""), "iPhone"); self.assertEqual(len(D.clean_name("x" * 100)), D.NAME_MAX)
+        # "only with Face ID" set by hand holds as set -- also with the last device gone (lost, removed): the password then
+        # signs nobody in from elsewhere until it is switched off at the Mac; never touched: on only while a device is added
+        self.assertFalse(self.d.passkey_only())                                        # (switched off above: off)
+        self.d.set_passkey_only(True)
+        self.assertTrue(self.d.store.files["devices.json"]["passkey_only"]); self.assertEqual(self.d.all(), [])
+        self.assertTrue(self.d.passkey_only())
+        self.d.add("z", k.cred, k.x, k.y, b"u" * 16, RP, 0)
+        self.assertTrue(self.d.passkey_only())                                         # one added again: as set
+        fresh = D.Devices(FakeStore(), clock=lambda: self.now[0])
+        new = fresh.add("n", k.cred, k.x, k.y, b"u" * 16, RP, 0)
+        self.assertNotIn("passkey_only", fresh.store.files["devices.json"]); self.assertTrue(fresh.passkey_only())
+        other = fresh.add("m", SoftKey().cred, k.x, k.y, b"w" * 16, RP, 0)
+        fresh.remove(other["id"])                                                      # one of two removed: nothing stored for it
+        self.assertNotIn("passkey_only", fresh.store.files["devices.json"]); self.assertTrue(fresh.passkey_only())
+        # the last one removed while it was on by itself (never set): it stays on, stored -- the iPhone lost and removed
+        fresh.remove(new["id"])
+        self.assertIs(fresh.store.files["devices.json"]["passkey_only"], True); self.assertTrue(fresh.passkey_only())
+        fresh.set_passkey_only(False)                                                  # switched off at the Mac: off, and it stays off
+        again = fresh.add("n", k.cred, k.x, k.y, b"u" * 16, RP, 0)
+        self.assertFalse(fresh.passkey_only())
+        fresh.remove(again["id"])
+        self.assertIs(fresh.store.files["devices.json"]["passkey_only"], False); self.assertFalse(fresh.passkey_only())
+        for odd in ("ja", 1, None, []):                                                # not a yes or no: as if not set (no device: off)
+            fresh.store.files["devices.json"]["passkey_only"] = odd
+            self.assertFalse(fresh.passkey_only(), odd)
+        # a damaged list was set aside (no devices, on): switched off at the Mac, it is off
+        self.d.store.files["devices.json"] = {"devices": [], "passkey_only": True, "damaged": {"kept": "x", "time": "2026-11-23 12:00"}}
+        self.assertTrue(self.d.passkey_only())
+        self.d.set_passkey_only(False); self.assertFalse(self.d.passkey_only()); self.assertTrue(self.d.damaged())
 
     def test_a_damaged_list_is_set_aside_and_fails_closed(self):
         import storage
@@ -490,6 +661,37 @@ class Devices(unittest.TestCase):
 
 
 class DevicesStore(unittest.TestCase):
+    def test_only_with_face_id_reads_the_list_once_and_a_failed_read_is_closed(self):
+        """An iPhone is added, "Nur mit Face ID" on by itself: the list was read twice for it, and a second read that failed
+        (a passing error) made it "off" -- open, the password signed in from elsewhere. One read; one that fails: closed."""
+        import storage
+        st = FakeStore()
+        d = D.Devices(st)
+        k = SoftKey()
+        d.add("x", k.cred, k.x, k.y, b"u" * 16, RP, 0)
+        self.assertTrue(d.passkey_only())
+        real, reads = st.load_shared, []
+
+        def fails_at(nth):
+            def load(name, default=None):
+                reads.append(name)
+                if len(reads) == nth:
+                    raise storage.StoreError("openssl not there")
+                return real(name, default)
+            return load
+        for nth in (1, 2, 3):
+            del reads[:]
+            st.load_shared = fails_at(nth)
+            self.assertTrue(d.passkey_only(), nth)
+            self.assertEqual(reads, ["devices.json"], nth)                              # read once, whatever becomes of it
+        st.load_shared = real
+        d.set_passkey_only(False)                                                      # switched off at the Mac: off while it reads ...
+        self.assertFalse(d.passkey_only())
+        st.broken = storage.StoreError("openssl not there")
+        self.assertTrue(d.passkey_only())                                              # ... and closed while it does not
+        st.broken = None
+        self.assertFalse(d.passkey_only())
+
     def test_not_writable_and_not_readable_right_now(self):
         import storage
         st = FakeStore()
@@ -611,6 +813,11 @@ class PageLists(unittest.TestCase):
         self.assertEqual(lst("NO_CONFIRM"), set(MA.CONFIRM_FREE | MA.CONFIRM_MAYBE))
         self.assertEqual(lst("SIGN_IN"), set(MA.SIGN_IN))
         self.assertEqual(len(re.findall(r"navigator\.credentials\.", js)), 2)            # both in pkCall, nowhere else
+        # "Nur mit Face ID": at the Mac it can be unticked whenever it is on -- also with no device left (a list that did not read)
+        box = re.search(r'<input type="checkbox" id="fz-pkonly"[^>]*>', js).group(0)
+        self.assertIn("${lokal && r && (r.devices || r.passkey_only) ? '' : 'disabled'}", box)
+        self.assertIn("${r && r.passkey_only ? 'checked' : ''}", box)                  # on is shown as on, with or without a device ...
+        self.assertIn("r && r.passkey_only && !r.devices ? `<div class=\"small muted\" id=\"fz-pkonly-note\">${t('pk_nur_ohne_geraet')}</div>`", js)       # ... then with what it means
         self.assertEqual(js.count("navigator.credentials"), 3)
 
 
@@ -1433,6 +1640,281 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(self.app.devices.all(), [])
         self.assertFalse(os.path.exists(os.path.join(self.dir, "devices.json.enc")))
 
+    def put_at_mac(self, cfg, **more):
+        self.remote[0] = False
+        return self.mac.call("/api/config", dict({"config": cfg, "anyway": True}, **more), method="PUT")
+
+    def test_booking_by_itself_is_switched_from_an_added_iphone_with_face_id(self):
+        """"Vollautomatisch buchen" (dry_run off) is a setting like any other: an added iPhone switches it with Face ID, as the
+        Mac does (decided 2026-11-23: from the iPhone everything goes as at the Mac) -- never without the confirmation."""
+        p, key = self.pair()
+        self.assertEqual(self.put_at_mac(dict(copy.deepcopy(self.app.config), dry_run=True))[0], 200)
+        self.assertTrue(self.app.config["dry_run"])
+        on = dict(copy.deepcopy(self.app.config), dry_run=False)
+        code, r = self.on_phone(p, "/api/config", {"config": on, "anyway": True}, method="PUT")
+        self.assertEqual(code, 403, r)                      # not without Face ID
+        self.assertTrue(self.app.config["dry_run"])
+        (code, r), _h, _b = self.confirmed(p, key, "/api/config", {"config": on, "anyway": True}, method="PUT")
+        self.assertEqual(code, 200, r); self.assertFalse(self.app.config["dry_run"])
+        self.assertFalse(self.app.store.load("config.json")["dry_run"])
+        off = dict(copy.deepcopy(self.app.config), dry_run=True)
+        self.assertEqual(self.confirmed(p, key, "/api/config", {"config": off, "anyway": True}, method="PUT")[0][0], 200)
+        self.assertTrue(self.app.config["dry_run"])
+
+    def test_links_to_files_on_the_mac_are_set_only_there(self):
+        """A property's documents are paths on the Mac: "doc_add" is refused from an iPhone -- and saving the settings from there
+        leaves them as they are (it took any path before)."""
+        p, key = self.pair()
+        code, r = self.at_mac("/api/properties", {"action": "create", "name": "Haus"})
+        iid = r["property"]["id"]
+        doc = os.path.join(self.dir, "Kaufvertrag.pdf")
+        with open(doc, "wb") as f:
+            f.write(b"%PDF-1.4 erfunden")
+        self.assertEqual(self.at_mac("/api/properties", {"action": "doc_add", "id": iid, "path": doc, "title": "Kaufvertrag"})[0], 200)
+        docs = lambda: [[d["path"] for d in im.get("documents") or []] for im in self.app.config["real_estate"]]
+        self.assertEqual(docs(), [[doc]])
+        self.assertEqual(self.confirmed(p, key, "/api/properties", {"action": "doc_add", "id": iid, "path": "/etc/hosts"})[0][0], 403)
+        cfg = copy.deepcopy(self.app.config)
+        cfg["real_estate"][0]["documents"] = [{"id": "d1", "title": "x", "path": "/etc/hosts", "kind": "", "added": ""}]
+        cfg["real_estate"][0]["notes"] = "vom iPhone"
+        cfg["real_estate"].append({"id": "im9", "name": "Neu", "calcs": [], "documents": [{"id": "d2", "title": "y", "path": "/etc/passwd"}]})
+        (code, r), _h, _b = self.confirmed(p, key, "/api/config", {"config": cfg}, method="PUT")
+        self.assertEqual(code, 200, r)
+        self.assertEqual(docs(), [[doc], []])                                          # as stored; a new property: none
+        self.assertEqual(self.app.config["real_estate"][0]["notes"], "vom iPhone")     # (the rest of what it saved: taken)
+        cfg = copy.deepcopy(self.app.config); cfg["real_estate"][0]["documents"] = []
+        self.assertEqual(self.confirmed(p, key, "/api/config", {"config": cfg}, method="PUT")[0][0], 200)
+        self.assertEqual(docs(), [[doc], []])                                          # nor removed from there
+        # a settings package brings none either -- from the iPhone (it took any path) or at the Mac: paths on another Mac
+        pkg = {"kontor_package": 1, "name": "x", "config": {"real_estate": [
+            {"id": iid, "name": "Haus", "calcs": [], "documents": [{"id": "d3", "title": "z", "path": "/etc/hosts"}]},
+            {"id": "im7", "name": "Hof", "calcs": [], "documents": [{"id": "d4", "title": "z", "path": "/Applications/Calculator.app"}]}]}}
+        for mode in ("merge", "replace"):
+            (code, r), _h, _b = self.confirmed(p, key, "/api/package/import", {"package": pkg, "mode": mode, "anyway": True})
+            self.assertEqual(code, 200, r)
+            self.assertEqual({im["id"]: [d["path"] for d in im.get("documents") or []] for im in self.app.config["real_estate"] if im["id"] in (iid, "im7")},
+                             {iid: [doc], "im7": []}, mode)
+            self.assertNotIn("/etc/hosts", json.dumps(self.app.config)); self.assertNotIn("Calculator", json.dumps(self.app.config))
+        self.assertEqual(self.at_mac("/api/package/import", {"package": pkg, "anyway": True})[0], 200)
+        self.assertEqual([d["path"] for d in self.app.config["real_estate"][0]["documents"]], [doc])
+        self.assertNotIn("/etc/hosts", json.dumps(self.app.config))
+        # ... and the package made here holds none of yours (the path names this Mac's user)
+        self.remote[0] = False
+        req = urllib.request.Request("http://127.0.0.1:%d/api/package/export?name=Vorlage" % self.srv.server_address[1])
+        out = self.mac.opener.open(req).read().decode("utf-8")
+        self.assertIn('"Haus"', out); self.assertNotIn("documents", out); self.assertNotIn("Kaufvertrag", out); self.assertNotIn(self.dir, out)
+        self.assertEqual(self.put_at_mac(cfg)[0], 200)                                 # at the Mac: as sent
+        self.assertEqual([im.get("documents") for im in self.app.config["real_estate"] if im["id"] == iid], [[]])
+
+    def test_a_backup_made_on_an_iphone_goes_without_the_assistants_memory(self):
+        """What the assistant was told to remember is carried elsewhere only at the Mac (its export is MAC_ONLY): a backup made
+        from an added iPhone held every note all the same -- also without the assistant's right "vom iPhone"."""
+        p, key = self.pair()
+        self.assertFalse(self.MA.assistant_mod.settings(self.app.config)["rights"]["remote"])
+        note = "Die Steuerberaterin heißt Erika Mustermann"
+        self.assertEqual(self.at_mac("/api/assistant/memory", {"action": "add", "text": note})[0], 200)
+        self.assertEqual(self.on_phone(p, "/api/assistant/memory")[0], 403)
+        (code, r), _h, _b = self.confirmed(p, key, "/api/backup", {"password": "sicherung-1234"})
+        self.assertEqual(code, 200, r)
+        from_phone = self.MA.backup_decrypt(r, "sicherung-1234")
+        self.assertNotIn("memory", from_phone); self.assertNotIn("Mustermann", json.dumps(from_phone, ensure_ascii=False))
+        self.assertTrue(from_phone["kontor_backup"] and from_phone["config"])          # (the rest of it: there)
+        code, r = self.at_mac("/api/backup", {"password": "sicherung-1234"})
+        at_mac = self.MA.backup_decrypt(r, "sicherung-1234")
+        self.assertEqual([n["text"] for n in at_mac["memory"]["notes"]], [note])
+        # loaded again (at the Mac): the notes that are here stay as they are -- the file brings none and takes none
+        mem = lambda: [(n["id"], n["text"]) for n in self.app.assistant.memory.export()["notes"]]
+        was = mem()
+        code, r = self.at_mac("/api/backup/restore", {"backup": from_phone})
+        self.assertEqual(code, 200, r); self.assertEqual(mem(), was)
+        self.assertNotIn(self.MA.tr("s_teil_gedaechtnis"), r["parts"])
+
+    def test_only_with_face_id_holds_without_a_certificate_too(self):
+        """"Nur mit Face ID hinzugefügter iPhones" is on, the access then runs without a certificate (no Face ID over http): the
+        password alone signs in from elsewhere no more than before -- it did, and the page went on showing the switch as on."""
+        p, key = self.pair()
+        self.assertEqual(self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})[1].get("passkey_only"), True)
+        cfg = copy.deepcopy(self.app.config); cfg["ui"]["tls_cert"], cfg["ui"]["tls_key"] = "", ""      # as "Ohne Zertifikat einschalten" leaves it
+        self.assertEqual(self.put_at_mac(cfg)[0], 200)
+        self.assertIsNone(self.app.passkey_site()); self.assertTrue(self.app.passkey_only())
+        over_https = self.MA.tls_connection
+        self.MA.tls_connection = lambda conn: False                                    # (from elsewhere, over http now)
+        try:
+            c = self.phone()
+            code, r = self.on_phone(c, "/api/login", {"password": "sehr-geheimes-passwort"})
+            self.assertEqual((code, r.get("passkey_only"), r.get("csrf")), (403, True, None))
+            self.assertEqual(self.on_phone(c, "/api/status")[0], 401)
+            self.assertEqual(self.on_phone(c, "/api/login", {"password": "falsch-falsch"})[0], 403)          # (not even tried)
+            # after a restart the password opens the data once -- and still no session comes of it
+            self.app.sessions.drop_all(); self.app.store.close()
+            code, r = self.on_phone(c, "/api/login", {"password": "sehr-geheimes-passwort"})
+            self.assertEqual((code, r.get("passkey_only"), r.get("passkey_needed"), r.get("csrf")), (403, True, None, None))
+            self.assertTrue(self.app.store.is_open); self.assertEqual(self.on_phone(c, "/api/status")[0], 401)
+            # at the Mac the password signs in as always; switched off there, it signs in from elsewhere again (to look)
+            self.remote[0] = False
+            code, r = self.mac.call("/api/login", {"password": "sehr-geheimes-passwort"})
+            self.assertEqual(code, 200, r); self.mac.csrf = r["csrf"]
+            self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": False})[0], 200)
+            code, r = self.on_phone(c, "/api/login", {"password": "sehr-geheimes-passwort"})
+            self.assertEqual(code, 200, r); c.csrf = r["csrf"]
+            self.assertTrue(self.on_phone(c, "/api/status")[1]["read_only"])
+        finally:
+            self.MA.tls_connection = over_https
+
+    def test_only_with_face_id_holds_as_set_also_with_no_iphone_left(self):
+        """The switch was set by hand (stored), then the last iPhone was removed (lost): it holds as set -- the password signs
+        nobody in from elsewhere, with a certificate or without. Nobody is locked out by it: at the Mac the password signs in
+        as always, the switch can always be switched off there (and on only while an iPhone is added), and the refusal from
+        elsewhere says where. Never touched, it is on only while an iPhone is added. A list that did not read: closed."""
+        p, key = self.pair()
+        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": False})[0], 200)
+        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": True})[0], 200)
+        did = self.at_mac("/api/devices")[1]["devices"][0]["id"]
+        self.assertEqual(self.at_mac("/api/devices/remove", {"id": did})[0], 200)
+        self.assertTrue(self.app.store.load("devices.json")["passkey_only"])           # (as stored: on)
+        self.assertTrue(self.app.passkey_only())
+        info = self.at_mac("/api/remote")[1]
+        self.assertEqual((info["passkey_only"], info["devices"]), (True, 0))           # the page: ticked, with its note (PageLists, the browser test)
+        self.assertEqual((self.at_mac("/api/devices")[1]["passkey_only"], self.on_phone(self.phone(), "/api/session")[1]["passkey"]), (True, False))
+        with_cert = copy.deepcopy(self.app.config)
+        for https in (True, False):                                                    # with the certificate and without
+            if not https:
+                cfg = copy.deepcopy(self.app.config); cfg["ui"]["tls_cert"], cfg["ui"]["tls_key"] = "", ""
+                self.assertEqual(self.put_at_mac(cfg)[0], 200)
+            over = self.MA.tls_connection
+            self.MA.tls_connection = (lambda conn: self.remote[0]) if https else (lambda conn: False)
+            try:
+                c = self.phone()
+                code, r = self.on_phone(c, "/api/login", {"password": "sehr-geheimes-passwort"})
+                self.assertEqual((code, r.get("passkey_only"), r.get("csrf")), (403, True, None), https)
+                self.assertIn(self.MA.tr("zugang"), r["error"]); self.assertIn("Mac", r["error"])      # says where it is changed
+                self.assertEqual(self.on_phone(c, "/api/status")[0], 401)
+            finally:
+                self.MA.tls_connection = over
+        self.assertEqual(self.put_at_mac(with_cert)[0], 200)
+        # at the Mac itself: the password signs in as always, whatever the switch says
+        self.assertEqual(self.at_mac("/api/lock", {})[0], 200)
+        self.remote[0] = False
+        code, r = self.mac.call("/api/login", {"password": "sehr-geheimes-passwort"})
+        self.assertEqual(code, 200, r); self.mac.csrf = r["csrf"]
+        # switched off there: the password signs in from elsewhere again (to look) -- and on again only once an iPhone is added
+        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": False})[0], 200)
+        self.assertFalse(self.app.passkey_only())
+        c = self.phone()
+        code, r = self.on_phone(c, "/api/login", {"password": "sehr-geheimes-passwort"})
+        self.assertEqual(code, 200, r); c.csrf = r["csrf"]
+        self.assertTrue(self.on_phone(c, "/api/status")[1]["read_only"])
+        code, r = self.at_mac("/api/remote", {"action": "settings", "passkey_only": True, "offline_copy": False})
+        self.assertEqual((code, r.get("error")), (400, self.MA.tr("s_pk_nur_ohne_geraet")))
+        self.assertFalse(self.app.passkey_only()); self.assertTrue(self.app.offline_copy())      # (nothing of that request was taken)
+        self.pair(key=SoftKey())
+        self.assertFalse(self.app.passkey_only())                                      # (an iPhone added: still as set -- off)
+        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": True})[0], 200)
+        self.assertEqual(self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})[0], 403)
+        # never set by hand: on as soon as an iPhone is added -- and it stays on when the last one is removed (the iPhone
+        # lost): the page showed it as on, the password signs nobody in from elsewhere; switched off at the Mac, as always
+        self.app.devices._update(lambda doc: doc.pop("passkey_only", None))
+        self.assertTrue(self.app.passkey_only()); self.assertNotIn("passkey_only", self.app.store.load("devices.json"))
+        for d in self.at_mac("/api/devices")[1]["devices"]:
+            self.assertEqual(self.at_mac("/api/devices/remove", {"id": d["id"]})[0], 200)
+        self.assertIs(self.app.store.load("devices.json")["passkey_only"], True)
+        info = self.at_mac("/api/remote")[1]
+        self.assertEqual((info["passkey_only"], info["devices"]), (True, 0))           # (the page: ticked, with its note)
+        code, r = self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})
+        self.assertEqual((code, r.get("passkey_only")), (403, True))
+        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": False})[0], 200)
+        self.assertEqual(self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})[0], 200)
+        # switched off by hand it stays off: an iPhone added and removed again changes nothing of it
+        self.pair(key=SoftKey())
+        self.assertFalse(self.app.passkey_only())
+        for d in self.at_mac("/api/devices")[1]["devices"]:
+            self.assertEqual(self.at_mac("/api/devices/remove", {"id": d["id"]})[0], 200)
+        self.assertIs(self.app.store.load("devices.json")["passkey_only"], False)
+        self.assertEqual(self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})[0], 200)
+        # the list damaged: closed, as the rule says -- and at the Mac it is switched off like any setting
+        self.pair(key=SoftKey())
+        path = os.path.join(self.dir, "devices.json.enc")
+        raw = bytearray(open(path, "rb").read()); raw[len(raw) // 2] ^= 0x01
+        with open(path, "wb") as f:
+            f.write(bytes(raw))
+        self.app.store._cache.clear()
+        self.assertTrue(self.app.passkey_only()); self.assertEqual(self.app.devices.all(), [])
+        info = self.at_mac("/api/remote")[1]
+        self.assertEqual((info["passkey_only"], info["devices"]), (True, 0))
+        self.assertEqual(self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})[0], 403)
+        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "passkey_only": False})[0], 200)
+        self.assertFalse(self.app.passkey_only())
+        self.assertEqual(self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})[0], 200)
+
+    def test_a_certificate_that_does_not_load_is_never_replaced_by_plain_http(self):
+        """The certificate set for the access does not load (the file is gone or damaged): Kontor does not listen at the address
+        for other devices at all and says why under Zugang -- it served it over plain http before, without a word."""
+        MA = self.MA
+        made = []
+
+        class Listener:
+            def __init__(self, addr, handler):
+                self.addr, self.socket, self.closed = addr, object(), False
+                made.append(self)
+
+            def server_close(self):
+                self.closed = True
+
+            def serve_forever(self):
+                pass
+        with mock.patch.object(MA, "_Server", Listener):
+            self.app._handler, self.app.remote_listening = object(), None
+            with self.assertLogs("kontor", level="ERROR") as cm:
+                self.app.start_remote()                                                # (the certificate of the test: no such file)
+                self.app.start_remote()                                                # the schedule tries again: said once
+        self.assertEqual(len(made), 2); self.assertTrue(all(x.closed for x in made))
+        self.assertIsNone(self.app.remote_listening)
+        self.assertEqual(len([x for x in cm.output if "Certificate not loaded" in x]), 1, cm.output)
+        info = self.app.remote_info()
+        self.assertEqual((info["listening"], info["tls"]), (False, True))
+        self.assertEqual(info["error"], MA.tr("s_zertifikat_laedt_nicht"))             # Kontor's words -- the raw error only in the log
+        self.assertNotIn("Errno", info["error"]); self.assertNotIn("No such file", info["error"])
+        self.assertTrue(any("No such file" in x or "Errno" in x for x in cm.output), cm.output)
+        # the address not there yet (Tailscale not connected): the page's own line says so -- no error text of the system beside it
+        def no_address(addr, handler):
+            raise OSError(49, "Can't assign requested address")
+        with mock.patch.object(MA, "_Server", no_address), self.assertLogs("kontor", level="ERROR") as cm2:
+            self.app.start_remote(); self.app.start_remote()
+        self.assertEqual((self.app.remote_listening, self.app.remote_info()["error"], len(cm2.output)), (None, None, 1), cm2.output)
+        # without one set (your choice under Zugang): http, as before
+        cfg = copy.deepcopy(self.app.config); cfg["ui"]["tls_cert"], cfg["ui"]["tls_key"] = "", ""
+        self.app.config = MA.merged_config(cfg)
+        with mock.patch.object(MA, "_Server", Listener):
+            self.app.start_remote()
+        self.assertEqual((self.app.remote_listening, self.app.remote_error, made[-1].closed), (("http", "100.64.1.2"), None, False))
+        self.app.remote_listening = None
+
+    def test_what_kontor_entered_is_taken_back_from_an_added_iphone_too(self):
+        """Kategorisieren -> Eingetragen: taking back goes at the Mac and from an added iPhone that may change things, with
+        Face ID (a session signed in with the password: tests/test_e2e.py)."""
+        import fixtures as F
+        import test_e2e as E
+        from datetime import date
+        p, key = self.pair()
+        E.MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 10, 20), -80.0, "Bauhaus", "Werkzeug")]
+        E.MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {})]
+        self.addCleanup(setattr, E.MockBridge, "extra_cats", [])
+        self.app.do_run(True, False, full=True)
+        tid = next(t.id for t in self.app.ledger.txs if t.name == "Bauhaus")
+        sets = lambda: [w for b in E.MockBridge.instances for w in b.written if w[0] == "set" and w[2] is not None]
+        code, r = self.at_mac("/api/categories/assign", {"ids": [tid], "category": "Haushalt / Werkzeug", "wait": True})
+        self.assertEqual((code, r["mm"]["written"]), (200, 1))
+        w = self.on_phone(p, "/api/categories/written")[1]
+        self.assertEqual(([x["id"] for x in w["items"]], w["local"]), ([tid], True))
+        body = {"ids": [tid], "wait": True}
+        code, r = self.on_phone(p, "/api/categories/undo", body)
+        self.assertEqual((code, r.get("confirm")), (403, "needed"))                    # without Face ID: nothing
+        n = len(sets())
+        (code, r), _h, _b = self.confirmed(p, key, "/api/categories/undo", body)
+        self.assertEqual((code, r.get("undone")), (200, 1), r)
+        self.assertEqual(sets()[n:], [("set", tid, F.uid("cat:Unkategorisiert"))])
+        self.assertEqual(self.on_phone(p, "/api/categories/written")[1]["items"], [])
+
 
 class BrowserFaceId(unittest.TestCase):
     """The pages with Chromium's virtual authenticator in place of Face ID: the Mac shows the QR code's link, the iPhone adds
@@ -1476,6 +1958,27 @@ class BrowserFaceId(unittest.TestCase):
                 mac.wait_for_selector("#shell:not(.hidden)")
                 mac.goto("http://127.0.0.1:%d/#settings/access" % port)
                 mac.wait_for_selector("#dev-add:not([disabled])")
+                # switched on, but the address is not there (yet): the page's own line -- or Kontor's reason in its place, never
+                # both at once and never an error text of the system
+                warn = "[data-ex='settings.access.iphone'] .banner.warn"
+                self.assertEqual(mac.inner_text(warn).strip(), mac.evaluate("() => t('fern_an_wartet')"))
+                app.remote_error = MA.tr("s_zertifikat_laedt_nicht")
+                mac.reload(); mac.wait_for_selector("#dev-add:not([disabled])")
+                self.assertEqual(mac.inner_text(warn).strip(), MA.tr("s_zertifikat_laedt_nicht"))
+                app.remote_error = None
+                # "Nur mit Face ID": no iPhone added and never set -- off and not to be switched on; set by hand (the iPhone
+                # lost and removed) it is shown as on, with what that means, and the Mac can switch it off
+                self.assertEqual((mac.is_checked("#fz-pkonly"), mac.is_disabled("#fz-pkonly"), mac.query_selector("#fz-pkonly-note")), (False, True, None))
+                app.devices.set_passkey_only(True)
+                mac.reload(); mac.wait_for_selector("#fz-pkonly:not([disabled])")
+                self.assertTrue(mac.is_checked("#fz-pkonly"))
+                self.assertEqual(mac.inner_text("#fz-pkonly-note").strip(), mac.evaluate("() => t('pk_nur_ohne_geraet')"))
+                mac.uncheck("#fz-pkonly")
+                mac.wait_for_selector("#fz-pkonly[disabled]")
+                self.assertFalse(app.devices.passkey_only()); self.assertFalse(mac.is_checked("#fz-pkonly"))
+                self.assertIsNone(mac.query_selector("#fz-pkonly-note"))
+                app.devices._update(lambda doc: doc.pop("passkey_only", None))            # (as never set, for what follows)
+                mac.wait_for_selector("#dev-add:not([disabled])")
                 mac.click("#dev-add")
                 mac.wait_for_selector(".pair-card .qr svg path")
                 url = mac.get_attribute("#pair-copy", "data-url")
@@ -1506,6 +2009,15 @@ class BrowserFaceId(unittest.TestCase):
                 got = phone.evaluate("() => api('/api/categories/proposals', {done_items: 'test-a'}).then(r => r.ok, e => 'error: ' + e.message)")
                 self.assertEqual(got, True)
                 self.assertEqual(done(), ["test-a"])
+                # booking by itself is a setting like any other (switched from an added iPhone with Face ID, as at the Mac);
+                # a backup made here says that it goes without the assistant's memory
+                phone.evaluate("() => { location.hash = '#accounts/rules'; }")
+                phone.wait_for_selector("#auto-book", state="attached")               # (the switch draws its own knob over it)
+                self.assertFalse(phone.is_disabled("#auto-book"))
+                self.assertNotIn(phone.evaluate("() => t('nur_am_mac_klammer')"), phone.inner_text("[data-ex='accounts.rules.auto']"))
+                phone.evaluate("() => { location.hash = '#settings/backup'; }")
+                phone.wait_for_selector("#bk-save")
+                self.assertIn(phone.evaluate("() => t('sicherung_ohne_gedaechtnis')"), phone.inner_text("[data-ex='settings.backup.backup']"))
                 # Face ID fails: refused at once, the page offers a tap (Safari wants one) -- cancelled, nothing changes
                 cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": False})
                 phone.evaluate("() => { window.__r = api('/api/categories/proposals', {done_items: 'test-b'}).then(r => 'taken', e => 'refused: ' + e.message); }")

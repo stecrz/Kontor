@@ -19,6 +19,8 @@ things that let a program reach beyond itself:
     and the assistant's downloads come from and that they are checked;
   - the two files of this check themselves -- a change to the check is always shown, since it decides about the update
     after it;
+  - the three files of Kontor's own Python -- which program is loaded, tried and started, and what runs in it first: a
+    change to them is always shown as well;
   - in a git clone, where the whole repository arrives and not only the program: every file of it that is no part of the
     program and no ordinary file of its tests and development (ready-made programs, caches, helpers' folders).
 Nothing new or changed among these: the update is installed as before, without a word. Each finding is then judged (judge):
@@ -155,6 +157,18 @@ PASSIVE = (".md", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".icns", ".js
 PASSIVE_NAMES = frozenset(("LICENSE", "NOTICE", "VERSION", "CHANGELOG.md", "README.md", "ROADMAP.md", "CLAUDE.md"))
 OWN = frozenset(("src/update/updates.py", "src/update/update_guard.py"))          # this check: any change to it is shown
 OWN_MODULES = frozenset(o.rsplit("/", 1)[-1][:-3] for o in OWN)                    # ... by the name it is imported with
+# Kontor's own Python: the files that decide which program is loaded, unpacked, compared, signed, tried and started, and what
+# runs in it first. Kept as a whole like the check itself: any change to one of them -- a new or changed function, a new line
+# at its top; not a comment or an explanation -- is shown, in the entry named here. What starts a program there takes nothing
+# from its caller that says which one (CHECKED below), so a change that makes another program run has to be made in them.
+WHOLE = {"src/update/pyboot.py": "python", "src/update/pyruntime.py": "python", "src/update/pyselftest.py": "python"}
+WHOLE_MODULES = frozenset(w.rsplit("/", 1)[-1][:-3] for w in WHOLE)
+# ... and what the rest of the program uses of them: the start and its words to the starter, the folder (an uninstall), the
+# job and the build's name for the pages. Anything else of these files, touched from another one -- the path of a build, the
+# state file, a function that tries or starts -- is shown (a test keeps the list to what is used)
+WHOLE_OPEN = frozenset(("pyboot.is_start", "pyboot.start", "pyboot.ready", "pyboot.watch", "pyboot.starter", "pyboot.notes", "pyboot.serves",
+                        "pyboot.launch_python", "pyboot.folder", "pyboot.EX_RESTART",
+                        "pyruntime.Runtime", "pyruntime.remove_all", "pyruntime.REPO", "pyruntime.BUILD"))
 SRC = "src"         # the program's parts: src/<area>/<part>.py, imported as <part> -- each area is on Python's path (kontor.sources)
 # ... and what the rest of the program may use of it (anything else of these two files, touched from outside, is shown)
 # (updates.install is not among them: it is used in one small function of the service, a rule below -- anywhere else it is shown)
@@ -183,7 +197,9 @@ RULES = {"src/server/service.py": ("bind_allowed", "_sec_headers", "_host_ok", "
          # ... and in the assistant: the index it is checked against, what goes without a card, no change once web text is there
          "src/assistant/assistant.py": ("_own", "_trusted", "_propose"),
          "src/assistant/llm_local.py": ("sandbox_profile", "host_allowed", "_safe_join"),
-         "src/finance/security_names.py": ("valid_isin",), "src/moneymoney/mm_bridge.py": (), "src/documents/receipts.py": ("external_ok", "inside")}
+         # ... what goes to OpenFIGI, under which name, and that a redirect is followed nowhere (_NoRedirect.redirect_request)
+         "src/finance/security_names.py": ("valid_isin", "redirect_request", "AGENT"), "src/moneymoney/mm_bridge.py": (),
+         "src/documents/receipts.py": ("external_ok", "inside")}
 # functions that look themselves at what they are handed before it reaches out (a fixed program, a fixed address, a path that
 # is checked): who calls them cannot make them do anything else, so their callers are not followed. Each is kept as a whole.
 CHECKED: Dict[str, Tuple[str, ...]] = {
@@ -200,7 +216,10 @@ CHECKED: Dict[str, Tuple[str, ...]] = {
     "src/finance/security_names.py": ("_post", "lookup"),                             # one fixed address; ISINs only
     # Kontor's own Python: the starter runs only the program inside Kontor's own .python/ that the state file names, with
     # Kontor's own kontor.py (or itself anew); a build is tried alone (-I -S -B) and only from inside that folder; Apple's
-    # xattr and codesign only on a folder inside it
+    # xattr and codesign only on a folder inside it. None of them is handed the folder, a file or words to run: the program
+    # folder stands in pyboot.py (PROGRAM, a rule), a build goes by its plain name (pyboot.root_in, exe_in), the words are
+    # fixed or those the process was started with -- a function that took its folder from the caller would run whatever a
+    # new, unread caller put there (review before 3.18.0)
     "src/update/pyboot.py": ("_serve", "_again"), "src/update/pyruntime.py": ("run_python", "unmark", "sign"),
     "src/assistant/web_reader.py": ("ask_claude",),                                     # one fixed address (Anthropic's interface), the key in its header; nothing else of the request counts
 }
@@ -214,9 +233,12 @@ for _rel, _names in (("src/server/service.py", ("_is_local", "_loopback", "_upda
                      ("src/assistant/llm_local.py", ("_fetch", "pick_asset", "listing", "repo_files", "latest_runtime", "RUNTIME_REPO", "RELEASES_URL")),
                      # Kontor's own Python (3.17.12): the one build that is loaded and from where, with its size and SHA-256; that
                      # it is compared with its archive and tried before the switch, in this order; which program the starter
-                     # takes for the service and which one launchd starts; who may ask for it (only at the Mac)
-                     ("src/update/pyruntime.py", ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work")),
-                     ("src/update/pyboot.py", ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python")),
+                     # takes for the service and which one launchd starts; who may ask for it (only at the Mac) -- and every
+                     # function and setting that decides what is unpacked, compared, signed, tried or started, and where
+                     ("src/update/pyruntime.py", ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work",
+                                                  "starts", "run_python", "unmark", "sign", "programs", "_env", "_sha")),
+                     ("src/update/pyboot.py", ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python",
+                                               "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again")),
                      ("src/server/service.py", ("_python_do",))):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + _names
 CHECKED["src/server/service.py"] = CHECKED["src/server/service.py"] + ("_update_install",)
@@ -325,11 +347,13 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     # Kontor's own Python: which build is loaded from where and that it is checked, compared and tried before anything is
     # switched; which program runs the service -- a change can load, start or keep another program. A newer build changes
     # the lines that name it: asked about as well, as one entry
-    ("python", "risk", {"src/update/pyruntime.py": ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work"),
-                        "src/update/pyboot.py": ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python"),
+    ("python", "risk", {"src/update/pyruntime.py": ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work",
+                                                    "starts", "run_python", "unmark", "sign", "programs", "_env", "_sha"),
+                        "src/update/pyboot.py": ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python",
+                                                 "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again"),
                         "src/server/service.py": ("_python_do",)}),
-    # what goes to OpenFIGI (only ISINs) -- after a click, but not shown before
-    ("isin", "risk", {"src/finance/security_names.py": ("valid_isin",)}),
+    # what goes to OpenFIGI (only ISINs, under a plain name, to that host alone: no redirect is followed) -- after a click, but not shown before
+    ("isin", "risk", {"src/finance/security_names.py": ("valid_isin", "redirect_request", "AGENT")}),
     # which receipt files Kontor hands out or opens
     ("receipts", "risk", {"src/documents/receipts.py": ("external_ok", "inside")}),
 )
@@ -478,7 +502,7 @@ def digest(files: Dict[str, bytes], whole: bool = False) -> str:
 def kept() -> Set[str]:
     """The files this check names (itself, rules, checked functions): read from the installed program even when the new
     version no longer has them -- so that one of them gone is seen."""
-    return set(OWN) | set(RULES) | set(CHECKED) | set(PAGE_RULES) | set(WORDS)
+    return set(OWN) | set(WHOLE) | set(RULES) | set(CHECKED) | set(PAGE_RULES) | set(WORDS)
 
 
 def _alike(rel: str) -> str:
@@ -744,6 +768,8 @@ class _Py:
         self.exports: Set[str] = set()                        # names of this file (at its top) for something that reaches out
         self.home: Set[str] = set()                           # names of this file (settings, functions) that lead to the program's folder
         self.home_attrs: Set[str] = set()                     # ... and values kept in an object (self.base = HERE)
+        self.kept: Set[str] = set()                           # ... those of them a line of this file sets, and the same of
+        self.kept_anywhere: Set[str] = set()                  # every file: read in another one (app.program_dir), they lead there too
         self.writers: Dict[int, Tuple[str, List[str], Set[str]]] = {}     # functions that write where they are told: (name, takes, which of it)
         self.echo: Dict[str, Set[int]] = {}                   # functions that give back what they are given: which of it (by place ...
         self.echo_names: Dict[str, Set[str]] = {}             # ... and by name)
@@ -918,8 +944,9 @@ class _Py:
             if how and real.split(".")[0] not in self.local:
                 return ("detour", path) if how == "whole" or self._risky_path(real) else None
             path = real
-            if path.split(".")[0] in OWN_MODULES and _module(self.rel) not in OWN_MODULES and ".".join(path.split(".")[:2]) not in OWN_OPEN:
-                return "detour", path                          # the update check, touched from outside
+            for mods, free in ((OWN_MODULES, OWN_OPEN), (WHOLE_MODULES, WHOLE_OPEN)):
+                if path.split(".")[0] in mods and _module(self.rel) not in mods and ".".join(path.split(".")[:2]) not in free:
+                    return "detour", path                      # the update check, or Kontor's own Python, touched from outside
             if isinstance(getattr(node, "ctx", None), (ast.Store, ast.Del)) and parts and (root in self.modules or path.split(".")[0] in self.local):
                 return "detour", path + " ="                   # something of another part of the program replaced from outside
             if self._risky_path(path):
@@ -1257,22 +1284,24 @@ class _Py:
 
     def _leads(self, x: Optional[ast.AST], names: Set[str], depth: int = 0) -> bool:
         """Does the value of this piece of code come from one of these names -- or from something that leads to the program's
-        folder: such a name of another part of the program (updates.HERE), a value an object keeps for it (self.base), where
-        the program was started from (sys.argv)? Followed through what builds a path or hands a value on (joining, cutting,
-        putting into a list and taking out again, a function that gives back what it is given) -- not through a call that
-        makes something else of it (reading the file, asking whether it exists)."""
+        folder: such a name of another part of the program (updates.HERE), a value an object keeps for it (self.base; also
+        one that another file put there: app.program_dir, read in any part), where the program was started from (sys.argv),
+        the Python it runs in (sys.executable: Kontor's own lies in the program's folder)? Followed through what builds a
+        path or hands a value on (joining, cutting, putting into a list and taking out again, a function that gives back
+        what it is given) -- not through a call that makes something else of it (reading the file, asking whether it
+        exists)."""
         if x is None or depth > 40:
             return False
         go = lambda y: self._leads(y, names, depth + 1)       # noqa: E731
         if isinstance(x, ast.Name):
             return x.id in names
         if isinstance(x, ast.Attribute):
-            if x.attr in self.home_attrs:
+            if x.attr in self.home_attrs or x.attr in self.kept_anywhere:
                 return True
             root, parts = self._chain(x)
             if root in self.bound and not self.bound[root].startswith("."):
                 path = ".".join([self.bound[root]] + parts).split(".")
-                if path[:2] in (["sys", "argv"], ["sys", "path"]):
+                if path[:1] == ["sys"] and path[1:2] in (["argv"], ["path"], ["executable"], ["prefix"], ["base_prefix"], ["exec_prefix"]):
                     return True
                 for i in range(len(path) - 1, 0, -1):
                     other = self.world.get(".".join(path[:i]))
@@ -1364,11 +1393,16 @@ class _Py:
             return None                                        # (a text's replace takes two)
         return [f.value] + args + list(kws.values())
 
-    def _writes(self) -> None:
+    def keeps(self) -> None:
+        """self.base = HERE: a value an object keeps for the program's folder -- its name leads there, wherever it is read."""
         seeds = self.home | {HOME_NAME}
-        for st in self.nodes:                                  # self.base = HERE: a value an object keeps for the program's folder
+        for st in self.nodes:
             if isinstance(st, ast.Assign) and self._leads(st.value, seeds):
-                self.home_attrs.update(t.attr for t in st.targets if isinstance(t, ast.Attribute))
+                self.kept.update(t.attr for t in st.targets if isinstance(t, ast.Attribute))
+        self.home_attrs |= self.kept
+
+    def _writes(self) -> None:
+        self.keeps()
         self.written: List[Tuple[ast.Call, List[ast.AST]]] = []
         for call in self.calls:
             where = self._written(call)
@@ -1662,7 +1696,7 @@ class _Py:
                         self._note("rule", name, _same(st), _show(st), _at(st, name=name, where=name))
         self._rule_changes()
         self._sources()
-        if _own(self.rel):
+        if _own(self.rel) or self.rel in WHOLE:
             self._note("guard", "", _same(self.tree), self.rel)
 
     def _rule_changes(self) -> None:
@@ -1874,7 +1908,12 @@ def _analyse(files: Dict[str, bytes], names: List[str], local: Set[str]) -> Tupl
     for _ in range(20):                                        # names for what reaches out, also through other files
         if not any([p.aliases() for p in parsed]):
             break
+    anywhere: Set[str] = set()                                 # what an object keeps for the program's folder, set in any file:
+    for p in parsed:                                           # known before a file's writes are looked at, whatever the order
+        p.keeps()
+        anywhere |= p.kept
     for p in parsed:
+        p.kept_anywhere = anywhere
         p.find()
     # a function that hands what it is given on to a place that reaches out: whoever uses it is such a place too -- in any
     # file, and so on, until nothing new is found
@@ -2657,7 +2696,8 @@ def judge(pairs: List[Tuple[Tuple[str, str, str], Dict[str, object]]], old_files
     another's place or arrives unread, a change of the check itself and of a rule that is no plain table -- critical; a call
     that was there and is changed, and what feeds such a call -- review, one entry per way out; a rule that is only stricter
     -- plain (RULE_GROUPS). What else a file of the check itself holds is in the check's own finding:
-    any change to it is critical anyway, its lines are the file's changes."""
+    any change to it is critical anyway, its lines are the file's changes. A file kept as a whole beside its rules (WHOLE)
+    is a part of its entry: its lines are what changed outside the parts named with it."""
     old_info: dict = old_scan[2] if len(old_scan) > 2 else {}
     new_info: dict = new_scan[2] if len(new_scan) > 2 else {}
     texts: Dict[Tuple[str, str], List[str]] = {}
@@ -2717,6 +2757,17 @@ def judge(pairs: List[Tuple[Tuple[str, str, str], Dict[str, object]]], old_files
         return proven[(rel, name)]
 
     guarded = {key[1] for key, _f in pairs if key[0] == "guard"}
+    named: Dict[str, List[Tuple[str, str, str]]] = {}          # of a file kept as a whole (WHOLE): what else is found in it
+    for key, _f in pairs:
+        if key[1] in WHOLE and key[0] != "guard":
+            named.setdefault(key[1], []).append(key)
+
+    def elsewhere(side: str, rel: str) -> Set[int]:
+        """The lines of a file that only explain, and those that stand in a part of their own (a rule, a function that reaches
+        out): the file's own part shows what changed beside them."""
+        info = old_info if side == "old" else new_info
+        return quiet(side, rel) | {i for key in named.get(rel, ()) for a, b in (info.get(key) or {}).get("spans", []) for i in range(a, b + 1)}
+
     judged: List[Tuple[Tuple[int, int, int], Dict[str, object], Tuple[str, str, str], str]] = []      # (order, finding, key, name)
     for i, (key, f) in enumerate(pairs):
         kind, rel, what = key
@@ -2728,7 +2779,7 @@ def judge(pairs: List[Tuple[Tuple[str, str, str], Dict[str, object]]], old_files
         way = list(inf.get("way") or ["other", ""])
         level, topic, arg = L_CRITICAL, kind, rel
         if kind == "guard":
-            topic = "check"
+            topic = WHOLE.get(rel, "check")
         elif kind == "rule" and rule is None:
             topic, arg = "rules", name                         # a rule nobody judged: a risk
         elif rule is not None and (kind == "rule" or kind in ("call", "around") and rule[1] in ("allow", "deny", "shield")):
@@ -2745,8 +2796,11 @@ def judge(pairs: List[Tuple[Tuple[str, str, str], Dict[str, object]]], old_files
             topic = WORD_TOPIC if inf.get("words") and rel in WORDS else "detour"
         elif kind in ("call", "around"):
             new_way = kind == "call" and bool(f.get("new"))   # a new call: a new way out; else what goes over one there is already
-            topic, arg = ("new_" if new_way else "way_") + way[0], way[1]
-            level = L_CRITICAL if new_way else L_REVIEW
+            if not new_way and rel in WHOLE:
+                topic = WHOLE[rel]                             # ... in a file kept as a whole: a part of its entry, a risk
+            else:
+                topic, arg = ("new_" if new_way else "way_") + way[0], way[1]
+                level = L_CRITICAL if new_way else L_REVIEW
         elif kind == "file":
             topic = "script" if str(new_scan[0].get(key, "")).startswith(LINES) else "file"
         elif kind == "place":
@@ -2773,7 +2827,10 @@ def judge(pairs: List[Tuple[Tuple[str, str, str], Dict[str, object]]], old_files
         seen.add(place)
         if f["level"] == L_PLAIN:
             continue
-        shown, more = _excerpt(key, f, lines, quiet, old_scan, new_scan, old_info, new_info)
+        shown, more = _excerpt(key, f, lines, elsewhere if key[0] == "guard" else quiet, old_scan, new_scan, old_info, new_info)
+        if key[0] == "guard" and not shown and not more and not f.get("gone") and named.get(key[1]):
+            f["dup"] = True                                   # (all of it stands in the parts named with it)
+            continue
         take = min(len(shown), budget[0])
         budget[0] -= take
         if shown:

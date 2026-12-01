@@ -111,12 +111,27 @@ class Conflicts(unittest.TestCase):
         C.set_standard([{"name": "Unkategorisiert", "path": "Unkategorisiert", "default": True}])
         try:
             d = C.empty()
+            by_id = {t.id: t for t in L.txs}
             for i in (1, 2, 3, 4):
-                C.note_conflict(d, i, "Haushalt", "Garten")
-            self.assertEqual(d["conflicts"]["1"]["k"], "Haushalt")
+                C.note_conflict(d, i, "Haushalt", "Garten", by_id.get(i), "u-h")
+            self.assertEqual({k: d["conflicts"]["1"][k] for k in ("k", "mm", "t", "u")}, {"k": "Haushalt", "mm": "Garten", "t": ["giro", "2026-01-02", -500, "Shop"], "u": "u-h"})
             # 2: MoneyMoney shows yours now (solved there); 4: not read (gone); 3: none there now -- still yours to choose
             self.assertEqual(sorted(C.open_conflicts(d, L)), ["1", "3"])
             self.assertEqual(C.open_conflicts(d, None), {})
+            # another transaction under the number by now (MoneyMoney's database restored): no conflict of yours -- your category
+            # must never go there; one kept without its transaction (before this was kept) is none either
+            other = ledger([(1, "Finanzamt", "", -4321.0, "Garten", ""), (3, "Shop", "", -7.01, "", "")])
+            self.assertEqual(C.open_conflicts(d, other), {})
+            bare = C.empty(); C.note_conflict(bare, 1, "Haushalt", "Garten")
+            self.assertEqual((C.open_conflicts(bare, L), "t" in bare["conflicts"]["1"]), ({}, False))
+            # your category renamed in MoneyMoney: the conflict and what waits follow it by its id -- also when another took its name
+            C.set_waiting(d, [3], "Haushalt", by_id=by_id, cat_id="u-h")
+            self.assertTrue(C.follow_renamed(d, {"u-h": "Haus / Halt", "u-new": "Haushalt"}))
+            self.assertEqual((d["conflicts"]["1"]["k"], d["assignment"]["3"]["k"]), ("Haus / Halt", "Haus / Halt"))
+            self.assertFalse(C.follow_renamed(d, {"u-h": "Haus / Halt"}))
+            self.assertFalse(C.follow_renamed(d, {"u-other": "Woanders"}))             # the category gone: the path stays as it is
+            d["assignment"].pop("3")
+            self.assertTrue(C.follow_renamed(d, {"u-h": "Haushalt"}))
             C.set_waiting(d, [1], "Werkzeug", only_empty=True)          # not one from the assistant's card
             self.assertIn("1", d["conflicts"])
             C.set_waiting(d, [1], "Haushalt")                          # a new assignment of yours ends it

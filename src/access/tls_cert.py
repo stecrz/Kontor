@@ -349,7 +349,7 @@ def _write_private(path: str, data: str) -> None:
 
 
 # the certificate for the access from the iPhone: Tailscale fetches it from Let's Encrypt when it is new or due (else it hands
-# back the one it holds) -- a connection Kontor causes, in the log as one (netlog; the user, 2026-12-01)
+# back the one it holds) -- a connection Kontor causes, in the log as one (netlog)
 LE = "Let's Encrypt"
 LE_WHY = "certificate for the access from the iPhone, through Tailscale when new or due"
 
@@ -357,41 +357,46 @@ LE_WHY = "certificate for the access from the iPhone, through Tailscale when new
 def issue(binary: Optional[str], name: str, data_dir: str) -> Tuple[str, str]:
     """Fetch (or renew) the certificate for ``name``; returns (cert, key). First via the app's local interface, then the
     CLI (certificate and key to stdout, "-"). Kontor writes the files itself: the Mac App Store variant of Tailscale runs
-    sandboxed and may not write into Kontor's data folder."""
+    sandboxed and may not write into Kontor's data folder. In the log as a connection whatever becomes of it -- also when
+    Tailscale does not answer in time, cannot be started or a file cannot be written."""
     crt, key = cert_paths(data_dir, name)
     os.makedirs(os.path.dirname(crt), mode=0o700, exist_ok=True)
     log.info("Requesting Tailscale certificate")
-    blocks, why, t0 = [], "", time.monotonic()
-    try:                                                  # app's local interface: private key, then the certificate chain
-        blocks = _pem_blocks(localapi("/localapi/v0/cert/%s?type=pair" % quote(name, safe=""), 180).decode("utf-8", "replace"))
-    except RuntimeError as e:
-        why = str(e)
-    if [b for t, b in blocks if t == "CERTIFICATE"] and [b for t, b in blocks if "PRIVATE KEY" in t]:
-        r = subprocess.CompletedProcess([], 0, "", "")
-    elif binary:
-        r = run(binary, ["cert", "--cert-file", "-", "--key-file", "-", name], 180)
-        blocks = _pem_blocks(r.stdout) if r.returncode == 0 else []
-    else:
-        r = subprocess.CompletedProcess([], 1, "", why)
-    certs = [b for t, b in blocks if t == "CERTIFICATE"]
-    keys = [b for t, b in blocks if "PRIVATE KEY" in t]
-    if not (certs and keys):
-        if r.returncode == 0:                            # older CLI without "-": write the files directly
-            r = run(binary, ["cert", "--cert-file", crt, "--key-file", key, name], 180)
-        if r.returncode != 0:
-            msg = ((r.stderr or "") + " " + (r.stdout or "")).strip()
-            if "not enabled" in msg.lower() or "https" in msg.lower():
-                msg += "\n" + tr("s_tailscale_https_einschalten")
-            netlog.note(LE_WHY, "tailscale cert", LE, ok=False, outcome="failed: exit %d" % r.returncode, since=t0)
-            raise RuntimeError("tailscale cert: " + msg[:500])
-    else:
-        _write_private(crt, "\n".join(certs) + "\n")
-        _write_private(key, keys[0] + "\n")
+    blocks, why, t0, failed = [], "", time.monotonic(), ""
     try:
-        os.chmod(key, 0o600)
-    except OSError:
-        pass
-    exp = cert_expiry(crt)
+        try:                                              # app's local interface: private key, then the certificate chain
+            blocks = _pem_blocks(localapi("/localapi/v0/cert/%s?type=pair" % quote(name, safe=""), 180).decode("utf-8", "replace"))
+        except RuntimeError as e:
+            why = str(e)
+        if [b for t, b in blocks if t == "CERTIFICATE"] and [b for t, b in blocks if "PRIVATE KEY" in t]:
+            r = subprocess.CompletedProcess([], 0, "", "")
+        elif binary:
+            r = run(binary, ["cert", "--cert-file", "-", "--key-file", "-", name], 180)
+            blocks = _pem_blocks(r.stdout) if r.returncode == 0 else []
+        else:
+            r = subprocess.CompletedProcess([], 1, "", why)
+        certs = [b for t, b in blocks if t == "CERTIFICATE"]
+        keys = [b for t, b in blocks if "PRIVATE KEY" in t]
+        if not (certs and keys):
+            if r.returncode == 0:                        # older CLI without "-": write the files directly
+                r = run(binary, ["cert", "--cert-file", crt, "--key-file", key, name], 180)
+            if r.returncode != 0:
+                msg = ((r.stderr or "") + " " + (r.stdout or "")).strip()
+                if "not enabled" in msg.lower() or "https" in msg.lower():
+                    msg += "\n" + tr("s_tailscale_https_einschalten")
+                failed = "failed: exit %d" % r.returncode
+                raise RuntimeError("tailscale cert: " + msg[:500])
+        else:
+            _write_private(crt, "\n".join(certs) + "\n")
+            _write_private(key, keys[0] + "\n")
+        try:
+            os.chmod(key, 0o600)
+        except OSError:
+            pass
+        exp = cert_expiry(crt)
+    except BaseException as e:                            # (Tailscale silent or not startable, a file not written: a line all the same)
+        netlog.note(LE_WHY, "tailscale cert", LE, ok=False, outcome=failed or netlog.failure(e), since=t0)
+        raise
     log.info("Certificate stored (valid until %s)", exp.strftime("%Y-%m-%d") if exp else "?")
     netlog.note(LE_WHY, "tailscale cert", LE, ok=True, outcome="valid until %s" % (exp.strftime("%Y-%m-%d") if exp else "?"), since=t0)
     return crt, key

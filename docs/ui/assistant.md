@@ -15,6 +15,8 @@ je Monat / je Jahr", with "Stand <Datum>" when it was drawn on an earlier day (a
 button "<Seite> ›" opens Bilanz or Cashflow in the same view. Kinds:
 - **Bilanz** (lines unless bars were asked for): month-end values – Nettovermögen (default), Vermögen (assets), Verbindlichkeiten, or
   rows of the balance sheet (positions, accounts); default the last 24 months; a year column shows the value of its last month in view.
+  Vermögen and Verbindlichkeiten as Übersicht → Vermögensstruktur counts them: a position below zero that is no debt stands with
+  the Verbindlichkeiten, a loan account in credit with the Vermögen.
 - **Cashflow** (bars): lines of the cash flow – Einnahmen, Ausgaben, Überschuss (default these three), Investitionen, Finanzierung,
   Zinsen, Wertänderungen, Unklar, Veränderung Bankguthaben, Veränderung Nettovermögen; or rows/categories of it. Each column is the
   sum of that month (a year column: of its months in view); default the last twelve closed months.
@@ -63,17 +65,19 @@ credit, Anthropic's limit or overload, the day's limit set in the settings.
 Lines under an answer about the assistant's memory (short notes, condensed by Kontor from what the user said or from the answer --
 never straight from bookings, files, pages or the internet): "Gemerkt: …" (with "Zurücknehmen"; "aus eingefügtem Text" when it came
 from pasted text, "aus der Antwort" when it came from the answer; "ersetzt: …" names an older note it replaces), "Merken?" with
-"Merken"/"Nicht merken" (a note from the answer while internet, receipt or file text is in the conversation), "Vergessen:
-…", "Wieder gemerkt: …", "Nicht gemerkt". "Aus deinen Notizen: …" = the notes the answer rests on (hover: the day noted).
+"Merken"/"Nicht merken" (asked first, not noted by itself: a note from the answer while internet, receipt or file text is in the
+conversation; a note from the answer -- or one whose change is not in the user's own words -- that would replace a note of the
+user's own or a pinned one; a note from the answer when it was not clear whether the user asked to remember it, e.g. "Merk dir das. War ein Scherz." or "Nein, merk
+dir das"), "Vergessen: …", "Wieder gemerkt: …", "Nicht gemerkt". "Aus deinen Notizen: …" = the notes the answer rests on (hover: the day noted).
 
 ## assistant.steps — Gedanken und Kennzahlen
 "Gedanken" (folded; "Denkt nach …" while running) holds what the model weighed and the steps it took, e.g. "Liest die Bilanz ·
 Privat"; without thoughts the steps stand as one quiet line. The thoughts are in English, kept short (the model reasons best in it, with
 fewer tokens; each token of thought takes as long as one of the answer); the answer is in Kontor's language. Under the answer, in this order: when it was ready ("heute
-14:32", "gestern 09:10", older with the date; answers saved before Kontor noted it have none), how long it took (from sending the
-question to the finished answer, without the time a card waited for the user's click – "8,4 s", "1 Min. 23 s"), "N Token nachgedacht" (1 token ≈ ¾ word), "N
-Abfragen" (reads of the user's data; 0 = from the model's knowledge), "N Token/s" (speed of this Mac), "Antwort abgeschnitten",
-"Denkgrenze erreicht – mit „Gründlich“ genauer", or "Gestoppt."
+14:32", "gestern 09:10", older with the date), how long it took (from sending the
+question to the finished answer, without the time a card waited for the user's click – "8,4 s", "1 Min. 23 s"), "Antwort abgeschnitten",
+"N Token nachgedacht" (1 token ≈ ¾ word), "N Abfragen" (reads of the user's data; 0 = from the model's knowledge), "N Token/s" (speed of
+this Mac), "Denkgrenze erreicht – mit „Gründlich“ genauer"; or only "Gestoppt."
 
 ## assistant.history — Verläufe
 The saved conversations (encrypted in Kontor's data folder, with "Verläufe speichern" on), newest first: title, time (today) or

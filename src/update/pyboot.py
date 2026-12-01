@@ -18,7 +18,10 @@ it -- steering MoneyMoney, your folders -- stays as it is), and whatever happens
   - an uninstall carried out by the service leaves a note: the starter removes the folder once nothing runs from it.
 
 The only program ever started here is the one inside .python/ that the state file names -- a plain file really inside that
-folder --, with Kontor's own kontor.py and the words it was started with.
+folder --, with Kontor's own kontor.py and the words it was started with. Which folder that is stands here (PROGRAM: where
+this file lies), and the functions that start something (start, _serve, _again) take nothing from whoever calls them: no
+folder, no name, no words -- so no other part of Kontor can make them start anything else (update_guard.py: they are kept as
+a whole, and this file with them).
 
 This file and kontor.py must keep running with Python 3.9, whatever the rest of Kontor needs one day; this file loads
 nothing of Kontor, only the standard library.
@@ -46,6 +49,10 @@ START_SECONDS = 120                    # longer than that until Kontor's parts a
 RETRY_SECONDS = 3                      # before the one further try when it ended with Kontor's parts loaded, before Kontor served
 DIR_RE = re.compile(r"cpython-[0-9][0-9A-Za-z._+-]{0,60}")
 LOADED, SERVES = b"1", b"2"            # the service's two words to the starter
+# The program folder -- where this file lies (src/<area>/), never what a caller says: the starter runs only a Python of this
+# folder's .python/, with this folder's kontor.py; pyruntime.py tries only a build of it. (The tests work in made-up program
+# folders: they set it. In the program nothing does -- the check before an update shows whatever would.)
+PROGRAM = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 notes: list = []                       # what a start has to say (kontor.py writes it to the log once that is open)
 pending: list = []                     # the own Python ended between the two words: (here, why, detail) -- noted when this one serves
 
@@ -82,14 +89,23 @@ def inside(here: str, path: str) -> bool:
     return bool(path) and os.path.realpath(path).startswith(root + os.sep)
 
 
-def exe_in(here: str, name: object) -> str:
-    """The program of the build unpacked in .python/<name>: a plain file that can be run, really inside that folder, the
-    folder really inside the program folder -- else ""."""
+def root_in(here: str, name: object) -> str:
+    """The folder of the build unpacked in .python/<name>: a plain name of a build, the folder really inside the program
+    folder (no link on the way) -- else ""."""
     if not isinstance(name, str) or not DIR_RE.fullmatch(name):
         return ""
     base = os.path.realpath(here)
     root = os.path.realpath(os.path.join(folder(here), name))
     if root != os.path.join(base, FOLDER, name):
+        return ""
+    return root if os.path.isdir(root) else ""
+
+
+def exe_in(here: str, name: object) -> str:
+    """The program of the build unpacked in .python/<name>: a plain file that can be run, really inside that folder, the
+    folder really inside the program folder -- else ""."""
+    root = root_in(here, name)
+    if not root:
         return ""
     exe = os.path.realpath(os.path.join(root, "python", "bin", "python3"))
     return exe if exe.startswith(root + os.sep) and os.path.isfile(exe) and os.access(exe, os.X_OK) else ""
@@ -148,30 +164,35 @@ def _fail(here: str, why: str, detail: str) -> None:
         notes.append("... and that could not be noted (%s): the next start tries it again" % e)
 
 
-def start(here: str, argv: list) -> None:
+def start() -> None:
     """First thing in `kontor.py start`. Comes back when the service is to run in this very process: no own Python chosen,
     this process is the service a starter runs, or the own Python did not get Kontor to serve (`notes` says so, or `pending`
-    until this process serves). Else it never comes back: this process is the starter, and ends when the service does."""
+    until this process serves). Else it never comes back: this process is the starter, and ends when the service does.
+    Nothing is handed in: the folder is PROGRAM, the words are those this process was started with."""
     if starter():
         return
+    here = PROGRAM
     st = read_state(here)
     if st.get("use") != "own" or st.get("failed"):
         return
-    why, detail = _serve(here, st.get("dir"), argv)
+    why, detail = _serve()
     if why == "ended":                      # Kontor's parts were loaded in it, and it ended before Kontor served: once more
         time.sleep(RETRY_SECONDS)           # after a moment (a service that ran before may have held Kontor's address still)
-        why, detail = _serve(here, st.get("dir"), argv)
+        why, detail = _serve()
     if why == "ended":                      # again: whether that is the Python's shows when this one gets further (serves)
         pending.append((here, why, detail))
     else:
         _fail(here, why, detail)
 
 
-def _serve(here: str, name: object, argv: list) -> tuple:
-    """Runs the service in the own Python of this name -- the program found inside .python/<name>, nothing else, with
-    Kontor's own kontor.py and the words this process was started with -- and waits for its end. Comes back only when it
-    did not get Kontor to serve there: (why, detail) -- why "ended" when Kontor's parts were loaded in it before."""
-    exe = exe_in(here, name)
+def _serve() -> tuple:
+    """Runs the service in the own Python chosen -- the program found inside PROGRAM's .python/<name> for the name in its
+    state file, nothing else, with PROGRAM's own kontor.py and the words this process was started with after it -- and
+    waits for its end. Comes back only when it did not get Kontor to serve there: (why, detail) -- why "ended" when
+    Kontor's parts were loaded in it before. Nothing of this comes from a caller (the check before an update does not
+    follow who calls this function)."""
+    here, argv = PROGRAM, list(sys.argv)
+    exe = chosen(here)
     if not exe:
         return "missing", ""
     rfd, wfd = os.pipe()
@@ -225,7 +246,7 @@ def _serve(here: str, name: object, argv: list) -> tuple:
     if got:
         sys.exit(0)
     if rc == EX_RESTART:
-        _again(argv, time.time() - t0)
+        _again(time.time() - t0)
     if SERVES in said:
         sys.exit(rc if rc >= 0 else 128 - rc)
     return "ended" if said else "start", ("exit %d" % rc) if rc >= 0 else ("signal %d" % -rc)
@@ -239,12 +260,14 @@ def _words(fd: int) -> bytes:
         return b""
 
 
-def _again(argv: list, ran: float) -> None:
-    """The starter anew, as it was started -- with the program as it is now, deciding again which Python serves."""
+def _again(ran: float) -> None:
+    """The starter anew, as it was started -- with the program as it is now, deciding again which Python serves: the Python
+    this process runs in, PROGRAM's own kontor.py, the words this process was started with after it (never a file or words
+    a caller names)."""
     if ran < 3:
         time.sleep(1)                       # (never a tight loop, whatever asked for it)
     try:
-        os.execv(running(), [running()] + list(argv))
+        os.execv(running(), [running(), os.path.join(PROGRAM, "kontor.py")] + list(sys.argv[1:]))
     except OSError:
         sys.exit(1)                         # launchd starts Kontor again
 

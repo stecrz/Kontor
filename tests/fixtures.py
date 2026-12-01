@@ -74,6 +74,12 @@ def case(seed: int):
         raise AssertionError("seed %d: %s" % (seed, e if isinstance(e, AssertionError) else repr(e))) from e
 
 
+def browser_wanted(name: str) -> bool:
+    """GitHub's runs name the browsers they install (KONTOR_BROWSERS, tests/conftest.py): there such a one has to start -- a
+    test that went on without it would be green without having looked."""
+    return name in os.environ.get("KONTOR_BROWSERS", "").lower().replace(",", " ").split()
+
+
 def uid(key: str) -> str:
     if key not in U:
         U[key] = str(_uuid.uuid5(_uuid.NAMESPACE_URL, "kontor-test/" + key))

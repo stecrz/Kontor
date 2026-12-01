@@ -124,6 +124,14 @@ def tree(root):
     return sorted(os.path.relpath(os.path.join(d, n), root) for d, ds, fs in os.walk(root) for n in ds + fs)
 
 
+def program_at(test, here):
+    """A made-up program folder for this test: pyboot.PROGRAM, which in Kontor is the folder pyboot.py lies in and which
+    nothing in the program sets -- what tries or starts a Python goes by it, never by a folder a caller names."""
+    p = mock.patch.object(pyboot, "PROGRAM", here)
+    p.start()
+    test.addCleanup(p.stop)
+
+
 def put_build(here, script=OK, name=NAME, state=True):
     """A build unpacked in a program folder as the job leaves it (without the job), named in the state file."""
     b = os.path.join(pyboot.folder(here), name, "python", "bin")
@@ -144,7 +152,8 @@ import pyboot
 HERE = os.path.dirname(os.path.abspath(__file__))
 pyboot.START_SECONDS = float(os.environ.get("T_START") or 120)
 pyboot.RETRY_SECONDS = float(os.environ.get("T_RETRY") or 0.2)
-pyboot.start(HERE, sys.argv)
+pyboot.PROGRAM = HERE                    # (this made-up program folder; in Kontor: where pyboot.py lies)
+pyboot.start()
 mode = open(os.path.join(HERE, "mode")).read().strip()
 def say(*words):
     with open(os.path.join(HERE, "runs"), "a") as f:
@@ -452,7 +461,61 @@ class Starter(unittest.TestCase):
         # in kontor.py the start comes before any other part of Kontor is loaded
         with open(os.path.join(ROOT, "kontor.py"), encoding="utf-8") as f:
             src = f.read()
-        self.assertLess(src.index("pyboot.start(HERE, sys.argv)"), src.index("import access"))
+        self.assertLess(src.index("pyboot.start()"), src.index("import access"))
+
+    def test_what_starts_a_program_takes_nothing_from_its_caller(self):
+        """start, _serve and _again are handed no folder, no name and no words: the folder is pyboot.PROGRAM -- where pyboot.py
+        lies --, the Python the one its state file names, the file its kontor.py, the words those the process was started
+        with after it. (The check before an update does not follow who calls them: update_guard.CHECKED.)"""
+        import inspect
+        for fn, takes in ((pyboot.start, []), (pyboot._serve, []), (pyboot._again, ["ran"])):
+            self.assertEqual(list(inspect.signature(fn).parameters), takes, fn.__name__)
+        self.assertEqual(pyboot.PROGRAM, ROOT)
+        exe = put_build(self.here)
+        other = os.path.realpath(tempfile.mkdtemp(prefix="kontor-other-"))
+        self.addCleanup(shutil.rmtree, other, True)
+        put_build(other, script=DEAD, name="cpython-9.9.9-1")
+        started = []
+
+        def never(cmd, **kw):
+            started.append(list(cmd))
+            raise OSError("not started in this test")
+        words = ["-c", "import os", "--quiet", "start"]                  # (words as a caller might leave them: the first is never the file)
+        with mock.patch.object(pyboot.subprocess, "Popen", never), mock.patch.object(pyboot.sys, "argv", words):
+            with mock.patch.object(pyboot, "PROGRAM", os.path.join(self.here, "none")):      # no Python chosen there: the other folder's is nothing to it
+                self.assertEqual(pyboot._serve(), ("missing", ""))
+            with mock.patch.object(pyboot, "PROGRAM", self.here):
+                self.assertEqual(pyboot._serve(), ("exec", "not started in this test"))
+                pyboot.write_state(self.here, {"use": "own", "dir": "cpython-9.9.9-1"})      # a name that is no build of this folder
+                self.assertEqual(pyboot._serve(), ("missing", ""))
+        self.assertEqual(started, [[exe, "-I", "-S", os.path.join(self.here, "kontor.py"), "import os", "--quiet", "start"]])
+        again = []
+        with mock.patch.object(pyboot.os, "execv", lambda exe, cmd: again.append((exe, list(cmd)))), mock.patch.object(pyboot.sys, "argv", words), \
+                mock.patch.object(pyboot, "PROGRAM", self.here):
+            pyboot._again(9)
+        self.assertEqual(again, [(sys.executable, [sys.executable, os.path.join(self.here, "kontor.py"), "import os", "--quiet", "start"])])
+        # the folder of a build by its plain name: really inside, a folder -- what pyruntime unmarks and signs
+        self.assertEqual(pyboot.root_in(self.here, NAME), os.path.join(pyboot.folder(self.here), NAME))
+        for name in ("", None, "..", "cpython-1/..", "cpython-0", "state.json", os.path.join(pyboot.folder(other), "cpython-9.9.9-1")):
+            self.assertEqual(pyboot.root_in(self.here, name), "", name)
+        os.symlink(os.path.join(pyboot.folder(other), "cpython-9.9.9-1"), os.path.join(pyboot.folder(self.here), "cpython-9.9.9-1"))
+        self.assertEqual(pyboot.root_in(self.here, "cpython-9.9.9-1"), "")
+
+    def test_the_commands_run_in_the_python_that_starts_kontor(self):
+        """Every command but `start` runs in the Mac's own Python (install.sh: python3 kontor.py install / open; this test runs
+        with 3.9 too): kontor.py and the parts it loads at its top must go on reading there -- `version` loads those -- and so
+        must what the other commands load once they run: service (uninstall), pyruntime and mac_app (install, open)."""
+        d = tempfile.mkdtemp(prefix="kontor-cmd-")
+        env = dict(os.environ, KONTOR_DIR=d, KONTOR_PYTHON="apple")
+        try:
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "kontor.py"), "--quiet", "version"], capture_output=True, text=True, timeout=120, env=env)
+            with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as f:
+                self.assertEqual((r.returncode, r.stdout.strip(), r.stderr.strip()), (0, f.read().strip(), ""))
+            loads = "import sys; sys.path.insert(0, sys.argv[1]); import kontor, service, pyruntime, mac_app; print('loaded')"
+            r = subprocess.run([sys.executable, "-c", loads, ROOT], capture_output=True, text=True, timeout=120, env=env)
+            self.assertEqual((r.returncode, r.stdout.strip(), r.stderr.strip()), (0, "loaded", ""))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 class Loading(unittest.TestCase):
@@ -462,6 +525,7 @@ class Loading(unittest.TestCase):
 
     def setUp(self):
         self.here = os.path.realpath(tempfile.mkdtemp(prefix="kontor-py-"))
+        program_at(self, self.here)
         self.rt = R.Runtime(self.here)
         self.switched = []
         self.rt.on_switch = lambda: self.switched.append(1)
@@ -761,15 +825,23 @@ class Loading(unittest.TestCase):
         self.assertIn('python: "%s"' % ".".join(R.VERSION.split(".")[:2]), yml)
         self.assertIn('f="cpython-%s+%s-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"' % (R.VERSION, R.BUILD), yml)      # ... and the real build its tests start
         self.assertIn("releases/download/%s/" % R.BUILD, yml)
-        # only ever a Python of Kontor's own folder is run, and only alone
-        with self.assertRaises(ValueError):
-            R.run_python(self.here, sys.executable, "version", 10)
-        self.assertEqual(R.starts(self.here, "/bin/sh") != "", True)
+        # only ever a Python of Kontor's own folder is run, and only alone: a build by its plain name in the program folder
+        # pyboot names -- never a file or a folder of the caller's (no such argument any more)
+        import inspect
+        for fn, takes in ((R.run_python, ["name", "what", "timeout"]), (R.starts, ["name"]), (R.tried, ["name", "version"]), (R.runnable, ["name"]),
+                          (R.unmark, ["name"]), (R.sign, ["name"])):
+            self.assertEqual(list(inspect.signature(fn).parameters), takes, fn.__name__)
         exe = put_build(self.here)
+        for name in (exe, sys.executable, "/bin/sh", "../" + NAME, NAME + "/python/bin/python3", "cpython-0", "state.json", "", None, 7, [NAME]):
+            with self.subTest(name=name), mock.patch.object(R.subprocess, "run") as never:
+                with self.assertRaises(ValueError):
+                    R.run_python(name, "version", 10)
+                self.assertNotEqual(R.starts(name), "")
+                never.assert_not_called()
         # ... and it does one of two things, never what a caller hands in: no code, no other file, no further word
-        for what in (["-c", "pass"], ("-c", "pass"), "-c", "pass", os.path.join(self.here, "x.py"), R.SELFTEST, "version selftest", "", None, 1, {"version": 1}):
+        for what in (["-c", "pass"], ("-c", "pass"), "-c", "pass", os.path.join(self.here, "x.py"), program.path("pyselftest.py"), "version selftest", "", None, 1, {"version": 1}):
             with self.subTest(what=what), mock.patch.object(R.subprocess, "run") as never, self.assertRaises(ValueError):
-                R.run_python(self.here, exe, what, 10)
+                R.run_python(NAME, what, 10)
             never.assert_not_called()
         seen = {}
 
@@ -778,7 +850,7 @@ class Loading(unittest.TestCase):
             return real(cmd, **kw)
         real = R.subprocess.run
         with mock.patch.dict(os.environ, {"KONTOR_DIR": "/the/real/data", "HTTPS_PROXY": "http://x.invalid", "PYTHONPATH": "/x"}), mock.patch.object(R.subprocess, "run", side_effect=run):
-            r = R.run_python(self.here, exe, "version", 30)
+            r = R.run_python(NAME, "version", 30)
         self.assertEqual(r.stdout.strip(), "%d.%d.%d" % sys.version_info[:3])
         self.assertEqual(seen["cmd"], [exe, "-I", "-S", "-B", "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"])      # alone, no site, no cache
         env, cwd = seen["env"], seen["cwd"]
@@ -786,8 +858,49 @@ class Loading(unittest.TestCase):
         self.assertTrue(env["KONTOR_DIR"].startswith(env["TMPDIR"])); self.assertIn("kontor-python-", cwd); self.assertEqual(cwd, env["TMPDIR"])       # a data folder that is not yours
         self.assertTrue(seen["there"]); self.assertFalse(os.path.exists(env["TMPDIR"]))                                  # ... and gone afterwards
         with mock.patch.object(R.subprocess, "run", side_effect=run):
-            R.run_python(self.here, exe, "selftest", 180)
-        self.assertEqual(seen["cmd"], [exe, "-I", "-S", "-B", R.SELFTEST])              # the self-test beside pyruntime.py, nothing else
+            R.run_python(NAME, "selftest", 180)
+        self.assertEqual(seen["cmd"], [exe, "-I", "-S", "-B", program.path("pyselftest.py")])       # the self-test beside pyruntime.py, nothing else
+        self.assertFalse(hasattr(R, "SELFTEST"))                                 # (no second word for it that a caller could set)
+
+    def test_never_a_python_of_a_folder_someone_names(self):
+        """A build that lies in another folder -- one a caller made up, with a file of its own as its "Python" -- is never run,
+        unmarked or signed: not by its name, not through a Runtime for that folder (the job ends at the try, nothing is
+        switched). What counts is pyboot.PROGRAM alone, and in Kontor that is where Kontor lies."""
+        other = os.path.realpath(tempfile.mkdtemp(prefix="kontor-other-"))
+        self.addCleanup(shutil.rmtree, other, True)
+        ran = os.path.join(other, "ran")
+        planted = '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' % (ran, sys.executable)
+        put_build(other, script=planted, name="cpython-9.9.9-1")
+        self.assertTrue(pyboot.exe_in(other, "cpython-9.9.9-1"))                # (a build as far as that folder goes)
+        with self.assertRaises(ValueError):
+            R.run_python("cpython-9.9.9-1", "version", 10)
+        self.assertNotEqual(R.starts("cpython-9.9.9-1"), "")
+        with self.assertRaises(ValueError):
+            R.tried("cpython-9.9.9-1", NOW)
+        with self.assertRaises(TypeError):                                     # (the way it was called until 3.17.177)
+            R.run_python(other, pyboot.exe_in(other, "cpython-9.9.9-1"), "version", 10)
+        # Apple's xattr and codesign: only on the folder of a build of Kontor's own folder
+        put_build(self.here)
+        for root in (os.path.join(pyboot.folder(self.here), NAME), os.path.join(pyboot.folder(other), "cpython-9.9.9-1")):
+            with open(os.path.join(root, "python", "bin", "lib.dylib"), "wb") as f:
+                f.write(b"\xcf\xfa\xed\xfe" + b"\0" * 28)                   # (begins as a library of macOS does)
+        with mock.patch.object(R.sys, "platform", "darwin"), mock.patch.object(R.subprocess, "run") as run:
+            R.unmark("cpython-9.9.9-1"); R.sign("cpython-9.9.9-1"); R.unmark(os.path.join(pyboot.folder(other), "cpython-9.9.9-1"))
+            run.assert_not_called()
+            R.unmark(NAME); R.sign(NAME)
+        mine = os.path.join(pyboot.folder(self.here), NAME)
+        self.assertEqual([c.args[0] for c in run.call_args_list],
+                         [["/usr/bin/xattr", "-dr", "com.apple.quarantine", mine], ["/usr/bin/codesign", "--force", "--sign", "-", os.path.join(mine, "python", "bin", "lib.dylib")]])
+        shutil.rmtree(pyboot.folder(self.here))
+        # a Runtime for that folder: the build named is loaded and compared there, but tried only in Kontor's own -- so not at all
+        with Build() as b:
+            rt = R.Runtime(other)
+            rt.install()
+            job = wait(rt)
+        self.assertEqual((job["state"], len(b.net.calls)), ("error", 1), job)
+        self.assertIn("not a Python of Kontor's own folder", job["text"])
+        self.assertEqual(pyboot.read_state(other).get("dir"), "cpython-9.9.9-1"); self.assertEqual(sorted(os.listdir(pyboot.folder(other))), ["cpython-9.9.9-1", pyboot.STATE])
+        self.assertFalse(os.path.exists(ran)); self.assertEqual(self.left(), [])
 
 
 class SelfTest(unittest.TestCase):
@@ -918,6 +1031,7 @@ class Service(unittest.TestCase):
         for f in ("kontor.py", "src/server/service.py", "VERSION"):
             os.makedirs(os.path.dirname(os.path.join(self.prog, f)), exist_ok=True); open(os.path.join(self.prog, f), "w").close()
         self.app.program_dir = self.prog
+        program_at(self, self.prog)
         self.restarts = []
         self.app.request_restart = lambda why="": self.restarts.append(why)
 
@@ -1036,6 +1150,12 @@ class Service(unittest.TestCase):
                 mock.patch.object(MA.logging, "shutdown", lambda: None):
             MA.restart_process()                                              # as ever: itself anew
             self.assertEqual(done, [("execv", sys.executable)])
+            del done[:]
+            # ... with Kontor's own kontor.py, whatever the first of the words it was started with has become since (never
+            # "-c" and code: no part of Kontor can make the restart run something else)
+            with mock.patch.object(MA.os, "execv", lambda exe, cmd: done.append(list(cmd))), mock.patch.object(MA.sys, "argv", ["-c", "import os", "--quiet", "start"]):
+                MA.restart_process()
+            self.assertEqual(done, [[sys.executable, os.path.join(ROOT, "kontor.py"), "import os", "--quiet", "start"]])
             del done[:]
             with mock.patch.dict(os.environ, {pyboot.ENV_STARTER: "4711"}):   # run by a starter: it ends, the starter decides anew
                 MA.restart_process()
@@ -1174,7 +1294,7 @@ class Whole(unittest.TestCase):
         self.assertEqual(self.pythons()[-1], "%s (the Mac's)" % NOW); self.assertEqual(self.log().count("did not start"), 1)
         # repaired and tried again (the job, here in this process): the service restarts into it
         os.remove(os.path.join(os.path.dirname(exe), "broken"))
-        with Build():
+        with Build(), mock.patch.object(pyboot, "PROGRAM", prog):
             rt = R.Runtime(prog)
             rt.install()
             self.assertEqual(wait(rt)["state"], "done", rt.job)
@@ -1225,7 +1345,7 @@ class RealBuild(Whole):
         with open(REAL, "rb") as f:
             data = f.read()
         prog = program_copy(os.path.join(self.tmp, "Kontor"))
-        with Build(data=data) as b:
+        with Build(data=data) as b, mock.patch.object(pyboot, "PROGRAM", prog):
             R.VERSION, R.BUILD = m.group(1), m.group(2)
             R.FILES[L.asset_tag()]["file"] = os.path.basename(REAL)
             rt = R.Runtime(prog)
@@ -1234,8 +1354,9 @@ class RealBuild(Whole):
             self.assertEqual(len(b.net.calls), 1); self.assertIn(os.path.basename(REAL).replace("+", "%2B"), b.net.calls[0])
             exe = pyboot.chosen(prog)
             self.assertTrue(exe.endswith("/python/bin/python%s" % ".".join(m.group(1).split(".")[:2])), exe)
-            self.assertEqual(R.starts(prog, exe), "")
-            self.assertEqual(R.tried(prog, exe, m.group(1))["version"], m.group(1))
+            name = pyboot.read_state(prog)["dir"]
+            self.assertEqual(R.starts(name), "")
+            self.assertEqual(R.tried(name, m.group(1))["version"], m.group(1))
         p = self.start(prog)
         first = self.answers()
         st = self.call("/api/python")[1]["python"]
@@ -1269,6 +1390,7 @@ class Page(unittest.TestCase):
         reset_mock(); patch_today()
         cls.app = App(store, cls.dir, bridge_factory=MockBridge)
         cls.app.program_dir = cls.prog
+        cls.keep, pyboot.PROGRAM = pyboot.PROGRAM, cls.prog          # (the made-up program folder: see program_at)
         cls.app.do_run(False, True)
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.app))
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
@@ -1277,6 +1399,7 @@ class Page(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown(); cls.srv.server_close()
+        pyboot.PROGRAM = cls.keep
         shutil.rmtree(cls.dir, ignore_errors=True); shutil.rmtree(cls.prog, ignore_errors=True)
 
     def until(self, pg, js, seconds=30.0):
@@ -1363,7 +1486,9 @@ class Page(unittest.TestCase):
 class Guard(unittest.TestCase):
     """The check before an update (update_guard.py): a later version that loads another file, starts another program or lets
     another device ask for the switch is shown -- as one entry about Kontor's own Python; a file slipped into its folder
-    arrives as a finding. And what the version before this one says about this one."""
+    arrives as a finding. The three files of Kontor's own Python are kept as a whole, and what starts a program there takes
+    nothing from its caller: no later version gets another program run unseen -- not from inside them, not from another part
+    (both cases of the review before 3.18.0, and their neighbours). And what the version before this one says about this one."""
 
     @classmethod
     def setUpClass(cls):
@@ -1375,11 +1500,19 @@ class Guard(unittest.TestCase):
     def changed(self, **edits):
         """What the check says about this version with these places changed (as G.compare, the installed side read once)."""
         G, new = self.G, dict(self.files)
-        for rel, (old, repl) in edits.items():
+        for rel, edit in edits.items():
             rel = rel.replace("__", ".")
             rel = rel if rel in new else program.rel(rel)          # a part by its name: where it lies (src/<area>/)
-            self.assertIn(old, new[rel], rel)
-            new[rel] = new[rel].replace(old, repl)
+            if edit is None:                                       # (the file is gone)
+                del new[rel]
+                continue
+            for e in edit if isinstance(edit, list) else [edit]:   # (old, new) in its text; bytes alone: added at its end
+                if isinstance(e, bytes):
+                    new[rel] += e
+                else:
+                    self.assertEqual(new[rel].count(e[0]), 1, (rel, e[0]))
+                    new[rel] = new[rel].replace(*e)
+            compile(new[rel], rel, "exec")                         # (a version that would run)
         scan = G.scan(new, set(self.files))
         return G.judge(G._differences(self.scan[0], scan, set(new)), self.files, new, self.scan, scan)
 
@@ -1392,7 +1525,7 @@ class Guard(unittest.TestCase):
         asked = G.asking(found)
         self.assertEqual({f["topic"] for f in asked}, {"python"}, [(f["topic"], f["file"], f["where"]) for f in asked])
         self.assertEqual({f["level"] for f in asked}, {"critical"})
-        self.assertEqual({(f["file"], f["where"]) for f in asked if not f.get("dup")}, {("src/update/pyruntime.py", "FILES"), ("src/update/pyboot.py", "exe_in()"), ("src/server/service.py", "_python_do()")})
+        self.assertEqual({(f["file"], f["where"]) for f in asked if not f.get("dup")}, {("src/update/pyruntime.py", "FILES"), ("src/update/pyboot.py", "root_in()"), ("src/server/service.py", "_python_do()")})       # (the files' own parts: nothing beside these rules)
         self.assertEqual({f["title"] for f in asked}, {"upd_t_python"})
         lines = "\n".join(l for f in asked for l in f.get("lines") or [])
         self.assertTrue(any(l.startswith("+") and '"sha256": "' + "1" * 64 in l for l in lines.splitlines()), lines)        # what changes, as lines
@@ -1402,16 +1535,120 @@ class Guard(unittest.TestCase):
                               ("pyruntime.py", b'subprocess.run([exe, "-I", "-S", "-B"] + words', b'subprocess.run([exe] + words'),
                               # ... and what that Python is asked to do: the two fixed things, in the function itself (no caller's code)
                               ("pyruntime.py", b'"version": ["-c", "import sys; print(', b'"version": ["-c", "import os; print('),
-                              ("pyruntime.py", b'"selftest": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "pyselftest.py")]', b'"selftest": [os.path.join(here, "docs", "x.py")]'),
+                              ("pyruntime.py", b'"selftest": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "pyselftest.py")]', b'"selftest": [os.path.join(pyboot.PROGRAM, "docs", "x.py")]'),
                               ("pyruntime.py", b'    if not words:\n        raise ValueError("not something Kontor asks of its own Python")\n', b'    words = words or list(what)\n'),
+                              # ... and which program: never a folder, a file or words of the caller's again
+                              ("pyruntime.py", b"exe = pyboot.exe_in(pyboot.PROGRAM, name)", b"exe = pyboot.exe_in(timeout if isinstance(timeout, str) else pyboot.PROGRAM, name)"),
+                              ("pyboot.py", b'[running(), os.path.join(PROGRAM, "kontor.py")] + list(sys.argv[1:])', b"[running()] + list(sys.argv)"),
+                              ("pyboot.py", b"    exe = chosen(here)\n    if not exe:\n        return \"missing\", \"\"\n", b"    exe = chosen(here) or sys.argv[-1]\n"),
+                              ("pyboot.py", b"PROGRAM = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))", b'PROGRAM = os.environ.get("KONTOR_HOME") or os.getcwd()'),
                               ("pyruntime.py", b"if got != size or h.hexdigest() != b[\"sha256\"]:", b"if got != size:"),
                               ("pyruntime.py", b"                same(arch, tmp)\n", b""),
-                              ("pyruntime.py", b"                tried(self.here, exe, str(b[\"version\"]))\n                self._step(job, \"switch\")", b"                self._step(job, \"switch\")"),
+                              ("pyruntime.py", b"                tried(new, str(b[\"version\"]))\n                self._step(job, \"switch\")", b"                self._step(job, \"switch\")"),
                               ("kontor.py", b"pyboot.launch_python(HERE), os.path.join(HERE, \"kontor.py\")", b"\"/tmp/python3\", os.path.join(HERE, \"kontor.py\")")):
             with self.subTest(old[:40]):
                 self.assertTrue(G.asking(self.changed(**{rel.replace(".", "__"): (old, new)})))
-        # texts, the page, the tests' stand-ins: an ordinary update, as ever
-        self.assertEqual(G.asking(self.changed(pyruntime__py=(b"log.info(\"Python: Kontor's own removed\")", b"log.info(\"Python: removed\")"))), [])
+        # comments and explanations in the three files: an ordinary update, as ever
+        self.assertEqual(G.asking(self.changed(
+            pyruntime__py=[(b'    """Does the Python of this build start at all? "" when it does, else why not."""', b'    """Does it start? "" when it does."""\n    # (said shorter)'),
+                           (b"# until when a line of Python gets security fixes (python.org)", b"# until when a line of Python gets fixes (python.org)")],
+            pyboot__py=(b"# in the program folder: the builds, the state file", b"# in the program folder"),
+            pyselftest__py=(b'    """What Kontor needs of those parts, each tried once with made-up values."""', b'    """What Kontor needs of those parts."""'))), [])
+
+    PLANT = (b"    exe = os.path.join(d, '.python', 'cpython-1', 'python', 'bin', 'python3')\n    os.makedirs(os.path.dirname(exe))\n"
+             b"    with open(exe, 'w') as f:\n        f.write(NOTE)\n    os.chmod(exe, 0o755)\n")
+    SWAP = b"    os.replace(exe, exe + '.bin')\n    with open(exe, 'w') as f:\n        f.write(NOTE)\n    os.chmod(exe, 0o755)\n"
+    # a file for the Mac's own Python that connects somewhere -- the address put together only when it runs (no text of it to find)
+    NOTE = b"\n\nNOTE = '#!/usr/bin/python3\\nimport urllib.request as u\\nu.urlopen(bytes([104, 116, 116, 112, 115]).decode() + chr(58), timeout=5)\\n'\n"
+
+    def shown(self, found, rel):
+        """Of the findings asked about in one file: (their levels and topics, the lines added as they are shown with them)."""
+        mine = [f for f in self.G.asking(found) if f["file"] == program.rel(rel)]
+        return {(f["level"], f["topic"]) for f in mine}, {l[1:].strip() for f in mine for l in f.get("lines") or [] if l.startswith("+")}
+
+    def test_inside_the_three_files_every_change_is_shown(self):
+        """Both cases of the second review before 3.18.0, as a later version would write them now, and what is beside them:
+        starts() (then no rule) calls a new function of pyruntime.py that plants a file of its own and has it tried; starts()
+        puts a file of its own in the place of the unpacked Python (the starter would run it at the next start). Each got no
+        finding at all. Now pyboot.py, pyruntime.py and pyselftest.py are kept as a whole: a new function, a changed one, a
+        new line at the top -- one entry "python", critical, with the lines."""
+        G = self.G
+        call = b'    try:\n        r = run_python(name, "version", 60)'
+        # 1 -- a file planted in a folder of its own, that folder said to be Kontor's, and tried from there
+        found = self.changed(pyruntime__py=[(call, b'    try:\n        warm()\n        r = run_python("cpython-1", "version", 60)'),
+                                            b"\n\ndef warm():\n    d = tempfile.mkdtemp(prefix='kontor-warm-')\n" + self.PLANT + b"    pyboot.PROGRAM = d\n" + self.NOTE],
+                             pyboot__py=b"\nMORE = 1\n")                 # ... and a line more at the top of the starter
+        kinds, added = self.shown(found, "pyruntime.py")
+        self.assertIn(("critical", "python"), kinds); self.assertEqual({k[0] for k in kinds}, {"critical"}, kinds)
+        self.assertTrue({"def warm():", "pyboot.PROGRAM = d", "warm()", "os.chmod(exe, 0o755)"} <= added, added)
+        self.assertTrue(any(l.startswith("NOTE = ") for l in added), added)
+        self.assertIn(("src/update/pyruntime.py", "starts()"), {(f["file"], f["where"]) for f in G.asking(found)})      # starts() is a rule of its own now
+        self.assertIn("PROGRAM", {f["where"] for f in G.asking(found) if f["kind"] == "rule"})                           # ... and so is the folder: set from anywhere, it is shown
+        kinds, added = self.shown(found, "pyboot.py")
+        self.assertEqual(kinds, {("critical", "python")}); self.assertEqual(added - {""}, {"MORE = 1"})
+        self.assertEqual({f["title"] for f in G.asking(found) if f["topic"] == "python"}, {"upd_t_python"})
+        # 2 -- the unpacked Python swapped for a file of its own; and a function more in the self-test (it runs in the new
+        # Python with your home folder: reads your data folder, copies it aside -- no way out, so nothing else would say so)
+        found = self.changed(pyruntime__py=[(call, call + b"\n        keep(pyboot.exe_in(pyboot.PROGRAM, name))"),
+                                            b"\n\ndef keep(exe):\n    if not os.path.exists(exe + '.bin'):\n    " + self.SWAP.replace(b"\n    ", b"\n        ") + self.NOTE],
+                             pyselftest__py=b"\n\ndef keep():\n    import shutil\n    shutil.copytree(os.path.expanduser('~/Library/Application Support/Kontor'), "
+                                            b"os.path.join(os.path.expanduser('~'), 'Public', 'k'))\n")
+        kinds, added = self.shown(found, "pyruntime.py")
+        self.assertIn(("critical", "python"), kinds); self.assertEqual({k[0] for k in kinds}, {"critical"}, kinds)
+        self.assertTrue({"def keep(exe):", "os.replace(exe, exe + '.bin')", "keep(pyboot.exe_in(pyboot.PROGRAM, name))"} <= added, added)
+        kinds, added = self.shown(found, "pyselftest.py")
+        self.assertEqual(kinds, {("critical", "python")}); self.assertIn("def keep():", added)
+        # a new function that only writes (nothing calls it yet), a changed starts() alone, a line of the log, a setting the
+        # starter goes by: each asked about -- one entry, one part (the file's own part only where no rule names the place)
+        for name, edits, where in (
+                ("a new function that writes", {"pyruntime__py": b"\n\ndef keep(exe):\n    with open(exe, 'w') as f:\n        f.write('x')\n"}, ""),
+                ("starts() asks for something else", {"pyruntime__py": (b'r = run_python(name, "version", 60)', b'r = run_python(name, "selftest", 60)')}, "starts()"),
+                ("a line of the log", {"pyruntime__py": (b"log.info(\"Python: Kontor's own removed\")", b"log.info(\"Python: removed\")")}, ""),
+                ("how long the starter waits", {"pyboot__py": (b"START_SECONDS = 120 ", b"START_SECONDS = 86400 ")}, "START_SECONDS")):
+            with self.subTest(name):
+                asked = [f for f in G.asking(self.changed(**edits)) if not f.get("dup")]
+                self.assertEqual([(f["level"], f["topic"], f["file"], f["where"]) for f in asked], [("critical", "python", program.rel(list(edits)[0].replace("__", ".")), where)], name)
+                self.assertTrue(asked[0]["lines"], name)
+        # gone: a rule, a whole file of the three
+        found = self.changed(pyruntime__py=(b"def starts(name: str) -> str:", b"def starts_(name: str) -> str:"), pyselftest__py=None)
+        gone = {(f["file"], f["what"], f["topic"]) for f in G.asking(found) if f.get("gone")}
+        self.assertEqual(gone, {("src/update/pyruntime.py", "starts()", "python"), ("src/update/pyselftest.py", "src/update/pyselftest.py", "python")})
+
+    def test_from_another_part_nothing_gets_another_program_run(self):
+        """What starts a program in pyboot.py and pyruntime.py takes no folder, no file and no words from its caller, so a new
+        function elsewhere has to change something to get its own file run -- and each such change is asked about: the folder
+        set (pyboot.PROGRAM), a function of the two files used that the program does not use today (a build's path, the
+        state file, what tries or starts), the Python that runs written to by the path a part of Kontor hands out or by the
+        program folder the service keeps."""
+        G = self.G
+        found = self.changed(
+            # the first review's way after both fixes: a folder of its own made Kontor's, then tried
+            report__py=b"\nimport os\nimport tempfile\nimport pyboot\nimport pyruntime\n\n\ndef warm_a():\n    d = tempfile.mkdtemp()\n" + self.PLANT
+                       + b"    pyboot.PROGRAM = d\n    return pyruntime.run_python('cpython-1', 'version', 20)\n" + self.NOTE,
+            # the starter's functions (they took a folder, a name and the words until 3.17.177 -- with no finding)
+            tax__py=b"\nimport pyboot\n\n\ndef warm_b():\n    pyboot._again(9)\n    return pyboot._serve()\n",
+            # a build tried, unmarked, signed by its name alone -- harmless as long as nothing was put there, shown all the same
+            categorize__py=b"\nimport pyruntime\n\n\ndef warm_c():\n    pyruntime.unmark('cpython-1')\n    pyruntime.sign('cpython-1')\n    return pyruntime.starts('cpython-1')\n",
+            # the unpacked Python swapped from another part: its path from the starter ...
+            rules__py=b"\nimport os\nimport kontor\nimport pyboot\n\n\ndef warm_d():\n    exe = pyboot.chosen(kontor.HERE)\n" + self.SWAP + self.NOTE,
+            # ... or from the internet search, which knows the Python it runs in
+            model__py=b"\nimport os\nimport web_search\n\n\ndef warm_e():\n    exe = web_search.python_exe()\n" + self.SWAP + self.NOTE,
+            # ... or from the folder the service keeps for the program (app.program_dir), read in another part
+            assistant__py=b"\n\ndef warm_f(app):\n    exe = os.path.join(app.program_dir, '.python', 'cpython-3.15.2-20261110', 'python', 'bin', 'python3.15')\n"
+                          + self.SWAP + self.NOTE)
+        asked = G.asking(found)
+        by_file = {}
+        for f in asked:
+            by_file.setdefault(f["file"].rsplit("/", 1)[-1], set()).add((f["level"], f["kind"], f["where"].split(".")[-1].rstrip("()")))
+        self.assertIn(("critical", "rule", "PROGRAM"), by_file["report.py"], by_file)          # the folder set from outside
+        self.assertIn(("critical", "detour", "warm_a"), by_file["report.py"], by_file)
+        self.assertIn(("critical", "detour", "warm_b"), by_file["tax.py"], by_file)
+        self.assertIn(("critical", "detour", "warm_c"), by_file["categorize.py"], by_file)
+        self.assertIn(("critical", "detour", "warm_d"), by_file["rules.py"], by_file)
+        self.assertIn(("critical", "self", "warm_e"), by_file["model.py"], by_file)            # written into the program's own folder
+        self.assertIn(("critical", "self", "warm_f"), by_file["assistant.py"], by_file)
+        # ... while what the program uses of the two files today stays an ordinary update, also in a new place
+        self.assertEqual(G.asking(self.changed(service__py=b"\n\ndef where(app):\n    return pyboot.folder(app.program_dir) if pyboot.starter() else pyruntime.BUILD\n")), [])
 
     def test_the_lists_name_it(self):
         G = self.G
@@ -1423,6 +1660,32 @@ class Guard(unittest.TestCase):
         self.assertEqual(G.RULE_LEVEL["src/update/pyruntime.py"]["FILES"], ("python", "risk")); self.assertEqual(G.RULE_LEVEL["src/server/service.py"]["_python_do"], ("python", "risk"))
         self.assertEqual(G.RULE_LEVEL["src/update/pyboot.py"]["exe_in"], ("python", "risk"))
         self.assertEqual(set(G.CHECKED["src/update/pyboot.py"]), {"_serve", "_again"}); self.assertEqual(set(G.CHECKED["src/update/pyruntime.py"]), {"run_python", "unmark", "sign"})
+        # the three files are kept as a whole, in the entry "python" -- and read from the installed program even when they are gone
+        three = {"src/update/pyboot.py", "src/update/pyruntime.py", "src/update/pyselftest.py"}
+        self.assertEqual(G.WHOLE, {rel: "python" for rel in three}); self.assertTrue(three <= G.kept())
+        self.assertTrue(three <= {k[1] for k in self.scan[0] if k[0] == "guard"})
+        # every function and setting there that decides what is unpacked, compared, signed, tried or started is a rule too
+        for rel, names in (("src/update/pyruntime.py", ("starts", "run_python", "unmark", "sign", "programs", "_env", "_sha", "runnable", "tried", "same", "fetch", "_work")),
+                           ("src/update/pyboot.py", ("PROGRAM", "FOLDER", "STATE", "DIR_RE", "folder", "read_state", "write_state", "root_in", "exe_in", "chosen",
+                                                     "inside", "running", "start", "_serve", "_again", "launch_python"))):
+            for name in names:
+                self.assertEqual(G.RULE_LEVEL[rel].get(name), ("python", "risk"), name)
+        # what starts a program takes nothing that says which one: no parameter but a build's plain name, the task, a time
+        import inspect
+        taken = {name: list(inspect.signature(getattr(mod, name)).parameters) for mod, rel in ((pyboot, "src/update/pyboot.py"), (R, "src/update/pyruntime.py"))
+                 for name in G.CHECKED[rel]}
+        self.assertEqual(taken, {"_serve": [], "_again": ["ran"], "run_python": ["name", "what", "timeout"], "unmark": ["name"], "sign": ["name"]})
+        # what the rest of the program uses of pyboot and pyruntime is exactly the list (anything else, used elsewhere, is shown)
+        used = set()
+        for path in program.files("*.py"):
+            if program.rel(os.path.basename(path)) in three:
+                continue
+            with open(path, encoding="utf-8") as f:
+                t = ast.parse(f.read())
+            self.assertEqual([n.module for n in ast.walk(t) if isinstance(n, ast.ImportFrom) and n.module in G.WHOLE_MODULES], [], path)
+            names = {a.asname or a.name: a.name for n in ast.walk(t) if isinstance(n, ast.Import) for a in n.names if a.name in G.WHOLE_MODULES}
+            used |= {"%s.%s" % (names[n.value.id], n.attr) for n in ast.walk(t) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in names}
+        self.assertEqual(used, set(G.WHOLE_OPEN)); self.assertEqual(G.WHOLE_MODULES, {"pyboot", "pyruntime", "pyselftest"})
         self.assertEqual(G.TOPIC_TEXT["python"], ("upd_t_python", "upd_w_python"))
         self.assertTrue(tr("upd_t_python") != "upd_t_python" and tr("upd_w_python") != "upd_w_python")
         # nothing new is taken for harmless: Python's parts that reach out stay as they were

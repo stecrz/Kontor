@@ -6,10 +6,12 @@ Sicherheit:
     HttpOnly/SameSite=Strict, CSRF-Token fuer jede aendernde Anfrage, Origin-Pruefung, Ratenbegrenzung, Leerlaufsperre
   * von einem anderen Geraet: jede Aenderung nur von einem hinzugefuegten iPhone mit Face ID fuer genau diese Anfrage
     (_remote_check); MAC_ONLY nie
-  * CSP ohne Fremdquellen; Netzverbindungen nur zu GitHub (Update-Pruefung) und -- auf Klick -- zu OpenFIGI
-    (Wertpapiernamen) sowie GitHub und Hugging Face (Programm und Modelle des Assistenten)
+  * CSP ohne Fremdquellen; Netzverbindungen nur auf den festen, benannten Wegen (docs/rules/security.md, "Netzverbindungen"):
+    Update-Pruefung bei GitHub, llama.cpp und Modelle des Assistenten (GitHub, Hugging Face), Kontors eigenes Python (GitHub),
+    auf Klick OpenFIGI (Wertpapiernamen), bei eingeschalteter Kaufkraft der Preisindex der Bundesbank, mit dem Recht
+    "Internet" und nach Klick die Internetsuche des Assistenten samt der Frage an Claude -- jede als Zeile im Protokoll (netlog.py)
   * Schreibzugriffe auf MoneyMoney nur ueber die Bruecke (Liste erlaubter Methoden): Buchungen der Regeln in
-    Offline-Konten, die Kategorie eines Umsatzes nach deinem Klick, auf Wunsch der Belegpfad im Kommentar
+    Offline-Konten und die Kategorie eines Umsatzes nach deinem Klick -- nie sein Kommentar (Belege sind nur in Kontor verknuepft)
   * Updates, Zugang, Dateizugriffe (Belegordner oeffnen) nur von diesem Mac aus; Buchen auch vom hinzugefuegten iPhone, nur wie gezeigt
 """
 from __future__ import annotations
@@ -64,17 +66,17 @@ import demo
 import devices as devices_mod
 import qr
 import webauthn
-from receipts import Belege, file_status, pattern_problem
+from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
-                     immo_results, import_package, ledger_fp, merge_holdings, merged_config, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
-from model import Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
+                     immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
+from model import AMOUNT_MAX, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
-from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN
-from model import marks_in
+from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
+from model import own_marks
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
 from excel import Sheet, workbook
@@ -106,7 +108,7 @@ def approval(raw) -> Tuple[Optional[Dict[str, dict]], Optional[str]]:
         try:
             if ch.get("amount") not in (None, ""):
                 c["amount"] = round(float(str(ch["amount"]).replace(",", ".")), 2)
-                if c["amount"] != c["amount"] or abs(c["amount"]) < 0.01 or abs(c["amount"]) > 1e9:      # (no number: "nan")
+                if not 0.01 <= abs(c["amount"]) <= 1e9:          # (also: no NaN, no infinity)
                     raise ValueError
             if ch.get("date"):
                 d = date.fromisoformat(str(ch["date"]))
@@ -120,7 +122,9 @@ def approval(raw) -> Tuple[Optional[Dict[str, dict]], Optional[str]]:
         try:                    # the amount you saw: booked only if it is still the same
             if ch.get("shown") not in (None, ""):
                 c["shown"] = round(float(ch["shown"]), 2)
-        except (TypeError, ValueError):
+                if not abs(c["shown"]) <= 1e12:                  # NaN or infinity would compare with nothing: refused
+                    raise ValueError
+        except (TypeError, ValueError, OverflowError):
             return None, tr("s_aenderung_ungueltig")
         out[rules_bkey(acc, tag)] = c
     return out, None
@@ -172,13 +176,14 @@ def category_doubts(app: "App", limit: int = 300) -> dict:
 
 def id_list(v: Any) -> List[int]:
     """Transaction ids as a page sends them: whole numbers (or their digits) in a list -- anything else is rejected with a
-    message (not a service error)."""
+    message (not a service error). Each id once, in the order sent (one named twice was worked on twice: counted as two)."""
     if v is None:
         return []
-    if not isinstance(v, list) or not all(isinstance(x, int) and not isinstance(x, bool) or isinstance(x, str) and x.strip().lstrip("-").isdigit()
-                                          for x in v):
+    # (as a text: a sign and up to 18 of the digits 0-9 -- "--5", "²" or 5000 digits passed a looser check and failed in int())
+    if not isinstance(v, list) or not all(isinstance(x, int) and not isinstance(x, bool)
+                                          or isinstance(x, str) and re.fullmatch(r"-?[0-9]{1,18}", x.strip()) for x in v):
         raise ValueError(tr("s_umsaetze_ungueltig"))
-    return [int(x) for x in v]
+    return list(dict.fromkeys(int(x) for x in v))
 
 
 def assign_categories(app: "App", ids: List[int], pfad: str, modus: str = "auto", local: bool = True, confirmed: Optional[dict] = None,
@@ -220,6 +225,7 @@ def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confir
     out = {"ok": True, "kept": 0, "written": 0, "changed": 0, "open": 0, "error": 0}
     with categorize.LOCK:
         kat = categorize.load(app.store)
+        categorize.follow_renamed(kat, app.categories_now())       # your category renamed in MoneyMoney meanwhile: still that one
         conf = categorize.open_conflicts(kat, app.ledger)
         mine = [i for i in ids if str(i) in conf]
         out["error"] = len(ids) - len(mine)
@@ -254,10 +260,11 @@ def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confir
                 out["open"] += len(gids)
                 continue
             res = mm_categories.write(bridge, led, items, idx, own, log_written=app.log_categories)
+            app.tried_categories(res["tried"])
             for i in [w["id"] for w in res["written"]] + res["equal"]:
                 kat["conflicts"].pop(str(i), None)
             for f in res["foreign"]:                      # changed in MoneyMoney once more: shown again with that one (as read now)
-                categorize.note_conflict(kat, f["id"], path, f["mm"])
+                categorize.note_conflict(kat, f["id"], path, f["mm"], by_id.get(f["id"]), (conf.get(str(f["id"])) or {}).get("u") or "")
             app.hold_categories(res["written"] + [{"id": i, "new": path} for i in res["equal"]]
                                 + [{"id": f["id"], "new": f["mm"]} for f in res["foreign"]], led)
             out["written"] += len(res["written"]) + len(res["equal"])
@@ -297,7 +304,7 @@ def assistant_assign_categories(app: "App", ids: List[int], pfad: str, local: bo
 
 def unassign_categories(app: "App", ids: List[int], pfad: str, local: bool) -> dict:
     """The assistant's card taken back (`ids`: only what it wrote or set waiting and has not taken back yet): only what is still the
-    card's category. What was written into MoneyMoney gets the category from before -- only at the Mac, only where MoneyMoney still
+    card's category. What was written into MoneyMoney gets the category from before -- at the Mac or from an added iPhone (Face ID), only where MoneyMoney still
     shows it, and first: if MoneyMoney does not get to all of them (`open`), the waiting ones stay as well, to be taken back later.
     Then the card's waiting ones are dropped in Kontor. Returns which were taken back (`undone`, `dropped`), how many MoneyMoney did
     not get to (`open`) and how many were changed since and stay (`kept`). Nothing to take back at all: ValueError."""
@@ -308,7 +315,7 @@ def unassign_categories(app: "App", ids: List[int], pfad: str, local: bool) -> d
         mine_waiting = lambda z: categorize.waiting(z) and z.get("e") and categorize.norm_cat(z.get("k") or "") == pfad
         waits = [i for i in ids if mine_waiting(kat["assignment"].get(str(i)))]
         mine = [i for i in ids if i not in waits and categorize.norm_cat((own.get(str(i)) or {}).get("new") or "") == pfad]
-        if mine and not local:                           # before anything changes: in MoneyMoney only at the Mac
+        if mine and not local:                           # before anything changes: in MoneyMoney only at the Mac or from an added iPhone (Face ID)
             raise ValueError(tr("s_nur_von_diesem_mac_aus"))
         res = app.undo_categories(mine) if mine else {"undone": 0, "undone_ids": [], "open": 0}
         if res["open"]:
@@ -358,8 +365,8 @@ def receipt_place(app: "App", tid: Optional[int]) -> dict:
 
 def assistant_file_receipt(app: "App", data: bytes, name: str, tid: Optional[int], note: str) -> dict:
     """A receipt the user gave the assistant, filed after his click on its card: as an upload under Transactions & receipts
-    (the receipts folder -- created with that click when missing --, linked to the transaction). The reference in MoneyMoney
-    ("Reference in MoneyMoney") is not written: the assistant changes nothing in MoneyMoney but categories."""
+    (the receipts folder -- created with that click when missing --, linked to the transaction). Nothing of it goes into
+    MoneyMoney: a receipt is linked in Kontor only."""
     try:
         e = Belege(app.store, app.config).add_bytes(receipt_tx(app, tid), name, data, note)
     except OSError as ex:                                # the folder cannot be made or written: its reason on the card
@@ -463,7 +470,10 @@ def _plain_numbers(d: Any) -> Any:
 _canon = lambda d: json.dumps(_plain_numbers(d), sort_keys=True, ensure_ascii=False, default=str)
 
 
-RULES_LOCK = threading.Lock()        # a rule checked and saved (the assistant's card, the rules page) -- one at a time
+# Settings read, changed and saved in one go -- one at a time: a rule checked and saved (the assistant's card, the rules page),
+# the settings a page saves (checked meanwhile), what a sync follows or freezes in them, bookings held back or proposed again.
+# Nothing waits for a sync or a report while it holds it.
+RULES_LOCK = threading.RLock()
 
 
 class _Stale(Exception):
@@ -596,10 +606,11 @@ def hold_back_bookings(app: "App", keys: List[str]) -> int:
     """Bookings you do not want: never proposed again (settings: not_book) until "Propose again"; what still waits is planned again
     without them (from the last state read, nothing is written)."""
     lr = (app.store.load("state.json", {}) or {}).get("last_run") or {}
-    cfg = copy.deepcopy(app.config)
-    cfg["not_book"] = [x for x in cfg.get("not_book") or [] if x.get("key") not in keys] + [
-        not_booked_entry(next((x for x in lr.get("proposals") or [] if x.get("key") == key), None) or {"account_name": "", "text": ""}, key) for key in keys]
-    app.save_config(cfg)
+    with RULES_LOCK:
+        cfg = copy.deepcopy(app.config)
+        cfg["not_book"] = [x for x in cfg.get("not_book") or [] if x.get("key") not in keys] + [
+            not_booked_entry(next((x for x in lr.get("proposals") or [] if x.get("key") == key), None) or {"account_name": "", "text": ""}, key) for key in keys]
+        app.save_config(cfg)
 
     def upd(cur: dict) -> None:
         lr = cur.get("last_run") or {}
@@ -618,22 +629,24 @@ def hold_back_bookings(app: "App", keys: List[str]) -> int:
 
 def restore_bookings(app: "App", keys: List[str]) -> int:
     """"Propose again": off the list of bookings not to book -- the next check proposes them if they are still needed."""
-    cfg = copy.deepcopy(app.config)
-    before = len(cfg.get("not_book") or [])
-    cfg["not_book"] = [x for x in cfg.get("not_book") or [] if x.get("key") not in keys]
-    app.save_config(cfg)
+    with RULES_LOCK:
+        cfg = copy.deepcopy(app.config)
+        before = len(cfg.get("not_book") or [])
+        cfg["not_book"] = [x for x in cfg.get("not_book") or [] if x.get("key") not in keys]
+        app.save_config(cfg)
     log.info("%d booking(s) to be proposed again", before - len(cfg["not_book"]))
     return before - len(cfg["not_book"])
 
 
 def kontor_bookings(ledger) -> List[dict]:
-    """The bookings Kontor has made in MoneyMoney: those carrying its mark (#kontor-...) in the purpose. Newest first."""
+    """The bookings Kontor has made in MoneyMoney: those carrying its mark (#kontor-...) in the purpose -- bookings as Kontor
+    makes them (model.own_marks: never a bank's payment whose sender wrote such a mark into its text). Newest first."""
     out: List[dict] = []
     if ledger is None:
         return out
     kinds = {"tx": "repayment", "zins": "interest", "wert": "value", "gk": "mirror"}
     for t in ledger.txs:                                 # the ledger holds no planned bookings (Ledger.without_planned)
-        ms = marks_in(t.purpose)
+        ms = own_marks(t)
         if not ms or getattr(t, "planned", False):
             continue
         acc = ledger.accounts.get(t.account_uuid)
@@ -725,7 +738,7 @@ class App:
         self.sessions = auth.Sessions(idle_minutes=int(self.config["ui"].get("lock_minutes", 15)))
         self.ledger: Optional[Ledger] = None            # letzter Stand aus MoneyMoney
         self.ledger_time: Optional[datetime] = None
-        self.umsaetze: Optional[list] = None            # kompakte Umsatzliste des letzten Berichts (sonst aus umsaetze.json)
+        self.umsaetze: Optional[list] = None            # kompakte Umsatzliste des letzten Berichts (sonst aus transactions.json)
         st = (store.load("state.json", {}) or {}) if store.is_open else {}
         self.categories_raw: list = mm_categories.with_paths(st.get("categories_raw") or [])
         self.started = datetime.now()
@@ -759,7 +772,8 @@ class App:
             threading.Thread(target=lambda: log.info("Mac app: %s", mac_app.prepare(port)), name="kontor-mac-app", daemon=True).start()
         self.restart_allowed = False        # nur der echte Dienst (serve) startet sich bei neuem Code selbst neu
         self.remote_listening: Optional[Tuple[str, str]] = None     # (Schema, Adresse) des Zugangs fuer andere Geraete
-        self.remote_error: Optional[str] = None
+        self.remote_error: Optional[str] = None                     # ... not open for a reason of its own (a line for Einstellungen -> Zugang)
+        self.remote_said: Optional[str] = None                      # what the log was told about it last (each reason once)
         self.remote_tried: float = 0.0
         self._handler = None
         self._ts_cache: Tuple[float, dict] = (0.0, {})
@@ -1005,8 +1019,8 @@ class App:
         new = merged_config(cfg)
         changed = [k for k in sorted(set(new) | set(self.config or {})) if (self.config or {}).get(k) != new.get(k)]
         old_lang = i18n.lang()
+        self.store.save("config.json", new)             # stored first, in use only then: settings that could not be saved never hold
         self.config = new
-        self.store.save("config.json", self.config)
         log.info("Configuration saved (changed: %s)", ", ".join(changed) or "nothing")
         if any(k in changed for k in RULE_SECTIONS):          # a rule saved: what waits for approval is planned again from it
             replan_waiting(self)
@@ -1082,16 +1096,20 @@ class App:
 
     def take_categories(self, cats: list) -> bool:
         """MoneyMoney's categories as just read. True when the tree changed (one added, deleted, renamed, moved): the list the
-        next read compares with is stored -- also when nothing else changed -- and what you set for a category follows it."""
+        next read compares with is stored -- also when nothing else changed -- and what you set for a category follows it.
+        The new tree counts only once the settings that follow it are saved: a save that fails leaves the tree as it was, so
+        the next read sees the change again and follows it then."""
         old = self.categories_raw
-        self.categories_raw = cats
         if category_tree(old) == category_tree(cats):
+            self.categories_raw = cats
             return False
+        with RULES_LOCK:                                 # (settings a page saves meanwhile keep what is followed here)
+            cfg = follow_categories(self.config, old, cats)
+            if cfg is not None:
+                self.save_config(cfg)
+                log.info("Categories changed in MoneyMoney: settings followed")
+            self.categories_raw = cats
         self.store.update("state.json", lambda st: st.__setitem__("categories_raw", cats), {})
-        cfg = follow_categories(self.config, old, cats)
-        if cfg is not None:
-            self.save_config(cfg)
-            log.info("Categories changed in MoneyMoney: settings followed")
         return bool(old)
 
     def set_ledger(self, ledger: Ledger, reuse: bool = False) -> None:
@@ -1122,14 +1140,15 @@ class App:
     def _freeze_assignments(self) -> None:
         if self.ledger is None:
             return
-        try:
-            new = freeze_assignments(self.ledger, self.config)
-        except Exception:  # pragma: no cover
-            log.exception("Freezing assignments")
-            return
-        if new is not None:
-            self.save_config(new)
-            log.info("Position and history source of confirmed accounts frozen (previously automatic)")
+        with RULES_LOCK:
+            try:
+                new = freeze_assignments(self.ledger, self.config)
+            except Exception:  # pragma: no cover
+                log.exception("Freezing assignments")
+                return
+            if new is not None:
+                self.save_config(new)
+                log.info("Position and history source of confirmed accounts frozen (previously automatic)")
 
     def historie_einlesen(self, buf: bytearray) -> None:
         """Hintergrund: Kontostand-Verlauf aller Konten aus der hochgeladenen MoneyMoney-Datenbank uebernehmen.
@@ -1194,6 +1213,9 @@ class App:
             st = self.store.load("state.json", {}) or {}
             try:
                 warn = list((st.get("last_run") or {}).get("warnings") or [])       # the notes of the last run stay in the report
+                # ... and what a sync dropped of your waiting assignments, until you have seen it (a sync's new last run comes
+                # without them and gets them a moment later, _name_dropped: this report may be built in between)
+                warn += [n for n in self._kept_notes(st, unseen=True) if n not in warn]
                 ds = build_report(self.store, self.ledger, self.config, st, date.today(), warn, self.categories_raw, progress)
                 self.umsaetze = ds.pop("_transactions", None)
             except Exception as e:  # pragma: no cover
@@ -1403,8 +1425,8 @@ class App:
 
     def _exposure_set(self, got: Optional[dict], running: Optional[bool] = None) -> dict:
         """A look at Tailscale taken in: an answer replaces what was known; a look without one (Tailscale runs, but did not
-        answer) never does -- the last known state holds (passed on stays passed on); never known since the start: locked
-        until EXPOSURE_TRIES looks in a row went without an answer, then "unknown" (nobody is locked out for good). Found
+        answer) never does -- the last known state holds (passed on stays passed on); never known since the start: "unknown"
+        once EXPOSURE_TRIES looks in a row went without an answer (it locks nothing -- nobody is locked out). Found
         passed on (it was not before): every session signed in at this Mac's own address ends -- it may have come from elsewhere."""
         serve = (got or {}).get("serve")
         with EXPOSURE_CV:
@@ -1445,12 +1467,11 @@ class App:
     def exposure_block(self, wait: float = 0.0) -> Optional[str]:
         """Why sign-in and what stays at the Mac are refused from this Mac's address right now: "exposed" (serve/Funnel passes
         Kontor's port on), else None. Right after a start (not looked yet) it waits for the first look up to wait seconds, at most
-        until EXPOSURE_WAIT seconds after the start, then
-        lets it go (user, 2026-11-23: Kontor must work without Tailscale; a sign-in needs the password or Touch ID anyway, and
-        a look that finds the port passed on ends every session at this Mac at once)."""
+        until EXPOSURE_WAIT seconds after the start, then lets it go (Kontor must work without Tailscale; a sign-in needs the
+        password or Touch ID anyway, and a look that finds the port passed on ends every session at this Mac at once)."""
         self.exposure_tick()
-        # counted from the start, not from each request (user, 2026-11-24): the first look began with the service -- a page that
-        # comes back after an update finds its sign-in, Touch ID and the look at the session at once, not each 2 s later
+        # counted from the start, not from each request: the first look began with the service -- a page that comes back after
+        # an update finds its sign-in, Touch ID and the look at the session at once, not each 2 s later
         wait = min(wait, self.__dict__.get("_exposure_start", time.time()) + EXPOSURE_WAIT - time.time())
         if wait > 0 and self.exposure().get("serve") == "pending":
             until = time.time() + wait
@@ -1532,7 +1553,7 @@ class App:
         """Dienst neu starten (neue Adresse/Zertifikat, ein anderes Python), kurz nachdem die Antwort raus ist. Nur im echten Dienst."""
         if self.restart_allowed:
             log.info("Restarting service for %s", why)
-            threading.Timer(1.5, restart_process).start()
+            threading.Timer(1.5, restart_process, (self,)).start()      # (with the app: the assistant's model ends with it)
 
     # -- Kontor's own Python (pyruntime.py; which one serves is decided at the start: pyboot.py) ------------------------------------
     @property
@@ -1573,7 +1594,8 @@ class App:
 
     def start_remote(self) -> None:
         """Zweiten Zugang auf der eingestellten Tailscale-Adresse oeffnen (mit TLS, wenn ein Zertifikat eingetragen ist).
-        Klappt das nicht (Tailscale noch nicht verbunden), versucht es der Zeitplaner jede Minute erneut."""
+        Klappt das nicht (Tailscale noch nicht verbunden), versucht es der Zeitplaner jede Minute erneut. A certificate that is
+        set but does not load: Kontor does not listen there (never plain http in its place) and says so under Zugang."""
         ui = self.config.get("ui", {}) or {}
         extra = (ui.get("bind") or "127.0.0.1").strip()
         self.remote_tried = time.time()
@@ -1585,10 +1607,10 @@ class App:
         port = int(ui.get("port") or 8765)
         try:
             srv2 = _Server((extra, port), self._handler)
-        except OSError as e:
-            if self.remote_error != str(e):
+        except OSError as e:                             # (the page says it in its own words: not reachable, tried again every minute)
+            if self.remote_said != str(e):
                 log.error("Address %s:%d not usable (%s) -- is Tailscale connected? Retrying every minute", extra, port, e)
-            self.remote_error = str(e)
+            self.remote_said, self.remote_error = str(e), None
             return
         scheme = "http"
         if ui.get("tls_cert") and ui.get("tls_key"):
@@ -1602,8 +1624,12 @@ class App:
                 self.tls_ctx = ctx
                 scheme = "https"
             except (OSError, ssl.SSLError) as e:
-                log.error("TLS not enabled (%s) -- continuing without TLS", e)
-        self.remote_listening, self.remote_error = (scheme, extra), None
+                srv2.server_close()
+                if self.remote_said != "certificate: %s" % e:
+                    log.error("Certificate not loaded (%s) -- not listening at %s:%d without it. Retrying every minute", e, extra, port)
+                self.remote_said, self.remote_error = "certificate: %s" % e, tr("s_zertifikat_laedt_nicht")
+                return
+        self.remote_listening, self.remote_error, self.remote_said = (scheme, extra), None, None
         log.info("Access for other devices at %s://%s:%d/", scheme, extra, port)
         threading.Thread(target=srv2.serve_forever, daemon=True).start()
 
@@ -1693,8 +1719,12 @@ class App:
             if ums is not None:
                 self.umsaetze = ums
             if ledger is not None:
+                held = self.ledger
                 self.set_ledger(ledger, reuse=res.get("status") == "unchanged")
                 self.categories_since(t0)                 # a category you assigned while this sync was reading: on the new state too
+                if res.get("status") == "unchanged" and held is not None and self.ledger is not held and with_report:
+                    # as at the last sync, but not what Kontor held (a category it entered, taken back by hand there): the figures follow
+                    self.request_rebuild("MoneyMoney differs from what Kontor held")
                 self._baseline(ledger)
             if cats:
                 self.take_categories(cats)
@@ -1704,7 +1734,7 @@ class App:
             try:
                 if write or not d:
                     self.flush_pending_categories()
-                    self._name_dropped(res, with_report)
+                self._name_dropped(res, with_report)
             except Exception:  # pragma: no cover
                 log.exception("Pending categories")
             return res
@@ -1716,21 +1746,57 @@ class App:
             self.running, self.run_step = False, None
 
     def _name_dropped(self, res: dict, report: bool = True) -> None:
-        """Waiting assignments this sync dropped instead of writing them (flush_pending_categories: the transaction is another
+        """Waiting assignments a sync dropped instead of writing them (flush_pending_categories: the transaction is another
         one by now, the category is gone): named among the sync's notes -- in its answer and in the stored last run, where
-        Auto-Buchungen -> Hinweise shows them."""
-        notes, self.category_notes = list(getattr(self, "category_notes", None) or []), []
-        if not notes:
+        Auto-Buchungen -> Hinweise shows them -- and kept (state.json: category_notes) until you have opened Kategorisieren,
+        which shows them too (dropped_notes): every sync until then carries them on, the first one after it lets them go.
+        (They lived in the last run alone: gone with the next sync that found a change -- at night, before anyone saw them.)
+        A new report only when the notes changed -- a new one, or seen ones let go -- not with every sync while one waits to
+        be seen: the report takes them from where they are kept (_rebuild_now), whatever the last run says at that moment."""
+        new, self.category_notes = list(getattr(self, "category_notes", None) or []), []
+        if not new and not (self.store.load_shared("state.json", {}) or {}).get("category_notes"):
             return
-        res["warnings"] = list(res.get("warnings") or []) + notes
+        got: Dict[str, Any] = {}
 
         def keep(st: dict) -> None:
+            box = st.get("category_notes") if isinstance(st.get("category_notes"), dict) else {}
+            old = self._kept_notes(st)
+            gone = old if box.get("seen") else []            # shown under Kategorisieren since: let go
+            notes = [] if box.get("seen") else old
+            notes = (notes + [n for n in new if n not in notes])[-20:]
+            if notes:
+                st["category_notes"] = {"notes": notes, "seen": False}
+            else:
+                st.pop("category_notes", None)
             last = st.get("last_run")
             if isinstance(last, dict):
-                last["warnings"] = [w for w in last.get("warnings") or [] if w not in notes] + notes
+                last["warnings"] = [w for w in last.get("warnings") or [] if w not in gone and w not in notes] + notes
+            got.update(notes=notes, changed=notes != old)
         self.store.update("state.json", keep, {})
-        if report:                                       # the report carries the last run's notes (the overview shows them)
+        if got["notes"]:
+            res["warnings"] = [w for w in res.get("warnings") or [] if w not in got["notes"]] + got["notes"]
+        if report and got["changed"]:                    # the report carries these notes (the overview shows them)
             self.request_rebuild("waiting categories dropped")
+
+    @staticmethod
+    def _kept_notes(st: Optional[dict], unseen: bool = False) -> List[str]:
+        """The notes about waiting assignments a sync dropped, as state.json keeps them (_name_dropped). unseen: only while
+        Kategorisieren has not shown them (seen ones go with the next sync)."""
+        box = (st or {}).get("category_notes")
+        return [str(n) for n in box.get("notes") or []] if isinstance(box, dict) and not (unseen and box.get("seen")) else []
+
+    def dropped_notes(self, seen: bool = False) -> List[str]:
+        """The notes about waiting assignments a sync dropped, while they are kept (_name_dropped). seen: Kategorisieren shows
+        them now, at the Mac or on an added iPhone that may change things -- the next sync lets them go. (A device that only
+        looks is shown them too, and leaves them: nothing changes from there, least of all by a page it merely opens.)"""
+        st = self.store.load_shared("state.json", {}) or {}
+        box, notes = st.get("category_notes"), self._kept_notes(st)
+        if seen and notes and not box.get("seen"):
+            def mark(st: dict) -> None:
+                if isinstance(st.get("category_notes"), dict):
+                    st["category_notes"]["seen"] = True
+            self.store.update("state.json", mark, {})
+        return notes
 
     def refresh_bookings(self) -> dict:
         """Only what the approval list depends on, quicker than a whole sync: the accounts the rules read or book are read again
@@ -1864,11 +1930,16 @@ class App:
 
     def restart_if_code_changed(self) -> bool:
         new = self.code_changed()
-        if not new or self.running or self.bericht_status().get("running") or not self.restart_allowed:
+        if not new or self.running or self.bericht_status().get("running") or not self.restart_allowed or not code_settled(self.program_dir):
             return False
-        log.info("New version %s in program folder (running %s) -- restarting service", new, version())
-        self.stop.set()
-        restart_process(self)
+        if not categorize.LOCK.acquire(blocking=False):  # categories are being entered in MoneyMoney (or taken back): after that --
+            return False                                 # its log is kept part by part, a restart in between would lose the last ones
+        try:                                             # (held until this process is replaced: no new entry starts meanwhile)
+            log.info("New version %s in program folder (running %s) -- restarting service", new, version())
+            self.stop.set()
+            restart_process(self)
+        finally:
+            categorize.LOCK.release()
         return True
 
     def assistant_look(self) -> bool:
@@ -2022,8 +2093,10 @@ class App:
         except MoneyMoneyError as e:
             log.info("Categories wait for MoneyMoney: %s", e)
             later(ids, False)
+            out["stopped"] = True
             return out
         res = mm_categories.write(bridge, led, items, idx, own, only_empty=modus == "empty", log_written=self.log_categories)
+        self.tried_categories(res["tried"])
         written = res["written"]
         self.hold_categories(written + [{"id": i, "new": path} for i in res["equal"]] + [{"id": f["id"], "new": f["mm"]} for f in res["foreign"]], led)
         for i in [w["id"] for w in written] + res["equal"]:
@@ -2043,6 +2116,46 @@ class App:
         """Kontor's log of what it entered in MoneyMoney (mm_categories.remember) -- kept while writing, part by part."""
         self.store.update("state.json", lambda cur: mm_categories.remember(cur, written), {})
 
+    def tried_categories(self, tried: List[Dict[str, Any]], undo: bool = False) -> None:
+        """A category sent to MoneyMoney without an answer in time (mm_categories.write: tried): kept, with the category from
+        before and the transaction -- MoneyMoney may carry it out all the same (a dialog was open there). The next sync reads
+        the transaction again (settle_tried): entered after all, it is logged like any other, to be seen under Eingetragen and
+        taken back, instead of being cleared away unseen."""
+        if tried:
+            self.store.update("state.json", lambda cur: mm_categories.note_tried(cur, tried, undo), {})
+
+    def settle_tried(self) -> int:
+        """At the sync, before what waits is written: what became of the categories MoneyMoney did not answer in time. Entered
+        after all (it shows exactly that category for that very transaction): into Kontor's log -- a taking back: out of it --
+        and into what Kontor holds. Nothing is written into MoneyMoney here. Returns how many were entered after all."""
+        tried = (self.store.load_shared("state.json", {}) or {}).get(mm_categories.TRIED_KEY) or {}
+        if not tried or self.ledger is None:
+            return 0
+        try:
+            bridge = self.bridge_factory(False)
+        except MoneyMoneyError:
+            return 0                                     # MoneyMoney not there: next time
+        done, settled = mm_categories.settle_tried(bridge, self.ledger, dict(tried))
+
+        def keep(st: dict) -> None:
+            box = st.get(mm_categories.TRIED_KEY) or {}
+            for k in settled:
+                box.pop(k, None)
+            if not box:
+                st.pop(mm_categories.TRIED_KEY, None)
+            mm_categories.remember(st, [w for w in done if not w["undo"]])
+            mm_categories.forget(st, [w["id"] for w in done if w["undo"]])
+        if done or settled:
+            self.store.update("state.json", keep, {})
+        self.hold_categories(done)
+        if done:
+            log.info("%d categor(y/ies) entered by MoneyMoney after no answer in time: in the log now", len(done))
+        return len(done)
+
+    def categories_now(self) -> Dict[str, str]:
+        """MoneyMoney's categories by their id: where each is now (its canonical path) -- to follow one renamed or moved there."""
+        return {c["uuid"]: p for p, c in mm_categories.index(self.categories_raw).items() if c["uuid"]}
+
     def hold_categories(self, got: List[Dict[str, Any]], led: Optional[Ledger] = None) -> None:
         """Categories as MoneyMoney shows them right now -- written by Kontor, or read fresh just before writing -- into what
         Kontor holds (got: [{id, new: canonical path}]; led: the state they were checked against, when it is no longer the one in
@@ -2056,7 +2169,15 @@ class App:
         self._cat_held = [e for e in getattr(self, "_cat_held", []) if e[0] > now - 3600] + [(now, g) for g in got]
         for x in ([led] if led is not None else []) + ([self.ledger] if self.ledger is not None and self.ledger is not led else []):
             mm_categories.apply_to_ledger(x, idx, got)
+        self._held_changed()
+
+    def _held_changed(self) -> None:
+        """What Kontor holds got a category Kontor entered (or saw fresh): its fingerprint follows, here and in the cache --
+        it said "as read", so a sync that found MoneyMoney without that category again (taken back there by hand, nothing else
+        changed) took what it read for what Kontor held, and Kontor went on showing the category."""
+        from core import fingerprint
         if self.ledger is not None:
+            self.ledger.fp = fingerprint(self.ledger)
             self._save_ledger_cache(self.ledger, force=True)
 
     def categories_since(self, t0: float) -> None:
@@ -2067,7 +2188,7 @@ class App:
         got = [g for g in got if g["new"] in idx]
         if got and self.ledger is not None:
             mm_categories.apply_to_ledger(self.ledger, idx, got)
-            self._save_ledger_cache(self.ledger, force=True)
+            self._held_changed()
             self.request_rebuild("categories entered meanwhile")
 
     def categories_written(self) -> dict:
@@ -2090,6 +2211,7 @@ class App:
         """Kategorisieren -> Konflikte: your assignment waited, MoneyMoney has another category now (set by hand there meanwhile)
         -- newest first, with the transaction, MoneyMoney's category as last read and yours."""
         kat = categorize.load(self.store)
+        categorize.follow_renamed(kat, self.categories_now())          # (your category renamed in MoneyMoney since: shown as it is called now)
         by_id = {t.id: t for t in self.ledger.txs if t.id > 0} if self.ledger is not None else {}
         accs = self.ledger.accounts if self.ledger is not None else {}
         out = []
@@ -2131,6 +2253,7 @@ class App:
                 raise ValueError(tr("s_mm_nicht_erreichbar_nichts") + " (%s)" % e)
             res = mm_categories.write(bridge, led, items, idx, own, allow_default=True, only_own=True,
                                       log_written=lambda ws: self.store.update("state.json", lambda cur: mm_categories.forget(cur, {str(w["id"]) for w in ws}), {}))
+            self.tried_categories(res["tried"], undo=True)
             done = res["written"]
             self.hold_categories(done + [{"id": i, "new": back_of[i]} for i in res["equal"]] + [{"id": f["id"], "new": f["mm"]} for f in res["foreign"]], led)
             out["undone"] = len(done) + len(res["equal"])
@@ -2221,11 +2344,12 @@ class App:
     def _flush_pending(self) -> int:
         from i18n import trn
         from model import fmt_eur
+        self.settle_tried()                               # no answer in time last time: entered after all? Then it is in the log
         kat = categorize.load(self.store)
         by_id = {t.id: t for t in self.ledger.txs if t.id > 0}
-        idx = mm_categories.index(self.categories_raw)
-        now_at = {c["uuid"]: p for p, c in idx.items() if c["uuid"]}      # a category by its id: its path now
+        categorize.follow_renamed(kat, self.categories_now())      # renamed or moved in MoneyMoney while it waited: still that category
         pend: Dict[Tuple[str, bool], List[int]] = {}
+        ids_of: Dict[str, Dict[int, str]] = {}            # per category: transaction -> the category's id as you assigned it
         seen: Dict[int, Any] = {}                         # the transactions as you saw them when you assigned
         other: List[Any] = []                             # dropped: another transaction under the number by now, or gone
         lacking: List[str] = []                           # dropped: their category is no longer in MoneyMoney
@@ -2240,11 +2364,10 @@ class App:
             if categorize.mm_of(t):
                 kat["assignment"].pop(tid, None)          # categorized in MoneyMoney meanwhile
                 if not z.get("e") and categorize.mm_of(t) != categorize.norm_cat(z["k"]):
-                    categorize.note_conflict(kat, int(tid), z["k"], categorize.mm_of(t))
+                    categorize.note_conflict(kat, int(tid), z["k"], categorize.mm_of(t), t, z.get("u") or "")
                 continue
-            if mm_categories.assignable(idx, z["k"]) == "lacking" and z.get("u") in now_at:
-                z["k"] = now_at[z["u"]]                   # renamed or moved in MoneyMoney while it waited: still that category
             seen[int(tid)] = z.get("t")
+            ids_of.setdefault(z["k"], {})[int(tid)] = z.get("u") or ""
             pend.setdefault((z["k"], bool(z.get("e"))), []).append(int(tid))
         n = 0
         for (path, only_empty), ids in pend.items():          # the assistant's card ("e"): only where MoneyMoney shows none
@@ -2252,7 +2375,7 @@ class App:
             n += res["written"]
             if not only_empty:                            # set in MoneyMoney between the read and now (or after what a quick sync read)
                 for f in res["foreign"]:
-                    categorize.note_conflict(kat, f["id"], path, f["mm"])
+                    categorize.note_conflict(kat, f["id"], path, f["mm"], by_id.get(f["id"]), ids_of.get(path, {}).get(f["id"]) or "")
             other += [seen.get(e["id"]) for e in res["errors"] if e["reason"] in ("not_found", "differs")]      # changed since Kontor read it
             if res["waiting"] or any(e["reason"] in ("folder", "default") for e in res["errors"]):
                 lacking.append(path)
@@ -2262,7 +2385,9 @@ class App:
 
         def as_seen(sig: Any) -> str:
             try:
-                return "%s, %s, %s" % (sig[3], date.fromisoformat(sig[1]).strftime("%d.%m.%Y"), fmt_eur(sig[2] / 100))
+                acc = self.ledger.accounts.get(sig[0])
+                cur = (acc.currency or "EUR").upper() if acc is not None else "EUR"       # (an account in another currency: in its own)
+                return "%s, %s, %s" % (sig[3], date.fromisoformat(sig[1]).strftime("%d.%m.%Y"), fmt_eur(sig[2] / 100).replace("€", cur if cur != "EUR" else "€"))
             except (TypeError, ValueError, IndexError, KeyError):
                 return "?"
         if other:
@@ -2283,7 +2408,7 @@ class App:
         return n
 
     def umsatzliste(self) -> list:
-        """Kompakte Umsatzliste des aktuellen Berichts (schreibgeschuetzt): aus dem Speicher, sonst aus umsaetze.json."""
+        """Kompakte Umsatzliste des aktuellen Berichts (schreibgeschuetzt): aus dem Speicher, sonst aus transactions.json."""
         if self.umsaetze is None:
             self.umsaetze = self.store.load_shared("transactions.json", []) or []
         return self.umsaetze
@@ -2303,22 +2428,29 @@ class App:
             if "error" in b:
                 return
             more = {"fremd_nw": fremd, "immo": immo_for_plan(cfg, bid, immo_res), "ledger_resolve": resolve}
+            mine = self.plan_for(bid)
             try:
-                apply_plan(b, self.plan_for(bid), cfg, **more)
+                apply_plan(b, mine, cfg, **more)
             except Exception:
                 # Planning settings that cannot be calculated take only the area's planning with them, never its balance sheet
                 # and cash flow (the whole area read "no data yet", the planning page with it -- nothing left to put it right
                 # on): the area is planned without them, by Kontor's standard, and says so ("plan_error"; first of its notes).
+                # The settings shown stay yours (plan_settings reads them without calculating): the page lists your rules,
+                # events and rates as saved, so that what is wrong can be changed there -- not only everything reset.
                 log.exception("Planning for area %s", bid)
                 b = bereiche[bid] = copy.deepcopy(raw["areas"][bid])
                 try:
                     apply_plan(b, {}, cfg, **more)
+                    b["plan"] = plan_settings(mine)
                 except Exception as e:                   # not the settings: nothing of the area can be shown
                     log.exception("Planning for area %s without its settings", bid)
                     b = bereiche[bid] = copy.deepcopy(raw["areas"][bid])
                     b["error"] = tr("s_planung_fehlgeschlagen") % e
                     return
                 b["plan_error"] = tr("s_planung_nur_standard")
+                faults = _plan_faults(mine)              # (an entry that is not in form is most likely what stopped it: named)
+                if faults:
+                    b["plan_error"] += " " + tr("s_plan_nicht_lesbar") % "; ".join(faults[:3])
                 b["warnings"] = [b["plan_error"]] + list(b.get("warnings") or [])
 
         # 1. Durchgang: alle Bereiche; 2. Durchgang: Bereiche mit Beteiligungs-Verknuepfung auf andere Bereiche
@@ -2326,10 +2458,19 @@ class App:
             run(bid, {})
         fremd = {bid: (b.get("balance", {}).get("projection", {}).get("net_worth") or {}) for bid, b in bereiche.items() if "error" not in b}
         for bid in list(bereiche):
-            wcfg = (self.plan_for(bid).get("appreciation") or {})
-            if any(isinstance(v, dict) and v.get("area") for v in wcfg.values()):
+            wcfg = self.plan_for(bid).get("appreciation")          # (in another form than names with their settings: none, as apply_plan reads it)
+            if isinstance(wcfg, dict) and any(isinstance(v, dict) and v.get("area") for v in wcfg.values()):
                 bereiche[bid] = copy.deepcopy(raw["areas"][bid])
                 run(bid, fremd)
+        # Never a figure that is no number (Infinity, NaN -- from a balance beyond every range kept from before the limit of
+        # number_in): JSON has neither, no page reads such an answer, every page stayed empty. The area whose figures they are
+        # says so instead of its figures; anything else of the kind is unknown (null).
+        if not only_numbers(ds):
+            for bid, b in list(bereiche.items()):
+                if not only_numbers(b):
+                    log.warning("Area %s: figures beyond every range", bid)
+                    bereiche[bid] = {"area": no_nan(b.get("area")), "error": tr("s_bereich_zahlen")}
+            ds = no_nan(ds)
         ds["setup"] = not self.config_has_rules()
         ds["version"] = version()
         ds["positions"] = [{"id": r, "name": role_label(r)} for r in ROLES]
@@ -2375,29 +2516,39 @@ class App:
                 "accounts": sum(1 for k in r["accounts"] if k["kind"] == "online")}
 
     # -- uninstall: service, data (with log), data key, optionally the program -- never the receipts or MoneyMoney --------------------
+    def uninstall_problem(self, program: bool = True) -> Optional[str]:
+        """Why Kontor is not removed -- a folder that does not look like Kontor's, settings lost with the program folder asked
+        for: looked at before anything is touched or stopped. None: nothing stands in the way."""
+        from receipts import _canon
+        home = _canon(os.path.expanduser("~"))
+        data, prog = os.path.realpath(self.data_dir), os.path.realpath(self.program_dir)
+        cdata, cprog = _canon(data), _canon(prog)
+        under = lambda a, b: a == b or a.startswith(b.rstrip(os.sep) + os.sep)
+        if cdata in (home, "/") or under(home, cdata) or not os.path.isdir(data) or not _KONTOR_FILE.search(" ".join(os.listdir(data))):
+            return tr("s_deinstall_ordner_unklar") % data
+        if program and (cprog in (home, "/") or under(home, cprog) or under(cdata, cprog)
+                        or not all(os.path.exists(os.path.join(prog, f)) for f in ("kontor.py", os.path.join("src", "server", "service.py"), "VERSION"))):
+            return tr("s_deinstall_ordner_unklar") % prog
+        if under(cprog, cdata):                       # the program inside the data folder: only together with the program
+            if not program:
+                return tr("s_deinstall_ordner_unklar") % prog
+        if program and self.settings_lost():          # receipts or linked documents may lie in the program folder -- which, is not known
+            return tr("s_deinstall_einstellungen_fehlen")
+        return None
+
     def uninstall(self, program: bool = True) -> dict:
         """Removes Kontor from this Mac: the background service (its launchd file), Kontor's own files in the data folder
         (settings, data, log, certificate -- nothing else that may lie there; the folder itself only when empty then), the data
         key (only when no encrypted file is left: a key is never deleted while data it opens remain) and, if
         wanted, the program folder. The receipts folder and linked documents stay, also inside the program folder; MoneyMoney is
-        not touched. Refuses folders that do not look like Kontor's."""
+        not touched. Refuses folders that do not look like Kontor's (uninstall_problem)."""
         from receipts import _canon
-        home = _canon(os.path.expanduser("~"))
+        no = self.uninstall_problem(program)
+        if no:
+            return {"error": no}
         bel = (self.config.get("receipts") or {}).get("folder") or "~/Documents/Kontor-Belege"
         keep = [_canon(os.path.expanduser(bel))] + [_canon(p) for p in self.linked_files()]
         data, prog = os.path.realpath(self.data_dir), os.path.realpath(self.program_dir)
-        cdata, cprog = _canon(data), _canon(prog)
-        under = lambda a, b: a == b or a.startswith(b.rstrip(os.sep) + os.sep)
-        if cdata in (home, "/") or under(home, cdata) or not os.path.isdir(data) or not _KONTOR_FILE.search(" ".join(os.listdir(data))):
-            return {"error": tr("s_deinstall_ordner_unklar") % data}
-        if program and (cprog in (home, "/") or under(home, cprog) or under(cdata, cprog)
-                        or not all(os.path.exists(os.path.join(prog, f)) for f in ("kontor.py", os.path.join("src", "server", "service.py"), "VERSION"))):
-            return {"error": tr("s_deinstall_ordner_unklar") % prog}
-        if under(cprog, cdata):                       # the program inside the data folder: only together with the program
-            if not program:
-                return {"error": tr("s_deinstall_ordner_unklar") % prog}
-        if program and self.settings_lost():          # receipts or linked documents may lie in the program folder -- which, is not known
-            return {"error": tr("s_deinstall_einstellungen_fehlen")}
         done, left = [], []
         plist = updates.plist_path()
         if os.path.exists(plist):
@@ -2551,7 +2702,7 @@ DEMO_NEVER = frozenset(("/api/setup", "/api/login", "/api/touchid", "/api/touchi
                         "/api/passkey/options", "/api/passkey/login", "/api/pair/begin", "/api/pair/finish", "/api/devices",
                         "/api/devices/pair", "/api/devices/set", "/api/devices/remove",
                         "/api/python"))
-DEMO_FIXED = ("ui", "receipts", "updates", "assistant", "notifications")    # settings of the demo no page changes (how it looks and works)
+DEMO_FIXED = ("ui", "receipts", "updates", "assistant")    # settings of the demo no page changes (how it looks and works)
 DEMO_SESSIONS = 20                     # at the same time at most
 DEMO_IDLE = 2 * 3600                   # seconds without any session (locked, closed): then it ends, its folder goes
 
@@ -2613,7 +2764,7 @@ class DemoApp(App):
         """Its own assistant -- it starts (and builds) no helper at the Mac: a PDF or a picture is not read in the demo."""
         a = App.assistant.fget(self)
         if a.hooks.get("receipt_text") is not _demo_no_helper:
-            a.hooks.update(receipt_text=_demo_no_helper, receipt_layout=_demo_no_helper)
+            a.hooks.update(receipt_text=_demo_no_helper, receipt_layout=_demo_no_helper, receipt_pictures=_demo_no_helper)
         return a
 
     def assistant_peer(self) -> Optional["assistant_mod.Assistant"]:
@@ -2643,8 +2794,13 @@ class DemoApp(App):
 
     def shown(self, obj: Any) -> Any:
         """An answer of the demo: its settings go out without the assistant's (they are the real Kontor's -- the model set up
-        on this Mac, the websites trusted there; the demo's pages need none of it)."""
-        bare = lambda c: {k: v for k, v in c.items() if k != "assistant"}
+        on this Mac, the websites trusted there; the demo's pages need none of it) and without the path of its folder on
+        this Mac (where its receipts lie: as in its status)."""
+        def bare(c: dict) -> dict:
+            c = {k: v for k, v in c.items() if k != "assistant"}
+            if isinstance(c.get("receipts"), dict) and c["receipts"].get("folder"):
+                c["receipts"] = dict(c["receipts"], folder="")
+            return c
         if isinstance(obj, dict) and isinstance(obj.get("config"), dict):
             return dict(obj, config=bare(obj["config"]))
         if obj is self.config or (isinstance(obj, dict) and "assistant" in obj and "ui" in obj):     # (also settings saved meanwhile)
@@ -2663,7 +2819,7 @@ class DemoApp(App):
     def start_remote(self) -> None:
         return None
 
-    def request_restart(self) -> None:
+    def request_restart(self, why: str = "") -> None:
         return None
 
     def offline_copy(self) -> bool:
@@ -2852,6 +3008,15 @@ ENTRY_LOCK = threading.RLock()        # balances and planning values: read, chan
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
 
 
+def only_numbers(o: Any) -> bool:
+    """Does o hold real numbers wherever a number stands -- no NaN, no Infinity (what JSON cannot say)?"""
+    try:
+        json.dumps(o, allow_nan=False, default=str)
+        return True
+    except ValueError:
+        return False
+
+
 def number_in(v) -> float:
     """An amount as the pages send it: a number, or its plain text (digits and at most one decimal sign). A text with group
     signs ("1.234,56", "250,000.00") is refused rather than read one way or the other -- the page turns what you type into a
@@ -2864,6 +3029,8 @@ def number_in(v) -> float:
         raise ValueError(tr("s_zahl_unlesbar") % str(v)[:40])
     if x != x or x in (float("inf"), float("-inf")):
         raise ValueError(tr("s_zahl_unlesbar") % str(v)[:40])
+    if abs(x) > AMOUNT_MAX:
+        raise ValueError(tr("s_zahl_zu_gross") % str(v)[:40])
     return x
 
 
@@ -2909,7 +3076,7 @@ def month_in(v, gone: bool = False) -> str:
     """A month as the pages send it: YYYY-MM with a month from 01 to 12 (a day after it is cut off). Anything else is refused
     ("2019-13", "2019-00", "03/2027", "2027-Q1": the history counted on from a month 13 without end, an event in "Q1" stopped
     the planning, and a backup holding either could not be read back). gone: the entry is being taken out -- then as it is."""
-    mk = str(v or "")[:7]
+    mk = str(v or "").strip()[:7]                        # (blanks around it are none of it: the pages check it trimmed)
     if MONTH_KEY.fullmatch(mk) is None:
         if gone:
             return str(v)
@@ -2923,7 +3090,7 @@ def account_history_set(app: "App", body: dict) -> dict:
         raise ValueError(tr("s_konto_fehlt"))
     n = 0
     sent: Dict[str, Optional[float]] = {}          # read before anything is changed: one value that is no number, and nothing is saved
-    for key, v in (body.get("amounts") or {}).items():
+    for key, v in _named(body.get("amounts"), "amounts").items():
         mk = month_in(key, gone=v in (None, ""))         # (a month that is none can still be taken out)
         sent[mk] = None if v in (None, "") else number_in(v)
 
@@ -3024,8 +3191,14 @@ def _plan_run(app: "App", bereich: str, plan: dict) -> Optional[dict]:
         return None
     b = copy.deepcopy(raw[bereich])
     cfg = with_property_categories(app.config, app.ledger)
-    apply_plan(b, plan, cfg, immo=immo_for_plan(cfg, bereich, immo_results(cfg, date.today())),
-               ledger_resolve=app.ledger.resolve if app.ledger is not None else None)
+    try:
+        apply_plan(b, plan, cfg, immo=immo_for_plan(cfg, bereich, immo_results(cfg, date.today())),
+                   ledger_resolve=app.ledger.resolve if app.ledger is not None else None)
+    except Exception:
+        # Settings the plan cannot be calculated with (the area shows Kontor's standard meanwhile, see App.dataset): what a
+        # change does to the figures cannot be told -- and the change is not held up for that: it may be the very one that
+        # puts them right (a rule or a rate changed on the page asks first, and stopped here with the calculation's error)
+        return None
     return b
 
 
@@ -3132,16 +3305,48 @@ def _plan_restore(app: "App", bereich: str, parts: dict) -> None:
     app.store.save("plan.json", plan_all)
 
 
+def _plan_shape(plan: dict) -> None:
+    """Take out of an area's planning settings what is in no form at all: a part, a row, a category, a loan, a change in
+    value, an event that is not the kind of thing it stands for, or a row's categories or values of your own that are no
+    list by name (a text where a rule belongs -- only ever from a file changed by hand). No page shows such an entry, so it
+    cannot be put right, only begun anew; left in, changing or deleting anything beside it ended in an error of the
+    program. What has its form but a value out of range stays, and is named (_plan_faults)."""
+    for k, kind in (("rows", dict), ("loans", dict), ("appreciation", dict), ("events", list), ("defaults", dict)):
+        if k in plan and not isinstance(plan[k], kind):
+            plan.pop(k)
+    for k in ("rows", "loans", "appreciation", "defaults"):
+        gone = [n for n, v in (plan.get(k) or {}).items() if not isinstance(v, dict) or (k == "defaults" and n not in PLAN_SIDES)]
+        for name in gone:
+            plan[k].pop(name)
+        if gone and not plan[k]:
+            plan.pop(k)
+    if "events" in plan:
+        plan["events"][:] = [e for e in plan["events"] if isinstance(e, dict)]
+    for r in (plan.get("rows") or {}).values():
+        for k in ("categories", "amounts"):
+            if k in r and not isinstance(r[k], dict):
+                r.pop(k)
+        for cat in [c for c, v in (r.get("categories") or {}).items() if not isinstance(v, dict)]:
+            r["categories"].pop(cat)
+        for c in (r.get("categories") or {}).values():
+            if "amounts" in c and not isinstance(c["amounts"], dict):
+                c.pop("amounts")
+
+
 def _plan_update(app: "App", body: dict) -> dict:
     plan_all = app.plan_all()
     bereich = str(body.get("area") or (app.store.load_shared("dataset.json", {}) or {}).get("main_area") or "")
     if not bereich:
         raise ValueError(tr("s_kein_bereich"))
-    plan = plan_all["areas"].setdefault(bereich, {})
+    saved = copy.deepcopy(plan_all["areas"].get(bereich))      # (as saved: what the change takes out or puts right is told from it)
+    if not isinstance(saved, dict):
+        plan_all["areas"][bereich] = {}                 # (settings that are none at all: as none)
+    plan = plan_all["areas"][bereich]
     if body.get("reset_flag"):
         plan_all["areas"][bereich] = {}
         app.store.save("plan.json", plan_all)
         return {"ok": True, "plan": {}}
+    _plan_shape(plan)
     change: Optional[dict] = None
     # Nothing is taken that the planning cannot calculate or a backup would not read back (_plan_form): figures are numbers
     # within their range, months are months, an account is named as the pages name it -- refused with what is wrong, nothing saved.
@@ -3176,8 +3381,8 @@ def _plan_update(app: "App", body: dict) -> dict:
     if "event" in body:
         ev = _named(body["event"], "event")
         lst = plan.setdefault("events", [])
-        if ev.get("delete"):
-            plan["events"] = [e for e in lst if str(e.get("id")) != str(ev.get("id"))]
+        if ev.get("delete"):                             # (an entry in the list that is no event at all goes with it)
+            plan["events"] = [e for e in lst if isinstance(e, dict) and str(e.get("id")) != str(ev.get("id"))]
         else:
             if not str(ev.get("month") or "").strip():
                 raise ValueError(tr("s_monat_fehlt"))
@@ -3188,7 +3393,7 @@ def _plan_update(app: "App", body: dict) -> dict:
                      "date_from": ref(ev.get("date_from")), "after": ref(ev.get("after")),
                      "recurrence": ev.get("recurrence") if ev.get("recurrence") in ("once", "monthly", "quarterly", "yearly") else "once",
                      "date_to": month_in(ev["date_to"]) if str(ev.get("date_to") or "").strip() else None, "active": bool(ev.get("active", True))}
-            idx = next((i for i, e in enumerate(lst) if str(e.get("id")) == clean["id"]), None)
+            idx = next((i for i, e in enumerate(lst) if isinstance(e, dict) and str(e.get("id")) == clean["id"]), None)
             if idx is None:
                 lst.append(clean)
             else:
@@ -3252,8 +3457,14 @@ def _plan_update(app: "App", body: dict) -> dict:
             plan_all["areas"][bereich] = replaced
     if mode == "check":
         return {"ok": True, "changed": bool(change), "conflicts": {"values": [], "rules": []}, "defaults": plan_defaults(plan)}
-    if not _plan_form({"areas": {bereich: plan_all["areas"].get(bereich)}}):      # what is saved, a backup reads back -- always
-        raise ValueError(tr("s_ungueltige_anfrage_s") % tr("s_teil_planung"))
+    # What is saved, a backup reads back. An entry kept from before that is not in form (none comes in through the requests
+    # above) stands in the way of other changes until it is put right -- the refusal names it, that is where to do so. Never
+    # in the way of taking something out (an event, a rule, a value of your own: deleting always goes, another unreadable
+    # entry or not) nor of a change that leaves fewer such values (the entry itself put right, while another still waits).
+    after = plan_all["areas"].get(bereich)
+    faults = _plan_faults(after)
+    if faults and not _only_less(after, saved) and len(faults) >= len(_plan_faults(saved)):
+        raise ValueError(tr("s_plan_eintrag") % faults[0])
     app.store.save("plan.json", plan_all)
     return {"ok": True, "plan": plan_all["areas"].get(bereich, {})}
 
@@ -3631,7 +3842,13 @@ def make_handler(app: App):
         def _json(self, code: int, obj: Any, extra: Optional[Dict[str, str]] = None) -> None:
             if app.DEMO:
                 obj = app.shown(obj)                     # its settings without the assistant's setup (model, trusted websites)
-            body = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
+            try:
+                body = json.dumps(obj, ensure_ascii=False, default=str, allow_nan=False).encode("utf-8")
+            except ValueError:
+                # A figure that is no number (NaN, Infinity -- kept from before Kontor refused them): JSON has none, and no
+                # page reads an answer holding one (the window to put the value right stayed empty). Unknown instead (null).
+                log.warning("Answer to %s: a figure that is no number", self.path.split("?")[0])
+                body = json.dumps(no_nan(obj), ensure_ascii=False, default=str).encode("utf-8")
             self._raw(code, body, "application/json; charset=utf-8", extra)
 
         def _raw(self, code: int, body: bytes, ctype: str, extra: Optional[Dict[str, str]] = None, cache: str = "no-store") -> None:
@@ -3657,7 +3874,20 @@ def make_handler(app: App):
                 raise ValueError(tr("s_anfrage_zu_gross_d_mb") % (n // 1048576, max(1, limit // 1048576)))
             raw = self.rfile.read(n) if n else b""
             self._raw_body = raw                         # as sent: what a confirmation with Face ID is bound to (_confirmed)
-            obj = json.loads(raw.decode("utf-8") or "{}")
+
+            def no_number(text: str) -> float:
+                """NaN, Infinity, 1e999: no JSON and nothing Kontor calculates with -- taken as sent, they were saved (a setting,
+                a calculation's price) and came back in answers no page could read."""
+                x = float(text)
+                if x != x or x in (float("inf"), float("-inf")):
+                    raise ValueError(tr("s_zahl_unlesbar") % text[:40])
+                return x
+
+            def whole(text: str) -> int:                 # (hundreds of digits: more than a number holds once it is calculated with)
+                if len(text) > 300:
+                    raise ValueError(tr("s_zahl_zu_gross") % text[:40])
+                return int(text)
+            obj = json.loads(raw.decode("utf-8") or "{}", parse_constant=no_number, parse_float=no_number, parse_int=whole)
             if not isinstance(obj, dict):
                 raise ValueError(tr("s_json_erwartet"))
             return obj
@@ -3696,14 +3926,9 @@ def make_handler(app: App):
             return self._refuse_unread(403, tr("s_weitergereicht"), {"proxied": True})
 
         def _refuse_exposed(self, why: str, what: str, read: bool = True) -> None:
-            """Refused from this Mac's own address: "tailscale serve"/Funnel passes Kontor's port on (why "exposed") or Tailscale
-            was not looked at yet since the start ("checking": a moment)."""
-            if why == "checking":
-                log.info("%s from this Mac waits: Tailscale not looked at yet since the start", what)
-                text, code, extra = tr("s_ts_pruefe"), 503, {"checking": True}
-            else:
-                log.warning("%s refused from this Mac: Tailscale passes Kontor's port on", what)
-                text, code, extra = tr("s_ts_weitergereicht"), 403, {"exposed": True}
+            """Refused from this Mac's own address: "tailscale serve"/Funnel passes Kontor's port on (why: "exposed")."""
+            log.warning("%s refused from this Mac: Tailscale passes Kontor's port on", what)
+            text, code, extra = tr("s_ts_weitergereicht"), 403, {"exposed": True}
             return self._refuse_unread(code, text, extra) if read else self._json(code, dict({"error": text}, **extra))
 
         def _refuse_unread(self, code: int, text: str, extra: Optional[dict] = None) -> None:
@@ -3815,7 +4040,7 @@ def make_handler(app: App):
                                         "touchid_available": auth.touchid_available() and self._loopback(),
                                         "locked_seconds": app.sessions.locked(self._remote()), "local": self._loopback(), "instance": app.instance,
                                         "passkey": pk, "passkey_only": pk and app.passkey_only(),
-                                        "exposed": lock == "exposed", "checking": lock == "checking",
+                                        "exposed": lock == "exposed",
                                         "offline_copy": app.offline_copy(), "version": version()})
             s = self._session()
             if s is None:
@@ -3912,7 +4137,7 @@ def make_handler(app: App):
             if path == "/api/receipts":
                 bl = Belege(app.store, app.config)
                 return self._json(200, {"entry_list": [dict(e, status=file_status(bl.full_path(e))) if e.get("external") else e for e in reversed(bl.entries())],
-                                        "missing": bl.check(), "folder": bl.folder, "files": bl.listing() if q.get("files") == "1" else []})
+                                        "missing": bl.check(), "folder": "" if app.DEMO else bl.folder, "files": bl.listing() if q.get("files") == "1" else []})
             if path == "/api/receipts/file":
                 bl = Belege(app.store, app.config)
                 e = next((x for x in bl.entries() if x["id"] == q.get("id")), None)
@@ -3925,7 +4150,7 @@ def make_handler(app: App):
                     data = f.read()
                 ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
                 disp = "inline" if ctype == "application/pdf" or (ctype.startswith("image/") and "svg" not in ctype) else "attachment"
-                return self._raw(200, data, ctype, {"Content-Disposition": '%s; filename="%s"' % (disp, os.path.basename(full).replace('"', ""))})
+                return self._raw(200, data, ctype, {"Content-Disposition": _disposition(disp, os.path.basename(full))})
             if path == "/api/export/property.xlsx":
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == q.get("id")), None)
                 if not im:
@@ -3937,20 +4162,20 @@ def make_handler(app: App):
                 res = realestate.berechne(k.get("inputs") or {}, date.today())
                 data = workbook(realestate.sheets(res))
                 return self._raw(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                 {"Content-Disposition": 'attachment; filename="Kontor-%s-%s-%s.xlsx"' % (tr("xf_property"), str(im.get("name") or tr("x_objekt")).replace('"', "").replace("/", "-"), date.today().isoformat())})
+                                 {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s-%s.xlsx" % (tr("xf_property"), str(im.get("name") or tr("x_objekt")).replace('"', "").replace("/", "-"), date.today().isoformat()))})
             if path.startswith("/api/export/"):
                 was = path[len("/api/export/"):].replace(".xlsx", "")
                 view = {"open": set((q.get("open") or "").split(",")) - {""}, "dep": set((q.get("dep") or "").split(",")) - {""}, "all": q.get("all") == "1",
                         "real": q.get("real") == "1"}
                 data = workbook(export_sheets(app, was, q.get("area"), "years" if q.get("mode") == "years" else "months", view, q if was == "transactions" else None))
                 return self._raw(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                 {"Content-Disposition": 'attachment; filename="Kontor-%s-%s.xlsx"' % (tr(EXPORT_FILE_KEYS[was]) if was in EXPORT_FILE_KEYS else was, date.today().isoformat())})
+                                 {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s.xlsx" % (tr(EXPORT_FILE_KEYS[was]) if was in EXPORT_FILE_KEYS else was, date.today().isoformat()))})
             if path == "/api/package/export":
                 name = (q.get("name") or "Kontor-Einstellungen").replace('"', "")
                 # zum Weitergeben an eine andere MoneyMoney-Installation: Konten ueber Namen/Pfade, ohne Planung und Daten
                 pkg = export_package(app.config, name, strip_uuids=True, ledger=app.ledger)
-                return self._raw(200, json.dumps(pkg, ensure_ascii=False, indent=2).encode("utf-8"), "application/json; charset=utf-8",
-                                 {"Content-Disposition": 'attachment; filename="%s.kontor.json"' % name})
+                return self._raw(200, json.dumps(no_nan(pkg), ensure_ascii=False, indent=2).encode("utf-8"), "application/json; charset=utf-8",
+                                 {"Content-Disposition": _disposition("attachment", "%s.kontor.json" % name)})
             if path == "/api/assistant/status":
                 if not self._assistant_ok(s):
                     return self._json(200, {"settings": {"enabled": False}, "local": False, "remote_off": True})
@@ -4058,6 +4283,8 @@ def make_handler(app: App):
                     app.request_rebuild("assigning")              # which bookings are transfers comes with the report (page reloads then)
                 res["transfer"] = transfer_category(app)[0]       # your category for transfers in MoneyMoney (a contribution or withdrawal between two areas)
                 res["waiting"] = sum(1 for z in kat["assignment"].values() if categorize.waiting(z))      # written at the next sync
+                # waiting ones a sync dropped instead (named; shown here, then let go -- not by a device that only looks)
+                res["dropped"] = app.dropped_notes(seen=self._may_change(s))
                 res["written"] = len((app.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {})      # entered by Kontor (to take back)
                 res["conflicts"] = len(categorize.open_conflicts(kat, app.ledger))      # yours waited, MoneyMoney got another meanwhile (the tab Konflikte)
                 res["rule_proposals"] = len(app.rule_proposals(kat))
@@ -4076,7 +4303,7 @@ def make_handler(app: App):
                 return self._json(200, {"real_estate": app.config.get("real_estate") or [], "results": {k: {kk: vv for kk, vv in v.items() if kk != "series_data"}
                                                                                                         for k, v in immo_results(app.config, date.today()).items()}})
             if path == "/api/properties/template":
-                return self._json(200, {"inputs": realestate.normalize({"name": "Neues Objekt", "transfer_date": date.today().replace(day=1).isoformat()})})
+                return self._json(200, {"inputs": realestate.normalize({"name": tr("neues_objekt"), "transfer_date": date.today().replace(day=1).isoformat()})})
             return self._json(404, {"error": "unknown"})
 
         def _historie_einlesen(self, s: dict):
@@ -4146,8 +4373,8 @@ def make_handler(app: App):
                 return self._json(403, {"error": "rejected"})
             if self._loopback() and (u.path in SIGN_IN or u.path in MAC_ONLY):
                 # "tailscale serve"/Funnel passes Kontor's port on: from this Mac's address may come anyone -- no sign-in (nor
-                # Touch ID), nothing that stays at the Mac, until it is switched off; not looked yet since the start: the same,
-                # a sign-in waits a moment for the first look (App.exposure_block)
+                # Touch ID), nothing that stays at the Mac, until it is switched off; not looked yet since the start: a sign-in
+                # waits a moment for the first look, then goes (App.exposure_block)
                 why = app.exposure_block(EXPOSURE_WAIT if u.path in SIGN_IN else 0.0)
                 if why:
                     return self._refuse_exposed(why, u.path)
@@ -4209,8 +4436,9 @@ def make_handler(app: App):
                 if not app.password_set():
                     return self._json(403, {"error": tr("s_noch_kein_passwort_festgelegt_einricht")})
                 # from another device "only with Face ID of added devices": the password no longer signs in there while the data
-                # are open -- after a restart it opens them once, and Face ID follows (never a session from the password alone)
-                passkey_only = lambda: not self._loopback() and app.passkey_only() and app.passkey_site() is not None
+                # are open -- after a restart it opens them once, and Face ID follows (never a session from the password alone);
+                # the same while the access runs without a certificate (no Face ID there: nothing signs in from elsewhere then)
+                passkey_only = lambda: not self._loopback() and app.passkey_only()
                 if app.store.is_open and passkey_only():
                     return self._json(403, {"error": tr("s_pk_nur_faceid"), "passkey_only": True})
                 try:
@@ -4231,6 +4459,9 @@ def make_handler(app: App):
                         app.store.save("auth.json", auth.with_offline(rec if rec.get("alg") else auth.hash_password(pw), pw))
                         log.info("Offline verifier for the iPhone view created")
                     if passkey_only():
+                        if app.passkey_site() is None or not tls_connection(self.connection):     # (no Face ID on this way in)
+                            log.info("Password from %s opened the data -- no session: only with Face ID of an added iPhone", remote)
+                            return self._json(403, {"error": tr("s_pk_nur_faceid"), "passkey_only": True})
                         log.info("Password from %s opened the data -- the sign-in goes on with Face ID", remote)
                         return self._json(200, {"ok": False, "passkey_needed": True})
                     log.info("Login with password from %s", remote)
@@ -4292,7 +4523,7 @@ def make_handler(app: App):
             if u.path == "/api/history/mm-import":
                 return self._historie_einlesen(s)
             t0 = time.time()
-            log.debug("%s %s from %s (%d bytes%s)", self.command, u.path, remote, len(json.dumps(body)) if body else 0, ", Mac" if self._is_local(s) else "")
+            log.debug("%s %s from %s (%d bytes%s)", self.command, u.path, remote, len(self._raw_body), ", Mac" if self._is_local(s) else "")
             try:
                 res = self._route(u.path, body, s)
                 log.debug("%s %s: done in %.2f s", self.command, u.path, time.time() - t0)
@@ -4351,7 +4582,7 @@ def make_handler(app: App):
 
         def _at_mac(self, s: dict) -> bool:
             """At this Mac itself -- what stays at the Mac (MAC_ONLY, parts of requests); not while "tailscale serve"/Funnel
-            passes Kontor's port on (a request from this Mac's address may then come from anywhere), nor before it was looked at."""
+            passes Kontor's port on (a request from this Mac's address may then come from anywhere)."""
             return self._is_local(s) and not app.exposure_block()
 
         def _trusted(self, s: dict) -> bool:
@@ -4613,7 +4844,8 @@ def make_handler(app: App):
         def _assistant(self, path: str, body: dict, local: bool, mac: bool, may_change: bool = False):
             """Everything about the assistant. Setting it up (install, models, rights, start) only at the Mac -- and never by the
             assistant itself: it has no tool for it and no way to this service. From other devices only with its right
-            "remote"; local: at the Mac or an added iPhone (its changes confirmed with Face ID, see _remote_check)."""
+            "remote"; local: at the Mac or an added iPhone (its changes confirmed with Face ID, see _remote_check -- a change
+            from another device gets here only so, nothing here asks for it again)."""
             a = app.assistant
             remote_ok = mac or bool(assistant_mod.settings(app.config)["rights"]["remote"])
             if path in ASSISTANT_ASK:
@@ -4647,29 +4879,26 @@ def make_handler(app: App):
                 if path == "/api/assistant/page":
                     a.page_answer(str(body.get("job") or ""), str(body.get("id") or ""), body.get("page"), body.get("result"))
                     return self._json(200, {"ok": True})
-                if path == "/api/assistant/confirm":
-                    ok = body.get("ok") is True
-                    kind = a.waiting_kind(str(body.get("job") or ""), str(body.get("id") or ""))
-                    if ok and kind and not local:            # a yes from another device (values, internet -- also in the demo: the real key): an added iPhone, with Face ID
-                        return self._json(403, {"error": tr("s_von_unterwegs_nur_ansehen")})
+                if path == "/api/assistant/confirm":     # (a yes from another device -- values, internet, also in the demo: the real key -- got
+                    ok = body.get("ok") is True          # here only from an added iPhone, with Face ID: _remote_check, CONFIRM_MAYBE)
                     a.confirm(str(body.get("job") or ""), str(body.get("id") or ""), ok, body.get("ids"), local)
                     return self._json(200, {"ok": True})
-            if path == "/api/assistant/chats/delete":            # one or all (from other devices: only where they may change things -- see do_POST)
+            if path == "/api/assistant/chats/delete":            # one or all (from other devices: only where they may change things -- _remote_check)
                 if not remote_ok:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
                 days = body.get("older_days")
                 days = days if isinstance(days, int) and not isinstance(days, bool) and 30 <= days <= 3650 else 0
                 return self._json(200, {"deleted": a.delete_chats(str(body.get("id") or ""), body.get("all") is True, older_days=days)})
             if path == "/api/assistant/undo":
-                if not remote_ok or not local:
+                if not remote_ok:
                     return self._json(403, {"error": tr("s_von_unterwegs_nur_ansehen")})
                 return self._json(200, {"ok": True, "note": a.take_back(str(body.get("id") or ""), local)})
             if path in ("/api/assistant/memory/undo", "/api/assistant/memory/offer"):      # a note under an answer: taken back or brought back / kept after the click
-                if not remote_ok or not local:
+                if not remote_ok:
                     return self._json(403, {"error": tr("s_von_unterwegs_nur_ansehen")})
                 return self._json(200, a.memory_undo(body.get("id")) if path.endswith("/undo") else a.memory_offer(body.get("id"), body.get("ok") is True))
             if path == "/api/assistant/memory":                  # notes added, changed, pinned, deleted -- by the user, in the settings
-                if not local or not remote_ok:
+                if not remote_ok:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
                 return self._json(200, a.memory_do(body))
             if not mac:                                          # setting it up: at the Mac only (MAC_ONLY)
@@ -4752,60 +4981,65 @@ def make_handler(app: App):
                 cfg = body.get("config")
                 if not isinstance(cfg, dict):
                     return self._json(400, {"error": tr("s_config_fehlt")})
-                seen = body.get("seen")
-                if isinstance(seen, dict):                       # what the page was drawn from: another window's change stays
-                    own = set(RULE_SECTIONS) | {"not_book", "assistant"}       # taken care of on their own (below)
-                    try:
-                        merged = _merge3({k: v for k, v in seen.items() if k not in own}, {k: v for k, v in cfg.items() if k not in own},
-                                         {k: v for k, v in app.config.items() if k not in own})
-                    except _Stale:
-                        return self._json(409, {"error": tr("s_einst_inzwischen_geaendert"), "stale": True})
-                    cfg = dict(merged, **{k: cfg[k] for k in own if k in cfg})
-                sent_port = (cfg.get("ui") or {}).get("port") if isinstance(cfg.get("ui"), dict) else None
-                if sent_port not in (None, "") and not (isinstance(sent_port, int) and not isinstance(sent_port, bool) and 1024 <= sent_port <= 65535):
-                    return self._json(400, {"error": tr("s_port_ungueltig")})       # (said so -- not dropped like other values of the wrong kind)
-                cfg = shape_config(cfg)                   # a value of the wrong kind: dropped, its default applies (as Kontor reads them anyway)
-                if app.DEMO:                              # nothing beyond the demo is taken or even tried (no port asked for, no address checked):
-                    cfg = {k: v for k, v in cfg.items() if k not in DEMO_FIXED}         # port, address, certificate, access ... as they are
-                    cfg.update({k: copy.deepcopy(app.config[k]) for k in DEMO_FIXED if k in app.config})
-                cfg = dict(cfg, not_book=copy.deepcopy(app.config.get("not_book") or []),     # changed only under Auto bookings
-                           assistant=copy.deepcopy(app.config.get("assistant") or {}))       # and only under Einstellungen -> Assistent
-                b = (cfg.get("ui") or {}).get("bind", "127.0.0.1") or "127.0.0.1"
-                if not bind_allowed(b):
-                    return self._json(400, {"error": tr("s_adresse_s_nicht_erlaubt_nur") % b})
-                # address, port and certificate: only on the Mac; a new port must be free; afterwards restart on it
-                old_ui, new_ui = app.config.get("ui") or {}, cfg.get("ui") or {}
-                net_keys = ("bind", "port", "tls_cert", "tls_key")
-                net_changed = any((old_ui.get(k) or "") != (new_ui.get(k) or "") for k in net_keys if k != "port") or \
-                    int(old_ui.get("port") or 8765) != int(new_ui.get("port") or 8765)
-                if net_changed and not mac:
-                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
-                # where files are read and written (receipts folder and its sub-folders): only at the Mac
-                if bool(cfg.get("dry_run", True)) != bool(app.config.get("dry_run", True)) and not local:
-                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})      # booking without asking: switched only at the Mac
-                old_b, new_b = app.config.get("receipts") or {}, cfg.get("receipts") or {}
-                # who gets in and how (as under /api/remote): only at the Mac
-                if not mac:
-                    cfg["ui"] = dict(cfg.get("ui") or {}, **{k: copy.deepcopy(old_ui[k]) for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes") if k in old_ui})
-                    for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes"):
-                        if k not in old_ui:
-                            cfg["ui"].pop(k, None)
-                    new_ui = cfg["ui"]
-                if any((old_b.get(k) or "") != (new_b.get(k) or "") for k in ("folder", "subfolder")) and not mac:
-                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
-                if (new_b.get("subfolder") or "") != (old_b.get("subfolder") or ""):
-                    why = pattern_problem(str(new_b.get("subfolder") or ""))
-                    if why:
-                        return self._json(400, {"error": why})
-                # where updates come from: only at the Mac (an update is installed with one click there)
-                if ((cfg.get("updates") or {}).get("repo") or "stecrz/Kontor") != ((app.config.get("updates") or {}).get("repo") or "stecrz/Kontor") and not mac:
-                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
-                new_port = int(new_ui.get("port") or 8765)
-                if not 1024 <= new_port <= 65535:
-                    return self._json(400, {"error": tr("s_port_ungueltig")})
-                if new_port != int(old_ui.get("port") or 8765) and not port_free(new_port):
-                    return self._json(409, {"error": tr("s_port_belegt", new_port)})
-                with RULES_LOCK:
+                with RULES_LOCK:                          # read, checked and saved in one go: what a sync follows meanwhile, a booking held back stay
+                    seen = body.get("seen")
+                    if isinstance(seen, dict):                       # what the page was drawn from: another window's change stays
+                        own = set(RULE_SECTIONS) | {"not_book", "assistant"}       # taken care of on their own (below)
+                        if app.DEMO:                                 # ... and what the demo keeps as it is, whatever a page shows or sends
+                            own |= set(DEMO_FIXED)                   # (its pages are drawn without its folder: never "changed meanwhile")
+                        try:
+                            merged = _merge3({k: v for k, v in seen.items() if k not in own}, {k: v for k, v in cfg.items() if k not in own},
+                                             {k: v for k, v in app.config.items() if k not in own})
+                        except _Stale:
+                            return self._json(409, {"error": tr("s_einst_inzwischen_geaendert"), "stale": True})
+                        cfg = dict(merged, **{k: cfg[k] for k in own if k in cfg})
+                    sent_port = (cfg.get("ui") or {}).get("port") if isinstance(cfg.get("ui"), dict) else None
+                    if sent_port not in (None, "") and not (isinstance(sent_port, int) and not isinstance(sent_port, bool) and 1024 <= sent_port <= 65535):
+                        return self._json(400, {"error": tr("s_port_ungueltig")})       # (said so -- not dropped like other values of the wrong kind)
+                    cfg = shape_config(cfg)                   # a value of the wrong kind: dropped, its default applies (as Kontor reads them anyway)
+                    if app.DEMO:                              # nothing beyond the demo is taken or even tried (no port asked for, no address checked):
+                        cfg = {k: v for k, v in cfg.items() if k not in DEMO_FIXED}         # port, address, certificate, access ... as they are
+                        cfg.update({k: copy.deepcopy(app.config[k]) for k in DEMO_FIXED if k in app.config})
+                    cfg = dict(cfg, not_book=copy.deepcopy(app.config.get("not_book") or []),     # changed only under Auto bookings
+                               assistant=copy.deepcopy(app.config.get("assistant") or {}))       # and only under Einstellungen -> Assistent
+                    b = (cfg.get("ui") or {}).get("bind", "127.0.0.1") or "127.0.0.1"
+                    if not bind_allowed(b):
+                        return self._json(400, {"error": tr("s_adresse_s_nicht_erlaubt_nur") % b})
+                    # address, port and certificate: only on the Mac; a new port must be free; afterwards restart on it
+                    old_ui, new_ui = app.config.get("ui") or {}, cfg.get("ui") or {}
+                    net_keys = ("bind", "port", "tls_cert", "tls_key")
+                    net_changed = any((old_ui.get(k) or "") != (new_ui.get(k) or "") for k in net_keys if k != "port") or \
+                        int(old_ui.get("port") or 8765) != int(new_ui.get("port") or 8765)
+                    if net_changed and not mac:
+                        return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                    # booking without asking ("Vollautomatisch buchen") is switched at the Mac or from an added iPhone with
+                    # Face ID like any other setting (from the iPhone everything goes as at the Mac but for MAC_ONLY)
+                    # links to files on this Mac (a property's documents): set only at the Mac (as "doc_add"), never in the demo
+                    if not mac or app.DEMO:
+                        cfg = keep_documents(cfg, app.config)
+                    old_b, new_b = app.config.get("receipts") or {}, cfg.get("receipts") or {}
+                    # who gets in and how (as under /api/remote): only at the Mac
+                    if not mac:
+                        cfg["ui"] = dict(cfg.get("ui") or {}, **{k: copy.deepcopy(old_ui[k]) for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes") if k in old_ui})
+                        for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes"):
+                            if k not in old_ui:
+                                cfg["ui"].pop(k, None)
+                        new_ui = cfg["ui"]
+                    # where files are read and written (receipts folder and its sub-folders): only at the Mac
+                    if any((old_b.get(k) or "") != (new_b.get(k) or "") for k in ("folder", "subfolder")) and not mac:
+                        return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                    if (new_b.get("subfolder") or "") != (old_b.get("subfolder") or ""):
+                        why = pattern_problem(str(new_b.get("subfolder") or ""))
+                        if why:
+                            return self._json(400, {"error": why})
+                    # where updates come from: only at the Mac (an update is installed with one click there)
+                    if ((cfg.get("updates") or {}).get("repo") or "stecrz/Kontor") != ((app.config.get("updates") or {}).get("repo") or "stecrz/Kontor") and not mac:
+                        return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                    new_port = int(new_ui.get("port") or 8765)
+                    if not 1024 <= new_port <= 65535:
+                        return self._json(400, {"error": tr("s_port_ungueltig")})
+                    if new_port != int(old_ui.get("port") or 8765) and not port_free(new_port):
+                        return self._json(409, {"error": tr("s_port_belegt", new_port)})
                     if body.get("rules_seen") is None:
                         # only the rules page changes rules, with the rules it was drawn from; any other page (settings, accounts,
                         # setup -- perhaps loaded before the assistant's card changed a rule) leaves them as they are now
@@ -4958,21 +5192,30 @@ def make_handler(app: App):
                 pkg = body.get("package")
                 if isinstance(pkg, str):
                     pkg = json.loads(pkg)
-                cfg, unresolved, report = import_package(app.config, pkg, app.ledger, body.get("mode") or "merge", body.get("assignment") or {})
-                if not mac:                                # what is switched only at the Mac stays as it is (as when saving settings)
-                    cfg["dry_run"] = app.config.get("dry_run", True)
-                    for sec, keys in (("ui", ("bind", "port", "tls_cert", "tls_key")), ("receipts", ("folder", "subfolder"))):
-                        old_s, new_s = app.config.get(sec) or {}, cfg.setdefault(sec, {})
-                        for k in keys:
-                            if k in old_s:
-                                new_s[k] = old_s[k]
-                            else:
-                                new_s.pop(k, None)
+
+                def taken(now: dict) -> Tuple[dict, List[dict], List[str]]:
+                    """The settings as they stand with the package taken in. It never switches booking without asking nor
+                    brings links to files (import_package); from another device address, port, certificate and where the
+                    receipts lie stay as they are too (as when saving settings)."""
+                    cfg, unresolved, report = import_package(now, pkg, app.ledger, body.get("mode") or "merge", body.get("assignment") or {})
+                    cfg["dry_run"] = now.get("dry_run", True)
+                    if not mac:
+                        for sec, keys in (("ui", ("bind", "port", "tls_cert", "tls_key")), ("receipts", ("folder", "subfolder"))):
+                            old_s, new_s = now.get(sec) or {}, cfg.setdefault(sec, {})
+                            for k in keys:
+                                if k in old_s:
+                                    new_s[k] = old_s[k]
+                                else:
+                                    new_s.pop(k, None)
+                    return cfg, unresolved, report
+                cfg, unresolved, report = taken(app.config)
                 if unresolved and not body.get("anyway"):
                     return self._json(200, {"ok": False, "unresolved": unresolved, "report": report,
                                             "hint": tr("s_konten_zuordnen_oder_trotzdem_ueberneh")})
-                findings = check_config(app.ledger, app.categories_raw, cfg) if app.ledger is not None else []
-                app.save_config(cfg)                       # (a package never brings a planning: a "plan" in the file is not read)
+                findings = check_config(app.ledger, app.categories_raw, cfg) if app.ledger is not None else []     # checked first (it takes its time) ...
+                with RULES_LOCK:                           # ... then read, changed and saved in one go: nothing saved meanwhile is lost
+                    cfg, unresolved, report = taken(app.config)
+                    app.save_config(cfg)                   # (a package never brings a planning: a "plan" in the file is not read)
                 log.info("Settings package '%s' imported (%s)", pkg.get("name"), body.get("mode") or "merge")
                 return self._json(200, {"ok": True, "report": report, "findings": findings, "config": app.config})
             if path == "/api/update/check":
@@ -4989,15 +5232,14 @@ def make_handler(app: App):
                 return self._json(200, self._historie_import(body))
             if path == "/api/language":
                 if body.get("language") not in i18n.LANGS:
-                    raise ValueError("language: de|en")
+                    raise ValueError(tr("s_ungueltige_anfrage_s") % "language")
                 cfg = copy.deepcopy(app.config)
                 cfg.setdefault("ui", {})["language"] = body["language"]
                 app.save_config(cfg)
                 return self._json(200, {"ok": True, "language": i18n.lang()})
             if path == "/api/securities/lookup":
-                # names of securities by their ISIN (OpenFIGI): only on request, only at the Mac; "entfernen" drops them again
-                if not local:
-                    return self._json(403, {"error": tr("s_nur_direkt_am_mac_moeglich")})
+                # names of securities by their ISIN (OpenFIGI): only on request -- at the Mac or from an added iPhone with Face ID
+                # (_remote_check); "entfernen" drops them again
                 if body.get("action") == "remove":
                     app.store.update("state.json", lambda cur: cur.pop("sec_search", None), {})
                     res = {"removed": True}
@@ -5030,15 +5272,14 @@ def make_handler(app: App):
                 ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="rebuild requested")
                 return self._json(200, {"ok": ok, "text": err, "report": app.bericht_status()})
             if path == "/api/backup":
-                # vollstaendige Sicherung, mit einem eigenen Passwort verschluesselt (nur am Mac; Passwort wird nirgends abgelegt)
-                if not local:
-                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                # a complete backup, encrypted with a password of its own (kept nowhere): at the Mac or from an added iPhone (Face ID)
                 st = app.store.load("state.json", {}) or {}
                 sich = {"kontor_backup": 1, "version": version(), "created": datetime.now().strftime("%Y-%m-%d %H:%M"),
                         "config": app.config, "plan": app.plan_all(), "categories": categorize.load(app.store),
                         "history": st.get("history") or {}, "snapshots": st.get("snapshots") or {},
-                        "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {},
-                        "memory": app.assistant.memory.export()}             # what the assistant was told to remember (saved conversations stay out)
+                        "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {}}
+                if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
+                    sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
                 log.info("Encrypted backup of all settings created")
                 return self._json(200, out)
@@ -5053,8 +5294,9 @@ def make_handler(app: App):
                 check_file_version(sich)
                 listened = (app.config.get("ui") or {}).get("bind") or "127.0.0.1"
                 teile = restore_backup(app, sich, bool(body.get("with_receipts", True)))      # checked first, then written: whole or not at all
+                left: dict = {}                          # notes that stayed out: forgotten since, or taken for credentials (how many -- told to the page)
                 try:                                     # notes not there yet are added (marked as from a backup, told to the log of changes); nothing there is changed
-                    if app.assistant.memory.merge(sich.get("memory")):
+                    if app.assistant.memory.merge(sich.get("memory"), left=left):
                         teile.append(tr("s_teil_gedaechtnis"))
                 except Exception as e:                   # a file that cannot be written: the rest of the backup is restored all the same
                     log.warning("Backup: the assistant's memory not restored in full (%s)", type(e).__name__)
@@ -5065,7 +5307,8 @@ def make_handler(app: App):
                     log.info("Backup: access only at this Mac from now on -- restarting")
                     app.request_restart()
                 return self._json(200, {"ok": True, "parts": teile, "report": ok, "config": app.config, "restart": narrower and app.restart_allowed,
-                                        "port": int((app.config.get("ui") or {}).get("port") or 8765), "instance": app.instance})
+                                        "port": int((app.config.get("ui") or {}).get("port") or 8765), "instance": app.instance,
+                                        "memory_left": {k: int(left.get(k) or 0) for k in ("forgotten", "secret")}})
             if path == "/api/reset":
                 if not mac:
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
@@ -5081,7 +5324,7 @@ def make_handler(app: App):
                         _remove_quietly(os.path.join(app.data_dir, name))
                 app.assistant.delete_chats(everything=True)          # the saved conversations go with the data
                 app.store.delete(assistant_mod.CHANGES_FILE)         # ... and the log of what the assistant changed
-                app.assistant.memory.forget_all(quiet=True)          # ... and what it was told to remember
+                app.assistant.memory.forget_all(quiet=True, reset=True)      # ... and what it was told to remember (nothing listed as forgotten: the list goes too)
                 app.store.delete(assistant_mod.web_search.WEB_FILE)  # ... and your keys for the internet search (Tavily, Claude)
                 if app.devices is not None:
                     app.devices.forget()                 # ... and the iPhones added (their passkeys work no more)
@@ -5146,35 +5389,40 @@ def make_handler(app: App):
             if not local:
                 return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
             aktion = body.get("action")
-            cfg = copy.deepcopy(app.config)
-            ui = cfg.setdefault("ui", {})
+            # what the action sets under "ui": found out first -- Tailscale may take minutes over a certificate --, then the
+            # settings are read, changed and saved in one go (RULES_LOCK): nothing saved meanwhile is lost
+            change: Dict[str, Any] = {}
             neustart = False
             if aktion == "settings":
-                for k in ("remote_read_only", "offline_copy"):
-                    if k in body:
-                        ui[k] = bool(body[k])
+                change = {k: bool(body[k]) for k in ("remote_read_only", "offline_copy") if k in body}
                 if isinstance(body.get("passkey_only"), bool) and app.devices is not None:
+                    # switched on only while an iPhone is added (what is on stays on without one); switched off: always
+                    if body["passkey_only"] and not app.devices.passkey_only() and not app.devices.all():
+                        raise ValueError(tr("s_pk_nur_ohne_geraet"))
                     app.devices.set_passkey_only(body["passkey_only"])      # (beside the devices: never in a backup)
             elif aktion == "enable":                 # Zertifikat ueber Tailscale, Adresse = Tailscale-Adresse des Macs
                 try:
-                    r = tls_cert.setup(cfg, app.data_dir)
+                    r = tls_cert.setup(app.config, app.data_dir)
                 except Exception as e:
                     log.warning("Remote access: certificate not available: %s", e)
                     return self._json(200, {"ok": False, "text": str(e), "tailscale": app.tailscale(fresh=True)})
-                cfg["ui"] = dict(r["ui"], bind=r["ip"])
+                change = {"tls_cert": r["ui"]["tls_cert"], "tls_key": r["ui"]["tls_key"], "bind": r["ip"]}
                 neustart = True
             elif aktion == "enable_http":            # ohne Zertifikat (nur ueber Tailscale verschluesselt, keine Offline-Ansicht)
                 st = app.tailscale(fresh=True)
                 if not st.get("connected") or not st.get("ip"):
                     return self._json(200, {"ok": False, "text": tr("s_tailscale_ist_nicht_verbunden_kein"), "tailscale": st})
-                ui.update(bind=st["ip"], tls_cert="", tls_key="")
+                change = {"bind": st["ip"], "tls_cert": "", "tls_key": ""}
                 neustart = True
             elif aktion == "disable":
-                ui["bind"] = "127.0.0.1"
+                change = {"bind": "127.0.0.1"}
                 neustart = True
             else:
                 raise ValueError(tr("s_unbekannte_aktion"))
-            app.save_config(cfg)
+            with RULES_LOCK:
+                cfg = copy.deepcopy(app.config)
+                cfg.setdefault("ui", {}).update(change)
+                app.save_config(cfg)
             log.info("Remote access settings changed: %s", aktion)
             if neustart:
                 app.request_restart()
@@ -5374,12 +5622,12 @@ def make_handler(app: App):
                 # its counts -- the cash flow estimates it as before) -- areas or period, or both; the period always as a pair
                 ohne, per = body.get("without"), body.get("period")
                 if ohne is None and per is None:
-                    raise ValueError("without")
+                    raise ValueError(tr("s_ungueltige_anfrage_s") % "without")
                 if ohne is not None and (not isinstance(ohne, list) or not all(isinstance(x, str) for x in ohne)):
-                    raise ValueError("without")
+                    raise ValueError(tr("s_ungueltige_anfrage_s") % "without")
                 if per is not None:
                     if not isinstance(per, dict) or not all(isinstance(per.get(k), str) for k in ("from", "to")):
-                        raise ValueError("period")
+                        raise ValueError(tr("s_ungueltige_anfrage_s") % "period")
                     try:
                         per = {k: date.fromisoformat(per[k]).isoformat() if per[k] else "" for k in ("from", "to")}
                     except ValueError:
@@ -5410,7 +5658,7 @@ def make_handler(app: App):
                 res = resolve_conflicts(app, ids, take, local, body.get("confirmed") if isinstance(body.get("confirmed"), dict) else {})
                 return self._json(200, res)
             if path == "/api/categories/undo":
-                # what Kontor entered in MoneyMoney, taken back (only at the Mac): the category that was there before -- only where
+                # what Kontor entered in MoneyMoney, taken back (at the Mac or from an added iPhone with Face ID): the category that was there before -- only where
                 # MoneyMoney still shows the one Kontor entered and the transaction is unchanged
                 if not local:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
@@ -5437,7 +5685,7 @@ def make_handler(app: App):
             im = next((x for x in lst if str(x.get("id")) == str(body.get("id"))), None)
             if aktion == "create":
                 iid = "im%d" % (max([int(str(x.get("id"))[2:]) for x in lst if str(x.get("id", "")).startswith("im") and str(x.get("id"))[2:].isdigit()] + [0]) + 1)
-                im = {"id": iid, "name": str(body.get("name") or "Neues Objekt"), "area": body.get("area") or "", "category": body.get("category") or "",
+                im = {"id": iid, "name": str(body.get("name") or tr("neues_objekt")), "area": body.get("area") or "", "category": body.get("category") or "",
                       "property_account": body.get("property_account") or "", "loan_accounts": {}, "in_planning": False, "calcs": [], "documents": [], "notes": ""}
                 lst.append(im)
             elif im is None:
@@ -5464,8 +5712,10 @@ def make_handler(app: App):
                 if existing:
                     existing["inputs"] = eing; existing["name"] = k.get("name") or existing.get("name"); existing["changed"] = now
                 else:
-                    kid = "k%d" % (len(im["calcs"]) + 1 + int(datetime.now().timestamp()) % 1000)
-                    im["calcs"].append({"id": kid, "name": k.get("name") or ("Kalkulation %d" % (len(im["calcs"]) + 1)),
+                    # the highest number this property's scenarios carry, plus one (count plus clock gave two the same id now and
+                    # then -- deleting one took both)
+                    kid = "k%d" % (max([int(m.group(1)) for m in (re.fullmatch(r"k(\d+)", str(x.get("id") or "")) for x in im["calcs"]) if m] or [0]) + 1)
+                    im["calcs"].append({"id": kid, "name": k.get("name") or (tr("s_kalkulation_n") % (len(im["calcs"]) + 1)),
                                                 "created": now, "active": not im["calcs"], "inputs": eing})
                 if k.get("active"):
                     for x in im["calcs"]:
@@ -5612,7 +5862,8 @@ def restored_config(current: dict, incoming: dict) -> dict:
     - the access never gets wider: the address Kontor listens on, port and certificate stay as set on this Mac, and so do
       Touch ID, "from elsewhere only look", the minutes until it locks and the offline copy -- unless the backup is stricter
       (Touch ID off, only look on, fewer minutes, no offline copy, only this Mac: 127.0.0.1), then the stricter one holds;
-    - a sub-folder pattern that leads out of the receipts folder is not taken over;
+    - a sub-folder pattern that leads out of the receipts folder is not taken over; that the receipts folder may be created
+      ("folder_confirmed") is said at this Mac, never by the file -- it holds only for the folder confirmed here;
     - booking without asking can be switched off by a backup, never on (on: as set here -- you switch it on yourself). Where
       it stays on, nothing of the backup books by itself: a booking rule that is not here already as it is in the file waits
       for your confirmation under Konten & Regeln (marked for review, like a rule from the assistant), and what you set
@@ -5646,6 +5897,10 @@ def restored_config(current: dict, incoming: dict) -> dict:
         sub = cfg["receipts"].get("subfolder")
         if sub and (not isinstance(sub, str) or pattern_problem(sub)):
             cfg["receipts"]["subfolder"] = old_r.get("subfolder") or "{year}"
+        confirmed = old_r.get("folder_confirmed") is True and (cfg["receipts"].get("folder") or "") == (old_r.get("folder") or "")
+        cfg["receipts"].pop("folder_confirmed", None)
+        if confirmed:
+            cfg["receipts"]["folder_confirmed"] = True
     if cfg.get("dry_run", True) is not True and current.get("dry_run", True):       # anything but a clear "ask first" (also a missing or odd value)
         cfg["dry_run"] = True
     if cfg.get("dry_run", True) is not True:             # booking without asking stays on: nothing of the file books by itself
@@ -5695,46 +5950,131 @@ def _per_month(v: Any, empty: bool = True) -> bool:
                                        for k, x in v.items())
 
 
+def _amount(v: Any, text: bool = False, comma: bool = False) -> bool:
+    """An amount of the planning: a number within what number_in takes (text: or a text the program reads as one)."""
+    if isinstance(v, str):
+        return text and _reads_as_num(v, comma) and abs(float(v.replace(",", ".") if comma else v)) <= AMOUNT_MAX
+    return _is_num(v) and abs(v) <= AMOUNT_MAX
+
+
+def _plan_faults(a: Any) -> List[str]:
+    """What in an area's planning settings is not in the form report.apply_plan and the planning page read them in: each
+    such value named with its entry as you find it on the page ("Ereignis: Dach – 12/2027"), every one of them (so that
+    putting one right is told from putting none right). A refusal can so say what to put right: with "invalid request"
+    alone, one entry that is none stood in the way of every change to the area's planning, and nothing said which."""
+    if not isinstance(a, dict):
+        return [tr("s_teil_planung")]
+    out: List[str] = []
+    add = lambda where, v: out.append("%s – %s" % (where, str(v)[:30]))
+    for k in PLAN_PARAMS:
+        v = a.get(k)
+        if k == "horizon_months":                        # (a number, or a text of digits)
+            ok = k not in a or (_is_num(v) and abs(v) < 1e9) or (isinstance(v, str) and v.strip().lstrip("+-").isdigit())
+        else:
+            ok = v is None or _rate(v)
+        if not ok:
+            name = tr("ki_p_%s" % k)                     # (no label of its own: the parameter's key)
+            add(k if name == "ki_p_%s" % k else name, v)
+    part: Dict[str, Any] = {}
+    for k, kind in (("rows", dict), ("loans", dict), ("appreciation", dict), ("events", list), ("defaults", dict)):
+        part[k] = a.get(k) if _opt(a.get(k), kind) else None
+        if part[k] is not a.get(k):
+            add(k, type(a[k]).__name__)
+
+    def rule(r: Any, where: str, own: bool = True) -> None:
+        """A rule with its amount, increase and (own: a position's or a category's) values of your own."""
+        if not isinstance(r, dict):
+            return add(where, r)
+        if not _opt(r.get("method"), str):
+            add(where, r["method"])
+        if r.get("amount") is not None and not _amount(r["amount"]):
+            add(where, r["amount"])
+        if "increase_percent_pa" in r and not (_is_num(r["increase_percent_pa"]) and _rate(r["increase_percent_pa"])):
+            add(where, r["increase_percent_pa"])
+        if "amounts" in r and not own:
+            add(where, "amounts")
+        elif r.get("amounts") is not None and not isinstance(r["amounts"], dict):
+            add(where, type(r["amounts"]).__name__)
+        else:
+            for x in (r.get("amounts") or {}).values():
+                if not _amount(x):
+                    add(where, x)
+    for key, r in (part["rows"] or {}).items():          # a position, with the rules and values of its categories
+        where = tr("x_zeile") % str(key).split("/", 1)[-1]
+        rule(r, where)
+        cats = r.get("categories") if isinstance(r, dict) else None
+        if not _opt(cats, dict):
+            add(where, "categories")
+        for cat, c in (cats if isinstance(cats, dict) else {}).items():
+            rule(c, where + " › " + str(cat))
+            if isinstance(c, dict) and "categories" in c:
+                add(where + " › " + str(cat), "categories")
+    for k, v in (part["defaults"] or {}).items():
+        if k not in ("income", "expenses"):
+            add(tr("pw_von_bereich"), k)
+        else:
+            rule(v, tr("pw_von_bereich"), own=False)
+    for name, d in (part["loans"] or {}).items():
+        where = "%s %s" % (tr("darlehen"), name)
+        if not isinstance(d, dict):
+            add(where, d)
+            continue
+        if not _opt(d.get("model"), str) or "rate_list" in d:
+            add(where, "rate_list" if "rate_list" in d else d.get("model"))
+        if d.get("interest_percent_pa") not in (None, "") and not _rate(d["interest_percent_pa"]):
+            add(where, d["interest_percent_pa"])
+        if d.get("payment") not in (None, "") and not _amount(d["payment"], text=True):
+            add(where, d["payment"])
+    for name, w in (part["appreciation"] or {}).items():
+        where = tr("s_plan_wert") % name
+        if not isinstance(w, dict):
+            add(where, w)
+            continue
+        if not _opt(w.get("area"), str):
+            add(where, w["area"])
+        if "share" in w and not _is_num(w["share"]):
+            add(where, w["share"])
+        if w.get("percent_pa") not in (None, "") and not _rate(w["percent_pa"]):
+            add(where, w["percent_pa"])
+        if w.get("base") not in (None, "") and not _amount(w["base"], text=True):
+            add(where, w["base"])
+    for e in part["events"] or []:
+        if not isinstance(e, dict):
+            add(tr("cf_ereignis_ohne"), e)
+            continue
+        where = tr("cf_ereignis", e["text"]) if isinstance(e.get("text"), str) and e["text"] else tr("cf_ereignis_ohne")
+        for k in ("text", "kind", "date_from", "after", "recurrence", "date_to", "month"):
+            if not _opt(e.get(k), str):
+                add(where, e[k])
+            elif k in ("month", "date_to") and e.get(k) and _MONTH_KEY.fullmatch(e[k][:7]) is None:
+                add(where, e[k])
+        if e.get("amount") not in (None, "") and not _amount(e["amount"], text=True, comma=True):
+            add(where, e["amount"])
+        if not _opt(e.get("id"), (str, int, float)):
+            add(where, "id")
+    return out
+
+
+def _plan_fault(a: Any) -> Optional[str]:
+    """The first of them (None: the settings are in form)."""
+    return next(iter(_plan_faults(a)), None)
+
+
+def _only_less(now: Any, was: Any) -> bool:
+    """Is now what was with something taken out -- nothing added, nothing changed (an event, a rule or a value of your own
+    deleted)?"""
+    if isinstance(now, dict):
+        return isinstance(was, dict) and all(k in was and _only_less(v, was[k]) for k, v in now.items())
+    if isinstance(now, list):
+        return isinstance(was, list) and all(any(type(x) is type(y) and x == y for y in was) for x in now)
+    return type(now) is type(was) and (now == was or (now != now and was != was))
+
+
 def _plan_form(plan: Any) -> bool:
     """plan.json as report.apply_plan and the planning page read it."""
     if not isinstance(plan, dict) or not _opt(plan.get("areas"), dict):
         return False
-    for a in (plan.get("areas") or {}).values():
-        if not isinstance(a, dict):
-            return False
-        h = a.get("horizon_months")                      # (a number, or a text of digits)
-        if "horizon_months" in a and not (_is_num(h) and abs(h) < 1e9 or isinstance(h, str) and h.strip().lstrip("+-").isdigit()):
-            return False
-        if any(a.get(k) is not None and not _rate(a[k]) for k in PLAN_PARAMS if k != "horizon_months"):
-            return False
-        rows, loans, appr, events, dflt = (a.get(k) for k in ("rows", "loans", "appreciation", "events", "defaults"))
-        if not (_opt(rows, dict) and _opt(loans, dict) and _opt(appr, dict) and _opt(events, list) and _opt(dflt, dict)):
-            return False
-        rule = lambda r: isinstance(r, dict) and _opt(r.get("method"), str) and (r.get("amount") is None or _is_num(r["amount"])) \
-            and ("increase_percent_pa" not in r or (_is_num(r["increase_percent_pa"]) and _rate(r["increase_percent_pa"]))) \
-            and (r.get("amounts") is None or (isinstance(r["amounts"], dict) and all(_is_num(x) for x in r["amounts"].values())))
-        for r in (rows or {}).values():                  # a position, with the rules and values of its categories
-            if not rule(r) or not _opt(r.get("categories"), dict) or not all(rule(c) and "categories" not in c for c in (r.get("categories") or {}).values()):
-                return False
-        if not all(k in ("income", "expenses") and rule(v) and "amounts" not in v for k, v in (dflt or {}).items()):
-            return False
-        for d in (loans or {}).values():
-            if not isinstance(d, dict) or not _opt(d.get("model"), str) or "rate_list" in d \
-                    or (d.get("interest_percent_pa") not in (None, "") and not _rate(d["interest_percent_pa"])) \
-                    or (d.get("payment") not in (None, "") and not _reads_as_num(d["payment"])):
-                return False
-        for w in (appr or {}).values():
-            if not isinstance(w, dict) or not _opt(w.get("area"), str) or ("share" in w and not _is_num(w["share"])) \
-                    or (w.get("percent_pa") not in (None, "") and not _rate(w["percent_pa"])) \
-                    or (w.get("base") not in (None, "") and not _reads_as_num(w["base"])):
-                return False
-        for e in events or []:
-            if not isinstance(e, dict) or (e.get("amount") not in (None, "") and not _reads_as_num(e["amount"], comma=True)) \
-                    or not all(_opt(e.get(k), str) for k in ("text", "kind", "date_from", "after", "recurrence", "date_to", "month")) \
-                    or any(e.get(k) and _MONTH_KEY.fullmatch(e[k][:7]) is None for k in ("month", "date_to")) \
-                    or not _opt(e.get("id"), (str, int, float)):
-                return False
-    return True
+    return all(_plan_fault(a) is None for a in (plan.get("areas") or {}).values())
 
 
 def _categories_form(d: Any) -> bool:
@@ -5808,8 +6148,8 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     if snaps:
         out["snapshots"] = snaps
     rec = part("receipts", "s_teil_belegindex", _receipts_form)
-    if rec:
-        out["receipts"] = {"entry_list": list(rec.get("entry_list") or [])}
+    if rec:                                              # (an id twice -- an older Kontor's short ones: each entry gets its own, see receipts.own_ids)
+        out["receipts"] = {"entry_list": own_ids(list(rec.get("entry_list") or []))}
     mmh = part("mm_history_src", "s_teil_mm_verlauf", _mm_history_form)
     if mmh:
         out["mm_history_src"] = mmh
@@ -5827,7 +6167,7 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
     parts = backup_parts(backup)
     import core as _core
     for k, v in _core.DEFAULT_CONFIG.items():            # the settings' parts as lists or tables as they should be: one that is not refuses the file
-        if k in ("ui", "receipts", "updates"):           # (taken as this Mac has them, whatever the file holds: an odd one is dropped)
+        if k in ("ui", "receipts", "updates"):           # (shaped on their own, see restored_config: an odd one is dropped)
             continue
         got = backup["config"].get(k) if isinstance(backup.get("config"), dict) else None
         if got is not None and isinstance(v, (list, dict)) and not isinstance(got, type(v)):
@@ -5931,7 +6271,7 @@ PROXIED = re.compile(r"(?i)forwarded|x-forwarded-.*|x-real-ip|x-original-forward
 EXPOSURE_SECONDS = 60                   # how old the check of "tailscale serve"/Funnel may be (App.exposed: looked at anew in the background)
 EXPOSURE_RETRY = 5                      # ... after a look without an answer: the next one after these seconds,
 EXPOSURE_YOUNG = 180                    # ... in the first minutes after the start (Tailscale may come up later): every EXPOSURE_RETRY
-EXPOSURE_TRIES = 3                      # ... never known since the start: locked until so many looks in a row went without an answer
+EXPOSURE_TRIES = 3                      # ... never known since the start: "unknown" once so many looks in a row went without an answer
 EXPOSURE_WAIT = 2.0                     # a sign-in at the Mac right after the start waits for the first look until so long after the start (then it goes)
 EXPOSURE_FIRST = 20                     # ... and no longer than this after the start in all: a Tailscale that does not answer
                                         # (each look waits for its timeouts, up to ~2 min for three) counts as "unknown" then
@@ -6076,6 +6416,35 @@ def timemachine_status(path: str) -> str:
     return "excluded" if "[Excluded]" in out else "backed_up" if "[Included]" in out else "unknown"
 
 
+VERSION_SETTLED = 5.0                   # seconds VERSION must lie unchanged before the service restarts on it (code_settled)
+GIT_LOCK_LEFT = 600.0                   # ... and a .git/index.lock older than this was left behind by a git that ended (it holds it for seconds)
+_LOCKS_SAID: Set[str] = set()           # program folders whose left-behind lock was written to the log (once)
+
+
+def code_settled(folder: str, now: Optional[float] = None) -> bool:
+    """A new version in the program folder is all there: git writes VERSION before kontor.py, src/ and web/ (git pull, the
+    reset in install.sh), so the service restarts on it only once VERSION has lain unchanged for a few seconds and git is not
+    at work there (no .git/index.lock) -- never on a mix of old and new files. (Kontor's own update writes VERSION last.)
+    A lock that has lain there for minutes is no git at work: one that ended left it behind -- it holds nothing back (said
+    in the log once), else the service would never restart by itself again."""
+    now = time.time() if now is None else now
+    try:
+        age = now - os.path.getmtime(os.path.join(folder, "VERSION"))
+    except OSError:
+        return False
+    lock = os.path.join(folder, ".git", "index.lock")
+    try:
+        held = abs(now - os.path.getmtime(lock))
+    except OSError:
+        held = None                                      # no lock: git is not at work
+    if held is not None and held < GIT_LOCK_LEFT:
+        return False
+    if held is not None and lock not in _LOCKS_SAID:
+        _LOCKS_SAID.add(lock)
+        log.warning("A lock of git lies in the program folder for %d min (.git/index.lock, left behind) -- not waited for", held // 60)
+    return abs(age) >= VERSION_SETTLED
+
+
 def restart_process(app: Optional["App"] = None) -> None:
     """Prozess durch sich selbst ersetzen (neuer Code). Gleiche Prozessnummer, launchd bemerkt nichts;
     offene Sockets und die Sperrdatei werden dabei geschlossen (nicht vererbbar). The assistant's model ends before."""
@@ -6084,8 +6453,8 @@ def restart_process(app: Optional["App"] = None) -> None:
     logging.shutdown()
     if pyboot.starter():                    # run by a starter (Kontor's own Python): it starts anew and decides which Python serves
         os._exit(pyboot.EX_RESTART)
-    try:
-        os.execv(sys.executable, [sys.executable] + sys.argv)
+    try:                                    # Kontor's own kontor.py, never the file sys.argv names (the words after it: Kontor's commands only)
+        os.execv(sys.executable, [sys.executable, os.path.join(HERE, "kontor.py")] + sys.argv[1:])
     except OSError:  # pragma: no cover - dann eben beenden; launchd (KeepAlive) startet neu
         os._exit(0)
 
@@ -6111,7 +6480,7 @@ def serve(app: App) -> None:
         log.error("Bind address %s not allowed -- 127.0.0.1 only", extra)
         extra = "127.0.0.1"
     port = int(ui.get("port") or 8765)
-    app.exposure_tick(fresh=True)           # "tailscale serve"/Funnel: looked at at once (until then no sign-in at this Mac's address)
+    app.exposure_tick(fresh=True)           # "tailscale serve"/Funnel: looked at at once (a sign-in at this Mac's address waits a moment for it)
     handler = make_handler(app)
     servers = []
     try:

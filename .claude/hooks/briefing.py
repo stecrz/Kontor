@@ -110,7 +110,8 @@ def ci_summary(push, night, since, who, now=None):
     a night that did not run (GitHub's schedule: 3:05 German time, often hours late, now and then left out) is said, not left
     behind an old run."""
     name = lambda r: str(r.get("display_title") or "").split(":")[0][:20] or str(r.get("head_sha"))[:7]
-    done = [r for r in push if r.get("status") == "completed" and r.get("conclusion") in ("success", "failure")]
+    # a run that timed out or was cancelled counts as red too (named), as for the night: a version must not read "green" behind it
+    done = [r for r in push if r.get("status") == "completed" and r.get("conclusion") not in (None, "skipped", "neutral")]
     parts, keys = [], []
     if push and push[0].get("status") != "completed":
         parts.append("läuft für %s" % name(push[0]))
@@ -119,24 +120,26 @@ def ci_summary(push, night, since, who, now=None):
     elif done:
         first = done[0]
         for r in done:                  # the oldest red one of the streak: the version that broke it
-            if r["conclusion"] != "failure":
+            if r["conclusion"] == "success":
                 break
             first = r
         w, sha = who(str(first.get("head_sha"))), str(first.get("head_sha"))[:7]
+        # the commits since then come newest first: the newest fix counts (a second one, while the first stayed red)
         fix = [c.split("\x1f") for c in since(str(first.get("created_at") or "")).split("\x1e") if "fix ci" in c.split("\x1f")[0].lower()]
-        fixed = fix[-1][0].strip().split(":")[0] if fix else ""
+        fixed = fix[0][0].strip().split(":")[0] if fix else ""
         if fixed and _ver(name(done[0])) < _ver(fixed):           # the fix's own run not done yet
             keys.append("red-fixed " + sha)
             parts.append("rot seit %s, behoben in %s%s – dessen Lauf läuft" % (name(first), fixed,
-                         " (%s)" % chat(fix[-1][1]) if len(fix[-1]) > 1 and chat(fix[-1][1]) else ""))
+                         " (%s)" % chat(fix[0][1]) if len(fix[0]) > 1 and chat(fix[0][1]) else ""))
         else:
             run_id = str(first.get("id") or "<id>")
             keys.append("red " + sha)
-            parts.append("ROT seit %s%s – behebe es jetzt als eigene Version, vor der eigenen Aufgabe, Commit-Betreff mit „fix ci“ "
+            parts.append("ROT%s seit %s%s – behebe es jetzt als eigene Version, vor der eigenen Aufgabe, Commit-Betreff mit „fix ci“ "
                          "(`release.py \"fix ci: …\" …`), damit die anderen Chats es liegen lassen (ein anderer war schneller: eigene "
                          "Korrektur verwerfen). Fehler: `gh run view %s --log-failed | grep -E 'FAILED|Error' | head -30`; nur die "
                          "Umgebung ausgefallen (Download, Spiegel, Einrichten): `gh run rerun %s --failed`"
-                         % (name(first), " (%s)" % w if w else "", run_id, run_id))
+                         % ("" if first["conclusion"] == "failure" else " (%s)" % first["conclusion"], name(first),
+                            " (%s)" % w if w else "", run_id, run_id))
     nd = [r for r in night if r.get("status") == "completed" and r.get("conclusion") not in (None, "skipped", "neutral")]
     if nd:
         r = nd[0]
@@ -147,8 +150,8 @@ def ci_summary(push, night, since, who, now=None):
             fix = [c.split("\x1f") for c in since(str(r.get("created_at") or "")).split("\x1e") if "fix nightly" in c.split("\x1f")[0].lower()]
             if fix:
                 keys.append("night-fixed %s" % r.get("id"))
-                parts.append("Nachtlauf für %s rot, behoben in %s%s – die nächste Nacht prüft es" % (ver, fix[-1][0].strip().split(":")[0],
-                             " (%s)" % chat(fix[-1][1]) if len(fix[-1]) > 1 and chat(fix[-1][1]) else ""))
+                parts.append("Nachtlauf für %s rot, behoben in %s%s – die nächste Nacht prüft es" % (ver, fix[0][0].strip().split(":")[0],
+                             " (%s)" % chat(fix[0][1]) if len(fix[0]) > 1 and chat(fix[0][1]) else ""))
             else:
                 keys.append("night-red %s" % r.get("id"))
                 parts.append("Nachtlauf (Zufallsfälle) für %s ROT%s – gehört zu keiner Version: behebe es jetzt als eigene "
@@ -183,18 +186,28 @@ def main() -> int:
         return 0
     if os.path.isfile(os.path.join(ROOT, ".githooks", "pre-push")) and git("config", "core.hooksPath")[1] != ".githooks":
         git("config", "core.hooksPath", ".githooks")     # the push check against undoing other chats' versions
-    shallow = git("rev-parse", "--is-shallow-repository")[1] == "true"
-    fetched = git("fetch", "-q", *(["--depth=50"] if shallow else []), "origin", "main", timeout=20)[0] == 0
+    # a shallow clone (cloud sessions) too: without --depth the new commits join the history the clone has -- with it the
+    # history was cut anew below main, and after more foreign versions than that the own work had no common commit with main
+    # left (release.py then found "nothing to publish")
+    fetched = git("fetch", "-q", "origin", "main", timeout=20)[0] == 0
     code, remote = git("rev-parse", "origin/main")
     if code != 0:
         return 0
+    apart = ""
+    if git("rev-parse", "--is-shallow-repository")[1] == "true" and git("merge-base", "HEAD", "origin/main")[0] != 0:
+        for _ in range(2):              # cut apart before: fetch deeper, as far as the hook's time allows
+            if git("fetch", "-q", "--deepen=200", "origin", "main", timeout=10)[0] != 0 or git("merge-base", "HEAD", "origin/main")[0] == 0:
+                break
+        if git("merge-base", "HEAD", "origin/main")[0] != 0:
+            apart = ("Dieser flache Klon hat keinen gemeinsamen Stand mit main mehr – vor dem Veröffentlichen mehr Geschichte holen: "
+                     "`git fetch --deepen=200 origin main` (wiederholen, oder `git fetch --unshallow origin main`).")
     if not fetched and not hook:
         print("GitHub nicht erreichbar – Stand vom letzten Holen.")
     version = git("show", "origin/main:VERSION")[1] or "?"
     mine = git("show", "HEAD:VERSION")[1] or "?"
     ci, ci_key = tests_on_github()
     state_file = os.path.join(ROOT, git("rev-parse", "--git-dir")[1], "kontor-briefing")
-    state = ("%s %s" % (remote, ci_key)).strip()
+    state = ("%s %s%s" % (remote, ci_key, " apart" if apart else "")).strip()
     if hook:
         try:
             with open(state_file, encoding="utf-8") as f:
@@ -229,6 +242,8 @@ def main() -> int:
         lines[0] += " Dein Klon ist auf dem Stand%s." % (" (mit eigener Arbeit)" if ahead or dirty else "")
     if ci:
         lines.append(ci)
+    if apart:
+        lines.append(apart)
     if hook and len(lines) == 1 and not ci:
         pass                            # only the version, and it is the clone's own: not worth a line
     else:

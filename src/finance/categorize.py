@@ -26,7 +26,7 @@ from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from model import Ledger, Tx, has_mark, norm_cat
+from model import Ledger, Tx, norm_cat, own_booking
 
 FILE = "categories.json"
 log = logging.getLogger("kontor.categorize")
@@ -71,18 +71,6 @@ def digest(d: dict) -> Dict[str, str]:
 # ---------------------------------------------------------------------------
 # A transaction's category
 # ---------------------------------------------------------------------------
-
-def kontor_made(t: Tx) -> bool:
-    """A booking as Kontor makes them: a name and a purpose, nothing a bank adds (no account of the other side, no booking
-    text) -- as Ledger.kontor_marked. The purpose of a payment is written by whoever sends it: Kontor's mark in it must never
-    make the payment one of Kontor's bookings (a tenant's "Miete April #kontor-gk-1" stays rent, and needs a category)."""
-    return not (t.counter_iban or t.booking_text)
-
-
-def own_booking(t: Tx) -> bool:
-    """One of Kontor's own bookings (mirror, interest, value, repayment): its mark in the purpose of a booking as Kontor makes them."""
-    return has_mark(t.purpose) and kontor_made(t)
-
 
 def mm_of(t: Tx) -> str:
     """The transaction's category in MoneyMoney (canonical; MoneyMoney's default category counts as none)."""
@@ -129,25 +117,44 @@ def apply_to_ledger(d: dict, ledger: Ledger) -> Dict[str, int]:
 CONFLICTS_MAX = 2000
 
 
-def note_conflict(d: dict, tid: int, mine: str, mm: str) -> None:
+def note_conflict(d: dict, tid: int, mine: str, mm: str, t: Optional[Tx] = None, cat_id: str = "") -> None:
     """Your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now -- set by hand
-    there meanwhile: neither wins by itself; Kategorisieren -> Konflikte shows both until you choose (the newest CONFLICTS_MAX)."""
+    there meanwhile: neither wins by itself; Kategorisieren -> Konflikte shows both until you choose (the newest CONFLICTS_MAX).
+    t: the transaction it is about -- kept as you assigned it ("t", tx_sig): the conflict is one only while that transaction
+    stands under the number (without it: never, open_conflicts). cat_id ("u"): your category's id in MoneyMoney, so the conflict
+    follows it when it is renamed there (follow_renamed)."""
     c = d.setdefault("conflicts", {})
-    c[str(tid)] = {"k": norm_cat(mine), "mm": norm_cat(mm), "time": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    c[str(tid)] = dict({"k": norm_cat(mine), "mm": norm_cat(mm), "time": datetime.now().strftime("%Y-%m-%d %H:%M")},
+                       **({"t": tx_sig(t)} if t is not None else {}), **({"u": cat_id} if cat_id else {}))
     if len(c) > CONFLICTS_MAX:
         for k, _ in sorted(c.items(), key=lambda kv: kv[1].get("time") or "")[:len(c) - CONFLICTS_MAX]:
             c.pop(k, None)
 
 
 def open_conflicts(d: dict, ledger) -> Dict[str, dict]:
-    """The conflicts that still are: the transaction still read, MoneyMoney not showing your category by now."""
+    """The conflicts that still are: the transaction still read and still the one you assigned (account, day, amount, name --
+    another one under its number by now is no conflict of yours: your category must never go there), MoneyMoney not showing
+    your category by now."""
     by_id = {t.id: t for t in ledger.txs if t.id > 0} if ledger is not None else {}
     out = {}
     for tid, c in (d.get("conflicts") or {}).items():
         t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
-        if t is not None and c.get("k") and mm_of(t) != norm_cat(c["k"]):
+        if t is not None and c.get("k") and c.get("t") == tx_sig(t) and mm_of(t) != norm_cat(c["k"]):
             out[tid] = c
     return out
+
+
+def follow_renamed(d: dict, now_at: Dict[str, str]) -> bool:
+    """A category renamed or moved in MoneyMoney while an assignment of yours waits or a conflict is open: both hold its id
+    ("u") and follow it -- to where that very category is now (now_at: id -> canonical path), also when another one took its
+    old name meanwhile. Without the id, or with the category gone: the path stays as it is. True when something changed."""
+    changed = False
+    for z in list((d.get("assignment") or {}).values()) + list((d.get("conflicts") or {}).values()):
+        now = now_at.get(z.get("u") or "") if isinstance(z, dict) else None
+        if now and z.get("k") and norm_cat(z["k"]) != now:
+            z["k"] = now
+            changed = True
+    return changed
 
 
 def tx_sig(t: Tx) -> list:

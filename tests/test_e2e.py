@@ -441,6 +441,23 @@ class CoreTests(unittest.TestCase):
         self.assertEqual([f["text"] for f in core.check_config(led, [], odd) if f["severity"] == "error"], ["Darlehen „Verkäuferdarlehen“: „keineIBAN“ ist keine IBAN."])
         none = core.merged_config({"loans": [dict(loan, detection={"counter_iban": []})]})
         self.assertIn("Darlehen „Verkäuferdarlehen“: Erkennung braucht Gegen-IBAN oder Text.", [f["text"] for f in core.check_config(led, [], none)])
+        # what is kept per category, account or property: a text or a list in its place is dropped, an entry that is no text too
+        # (reading a package with one failed: "'str' object has no attribute 'items'")
+        m = core.merged_config({"tax": {"property_loans": "x", "positions": [1], "depreciation": "viel", "entities": "A"},
+                                "cashflow": {"category_to_account": [1], "positions": "x"}, "real_estate": [{"id": "i", "name": "n", "loan_accounts": ["a"]}]})
+        self.assertEqual((m["tax"]["property_loans"], m["tax"]["positions"], m["tax"]["depreciation"], m["tax"]["entities"]), ({}, {}, {}, []))
+        self.assertEqual((m["cashflow"]["category_to_account"], m["cashflow"]["positions"], m["real_estate"][0]["loan_accounts"]), ({}, {}, {}))
+        m = core.merged_config({"tax": {"property_loans": {"a | Darlehen": "Parkweg", "b": 5}, "entities": ["A", 3, {"group": "g"}]},
+                                "cashflow": {"category_to_account": {"Sparen": "c | Depot", "x": None}, "positions": {"Wohnen": "housing", "y": ["z"]}},
+                                "real_estate": [{"id": "i", "name": "n", "loan_accounts": {"L": "d | Darlehen", "M": 7}}]})
+        self.assertEqual((m["tax"]["property_loans"], m["tax"]["entities"], m["cashflow"]["category_to_account"], m["cashflow"]["positions"], m["real_estate"][0]["loan_accounts"]),
+                         ({"a | Darlehen": "Parkweg"}, ["A", {"group": "g"}], {"Sparen": "c | Depot"}, {"Wohnen": "housing"}, {"L": "d | Darlehen"}))
+        for odd in ({"tax": {"property_loans": "x"}}, {"tax": {"property_loans": [1, 2]}}, {"cashflow": {"category_to_account": "x"}}, {"cashflow": {"category_to_account": [1]}},
+                    {"cashflow": {"positions": 5}}, {"tax": {"entities": [5, None]}}, {"real_estate": [{"id": "i", "name": "n", "loan_accounts": ["a"]}]},
+                    {"loans": "x"}, {"areas": [{"id": "a", "name": "A", "accounts": "x"}]}, {"account_mirrors": "x"}, {"balance": {"accounts_mapping": {"a": "b"}}}):
+            for mode in ("merge", "replace"):
+                got, _, _ = core.import_package(core.merged_config({}), {"kontor_package": 1, "name": "x", "config": odd}, led, mode)      # read, nothing fails
+                self.assertIsInstance(core.check_config(led, [], got), list, odd)
 
     def test_run_progress(self):
         """Reading, rules, then each booking (n of m) -- what the interface shows while a run goes on."""
@@ -620,6 +637,31 @@ class CoreTests(unittest.TestCase):
         cfg["loans"][0]["loan_account"] = F.uid("priv.giro") + " | Hausbank Giro"
         f = core.check_config(led, [], cfg)
         self.assertTrue(any(x["severity"] == "error" and "Bankanbindung" in x["text"] for x in f))
+
+    def test_a_package_never_carries_links_to_files(self):
+        """The settings package is for someone else: the files linked to a property are paths on this Mac (they name its user)
+        -- they do not go out with it, and a package brings none in (they would point Kontor at any file here)."""
+        calc = {"id": "k1", "name": "Basis", "active": True, "inputs": {"name": "Haus", "purchase_price": 100000, "transfer_date": "2026-01-01"}}
+        doc = {"id": "d1", "title": "Kaufvertrag", "path": "/Users/x/Documents/Kaufvertrag.pdf", "kind": "Vertrag", "added": "2026-10-01 10:00"}
+        mine = core.merged_config(dict(config_for_test(), real_estate=[
+            {"id": "im1", "name": "Haus", "calcs": [calc], "documents": [doc], "notes": ""}, {"id": "im2", "name": "Hof", "calcs": [], "documents": []}]))
+        pkg = core.export_package(mine, "Vorlage")
+        txt = json.dumps(pkg, ensure_ascii=False)
+        self.assertEqual([im["name"] for im in pkg["config"]["real_estate"]], ["Haus", "Hof"])
+        self.assertNotIn("documents", txt); self.assertNotIn("Kaufvertrag", txt); self.assertNotIn("/Users/", txt)
+        self.assertEqual(mine["real_estate"][0]["documents"], [doc])            # (the settings themselves: untouched)
+        there = {"kontor_package": 1, "name": "x", "config": {"real_estate": [
+            {"id": "im1", "name": "Haus neu", "calcs": [calc], "documents": [dict(doc, path="/etc/hosts")]},
+            {"id": "im7", "name": "Scheune", "calcs": [], "documents": [dict(doc, path="/Applications/Calculator.app")]}]}}
+        for mode in ("merge", "replace"):
+            got, _, _ = core.import_package(mine, there, None, mode)
+            by = {im["id"]: im for im in got["real_estate"]}
+            self.assertEqual((by["im1"]["name"], by["im1"]["documents"]), ("Haus neu", [doc]), mode)      # a property that was here: its own links stay
+            self.assertFalse(by["im7"].get("documents"), mode)                  # a new one: none
+            self.assertNotIn("/etc/hosts", json.dumps(got)); self.assertNotIn("Calculator", json.dumps(got))
+            self.assertEqual("im2" in by, mode == "merge")
+        got, _, _ = core.import_package(mine, {"kontor_package": 1, "config": {"schedule": {"interval_minutes": 45}}}, None, "merge")
+        self.assertEqual(got["real_estate"][0]["documents"], [doc])             # (a package without properties: nothing of them changes)
 
     def test_package_roundtrip_and_mapping(self):
         led = Ledger(accounts_from_export(MockBridge.state["accounts"]), tx_from_export(MockBridge.state["txs"]))
@@ -889,6 +931,47 @@ class TailscaleTests(unittest.TestCase):
             self.assertEqual(os.stat(key).st_mode & 0o777, 0o600)
         finally:
             tls_cert.find_tailscale = orig
+
+    def test_the_certificate_fetch_is_in_the_log_whatever_becomes_of_it(self):
+        """Tailscale fetches the certificate from Let's Encrypt for Kontor -- a connection, so a line in the log each time: also
+        when Tailscale does not answer in time, cannot be started or the file cannot be written (these left no line)."""
+        import subprocess
+        import tls_cert
+        d = tempfile.mkdtemp(prefix="kontor-ts-")
+        self.addCleanup(shutil.rmtree, d, True)
+
+        def hangs(binary, args, timeout):
+            raise subprocess.TimeoutExpired([binary] + list(args), timeout)
+
+        def gone(binary, args, timeout):
+            raise OSError(2, "No such file or directory")
+
+        def lines(run=None, write=None, err=Exception):
+            with mock.patch.object(tls_cert, "localapi", side_effect=RuntimeError("no app")), self.assertLogs("kontor.net", level="INFO") as cm:
+                with mock.patch.object(tls_cert, "run", run or tls_cert.run), mock.patch.object(tls_cert, "_write_private", write or tls_cert._write_private):
+                    try:
+                        tls_cert.issue(p, "mac.example.ts.net", d)
+                    except err:
+                        pass
+            return cm.output
+        _, p = self.fake("exit 0\n")
+        for run, said in ((hangs, "failed: TimeoutExpired"), (gone, "failed: FileNotFoundError")):
+            got = lines(run=run, err=(subprocess.TimeoutExpired, OSError))
+            self.assertEqual(len(got), 1, got); self.assertIn(said, got[0]); self.assertIn("TAILSCALE CERT Let's Encrypt", got[0])
+            self.assertTrue(got[0].startswith("WARNING:kontor.net:"), got)
+        # as before: handed out none (its exit code), or one -- and one that cannot be written
+        _, p = self.fake('echo "not enabled" >&2; exit 3\n')
+        got = lines(err=RuntimeError)
+        self.assertEqual(len(got), 1, got); self.assertIn("failed: exit 3", got[0])
+        pem = "-----BEGIN CERTIFICATE-----\\nQUFB\\n-----END CERTIFICATE-----\\n-----BEGIN EC PRIVATE KEY-----\\nS0tL\\n-----END EC PRIVATE KEY-----"
+        _, p = self.fake('if [ "$1" = cert ]; then printf "%s\\n" "' + pem + '"; fi\n')
+
+        def no_room(path, data):
+            raise OSError(28, "No space left on device")
+        got = lines(write=no_room, err=OSError)
+        self.assertEqual(len(got), 1, got); self.assertIn("failed: OSError", got[0])
+        got = lines()
+        self.assertEqual(len(got), 1, got); self.assertTrue(got[0].startswith("INFO:kontor.net:") and "valid until" in got[0], got)
 
 
 class TailscaleLocalApiTests(unittest.TestCase):
@@ -1633,7 +1716,9 @@ class AppTests(_AppBase):
         # solved in MoneyMoney itself (yours set there by hand): gone at the next sync
         cat(d, "Haushalt\\Werkzeug")
         with categorize.LOCK:
-            kat = categorize.load(self.store); categorize.note_conflict(kat, d, "Haushalt / Werkzeug", "Haushalt / Garten"); categorize.save(self.store, kat)
+            kat = categorize.load(self.store)
+            categorize.note_conflict(kat, d, "Haushalt / Werkzeug", "Haushalt / Garten", next(t for t in self.app.ledger.txs if t.id == d)); categorize.save(self.store, kat)
+        self.assertEqual(self.call("/api/categories/conflicts")[1]["total"], 1)
         self.app.do_run(True, False, full=True)
         self.assertEqual(categorize.load(self.store)["conflicts"], {})
         # set in MoneyMoney between Kontor's read and the writing (what Kontor read shows none): the fresh read finds it -- a conflict too
@@ -1735,6 +1820,21 @@ class AppTests(_AppBase):
         self.assertEqual((held(c), next(t for t in self.app.ledger.txs if t.id == c).category_path), ("", ""))
         self.assertEqual(total(), {"moneymoney": before["moneymoney"] - 1, "without": before["without"] + 1})
         self.assertIn(c, open_ids())
+        # a category Kontor entered, taken back by hand in MoneyMoney with nothing else changed: the sync finds MoneyMoney as at
+        # the last sync -- but not as Kontor holds it. (What Kontor held said "as read": the sync kept it, the category stayed
+        # shown, the transaction was not open -- until something else changed.)
+        self.assertEqual(self.app.do_run(True, False, full=True)["status"], "ok"); self.wait_report()
+        none = total()
+        self.assertEqual(self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Werkzeug"})[1]["mm"]["written"], 1)
+        self.assertEqual((held(c), total()), ("Haushalt / Werkzeug", {"moneymoney": none["moneymoney"] + 1, "without": none["without"] - 1}))
+        raw[c].update(categoryPath="Unkategorisiert", category="Unkategorisiert")
+        r = self.app.do_run(True, False, full=True)
+        self.assertEqual((r["status"], held(c)), ("unchanged", ""))
+        self.wait_report()
+        self.assertEqual(total(), none); self.assertIn(c, open_ids())
+        self.assertEqual([(x["id"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"] if x["id"] == c], [(c, False)])
+        r = self.app.do_run(True, False, full=True)              # and the next one finds it as Kontor holds it: nothing to do
+        self.assertEqual((r["status"], held(c)), ("unchanged", ""))
 
     def test_waiting_category_only_for_the_transaction_you_assigned(self):
         """What waits for the sync at the Mac is entered only while the transaction still is the one you assigned (account, day,
@@ -1786,7 +1886,46 @@ class AppTests(_AppBase):
         for line in logs.output:                             # the plain-text log: how many, never which
             for word in ("Eisenkrause", "Zangenmeier", "Hobelhaus", "80,00"):
                 self.assertNotIn(word, line)
-        self.assertEqual([w for w in self.app.do_run(True, False, full=True).get("warnings") or [] if "Kategorisieren" in w], [])     # said once
+        # the note stays through every further sync -- with a change in MoneyMoney (a new last run) or without -- until
+        # Kategorisieren was opened, which shows it too; the first sync after that lets it go (it lived in the last run alone:
+        # gone with the next new transaction, at night, before anyone saw it)
+        noted = lambda r: [w for w in r.get("warnings") or [] if "Kategorisieren" in w]
+        asked, ask = [], self.app.request_rebuild            # a new report: only when the notes changed, not with every sync meanwhile
+        self.app.request_rebuild = lambda grund="": (asked.append(grund), ask(grund))[1]
+        self.addCleanup(self.app.__dict__.pop, "request_rebuild", None)
+        MockBridge.state["txs"].append(F.tx("priv.giro", TODAY, -1.5, "Kiosk", "Zeitung", "Lebensmittel"))
+        giro["balance"][0][0] = round(giro["balance"][0][0] - 1.5, 2)
+        r2 = self.app.do_run(True, False, full=False)
+        self.assertEqual((r2["status"], noted(r2), noted(self.store.load("state.json")["last_run"])), ("ok", [note], [note]))
+        self.assertEqual(asked, ["after sync"])              # (the sync's own; the report takes the note from where it is kept)
+        self.wait_report()
+        self.assertIn(note, self.call("/api/dataset")[1]["warnings"])
+        del asked[:]
+        r3 = self.app.do_run(True, False, full=False)
+        self.assertEqual((r3["status"], noted(r3), noted(self.store.load("state.json")["last_run"])), ("unchanged", [note], [note]))
+        self.assertEqual(asked, [])                          # nothing changed: no report (it was built anew with every sync)
+        # a device that only looks (signed in with the password from elsewhere) is shown the note and leaves it: "seen" is set
+        # at the Mac or on an added iPhone that may change things, never by a page merely opened from elsewhere
+        import service as MA
+        loop = MA.auth.is_loopback
+        MA.auth.is_loopback = lambda remote: False
+        try:
+            self.assertEqual(self.call("/api/categories/unassigned")[1]["dropped"], [note])
+        finally:
+            MA.auth.is_loopback = loop
+        self.assertIs(self.store.load("state.json")["category_notes"]["seen"], False)
+        self.assertEqual(noted(self.app.do_run(True, False, full=False)), [note])
+        self.assertEqual(asked, [])
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["dropped"], [note])
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["dropped"], [note])           # (opened twice: still there until a sync)
+        self.assertIs(self.store.load("state.json")["category_notes"]["seen"], True)
+        r4 = self.app.do_run(True, False, full=False)
+        self.assertEqual((noted(r4), noted(self.store.load("state.json")["last_run"]), self.call("/api/categories/unassigned")[1]["dropped"]), ([], [], []))
+        self.assertNotIn("category_notes", self.store.load("state.json"))
+        self.assertEqual(asked, ["waiting categories dropped"])      # let go: the report follows
+        self.wait_report()
+        self.assertNotIn(note, self.call("/api/dataset")[1]["warnings"])
+        self.app.__dict__.pop("request_rebuild", None)
         # changed in MoneyMoney between Kontor's read and the writing (what Kontor holds is what you saw): found by the fresh read -- named too
         self.assertEqual(later([e])["later"], 1)
         raw[e].update(name="Farbenhaus", amount=-90.0)
@@ -1795,7 +1934,21 @@ class AppTests(_AppBase):
         self.assertEqual((len(sets()), categorize.load(self.store)["assignment"]), (n, {}))
         self.assertEqual(self.app.category_notes, ["Kategorisieren: 1 wartende Zuordnung nicht eingetragen – der Umsatz ist in MoneyMoney inzwischen ein anderer "
                                                    "oder nicht mehr da (Leimladen, 24.10.2026, %s). Bitte neu zuordnen." % fmt_eur(-9.0)])
+        self.app.category_notes = []                         # (asked directly here, not by a sync: not carried on below)
         raw[e].update(name="Leimladen", amount=-9.0)
+        # on an account kept in another currency the note names the amount in it, not in euros
+        usd = next(x for x in MockBridge.state["accounts"] if x["uuid"] == F.uid("priv.tr"))
+        usd["currency"], usd["balance"] = "USD", [[round(usd["balance"][0][0] - 81.0, 2), "USD"]]
+        MockBridge.state["txs"].append(F.tx("priv.tr", date(2026, 10, 26), -81.0, "Hardware Store", "Wrench"))
+        self.app.do_run(True, False, full=True)
+        g = next(t.id for t in self.app.ledger.txs if t.name == "Hardware Store")
+        self.assertEqual(later([g])["later"], 1)
+        raw = {t["id"]: t for t in MockBridge.state["txs"]}
+        raw[g].update(name="Tool Shed")
+        self.app.flush_pending_categories()
+        self.assertEqual(self.app.category_notes, ["Kategorisieren: 1 wartende Zuordnung nicht eingetragen – der Umsatz ist in MoneyMoney inzwischen ein anderer "
+                                                   "oder nicht mehr da (Hardware Store, 26.10.2026, -81,00 USD). Bitte neu zuordnen."])
+        self.app.category_notes = []
         # Kontor's log holds the transaction too: its category under c's number is not Kontor's own for another transaction there --
         # not to take back, and not replaced without your answer
         self.assertEqual([(x["id"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"]], [(c, True)])
@@ -1808,17 +1961,19 @@ class AppTests(_AppBase):
         self.assertEqual((r["undone"], r["changed"], len(sets())), (0, 1, n))
         r = self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Garten"})[1]
         self.assertEqual((r["mm"]["written"], r["mm"]["foreign"], len(sets())), (0, [{"id": c, "mm": "Haushalt / Werkzeug"}], n))
-        # a category renamed in MoneyMoney while an assignment waits (the same category, its id stays): followed; deleted: named
+        # a category renamed in MoneyMoney while an assignment waits (the same category, its id stays): followed -- also when
+        # another category took its old name meanwhile (the assignment went to that one); deleted: named
         self.assertEqual(later([e])["later"], 1)
-        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeuge", 1, False, {}), ("Garten", 1, False, {})]
-        F.U["cat:Werkzeuge"] = F.uid("cat:Werkzeug")
+        chosen = F.uid("cat:Werkzeug")
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeuge", 1, False, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
+        F.U["cat:Werkzeuge"], F.U["cat:Werkzeug"] = chosen, "11111111-2222-4333-8444-555555555555"
         try:
             res = self.app.do_run(True, False, full=True)
-            self.assertEqual((sets()[-1], raw[e]["categoryPath"]), (("set", e, F.uid("cat:Werkzeug")), "Haushalt\\Werkzeuge"))
+            self.assertEqual((sets()[-1], raw[e]["categoryPath"]), (("set", e, chosen), "Haushalt\\Werkzeuge"))
             self.assertEqual(([w for w in res.get("warnings") or [] if "Kategorisieren" in w], categorize.load(self.store)["assignment"]), ([], {}))
             self.assertEqual(categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == e)), "Haushalt / Werkzeuge")
         finally:
-            F.U.pop("cat:Werkzeuge", None)
+            F.U["cat:Werkzeug"] = chosen; F.U.pop("cat:Werkzeuge", None)
         self.assertEqual(later([f], "Haushalt / Garten")["later"], 1)
         MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeuge", 1, False, {})]          # "Garten" deleted there
         n = len(sets())
@@ -1826,6 +1981,14 @@ class AppTests(_AppBase):
         self.assertEqual((len(sets()), categorize.load(self.store)["assignment"]), (n, {}))
         self.assertEqual([w for w in res["warnings"] if "Kategorisieren" in w],
                          ["Kategorisieren: Wartende Zuordnungen nicht eingetragen – die Kategorie gibt es in MoneyMoney nicht mehr (Haushalt / Garten). Bitte neu zuordnen."])
+        # a waiting record without its transaction (as a version before this kept them): never entered -- dropped, and said
+        self.assertEqual(self.call("/api/categories/unassigned")[1]["dropped"], [w for w in res["warnings"] if "Kategorisieren" in w])
+        with categorize.LOCK:
+            kat = categorize.load(self.store); kat["assignment"][str(f)] = {"k": "Haushalt / Werkzeuge", "q": "manual", "p": 1}; categorize.save(self.store, kat)
+        n = len(sets())
+        res = self.app.do_run(True, False, full=True)
+        self.assertEqual((len(sets()), categorize.load(self.store)["assignment"], raw[f]["categoryPath"]), (n, {}, ""))
+        self.assertEqual(len([w for w in res["warnings"] if "nicht mehr da" in w]), 1)
 
     def test_waiting_categories_one_account_and_no_answer(self):
         """An account MoneyMoney does not export on its own does not hold up what waits for the others (it keeps waiting itself).
@@ -1880,6 +2043,131 @@ class AppTests(_AppBase):
                 self.assertEqual((code, r.get("error")), (400, "Ungültige Umsätze angegeben."), (path, ids))
             self.assertEqual(self.call(path, dict(body, ids=[]))[1].get("error"), "Keine Umsätze angegeben.", path)
         self.assertEqual(categorize.load(self.store)["assignment"], {})
+
+    def test_category_without_an_answer_in_time_is_found_at_the_next_sync(self):
+        """MoneyMoney does not answer in time (a dialog is open there) -- neither the entry nor the read right after -- and carries
+        the entry out later. Kontor keeps what it tried, with the category from before and the transaction; the next sync reads
+        it again: entered after all, it is in the log (under Eingetragen, to take back) -- it was cleared away unseen. The same
+        for taking back; and what was not carried out is entered by the sync as any waiting assignment, once."""
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 10, 21), -81.0, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 10, 22), -82.0, "Saegewerk Nord", "Säge"),
+                                                 F.tx("priv.giro", date(2026, 10, 23), -83.0, "Hobelhaus", "Hobel")])
+        a, b, c, d = tid["Eisenkrause"], tid["Zangenmeier"], tid["Saegewerk Nord"], tid["Hobelhaus"]
+        real_set, real_read = MockBridge.set_transaction, MockBridge.export_transactions
+        silent = {"read": False, "carried": True}
+
+        def no_answer(bridge, tx_id, category=None):
+            if silent["carried"]:
+                real_set(bridge, tx_id, category)                # MoneyMoney carries it out ...
+            silent["read"] = True
+            raise mm_bridge.MoneyMoneyTimeout("no answer in time")     # ... without answering in time
+
+        def read(bridge, from_date, to_date=None, account=None):
+            if silent["read"]:                                   # nor does it answer the read right after
+                silent["read"] = False
+                raise mm_bridge.MoneyMoneyTimeout("no answer in time")
+            return real_read(bridge, from_date, to_date, account)
+
+        def hanging(call, *args):
+            MockBridge.set_transaction, MockBridge.export_transactions = no_answer, read
+            try:
+                return self.call(call, *args)[1]
+            finally:
+                MockBridge.set_transaction, MockBridge.export_transactions = real_set, real_read
+                silent["read"] = False
+        tried = lambda: self.store.load("state.json").get("mm_category_tried") or {}
+        entered = lambda: [(x["id"], x["old"], x["new"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"]]
+        held = lambda i: categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == i))
+        sig = lambda day, cents, name: [F.uid("priv.giro"), day, cents, name]
+        # assigning
+        r = hanging("/api/categories/assign", {"ids": [a], "category": "Haushalt / Werkzeug"})
+        self.assertEqual((r["mm"]["written"], r["mm"]["later"], raw[a]["categoryPath"]), (0, 1, "Haushalt\\Werkzeug"))
+        self.assertEqual((tried(), entered()), ({str(a): {"new": "Haushalt / Werkzeug", "old": "", "t": sig("2026-10-20", -8000, "Eisenkrause")}}, []))
+        n = len(sets())
+        self.app.do_run(True, False, full=True)
+        self.assertEqual((len(sets()), tried(), categorize.load(self.store)["assignment"]), (n, {}, {}))       # nothing sent again
+        self.assertEqual((entered(), held(a)), ([(a, "", "Haushalt / Werkzeug", True)], "Haushalt / Werkzeug"))
+        # taking back, with an answer to the read: taken back (MoneyMoney's "Unkategorisiert" reads back as none)
+        MockBridge.set_transaction = no_answer
+        try:
+            r = self.call("/api/categories/undo", {"ids": [a]})[1]
+        finally:
+            MockBridge.set_transaction = real_set
+            silent["read"] = False
+        self.assertEqual((r["undone"], r["error"], raw[a]["categoryPath"], entered(), tried(), held(a)), (1, 0, "Unkategorisiert", [], {}, ""))
+        # taking back without any answer: not known yet -- the entry stays in the log until the sync has read it again
+        self.assertEqual(self.call("/api/categories/assign", {"ids": [b], "category": "Haushalt / Garten"})[1]["mm"]["written"], 1)
+        r = hanging("/api/categories/undo", {"ids": [b]})
+        self.assertEqual((r["undone"], r["open"], raw[b]["categoryPath"]), (0, 1, "Unkategorisiert"))
+        self.assertEqual((tried(), [x[0] for x in entered()]),
+                         ({str(b): {"new": "Unkategorisiert", "old": "Haushalt / Garten", "t": sig("2026-10-21", -8100, "Zangenmeier"), "undo": 1}}, [b]))
+        n = len(sets())
+        self.app.do_run(True, False, full=True)
+        self.assertEqual((len(sets()), tried(), entered(), held(b)), (n, {}, [], ""))
+        # not carried out after all: the sync enters what waits, as ever -- once, and logged once
+        silent["carried"] = False
+        r = hanging("/api/categories/assign", {"ids": [c], "category": "Haushalt / Werkzeug"})
+        self.assertEqual((r["mm"]["later"], raw[c]["categoryPath"], list(tried())), (1, "", [str(c)]))
+        n = len(sets())
+        self.app.do_run(True, False, full=True)
+        self.assertEqual((sets()[n:], tried(), entered()), ([("set", c, F.uid("cat:Werkzeug"))], {}, [(c, "", "Haushalt / Werkzeug", True)]))
+        # another category there by then (set by hand), or another transaction under the number: nothing is logged for it
+        silent["carried"] = True
+        r = hanging("/api/categories/assign", {"ids": [d], "category": "Haushalt / Werkzeug"})
+        self.assertEqual((r["mm"]["later"], list(tried())), (1, [str(d)]))
+        raw[d].update(name="Finanzamt", amount=-4321.0)
+        giro = next(x for x in MockBridge.state["accounts"] if x["uuid"] == F.uid("priv.giro"))
+        giro["balance"][0][0] = round(giro["balance"][0][0] - 4321.0 + 83.0, 2)
+        n = len(sets())
+        self.app.do_run(True, False, full=True)
+        self.assertEqual((len(sets()), tried(), [x[0] for x in entered()], categorize.load(self.store)["assignment"]), (n, {}, [c], {}))
+
+    def test_a_conflict_is_about_the_transaction_you_assigned(self):
+        """A conflict holds the transaction it is about (account, day, amount, name) and your category by its id. Under the same
+        number another transaction later (MoneyMoney's database restored): the conflict is gone -- "Meine übernehmen" wrote your
+        category over that other one's. Your category renamed in MoneyMoney: the conflict follows it (it could not be entered)."""
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 10, 21), -81.0, "Zangenmeier", "Zange")])
+        a, b = tid["Eisenkrause"], tid["Zangenmeier"]
+        orig = self.app.mm_write_allowed
+        self.app.mm_write_allowed = lambda local: False          # from elsewhere: yours waits ...
+        try:
+            self.call("/api/categories/assign", {"ids": [a, b], "category": "Haushalt / Werkzeug"})
+        finally:
+            self.app.mm_write_allowed = orig
+        for i in (a, b):                                         # ... and MoneyMoney got another one by hand meanwhile
+            raw[i].update(categoryPath="Haushalt\\Garten", category="Garten")
+        self.app.do_run(True, False, full=True)
+        conflicts = lambda: sorted((x["id"], x["name"], x["mine"], x["mm"]) for x in self.call("/api/categories/conflicts")[1]["items"])
+        self.assertEqual(conflicts(), [(a, "Eisenkrause", "Haushalt / Werkzeug", "Haushalt / Garten"), (b, "Zangenmeier", "Haushalt / Werkzeug", "Haushalt / Garten")])
+        kept = categorize.load(self.store)["conflicts"][str(a)]
+        self.assertEqual((kept["t"], kept["u"]), ([F.uid("priv.giro"), "2026-10-20", -8000, "Eisenkrause"], F.uid("cat:Werkzeug")))
+        # another transaction under a's number, with a category of its own
+        raw[a].update(name="Finanzamt", purpose="Einkommensteuer", amount=-4321.0, bookingDate=F._dt(date(2026, 9, 3)), valueDate=F._dt(date(2026, 9, 3)),
+                      categoryPath="Wohnen\\Miete", category="Miete")
+        giro = next(x for x in MockBridge.state["accounts"] if x["uuid"] == F.uid("priv.giro"))
+        giro["balance"][0][0] = round(giro["balance"][0][0] - 4321.0 + 80.0, 2)
+        # (before the next sync has read it: Kontor still holds the old one -- the fresh read just before writing finds the other)
+        n = len(sets())
+        r = self.call("/api/categories/conflicts", {"ids": [a], "take": "mine", "confirmed": {str(a): "Haushalt / Garten"}})[1]
+        self.assertEqual((r["written"], len(sets()), raw[a]["categoryPath"]), (0, n, "Wohnen\\Miete"))
+        self.app.do_run(True, False, full=True)
+        self.assertEqual(([x[0] for x in conflicts()], self.call("/api/status")[1]["category_conflicts"], list(categorize.load(self.store)["conflicts"])), ([b], 1, [str(b)]))
+        r = self.call("/api/categories/conflicts", {"ids": [a], "take": "mine", "confirmed": {str(a): "Wohnen / Miete"}})[1]
+        self.assertEqual((r["written"], r["error"], len(sets()), raw[a]["categoryPath"]), (0, 1, n, "Wohnen\\Miete"))
+        # your category renamed in MoneyMoney (its id stays), another one took its name: the conflict is about the one you chose
+        chosen = F.uid("cat:Werkzeug")
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeuge", 1, False, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
+        F.U["cat:Werkzeuge"], F.U["cat:Werkzeug"] = chosen, "11111111-2222-4333-8444-555555555555"
+        try:
+            self.app.do_run(True, False, full=True)
+            self.assertEqual(conflicts(), [(b, "Zangenmeier", "Haushalt / Werkzeuge", "Haushalt / Garten")])
+            r = self.call("/api/categories/conflicts", {"ids": [b], "take": "mine", "confirmed": {str(b): "Haushalt / Garten"}})[1]
+            self.assertEqual((r["written"], r["error"], sets()[-1], raw[b]["categoryPath"]), (1, 0, ("set", b, chosen), "Haushalt\\Werkzeuge"))
+        finally:
+            F.U["cat:Werkzeug"] = chosen; F.U.pop("cat:Werkzeuge", None)
+        self.assertEqual(conflicts(), [])
 
     def test_mixed_category_hint_and_confirmed(self):
         """A payment far larger than the rest of its category (a purchase among the insurance premiums): "gemischt?" under
@@ -3082,6 +3370,283 @@ class SecurityHttpTests(_AppBase):
         code, r = self.call("/api/receipts/link", {"path": "Fremd.pdf"})
         self.assertEqual(code, 400)
 
+    def test_a_download_with_any_name_arrives_whole(self):
+        """A file's name goes into the answer's header (Content-Disposition), which holds only Latin-1: a receipt, a property or
+        a package named with "€", a dash or an umlaut written as two signs broke the answer (two status lines, no file) -- and
+        a line break in a package's name set a header of its own."""
+        self.login()
+        from receipts import Belege
+        os.makedirs(self.belege, exist_ok=True)
+        name = "Rechnung März – 12 €.pdf"                             # (made up: the umlaut as a + two dots, as macOS stores it)
+        with open(os.path.join(self.belege, name), "wb") as f:
+            f.write(b"%PDF-1.4 echt")
+        bl = Belege(self.app.store, self.app.config)
+        bl.entries().append({"id": "ee33ff", "path": name, "name": "z"}); bl._save()
+        code, body, hdr = self.call("/api/receipts/file?id=ee33ff", raw=True)
+        self.assertEqual((code, body, hdr["Content-Type"]), (200, b"%PDF-1.4 echt", "application/pdf"))
+        disp = hdr["Content-Disposition"]
+        self.assertTrue(disp.isascii() and disp.startswith('inline; filename="Rechnung Ma'), disp)
+        self.assertIn("filename*=UTF-8''" + urllib.parse.quote(name, safe=""), disp)
+        # the settings package: its name as asked for -- never a second header out of it
+        code, body, hdr = self.call("/api/package/export?name=" + urllib.parse.quote("Paket € – Süd"), raw=True)
+        self.assertEqual((code, json.loads(body)["name"]), (200, "Paket € – Süd"))
+        self.assertIn(urllib.parse.quote("Paket € – Süd.kontor.json", safe=""), hdr["Content-Disposition"])
+        code, body, hdr = self.call("/api/package/export?name=" + urllib.parse.quote("a\r\nX-Injected: 1"), raw=True)
+        self.assertEqual(code, 200); self.assertNotIn("X-Injected", hdr); self.assertTrue(json.loads(body)["kontor_package"])
+        self.assertNotIn("\n", hdr["Content-Disposition"]); self.assertNotIn("\r", hdr["Content-Disposition"])
+        # a property's calculation as Excel: the property's name in the file's name
+        code, r = self.call("/api/properties", {"action": "create", "name": "Haus „Süd“ – Nord"})
+        iid = r["property"]["id"]
+        code, tpl = self.call("/api/properties/template")
+        self.assertEqual(self.call("/api/properties", {"action": "calc_save", "id": iid, "calc": {"inputs": tpl["inputs"], "name": "K1"}})[0], 200)
+        code, body, hdr = self.call("/api/export/property.xlsx?id=" + iid, raw=True)
+        self.assertEqual((code, body[:2]), (200, b"PK"))
+        self.assertTrue(hdr["Content-Disposition"].isascii()); self.assertIn(urllib.parse.quote("Haus „Süd“ – Nord"), hdr["Content-Disposition"])
+
+    def test_settings_that_could_not_be_saved_are_not_in_use(self):
+        """A write that fails (the disk is full) leaves the settings as they were -- in the file and in use: before, the service
+        went on with what it could not save (the test mode switched off: booking by itself until the next start)."""
+        self.login()
+        was = self.app.config.get("dry_run", True)
+        cfg = copy.deepcopy(self.app.config); cfg["dry_run"] = not was
+        real = self.app.store.save
+
+        def full_disk(name, obj):
+            if name == "config.json":
+                raise OSError(28, "No space left on device")
+            return real(name, obj)
+        self.app.store.save = full_disk
+        try:
+            with self.assertRaises(OSError):
+                self.app.save_config(cfg)
+            self.assertEqual(self.app.config.get("dry_run", True), was)
+            code, r = self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")      # the page: told, nothing in use
+            self.assertEqual(code, 500, r); self.assertEqual(self.app.config.get("dry_run", True), was)
+        finally:
+            self.app.store.save = real
+        self.assertEqual((self.app.store.load("config.json", {}) or {}).get("dry_run", True), was)
+        self.app.save_config(cfg)                                              # (the disk has room again: saved, then in use)
+        self.assertEqual((self.app.config["dry_run"], self.app.store.load("config.json")["dry_run"]), (not was, not was))
+
+    def test_what_a_sync_follows_stays_when_a_page_saves_settings(self):
+        """Settings are read, changed and saved in one go, one at a time (RULES_LOCK): while a page's save is being checked, the
+        sync follows a category renamed in MoneyMoney and a booking is held back -- before, the page's save put its older
+        settings over both (the assignment pointed at the old category for good, the booking was proposed again)."""
+        import service as MA
+        import mm_categories
+        self.login(); self.run_and_wait()
+        mapped = lambda: list((self.app.config.get("cashflow") or {}).get("category_to_account") or {})
+        self.assertTrue(any("ETF" in k for k in mapped()), mapped())
+        drawn = self.call("/api/config")[1]
+        renamed = [dict(c, name="Fonds") if c.get("name") == "ETF" else dict(c) for c in self.app.categories_raw]
+        for c in renamed:
+            c.pop("path", None)
+        renamed = mm_categories.with_paths(renamed)
+        real, meanwhile = MA.check_config, []
+
+        def check(ledger, cats, merged):                 # while the page's save is checked: the sync has read MoneyMoney, a booking is held back
+            if not meanwhile:
+                meanwhile.extend([threading.Thread(target=self.app.take_categories, args=(renamed,)),
+                                  threading.Thread(target=MA.hold_back_bookings, args=(self.app, ["erfunden|#kontor-z-2026-10"]))])
+                for t in meanwhile:
+                    t.start()
+                time.sleep(0.4)
+            return real(ledger, cats, merged)
+        MA.check_config = check
+        try:
+            page = copy.deepcopy(drawn); page.setdefault("ui", {})["theme"] = "dark"          # the page changes something else
+            code, r = self.call("/api/config", {"config": page, "seen": drawn}, method="PUT")
+        finally:
+            MA.check_config = real
+        self.assertEqual(code, 200, r)
+        for t in meanwhile:
+            t.join(30)
+        self.assertEqual(len(meanwhile), 2); self.assertFalse(any(t.is_alive() for t in meanwhile))
+        self.assertEqual(self.app.config["ui"]["theme"], "dark")
+        self.assertTrue(any("Fonds" in k for k in mapped()) and not any("ETF" in k for k in mapped()), mapped())
+        self.assertEqual([x["key"] for x in self.app.config.get("not_book") or []], ["erfunden|#kontor-z-2026-10"])
+        self.assertEqual(self.app.store.load("config.json")["not_book"][0]["key"], "erfunden|#kontor-z-2026-10")
+        # ... and the next page's save (drawn from the settings as they are now) keeps both
+        drawn = self.call("/api/config")[1]
+        page = copy.deepcopy(drawn); page["ui"]["theme"] = "light"
+        self.assertEqual(self.call("/api/config", {"config": page, "seen": drawn}, method="PUT")[0], 200)
+        self.assertTrue(any("Fonds" in k for k in mapped())); self.assertEqual(len(self.app.config["not_book"]), 1)
+
+    def test_a_renamed_category_is_followed_again_after_a_save_that_failed(self):
+        """The sync follows a category renamed in MoneyMoney; saving the settings fails (the disk is full): the tree as it was
+        stays the one the next read compares with -- so it follows then. Before, the new tree was already taken over (in
+        memory and in the state), the next read saw "unchanged", and the assignment pointed at the old name for good."""
+        import mm_categories
+        self.login(); self.run_and_wait()
+        mapped = lambda: list((self.app.config.get("cashflow") or {}).get("category_to_account") or {})
+        self.assertTrue(any("ETF" in k for k in mapped()), mapped())
+        renamed = [dict(c, name="Fonds") if c.get("name") == "ETF" else dict(c) for c in self.app.categories_raw]
+        for c in renamed:
+            c.pop("path", None)
+        renamed = mm_categories.with_paths(renamed)
+        names = lambda cats: {c.get("name") for c in cats}
+        real = self.app.store.save
+
+        def full_disk(name, obj):
+            if name == "config.json":
+                raise OSError(28, "No space left on device")
+            return real(name, obj)
+        self.app.store.save = full_disk
+        try:
+            with self.assertRaises(OSError):
+                self.app.take_categories(copy.deepcopy(renamed))
+        finally:
+            self.app.store.save = real
+        self.assertIn("ETF", names(self.app.categories_raw)); self.assertNotIn("Fonds", names(self.app.categories_raw))
+        self.assertNotIn("Fonds", names(self.app.store.load("state.json").get("categories_raw") or []))
+        self.assertTrue(any("ETF" in k for k in mapped()))
+        self.assertTrue(self.app.take_categories(copy.deepcopy(renamed)))      # the next read: the same tree from MoneyMoney -- followed now
+        self.assertTrue(any("Fonds" in k for k in mapped()) and not any("ETF" in k for k in mapped()), mapped())
+        self.assertIn("Fonds", names(self.app.categories_raw)); self.assertIn("Fonds", names(self.app.store.load("state.json")["categories_raw"]))
+        self.assertFalse(self.app.take_categories(copy.deepcopy(renamed)))     # (and once followed: unchanged)
+
+    def test_what_is_saved_while_tailscale_or_a_check_takes_its_time_stays(self):
+        """Two requests took the settings, then waited -- for Tailscale to fetch a certificate (up to minutes), for the check of
+        a package -- and saved what they had taken: a booking held back meanwhile was proposed again. Now they find out
+        first and then read, change and save in one go."""
+        import service as MA
+        import tls_cert
+        self.login(); self.run_and_wait()
+        held = lambda: [x["key"] for x in self.app.config.get("not_book") or []]
+
+        def certificate(cfg, data_dir):                  # while Tailscale fetches the certificate: a booking is held back
+            MA.hold_back_bookings(self.app, ["erfunden|#kontor-z-2026-09"])
+            ui = dict(cfg.get("ui") or {}, tls_cert="/erfunden/tls/mac.example.ts.net.crt", tls_key="/erfunden/tls/mac.example.ts.net.key")
+            return {"ui": ui, "ip": "100.101.102.103", "url": "", "name": "mac.example.ts.net", "valid_until": None}
+        with mock.patch.object(tls_cert, "setup", certificate):
+            code, r = self.call("/api/remote", {"action": "enable"})
+        self.assertEqual((code, r["ok"]), (200, True), r)
+        ui = self.app.config["ui"]
+        self.assertEqual((ui["bind"], ui["tls_cert"]), ("100.101.102.103", "/erfunden/tls/mac.example.ts.net.crt"))
+        self.assertEqual(held(), ["erfunden|#kontor-z-2026-09"])
+        self.assertEqual([x["key"] for x in self.app.store.load("config.json")["not_book"]], ["erfunden|#kontor-z-2026-09"])
+        self.assertEqual(self.call("/api/remote", {"action": "disable"})[0], 200)
+        self.assertEqual((self.app.config["ui"]["bind"], held()), ("127.0.0.1", ["erfunden|#kontor-z-2026-09"]))
+        # a settings package: checked first, then taken into the settings as they are then
+        real, once = MA.check_config, []
+
+        def check(ledger, cats, merged):
+            if not once:
+                once.append(1)
+                MA.hold_back_bookings(self.app, ["erfunden|#kontor-z-2026-10"])
+                page = copy.deepcopy(self.app.config); page["ui"]["theme"] = "dark"; self.app.save_config(page)       # (another window saves)
+            return real(ledger, cats, merged)
+        pkg = {"kontor_package": 1, "name": "Vorlage", "config": {"schedule": {"interval_minutes": 55}}}
+        with mock.patch.object(MA, "check_config", check):
+            code, r = self.call("/api/package/import", {"package": pkg, "anyway": True})
+        self.assertEqual((code, r["ok"], len(once)), (200, True, 1), r)
+        self.assertEqual(self.app.config["schedule"]["interval_minutes"], 55)
+        self.assertEqual((held(), self.app.config["ui"].get("theme")), (["erfunden|#kontor-z-2026-09", "erfunden|#kontor-z-2026-10"], "dark"))
+
+    def test_an_approval_holds_only_real_numbers(self):
+        """"Book selected": the amount you saw is compared with the one planned now -- "not a number" compares with nothing and
+        was let through (booked without the check)."""
+        import service as MA
+        key = F.uid("priv.dl") + "|#kontor-z-2026-10"
+        self.assertEqual(MA.approval({key: {"shown": 12.5, "amount": "100,50"}})[0], {key: {"shown": 12.5, "amount": 100.5}})
+        for odd in ({"shown": float("nan")}, {"shown": "nan"}, {"shown": float("inf")}, {"shown": "-inf"}, {"shown": "1e999"}, {"shown": "x"}, {"shown": [1]},
+                    {"amount": float("nan")}, {"amount": "nan"}, {"amount": "inf"}, {"amount": 0}, {"amount": 2e9}):
+            got, err = MA.approval({key: odd})
+            self.assertIsNone(got, odd); self.assertTrue(err, odd)
+        self.login()
+        code, r = self.call("/api/run", {"dry_run": False, "approval": {key: {"shown": float("nan")}}})       # (sent as NaN, which Python reads)
+        self.assertEqual(code, 400, r); self.assertFalse(self.app.running)
+
+    def test_a_new_version_restarts_the_service_only_once_it_is_all_there(self):
+        """git writes VERSION before the other files (git pull, install.sh): the service restarts on a new VERSION only once
+        the file has lain unchanged for some seconds and git is not at work in the folder -- never on a mix of old and new."""
+        import service as MA
+        prog = tempfile.mkdtemp(prefix="kontor-prog-")
+        self.addCleanup(shutil.rmtree, prog, True)
+        ver = os.path.join(prog, "VERSION")
+        self.assertFalse(MA.code_settled(prog))                              # no VERSION (yet): not there
+        with open(ver, "w") as f:
+            f.write("99.0.0\n")
+        now = os.path.getmtime(ver)
+        self.assertFalse(MA.code_settled(prog, now + 1)); self.assertFalse(MA.code_settled(prog, now + MA.VERSION_SETTLED - 0.1))
+        self.assertTrue(MA.code_settled(prog, now + MA.VERSION_SETTLED))
+        os.makedirs(os.path.join(prog, ".git")); open(os.path.join(prog, ".git", "index.lock"), "w").close()
+        lock = os.path.getmtime(os.path.join(prog, ".git", "index.lock"))
+        self.assertFalse(MA.code_settled(prog, lock + 60)); self.assertFalse(MA.code_settled(prog, lock + MA.GIT_LOCK_LEFT - 1))      # git at work there
+        # ... a lock that lies there for minutes was left behind by a git that ended: it holds nothing back (else the service
+        # never restarted by itself again, without a word) -- said in the log, once
+        with self.assertLogs("kontor", level="WARNING") as cm:
+            self.assertTrue(MA.code_settled(prog, lock + MA.GIT_LOCK_LEFT)); self.assertTrue(MA.code_settled(prog, lock + 3 * 86400))
+        self.assertEqual(len([x for x in cm.output if "index.lock" in x]), 1, cm.output)
+        os.remove(os.path.join(prog, ".git", "index.lock"))
+        self.assertTrue(MA.code_settled(prog, now + 600))
+        # the schedule: it waits with the restart, and restarts once the folder has settled
+        restarts = []
+        self.app.program_dir, self.app.restart_allowed = prog, True
+        with mock.patch.object(MA, "version_on_disk", lambda: "99.0.0"), mock.patch.object(MA, "restart_process", lambda app=None: restarts.append(app)):
+            self.assertEqual(self.app.code_changed(), "99.0.0")
+            self.assertFalse(self.app.restart_if_code_changed()); self.assertEqual(restarts, [])
+            self.assertFalse(self.app.stop.is_set())
+            os.utime(ver, (now - 60, now - 60))
+            open(os.path.join(prog, ".git", "index.lock"), "w").close()
+            self.assertFalse(self.app.restart_if_code_changed())
+            os.remove(os.path.join(prog, ".git", "index.lock"))
+            # ... and not while categories are being entered in MoneyMoney (a request holds categorize.LOCK): their log is kept
+            # part by part, a restart in the middle would leave the last ones there without an entry to take them back by
+            writing, done = threading.Event(), threading.Event()
+
+            def entering():
+                with categorize.LOCK:
+                    writing.set(); done.wait(20)
+            t = threading.Thread(target=entering); t.start(); writing.wait(20)
+            try:
+                self.assertFalse(self.app.restart_if_code_changed()); self.assertEqual(restarts, []); self.assertFalse(self.app.stop.is_set())
+            finally:
+                done.set(); t.join(20)
+            self.assertTrue(self.app.restart_if_code_changed()); self.assertEqual(restarts, [self.app])
+            self.assertTrue(categorize.LOCK.acquire(blocking=False)); categorize.LOCK.release()      # (the stand-in came back: given free again)
+        self.app.stop.clear(); self.app.restart_allowed = False
+
+    def test_a_restart_asked_for_ends_the_assistants_model(self):
+        """A new port or another Python: the service restarts with its app handed on (restart_process ends the model first) --
+        before, the model ran on until after the next sign-in."""
+        import service as MA
+        made = []
+
+        class Timer:
+            def __init__(self, seconds, fn, args=()):
+                made.append((seconds, fn, tuple(args)))
+
+            def start(self):
+                pass
+        with mock.patch.object(MA.threading, "Timer", Timer):
+            self.app.request_restart()                                        # (a test server: never restarts)
+            self.assertEqual(made, [])
+            self.app.restart_allowed = True
+            try:
+                self.app.request_restart("another Python")
+            finally:
+                self.app.restart_allowed = False
+        self.assertEqual(made, [(1.5, MA.restart_process, (self.app,))])
+
+    def test_names_kontor_gives_follow_the_language(self):
+        """A property or a calculation without a name gets one in the language set (it was German in the English interface)."""
+        self.login()
+        self.assertEqual(self.call("/api/language", {"language": "en"})[0], 200)
+        try:
+            self.assertEqual(self.call("/api/properties/template")[1]["inputs"]["name"], "New property")
+            code, r = self.call("/api/properties", {"action": "create"})
+            self.assertEqual((code, r["property"]["name"]), (200, "New property"))
+            code, tpl = self.call("/api/properties/template")
+            code, r = self.call("/api/properties", {"action": "calc_save", "id": r["property"]["id"], "calc": {"inputs": tpl["inputs"]}})
+            self.assertEqual((code, r["property"]["calcs"][0]["name"]), (200, "Calculation 1"))
+            code, r = self.call("/api/language", {"language": "fr"})
+            self.assertEqual(code, 400); self.assertIn("language", r["error"]); self.assertTrue(r["error"].startswith("Invalid request"))
+            code, r = self.call("/api/categories/areas", {})
+            self.assertEqual(code, 400); self.assertTrue(r["error"].startswith("Invalid request"), r)
+        finally:
+            self.call("/api/language", {"language": "de"})
+
 
 class DemoTests(_AppBase):
     """The demo (DemoApp): opened with the real Kontor's sign-in (password or Touch ID); made-up data in a folder of its own;
@@ -3140,6 +3705,10 @@ class DemoTests(_AppBase):
         st = self.call("/api/status")[1]
         self.assertTrue(st["demo"] and st["moneymoney"]["running"]); self.assertEqual((st["storage"]["folder"], st["receipts"]["folder"]), ("", ""))
         self.assertFalse(d.data_dir.startswith(self.dir)); self.assertTrue(d.store.encrypted)
+        # ... nor do its settings or the list of receipts say where its folder lies on this Mac
+        shown = self.call("/api/config")[1]
+        self.assertEqual((shown["receipts"]["folder"], self.call("/api/receipts?files=1")[1]["folder"]), ("", ""))
+        self.assertNotIn(os.path.basename(d.data_dir), json.dumps(shown) + json.dumps(st))
         # it works: a sync, a category, a receipt -- all in its own folder and its own world, nothing in MoneyMoney
         was, mm_writes = d.last_run_at, len(MockBridge.instances)
         self.assertEqual(self.call("/api/run", {"dry_run": False, "force": True})[0], 202)
@@ -3159,11 +3728,25 @@ class DemoTests(_AppBase):
         cfg = self.call("/api/config")[1]
         cfg["receipts"] = {"folder": self.dir}; cfg["ui"]["remote_read_only"] = False; cfg["assistant"] = {"enabled": False}
         cfg["areas"][0]["name"] = "Haushalt"
+        cfg["real_estate"][0]["documents"] = [{"id": "d1", "title": "x", "path": "/etc/hosts", "kind": "", "added": ""}]      # a file of this Mac linked: never in the demo
         code, r = self.call("/api/config", {"config": cfg})
         self.assertEqual(code, 200, r)
         self.assertEqual(d.config["areas"][0]["name"], "Haushalt")
+        self.assertEqual([im.get("documents") for im in d.config["real_estate"]], [[]]); self.assertEqual(r["config"]["receipts"]["folder"], "")
         self.assertTrue(d.config["receipts"]["folder"].startswith(d.data_dir))
         self.assertNotEqual(d.config["ui"].get("remote_read_only"), False)
+        # ... and its pages save as they are drawn: Einstellungen -> Belege shows no folder of the demo (the field then holds the
+        # usual one) and sends that -- taken for "changed meanwhile" before, with every save there, whatever was changed
+        drawn = self.call("/api/config")[1]
+        self.assertEqual(drawn["receipts"]["folder"], "")
+        page = copy.deepcopy(drawn)
+        page["receipts"] = dict(page["receipts"], folder="~/Documents/Kontor-Belege", subfolder="{year}/{month}", folder_confirmed=True)
+        page["ui"] = dict(page["ui"], theme="dark", port=9999); page["schedule"]["interval_minutes"] = 50
+        code, r = self.call("/api/config", {"config": page, "seen": drawn}, method="PUT")
+        self.assertEqual((code, r.get("stale")), (200, None), r)
+        self.assertEqual(d.config["schedule"]["interval_minutes"], 50)          # what the demo lets a page change: taken
+        self.assertTrue(d.config["receipts"]["folder"].startswith(d.data_dir)); self.assertNotEqual(d.config["receipts"].get("subfolder"), "{year}/{month}")
+        self.assertNotEqual(d.config["ui"].get("port"), 9999)                   # (what it keeps: as at its start, whatever was sent)
         self.assertEqual({k: v for k, v in self._files(self.dir).items() if not k.startswith("key")}, before)     # the real folder: nothing changed
         self.assertNotEqual(self.app.config["areas"][0]["name"], "Haushalt")
         # locked like the real one: it stays, and opens again as it was
@@ -3836,9 +4419,20 @@ class FeatureTests(_AppBase):
         self.assertEqual((code, min(h["amounts"]) >= "2019-01", len(h["amounts"]) < 200), (200, True, True))
         self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {"2019-13": ""}})[0], 200)
         self.assertEqual(sorted(state()["history"][depot]), ["2026-09", "2026-10"])
+        # (the balances not sent by month: refused as any request in another form -- it was an error of the service, 500; a
+        # balance beyond every range: refused -- two of them summed to Infinity, and the dataset was no JSON any more)
+        for amounts in ([1, 2], "viel", 5, {"2026-08": 1e308}, {"2026-08": "2e13"}, {"2026-08": -1.5e13}):
+            code, r = self.call("/api/history", {"account": depot, "amounts": amounts})
+            self.assertEqual((code, bool(r.get("error"))), (400, True), (amounts, r))
+        self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {"2026-08": 1e308}})[1]["error"], "Zahl zu groß: 1e+308")
+        self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {" 2026-08 ": 1e13}})[0], 200)       # the largest balance, its month with blanks around it
+        self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {"2026-08": None}})[0], 200)
+        self.assertEqual(sorted(state()["history"][depot]), ["2026-09", "2026-10"])
         ev = lambda **kw: {"area": P, "event": dict({"text": "Dach", "kind": "expense", "amount": 500, "month": "2027-03"}, **kw)}
         bad = [ev(month="03/2027"), ev(month="2027-Q1", recurrence="quarterly"), ev(month="2027-13"), ev(month="11.2026"), ev(month=""), ev(date_to="2027-Q4"),
-               ev(date_to="2028-00"), ev(amount="1.000,50"), ev(amount="nan"),
+               ev(date_to="2028-00"), ev(amount="1.000,50"), ev(amount="nan"), ev(amount=9e307), ev(amount="1e14"),
+               {"area": P, "row": "expenses/Wohnen", "method": "fix", "amount": "1e308"}, {"area": P, "row": "expenses/Wohnen", "month": "2027-02", "value": -2e13},
+               {"area": P, "loans": {"Darlehen Lindenstraße": {"payment": 1e15}}}, {"area": P, "appreciation": {"Depot": {"base": "9e99"}}},
                {"area": P, "parameter": {"inflation_percent_pa": "abc"}}, {"area": P, "parameter": {"inflation_percent_pa": -120}},
                {"area": P, "parameter": {"return_percent_pa": "nan"}}, {"area": P, "parameter": {"income_increase_percent_pa": 1001}},
                {"area": P, "parameter": {"horizon_months": "abc"}}, {"area": P, "parameter": {"horizon_months": 0}}, {"area": P, "parameter": {"horizon_months": 241}},
@@ -3856,7 +4450,7 @@ class FeatureTests(_AppBase):
         self.assertEqual(plan(), {})                                                    # nothing of them saved
         self.assertEqual(self.call("/api/plan", ev(month="2027-13"))[1]["error"], "Kein Monat: 2027-13 (JJJJ-MM, Monat 01 bis 12).")
         self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"inflation_percent_pa": -120}})[1]["error"], "Prozent im Jahr: nur von -100 bis 1000 (nicht -120).")
-        good = [ev(month="2027-03-15", date_to="2027-12", recurrence="quarterly", date_from=F.uid("priv.depot") + " | Depot"), ev(id="e2", text="", amount="250,5"),
+        good = [ev(month=" 2027-03-15", date_to="  2027-12 ", recurrence="quarterly", date_from=F.uid("priv.depot") + " | Depot"), ev(id="e2", text="", amount="250,5"),
                 {"area": P, "parameter": {"horizon_months": "36", "inflation_percent_pa": "-100", "income_increase_percent_pa": 1000, "expense_increase_percent_pa": "",
                                           "return_percent_pa": "4,5", "fi_real_return_percent": 3}},
                 {"area": P, "loans": {"Darlehen Lindenstraße": {"interest_percent_pa": "3.6", "model": "yearly_base", "payment": "1200"}, "Nichts": {"interest_percent_pa": "", "model": "?"}}},
@@ -3892,14 +4486,18 @@ class FeatureTests(_AppBase):
     def test_planning_settings_that_cannot_be_calculated_take_only_the_planning(self):
         """Settings in plan.json the planning cannot calculate (here: made so by hand; the requests refuse them) took the whole
         area with them -- balance sheet, cash flow and planning read "no data yet", nothing left to put it right on. Only the
-        planning falls back, to Kontor's standard, and the area says so; the other areas are untouched; a reset clears it."""
+        planning falls back, to Kontor's standard, and the area says so; the other areas are untouched; a reset clears it.
+        The settings shown stay the saved ones (rules, events, rates): the page lists them, so that what is wrong can be
+        changed there -- with Kontor's standard shown in their place, only a reset of everything helped."""
         from unittest import mock
         import service
         self.login(); self.run_and_wait()
         ds = self.call("/api/dataset")[1]
         P = ds["main_area"]
         nw = ds["areas"][P]["balance"]["net_worth"]
-        self.app.store.save("plan.json", {"areas": {P: {"horizon_months": 12, "inflation_percent_pa": 7}}})
+        mine = {"horizon_months": 12, "inflation_percent_pa": 7, "rows": {"expenses/Wohnen": {"method": "fix", "amount": 900.0}},
+                "events": [{"id": "e1", "text": "Dach", "kind": "expense", "amount": 500.0, "month": "2027-03", "recurrence": "once", "active": True}]}
+        self.app.store.save("plan.json", {"areas": {P: mine}})
         real = service.apply_plan
 
         def picky(dataset, plan, *a, **kw):                  # stands for anything in the settings the calculation trips over
@@ -3911,13 +4509,265 @@ class FeatureTests(_AppBase):
         b = ds["areas"][P]
         said = __import__("i18n").tr("s_planung_nur_standard")
         self.assertEqual((code, "error" in b, b["plan_error"]), (200, False, said))
-        self.assertEqual((b["warnings"][0], b["balance"]["net_worth"], b["plan"]["inflation_percent_pa"], len(b["plan_months"]) >= 24), (b["plan_error"], nw, 2.0, True))
+        self.assertEqual((b["warnings"][0], b["balance"]["net_worth"], len(b["plan_months"]) >= 24), (b["plan_error"], nw, True))        # (the standard's horizon: 24 months)
         self.assertTrue(all("error" not in x and "plan_error" not in x for k, x in ds["areas"].items() if k != P))
         self.assertTrue(b["cashflow"]["sums"][b["plan_months"][0]]["bank"])           # everything the pages read is there
         self.assertNotIn("no such rate", json.dumps(ds))                                # what went wrong stands in the log, readable text on the page
+        # the figures: Kontor's standard (no fixed amount, no event) -- the settings: yours, as saved
+        wohnen = next(z for s in b["cashflow"]["sections"] if s["name"] == "expenses" for z in s["rows"] if z["row"] == "Wohnen")
+        self.assertEqual((wohnen["plan"]["rule"]["method"], [z["row"] for s in b["cashflow"]["sections"] for z in s["rows"] if z["row"].startswith("Ereignis")]), ("rolling12", []))
+        self.assertEqual((b["plan"]["horizon_months"], b["plan"]["inflation_percent_pa"], b["plan"]["rows"], b["plan"]["events"]), (12, 7.0, mine["rows"], mine["events"]))
+        # ... and can be changed one by one: the event taken out, the rule changed, the rate put right -- then the plan is yours again
+        with mock.patch.object(service, "apply_plan", picky):
+            self.assertEqual(self.call("/api/plan", {"area": P, "event": {"id": "e1", "delete": True}})[0], 200)
+            # (a rule changed on the page asks first what lies beneath it: the calculation's error does not stop the question --
+            # what a change does to figures that cannot be calculated is not told, your rules beneath it are)
+            code, r = self.call("/api/plan", {"area": P, "defaults": {"expenses": {"method": "rolling6"}}, "conflicts": "ask"})
+            self.assertEqual((code, r.get("ok"), [x["row"] for x in r["conflicts"]["rules"]], r["conflicts"]["values"]), (200, False, ["expenses/Wohnen"], []))
+            self.assertEqual(self.call("/api/plan", {"area": P, "row": "expenses/Wohnen", "method": "fix", "amount": "950"})[0], 200)
+            b = self.call("/api/dataset")[1]["areas"][P]
+            self.assertEqual((b["plan_error"], b["plan"]["events"], b["plan"]["rows"]["expenses/Wohnen"]["amount"]), (said, [], 950.0))
+            self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"inflation_percent_pa": 3}})[0], 200)
+            b = self.call("/api/dataset")[1]["areas"][P]
+        wohnen = next(z for s in b["cashflow"]["sections"] if s["name"] == "expenses" for z in s["rows"] if z["row"] == "Wohnen")
+        self.assertEqual(("plan_error" in b, said in b["warnings"], wohnen["plan"]["rule"]["method"], wohnen["plan"]["amounts"][b["plan_months"][0]] < -950, b["plan"]["inflation_percent_pa"]),
+                         (False, False, "fix", True, 3.0))
         self.assertEqual(self.call("/api/plan", {"area": P, "reset_flag": True})[0], 200)
         b = self.call("/api/dataset")[1]["areas"][P]
-        self.assertNotIn("plan_error", b); self.assertNotIn(said, b["warnings"])
+        self.assertNotIn("plan_error", b); self.assertEqual(b["plan"]["rows"], {})
+
+    def test_the_dataset_never_holds_a_figure_that_is_no_number(self):
+        """Infinity and NaN are no JSON: an answer with either is read by no page, every page stayed empty and "Plan zurücksetzen"
+        was out of reach. Amounts beyond every range are refused when entered (number_in); kept from before -- here: made so by
+        hand -- they never reach the answer: a plan with them is no plan (Kontor's standard, said so, your settings shown to put
+        right), an area whose balances are beyond every range says so instead of its figures, the other areas stay."""
+        import service
+        self.login(); self.run_and_wait()
+        ds = self.call("/api/dataset")[1]
+        P, other = ds["main_area"], F.uid("ga")
+        nw = ds["areas"][other]["balance"]["net_worth"]
+        strict = lambda raw: json.loads(raw.decode(), parse_constant=lambda c: self.fail("the answer holds " + c))
+
+        def dataset():
+            code, raw, _ = self.call("/api/dataset", raw=True)
+            self.assertEqual(code, 200)
+            return strict(raw)
+        said = __import__("i18n").tr("s_planung_nur_standard")
+        for mine in ({"rows": {"expenses/Wohnen": {"method": "fix", "amount": 1e308}}},
+                     {"events": [{"id": "e1", "text": "Erbe", "kind": "income", "amount": 9e307, "month": ds["areas"][P]["plan_months"][0], "recurrence": "monthly", "active": True}]},
+                     {"rows": {"expenses/Wohnen": {"amounts": {ds["areas"][P]["plan_months"][2]: float("nan")}, "method": "fix", "amount": float("inf")}}}):
+            self.app.store.save("plan.json", {"areas": {P: mine}})
+            got = dataset()
+            b = got["areas"][P]
+            if "amounts" in mine.get("rows", {}).get("expenses/Wohnen", {}):         # what is no number at all counts as not set: the plan is calculated without it
+                self.assertNotIn("plan_error", b)
+                self.assertEqual(b["plan"]["rows"]["expenses/Wohnen"], {"amounts": {ds["areas"][P]["plan_months"][2]: None}, "method": "fix", "amount": None})
+                continue
+            named = "Zeile Wohnen – 1e+308" if "rows" in mine else "Ereignis: Erbe – 9e+307"          # (the entry beyond every range, named in the line)
+            self.assertEqual((b.get("plan_error"), "error" in b, got["areas"][other]["balance"]["net_worth"]), ("%s Nicht lesbar: %s." % (said, named), False, nw), mine)
+            self.assertEqual((b["warnings"][0], {k: b["plan"][k] for k in mine}), (b["plan_error"], mine))       # shown as saved: there it is put right
+        self.assertEqual(self.call("/api/plan", {"area": P, "reset_flag": True})[0], 200)
+        self.assertNotIn("plan_error", dataset()["areas"][P])
+        # balances beyond every range (two of them: their sum is none) -- the area says so, nothing of it is a figure
+        giro, tg = F.uid("priv.giro"), F.uid("priv.depot")
+        cfg = copy.deepcopy(self.app.config)
+        cfg.setdefault("balance", {}).setdefault("history_source", {})[giro] = "balances"
+        self.app.save_config(cfg)
+        self.app.store.update("state.json", lambda st: st.setdefault("history", {}).update({giro: {"2026-09": 1.7e308}, tg: {"2026-09": 1.7e308}}), {})
+        ok, err = self.app.rebuild_report(wait=True, grund="test")
+        self.assertTrue(ok, err)
+        got = dataset()
+        b = got["areas"][P]
+        self.assertEqual((b["error"], sorted(b), got["areas"][other]["balance"]["net_worth"]), (__import__("i18n").tr("s_bereich_zahlen"), ["area", "error"], nw))
+        self.assertTrue(service.only_numbers(got)); self.assertFalse(service.only_numbers({"a": [1.0, float("inf")]})); self.assertFalse(service.only_numbers(float("nan")))
+        self.assertEqual(self.call("/api/history", {"account": giro, "amounts": {"2026-09": ""}})[0], 200)       # ... and can be put right
+        self.assertEqual(self.call("/api/history", {"account": tg, "amounts": {"2026-09": ""}})[0], 200)
+        self.assertEqual(dataset()["areas"][P]["balance"]["net_worth"], ds["areas"][P]["balance"]["net_worth"])
+
+    def test_nothing_that_is_no_number_comes_in_or_goes_out(self):
+        """JSON has no NaN and no Infinity, and Kontor calculates with neither. Only /api/dataset was kept free of them (third
+        review of 3.18.0): a request carrying one was taken as sent (a setting saved it and gave it back), a table of balances
+        with a cell "nan" or "1e999" was saved as a balance -- the history window, where such a value is taken out again, could
+        not read its own answer --, and a property calculation with a price of 1e308 answered with Infinity and, saved, took
+        the area's planning with it under an English message. No request with one is taken, no answer carries one, a table's
+        cell and a calculation's amount are numbers within the largest amount Kontor takes."""
+        import history_import
+        import model
+        import service
+        self.login(); self.run_and_wait()
+        ds = self.call("/api/dataset")[1]
+        P, ga, depot = ds["main_area"], F.uid("ga"), F.uid("priv.depot")
+        strict = lambda raw: json.loads(raw.decode(), parse_constant=lambda c: self.fail("the answer holds " + c))
+
+        def send(path, text):                                # (as written: what json.dumps would not write)
+            req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), data=text.encode(), method="POST")
+            req.add_header("Content-Type", "application/json"); req.add_header("X-CSRF-Token", self.csrf)
+            try:
+                with self.opener.open(req) as r:
+                    return r.status, strict(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, strict(e.read())
+        # a request: refused as a whole, in Kontor's words, nothing saved
+        before = (self.call("/api/config")[1], copy.deepcopy(self.app.plan_all()), copy.deepcopy(self.app.store.load("state.json", {}).get("history")))
+        for literal, said in (("NaN", "Keine Zahl: NaN"), ("Infinity", "Keine Zahl: Infinity"), ("-Infinity", "Keine Zahl: -Infinity"), ("1e999", "Keine Zahl: 1e999"),
+                              ("-1E400", "Keine Zahl: -1E400"), ("9" * 400, "Zahl zu groß: " + "9" * 40)):
+            for path, body in (("/api/config", '{"config": {"budgets": {"Wohnen": %s}}}'), ("/api/plan", '{"area": "%s", "row": "expenses/Wohnen", "month": "2027-03", "value": %%s}' % P),
+                               ("/api/history", '{"account": "%s", "amounts": {"2026-03": %%s}}' % depot), ("/api/properties/calculate", '{"inputs": {"purchase_price": %s}}')):
+                self.assertEqual(send(path, body % literal), (400, {"error": "Ungültige Anfrage: " + said}), (path, literal))
+        self.assertEqual((self.call("/api/config")[1], self.app.plan_all(), self.app.store.load("state.json", {}).get("history")), before)
+        self.assertEqual(send("/api/plan", '{"area": "%s", "row": "expenses/Wohnen", "month": "2027-03", "value": 1e2}' % P)[0], 200)       # (a number as ever)
+        self.assertEqual(self.call("/api/plan", {"area": P, "reset_flag": True})[0], 200)
+        # a table of balances: a cell that is no such number is no balance -- its row is left out, the others are taken
+        for cell in ("nan", "NaN", "inf", "-inf", "Infinity", "1e999", "1e300", "20.000.000.000.000,00"):
+            code, r = self.call("/api/history/import", {"csv": "Datum;Konto;Saldo\n31.03.2026;Depot;%s\n30.04.2026;Depot;71.500,50\n" % cell, "take_over": True})
+            self.assertEqual((code, r.get("taken_over"), self.app.store.load("state.json", {})["history"][depot]), (200, 1, {"2026-04": 71500.5}), cell)
+        for cell in ("nan", "inf", "-inf", "Infinity", "1e999", "1e300", "(1e999)", float("nan"), float("inf"), 1e300, 10 ** 400, True, None):
+            self.assertIsNone(history_import.parse_number(cell), cell)
+        self.assertEqual([history_import.parse_number(c) for c in ("1e13", "10.000.000.000.000,00", "(1.234,56)", 7, -0.5)], [1e13, 1e13, -1234.56, 7.0, -0.5])
+        self.assertEqual((model.AMOUNT_MAX, service.AMOUNT_MAX), (1e13, 1e13))
+        # balances that are no numbers, kept from before (here: by hand): every answer can be read -- unknown instead -- and
+        # the history window takes them out again
+        self.app.store.update("state.json", lambda st: st["history"][depot].update({"2026-03": float("nan"), "2026-02": float("inf")}), {})
+        self.assertTrue(self.app.rebuild_report(wait=True, grund="test")[0])
+        for path in ("/api/history?account=" + depot, "/api/dataset", "/api/accounts", "/api/status"):
+            code, raw, _ = self.call(path, raw=True)
+            self.assertEqual((code, b"NaN" in raw, b"Infinity" in raw), (200, False, False), path)
+            strict(raw)
+        self.assertEqual(self.call("/api/history", {"account": depot, "amounts": {"2026-03": "", "2026-02": ""}})[0], 200)
+        self.assertEqual(self.app.store.load("state.json", {})["history"][depot], {"2026-04": 71500.5})
+        # a calculation with an amount beyond every range: refused when calculated and when saved, naming the field ...
+        huge, text = copy.deepcopy(GA_EINGABEN), copy.deepcopy(GA_EINGABEN)
+        huge["purchase_price"], text["rent"]["net_rent_month"] = 1e308, "1e999"
+        self.assertEqual(self.call("/api/properties/calculate", {"inputs": huge}), (400, {"error": "Zahl zu groß: Kaufpreis 1e+308"}))
+        self.assertEqual(self.call("/api/properties/calculate", {"inputs": text}), (400, {"error": "Nettokaltmiete: keine Zahl ('1e999')."}))
+        code, raw, _ = self.call("/api/properties/calculate", {"inputs": dict(GA_EINGABEN, purchase_price=1e13)}, raw=True)        # (the largest: still numbers)
+        self.assertEqual(code, 200); strict(raw)
+        iid = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": ga, "category": "Vermietung \\ Parkweg",
+                                            "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"})[1]["property"]["id"]
+        self.assertEqual(self.call("/api/properties", {"action": "calc_save", "id": iid, "calc": {"name": "Basis", "inputs": huge, "active": True}}),
+                         (400, {"error": "Zahl zu groß: Kaufpreis 1e+308"}))
+        # ... and one kept from before (by hand) is left out of the planning and named at the property: every answer can be
+        # read, the area keeps its planning, nothing reaches a page in English
+        cfg = copy.deepcopy(self.app.config)
+        im = next(x for x in cfg["real_estate"] if x["id"] == iid)
+        im.update(in_planning=True, calcs=[{"id": "k1", "name": "Basis", "active": True, "inputs": huge}],
+                  loan_accounts={"Verkäuferdarlehen": F.uid("ga.vd") + " | Verkäuferdarlehen"})
+        self.app.save_config(cfg)
+        self.assertTrue(self.app.rebuild_report(wait=True, grund="test")[0])
+        for path in ("/api/properties", "/api/dataset", "/api/config"):
+            code, raw, _ = self.call(path, raw=True)
+            self.assertEqual((code, b"planned figures" in raw, b"Infinity" in raw), (200, False, False), path)
+            got = strict(raw)
+            if path == "/api/dataset":
+                self.assertEqual(("error" in got["areas"][ga], "plan_error" in got["areas"][ga]), (False, False))
+            elif path == "/api/properties":
+                self.assertIn("Zahl zu groß: Kaufpreis 1e+308", raw.decode())
+
+    def test_planning_settings_in_no_form_at_all_never_stop_a_change(self):
+        """Planning settings that are not the kind of thing they stand for -- a text where a row's rule belongs, a list where
+        its categories or its values of your own are (only ever from plan.json changed by hand). Changes in value kept as a
+        list answered /api/dataset with an error of the program, every page stayed empty; deleting a value of your own or a
+        rule beside such an entry ended in one too -- "deleting always goes" did not hold there (third review of 3.18.0). The
+        plan is calculated without them, and the next change of the area takes them out: no page shows such an entry, so it
+        cannot be put right, only begun anew."""
+        self.login(); self.run_and_wait()
+        ds = self.call("/api/dataset")[1]
+        P, row = ds["main_area"], "expenses/Wohnen"
+        pm = ds["areas"][P]["plan_months"]
+        plan = lambda: self.app.plan_all()["areas"].get(P)
+        event = {"id": "e1", "text": "Dach", "kind": "expense", "amount": 500.0, "month": pm[2], "recurrence": "once", "active": True}
+        rule = {"method": "fix", "amount": -900.0}
+        for what, mine, change, after in (
+                ("a row that is no rule: a rule taken out", {"rows": {row: "x"}}, {"row": row, "method": ""}, {}),
+                ("... a value of your own taken out", {"rows": {row: "x", "income/Arbeitseinkommen": 7}}, {"row": row, "month": pm[1], "value": ""}, {}),
+                ("a row's categories a list", {"rows": {row: dict(rule, categories=[1])}}, {"row": row, "category": "Wohnen / Miete", "month": pm[1], "value": ""}, {"rows": {row: rule}}),
+                ("... a value set beside them", {"rows": {row: {"categories": [1]}}}, {"row": row, "month": pm[1], "value": 5}, {"rows": {row: {"amounts": {pm[1]: 5.0}}}}),
+                ("a row's own values a list", {"rows": {row: dict(rule, amounts=[1, 2])}}, {"row": row, "month": pm[1], "value": ""}, {"rows": {row: rule}}),
+                ("a category that is no rule, another's values a list", {"rows": {row: {"categories": {"Wohnen / Miete": 7, "Wohnen / Strom": {"amounts": [3]}}}}},
+                 {"row": row, "category": "Wohnen / Miete", "month": pm[1], "value": ""}, {}),
+                ("an event that is none: the one beside it taken out", {"events": ["x", event]}, {"event": {"id": "e1", "delete": True}}, {}),
+                ("... one changed", {"events": [5, event, None]}, {"event": dict(event, amount=600)}, {"events": [dict(event, amount=600.0, date_from=None, after=None, date_to=None)]}),
+                ("changes in value as a list", {"appreciation": [1]}, {"parameter": {"horizon_months": 12}}, {"horizon_months": 12}),
+                ("a change in value, a loan and a default that are texts", {"appreciation": {"x": "y"}, "loans": {"z": 5}, "defaults": {"income": "x", "sonst": {}}},
+                 {"parameter": {"horizon_months": 12}}, {"horizon_months": 12})):
+            self.app.store.save("plan.json", {"areas": {P: copy.deepcopy(mine)}})
+            code, raw, _ = self.call("/api/dataset", raw=True)
+            b = json.loads(raw.decode())["areas"][P] if code == 200 else {}
+            self.assertEqual((code, "error" in b, "plan_error" in b, bool(b.get("plan_months"))), (200, False, False, True), what)
+            code, r = self.call("/api/plan", dict(change, area=P))
+            self.assertEqual((code, r.get("ok"), plan()), (200, True, after), what)
+        self.assertEqual(self.call("/api/plan", {"area": P, "reset_flag": True})[0], 200)
+
+    def test_a_refused_planning_change_names_the_entry_that_is_wrong(self):
+        """Before every save the area's whole planning is checked (what is saved, a backup reads back). An entry that does not
+        fit -- none can come in through the requests any more; here: kept from before -- stood in the way of every change,
+        the deleting of a second such entry included, with "invalid request: planning" and nothing said which. Taking something
+        out always goes (an event, a rule, a value of your own), so does putting one of them right while another waits; any
+        other change is refused naming the entry -- and "Plan zurücksetzen" clears everything, as ever."""
+        import i18n
+        import service
+        self.login(); self.run_and_wait()
+        P = self.call("/api/dataset")[1]["main_area"]
+        plan = lambda: self.app.plan_all()["areas"].get(P) or {}
+        event = lambda i, **kw: dict({"id": "e%d" % i, "text": "Dach %d" % i, "kind": "expense", "amount": 500.0, "month": "2027-03", "recurrence": "monthly", "active": True}, **kw)
+        kept = {"events": [event(1, month="2027-Q1"), event(2, month="03/2027"), event(3, date_to="12/2027")],
+                "rows": {"expenses/Wohnen": {"increase_percent_pa": 1500, "amounts": {"2027-02": 1e20, "2027-04": -900.0},
+                                             "categories": {"Wohnen / Miete": {"method": "fix", "amount": 1e20}}}}}
+        self.app.store.save("plan.json", {"areas": {P: kept}})
+        self.assertEqual(service._plan_faults(kept), ["Zeile Wohnen – 1500", "Zeile Wohnen – 1e+20", "Zeile Wohnen › Wohnen / Miete – 1e+20",
+                                                      "Ereignis: Dach 1 – 2027-Q1", "Ereignis: Dach 2 – 03/2027", "Ereignis: Dach 3 – 12/2027"])
+        # the planning is calculated all the same (what is unreadable does not count) -- nothing on the page tells of it
+        b = self.call("/api/dataset")[1]["areas"][P]
+        self.assertEqual(("plan_error" in b, "error" in b), (False, False))
+        # another change: refused, naming the first entry that does not fit -- nothing saved
+        for change in ({"area": P, "parameter": {"horizon_months": 36}}, {"area": P, "event": {"text": "Neu", "kind": "expense", "amount": 5, "month": "2027-05"}},
+                       {"area": P, "row": "income/Arbeitseinkommen", "method": "fix", "amount": "5000"}, {"area": P, "row": "expenses/Wohnen", "month": "2027-06", "value": "-950"}):
+            code, r = self.call("/api/plan", change)
+            self.assertEqual((code, r.get("error")), (400, "Planung: „Zeile Wohnen – 1500“ lässt sich nicht lesen. Berichtige oder lösche diesen Eintrag – "
+                                                      "vorher nimmt Kontor in diesem Bereich keine andere Änderung an."), change)
+        self.assertEqual(plan(), kept)
+        # taking out always goes: an event (another unreadable one beside it), a value of your own, a rule
+        self.assertEqual(self.call("/api/plan", {"area": P, "event": {"id": "e2", "delete": True}})[0], 200)
+        self.assertEqual([e["id"] for e in plan()["events"]], ["e1", "e3"])
+        self.assertEqual(self.call("/api/plan", {"area": P, "row": "expenses/Wohnen", "month": "2027-04", "value": ""})[0], 200)       # (a readable one: out as well)
+        self.assertEqual(plan()["rows"]["expenses/Wohnen"]["amounts"], {"2027-02": 1e20})
+        self.assertEqual(self.call("/api/plan", {"area": P, "row": "expenses/Wohnen", "category": "Wohnen / Miete", "method": "", "amount": ""})[0], 200)
+        self.assertNotIn("categories", plan()["rows"]["expenses/Wohnen"])
+        # putting one right while others wait: taken -- each step leaves fewer of them
+        self.assertEqual(self.call("/api/plan", {"area": P, "row": "expenses/Wohnen", "increase": "15"})[0], 200)
+        self.assertEqual(self.call("/api/plan", {"area": P, "event": {"id": "e3", "text": "Dach 3", "kind": "expense", "amount": 500, "month": "2027-03", "recurrence": "monthly",
+                                                                      "date_to": "2027-12"}})[0], 200)
+        self.assertEqual(service._plan_faults(plan()), ["Zeile Wohnen – 1e+20", "Ereignis: Dach 1 – 2027-Q1"])
+        self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"horizon_months": 36}})[1]["error"].split("“")[0], "Planung: „Zeile Wohnen – 1e+20")
+        self.assertEqual(self.call("/api/plan", {"area": P, "row": "expenses/Wohnen", "clear_all_overrides": True})[0], 200)
+        self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"horizon_months": 36}})[1]["error"].split("“")[0], "Planung: „Ereignis: Dach 1 – 2027-Q1")
+        self.assertEqual(self.call("/api/plan", {"area": P, "event": {"id": "e1", "delete": True}})[0], 200)
+        self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"horizon_months": 36}})[0], 200)       # in form again: everything goes
+        self.assertEqual(plan(), {"horizon_months": 36, "rows": {"expenses/Wohnen": {"increase_percent_pa": 15.0}},
+                                  "events": [event(3, date_to="2027-12", date_from=None, after=None)]})
+        self.assertTrue(service._plan_form(self.app.plan_all()))
+        # the reset clears whatever is there, settings in no form at all included
+        self.app.store.save("plan.json", {"areas": {P: {"events": "x", "rows": [1], "loans": 7}}})
+        self.assertEqual(self.call("/api/plan", {"area": P, "parameter": {"horizon_months": 30}})[0], 200)       # (a part in no form at all: begun anew)
+        self.assertEqual(plan(), {"horizon_months": 30})
+        self.app.store.save("plan.json", {"areas": {P: [1, 2]}})
+        self.assertEqual((self.call("/api/plan", {"area": P, "reset_flag": True})[0], plan()), (200, {}))
+        # every kind of entry is named as the page names it, each value that does not fit; settings in form: nothing
+        for a, want in (({"inflation_percent_pa": -150}, ["Inflation (% p.a.) – -150"]), ({"horizon_months": "viele"}, ["Horizont (Monate) – viele"]),
+                        ({"fi_real_return_percent": 5000}, ["fi_real_return_percent – 5000"]), ({"rows": []}, ["rows – list"]),
+                        ({"rows": {"income/Arbeitseinkommen": {"amounts": {"2027-01": "x", "2027-02": 5.0, "2027-03": float("nan")}}}}, ["Zeile Arbeitseinkommen – x", "Zeile Arbeitseinkommen – nan"]),
+                        ({"defaults": {"income": {"increase_percent_pa": -200}, "other": {}}}, ["Standard des Bereichs – -200", "Standard des Bereichs – other"]),
+                        ({"loans": {"Darlehen Lindenstraße": {"interest_percent_pa": "nan", "payment": 1e17}}}, ["Darlehen Darlehen Lindenstraße – nan", "Darlehen Darlehen Lindenstraße – 1e+17"]),
+                        ({"appreciation": {"Depot": {"percent_pa": -200, "share": None}}}, ["Wertentwicklung Depot – None", "Wertentwicklung Depot – -200"]),
+                        ({"events": [{"month": "2027-03", "amount": "viel"}, 5, {"text": "Dach", "month": "03/2027", "date_to": "bald"}]},
+                         ["Ereignis – viel", "Ereignis – 5", "Ereignis: Dach – bald", "Ereignis: Dach – 03/2027"]),
+                        (5, ["Planung"]), ({}, []), (plan(), [])):
+            self.assertEqual(service._plan_faults(a), want, a)
+        try:
+            i18n.set_lang("en")
+            self.assertEqual(service._plan_fault({"events": [{"text": "Dach", "month": "03/2027"}]}), "Event: Dach – 03/2027")
+        finally:
+            i18n.set_lang("de")
 
     def test_plan_rules_ask_before_replacing(self):
         """A changed rule of the planning asks before it replaces what is yours beneath it: your values whose suggestion it changes
@@ -4140,6 +4990,33 @@ class FeatureTests(_AppBase):
         code, r = self.call("/api/file/choose", {"kind": "file"})
         self.assertIn(code, (400, 403))
 
+    def test_every_scenario_of_a_property_has_its_own_id(self):
+        """Scenarios saved at any moment get ids of their own (count plus clock gave the second one the first one's id when
+        it was saved 999 seconds later -- "Szenario löschen" then took both); one deleted, the next id is free again."""
+        import service
+        from datetime import datetime
+
+        class At(datetime):
+            stamp = 0
+
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.fromtimestamp(cls.stamp, tz)
+        self.login(); self.run_and_wait()
+        iid = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": F.uid("ga")})[1]["property"]["id"]
+        base = int(time.time()) // 1000 * 1000
+        for name, stamp in (("Basis", base + 5), ("Mehr Miete", base + 1004), ("Weniger Miete", base + 1004)):
+            At.stamp = stamp
+            with mock.patch.object(service, "datetime", At):
+                code, r = self.call("/api/properties", {"action": "calc_save", "id": iid, "calc": {"name": name, "inputs": GA_EINGABEN}})
+            self.assertEqual(code, 200)
+        calcs = r["property"]["calcs"]
+        self.assertEqual([c["id"] for c in calcs], ["k1", "k2", "k3"])
+        code, r = self.call("/api/properties", {"action": "calc_delete", "id": iid, "calc_id": "k2"})
+        self.assertEqual([c["name"] for c in r["property"]["calcs"]], ["Basis", "Weniger Miete"])
+        code, r = self.call("/api/properties", {"action": "calc_delete", "id": iid, "calc_id": "k3"})
+        code, r = self.call("/api/properties", {"action": "calc_save", "id": iid, "calc": {"name": "Neu", "inputs": GA_EINGABEN}})
+        self.assertEqual([c["id"] for c in r["property"]["calcs"]], ["k1", "k2"])
 
     def test_category_renamed_in_moneymoney(self):
         """Renamed in MoneyMoney: your cash flow position follows -- also when "check" (not a sync) reads the new names first --
@@ -4314,6 +5191,12 @@ class FeatureTests(_AppBase):
         code, h = self.call("/api/history?account=" + F.uid("priv.depot"))
         self.assertEqual(h["manual"]["2026-07"], 60000.0); self.assertEqual(h["manual"]["2026-10"], 74000.5)
         self.assertEqual(self.call("/api/history/import", {"csv": "nix"})[0], 400)
+        # from an account's own window: two columns named after accounts are two columns, each under its name -- not one of
+        # them as a nameless series, which that window takes for its account as certain ("Wertpapierdepot" was read as "the value")
+        code, r = self.call("/api/history/import", {"csv": "Datum;Giro;Wertpapierdepot\n31.01.2025;950,00;120,00\n", "account": F.uid("priv.depot")})
+        self.assertEqual((code, [(v["name"], v["count"], v["certain"]) for v in r["preview"]]), (200, [("Giro", 1, False), ("Wertpapierdepot", 1, False)]))
+        code, r = self.call("/api/history/import", {"csv": "Datum;Saldo\n31.01.2025;950,00\n", "account": F.uid("priv.depot")})      # (one balance: that account's)
+        self.assertEqual([(v["uuid"], v["certain"]) for v in r["preview"]], [(F.uid("priv.depot"), True)])
 
     def test_external_receipt_link(self):
         self.login(); self.run_and_wait()
@@ -4367,6 +5250,82 @@ class FeatureTests(_AppBase):
             self.assertEqual(_parse_balance_csv(fine), want, fine)      # figures side by side that are no cut amount: read as before
         p = _parse_balance_csv("Kontostand-Export Depot\nDatum,Saldo\n2025-01-31,1000.00\n2025-02-28,1100.00\n")     # a title above the table: read
         self.assertEqual(p[""], {"2025-01": 1000.0, "2025-02": 1100.0})
+        # a comma between the cells and more than one figure in a row with its date: only where the line above names each of their
+        # columns as an account. A decimal comma is cut like a thousands comma (1234,56 was read as 56,00 or 1.234,00 €), with a
+        # currency beside it too (an account "234.56 Fr." with 1,00) -- refused, each with its reason
+        several = "Mit Komma als Trennzeichen ist nicht sicher, wo ein Betrag endet"
+        for cut, why in (("2025-01-31,1234,56\n2025-02-28,2345,67\n", several), ("31.01.2025,1234,56\n28.02.2025,2345,67\n", several),
+                         ("Datum,Saldo\n31.01.2025,1234,56\n", "Die Spalten passen nicht zusammen"), ("31.01.2025,1.234,56\n28.02.2025,2.345,67\n", several),
+                         ("Datum,Konto,Saldo\n31.01.2025,Giro,12,50\n", "Die Spalten passen nicht zusammen"),
+                         ("Datum,Saldo,Notiz\n31.01.2025,1234,56\n28.02.2025,2345,67\n", several), ("2025-01-31,12,34\n2025-02-28,56,78\n", several),
+                         ("Datum,Giro,Depot\n2025-01-31,5,250.00\n", "Die Spalten passen nicht zusammen"),       # (1 to 3 digits before three with cents: also under names)
+                         ("2025-01-31,1,234.5\n", "Die Spalten"), ("2025-01-31,1,2345.67\n", several), ("2025-01-31, 1 ,234.56 \n", "Die Spalten"),
+                         ("2025-01-31,+1,234.56\n", "Die Spalten"), ("2025-01-31,1,234.56 EUR\n", "Die Spalten"), ("2025-01-31,(1,234.56)\n", "Die Spalten"),
+                         ("2025-01-31,1,234-\n", several), ("2025-01-31,EUR 1,234.56\n", "Die Spalten"), ("2025-01-31,1,234.56€\n", "Die Spalten"),
+                         ("2025-01-31,1,234.56 Fr.\n", "Die Spalten"), ("2025-01-31,CHF1,234.56\n", "Die Spalten"), ("2025-01-31,1,234.56 kr\n", "Die Spalten"),
+                         ("2025-01-31,¥1,234\n", several), ("Datum,Saldo,x\n2025-01-31,1,234.56\n2025-02-28,999.10,\n", "Die Spalten"),
+                         ("2025-01-31,1234,56 Euro\n", several), ("Kontostände 2025\n2025-01-31,950,120\n", "Die Spalten"),
+                         ("Datum,Wert,Depot\n2025-01-31,950,120\n", several),                                   # (a head that names a balance, not accounts)
+                         ("Datum,Giro,Depot,Bar\n2025-01-31,950,120\n", several),                               # a row narrower than its head: which two?
+                         ("Konto,2025-01-31,2025-02-28,2025-03-31\nGiro,100,200\n", several),
+                         ("31.01.2025,31.01.2025,1234,56\n28.02.2025,28.02.2025,2345,67\n01.03.2025,01.03.2025,3456,78\n", several)):      # booking and value date
+            with self.assertRaises(ValueError, msg=cut) as refused:
+                _parse_balance_csv(cut)
+            self.assertIn(why, str(refused.exception), cut)
+        for fine, want in (("Datum,Giro,Depot\n2025-01-31,100,200\n", {"Giro": {"2025-01": 100.0}, "Depot": {"2025-01": 200.0}}),
+                           ("Datum,Giro,Depot\n2025-01-31,950,120\n2025-02-28,1500,90\n", {"Giro": {"2025-01": 950.0, "2025-02": 1500.0}, "Depot": {"2025-01": 120.0, "2025-02": 90.0}}),
+                           ("Datum,Giro,Depot\n2025-01-31,950\n2025-02-28,960,120\n", {"Giro": {"2025-01": 950.0, "2025-02": 960.0}, "Depot": {"2025-02": 120.0}}),
+                           ("Konto,2025-01-31,2025-02-28\nGiro,1,234\n", {"Giro": {"2025-01": 1.0, "2025-02": 234.0}}),
+                           ("Konto,2025-01-31,2025-02-28,2025-03-31,2025-04-30\nGiro,1,234,2,345\n", {"Giro": {"2025-01": 1.0, "2025-02": 234.0, "2025-03": 2.0, "2025-04": 345.0}}),
+                           ("Konto,2025-01-31,2025-02-28,2025-03-31\nGiro,100,200,\n", {"Giro": {"2025-01": 100.0, "2025-02": 200.0}}),
+                           ("2025-01-31,Giro 2,1500.00\n2025-02-28,Giro 2,1600.00\n", {"Giro 2": {"2025-01": 1500.0, "2025-02": 1600.0}}),
+                           ("Datum,IBAN,Saldo\n2025-01-31,DE02120300000000202051,1500.00\n", {"DE02120300000000202051": {"2025-01": 1500.0}}),
+                           ("2025-01-31,1500\n2025-02-28,1600\n", {"": {"2025-01": 1500.0, "2025-02": 1600.0}}),
+                           ("Buchung,Valuta,Saldo\n2025-01-31,2025-02-01,1500.00\n2025-02-28,2025-03-01,1600.00\n2025-03-31,2025-04-01,1700.00\n",
+                            {"": {"2025-01": 1500.0, "2025-02": 1600.0, "2025-03": 1700.0}}),
+                           ("Datum,Kontostand\n2025-01-31,1000.00\n", {"": {"2025-01": 1000.0}}),               # (was an account named "1000.00")
+                           ("Datum;Kontostand\n31.01.2025;1.234,56\n", {"": {"2025-01": 1234.56}}),
+                           ("Datum;Giro;Depot\n31.01.2025;1234,56;5,5\n", {"Giro": {"2025-01": 1234.56}, "Depot": {"2025-01": 5.5}})):      # a semicolon: nothing to doubt
+            self.assertEqual(_parse_balance_csv(fine), want, fine)
+        # a head names the balance only as a whole word (Saldo, Kontostand, Stand, Betrag, Wert, balance, amount, value). As a part
+        # of a word it is an account's name and its figures stand under it: never an account named after an amount (below
+        # "Girokonto": an account "950.00" with 120,00), never the one nameless series that an account's window takes for its
+        # own ("Wertpapierdepot": Giro was lost), never refused ("Depotwert", "Bestand") -- with a comma or a semicolon
+        two = lambda a, b: {a: {"2025-01": 950.0}, b: {"2025-01": 120.0}}
+        for fine, want in (("Datum,Tagesgeld,Depotwert\n2025-01-31,950.00,120.00\n", two("Tagesgeld", "Depotwert")),
+                           ("Datum,Girokonto,Wertpapierdepot\n2025-01-31,950.00,120.00\n", two("Girokonto", "Wertpapierdepot")),
+                           ("Datum;Girokonto;Wertpapierdepot\n2025-01-31;950,00;120,00\n", two("Girokonto", "Wertpapierdepot")),
+                           ("Datum;Giro;Wertpapierdepot\n2025-01-31;950,00;120,00\n", two("Giro", "Wertpapierdepot")),
+                           ("Datum,Giro,Bausparer Bestand\n2025-01-31,950.00,120.00\n", two("Giro", "Bausparer Bestand")),
+                           ("Datum,Giro,Depot\n2025-01-31,950,120\n", two("Giro", "Depot")),
+                           ("Datum,Konto,Saldo\n31.01.2025,Giro,1000.00\n31.01.2025,Depot 2,500.00\n", {"Giro": {"2025-01": 1000.0}, "Depot 2": {"2025-01": 500.0}}),
+                           ("2025-01-31,Giro,1000.00\n2025-01-31,Depot,2000.00\n", {"Giro": {"2025-01": 1000.0}, "Depot": {"2025-01": 2000.0}}),
+                           ("Datum,Saldo\n31.01.2025,1234\n28.02.2025,\"1.300,50\"\n", {"": {"2025-01": 1234.0, "2025-02": 1300.5}}),
+                           ("Datum;Saldo\n31.01.2025;1.234,56\n28.02.2025;-,50\n", {"": {"2025-01": 1234.56, "2025-02": -0.5}}),
+                           ("Datum;Saldo EUR\n31.01.2025;1.234,56\n", {"": {"2025-01": 1234.56}}),
+                           ("Date,Account,Balance\n2025-01-31,Checking,950.00\n", {"Checking": {"2025-01": 950.0}}),
+                           ("Konto,Saldo,Monat\nGiro,1500,01/2025\nDepot,2500,01/2025\n", {"Giro": {"2025-01": 1500.0}, "Depot": {"2025-01": 2500.0}}),      # (a date behind the figure)
+                           ("Datum,Saldo,Konto\n2025-01-31,500,1 Giro\n2025-01-31,700,2 Depot\n", {"1 Giro": {"2025-01": 500.0}, "2 Depot": {"2025-01": 700.0}}),
+                           ("Datum;Betrag;Saldo\n31.01.2025;-50,00;1.234,56\n", {"": {"2025-01": 1234.56}}),      # the balance, not the amount before it (was -50,00)
+                           ("Datum;Konto;Saldo\n31.01.2025;12345678;1.000,00\n31.01.2025;87654321;2.000,00\n",    # beside a balance, account numbers are names
+                            {"12345678": {"2025-01": 1000.0}, "87654321": {"2025-01": 2000.0}}),
+                           ("Datum;Endsaldo\n31.01.2025;1.234,56\n", {"Endsaldo": {"2025-01": 1234.56}})):        # (a part of a word: shown under its name)
+            self.assertEqual(_parse_balance_csv(fine), want, fine)
+        import history_import
+        day = date(2025, 1, 31)
+        self.assertEqual(history_import.balances_from_rows([["Datum", "Girokonto", "Wertpapierdepot"], [day, 950.0, 120.0]]),      # (an Excel sheet)
+                         two("Girokonto", "Wertpapierdepot"))
+        self.assertEqual(history_import.balances_from_rows([["Datum", "Konto", "Saldo"], [day, "Giro", 950.0], [day, "Depot", 120.0]]), two("Giro", "Depot"))
+        # ... and with a comma still nothing that can be a cut amount: the rest of one with words behind it (was an account
+        # "56 EUR Haben" with 1.234,00), a second figure beside a balance, or beside a head that says balance as part of a word
+        for cut, why in (("31.01.2025,1234,56 EUR Haben\n28.02.2025,1300,56 EUR Haben\n", "Die Spalten"), ("31.01.2025,1234,56 EUR Haben\n", "Die Spalten"),
+                         ("31.01.2025,1.234,56 € Soll\n", "Die Spalten"),
+                         ("Konto,2025-01-31,2025-02-28\nGiro,1234,56 EUR Haben\n", "Die Spalten"), ("Datum,Girokonto,Depot\n2025-01-31,1234,56 EUR Haben\n", "Die Spalten"),
+                         ("Datum,Saldo,Zinssatz\n31.01.2025,1000.00,2.5\n", several), ("Datum,Saldo EUR,Saldo USD\n31.01.2025,1000.00,500.00\n", several),
+                         ("Datum,Endsaldo,Notiz\n2025-01-31,1234,56\n", several), ("Datum,Buchungsbetrag,Depot\n2025-01-31,1234,56\n", several)):
+            with self.assertRaises(ValueError, msg=cut) as refused:
+                _parse_balance_csv(cut)
+            self.assertIn(why, str(refused.exception), cut)
 
     def test_icon_und_neustart_bei_neuem_code(self):
         import service
@@ -5079,7 +6038,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertGreater(cl["first"], 0); self.assertFalse(cl["open"]); self.assertTrue(cl["folded"]); self.assertGreater(cl["older"], 0)
                 self.assertEqual(pg.evaluate("document.querySelector('.cl-series').classList.contains('wip')"), not updates.current_version().endswith(".0"))   # steps: in progress
                 pg.click(".cl-series .cl-versions > summary")
-                pg.wait_for_function("document.querySelector('.cl-series .cl-versions').open")
+                until(pg, "document.querySelector('.cl-series .cl-versions').open")
                 self.assertIn(updates.current_version(), pg.inner_text(".cl-series .cl-versions h4"))   # newest first
                 # requests the page makes on its own a minute after you last touched it say so (they keep no session open)
                 bg = []
@@ -5575,7 +6534,7 @@ class BrowserTest(unittest.TestCase):
                     self.assertTrue(pg.evaluate("document.body.classList.contains('dock') && getComputedStyle(document.querySelector('main')).marginRight === '400px'"))
                     self.assertTrue(pg.evaluate("(() => { const s = document.querySelector('.dr-src'); if (!s) return true; return s.getBoundingClientRect().right <= innerWidth - 400 + 2; })()"))   # what you clicked: in view
                     pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
-                pg.wait_for_function("!document.body.classList.contains('dock')"); pg.wait_for_timeout(600)      # the page takes its width back (charts drawn anew)
+                until(pg, "!document.body.classList.contains('dock')"); pg.wait_for_timeout(600)      # the page takes its width back (charts drawn anew)
                 # a window too narrow for both: the panel lies over the page
                 pg.set_viewport_size({"width": 1200, "height": 900}); pg.wait_for_timeout(300)
                 pg.click("#cf-heat .cf-heat-n.tot"); pg.wait_for_selector("#drawer.open #cftx-page"); pg.wait_for_timeout(300)
@@ -6135,7 +7094,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.inner_text(pos_row + " .pill"), "eingerichtet")
                 # it stays in the menu until you close it yourself; then it can be shown again
                 if not pg.evaluate("setupMissing()"):
-                    pg.click("#setup-done"); pg.wait_for_function("location.hash === '#overview'")
+                    pg.click("#setup-done"); until(pg, "location.hash === '#overview'")
                     until(pg, "document.querySelector('#nav-setup').classList.contains('hidden') && S.CFG.ui.setup_done")
                     pg.goto("http://127.0.0.1:%d/#setup" % port); pg.wait_for_selector("#setup-again"); pg.click("#setup-again"); pg.wait_for_selector("#setup-done")
                     self.assertFalse(pg.evaluate("S.CFG.ui.setup_done"))
@@ -6285,7 +7244,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertIsNone(pg.query_selector("#main .tabs button[data-next='#categories/conflicts']"))
                 ct = next(t for t in app.ledger.txs if t.id > 0 and categorize.mm_of(t))
                 with categorize.LOCK:
-                    kat = categorize.load(store); categorize.note_conflict(kat, ct.id, "Haushalt / Werkzeug", categorize.mm_of(ct)); categorize.save(store, kat)
+                    kat = categorize.load(store); categorize.note_conflict(kat, ct.id, "Haushalt / Werkzeug", categorize.mm_of(ct), ct); categorize.save(store, kat)
                 app._conflicts_n = None
                 n_set = sum(1 for b in MockBridge.instances for w in b.written if w[0] == "set")
                 pg.evaluate("location.hash = '#categories/conflicts'"); pg.wait_for_selector(".kc-table tr[data-id='%d']" % ct.id)
@@ -6477,7 +7436,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertFalse(pg.evaluate("navigator.serviceWorker.getRegistrations().then(r => r.length)"))   # none on the Mac itself
                 pg.evaluate("localStorage.setItem('kontor.testRemote', '1')"); pg.reload(); pg.wait_for_selector("#login-pw")   # act like the iPhone
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
-                pg.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller !== null", timeout=15000)
+                until(pg, "!!(navigator.serviceWorker && navigator.serviceWorker.controller !== null)", 15)
                 pg.reload(); pg.wait_for_selector(".ov-grid")           # jetzt laufen alle Abrufe durch den Service Worker
                 pg.wait_for_function("caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.some(r => r.url.endsWith('/api/offline/verifier')) && k.some(r => r.url.endsWith('/api/dataset')))", timeout=15000)
                 # the stored copy is encrypted (key pair of the device, the private key only with the password): no plain text in it
@@ -6656,7 +7615,7 @@ class DemoBrowserTest(unittest.TestCase):
                 pg.click("#lock-btn"); pg.wait_for_selector("#login-pw", state="visible")
                 pg.evaluate("localStorage.setItem('kontor.testRemote', '1')"); pg.reload(); pg.wait_for_selector("#login-pw", state="visible")
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
-                pg.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller !== null", timeout=15000)
+                until(pg, "!!(navigator.serviceWorker && navigator.serviceWorker.controller !== null)", 15)
                 pg.reload(); pg.wait_for_selector(".ov-grid")
                 pg.wait_for_function("caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.some(r => r.url.endsWith('/api/dataset')))", timeout=15000)
                 copy_js = "caches.open('kontor-data-enc').then(c => c.match(location.origin + '/api/dataset')).then(r => r.arrayBuffer()).then(b => new TextDecoder('latin1').decode(b))"
@@ -7651,6 +8610,444 @@ class KeysFindBrowserTest(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class PageFlowsBrowserTest(unittest.TestCase):
+    """What the pages do around a click (found reading the code before 3.18.0): the setup closes and leads to the overview; a
+    page that saves itself never asks about unsaved changes -- leaving it saves what was typed, and the next page waits for
+    that; "Trotzdem speichern" does what the save button does afterwards; a look at Tailscale that fails is asked once, not
+    without end; a request that fails says so; a rule keeps what its form does not show; an answer that arrives late never
+    becomes the page's state."""
+
+    def _page(self, check, change=None, tz=None, errors_expected=False, clock=None):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-flows-")
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        if change:
+            change(cfg)
+        store = new_store(d); store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1440, "height": 900}, **({"timezone_id": tz} if tz else {}))
+                if clock:
+                    ctx.clock.install(time=clock)          # the page's own clock (it goes on from there)
+                pg = ctx.new_page()
+                errors, dialogs = [], []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.on("dialog", lambda dl: (dialogs.append(dl.message), dl.dismiss()))          # a question nobody answers: "no"
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                check(pg, app, store, dialogs)
+                if not errors_expected:
+                    self.assertEqual(errors, [])
+                b.close()
+                return errors
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_setup_closes(self):
+        """ "Einrichtung abschließen" with every needed step done: saved, on to the overview, out of the menu -- and back again.
+        (It threw "go is not a function" since 3.14.5; the old test only clicked while nothing was missing, which never was.)"""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("#save-konten"); pg.click("#save-konten")      # every account confirmed
+            until(pg, "!!S.DATA && !(S.DATA.accounts_new || []).length", 90)
+            pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_selector("#kp-next"); pg.click("#kp-next")      # the positions taken over
+            until(pg, "positionsConfirmed() && location.hash === '#accounts/rules'"); quiet(pg)
+            pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-done")
+            self.assertFalse(pg.evaluate("setupMissing() || document.querySelector('#setup-done').disabled"))
+            pg.click("#setup-done")
+            until(pg, "location.hash === '#overview' && S.tab === 'overview' && SCROLL.key === 'overview/'")
+            until(pg, "S.CFG.ui.setup_done === true && document.querySelector('#nav-setup').classList.contains('hidden')")
+            self.assertIs(store.load("config.json")["ui"]["setup_done"], True)
+            pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector("#setup-again"); pg.click("#setup-again"); pg.wait_for_selector("#setup-done")
+            until(pg, "S.CFG.ui.setup_done === false && !document.querySelector('#nav-setup').classList.contains('hidden')")
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
+    def test_settings_are_saved_when_the_page_is_left(self):
+        def check(pg, app, store, dialogs):
+            sched = lambda: store.load("config.json").get("schedule") or {}
+            drawn = lambda tab: until(pg, "S.tab === '%s' && SCROLL.key.startsWith('%s/') && !document.querySelector('#main .loading')" % (tab, tab))
+            # typed, then straight on to another tab: saved before that page is drawn, no question
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-intervall"); quiet(pg)
+            pg.fill("#e-intervall", "45"); pg.click("#main .tabs button[data-next='#settings/access']")
+            pg.wait_for_selector("#e-sperre")
+            self.assertEqual((sched()["interval_minutes"], pg.evaluate("location.hash"), dialogs), (45, "#settings/access", []))
+            # ... on to a page that is drawn at once (nothing to load): saved from the fields that stood on the page
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-voll"); quiet(pg)
+            pg.fill("#e-voll", "20"); pg.click("#nav a[href='#cashflow']"); drawn("cashflow")
+            self.assertEqual((sched()["full_read_days"], sched()["interval_minutes"], dialogs), (20, 45, []))
+            # ... without leaving the field at all (a key from the Mac app's menu): what stands in it is saved
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-monate"); quiet(pg)
+            pg.fill("#e-monate", "12"); pg.evaluate("go('#overview')"); drawn("overview")
+            self.assertEqual((store.load("config.json")["balance"]["months_back"], dialogs), (12, []))
+            quiet(pg)
+            # what cannot be saved (no address at GitHub): said on the page that follows -- nothing saved, nothing asked
+            pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("#e-up-repo"); quiet(pg)
+            pg.fill("#e-up-repo", "kein projekt"); pg.click("#nav a[href='#overview']"); drawn("overview")
+            self.assertIn("GitHub-Adresse", pg.inner_text("#toast"))
+            self.assertEqual((store.load("config.json")["updates"].get("repo") or "stecrz/Kontor", dialogs), ("stecrz/Kontor", []))
+            # a switch of the iPhone's access that fails is nothing "unsaved": the next page comes without a question
+            pg.evaluate("location.hash = '#settings/access'"); pg.wait_for_selector("#fz-modus:not([disabled])")
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0;
+                api = async (p, b, ...r) => { if (p === '/api/remote' && b) throw new Error('geht gerade nicht'); return a0(p, b, ...r); }; })()""")
+            pg.select_option("#fz-modus", "bearbeiten"); until(pg, "document.body.innerText.includes('geht gerade nicht')")
+            pg.evaluate("void (api = window.__api0)")
+            pg.fill("#pw-neu", "nur getippt")                                                    # (the password has its own button: never saved by itself)
+            pg.click("#main .tabs button[data-next='#settings/receipts']"); pg.wait_for_selector("#e-bl-ordner")
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
+    def test_save_anyway_does_what_follows_the_save(self):
+        giro = F.uid("priv.giro") + " | Hausbank Giro"
+
+        def check(pg, app, store, dialogs):
+            # "Speichern", and the page left before the save's last answer is there: the report is built anew all the same
+            # (it was not, and the page's code failed on the line that was gone)
+            pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("#save-konten"); quiet(pg)
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; Object.assign(window, {__calls: [], __put: false, __free: null});
+                api = async (p, b, m, ...r) => { window.__calls.push(p);
+                  if (p === '/api/config' && m === 'PUT') { const res = await a0(p, b, m, ...r); window.__put = true; return res; }
+                  if (p === '/api/status' && window.__put && !window.__free) await new Promise(go => { window.__free = go; });
+                  return a0(p, b, m, ...r); }; })()""")
+            pg.click("#save-konten"); until(pg, "!!window.__free")
+            pg.evaluate("go('#overview')"); until(pg, "S.tab === 'overview' && SCROLL.key === 'overview/' && !document.querySelector('#findings-k2')")
+            pg.evaluate("window.__free()"); until(pg, "window.__calls.includes('/api/report/rebuild')")
+            pg.evaluate("void (api = window.__api0)"); quiet(pg)
+            # the booking rules: a rule with an error, saved anyway -- the page knows it is saved, and its next save is checked
+            # against what it saved (it was refused as "changed meanwhile" until the page was loaded anew)
+            pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules", state="attached"); quiet(pg)
+            pg.evaluate("""ref => { const it = document.querySelector('#loans .item'), s = it.querySelector('.f-konto'); it.open = true;
+                s.insertAdjacentHTML('beforeend', '<option></option>'); s.lastElementChild.value = ref; s.value = ref;
+                s.dispatchEvent(new Event('change', {bubbles: true})); }""", giro)                 # an account of a bank as the loan's: an error
+            until(pg, "!document.querySelector('#save-rules').disabled")
+            pg.click("#save-rules"); pg.wait_for_selector("#save-anyway")
+            self.assertNotEqual(store.load("config.json")["loans"][0]["loan_account"], giro)
+            pg.click("#save-anyway")
+            until(pg, "document.querySelector('#save-rules').disabled && document.querySelector('#rules-state').textContent === t('regeln_gespeichert') && !DIRTY.on")
+            self.assertEqual(store.load("config.json")["loans"][0]["loan_account"], giro)
+            pg.fill("#loans .item .f-name", "Verkäuferdarlehen neu"); until(pg, "!document.querySelector('#save-rules').disabled")
+            pg.click("#save-rules"); pg.wait_for_selector("#save-anyway")                          # the same error again, named ...
+            self.assertIsNone(pg.query_selector("#findings .cfg-reload"))                           # ... and not "changed elsewhere, nothing saved"
+            pg.click("#save-anyway"); stored(pg, lambda: store.load("config.json")["loans"][0]["name"] == "Verkäuferdarlehen neu")
+            until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+            # the accounts: saved anyway, the report is built anew as after any save
+            pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("#save-konten"); quiet(pg)
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; window.__calls = [];
+                api = async (p, b, m, ...r) => { window.__calls.push(p);
+                  if (p === '/api/config' && m === 'PUT' && !b.anyway) { const e = new Error('nein'); e.status = 400; e.data = {findings: [{severity: 'error', text: 'Ein Fehler'}]}; throw e; }
+                  return a0(p, b, m, ...r); }; })()""")
+            pg.click("#save-konten"); pg.wait_for_selector("#save-anyway")
+            self.assertNotIn("/api/report/rebuild", pg.evaluate("window.__calls"))
+            pg.click("#save-anyway"); until(pg, "window.__calls.includes('/api/report/rebuild')"); quiet(pg)
+            # ... and "Speichern und weiter" (while Kontor is set up): saved anyway, the report anew, then on to the next step
+            pg.evaluate("void (window.__calls = [])")
+            pg.click("button[data-savenext='#accounts/history']"); pg.wait_for_selector("#save-anyway")
+            self.assertEqual(pg.evaluate("[location.hash, window.__calls.includes('/api/report/rebuild')]"), ["#accounts", False])
+            pg.click("#save-anyway"); until(pg, "location.hash === '#accounts/history' && window.__calls.includes('/api/report/rebuild')", 60)
+            pg.evaluate("void (api = window.__api0)"); quiet(pg)
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
+    def test_access_asks_tailscale_once(self):
+        def check(pg, app, store, dialogs):
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; window.__n = 0;
+                api = async (p, b, ...r) => { if (String(p).startsWith('/api/remote') && !String(p).startsWith('/api/remote/') && b === undefined) { window.__n++; throw new Error('Tailscale antwortet nicht'); }
+                  return a0(p, b, ...r); }; S.remoteCache = null; })()""")
+            pg.evaluate("location.hash = '#settings/access'"); pg.wait_for_selector("#fz-recheck")
+            self.assertIn("Tailscale antwortet nicht", pg.inner_text("[data-ex='settings.access.iphone']"))
+            pg.wait_for_timeout(700)                                     # (drawn again and again, it asked over a hundred times in this time)
+            self.assertEqual(pg.evaluate("window.__n"), 1)
+            self.assertIsNotNone(pg.query_selector("#e-sperre"))         # the Mac's own settings stand, whatever Tailscale says
+            pg.click("#fz-recheck"); until(pg, "window.__n === 2 && !!document.querySelector('#fz-recheck:not(.busy)')")      # asked again: once
+            pg.wait_for_timeout(400)
+            self.assertEqual(pg.evaluate("window.__n"), 2)
+            pg.evaluate("void (api = window.__api0)")
+            pg.click("#fz-recheck"); pg.wait_for_selector("#fz-modus")   # an answer: the page is whole
+            self.assertIsNone(pg.query_selector("#main .banner.err #fz-recheck"))
+            # signed out meanwhile (401 -- the sign-in page stands in front): asked once, nothing kept, the page not drawn anew
+            # for it; the page after the sign-in asks again
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; window.__n = 0; S.remoteCache = null;
+                api = async (p, b, ...r) => { if (p === '/api/remote' && b === undefined) { window.__n++; throw Object.assign(new Error('Nicht angemeldet'), {status: 401}); } return a0(p, b, ...r); };
+                route(); })()""")
+            until(pg, "window.__n === 1 && !S.remoteLoading"); pg.wait_for_timeout(400)
+            self.assertEqual(pg.evaluate("[window.__n, S.remoteCache]"), [1, None])
+            pg.evaluate("void (api = window.__api0)"); pg.evaluate("void route()"); pg.wait_for_selector("#fz-modus")
+        self._page(check)
+
+    def test_a_rule_keeps_what_its_form_does_not_show(self):
+        kk, giro = F.uid("ga.kk") + " | Stadtbank Kontokorrent", F.uid("priv.giro") + " | Hausbank Giro"
+
+        def change(cfg):          # as from a package: two accounts the loan is paid from, no monthly rate expected, a text of its own
+            cfg["loans"][0].update(source_accounts=[kk, giro], expected_monthly=False)
+            cfg["loans"][0]["booking"]["repayment_text"] = "Rate {date} · {tag}"
+
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules", state="attached"); quiet(pg)
+            pg.evaluate("document.querySelector('#loans .item').open = true"); pg.fill("#loans .item .f-name", "Darlehen Verkäufer")
+            pg.click("#save-rules"); stored(pg, lambda: store.load("config.json")["loans"][0]["name"] == "Darlehen Verkäufer")
+            loan = store.load("config.json")["loans"][0]
+            self.assertEqual(loan["source_accounts"], [kk, giro]); self.assertIs(loan["expected_monthly"], False)
+            self.assertEqual(loan["booking"]["repayment_text"], "Rate {date} · {tag}"); self.assertEqual(loan["booking"]["category_interest"], "Zinsen")
+            self.assertEqual(loan["interest"]["rate_list"], [{"from_date": "2025-11-20", "percent": 3.0}])
+            until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+            # the account shown chosen anew: it is the first, none stands twice; "no interest" drops the interest as before
+            got = pg.evaluate("""ref => { const it = document.querySelector('#loans .item'), s = it.querySelector('.f-quelle');
+                s.insertAdjacentHTML('beforeend', '<option></option>'); s.lastElementChild.value = ref; s.value = ref; it.querySelector('.f-modell').value = '';
+                const l = collectRules(true).loans[0]; return [l.source_accounts, 'interest' in l, '_new' in l]; }""", giro)
+            self.assertEqual(got, [[giro], False, False])
+            # the page drawn again and again: the choices of accounts it holds do not pile up
+            n = pg.evaluate("(async () => { await route(); return AP.size; })()")
+            self.assertEqual(pg.evaluate("(async () => { await route(); await route(); return AP.size; })()"), n)
+            # the further account is named below the one shown. Another area chosen and no account yet: its line rests, the
+            # account stays with the rule and is back with the next account chosen
+            self.assertEqual(pg.evaluate("document.querySelector('#loans .item .f-quelle-more').textContent"), "Weitere Konten: Hausbank Giro")
+            area = pg.evaluate("""() => { const it = document.querySelector('#loans .item'), q = it.querySelector('.f-quelle'), a = q.parentElement.querySelector('.ap-area'), m = it.querySelector('.f-quelle-more');
+                a.selectedIndex = [...a.options].findIndex(o => !o.selected); a.dispatchEvent(new Event('change', {bubbles: true}));
+                const none = [q.value, m.classList.contains('hidden'), collectRules(true).loans[0].source_accounts];
+                q.selectedIndex = 1; q.dispatchEvent(new Event('change', {bubbles: true}));
+                return [none, q.value, m.classList.contains('hidden'), collectRules(true).loans[0].source_accounts]; }""")
+            self.assertEqual(area[0], ["", True, []]); self.assertFalse(area[2])
+            self.assertEqual(area[3], [area[1]] + ([giro] if area[1].split(" | ")[0] != giro.split(" | ")[0] else []))
+            # "Zahlungen von" set to none: no account the loan is paid from -- the further one goes with it (it came back before)
+            none = pg.evaluate("""() => { const it = document.querySelector('#loans .item'), q = it.querySelector('.f-quelle');
+                q.value = ''; q.dispatchEvent(new Event('change', {bubbles: true}));
+                const now = [!!it.querySelector('.f-quelle-more'), JSON.parse(it.dataset.rest).source_accounts || null, collectRules(true).loans[0].source_accounts];
+                q.selectedIndex = 1; q.dispatchEvent(new Event('change', {bubbles: true}));
+                const again = collectRules(true).loans[0].source_accounts.length; q.value = ''; q.dispatchEvent(new Event('change', {bubbles: true}));
+                return [now, again, JSON.parse(it.dataset.rest).expected_monthly]; }""")
+            self.assertEqual(none, [[False, None, []], 1, False])
+            pg.click("#save-rules"); stored(pg, lambda: store.load("config.json")["loans"][0]["source_accounts"] == [])
+            self.assertIs(store.load("config.json")["loans"][0]["expected_monthly"], False)
+        self._page(check, change)
+
+    def test_a_new_loan_starts_on_the_local_day(self):
+        """Half past midnight in Germany (the page's clock set to it: the day there is not UTC's yet): a new loan starts today."""
+        from datetime import datetime, timezone
+
+        def check(pg, app, store, dialogs):
+            local, utc = pg.evaluate("[new Intl.DateTimeFormat('sv-SE').format(new Date()), new Date().toISOString().slice(0, 10)]")
+            self.assertEqual((local, utc), ("2026-11-05", "2026-11-04"))
+            pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#add-loan"); quiet(pg); pg.click("#add-loan")
+            self.assertEqual(pg.input_value("#loans .item:last-child .f-ab"), local)
+            self.assertIn(local, pg.evaluate("t('sicherung_datei', isoToday())"))
+        self._page(check, tz="Europe/Berlin", clock=datetime(2026, 11, 4, 23, 30, tzinfo=timezone.utc))
+
+    def test_typed_and_saved_are_counted(self):
+        """A page that saves itself knows what is typed and what is saved, however its saves overlap: typed on while a save
+        waits for its last answer and left right then -- saved as well, once, though the page was asked to go twice, and the
+        next page starts with nothing unsaved; a second field changed while the first one's save is still on its way -- both
+        saved, nothing left "unsaved"."""
+        def check(pg, app, store, dialogs):
+            cfg = lambda: store.load("config.json")
+            drawn = lambda tab: until(pg, "S.tab === '%s' && SCROLL.key.startsWith('%s/') && !document.querySelector('#main .loading')" % (tab, tab))
+            # the status a save asks for after its PUT was answered: held back for the first save, until __free()
+            hold = """(() => { const a0 = window.__api0 || api; window.__api0 = a0; Object.assign(window, {__puts: 0, __answered: 0, __held: false, __after: 0, __freed: false, __free: null});
+                api = async (p, b, m, ...r) => {
+                  if (p === '/api/config' && m === 'PUT') { const n = ++window.__puts, res = await a0(p, b, m, ...r); window.__answered = n; return res; }
+                  if (p !== '/api/status') return a0(p, b, m, ...r);
+                  const n = window.__answered, mine = n === 1 && !window.__held;
+                  if (mine) { window.__held = true; await new Promise(go => { window.__free = go; }); }
+                  const res = await a0(p, b, m, ...r); if (mine) window.__freed = true; else window.__after = n; return res; }; })()"""
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-intervall"); quiet(pg)
+            pg.evaluate(hold)
+            pg.fill("#e-intervall", "45"); pg.press("#e-intervall", "Tab"); until(pg, "window.__held")
+            pg.fill("#e-voll", "20")                                              # typed on, the field not left
+            pg.evaluate("(() => { go('#overview'); route(); route(); })()")           # ... and away, asked more than once
+            pg.wait_for_timeout(150); self.assertEqual(pg.evaluate("[S.tab, window.__puts]"), ["settings", 1])      # (waits for the save)
+            pg.evaluate("window.__free()"); drawn("overview")
+            self.assertEqual((cfg()["schedule"]["interval_minutes"], cfg()["schedule"]["full_read_days"]), (45, 20))
+            self.assertEqual(pg.evaluate("[window.__puts, DIRTY.on]"), [2, False])
+            pg.click("#nav a[href='#cashflow']"); drawn("cashflow"); self.assertEqual(dialogs, [])
+            # field 2 changed while field 1 saves; the first save ends last
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-intervall"); quiet(pg)
+            pg.evaluate(hold)
+            pg.fill("#e-intervall", "50"); pg.press("#e-intervall", "Tab"); until(pg, "window.__held")
+            pg.fill("#e-monate", "6"); pg.press("#e-monate", "Tab"); until(pg, "window.__after === 2 && !DIRTY.on")      # all of it is saved by now
+            pg.evaluate("window.__free()"); until(pg, "window.__freed"); pg.wait_for_timeout(100)
+            self.assertFalse(pg.evaluate("DIRTY.on"))                              # ... and the first save, ending last, does not call it unsaved again
+            self.assertEqual((cfg()["schedule"]["interval_minutes"], cfg()["balance"]["months_back"], pg.evaluate("window.__puts")), (50, 6, 2))
+            pg.evaluate("void (api = window.__api0)"); quiet(pg)
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
+    def test_locked_while_typing(self):
+        """Locked with something typed on a page that saves itself: the page stays as it is, nothing is sent while Kontor is
+        locked and nothing is said over the sign-in ("Fehler: Nicht angemeldet" stood there) -- signed in again, the page's own
+        save (DIRTY.leave) brings it in."""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#settings/receipts'"); pg.wait_for_selector("#e-bl-sub"); quiet(pg)
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; window.__puts = 0;
+                api = async (p, b, m, ...r) => { if (p === '/api/config' && m === 'PUT') window.__puts++; return a0(p, b, m, ...r); }; })()""")
+            pg.fill("#e-bl-sub", "{year}/{month}")
+            pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)")
+            pg.evaluate("void document.querySelector('#e-bl-sub').dispatchEvent(new Event('change', {bubbles: true}))")      # the field left as Kontor locks: its save comes due
+            pg.wait_for_timeout(600)
+            self.assertEqual(pg.evaluate("[window.__puts, DIRTY.on, typeof DIRTY.leave, document.querySelector('#e-bl-sub').value]"), [0, True, "function", "{year}/{month}"])
+            self.assertEqual(pg.evaluate("document.querySelector('#toast').classList.contains('hidden') ? '' : document.querySelector('#toast').textContent"), "")
+            pg.evaluate("(async () => { const r = await api('/api/login', {password: 'sehr-geheimes-passwort'}); S.csrf = r.csrf; await DIRTY.leave(); })()")
+            self.assertEqual(store.load("config.json")["receipts"]["subfolder"], "{year}/{month}")
+            self.assertEqual(pg.evaluate("[window.__puts, DIRTY.on]"), [1, False])
+            pg.evaluate("void (api = window.__api0)")
+        self._page(check)
+
+    def test_a_failed_request_is_said(self):
+        def check(pg, app, store, dialogs):
+            toast = "(document.querySelector('#toast').classList.contains('hidden') ? '' : document.querySelector('#toast').textContent)"
+            # nobody caught it: said (not prevented -- an error of the page's own code still shows as one)
+            pg.evaluate("void Promise.reject(Object.assign(new Error('Der Mac antwortet nicht'), {status: 503}))")
+            until(pg, toast + " === 'Der Mac antwortet nicht'")
+            # signed out meanwhile: the sign-in page says it, no second message
+            pg.evaluate("document.querySelector('#toast').classList.add('hidden'); void Promise.reject(Object.assign(new Error('Nicht angemeldet'), {status: 401}))")
+            pg.wait_for_timeout(300)
+            self.assertEqual(pg.evaluate(toast), "")
+        errors = self._page(check, errors_expected=True)
+        self.assertEqual(len(errors), 2, errors); self.assertIn("Der Mac antwortet nicht", errors[0])
+
+    def test_single_places(self):
+        def check(pg, app, store, dialogs):
+            run = lambda js: pg.evaluate("(async () => { " + js + " })()")
+            # an address that is no page (a name every object has): the overview
+            pg.evaluate("location.hash = '#constructor'")
+            until(pg, "S.tab === 'overview' && document.querySelector('#page-title').textContent.startsWith(t('uebersicht'))")
+            # tax: the share as it is counted with, not rounded to whole per cent
+            pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+            tax = run("const e = S.DATA.tax.entities.find(x => x.share), was = e.share; e.share = 0.125; S.steuerEnt = e.uuid; try { return vSteuer(); } finally { e.share = was; }")
+            self.assertIn("Anteil 12,5 %)", tax); self.assertIn("davon Anteil 12,5 %", tax); self.assertNotIn("13 %", tax)
+            # values from the settings that are no numbers (a package from elsewhere) stay text
+            inj = run("""const cfg = S.CFG, st = S.STATUS; S.CFG = JSON.parse(JSON.stringify(cfg)); S.STATUS = JSON.parse(JSON.stringify(st));
+                S.CFG.schedule = {automatic: true, interval_minutes: '"><img id="inj1">', full_read_days: '"><img id="inj2">'}; S.CFG.balance.months_back = '"><img id="inj3">';
+                Object.assign(S.STATUS.service, {automatic: true, interval_minutes: '<img id="inj4">'});
+                IM.edit = {partners: [{name: 'A', share_percent: '"><img id="inj5">', tax_rate_percent: '"><img id="inj6">'}], loans: []};
+                const d = document.createElement('div');
+                try { d.innerHTML = await vEinstellungenMM() + vImmoKalk({calcs: [], loan_accounts: {}}, null); return [d.querySelectorAll('[id^=inj]').length, d.querySelectorAll('#e-intervall, #e-voll, #e-monate, [data-p$=\".share_percent\"]').length]; }
+                finally { S.CFG = cfg; S.STATUS = st; IM.edit = null; IM.editFor = null; }""")
+            self.assertEqual(inj, [0, 4])
+            # the small buttons to remove something say what they do (a name for VoiceOver, a tooltip)
+            named = run("""IM.edit = {partners: [{name: 'A'}], loans: []};
+                const d = document.createElement('div');
+                try { d.innerHTML = posRow('a', 'b') + vImmoDokumente({documents: [{id: '1', title: 'T', path: '/x'}]}) + vImmoKalk({calcs: [], loan_accounts: {}}, null); }
+                finally { IM.edit = null; IM.editFor = null; }
+                return [...d.querySelectorAll('.del-row, .doc-del, .im-ges-del')].map(b => [b.title, b.getAttribute('aria-label')]);""")
+            self.assertEqual(named, [["Entfernen", "Entfernen"]] * 3)
+            # a backup that is not encrypted (Kontor wrote such before 3.9.27): too old, said in the service's own words -- not
+            # "no package", nothing sent, never shown as a package
+            old = run("""const keep = api, sent = []; api = async (p, ...r) => { sent.push(p); return keep(p, ...r); }; document.querySelector('#toast').textContent = '';
+                try { await readPkgFile(new File([JSON.stringify({kontor_backup: 1, version: '3.9.20', created: '2025-01-01', config: {loans: []}})], 'Kontor-Sicherung.json'));
+                  return [document.querySelector('#toast').textContent, sent.length, PKG]; }
+                finally { api = keep; }""")
+            self.assertIn("Kontor 3.9.20", old[0]); self.assertNotIn(pg.evaluate("t('err_kein_paket')"), old[0]); self.assertEqual(old[1:], [0, None])
+            # Kategorisieren: nothing read yet is said, not "nothing open"; an answer arriving late is not the page's state;
+            # "Alle ... eintragen": the error of one category stands with what the others came to
+            pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-min"); quiet(pg)
+            tag = run("""const a0 = api; let n = 0, go; const gate = new Promise(r => { go = r; });
+                api = async (p, ...r) => { if (!String(p).startsWith('/api/categories/unassigned')) return a0(p, ...r);
+                  const k = ++n, res = await a0(p, ...r); res.tag = k === 1 ? 'old' : 'new'; if (k === 1) await gate; return res; };
+                try { const first = route(), second = route(); await second; go(); await first; return KZ.open.tag; } finally { api = a0; }""")
+            self.assertEqual(tag, "new")
+            hint = run("""const a0 = api; api = async (p, ...r) => String(p).startsWith('/api/categories/unassigned') ? {open: 0, groups: [], groups_total: 0, hint: 'Noch kein Lauf'} : a0(p, ...r);
+                try { await route(); return document.querySelector('#main').innerText; } finally { api = a0; await route(); }""")
+            self.assertIn("Noch kein Lauf", hint); self.assertNotIn(pg.evaluate("t('nichts_offen_2')"), hint)
+            said = run("""const keep = [assignCats, loadAll, route, window.confirm, KZ.open, KZ.level, KZ.aus]; let n = 0, done;
+                const fin = new Promise(r => { done = r; });
+                assignCats = async () => { if (++n === 2) throw new Error('Kategorie fehlt'); return {mm: {written: 3}}; }; loadAll = async () => {}; route = async () => { done(); }; window.confirm = () => true;
+                Object.assign(KZ, {level: '', aus: {}, open: {groups: [{key: 'g', level: 'high', count: 2, ids: [1, 2], proposals: {1: 'A', 2: 'B'}, levels: {1: 'high', 2: 'high'}}]}});
+                const box = document.createElement('div'); box.innerHTML = '<button id="kz-alle"></button>'; bindZuordnen(box);
+                try { box.querySelector('#kz-alle').click(); await fin; return document.querySelector('#toast').textContent; }
+                finally { [assignCats, loadAll, route, window.confirm, KZ.open, KZ.level, KZ.aus] = keep; }""")
+            self.assertIn("Kategorie fehlt", said); self.assertIn(pg.evaluate("t('0_in_moneymoney_gesetzt', 3)"), said)
+            # "Wieder vorschlagen": tried again only while a check is running (409) -- any other error is said once
+            again = run("""const keep = [api, routeKeeping]; let n = 0, m = 0; routeKeeping = async () => {};
+                try {
+                  api = async (p, ...r) => { if (p === '/api/bookings/refresh') { n++; throw Object.assign(new Error('gesperrt'), {status: 500}); } return keep[0](p, ...r); };
+                  await Promise.race([nbRefresh(), new Promise(r => setTimeout(r, 2500))]);
+                  api = async (p, ...r) => { if (p === '/api/bookings/refresh') { if (++m === 1) throw Object.assign(new Error('läuft'), {status: 409}); return {status: 'ok'}; } return keep[0](p, ...r); };
+                  await nbRefresh(); return [n, m];
+                } finally { [api, routeKeeping] = keep; }""")
+            self.assertEqual(again, [1, 2])
+            # a property: the request to delete it refused (an iPhone that may only look) -- said, and no error of the page
+            pid = run("const r = await api('/api/properties', {action: 'create', name: 'Haus', area: S.CFG.areas[0].id}); S.CFG = await api('/api/config'); return r.property.id;")
+            pg.evaluate("location.hash = '#properties/%s'" % pid); pg.wait_for_selector("#im-del")
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; window.__confirm0 = window.confirm; window.confirm = () => true;
+                api = async (p, b, ...r) => { if (p === '/api/properties' && b) throw Object.assign(new Error('Von diesem Gerät nur ansehen'), {status: 403}); return a0(p, b, ...r); }; })()""")
+            pg.click("#im-del"); until(pg, "document.querySelector('#toast').textContent === 'Von diesem Gerät nur ansehen'")
+            pg.evaluate("(() => { api = window.__api0; window.confirm = window.__confirm0; })()")
+            # planning: "Hinzufügen" clicked twice adds one event; a field of the assumptions left empty keeps its value
+            pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".ev-row"); quiet(pg)
+            area = pg.evaluate("S.area || S.DATA.main_area")
+            pg.evaluate("""(() => { const rows = document.querySelectorAll('.ev-row'), row = rows[rows.length - 1], b = row.querySelector('.ev-save');
+                row.querySelector('.ev-text').value = 'Bonus'; row.querySelector('.ev-betrag').value = '1000'; b.click(); b.click(); })()""")
+            until(pg, "[...document.querySelectorAll('.ev-row')].some(r => r.querySelector('.ev-del') && r.querySelector('.ev-text').value === 'Bonus')"); quiet(pg)
+            self.assertEqual(len([e for e in (app.plan_all()["areas"].get(area) or {}).get("events") or [] if e.get("text") == "Bonus"]), 1)
+            sent = run("""const keep = planRule; let got = null; planRule = b => { got = b; };
+                try { document.querySelector('#p_horizont').value = ''; document.querySelector('#p_infl').value = ''; document.querySelector('#p_rendite').value = '4'; document.querySelector('#p_save').click(); return JSON.parse(JSON.stringify(got.parameter)); }
+                finally { planRule = keep; await route(); }""")
+            self.assertNotIn("horizon_months", sent); self.assertNotIn("inflation_percent_pa", sent); self.assertEqual(sent["return_percent_pa"], 4)
+            # transactions: the question before a category is assigned to one transaction says "1 Umsatz"
+            pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+            late = run("""const a0 = api; let n = 0, go; const gate = new Promise(r => { go = r; });
+                api = async (p, ...r) => { if (!String(p).startsWith('/api/transactions?')) return a0(p, ...r);
+                  const k = ++n, res = await a0(p, ...r); res.tag = k === 1 ? 'old' : 'new'; if (k === 1) await gate; return res; };
+                try { const first = route(), second = route(); await second; go(); await first; return UMS.tag; } finally { api = a0; }""")
+            self.assertEqual(late, "new")                                          # (the list, too, is that of the newest draw)
+            pg.click("#ums-table tbody tr:first-child input.sel"); pg.wait_for_selector("#bulk-cat")
+            pg.fill("#bulk-cat", "Wohnen › Miete"); pg.click("#bulk-cat-btn")
+            self.assertEqual(dialogs, ["1 Umsatz die Kategorie „Wohnen › Miete“ zuweisen?"]); del dialogs[:]
+            # the assistant: a question still on its way when another conversation is opened never becomes that one's
+            talk = run("""const a0 = api, asked = []; let go; const gate = new Promise(r => { go = r; });
+                api = async (p, b, ...r) => { if (!String(p).startsWith('/api/assistant/')) return a0(p, b, ...r); asked.push(p);
+                  if (p === '/api/assistant/ask') { await gate; return {job: 'j-old', conversation: 'c-old'}; } return {}; };
+                try { const sent = asSend('Was ist offen?'); await asNew(); go(); await sent; await new Promise(r => setTimeout(r, 0));
+                  return [AS.conv, AS.job, AS.msgs.length, AS.busy, asked.filter(p => p.includes('/poll')).length]; }
+                finally { api = a0; }""")
+            self.assertEqual(talk, ["", None, 0, False, 0])
+            # ... the tick of a proposed change has a name; what is open: "Erledigen" only where its question fits and may be
+            # carried out (a conflict is decided on its page, approvals take the right to book)
+            self.assertIn('aria-label="Planwert März"', pg.evaluate("asCard({id: 'e1', state: 'queued', title: 'Planwert März'}, true, '', '', '', '')"))
+            todo = run("""const keep = AS.open_items, d = document.createElement('div'), st = book => ({ready: true, settings: {rights: {categorize: true, transactions: true, figures: true, book}}});
+                AS.open_items = [['warn', 'Konflikt', '#categories/conflicts', 'categorize'], ['warn', 'Offen', '#categories', 'categorize'], ['warn', 'Buchungen', '#bookings', 'bookings']];
+                const does = a => { d.innerHTML = asOpenDraw(a); return [...d.querySelectorAll('.as-todo-i')].map(r => !!r.querySelector('.as-do')); };
+                try { return [does(st(false)), does(st(true))]; } finally { AS.open_items = keep; }""")
+            self.assertEqual(todo, [[False, True, False], [False, True, True]])
+            # ... more files than go with one question: said; a card of a research without requests draws
+            files = run("""const keep = AS.files, ta = document.querySelector('#as-in') ? null : document.body.appendChild(Object.assign(document.createElement('textarea'), {id: 'as-in'}));
+                AS.files = []; document.querySelector('#toast').textContent = '';
+                try { await asFiles(Array.from({length: AS_FILES_MAX + 2}, (_, i) => new File(['a;b\\n1;2\\n'], 't' + i + '.csv', {type: 'text/csv'}))); return [AS.files.length, document.querySelector('#toast').textContent]; }
+                finally { AS.files = keep; if (ta) ta.remove(); asRefsDraw(); }""")
+            self.assertEqual(files, [6, "Höchstens 6 Dateien auf einmal."])
+            self.assertIn("as-web", pg.evaluate("asWebCard({id: 'w', state: 'done'}, 0, 0)"))
+            # ... the memory: an answer to an earlier search never replaces the list of the newest
+            notes = run("""const a0 = api, box = document.createElement('div'), keep = [AS.mem, AS.memQ]; box.id = 'as-mem-list'; document.body.appendChild(box);
+                let go; const gate = new Promise(r => { go = r; });
+                const list = text => ({notes: 1, total: 1, profile: 1, text_max: 500, items: [{id: text, text, created: '2026-01-01', how: 'said'}]});
+                api = async (p, ...r) => { if (!String(p).startsWith('/api/assistant/memory')) return a0(p, ...r); if (String(p).includes('q=alt')) { await gate; return list('alt'); } return list('neu'); };
+                try { AS.memQ = 'alt'; const first = asMemLoad(); AS.memQ = 'neu'; await asMemLoad(); go(); await first; return AS.mem.items[0].text; }
+                finally { api = a0; box.remove(); [AS.mem, AS.memQ] = keep; }""")
+            self.assertEqual(notes, "neu")
+            # ... "Ältere als ein Jahr löschen": asked, deleted -- and a conversation on screen that was never saved stays
+            pg.evaluate("""(() => { const a0 = api; window.__api0 = a0; window.__del = []; window.__lists = 0; window.__confirm0 = window.confirm; window.confirm = () => true;
+                api = async (p, b, ...r) => { if (p === '/api/assistant/status') return Object.assign(await a0(p, b, ...r), {chats: 3, chats_old: 2});
+                  if (p === '/api/assistant/chats') { window.__lists++; return {chats: [{id: 'saved', title: 'x', updated: '2026-01-01 10:00', questions: 1}]}; }
+                  if (p === '/api/assistant/chats/delete') { window.__del.push(b); return {}; } return a0(p, b, ...r); }; })()""")
+            pg.evaluate("location.hash = '#settings/assistant'"); pg.wait_for_selector("#as-chats-old")
+            pg.evaluate("void Object.assign(AS, {conv: 'unsaved', msgs: [{role: 'user', text: 'Frage'}]})")
+            pg.click("#as-chats-old"); until(pg, "window.__del.length === 1 && window.__lists >= 2")
+            self.assertEqual(pg.evaluate("[window.__del[0].older_days, AS.conv, AS.msgs.length]"), [365, "unsaved", 1])
+            pg.evaluate("(() => { api = window.__api0; window.confirm = window.__confirm0; Object.assign(AS, {conv: '', msgs: []}); })()")
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
+
 class PlanningBrowserTest(unittest.TestCase):
     """Planning in the browser: a plan figure says how it came about (its tooltip -- the right click gives the assistant the same);
     a planning model asks before it replaces values or rules of your own (kept, then replaced); a category is planned and set on its
@@ -7745,6 +9142,819 @@ class PlanningBrowserTest(unittest.TestCase):
             srv.shutdown(); srv.server_close()
             app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
+
+    def test_settings_the_plan_cannot_be_calculated_with(self):
+        """Planning settings the plan cannot be calculated with (here: an event beyond every range, kept from before the limit):
+        the page says so in a red line, its figures are Kontor's standard -- and its settings stay the saved ones, to be put
+        right there: the rates, the row's own rule, the events with "Löschen", your own values listed (the table shows the
+        standard). The page showed Kontor's standard in their place (horizon 24, inflation 2, no event, no value): "correct
+        them under Planung" could not be done, only everything reset. With the entry that stopped it gone, the plan is yours."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-planerr-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        self.assertTrue(app.rebuild_report(wait=True, grund="test")[0])
+        ds = app.dataset()
+        P = ds["main_area"]
+        pm = ds["areas"][P]["plan_months"]
+        mine = {"horizon_months": 12, "inflation_percent_pa": 7,
+                "rows": {"expenses/Wohnen": {"method": "fix", "amount": 900.0, "amounts": {pm[2]: -950.0, pm[3]: -12345.0}}},
+                "events": [{"id": "e1", "text": "Erbe", "kind": "income", "amount": 9e307, "month": pm[0], "recurrence": "monthly", "active": True},
+                           {"id": "e2", "text": "Dach", "kind": "expense", "amount": 500.0, "month": pm[1], "recurrence": "once", "active": True}]}
+        store.save("plan.json", {"areas": {P: mine}})
+        stored = lambda: (app.plan_all()["areas"].get(P) or {})
+        said = __import__("i18n").tr("s_planung_nur_standard")
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#plan-error")
+                self.assertEqual(pg.inner_text("#plan-error").strip(), said + " Nicht lesbar: Ereignis: Erbe – 9e+307.")       # ... and names what stops it
+                # the figures: Kontor's standard (24 months and to the end of that year, no event's row) ...
+                self.assertEqual(pg.evaluate("[B().plan_months.length >= 24, B().cashflow.sections.some(s => s.rows.some(z => z.row.startsWith('Ereignis')))]"), [True, False])
+                # ... the settings: yours, as saved -- rates, the row's rule, the events (each with "Löschen"), your own values
+                pg.wait_for_selector("#p_horizont")
+                self.assertEqual((pg.input_value("#p_horizont"), pg.input_value("#p_infl")), ("12", "7"))
+                box = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) .edit'
+                self.assertEqual((pg.input_value(box + " .meth"), pg.input_value(box + " .amount")), ("fix", "900"))
+                self.assertEqual(pg.eval_on_selector_all(".ev-row[data-id]:not([data-id=''])", "e => e.map(x => [x.dataset.id, x.querySelector('.ev-text').value, !!x.querySelector('.ev-del')])"),
+                                 [["e1", "Erbe", True], ["e2", "Dach", True]])
+                own = pg.eval_on_selector_all("#plan-error-own .item", "e => e.map(x => [x.querySelector('.own-del').dataset.m, x.querySelector('.num').textContent, x.textContent.includes('Wohnen')])")
+                self.assertEqual(own, [[pm[3], "-12.345,00", True], [pm[2], "-950,00", True]])              # the largest first
+                self.assertEqual(pg.inner_text("#plan-error-own .own-del"), "Löschen")
+                # the overview names it among its notes and leads here (not to the bookings)
+                pg.evaluate("location.hash = '#overview'"); until(pg, "S.tab === 'overview' && [...document.querySelectorAll('#main a[href=\"#planning\"]')].some(a => a.textContent.includes('Planung: Mit deinen Einstellungen'))")
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#plan-error-own .own-del")
+                # taking out always goes -- a value of your own here: saved, the line stays (the event still stops the plan)
+                pg.click("#plan-error-own .own-del"); until(pg, "document.querySelectorAll('#plan-error-own .item').length === 1 && !!document.querySelector('#plan-error')")
+                self.assertEqual(stored()["rows"]["expenses/Wohnen"]["amounts"], {pm[2]: -950.0})
+                # another change while the unreadable entry stands: refused, and the refusal names it -- nothing saved
+                pg.fill("#p_infl", "3"); pg.click("#p_save")
+                until(pg, "!document.querySelector('#toast').classList.contains('hidden') && document.querySelector('#toast').textContent.includes('Ereignis: Erbe – 9e+307')")
+                self.assertEqual((stored()["inflation_percent_pa"], stored()["horizon_months"], len(stored()["events"])), (7, 12, 2))
+                # the event that stopped it deleted: no line any more, the plan is yours -- your horizon, your rule, your value in its cell
+                pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ev-row[data-id='e1'] .ev-del")
+                until(pg, "!document.querySelector('#plan-error') && !B().plan_error && !!document.querySelector('#p_model')")
+                self.assertEqual([e["id"] for e in stored()["events"]], ["e2"])
+                self.assertIsNone(pg.query_selector("#plan-error-own"))
+                self.assertEqual(pg.evaluate("[B().plan.horizon_months, B().cashflow.sections.some(s => s.rows.some(z => z.row === 'Ereignis: Dach'))]"), [12, True])
+                pg.fill("#p_infl", "3"); pg.click("#p_save"); until(pg, "B().plan.inflation_percent_pa === 3")       # ... and every change goes again
+                self.assertEqual(stored()["inflation_percent_pa"], 3.0)
+                cell = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) td[data-month="%s"]' % pm[2]
+                pg.wait_for_selector(cell)
+                self.assertIn("ov", pg.get_attribute(cell, "class").split()); self.assertIn("950,00", pg.inner_text(cell))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class PageLogicBrowserTest(unittest.TestCase):
+    """The pages' own logic in the browser (found by the review before 3.18.0). Locked, nothing of the data stays in the page and
+    nothing asks on (signed in again, all of it is back; something typed in and not saved keeps the page); a name with "|" in it
+    cuts no text, nothing shows "-0", an answer that cannot be read is an error; an area renamed keeps its kind, an account that
+    is gone leaves no entry behind when the rows are saved, a month that is none is refused. Planning: a cell left unchanged saves nothing, in today's
+    money it takes none, an area whose planning failed shows why and the way out, two accounts of one name are two rows; the
+    filter "as counted" goes with its category; a chart drawn again keeps its tooltips' places."""
+
+    def _open(self, state=None):
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        if state is not None:
+            store.save("state.json", dict(state))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return d, store, app, srv
+
+    def _close(self, d, app, srv):
+        srv.shutdown(); srv.server_close()
+        app.stop.set()
+        shutil.rmtree(d, ignore_errors=True)
+
+    @staticmethod
+    def _sign_in(pg, first=False):
+        pg.fill("#login-pw", "sehr-geheimes-passwort")
+        if first:
+            pg.fill("#login-pw2", "sehr-geheimes-passwort")
+        pg.click("#login-btn"); wait_shell(pg)
+
+    def test_lock_requests_and_forms(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.emulate_media(color_scheme="dark")
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.wait_for_selector(".ov-grid .ov-plot svg")
+                # singular|plural: chosen first, the values go in after -- a name with "|" in it stays whole
+                self.assertEqual(pg.evaluate("[tn('n_umsaetze', 1), tn('n_umsaetze', 3), tn('ov_gemischt_1', 1, 'Auto | Leasing'), tn('ov_gemischt_1', 4, 'A|B')]"),
+                                 ["1 Umsatz", "3 Umsätze", pg.evaluate("t('ov_gemischt_1', 1, '#').split('|')[0].replace('#', 'Auto | Leasing')"),
+                                  pg.evaluate("t('ov_gemischt_1', 4, '#').split('|')[1].replace('#', 'A|B')")])
+                self.assertIn("Auto | Leasing", pg.evaluate("tn('ov_gemischt_1', 1, 'Auto | Leasing')"))
+                self.assertEqual(pg.evaluate("tn('0_1_monate_2_3', 1, 'Giro', 'Jan 25', 'Jan 25', '')"), "Giro: 1 Monat (Jan 25 – Jan 25)")
+                # what rounds to nothing is 0, a change is rounded before it gets its sign
+                self.assertEqual(pg.evaluate("[F(-0.004), F0(-0.3), F(1000.55 - 400.20 - 600.35), FN(-0.04, 1), FS0(-0.3), FS0(0.5), FS0(-0.5), FS0(12.4), FS0(-3.6), FS0(0.2, '')]"),
+                                 ["0,00", "0", "0,00", "0,0", "±0", "+1", "-1", "+12", "-4", "0"])
+                self.assertEqual(pg.evaluate("[F(-0.005), F(-1234.5), F0(-0.5), F0(1234.4)]"), ["-0,01", "-1.234,50", "-1", "1.234"])
+                self.assertEqual(pg.evaluate("(() => { const x = document.createElement('div'); x.innerHTML = ovDelta(-0.3) + ovDelta(0.6) + ovDelta(-7); return [...x.children].map(e => e.className + '|' + e.textContent); })()"),
+                                 ["ov-d|±0 €", "ov-d pos|+1 €", "ov-d neg|-7 €"])
+                # wealth building: money in/out and value, in whole euros, add up to the change
+                got = pg.evaluate("""() => { const ms = []; for (let i = 0; i < 13; i++) { const d = new Date(2025, 9 + i, 1); ms.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+                    const D = {months: [...ms, '2026-11'], actual_until: '2026-11', area: {kind: 'private'},
+                      cashflow: {sums: {}, sections: [{name: 'valuation', rows: [{account: 'P', amounts: {'2026-03': 0.6}}]}]},
+                      balance: {net_worth: {}, rows: [{id: 'P', name: 'Anteil', role: 'participations', group: false, amounts: {[ms[0]]: 10, [ms[12]]: 11.2}}]}};
+                    CF.tips = []; const div = document.createElement('div'); div.innerHTML = ovBuild(D).svg;
+                    return [div.querySelector('.ov-bs-d').textContent, div.querySelector('.ov-bs-s').textContent]; }""")
+                self.assertEqual(got, ["+1 €", "11 € · Geldfluss ±0 € · Wert +1 €"])          # (0.6 each rounded alone: +1 and +1 for a change of +1)
+                # an answer that cannot be read is an error, not an empty answer; "Face ID needed" where none can be given is asked once
+                got = pg.evaluate("""async () => { const real = window.fetch, out = [];
+                    try {
+                      window.fetch = async () => new Response('<html>not json', {status: 200});
+                      out.push(await api('/api/status').then(() => 'taken', e => e.message));
+                      let n = 0; const local = IS_LOCAL; IS_LOCAL = false; OFFLINE.mode = true;
+                      window.fetch = async () => { n++; return new Response(JSON.stringify({confirm: 'needed', error: 'no'}), {status: 403, headers: {'Content-Type': 'application/json'}}); };
+                      out.push(await Promise.race([api('/api/plan', {}).then(() => 'taken', e => e.message), new Promise(r => setTimeout(() => r('never ends'), 3000))]), n);
+                      IS_LOCAL = local; OFFLINE.mode = false;
+                    } finally { window.fetch = real; }
+                    return out; }""")
+                self.assertEqual(got, [pg.evaluate("t('err_dienst_lokal')"), "no", 2])
+                # the factors of purchasing power: a late answer for another area does not replace the one on screen; an error is not kept
+                got = pg.evaluate("""async () => { const real = window.api, keep = [S.realB, S.area, S.PIX], areas = Object.keys(S.DATA.areas); let n = 0, fail = true;
+                    try {
+                      window.api = p => { if (!String(p).startsWith('/api/price_index')) return real(p); const mine = ++n; return new Promise(r => setTimeout(() => r({factors: {}, tag: mine}), mine === 1 ? 250 : 10)); };
+                      S.realB = true; S.PIX = null; S.area = areas[0]; const p1 = pixLoad(); S.area = areas[1]; const p2 = pixLoad(); await Promise.all([p1, p2]);
+                      const late = S.PIX.data.tag;
+                      window.api = p => String(p).startsWith('/api/price_index') ? (fail ? Promise.reject(new Error('weg')) : Promise.resolve({factors: {}, tag: 9})) : real(p);
+                      S.PIX = null; await pixLoad(); const err = S.PIX.error; fail = false; await pixLoad();
+                      return [late, err, S.PIX.data && S.PIX.data.tag];
+                    } finally { window.api = real; [S.realB, S.area, S.PIX] = keep; } }""")
+                self.assertEqual(got, [2, "weg", 9])
+                # a stored view that cannot be read does not stop Kontor; series left out of a chart are not kept in the browser
+                got = pg.evaluate("""() => { const keep = LS.get(VIEW_KEY), out = [];
+                    try { viewApply({mode: 'months', views: {months: {off: {pos: null}}}}); out.push('ok'); } catch (e) { out.push(String(e)); }
+                    LS.set(VIEW_KEY, JSON.stringify({mode: 'months', views: {months: {pos: 'securities', off: {pos: {k: 'securities|depot', off: ['u1|DE0001234567']}}}}}));
+                    const v = viewLoad(); out.push(v.views.months.pos, LS.get(VIEW_KEY).includes('DE0001234567'));
+                    S.lcOff = {pos: {k: 'x', off: new Set(['u1|DE0001234567'])}}; out.push(JSON.stringify(viewSnap()).includes('DE0001234567'));
+                    lcOffSet('pos', 'a|cash|accounts').add('k1'); out.push(lcOffSet('pos', 'b|cash|accounts').size);
+                    if (keep == null) LS.del(VIEW_KEY); else LS.set(VIEW_KEY, keep); viewApply(viewLoad()); return out; }""")
+                self.assertEqual(got, ["ok", "securities", False, False, 0])
+                # the small charts: nothing of the area shown before stays where the new one has no position
+                pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#bch")
+                self.assertTrue(pg.evaluate("""async () => { const real = window.lcPosRole; LC.pos = {stale: true};
+                    try { window.lcPosRole = () => null; await route(); return LC.pos === undefined; } finally { window.lcPosRole = real; await route(); } }"""))
+                # macOS switches to light ("like the system") over something typed in and not saved: the page stays
+                pg.evaluate("location.hash = '#accounts/areas'"); pg.wait_for_selector("#bereiche .item")
+                pg.evaluate("LS.set('kontor.theme', 'auto'); applyTheme('auto')")
+                self.assertEqual(pg.evaluate("document.documentElement.dataset.theme"), "dark")
+                alpha = "#bereiche .item:nth-child(2)"
+                self.assertEqual(pg.input_value(alpha + " .b-name"), "Alpha GbR"); self.assertEqual(pg.input_value(alpha + " .b-art"), "company")
+                # ... and an area already saved keeps its kind and its share while it is renamed (a new one is guessed from its name)
+                pg.fill(alpha + " .b-name", "Vermietung Musterweg")
+                self.assertTrue(pg.evaluate("DIRTY.on")); self.assertEqual(pg.input_value(alpha + " .b-art"), "company")
+                self.assertTrue(pg.is_visible(alpha + " .b-anteil")); self.assertEqual(pg.input_value(alpha + " .b-anteil"), "40")
+                pg.emulate_media(color_scheme="light"); until(pg, "document.documentElement.dataset.theme === 'light'")
+                self.assertEqual(pg.input_value(alpha + " .b-name"), "Vermietung Musterweg"); self.assertTrue(pg.evaluate("DIRTY.on"))
+                saved = pg.evaluate("collectBereiche().areas[1]"); self.assertEqual((saved["kind"], saved["share"]), ("company", 0.4))
+                pg.click("#add-bereich"); new = "#bereiche .item:last-child"
+                pg.fill(new + " .b-name", "Neue Holding GmbH"); self.assertEqual(pg.input_value(new + " .b-art"), "company")
+                pg.fill(new + " .b-name", "Haushalt"); self.assertEqual(pg.input_value(new + " .b-art"), "private")
+                pg.check(new + " .b-haupt")          # the main area: one "ja", every other label follows -- the new one's too
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bereiche .b-haupt')].map(x => x.parentElement.textContent.trim())"), ["nein", "nein", "nein", "ja"])
+                # locked with something not saved: the page stays as it is, to be saved after the sign-in
+                pg.click("#lock-btn"); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertTrue(pg.evaluate("!!S.CFG && document.querySelector('#bereiche .item:nth-child(2) .b-name').value === 'Vermietung Musterweg'"))
+                self._sign_in(pg)
+                self.assertEqual(pg.input_value(alpha + " .b-name"), "Vermietung Musterweg")
+                pg.evaluate("DIRTY.on = false; LS.del('kontor.theme'); applyTheme(themeGet())")
+                # Konten: the rows on screen are what is saved -- an entry of an account that has no row any more goes (kept, its name
+                # could hit another account and hide it unseen); with no row at all (MoneyMoney not read yet) everything stays.
+                # A value from the settings does not become markup
+                pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("tr[data-uuid] .k-rolle")
+                got = pg.evaluate("""async () => { const b = S.CFG.balance, ref = 'gone-1 | Altes Depot';
+                    b.roles = Object.assign({}, b.roles, {[ref]: 'securities'}); b.history_source = Object.assign({}, b.history_source, {[ref]: 'balances'});
+                    b.hidden_accounts = (b.hidden_accounts || []).concat([ref]); b.always_show = (b.always_show || []).concat(['gone-2 | Altes Giro']);
+                    const c = collectKonten().balance, rows = [...document.querySelectorAll('tr[data-uuid][data-ref]')];
+                    const out = [c.roles[ref] === undefined, c.history_source[ref] === undefined, c.hidden_accounts.includes(ref), c.always_show.includes('gone-2 | Altes Giro'), Object.keys(c.roles).length === rows.length];
+                    rows.forEach(tr => tr.remove()); const e = collectKonten().balance;
+                    out.push(e.roles[ref], e.history_source[ref], e.hidden_accounts.includes(ref), e.always_show.includes('gone-2 | Altes Giro'));
+                    S.KONTEN.find(k => !k.group).role_proposal = '"><i id="inj">x</i>'; await route();
+                    out.push(!!document.querySelector('#inj')); return out; }""")
+                self.assertEqual(got, [True, True, False, False, True, "securities", "balances", True, True, False])
+                # Verlauf: only a real month is added (a month field is plain text in some browsers)
+                pg.wait_for_selector("tr[data-uuid] .k-hist")
+                pg.evaluate("openHistDrawer('%s', 'balances')" % F.uid("priv.depot")); pg.wait_for_selector("#h-add")
+                for bad in ("2019-13", "2019-00", "9.2023", ""):
+                    pg.evaluate("v => { const f = document.querySelector('#h-von'); f.type = 'text'; f.value = v; document.querySelector('#toast').textContent = ''; }", bad)
+                    pg.click("#h-add")
+                    self.assertIn("JJJJ-MM", pg.inner_text("#toast"), bad); self.assertEqual(pg.eval_on_selector_all("#h-grid input[data-mk='%s']" % bad, "e => e.length"), 0)
+                pg.evaluate("document.querySelector('#h-von').value = '2019-12'"); pg.click("#h-add")
+                self.assertEqual(pg.eval_on_selector_all("#h-grid input[data-mk='2019-12']", "e => e.length"), 1)
+                pg.evaluate("renderHist(HD.r)"); pg.keyboard.press("Escape")
+                # the password dialog's field has a name
+                pg.evaluate("void askPassword('Passwort?')"); pg.wait_for_selector(".dlg .dlg-pw")
+                self.assertEqual(pg.get_attribute(".dlg .dlg-pw", "aria-label"), "Passwort"); pg.keyboard.press("Escape")
+                self.assertEqual([pg.get_attribute(s, "aria-label") for s in ("#login-pw", "#login-pw2")], ["Passwort", "Passwort wiederholen"])
+                # locked on a page that asks every few seconds: nothing asks on, the sign-in is not drawn anew
+                pg.evaluate("location.hash = '#accounts/history'"); pg.wait_for_selector("#mmh-s1")
+                pg.evaluate("AS.msgs.push({role: 'user', text: 'geheim'}); UMS.transactions = [{id: 1}]")
+                asked = []; pg.on("request", lambda r: asked.append(r.url) if "/api/status" in r.url else None)
+                pg.click("#lock-btn"); pg.wait_for_selector("#login:not(.hidden)")
+                pg.evaluate("document.querySelector('#login-err').textContent = 'Passwort falsch'"); del asked[:]
+                pg.wait_for_timeout(3600)
+                self.assertEqual(asked, []); self.assertEqual(pg.inner_text("#login-err"), "Passwort falsch")
+                # ... and nothing of the data stays in the page
+                got = pg.evaluate("""[S.DATA, S.CFG, S.STATUS, S.KONTEN.length, S.KATS.length, document.querySelector('#main').childElementCount, document.querySelector('#drawer').innerHTML,
+                    document.querySelector('#assist').innerHTML, document.querySelector('#status-mini').innerHTML, document.querySelector('#bereich-seg').innerHTML, AS.msgs.length, UMS.transactions.length, HD.r, BCH.d, CF.tips.length, CFG_DRAWN]""")
+                self.assertEqual(got, [None, None, None, 0, 0, 0, "", "", "", "", 0, 0, None, None, 0, None])
+                self.assertNotIn("Alpha GbR", pg.evaluate("document.body.innerHTML")); self.assertNotIn("Beteiligung", pg.evaluate("document.body.innerHTML"))
+                # signed in again: all of it is back, the page where it was
+                self._sign_in(pg); pg.wait_for_selector("#mmh-s1")
+                self.assertTrue(pg.evaluate("!!S.DATA && !!S.CFG && !!S.STATUS && S.KONTEN.length > 0 && location.hash === '#accounts/history'"))
+                self.assertIn("MM → Kontor", pg.inner_text("#status-mini"))
+                pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#bch"); pg.wait_for_selector("tr.pos")
+                # the assistant's conversation that stood there when Kontor locked: back as Kontor saved it (never saved: a new one)
+                got = pg.evaluate("""async () => { const real = window.api, st = AS.st, out = []; let saved = [{id: 'c1'}];
+                    try {
+                      AS.st = {settings: {enabled: true}};
+                      window.api = (p, ...a) => p === '/api/assistant/chats' ? Promise.resolve({chats: saved})
+                        : String(p).startsWith('/api/assistant/chat?') ? Promise.resolve({id: 'c1', turns: [{role: 'user', text: 'Frage'}, {role: 'assistant', parts: []}]}) : real(p, ...a);
+                      WIPE.conv = 'c1'; await lockConvBack(); out.push(AS.conv, AS.msgs.map(m => m.role).join(), WIPE.conv);
+                      Object.assign(AS, {msgs: [], conv: ''}); saved = []; WIPE.conv = 'c2'; await lockConvBack(); out.push(AS.conv, AS.msgs.length);
+                    } finally { window.api = real; AS.st = st; Object.assign(AS, {msgs: [], conv: ''}); }
+                    return out; }""")
+                self.assertEqual(got, ["c1", "user,assistant", "", "", 0])
+                self.assertEqual(errors, [])
+                # another device (as the iPhone): the language chosen on its sign-in page is saved too -- page and service speak one
+                ctx = b.new_context(viewport={"width": 430, "height": 900}); ph = ctx.new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); ph.wait_for_selector("#login-pw")
+                ph.evaluate("localStorage.setItem('kontor.testRemote', '1')"); ph.reload(); ph.wait_for_selector("#login-pw")
+                with ph.expect_navigation(): ph.select_option("#lang-sel", "en")
+                ph.wait_for_selector("#login-pw"); self._sign_in(ph)
+                stored(ph, lambda: store.load("config.json")["ui"].get("language") == "en")
+                self.assertFalse(ph.evaluate("IS_LOCAL")); self.assertEqual(ph.evaluate("document.documentElement.lang"), "en")
+                ph.evaluate("lockNow()"); ph.wait_for_selector("#login:not(.hidden)"); self._sign_in(ph)
+                until(ph, "!!(S.CFG && S.CFG.ui)")           # (the lock emptied the page: the settings are read anew after the sign-in)
+                self.assertEqual(ph.evaluate("[LANG, S.CFG.ui.language]"), ["en", "en"])          # ... and it holds beyond the session
+                ph.evaluate("api('/api/language', {language: 'de'})"); self.assertEqual(store.load("config.json")["ui"]["language"], "de")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_planning_charts_and_filters(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
+                P, pm = pg.evaluate("[S.area || S.DATA.main_area, B().plan_months]")
+                plan = lambda: (app.plan_all()["areas"].get(P) or {})
+                esc = lambda s: s.replace("'", "\\'")
+                # a plan cell opened and left unchanged saves nothing (the suggestion stays a suggestion); ↩ takes what stands there
+                cell = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) td[data-month="%s"]' % pm[2]
+                shown = pg.inner_text(cell).strip()
+                pg.dblclick(cell); pg.wait_for_selector(cell + " input"); pg.click("#page-title")
+                until(pg, "!document.querySelector('%s input')" % esc(cell))
+                self.assertEqual(plan().get("rows") or {}, {}); self.assertEqual(pg.inner_text(cell).strip(), shown)
+                self.assertNotIn("ov", pg.get_attribute(cell, "class").split())
+                pg.dblclick(cell); pg.wait_for_selector(cell + " input"); pg.press(cell + " input", "Enter")
+                until(pg, "document.querySelector('%s') && document.querySelector('%s').classList.contains('ov')" % (esc(cell), esc(cell)))
+                self.assertEqual(list(plan()["rows"]["expenses/Wohnen"]["amounts"]), [pm[2]])
+                pg.evaluate("plan({row: 'expenses/Wohnen', month: '%s', value: ''})" % pm[2]); until(pg, "!(B().plan.rows || {})['expenses/Wohnen']")
+                # in today's money a cell takes no value of your own; its tooltip names the figure shown and where to change it
+                pg.wait_for_selector(cell + ".editable"); nominal = pg.inner_text(cell).strip()
+                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".legend .pill")
+                self.assertEqual(pg.eval_on_selector_all("td.plan.editable", "e => e.length"), 0)
+                tip, real = pg.get_attribute(cell, "data-tip"), pg.inner_text(cell).strip()
+                self.assertNotEqual(real, nominal); self.assertIn("In heutiger Kaufkraft: " + real, tip); self.assertIn("ausschalten", tip); self.assertNotIn("Doppelklick", tip)
+                pg.dblclick(cell); pg.wait_for_timeout(150); self.assertIsNone(pg.query_selector(cell + " input"))
+                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(cell + ".editable")
+                self.assertIn("Doppelklick", pg.get_attribute(cell, "data-tip"))
+                # a year's column: a value that does not count is none of "your values" (as its month says)
+                self.assertNotIn("deinem Wert", pg.evaluate("planWhyCol({plan_months: ['2027-01'], plan: {}}, 'expenses', {plan: {overwritten: ['2027-01'], ignored: ['2027-01'], rule: {}}}, null, {months: ['2027-01']})"))
+                self.assertIn("deinem Wert", pg.evaluate("planWhyCol({plan_months: ['2027-01'], plan: {}}, 'expenses', {plan: {overwritten: ['2027-01'], rule: {}}}, null, {months: ['2027-01']})"))
+                # a planned event: a new one starts in the first plan month; a month that is none is refused before it is sent
+                new = ".ev-row:last-child"
+                self.assertEqual(pg.input_value(new + " .ev-monat"), pm[0])
+                pg.fill(new + " .ev-text", "Sondertilgung"); pg.fill(new + " .ev-betrag", "5000")
+                for sel, bad in ((".ev-monat", "2027-Q1"), (".ev-monat", "03/2027"), (".ev-monat", ""), (".ev-bis", "2027-13")):
+                    pg.evaluate("([s, v]) => { for (const c of ['.ev-monat', '.ev-bis']) { const f = document.querySelector('.ev-row:last-child ' + c); f.type = 'text'; f.value = c === s ? v : c === '.ev-monat' ? '%s' : ''; } document.querySelector('#toast').textContent = ''; }" % pm[1], [sel, bad])
+                    pg.click(new + " .ev-save")
+                    self.assertIn("JJJJ-MM", pg.inner_text("#toast"), bad); self.assertEqual(plan().get("events") or [], [], bad)
+                pg.evaluate("document.querySelector('.ev-row:last-child .ev-bis').value = ''"); pg.click(new + " .ev-save")
+                until(pg, "(B().plan.events || []).length === 1")
+                self.assertEqual([(e["text"], e["month"]) for e in plan()["events"]], [("Sondertilgung", pm[1])])
+                # loans and value per account: a button with a name; the value per account is kept under the account's id
+                self.assertEqual(pg.eval_on_selector_all(".save-loan, .save-wert", "e => e.filter(b => b.title !== 'Übernehmen').length"), 0)
+                self.assertGreater(pg.eval_on_selector_all("tr[data-loan]", "e => e.length"), 0)
+                ids = pg.evaluate("B().balance.rows.filter(r => !r.group && r.role !== 'cash').map(r => r.id)")
+                self.assertEqual(pg.eval_on_selector_all("tr[data-acct]", "e => e.map(x => x.dataset.acct)"), ids)
+                depot = 'tr[data-acct="%s"]' % F.uid("priv.depot")
+                pg.fill(depot + " .wp", "5"); pg.click(depot + " .save-wert")
+                until(pg, "((B().plan.appreciation || {})['%s'] || {}).percent_pa === 5" % F.uid("priv.depot"))
+                self.assertEqual(plan()["appreciation"], {F.uid("priv.depot"): {"percent_pa": 5.0}})
+                pg.wait_for_selector(depot + " .wp"); self.assertEqual(pg.input_value(depot + " .wp"), "5")
+                # two loans, two portfolios of one name: a row each (the loans told apart by their path); an entry under a name stays
+                # where it is; an event's account found by its name, one that is gone named as missing and kept
+                got = pg.evaluate("""() => { const acc = (id, name, role, path) => ({id, name, role, path, group: false, amounts: {}});
+                    const D = {plan_months: ['2027-01'], loan_config: {L2: {name: 'Darlehen', model: 'yearly_base'}},
+                      plan: {loans: {Darlehen: {interest_percent_pa: 4}}, appreciation: {X1: {percent_pa: 5}, Haus: {percent_pa: 2}},
+                        events: [{id: 'e1', text: 'Umzug', amount: 100, month: '2027-01', date_from: 'OLD | Tagesgeld', after: 'GONE | Altes Konto'}]},
+                      cashflow: {sections: [{name: 'financing', rows: [{account: 'L1', kind: 'repayment'}, {account: 'L1', kind: 'interest'}, {account: 'L2', kind: 'repayment'}]}]},
+                      balance: {rows: [acc('L1', 'Darlehen', 'liabilities', 'Bank A / Darlehen'), acc('L2', 'Darlehen', 'liabilities', 'Bank B / Darlehen'), acc('X1', 'Depot', 'securities', 'A / Depot'),
+                        acc('X2', 'Depot', 'securities', 'B / Depot'), acc('H1', 'Haus', 'real_estate', 'Haus'), acc('T1', 'Tagesgeld', 'cash', 'Tagesgeld')]}};
+                    const div = document.createElement('div'); div.innerHTML = vPlanExtras(D); const q = s => [...div.querySelectorAll(s)];
+                    return {loans: q('tr[data-loan]').map(r => [r.dataset.loan, r.cells[0].firstChild.textContent, r.querySelector('.lz').value, !!r.querySelector('.tag')]),
+                      accts: q('tr[data-acct]').map(r => [r.dataset.acct, r.querySelector('.wp').value]),
+                      from: q('.ev-row')[0].querySelector('.ev-von').selectedOptions[0].value, to: [...q('.ev-row')[0].querySelector('.ev-nach').selectedOptions].map(o => [o.value, o.textContent])}; }""")
+                self.assertEqual(got["loans"], [["Darlehen", "Bank A › Darlehen", "4", False], ["Darlehen", "Bank B › Darlehen", "4", True]])
+                self.assertEqual(got["accts"], [["L1", ""], ["L2", ""], ["X1", "5"], ["X2", ""], ["Haus", "2"]])
+                self.assertEqual(got["from"], "T1 | Tagesgeld"); self.assertEqual(got["to"], [["GONE | Altes Konto", "fehlt: Altes Konto"]])
+                # an area that cannot be shown at all (not even planned by Kontor's standard): its message on every page, never "no
+                # data yet" -- and no advice that does not help there (no event to delete, no plan to reset, no way "to the planning":
+                # that is for settings the plan cannot be calculated with, see PlanningBrowserTest)
+                pg.evaluate("S.DATA.areas[S.area].error = 'Planung fehlgeschlagen: Monat'; route()")
+                for tab in ("planning", "cashflow", "balance", "overview"):
+                    pg.evaluate("location.hash = '#%s'" % tab); until(pg, "S.tab === '%s' && !!document.querySelector('#main #area-error')" % tab)
+                    self.assertEqual(pg.inner_text("#main #area-error").strip(), "Planung fehlgeschlagen: Monat")
+                    self.assertNotIn("Noch keine Daten", pg.inner_text("#main"))
+                    self.assertEqual(pg.evaluate("[!!document.querySelector('#main .banner.err a'), !!document.querySelector('#p_reset'), !!document.querySelector('#main .ev-del')]"),
+                                     [False, False, False], tab)
+                pg.evaluate("location.hash = '#planning'; api('/api/dataset').then(d => { S.DATA = d; route(); })"); pg.wait_for_selector("#p_model")
+                pg.once("dialog", lambda dlg: dlg.accept()); pg.click(".ev-row[data-id]:not([data-id='']) .ev-del")
+                until(pg, "!(B().plan.events || []).length"); self.assertEqual(plan().get("events") or [], [])
+                # Cashflow: a chart drawn again takes its tooltips' places again -- the list does not grow; a tooltip still shows
+                pg.evaluate("location.hash = '#cashflow'"); pg.wait_for_selector("[data-cfid='months'] svg")
+                n = pg.evaluate("CF.tips.length"); self.assertGreater(n, 10)
+                pg.evaluate("for (let i = 0; i < 3; i++) { cfDrawBridge('liq'); cfDrawBridge('nw'); cfDrawMonths(); cfDrawPie(); cfDrawHeat(); cfDrawFlow(); }")
+                self.assertEqual(pg.evaluate("CF.tips.length"), n)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main [data-cftip]')].filter(e => !CF.tips[+e.dataset.cftip]).length"), 0)
+                pg.hover("#cf-months .cf-hit >> nth=3"); until(pg, "!document.querySelector('#cf-tip').classList.contains('hidden')")
+                self.assertIn("€", pg.inner_text("#cf-tip")); pg.mouse.move(5, 5)
+                # the side panel: a list that could not be loaded says why; more matches than listed are named
+                cat = pg.evaluate("B().cashflow.sections.find(s => s.name === 'expenses').rows.find(z => z.row === 'Wohnen').details[0].category")
+                got = pg.evaluate("""async cat => { const real = window.api, out = [], wait = f => new Promise(r => { const t = setInterval(() => { if (f()) { clearInterval(t); r(); } }, 30); });
+                    const dr = document.querySelector('#drawer');
+                    try {
+                      window.api = (p, ...a) => String(p).startsWith('/api/transactions') ? Promise.reject(new Error('Dienst weg')) : real(p, ...a);
+                      txPanel('A', {kats: [cat]}); await wait(() => dr.querySelector('.error')); out.push(dr.querySelector('.error').textContent, dr.textContent.includes(t('wird_geladen')));
+                      cfOpenTx({title: 'B', kats: [cat], months: ['2026-10']}); await wait(() => dr.querySelector('.error') && dr.querySelector('h2').textContent === 'B'); out.push(dr.querySelector('.error').textContent);
+                      window.api = (p, ...a) => String(p).startsWith('/api/transactions') ? Promise.resolve({hits: 1240, sum: -5, transactions: [{date: '2026-10-01', name: 'N', purpose: 'Z', amount: -5}]}) : real(p, ...a);
+                      txPanel('C', {kats: [cat]}); await wait(() => dr.querySelector('.dr-tx')); out.push(dr.textContent.includes(t('cf_tx_teil', '1', '1.240')));
+                    } finally { window.api = real; closeDrawer(); }
+                    return out; }""", cat)
+                self.assertEqual(got, ["Dienst weg", False, "Dienst weg", True])
+                # "as counted" (from a category's count under Cashflow-Positionen) goes with its category: named on the page, gone with
+                # "Filter aufheben", with the category chip, and never asked without a category
+                pg.evaluate("cat => txPanel(CP(cat), {kats: [cat], counted: true, date_from: '', date_to: ''})", cat); pg.wait_for_selector("#tx-page"); pg.click("#tx-page")
+                pg.wait_for_selector("#uf-counted")
+                self.assertEqual(pg.evaluate("[S.uf.counted, umsQuery().get('counted'), S.uf.est, S.uf.ext === undefined]"), [True, "1", False, True])
+                self.assertIn("MoneyMoney", pg.inner_text("#uf-counted"))
+                self.assertEqual(pg.evaluate("[umsQuery(Object.assign({}, S.uf, {kats: null})).get('counted'), umsQuery(Object.assign({}, S.uf, {uncategorized_flag: true})).get('counted')]"), [None, None])
+                pg.click("#uf-chip-x"); until(pg, "!document.querySelector('#uf-counted') && !document.querySelector('#uf-chip-x')")
+                self.assertEqual(pg.evaluate("[S.uf.counted, S.uf.kats, umsQuery().get('counted')]"), [False, None, None])
+                pg.evaluate("cat => { Object.assign(S.uf, {kats: [cat], counted: true}); return route(); }", cat); pg.wait_for_selector("#uf-counted")
+                pg.click("[data-kat-x='0']"); until(pg, "!document.querySelector('#uf-counted')"); self.assertFalse(pg.evaluate("S.uf.counted"))
+                pg.evaluate("cat => { Object.assign(S.uf, {kats: [cat], katsLabel: 'Alle', counted: true}); return route(); }", cat); pg.wait_for_selector("[data-kat-all]")
+                pg.click("[data-kat-all]"); until(pg, "!document.querySelector('[data-kat-all]')"); self.assertFalse(pg.evaluate("S.uf.counted"))
+                # a figure of the cash flow opened on the page starts without it
+                pg.evaluate("cat => { S.uf.counted = true; cfOpenTx({title: 'T', kats: [cat], months: ['2026-10']}, true); }", cat)
+                until(pg, "location.hash === '#transactions' && S.uf.title === 'T'"); self.assertFalse(pg.evaluate("S.uf.counted"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+
+class LockEmptiesTest(unittest.TestCase):
+    """Locked, nothing of Kontor's data stays in the page -- held against every top-level part of web/app.js that changes while
+    the page runs: lockWipe empties it (back to what it held before the first sign-in), or it is named in NO_DATA with the reason
+    why it holds none. A new part with data that lockWipe does not know turns this red. What is typed in and not saved keeps the
+    page as it is (lockKeeps), whatever page it is on; looking at a page is no input."""
+
+    # parts that hold nothing of the user's data: they stay as they are when Kontor locks
+    NO_DATA = {n: why for why, names in {
+        "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
+        "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
+        "work on its way: timers, counters, flags (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP",
+        "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
+        "Kontor's own texts: the help, where a tooltip leads": "HELP HELP_AT",
+        "the microphone: ended and emptied by asMicStop before the lock": "REC",
+        "per element of the page, gone with it": "STACK_ORD KEY_SEEN"}.items() for n in names.split()}
+    # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
+    KEEP = {"S": ["csrf", "bye", "tab", "sub", "area", "steuerEnt", "mode", "plan", "real", "realB", "all", "alleB", "proposal", "cfEbene", "planEbene", "cfZeit", "cfVon", "cfBis", "cfPieArt",
+                  "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
+                  "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen"],
+            "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
+            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"]}
+    SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
+        if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);
+        if (d > 5) return '…'; if (v instanceof Node) return 'node';
+        if (Array.isArray(v)) return '[' + v.map(x => ser(x, d + 1)).join(',') + ']';
+        if (v instanceof Set) return 'Set[' + [...v].map(x => ser(x, d + 1)).join(',') + ']';
+        if (v instanceof Map) return 'Map[' + [...v].map(([k, x]) => ser(k, d + 1) + ':' + ser(x, d + 1)).join(',') + ']';
+        const p = Object.getPrototypeOf(v); if (p !== Object.prototype && p !== null) return (v.constructor && v.constructor.name) || 'object';
+        return '{' + Object.keys(v).sort().map(k => k + ':' + ser(v[k], d + 1)).join(',') + '}'; };
+      const part = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.keys(v).map(k => [k, ser(v[k], 1)])) : {'': ser(v)};"""
+
+    @staticmethod
+    def top_names(src):
+        """[(const|let, name)] of every top-level declaration of the page, also the further names of one line."""
+        out = []
+        for m in re.finditer(r"^(const|let) ", src, re.M):
+            kind, end = m.group(1), src.find("\n", m.end())
+            line, j, depth, quote, expect = src[m.end():end if end >= 0 else len(src)], 0, 0, "", True
+            while j < len(line):
+                c = line[j]
+                if quote:
+                    if c == "\\":
+                        j += 1
+                    elif c == quote:
+                        quote = ""
+                elif c in "'\"`":
+                    quote = c
+                elif c in "([{":
+                    depth += 1
+                elif c in ")]}":
+                    depth -= 1
+                elif depth == 0 and line.startswith("//", j):
+                    break
+                elif depth == 0 and c == ";":
+                    n = re.match(r";\s*(const|let) ", line[j:])
+                    if not n:
+                        break
+                    kind, j, expect = n.group(1), j + n.end() - 1, True
+                elif depth == 0 and c == ",":
+                    expect = True
+                elif expect and depth == 0 and (c.isalpha() or c in "_$"):
+                    n = re.match(r"[A-Za-z_$][\w$]*", line[j:])
+                    if re.match(r"\s*(=(?!=|>)|;|,|$)", line[j + n.end():]):
+                        out.append((kind, n.group(0)))
+                    j, expect = j + n.end() - 1, False
+                j += 1
+        return out
+
+    @classmethod
+    def state_names(cls, src):
+        """... those that hold state: declared with let, or a const whose content is changed somewhere in the file."""
+        name = r"(?<![\w$.])([A-Za-z_$][\w$]*)"
+        changed = set(re.findall(name + r"(?:\.[\w$]+|\[[^\]\n]+\])+\s*(?:=(?!=|>)|\+=|-=|\+\+|--|\|\|=|\?\?=)", src))          # A.x = …, A[k] += …
+        changed |= set(re.findall(name + r"(?:\.[\w$]+)*\.(?:push|pop|shift|unshift|splice|set|add|delete|clear|sort|fill)\(", src))          # A.list.push(…), A.add(…)
+        changed |= set(re.findall(r"\bdelete ([A-Za-z_$][\w$]*)[.\[]", src)) | set(re.findall(r"Object\.assign\(([A-Za-z_$][\w$]*)\b", src))
+        return [(kind, n) for kind, n in cls.top_names(src) if kind == "let" or n in changed]
+
+    def test_the_list_of_parts_is_found(self):
+        """The reading of the page's source finds what it must: parts of every kind, none twice, none of a function's inside."""
+        names = self.top_names("const A = {x: [1, 2]}, B = new Map(); let c = 0;\nfunction f() {\n  const inner = 1;\n}\nlet D = null, E = 'a,b = 1';   // F = 2\nconst G = x => x === 1;\n")
+        self.assertEqual(names, [("const", "A"), ("const", "B"), ("let", "c"), ("let", "D"), ("let", "E"), ("const", "G")])
+        got = [n for _, n in self.state_names("const A = {}; const B = {};\nconst C = [];\nlet D = 1;\nconst E = new Set();\nfunction f() { A.x = 1; C.push(2); if (B.x === 1) E.add(1); }\n")]
+        self.assertEqual(got, ["A", "C", "D", "E"])
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "app.js"), encoding="utf-8") as f:
+            real = [n for _, n in self.state_names(f.read())]
+        for n in ("S", "AS", "UMS", "KB_EFF", "AP", "BOOK", "KZ", "OFFKEY", "TYPED", "QK", "CTX", "CFG_DRAWN"):
+            self.assertIn(n, real)
+        self.assertEqual(sorted(set(self.NO_DATA) - set(real)), [], "named as holding no data, but no part of the page any more")
+
+    def test_every_part_is_emptied(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "app.js"), encoding="utf-8") as f:
+            state = self.state_names(f.read())
+        checked = [(k, n) for k, n in state if n not in self.NO_DATA]
+        snap = "() => { %s return {%s}; }" % (self.SER, ", ".join("%s: typeof %s === 'function' ? null : part(%s)" % (n, n, n) for _, n in checked))
+        taint = "() => { const no = []; %s return no; }" % " ".join(
+            "{ const v = %s; if (typeof v === 'function') {} else if (v instanceof Map) v.set('__probe', 'TAINT'); else if (v instanceof Set) v.add('TAINT'); else if (Array.isArray(v)) v.push('TAINT');"
+            " else if (v && typeof v === 'object') v.__probe = 'TAINT'; else %s }" % (n, "%s = {__probe: 'TAINT'};" % n if kind == "let" else "no.push('%s');" % n) for kind, n in checked)
+        d, store, app, srv = PageLogicBrowserTest._open(self)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.wait_for_selector("#login-pw")
+                base = pg.evaluate(snap)          # before the first sign-in: what every part holds when nothing is loaded
+                self.assertEqual(pg.evaluate("WIPE_KEEP"), self.KEEP)          # (what stays is named here too: nothing joins it unseen)
+                PageLogicBrowserTest._sign_in(pg, first=True)
+                pg.wait_for_selector(".ov-grid .ov-plot svg")
+                # every page from the menu and its tabs: looking at a page is no input -- each would be emptied
+                todo, seen = pg.evaluate("[...document.querySelectorAll('#nav a[href^=\"#\"]')].map(a => a.getAttribute('href'))"), []
+                self.assertGreater(len(todo), 8)
+                while todo:
+                    h = todo.pop(0)
+                    if h in seen:
+                        continue
+                    seen.append(h)
+                    pg.evaluate("h => { location.hash = h; }", h); quiet(pg)
+                    self.assertFalse(pg.evaluate("lockKeeps()"), h)
+                    tab = h[1:].split("/")[0]
+                    todo += [s for s in pg.evaluate("""tab => [...new Set([...document.querySelectorAll('#main a[href^="#' + tab + '/"], #main [data-next^="#' + tab + '/"]')]
+                        .map(a => (a.getAttribute('href') || a.dataset.next).split('?')[0]))]""", tab) if s not in seen]
+                self.assertGreater(len(seen), 20)
+                pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("tr[data-uuid] .k-hist")
+                pg.evaluate("openHistDrawer('%s', 'balances')" % F.uid("priv.depot")); pg.wait_for_selector("#h-add")
+                self.assertFalse(pg.evaluate("lockKeeps()"))
+                # what the pages of this test cannot fill: as a session fills it -- the assistant's notes and hints, the rule page's
+                # accounts, category paths, the address of the Mac, rows opened by their names, a banner naming accounts, a quick
+                # answer over the page -- and every part marked, whatever it is
+                pg.evaluate("""() => { AS.mem = {items: [{id: 'n1', text: 'Tochter studiert'}]}; AS.open_items = [{text: '3 Buchungen warten'}]; AS.msgs.push({role: 'user', text: 'geheim'}); AS.conv = 'c9';
+                    AS.busy = true; AS.job = 'j1'; AP.set('1', {opts: [{v: 'u1 | Girokonto Musterbank'}]}); KB_EFF = [{path: 'Wohnen / Miete Musterweg'}];
+                    S.remoteCache = {r: {host: 'mein-mac.example.ts.net'}}; S.cfTog['r:expenses/Wohnen'] = true; S.cfBrOpen = {'op|Miete Musterweg': true}; S.uf.q = 'Arzt'; S.sel.add('tx1');
+                    const bn = document.querySelector('#banner'); bn.innerHTML = 'Neue Konten: Girokonto Musterbank'; bn.className = 'banner info';
+                    void asQuick({page: 'Bilanz', label: 'Girokonto Musterbank', text: 'Okt 26: 12.345'}, 20, 20);
+                    window.__badge = ''; navigator.clearAppBadge = () => { window.__badge = 'cleared'; return Promise.resolve(); }; }""")
+                pg.wait_for_selector(".as-pop")
+                gen = pg.evaluate("AS.gen")
+                self.assertEqual(pg.evaluate(taint), [])
+                self.assertFalse(pg.evaluate("lockKeeps()"))
+                # locked as a lock from elsewhere does it (idle, another device) -- with a request on its way that is answered after it
+                got = pg.evaluate("""async () => { const real = window.fetch; let release; const gate = new Promise(r => { release = r; });
+                    window.fetch = async (u, o) => { if (!String(u).startsWith('/api/status')) return real(u, o); await gate;
+                      return new Response(JSON.stringify({late: true, storage: {encrypted: true}}), {status: 200, headers: {'Content-Type': 'application/json'}}); };
+                    try { const late = api('/api/status').then(r => { S.STATUS = r; return 'taken'; }, e => e.stale ? 'not taken' : e.message);
+                      S.csrf = null; showLogin(); release(); return [await late, S.STATUS, document.querySelector('#login-btn').textContent]; } finally { window.fetch = real; } }""")
+                self.assertEqual(got, ["not taken", None, "Anmelden"])          # (the sign-in, not the first start's form: a password is set since then)
+                pg.wait_for_selector("#login:not(.hidden)")
+                after = pg.evaluate(snap)
+                left = []
+                for _, n in checked:
+                    if base[n] is None:
+                        continue
+                    for key in sorted(set(base[n]) | set(after[n])):
+                        if key not in self.KEEP.get(n, []) and base[n].get(key) != after[n].get(key):
+                            left.append("%s%s: %s" % (n, "." + key if key else "", str(after[n].get(key))[:90]))
+                self.assertEqual(left, [], "left in the page after the lock -- emptied by lockWipe (wipeParts), or named in NO_DATA with the reason")
+                self.assertEqual(pg.evaluate("[document.querySelector('#banner').textContent, document.querySelectorAll('.as-pop').length, window.__badge, AS.gen > %d, OFFKEY]" % gen), ["", 0, "cleared", True, None])
+                body = pg.evaluate("document.body.innerHTML")
+                for word in ("Musterbank", "Alpha GbR", "Beteiligung", "geheim", "12.345"):
+                    self.assertNotIn(word, body)
+                # signed in again: loaded anew, the page where it was
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("tr[data-uuid] .k-hist")
+                self.assertTrue(pg.evaluate("!!S.DATA && !!S.CFG && S.KONTEN.length > 0 && location.hash === '#accounts'"))
+                # a window out of sight learns of the lock too, and empties itself -- without counting as activity
+                asked = []; pg.on("request", lambda r: asked.append(r.headers.get("x-kontor-background")) if r.url.endswith("/api/session") else None)
+                pg.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, get: () => true})")
+                pg.evaluate("hiddenCheck()"); self.assertTrue(pg.evaluate("!!S.DATA && !!S.csrf"))          # still signed in: nothing happens
+                app.sessions.drop_all()
+                pg.evaluate("hiddenCheck()")
+                self.assertEqual(pg.evaluate("[S.DATA, S.CFG, S.csrf, document.querySelector('#main').childElementCount, !document.querySelector('#login').classList.contains('hidden')]"), [None, None, None, 0, True])
+                self.assertTrue(len(asked) >= 2 and set(asked) == {"1"}, asked)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            PageLogicBrowserTest._close(self, d, app, srv)
+
+    def test_what_is_typed_keeps_the_page(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = PageLogicBrowserTest._open(self, ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        folder = os.path.join(d, "Belege neu"); os.makedirs(folder)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); PageLogicBrowserTest._sign_in(pg, first=True)
+                keeps = lambda: pg.evaluate("lockKeeps()")
+
+                def lock_and_back(sel=None):
+                    """Locked and signed in again: kept, the page is the very same (not drawn anew)."""
+                    pg.evaluate("document.querySelector('#main').firstElementChild.dataset.same = '1'")
+                    pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)")
+                    pg.evaluate("showLogin()")          # the sign-in drawn again (another way to sign in chosen): a kept page is not judged a second time
+                    kept = pg.evaluate("[!!S.DATA && !!S.CFG, WIPE.kept === location.hash]")
+                    PageLogicBrowserTest._sign_in(pg)
+                    if sel:
+                        pg.wait_for_selector(sel)
+                    return kept + [pg.evaluate("(document.querySelector('#main').firstElementChild || {dataset: {}}).dataset.same === '1'")]
+
+                # Planung (no save button of the page): an event typed, a parameter, a figure in an open cell -- each keeps the page
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
+                self.assertFalse(keeps())
+                pm = pg.evaluate("B().plan_months")
+                cell = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) td[data-month="%s"]' % pm[2]
+                pg.dblclick(cell); pg.wait_for_selector(cell + " input"); self.assertFalse(keeps())          # opened, nothing typed: no input
+                pg.fill(cell + " input", "-99"); self.assertTrue(keeps())
+                pg.press(cell + " input", "Escape"); pg.wait_for_selector(cell + ":not(:has(input))"); self.assertFalse(keeps())
+                pg.fill("#p_infl", "7"); self.assertTrue(keeps()); pg.fill("#p_infl", "2"); self.assertFalse(keeps())          # back to what it was: no input
+                pg.evaluate("route()"); pg.wait_for_selector("#p_model"); self.assertFalse(keeps())
+                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(".legend .pill"); self.assertFalse(keeps())          # a switch acts at once: no input
+                pg.click("label.switch:has(#realan)"); pg.wait_for_selector(cell + ".editable")
+                pg.fill(".ev-row:last-child .ev-text", "Urlaub"); self.assertTrue(keeps())
+                self.assertEqual(lock_and_back(), [True, True, True])
+                self.assertEqual(pg.input_value(".ev-row:last-child .ev-text"), "Urlaub")          # ... and it is still there after the sign-in
+                pg.fill(".ev-row:last-child .ev-text", ""); self.assertFalse(keeps())
+                # ... a plan figure that could not be saved: the field is not dead -- Esc leaves it (↩ would try again)
+                pg.dblclick(cell); pg.wait_for_selector(cell + " input"); pg.fill(cell + " input", "-77")
+                pg.evaluate("() => { window.__api = window.api; window.api = (p, ...a) => p === '/api/plan' ? Promise.reject(new Error('geht nicht')) : window.__api(p, ...a); }")
+                pg.press(cell + " input", "Enter"); until(pg, "document.querySelector('#toast').textContent.includes('geht nicht')")
+                self.assertTrue(pg.query_selector(cell + " input"))
+                pg.evaluate("() => { window.api = window.__api; }"); pg.focus(cell + " input")
+                pg.press(cell + " input", "Escape"); pg.wait_for_selector(cell + ":not(:has(input))")
+                self.assertEqual(app.plan_all()["areas"].get(pg.evaluate("S.area"), {}).get("rows") or {}, {})
+                # Kategorisieren: transactions taken out of a proposal; Auto-Buchungen and the assistant's field say it themselves
+                self.assertEqual(pg.evaluate("""() => { const out = []; KZ.aus = {g1: new Set()}; out.push(lockKeeps()); KZ.aus.g1.add(7); out.push(lockKeeps()); KZ.aus = {};
+                    AS.memNew = 'merk dir'; out.push(lockKeeps()); AS.memNew = ''; AS.memDraft = 'neu'; out.push(lockKeeps()); AS.memDraft = null;
+                    BOOK.off.add('k1'); out.push(lockKeeps()); BOOK.off.clear(); AS.refs.push({}); out.push(lockKeeps()); AS.refs.length = 0; out.push(lockKeeps()); return out; }"""),
+                                 [False, True, True, True, True, True, False])
+                # the side panel: a month's balance typed -- the page stays, and after the sign-in the panel is open again with it
+                pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector("tr[data-uuid] .k-hist")
+                pg.evaluate("openHistDrawer('%s', 'balances')" % F.uid("priv.depot")); pg.wait_for_selector("#h-grid input:not([disabled])")
+                self.assertFalse(keeps())
+                field = "#h-grid label:last-child input"
+                pg.fill(field, "4.321,00"); self.assertTrue(keeps())
+                self.assertEqual(lock_and_back("#drawer.open"), [True, True, True])
+                self.assertEqual(pg.input_value(field), "4.321,00"); self.assertTrue(pg.evaluate("HD.uuid === '%s'" % F.uid("priv.depot")))
+                pg.evaluate("renderHist(HD.r); closeDrawer()"); self.assertFalse(keeps())
+                # Immobilien: looking at a calculation is no input -- the page is emptied; a figure typed keeps it
+                pg.evaluate("location.hash = '#properties'"); pg.wait_for_selector("#im-new")
+                pg.once("dialog", lambda dl: dl.accept("Parkweg")); pg.click("#im-new"); pg.wait_for_selector("#im-kalk-new")
+                pg.once("dialog", lambda dl: dl.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
+                quiet(pg); pg.wait_for_selector("#im-calc")
+                self.assertTrue(pg.evaluate("!!IM.edit")); self.assertFalse(keeps())
+                self.assertEqual(lock_and_back("#im-calc"), [False, False, False])
+                pg.wait_for_selector("#main input[data-p]"); quiet(pg)
+                pg.evaluate("""() => { const f = [...document.querySelectorAll('#main input[data-p]')].find(x => x.type === 'number' && x.value !== ''); f.id = 'probe-field'; }""")
+                old = pg.input_value("#probe-field"); pg.fill("#probe-field", str(int(float(old.replace(",", "."))) + 1000)); self.assertTrue(keeps())
+                pg.keyboard.press("Tab"); until(pg, "immoTyped()"); self.assertTrue(keeps())
+                kept = pg.evaluate("(async () => { await lockNow(); return [!!S.DATA, WIPE.kept === location.hash]; })()"); self.assertEqual(kept, [True, True])
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#im-calc")
+                pg.evaluate("IM.edit = null; route()"); pg.wait_for_selector("#im-calc"); self.assertFalse(keeps())
+                # a page that saves itself (Einstellungen -> Belege: no button): typed, locked before it is saved -- no note over the
+                # sign-in, the page stays, and signing in saves what was typed
+                pg.evaluate("location.hash = '#settings/receipts'"); pg.wait_for_selector("#e-bl-ordner"); quiet(pg)
+                pg.fill("#e-bl-ordner", folder); self.assertTrue(pg.evaluate("DIRTY.on && !!DIRTY.leave"))
+                pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertTrue(pg.evaluate("!!S.CFG && WIPE.kept === location.hash"))
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.wait_for_timeout(700)          # (the field left: its save comes too late -- said by the sign-in, not by a note)
+                self.assertNotIn("angemeldet", pg.inner_text("#toast")); self.assertNotEqual(store.load("config.json")["receipts"]["folder"], folder)
+                pg.click("#login-btn"); wait_shell(pg)
+                stored(pg, lambda: store.load("config.json")["receipts"]["folder"] == folder)
+                self.assertEqual(pg.input_value("#e-bl-ordner"), folder); until(pg, "!DIRTY.on")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            PageLogicBrowserTest._close(self, d, app, srv)
+
+    def test_nothing_over_or_beside_the_sign_in(self):
+        """Locked, nothing of the data is to be seen or fetched over or beside the sign-in -- also where the page stays because
+        something is typed: a question with figures, the menu of a right click, a password typed, an answer that comes late. The
+        kept page lies under the sign-in, out of reach. ⌘L while the service does not answer locks all the same, and the window
+        does not open by itself again. What is saved is no longer typed; a field with nothing to lose keeps nothing."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = PageLogicBrowserTest._open(self, ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); PageLogicBrowserTest._sign_in(pg, first=True)
+                keeps = lambda: pg.evaluate("lockKeeps()")
+                idle_lock = "() => { S.csrf = null; showLogin(); }"          # as an idle lock found by a request does it (no ⌘L)
+                # what is to be seen or reached outside the sign-in while locked: nothing that is drawn, nothing for Tab
+                outside = """() => [...document.querySelectorAll('body *')].filter(e => !e.closest('#login, #boot') && e.getClientRects().length > 0
+                    && (e.matches('input, button, select, textarea, a[href], [tabindex]') || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))).map(e => e.tagName + '#' + e.id + '.' + e.className).slice(0, 5)"""
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector("#p_model")
+                P, pm = pg.evaluate("[S.area, B().plan_months]")
+                plan = lambda: (app.plan_all()["areas"].get(P) or {})
+                cell = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) td[data-month="%s"]' % pm[1]
+                pbox = 'tr[data-key="expenses/Wohnen"]:not([data-cat]) .edit'
+                # a value of your own in a month, then another rule for its row: Kontor asks first, the figures in the question --
+                # the rule's field is typed and not saved, so the page stays when Kontor locks
+                pg.evaluate("plan({row: 'expenses/Wohnen', month: '%s', value: -4321})" % pm[1])
+                until(pg, "(((B().plan.rows || {})['expenses/Wohnen'] || {}).amounts || {})['%s'] === -4321 && !!document.querySelector('%s')" % (pm[1], pbox.replace("'", "\\'")))
+                pg.select_option(pbox + " .meth", "fix"); pg.fill(pbox + " .amount", "-500"); pg.click(pbox + " .save"); pg.wait_for_selector(".dlg .pk-list")
+                self.assertIn("4.321,00", pg.inner_text(".dlg")); self.assertTrue(keeps())
+                pg.evaluate("document.querySelector('#main').insertAdjacentHTML('beforeend', '<input type=\"password\" id=\"probe-pw\" value=\"\">')")
+                pg.evaluate("() => { const f = document.querySelector('#probe-pw'); f.value = 'geheim-neu'; f.dispatchEvent(new Event('input', {bubbles: true})); }")
+                pg.evaluate(idle_lock); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertEqual(pg.evaluate("[document.querySelectorAll('.dlg-back').length, WIPE.kept === location.hash, !!S.DATA, document.querySelector('#probe-pw').value, WIPE.locked]"),
+                                 [0, True, True, "", True])
+                self.assertNotIn("4.321,00", pg.evaluate("document.body.innerText"))
+                self.assertEqual(pg.evaluate(outside), []); self.assertTrue(pg.evaluate("document.querySelector('#shell').classList.contains('hidden') && document.querySelector('#drawer').classList.contains('hidden')"))
+                until(pg, "document.querySelector('#login').contains(document.activeElement)")
+                # ... and nothing is asked over the sign-in while locked
+                self.assertEqual(pg.evaluate("async () => [await choose('<b>Wohnen 4.321,00</b>', [['keep', 'x']]), await askPassword('?'), document.querySelectorAll('.dlg-back').length]"), [None, None, 0])
+                self.assertEqual(plan()["rows"]["expenses/Wohnen"].get("method"), None)          # (the question was cancelled: nothing saved)
+                PageLogicBrowserTest._sign_in(pg); until(pg, "!!S.CFG && !!S.DATA && !!S.csrf")
+                self.assertEqual(pg.input_value(pbox + " .meth"), "fix"); self.assertTrue(keeps())          # the page as it was left
+                self.assertFalse(pg.evaluate("document.querySelector('#drawer').classList.contains('hidden')"))
+                # the same question, its answer on the way when Kontor locks and arriving after it: nothing appears, nothing is saved
+                got = pg.evaluate("""async sel => { const real = window.fetch; let release, held = 0; const gate = new Promise(r => { release = r; });
+                    window.fetch = async (u, o) => { if (String(u) !== '/api/plan' || !o || o.method !== 'POST') return real(u, o); const r = await real(u, o); held++; await gate; return r; };
+                    try { document.querySelector(sel + ' .save').click(); await new Promise(r => { const t = setInterval(() => { if (held) { clearInterval(t); r(); } }, 20); });
+                      S.csrf = null; showLogin(); release(); await new Promise(r => setTimeout(r, 400));
+                      return [held, document.querySelectorAll('.dlg-back').length, WIPE.kept === location.hash]; } finally { window.fetch = real; } }""", pbox)
+                self.assertEqual(got, [1, 0, True]); self.assertEqual(plan()["rows"]["expenses/Wohnen"].get("method"), None)
+                PageLogicBrowserTest._sign_in(pg); until(pg, "!!S.CFG && !!S.DATA && !!S.csrf")
+                # the menu of a right click holds what was under the pointer: closed by the lock, kept page or not
+                pg.evaluate("route()"); pg.wait_for_selector(cell)
+                pg.fill(".ev-row:last-child .ev-text", "Urlaub"); self.assertTrue(keeps())
+                pg.click(cell, button="right"); pg.wait_for_selector("#ctx"); self.assertTrue(pg.evaluate("typeof CTX.close === 'function'"))
+                pg.evaluate(idle_lock); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertEqual(pg.evaluate("[!!document.querySelector('#ctx'), CTX.close, WIPE.kept === location.hash]"), [False, None, True]); self.assertEqual(pg.evaluate(outside), [])
+                PageLogicBrowserTest._sign_in(pg); until(pg, "!!S.CFG && !!S.DATA && !!S.csrf")
+                self.assertEqual(pg.input_value(".ev-row:last-child .ev-text"), "Urlaub")
+                # a request that went through but is no save of the page leaves it typed; a part of the page said to be saved is not
+                self.assertEqual(pg.evaluate("""async () => { const out = []; await api('/api/bookings/plan', {hold: [], changes: {}}); await api('/api/storage/notice', {}); out.push(lockKeeps());
+                    typedSaved(document.querySelector('.ev-row:last-child')); out.push(lockKeeps()); return out; }"""), [True, False])
+                pg.fill(".ev-row:last-child .ev-text", "Urlaub im Mai"); self.assertTrue(keeps())          # typed on: not saved again
+                pg.fill(".ev-row:last-child .ev-text", ""); self.assertFalse(keeps())
+                pg.click(cell, button="right"); pg.wait_for_selector("#ctx")
+                pg.evaluate(idle_lock); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertEqual(pg.evaluate("[!!document.querySelector('#ctx'), CTX.close, S.DATA, WIPE.kept]"), [False, None, None, None]); self.assertEqual(pg.evaluate(outside), [])
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#p_model"); until(pg, "!!S.CFG && !!S.DATA")
+                # Steuer: a depreciation typed and saved with its button (the page is not drawn anew) -- saved, it keeps nothing
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#main .depreciation"); quiet(pg)
+                self.assertFalse(keeps())
+                pg.fill("#main .depreciation >> nth=0", "1234"); self.assertTrue(keeps())
+                pg.click("#afa-save"); stored(pg, lambda: 1234 in [v for o in store.load("config.json")["tax"]["depreciation"].values() for v in (o.values() if isinstance(o, dict) else [o])])
+                until(pg, "!lockKeeps()")
+                pg.fill("#main .depreciation >> nth=0", "1300"); self.assertTrue(keeps())          # ... changed again: typed again
+                pg.evaluate("route()"); pg.wait_for_selector("#main .depreciation"); self.assertFalse(keeps())
+                # a field that only says how a button is to act has nothing to lose: it keeps nothing
+                pg.evaluate("location.hash = '#settings/backup'"); pg.wait_for_selector("#rs-pw-reset")
+                pg.check("#rs-pw-reset"); pg.fill("#pk-name", "Mein Paket"); pg.uncheck("#un-prog"); self.assertFalse(keeps())
+                # ⌘L while the service does not answer: locked and emptied all the same -- and when it answers again (the session there
+                # lives on: the lock never reached it) the window does not open by itself; the lock is made up for
+                pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#bch"); pg.wait_for_selector("tr.pos")
+                pg.evaluate("() => { window.__fetch = window.fetch; window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); }")
+                pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertEqual(pg.evaluate("[S.DATA, S.CFG, S.KONTEN.length, document.querySelector('#main').childElementCount, document.querySelector('#shell').classList.contains('hidden'), !!WIPE.owed, S.csrf]"),
+                                 [None, None, 0, 0, True, True, None])
+                self.assertIn("5 s", pg.inner_text("#login-err")); self.assertEqual(pg.evaluate(outside), [])
+                self.assertGreaterEqual(len(app.sessions._s), 1)          # (the service knows nothing of the lock yet: its sessions live on)
+                pg.evaluate("() => { window.fetch = window.__fetch; }"); pg.evaluate("checkSession()")
+                self.assertEqual(pg.evaluate("[!document.querySelector('#login').classList.contains('hidden'), document.querySelector('#shell').classList.contains('hidden'), S.csrf, S.DATA, WIPE.owed]"),
+                                 [True, True, None, None, None])
+                self.assertEqual(len(app.sessions._s), 0)
+                pg.wait_for_timeout(5600)          # (the retry of the first, unanswered look at the session: it opens nothing either)
+                self.assertTrue(pg.evaluate("!document.querySelector('#login').classList.contains('hidden') && !S.csrf && !S.DATA"))
+                # ... the same, and the service never takes the lock (it answers the session, not the lock): the window stays shut until you sign in
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#bch"); until(pg, "!!S.CFG && !!S.DATA")
+                pg.evaluate("() => { window.__fetch = window.fetch; window.fetch = (u, o) => String(u) === '/api/lock' ? Promise.reject(new TypeError('Failed to fetch')) : window.__fetch(u, o); }")
+                pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertEqual(pg.evaluate("[S.DATA, S.csrf, !!WIPE.owed, document.querySelector('#shell').classList.contains('hidden')]"), [None, None, True, True])
+                self.assertEqual(len(app.sessions._s), 1)
+                pg.evaluate("REVAL = 0; revalidate()")          # the window brought to the front: the session lives, the window stays locked
+                self.assertEqual(pg.evaluate("[!document.querySelector('#login').classList.contains('hidden'), S.csrf, S.DATA, !!WIPE.owed]"), [True, None, None, True])
+                pg.evaluate("() => { window.fetch = window.__fetch; }")
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#bch"); until(pg, "!!S.CFG && !!S.DATA")
+                self.assertEqual(pg.evaluate("[WIPE.owed, WIPE.locked]"), [None, False])
+                # locked again while the sign-in still loads (the page emptied, nothing in it yet): what it asked for is from
+                # before the lock all the same -- not taken into the locked page
+                pg.evaluate(idle_lock); pg.wait_for_selector("#login:not(.hidden)"); self.assertEqual(pg.evaluate("[S.DATA, WIPE.kept]"), [None, None])
+                pg.evaluate("""() => { const real = window.fetch; window.__fetch = real; window.__held = 0; const gate = new Promise(r => { window.__release = r; });
+                    window.fetch = async (u, o) => { const r = await real(u, o); if (['/api/status', '/api/dataset', '/api/config', '/api/accounts', '/api/categories'].includes(String(u))) { window.__held++; await gate; } return r; }; }""")
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); until(pg, "window.__held >= 5")
+                pg.evaluate(idle_lock); pg.evaluate("() => { window.__release(); window.fetch = window.__fetch; }"); pg.wait_for_timeout(500)
+                self.assertEqual(pg.evaluate("[S.DATA, S.CFG, S.STATUS, S.KONTEN.length, !document.querySelector('#login').classList.contains('hidden'), document.querySelector('#shell').classList.contains('hidden')]"),
+                                 [None, None, None, 0, True, True])
+                PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#bch"); until(pg, "!!S.CFG && !!S.DATA")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            PageLogicBrowserTest._close(self, d, app, srv)
 
 
 class CategorizePeriodBrowserTest(unittest.TestCase):
@@ -8012,7 +10222,7 @@ class SafariAfterTheBodyTest(unittest.TestCase):
         self.assertIsNone(re.search(r"getReader\(\)", src), "a stream read: its parts go on in a task too")
         api = src[src.index("\nasync function api("):]
         api = api[:api.index("\n}\n")]
-        self.assertIn("data = await offOpen(await bodyOf(r, 'arrayBuffer')); } catch (e) { data = {}; }\n    await inTask();", api)
+        self.assertIn("data = await offOpen(await bodyOf(r, 'arrayBuffer')); } catch (e) { data = {}; unread = true; }\n    await inTask();", api)          # (an error only after it)
         self.assertIn("data = await bodyOf(r, 'json');", api)
 
     def test_never_between_resize_observers(self):

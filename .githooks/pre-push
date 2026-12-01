@@ -1,54 +1,41 @@
 #!/usr/bin/env python3
-"""Refuses a push to main that would undo another chat's version (git pre-push hook; the briefing turns it on in every
-clone with `git config core.hooksPath .githooks`). A version built on a stale main shows itself in two files every
-version touches: VERSION is not above the one on main, or CHANGELOG.md loses a line main has -- both happened when a chat
-squashed its work onto a newer main without rebasing (3.16.9, 3.16.21), and the other chats' changes were gone.
-Only main is checked; KONTOR_PUSH_OK=1 lets a deliberate exception through (e.g. a typo fixed in an old entry)."""
+"""Refuses a push to main that would undo another chat's version (git pre-push hook; the briefing, setup.sh and release.py
+turn it on in every clone with `git config core.hooksPath .githooks`). Git itself calls it for every push -- however the
+command is written (git -c ..., env git, /usr/bin/git, bash -c, a script): the lock does not hang on the spelling a chat's
+guard happens to read. It asks the same checks as that guard (.claude/hooks/guard.py, pushed_problem): what goes to main
+holds the main GitHub has at this moment, every commit on top is one proper version (VERSION raised, every changelog section
+kept, its own on top, with the clock's time), no line of a newer version is lost, no line of an old changelog entry gone --
+all of that happened when a chat squashed its work onto a newer main without rebasing (3.16.9, 3.16.21, 3.16.35), and the
+other chats' changes were gone. Only main is checked. KONTOR_PUSH_OK=1 (a weighed exception: docs/rules/parallel.md) leaves
+out only the lost lines -- never the newest main, never the version chain. KONTOR_SEEN: the main the work was built on
+(release.py says it; lines of versions already in it were changed on purpose). The check itself broken: refused, and said."""
+import importlib.util
 import os
-import re
 import subprocess
 import sys
 
-ZERO = "0" * 40
-
-
-def git(*args):
-    r = subprocess.run(["git"] + list(args), capture_output=True, text=True)
-    return r.returncode, r.stdout
-
-
-def version(sha):
-    code, out = git("show", "%s:VERSION" % sha)
-    m = re.match(r"\s*v?(\d+(?:\.\d+)*)\s*$", out) if code == 0 else None
-    return tuple(int(x) for x in m.group(1).split(".")) if m else None
-
-
-def problems(local, remote):
-    if remote == ZERO or local == ZERO or git("cat-file", "-e", remote + "^{commit}")[0] != 0:
-        return []                       # a new branch, a deletion, or main not known here: nothing to compare
-    out, old, new = [], version(remote), version(local)
-    if old and new and new <= old:
-        out.append("VERSION %s ist nicht höher als %s auf main" % (".".join(map(str, new)), ".".join(map(str, old))))
-    code, diff = git("diff", "--unified=0", remote, local, "--", "CHANGELOG.md")
-    gone = [line[1:] for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")]
-    if code == 0 and gone:
-        out.append("CHANGELOG.md verliert %d Zeile(n) von main, etwa: %s" % (len(gone), gone[0][:100]))
-    return out
-
 
 def main() -> int:
-    if os.environ.get("KONTOR_PUSH_OK") == "1":
+    mains = [p for p in (line.split() for line in sys.stdin) if len(p) == 4 and p[2] == "refs/heads/main"]
+    if not mains:
         return 0
-    found = []
-    for line in sys.stdin:
-        parts = line.split()
-        if len(parts) == 4 and parts[2] == "refs/heads/main":
-            found += problems(parts[1], parts[3])
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or here
+        path = next(p for p in (os.path.join(d, ".claude", "hooks", "guard.py") for d in (top, here)) if os.path.isfile(p))
+        spec = importlib.util.spec_from_file_location("kontor_guard", path)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        found = [guard.pushed_problem(top, local, remote, seen=os.environ.get("KONTOR_SEEN", ""), lines=os.environ.get("KONTOR_PUSH_OK") != "1")
+                 for _, local, _, remote in mains]
+    except Exception as e:                              # not let through unchecked
+        found = ["Die Prüfung selbst ist fehlgeschlagen (%s: %s) – .claude/hooks/guard.py muss neben .githooks liegen." % (type(e).__name__, e)]
+    found = [f for f in found if f]
     if not found:
         return 0
-    sys.stderr.write("Push nach main abgelehnt – dieser Stand würde fremde Versionen löschen:\n- " + "\n- ".join(found) +
-                     "\nDie Arbeit steht auf einem veralteten main: `python3 .claude/tools/release.py …` erneut – es holt, setzt "
-                     "darauf, prüft und nummeriert neu (von Hand: docs/rules/parallel.md).\n")
+    sys.stderr.write("Push nach main abgelehnt:\n" + "\n".join(found) +
+                     "\nVeröffentlichen: `python3 .claude/tools/release.py …` – es holt, setzt darauf, prüft und nummeriert neu "
+                     "(von Hand: docs/rules/parallel.md).\n")
     return 1
 
 

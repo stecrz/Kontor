@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   # first and fast: the commits of a push are one version after another -- none lowers VERSION or drops a version of the
-  # changelog (a push that got past the lock in .claude/hooks/guard.py turns red at once)
+  # changelog (a push that got past the locks in .githooks/pre-push and .claude/hooks/guard.py turns red at once)
   chain:
     name: Versionskette
     runs-on: ubuntu-24.04
@@ -122,6 +122,9 @@ jobs:
         env:
           TZ: Europe/Berlin
           KONTOR_FUZZ_SEEDS: "12"      # few fixed random cases per push (and all found before): the nightly run checks 1000 and new ones
+          # the browsers the step "Tools" installed: a test that would skip for the lack of one fails here (tests/conftest.py) --
+          # a run never turns green without the pages having been looked at
+          KONTOR_BROWSERS: ${{ matrix.python == '3.15' && 'chromium,webkit' || 'chromium' }}
         run: python -m pytest -q -rs --durations=10 ${{ matrix.tests }}       # -rs: what was skipped, and why; then the slowest tests
 
   # Kontor runs only on the Mac: what only a Mac can check -- Apple's own Python and Kontor's own (the build it names, really
@@ -170,11 +173,17 @@ jobs:
       - name: Model in the sandbox (no network at all, not even this Mac's -- only its own socket file)
         run: python3 tests/test_mac_model.py -v Rules
       - name: The real llama.cpp over its socket file (newest release and a tiny model, started by Kontor's own code)
-        continue-on-error: true           # needs GitHub, Hugging Face and llama.cpp's release of the day: it reports (to count like every step once it has held for some versions)
+        id: llama
+        continue-on-error: true           # needs GitHub, Hugging Face and llama.cpp's release of the day: it does not turn the run red -- the next step says so in the run's summary
         timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}   # GitHub answers a runner without a name only now and then (asked for the newest llama.cpp)
         run: python3 tests/test_mac_model.py -v RealLlama
+      - name: The real llama.cpp did not hold (a warning, the run stays green)
+        if: ${{ steps.llama.outcome == 'failure' }}
+        run: |
+          echo "::warning title=Echtes llama.cpp::Der Schritt mit dem echten llama.cpp ist fehlgeschlagen (Netz oder Kontors Code) – er färbt den Lauf nicht rot; sein Protokoll ansehen."
+          echo "### ⚠ Echtes llama.cpp: fehlgeschlagen (zählt nicht, hängt am Netz) – Protokoll des Schritts ansehen" >> "$GITHUB_STEP_SUMMARY"
       - name: Swift helpers
         run: |
           swiftc -O -o "$RUNNER_TEMP/touchid" src/access/touchid.swift
@@ -301,7 +310,6 @@ jobs:
           echo "everything gone"
       - name: Update from the version before (an installation of it gets this version over its own update, then Kontor's own Python)
         if: ${{ github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000' }}
-        continue-on-error: true           # new (3.17.12): watched for a few versions, then it counts like every step
         timeout-minutes: 15
         run: |
           OLD="$HOME/Applications/Kontor"

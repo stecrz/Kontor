@@ -3,7 +3,7 @@
 
 Commands (everything else only in the interface, after signing in -- the terminal is no way around it):
   start             run the service: web interface (http://127.0.0.1:8765/) and the scheduled syncs
-  open              open the interface in the browser (the service must run)
+  open              open the interface: Kontor's own app on this Mac, else the browser (the service must run)
   install           set up the service in the background (starts at login, keeps running); builds the Touch ID helper
   uninstall         remove Kontor: service, settings, data, log, data key (--program: the program folder too; --yes: without
                     the question) -- receipts and MoneyMoney stay; with the Kontor password or Touch ID
@@ -12,8 +12,8 @@ Commands (everything else only in the interface, after signing in -- the termina
 
 Datenordner: ~/Library/Application Support/Kontor (oder Umgebungsvariable KONTOR_DIR).
 Alle Daten dort sind verschluesselt; den Schluessel gibt nur die Anmeldung frei (Passwort oder Touch ID, access.py). Klartext
-sind nur kontor.log (ohne Kontonummern, Salden oder Passwoerter), start.json (Port, Adresse, Sprache -- keine Daten) und
-key.json (der Schluessel nur verpackt).
+sind nur kontor.log (ohne Kontonummern, Salden oder Passwoerter), service.out.log und service.err.log (was der Dienst sonst
+ausgibt, etwa wenn er nicht startet), start.json (Port, Adresse, Sprache -- keine Daten) und key.json (der Schluessel nur verpackt).
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def sources(root: str = HERE) -> List[str]:
     return [os.path.join(src, d) for d in names if d[:1] not in "._" and os.path.isdir(os.path.join(src, d))]
 
 
-# the areas first: a copy of a part left in the program folder by an older version (before 3.17.167) is never loaded
+# the areas first: a file of a part's name lying in the program folder itself is never loaded in its place
 sys.path[:0] = [p for p in sources() + [HERE] if p not in sys.path]
 
 # Before any other part of Kontor is loaded: `start` may hand the service to Kontor's own Python (pyboot.py) -- this process
@@ -50,7 +50,7 @@ sys.path[:0] = [p for p in sources() + [HERE] if p not in sys.path]
 try:
     import pyboot  # noqa: E402
     if __name__ == "__main__" and pyboot.is_start(sys.argv[1:]):
-        pyboot.start(HERE, sys.argv)
+        pyboot.start()                      # (nothing handed in: its folder is the one it lies in, the words are sys.argv)
 except Exception as _e:  # pragma: no cover
     sys.stderr.write("Kontor: its own Python could not be started (%s: %s) -- running in this one\n" % (type(_e).__name__, _e))
 
@@ -182,8 +182,8 @@ def ui_port(cfg: dict) -> int:
 
 
 def ui_url(cfg: dict) -> str:
-    scheme = "https" if (cfg.get("ui") or {}).get("tls_cert") else "http"
-    return "%s://127.0.0.1:%d/" % (scheme, ui_port(cfg))
+    """The interface on this Mac: always http on 127.0.0.1 -- a certificate serves only the address for other devices."""
+    return "http://127.0.0.1:%d/" % ui_port(cfg)
 
 
 def cmd_oeffnen(args) -> int:
@@ -256,7 +256,6 @@ def launchd_path(label: str = LAUNCHD_LABEL) -> str:
 
 
 def build_touchid() -> str:
-    import auth
     return auth.build_touchid(force=True)
 
 
@@ -379,7 +378,7 @@ def cmd_uninstall(args) -> int:
     import service
     if not args.yes:
         try:
-            ans = input(tr("deinstall_frage") + (" " + tr("deinstall_programmordner") if args.program else "") + " [j/N] ").strip().lower()
+            ans = input(tr("deinstall_frage") + (" " + tr("deinstall_programmordner") if args.program else "") + " " + tr("deinstall_ja_nein") + " ").strip().lower()
         except EOFError:
             ans = ""
         if ans not in ("j", "ja", "y", "yes"):
@@ -398,13 +397,17 @@ def cmd_uninstall(args) -> int:
         return 1
     if store is None:
         print(tr("s_cli_nicht_bestaetigt")); return 1
-    if sys.platform == "darwin":            # stop the service: launchd would start it again
-        stop_service()
     app = service.App.__new__(service.App)
     app.data_dir, app.program_dir, app.store, app.config = DATA_DIR, HERE, store, cfg
     lost = bool(why) or service.App.settings_lost(app)
     if why:
         log.warning("Uninstall: the settings do not read -- going on with the factory settings, the program folder stays")
+    no = service.App.uninstall_problem(app, program=args.program and not lost)
+    if no:                                  # folders that do not look like Kontor's: said before anything is touched -- the service runs on
+        print(no)
+        return 1
+    if sys.platform == "darwin":            # stop the service: launchd would start it again
+        stop_service()
     r = service.App.uninstall(app, program=args.program and not lost)
     if r.get("error"):
         print(r["error"])

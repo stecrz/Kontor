@@ -508,7 +508,8 @@ class Program(unittest.TestCase):
     def test_readable_and_the_same_as_itself(self):
         self.assertEqual([k for k in self.scan[0] if k[0] == "unreadable"], [])
         self.assertEqual(G.differences(self.scan[0], self.scan, set(self.files)), [])
-        self.assertEqual(sorted(k[1] for k in self.scan[0] if k[0] == "guard"), ["src/update/update_guard.py", "src/update/updates.py"])
+        self.assertEqual(sorted(k[1] for k in self.scan[0] if k[0] == "guard"),         # the check itself, and Kontor's own Python (G.WHOLE): kept as a whole
+                         ["src/update/pyboot.py", "src/update/pyruntime.py", "src/update/pyselftest.py", "src/update/update_guard.py", "src/update/updates.py"])
 
     def test_the_lists_are_true(self):
         """Every rule and every function named in update_guard is there; no function that hands things on has a name any list
@@ -521,10 +522,9 @@ class Program(unittest.TestCase):
         self.assertEqual(h["common"], [])
         self.assertEqual(sorted(k[2] for k in self.scan[0] if k[0] == "rule" and k[1] == "src/server/service.py"), sorted(G.RULES["src/server/service.py"]))
         # what hands on today: the open starters of programs and what passes a program's place on to them -- a short list
-        # (31: llm_local._ask_file hands on only the sandbox level, to ask an installed llama.cpp once about socket files;
-        # 32: receipt_text.pictures_of, like layout_of, only the data folder to the same helper in the same sandbox;
-        # 33: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last)
-        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 33, h["functions"])
+        # (31: receipt_text.pictures_of, like layout_of, only the data folder to the same helper in the same sandbox;
+        # 32: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last)
+        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 32, h["functions"])
         self.assertIn("run", h["functions"]["src/access/tls_cert.py"]); self.assertIn("_git", h["functions"]["src/update/updates.py"])
 
     def test_no_big_function_is_a_guarded_place(self):
@@ -571,6 +571,26 @@ class Program(unittest.TestCase):
                 ("the update check replaced while Kontor runs", {"report_py": b"\nimport updates\n\n\ndef send():\n    updates.review = lambda new: {'digest': '', 'findings': []}\n"})):
             with self.subTest(name):
                 self.assertTrue(self.found(**files), name)
+
+    def test_openfigi_follows_no_redirect_and_names_nothing(self):
+        """The names of securities (security_names.py): that no redirect is followed and that the name sent says nothing about
+        Kontor are rules -- a version that follows redirects again, or sends another name, is found as a changed rule (the
+        second review before 3.18.0: the class stood outside the check)."""
+        self.assertEqual(G.RULES["src/finance/security_names.py"], ("valid_isin", "redirect_request", "AGENT"))
+        follows = lambda b: b.replace(b"    def redirect_request(self, req, fp, code, msg, headers, newurl):\n        return None\n",
+                                      b"    def redirect_request(self, req, fp, code, msg, headers, newurl):\n        return super().redirect_request(req, fp, code, msg, headers, newurl)\n")
+        rel = "src/finance/security_names.py"
+        for name, change, what in (("redirects followed again", follows, "redirect_request()"),
+                                   ("another name sent", lambda b: b.replace(b'AGENT = "Mozilla/5.0 (compatible)"', b'AGENT = "Kontor/3.18 (" + __file__ + ")"'), "AGENT"),
+                                   ("the opener without the class", lambda b: b.replace(b"opener = urllib.request.build_opener(_NoRedirect)", b"opener = urllib.request.build_opener()"), None)):
+            with self.subTest(name):
+                new = change(self.files[rel])
+                self.assertNotEqual(new, self.files[rel])
+                found = G.compare({rel: self.files[rel]}, {rel: new})
+                self.assertTrue(found, name)
+                if what:                                                          # ... as a changed rule of its own, always asked about
+                    self.assertIn(("rule", "isin", "critical"), [(f["kind"], f["topic"], f["level"]) for f in found])
+                    self.assertTrue([f for f in found if f["kind"] == "rule" and f["what"].startswith(what)], found)
 
     def test_who_asks_the_sealed_reader(self):
         """The reader of the internet search is told where to connect in its request (address and hosts over stdin -- for any
@@ -1760,6 +1780,10 @@ class Settings(unittest.TestCase):
                     # the click is the approval, no second question (user, 2026-11-28): approved for the files shown; Kontor reads
                     # again, finds something else and shows that instead
                     dialogs = []; pg.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
+                    # ... for exactly what this page shows: a check in the background found other files meanwhile (the status the
+                    # page holds is renewed, the page is not drawn anew) -- the click approves what was shown, not those
+                    self.app.update_info = dict(self.info(finds[:2]), review={"digest": "f" * 64, "findings": finds[:2]})
+                    pg.evaluate("pollStatus()"); until(pg, "S.STATUS.update.review.digest === '%s'" % ("f" * 64))
                     pg.click("#up-install")
                     until(pg, "document.querySelectorAll('#up-review details.up-find').length === 1")
                     self.assertEqual(dialogs, [])

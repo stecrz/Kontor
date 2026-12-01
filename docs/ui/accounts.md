@@ -82,7 +82,14 @@ a month-end value may be missing.
 
 ### accounts.history.import — Saldenverlauf importieren
 Month-end (or daily) balances from a CSV or Excel file: a list (date, account, balance) or a table with dates in the header row or
-the first column; per month the last value counts. After a file is dropped a card shows, per column/account found in the file:
+the first column; per month the last value counts. A header names the balance only as a whole word (Saldo, Kontostand, Stand,
+Betrag, Wert, balance, amount, value; of several the one that says balance) – any other header over figures is an account's name
+(Depotwert, Wertpapierdepot), and a column of account names is one whose cells are text. A file separated by commas is refused,
+with the reason, where an amount with a comma in it (1,234.56 or 1234,56, not in quotes) could have been cut in two: a row wider
+than its header, one to three digits right before three digits with cents, a figure before the rest of one with words (56 EUR
+Haben), or a row with its date and several figures unless the header names each of their columns as an account (Datum,Giro,Depot)
+– never a wrong figure; with semicolons or as Excel that doubt does not arise. After a file is dropped a card shows, per
+column/account found in the file:
 **In der Datei** (its name), **Monate** (number of months with a value), **Zeitraum** (first – last month), **Konto in Kontor**
 (the account it goes to; "Vorschlag" = matched by name similarity, to check; "nicht übernehmen" = left out). "nur Monate übernehmen,
 für die noch kein eigener Wert eingetragen ist" keeps existing own values. Imported values are own month-end balances: for
@@ -188,7 +195,8 @@ repayment on the loan account, plus interest each month. Each loan is one foldab
 state – "✓ aktuell" (nothing to book) or "N Buchungen offen" (bookings the rule would make now; a click lists them in the side
 panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 - Name; Aktiv. **Konten**: Darlehenskonto (offline account), Zahlungen von (paying account), Art – Verbindlichkeit (the user pays)
-  or Forderung (the user receives).
+  or Forderung (the user receives). "Weitere Konten: …" below Zahlungen von: further paying accounts the rule holds (from a
+  package or the assistant) – they stay with it while an account is chosen above; set to none, the rule has no paying account.
 - **Rate erkennen**: IBAN der Gegenseite, oder Text enthält (text in the purpose), Ausschließen, wenn Text enthält.
 - **Zinsen**: Zinsmodell – Jahresbasis (rate × balance on 31 Dec of the year before, 1/12 per month), Restschuld monatlich (rate/12 ×
   balance of the month before), or keine Zinsen (instalments only); Zinssätze with start dates ("2026-01-01: 3,3"); Zinsbuchung (on

@@ -55,10 +55,18 @@ def parse_date_cell(v: Any) -> Optional[Tuple[str, str]]:
 
 
 def parse_number(v: Any) -> Optional[float]:
+    """The number in a cell, in German or English notation -- only one Kontor calculates with: finite and within the largest
+    amount it takes (model.AMOUNT_MAX, as a balance entered on the page). "nan", "inf" and "1e999" read as numbers too and
+    were saved as balances: the area's figures could not be shown, and the history window could not read its own answer."""
+    from model import AMOUNT_MAX
+    fits = lambda x: x if x == x and abs(x) <= AMOUNT_MAX else None
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
-        return float(v)
+        try:
+            return fits(float(v))
+        except OverflowError:                            # (a whole number beyond what a float holds)
+            return None
     if not isinstance(v, str):
         return None
     s = v.strip().replace("€", "").replace("EUR", "").replace(" ", "").replace(" ", "")
@@ -71,10 +79,10 @@ def parse_number(v: Any) -> Optional[float]:
     elif re.match(r"^-?\d{1,3}(,\d{3})+(\.\d+)?$", s):
         s = s.replace(",", "")
     try:
-        x = float(s)
+        x = fits(float(s))
     except ValueError:
         return None
-    return -x if neg else x
+    return None if x is None else -x if neg else x
 
 
 # ---------------------------------------------------------------------------
@@ -187,27 +195,85 @@ def read_csv_rows(text: str) -> List[List[Any]]:
     counts = {d: sample.count(d) for d in (";", "\t", ",")}
     delim = max(counts, key=lambda d: counts[d]) if any(counts.values()) else ";"
     rows = [r for r in csv.reader(io.StringIO(text), delimiter=delim) if any(str(c).strip() for c in r)]
-    if delim == "," and (_slipped(rows) or _split_amount(rows)):  # a comma inside an amount (1,234.56) not in quotes: the columns slip -- read nothing rather than wrong figures
-        raise ValueError(tr("s_csv_spalten_ungleich"))
+    if delim == ",":                  # a comma inside an amount (1,234.56 or 1234,56) not in quotes cuts it in two -- nothing rather than wrong figures
+        why = _comma_trouble(rows)
+        if why:
+            raise ValueError(tr(why))
     return rows
 
 
-_AMOUNT_HEAD = re.compile(r"[+\-−(]?\s*(?:€|\$|£|EUR|USD|CHF|GBP)?\s*[+\-−]?\d{1,3}")
-_AMOUNT_TAIL = re.compile(r"\d{3}(?:\.\d+)?[\-−]?\s*(?:€|\$|£|EUR|USD|CHF|GBP)?\)?")
+# a currency beside an amount: before it a sign or a code (¥1, CHF1), behind it also a short word (234.56 Fr., 56 Euro, 12 kr)
+_CUR_SIGN = r"[^\w\s.,;:()+\-−'\"]{1,3}"
+_AMOUNT = re.compile(r"[(+\-−]?\s*(?:%s|[A-Z]{3})?\s*[+\-−]?\d[\d.'\u00a0 ]{0,17}?\s*(?:%s|[^\W\d_]{1,5}\.?)?\s*[+\-−)]?" % (_CUR_SIGN, _CUR_SIGN))
+_AMOUNT_HEAD = re.compile(r"[(+\-−]?\s*(?:%s|[A-Z]{3})?\s*[+\-−]?\d{1,3}" % _CUR_SIGN)
+_AMOUNT_TAIL = re.compile(r"\d{3}\.\d+\s*(?:%s|[^\W\d_]{1,5}\.?)?\s*[+\-−)]?" % _CUR_SIGN)
+_AMOUNT_REST = re.compile(r"\d{1,3}(?:\.\d{1,2})?\s*(?:%s|[^\W\d_])" % _CUR_SIGN)      # the rest of an amount with words behind it (56 EUR Haben, 56 € S)
+# heads that name the balance itself -- the ones that say "balance" before the ones that only say "amount" (Betrag;Saldo: the
+# balance is read) -- and heads that name the column of the accounts' names
+_VALUE_HEADS = ("saldo", "kontostand", "balance", "stand", "wert", "value", "betrag", "amount")
+_ACCOUNT_HEADS = ("konto", "account", "bezeichnung")
+_LETTERS = re.compile(r"[^\W\d_]+")
 
 
-def _split_amount(rows: List[List[Any]]) -> bool:
-    """A cell of one to three digits right before a cell of exactly three digits: an amount written 1,234.56 that the separator
-    cut in two -- also where every row is as wide as the head (no head at all, or one with a column left empty). In a row with
-    its date (date, account, balance) any such pair counts -- two small whole figures side by side read the same: refused as
-    well, never guessed. In a row of several balances (dates in the head) whole figures stand side by side anyway: there only
-    a pair whose second part has cents (1 before 234.56)."""
-    for r in rows:
-        cells = [str(c).strip() for c in r]
-        dated = any(parse_date_cell(c) is not None for c in cells)
-        if any(_AMOUNT_HEAD.fullmatch(a) and _AMOUNT_TAIL.fullmatch(b) and (dated or "." in b) for a, b in zip(cells, cells[1:])):
-            return True
-    return False
+def _value_head(h: Any) -> Optional[int]:
+    """Does this head name the balance itself -- one of _VALUE_HEADS as a whole word (Saldo, Saldo EUR, Kontostand)? Never as a
+    part of a word: Depotwert, Wertpapierdepot, Bausparer Bestand are accounts' names, the figures below them their balances.
+    Returns its place in _VALUE_HEADS (the lower, the more a balance), None when it is none."""
+    got = [_VALUE_HEADS.index(w) for w in _LETTERS.findall(h.lower()) if w in _VALUE_HEADS] if isinstance(h, str) else []
+    return min(got) if got else None
+
+
+def _account_head(h: Any, below: List[Any], valued: bool) -> bool:
+    """Does this head name the column of the accounts' names (Konto, Account, Bezeichnung)? Only over cells that are text:
+    below "Girokonto" stand that account's balances -- each row would be an account named after its amount. Beside a column of
+    the balance (valued) bare account numbers are names too."""
+    if not isinstance(h, str) or not any(k in h.lower() for k in _ACCOUNT_HEADS) or _value_head(h) is not None:
+        return False
+    filled = [c for c in below if c is not None and str(c).strip()]
+    bare = lambda c: not isinstance(c, bool) and (isinstance(c, int) or isinstance(c, float) and c.is_integer()
+                                                  or isinstance(c, str) and c.strip().isascii() and c.strip().isdigit())
+    return bool(filled) and (sum(1 for c in filled if _is_text(c)) * 2 >= len(filled) or valued and all(bare(c) for c in filled))
+
+
+def _comma_trouble(rows: List[List[Any]]) -> Optional[str]:
+    """With a comma between the cells, an amount written 1,234.56 or 1234,56 without quotes is cut in two -- and the file reads
+    as if it held two figures. Returns the text of the refusal where that can be, None where it cannot: never a wrong figure.
+    Refused: a row wider than the head of its table (_slipped); one to three digits right before three digits with cents
+    (1 before 234.56); a figure right before the rest of one with words behind it (1234 before 56 EUR Haben); a row with its
+    date and more than one figure, unless the line above names each of their columns as an account (Datum,Giro,Depot or
+    Datum,Tagesgeld,Depotwert -- not Datum,Saldo,Notiz: _value_head) and the row is as wide as that line; a row of several
+    balances under dates that is narrower than its head. A cell counts as a figure also with a currency beside it (234.56 Fr., ¥1)."""
+    if _slipped(rows):
+        return "s_csv_spalten_ungleich"
+    cells = [[str(c).strip() for c in r] for r in rows]
+    dated = [[j for j, c in enumerate(r) if parse_date_cell(c) is not None] for r in cells]
+
+    def figure(c: str) -> bool:
+        return bool(c) and parse_date_cell(c) is None and (parse_number(c) is not None or _AMOUNT.fullmatch(c) is not None)
+    first = next((i for i, d in enumerate(dated) if d and any(figure(c) for c in cells[i])), None)      # the first row with its date and a figure
+    head = cells[first - 1] if first and not dated[first - 1] and any(_is_text(c) for c in cells[first - 1]) else None
+    valued = any(_value_head(h) is not None for h in head or [])
+    account = next((j for j, h in enumerate(head or [])
+                    if _account_head(h, [r[j] for r, d in zip(cells, dated) if d and j < len(r)], valued)), None)
+    # (a head with "Saldo": one balance per row -- for trusting several figures in a row also as a part of a word, "Endsaldo",
+    # "Buchungsbetrag": no account is called so, and the next column may be a note left empty)
+    names = head is not None and not valued and not any(k in h.lower() for h in head for k in ("saldo", "betrag", "balance", "amount"))
+    above = None                                         # the head of rows of several balances: the line with their dates
+    for r, d in zip(cells, dated):
+        if any(_AMOUNT_HEAD.fullmatch(a) and _AMOUNT_TAIL.fullmatch(b) for a, b in zip(r, r[1:])):
+            return "s_csv_spalten_ungleich"
+        if (d or above is not None) and any(figure(a) and a[-1:].isdigit() and j + 1 != account and j + 1 not in d and not figure(b)
+                                            and _AMOUNT_REST.match(b) for j, (a, b) in enumerate(zip(r, r[1:]))):
+            return "s_csv_spalten_ungleich"
+        figures = [j for j, c in enumerate(r) if j != account and figure(c)]
+        if len(d) >= 2 and not figures:
+            above = r
+        elif d:                                          # (also with two days in it: booking and value date)
+            if len(figures) > 1 and not (names and len(r) == len(head) and all(_is_text(head[j]) for j in figures)):
+                return "s_csv_mehrere_zahlen"
+        elif above is not None and len(r) < len(above) and len(figures) > 1:
+            return "s_csv_mehrere_zahlen"
+    return None
 
 
 def _slipped(rows: List[List[Any]]) -> bool:
@@ -282,8 +348,12 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
                 break
         lower = [str(c).strip().lower() if isinstance(c, str) else "" for c in (rows[header_row] if header_row is not None else [""] * width)]
         # Langformat mit Kontospalte?
-        acct_col = next((j for j, h in enumerate(lower) if any(k in h for k in ("konto", "account", "bezeichnung"))), None)
-        val_col = next((j for j, h in enumerate(lower) if any(k in h for k in ("saldo", "balance", "stand", "wert", "betrag", "value", "amount"))), None)
+        # the balance's column by its head -- a whole word (_value_head: "Wertpapierdepot" and "Depotwert" are accounts, each read
+        # under its name below), the one that says "balance" most; the accounts' names by theirs, over cells that are text
+        # (_account_head: "Kontostand" heads the balance, below "Girokonto" stand balances)
+        ranks = {j: _value_head(h) for j, h in enumerate(lower) if j != dj and _value_head(h) is not None}
+        val_col = min(ranks, key=lambda j: (ranks[j], j)) if ranks else None
+        acct_col = next((j for j, h in enumerate(lower) if j != dj and _account_head(h, [rows[i][j] for i, _ in hits], val_col is not None)), None)
         if acct_col is None:
             # Spalte mit ueberwiegend Text neben den Stichtagen = Kontoname (Langformat ohne Kopfzeile)
             for j in range(width):

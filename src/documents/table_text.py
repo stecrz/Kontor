@@ -506,9 +506,9 @@ def _decode(data: bytes) -> Tuple[str, str]:
 _CP1252 = {b: bytes([b]).decode("cp1252") for b in range(0x80, 0xA0) if b not in (0x81, 0x8D, 0x8F, 0x90, 0x9D)}
 
 
-def _delimiter(text: str) -> str:
+def _delimiter(text: str) -> Tuple[str, bool]:
     """What parts the fields: the sign (; tab , |) that cuts most of the first lines into the same number of fields, more than
-    one -- quotes respected; among equals the one German exports use first."""
+    one -- quotes respected; among equals the one German exports use first. And whether it parts any at all (else: one column)."""
     head = text[:200000]
     best, pick = (0.0, 0), ","
     for d in (";", "\t", ",", "|"):
@@ -526,7 +526,29 @@ def _delimiter(text: str) -> str:
         score = (round(often / float(n), 2) if n and width >= 2 else 0.0, width)
         if score > best:
             best, pick = score, d
-    return pick
+    return pick, best[0] > 0
+
+
+_COMMA_IN_FIGURE = re.compile(r"[^,]*\d,\d+(?!\d)[^,]*")       # a line's only comma: in a figure, digits before and behind it (however many)
+# what shows that such a comma belongs to its figure -- written so, it parts no fields: points for the thousands before a decimal
+# comma (1.234,56), a decimal point behind a comma for the thousands (1,234.56), money or per cent at the figure (12,50 €,
+# EUR 7,00, 19,00 %), quotes around it ("12,50")
+_COMMA_SHOWN = re.compile(r"(?<![\d.,])\d{1,3}(?:\.\d{3})+,\d|(?<![\d.,])\d{1,3},\d{3}\.\d|\d,\d+\s?(?:€|EUR\b|%)|(?:€|EUR)\s?[-+–−]?\d[\d.]*,\d"
+                          r'|^\s*"[^",]*\d,\d[^",]*"\s*$')
+
+
+def _decimal_commas(text: str) -> str:
+    """Whether a file's commas stand in its figures and part no fields -- a file of one column ("Betrag", "12,50", "0,125",
+    "1.234,56"); cut at them, it gave numbers the file does not hold (12 and 50, 0 and 125). "" no: a line has several commas,
+    or one that does not stand between digits. "," yes, and the file shows how it writes its figures (_COMMA_SHOWN): they are
+    read by the rules for figures as written. "?" every comma stands in a figure, but nothing tells 12,50 from the two fields
+    12 and 50, nor 1,234 from a thousand: one column, and what has a comma stays text -- never cut, never a number made up."""
+    lines = text[:200000].splitlines()
+    lines = [ln for ln in (lines[:-1] if len(text) > 200000 else lines) if ln.strip()][:200]      # (never a line cut in the middle)
+    found = [ln for ln in lines if "," in ln]
+    if not found or not all(_COMMA_IN_FIGURE.fullmatch(ln) for ln in found):
+        return ""
+    return "," if any(_COMMA_SHOWN.search(ln) for ln in found) else "?"
 
 
 def read_csv(data: bytes) -> dict:
@@ -550,8 +572,13 @@ def _read_csv(data: bytes) -> dict:
     text, how = _decode(data)
     if "\0" in text[:4000]:
         raise Unreadable("not a text file")
-    d = _delimiter(text)
+    d, parts = _delimiter(text)
+    one = "" if parts and d != "," else _decimal_commas(text)       # no other sign parts its fields, and its commas stand in figures:
+    if one:                                              # one column, cut at a sign the file does not have
+        d = next((c for c in "\x1f\x1e\x1d\x1c" if c not in text), ",")
+        one = one if d != "," else ""
     rows: List[Tuple[int, List[str]]] = []               # the lines with something in them, each with its number (an empty line counts, as in Excel)
+    joined: set = set()                                  # the cells put back together from two fields (below)
     count = 0
     try:
         for r, row in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=d)):
@@ -565,16 +592,23 @@ def _read_csv(data: bytes) -> dict:
                 raise Unreadable("more than %d cells in the file" % MAX_CELLS)
             if any(len(x) > MAX_CSV_FIELD for x in row):
                 raise Unreadable("a field of the file is too long (its quotes do not close?)")
-            rows.append((r, [x.strip() for x in row]))
+            fields, n = [x.strip() for x in row], len(row)
+            if d == "," and rows and n == len(rows[0][1]) + 1 and re.fullmatch(r"\d+(?:\.\d+)?\s*", row[-1]) and row[-2][-1:].isdigit():
+                # Miete,850,00 under a head of two names: one field more than the head has, digits right behind a figure -- a comma
+                # of the figure that was cut (850,00; 1,120.50), or two fields? Nobody can tell: kept together as text and counted
+                # as unsure, never 850 and "00" (a sum of the column would be 850)
+                fields[-2:] = [fields[-2] + "," + fields[-1]]
+                joined.add((r, n - 2))
+            rows.append((r, fields))
     except csv.Error:
         raise Unreadable("a field of the file is too long or its quotes do not close")
     if not rows:
         raise Unreadable("nothing in the file")
     figurish = lambda x: bool(x) and len(x) <= 40 and _FIGURISH.match(x) is not None
     ways: Dict[int, List[int]] = {}                      # per column: its figures that show their decimal sign -- the German way (12,5; 1.234,56), the English
-    for _, row in rows:
+    for r, row in rows:
         for c, x in enumerate(row):
-            w = _way(x) if figurish(x) else ""
+            w = _way(x) if figurish(x) and (r, c) not in joined else ""
             if w:
                 ways.setdefault(c, [0, 0])[w == "."] += 1
     de, en = sum(v[0] for v in ways.values()), sum(v[1] for v in ways.values())
@@ -589,17 +623,20 @@ def _read_csv(data: bytes) -> dict:
             if not x:
                 continue
             kind, v = "t", x
-            if figurish(x) or re.match(r"^\d{1,2}\.\d{1,2}\.\d{4}$", x):
+            if (r, c) in joined:
+                unsure += 1
+            elif figurish(x) or re.match(r"^\d{1,2}\.\d{1,2}\.\d{4}$", x):
                 kind, v = pdf_tables.figure(x, de=sign != ".", unsure=not shown.get(c))
-                if kind != "t" and not shown.get(c) and _SPACED_WHOLE.match(x):
+                if kind != "t" and ((not shown.get(c) and _SPACED_WHOLE.match(x)) or (one == "?" and "," in x)):
                     kind = "t"                           # 18 231 in a column that never shows decimals: eighteen thousand, or two numbers? text
+                                                         # (as 12,50 in a file that does not say whether its commas part fields)
                 if kind == "t" and pdf_tables.figure(x, de=sign != ".")[0] in ("n", "m", "p"):
                     unsure += 1                          # 12.345 in a column that never shows decimals: thousands or decimals? text
             cells[(r, c)] = (kind, v if kind != "t" else x, "")
     sh = {"name": "CSV", "hidden": False, "cells": cells, "rows": max(r for r, _ in cells) + 1, "cols": max(c for _, c in cells) + 1, "merged": [],
           "hidden_rows": set(), "hidden_cols": [], "no_value": 0, "as_written": True}
     return {"sheets": [sh], "date1904": False, "source": "csv", "decimal": sign, "unsure": unsure, "other_way": en if sign == "," else de,
-            "delimiter": {";": "semicolon", "\t": "tab", ",": "comma", "|": "bar"}[d], "encoding": how}
+            "delimiter": {";": "semicolon", "\t": "tab", ",": "comma", "|": "bar"}.get(d, "none"), "encoding": how}
 
 
 # -- for the model -----------------------------------------------------------------------------------------------------------
@@ -806,7 +843,7 @@ def _sums_within(formula: str, box: Tuple[int, int, int, int]) -> bool:
 
 
 # -- figures written as text (cells of a CSV file, texts in a workbook) ----------------------------------------------------------
-_FIGURISH = re.compile(r"^[-+–−(]?\s?(?:€|EUR\s?)?\d[\d.,' \u00a0\u202f]*[-–−)]?\s?(?:%|€|EUR|[SH])?$")
+_FIGURISH = re.compile(r"^[-+–−(]?\s?(?:(?:€|EUR)\s?)?\d[\d.,' \u00a0\u202f]*[-–−)]?\s?(?:%|€|EUR|[SH])?$")       # (€ 5,00 as EUR 5,00)
 
 
 _DE_WAY = re.compile(r"\d{1,3}(?:\.\d{3})+,\d+|\d+,\d{1,2}|\d+,\d{4,}")

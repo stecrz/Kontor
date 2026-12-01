@@ -16,7 +16,8 @@ Umfang: kleine Version – nur die geänderte Seite bzw. der geänderte Zustand,
    - Hierarchie: ein Seitentitel, klare Abschnitte, das Wichtigste oben; nichts doppelt.
    - Dunkelmodus gut lesbar (Kontrast, keine Pastelltöne), heller Modus ebenso.
    - Ausrichtung und Abstände; Zahlen rechtsbündig, negative rot; lange Namen und große Beträge brechen sauber um.
-   - iPhone: nichts abgeschnitten, keine waagrechte Scrollleiste, Bedienelemente groß genug.
+   - iPhone: nichts abgeschnitten, keine waagrechte Scrollleiste; Felder, Menüs, Knöpfe und Haken so groß wie am Mac – keine
+     vergrößerten Tippflächen, damit möglichst viel zu sehen ist (`CLAUDE.md`, Oberfläche).
    - Zustände: leer, lädt, Fehler, sehr viele Einträge.
    - Texte: Deutsch kurz und ohne Fachbegriffe, Einzahl/Mehrzahl, Englisch vorhanden; keine Erklärtexte, die schon im Tooltip oder in der Hilfe stehen.
    - Bedienung: bekannte Muster und Kürzel (⌘S speichert, Esc schließt, Enter bestätigt).

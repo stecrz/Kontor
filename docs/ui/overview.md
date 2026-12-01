@@ -92,9 +92,9 @@ Hover box of a month: the month, each part with its sign (Einnahmen, Ausgaben, I
 this chart. It is the upper part of the monthly chart in Cashflow.
 
 ### overview.months.head — Kopfzahl Monatlicher Cashflow
-"Bankguthaben 12 Monate +8.660 €": the change of the bank balances over all twelve closed months shown together – the sum of the
-twelve monthly changes (the dashed strokes), not a figure per month; green: the bank balances rose, red: they fell. Not a
-surplus: investing and financing are in it.
+"Bankguthaben 12 Monate +8.660 €": the change of the bank balances over all closed months shown together (twelve, or as many as
+there are yet: "Bankguthaben 5 Monate") – the sum of the monthly changes (the dashed strokes), not a figure per month; green:
+the bank balances rose, red: they fell, "±0 €" unchanged. Not a surplus: investing and financing are in it.
 
 ## overview.build — Vermögensaufbau
 For each building block of the area's wealth: what it is worth and how it changed in the twelve closed months named at the top
@@ -106,7 +106,7 @@ accounts at the end minus at the start ("±0 €" unchanged; green up, red down)
 bar from the middle line, to the right for a rise, to the left for a fall, its length relative to the largest change of all
 blocks. The small line below starts with the block's **value** (balance at the end of the last closed month, e.g. "420.000 €")
 and then tells how the change splits: "Geldfluss" = money that went in or out (contributions, purchases, saving,
-repayment: the change minus the change in value) and "Wert" = changes in value without money moving (the cash flow's
+repayment: the change minus the change in value, both in whole euros – the two parts add up to the change) and "Wert" = changes in value without money moving (the cash flow's
 Wertänderungen of its accounts). The debt block names instead what was repaid or newly borrowed.
 Hover box: block and period; each account (up to eight, largest first) with its value at the end and its change (or "vor …
 unbekannt"); "Übrige (n)" for the rest; then Geldfluss, Wert and "= Veränderung", and a note. "unbekannt": for an account of the
@@ -145,6 +145,8 @@ when nothing is open. Lines (yellow dot: to look at; grey: for information; blue
 - "n Buchungen warten auf Freigabe" – bookings the booking rules prepared, waiting for approval under Auto-Buchungen.
 - "n Umsätze ohne Kategorie – zuordnen" – transactions without a category in MoneyMoney in the areas and the period chosen under
   Kategorisieren (not this page's area); the same number as beside "Kategorisieren" in the sidebar.
+- "n Umsätze in MoneyMoney anders kategorisiert als in Kontor" – transactions Kontor entered a category for that carry another
+  one in MoneyMoney now (of all areas); leads to Kategorisieren → Konflikte.
 - "n Konten ohne bestätigte Zuordnung (Bereich, Position)" – new accounts (of all areas).
 - "Kategorie „X“ gemischt? n große Einzelzahlungen" / "n Kategorien gemischt? …" – categories with payments far larger than
   the rest (of all areas; see Konten & Regeln → Cashflow-Positionen, "gemischt?").
@@ -153,4 +155,6 @@ when nothing is open. Lines (yellow dot: to look at; grey: for information; blue
   change of net worth (difference over 1 €; Cashflow, check row).
 - up to three warnings of the area's report (e.g. balances carried backwards before a month, problems of a rule).
 - an update of Kontor (available, or waiting for approval) and a newer version for the assistant (blue).
+- Kontor's own Python: "Neueres Python verfügbar" (blue), or – yellow – that the Mac's Python gets no security updates any more
+  or that Kontor's own did not start; leads to Einstellungen → Updates.
 The counts are Kontor's own, as of the last report.

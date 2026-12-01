@@ -22,10 +22,12 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
    ```
    - Changelog-Punkte: Deutsch, aus Sicht des Nutzers (was er merkt), je Punkt eine Zeile mit wenigen Stichworten, keine
      Erklärungen; vorn der Bezug mit Doppelpunkt („KI-Assistent: …“, „Bilanz: …“; nur Regeln, Tests, CI: „Entwicklung: …“ – in der
-     Update-Anzeige ausgeblendet). `VERSION` und `CHANGELOG.md` schreibt nur das Skript.
+     Update-Anzeige ausgeblendet). `VERSION` und `CHANGELOG.md` schreibt nur das Skript. Nichts Persönliches in Betreff und
+     Punkten: das Skript liest sie mit den Mustern von `tests/test_privacy.py` und lehnt ab (4), bevor es etwas committet.
    - `--by` einmal je Klon: Modell und Link dieser Sitzung aus den Hinweisen der Sitzung (keine E-Mail, kein `Co-Authored-By`).
    - Während der Arbeit beliebig oft nur prüfen: `python3 .claude/tools/release.py --check [--tests …]`.
-   - „Prüfung läuft noch“ (Ausgang 5): denselben Befehl erneut – die Prüfung läuft im Hintergrund weiter.
+   - „Prüfung läuft noch“ (Ausgang 5): denselben Befehl erneut – die Prüfung läuft im Hintergrund weiter. Wurde der Aufruf
+     abgeschnitten (Zeitgrenze): ebenso – ein liegen gebliebener Versions-Commit wird von selbst zurückgenommen.
    - Rot (1): beheben, denselben Befehl erneut. Konflikt (3): beide Seiten erhalten, `git add`, `git rebase --continue`, erneut.
      Gesperrt (4): die Meldung sagt, was zu tun ist – nie umgehen. Meist fehlt beim Lösen eines Konflikts ein fremder Teil: ihn
      wieder aufnehmen, eigene Änderung darauf, erneut. Soll die eigene Änderung fremde Zeilen wirklich ersetzen: wörtlich erhalten,

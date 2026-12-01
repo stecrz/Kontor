@@ -93,8 +93,8 @@ one fitting credit at most five days from the rate, smaller than it (at least a 
 booked in the loan in those days; never a capital account or a deposit; otherwise as before:
 the rate under Unklar or expenses, the credit a change in value), Einlagen & Entnahmen der
 Gesellschafter (companies). Under each kind the loan accounts by name (as everywhere in the table, accounts of the area that share
-a name are told apart: each by its path -- its groups in MoneyMoney before the name -- and, where that is the same too, by the end
-of its number or a running number in brackets; two loans never share a row); "Nach Kategorie" = repayment or interest booked by a
+a name are told apart: each by its path -- its groups in MoneyMoney before the name -- and, where that is the same too, by the
+start of its id in brackets; two loans never share a row); "Nach Kategorie" = repayment or interest booked by a
 MoneyMoney category beside the loans (money in under a repayment category counts as Darlehensaufnahme, "Nach Kategorie"); "<area>:
 <account>" = a payment between two areas booked against a capital or loan account. Einlagen & Entnahmen der Gesellschafter also holds
 payments of a category with the position "Einlagen & Entnahmen" (partners outside the user's areas).

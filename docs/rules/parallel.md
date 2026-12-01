@@ -7,9 +7,15 @@ Teil von `CLAUDE.md` (Parallele Chats) – lesen bei einem Konflikt, einer Sperr
 entstand, holen, daraufsetzen (`rebase`), prüfen, Nummer aus dem frisch geholten `main` + 1, Changelog-Abschnitt oben, Sperre
 (`guard.push_check`), Push. Abgelehnt, weil ein anderer Chat schneller war: `VERSION` und `CHANGELOG.md` verworfen, neu
 daraufgesetzt, wieder geprüft, nächste Nummer. `VERSION` und `CHANGELOG.md` werden nie zusammengeführt – sie entstehen neu.
+Lehnt GitHub aus einem anderen Grund ab (geschützter Zweig, kein Schreibrecht, kein Netz), steht der Grund im Wortlaut da und
+das Skript hört auf; antwortet GitHub nicht, bricht es nach fünf Minuten ab. Wie auch immer es endet – Sperre, Ablehnung, kein
+Netz, ein Fehler der Sperre selbst, der Aufruf an der Zeitgrenze abgeschnitten –, liegt die Arbeit danach wieder als ein Commit
+ohne `VERSION` und Changelog im Klon (`send`, `finally`). Konnte es das nicht mehr selbst (hart beendet), nimmt der nächste
+Aufruf den liegen gebliebenen Versions-Commit zurück (`leftover`) und macht weiter – auch wenn `main` inzwischen weiter ist.
 
 Von Hand nur, wenn das Skript selbst kaputt ist – dieselben Schritte: `git pull --rebase origin main`; betroffene Tests; `VERSION`
-= `origin/main` + 1; Changelog-Abschnitt oben; direkt vor dem Versions-Commit, nach dem letzten `git fetch`:
+= `origin/main` + 1; Changelog-Abschnitt oben, Überschrift mit der Uhrzeit von der Uhr (`## X.Y.Z (JJJJ-MM-TT HH:MM)`, deutsche
+Zeit – ohne sie sperrt die Versionskette); direkt vor dem Versions-Commit, nach dem letzten `git fetch`:
 `git merge-base --is-ancestor origin/main HEAD` (sonst zurück zum Holen); eigene Zwischencommits zusammenfassen
 (`git reset --soft origin/main` nur dann!), ein Commit `X.Y.Z: …` mit Modell und Sitzungslink, `git push origin HEAD:main`.
 
@@ -21,18 +27,46 @@ geht (`git push origin --delete <zweig>`; die Versionsprüfung lässt das durch,
 leer ist oder sein Inhalt nachweislich in `main` steckt.
 
 ## Sperren und warum
-- `.claude/hooks/guard.py` vor jedem `git push` aus dem Chat und in `release.py`: neuester `main` in der eigenen Arbeit, jeder Commit
-  darüber hebt `VERSION` als Zahl, behält alle `## X.Y.Z`-Abschnitte und trägt oben seine eigene Version; keine Zeile, die eine
-  der neuesten Versionen auf `main` gebracht hat, geht verloren (außer in `HIGHLIGHTS.md`, das bewusst gestrafft wird – Fremdes
-  dort beim Zusammenführen erhalten). Maßgeblich ist die Herkunft: `release.py` merkt sich den `main`, auf dem die eigene Arbeit
-  entstand (`.git/kontor-seen`, auch über einen Konflikt-Halt hinweg). Zeilen von Versionen, die schon darin lagen, darf die Arbeit
+- Geprüft wird jeder Push nach `main` an drei Stellen mit derselben Prüfung (`guard.state_check`): neuester `main` in der eigenen
+  Arbeit, jeder Commit darüber hebt `VERSION` als Zahl, behält alle `## X.Y.Z`-Abschnitte und trägt oben seine eigene Version
+  mit der Uhrzeit des Commits; keine Zeile, die eine Version auf `main` gebracht hat, geht verloren (außer in `HIGHLIGHTS.md`,
+  das bewusst gestrafft wird – Fremdes dort beim Zusammenführen erhalten), kein alter Changelog-Eintrag wird geändert.
+  - `.githooks/pre-push` – Git selbst ruft ihn bei jedem Push auf, wie auch immer der Befehl geschrieben ist (`git -c … push`,
+    `env git push`, `/usr/bin/git`, `bash -c`, ein Skript): die Prüfung hängt nicht an der Schreibweise. Verglichen wird mit
+    dem Stand, den GitHub in diesem Augenblick hat. Eingeschaltet in jedem Klon (`git config core.hooksPath .githooks`: Lagebild,
+    `setup.sh`, `release.py`); fehlt `guard.py` oder bricht die Prüfung, wird abgelehnt.
+  - `.claude/hooks/guard.py` vor jedem Befehl des Chats – er liest die Wörter der Befehlszeile (`git_calls`), gibt die Meldung,
+    bevor etwas läuft, und sperrt, was am Hook vorbeiginge: `--no-verify`, ein anderes `core.hooksPath` (jede Form von
+    `git config`, die es nicht nur liest oder auf `.githooks` setzt), `git send-pack`, GitHubs Schnittstelle auf `git/refs`
+    (`gh api`, `curl`); dazu Force-Push in jeder Form (`-f` auch in `-qf`, `--force-with-lease`, `--mirror`, `+ref`), `main`
+    löschen, ein Zweig `claude/…` (auch wenn der Push ihn nicht nennt). Lange Optionen auch gekürzt, wie Git sie annimmt
+    (`--no-verif`, `--forc`). Ein Aufruf ist `git` als das Programm eines Befehls – nach `VAR=…` und nach Wörtern, die einen
+    Befehl starten oder einleiten (`sudo -u x`, `timeout 60`, `then`, `do`; `STARTS`) –, nicht als Wort, das ein anderes
+    Programm bekommt (`then echo git push`). Zeilen eines Here-Dokuments sind keine Befehle (Commit-Nachricht, geschriebene
+    Datei), außer eine Shell liest sie; nach `<<<`, nach `<<` in `(( … ))` und nach einem Here-Dokument ohne Endmarke wird
+    weitergelesen. Die Einstellungen fragen ihn für jedes Werkzeug (`.*`): er entscheidet nach dem Aufruf, nicht nach dem
+    Namen – eine Befehlszeile, eine gelesene Datei, alles, was mit `_host` zum Mac geht; alles andere endet sofort.
+  - in `release.py` vor dem Push (`guard_says`), mit dem gemerkten Ausgangsstand; auf GitHub danach der Job „Versionskette“.
+- Maßgeblich für verlorene Zeilen ist die Herkunft: `release.py` merkt sich den `main`, auf dem die eigene Arbeit
+  entstand (`.git/kontor-seen`, auch über einen Konflikt-Halt hinweg; dem Hook nennt es ihn als `KONTOR_SEEN`). Zeilen von
+  Versionen, die schon darin lagen, darf die Arbeit
   ändern – Git trägt die Änderung per Dreiwege-Merge auf den neuen `main` und meldet einen Konflikt, wo eine andere Version dieselbe
-  Stelle geändert hat; sie werden nur genannt („Bewusst geändert“). Fehlen Zeilen einer Version, die erst danach kam, sperrt es:
-  beim Lösen des Konflikts verloren oder ein alter Baum. Ein Push von Hand kennt den Ausgangsstand nicht und sperrt jede Zeile.
+  Stelle geändert hat; sie werden nur genannt („Bewusst geändert“). Fehlen Zeilen einer Version, die erst danach kam – gleich,
+  wie viele Versionen seither erschienen sind –, sperrt es: beim Lösen des Konflikts verloren oder ein alter Baum. Ein Push
+  von Hand kennt den Ausgangsstand nicht: dann zählt jede Zeile der neuesten acht Versionen.
 - `git reset` (soft oder gemischt) auf einen Stand außerhalb der eigenen Geschichte ist gesperrt (`guard.reset_check`): er setzt
   die eigenen Dateien unter einen fremden Stand, und der gemerkte Ausgangsstand stimmte nicht mehr. Eigene Commits zusammenfassen
-  (Ziel unterhalb von `HEAD`), Austragen aus dem Index und `--hard`/`--keep`/`--merge` dürfen. `.githooks/pre-push` prüft dasselbe gegen GitHub (`VERSION` höher, keine Changelog-Zeile
-  verloren), GitHub den ganzen Push (Job „Versionskette“).
+  (Ziel unterhalb von `HEAD`), Austragen aus dem Index und `--hard`/`--keep`/`--merge` dürfen. Ein Ziel, das sich hier nicht
+  auflösen lässt (`$B`, `$(git rev-parse …)`, ein unbekannter Name), sperrt – den Namen oder Hash ausschreiben; `git update-ref`
+  auf `HEAD` oder einen Zweig zählt wie ein Reset. Das übliche Zusammenfassen `git reset --soft $(git merge-base HEAD origin/main)`
+  darf: was die Arbeit mit `main` teilt, liegt immer in ihrer eigenen Geschichte.
+- Am Mac des Nutzers (`guard.mac_problem`, für jedes Werkzeug, das ihn erreicht): Kontors Datenordner nur mit seinem Wort,
+  MoneyMoneys Daten und Überweisungen nie. Gelesen wird der Aufruf, wie der Mac ihn liest – ohne Anführungszeichen und
+  Rückstriche, Ordner und Gesuchtes zusammengesetzt (`path` + `glob`), `Kontor` als Pfadteil neben `Library` bzw.
+  „Application Support“ auch nach `cd` dorthin oder hinter einem Platzhalter. Die Ordner, in denen alles liegt (`~/Library`,
+  „Application Support“, `Containers`), nie als Ganzes oder mit Platzhaltern – auch mit Erlaubnis nur der eine, ausgeschriebene Ordner.
+- Flacher Klon (Cloud-Sitzungen): das Lagebild holt `main` ohne `--depth`, damit die eigene Arbeit einen gemeinsamen Stand mit
+  `main` behält; fehlt er doch, sagt `release.py` es (`git fetch --deepen=200 origin main`) – nie „Nichts zu veröffentlichen“.
 - Anlass: 3.16.9 und 66ad67f (3.16.21) – `git reset --soft origin/main` auf altem Stand setzte einen alten Baum auf den neuen
   `main` und löschte fremde Versionen; 3.16.35 setzte bei richtiger Kette den Code von 3.16.32 zurück.
 - Anlass der Herkunft: 3.17.46 änderte bewusst die Karte, die 3.17.38–3.17.41 gebaut hatten – die alte Sperre
@@ -41,8 +75,9 @@ leer ist oder sein Inhalt nachweislich in `main` steckt.
   sie geschrieben hat – ihre hinzugefügten oder geänderten Wörter samt Wörtern drumherum (mindestens 12 Zeichen, `_added_parts`), eine
   neue Zeile ganz. Wer einen langen Absatz zusammenführt, den beide geändert haben, behält den fremden Teil und wird nicht gesperrt;
   ein zurückgedrehter Wert (`= 45` → `= 30`) oder ein weggelassener Satz sperrt weiter.
-- Abgelehnt: nie umgehen, sondern holen, daraufsetzen, neu nummerieren. `KONTOR_PUSH_OK=1` nur für diese Ausnahmen: ein Tippfehler in
-  einem alten Changelog-Eintrag (`.githooks/pre-push`); fremde Zeilen, die nur die eigene, entschiedene Änderung überholt, während
+- Abgelehnt: nie umgehen, sondern holen, daraufsetzen, neu nummerieren. `KONTOR_PUSH_OK=1` schaltet nur die Sperre verlorener
+  Zeilen ab – nie „neuester `main`“ und nie die Versionskette, weder im Guard noch im Hook – und nur für diese Ausnahmen: ein
+  Tippfehler in einem alten Changelog-Eintrag (Push von Hand); fremde Zeilen, die nur die eigene, entschiedene Änderung überholt, während
   erhalten bleibt, was die fremde Version damit wollte (eine Funktion umbenannt und ihr Aufruf mit ihr, ein Filter ersetzt und mit ihm
   sein Parameter – ihr Neues daneben bleibt) – ohne Rückfrage, im Ergebnis an den Nutzer die Zeilen und warum ihre Absicht erhalten
   bleibt; oder der Nutzer hat im Chat zugestimmt – nötig, sobald etwas verloren ginge, was die fremde Version wollte (nicht nur die

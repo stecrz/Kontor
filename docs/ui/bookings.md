@@ -42,7 +42,8 @@ amounts per month), a company's value unknown (foreign currency), a balance afte
 meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed. Also, beginning with
 "Kategorisieren:", category assignments that waited for this sync and were not entered: the transaction under that number is
 another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
-(named) – dropped, to be assigned again; shown until the next sync that finds a change.
+(named) – dropped, to be assigned again. These stay through every further sync until the user has opened Kategorisieren (which
+shows them above its list as well) at the Mac or on an added iPhone that may change things; the first sync after that lets them go.
 
 ## bookings.calc — Rechenwege (N)
 N = number of lines: how the rules computed, without warnings. E.g. "<rule>: Zinsbasis 2026 = 1.200.000,00 €, 3 % p.a. =
@@ -57,7 +58,8 @@ while listed. Columns: Datum, Konto (area below), Art, Betrag (€ as shown when
 below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again).
 
 ## bookings.created — Von Kontor angelegt N
-The bookings in MoneyMoney that carry Kontor's mark – read from MoneyMoney at every sync (Kontor keeps no list of its own), newest
+The bookings in MoneyMoney that carry Kontor's mark (bookings as Kontor makes them: no counterparty account, no booking text – not a
+bank payment whose sender wrote such a mark into its text) – read from MoneyMoney at every sync (Kontor keeps no list of its own), newest
 first; N = how many (at most 500; the table shows 300). Columns: Datum, Konto (area below), Art (from the mark), Betrag (as it stands
 in MoneyMoney now – a change made there counts), Text (purpose without the mark, else the counterparty), Markierung: #kontor-tx-<id>
 = repayment for the payment with that MoneyMoney id; #kontor-zins-2026-10 = interest for that month; #kontor-wert-20261104-1 = value

@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from model import MARK, TAG_RE, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, part
-from i18n import tr
+from i18n import tr, trn
 
 
 def bkey(account_uuid: str, tag: str) -> str:
@@ -321,7 +321,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
         return res
     other = [s.name for s in sources if not s.group and (s.currency or "EUR").upper() != (loan.currency or "EUR").upper()]
     if other:                    # Kontor does not convert: a payment in another currency is no repayment of the same amount --
-        res.warnings.append(tr("s_s_darlehen_waehrung") % (rule, ", ".join(other)))      # nothing is booked (the interest rests on them)
+        res.warnings.append(trn("s_s_darlehen_waehrung", len(other)) % (rule, ", ".join(other)))      # nothing is booked (the interest rests on them)
         return res
 
     ab = date.fromisoformat(cfg["from_date"])

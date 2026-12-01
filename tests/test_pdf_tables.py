@@ -1092,6 +1092,57 @@ class Tables(unittest.TestCase):
         self.assertEqual([F(t, False) for t in ("1,234.56", "(1,234.56)", "12.34", "1.234,56")], [("n", "1234.56"), ("n", "-1234.56"), ("n", "12.34"), ("t", "1.234,56")])
         self.assertTrue(P.amountlike("1.234,56 S")); self.assertTrue(P.amountlike("EUR 12,00")); self.assertFalse(P.amountlike("Bank 1")); self.assertFalse(P.amountlike("2026"))
 
+    def test_brackets_and_a_minus_never_turn_positive(self):
+        """(-2.500,00) is as negative as (2.500,00) and -2.500,00 -- brackets and a minus in them once cancelled each other
+        (the sum of a result's lines came out 13.000 instead of 7.000). Brackets with a plus: nobody can tell -- text."""
+        F = P.figure
+        for t in ("(2.500,00)", "-2.500,00", "2.500,00-", "(-2.500,00)", "(2.500,00-)", "(- 2.500,00)", "(–2.500,00)", "(−2.500,00)", "(2.500,00 −)"):
+            self.assertEqual(F(t), ("n", "-2500"), t)
+        self.assertEqual([F(t, False) for t in ("(2,500.00)", "-2,500.00", "2,500.00-", "(-2,500.00)", "(2,500.00-)")], [("n", "-2500")] * 5)
+        self.assertEqual([F(t) for t in ("(-12,00) S", "(-172,50) USD", "USD (-172,50)", "(-0,00)")], [("m", "-12 S"), ("m", "-172.5 USD"), ("m", "-172.5 USD"), ("n", "0")])
+        self.assertEqual([F(t) for t in ("+2.500,00", "2.500,00+", "2.500,00")], [("n", "2500")] * 3)       # (a plus alone stays what it was)
+        for t in ("(+2.500,00)", "(2.500,00+)", "-(2.500,00)", "(2.500,00)-", "(--2.500,00)", "(-2.500,00-)", "(-)", "()"):
+            self.assertEqual(F(t), ("t", t), t)                                        # no number at all, never a positive one
+        d = Doc()
+        d.put(40, 60, "Posten"); d.put(300, 60, "2026", "r"); d.put(420, 60, "2025", "r")
+        rows = [("Erlöse", "10.000,00", "9.500,00"), ("Aufwand", "(-2.500,00)", "(2.000,00-)"), ("Zinsen", "(-500,00)", "-400,00"), ("Ergebnis", "7.000,00", "7.100,00")]
+        for i, (label, a, b_) in enumerate(rows):
+            d.put(40, 76 + 13 * i, label); d.put(300, 76 + 13 * i, a, "r"); d.put(420, 76 + 13 * i, b_, "r")
+        b = P.book(d.layout())
+        self.assertEqual(grid(b["sheets"][0])[1:], [["Erlöse", "10000", "9500"], ["Aufwand", "-2500", "-2000"], ["Zinsen", "-500", "-400"], ["Ergebnis", "7000", "7100"]])
+        self.assertEqual((X.sum_range(b, None, "B2:B4")["sum"], X.sum_range(b, None, "C2:C4")["sum"], b["as_text"]), ("7000", "7100", 0))
+
+    def test_a_nought_in_front_is_a_code_with_decimals_too(self):
+        """01.2026 (a month) and 02.10 (a day) are no numbers where a point writes the decimals -- they became 1.2026 and 2.1.
+        Nor are the months without a nought in front (10.2025 to 12.2025, and 1.2025 to 9.2025: a column of months was partly
+        text, partly numbers).
+        0.50 stays a number; with a comma for the decimals nothing changed (no date is written 01,2026)."""
+        F = P.figure
+        self.assertEqual([F(t, False) for t in ("01.2026", "02.10", "007.5", "00.50", "-01.50", "(02.10)")],
+                         [("t", "01.2026"), ("t", "02.10"), ("t", "007.5"), ("t", "00.50"), ("t", "-01.50"), ("t", "(02.10)")])
+        self.assertEqual([F(t, False) for t in ("10.2025", "11.2025", "12.2025", "12.1999", "-12.2025", "(10.2026)", "12.2025 USD")],
+                         [("t", "10.2025"), ("t", "11.2025"), ("t", "12.2025"), ("t", "12.1999"), ("t", "-12.2025"), ("t", "(10.2026)"), ("t", "12.2025 USD")])
+        self.assertEqual([F(t, False) for t in ("1.2025", "9.2025", "3.1999", "-9.2025", "(1.2026)", "9.2025 USD")],
+                         [("t", "1.2025"), ("t", "9.2025"), ("t", "3.1999"), ("t", "-9.2025"), ("t", "(1.2026)"), ("t", "9.2025 USD")])
+        self.assertEqual([F("%d.2025" % m, False)[0] for m in range(1, 13)], ["t"] * 12)       # (a column 1.2025 to 12.2025 was nine numbers and three texts)
+        self.assertEqual([F(t, False) for t in ("13.2025", "12.2125", "12.202", "12.20255", "0.2025", "9.2125", "9.202", "9.20255", "10.20", "2025.12", "1,012.2025")],       # no month and its year: numbers as before
+                         [("n", "13.2025"), ("n", "12.2125"), ("n", "12.202"), ("n", "12.20255"), ("n", "0.2025"), ("n", "9.2125"), ("n", "9.202"), ("n", "9.20255"), ("n", "10.2"),
+                          ("n", "2025.12"), ("n", "1012.2025")])
+        self.assertEqual([F(t) for t in ("12.2025", "10.2025", "12,2025", "9,2025")], [("t", "12.2025"), ("t", "10.2025"), ("n", "12.2025"), ("n", "9.2025")])       # (with a comma for the decimals: as before)
+        self.assertEqual([F(t, False) for t in ("0.50", "0.5", "10.02", "-0.50", "0")], [("n", "0.5"), ("n", "0.5"), ("n", "10.02"), ("n", "-0.5"), ("n", "0")])
+        self.assertEqual([F(t) for t in ("01.2026", "02.10", "0800", "007", "0,50", "-0,50", "0,00", "0012,50")],
+                         [("t", "01.2026"), ("t", "02.10"), ("t", "0800"), ("t", "007"), ("n", "0.5"), ("n", "-0.5"), ("n", "0"), ("n", "12.5")])
+        d = Doc()
+        d.put(40, 60, "Item"); d.put(300, 60, "Amount", "r"); d.put(420, 60, "Period", "r")
+        rows = [("Revenue", "10,000.00", "12.2025"), ("Cost", "(2,500.00)", "01.2026"), ("Tax", "-500.00", "02.2026"), ("Fees", "1,250.50", "03.2026")]
+        for i, (label, a, b_) in enumerate(rows):
+            d.put(40, 76 + 13 * i, label); d.put(300, 76 + 13 * i, a, "r"); d.put(420, 76 + 13 * i, b_, "r")
+        b = P.book(d.layout())
+        sh = b["sheets"][0]
+        self.assertEqual((b["decimal"], grid(sh)[1:]), (".", [["Revenue", "10000", "12.2025"], ["Cost", "-2500", "01.2026"], ["Tax", "-500", "02.2026"], ["Fees", "1250.5", "03.2026"]]))
+        self.assertEqual([sh["cells"][(r, 2)][0] for r in range(1, 5)], ["t", "t", "t", "t"])       # (never 12.2025, 1.2026, 2.2026, 3.2026)
+        self.assertEqual((X.sum_range(b, None, "B2:B5")["sum"], X.sum_range(b, None, "C2:C5")), ("8250.5", {"sheet": "page 1", "range": "C2:C5", "sum": "0", "numbers_added": 0, "left_out": {"text": 4}}))
+
     def test_what_the_helper_hands_over_is_checked(self):
         with self.assertRaises(ValueError):
             P.book({"pages": "x"})
@@ -1111,6 +1162,115 @@ class Tables(unittest.TestCase):
         finally:
             P.MAX_ITEMS = old
         self.assertEqual(P.book({"pages": [], "count": 0})["sheets"], [])
+        # a whole number far too large as a place (JSON knows no limit): that word is left out, the page is read
+        words = [[400, 500, 300, 100, "Miete"], [3000, 500, 300, 100, "12,50"], [400, 640, 300, 100, "Strom"], [3000, 640, 300, 100, "7,25"]]
+        for at in range(4):
+            far = [10 ** 400 if i == at else v for i, v in enumerate([400, 780, 300, 100])] + ["weg"]
+            self.assertEqual(grid(P.book({"pages": [{"n": 1, "how": "pdf", "items": words + [far]}]})["sheets"][0]), [["Miete", "12.5"], ["Strom", "7.25"]], at)
+
+
+def listing(rows: list, per_page: int = 60) -> dict:
+    """Very many lines as a reader finds them, without the detour of a document: each row its words as (left edge, width, text)
+    in tenths of a point."""
+    pages: list = []
+    for i, row in enumerate(rows):
+        if i % per_page == 0:
+            pages.append({"n": len(pages) + 1, "w": 5950, "h": 8420, "how": "pdf", "items": []})
+        pages[-1]["items"] += [[x, 500 + (i % per_page) * 120, w, 100, text] for x, w, text in row]
+    return {"pages": pages, "count": len(pages), "cut": False}
+
+
+class LongLists(unittest.TestCase):
+    """Documents of hundreds of pages: no step may take the square of their lines, and none takes longer than MAX_SECONDS."""
+
+    def test_a_label_with_its_figure_on_every_line(self):
+        """16.000 lines "Zinssatz 4,25": each figure joins its label (_tails). Following every earlier one at each step took
+        17 seconds here; now it is a fraction of one."""
+        rows = [[(500, 400, "Zinssatz"), (940, 200, "%d,25" % (i % 9 + 1))] for i in range(16000)]
+        t0 = perf_counter()
+        b = P.book(listing(rows))
+        took = perf_counter() - t0
+        sh = b["sheets"][0]
+        self.assertEqual((len(b["sheets"]), sh["rows"], sh["cols"], sh["cells"][(0, 0)], sh["cells"][(15999, 0)]), (1, 16000, 1, ("t", "Zinssatz 1,25", ""), ("t", "Zinssatz 7,25", "")))
+        self.assertEqual(figures(b), [])                                               # (part of its label: no value of a table)
+        self.assertLess(took, 6.0)
+
+    def test_dashes_and_texts_in_a_column_between_figures(self):
+        """16.000 lines with a dash or a text between two columns of figures (_signs): asking every text against every dash
+        took 7 seconds; the answer is the same, found by bisection."""
+        rows = [[(500, 400, "Konto"), (1600, 400, "1.%03d,56" % (i % 900 + 100)), (3000, 50, "-") if i % 2 else (2800 + (i % 3) * 9, 150, "xyz"),
+                 (4100, 400, "2.%03d,10" % (i % 900 + 100))] for i in range(16000)]
+        spent = [0.0]
+        signs = P._signs
+
+        def timed(*a, **k):
+            t0 = perf_counter()
+            try:
+                return signs(*a, **k)
+            finally:
+                spent[0] += perf_counter() - t0
+        P._signs = timed
+        try:
+            b = P.book(listing(rows))
+        finally:
+            P._signs = signs
+        sh = b["sheets"][0]
+        self.assertEqual((sh["rows"], [sh["cells"].get((r, c)) for r in (0, 1) for c in range(sh["cols"])]),
+                         (16000, [("t", "Konto", ""), ("n", "1100.56", ""), ("t", "xyz", ""), ("n", "2100.1", ""), ("t", "Konto", ""), ("n", "1101.56", ""), None, ("n", "-2101.1", "")]))
+        self.assertLess(spent[0], 3.0)
+
+    def test_close_is_the_rule_pair_by_pair(self):
+        """_close answers exactly abs(edge - place) <= tolerance for any pair -- also right on the limit and with nothing given."""
+        self.assertEqual(P._close([], []), ([], []))
+        self.assertEqual(P._close([(10.0, 1.0)], []), ([False], []))
+        self.assertEqual(P._close([], [10.0]), ([], [False]))
+        self.assertEqual(P._close([(10.0, 1.0), (20.0, 0.0), (30.0, 2.0)], [11.0, 8.9, 20.0, 27.9, 32.0, 9.0, 11.1]), ([True, True, True], [True, False, True, False, True, True, False]))
+        row = [1.0, 2.0, 2.0, 5.0, 8.0]                                                # its search (no bisect with a key: Python 3.9 has none)
+        self.assertEqual([P._first(row, lo, hi, lambda x: x >= at) for lo, hi, at in ((0, 5, 0.0), (0, 5, 2.0), (0, 5, 9.0), (2, 4, 0.0), (2, 4, 6.0), (3, 3, 0.0), (0, 0, 0.0))],
+                         [0, 1, 5, 2, 4, 3, 0])
+        with open(P.__file__, encoding="utf-8") as fh:
+            self.assertEqual([ln for ln in fh.read().split("\n") if "bisect." in ln and "key=" in ln], [])
+        for seed in range(600):
+            rnd = random.Random(seed)
+            fixed = [round(rnd.uniform(0, 50), rnd.choice([0, 1, 1, 2, 6])) for _ in range(rnd.randint(0, 12))]
+            marks = [(rnd.choice(fixed) if fixed and rnd.random() < 0.6 else rnd.uniform(0, 50), rnd.choice([0.0, 0.35, 3.15, 3.5, 0.35 * 9.7, rnd.uniform(0, 6)])) for _ in range(rnd.randint(0, 9))]
+            places = [rnd.choice(fixed) if fixed and rnd.random() < 0.5 else (rnd.choice(marks)[0] + rnd.choice([-1, 1]) * rnd.choice(marks)[1] if marks and rnd.random() < 0.6 else rnd.uniform(0, 50))
+                      for _ in range(rnd.randint(0, 14))]
+            self.assertEqual(P._close(marks, places), ([any(abs(e - x) <= tol for x in places) for e, tol in marks],
+                                                       [any(abs(e - x) <= tol for e, tol in marks) for x in places]), seed)
+
+    def test_a_document_that_takes_too_long_is_given_up(self):
+        """book() has a time limit (MAX_SECONDS, like a file table_text reads): asked in its loops, said as table_text's
+        "cannot be read" -- and the next document starts with its own time."""
+        d, _ = statement(pages=2)
+        lay = d.layout()
+        want = P.book(lay)
+        real, ticks = P.time, [0]
+
+        class Clock:                                                                   # every look at the clock: a second later
+            @staticmethod
+            def monotonic() -> float:
+                ticks[0] += 1
+                return float(ticks[0])
+        P.time = Clock
+        try:
+            with self.assertRaises(X.Unreadable) as e:
+                P.book(lay)
+            self.assertEqual((str(e.exception), ticks[0]), ("reading the file takes too long", P.MAX_SECONDS + 2))      # (given up at once, not at the end)
+            P._in_time()                                                               # outside book(): no limit left behind
+        finally:
+            P.time = real
+        self.assertEqual(P.book(lay), want)
+        old = P.MAX_SECONDS
+        try:
+            P.MAX_SECONDS = -1
+            with self.assertRaises(X.Unreadable):
+                P.book(lay)
+            with self.assertRaises(ValueError):                                        # (what is no layout at all is still said so)
+                P.book({"pages": "x"})
+        finally:
+            P.MAX_SECONDS = old
+        self.assertEqual(P.book(lay), want)
 
 
 class TightTables(Tables):

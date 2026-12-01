@@ -963,7 +963,9 @@ class ClickPathTest(_Kontor, unittest.TestCase):
             try:
                 browsers["webkit"] = p.webkit.launch()
             except Exception:
-                pass                       # Safari's engine not installed here: Chromium only
+                if F.browser_wanted("webkit"):
+                    raise                  # GitHub's run installs it: there it has to start
+                # (Safari's engine not installed here: Chromium only)
             try:
                 for seed in F.fuzz_seeds("Klickpfade", "KONTOR_CLICK_SEEDS", 3, FOUND_CLICKS):
                     with self.subTest(seed=seed), F.case(seed):
@@ -1255,7 +1257,9 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                 try:
                     engines.append(p.webkit.launch())
                 except Exception:
-                    pass                       # Safari's engine not installed here: Chromium only
+                    if F.browser_wanted("webkit"):
+                        raise                  # GitHub's run installs it: there it has to start
+                    # (Safari's engine not installed here: Chromium only)
                 for b in engines:
                     errors = []
                     ctx = b.new_context(**TT.DEVICES["iphone"]); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
@@ -1341,7 +1345,9 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                 try:
                     engines.append(p.webkit.launch())
                 except Exception:
-                    pass                       # Safari's engine not installed here: Chromium only
+                    if F.browser_wanted("webkit"):
+                        raise                  # GitHub's run installs it: there it has to start
+                    # (Safari's engine not installed here: Chromium only)
                 for b in engines:
                     name, errors = b.browser_type.name, []
                     ctx = b.new_context(viewport={"width": 1440, "height": 900}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))

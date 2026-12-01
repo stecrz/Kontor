@@ -21,7 +21,7 @@ import tempfile
 import base64
 import binascii
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from i18n import tr
 
@@ -167,8 +167,46 @@ def pictures_of(data: bytes, data_dir: str) -> Dict[str, Any]:
 
 # -- what a receipt says ---------------------------------------------------------------------------------------------------------
 
-_AMOUNT = re.compile(r"(?<![\d.,])(-?\d{1,3}(?:[.\u00a0\u202f]\d{3})*,\d{2}|-?\d+,\d{2}|-?\d{1,3}(?:,\d{3})*\.\d{2}|-?\d+\.\d{2})(?![\d])\s*(?:€|EUR)?")      # a plain space is no thousands separator (1 150,00: one at 150,00)
-_TOTAL = re.compile(r"(?i)\b(gesamt\w*|summe|endbetrag|rechnungsbetrag|zu zahlen|zahlbetrag|total|amount due|betrag)\b")
+# an amount as written, with two decimals -- never a piece of something longer (a date 14.12.2026, a figure 1.234,567 or
+# 1'190.00 without its thousand) and never a rate (19,00 %); a plain space is no thousands separator (1 150,00: one at 150,00).
+# A minus right behind it makes it negative (119,00-)
+_AMOUNT = re.compile(r"(?<![\d.,])(?<!\d['’])([-−]?(?:\d{1,3}(?:['’]\d{3})+[.,]\d{2}|\d{1,3}(?:[.\u00a0\u202f]\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}))"
+                     r"(?!\d|[.,]\d|\s*%)([-−](?![\w(]))?")
+_ROUND = re.compile(r"(\d{1,3}(?:\.\d{3}){1,2}|\d{1,8})[.,][-–—]{1,2}(?![\w,])")       # 45,- and 1.190,-- (45.-): a round amount
+_MONEY = r"(?:€|us\$|\$|£|(?<![^\W\d_])(?:euro|eur|usd|chf|sfr|gbp|pln|czk|dkk|sek|nok|jpy)\b)"       # (as pdf_tables knows it)
+_SPACED = re.compile(r"(?i)%s\s?(\d{1,3}(?: \d{3})+,\d{2})(?![\d.,])" % _MONEY)       # EUR 1 190,00: thousands parted by a blank -- read so only right behind the money
+_WHOLE = re.compile(r"(?i)(\d{1,8})\s?%s|%s\s?(\d{1,8})(?![\w.,'’]|\s\d{3})" % (_MONEY, _MONEY))      # 1190 EUR, EUR 250: a whole amount, named with its money
+_DAY = re.compile(r"(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])")       # 14.12: it may be a day and its month
+_TIME = re.compile(r"(?:[01]?\d|2[0-3])\.[0-5]\d")                     # 14.30: it may be a time of day
+_CLOCK = re.compile(r"\s?Uhr\b")
+_HINTS = r"(?:bis zum|bis|zum|am|vom|ab|um|by|until|on|before|f(?:ä|ae)llig(?: am| bis| zum)?|uhrzeit|zeit|time|datum|date)"       # a day or a time of day follows
+_HINT = re.compile(r"(?i)\b%s[\s:]*$" % _HINTS)
+_HINTWORD = re.compile(r"(?i)%s\b[\s:]*" % _HINTS)
+_WHEN = re.compile(r"\d{1,2}[./]\d{1,2}[./]\d{2,4}(?!\d)|\d{4}-\d{2}-\d{2}(?!\d)|\d{1,2}:\d{2}(?::\d{2})?(?!\d)(?:\s?Uhr\b)?")       # a date or a time of day, written out
+_DAYTIME = re.compile(r"(?i)\d{1,2}\.\d{2}(?!\d)\.?(?:\s?Uhr\b)?|(?:19|20)\d\d(?![\w.,]|\s?%s)" % _MONEY)       # 14.12, 03.10., 14.30 Uhr: a day or a time of day, written short -- or a year (2025, not 2025 EUR)
+_UNITS = r"(?-i:x|g|l|m|h)|×|stk|stck|st(?:ü|ue)ck|st|kg|ltr|liter|ml|cm|km|qm|m²|kwh|std|punkte|pkt|points|pcs|cent|ct"
+_UNIT = re.compile(r"(?i)\s?(?:%s)(?!\w)" % _UNITS)                    # behind a figure: a quantity, no amount (12,50 kg, 3,00 Stk)
+_QUANT = re.compile(r"(?i)\d+(?:[.,]\d+)?\s?(?:%s|positionen|position|pos|artikel|teile|items?)(?!\w)\.?" % _UNITS)       # 2 Artikel, 3,5 kg
+_TIMES = re.compile(r"\d+(?:[.,]\d+)?\s?[x×*]\s?\d[\d.,]*")              # 3 x 4,00: so many at the price of one
+_RATE = re.compile(r"\d+(?:[.,]\d+)?\s?%")
+# the words that name the total: what is to pay (1st group), the invoice's amount (2nd), a sum (3rd) -- an earlier group counts
+# before a later one (Gesamt 119,00 / Rabatt -19,00 / Zu zahlen 100,00). "Gesamt" only alone or with a word for money behind:
+# Gesamtgewicht, Gesamtmenge and Gesamtersparnis name none
+_TOTAL = re.compile(r"(?i)\b(?:(zu (?:zahlen|(?:ü|ue)berweisen)(?:der betrag)?|zahlbetrag|endbetrag|endsumme|total amount due|amount due|total due|balance due)"
+                    r"|((?:gesamt)?rechnungs(?:end|gesamt)?betrag|rechnungssumme|invoice amount|invoice total|grand total)"
+                    r"|(gesamt(?:betrag|summe|preis|kosten|brutto)?|summe|total(?: amount)?|betrag|brutto(?:betrag|summe)?))\b")
+_NO_TOTAL = re.compile(r"(?i)[\s:]*(?:savings|saved|ersparnis|gespart|rabatt\w*|discount\w*|punkte|points|gewicht|weight|menge|anzahl|quantity)\b")      # behind such a word: Total savings
+_NO_TOTAL_BEFORE = re.compile(r"(?i)\b\w*(?:punkte|points|rabatt|ersparnis|savings|discount)[\s:]+$")         # ... or before it: Punkte gesamt
+_PART = re.compile(r"(?i)[\s:]*(?:netto|net|mwst|ust|vat|tax|mehrwertsteuer|umsatzsteuer|steuer|exkl|excl|zzgl)\b")         # right behind it (Summe netto, Total tax, Total excl. VAT) ...
+_PART_BEFORE = re.compile(r"(?i)\b(?:netto|net|mwst|ust|vat|tax|steuer)[\s-]+$")                           # ... or before it (USt-Betrag): one amount there is a part, no total
+_PART_LINE = re.compile(r"(?i)(?<![^\W\d_])(?:netto\w*|net|mwst|ust|vat|tax|mehrwertsteuer|umsatzsteuer|steuer)(?![^\W\d_])")      # a line of the tax or the net amount (no Taxi, no Internet)
+_DIRECT = re.compile(r"(?i)[\s:*]*(?:%s[\s:*]*)?" % _MONEY)             # between such a word and its figure: a colon, the money -- "right at it"
+# what may stand between a word naming the total and its amounts (net, tax, what is to pay) -- any other word ends them:
+_SEP = re.compile(r"[\s:;,.()\[\]=+*/|'\"·…_]+|[-–—]+(?=\s|$)")
+_ALSO = re.compile(r"(?i)(?:%s|(?:netto|net|gross|mwst|ust|vat|tax|inkl|incl|zzgl|exkl|excl|mehrwertsteuer|umsatzsteuer|steuer)(?!\w)\.?)" % _MONEY)
+_LINK = re.compile(r"(?i)(?:ist|is|betr(?:ä|ae)gt|lautet|von|of|(?:ü|ue)ber|in h(?:ö|oe)he von|in|inklusive|including|(?:der|dieser) rechnung|zahlbar|f(?:ä|ae)llig|payable|due)(?!\w)")       # before the first of them only
+_FIGURISH = re.compile(r"[-+–−]?\d")
+_ONLY = re.compile(r"(?i)(?:%s|[\s:;,.()=+*/|-])*" % _MONEY)
 _DATE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\b|\b(\d{4})-(\d{2})-(\d{2})\b")       # 3.10.2026, 03/10/2026 (day first), 2026-10-03
 _MONTHS = {"jan": 1, "januar": 1, "january": 1, "jän": 1, "feb": 2, "februar": 2, "february": 2, "mär": 3, "märz": 3, "maerz": 3, "mar": 3, "march": 3,
            "apr": 4, "april": 4, "mai": 5, "may": 5, "jun": 6, "juni": 6, "june": 6, "jul": 7, "juli": 7, "july": 7, "aug": 8, "august": 8,
@@ -177,42 +215,193 @@ _MONTHS = {"jan": 1, "januar": 1, "january": 1, "jän": 1, "feb": 2, "februar": 
 _M = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _DATE_DM = re.compile(r"(?i)\b(\d{1,2})\.?\s*(%s)\.?\s+(\d{4})\b" % _M)          # 3. Oktober 2026, 3 Oct 2026
 _DATE_MD = re.compile(r"(?i)\b(%s)\.?\s+(\d{1,2}),?\s+(\d{4})\b" % _M)            # October 3, 2026
-_IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?)\b")
+_GAP = "[ \u00a0\u2007\u2009\u202f]"                 # what may part an IBAN's groups: a blank of any width -- never the end of the line
+_IBAN = re.compile(r"(?<![A-Z0-9])[A-Z]{2}[0-9]{2}(?:%s?[A-Z0-9]){11,30}" % _GAP)       # where one may stand: its country and check digits, then letters and digits
+_GOES_ON = re.compile(r"[A-Z0-9]|%s[0-9]" % _GAP)       # behind what has an IBAN's length: the number is longer than one
+# how long an IBAN is, by its country (the IBAN registry) -- the same table as web_search.IBAN_LENGTH (test_receipt_text holds
+# them equal); kept here too, so that reading a receipt does not load the internet search
+IBAN_LENGTH = {"AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22, "BI": 27, "BR": 29, "BY": 28, "CH": 21, "CR": 22,
+               "CY": 28, "CZ": 24, "DE": 22, "DJ": 27, "DK": 18, "DO": 28, "EE": 20, "EG": 29, "ES": 24, "FI": 18, "FK": 18, "FO": 18, "FR": 27, "GB": 22,
+               "GE": 22, "GI": 23, "GL": 18, "GR": 27, "GT": 28, "HN": 28, "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IQ": 23, "IS": 26, "IT": 27, "JO": 30,
+               "KW": 30, "KZ": 20, "LB": 28, "LC": 32, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "LY": 25, "MC": 27, "MD": 24, "ME": 22, "MK": 19, "MN": 20,
+               "MR": 27, "MT": 31, "MU": 30, "NI": 28, "NL": 18, "NO": 15, "OM": 23, "PK": 24, "PL": 28, "PS": 29, "PT": 25, "QA": 29, "RO": 24, "RS": 22,
+               "RU": 33, "SA": 24, "SC": 31, "SD": 18, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "SO": 23, "ST": 25, "SV": 28, "TL": 23, "TN": 24, "TR": 26,
+               "UA": 29, "VA": 22, "VG": 24, "XK": 20, "YE": 30}
 
 
-def _num(s: str) -> Optional[float]:
-    s = s.replace("\u00a0", "").replace("\u202f", "")
-    if re.fullmatch(r"-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2}", s):
-        s = s.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"-?\d{1,3}(?:,\d{3})*\.\d{2}|-?\d+\.\d{2}", s):
-        s = s.replace(",", "")
-    else:
-        return None
-    try:
-        return round(float(s), 2)
-    except ValueError:
-        return None
+def _amounts(line: str, comma: bool = False, named: Tuple[int, ...] = ()) -> List[Tuple[int, int, float]]:
+    """The amounts of a line, each with where it begins and ends: by the rules of a document's figures (pdf_tables.figure --
+    03.10 is no amount: none begins with a nought). A minus right behind makes it negative (119,00-); with its unit behind it
+    is a quantity and no amount (12,50 kg); right behind the money, thousands may be parted by a blank (EUR 1 190,00).
+    Written with a point, a figure may be a day or a time of day instead. Right at a word naming the total (named: where
+    such words end -- a colon or the money between them at most) it is the amount: "Summe 12.10", also where the other
+    amounts are written with a comma (comma) -- there only "Summe 14.12." with its point behind is none. Elsewhere it is none
+    with "Uhr" behind, behind a word that announces a day or a time (bis, am, by, until: _HINT), as a day with its point
+    behind (14.12.), and where amounts are written with a comma whenever it may be a day or a time (14.12, 14.30)."""
+    import pdf_tables                                    # (its rules for a figure as written; no part of it reads a file)
+    out, k = [], 0                                        # (k: how many of those words end before the figure)
+    spaced = {m.end(1): m.start(1) for m in _SPACED.finditer(line)}
+    for m in _AMOUNT.finditer(line):
+        start, s = m.start(), m.group(1).replace("−", "-")
+        if spaced.get(m.end(1), start) < start:
+            start = spaced[m.end(1)]
+            s = line[start:m.end(1)].replace(" ", "")
+        point = s[-3] == "."
+        if _UNIT.match(line, m.end()):
+            continue
+        if point:
+            day, dot = _DAY.fullmatch(s) is not None, line[m.end():m.end() + 1] == "."
+            maybe = day or _TIME.fullmatch(s) is not None
+            if _CLOCK.match(line, m.end()) or (maybe and _HINT.search(line, max(0, start - 24), start)):
+                continue
+            while k < len(named) and named[k] <= start:
+                k += 1
+            if k and _DIRECT.fullmatch(line, named[k - 1], start):
+                if comma and day and dot:
+                    continue
+            elif (comma and maybe) or (day and dot):
+                continue
+        kind, v = pdf_tables.figure(s.replace("’", "'"), de=not point)
+        if kind == "n" and abs(float(v)) < 1e8:
+            v = round(float(v), 2)
+            out.append((start, m.end(), -v if m.group(2) and v > 0 else v))
+    return out
+
+
+def _named(line: str, at: int, found: Dict[int, Tuple[int, float]], stops: set) -> Tuple[List[float], bool]:
+    """What a word naming the total names (it ends at `at`): the amounts behind it, up to the next word that is not the money
+    or a word of the tax (EUR, netto, MwSt, inkl. ...) -- "Summe EUR 23,45 Bar 50,00" names 23,45, never what was given or
+    a customer's number further on. Passed over: a rate (19 %), a quantity (2 Artikel, 3,5 kg, 3 x 4,00), a date, a day or a
+    time behind bis, am, by ... Only here a round amount (45,-) and a whole one named with its money (1190 EUR) are read.
+    The second value: a figure stands there that cannot be read as its amount (1 150,00, 1.250 €, a bare 14.12 or 2025 with
+    no amount behind it) -- the total then stays unknown, it is never the largest of the rest."""
+    got: List[float] = []
+    pos, unsure = at, False
+    while pos < len(line) and pos not in stops:
+        m = _SEP.match(line, pos) or _TIMES.match(line, pos)
+        if m is None and pos in found:
+            pos, v = found[pos]
+            got.append(v)
+            continue
+        m = m or _RATE.match(line, pos) or _QUANT.match(line, pos)
+        if m is None:
+            hint = _HINTWORD.match(line, pos)
+            day = hint.end() if hint else pos
+            m = _WHEN.match(line, day) or _DATE_DM.match(line, day) or _DATE_MD.match(line, day)
+            if m is None and day not in found:
+                m = _DAYTIME.match(line, day)
+                unsure = unsure or (m is not None and hint is None)        # (no word says it is a day: it may have been the amount)
+        if m is None:
+            m = _ROUND.match(line, pos) or _WHOLE.match(line, pos)
+            if m is not None:
+                got.append(float(m.group(m.lastindex).replace(".", "")))
+        if m is None:
+            m = _ALSO.match(line, pos) or (None if got else _LINK.match(line, pos))
+        if m is None:
+            unsure = unsure or _FIGURISH.match(line, pos) is not None
+            break
+        pos = m.end()
+    return got, unsure and not got
+
+
+def _before(line: str, upto: int, found: List[Tuple[int, int, float]]) -> List[float]:
+    """The amounts before a word naming the total (it begins at `upto`), where nothing but them and their money stands there
+    ("119,00 EUR Gesamtbetrag")."""
+    got: List[float] = []
+    at = 0
+    for a, b, v in found:
+        if b > upto:
+            break
+        if not _ONLY.fullmatch(line, at, a):
+            return []
+        got.append(v)
+        at = b
+    return got if got and _ONLY.fullmatch(line, at, upto) else []
+
+
+def _pick(values: List[float]) -> Optional[float]:
+    """Of the amounts one word names, the largest -- where the others may be its parts: the tax in it (up to 30 %), the net
+    amount before it (from 75 %). "Summe 100,00 19,00 119,00" is 119,00; of "Summe 100,00 150,00" nobody can tell: None."""
+    top = max(values, key=abs)
+    rest = list(values)
+    rest.remove(top)
+    return top if all(abs(v) <= 0.3 * abs(top) or abs(v) >= 0.75 * abs(top) for v in rest) else None
 
 
 def _iban_ok(iban: str) -> bool:
-    s = iban.replace(" ", "")
-    if not 15 <= len(s) <= 34:
+    s = re.sub(r"\s", "", iban)
+    if not 15 <= len(s) <= 34 or not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]+", s):
         return False
     digits = "".join(str(int(c, 36)) for c in s[4:] + s[:4])
     return int(digits) % 97 == 1
 
 
+def _ibans(text: str) -> List[str]:
+    """The valid IBANs a text names, without blanks: the country's own length (IBAN_LENGTH) from where one begins, its check
+    digits right, and ending there -- no letter or digit joined on, no further group of digits a blank behind it (the number
+    goes on: nobody can tell). Nothing is tried shorter or longer: a customer number in groups of four is no IBAN because a
+    piece of it happens to fit; a word behind one (BIC, Bank) does not belong to it. What is none does not hide one that
+    begins inside it."""
+    out, at = set(), 0
+    while True:
+        m = _IBAN.search(text, at)
+        if m is None:
+            return sorted(out)
+        at = m.start() + 1
+        run, need = m.group(0), IBAN_LENGTH.get(m.group(0)[:2], 0)
+        ends = [i + 1 for i, c in enumerate(run) if not c.isspace()]         # where its first, second ... letter or digit ends
+        if need and len(ends) >= need:
+            end = m.start() + ends[need - 1]
+            if not _GOES_ON.match(text, end) and _iban_ok(text[m.start():end]):
+                out.add(re.sub(r"\s", "", text[m.start():end]))
+                at = end
+
+
 def read_fields(text: str) -> Dict[str, Any]:
-    """What the text of a receipt says, by fixed rules: the amounts, the total (the amount on a line naming it, else the largest),
-    the dates (newest first), valid IBANs and the issuer (its first line with letters). Unknown stays out."""
+    """What the text of a receipt says, by fixed rules: the amounts, the total, the dates (newest first), valid IBANs and the
+    issuer (its first line with letters). Unknown stays out -- a wrong total is worse than none. The total is what a word
+    naming it names (_named: the amounts right behind it; of net, tax and what is to pay the largest -- "Summe 100,00 19,00
+    119,00": 119,00). Of several such words: what is to pay (Zu zahlen, Zahlbetrag, Endbetrag, amount due -- the last of
+    them) before the invoice's amount (Rechnungsbetrag) before a sum (Gesamt, Summe, Total, Betrag, Brutto -- the largest);
+    nought is none. A word of at least that weight whose figure cannot be read (1 150,00; net, tax and gross that do not
+    fit) leaves the total out. Only where no such word has an amount behind it on its line, the total is the largest amount
+    of the lines without one -- never a net amount or the tax (Summe netto 100,00; MwSt 19,00), never a figure further on
+    its line (Betrag Kundennummer 123456,78)."""
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    comma = any(m.group(1)[-3] == "," for ln in lines for m in _AMOUNT.finditer(ln))       # it writes its amounts with a comma: 14.11 is no amount on it
     amounts: List[float] = []
-    on_total: List[float] = []
+    plain: List[float] = []                # the amounts of the lines without a word naming the total, the tax or the net amount
+    said: List[Tuple[int, float]] = []     # what such words name, each with the weight of its word (3: what is to pay)
+    unread, guess = 0, True                # the weight of a word whose figure could not be read; whether the largest amount may stand in
     for ln in lines:
-        found = [v for v in (_num(m.group(1)) for m in _AMOUNT.finditer(ln)) if v is not None and abs(v) < 1e8]
-        amounts += found
-        if found and _TOTAL.search(ln):
-            on_total.append(found[-1])
+        words = list(_TOTAL.finditer(ln))
+        real = [m for m in words if not (_NO_TOTAL.match(ln, m.end()) or _NO_TOTAL_BEFORE.search(ln, max(0, m.start() - 40), m.start()))]
+        found = _amounts(ln, comma, tuple(m.end() for m in real))
+        amounts += [v for _, _, v in found]
+        if not words and not _PART_LINE.search(ln):
+            plain += [v for _, _, v in found]
+        at, stops = {a: (b, v) for a, b, v in found}, {m.start() for m in words}
+        for m in real:
+            weight = 4 - m.lastindex
+            got, bad = _named(ln, m.end(), at, stops)
+            if not got and not bad and m is words[0]:
+                got = _before(ln, m.start(), found)
+            one = _pick(got) if got else None
+            if bad or (got and one is None):
+                unread = max(unread, weight)
+            elif len(got) == 1 and (_PART.match(ln, m.end()) or _PART_BEFORE.search(ln, max(0, m.start() - 20), m.start())):
+                guess = False                            # Summe netto 100,00: a part of it -- no total, and none is guessed
+            elif got and abs(one) >= 0.005:
+                said.append((weight, one))
+            elif got or (found and found[-1][0] >= m.end()):
+                guess = False                            # nought (Amount due 0.00), or a figure further on that it does not name (Betrag Kundennummer 123456,78)
+    total = None
+    top = max((w for w, _ in said), default=0)
+    if top > unread:
+        of_top = [v for w, v in said if w == top]
+        total = of_top[-1] if top == 3 else max(of_top, key=abs)
+    elif not said and not unread and guess and plain:
+        total = max(plain, key=abs)
     days = []
     found = [(int(m.group(4)), int(m.group(5)), int(m.group(6))) if m.group(4) else (int(m.group(3)), int(m.group(2)), int(m.group(1)))
              for m in _DATE.finditer(text or "")]
@@ -225,12 +414,13 @@ def read_fields(text: str) -> Dict[str, Any]:
             continue
         if date(1990, 1, 1) <= d <= date.today() + timedelta(days=366):
             days.append(d)
-    ibans = sorted({m.group(1).replace(" ", "") for m in _IBAN.finditer((text or "").upper()) if _iban_ok(m.group(1))})
+    ibans = _ibans((text or "").upper())
     issuer = next((ln[:80] for ln in lines if re.search(r"[A-Za-zÄÖÜäöüß]{3}", ln)), "")
     out: Dict[str, Any] = {}
-    if amounts:
-        out["total"] = max(on_total, key=abs) if on_total else max(amounts, key=abs)
-        out["amounts"] = sorted(set(amounts), key=abs, reverse=True)[:8]
+    if total is not None:
+        out["total"] = total
+    if amounts or total is not None:                     # (a whole or round total -- 1190 EUR, 45,- -- is an amount too)
+        out["amounts"] = sorted(set(amounts + [total] if total is not None else amounts), key=abs, reverse=True)[:8]
     if days:
         out["dates"] = [d.isoformat() for d in sorted(set(days), reverse=True)[:5]]
     if ibans:
@@ -244,13 +434,25 @@ def _words(s: str) -> set:
     return {w for w in re.findall(r"[a-zäöüß0-9]{3,}", (s or "").lower()) if w not in {"gmbh", "und", "der", "die", "das", "mbh", "kg"}}
 
 
+def _days(given: List[Any]) -> List[date]:
+    """The days among what was given as YYYY-MM-DD: only those the calendar has."""
+    out = []
+    for d in given:
+        try:
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d)):
+                out.append(date.fromisoformat(str(d)))
+        except ValueError:
+            pass
+    return out
+
+
 def candidates(fields: Dict[str, Any], transactions: List[dict], amount: Optional[float] = None, day: Optional[str] = None,
                name: str = "", limit: int = 5) -> List[dict]:
     """The transactions a receipt may belong to, best first, each with what differs: amount (the total, or as given), date
     (within 60 days), the IBAN of the other side, words of the issuer or name in the transaction. Only real matches count:
     without an amount within 2 % or a matching IBAN, nothing is offered."""
     want = abs(amount) if amount is not None else (abs(fields["total"]) if fields.get("total") is not None else None)
-    days = [date.fromisoformat(d) for d in ([day] if day else fields.get("dates") or []) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d))]
+    days = _days([day]) or _days(fields.get("dates") or [])          # (a day given that is none -- 2026-02-30 -- counts as not given)
     ibans = set(fields.get("ibans") or [])
     words = _words(name or fields.get("issuer") or "")
     out = []

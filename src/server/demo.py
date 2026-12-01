@@ -327,7 +327,7 @@ def config(world: World, real: Dict, receipts_dir: str) -> Dict:
     names = {k: name for k, name, *_ in World._layout()}
     mapping = {u(k, name): {"area": uid(k.split(".")[0]), "position": "", "confirmed": True} for k, name, _, _, group, *_ in World._layout() if not group}
     cfg = {
-        "dry_run": False, "notifications": False,
+        "dry_run": False,
         "schedule": {"interval_minutes": 30, "automatic": False},
         "areas": [{"id": uid("priv"), "name": "Privat", "kind": "private", "main_area": True, "accounts": [u("priv", "Privat")]},
                   {"id": uid("ug"), "name": UG_NAME, "kind": "company", "share": 1.0, "accounts": [u("ug", UG_NAME)]},

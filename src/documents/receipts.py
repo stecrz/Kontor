@@ -1,10 +1,9 @@
-"""Belege: Dateien (Rechnungen, Vertraege) zu Umsaetzen -- lokal in einem frei waehlbaren Ordner.
+"""Receipts: files (invoices, contracts) that belong to transactions -- on this Mac, in a folder of the user's choice.
 
-Die Dateien liegen als normale Dateien im Belegordner (Standard ~/Documents/Kontor-Belege),
-Unterordner nach Muster (Standard "{year}"), Dateiname "JJJJ-MM-TT_Betrag_Name_Kennung.ext".
-Der Index (welche Datei gehoert zu welchem Umsatz) liegt verschluesselt im Datenordner
-(belege.json). Geht der Index verloren, bleiben die Dateien -- die Kennung im Dateinamen
-erlaubt die Wiederzuordnung.
+They are plain files in the receipts folder (by default ~/Documents/Kontor-Belege), in sub-folders after a pattern (by
+default "{year}"), named "YYYY-MM-DD_amount_name_id.ext". The index (which file belongs to which transaction) lies
+encrypted in the data folder (receipts.json). Should the index be lost, the files stay -- the id in a file's name tells
+which entry it was.
 """
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ import os
 import sys
 import re
 import secrets
-import threading
 import zipfile
 from datetime import date, datetime
 from typing import Dict, List, Optional
@@ -40,8 +38,7 @@ MAX_FILE = 60 * 1024 * 1024
 
 
 FOLD_CASE = sys.platform == "darwin"      # macOS: names differing only in case are the same file
-ID_BYTES = 8                              # a receipt's id: 16 hex signs, checked against the ones there (up to 3.16.99: 6, unchecked)
-HEAL_LOCK = threading.Lock()              # entries sharing an id given their own: one at a time
+ID_BYTES = 8                              # a receipt's id: 16 hex signs, checked against the ones there
 
 
 def _canon(path: str) -> str:
@@ -56,7 +53,7 @@ def _canon(path: str) -> str:
 
 
 def file_status(full: str) -> str:
-    """ok | icloud (Platzhalter, nicht geladen) | fehlt"""
+    """ok | icloud (a placeholder: not loaded onto this Mac) | lacking"""
     if os.path.isfile(full):
         return "ok"
     d, n = os.path.split(full)
@@ -66,8 +63,30 @@ def file_status(full: str) -> str:
 
 
 def _safe(s: str, n: int = 40) -> str:
+    """A text as a piece of a file's or folder's name. With nothing left of it: "Beleg" -- in every language, like the
+    folders in subfolder: receipts are filed under the same names whatever language is set (only an export's own names
+    follow it, export_zip)."""
     s = re.sub(r"[^\w\-. äöüÄÖÜß]", "", str(s or "")).strip().replace(" ", "-")
     return s[:n] or "Beleg"
+
+
+def own_ids(entries: List[dict]) -> List[dict]:
+    """The entries of an index, each with an id of its own: one whose id an entry before it carries gets a new one. Kontor
+    gives no id twice -- an index from outside can hold one (a backup read back: an older Kontor made short ids without
+    looking, a file can be changed by hand), and with one id twice neither entry could be changed or removed (_one)."""
+    taken = {e.get("id") for e in entries}
+    seen: set = set()
+    out = []
+    for e in entries:
+        if e.get("id") in seen:
+            new = secrets.token_hex(ID_BYTES)
+            while new in taken:
+                new = secrets.token_hex(ID_BYTES)
+            taken.add(new)
+            e = dict(e, id=new)
+        seen.add(e.get("id"))
+        out.append(e)
+    return out
 
 
 def _plain(v) -> str:
@@ -84,10 +103,8 @@ class Belege:
         self.folder = os.path.expanduser(cfg.get("folder") or DEFAULT_FOLDER)
         self.pattern = cfg.get("subfolder") or "{year}"
         self.index = store.load("receipts.json", {"entry_list": []}) or {"entry_list": []}
-        if self._twins():
-            self._heal()
 
-    # -- Ordner ------------------------------------------------------------
+    # -- the folder --------------------------------------------------------
     def ensure_folder(self) -> Optional[str]:
         try:
             os.makedirs(self.folder, exist_ok=True)
@@ -98,7 +115,7 @@ class Belege:
     def subfolder(self, tx: Optional[dict]) -> str:
         d = (tx or {}).get("date") or date.today().isoformat()
         vals = {"year": d[:4], "month": d[5:7], "entity": _safe((tx or {}).get("entity_name") or "Allgemein", 30),
-                "account": _safe((tx or {}).get("account_name") or "Konto", 30)}
+                "account": _safe((tx or {}).get("account_name") or "Konto", 30)}          # (these names in every language: see _safe)
         try:
             sub = os.path.normpath(self.pattern.format(**vals))
         except (KeyError, IndexError, ValueError, AttributeError):
@@ -108,35 +125,16 @@ class Belege:
             return vals["year"]
         return sub
 
-    # -- Index -------------------------------------------------------------
+    # -- the index ---------------------------------------------------------
     def _save(self) -> None:
         self.store.save("receipts.json", self.index)
 
     def entries(self) -> List[dict]:
         return self.index.setdefault("entry_list", [])
 
-    def _twins(self) -> set:
-        """Ids that more than one entry carries (ids up to 3.16.99 were short and not checked when made)."""
-        seen, twice = set(), set()
-        for e in self.entries():
-            (twice if e.get("id") in seen else seen).add(e.get("id"))
-        return twice
-
-    def _heal(self) -> None:
-        """Entries sharing an id each get a new one of their own -- none keeps the old (a page still open with it finds
-        nothing, never the other entry); `was` keeps it, the file's name ends with it (deletable)."""
-        with HEAL_LOCK:
-            self.index = self.store.load("receipts.json", {"entry_list": []}) or {"entry_list": []}      # as it is now
-            twice = self._twins()
-            for e in self.entries():
-                if e.get("id") in twice:
-                    e["was"], e["id"] = e.get("was") or e.get("id"), self._new_id()
-            if twice:
-                self._save()
-
     def _new_id(self, taken=None) -> str:
-        """An id no entry has (nor had: `was`), and that `taken` does not refuse (a file of that name is there)."""
-        have = {x for e in self.entries() for x in (e.get("id"), e.get("was")) if x}
+        """An id no entry has, and that `taken` does not refuse (a file of that name is there)."""
+        have = {e.get("id") for e in self.entries()}
         while True:
             new = secrets.token_hex(ID_BYTES)
             if new not in have and not (taken and taken(new)):
@@ -144,9 +142,13 @@ class Belege:
 
     def _one(self, entry_id: str, like: Optional[dict] = None) -> Optional[dict]:
         """The one entry meant: by its id -- and, given `like`, only if these fields are as there. None: no such entry.
-        Several (never after _heal): refused, so that the wrong one is never changed or deleted."""
+        Several (Kontor gives no id twice, a backup read back gets its own: only an index changed by hand could hold one):
+        refused, so that the wrong one is never changed or deleted -- and each of them gets an id of its own (own_ids), so that
+        the page, loaded anew, tells them apart: never a receipt that can neither be changed nor removed."""
         hits = [e for e in self.entries() if e.get("id") == entry_id and all(e.get(k) == v for k, v in (like or {}).items())]
         if len(hits) > 1:
+            self.index["entry_list"] = own_ids(self.entries())
+            self._save()
             raise ValueError(tr("s_beleg_nicht_eindeutig"))
         return hits[0] if hits and entry_id else None
 
@@ -157,8 +159,8 @@ class Belege:
                 out[e["tx_id"]] = out.get(e["tx_id"], 0) + 1
         return out
 
-    # -- Anlegen -----------------------------------------------------------
-    def add_bytes(self, tx: Optional[dict], filename: str, data: bytes, notiz: str = "") -> dict:
+    # -- adding ------------------------------------------------------------
+    def add_bytes(self, tx: Optional[dict], filename: str, data: bytes, note: str = "") -> dict:
         err = self.ensure_folder()
         if err:
             raise OSError(err)
@@ -178,15 +180,15 @@ class Belege:
         else:
             stem = "%s_%s_" % (date.today().isoformat(), _safe(os.path.splitext(filename)[0]))
         # an id of its own: no entry has it, and no file of that name is there (a file is never written over)
-        kennung = self._new_id(lambda k: os.path.lexists(os.path.join(target_dir, stem + k + ext)))
-        name = stem + kennung + ext
+        ident = self._new_id(lambda k: os.path.lexists(os.path.join(target_dir, stem + k + ext)))
+        name = stem + ident + ext
         with open(os.path.join(target_dir, name), "xb") as f:
             f.write(data)
         os.chmod(os.path.join(target_dir, name), 0o600)
-        entry = {"id": kennung, "tx_id": (tx or {}).get("id"), "account": (tx or {}).get("account"), "entity": (tx or {}).get("entity"),
+        entry = {"id": ident, "tx_id": (tx or {}).get("id"), "account": (tx or {}).get("account"), "entity": (tx or {}).get("entity"),
                  "date": (tx or {}).get("date") or date.today().isoformat(), "amount": (tx or {}).get("amount"),
                  "name": (tx or {}).get("name") or os.path.splitext(filename)[0], "path": os.path.join(sub, name).replace("\\", "/"),
-                 "size_bytes": len(data), "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": notiz, "original": filename}
+                 "size_bytes": len(data), "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": note, "original": filename}
         self.entries().append(entry)
         self._save()
         return entry
@@ -214,21 +216,21 @@ class Belege:
             return False
         full = self.full_path(e)
         stem = os.path.splitext(os.path.basename(full))[0]
-        return self.inside(full) or any(stem.endswith("_" + str(i)) for i in (e.get("id"), e.get("was")) if i)
+        return self.inside(full) or bool(e.get("id") and stem.endswith("_" + str(e["id"])))
 
     def servable(self, e: dict) -> Optional[str]:
         """Path of the entry's file if it exists and may be handed out, else None."""
         full = self.full_path(e)
         return full if self.allowed(e) and os.path.isfile(full) else None
 
-    def link_existing(self, tx: Optional[dict], rel_path: str, notiz: str = "") -> dict:
+    def link_existing(self, tx: Optional[dict], rel_path: str, note: str = "") -> dict:
         full = os.path.normpath(os.path.join(self.folder, rel_path))
         if not full.startswith(os.path.normpath(self.folder) + os.sep) or not self.inside(full) or not os.path.isfile(full):
             raise ValueError(tr("s_datei_liegt_nicht_im_belegordner"))
         entry = {"id": self._new_id(), "tx_id": (tx or {}).get("id"), "account": (tx or {}).get("account"), "entity": (tx or {}).get("entity"),
                  "date": (tx or {}).get("date") or date.today().isoformat(), "amount": (tx or {}).get("amount"),
                  "name": (tx or {}).get("name") or os.path.basename(rel_path), "path": os.path.relpath(full, os.path.normpath(self.folder)).replace("\\", "/"),
-                 "size_bytes": os.path.getsize(full), "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": notiz, "original": os.path.basename(rel_path)}
+                 "size_bytes": os.path.getsize(full), "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": note, "original": os.path.basename(rel_path)}
         self.entries().append(entry)
         self._save()
         return entry
@@ -249,8 +251,8 @@ class Belege:
             return any(full.startswith(_canon(os.path.join(lib, c)) + os.sep) for c in ("Mobile Documents", "CloudStorage"))
         return True
 
-    def link_external(self, tx: Optional[dict], abs_path: str, notiz: str = "") -> dict:
-        """Verknuepfung auf eine Datei ausserhalb des Belegordners (z. B. iCloud Drive). Die Datei bleibt, wo sie ist."""
+    def link_external(self, tx: Optional[dict], abs_path: str, note: str = "") -> dict:
+        """A link to a file outside the receipts folder (in iCloud Drive, say). The file stays where it is."""
         full = os.path.normpath(os.path.expanduser(abs_path))
         if not os.path.isabs(full):
             raise ValueError(tr("s_bitte_einen_vollstaendigen_pfad_angebe"))
@@ -263,7 +265,7 @@ class Belege:
                  "date": (tx or {}).get("date") or date.today().isoformat(), "amount": (tx or {}).get("amount"),
                  "name": (tx or {}).get("name") or os.path.basename(full), "path": full, "external": True,
                  "size_bytes": os.path.getsize(full) if st == "ok" else 0, "added": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                 "note": notiz, "original": os.path.basename(full)}
+                 "note": note, "original": os.path.basename(full)}
         self.entries().append(entry)
         self._save()
         return entry
@@ -299,7 +301,7 @@ class Belege:
         self._save()
         return e
 
-    # -- Ordnerinhalt ------------------------------------------------------
+    # -- what is in the folder ---------------------------------------------
     def listing(self) -> List[dict]:
         out = []
         linked = {e["path"] for e in self.entries()}
@@ -318,31 +320,42 @@ class Belege:
         return out
 
     def check(self) -> List[str]:
-        """Fehlende Dateien im Index (iCloud-Platzhalter gelten als vorhanden)."""
+        """The entries whose file is lacking or may not be handed out (iCloud's placeholders count as there)."""
         return [e["path"] for e in self.entries() if file_status(self.full_path(e)) == "lacking" or not self.allowed(e)]
 
-    # -- Export ------------------------------------------------------------
-    def export_zip(self, jahr: Optional[str], entitaet: Optional[str], names: Dict[str, str]) -> str:
+    # -- export ------------------------------------------------------------
+    def export_zip(self, year: Optional[str], entity: Optional[str], names: Dict[str, str]) -> str:
+        """The receipts of a year and an area (None: all of them) as one archive in the folder "Export": the files and a list
+        of them (CSV). The archive and its list are named in the language set; every file is in it once, under a name of
+        its own -- the one its line of the list names."""
         err = self.ensure_folder()
         if err:
             raise OSError(err)
-        sel = [e for e in self.entries() if (not jahr or (e.get("date") or "").startswith(jahr))
-               and (not entitaet or e.get("entity") == entitaet)]
+        sel = [e for e in self.entries() if (not year or (e.get("date") or "").startswith(year))
+               and (not entity or e.get("entity") == entity)]
         exp_dir = os.path.join(self.folder, "Export")
         os.makedirs(exp_dir, exist_ok=True)
-        label = "_".join(x for x in (jahr or "alle", _safe(names.get(entitaet or "", "alle"), 30)) if x)
-        target = os.path.join(exp_dir, "Belege_%s.zip" % label)
+        every, listed = tr("s_beleg_export_alle"), tr("s_beleg_export_liste")
+        label = "_".join(x for x in (year or every, _safe(names.get(entity or "", every), 30)) if x)
+        target = os.path.join(exp_dir, tr("s_beleg_export_zip") % label)
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow([tr("x_datum"), tr("x_betrag"), tr("x_name"), tr("x_konto"), tr("s_entitaet"), tr("x_datei"), tr("x_notiz"), tr("x_umsatz_id")])
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+            packed: Dict[str, str] = {listed.casefold(): ""}      # a name in the archive (as a disk without upper and lower case reads it) -> the file under it
             for e in sel:
-                full = self.servable(e)
+                full, name = self.servable(e), e["path"]
                 if full:
-                    z.write(full, ("external/" + os.path.basename(full)) if e.get("external") else e["path"])
+                    name = ("external/" + os.path.basename(full)) if e.get("external") else e["path"]
+                    while packed.get(name.casefold(), _canon(full)) != _canon(full):      # another file of that name (two linked from
+                        stem, ext = os.path.splitext(name)                                  # outside, both "Rechnung.pdf"): told apart by the
+                        name = "%s_%s%s" % (stem, e.get("id") or len(packed), ext)          # entry's id -- unpacked, one replaced the other
+                    if name.casefold() not in packed:            # (one file linked to two transactions: in the archive once)
+                        packed[name.casefold()] = _canon(full)
+                        z.write(full, name)
                 w.writerow([e.get("date"), ("%.2f" % e["amount"]).replace(".", ",") if isinstance(e.get("amount"), (int, float)) else "",
                             _plain(e.get("name")), _plain(names.get(e.get("account") or "", e.get("account") or "")),
-                            _plain(names.get(e.get("entity") or "", "")), _plain(e["path"]), _plain(e.get("note", "")), e.get("tx_id") or ""])
-            z.writestr("Belege.csv", "﻿" + buf.getvalue())
+                            _plain(names.get(e.get("entity") or "", "")), _plain(name), _plain(e.get("note", "")), e.get("tx_id") or ""])
+            z.writestr(listed, "\ufeff" + buf.getvalue())
         os.chmod(target, 0o600)
         return target

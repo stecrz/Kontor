@@ -208,6 +208,24 @@ def has_mark(text) -> bool:
     return MARK in text and bool(TAG_RE.search(text))
 
 
+def kontor_made(t) -> bool:
+    """A booking as Kontor makes them: a name and a purpose, nothing a bank adds (no account of the other side, no booking
+    text). The purpose of a payment is written by whoever sends it: Kontor's mark in it must never make the payment one of
+    Kontor's bookings (a tenant's "Miete April #kontor-gk-1" stays rent, needs a category, and is no transfer) nor its account
+    one Kontor books into. The one test for it, wherever a mark is read: cash flow, tax, Kategorisieren, the accounts."""
+    return not (t.counter_iban or t.booking_text)
+
+
+def own_marks(t) -> List[str]:
+    """Kontor's marks in a booking's purpose -- none in a payment's (kontor_made)."""
+    return marks_in(t.purpose) if MARK in (t.purpose or "") and kontor_made(t) else []
+
+
+def own_booking(t) -> bool:
+    """One of Kontor's own bookings (mirror, interest, value, repayment): its mark in the purpose of a booking as Kontor makes them."""
+    return has_mark(t.purpose) and kontor_made(t)
+
+
 class Ledger:
     """Konten + Umsaetze einer Sitzung, mit In-Memory-Buchungen fuer den Probelauf."""
 
@@ -379,8 +397,7 @@ class Ledger:
         purpose of a payment is written by whoever sends it -- a mark in it must never make a bank account one Kontor books into."""
         m = getattr(self, "_marked", None)
         if m is None:
-            m = self._marked = {t.account_uuid for t in self.txs
-                                if t.id > 0 and not (t.counter_iban or t.booking_text) and has_mark(t.purpose)}
+            m = self._marked = {t.account_uuid for t in self.txs if t.id > 0 and own_booking(t)}
         return m
 
     def writable(self, uuid: str, config: Optional[dict] = None) -> bool:
@@ -491,6 +508,12 @@ def part(amount: float, factor: float, per: float = 1) -> float:
     amount in cents, factor and divisor as they are written -- and only then rounded, half a cent away from zero. With floats
     half a cent is lost before rounding: 50,025.00 x 4.1 / 100 is 2,051.025 (2,051.03), as floats 2,051.0249999… (2,051.02)."""
     return cents(_EXACT.divide(_EXACT.multiply(_dec(cents(amount)), _dec(factor)), _dec(per)))
+
+
+# The largest amount, balance or figure Kontor takes -- from a page, a table of balances, a property calculation (ten
+# trillion): beyond every wealth, and far below where sums and a plan grown over twenty years leave what a number holds
+# (1e308 as a fixed amount or a balance made the dataset carry Infinity and NaN, which no page reads -- every page stayed empty).
+AMOUNT_MAX = 1e13
 
 
 def fmt_eur(x: float) -> str:

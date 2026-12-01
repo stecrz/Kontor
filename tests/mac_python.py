@@ -46,12 +46,13 @@ def build() -> None:
     import pyboot
     import pyruntime as R
     prog = os.path.realpath(tempfile.mkdtemp(prefix="Kontor CI ", dir=os.path.expanduser("~")))      # in the home folder, as Kontor's program folder is (a blank in its name)
+    pyboot.PROGRAM = prog                                              # (a made-up program folder: in Kontor it is where pyboot.py lies, and nothing sets it)
     rt, b = R.Runtime(prog), R.build()
     assert b, "no build named for this Mac (%s)" % L.asset_tag()
     print("build:", b["url"], b["size"], b["sha256"])
     # what a Python is tried with holds in the Python this Mac has had all along (else it would say nothing about the new one)
     work = tempfile.mkdtemp(prefix="kontor-python-")
-    r = subprocess.run([sys.executable, "-I", "-S", "-B", R.SELFTEST], capture_output=True, text=True, timeout=300, env=R._env(work), cwd=work)
+    r = subprocess.run([sys.executable, "-I", "-S", "-B", program.path("pyselftest.py")], capture_output=True, text=True, timeout=300, env=R._env(work), cwd=work)
     print("tried in Apple's Python:", r.stdout.strip(), r.stderr.strip()[-600:])
     assert r.returncode == 0 and json.loads(r.stdout.strip().splitlines()[-1])["ok"], r.stdout
     keep = dict(R.FILES[L.asset_tag()])
@@ -68,12 +69,12 @@ def build() -> None:
     assert b"quarantine" not in subprocess.run(["/usr/bin/xattr", exe], capture_output=True).stdout      # Kontor's download carries no mark
     # a signature the Mac does not accept (taken off here), and the mark of files from the internet: made runnable by Kontor
     sh("/usr/bin/codesign", "--remove-signature", exe)
-    print("without its signature:", R.starts(prog, exe) or "starts (this Mac runs programs without one)")
+    print("without its signature:", R.starts(b["name"]) or "starts (this Mac runs programs without one)")
     # (whether a Mac runs it without one differs from machine to machine: said above, not asked for -- what counts comes next)
     sh("/usr/bin/xattr", "-w", "com.apple.quarantine", "0081;00000000;Safari;", exe)
-    R.runnable(prog, root, exe)
-    assert R.starts(prog, exe) == "" and b"quarantine" not in subprocess.run(["/usr/bin/xattr", exe], capture_output=True).stdout
-    assert R.tried(prog, exe, R.VERSION)["version"] == R.VERSION
+    R.runnable(b["name"])
+    assert R.starts(b["name"]) == "" and b"quarantine" not in subprocess.run(["/usr/bin/xattr", exe], capture_output=True).stdout
+    assert R.tried(b["name"], R.VERSION)["version"] == R.VERSION
     with open(os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "kontor-python"), "w") as f:
         f.write(exe)
     print("ok")

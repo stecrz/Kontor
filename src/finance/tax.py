@@ -23,8 +23,7 @@ from typing import Dict, List, Optional
 
 from model import Ledger, Tx, norm_cat
 from report import ASSET_ROLES, COST_WORDS, account_roles, foreign_currency, purchase_kind, deposit_category, _is_cost
-from model import MARK, marks_in, part
-from categorize import kontor_made
+from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 
 POSITION_HINTS = [
@@ -140,11 +139,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 role = roles.get(acc.uuid)
                 # Kontor's mark counts in the purpose only of a booking as Kontor makes them (the purpose of a payment is written by
                 # whoever sends it: "Miete April #kontor-gk-1" stays rent); the comment is yours and Kontor's alone
-                marked = t.purpose if kontor_made(t) else ""
+                marked = t.purpose if kontor_made(t) else ""       # (model.kontor_made: the one test, as in the cash flow)
                 is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
                               (bool(t.category_path) and transfer_cat(t.category_path)) or \
                               any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
-                              any(tag.startswith((MARK + "wert-", MARK + "gk-")) for tag in marks_in(marked))
+                              any(tag.startswith((MARK + "wert-", MARK + "gk-")) for tag in own_marks(t))
                 if acc.portfolio:
                     continue
                 if role in ("liabilities", "receivables"):

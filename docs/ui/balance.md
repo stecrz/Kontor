@@ -34,7 +34,9 @@ says which money). Kontor ships the index and, while the switch is on, fetches n
 ### balance.toolbar.view — Ansicht speichern
 "Ansicht speichern" keeps the current view on this device, one for months and one for years: the charts' ranges (as their length,
 always ending with the last closed month), opened rows, the eye, the width of the first column, the order of table and charts,
-which chart is large, the choices in the charts, "Plan" and "An Tabelle ausrichten". The view saved last opens at the start.
+which chart is large, the choices in the charts (positions added up, the position and its breakdown), "Plan" and "An Tabelle
+ausrichten". The view saved last opens at the start. Not kept: the accounts or securities left out of a chart (their ids stay out
+of the browser's store) – they are all on again after a reload, and whenever the area, the position or the breakdown changes.
 "Ansicht zurücksetzen" returns to Kontor's default. Neither changes a figure or the area.
 
 ## balance.chart — Große Grafik
@@ -146,7 +148,7 @@ explains (e.g. cash in the portfolio). The portfolio's row above is the total.
 Money between two of the area's own accounts over a month end: debited from one account in the old month, credited to the other
 only in the new one (or the other way round). Its value at a month end is the amount under way then; it counts to Bankguthaben
 (and so to net worth), so net worth does not seem to dip for a few days. The pairs are the transfers the cash flow recognises
-(counter IBAN, category "Umbuchung", Kontor's marks; equal amount, a few days apart); 0 when nothing was under way. The transfers themselves: drawer.transit.
+(counter IBAN, category "Umbuchung", Kontor's marks in its own bookings – never one in the text of a bank payment, which its sender wrote; equal amount, a few days apart); 0 when nothing was under way. The transfers themselves: drawer.transit.
 
 ### balance.table.contributions — Einlagen/Entnahmen Beteiligungen (kumuliert, Plan)
 Only with plan columns, below the participations: the contributions to and withdrawals from companies the plan expects, added up

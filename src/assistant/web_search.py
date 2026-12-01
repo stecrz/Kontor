@@ -663,17 +663,172 @@ _TERM_MAX = {"Q": 4, "H": 2, "KW": 53}
 
 def _date(groups: List[str], text: str = "") -> bool:
     """Day, month and year in either order (21/11/1990 · 1990/11/21 · 3_4_2025): a day of someone's life, never sent. text: a
-    day written out in it -- with the month's name and the year, German or English, also shortened (21. November 1990 ·
-    21 Nov 1990 · November 21, 1990), or as day and month alone (am 3.4.). A month with its year and no day (Juli 2026)
-    is none."""
+    day written out in it, read word by word --
+      with its year, in any order: 21. November 1990 · 21 Nov 90 · 21sten November 1990 · November 21, 1990 · 1990-Nov-21 ·
+        1990, 3. April · geboren im November 1990 am 21. · dritter April 1990 · 21 XI 1990 · 3.4.90. The month by its German,
+        English, French, Spanish or Italian name, from its first three letters on (Febr., janv., ott) or with one letter
+        wrong (Novmber), by its Portuguese, Dutch, Polish or old German name, as a Roman number or as "elfter"; the year in
+        four digits, in two, in words (neunzehnhundertneunzig) or set apart (1 9 9 0); up to three words or a bracket between
+        the month and a year of four digits (21. November des Jahres 1990 · 21. November (1990)). Not a number that is part
+        of a word (Covid-19 März 2020, G20 November 2025) or larger than a day (S&P 500 März 2020); two digits behind the
+        month are no year where they are a time, a count or the day before the next month's name (31. Juli 15 Uhr · 6 Juni
+        25 Basispunkte · 1. Mai 15. November);
+      without a year only where it stands as a person's day: right behind "am" or "on", up to three words behind "geboren",
+        "geb.", "born", "Geburtstag", "Geburtsdatum", "date of birth", "DOB", "birthday", "Sternzeichen" (am 3.4. · geboren am
+        3. April · born on April 3 · Geburtsdatum: 3.4.), or with "geboren"/"born" right behind it. "Abgabefrist 31.7.",
+        "Version 3.4.", "Kapitel 2.1." are none.
+    A month with its year and no day (Juli 2026) is none."""
     if text:
-        month = (r"(?:jan(?:uar|uary)?|j(?:ä|ae)nner|feb(?:ruar|ruary)?|m(?:ä|ae)rz?|mrz|mar(?:ch)?|apr(?:il)?|mai|may|jun[ie]?|jul[iy]?|aug(?:ust)?"
-                 r"|sep(?:t|tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|dez(?:ember)?|dec(?:ember)?)(?![a-zäöüß])\.?")
-        year = r"(?:(?:19|20)\d\d|['\u2019]\d\d)(?!\d)"
-        days = [m.group(1) for m in re.finditer(r"(?<!\d)(\d{1,2})(?:\.|st|nd|rd|th)?[\s.\-/_]*(?:of\s+)?%s[\s,.\-/_]*(?:of\s+)?%s" % (month, year), text, re.I)]
-        days += [m.group(1) for m in re.finditer(r"(?<![a-zäöüß])%s[\s.\-/_]*(\d{1,2})(?:st|nd|rd|th)?[\s,.\-/_]+%s" % (month, year), text, re.I)]
-        return any(1 <= int(d) <= 31 for d in days) or any(1 <= int(m.group(1)) <= 31 and 1 <= int(m.group(2)) <= 12
-                                                            for m in re.finditer(r"(?<![\w./])(\d{1,2})\. ?(\d{1,2})\.(?!\w)", text))      # (not inside a statistic's code: J8.4.VAL)
+        text = re.sub(r"(?<![^\W\d_])[dD]\.\s?[oO]\.\s?[bB]\b\.?", " dob ", text)
+        # the months: by these names every beginning of three letters and more counts, and a name with one letter wrong ...
+        full = set(("januar january janvier jänner jaenner enero gennaio februar february février fevrier febrero febbraio märz maerz march mars marzo april avril abril aprile "
+                    "mai may mayo maggio juni june juin junio giugno juli july juillet julio luglio august août aout agosto september septembre septiembre settembre "
+                    "oktober october octobre octubre ottobre november novembre noviembre dezember december décembre decembre diciembre dicembre").split())
+        # ... by these only the name itself (Portuguese, Dutch, Polish, old German, as they are said aloud: Juno, Julei)
+        more = set(("mrz feber juno julei janeiro fevereiro março marco maio junho julho setembro outubro novembro dezembro januari februari maart mei augustus "
+                    "stycznia styczeń lutego luty marca marzec kwietnia kwiecień maja czerwca czerwiec lipca lipiec sierpnia sierpień września wrzesień "
+                    "października październik listopada listopad grudnia grudzień hartung hornung lenzing ostermond wonnemond brachet brachmond heuert heumond "
+                    "ernting erntemond scheiding herbstmond gilbhart weinmond nebelung windmond wintermonat julmond christmond").split())
+        starts = {name[:i] for name in full for i in range(3, len(name) + 1)} - {"mag"}       # (Mag 7 2025: seven shares, not the seventh of May)
+        first = "jan jän jae feb mär mae mar mrz apr mai may jun jul aug sep okt oct nov dez dec".split()       # (not "Gen 10 2022", "Set 5 2024")
+        long, known = [name for name in full if len(name) >= 6], {}
+        tenth = r"erst|zweit|dritt|viert|f(?:ü|ue)nft|sechst|sieb(?:en)?t|acht|neunt|zehnt|elft|zw(?:ö|oe)lft"
+        said = re.compile(r"(?:%s|(?:drei|vier|f(?:ü|ue)nf|sech|sieb|acht|neun)zehnt|(?:(?:ein|zwei|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht|neun)und)?zwanzigst|(?:einund)?drei(?:ß|ss)igst)e[rnms]?"
+                          % tenth, re.I)                 # a day in words: dritter, einundzwanzigsten
+        twelfth = re.compile(r"(?:%s)e[rnms]?" % tenth, re.I)                 # ... and a month so: elfter
+        roman = re.compile(r"XI{0,2}|I?X|I?V|VI{1,3}|I{1,3}")
+        in_words = r"(?:(?:sieb|acht|neun)zehnhundert|zweitausend)[a-zäöüß]*|nineteen[a-z]*"      # a year in words
+        years = re.compile(in_words, re.I)
+        # (two digits are no year where they are a time, a count or the day before the next month's name: 15 Uhr · 14:30 · 25 Basispunkte · 1. Mai 15. November)
+        count = re.compile(r"Uhr|Basispunkte?n?|bps?|Prozent(?:punkte?n?)?|percent|Punkte?n?|points?|Euro|EUR|Cent|Mio|Mrd|Millionen|Milliarden|millions?|billions?", re.I)
+        person = re.compile(r"geboren|born|geb|geburt[a-zäöüß]*|birth[a-z]*|dob|sternzeichen", re.I)
+        toks = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"\d+|[^\W\d_]+|[^\w\s]|_", text)]
+        n = len(toks)
+        tok = lambda i: toks[i][0] if 0 <= i < n else ""
+        glued = lambda i: 0 < i < n and toks[i - 1][2] == toks[i][1]         # nothing between it and what stands before it
+        part = lambda i: glued(i) and (tok(i - 1)[-1].isalnum() or tok(i - 1) in "-_")      # part of a word or a number: G20, Covid-19, 12_3
+
+        def near(a, b):                                  # one letter wrong, missing or too many
+            i = 0
+            while i < min(len(a), len(b)) and a[i] == b[i]:
+                i += 1
+            return a[i + 1:] == b[i + 1:] or a[i:] == b[i + 1:] or a[i + 1:] == b[i:]
+
+        def month(i):
+            w = tok(i).lower()
+            if w not in known:
+                known[w] = w in starts or w in more or (len(w) >= 6 and any(near(w, name) for name in long))
+            return known[w]
+
+        def skip(i, signs, words=(), most=3):
+            """Past the signs and (at most three of) the words given, from i on."""
+            while i < n and (tok(i) in signs or (most > 0 and tok(i).lower() in words)):
+                most -= tok(i) not in signs
+                i += 1
+            return i
+
+        def day(i, free=False):
+            """Where a day at i ends (0: none): 21 · 21. · 21st · 21sten · dritter -- not G20, Covid-19, 3a, 2,5, 14:30, 15 Uhr."""
+            t = tok(i)
+            if said.fullmatch(t):
+                return i + 1
+            if not t.isdecimal() or len(t) > 2 or not 1 <= int(t) <= 31 or (part(i) and not free):
+                return 0
+            j = i + 1
+            if glued(j) and tok(j)[0].isalpha():
+                if re.fullmatch(r"st|nd|rd|th|s?te[rnms]?", tok(j), re.I) is None:
+                    return 0
+                j += 1
+            elif glued(j) and (tok(j) == "%" or (tok(j) in ".,:" and glued(j + 1) and tok(j + 1).isdecimal())):
+                return 0
+            if glued(j) and tok(j) == ".":
+                j += 1
+            return 0 if count.fullmatch(tok(j)) else j
+
+        def year(i):
+            """Where a year at i ends, and whether it is a whole one (four digits, in words, set apart) -- (0, False): none."""
+            t = tok(i)
+            if years.fullmatch(t):
+                return i + 1, True
+            if t.lower() == "two" and tok(i + 1).lower() == "thousand":
+                return i + 2, True
+            after = tok(i + 1) if glued(i + 1) else ""
+            if not t.isdecimal() or after == "%" or (after in (".", ",") and glued(i + 2) and tok(i + 2).isdecimal()):
+                return 0, False
+            if len(t) == 4 and t[:2] in ("19", "20"):
+                return i + 1, True
+            if len(t) == 1 and t in "12" and all(len(tok(k)) == 1 and tok(k).isdecimal() for k in range(i + 1, i + 4)) and t + tok(i + 1) in ("19", "20"):
+                return i + 4, True
+            if len(t) != 2 or (after == ":" and glued(i + 2) and tok(i + 2).isdecimal()) or count.fullmatch(tok(i + 1)) or (int(t) <= 31 and after == "." and month(i + 2)):
+                return 0, False
+            return i + 1, False
+
+        def later(i, words=None):
+            """A whole year behind up to three words (any, or of those given) and signs from i on: des Jahres 1990 · (1990)."""
+            seen = 0
+            while i < n and seen <= 3:
+                if year(i)[1]:
+                    return True
+                if tok(i)[0].isalpha() and (words is None or tok(i).lower() in words):
+                    seen += 1
+                elif tok(i) not in ".,-/_()'’`:":
+                    return False
+                i += 1
+            return False
+
+        def personal(i):
+            """Whether what stands at i is said of a person: "am", "on" right before it, or one of their words up to three words before."""
+            k = i - 1
+            while tok(k).lower() in ("den", "the", "der"):
+                k -= 1
+            if tok(k).lower() in ("am", "on"):
+                return True
+            seen, k = 0, i - 1
+            while k >= 0 and seen <= 3 and not tok(k).isdecimal():
+                if person.fullmatch(tok(k)):
+                    return True
+                seen += tok(k)[0].isalpha()
+                k -= 1
+            return False
+
+        born = lambda i: tok(skip(i, ".,")).lower() in ("geboren", "born")      # ... or "geboren" right behind it
+        joins, apart = ("of", "de", "day", "im", "des", "the"), ("in", "im", "of", "des", "de", "jahres", "jahr", "jahrgang", "year", "anno")
+        for i in range(n):
+            j = day(i)
+            if j:                                        # the day first: 21. November 1990 · 21 Nov 90 · the 21st day of November in 1990
+                k = skip(j, ".,-/_", joins)
+                name = month(k)
+                if name or (roman.fullmatch(tok(k)) and not (glued(k + 1) and tok(k + 1)[0].isalnum())) or (twelfth.fullmatch(tok(k)) and (j > i + 1 or not tok(i).isdecimal())):
+                    e = k + 1 + (glued(k + 1) and tok(k + 1) == ".")
+                    if year(skip(e, ".,-/_'’`"))[0] or (name and tok(k) != "may" and later(e)):      # (not "top 5 may gain in 2026")
+                        return True
+                    if (name or not tok(i).isdecimal()) and (personal(i) or born(e)):
+                        return True
+            if month(i) and tok(i).lower()[:3] in first:      # the month first, as in English: November 21, 1990 · Nov 21 '90 · born on April 3
+                e = i + 1 + (glued(i + 1) and tok(i + 1) == ".")
+                j = day(skip(e, ".,-/_", ("the",)), True)
+                if j and (year(skip(j, ".,-/_'’`"))[0] or later(j, apart) or personal(i) or born(j)):
+                    return True
+                k, whole = year(skip(e, ".,-/_"))        # ... its year, then the day: geboren im November 1990 am 21.
+                if whole and tok(skip(k, ",")).lower() in ("am", "on", "den") and day(skip(skip(k, ",") + 1, "", ("the", "den"))):
+                    return True
+            if roman.fullmatch(tok(i)) and glued(i + 1) and tok(i + 1) in "/-" and glued(i + 2) and day(i + 2, True) and year(skip(day(i + 2, True), "/-"))[1]:
+                return True                              # XI/21/1990
+            k, whole = year(i)
+            if whole and not part(i):                    # the year first: 1990-Nov-21 · born 1990, November the 21st · geboren 1990 im November, am 21.
+                m = skip(k, ".,-/_", ("im", "in"))
+                if month(m) and day(skip(m + 1, ".,-/_", ("the", "am", "den")), True):
+                    return True
+                j = day(skip(k, ",.", ("geboren", "born", "geb", "am", "on", "den", "the")))      # 1990, 3. April · Jahrgang 1990 geboren am 21. im November
+                if j and month(skip(j, ".,-/_", joins)):
+                    return True
+        numbers = r"(?<![\w./\-])(\d{1,2})\s?\.\s?(\d{1,2})"                                    # (not inside a statistic's code: J8.4.VAL)
+        real = lambda d, m: 1 <= int(d) <= 31 and 1 <= int(m) <= 12
+        if any(real(*m.groups()) for m in re.finditer(numbers + r"\.\s?(?:\d\d(?![\d%]|[.,]\d)|" + in_words + ")", text, re.I)):       # 3.4.90 · 21. 11. neunzehnhundertneunzig
+            return True
+        said_of = (r"(?<![a-zäöüß])(?:am\s+(?:(?:den|the)\s+)?|(?:geboren|born|geb|geburt[a-zäöüß]*|birth[a-z]*|dob|sternzeichen)(?![a-zäöüß])(?:[\s:,.\-]+[^\W\d_]+){0,3}?[\s:,.\-]*[\s:,])")
+        return any(real(*m.groups()) for m in re.finditer(said_of + numbers + r"(?![\d%]|[.,]\d\d)", text, re.I)) \
+            or any(real(*m.groups()) for m in re.finditer(numbers + r"\.?\s+(?:geboren|born)(?![a-zäöüß])", text, re.I))
     if len(groups) != 3 or not (_YEAR.fullmatch(groups[0]) or _YEAR.fullmatch(groups[2])):
         return False
     a, b = (groups[1], groups[2]) if _YEAR.fullmatch(groups[0]) else (groups[0], groups[1])
@@ -730,7 +885,7 @@ def _own_in(raw: str, idx: dict, strict: bool, source: str) -> str:
     if strict:                                           # (its digits left out: the year and anything after it still count)
         rest = _TERM.sub(lambda m: m.group(1) if 1 <= int(m.group(2)) <= _TERM_MAX[m.group(1).replace(" ", "").upper()] else m.group(0), rest)
         if _date([], text):
-            return "it contains a date (a day with its month -- a month and its year alone may go: Juli 2026)"
+            return "it contains a date (a day with its month and year, or a person's day -- a month and its year alone may go: Juli 2026)"
     for chain in _CHAIN.findall(rest):
         runs = _RUN.findall(chain)
         for run in runs:
@@ -767,7 +922,7 @@ def privacy_problem(text: str, idx: dict, strict: bool = True, source: str = "")
     with or without separators, with or without its legal form or an "und" in it) or a telling word of your own names (also as
     the start of a word: Mustermanns); an amount of yours (also written with one decimal, and also when it looks like a
     year), any number with cents, any run of five digits or more (whatever stands between the digits, as long as it is no
-    letter), a date however it is written (21.11.1990, 21/11/1990, 21. November 1990, 21 Nov 1990, am 3.4.). A month with its year (Juli 2026), years, a quarter, half or calendar week before a year (Q3 2025, H1/2026, KW 12 2025), sections of a law (§ 7) and
+    letter), a date with its year however it is written (21.11.1990, 21/11/1990, 21. November 1990, 21 Nov 90, 1990-Nov-21), a day and its month where they stand as a person's day (am 3.4., geboren am 3. April). A month with its year (Juli 2026), a day and month by themselves (Abgabefrist 31.7., Version 3.4.), years, a quarter, half or calendar week before a year (Q3 2025, H1/2026, KW 12 2025), sections of a law (§ 7) and
     codes of a statistic (EXR/M.USD.EUR.SP00.A) pass; a Wikidata id only to
     Wikidata, a company's LEI only to GLEIF.
     strict=False for the address of a result a search gave (its numbers are the source's own: only your names, account numbers

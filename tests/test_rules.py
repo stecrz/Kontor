@@ -311,6 +311,13 @@ class LoanTests(unittest.TestCase):
             self.assertTrue([p for p in res.proposals if p.kind == "interest"], cur)
             self.assertFalse([w for w in res.warnings if "Währung" in w], cur)
             self.assertFalse([f for f in core.check_config(L, [], core.merged_config({"loans": [cfg]})) if "Währung" in f["text"]], cur)
+        # two such accounts: named in the plural ("A, B werden ... geführt", not "wird")
+        two = dict(cfg, source_accounts=[F.uid("ga.kk"), F.uid("gb.kk")])
+        L = led("CHF", "EUR")
+        both = ("Darlehen „Verkäuferdarlehen“: Stadtbank Kontokorrent, Stadtbank Kontokorrent werden in einer anderen Währung geführt als das Darlehenskonto – "
+                "Kontor rechnet nicht um. Es wird nichts gebucht.")
+        self.assertEqual(plan_loan(L, two, today).warnings, [both])
+        self.assertIn({"severity": "warning", "text": both}, core.check_config(L, [], core.merged_config({"loans": [two]})))
 
 
 def company_cfg(**over):
@@ -685,6 +692,41 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(sorted(ph.findall(v[0])), sorted(ph.findall(v[1])), k)
             self.assertEqual(sorted(re.findall(r"</?\w+", v[0])), sorted(re.findall(r"</?\w+", v[1])), k)
 
+    def test_no_german_text_in_the_code(self):
+        """Texts the page builds itself come from the catalog: the German words and quotation marks once written into the code
+        (found before 3.18.0 -- they stood in the English page too) are not there, and what replaced them has both languages."""
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        js = open(os.path.join(here, "web", "app.js"), encoding="utf-8").read()
+        for fixed in ("' (erste '", "'AfA % p.a.'", "'AfA p.a.'", ", 'AfA', ", "/Pfad/zert", "Kontor-Sicherung-", "`„${", "'„' + ", "t('umsaetzen_die_kategorie')"):
+            self.assertNotIn(fixed, js)
+        txt = open(os.path.join(here, "web", "i18n.js"), encoding="utf-8").read()
+        cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
+        self.assertEqual(cat["ref_zitat"], ["„{0}“", "“{0}”"])
+        self.assertEqual(cat["kategorie_zuweisen_frage_1"][0], "{0} Umsatz die Kategorie „{1}“ zuweisen?")
+        self.assertIn("first {0} shown", cat["angezeigt_filter_verfeinern"][1])
+        for k in ("afa_pa", "afa_prozent_pa", "ph_tls_zertifikat", "ph_tls_schluessel", "sicherung_datei"):
+            self.assertNotEqual(cat[k][0], cat[k][1], k)
+
+    def test_nothing_an_older_safari_does_not_know(self):
+        """The page's code keeps to what it used so far: nothing Safari learned only later (Object.hasOwn, .at(), structuredClone,
+        findLast: 15.4 = macOS 12.3; a look-behind in a regular expression: 16.4 -- there the whole file would not even load). One
+        such call in route() showed no page at all on an older Mac (found before 3.18.0). Counted first: none of these is in use."""
+        import re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        newer = {"Object.hasOwn": r"\bObject\s*\.\s*hasOwn\b", ".at()": r"\.\s*at\s*\(", "structuredClone": r"\bstructuredClone\b",
+                 "findLast": r"\.\s*findLast(?:Index)?\s*\(", "replaceAll": r"\.\s*replaceAll\s*\(", "groupBy": r"\b(?:Object|Map)\s*\.\s*groupBy\b",
+                 "toSorted, toReversed, toSpliced": r"\.\s*to(?:Sorted|Reversed|Spliced)\s*\(", "??=, ||=, &&=": r"(?:\?\?|\|\||&&)=",
+                 "Promise.any, Promise.withResolvers": r"\bPromise\s*\.\s*(?:any|withResolvers)\b", "Array.fromAsync": r"\bArray\s*\.\s*fromAsync\b",
+                 "AbortSignal.timeout, AbortSignal.any": r"\bAbortSignal\s*\.\s*(?:timeout|any)\b", "crypto.randomUUID": r"\brandomUUID\b",
+                 "a look-behind in a regular expression": r"\(\?<[=!]", "a static block": r"\bstatic\s*\{"}
+        for name in ("app.js", "sw.js", "index.html"):
+            text = open(os.path.join(here, "web", name), encoding="utf-8").read()
+            for what, pattern in newer.items():
+                found = re.search(pattern, text)
+                self.assertIsNone(found, "web/%s uses %s (line %d)" % (name, what, text.count("\n", 0, found.start()) + 1 if found else 0))
+        self.assertIsNotNone(re.search(newer["Object.hasOwn"], "S.tab = Object.hasOwn(TITLES, tab) ? tab : 'overview';"))          # (the check finds what it was made for)
+        self.assertIsNotNone(re.search(newer[".at()"], "const last = rows.at(-1);")); self.assertIsNone(re.search(newer[".at()"], "fmt.format(x); el.matches('a')"))
+
     def test_tr_sprache(self):
         import i18n
         i18n.set_lang("en")
@@ -860,11 +902,19 @@ class GoalTests(unittest.TestCase):
             self.assertIn(words, text, words)
 
     def test_every_test_file_is_in_the_rules(self):
-        # docs/rules/tests.md: "Neue Testdatei oder neuer Prüfbereich: hier eintragen" -- five were missing (found 3.17.69)
+        # docs/rules/tests.md: "Neue Testdatei oder neuer Prüfbereich: hier eintragen" -- five were missing (found 3.17.69). An
+        # entry of its own under "Dateien", not the name somewhere in the text: test_python and test_mac_model stood only in
+        # the account of what runs where, and in other files' brackets (found before 3.18.0)
         text = self._read("docs/rules/tests.md")
+        self.assertIn("\n## Dateien\n", text)
+        entries = text.split("\n## Dateien\n", 1)[1].split("\n## ")[0]
+        while re.search(r"\([^()]*\)", entries):                 # what an entry says about its file -- other names in there are no entry
+            entries = re.sub(r"\([^()]*\)", "", entries)
+        named = set(re.findall(r"`(test_\w+)`", entries))
         here = os.path.dirname(os.path.abspath(__file__))
-        missing = [f[:-3] for f in sorted(os.listdir(here)) if re.fullmatch(r"test_\w+\.py", f) and f[:-3] not in text]
-        self.assertEqual(missing, [])
+        missing = [f[:-3] for f in sorted(os.listdir(here)) if re.fullmatch(r"test_\w+\.py", f) and f[:-3] not in named]
+        self.assertEqual(missing, [], "docs/rules/tests.md, „Dateien“: an entry `test_…` (what it checks) for each")
+        self.assertEqual(sorted(n for n in named if not os.path.exists(os.path.join(here, n + ".py"))), [], "an entry for a test file that is gone")
 
     def test_versions_and_files_in_the_roadmap_are_real(self):
         # a chat wrote "3.17.V4" for its own number and never put it in; 3.17.42 named a probe 3.17.33 had removed
@@ -2042,6 +2092,81 @@ class WritePathTests(unittest.TestCase):
         res = M.write(br, led, items, idx, {})
         self.assertEqual((res["written"], sorted(res["open"]), bool(res.get("abort")), br.calls), ([], sorted([a["id"], b["id"]]), True, []))
 
+    def test_category_tried_without_any_answer_is_settled_by_reading(self):
+        """No answer in time, and none to the read right after (MoneyMoney hangs on a dialog): what was sent is handed back as
+        tried -- with the category from before and the transaction -- and settled later by reading alone: carried out where
+        MoneyMoney shows exactly that category for that very transaction (a taking back: its default category, which reads as
+        none), nothing else; what cannot be read stays. Old entries without a transaction never count as Kontor's own."""
+        import mm_categories as M
+        import categorize as C
+        from mm_bridge import MoneyMoneyTimeout
+        cats = M.with_paths([dict(c) for c in self.CATS] + [{"name": "Unkategorisiert", "indentation": 0, "group": False, "uuid": "u-0", "default": True}])
+        idx = M.index(cats)
+        raws = [F.tx("priv.giro", date(2026, 10, 1 + i), -10.0 - i, "Laden %d" % i, "Einkauf") for i in range(4)]
+        led = make_ledger({}, raws)
+        by = {t.id: t for t in led.txs}
+        a, b, c, d = (r["id"] for r in raws)
+
+        class Silent(self.Rec):
+            dead = False
+
+            def set_transaction(self, tx_id, category=None):
+                super().set_transaction(tx_id, category)
+                self.dead = True
+                raise MoneyMoneyTimeout("no answer in time")
+
+            def export_transactions(self, from_date, to_date=None, account=None):
+                if self.dead:
+                    raise MoneyMoneyTimeout("no answer in time")
+                return super().export_transactions(from_date, to_date, account)
+        C.set_standard(cats)
+        try:
+            br = Silent(raws)
+            res = M.write(br, led, [{"id": i, "new": "Haushalt / Werkzeug", "old": "", "overwrite": False} for i in (a, b)], idx, {})
+            self.assertEqual((res["written"], res["tried"], res["open"], len(br.calls)),
+                             ([], [{"id": a, "old": "", "new": "Haushalt / Werkzeug", "t": C.tx_sig(by[a])}], [a, b], 1))
+            state = {}
+            M.note_tried(state, res["tried"])
+            M.note_tried(state, [{"id": c, "old": "Haushalt / Garten", "new": "Unkategorisiert", "t": C.tx_sig(by[c])}], undo=True)
+            M.note_tried(state, [{"id": d, "old": "", "new": "Haushalt / Garten", "t": [by[d].account_uuid, "2026-09-03", -432100, "Finanzamt"]}])
+            tried = state[M.TRIED_KEY]
+            self.assertEqual(tried[str(c)], {"new": "Unkategorisiert", "old": "Haushalt / Garten", "t": C.tx_sig(by[c]), "undo": 1})
+            # MoneyMoney still does not answer: nothing known -- but d was sent for another transaction than the one there now
+            self.assertEqual(M.settle_tried(br, led, tried), ([], [str(d)]))
+            raws[0]["categoryPath"], raws[2]["categoryPath"], raws[3]["categoryPath"] = "Haushalt\\Werkzeug", "Unkategorisiert", "Haushalt\\Garten"
+            read = self.Rec(raws)
+            done, settled = M.settle_tried(read, led, tried)
+            self.assertEqual(sorted((w["id"], w["old"], w["new"], w["undo"], w["t"] == C.tx_sig(by[w["id"]])) for w in done),
+                             sorted([(a, "", "Haushalt / Werkzeug", False, True), (c, "Haushalt / Garten", "Unkategorisiert", True, True)]))
+            self.assertEqual((sorted(settled), read.calls), (sorted(str(i) for i in (a, c, d)), []))          # read only: nothing written
+            raws[0]["categoryPath"], raws[2]["categoryPath"] = "", "Haushalt\\Garten"          # not carried out after all
+            done, settled = M.settle_tried(self.Rec(raws), led, tried)
+            self.assertEqual((done, sorted(settled)), ([], sorted(str(i) for i in (a, c, d))))
+            raws[0]["categoryPath"], raws[0]["name"] = "Haushalt\\Werkzeug", "Anderer Laden"   # MoneyMoney's row is not the transaction Kontor holds
+            self.assertEqual(M.settle_tried(self.Rec(raws), led, {str(a): tried[str(a)]}), ([], [str(a)]))
+            raws[0]["name"] = "Laden 0"
+            # taking back with an answer to the read: MoneyMoney's default category reads back as none -- it is taken back
+            entry = {str(a): {"new": "Haushalt / Werkzeug", "old": "", "t": C.tx_sig(by[a])}}
+            item = [{"id": a, "new": "Unkategorisiert", "old": "Haushalt / Werkzeug", "overwrite": False}]
+
+            class Late(self.Rec):
+                def set_transaction(self, tx_id, category=None):
+                    super().set_transaction(tx_id, category)
+                    next(r for r in self.txs if r["id"] == tx_id)["categoryPath"] = "Unkategorisiert"
+                    raise MoneyMoneyTimeout("no answer in time")
+            res = M.write(Late(raws), make_ledger({}, raws), item, idx, entry, allow_default=True, only_own=True)
+            self.assertEqual(([w["id"] for w in res["written"]], res["tried"], res["open"]), ([a], [], []))
+            # an entry or a waiting record of before the transaction was kept with it: never Kontor's own, never written for
+            raws[0]["categoryPath"] = "Haushalt\\Werkzeug"
+            old = {str(a): {"new": "Haushalt / Werkzeug", "old": ""}}
+            for kw in ({}, {"only_own": True, "allow_default": True}):
+                br = self.Rec(raws)
+                res = M.write(br, make_ledger({}, raws), [{"id": a, "new": "Haushalt / Garten", "old": "Haushalt / Werkzeug", "overwrite": False}], idx, old, **kw)
+                self.assertEqual((res["written"], br.calls), ([], []), kw)
+            self.assertEqual(M.settle_tried(self.Rec(raws), led, {str(a): {"new": "Haushalt / Werkzeug", "old": ""}}), ([], [str(a)]))
+        finally:
+            C.STANDARD = set()
+
     def test_never_a_comment(self):
         """A transaction's comment (or anything but its category) is never written -- not by Kontor's code, and the bridge to
         MoneyMoney lets nothing else through (receipts are linked in Kontor only, decided 22.11.2026)."""
@@ -2166,6 +2291,7 @@ class MarkTests(unittest.TestCase):
         Kontor's own bookings -- a name and a purpose, nothing a bank adds -- stay out as before; so does a payment Kontor marked
         in its comment (only you and Kontor write that)."""
         import categorize as C
+        import model
         import core
         import tax
         today = date(2026, 11, 4)
@@ -2180,7 +2306,7 @@ class MarkTests(unittest.TestCase):
         led = make_ledger({}, txs)
         by = {t.id: t for t in led.txs}
         mine = [by[r["id"]] for r in txs]                    # (in the order above)
-        self.assertEqual([(C.kontor_made(t), C.own_booking(t)) for t in mine],
+        self.assertEqual([(model.kontor_made(t), model.own_booking(t)) for t in mine],
                          [(False, False), (False, False), (False, False), (False, False), (False, False), (True, True), (False, False)])
         cfg = core.merged_config({"areas": [{"id": "ga", "name": "Alpha GbR", "kind": "company", "accounts": [F.uid("ga")]}]})
         y = tax.build_tax(led, cfg, today)["entities"][0]["years"]["2026"]
@@ -2191,6 +2317,8 @@ class MarkTests(unittest.TestCase):
         res = C.open_items(C.empty(), led, {u: "ga" for u in led.accounts}, banks=banks)
         self.assertEqual((res["open"], [g["name"] for g in res["groups"]]), (1, ["Shop"]))
         self.assertEqual([C.needs_category(t, banks) for t in mine], [True, True, True, True, True, False, True])
+        import service                                       # ... and the list of Kontor's bookings names only its own
+        self.assertEqual([(b["mark"], b["amount"]) for b in service.kontor_bookings(led)], [("#kontor-gk-55", 700.0)])
         d = C.empty(); C.learn(d, led)                       # the suggestions learn from the tenant's payments, marked or not
         self.assertEqual([(r["name_is"], r["category"], r["hits"]) for r in d["rules"] if r.get("name_is") == "mieter"], [("mieter", "Vermietung / Parkweg / Mieteinnahmen", 4)])
 

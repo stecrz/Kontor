@@ -2,9 +2,13 @@
 How Kontor works – nothing here changes a figure (what decides the figures is under Konten & Regeln). Tabs: Allgemein,
 MoneyMoney-Sync, Zugang, Belege, KI-Assistent, Updates, Sichern & Zurücksetzen. What waits here carries the same mark on its tab as
 beside "Einstellungen" in the sidebar: "!" on Updates (an update waits for approval), a dot on Updates (an update is there) or on
-KI-Assistent (something newer for the assistant); a click on the mark in the sidebar opens that tab. Most fields count after "Einstellungen
-speichern" (⌘S); Allgemein and the assistant's settings take effect at once. Many settings can be changed only directly at the
-Mac (elsewhere they are greyed out with "nur am Mac"). The assistant never reads or changes this page.
+KI-Assistent (something newer for the assistant); a click on the mark in the sidebar opens that tab. The settings save themselves,
+there is no save button for them. MoneyMoney-Sync, Zugang, Belege and Updates: a setting is saved as soon as it changes (a field left
+or confirmed, a box ticked, a choice made), an error or a hint stands below the fields, and leaving the page saves what was just
+typed. Allgemein and KI-Assistent: each choice takes effect at once, a text field there when it is left or confirmed. Saved with a
+button of their own: the password (Zugang) and the keys for Tavily and Claude (KI-Assistent). Many
+settings can be changed only directly at the Mac (elsewhere they are greyed out with "nur am Mac"). The assistant never reads or
+changes this page.
 
 ## settings.general — Allgemein
 - **Sprache · Language**: Deutsch or English for the interface, messages and the assistant's answers.
@@ -72,9 +76,12 @@ it is switched off – the command is named; every session signed in at the Mac 
 this Mac counts; Tailscale not running passes nothing on. **Änderungen vom iPhone**: "Nur ansehen" or "Mit Face
 ID ändern" – then an added iPhone may do what the Mac can, each change confirmed with Face ID; access and devices, updates,
 setting up the assistant, loading a backup, reset, password and data key stay Mac-only. **Anmeldung unterwegs**: "Nur mit
-Face ID hinzugefügter iPhones" (default once one is added; the password then opens the data from the iPhone only once after
-the Mac restarted). **Offline-Ansicht**: the iPhone app may keep the data last loaded and show it read-only when the Mac is
-not reachable.
+Face ID hinzugefügter iPhones" (default once one is added; it stays on when the last iPhone is removed, and set by hand it holds as set, also with no iPhone added any more --
+shown ticked then with "Kein iPhone hinzugefügt: Unterwegs meldet sich so niemand an."; the password then opens the data from the iPhone only once after
+the Mac restarted -- also while the access runs without a certificate: no password signs in from elsewhere then; the Mac can always
+switch it off, and switch it on only while an iPhone is added). **Offline-Ansicht**: the iPhone app may keep the data last loaded and show it read-only when the Mac is
+not reachable. Could the state of Tailscale and of the access not be read, this part shows why in red with "Erneut prüfen"
+instead of a state (never "off" by guess).
 
 ### settings.access.devices — Geräte
 Only at the Mac. The iPhones added, each with its own passkey (Face ID): name typed when it was added, "Hinzugefügt" (date and
@@ -200,8 +207,8 @@ always complete) and **Verfügbar** (the newest version on GitHub: VERSION in th
 after a push; never lower than installed; "neuer als installiert", "Kontor ist aktuell" or "wartet auf Freigabe") with when
 it was checked. "Jetzt prüfen"; "Update installieren und Dienst neu starten"
 (only at the Mac, only after a click). If the new files reach beyond the program (network, other programs, loaded code,
-addresses, shields, the check itself), each finding is judged: "can be a risk" (a new way out, a loosened shield, a file that
-arrives unread, the check changed; amber triangle), "existing way changed" (what goes out over a way Kontor already uses is
+addresses, shields, Kontor's own Python, the check itself), each finding is judged: "can be a risk" (a new way out, a loosened shield, a file that
+arrives unread, the check changed, any change to the three files of Kontor's own Python; amber triangle), "existing way changed" (what goes out over a way Kontor already uses is
 put together differently; one entry per way, grey triangle), or no approval needed (rules only stricter). The internet search's filter against
 the user's own data counts as "existing way changed" (one entry). The box above the list counts the entries of the first two kinds; each entry (title in
 plain words) opens to an explanation, then file and function or setting, "neu/geändert/entfernt" and the lines concerned
@@ -241,20 +248,22 @@ llama.cpp and models are loaded and removed under KI-Assistent.
 versions folded. Lines "Entwicklung: …" are quieter.
 
 ## settings.backup — Sichern & Zurücksetzen
-Backup, passing on, loading, data, reset and uninstall. Backup, reset and uninstall only at the Mac, with password.
+Backup, passing on, loading, data, reset and uninstall. Loading a backup, reset and uninstall only at the Mac, with password;
+a backup can also be made from an added iPhone (Face ID) -- then without the assistant's memory, and the page says so.
 
 ### settings.backup.backup — Sicherung
 For the user: everything to restore Kontor on a new Mac or after a reset – settings, areas, rules, properties, planning,
-categories and assignments, month-end balances, the receipt index, the assistant's memory; not the transactions (they come from
+categories and assignments, month-end balances, the receipt index, the assistant's memory (only in a backup made at the Mac); not the transactions (they come from
 MoneyMoney), receipt files, conversations, the keys for Tavily and Claude or Kontor's password. Encrypted with a password of its own (typed twice,
 never stored).
 
 ### settings.backup.package — Einstellungspaket und Datei laden
 **Einstellungspaket**: rules and assignments as a template for someone else (accounts only by name; no balances, transactions,
-planning, passwords; loan rules hold the lender's IBAN). Below: how many loans, participations and position assignments it would
-hold. **Sicherung oder Paket laden**: drop a backup or a package. A backup is checked whole and loaded whole or not at all; a package shows what
+planning, passwords, nor the files linked to a property -- paths on this Mac; loan rules hold the lender's IBAN). Below: how many loans, participations and position assignments it would
+hold. **Sicherung oder Paket laden**: drop a backup or a package. A backup is checked whole and loaded whole or not at all (the message
+afterwards names its parts and how many notes of the memory stayed out: forgotten since, or taken for credentials); a package shows what
 it holds, "Ergänzen" (adds rules, overwrites assignments) or "Ersetzen" (discards the present setup), and lets accounts not found
-by name be assigned.
+by name be assigned. A backup that is not encrypted (Kontor wrote such only long ago) is not loaded: said as too old.
 
 ### settings.backup.data — Daten
 Data folder, program folder, encryption (AES-256, opened by password or Touch ID), receipt folder, Time Machine (backed up or

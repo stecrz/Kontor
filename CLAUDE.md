@@ -16,7 +16,7 @@ lokal, nichts nach außen; die KI schlägt nur vor, ausgeführt wird erst nach d
 bestätigte Regel). Ausführlich mit Leitlinien, Entscheidungen, Reihenfolge und Offenem: oben in `ROADMAP.md`. Vom Nutzer
 entschiedene Änderungen an den Regeln unten stehen dort unter „Entschieden“; sie gelten, sobald umgesetzt, und kommen dann hierher.
 Ziel, Leitlinien, „Entschieden“ und „Offen“ ändert nur der Nutzer (oder ein Chat auf seinen Wunsch); bei Konflikten immer erhalten.
-Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach der Umsetzung „(umgesetzt in X.Y.Z)“ anhängen. `GoalTests` in `tests/test_rules.py` prüft, dass alles da ist.
+Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach der Umsetzung „(umgesetzt in X.Y.Z)“ anhängen. `GoalTests` in `tests/test_rules.py` hält nur das Gerüst fest – die vier Überschriften und die Kernsätze von Ziel und Leitlinien –, nicht jeden Eintrag: erhalten bleibt er nur, wenn niemand ihn löscht.
 
 ## Arbeitsweise
 - **GitHub ist das einzige Gedächtnis**: Jeder künftige Chat kennt nur, was im Repo steht. Deshalb kommt mit derselben Version
@@ -164,5 +164,5 @@ Tests über `tests/program.py` (Pfad einer Datei: `program.path("service.py")`),
 (`update_guard._inner`). Oben nur `kontor.py`, `install.sh`, `Uninstall.command`, `VERSION` und Texte; jeder Name nur einmal
 (`test_rules.LayoutTests`). Bereiche: `server`, `finance`, `moneymoney` (mm_*), `assistant`, `documents`, `access`, `update`, `macapp`.
 Welcher Teil was tut, samt den Regeln und Tests, die für ihn gelten: `docs/rules/aufbau.md` – vor der Änderung an einem Teil seine
-Zeile lesen. Tests: je Teil eine Datei (`test_<teil>.py`), erfundene Daten in `fixtures.py`, Stand-in für llama.cpp `fake_llama.py`;
-was welche Datei prüft: `docs/rules/tests.md`.
+Zeile lesen. Tests: nach Themen, nicht je Teil (eine Datei prüft oft mehrere Teile, ein Teil steht in mehreren), erfundene Daten in
+`fixtures.py`, Stand-in für llama.cpp `fake_llama.py`; was welche Datei prüft: `docs/rules/tests.md`.

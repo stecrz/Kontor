@@ -416,8 +416,18 @@ class Found(unittest.TestCase):
                     self.assertTrue(r.get("error"), r)
         code, r = self.svc.call("/api/categories/undo", {"ids": [str(tx), tx]})       # digits as a text: a number
         self.assertEqual(code, 200, r)
+        # an id named more than once is worked on once (it was taken back -- and counted -- once per mention), in the order sent
+        code, r = self.svc.call("/api/categories/undo", {"ids": [str(tx), tx, " %d " % tx]})
+        self.assertEqual((code, r["undone"] + r["changed"] + r["error"] + r["open"]), (200, 1), r)
+        self.assertEqual(service.id_list([7, "7", 3, 7, " 3 ", -3, 12]), [7, 3, -3, 12])
         self.assertEqual(service.id_list(["7", -3, 12]), [7, -3, 12])
         self.assertEqual(service.id_list(None), [])
+        # a text is a number only as a sign and digits 0-9: anything else gets Kontor's own message (not "invalid literal for int()")
+        for ids in (["--5"], ["²"], ["٣"], ["1" * 5000], ["1e3"], ["0x10"], [""], ["+5"], ["5.0"], ["1_000"]):
+            with self.subTest(ids=str(ids)[:20]):
+                code, r = self.svc.call("/api/categories/assign", {"ids": ids, "category": "Lebenshaltung"})
+                self.assertEqual((code, r.get("error")), (400, service.tr("s_umsaetze_ungueltig")))
+        self.assertEqual(service.id_list([" 7 ", "-3", "0"]), [7, -3, 0])
 
     def test_share_of_an_area(self):
         app = self.svc.app

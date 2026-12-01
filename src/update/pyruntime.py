@@ -14,7 +14,9 @@ Then, step by step -- whatever fails, nothing changes and the service goes on in
   2. made runnable without your help (macOS: the mark for files from the internet taken off; a signature the Mac does
      not accept -- there should be none -- made anew on this Mac for the files just compared);
   3. tried: the new Python starts, is the version named here and loads every part of Python and of Kontor that Kontor uses
-     (pyselftest.py: certificates for https, the database, another program started ...);
+     (pyselftest.py: certificates for https, the database, another program started ...) -- always a build of the program
+     folder Kontor lies in, by its plain name (pyboot.PROGRAM, pyboot.exe_in): what tries, unmarks or signs is handed no
+     folder and no file;
   4. switched: the folder gets its name and the state file names it, written in one piece. From the next start the starter
      (pyboot.py) runs the service in it -- and should it not start there, in the Mac's Python again, by itself.
 There is no way back to the Mac's Python by choice (user, 2026-11-23: always the newest Python) -- only the starter's own:
@@ -43,8 +45,6 @@ import pyboot
 from i18n import tr
 
 log = logging.getLogger("kontor.python")
-HERE = os.path.dirname(os.path.abspath(__file__))
-SELFTEST = os.path.join(HERE, "pyselftest.py")
 
 # The build Kontor loads: CPython as python.org publishes it, built by the project python-build-standalone (the builds `uv`
 # installs), from that project's release of this day on GitHub.
@@ -159,14 +159,17 @@ def _env(work: str) -> Dict[str, str]:
             "KONTOR_DIR": os.path.join(work, "data")}
 
 
-def run_python(here: str, exe: str, what: str, timeout: int) -> subprocess.CompletedProcess:
-    """Runs a Python of Kontor's own folder (.python/ -- nothing else is ever started here), alone (-I -S: its own standard
-    library only, no settings of yours) and without writing beside its files (-B); in a temporary folder of its own that
-    goes afterwards. It does one of two things, named by `what` -- "version": it prints its version; "selftest": it runs
-    pyselftest.py beside this file. Never anything a caller hands in: no code, no other file (so whoever calls this cannot
-    make that Python do anything else -- the check before an update keeps this function as a whole)."""
-    if not pyboot.inside(here, exe) or not os.path.isfile(exe):
-        raise ValueError("not a Python of Kontor's own folder: %s" % os.path.basename(exe))
+def run_python(name: str, what: str, timeout: int) -> subprocess.CompletedProcess:
+    """Runs a Python of Kontor's own folder -- the build unpacked under this plain name in .python/ of the program folder
+    (pyboot.PROGRAM: where Kontor lies, not what a caller says; pyboot.exe_in finds its program), nothing else is ever
+    started here --, alone (-I -S: its own standard library only, no settings of yours) and without writing beside its
+    files (-B); in a temporary folder of its own that goes afterwards. It does one of two things, named by `what` --
+    "version": it prints its version; "selftest": it runs pyselftest.py beside this file. Never anything a caller hands
+    in: no folder, no file, no code (so whoever calls this cannot make it start another program or make that Python do
+    anything else -- the check before an update keeps this function as a whole and does not follow who calls it)."""
+    exe = pyboot.exe_in(pyboot.PROGRAM, name)
+    if not exe:
+        raise ValueError("not a Python of Kontor's own folder: %s" % str(name)[:80])
     words = {"version": ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
              "selftest": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "pyselftest.py")]}.get(what if isinstance(what, str) else "")
     if not words:
@@ -178,13 +181,14 @@ def run_python(here: str, exe: str, what: str, timeout: int) -> subprocess.Compl
         shutil.rmtree(work, ignore_errors=True)
 
 
-def unmark(here: str, path: str) -> None:
+def unmark(name: str) -> None:
     """macOS marks files that came from the internet and may refuse to run them (Gatekeeper). Kontor's own downloads do not
-    get the mark; should this folder carry it all the same, it is taken off -- a folder of Kontor's own Python only, its
-    files the ones just checked."""
-    if sys.platform == "darwin" and pyboot.inside(here, path):
+    get the mark; should this folder carry it all the same, it is taken off -- the folder of a build of Kontor's own Python
+    only (by its plain name, as run_python finds it), its files the ones just checked."""
+    root = pyboot.root_in(pyboot.PROGRAM, name)
+    if sys.platform == "darwin" and root:
         try:
-            subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", path], capture_output=True, timeout=120)
+            subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", root], capture_output=True, timeout=120)
         except (OSError, subprocess.TimeoutExpired):
             pass
 
@@ -206,21 +210,23 @@ def programs(root: str) -> List[str]:
     return sorted(out)
 
 
-def sign(here: str, root: str) -> None:
+def sign(name: str) -> None:
     """A Mac with Apple's own chip runs only programs that carry a valid signature. The builds carry one; should the Mac not
-    accept it, each program file of this folder of Kontor's own Python gets a signature made on this Mac ("ad hoc": it names
-    no one, it seals the file as it is -- and the file is the one just compared with the archive)."""
-    for path in programs(root) if pyboot.inside(here, root) else []:
+    accept it, each program file of this build of Kontor's own Python (by its plain name, as run_python finds it) gets a
+    signature made on this Mac ("ad hoc": it names no one, it seals the file as it is -- and the file is the one just
+    compared with the archive)."""
+    root = pyboot.root_in(pyboot.PROGRAM, name)
+    for path in programs(root) if root else []:
         try:
             subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", path], capture_output=True, timeout=120)
         except (OSError, subprocess.TimeoutExpired):
             pass
 
 
-def starts(here: str, exe: str) -> str:
-    """Does this Python start at all? "" when it does, else why not."""
+def starts(name: str) -> str:
+    """Does the Python of this build start at all? "" when it does, else why not."""
     try:
-        r = run_python(here, exe, "version", 60)
+        r = run_python(name, "version", 60)
     except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         return str(e)[:200] or type(e).__name__
     if r.returncode != 0 or not r.stdout.strip():
@@ -228,24 +234,24 @@ def starts(here: str, exe: str) -> str:
     return ""
 
 
-def runnable(here: str, root: str, exe: str) -> None:
+def runnable(name: str) -> None:
     """Whatever a Mac may want before it runs a program loaded from the internet, done here instead of by you: the mark for
     such files taken off; if the program still does not start on a Mac, its files signed on this Mac, once."""
-    unmark(here, root)
-    why = starts(here, exe)
+    unmark(name)
+    why = starts(name)
     if why and sys.platform == "darwin":
         log.warning("Python: the build does not start as unpacked (%s) -- signing it on this Mac", why)
-        sign(here, root)
-        why = starts(here, exe)
+        sign(name)
+        why = starts(name)
     if why:
         raise ValueError(tr("s_py_startet_nicht") % why)
 
 
-def tried(here: str, exe: str, version: str) -> dict:
-    """The new Python loads everything Kontor needs and it works there (pyselftest.py, run by that Python): its answer --
-    or ValueError with what is missing. Only the version named counts."""
+def tried(name: str, version: str) -> dict:
+    """The Python of this build loads everything Kontor needs and it works there (pyselftest.py, run by that Python): its
+    answer -- or ValueError with what is missing. Only the version named counts."""
     try:
-        r = run_python(here, exe, "selftest", TRY_SECONDS)
+        r = run_python(name, "selftest", TRY_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ValueError(tr("s_py_test") % (str(e)[:200] or type(e).__name__))
     try:
@@ -282,7 +288,9 @@ def remove_all(here: str, program: bool) -> str:
 
 
 class Runtime:
-    """Kontor's own Python in one program folder: what is there, what is in use, and the one job that changes it."""
+    """Kontor's own Python in one program folder: what is there, what is in use, and the one job that changes it. The folder
+    is the one the service names (its own); a build is tried, unmarked and signed only in pyboot.PROGRAM -- in another
+    folder the job ends at the try and nothing is switched."""
 
     def __init__(self, program_dir: str):
         self.here = program_dir
@@ -372,7 +380,7 @@ class Runtime:
         if exe:                                          # on this Mac already (switched back since, or tried again): tried, not loaded
             self._step(job, "try")
             try:
-                tried(self.here, exe, str(b["version"]))
+                tried(str(b["name"]), str(b["version"]))
             except ValueError:
                 if running_own(self.here):
                     raise
@@ -381,19 +389,20 @@ class Runtime:
             free = shutil.disk_usage(root).free
             if free < ROOM:
                 raise ValueError(tr("s_ki_platz_fehlt") % ("%.1f" % (ROOM / 1e9), "%.1f" % (free / 1e9)))
-            arch, tmp = os.path.join(root, str(b["file"])), final + ".tmp"
+            arch, new = os.path.join(root, str(b["file"])), str(b["name"]) + ".tmp"       # (unpacked beside it under this name first)
+            tmp = os.path.join(root, new)
             job.update(step="load", done=0, total=int(b["size"]))
             try:
                 fetch(b, arch, job)
                 self._step(job, "unpack")
                 llm_local.unpack(arch, tmp)
                 same(arch, tmp)
-                exe = os.path.realpath(os.path.join(tmp, "python", "bin", "python3"))
-                if not pyboot.inside(self.here, exe) or not os.path.isfile(exe):
+                exe = pyboot.exe_in(self.here, new)
+                if not exe:
                     raise ValueError(tr("s_ki_archiv_unsicher"))          # (no program in it: not a build)
                 self._step(job, "try")
-                runnable(self.here, tmp, exe)
-                tried(self.here, exe, str(b["version"]))
+                runnable(new)
+                tried(new, str(b["version"]))
                 self._step(job, "switch")
                 _gone(final)                             # (no program in it, or one that failed: nothing runs from it)
                 os.replace(tmp, final)

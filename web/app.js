@@ -87,7 +87,10 @@ function applyTheme(v) {
   shellPost({theme: ['light', 'auto'].includes(v) ? v : 'dark'});          // the setting: "auto" lets the Mac app's window follow macOS
 }
 applyTheme(themeGet());
-try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (themeGet() === 'auto') { applyTheme('auto'); if (S.csrf) route(); } }); } catch (e) {}
+// macOS switches between light and dark ("like the system"): the page anew in the other colours -- but never over something typed
+// in and not saved, and an open side panel stays: then only what a chart coloured itself is drawn again
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (themeGet() !== 'auto') return; applyTheme('auto'); if (!S.csrf) return;
+  if (DIRTY.on || $('#drawer').classList.contains('open')) printRecolor(); else route(); }); } catch (e) {}
 function applyStatic() {
   document.documentElement.lang = LANG;
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
@@ -97,27 +100,38 @@ function applyStatic() {
   const ls = $('#lang-sel'); if (ls) ls.innerHTML = langOpts();
 }
 async function syncLang() {
-  // nach der Anmeldung: Auswahl auf der Anmeldeseite an den Dienst geben, sonst die gespeicherte Sprache uebernehmen
+  // after the sign-in: the language chosen on the sign-in page goes to the service, otherwise the page takes Kontor's. From another
+  // device too (the service asks for Face ID, as for every change from there) -- where it is not taken (declined, only looking),
+  // the page takes Kontor's: page and service never speak two languages (the demo keeps the choice: it changes nothing)
   let pending = false; try { pending = LS.get('kontor.lang.pending') === '1'; LS.del('kontor.lang.pending'); } catch (e) {}
   const cfg = ((S.CFG || {}).ui || {}).language || 'de';
-  if (pending && cfg !== LANG && !OFFLINE.mode) { if (!IS_LOCAL) return; try { const r = await api('/api/language', {language: LANG}); S.CFG.ui = Object.assign(S.CFG.ui || {}, {language: r.language}); } catch (e) {} return; }
+  if (pending && cfg !== LANG && !OFFLINE.mode) {
+    if (!IS_LOCAL && demoOn()) return;
+    try { const r = await api('/api/language', {language: LANG}); S.CFG.ui = Object.assign(S.CFG.ui || {}, {language: r.language}); return; } catch (e) { if (IS_LOCAL) return; }
+  }
   if (cfg !== LANG) setLang(cfg);
 }
-function tn(k, n, ...a) { const f = t(k, n, ...a).split('|'); return f.length > 1 ? f[n === 1 ? 0 : 1] : f[0]; }   // Einzahl|Mehrzahl
+// singular|plural: the form is chosen first, the values go in after -- a name with "|" in it (a category, a file) cuts nothing off
+function tn(k, n, ...a) { const f = t(k).split('|'), s = f.length > 1 ? f[n === 1 ? 0 : 1] : f[0], v = [n, ...a]; return s.replace(/\{(\d+)\}/g, (m, i) => String(v[+i])); }
 
 
 // ---------------------------------------------------------------- Grundlagen
 const LOCALE = LANG === 'en' ? 'en-GB' : 'de-DE';
 const fmt = new Intl.NumberFormat(LOCALE, {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const fmt0 = new Intl.NumberFormat(LOCALE, {maximumFractionDigits: 0});
-const F = v => (v == null || isNaN(v) ? '–' : fmt.format(v));
-const F0 = v => (v == null || isNaN(v) ? '–' : fmt0.format(v));
+// (what rounds to nothing is 0, never "-0,00": the rest of a sum of cents)
+const F = v => (v == null || isNaN(v) ? '–' : fmt.format(Math.abs(v) < 0.005 ? 0 : v));
+const F0 = v => (v == null || isNaN(v) ? '–' : fmt0.format(Math.abs(v) < 0.5 ? 0 : v));
+// a change in whole euros with its sign: rounded first (R0, away from zero at a half, as the formatter), the sign from what is
+// shown -- +12, -3, and for nothing "±0" (zero: what stands before it), never "-0"
+const R0 = v => Math.sign(v) * Math.round(Math.abs(v)) || 0;
+const FS0 = (v, zero = '±') => { const r = R0(v); return (r > 0 ? '+' : r < 0 ? '' : zero) + F0(r); };
 // an amount of an account in another currency: its currency before it, the digits stay aligned (Kontor never converts; without one: euros)
 const FCur = (v, cur) => (cur && cur !== 'EUR' ? `<span class="tag">${esc(cur)}</span> ` : '') + F(v);
 // the sum of found transactions: in euros; amounts in other currencies beside it, each in its own (never added)
 const sumTx = r => { const fx = Object.entries(r.sum_other || {}).map(([c, v]) => F(v) + ' ' + esc(c));
   return !fx.length ? F(r.sum) : (r.hits_other === r.hits ? '' : F(r.sum) + ' € · ') + fx.join(' · '); };
-const FN = (v, d = 2) => (v == null || isNaN(v) ? '–' : (+v).toLocaleString(LOCALE, {minimumFractionDigits: d, maximumFractionDigits: d}));
+const FN = (v, d = 2) => (v == null || isNaN(v) ? '–' : (Math.abs(+v) < 0.5 / 10 ** d ? 0 : +v).toLocaleString(LOCALE, {minimumFractionDigits: d, maximumFractionDigits: d}));
 // a path of categories or accounts as shown: "Wohnen › Strom/Gas" (a slash may be part of a name; the key keeps " / ")
 const CP = p => String(p || '').split(' / ').join(' › ');
 const DEC = (fmt.formatToParts(1.5).find(p => p.type === 'decimal') || {value: ','}).value, GRP = (fmt.formatToParts(12345).find(p => p.type === 'group') || {value: '.'}).value;
@@ -379,10 +393,11 @@ const TIP = {hide: () => {}};
 const DEMO_OFF = new Set(['setup', 'settings', 'log']);          // pages the demo does not have (about this Mac and the real Kontor)
 const S = { tab: 'overview', mode: 'months', plan: true, real: false, all: false, collapsed: {}, csrf: null, area: null, cfEbene: 0, planEbene: 2, cfTog: {'s:operating': true},          /* at the start: main lines, income and expenses open (a level clicked: exactly that level) */ cfZeit: '12m', cfVon: null, cfBis: null, cfPieArt: 'aus',
             DATA: null, CFG: null, KONTEN: [], KATS: [], STATUS: null, steuerJahr: null, steuerEnt: null, proposal: false,
-            uf: {entity: '', year: '', account: '', q: '', ohne_beleg: false, uncategorized_flag: false, direction: '', kats: null, date_from: '', date_to: '', title: '', est: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
+            uf: {entity: '', year: '', account: '', q: '', ohne_beleg: false, uncategorized_flag: false, direction: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
 
 function choose(msg, opts) {
   // Rückfrage mit mehreren Antworten (statt confirm): opts = [[wert, text, klasse], ...]; Abbrechen, Escape oder daneben -> null
+  if (WIPE.locked || !S.csrf) return Promise.resolve(null);          // locked: nothing is asked over the sign-in (an answer that came late) -- as cancelled
   return new Promise(res => {
     const bg = document.createElement('div'); bg.className = 'dlg-back';
     bg.innerHTML = `<div class="dlg" role="dialog" aria-modal="true"><div class="dlg-t">${msg}</div><div class="actions">${opts.map(([v, l, c]) => `<button data-v="${esc(v)}" class="${c || ''}">${l}</button>`).join('')}<button data-v="" class="secondary">${t('abbrechen')}</button></div></div>`;
@@ -395,9 +410,10 @@ function choose(msg, opts) {
 }
 function askPassword(msg) {
   // Passwort im Dialog abfragen (nicht per prompt(): dort waere es lesbar); Abbrechen -> null
+  if (WIPE.locked || !S.csrf) return Promise.resolve(null);          // (locked: as choose)
   return new Promise(res => {
     const bg = document.createElement('div'); bg.className = 'dlg-back';
-    bg.innerHTML = `<form class="dlg" role="dialog" aria-modal="true"><div class="dlg-t">${msg}</div><input type="password" class="dlg-pw" autocomplete="off" style="width:100%;margin-bottom:12px"><div class="actions"><button type="submit">${t('weiter')}</button><button type="button" data-x class="secondary">${t('abbrechen')}</button></div></form>`;
+    bg.innerHTML = `<form class="dlg" role="dialog" aria-modal="true"><div class="dlg-t">${msg}</div><input type="password" class="dlg-pw" autocomplete="off" aria-label="${esc(t('passwort'))}" style="width:100%;margin-bottom:12px"><div class="actions"><button type="submit">${t('weiter')}</button><button type="button" data-x class="secondary">${t('abbrechen')}</button></div></form>`;
     const done = v => { bg.remove(); res(v || null); };
     bg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); done(bg.querySelector('.dlg-pw').value); });
     bg.querySelector('[data-x]').addEventListener('click', () => done(''));
@@ -410,7 +426,8 @@ function saveJson(obj, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], {type: 'application/json'})); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms); t._until = Date.now() + ms; }
+const NOT_SIGNED_IN = t('nicht_angemeldet');
+function toast(msg, ms = 2600) { if (!S.csrf && String(msg).includes(NOT_SIGNED_IN)) return;          /* locked: the sign-in says it -- no note over it (a save that came too late) */ const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms); t._until = Date.now() + ms; }
 // a note that may wait: not over one still being read (e.g. the result of a sync when the report follows quickly)
 function toastQuiet(msg, ms) { const t = $('#toast'); if (!t._until || Date.now() > t._until) toast(msg, ms); }
 // what the installed version found in the files of an available update (empty: it installs as always, without a word)
@@ -427,7 +444,7 @@ try { if (LS.get('kontor.testRemote') === '1') IS_LOCAL = false; } catch (e) {}
 // session open -- the idle lock comes after the set minutes even with the window open
 let USER_ACT = Date.now();
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'dragover', 'drop']) document.addEventListener(ev, () => { USER_ACT = Date.now(); }, {passive: true, capture: true});
-// confirm: 'force' -- with Face ID whatever the list says (the service asked for it); 'done' -- never again for this request
+// confirm: 'force' -- with Face ID whatever the list says (the service asked for it)
 // counts the sign-ins and locks of this page: an answer about the session asked for before one of them is old (it arrives after
 // the sign-in it knows nothing of -- after an update the service answers slowly -- and must not lock again)
 const AUTH = {n: 0};
@@ -447,29 +464,38 @@ async function bodyOf(src, how) { try { return await src[how](); } finally { awa
 async function api(path, body, method, netMode, renewed, confirm) {
   const auth = AUTH.n;          // a 401 to a request sent before a sign-in (or a lock) since is old: it locks nothing
   const opts = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {}, credentials: 'same-origin' };
+  // the settings saved (PUT -- by a button that does not draw the page anew, or by a field itself): what was typed on the page
+  // until now went along and is saved once this is through, as it stands now (typedIn). Other requests may only ask first
+  // (a plan with values beneath it, a package with accounts not found): what they save says so itself (typedSaved)
+  const typed = opts.method === 'PUT' ? [...TYPED.keys()].filter(el => $('#main').contains(el)).map(el => [el, fieldNow(el)]) : null;          // (the page's: its side panel is not saved with the settings)
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   if (S.csrf) opts.headers['X-CSRF-Token'] = S.csrf;
   // a change from an added iPhone: Face ID first, for exactly this request (what changes nothing goes without, see NO_CONFIRM)
-  const faceId = opts.method !== 'GET' && !IS_LOCAL && !OFFLINE.mode && !!S.csrf && confirm !== 'done' && !SIGN_IN.includes(path) && (confirm === 'force' || (!!(S.STATUS && S.STATUS.confirm) && !NO_CONFIRM.includes(path)));
+  const faceId = opts.method !== 'GET' && !IS_LOCAL && !OFFLINE.mode && !!S.csrf && !SIGN_IN.includes(path) && (confirm === 'force' || (!!(S.STATUS && S.STATUS.confirm) && !NO_CONFIRM.includes(path)));
   if (faceId) opts.headers['X-Kontor-Confirm'] = await faceConfirm(opts.method, path, opts.body || '');
   if (Date.now() - USER_ACT > 60000) opts.headers['X-Kontor-Background'] = '1';      // not touched for a minute: no activity (idle lock)
   const mode = netMode || (IS_LOCAL ? 'direct' : (OFFLINE.mode && opts.method === 'GET' ? 'cache' : ''));
   if (mode) opts.headers['X-Kontor-Net'] = mode;
-  let ctl = null;
-  if (mode === 'direct' && !IS_LOCAL) { ctl = new AbortController(); opts.signal = ctl.signal; setTimeout(() => ctl.abort(), 20000); }
+  let ctl = null, limit = 0;
+  if (mode === 'direct' && !IS_LOCAL) { ctl = new AbortController(); opts.signal = ctl.signal; limit = setTimeout(() => ctl.abort(), 20000); }
+  const away = () => new Error(IS_LOCAL ? t('err_dienst_lokal') : t('err_mac_weg'));
   let r;
-  try { r = await fetch(path, opts); } catch (e) { throw new Error(IS_LOCAL ? t('err_dienst_lokal') : t('err_mac_weg')); }
+  try { r = await fetch(path, opts); } catch (e) { throw away(); } finally { clearTimeout(limit); }          // (20 s for the answer to begin -- reading it has no limit)
   if (r.headers.get('X-Kontor-Offline') === '1' && opts.method === 'GET' && !OFFLINE.mode && !IS_LOCAL && mode !== 'direct' && path !== '/api/session') {
-    // Zwischengespeicherte Antwort, obwohl wir online waren: Server nur langsam? Gegenprobe ohne Zeitlimit
+    // a stored answer though we were online: is the server only slow? Asked again past the stored copy -- only no answer at all
+    // means offline (one that says no, a 401 too, comes from the Mac)
     try { return await api(path, body, method, 'direct'); }
-    catch (e) { OFFLINE.mode = true; offlineBanner(); }
+    catch (e) { if (e.status) throw e; OFFLINE.mode = true; offlineBanner(); }
   }
   let data = null;
+  // an answer that cannot be read (cut off, not Kontor's): an error where it said "ok", never an empty answer taken as one
   if (r.headers.get('X-Kontor-Enc') === '1') {          // the stored copy: only readable with the key the password unlocks
     if (!OFFKEY) { S.csrf = null; OFFLINE.mode = true; showLogin(); throw new Error(t('err_offline_passwort')); }
-    try { data = await offOpen(await bodyOf(r, 'arrayBuffer')); } catch (e) { data = {}; }
+    let unread = false;
+    try { data = await offOpen(await bodyOf(r, 'arrayBuffer')); } catch (e) { data = {}; unread = true; }
     await inTask();          // (the decryption, too, ends outside the page's script)
-  } else { try { data = await bodyOf(r, 'json'); } catch (e) { data = {}; } }
+    if (unread && r.ok) throw away();
+  } else { try { data = await bodyOf(r, 'json'); } catch (e) { if (r.ok) throw away(); data = {}; } }
   if (r.headers.get('X-Kontor-Offline') === '1') {
     const at = r.headers.get('X-Kontor-Cached-At'); if (at) OFFLINE.as_of = at;
     if (IS_LOCAL) throw new Error(t('err_dienst_antwortet_nicht'));
@@ -480,13 +506,17 @@ async function api(path, body, method, netMode, renewed, confirm) {
   }
   if (r.status === 401 && ['/api/login', '/api/touchid', '/api/passkey/login', '/api/pair/begin'].includes(path)) { const e = new Error(data.error || t('nicht_angemeldet')); e.status = 401; e.data = data; throw e; }      // a sign-in that failed: why (wrong password)
   if (r.status === 401 && path !== '/api/session' && auth !== AUTH.n) { const e = new Error(t('nicht_angemeldet')); e.status = 401; e.stale = true; throw e; }
-  if (r.status === 401 && path !== '/api/session') { S.csrf = null; if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; checkSession(); } else showLogin(); const e = new Error(t('nicht_angemeldet')); e.status = 401; throw e; }
+  // (the sign-in already on screen: left as it stands -- drawn anew, it would empty its message and ask for Touch ID again)
+  if (r.status === 401 && path !== '/api/session') { S.csrf = null; if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; checkSession(); } else if ($('#login').classList.contains('hidden')) showLogin(); const e = new Error(t('nicht_angemeldet')); e.status = 401; throw e; }
   if (r.status === 403 && data.csrf === 'invalid' && !renewed) {
     // signed in again meanwhile (e.g. in another window): the token of this page is old -- take the current one, try once more
     try { const s = await fetch('/api/session', {credentials: 'same-origin'}).then(x => bodyOf(x, 'json')); if (s.signed_in && s.csrf) { S.csrf = s.csrf; return await api(path, body, method, netMode, true, confirm); } } catch (e) {}
   }
-  if (r.status === 403 && data.confirm === 'needed' && !faceId && !IS_LOCAL) return await api(path, body, method, netMode, renewed, 'force');      // the service wants Face ID for this one
+  if (r.status === 403 && data.confirm === 'needed' && !faceId && !IS_LOCAL && confirm !== 'force') return await api(path, body, method, netMode, renewed, 'force');      // the service wants Face ID for this one (asked once: where none can be given, its "no" is the answer)
   if (!r.ok) { const e = new Error(data.error || (t('fehler') + r.status)); e.data = data; e.status = r.status; throw e; }
+  // an answer to a request sent before Kontor locked, arriving after it: not taken -- it would put data back into the emptied page (lockWipe)
+  if (!S.csrf && auth !== AUTH.n && path !== '/api/session' && !SIGN_IN.includes(path)) { const e = new Error(t('nicht_angemeldet')); e.status = 401; e.stale = true; throw e; }
+  if (typed) for (const [el, v] of typed) if (TYPED.has(el)) TYPED.set(el, v);
   if (opts.method !== 'GET' && data && data.report === 'requested') afterRebuild(data);
   return data;
 }
@@ -496,7 +526,8 @@ async function api(path, body, method, netMode, renewed, confirm) {
 const b64uBytes = v => { const x = String(v || '').replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(x + '==='.slice((x.length + 3) % 4)), c => c.charCodeAt(0)); };
 const b64uOf = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function sha256Hex(text) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join(''); }
-const pkErr = e => new Error(e && e.name === 'NotAllowedError' ? t('pk_abgebrochen') : e && e.name === 'InvalidStateError' ? t('pk_schon_da') : (e && e.message) || t('pk_nicht_moeglich'));
+// (said in Kontor's words: the browser's own message would be English, and technical)
+const pkErr = e => { const n = (e && e.name) || ''; return new Error(t(n === 'NotAllowedError' || n === 'AbortError' ? 'pk_abgebrochen' : n === 'InvalidStateError' ? 'pk_schon_da' : !n || n === 'SecurityError' || n === 'NotSupportedError' ? 'pk_nicht_moeglich' : 'pk_fehler')); };
 async function pkCall(kind, publicKey) {
   if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) throw new Error(t('pk_nicht_moeglich'));
   const run = () => (kind === 'create' ? navigator.credentials.create({publicKey}) : navigator.credentials.get({publicKey}));
@@ -594,15 +625,19 @@ function printOne(card) {
   const name = card.closest('#drawer') && $('#drawer > h2'); if (name) name.classList.remove('print-off');          // a chart of the side window: with its name
   PRINT.off = marked; document.body.classList.add('print-one'); window.print();
 }
-// a small menu of its own at the pointer (a right click, see below)
+// a small menu of its own at the pointer (a right click, see below); CTX.close: closes the one that is open -- its entries hold
+// what was under the pointer (a figure to copy, a reference for the assistant), so the lock closes it too (lockWipe)
+const CTX = {close: null};
 function ctxMenu(x, y, items) {          // items: [label, action], '-' (a line between groups) or {head} (a group's name)
+  if (CTX.close) CTX.close();
   const old = $('#ctx'); if (old) old.remove();
   const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.head ? `<div class="ctx-h" role="presentation">${esc(it.head)}</div>` : `<button role="menuitem" data-i="${i}">${esc(it[0])}</button>`).join(''); document.body.appendChild(m);
   const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
   const t0 = performance.now(), scrolled = () => { if (performance.now() - t0 > 250) close(); };          // a scroll still on its way from before the click: not one
-  const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); };
+  const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); if (CTX.close === close) CTX.close = null; };
   const away = e => { if (!m.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') close(); };
+  CTX.close = close;
   document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc_, true); window.addEventListener('scroll', scrolled); $('main').addEventListener('scroll', scrolled);          // the page scrolled (not a table inside it)
   m.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; close(); items[+b.dataset.i][1](); });
   $('button', m).focus();
@@ -647,6 +682,16 @@ async function offlinePing() {
   try { const s = await api('/api/session'); if (!s.offline) await revalidate(); } catch (e) {}
 }
 setInterval(() => { if (!S.bye) offlinePing(); }, 30000);
+// A window out of sight learns of the lock too (idle, signed out elsewhere) and empties itself then -- not only when it is brought
+// to the front. It asks only whether it is still signed in, and never counts as activity (the idle lock comes all the same).
+async function hiddenCheck() {
+  if (!S.csrf || !document.hidden || OFFLINE.mode || S.bye) return;
+  const auth = AUTH.n; let s;
+  try { s = await fetch('/api/session', {credentials: 'same-origin', headers: {'X-Kontor-Background': '1'}}).then(r => bodyOf(r, 'json')); } catch (e) { return; }
+  if (auth !== AUTH.n || !S.csrf || s.offline || s.signed_in !== false) return;
+  SESSION = s; S.csrf = null; showLogin();
+}
+setInterval(hiddenCheck, 30000);
 // The offline copy on this device is encrypted (see sw.js): a key pair per device; the public key encrypts every stored
 // answer, the private key lies on the device only encrypted with a key from the Kontor password (PBKDF2) and is unlocked
 // into memory at a password sign-in -- never stored readable, gone when the page locks or closes.
@@ -754,14 +799,112 @@ async function waitAndReload(newVersion, text) {
 // never a black window; it goes once the sign-in or Kontor itself is shown (app.css), or stays on ("on") while Kontor restarts
 function bootShow(text) { const b = $('#boot'); if (!b) return; $('#boot-text').textContent = text || ''; b.classList.add('on'); asMicStop(false); $('#drawer').classList.remove('open'); if (FIND.open) findBar(false); }
 async function checkSession() {
-  try { SESSION = await api('/api/session'); } catch (e) { $('#login').classList.remove('hidden'); $('#login-err').textContent = e.message + t('neuer_versuch_in_5_s'); setTimeout(checkSession, 5000); return; }
+  try { SESSION = await api('/api/session'); } catch (e) { lockScreen(); $('#login-err').textContent = e.message + t('neuer_versuch_in_5_s'); setTimeout(checkSession, 5000); return; }
   if (!SESSION.demo) swApply(!IS_LOCAL && SESSION.offline_copy !== false);     // the offline copy is for the iPhone; on the Mac it would only leave stale pages behind (e.g. after a port change) -- the demo leaves it as it is (keeps nothing in it)
   if (!SESSION.offline && checkVersion(SESSION.version)) return;
   $('#ver').textContent = 'v' + (PAGE_VERSION || SESSION.version || '');
-  if (SESSION.offline && IS_LOCAL) { $('#login').classList.remove('hidden'); $('#login-err').textContent = t('der_kontor_dienst_antwortet_nicht'); setTimeout(checkSession, 5000); return; }
+  if (SESSION.offline && IS_LOCAL) { lockScreen(); $('#login-err').textContent = t('der_kontor_dienst_antwortet_nicht'); setTimeout(checkSession, 5000); return; }
   if (SESSION.offline) { OFFLINE.mode = true; showLogin(); return; }
   OFFLINE.mode = false;
+  const auth = AUTH.n;
+  if (await lockOwed(SESSION)) { if (auth !== AUTH.n) return; SESSION = Object.assign({}, SESSION, {signed_in: false, csrf: null}); }          // (a sign-in begun meanwhile: it decides)
   if (SESSION.signed_in && !PAIR.token) { S.csrf = SESSION.csrf; await enterApp(); } else showLogin();      // (the link to add this iPhone: its form first)
+}
+// Locked (⌘L, idle, signed out elsewhere -- in a window out of sight too, hiddenCheck): nothing of Kontor's data stays in the page.
+// What was drawn goes (the page, the side panel, the assistant, a quick answer, the lines around them, the number on the Dock), and
+// what was loaded: every part of wipeParts back to what it held before the first sign-in, but for WIPE_KEEP -- where you are and
+// how you look at it (page, area, ranges, levels: no names, no amounts) -- and the lists beside them emptied. A part of this file
+// that holds data belongs here: test_e2e.LockEmptiesTest holds every top-level part that changes against it.
+// The sign-in loads all anew, as a page loaded anew that stands where it was: filters, selections, opened rows, the side panel and
+// a running answer are gone; the assistant's conversation comes back as Kontor saved it (lockConvBack).
+// With something typed in and not saved or sent (lockKeeps) nothing is emptied: the page stays as it is, its side panel too, to
+// be saved after the sign-in (enterApp) -- under the sign-in, not on screen and not for Tab or VoiceOver (lockScreen). Either way
+// nothing of the data lies over or beside the sign-in: a question still open, the menu of a right click, a quick answer and a
+// tooltip go, a password typed and not sent is emptied, and what was asked before the lock is no longer taken (AUTH.n).
+// locked: from the lock to the next sign-in (true before the first one) -- every way that puts the sign-in on screen locks, once.
+// owed: ⌘L while the service did not answer (the token of the session it should have ended, lockOwed).
+const WIPE = {fresh: null, done: false, conv: '', kept: null, drawer: false, locked: true, owed: null};
+const WIPE_KEEP = {
+  S: ['csrf', 'bye', 'tab', 'sub', 'area', 'steuerEnt', 'mode', 'plan', 'real', 'realB', 'all', 'alleB', 'proposal', 'cfEbene', 'planEbene', 'cfZeit', 'cfVon', 'cfBis', 'cfPieArt', 'cfHeatMode',
+    'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
+    'bilW', 'blocks', 'posOpen', 'depOpen'],
+  AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
+  BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro']};
+const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
+const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, FIND, REFSEL, QK, CTX});
+const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
+// Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
+// figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
+// drawn with -- nor what it held when a change that took it along was saved (api: a button that saves without drawing the page
+// anew, a field that saves itself). What acts at once (a toolbar's switches, a chart's choices, a search) is no input, nor is a
+// password, a row ticked in a list (a selection: gone with the list, like a filter) or a field that only says how a button is to
+// act and has nothing to lose (the name of a package, a repository to look up, "the password too").
+const TYPED = new Map(), AT_ONCE = '.toolbar, .seg, .tabs, .switch, .lang-pick, .bch, .lc, .cf-charts, .legend, [data-find], input.sel, #sel-all, '
+  + '#pk-name, #as-repo, #rs-pw-reset, #un-prog, #pair-changes, #hi-gaps';          // TYPED: field -> what it held when it was last saved (null: not yet)
+for (const ev of ['input', 'change']) document.addEventListener(ev, e => { const el = e.target; if (el && el.closest && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.closest('#main, #drawer') && !TYPED.has(el)) TYPED.set(el, null); }, true);
+const fieldNow = el => el.type === 'checkbox' || el.type === 'radio' ? String(el.checked) : el.tagName === 'SELECT' ? String(el.selectedIndex) : el.value;
+const fieldDrawn = el => el.type === 'checkbox' || el.type === 'radio' ? String(el.defaultChecked) : el.tagName === 'SELECT' ? String(Math.max(0, [...el.options].findIndex(o => o.defaultSelected))) : el.defaultValue;
+const typedSaved = root => { if (root) for (const el of [...TYPED.keys()]) if (el.isConnected && root.contains(el)) TYPED.set(el, fieldNow(el)); };          // saved without drawing the page anew: what this part holds now is typed no longer
+function typedIn(root) {
+  for (const el of [...TYPED.keys()]) if (!el.isConnected) TYPED.delete(el);
+  return [...TYPED].some(([el, saved]) => root.contains(el) && !['search', 'file', 'password', 'hidden'].includes(el.type) && !el.closest(AT_ONCE) && fieldNow(el) !== fieldDrawn(el) && fieldNow(el) !== saved);
+}
+// a property's calculation as typed: not saved only where it differs from the one stored (looking at it is no input)
+const immoTyped = () => { if (S.tab !== 'properties' || !S.sub || !IM.edit || !S.CFG) return false; const im = immoOf(S.sub), k = im && (im.calcs || []).find(x => x.id === IM.kalk); return JSON.stringify(IM.edit) !== JSON.stringify((k && k.inputs) || null); };
+// (pages with a save button and pages that save themselves say it themselves: DIRTY)
+const lockKeeps = () => DIRTY.on || (!guarded() && !DIRTY.leave && typedIn($('#main'))) || ($('#drawer').classList.contains('open') && (drawerDirty() || typedIn($('#drawer'))))
+  || !!(($('#as-in') || {}).value || '').trim() || AS.files.length > 0 || AS.refs.length > 0 || !!(AS.memNew || '').trim() || AS.memDraft != null
+  || Object.keys(BOOK.edits).length > 0 || BOOK.off.size > 0 || BOOK.editing.size > 0 || immoTyped() || Object.values(KZ.aus || {}).some(x => x && x.size > 0);
+function lockWipe() {
+  if (!WIPE.fresh) return;
+  // first, whether the page is emptied or stays: nothing of it over the sign-in, nothing from before the lock into it
+  AUTH.n++;          // what was asked before is old from here on: its answer is not taken (api) -- nor does it ask anything (choose)
+  asQuickClose(); if (CTX.close) CTX.close(); TIP.hide();
+  $$('.dlg-back [data-v=""], .dlg-back [data-x]').forEach(b => b.click()); $$('.dlg-back').forEach(d => d.remove());          // a question still open: cancelled
+  $$('#shell input[type="password"], #drawer input[type="password"]').forEach(f => { f.value = ''; });          // typed and not sent: not kept behind the lock
+  $('#toast').textContent = ''; $('#toast').classList.add('hidden');
+  try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
+  if (!(S.STATUS || S.CFG || S.DATA)) return;          // (locked again before anything was loaded: nothing to empty)
+  if (lockKeeps()) { WIPE.kept = location.hash; WIPE.drawer = $('#drawer').classList.contains('open'); return; }
+  WIPE.done = true; WIPE.kept = null; WIPE.drawer = false;
+  if (FIND.open) findBar(false);
+  freePlace(); mainSet(''); closeDrawer(); $('#drawer').innerHTML = ''; $('#assist').innerHTML = '';
+  $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = '';
+  { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
+  ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, ''));
+  [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer].forEach(x => clearTimeout(x)); [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
+  WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
+  const parts = wipeParts();
+  for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
+    Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
+  UMS = copyOf(WIPE.fresh.UMS); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
+  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null;
+}
+// ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)
+async function lockConvBack() {
+  const id = WIPE.conv; WIPE.conv = '';
+  if (!id || !asOn() || AS.msgs.length || AS.busy) return;
+  try { if (((await api('/api/assistant/chats')).chats || []).some(c => c.id === id)) await asOpenChat(id); } catch (e) { /* a new conversation */ }
+}
+// The sign-in on screen, whichever way it gets there (showLogin; checkSession by itself while the service does not answer): locked
+// from here to the next sign-in. Once per lock -- the key of the offline copy goes (the password unlocks it again) and the page
+// is emptied (lockWipe); drawn again while locked (another way to sign in chosen), a page it kept is not judged a second time
+// (its side panel is closed by then: what was typed there would no longer count). What stays lies under the sign-in, not on
+// screen and out of reach of Tab and VoiceOver: the page (hidden) and its side panel (hidden too -- it stands beside the page).
+function lockScreen() {
+  if (!WIPE.locked) { WIPE.locked = true; OFFKEY = null; lockWipe(); }
+  $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden');
+  const d = $('#drawer'); d.classList.remove('open'); d.classList.add('hidden');
+}
+// ⌘L while the service did not answer: this window is locked all the same and does not open by itself again -- the lock at the
+// service is made up for as soon as it answers and still holds that session (signed in anew since: nothing is owed). true: s is
+// the session owed a lock -- it counts as not signed in, whether the service took the lock now or not (asked again the next time)
+async function lockOwed(s) {
+  if (!WIPE.owed || !s || !s.signed_in) return false;
+  if (WIPE.owed !== '*' && s.csrf !== WIPE.owed) { WIPE.owed = null; return false; }
+  try { const r = await fetch('/api/lock', {method: 'POST', credentials: 'same-origin', headers: Object.assign({'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf}, IS_LOCAL ? {'X-Kontor-Net': 'direct'} : {}), body: '{}'}); if (r.ok) WIPE.owed = null; }
+  catch (e) { /* no answer again: the next time */ }
+  return true;
 }
 function showLogin() {
   if (DEMO_PAGE) {          // the demo locked: loaded anew (nothing of it stays), the sign-in still set to the demo -- no Touch ID at once
@@ -769,7 +912,7 @@ function showLogin() {
     history.replaceState(null, '', location.pathname); location.reload(); return;
   }
   asMicStop(false);          // a recording does not run on behind the lock
-  $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#drawer').classList.remove('open');
+  lockScreen();
   if (FIND.open) findBar(false);
   keysShow();                // locked: the keys (and the Mac app's menu entries) that need Kontor open are off
   const setup = SESSION && SESSION.setup_needed && !OFFLINE.mode;
@@ -799,22 +942,15 @@ function showLogin() {
   $('#pair-form').classList.toggle('hidden', !pair);
   $('#login-form').classList.toggle('hidden', !!tidMode || pkMode || pair);
   $('#tid-instead').classList.toggle('hidden', !(tid && LOGIN.pw));
-  const checking = !!(SESSION && SESSION.checking && !OFFLINE.mode);       // right after the start: Tailscale not looked at yet -- a moment
-  // the first look at Tailscale after a start: said only where something waits for it (Touch ID by itself, a sign-in sent) --
-  // a password being typed (or set up) is sent once it is done, by itself
-  $('#login-err').textContent = SESSION && SESSION.exposed ? t('s_ts_weitergereicht') : checking ? (tidMode || LOGIN.again ? t('s_ts_pruefe') : '')
+  $('#login-err').textContent = SESSION && SESSION.exposed ? t('s_ts_weitergereicht')
     : SESSION && SESSION.locked_seconds ? (t('gesperrt_fuer') + SESSION.locked_seconds + t('s_nach_fehlversuchen')) : '';
-  if (checking) loginRecheck();
   $('#demo-btn').classList.toggle('hidden', !!(setup || OFFLINE.mode || !SESSION || SESSION.setup_local_only || pair));
   $('#demo-btn').textContent = t(LOGIN.demo ? 'demo_zurueck' : 'demo_link');
   if (pair) setTimeout(() => { if (!$('#login').contains(document.activeElement)) $('#pair-name').focus(); }, 50);
   else if (!tidMode && !pkMode) setTimeout(() => { if (!$('#login').contains(document.activeElement)) $('#login-pw').focus(); }, 50);   // never move the cursor out of a field being filled
-  if (tidMode && !checking) tryTouchId(true);     // Touch ID at once, without a click -- only while Kontor is the active window (see tryTouchId)
-  if (!checking && LOGIN.again) { LOGIN.again = false; if ($('#login-pw').value && !$('#login-form').classList.contains('hidden')) $('#login-form').requestSubmit(); }     // sent while Tailscale was looked at: again, now
+  if (tidMode) tryTouchId(true);     // Touch ID at once, without a click -- only while Kontor is the active window (see tryTouchId)
 }
-// the sign-in at the Mac waits for the first look at Tailscale after a start ("tailscale serve"/Funnel): the page asks again shortly
-function loginRecheck() { clearTimeout(LOGIN.recheck); LOGIN.recheck = setTimeout(() => { if (!$('#login').classList.contains('hidden')) checkSession(); }, 2000); }
-const LOGIN = {pw: false, demo: false, recheck: null, again: false};      // again: a sign-in waited for the first look at Tailscale -- sent again after it      // pw: "Stattdessen Passwort eingeben" gewählt; demo: die Anmeldung öffnet die Demo
+const LOGIN = {pw: false, demo: false};      // pw: "Stattdessen Passwort eingeben" gewählt; demo: die Anmeldung öffnet die Demo
 // the link the Mac shows to add this iPhone (#pair=…): taken out of the address at once (it is not kept in the history)
 const PAIR = {token: null, busy: false};
 { const m = /^#pair=([A-Za-z0-9_-]{20,64})$/.exec(location.hash); if (m) { PAIR.token = m[1]; history.replaceState(null, '', location.pathname); } }
@@ -880,7 +1016,6 @@ async function tryTouchId(auto) {
   catch (err) {
     if (err.status === 409 && err.data && err.data.switched) again = true;          // switched meanwhile: its window closed, asked anew for that
     else if (err.status === 409 && LOGIN.demo && err.data && err.data.signed_in) location.reload();     // signed in meanwhile (another window)
-    else if (err.data && err.data.checking) { $('#login-err').textContent = err.message; TID.lastTry = 0; loginRecheck(); }
     else $('#login-err').textContent = auto ? t('touch_id_nicht_bestaetigt_erneut') : err.message;
   }
   finally { TID.pending = false; TID.id = null; }
@@ -900,6 +1035,7 @@ async function revalidate() {
   const loginShown = !$('#login').classList.contains('hidden');
   if (s.offline) { if (IS_LOCAL) return; if (!OFFLINE.mode && !loginShown) { OFFLINE.mode = true; offlineBanner(); } return; }   // Mac weg: gespeicherte Ansicht bleibt offen
   if (checkVersion(s.version)) return;
+  if (await lockOwed(s)) { if (auth !== AUTH.n || TID.pending || PK.pending || LOGIN.busy) return; s = Object.assign({}, s, {signed_in: false, csrf: null}); }          // (⌘L that never reached the service: this window does not open by itself)
   if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; SESSION = s; S.csrf = s.signed_in ? s.csrf : null; if (s.signed_in) { await enterApp(); } else showLogin(); return; }
   if (!s.signed_in && !loginShown) { SESSION = s; S.csrf = null; showLogin(); }
   else if (!s.signed_in && loginShown && s.touchid && !s.setup_needed) { SESSION = s; tryTouchId(true); }
@@ -936,7 +1072,7 @@ async function loginSubmit() {
   } catch (err) {
     if (err.status === 409 && LOGIN.demo && err.data && err.data.signed_in) location.reload();      // signed in meanwhile (another window): that window's Kontor
     else if (err.data && err.data.passkey_only) { try { SESSION = await api('/api/session'); } catch (e) {} LOGIN.pw = false; showLogin(); $('#login-err').textContent = err.message; }
-    else { $('#login-err').textContent = err.message; if (err.data && err.data.checking) { LOGIN.again = true; loginRecheck(); } }
+    else $('#login-err').textContent = err.message;
   }
 }
 $('#touchid-btn').addEventListener('click', () => tryTouchId(false));
@@ -945,7 +1081,11 @@ $('#pw-instead').addEventListener('click', () => { LOGIN.pw = true; showLogin();
 $('#tid-instead').addEventListener('click', () => { LOGIN.pw = false; showLogin(); });
 $('#sync-btn').addEventListener('click', () => syncNow(false, true));
 $('.side .brand').addEventListener('click', e => { go(e.target.closest('#ver') && !demoOn() ? '#settings/updates' : '#overview'); });
-async function lockNow() { AUTH.n++; try { await api('/api/lock', {}); } catch (e) {} S.csrf = null; OFFKEY = null; TID.skipNext = true; await checkSession(); }
+async function lockNow() {
+  AUTH.n++; const was = S.csrf;
+  try { await api('/api/lock', {}); } catch (e) { if (e.status !== 401) WIPE.owed = was === 'offline' ? '*' : was; }          // no answer (or none that locked): locked here all the same, made up for at the service (lockOwed)
+  S.csrf = null; OFFKEY = null; TID.skipNext = true; await checkSession();
+}
 // the demo: Kontor with made-up data, to show it -- opened with the same sign-in (the link below the card switches the sign-in to it)
 const demoOn = () => !!(SESSION && SESSION.demo);
 $('#demo-btn').title = t('demo_link_tip');
@@ -1123,10 +1263,13 @@ function findStep(d) {
 
 async function enterApp() {
   AUTH.n++;
-  if (demoOn() !== DEMO_PAGE && (DEMO_PAGE || $('#main').childElementCount)) { history.replaceState(null, '', demoOn() ? '#overview' : location.pathname); location.reload(); return; }     // into or out of the demo: anew
+  if (demoOn() !== DEMO_PAGE && (DEMO_PAGE || $('#main').childElementCount || WIPE.done)) { history.replaceState(null, '', demoOn() ? '#overview' : location.pathname); location.reload(); return; }     // into or out of the demo: anew
+  if (!WIPE.fresh) WIPE.fresh = wipeFresh();
+  if (SESSION && SESSION.setup_needed) SESSION = Object.assign({}, SESSION, {setup_needed: false});          // signed in: a password is set -- a lock without a new look at the session (idle) shows the sign-in, not the first start's form
   DEMO_PAGE = demoOn();
   if (DEMO_PAGE) LS.demo = new Map();          // the demo changes nothing kept on this device: what it writes stays in the page's memory
-  $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden');
+  WIPE.locked = false; WIPE.owed = null;
+  $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden'); $('#drawer').classList.remove('hidden');
   demoUi();
   // nothing on the page yet (signed in after an update, the service still starting): something that turns, not a dark window
   if (!$('#main').childElementCount) $('#main').innerHTML = `<div class="loading"><span class="spin"></span>${t('0_wird_geladen', 'Kontor')}</div>`;
@@ -1138,9 +1281,13 @@ async function enterApp() {
   if (demoOn() && DEMO_OFF.has((location.hash.slice(1).split(/[/?]/)[0]))) history.replaceState(null, '', '#overview');
   if (!location.hash && !OFFLINE.mode && !demoOn() && setupOpen() && (S.setup || !S.DATA || (APP_MODE && (S.STATUS || {}).local && !((S.CFG || {}).ui || {}).webapp)))
     history.replaceState(null, '', '#setup');
-  // locked (⌘L, idle) with something typed in and not saved: signed in again, the page stays as you left it -- saved with its button
-  if (!(DIRTY.on && DIRTY.hash === location.hash && $('#main .actions'))) route();
-  if (!OFFLINE.mode) asLoad().then(() => { try { if (LS.get('kontor.assist') === '1' && asOn()) { AS.open = true; asLayout(); } } catch (e) {} if (S.tab === 'assistant' || S.tab === 'setup') route(); });
+  // locked (⌘L, idle) with something typed in and not saved: signed in again, the page stays as you left it, its side panel too --
+  // saved with its button; a page that saves itself saves what was typed now (its fields have no button to do it)
+  const kept = $('#main').childElementCount > 0 && (WIPE.kept === location.hash || (DIRTY.on && DIRTY.hash === location.hash && !!($('#main .actions') || DIRTY.leave)));
+  const drw = kept && WIPE.drawer; WIPE.kept = null; WIPE.drawer = false;
+  if (!kept) route();
+  else { if (drw && $('#drawer').childElementCount) $('#drawer').classList.add('open'); if (DIRTY.on && DIRTY.leave) DIRTY.leave(); }
+  if (!OFFLINE.mode) asLoad().then(() => { try { if (LS.get('kontor.assist') === '1' && asOn()) { AS.open = true; asLayout(); } } catch (e) {} if (S.tab === 'assistant' || S.tab === 'setup') route(); lockConvBack(); });
   if (!OFFLINE.mode && !demoOn()) api('/api/offline/verifier').catch(() => {});       // für die Offline-Ansicht zwischenspeichern
   if (APP_MODE) webappSeen();
   offlineBanner();
@@ -1174,10 +1321,14 @@ function pixKey(D) {
 async function pixLoad() {
   // the factors for the area on screen, when the switch is on (the service fetches newer months of the index by itself then)
   const D = B(); if (!S.realB || !D || !(D.months || []).length) return;
-  const key = pixKey(D); if (S.PIX && S.PIX.key === key && Date.now() - S.PIX.at < PIX_AGE) return;
+  const key = pixKey(D); if (S.PIX && S.PIX.key === key && S.PIX.data && Date.now() - S.PIX.at < PIX_AGE) return;          // (an error is not kept: asked again with the next draw)
   const [area, from, to, base] = key.split('|');
-  try { S.PIX = {key, at: Date.now(), data: await api(`/api/price_index?area=${encodeURIComponent(area)}&from=${from}&to=${to}&base=${base}`)}; }
-  catch (e) { S.PIX = {key, at: Date.now(), error: e.message || String(e)}; }
+  let got;
+  try { got = {key, at: Date.now(), data: await api(`/api/price_index?area=${encodeURIComponent(area)}&from=${from}&to=${to}&base=${base}`)}; }
+  catch (e) { got = {key, at: Date.now(), error: e.message || String(e)}; }
+  // an answer that comes late -- another area chosen meanwhile, whose answer is already there -- is not the one on screen: it counts
+  // only while its area is still the one wanted
+  const now = B(); if (!now || pixKey(now) === key) S.PIX = got;
 }
 const realOn = () => { const D = B(); return !!(S.realB && S.tab === 'balance' && D && S.PIX && S.PIX.data && S.PIX.key === pixKey(D)); };
 function realBalance(o, f) {
@@ -1212,7 +1363,6 @@ function mmState(st) {
   const m = st.moneymoney || {};
   if (!m.running) return {cls: 'off', text: t('moneymoney_aus')};
   if (m.locked === true) return {cls: 'warn', text: t('moneymoney_gesperrt')};
-  if (m.locked === false) return {cls: 'ok', text: t('moneymoney_laeuft')};
   return {cls: 'ok', text: t('moneymoney_laeuft')};
 }
 const nKonten = n => n === 1 ? t('ein_konto') : n + t('konten');
@@ -1228,7 +1378,7 @@ function fmtZeit(ts) {
 }
 function viewCtl() {
   // columns of the tables: months (with yearly sums) or years only
-  return `<div class="seg" id="modus-seg">${[['months', t('monate'), t('monate_tip')], ['years', t('jahre'), t('jahre_tip')]].map(([k, l, tip]) => `<button data-m="${k}" class="${S.mode === k ? 'on' : ''}" title="${tip}">${l}</button>`).join('')}</div>`;   // no "?" beside it (user, 2026-11-28: it added nothing; how tables work: the help's overview)
+  return `<div class="seg" id="modus-seg">${[['months', t('monate'), t('monate_tip')], ['years', t('jahre'), t('jahre_tip')]].map(([k, l, tip]) => `<button data-m="${k}" class="${S.mode === k ? 'on' : ''}" title="${tip}">${l}</button>`).join('')}</div>`;   // no "?" beside it (it added nothing; how tables work: the help's overview)
 }
 const swCtl = (id, on, label, tip) => `<label class="switch"${tip ? ` title="${esc(tip)}"` : ''}><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i>${label}</label>`;
 // balance sheet: show hidden and empty accounts (with their number); cash flow / planning: show empty rows
@@ -1405,6 +1555,29 @@ const cells = (C, fn) => C.map(c => { const v = fn(c); return `<td class="${cls(
 const isCurCol = c => { const D = B(), ib = (D && D.actual_until) || ''; return c.year ? c.key === ib.slice(0, 4) && S.mode === 'years' : c.key === ib; };
 const thead = (first, C) => `<thead><tr><th>${first}</th>${C.map(c => `<th data-key="${c.key}" class="${c.year && S.mode !== 'years' ? 'year' : ''}${c.jan ? ' ystart' : ''}${c.plan ? ' plan' : ''}"${isCurCol(c) ? ' data-cur="1"' : ''} title="${c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist')}">${c.label}</th>`).join('')}</tr></thead>`;
 const noData = `<div class="card"><div class="v s">${t('noch_keine_daten')}</div><div class="d">${t('unter_einrichtung_den_bericht_erstelle')}</div></div>`;
+// An area that cannot be shown at all (its figures could not be built, or not be planned even by Kontor's standard): its message
+// in place of "no data yet", on every page -- and nothing more: no event deleted and no plan reset helps there, so none is advised
+const areaError = () => { const a = S.DATA && S.DATA.areas && S.DATA.areas[S.area]; return (a && a.error) || ''; };
+const noArea = () => { const err = areaError(); return err ? `<div class="banner err" id="area-error">${esc(err)}</div>` : noData; };
+// Planning settings the plan cannot be calculated with (the area's plan_error): the figures show Kontor's standard and the red line
+// says so; the settings on the page stay the saved ones -- rates, rules, loans, events with "Löschen" -- to be put right there. Your
+// own values per month are not in the cells (those show the standard), so they stand here: the largest first (a value beyond every
+// range is what stops a plan), each to delete
+const PLAN_ERR_OWN = 12;
+function planError() {
+  const D = B() || {}, pe = D.plan_error; if (!pe) return '';
+  const own = [];
+  for (const [key, r] of Object.entries((D.plan || {}).rows || {})) {
+    for (const [m, v] of Object.entries((r || {}).amounts || {})) own.push({key, cat: null, m, v});
+    for (const [cat, c] of Object.entries((r || {}).categories || {})) for (const [m, v] of Object.entries((c || {}).amounts || {})) own.push({key, cat, m, v});
+  }
+  const size = x => typeof x.v === 'number' ? Math.abs(x.v) : Infinity;          // (no number at all: first of all)
+  own.sort((a, b) => size(b) - size(a) || (a.m < b.m ? -1 : 1));
+  const line = x => `<div class="item"><div class="grow">${esc(CP(x.key.split('/').slice(1).join('/')))}${x.cat ? ' › ' + esc(CP(x.cat)) : ''} <span class="muted small">${esc(ML(x.m))}</span></div>`
+    + `<span class="num">${typeof x.v === 'number' ? F(x.v) : '?'}</span><button class="small danger own-del" data-key="${esc(x.key)}"${x.cat != null ? ` data-cat="${esc(x.cat)}"` : ''} data-m="${esc(x.m)}">${t('loeschen')}</button></div>`;
+  return `<div class="banner err" id="plan-error">${esc(pe)}</div>` + (own.length ? `<div class="note">${t('plan_fehler_eigene')}</div><div class="list" id="plan-error-own">${own.slice(0, PLAN_ERR_OWN).map(line).join('')}`
+    + (own.length > PLAN_ERR_OWN ? `<div class="muted small">${tn('plan_fehler_weitere', own.length - PLAN_ERR_OWN)}</div>` : '') + '</div>' : '');
+}
 
 // ---------------------------------------------------------------- Diagramme (SVG)
 function niceTicks(min, max, n, least = 0) {
@@ -1441,7 +1614,7 @@ async function openItems(D) {
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
   if (ob.hits) items.push(['neutral', tn('n_ausgaben', ob.hits) + ' ' + yr + t('ohne_beleg'), '#transactions?no_receipt=1', 'receipts']);
   const ue = (D.cashflow.reconciliation || {})[cur]; if (ue && Math.abs(ue.unexplained) > 1) items.push(['warn', t('unerklaerte_vermoegensaenderung_im_lau') + F(ue.unexplained) + t('pruefzeile'), '#cashflow', 'unexplained']);
-  for (const w of (D.warnings || []).slice(0, 3)) items.push(['warn', w, '#bookings', '']);
+  for (const w of (D.warnings || []).slice(0, 3)) items.push(['warn', w, w === D.plan_error ? '#planning' : '#bookings', '']);          // (the planning's own note leads to the planning)
   if (S.STATUS.update && S.STATUS.update.newer) items.push(upFinds(S.STATUS.update).length ? ['warn', t('upd_braucht_freigabe', S.STATUS.update.available), '#settings/updates', ''] : ['info', t('update') + S.STATUS.update.available + t('verfuegbar'), '#settings/updates', '']);
   if (asNewer()) items.push(['info', t('ki_neues_da'), '#settings/assistant', '']);
   if (S.STATUS.python) items.push([S.STATUS.python === 'newer' ? 'info' : 'warn', t(`py_offen_${S.STATUS.python}`), '#settings/updates', '']);
@@ -1453,7 +1626,7 @@ async function openItems(D) {
 // comparisons. A click on a chart opens its place in Bilanz or Cashflow. Above them only what is to do (if anything).
 async function vUebersicht() {
   const D = B();
-  if (!D) return S.setup || !S.DATA ? `<div class="card"><div class="v s">${t('willkommen_bei_kontor')}</div><div class="d">${t('die_einrichtung_fuehrt_dich_durch')}</div><div class="actions"><a href="#setup"><button>${t('einrichtung_oeffnen')}</button></a></div></div>` : noData;
+  if (!D) return S.setup || !S.DATA ? `<div class="card"><div class="v s">${t('willkommen_bei_kontor')}</div><div class="d">${t('die_einrichtung_fuehrt_dich_durch')}</div><div class="actions"><a href="#setup"><button>${t('einrichtung_oeffnen')}</button></a></div></div>` : noArea();
   const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
   const items = await openItems(D);
   // beside the monthly chart (lower right): what is open, each line leads where it is done -- the list scrolls if long
@@ -1524,11 +1697,12 @@ function ovBuild(D) {
     debt: [t(ofImmo ? 'ov_b_debt_rest' : 'ov_k_schulden'), 'var(--c-verb)']};
   const blocks = Object.keys(B0).map(id => { const rs = accs.filter(r => blockOf(r) === id), now = rs.reduce((a, r) => a + at(r, k), 0);
     const chg = rs.reduce((a, r) => a + at(r, k) - at(r, b), 0), w = rs.reduce((a, r) => a + (wert[r.id] || 0), 0);
-    return {id, rs, now, chg, w, flow: chg - w, unk: rs.filter(r => !known(r) && (Math.abs(at(r, k)) >= 0.5 || Math.abs(at(r, b)) >= 0.5))}; })
+    return {id, rs, now, chg, w, flow: R0(chg) - R0(w), unk: rs.filter(r => !known(r) && (Math.abs(at(r, k)) >= 0.5 || Math.abs(at(r, b)) >= 0.5))}; })
     .filter(x => x.rs.some(r => Math.abs(at(r, k)) >= 0.5 || Math.abs(at(r, b)) >= 0.5));
   if (!blocks.length) return ovEmpty(t('noch_keine_bestaende'));
   const scale = Math.max(1, ...blocks.filter(x => !x.unk.length).map(x => Math.abs(x.chg)));
-  const sg = v => (v > 0.5 ? '+' : v < -0.5 ? '' : '±') + F0(v) + ' €', per = `${ML(span[0])} – ${ML(k)}`;
+  // (money in/out as shown: the change less the change in value, both in whole euros -- the two parts add up to the change)
+  const sg = v => FS0(v) + ' €', per = `${ML(span[0])} – ${ML(k)}`;
   const EXB = {bet: 'data-ex="overview.build.bet"', immo: 'data-ex="overview.build.immo"', liq: 'data-ex="overview.build.liq"', debt: 'data-ex="overview.build.debt"'};          // docs/ui/overview.md
   const rows = blocks.map(x => {
     const [name, color] = B0[x.id], unk = x.unk.length > 0, w = Math.min(50, Math.abs(x.chg) / scale * 50);
@@ -1548,7 +1722,7 @@ function ovBuild(D) {
   }).join('');
   return {svg: `<div class="ov-bs">${rows}</div>`, fig: `<span class="ov-s"><span>${esc(per)}</span></span>`};
 }
-const ovDelta = v => v == null ? '' : `<span class="ov-d ${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${F0(v)} €</span>`;
+const ovDelta = v => { if (v == null) return ''; const r = R0(v); return `<span class="ov-d${r > 0 ? ' pos' : r < 0 ? ' neg' : ''}">${FS0(v)} €</span>`; };
 // 1. Net worth: the last twelve closed months as a line over a quiet area; the figure now and its change over them
 function ovNetWorth(D, W, H) {
   const nw = D.balance.net_worth || {}, ms = cfDone(D).filter(k => nw[k] != null).slice(-13);          // twelve closed months back from the last one
@@ -1561,7 +1735,7 @@ function ovNetWorth(D, W, H) {
   g += `<polygon class="ov-area" points="${x(0).toFixed(1)},${y(Math.max(lo, 0)).toFixed(1)} ${pts} ${x(ms.length - 1).toFixed(1)},${y(Math.max(lo, 0)).toFixed(1)}"/><polyline class="ov-line" points="${pts}"/>`;
   g += `<circle class="ov-dot" cx="${x(ms.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4"/>`;
   // each month: a guide and its point under the pointer, the figure and its changes in the tooltip
-  const sw = (W - P.l - P.r) / Math.max(1, ms.length - 1), sgn = d => (d > 0.5 ? '+' : '') + F0(d) + ' €';
+  const sw = (W - P.l - P.r) / Math.max(1, ms.length - 1), sgn = d => FS0(d, '') + ' €';
   ms.forEach((k, i) => { const tip = cfTip(`<div class="cf-tip-h">${esc(MLL(k))}</div>` + cfTipRow('sw nwc', t('nettovermoegen'), F0(v[i]) + ' €')
       + (i ? cfTipRow('none', t('ov_ggue_vormonat'), sgn(v[i] - v[i - 1])) : '') + (i >= 12 ? cfTipRow('none', t('ov_ggue_vorjahr'), sgn(v[i] - v[i - 12])) : ''));
     const x0 = Math.max(P.l, x(i) - sw / 2), x1 = Math.min(W - P.r, x(i) + sw / 2);
@@ -1610,7 +1784,6 @@ function ovComposition(D, W, H) {
   const accsOf = r => r.group ? D.balance.rows.filter(x => !x.group && x.role === r.role) : [r];
   const known0 = r => accsOf(r).every(a => !a.projected_before || k0 >= a.projected_before);
   const then = (r, sign = 1) => known0(r) ? sign * val(r, k0) : null;
-  // a tile: a quiet tint of the position's colour with a solid edge, its name and figures inside where they fit (all in the hover)
   // a tile: a quiet tint of the position's colour with a solid edge; its name, amount and change against a year before inside
   // where they fit (all of it, with its share of the total, in the hover). good: a rise is good (assets) or bad (debts)
   const tile = (x, y, w, h, color, name, v, chg, good = true, v0 = null) => {
@@ -1677,14 +1850,14 @@ function ovMonths(D, W, H) {
     if (Math.abs(b.net) >= 0.5 && b.net >= lo - 0.5 && b.net <= hi + 0.5 && Math.abs(y(b.net) - y(0)) >= 4) g += `<line class="cf-net" x1="${(x0 - 3).toFixed(1)}" x2="${(x0 + bw + 3).toFixed(1)}" y1="${y(b.net).toFixed(1)}" y2="${y(b.net).toFixed(1)}"/>`;
     if (i === 0 || i === bs.length - 1 || (bs.length > 6 && i === Math.floor(bs.length / 2))) g += `<text class="cf-tick${i === bs.length - 1 ? ' end' : ''}" x="${(x0 + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${esc(ML(b.k))}</text>`;
   });
-  const sgn = v => (v > 0.5 ? '+' : '') + F0(v) + ' €', nz = (c, l, v) => Math.abs(v) >= 0.005 ? cfTipRow(c, l, sgn(v)) : '';
+  const sgn = v => FS0(v, '') + ' €', nz = (c, l, v) => Math.abs(v) >= 0.005 ? cfTipRow(c, l, sgn(v)) : '';
   bs.forEach((b, i) => {          // a month under the pointer: its parts and the change in cash, as in the cash flow
     const tip = cfTip(`<div class="cf-tip-h">${esc(MLL(b.k))}</div>` + nz('sw ein', t('einnahmen'), b.ein) + nz('sw aus', t('ausgaben'), b.aus) + nz('sw inv', SEC_LABEL.investing, b.inv)
       + nz('sw fin', SEC_LABEL.financing, b.fin) + nz('sw unk', t('cf_unklar'), b.unk) + `<div class="cf-tip-res">${cfTipTot(t('zahlungsfluss_gesamt_veraenderung_liqu'), sgn(b.net))}</div>`);
     g += `<rect class="cf-hit" data-cftip="${tip}" x="${(P.l + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H - P.b}"/>`; });
   const net = bs.reduce((a, b) => a + b.net, 0);
   return {svg: `<svg class="cf-svg ov-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t('cf_je_monat_t'))}">${g}</svg>`,
-    fig: `<span class="ov-s"><span>${t('ov_bank_12')}</span> ${ovDelta(net)}</span>`};
+    fig: `<span class="ov-s"><span>${esc(tn('ov_bank_n', bs.length))}</span> ${ovDelta(net)}</span>`};          // (as many months as are closed: twelve at most)
 }
 // 4. Where the net worth of the last twelve closed months came from: start, the steps (surplus, interest, changes in value ...), end
 function ovWealth(D, W, H) {
@@ -1701,10 +1874,10 @@ function ovWealth(D, W, H) {
     const room = Math.floor((nameW - 4) / 6.6), lab = r.label.length > room ? r.label.slice(0, Math.max(3, room - 1)) + '…' : r.label;
     g += `<text class="ov-ln${r.kind === 'tot' ? ' tot' : ''}" x="2" y="${(mid + 4).toFixed(1)}">${esc(lab)}</text>`;
     if (Math.abs(r.v) >= 0.005) g += `<rect class="cf-br-bar ${cls}" x="${x0.toFixed(1)}" y="${(mid - bh / 2).toFixed(1)}" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${bh.toFixed(1)}" rx="3"/>`;
-    g += `<text class="ov-lv${r.kind === 'tot' ? ' tot' : ''}" x="${W - 4}" y="${(mid + 4).toFixed(1)}" text-anchor="end">${(r.kind === 'tot' || r.v < 0 ? '' : '+') + esc(F0(r.v))}</text>`;
+    g += `<text class="ov-lv${r.kind === 'tot' ? ' tot' : ''}" x="${W - 4}" y="${(mid + 4).toFixed(1)}" text-anchor="end">${esc(r.kind === 'tot' ? F0(r.v) : FS0(r.v))}</text>`;
     // the step under the pointer: its amount and its largest parts
-    const sg = v => (r.kind === 'tot' || v < 0 ? '' : '+') + F0(v) + ' €', kids = (r.kids || []).slice(0, 8);
-    const tip = cfTip(`<div class="cf-tip-h">${esc(r.label)}</div>` + (kids.length ? kids.map(c => cfTipRow('none', c.label, (c.v < 0 ? '' : '+') + F0(c.v) + ' €')).join('') + `<div class="cf-tip-res">${cfTipTot(r.label, sg(r.v))}</div>`
+    const sg = v => (r.kind === 'tot' ? F0(v) : FS0(v)) + ' €', kids = (r.kids || []).slice(0, 8);
+    const tip = cfTip(`<div class="cf-tip-h">${esc(r.label)}</div>` + (kids.length ? kids.map(c => cfTipRow('none', c.label, FS0(c.v) + ' €')).join('') + `<div class="cf-tip-res">${cfTipTot(r.label, sg(r.v))}</div>`
       : cfTipRow('none', `${ML(ms[0])} – ${ML(ms[ms.length - 1])}`, sg(r.v))));
     g += `<rect class="cf-hit" data-cftip="${tip}" x="0" y="${yy.toFixed(1)}" width="${W}" height="${rh.toFixed(1)}" rx="4"/>`;
     prevEnd = mid + bh / 2; yy += rh;
@@ -1735,7 +1908,7 @@ const positionsConfirmed = () => { const kf = (S.CFG || {}).cashflow || {}; retu
 const nextModule = id => MODULES[MODULES.findIndex(m => m.id === id) + 1];          // the next step of the setup
 const setupMissing = () => MODULES.some(m => !m.optional && !m.done());
 const setupOpen = () => !((S.CFG || {}).ui || {}).setup_done;          // (also before the settings have arrived, just after signing in)
-function vEinrichtung(sub) {
+function vEinrichtung() {
   let h = `<div class="lang-pick" data-ex="setup.language"><label for="w-lang" class="small muted">${t('sprache_label')}</label><select id="w-lang">${langOpts()}</select></div>${S.KONTEN.length ? '' : `<div class="note">${t('noch_keine_konten_aus_moneymoney')}</div>`}<div class="setup-list" data-ex="setup.steps">`;
   MODULES.forEach((m, i) => {
     const ok = m.done();
@@ -1795,7 +1968,7 @@ const MMH_TXT = {received: t('gleich_erscheint_das_passwortfenster_v'), password
 async function mmhFollow() {
   // Fortschritt des Einlesens verfolgen, bis ein Ergebnis da ist
   for (;;) {
-    let r; try { r = await api('/api/history/mm-status'); } catch (e) { await new Promise(ok => setTimeout(ok, 1500)); continue; }
+    let r; try { r = await api('/api/history/mm-status'); } catch (e) { if (!S.csrf || e.status === 401) return; await new Promise(ok => setTimeout(ok, 1500)); continue; }          // locked meanwhile: the sign-in, not the progress
     const res = $('#mmh-res');
     if (r.running) { if (res) res.innerHTML = `<div class="working"><span class="spin"></span>${esc(MMH_TXT[r.step] || t('bitte_warten'))}</div>`; await new Promise(ok => setTimeout(ok, 800)); continue; }
     const e = r.result || {};
@@ -1837,10 +2010,12 @@ async function mmhNames(openList) {
 }
 const MMHP = {timer: null};
 function mmhPoll() {
-  // Auf der Seite "Kontostände aus MoneyMoney": alle 3 s pruefen, ob MoneyMoney beendet ist
+  // on "Kontostände" every 3 s: has MoneyMoney been quit? -- only where step 1 is shown (at the Mac), and never while locked
+  // (each answer "not signed in" would draw the sign-in anew: its message gone, Touch ID asked again)
   clearTimeout(MMHP.timer);
-  if (!(S.tab === 'accounts' && S.sub === 'history')) return;
+  if (!S.csrf || !(S.tab === 'accounts' && S.sub === 'history') || !$('#mmh-s1')) return;
   MMHP.timer = setTimeout(async () => {
+    if (!S.csrf) return;
     try { S.STATUS = await api('/api/status?fresh=1'); statusMini(); const el = $('#mmh-s1'); if (el) { el.className = 'step ' + ((S.STATUS.moneymoney || {}).running ? '' : 'done'); el.innerHTML = mmhStep1(S.STATUS); } } catch (e) {}
     mmhPoll();
   }, 3000);
@@ -1877,11 +2052,12 @@ function readProgress() {
   return () => { on = false; clearTimeout(timer); const bar = $('#w-prog'); if (bar) bar.style.width = '100%'; };
 }
 function vbPoll() {
-  // Auf der Seite "Verbindung" alle 3 s pruefen, ob MoneyMoney laeuft und entsperrt ist
+  // on "Verbindung" every 3 s: does MoneyMoney run, is it unlocked? (never while locked, as mmhPoll)
   clearTimeout(VB.timer);
   if (!(S.tab === 'settings' && S.sub === 'moneymoney')) VB.checked = null;
-  if (!(S.tab === 'settings' && S.sub === 'moneymoney') || (mmStepDone(S.STATUS) && S.KONTEN.length)) return;
+  if (!S.csrf || !S.STATUS || !(S.tab === 'settings' && S.sub === 'moneymoney') || (mmStepDone(S.STATUS) && S.KONTEN.length)) return;
   VB.timer = setTimeout(async () => {
+    if (!S.csrf) return;
     try { S.STATUS = await api('/api/status?fresh=1'); statusMini(); const el = $('#vb-mm'); if (el) { el.className = 'step ' + (mmStepDone(S.STATUS) ? 'done' : ''); el.innerHTML = mmStepInner(S.STATUS); } } catch (e) {}
     vbPoll();
   }, 3000);
@@ -1909,7 +2085,9 @@ function bereichForm(b, i) {
   const sel = new Set((b.accounts || []).map(r => r.split('|')[0].trim()));
   const art = b.kind || guessArt(b.name);
   const pct = b.share != null && b.share !== '' ? Math.round(parseFloat(b.share) * 10000) / 100 : '';
-  // Konten unter einer gewaehlten Gruppe sind enthalten (angehakt, gesperrt)
+  // an area already saved keeps its kind while it is renamed -- only a new one (or one proposed from MoneyMoney's groups) is guessed from its name
+  const saved = !!b.id && (S.CFG.areas || []).some(x => x.id === b.id);
+  // accounts under a group that is ticked are in it (ticked, locked)
   // an account given an area under Konten is in exactly that area, whatever its group (as the service counts it): shown so, changed there
   const ids = new Map((S.CFG.areas || []).map(x => [x.id, x.name])), mapped = {};
   Object.entries((S.CFG.balance || {}).accounts_mapping || {}).forEach(([ref, z]) => { if (z && ids.has(z.area)) mapped[ref.split('|')[0].trim()] = z.area; });
@@ -1924,7 +2102,7 @@ function bereichForm(b, i) {
   return `<div class="item" data-i="${i}"><div class="grow"><div class="form">
     <label>${t('name')}</label><input type="text" class="b-name" value="${esc(b.name || '')}">
     <input type="hidden" class="b-id" value="${esc(b.id || '')}">
-    <label>${t('art')}</label><select class="b-art"><option value="private" ${art === 'private' ? 'selected' : ''}>${t('privat')}</option><option value="company" ${art === 'company' ? 'selected' : ''}>${t('gesellschaft_gbr_gmbh')}</option></select>
+    <label>${t('art')}</label><select class="b-art"${saved ? ' data-touched="1"' : ''}><option value="private" ${art === 'private' ? 'selected' : ''}>${t('privat')}</option><option value="company" ${art === 'company' ? 'selected' : ''}>${t('gesellschaft_gbr_gmbh')}</option></select>
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
     <label class="b-anteil-row ${art === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${art === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
     <label>${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
@@ -1932,25 +2110,14 @@ function bereichForm(b, i) {
 }
 function bereichMvState() { const its = $$('#bereiche .item'); its.forEach((it, i) => { const [up, dn] = $$('.b-mv', it); if (up) up.disabled = i === 0; if (dn) dn.disabled = i === its.length - 1; }); }
 function bindBereichKonten(main) {
-  // Gruppe anhaken -> alle Konten darunter enthalten (gesperrt); Konto darunter abwaehlen -> Gruppe wird abgewaehlt, die uebrigen bleiben einzeln gewaehlt
+  // a group ticked: every account under it is in it (ticked and locked -- to take one out, the group is unticked first)
   $$('.b-konten', main).forEach(box => box.addEventListener('change', e => {
-    const cb = e.target; if (!cb.classList.contains('b-k')) return;
+    const cb = e.target; if (!cb.classList.contains('b-k') || cb.dataset.gruppe !== '1') return;
     const all = $$('.b-k', box), idx = all.indexOf(cb), lvl = +cb.dataset.ebene;
-    const below = []; for (let j = idx + 1; j < all.length && +all[j].dataset.ebene > lvl; j++) below.push(all[j]);
-    if (cb.dataset.gruppe === '1') {
-      below.filter(c => !c.dataset.fixed).forEach(c => { c.checked = cb.checked; c.disabled = cb.checked; c.closest('label').classList.toggle('implied', cb.checked); });
-    } else if (!cb.checked) {
-      // uebergeordnete, angehakte Gruppen aufloesen: die uebrigen Konten darunter bleiben einzeln gewaehlt
-      let cur = lvl;
-      for (let j = idx - 1; j >= 0; j--) {
-        const g = all[j]; if (+g.dataset.ebene >= cur) continue;
-        cur = +g.dataset.ebene;
-        if (g.dataset.gruppe === '1' && g.checked) { g.checked = false; for (let m = j + 1; m < all.length && +all[m].dataset.ebene > cur; m++) { if (all[m].dataset.fixed) continue; all[m].disabled = false; all[m].closest('label').classList.remove('implied'); } }
-      }
-      cb.checked = false;
-    }
+    for (let j = idx + 1; j < all.length && +all[j].dataset.ebene > lvl; j++) { const c = all[j]; if (c.dataset.fixed) continue; c.checked = cb.checked; c.disabled = cb.checked; c.closest('label').classList.toggle('implied', cb.checked); }
   }));
-  $$('.b-haupt', main).forEach(r => r.addEventListener('change', () => $$('.b-haupt', main).forEach(x => { x.parentElement.lastChild.textContent = x.checked ? ' ja' : ' nein'; })));
+  // (every area's label follows, also one added after the page was drawn: main is then only the new one)
+  $$('.b-haupt', main).forEach(r => r.addEventListener('change', () => $$('#bereiche .b-haupt').forEach(x => { x.parentElement.lastChild.textContent = ' ' + t(x.checked ? 'ja' : 'nein'); })));
   const anteilSichtbar = it => $$('.b-anteil-row', it).forEach(x => x.classList.toggle('hidden', $('.b-art', it).value === 'private'));
   $$('.b-name', main).forEach(inp => inp.addEventListener('input', () => { const it = inp.closest('.item'), sel = $('.b-art', it); if (sel && !sel.dataset.touched) { sel.value = guessArt(inp.value); anteilSichtbar(it); } }));
   $$('.b-art', main).forEach(sel => sel.addEventListener('change', () => { sel.dataset.touched = '1'; anteilSichtbar(sel.closest('.item')); }));
@@ -1991,7 +2158,7 @@ async function vKontenEditor() {
     const sv = k.role_proposal || rolle, vv = k.depot ? 'balances' : 'transactions';
     const dash = (cur, v) => cur === v ? ' proposal' : '';
     h += `<tr data-uuid="${k.uuid}" data-ref="${k.uuid} | ${esc(k.name)}" data-auto="${auto ? 1 : 0}" data-grenze="${grenze}" class="${kontoHidden(vis, auto) ? 'inactive' : ''}${k.confirmed ? '' : ' neu'}"><td title="${esc(k.path)}">${esc(k.name)}${k.confirmed ? '' : `<span class="tag warn">${t('neu')}</span>`}<span class="tag k-vis">${t('ausgeblendet')}</span>${k.stale ? `<span class="tag warn" title="${t('saldo_0_aber_seit_1', F(k.balance_amount), esc(k.last_booking || k.updated || t('jeher')))}">${t('veraltet')}</span>` : ''}<div class="small muted">${esc(CP(k.path.split(' / ').slice(0, -1).join(' / ')))} · ${k.depot ? t('depot') : (k.manual || k.fetch === 'offline') ? t('manuell') : esc(k.type_name || t('bank'))}</div></td><td><select class="k-bereich"><option value="">${t('b_wie_bereiche')}</option>${bereiche.map(([id, n]) => `<option value="${esc(id)}" ${bsel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
-      <td><select class="k-rolle${dash(rolle, sv)}" data-vor="${sv}">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${rolle === v ? 'selected' : ''}>${l}${v === sv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select></td>
+      <td><select class="k-rolle${dash(rolle, sv)}" data-vor="${esc(sv)}">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${rolle === v ? 'selected' : ''}>${l}${v === sv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select></td>
       <td class="nowrap"><select class="k-verlauf${dash(quelle, vv)}" data-vor="${vv}">${[['transactions', t('umsaetze_2')], ['balances', t('kontostaende')]].map(([v, l]) => `<option value="${v}" ${quelle === v ? 'selected' : ''}>${l}${v === vv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select> <button class="ghost small k-hist" title="${t('monatsstaende_ansehen_und_bearbeiten')}">${t('verlauf')}</button></td>
       <td>${ab[k.uuid] ? `<select class="ab-sel" title="${esc((ab[k.uuid].reason || t('wird_von_moneymoney_bei_bank')) + (ab[k.uuid].kind === 'online' && ab[k.uuid].time ? ' · ' + t('letzter_abruf') + ' ' + fmtZeit(ab[k.uuid].time) : ''))}"><option value="online" ${ab[k.uuid].kind === 'online' ? 'selected' : ''}>${t('art_online')}</option><option value="offline" ${ab[k.uuid].kind === 'offline' ? 'selected' : ''}>${t('art_offline')}</option></select>` : '–'}</td>
       <td><select class="k-show" title="${auto ? t('kein_bestand_und_kein_umsatz') + (cfg.balance.inactive_months ?? 12) + t('monaten') : t('mit_bestand_oder_umsatz_in') + (cfg.balance.inactive_months ?? 12) + t('monaten')}"><option value="">${t('nach_aktivitaet')}</option><option value="show" ${vis === 'show' ? 'selected' : ''}>${t('immer_anzeigen')}</option><option value="hide" ${vis === 'hide' ? 'selected' : ''}>${t('ausblenden')}</option></select></td>
@@ -2000,7 +2167,7 @@ async function vKontenEditor() {
   h += `</tbody></table></div><div class="actions"><button id="save-konten" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts/history" data-save="accounts">${t('speichern_und_weiter_kontostaende_aus')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-k2" class="findings"></div></div>`;
   return h;
 }
-let HI = null;   // {name, b64, vorschau}
+let HI = null;   // {name, b64, preview, hints}
 async function histImportPreview(file) {
   const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(file); });
   HI = {name: file.name, b64};
@@ -2012,20 +2179,26 @@ function renderHistImport() {
   const leaves = S.KONTEN.filter(k => !k.group);
   const opts = sel => `<option value="">${t('nicht_uebernehmen')}</option>` + leaves.map(k => `<option value="${k.uuid} | ${esc(k.name)}" ${sel === k.uuid ? 'selected' : ''}>${esc(k.name)}${k.depot ? t('depot_2') : ''}${k.history_source === 'balances' ? t('kontostaende_2') : ''}</option>`).join('');
   el.innerHTML = `<div class="card" style="margin-top:12px"><h3>${esc(HI.name)} <span class="muted">${t('0_spalten_konten_erkannt_1', HI.preview.length, HI.hints.length ? ' · ' + esc(HI.hints.join(' ')) : '')}</span></h3>
-    <div class="wrap auto"><table class="plain"><thead><tr><th>${t('in_der_datei')}</th><th class="num">${t('monate')}</th><th>${t('zeitraum')}</th><th>${t('konto_in_kontor')}</th></tr></thead><tbody>${HI.preview.map(v => `<tr data-name="${esc(v.name)}"><td>${esc(v.name)}</td><td class="num">${v.count}</td><td class="small">${v.date_from} – ${v.date_to}</td><td><select class="hi-map">${opts(v.uuid)}</select>${v.uuid && !v.certain ? ` <span class="tag" title="${t('automatisch_zugeordnet_pruefen')}">${t('vorschlag')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="wrap auto"><table class="plain"><thead><tr><th>${t('in_der_datei')}</th><th class="num">${t('monate')}</th><th>${t('zeitraum')}</th><th>${t('konto_in_kontor')}</th></tr></thead><tbody>${HI.preview.map(v => `<tr data-name="${esc(v.name)}"><td>${esc(v.name)}</td><td class="num">${v.count}</td><td class="small">${ML(v.date_from)} – ${ML(v.date_to)}</td><td><select class="hi-map">${opts(v.uuid)}</select>${v.uuid && !v.certain ? ` <span class="tag" title="${t('automatisch_zugeordnet_pruefen')}">${t('vorschlag')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="row tight" style="margin-top:8px"><label class="chk"><input type="checkbox" id="hi-gaps" checked> ${t('nur_monate_uebernehmen_fuer_die')}</label><button id="hi-import" class="small">${t('uebernehmen')}</button><span class="small muted">${t('ohne_zuordnung_bleibt_eine_zeile')}</span></div><div id="hi-report" class="findings"></div></div>`;
   $('#hi-import').onclick = async () => {
     const zuordnung = {}; $$('#hi-preview tr[data-name]').forEach(tr => { zuordnung[tr.dataset.name === t('s_ohne_konto') ? '' : tr.dataset.name] = $('.hi-map', tr).value; });
-    try { const r = await api('/api/history/import', {file: HI.b64, name: HI.name, assignment: zuordnung, take_over: true, gaps_only: $('#hi-gaps').checked}); showFindings($('#hi-report'), [], r.taken_over + t('monatswerte_fuer') + (r.accounts === 1 ? t('ein_konto_2') : r.accounts + t('konten')) + t('uebernommen') + (r.report ? t('bericht_aktualisiert') : '.'), 'ok'); await loadAll(); } catch (e) { showFindings($('#hi-report'), [], e.message, 'error'); }
+    try { const r = await api('/api/history/import', {file: HI.b64, name: HI.name, assignment: zuordnung, take_over: true, gaps_only: $('#hi-gaps').checked}); showFindings($('#hi-report'), [], r.taken_over + t('monatswerte_fuer') + (r.accounts === 1 ? t('ein_konto_2') : r.accounts + t('konten')) + t('uebernommen') + (r.report ? t('bericht_aktualisiert') : '.'), 'ok'); typedSaved($('#hi-preview')); await loadAll(); } catch (e) { showFindings($('#hi-report'), [], e.message, 'error'); }
   };
 }
 function kontoHidden(vis, auto) { return vis === 'hide' || (vis === '' && !!auto); }
 function autoHidden(grenze, n) { n = +n || 0; return n > 0 && n <= (+grenze || 0); }      // "nach Aktivität": ohne Bestand und Umsatz seit N Monaten
 function collectKonten() {
   const cfg = JSON.parse(JSON.stringify(S.CFG)); const b = cfg.balance = cfg.balance || {};
-  b.roles = {}; b.history_source = {}; b.hidden_accounts = []; b.always_show = []; b.accounts_mapping = b.accounts_mapping || {};
-  $$('tr[data-uuid]').forEach(tr => { const ref = tr.dataset.ref;
-    // Position und Verlauf werden fest gespeichert: spätere Änderungen an Name, Typ oder Gruppe in MoneyMoney verschieben nichts
+  // the rows on screen are what there is: written anew from them. An entry of an account that has no row any more goes -- kept, its
+  // name could hit another account of that name (and hide it unseen). Only with no row at all (MoneyMoney not read yet: the list
+  // is empty) everything stays as it is
+  const rows = $$('tr[data-uuid][data-ref]');
+  if (rows.length) { b.roles = {}; b.history_source = {}; b.hidden_accounts = []; b.always_show = []; }
+  else { b.roles = b.roles || {}; b.history_source = b.history_source || {}; b.hidden_accounts = b.hidden_accounts || []; b.always_show = b.always_show || []; }
+  b.accounts_mapping = b.accounts_mapping || {};
+  rows.forEach(tr => { const ref = tr.dataset.ref;
+    // position and history are stored for good: a later change of name, type or group in MoneyMoney moves nothing
     b.accounts_mapping[ref] = {area: $('.k-bereich', tr).value, position: $('.k-rolle', tr).value, confirmed: true};
     b.roles[ref] = $('.k-rolle', tr).value;
     b.history_source[ref] = $('.k-verlauf', tr).value;
@@ -2038,9 +2211,9 @@ function holdingsBox(uuid) {
   // Depot: Positionen aus MoneyMoney (Stand des letzten Lesens), aufklappbar oben im Verlaufsfenster
   const d = ((S.DATA && S.DATA.depots) || []).find(x => x.account === uuid); if (!d || !d.positions.length) return '';
   const gv = d.cost_basis ? d.sum - d.cost_basis : null, cur = d.currency && d.currency !== 'EUR' ? esc(d.currency) : '€';
-  return `<details class="holdings" data-ex="drawer.hist.holdings"><summary>${tn('0_positionen', d.positions.length)} · ${F0(d.sum)} ${cur}${gv != null ? ` · <span class="${gv >= 0 ? 'pos' : 'neg'}">${gv >= 0 ? '+' : ''}${F0(gv)} ${cur} (${FN((d.sum / d.cost_basis - 1) * 100, 1)} %)</span>` : ''}</summary>
+  return `<details class="holdings" data-ex="drawer.hist.holdings"><summary>${tn('0_positionen', d.positions.length)} · ${F0(d.sum)} ${cur}${gv != null ? ` · <span class="${R0(gv) >= 0 ? 'pos' : 'neg'}">${FS0(gv)} ${cur} (${FN((d.sum / d.cost_basis - 1) * 100, 1)} %)</span>` : ''}</summary>
     <div class="small muted" style="margin:4px 0">${t('bestaende_aus_moneymoney_stand_des')} ${xlsxBtn('holdings')}</div>
-    <table class="plain small"><thead><tr><th>${t('position')}</th><th class="num">${t('menge')}</th><th class="num">${t('wert')}${cur !== '€' ? ' (' + cur + ')' : ''}</th><th class="num">G/V</th></tr></thead><tbody>`
+    <table class="plain small"><thead><tr><th>${t('position')}</th><th class="num">${t('menge')}</th><th class="num">${t('wert')}${cur !== '€' ? ' (' + cur + ')' : ''}</th><th class="num">${t('gv_kurz')}</th></tr></thead><tbody>`
     + d.positions.map(p => `<tr><td title="${esc([p.isin, p.asset_class].filter(Boolean).join(' · '))}">${esc(p.name)}</td><td class="num">${p.quantity.toLocaleString(LOCALE, {maximumFractionDigits: 4})}</td><td class="num">${F(p.value)}</td><td class="num ${p.value - p.cost_basis >= 0 ? 'pos' : 'neg'}">${p.cost_basis ? F(p.value - p.cost_basis) : ''}</td></tr>`).join('')
     + '</tbody></table></details>';
 }
@@ -2076,8 +2249,9 @@ async function openHistDrawer(uuid, vorschau) {
   });
   $('#h-undo', d).onclick = async () => { try { renderHist(await api('/api/history?account=' + encodeURIComponent(uuid) + '&source=' + HD.r.source_saved)); } catch (e) { toast(e.message, 6000); } };
   $('#h-add', d).onclick = () => {
-    // eingegebenen Monat hinzufuegen (gibt es ihn schon, wird sein Feld gewaehlt); Liste bleibt nach Monaten sortiert
-    const mk = $('#h-von', d).value; if (!/^\d{4}-\d{2}$/.test(mk)) return;
+    // the month typed in is added (there already: its field is chosen); the list stays sorted by month. A month field is plain
+    // text in some browsers (Safari on the Mac): only a real month is taken -- 2019-13 would be stored and never end
+    const mk = $('#h-von', d).value.trim(); if (!MKEY.test(mk)) { toast(t('monat_ungueltig'), 6000); $('#h-von', d).focus(); return; }
     const have = $(`#h-grid input[data-mk="${mk}"]`, d); if (have) { have.focus(); return; }
     const next = $$('#h-grid input', d).find(i => i.dataset.mk > mk), html = `<label>${ML(mk)}<input type="text" data-mk="${mk}" class="auto" value=""></label>`;
     if (next) next.parentNode.insertAdjacentHTML('beforebegin', html); else $('#h-grid', d).insertAdjacentHTML('beforeend', html);
@@ -2093,7 +2267,7 @@ async function openHistDrawer(uuid, vorschau) {
     } catch (e) { toast(e.message, 6000); }
   };
   $('#h-clear', d).onclick = async () => { if (!confirm(t('alle_eigenen_monatswerte_dieses_kontos'))) return; try { const res = await api('/api/history', {account: uuid, amounts: {}, delete: true}); renderHist(res.history); } catch (e) { toast(e.message, 6000); } };
-  $('#h-import', d).onclick = async () => { try { const r2 = await api('/api/history/import', {account: uuid, csv: $('#h-csv', d).value}); $('#h-prev', d).innerHTML = r2.preview.map(v => `<div class="${v.uuid ? 'ok' : 'warning'}">${t('0_1_monate_2_3', esc(v.name), v.count, v.date_from, v.date_to, v.uuid ? '' : t('kein_konto_zugeordnet'))}</div>`).join(''); $('#h-import2', d).classList.remove('hidden'); } catch (e) { $('#h-prev', d).innerHTML = `<div class="error">${esc(e.message)}</div>`; } };
+  $('#h-import', d).onclick = async () => { try { const r2 = await api('/api/history/import', {account: uuid, csv: $('#h-csv', d).value}); $('#h-prev', d).innerHTML = r2.preview.map(v => `<div class="${v.uuid ? 'ok' : 'warning'}">${tn('0_1_monate_2_3', v.count, esc(v.name), ML(v.date_from), ML(v.date_to), v.uuid ? '' : t('kein_konto_zugeordnet'))}</div>`).join(''); $('#h-import2', d).classList.remove('hidden'); } catch (e) { $('#h-prev', d).innerHTML = `<div class="error">${esc(e.message)}</div>`; } };
   $('#h-import2', d).onclick = async () => { try { const r2 = await api('/api/history/import', {account: uuid, csv: $('#h-csv', d).value, take_over: true}); toast(r2.taken_over + t('werte_uebernommen')); S.CFG = await api('/api/config'); const sel = $(`tr[data-uuid="${uuid}"] .k-verlauf`); if (sel) sel.value = 'balances'; await openHistDrawer(uuid); } catch (e) { toast(e.message, 6000); } };
 }
 function renderHist(r) {
@@ -2108,7 +2282,7 @@ function renderHist(r) {
     : t('saldo_am_monatsende_heutiger_saldo');
   const P = r.check || {}, infos = [];
   if (r.hint) infos.push(r.hint.replace(/^'[^']*': /, ''));
-  if (!stand && P.first_booking && Math.abs(P.opening_balance || 0) > 0.005) infos.push(`${t('moneymoney_hat_umsaetze_erst_ab', P.first_booking.slice(8, 10), P.first_booking.slice(5, 7), P.first_booking.slice(0, 4), F(P.opening_balance))}`);
+  if (!stand && P.first_booking && Math.abs(P.opening_balance || 0) > 0.005) infos.push(t('moneymoney_hat_umsaetze_erst_ab', FD(P.first_booking), F(P.opening_balance)));
   if (!stand && !P.bookings && !r.depot) infos.push(t('keine_umsaetze_in_moneymoney_der'));
   if (P.pending_count) infos.push(`${t('0_vorgemerkte_umsaetze_zusammen_1', P.pending_count, F(P.pending_sum))}`);
   if (!r.live) infos.push(t('noch_kein_moneymoney_stand_im'));
@@ -2264,7 +2438,7 @@ const drawerDirty = () => histTyped($('#drawer')) || !!($('#drawer #h-csv') && $
 // ---------------------------------------------------------------- Bilanz
 function vBilanz() {
   // Eine Tabelle: Positionen (farbig, aufklappbar) mit ihren Konten; Plan-Spalten rechts angehängt
-  const D = BB(); if (!D) return noData;
+  const D = BB(); if (!D) return noArea();
   const C = cols(null, true);
   const pr = D.balance.projection || null;
   const proj = pr ? Object.fromEntries(pr.rows.map(r => [r.id, r.amounts])) : {};
@@ -2348,7 +2522,7 @@ function vBilanz() {
 // ---------------------------------------------------------------- Bilanz-Grafik (Zusammensetzung im Zeitverlauf)
 const MONATE_LANG = LANG === 'en' ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
   : ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const BCH = {d: null, i0: 0, i1: 0, drag: null, hover: null, ro: null};
+const BCH = {d: null, i0: 0, i1: 0, drag: null, ro: null};
 // colour of an account inside its position (same in the charts and the table): variants of the position colour with a
 // neighbouring hue and a different lightness, so that up to ten accounts stay apart without turning into a rainbow;
 // beyond that the variants repeat hatched. Computed in OKLCH (perceptually even), so the steps look alike in every colour.
@@ -2391,7 +2565,7 @@ function bchData(D) {
   }
   if (type === 'pos') {
     const rolle = lcPosRole(D); if (!rolle) return {months: [], series: [], nw: []};
-    const mode = lcPosMode(D, rolle), x = lcStack(D, rolle, mode), off = lcOffSet('pos', rolle + '|' + mode);
+    const mode = lcPosMode(D, rolle), x = lcStack(D, rolle, mode), off = lcOffSet('pos', S.area + '|' + rolle + '|' + mode);
     return {months: x.months, ist: x.ist, series: x.series.filter(z => !off.has(z.key)).map(z => Object.assign({op: 1, sub: true}, z)), all: x.series, off,
             nw: x.vals, lineLabel: ROLE[rolle][0], lineColor: ROLE[rolle][1]};
   }
@@ -2423,7 +2597,7 @@ function vBilanzChart(D) {
   const d = bchData(D); if (d.months.length < 2 || (!d.series.length && !d.nw.some(v => v != null))) return '';
   BCH.d = d;
   // range kept as months (survives rebuilds and area changes; null = all); a button alone is anchored to today
-  const dflt = bigDefault();
+  const dflt = bchDefault();
   if (S.bchModus !== S.mode) { S.bchModus = S.mode; viewBchRange((viewSaved(S.mode) || {}).bch); }      // view switched: its saved or Kontor's default range
   const r = S.bchRange, n = d.months.length, rb = bchRanges(true);
   let i0 = -1, i1 = -1;
@@ -2431,7 +2605,7 @@ function vBilanzChart(D) {
   else if (r === null) { i0 = 0; i1 = n - 1; }
   else if (r) { i0 = d.months.indexOf(r[0]); i1 = d.months.indexOf(r[1]); }
   if ((i0 < 0 || i1 <= i0) && S.bchBtn) [i0, i1] = bchBigWindow(d, S.bchBtn);
-  if (i0 < 0 || i1 <= i0) { [i0, i1] = bchBigWindow(d, dflt); S.bchBtn = dflt; }          // default: 1 year (months) or 5 years (years)
+  if (i0 < 0 || i1 <= i0) { [i0, i1] = bchBigWindow(d, dflt); S.bchBtn = dflt; }          // default: 1 year (months) or 3 years (years)
   S.bchRange = i0 === 0 && i1 === n - 1 ? null : [d.months[i0], d.months[i1]];
   if (i0 !== BCH.i0 || i1 !== BCH.i1) BCH.sh = 0;         // the shift of a clicked column only while the range stays
   BCH.i0 = BCH.f0 = i0; BCH.i1 = BCH.f1 = i1;
@@ -2486,7 +2660,7 @@ function bchDraw() {
       if (k % step === 0 && p.x > P.l + 12 && p.x < W - P.r - 12) g += `<text class="bch-x" x="${xi}" y="${H - 6}">${esc(p.label)}</text>`;
     });
   } else {
-    // Zeitachse: erster und letzter Monat immer beschriftet, dazwischen je nach Ausschnitt (Monate bis Jahrzehnte)
+    // time axis: the first and the last month always labelled, between them by the range shown (months to decades)
     g += monthAxis(d, i0 + (sh > 0 ? 1 : 0), i1 - (sh < 0 ? 1 : 0), x, P, W, H, true);      // the months fully in view
   }
   // Flaechen
@@ -2583,8 +2757,7 @@ function bchCols(svg) {
   return cols.length > 1 ? {cols, l: first.getBoundingClientRect().right - sr.left, r: w.getBoundingClientRect().left + w.clientLeft + w.clientWidth - sr.left} : null;
 }
 // range buttons by view: months → 6 M, 1 J, 2 J (+ all), years → 1 J, 3 J, 10 J (+ all); the small charts without "all"
-const bchDefault = () => S.mode === 'years' ? 36 : 12;      // default range of all charts: months view 1 year, years view 3 years
-const bigDefault = () => S.mode === 'years' ? 36 : 12;       // the large chart: months view 1 year, years view 3 years
+const bchDefault = () => S.mode === 'years' ? 36 : 12;      // default range of all charts, the large one too: months view 1 year, years view 3 years
 function bchRanges(all) {
   // the large chart (all) has one more range (months: 3 years, years: 5 years) and "Alle"
   const y = S.mode === 'years';
@@ -2676,7 +2849,7 @@ function valChange(vals, a, z) {
   // value at the end of the shown actual months and the change since their start (in € and %), as in the small charts
   if (z == null) return '';
   const ch = a != null && a < z ? vals[z] - vals[a] : null, pc = ch != null ? pctGrowth(vals[a], ch) : '';
-  return `${F0(vals[z])} €` + (ch != null ? ` <span class="delta ${ch >= 0 ? 'pos' : 'neg'}">${ch >= 0 ? '+' : ''}${F0(ch)} €${pc ? ` (${pc})` : ''}</span>` : '');
+  return `${F0(vals[z])} €` + (ch != null ? ` <span class="delta ${R0(ch) >= 0 ? 'pos' : 'neg'}">${FS0(ch)} €${pc ? ` (${pc})` : ''}</span>` : '');
 }
 function bchPastEnd(i0, i1) {
   // the end the month field counts to: the last completed month while the balance sheet shows the plan ahead of it
@@ -2710,7 +2883,7 @@ function bchView(f0, span, keepBtn) {
   BCH.f0 = f0; BCH.f1 = f0 + span;
 }
 function bchZoom(c, factor) {
-  // um den Monat c (Bruchteil) vergroessern (factor < 1) bzw. verkleinern
+  // zoom in (factor < 1) or out around the month c (a fraction)
   const span = BCH.f1 - BCH.f0, ns = Math.max(1, Math.min(BCH.d.months.length - 1, span * factor));
   bchView(c - (c - BCH.f0) * ns / span, ns, false);
 }
@@ -2794,7 +2967,7 @@ function bchHover(i, py, mark) {
   bchMark(m);
 }
 function bchMark(m) {
-  // passende Spalte der Tabelle hervorheben (Monat bzw. Jahr)
+  // mark the table's column that belongs to it (month or year)
   $$('.wrap th.bch-on').forEach(th => th.classList.remove('bch-on'));
   if (!m) return;
   const th = $(`.wrap th[data-key="${m}"]`) || $(`.wrap th[data-key="${m.slice(0, 4)}"]`); if (th) th.classList.add('bch-on');
@@ -2931,11 +3104,11 @@ function bchBind() {
     if (h && bchToggle(h, BCH.d.months[G.idx(px)])) return;
     bchJump(BCH.d.months[G.idx(px)]);
   });
-  const at = px => { const G = BCH.geo; return BCH.f0 + (px - G.P.l) * (BCH.f1 - BCH.f0) / Math.max(1, G.W - G.P.l - G.P.r); };   // Monat (Bruchteil) unter dem Zeiger
-  hit.addEventListener('dblclick', e => { if (Date.now() - (BCH.lastToggle || 0) > 700) bchZoom(at(pt(e)), 0.5); });     // not after a click that opened an area          // Doppelklick: auf den halben Zeitraum um diese Stelle
+  const at = px => { const G = BCH.geo; return BCH.f0 + (px - G.P.l) * (BCH.f1 - BCH.f0) / Math.max(1, G.W - G.P.l - G.P.r); };   // the month (a fraction) under the pointer
+  hit.addEventListener('dblclick', e => { if (Date.now() - (BCH.lastToggle || 0) > 700) bchZoom(at(pt(e)), 0.5); });     // not after a click that opened an area          // a double click: half the range around this place
   hit.addEventListener('wheel', e => {
-    // Trackpad: Zusammen-/Auseinanderziehen (bzw. Strg + Rad) zoomt um den Zeiger; waagerechtes Wischen verschiebt den Ausschnitt
-    // bei gleicher Laenge (wie eine Tabelle); senkrechtes Wischen bleibt beim Seitenrollen
+    // trackpad: pinching (or Ctrl + wheel) zooms around the pointer; swiping sideways moves the range at the same length (like
+    // a table); swiping up or down keeps scrolling the page
     if (BCH.gesture) return;
     if (e.ctrlKey) { e.preventDefault(); bchZoom(at(pt(e)), Math.exp(e.deltaY * 0.01)); return; }
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
@@ -2944,7 +3117,7 @@ function bchBind() {
     e.preventDefault();
     bchView(BCH.f0 + e.deltaX * span / Math.max(1, G.W - G.P.l - G.P.r), span, true);
   }, {passive: false});
-  // Safari: Zusammen-/Auseinanderziehen kommt als eigenes Gesten-Ereignis
+  // Safari: pinching comes as a gesture event of its own
   hit.addEventListener('gesturestart', e => { e.preventDefault(); bchHover(null); BCH.gesture = gest.multi() ? null : {c: at(pt(e)), span: BCH.f1 - BCH.f0, f0: BCH.f0}; });
   hit.addEventListener('gesturechange', e => {
     e.preventDefault(); const g = BCH.gesture; if (!g || !e.scale || gest.multi()) return;
@@ -3026,11 +3199,11 @@ function bindBilanzChart(main) {
   });
   const nf = $('#bch-n', main);
   if (nf) nf.addEventListener('change', () => {
-    // eigene Anzahl Monate: rechter Rand bleibt, der Ausschnitt waechst bzw. schrumpft nach links
+    // a number of months of your own: the right edge stays, the range grows or shrinks to the left
     const d = BCH.d, m = Math.max(1, Math.min(d.months.length - 1, Math.round(+nf.value) || 12)), z = BCH.i1;
     // with the plan ahead of the balance sheet: like a range button of that length (a third ahead), otherwise the right edge stays
     let [a, e] = bchPastEnd(BCH.i0, z) !== z ? bchBigWindow(d, m) : [z - m, z]; if (a < 0) { e = Math.min(d.months.length - 1, e - a); a = 0; }
-    const btn = bchRanges().some(([k]) => k === m) && bchBigWindow(d, m).join() === [a, e].join() ? m : null;
+    const btn = bchRanges(true).some(([k]) => k === m) && bchBigWindow(d, m).join() === [a, e].join() ? m : null;          // (the large chart's ranges: 3 and 5 years too)
     bchSet(a, e, btn); nf.blur();
   });
   // a small chart shown large: its own controls (positions to add up, position and breakdown, accounts to leave out)
@@ -3240,12 +3413,13 @@ function shortNames(names, max) {
 }
 function lcOffSet(id, k) {
   // deselected series of a composition chart (per chart, the same whether shown small or large); all selected again
-  // whenever its position or the breakdown changes
+  // whenever its area, its position or the breakdown changes -- kept for this session only (their ids name accounts and
+  // securities: nothing for the browser's store)
   S.lcOff = S.lcOff || {};
   if (!S.lcOff[id] || S.lcOff[id].k !== k) S.lcOff[id] = {k, off: new Set()};
   return S.lcOff[id].off;
 }
-const lcPosOff = st => lcOffSet(st.id, st.stack + '|' + st.mode);
+const lcPosOff = st => lcOffSet(st.id, S.area + '|' + st.stack + '|' + st.mode);
 function lcBil(D) {
   // the balance sheet as a small chart: positions stacked, net worth as the line
   const pr = D.balance.projection || null, proj = pr ? Object.fromEntries(pr.rows.map(r => [r.id, r.amounts])) : {};
@@ -3262,24 +3436,30 @@ const BIL_BLOCKS = ['chart', 'table', 'lines'];          // the balance sheet pa
 const bilBlocks = () => Array.isArray(S.blocks) && S.blocks.length === 3 && BIL_BLOCKS.every(k => S.blocks.includes(k)) ? S.blocks.slice() : BIL_BLOCKS.slice();
 const bigType = () => (S.lcOrder || VIEW_ORDER)[0];
 // The balance sheet view: changes while using it last for this session only. "Ansicht speichern" keeps the current view on this
-// device (ranges, expanded rows, the eye, which chart is large, selections) -- one for months and one for years; the one saved
+// device (ranges, expanded rows, the eye, which chart is large, the positions chosen) -- one for months and one for years; the one saved
 // last opens at the start, and switching between months and years takes the ranges saved for that view. "Zurücksetzen" goes
 // back to Kontor's default. Only what makes sense to keep: a range is kept as its length and always ends today (like "1 J"),
 // the table always scrolls to the current month, a zoom on the y axis is not kept. The area is chosen elsewhere.
 const VIEW_KEY = 'kontor.balanceView';
 function viewLoad() {
   let v = null; try { v = JSON.parse(LS.get(VIEW_KEY) || 'null'); } catch (e) { v = null; }
-  return v && v.views ? v : null;
+  if (!(v && v.views && typeof v.views === 'object')) return null;
+  // series deselected in a chart were kept here once, by their ids (an account's, a security's with its ISIN): taken out of the store
+  const had = Object.values(v.views).filter(x => x && typeof x === 'object' && 'off' in x);
+  if (had.length) { had.forEach(x => { delete x.off; }); try { LS.set(VIEW_KEY, JSON.stringify(v)); } catch (e) {} }
+  return v;
 }
 const viewSaved = m => ((viewLoad() || {}).views || {})[m] || null;
 function viewBchRange(b) {
-  b = b || {}; S.bchRange = b.all ? null : undefined; S.bchBtn = b.btn || (b.all ? null : bigDefault()); S.bchLen = b.len || null;
+  b = b || {}; S.bchRange = b.all ? null : undefined; S.bchBtn = b.btn || (b.all ? null : bchDefault()); S.bchLen = b.len || null;
 }
 function viewLcRange(lc) {
   S.lcRange = {}; S.lcLen = {};
   for (const [id, r] of Object.entries(lc || {})) { if (r && r.btn) S.lcRange[id] = [null, null, r.btn]; else if (r && r.len) S.lcLen[id] = r.len; }
 }
-function viewApply(saved) {
+// (a stored view that cannot be read must never stop Kontor from starting: thrown away, Kontor's default instead)
+function viewApply(saved) { try { viewSet(saved); } catch (e) { try { LS.del(VIEW_KEY); } catch (x) {} viewSet(null); } }
+function viewSet(saved) {
   const m = saved && saved.mode === 'years' ? 'years' : 'months', v = (saved && saved.views && saved.views[m]) || {};
   const keys = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, x]) => x));
   S.mode = m;
@@ -3288,7 +3468,7 @@ function viewApply(saved) {
   S.blocks = Array.isArray(v.blocks) ? v.blocks.slice() : null;
   S.bchPlan = !v.noPlan; S.bilW = +v.bilW || null;
   S.lcSel = Array.isArray(v.sel) ? v.sel.slice() : null; S.lcPos = typeof v.pos === 'string' ? v.pos : null; S.lcPosModes = keys(v.posMode);
-  S.lcOff = Object.fromEntries(Object.entries(v.off || {}).map(([id, o]) => [id, {k: o.k, off: new Set(o.off || [])}]));
+  S.lcOff = {};
   // ranges: a button (months), all, or a length of its own -- each ending today
   S.bchModus = S.mode; viewBchRange(v.bch); S.bchYr = null;
   S.lcModus = S.mode; viewLcRange(v.lc);
@@ -3306,8 +3486,6 @@ function viewSnap() {
   if (S.lcSel) v.sel = S.lcSel.slice();
   if (S.lcPos) v.pos = S.lcPos;
   if (on(S.lcPosModes).length) v.posMode = Object.assign({}, S.lcPosModes);
-  const off = Object.entries(S.lcOff || {}).filter(([, o]) => o.off && o.off.size);
-  if (off.length) v.off = Object.fromEntries(off.map(([id, o]) => [id, {k: o.k, off: [...o.off]}]));
   v.bch = S.bchRange === null ? {all: 1} : S.bchBtn ? {btn: S.bchBtn} : BCH.d ? {len: len(BCH.i0, BCH.i1)} : {};
   v.lc = {};
   for (const [id, st] of Object.entries(LC)) if (st && st.d) v.lc[id] = st.btn ? {btn: st.btn} : {len: len(st.i0, st.i1)};
@@ -3355,7 +3533,6 @@ function lcDraw(id) {
   const d = st.d, W = Math.max(260, box.clientWidth), H = id === 'bil' ? 218 : 190, P = {l: 58, r: 10, t: 14, b: 24};     // the balance sheet: also the room of the value line
   const i0 = st.i0, i1 = st.i1, n = i1 - i0, ist = d.ist - 1;
   const vis = d.vals.slice(i0, i1 + 1).filter(v => v != null);
-  // composition: only accounts that are not 0 € throughout the shown range (colours stay with the account)
   // composition: accounts (or securities) not 0 € throughout the range can be deselected; the total line stays the position
   const inWin = st.stack ? d.series.filter(x => x.vals.slice(i0, i1 + 1).some(v => v != null && Math.abs(v) >= 0.005)) : [];
   const off = st.stack ? lcPosOff(st) : new Set(), shown = inWin.filter(x => !off.has(x.key));
@@ -3433,7 +3610,7 @@ function lcDraw(id) {
   if (stEl) {
     let hi = null, lo = null; for (let i = a ?? 0; z != null && i <= z; i++) if (d.vals[i] != null) { if (hi == null || d.vals[i] > d.vals[hi]) hi = i; if (lo == null || d.vals[i] < d.vals[lo]) lo = i; }
     const avg = a != null && z > a ? (d.vals[z] - d.vals[a]) / (z - a) : null, cell = (l, v, m, c) => `<div><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b>${m ? `<small>${m}</small>` : ''}</div>`;
-    stEl.innerHTML = hi == null ? '' : (avg != null ? cell(t('lc_avg_month'), `${avg >= 0 ? '+' : ''}${F0(avg)} €`, '', avg >= 0 ? 'pos' : 'neg') : '')
+    stEl.innerHTML = hi == null ? '' : (avg != null ? cell(t('lc_avg_month'), `${FS0(avg)} €`, '', R0(avg) >= 0 ? 'pos' : 'neg') : '')
       + cell(t('lc_high'), `${F0(d.vals[hi])} €`, ML(d.months[hi])) + cell(t('lc_low'), `${F0(d.vals[lo])} €`, ML(d.months[lo]));
   }
   // the period the value (end) and the change (start) refer to: the actual months in view; compact, top right
@@ -3519,7 +3696,7 @@ function lcBindPlot(id) {
 }
 function lcInit(id, D, rollen, title, color, stack) {
   // range kept as months (survives rebuilds); a range button stays anchored to today
-  const mode = stack && stack !== '__bil' ? lcPosMode(D, stack) : null, d = stack === '__bil' ? lcBil(D) : stack ? lcStack(D, stack, mode) : lcData(D, rollen), n = d.months.length, r = (S.lcRange || {})[id];
+  const mode = stack && stack !== '__bil' ? lcPosMode(D, stack) : null, d = stack === '__bil' ? lcBil(D) : stack ? lcStack(D, stack, mode) : lcData(D, rollen), r = (S.lcRange || {})[id];
   let i0, i1, btn = r ? r[2] : bchDefault();             // default: 1 year (months view) or 3 years (years view) up to today
   const len = (S.lcLen || {})[id];
   if (len) {                                             // a length of its own (kept as default), ending today
@@ -3527,9 +3704,8 @@ function lcInit(id, D, rollen, title, color, stack) {
     LC[id] = {id, d, i0, i1, f0: i0, f1: i1, btn: null, title, color, stack: stack || false, mode, drag: null, gesture: null, geo: null};
     return;
   }
-  if (btn === 0 || (btn && !bchRanges(false).some(([m]) => m === btn))) btn = bchDefault();     // not offered in this view
-  if (btn === 0) { i0 = 0; i1 = n - 1; }
-  else if (btn) [i0, i1] = bchWindow(d, btn);
+  if (btn && !bchRanges(false).some(([m]) => m === btn)) btn = bchDefault();     // not offered in this view
+  if (btn) [i0, i1] = bchWindow(d, btn);
   else { i0 = d.months.indexOf(r[0]); i1 = d.months.indexOf(r[1]); if (i0 < 0 || i1 <= i0) { btn = bchDefault(); [i0, i1] = bchWindow(d, btn); } }
   LC[id] = {id, d, i0, i1, f0: i0, f1: i1, btn, title, color, stack: stack || false, mode, drag: null, gesture: null, geo: null};
 }
@@ -3539,6 +3715,7 @@ function bindBilanzLines(main) {
   const has = id => !!$(`.lc[data-lc="${id}"]`, grid);
   const draw = () => {
     const {sel} = lcSelection(D);
+    ['nw', 'sel', 'pos', 'bil'].forEach(id => { delete LC[id]; });          // nothing of the area shown before stays (an area without a position: no composition of another's)
     if (has('nw')) { lcInit('nw', D, null, t('nettovermoegen'), 'var(--c-nw)'); lcDraw('nw'); }
     if (has('sel')) { lcInit('sel', D, sel, sel.map(r => ROLE[r][0]).join(' + '), lcMix(sel)); lcDraw('sel'); }
     const pr = lcPosRole(D);
@@ -3571,8 +3748,8 @@ function bindBilanzLines(main) {
     lcDraw('pos');
   });
   $$('.lc-rb', grid).forEach(seg => seg.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return; const id = seg.dataset.lc, st = LC[id], m = +b.dataset.m;
-    if (!m) lcSet(id, 0, st.d.months.length - 1, 0); else { const [a, z] = bchWindow(st.d, m); lcSet(id, a, z, m); }
+    const b = e.target.closest('button'); if (!b) return; const id = seg.dataset.lc, st = LC[id], m = +b.dataset.m; if (!st) return;
+    const [a, z] = bchWindow(st.d, m); lcSet(id, a, z, m);
   }));
   $$('#lc-chips input', grid).forEach(cb => cb.addEventListener('change', () => {
     const sel = $$('#lc-chips input:checked', grid).map(x => x.dataset.r);
@@ -3585,12 +3762,13 @@ function bindBilanzLines(main) {
   }));
   draw();
   if (LC.ro) LC.ro.disconnect();
-  let last = 0; LC.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on) return; const w = $('.lc-plot', grid); if (w && Math.abs(w.clientWidth - last) > 2) { last = w.clientWidth; ['nw', 'sel', 'pos', 'bil'].forEach(id => { if (has(id) && LC[id]) lcDraw(id); }); } }));
+  let last = ($('.lc-plot', grid) || {}).clientWidth || 0;          // (drawn for this width just now: only another one draws again)
+  LC.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on) return; const w = $('.lc-plot', grid); if (w && Math.abs(w.clientWidth - last) > 2) { last = w.clientWidth; ['nw', 'sel', 'pos', 'bil'].forEach(id => { if (has(id) && LC[id]) lcDraw(id); }); } }));
   LC.ro.observe(grid);
 }
 
 // ---------------------------------------------------------------- Tabellen: Spalten rasten ein (nichts angeschnitten)
-const colX = (w, el) => el.getBoundingClientRect().left - w.getBoundingClientRect().left - w.clientLeft + w.scrollLeft;   // Lage im Inhalt
+const colX = (w, el) => el.getBoundingClientRect().left - w.getBoundingClientRect().left - w.clientLeft + w.scrollLeft;   // position within the content
 // the column headings of a table after its first (names) column -- not the end padding, not the empty cell of a frozen names column
 const colHeads = w => $$('thead th', w).slice(1).filter(th => !th.classList.contains('snap-pad') && !th.classList.contains('cf-ph'));
 // Safari draws every pinned cell as a layer of its own and, scrolling fast, hundreds of them too late: the figures are there,
@@ -3652,7 +3830,7 @@ function cfScrollTo(w, c) {
   return snapLeft(w, right - w.clientWidth);
 }
 function snapLeft(w, target) {
-  // naechster Spaltenanfang ab target (erste Spalte bleibt stehen)
+  // the next column start from target on (the first column stays)
   const ths = colHeads(w), sw = $('thead th', w).offsetWidth;
   const max = w.scrollWidth - w.clientWidth;
   const b = ths.map(th => Math.round(colX(w, th) - sw)).find(v => v >= target - 1);
@@ -3675,17 +3853,17 @@ function snapTable(w) {
   w.classList.add('snap');
   const sw = first.offsetWidth, max = w.scrollWidth - w.clientWidth;
   if (max <= 0) return;
-  // Leerspalte am Ende, damit auch ganz rechts die erste sichtbare Spalte vollstaendig ist
+  // an empty column at the end, so that the first column in view is whole at the far right too
   const starts = colHeads(w).map(th => colX(w, th) - sw), b = starts.find(v => v >= max - 0.5);
   const padw = b == null ? 0 : b - max;
   if (padw > 0.5) $$('tr', t).forEach(tr => { const c = document.createElement(tr.parentNode.tagName === 'THEAD' ? 'th' : 'td'); c.className = 'snap-pad'; c.style.minWidth = c.style.width = padw + 'px'; tr.appendChild(c); });
 }
 
 // ---------------------------------------------------------------- Kapitalfluss / Planung
-// Kapitalfluss-Zeilen: Schluessel (zeile/gruppe) bleiben deutsch, angezeigt wird der Text in deiner Sprache
+// rows of the cash flow: their keys (row/group) stay as they are, shown is the text in your language
 const zLabel = z => z.lbl ? t(z.lbl[0], ...(z.lbl.slice(1).map(CP))) : CP(z.row);
 const gLabel = z => z.glbl ? t(z.glbl[0], ...(z.glbl.slice(1).map(CP))) : CP(z.group);
-// Gruende einer Abweichung (Pruefzeilen): je Monat, als Text fuer den Tooltip (mehrere Monate: mit Monatsnamen)
+// reasons of a difference (check rows): per month, as text for the tooltip (several months: with the months' names)
 function ueGruende(ue, months, key) {
   const lines = [];
   for (const m of months) for (const [k, v, d] of (ue[m]?.[key] || [])) lines.push((months.length > 1 ? ML(m) + ': ' : '') + t(k, d) + ': ' + F(v) + ' €');
@@ -3710,7 +3888,7 @@ function planSrc(from, isCat, P) {          // where a rule's field comes from
   if (from === 'category') return t('pw_von_eigen');
   if (from === 'position') return t(isCat ? 'pw_von_position' : 'pw_von_eigen');
   if (from === 'area') return P.model ? t('pw_von_modell', t(`pm_${P.model}`)) : t('pw_von_bereich');
-  return from === 'kind' ? t('pw_von_art') : '';
+  return from === 'kind' ? t('pw_von_art') : from === 'loan' ? t('pw_von_darlehen') : '';
 }
 // the side a row is planned on: interest and dividends received (investing, DRS 21) like income -- as report.plan_sec
 const planSec = (sec, z) => z && z.kind === 'capital_income' ? 'income' : sec;
@@ -3761,7 +3939,7 @@ function planWhy(D, sec, z, d, m) {
 }
 // a column of several months (a year): how many plan months it adds up, how many of them are your own, the rule
 function planWhyCol(D, sec, z, d, c) {
-  const p = (d || z).plan || {}, pm = new Set(D.plan_months || []), k = c.months.filter(m => pm.has(m)), own = k.filter(m => (p.overwritten || []).includes(m)).length;
+  const p = (d || z).plan || {}, pm = new Set(D.plan_months || []), k = c.months.filter(m => pm.has(m)), own = k.filter(m => (p.overwritten || []).includes(m) && !(p.ignored || []).includes(m)).length;          // (a value that does not count is none, as in its month)
   return [tn('pw_summe_monate', k.length)].concat(own ? [tn('pw_eigene_n', own)] : [], !d && p.cats ? [tn('pw_summe_kat_kurz', p.cats)] : [], planRuleLines(p.rule, !!d, planSec(sec, z), D.plan || {})).join('\n');
 }
 // the rule of a row as a tag beside its name (own: marked), its tooltip saying where each part comes from
@@ -3778,7 +3956,7 @@ function planEdit(key, cat, own, nOv) {
     + `<select class="meth" title="${esc(t('pr_methode_tip'))}"><option value="">${t(isCat ? 'pr_wie_position' : 'standard')}</option>${Object.entries(METH).map(([mm, ml]) => `<option value="${mm}" ${m === mm ? 'selected' : ''}>${ml}</option>`).join('')}</select>`
     + `<input class="amount${m === 'fix' || m === 'yearly_amount' ? '' : ' hidden'}" type="number" step="0.01" placeholder="${t('betrag')}" value="${own.amount ?? ''}" title="${esc(t('betrag_fuer_fester_betrag_jahresbetrag'))}">`
     + `<select class="steig-art" title="${esc(t('pr_steig_tip'))}"><option value="">${t(isCat ? 'pr_steig_wie_position' : 'pr_steig_standard')}</option><option value="0" ${gs === '0' ? 'selected' : ''}>${t('pr_steig_keine')}</option><option value="own" ${gs === 'own' ? 'selected' : ''}>${t('pr_steig_eigene')}</option></select>`
-    + `<input class="pct steig${gs === 'own' ? '' : ' hidden'}" type="number" step="0.1" placeholder="% p.a." value="${gs === 'own' ? g : ''}" title="${esc(t('pr_steig_tip'))}">`
+    + `<input class="pct steig${gs === 'own' ? '' : ' hidden'}" type="number" step="0.1" placeholder="${t('pct_pa')}" value="${gs === 'own' ? g : ''}" title="${esc(t('pr_steig_tip'))}">`
     + `<button class="save small" title="${t('uebernehmen')}">✓</button>${nOv ? `<button class="small secondary reset-row" data-key="${esc(key)}"${isCat ? ` data-cat="${esc(cat)}"` : ''} title="${t('alle_ueberschreibungen_loeschen')}">↺</button>` : ''}</div>`;
 }
 // the plan's key figures over its next 12 months, each with how it is computed in its tooltip
@@ -3802,7 +3980,7 @@ function vPlanParams(D) {
     + `<div class="row tight" data-ex="planning.params.model"><span>${t('pp_modell', hq('plan_modell'))}</span><div class="seg small" id="p_model" role="group" aria-label="${esc(t('pp_modell', ''))}">${PLAN_MODELS.map(k => `<button data-m="${k}" class="${P.model === k ? 'on' : ''}" title="${esc(t(`pm_${k}_tip`))}">${t(`pm_${k}`)}</button>`).join('')}</div>${P.model ? '' : `<span class="tag">${t('pm_eigenes')}</span>`}</div>`
     + `<div class="row tight"><label>${t('pp_einnahmen', hq('method'))} ${msel('p_m_in', di.method)}</label>${gsel('p_g_in', di.increase_percent_pa)}<span class="tb-sep"></span><label>${t('pp_ausgaben')} ${msel('p_m_out', de.method)}</label>${gsel('p_g_out', de.increase_percent_pa)}</div>`
     + `<div class="row tight"><label>${t('horizont')} <input id="p_horizont" type="number" min="1" max="240" value="${P.horizon_months ?? 24}" style="width:70px"> ${t('monate')}</label>
-      <label>${t('inflation_0', hq('inflation'))} <input id="p_infl" type="number" step="0.1" value="${P.inflation_percent_pa ?? 2}" style="width:64px"> % p.a.</label>
+      <label>${t('inflation_0', hq('inflation'))} <input id="p_infl" type="number" step="0.1" value="${P.inflation_percent_pa ?? 2}" style="width:64px"> ${t('pct_pa')}</label>
       <label>${t('steigerung_einnahmen_0', hq('steig_ein'))} <input id="p_se" type="number" step="0.1" value="${P.income_increase_percent_pa ?? 0}" style="width:64px"> %</label>
       <label>${t('pp_steig_ausgaben')} <input id="p_sa" type="number" step="0.1" value="${P.expense_rate_own ? P.expense_increase_percent_pa ?? '' : ''}" placeholder="${t('inflation')}" style="width:112px"> %</label>
       <label>${t('rendite_wertpapiere_anlagen_0', hq('rendite'))} <input id="p_rendite" type="number" step="0.1" value="${P.return_percent_pa ?? 0}" style="width:64px"> %</label>
@@ -3821,10 +3999,10 @@ function planConflictHtml(c) {
     + c.rules.slice(0, 500).map(r => `<tr><td>${esc(name(r.row, r.category))}</td><td>${esc(rule(r.own))}</td><td>${esc(rule(r.new || {}))}</td></tr>`).join('') + `</tbody></table>${more(c.rules.length, 500)}</div>`;
   return h;
 }
-// How far the table is opened: 0 overview (activities with income, expenses and the kinds of investing and financing: one
-// page), 1 positions (and the accounts and loans), 2 everything (MoneyMoney's categories). A row you open or close yourself
-// keeps that until you choose a level again. depth: 0 activity, 1 income/expenses or a kind, 2 a position or account, 3 more.
-// levels 0-3: main lines, overview, positions, details -- the cash flow opens at the overview, planning at the positions (its fields)
+// How far the table is opened: 0 main lines (the activities), 1 overview (income, expenses and the kinds of investing and
+// financing: one page), 2 positions (and the accounts and loans), 3 everything (MoneyMoney's categories). A row you open or close
+// yourself keeps that until you choose a level again. depth: 0 activity, 1 income/expenses or a kind, 2 a position or account,
+// 3 more. The cash flow opens at the main lines, planning at the positions (its fields).
 const cfLevel = () => S.tab === 'planning' ? S.planEbene : S.cfEbene;
 const cfOpen = (id, depth) => S.cfTog[id] ?? (cfLevel() >= 3 || depth < cfLevel());
 // the first year of the month view, one year back or forth (the year view shows all years)
@@ -3837,8 +4015,8 @@ function yearCtl() {
     + `<span>${t('ab_jahr', fy)}</span><button data-d="1" ${fy >= max ? 'disabled' : ''} aria-label="${t('spaeteres_jahr')}">›</button></div>`;
 }
 function vKapitalfluss(editable) {
-  const D = B(); if (!D) return noData;
-  const C = cols(), KF = D.cashflow, sums = KF.sums || {}, P = D.plan || {};
+  const D = B(); if (!D) return noArea();
+  const C = cols(), KF = D.cashflow, sums = KF.sums || {};
   CF.tblCols = C.map(c => ({months: c.months.filter(m => m <= D.actual_until), label: c.label})); CF.zs = [];          // a click on a category's figure: its transactions
   // actual and plan values of a row merged once (not per cell: a row has hundreds of months)
   const mv = new Map(), ms = new Map();
@@ -3857,7 +4035,7 @@ function vKapitalfluss(editable) {
   let h = `<div class="toolbar">${viewCtl()}${yearCtl()}<span class="tb-sep"></span>${alleCtl(0)}${editable ? swCtl('realan', S.real, t('inflationsbereinigt'), t('inflationsbereinigt_tip')) : planCtl()}<span class="sp"></span>`
     + `${xlsxBtn(editable ? 'planning' : 'cashflow')}</div>`;
   // hatched = plan, faded = the running month: plain to see (it lies ahead), so no legend for it; planning names what you overrode
-  if (editable) h += `<div class="legend"><span class="o">${t('ueberschrieben')}</span><label class="chk"><input type="checkbox" id="vorschlag-an" ` + (S.proposal ? 'checked' : '') + `${t('vorschlagswerte_zeigen')}</label>` + (S.real ? `<em class="pill info">${t('planwerte_in_heutiger_kaufkraft')}</em>` : '') + '</div>';
+  if (editable) h += `<div class="legend"><span class="o">${t('ueberschrieben')}</span><label class="chk"><input type="checkbox" id="vorschlag-an" ` + (S.proposal ? 'checked' : '') + `> ${t('vorschlagswerte_zeigen')}</label>` + (S.real ? `<em class="pill info">${t('planwerte_in_heutiger_kaufkraft')}</em>` : '') + '</div>';
   if (editable) h += vPlanParams(D) + vPlanFigures(D);
   h += (editable ? '<div class="wrap" data-ex="planning.table">' : '<div class="wrap" data-ex="cashflow.table">') + '<table class="cf-tbl' + (editable ? ' ptable' : '') + '">' + thead(lvCtl, C) + '<tbody>';
   // what each kind of row is, for the assistant (docs/ui): the cash flow by its kinds of rows; planning by its rows with a method
@@ -3869,6 +4047,9 @@ function vKapitalfluss(editable) {
   const secTotal = name => C.map(c => c.months.reduce((a, m) => a + (sums[m]?.[name] ?? 0) * defl(m), 0));
   // movements with their sign (+ too), balances without; in planning the figures stay as you edit them
   const FV = v => (!editable && v > 0.005 ? '+' : '') + FC(v);
+  // a plan month can be given a value of your own -- not while the figures are shown in today's money (what is typed would be
+  // stored as the amount of its month): its tooltip then names the figure shown and says where to change it
+  const edTip = (ed, v) => !ed ? '' : '\n' + (S.real ? t('pw_kaufkraft', F(v)) + '\n' + t('pw_real_fest') : t('pw_doppelklick'));
   // a figure with bookings behind it: a click shows them (side panel) -- a row's name opens or closes it
   const hasTx = (zs, c) => !editable && zs.some(z => z.n && c.months.some(m => m <= D.actual_until && z.n[m]));
   CF.zsec = new Map(KF.sections.flatMap(x => x.rows.map(z => [z, x.name])));          // a row's section (its key: section and row)
@@ -3917,9 +4098,9 @@ function vKapitalfluss(editable) {
         const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
         o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}${e}</td>`
           + vals.map((v, i) => {
-              const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '';
+              const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year;
               const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';
-              return `<td class="${cls(v, c)}${editable && c.plan && !c.year ? ' editable' : ''}${isOv ? ' ov' : ''}${hasTx([z], c) ? ' tx' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + (editable && c.plan && !c.year ? '\n' + t('pw_doppelklick') : ''))}"` : ''}>${FV(v)}${sug}</td>`; }).join('') + '</tr>';
+              return `<td class="${cls(v, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${hasTx([z], c) ? ' tx' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed, v))}"` : ''}>${FV(v)}${sug}</td>`; }).join('') + '</tr>';
         // MoneyMoney's categories inside the position: actual figures, and in plan months their plan (each by its own rule or the position's)
         if (open) for (const d of z.details) {
           const dp = d.plan || null, dov = new Set((dp && dp.overwritten) || []), dvAll = Object.assign({}, d.amounts, (dp && dp.amounts) || {});
@@ -3929,7 +4110,7 @@ function vKapitalfluss(editable) {
           const de = editable && dp ? planTag(D, name, z, d) + planEdit(key, cat, ((((D.plan.rows || {})[key] || {}).categories) || {})[cat] || {}, dov.size) : '';
           o += `<tr class="det${ind(depth + 1)}"${EXDET}${editable ? ` data-key="${esc(key)}" data-cat="${esc(cat)}"` : ''}${d.category && !editable ? ` data-kat="${esc(d.category)}"` : ''}><td title="${esc(CP(d.category))}">${NOCARET}${nm}${de}</td>${dv.map((v, i) => {
             const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year;
-            return `<td class="${cls(v ?? null, c)}${ed ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + (ed ? '\n' + t('pw_doppelklick') : ''))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
+            return `<td class="${cls(v ?? null, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed && v != null, v))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
         }
       }
     }
@@ -4006,35 +4187,47 @@ function vKapitalfluss(editable) {
 function vPlanExtras(D) {
   const P = D.plan || {}, loans = D.loan_config || {};
   const fin = (D.cashflow.sections.find(s => s.name === 'financing') || {rows: []}).rows;
-  const accName = id => (D.balance.rows.find(r => r.id === id) || {}).name;
-  const loanNames = [...new Set(fin.filter(z => z.account && (z.kind === 'repayment' || z.kind === 'interest')).map(z => accName(z.account)).filter(Boolean))];
+  // one row per loan account -- two loans of one name stay two rows, told apart by their path; set and read under the name the
+  // report plans the loan by (the name of its row there)
+  const accRow = id => D.balance.rows.find(r => r.id === id);
+  const loanIds = [...new Set(fin.filter(z => z.account && (z.kind === 'repayment' || z.kind === 'interest')).map(z => z.account))].filter(id => accRow(id) && accRow(id).name);
   let h = `<h2>${t('darlehensplan')}</h2><div class="note">${t('zins_auf_den_fortgeschriebenen_restsal')}</div><div class="wrap auto" data-ex="planning.loans"><table class="plain"><thead><tr><th>${t('darlehen')}</th><th>${t('zins_p_a')}</th><th>${t('modell')}</th><th>${t('zahlung_je_monat_leer_durchschnitt')}</th><th></th></tr></thead><tbody>`;
-  for (const name of loanNames) {
-    const d = (P.loans || {})[name] || {}; const cfgLoan = Object.values(loans).find(l => l.name === name);
+  for (const id of loanIds) {
+    const r = accRow(id), name = r.name, shown = loanIds.some(x => x !== id && accRow(x).name === name) ? CP(r.path || name) : name;
+    const d = (P.loans || {})[name] || {}; const cfgLoan = loans[id];          // (the booking rule of this very account)
     // the model as it is calculated: set here, else the booking rule's -- a click on ✓ (to change the payment) keeps it
     const MODEL = {remaining_debt_monthly: t('restschuld_monatlich'), yearly_base: t('jahresbasis_31_12')}, md = d.model || (cfgLoan || {}).model || 'remaining_debt_monthly';
-    h += `<tr data-loan="${esc(name)}"><td>${esc(name)}${cfgLoan ? `<span class="tag">${t('regel')} ` + esc(MODEL[cfgLoan.model] || cfgLoan.model || '') + '</span>' : ''}</td><td class="num"><input type="number" step="0.01" class="lz" value="${d.interest_percent_pa ?? ''}" style="width:90px"></td><td><select class="lm">${Object.entries(MODEL).map(([k, l]) => `<option value="${k}" ${md === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td class="num"><input type="number" step="0.01" class="lp" value="${d.payment ?? ''}" style="width:110px"></td><td><button class="small save-loan">✓</button></td></tr>`;
+    h += `<tr data-loan="${esc(name)}"><td>${esc(shown)}${cfgLoan ? `<span class="tag">${t('regel')} ` + esc(MODEL[cfgLoan.model] || cfgLoan.model || '') + '</span>' : ''}</td><td class="num"><input type="number" step="0.01" class="lz" value="${d.interest_percent_pa ?? ''}" style="width:90px"></td><td><select class="lm">${Object.entries(MODEL).map(([k, l]) => `<option value="${k}" ${md === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td class="num"><input type="number" step="0.01" class="lp" value="${d.payment ?? ''}" style="width:110px"></td><td><button class="small save-loan" title="${t('uebernehmen')}">✓</button></td></tr>`;
   }
-  if (!loanNames.length) h += `<tr><td colspan="5" class="muted">${t('keine_darlehenszeilen_im_kapitalfluss')}</td></tr>`;
+  if (!loanIds.length) h += `<tr><td colspan="5" class="muted">${t('keine_darlehenszeilen_im_kapitalfluss')}</td></tr>`;
   h += '</tbody></table></div>';
   const leafs = D.balance.rows.filter(r => !r.group && r.role !== 'cash');
   const others = Object.entries((S.DATA && S.DATA.area_names) || {}).filter(([k]) => k !== S.area);
-  h += `<h2>${t('wertentwicklung_je_konto_0', hq('rendite'))}</h2><div class="note">${t('jaehrliche_wertaenderung_in_prozent_ba', hq('wert_bereich'))}</div><div class="wrap auto" data-ex="planning.appreciation"><table class="plain"><thead><tr><th>${t('konto_2')}</th><th>${t('position')}</th><th>% p.a.</th><th>${t('basis_optional')}</th><th>${t('kopplung_an_bereich')}</th><th>${t('anteil')}</th><th></th></tr></thead><tbody>`;
+  h += `<h2>${t('wertentwicklung_je_konto_0', hq('rendite'))}</h2><div class="note">${t('jaehrliche_wertaenderung_in_prozent_ba', hq('wert_bereich'))}</div><div class="wrap auto" data-ex="planning.appreciation"><table class="plain"><thead><tr><th>${t('konto_2')}</th><th>${t('position')}</th><th>${t('pct_pa')}</th><th>${t('basis_optional')}</th><th>${t('kopplung_an_bereich')}</th><th>${t('anteil')}</th><th></th></tr></thead><tbody>`;
+  const ap = P.appreciation || {}, apHas = k => k != null && Object.prototype.hasOwnProperty.call(ap, k);
   for (const r of leafs) {
-    const w = (P.appreciation || {})[r.name] || {};
-    h += `<tr data-acct="${esc(r.name)}"><td>${esc(r.path)}${r.inactive ? `<span class="tag">${t('ausgeblendet')}</span>` : ''}</td><td class="small">${(ROLE[r.role] || [r.role])[0]}</td><td class="num"><input type="number" step="0.1" class="wp" value="${w.percent_pa ?? ''}" style="width:80px"></td><td class="num"><input type="number" step="1" class="wb" value="${w.base ?? ''}" style="width:130px"></td><td><select class="wbr"><option value="">–</option>${others.map(([k, n]) => `<option value="${esc(k)}" ${w.area === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td class="num"><input type="number" step="0.01" min="0" max="1" class="wa" value="${w.share ?? ''}" placeholder="1" style="width:70px"></td><td><button class="small save-wert">✓</button></td></tr>`;
+    // set under the account's id: two accounts of one name are two rows, each with its own. An entry under its name or path
+    // counts first, as the report reads it -- it stays where it is
+    const key = [r.name, r.path].find(apHas) || r.id, w = ap[key] || {};
+    h += `<tr data-acct="${esc(key)}"><td>${esc(r.path)}${r.inactive ? `<span class="tag">${t('ausgeblendet')}</span>` : ''}</td><td class="small">${(ROLE[r.role] || [r.role])[0]}</td><td class="num"><input type="number" step="0.1" class="wp" value="${esc(w.percent_pa ?? '')}" style="width:80px"></td><td class="num"><input type="number" step="1" class="wb" value="${esc(w.base ?? '')}" style="width:130px"></td><td><select class="wbr"><option value="">–</option>${others.map(([k, n]) => `<option value="${esc(k)}" ${w.area === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td class="num"><input type="number" step="0.01" min="0" max="1" class="wa" value="${esc(w.share ?? '')}" placeholder="1" style="width:70px"></td><td><button class="small save-wert" title="${t('uebernehmen')}">✓</button></td></tr>`;
   }
   h += '</tbody></table></div>';
-  // Ereignisse
+  // planned events
   const evs = P.events || [];
   const konten = D.balance.rows.filter(r => !r.group);
-  const kOpt = sel => `<option value="">${t('liquiditaet_bereich')}</option>` + konten.map(k => `<option value="${k.id} | ${esc(k.name)}" ${sel && sel.split('|')[0].trim() === k.id ? 'selected' : ''}>${esc(k.name)}${k.role ? ' · ' + (ROLE[k.role] || [k.role])[0] : ''}</option>`).join('');
+  // from / to: the account as the report finds it -- by its id, else by its name (an account set up anew in MoneyMoney); one it
+  // does not find is named as missing and stays stored until you choose another (saving the row must not empty it unseen)
+  const kOpt = sel => { const s = String(sel || ''), id = s.split('|')[0].trim(), nm = s.includes('|') ? s.split('|').slice(1).join('|').trim() : s.trim();
+    const hit = konten.find(k => k.id === id) || konten.find(k => k.name === nm) || null;
+    return `<option value="">${t('liquiditaet_bereich')}</option>` + (s && !hit ? `<option value="${esc(s)}" selected>${esc(t('ev_konto_fehlt', nm || id))}</option>` : '')
+      + konten.map(k => `<option value="${esc(k.id)} | ${esc(k.name)}" ${hit === k ? 'selected' : ''}>${esc(k.name)}${k.role ? ' · ' + esc((ROLE[k.role] || [k.role])[0]) : ''}</option>`).join(''); };
   const WH = {once: t('einmalig'), monthly: t('monatlich'), quarterly: t('je_quartal'), yearly: t('jaehrlich')};
-  const nextM = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })();
+  // a new event: the first plan month (the month after the running one, by the calendar here -- not UTC's, not the 31st plus a month)
+  const nextM = (D.plan_months || [])[0] || (() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
   const evRow = (e, isNew) => `<div class="ev-row item" data-id="${esc(e.id || '')}"><div class="grow">
     <div class="row tight"><input type="text" class="ev-text" value="${esc(e.text || '')}" placeholder="${t('bezeichnung_z_b_rueckzahlung_unternehm')}" style="width:260px">
       <select class="ev-art" aria-label="${t('art')}">${[['reallocation', t('umschichtung')], ['expense', t('ausgabe')], ['income', t('einnahme')]].map(([v, l]) => `<option value="${v}" ${(e.kind || 'reallocation') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="chk small">${t('betrag')} <input type="number" step="0.01" class="ev-betrag" value="${e.amount ?? ''}" style="width:120px"></label>
+      <label class="chk small">${t('betrag')} <input type="number" step="0.01" class="ev-betrag" value="${esc(e.amount ?? '')}" style="width:120px"></label>
       <label class="chk small">${t('monat_2')} <input type="month" class="ev-monat" value="${esc(e.month || (isNew ? nextM : ''))}"></label>
       <select class="ev-wdh">${Object.entries(WH).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="chk small">${t('bis')} <input type="month" class="ev-bis" value="${esc(e.date_to || '')}" title="${t('enddatum_bei_wiederholung_leer_horizon')}"></label></div>
@@ -4046,6 +4239,15 @@ function vPlanExtras(D) {
   h += evRow({}, true) + '</div>';
   return h;
 }
+// A planned event's month and "until": a month as JJJJ-MM. Some browsers show a month field as plain text (Safari on the Mac), where
+// anything can be typed -- checked here before the row is sent (first on the way to its button; the service checks again): a month
+// that is none would be stored and never take effect, or stop the area's planning
+$('#main').addEventListener('click', e => {
+  const b = e.target.closest('.ev-save'), tr = b && b.closest('.ev-row'); if (!tr) return;
+  const bad = [$('.ev-monat', tr), $('.ev-bis', tr)].find((f, i) => f && (i ? f.value.trim() !== '' : true) && !MKEY.test(f.value.trim()));
+  if (!bad) return;
+  e.stopImmediatePropagation(); e.preventDefault(); toast(t('monat_ungueltig'), 6000); bad.focus();
+}, true);
 
 // ---------------------------------------------------------------- Cashflow: Diagramme
 // One period for all of them (the row above): the last 12 months, a calendar year, or everything; actual figures of closed
@@ -4127,7 +4329,7 @@ function vCfCharts(D) {
   const ist = cfDone(D);
   if (ist.length < 2) return '';
   const per = cfPeriods(D); if (S.cfZeit !== 'custom' && !per.some(p => p[0] === S.cfZeit)) S.cfZeit = '12m';
-  const [cur] = cfMonths(D, S.cfZeit);
+  const [cur, prev] = cfMonths(D, S.cfZeit);
   if (!cur.length) return '';
   const pick = cfPick(D), mb = (id, v, lab) => `<button class="cf-mbtn${cfIsOpen(D, v) ? ' open' : ''}" id="${id}" data-m="${v}" aria-haspopup="dialog" aria-label="${esc(lab + ': ' + MLL(v))}">${esc(ML(v))}</button>`;
   let h = `<div class="cf-charts" data-ex="cashflow.charts"><div class="toolbar cf-period"><span class="cf-range"><button class="cf-shift icon" data-shift="-1" title="${esc(t('cf_monat_zurueck'))}" aria-label="${esc(t('cf_monat_zurueck'))}" ${pick.indexOf(cur[0]) <= 0 ? 'disabled' : ''}>‹</button>`
@@ -4140,13 +4342,13 @@ function vCfCharts(D) {
   CF.tips = [];
   // two rows of a three-column grid: the wide charts beside a narrow one (the bridge beside the expenses, the months beside sources
   // and uses); a narrow window stacks them
-  const prev = cfMonths(D, S.cfZeit)[1];
+  CF.avail = ['bridge', 'months', 'flow', 'wealth', 'duo'];          // (before the cards are built: each one's ↑ ↓ reads it)
   const su = cfSourcesUses(D, cur, prev);
+  if (!su) CF.avail = CF.avail.filter(id => id !== 'flow');
   const card = (id, cls, key, extra, plot, ex) => `<div class="card bch cf-card ${cls}" data-cfid="${id}" ${ex}><div class="lc-head"><b class="lc-title">${t(key)}${hq(key)}</b>${cfMv(id)}${extra || ''}</div><div class="cf-plot" id="${plot}"></div></div>`;
   // the charts in the order you chose (↑ ↓ at each, on hover): two half ones side by side; a half one without a half neighbour
   // takes the whole width
-  const pie = cfPie(D, cur, prev), hasW = cfWealthTree(D, cur, prev).some(r => r.kind !== 'tot');
-  CF.avail = ['bridge', 'months', ...(su ? ['flow'] : []), ...(hasW ? ['wealth'] : []), 'duo'];
+  const pie = cfPie(D, cur, prev);
   const parts = {
     bridge: cls => card('bridge', cls, 'cf_bruecke', `<button id="cf-br-reset" class="small secondary hidden">${t('cf_br_ganz')}</button>`, 'cf-bridge', 'data-ex="cashflow.bridge"'),
     months: cls => card('months', cls, 'cf_je_monat_t', '', 'cf-months', 'data-ex="cashflow.months"'),          // no legend: the colours are the table's, the tooltip names them
@@ -4167,12 +4369,18 @@ function vCfCharts(D) {
 // a tooltip with colour keys (the plain one shows text only): its HTML is built here, every name escaped
 const cfTipRow = (key, name, val, extra) => `<div><i class="${key}"></i><span>${esc(name)}</span><b>${val}</b>${extra ? `<em class="${extra.cls}">${extra.txt}</em>` : ''}</div>`;
 const cfTipTot = (name, val) => `<div class="tot"><i class="eq">=</i><span>${esc(name)}</span><b>${val}</b></div>`;          // a sum of the rows above: = instead of a colour, bold
-function cfTip(html) { CF.tips.push(html); return CF.tips.length - 1; }
+// Each chart's tooltips keep their places: a chart drawn again (the window resized, a row opened) takes its own again, so the
+// list does not grow with every redraw. A new list (CF.tips = [] where a page is built): all places are free.
+function cfTipBook() { if (CF.tipList !== CF.tips) { CF.tipList = CF.tips; CF.tipBy = {}; CF.tipFree = []; CF.tipAt = null; } }
+function cfTipScope(id) { cfTipBook(); CF.tipFree.push(...(CF.tipBy[id] || [])); CF.tipBy[id] = []; CF.tipAt = id; }
+function cfTip(html) {
+  cfTipBook();
+  const i = CF.tipAt && CF.tipFree.length ? CF.tipFree.pop() : CF.tips.length;
+  CF.tips[i] = html; if (CF.tipAt) CF.tipBy[CF.tipAt].push(i);
+  return i;
+}
 
-// 1. Bridge: from the cash at the start to the cash at the end -- income, expenses, each kind of investing and financing
 const cfMonthBefore = (D, m) => { const all = [...new Set([...(D.months || []), ...(D.plan_months || [])])].sort(); return all[all.indexOf(m) - 1] || mShift(m, -1); };
-// from a figure in the cash flow to the balance sheet: its month in view, the cell lights up (cash: the position of cash; net
-// worth: its total row)
 // the period of the charts: from–to, the preset lit when it matches (the last 12 closed months, a year so far)
 function cfSetRange(v, b) {
   const D = B(), ms = cfDone(D), sel = cfPick(D).filter(m => m >= v && m <= b), y = v.slice(0, 4);
@@ -4187,8 +4395,10 @@ function cfTableShow(m) {
   if (x < w.scrollLeft + sw || x + th.offsetWidth > w.scrollLeft + w.clientWidth) w.scrollTo({left: snapLeft(w, x + th.offsetWidth - w.clientWidth), behavior: 'smooth'});
 }
 const cfSpanLabel = ms => ms.length > 1 ? ML(ms[0]) + ' – ' + ML(ms[ms.length - 1]) : ML(ms[0]);
+// from a figure in the cash flow to the balance sheet: its month in view, the cell lights up (cash: the position of cash; net
+// worth: its total row)
 function cfToBalance(bal) { S.balFlash = bal; go('#balance'); }
-function balFlash(main, tries = 0) {
+function balFlash(main) {
   const f = S.balFlash; if (!f) return; const [kind, m] = f.split('|'), w = $('.wrap.snap', main); if (!w) { S.balFlash = null; return; }
   const th = $(`th[data-key="${m}"]`, w) || (S.mode === 'years' ? $(`th[data-key="${m.slice(0, 4)}"]`, w) : null);
   // a month before the table's first year (e.g. the start of an earlier year): show from its year on -- the new page runs this again
@@ -4250,6 +4460,21 @@ function scrollSettled(el, fn) {
     if (same >= 4 || performance.now() - t0 > 1500) fn(); else requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+// the parts of a step of a bridge (both bridges): at most eight, the smaller ones together as "the others" ...
+function cfTreeLimit(id, kids, has) {
+  kids = kids.filter(k => Math.abs(k.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  if (kids.length <= 8) return kids;
+  const rest = kids.slice(7);
+  return kids.slice(0, 7).concat([{id: id + '|~', label: t('cf_uebrige', rest.length), v: rest.reduce((a, k) => a + k.v, 0), p: cfRestP(rest, has), kids: null}]);
+}
+// ... and MoneyMoney's categories inside rows, each with its sum in the period (and the one before)
+function cfTreeCats(id, zs, months, prev) {
+  const has = prev.length > 0, m = new Map();
+  for (const z of zs) for (const d of cfDet(z)) { const k = d.rest ? '~plan' : d.category || '~', c = m.get(k) || {id: id + '|' + k, label: cfDetName(d), v: 0, p: has ? 0 : null, kids: null};
+    c.v += cfRowSum(d, months); if (has) c.p += cfRowSum(d, prev); m.set(k, c); }
+  return cfTreeLimit(id, [...m.values()], has);
+}
+// The bridge: from the cash at the start to the cash at the end -- income, expenses, each kind of investing and financing
 function cfBridgeSteps(D, months, prev) {
   const sums = D.cashflow.sums || {}, allM = [...new Set([...(D.months || []), ...(D.plan_months || [])])].sort();
   const before = allM[allM.indexOf(months[0]) - 1], last = months[months.length - 1];
@@ -4279,16 +4504,7 @@ function cfBridgeTree(D, months, prev) {
   const sek = name => D.cashflow.sections.find(s => s.name === name) || {rows: []};
   const sum = (list, f) => list.reduce((a, x) => a + f(x), 0);
   const pOf = list => has && list.every(x => x.p != null) ? sum(list, x => x.p) : null;
-  const limit = (id, kids) => {          // at most eight parts: the smaller ones together as "the others"
-    kids = kids.filter(k => Math.abs(k.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-    if (kids.length <= 8) return kids;
-    const rest = kids.slice(7);
-    return kids.slice(0, 7).concat([{id: id + '|~', label: t('cf_uebrige', rest.length), v: sum(rest, k => k.v), p: cfRestP(rest, has), kids: null}]);
-  };
-  const cats = (id, zs) => { const m = new Map();
-    for (const z of zs) for (const d of cfDet(z)) { const k = d.rest ? '~plan' : d.category || '~', c = m.get(k) || {id: id + '|' + k, label: cfDetName(d), v: 0, p: has ? 0 : null, kids: null};
-      c.v += cfRowSum(d, months); if (has) c.p += cfRowSum(d, prev); m.set(k, c); }
-    return limit(id, [...m.values()]); };
+  const limit = (id, kids) => cfTreeLimit(id, kids, has), cats = (id, zs) => cfTreeCats(id, zs, months, prev);
   const rows = (id, zs) => { const m = new Map();
     for (const z of zs) { const k = zLabel(z), r = m.get(k) || {id: id + '|' + k, label: k, v: 0, p: has ? 0 : null, zs: []}; r.v += cfRowSum(z, months); if (has) r.p += cfRowSum(z, prev); r.zs.push(z); m.set(k, r); }
     return limit(id, [...m.values()].map(r => { const c = cats(r.id, r.zs); return {...r, kids: c.length > 1 || (c.length === 1 && c[0].label !== r.label) ? c : null}; })); };
@@ -4303,8 +4519,8 @@ function cfBridgeTree(D, months, prev) {
   const ACT = {op: 'operating', inv: 'investing', fin: 'financing'}, out = [];
   for (const s of steps) {
     if (s.total) { const first = s === steps[0] && steps.length > 1, pl = !first && (D.plan_months || []).includes(months[months.length - 1]);
-      out.push({id: s.label, kind: 'tot', bal: s.label === t('bankguthaben_anfang') ? 'liq|' + cfMonthBefore(D, months[0]) : s.label === t('bankguthaben_ende') ? 'liq|' + months[months.length - 1] : null, label: (s.label === t('bankguthaben_anfang') ? t('cf_anfangsbestand') : s.label === t('bankguthaben_ende') ? t('cf_endbestand') : s.label) + (pl ? ' ' + t('cf_plan_klammer') : ''), full: s.label, v: s.v, first }); continue; }
-    if (!ACT[s.act]) { out.push({id: s.label, kind: 'one', label: s.label === t('cf_abgleich') ? t('cf_abgleich_kurz') : s.label, full: s.label, v: s.v, p: null, kids: null}); continue; }
+      out.push({id: s.label, kind: 'tot', bal: s.label === t('bankguthaben_anfang') ? 'liq|' + cfMonthBefore(D, months[0]) : s.label === t('bankguthaben_ende') ? 'liq|' + months[months.length - 1] : null, label: (s.label === t('bankguthaben_anfang') ? t('cf_anfangsbestand') : s.label === t('bankguthaben_ende') ? t('cf_endbestand') : s.label) + (pl ? ' ' + t('cf_plan_klammer') : ''), v: s.v}); continue; }
+    if (!ACT[s.act]) { out.push({id: s.label, kind: 'one', label: s.label === t('cf_abgleich') ? t('cf_abgleich_kurz') : s.label, long: s.label, v: s.v, p: null, kids: null}); continue; }
     let g = out.find(r => r.act === s.act);
     if (!g) out.push(g = {id: s.act, kind: 'act', act: s.act, label: SEC_LABEL[ACT[s.act]], abbr: SEC_ABBR[ACT[s.act]], v: 0, kids: []});
     g.kids.push(stepNode(s));
@@ -4312,7 +4528,7 @@ function cfBridgeTree(D, months, prev) {
   for (const g of out) if (g.kind === 'act') { g.v = sum(g.kids, k => k.v); g.p = pOf(g.kids); }
   return out;
 }
-// 6. Net worth bridge: from the net worth at the start to that at the end -- what was saved (income, expenses, interest), what came
+// The net worth bridge: from the net worth at the start to that at the end -- what was saved (income, expenses, interest), what came
 // in or went out between you and others (contributions, withdrawals), the changes in value per account. Only the rows that change
 // net worth: investing or repaying a loan moves money from one account to another and is left out.
 // what a row of the cash flow does to net worth: saved (income, expenses, interest), between you and others (contributions,
@@ -4324,16 +4540,7 @@ function cfWealthTree(D, months, prev) {
   const before = allM[allM.indexOf(months[0]) - 1] || (D.months || [])[(D.months || []).indexOf(months[0]) - 1], last = months[months.length - 1];
   const start = before ? nwAt(before) : null, end = nwAt(last), known = start != null && end != null;
   const sum = (list, f) => list.reduce((a, x) => a + f(x), 0);
-  const limit = (id, kids) => {          // at most eight parts: the smaller ones together as "the others"
-    kids = kids.filter(k => Math.abs(k.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-    if (kids.length <= 8) return kids;
-    const rest = kids.slice(7);
-    return kids.slice(0, 7).concat([{id: id + '|~', label: t('cf_uebrige', rest.length), v: sum(rest, k => k.v), p: cfRestP(rest, has), kids: null}]);
-  };
-  const cats = (id, zs) => { const m = new Map();
-    for (const z of zs) for (const d of cfDet(z)) { const k = d.rest ? '~plan' : d.category || '~', c = m.get(k) || {id: id + '|' + k, label: cfDetName(d), v: 0, p: has ? 0 : null, kids: null};
-      c.v += cfRowSum(d, months); if (has) c.p += cfRowSum(d, prev); m.set(k, c); }
-    return limit(id, [...m.values()]); };
+  const limit = (id, kids) => cfTreeLimit(id, kids, has), cats = (id, zs) => cfTreeCats(id, zs, months, prev);
   const node = (id, label, zs, by) => {          // a step and its parts: rows grouped by their name (or by the account, for values)
     const m = new Map();
     for (const z of zs) { const k = by(z), r = m.get(k) || {id: id + '|' + k, label: k, v: 0, p: has ? 0 : null, zs: []}; r.v += cfRowSum(z, months); if (has) r.p += cfRowSum(z, prev); r.zs.push(z); m.set(k, r); }
@@ -4375,14 +4582,15 @@ const BRIDGES = {
 };
 function cfDrawBridge(which = 'liq') {
   const P = BRIDGES[which], D = B(), el = $('#' + P.el); if (!D || !el) return;
-  const [cur, prev] = cfMonths(D, S.cfZeit), has = prev.length > 0;
+  cfTipScope('bridge-' + which);
+  const [cur, prev] = cfMonths(D, S.cfZeit), has = prev.length > 0, tree = P.tree(D, cur, prev);
   const open = P.open(), ahead = cur.some(m => cfIsOpen(D, m));          // running month or plan in the period
   // the rows shown: an open node as a bracket, then its parts one level further in; every other node a step
   const list = [];
   const visit = (n, depth, act) => { const isOpen = !!(n.kids && n.kids.length && open[n.id]);
     list.push({...n, depth, act: n.act || act, br: isOpen, hasKids: !!(n.kids && n.kids.length)});
     if (isOpen) { const at = list.length - 1; n.kids.forEach(k => visit(k, depth + 1, n.act || act)); list[at].end = list.length; } };
-  for (const r of P.tree(D, cur, prev)) if (r.kind === 'tot') list.push({...r, depth: 0}); else visit(r, 0, r.act);
+  for (const r of tree) if (r.kind === 'tot') list.push({...r, depth: 0}); else visit(r, 0, r.act);
   // the waterfall: every step starts where the one before ended; a bracket spans its parts
   let lvl = 0;
   list.forEach(r => { if (r.kind === 'tot') { r.a = 0; r.b = r.v; lvl = r.v; } else if (!r.br) { r.a = lvl; r.b = lvl + r.v; lvl = r.b; } });
@@ -4391,7 +4599,7 @@ function cfDrawBridge(which = 'liq') {
   const cw = r => r.depth ? 6.1 : 6.9, ind = r => 3 + r.depth * 10, disc = 10;          // parts one step further in
   const need = r => ind(r) + disc + r.label.length * cw(r) + (r.act && !r.depth ? 11 : 0) + (r.abbr ? 24 : 0) + 4;
   // the names take the room of the main rows -- the same whatever is open (longer names of parts are shortened, the full name on hover)
-  const nameW = Math.min(W * 0.45, Math.max(Math.min(W * 0.32, 180), ...P.tree(D, cur, prev).map(r => need({...r, depth: 0})))), numW = 66, chW = has ? 44 : 0, L = nameW + 6, R = W - numW - chW - 8;
+  const nameW = Math.min(W * 0.45, Math.max(Math.min(W * 0.32, 180), ...tree.map(r => need({...r, depth: 0})))), numW = 66, chW = has ? 44 : 0, L = nameW + 6, R = W - numW - chW - 8;
   const lo0 = Math.min(0, ...list.map(r => Math.min(r.a, r.b))), hi0 = Math.max(0, ...list.map(r => Math.max(r.a, r.b)));
   // zoomed in (a range dragged on the chart): that range fills the width, longer bars are cut at the edge and marked
   const zs = S[P.zoom], z = zs && zs[1] > zs[0] && zs[0] < hi0 && zs[1] > lo0 ? zs : null;
@@ -4443,12 +4651,13 @@ function cfDrawBridge(which = 'liq') {
   el.innerHTML = `<svg class="cf-svg cf-br${z ? ' zoomed' : ''}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t(P.title))}">${defs}${g}</svg>`;
 }
 
-// 2. Per month (more than three years: per year): income, expenses, investing and financing stacked from one baseline --
+// Per month (more than three years: per year): income, expenses, investing and financing stacked from one baseline --
 // inflows up, outflows down. Below it, on a scale of its own, the change in cash: a big purchase does not flatten it. When a
 // few months are far larger than the rest (a property bought), the scale follows the others and those bars are cut, marked
 // and labelled -- the regular months stay readable.
 function cfDrawMonths() {
   const D = B(), el = $('#cf-months'); if (!D || !el) return;
+  cfTipScope('months');
   const [cur] = cfMonths(D, S.cfZeit), byYear = cur.length > 36;
   const keys = byYear ? [...new Set(cur.map(m => m.slice(0, 4)))] : cur;
   const bs = keys.map(k => { const ms = byYear ? cur.filter(m => m.startsWith(k)) : [k];
@@ -4554,7 +4763,7 @@ function cfDrawMonths() {
       // each scale: drag up/down (or scroll) on it to zoom, a click sets it back -- marked while changed
       + `<rect class="cf-yax${zUp !== 1 ? ' on' : ''}" data-p="up" x="0" y="0" width="${P.l - 2}" height="${H1 + 4}"><title>${esc(t('cf_yax_tip'))}</title></rect>`
       + `<rect class="cf-yax${zNw !== 1 ? ' on' : ''}" data-p="nw" x="0" y="${(t2 - 4).toFixed(1)}" width="${P.l - 2}" height="${H2 + 8}"><title>${esc(t('cf_yax_tip'))}</title></rect>`; }          // the axis: drag or scroll along it to move the period
-  const sgn = v => (v > 0.5 ? '+' : '') + F0(v) + ' €', nz = (c, l, v) => Math.abs(v) >= 0.005 ? cfTipRow(c, l, sgn(v)) : '';          // rows of exactly 0,00: left out
+  const sgn = v => FS0(v, '') + ' €', nz = (c, l, v) => Math.abs(v) >= 0.005 ? cfTipRow(c, l, sgn(v)) : '';          // rows of exactly 0,00: left out
   bs.forEach((b, i) => {
     const tip = cfTip(`<div class="cf-tip-h">${esc(byYear ? b.label : MLL(b.k))}${b.part ? ` <span class="muted">· ${b.n}${t('mon')}</span>` : ''}</div>`
       + nz('sw ein', t('einnahmen'), b.ein) + nz('sw aus', t('ausgaben'), b.aus) + nz('sw inv', SEC_LABEL.investing, b.inv) + nz('sw fin', SEC_LABEL.financing, b.fin) + nz('sw unk', t('cf_unklar'), b.unk)
@@ -4566,7 +4775,7 @@ function cfDrawMonths() {
   el.innerHTML = `<svg class="cf-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t('cf_je_monat_t'))}">${g}</svg>`;
 }
 
-// 4. Expenses (or income) by position as a ring: how they are made up at a glance -- the positions in shades of red (income:
+// Expenses (or income) by position as a ring: how they are made up at a glance -- the positions in shades of red (income:
 // green; darker = larger), the total and its change in the middle, each position named around the ring with its amount and
 // change; hovering a slice (on the iPhone a tap) opens an outer ring with its categories
 function cfPieItems(D, sec, months, prev) {
@@ -4596,6 +4805,7 @@ function cfDrawPie() {
   // A click on a slice (or its name) keeps it open: its categories are named around it instead of the positions, the middle
   // shows the position; a click on it again, beside it or Escape goes back.
   const el = $('#cf-pie'), P0 = CF.pie; if (!el || !P0) return;
+  cfTipScope('pie');
   const {items, all, tc, up} = P0, sel = items.length === 1 ? 0 : items.findIndex(e => e.label === CF.pieSel), total = items.reduce((a, e) => a + e.v, 0), NCAT = 3, n = items.length;
   const W = Math.max(280, el.clientWidth), CW = 6.6, LH = 34;
   // room for the names: the positions' and their categories' (kept open), so the ring keeps its size either way
@@ -4694,9 +4904,8 @@ function cfDrawPie() {
     + `<text class="cf-pie-v" x="${cx}" y="${cy + (tc ? 1 : 6)}" text-anchor="middle">${esc(F0(all))} €</text>` + (tc ? `<text class="cf-pie-d ${tc.cls}" x="${cx}" y="${cy + 21}" text-anchor="middle">${esc(tc.txt)}</text>` : '') + `</g>`;
   el.innerHTML = `<svg class="cf-svg${up ? ' ein' : ''}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(P0.title)}">${g}</svg>`;
 }
-// ---- further charts, to choose from: trends without one-offs, savings rate, seasonality, how long the cash lasts, the year so far
 const cfEur = v => F0(v) + ' €';
-// 9. Expenses (or income, as the ring beside it) by month and position: the darker, the more that month -- one scale for every
+// The heat map: expenses (or income, as the ring beside it) by month and position: the darker, the more that month -- one scale for every
 // cell, so a large position stands out against a small one; the amount in the tooltip
 const cfHeatQ = () => { const D = B(); return !!D && cfMonths(D, S.cfZeit)[0].length > 24; };
 // expenses or income: one switch for the ring and the heat map beside it (at the right of their card)
@@ -4712,6 +4921,7 @@ const pctCell = d => { const a = Math.abs(d), s = d > 0 ? '+' : d < 0 ? '−' : 
 function cfDrawHeat() {
   // per row the position's average month at the right; hovering a cell shows what made up that month (categories, largest first)
   const D = B(), el = $('#cf-heat'); if (!D || !el) return;
+  cfTipScope('heat');
   const up = S.cfPieArt === 'ein', sec = up ? 'income' : 'expenses', sg = up ? 1 : -1;
   const all = cfMonths(D, S.cfZeit)[0], q = all.length > 24, bk = m => q ? m.slice(0, 4) + '-Q' + Math.ceil(+m.slice(5) / 3) : m;
   const cnt = {}; all.forEach(m => { cnt[bk(m)] = (cnt[bk(m)] || 0) + 1; });
@@ -4794,7 +5004,7 @@ function cfDrawHeat() {
     }
   }
 }
-// 3. Where the money came from and where it went: everything that came in (income, loans taken up, sales, less cash) and
+// Sources and uses: where the money came from and where it went: everything that came in (income, loans taken up, sales, less cash) and
 // everything it was used for (expenses, investments, repayment, interest, more cash) -- both sides add up to the same sum
 function cfSourcesUses(D, months, prev = []) {
   const {src, use} = cfFlowItems(D, months);
@@ -4808,7 +5018,7 @@ function cfSourcesUses(D, months, prev = []) {
   // small flows (under 3 % of everything) together as "the others" -- so that every name stays readable; a click opens them
   const group = (list, side) => { list.sort((p, q) => q.v - p.v); const small = list.filter(e => e.v < total * 0.03);
     if (small.length < 2) return list;
-    return list.filter(e => e.v >= total * 0.03).concat([{label: t('cf_uebrige_n', small.length), v: small.reduce((a, e) => a + e.v, 0), p: cfRestP(small, has), act: 'mix', kids: small, key: side + '|~'}]); };
+    return list.filter(e => e.v >= total * 0.03).concat([{label: t('cf_uebrige', small.length), v: small.reduce((a, e) => a + e.v, 0), p: cfRestP(small, has), act: 'mix', kids: small, key: side + '|~'}]); };
   CF.flow = {src: group(src, 's'), use: group(use, 'u'), total, has, span: months.length > 1 ? ML(months[0]) + ' – ' + ML(months[months.length - 1]) : ML(months[0]), n: months.length};
   return `<div class="card bch cf-card __CLS__" data-cfid="flow" data-ex="cashflow.flow"><div class="lc-head"><b class="lc-title">${t('cf_herkunft_verwendung')}${hq('cf_herkunft_verwendung')}</b>${cfMv('flow')}</div>`
     + `<div class="cf-plot" id="cf-flow"></div></div>`;
@@ -4845,6 +5055,7 @@ function cfFlowItems(D, months) {
 // as wide as its amount; the larger ones carry their share. A click on a name with ▸ opens its parts (▾ closes them).
 function cfDrawFlow() {
   const el = $('#cf-flow'), F = CF.flow; if (!el || !F) return; CF.flHov = null;
+  cfTipScope('flow');
   const open = CF.flowOpen || (CF.flowOpen = {});
   const keyOf = (e, side, parent) => e.key || side + '|' + (parent ? parent + '›' : '') + e.label;
   // the nodes of a side: an open item gives way to its parts, their heights in proportion within it
@@ -4973,7 +5184,7 @@ const monthEnd = m => `${m}-${String(new Date(+m.slice(0, 4), +m.slice(5), 0).ge
 // the transactions behind a figure, whatever it is (a category, unclear ones): in a side panel -- the cash flow stays; from there the page
 function cfOpenTx(o, page = false) {
   const f = {entity: S.area || '', year: '', account: '', q: '', ohne_beleg: false, direction: o.direction || '', uncategorized_flag: !!o.none,
-    kats: o.none ? null : o.kats, date_from: o.months[0] + '-01', date_to: monthEnd(o.months[o.months.length - 1]), title: o.title, est: !!o.est, ext: true,
+    kats: o.none ? null : o.kats, date_from: o.months[0] + '-01', date_to: monthEnd(o.months[o.months.length - 1]), title: o.title, est: !!o.est, counted: false,
     mitOhne: !!o.mitOhne, katsLabel: (o.kats || []).length > 1 ? o.katsLabel || '' : '', rChart: !!o.rChart, ids: o.ids || null,
     cfRows: o.cfRows || null, cfArea: o.cfRows ? S.area : null, cfMonths: o.cfRows ? o.months : null};
   if (page) { Object.assign(S.uf, f); S.sel.clear(); go('#transactions'); return; }
@@ -4983,6 +5194,7 @@ function cfOpenTx(o, page = false) {
   // what it shows (docs/ui/drawer.md): the check against the balance sheet with its reasons, or the bookings behind a figure
   const head = `${CLOSE_BTN}<h2>${esc(o.title || '')}</h2>`, ex = o.kopf ? 'data-ex="drawer.check"' : 'data-ex="drawer.tx"';
   const body = inner => `<div ${ex}>${o.kopf || ''}${inner}</div>`;
+  const fail = e => { if (DRW.key !== key) return; d.innerHTML = head + body(`<div class="findings"><div class="error">${esc(e.message)}</div></div>`); $('.close', d).onclick = closeDrawer; };
   d.innerHTML = head + body(o.cfRows && !o.cfRows.length ? '' : `<div class="muted small">${t('wird_geladen')}</div>`);
   d.classList.add('open'); $('.close', d).onclick = closeDrawer;
   if (o.cfRows && !o.cfRows.length) return;                 // nothing to fetch (a difference without single bookings behind it)
@@ -4992,11 +5204,13 @@ function cfOpenTx(o, page = false) {
       <div class="note">${o.kats ? tn('cf_tx_n', r.hits, sumTx(r)) : tn('cf_tx_anzahl', r.hits)}${f.est ? ' · ' + t('uf_ohne_geschaetzte') : ''} · <a href="#" id="cftx-page">${t('cf_tx_seite')}</a></div>
       <div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
       + r.transactions.map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('')
-      + `</tbody></table></div>`);
+      + `</tbody></table></div>` + txMore(r));
     $('.close', d).onclick = closeDrawer;
     $('#cftx-page', d).onclick = e => { e.preventDefault(); closeDrawer(); cfOpenTx(o, true); };
-  }).catch(e => { if (DRW.key === key) toast(e.message); });
+  }).catch(fail);          // (the reason in the panel: it must not stay on "loading")
 }
+// the side panel lists the first 500 bookings: with more matches it says so (all of them on the page)
+const txMore = r => r.hits > r.transactions.length ? `<div class="muted small">${esc(t('cf_tx_teil', F0(r.transactions.length), F0(r.hits)))}</div>` : '';
 // the bookings of a filter in the side panel (positions, recipients): their number and sum, a link to „Umsätze & Belege“
 function txPanel(title, f) {
   const d = $('#drawer'), q = umsQuery(f); q.set('limit', '500');
@@ -5006,11 +5220,12 @@ function txPanel(title, f) {
   api('/api/transactions?' + q.toString()).then(r => { if (DRW.key !== key) return;
     d.innerHTML = head + `<div data-ex="drawer.tx"><div class="note">${tn('cf_tx_n', r.hits, sumTx(r))} · <a href="#" id="tx-page">${t('cf_tx_seite')}</a></div>`
       + `<div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
-      + r.transactions.map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('') + `</tbody></table></div></div>`;
+      + r.transactions.map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('') + `</tbody></table></div>${txMore(r)}</div>`;
     $('.close', d).onclick = closeDrawer;
+    // (counted: only what the page of the positions counts -- it goes with the filter it came with, see umsQuery and the page's resets)
     $('#tx-page', d).onclick = e => { e.preventDefault(); closeDrawer(); Object.assign(S.uf, {entity: '', year: '', account: '', q: '', ohne_beleg: false, direction: '', uncategorized_flag: false,
-      kats: null, date_from: '', date_to: '', ids: null, cfRows: null}, f, {ext: true, title}); S.sel.clear(); go('#transactions'); };
-  }).catch(e => { if (DRW.key === key) toast(e.message); });
+      kats: null, date_from: '', date_to: '', ids: null, cfRows: null, counted: false, est: false, katsLabel: '', mitOhne: false, rChart: false}, f, {title}); S.sel.clear(); go('#transactions'); };
+  }).catch(e => { if (DRW.key !== key) return; d.innerHTML = head + `<div class="findings"><div class="error">${esc(e.message)}</div></div>`; $('.close', d).onclick = closeDrawer; });
 }
 // the first day of the last twelve months, as the service counts them (on 29 February: from 1 March a year before)
 const yearAgo = () => { const n = new Date(), d = new Date(n.getFullYear() - 1, n.getMonth(), (n.getMonth() === 1 && n.getDate() === 29 ? 28 : n.getDate()) + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -5032,7 +5247,6 @@ function bindCfCharts(main) {
   const pin = el => { const i = el ? +el.dataset.pie : -1, e = CF.pie && CF.pie.items[i];
     CF.pieSel = e && CF.pieSel !== e.label ? e.label : null; hide(); cfDrawPie();
     if (e && CF.pieSel) { const f = $(`#cf-pie .cf-pie-sl[data-pie="${i}"]`); if (f) f.focus({preventScroll: true}); } };
-  const setRange = (v, b) => cfSetRange(v, b);
   // a month of the period: a small calendar of the year (‹ › other years), the months that have figures; plan months hatched
   const mpClose = () => { const p = $('#cf-mpick'); if (p) p.remove(); document.removeEventListener('pointerdown', CF.mpOut, true); CF.mpOut = null; };
   const mpOpen = (btn, year) => {
@@ -5055,7 +5269,7 @@ function bindCfCharts(main) {
     const py = e.target.closest('#cf-mpick [data-py]'); if (py) { e.stopPropagation(); mpOpen($('#' + $('#cf-mpick').dataset.for), +py.dataset.py); return; }
     const pm = e.target.closest('#cf-mpick [data-pm]'); if (pm) { e.stopPropagation(); const which = $('#cf-mpick').dataset.for, m = pm.dataset.pm;
       let v = $('#cf-von').dataset.m, b = $('#cf-bis').dataset.m; if (which === 'cf-von') { v = m; if (v > b) b = v; } else { b = m; if (b < v) v = b; }
-      mpClose(); CF.focusAfter = which; setRange(v, b); }
+      mpClose(); CF.focusAfter = which; cfSetRange(v, b); }
   }, true);
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#cf-mpick')) { const f = $('#' + $('#cf-mpick').dataset.for); mpClose(); if (f) f.focus(); } });
   // the monthly chart: two fingers sideways move the period a month at a time (all charts, and the table follows)
@@ -5142,7 +5356,7 @@ function bindCfCharts(main) {
       const f = $(`#${P.el} .cf-br-row[data-br="${CSS.escape(id)}"]`); if (f && e.detail === 0) f.focus({preventScroll: true}); return; }
     const sh = e.target.closest('.cf-shift');
     if (sh) { const D = B(), ms = cfPick(D), [cur] = cfMonths(D, S.cfZeit), d = +sh.dataset.shift, i0 = ms.indexOf(cur[0]) + d, i1 = ms.indexOf(cur[cur.length - 1]) + d;
-      if (i0 >= 0 && i1 < ms.length) setRange(ms[i0], ms[i1]); return; }
+      if (i0 >= 0 && i1 < ms.length) cfSetRange(ms[i0], ms[i1]); return; }
     const hc = e.target.closest('#cf-heat .cf-heat-c[data-hr], #cf-heat .cf-heat-n[data-hr]');
     if (hc && hc.dataset.hm === '*') { const r = CF.heat && CF.heat.rows[+hc.dataset.hr], [cur] = cfMonths(B(), S.cfZeit); if (!r) return; hide();
       cfOpenTx(r.total ? {kats: [...r.paths], rChart: true, mitOhne: r.est || CF.heat.rows.some(x => x.none), direction: S.cfPieArt === 'ein' ? 'ein' : 'aus', katsLabel: r.label, months: cur, title: r.label + ' · ' + cfSpanLabel(cur)}
@@ -5185,7 +5399,7 @@ async function vSync() {
   let h = `<div class="cards">
     ${card('MoneyMoney', `<span class="dot ${mmState(st).cls}"></span>${mmState(st).text}`, m.running ? (m.locked ? t('zum_lesen_in_moneymoney_entsperren') : t('kontor_kann_lesen')) : t('kontor_rechnet_mit_dem_zuletzt'))}
     ${card(t('banken_moneymoney'), r.newest ? esc(fmtZeit(r.newest)) : '–', t('neuester_bankabruf_in_moneymoney_den'))}
-    ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_alle') + z.interval_minutes + t('minuten_wenn_moneymoney_laeuft_und') : t('automatischer_abgleich_ist_aus')) + '.')}
+    ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_alle') + esc(z.interval_minutes) + t('minuten_wenn_moneymoney_laeuft_und') : t('automatischer_abgleich_ist_aus')) + '.')}
     ${hasRules() ? card(t('regeln_zuletzt_angewendet'), l ? esc(fmtZeit(l.time)) : '–', `${t('nur_wenn_sich_in_moneymoney')} <a href="#bookings">${t('nav_auto_buchungen')}</a>`) : ''}
   </div>
   <div class="toolbar"><button id="sync-now" ${OFFLINE.mode ? 'disabled' : ''}>${t('jetzt_synchronisieren')}</button><button id="sync-full" class="secondary" ${OFFLINE.mode ? 'disabled' : ''}>${t('alles_neu_lesen')}</button>${hq('sync_knoepfe')}<span class="sp"></span><a class="small" href="#log">${t('protokoll')}</a></div>
@@ -5236,7 +5450,7 @@ async function nbRefresh() {
     do {
       NB.again = false;
       try { await api('/api/bookings/refresh', {}); }
-      catch (e) { if (tries++ > 60) { toast(e.message, 5000); break; } await new Promise(r => setTimeout(r, 1500)); NB.again = true; }    // a check is running: after it
+      catch (e) { if (e.status !== 409 || tries++ > 60) { toast(e.message, 5000); break; } await new Promise(r => setTimeout(r, 1500)); NB.again = true; }    // a check is running (409): after it -- any other error is said once
     } while (NB.again);
     S.STATUS = await api('/api/status'); statusMini();
   } catch (e) { toast(e.message, 5000); }
@@ -5294,7 +5508,7 @@ function vBuchungen(runs) {
     const head = pending ? `${t('wartet_freigabe')} <span class="x">${pending}</span>` : `${t('zuletzt_geprueft')} <span class="x">${esc(fmtZeit(l.time))} · ${l.written} ${t('gebucht')}</span>`;
     h += `<h2 data-ex="bookings.list">${head}${l.error ? ' <span class="pill err">' + esc(l.error) + '</span>' : ''}</h2>`;
     if ((l.proposals || []).length) {
-      const pick = pending && local, ed = pending;          // choose and change only while waiting; booking only at the Mac
+      const pick = pending && local, ed = pending;          // choose and change only while waiting; booking only at the Mac or an added iPhone
       // a new list: what carries a note (a possible counterpart entered by hand) starts not chosen -- you tick it yourself
       // a new check with bookings still listed (the next sync): what you held back or changed stays as you left it
       // -- but one with a note it did not have before (now new, or another: "already booked by hand") starts not chosen again
@@ -5348,7 +5562,7 @@ function vSteuer() {
   if (!S.steuerEnt || !ents.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = (ents.find(e => e.uuid === S.area) || ents[0]).uuid;
   const ent = ents.find(e => e.uuid === S.steuerEnt) || ents[0];
   let h = `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
-    <label>${t('entitaet')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(e.name)} (${e.kind === 'private' ? t('privat') : e.kind === 'company' ? t('gesellschaft') : esc(({gbr: 'GbR', gmbh: 'GmbH'})[e.kind] || String(e.kind || ''))}${e.share ? t('anteil_2') + FN(e.share * 100, 0) + ' %' : ''})</option>`).join('')}</select></label>
+    <label>${t('entitaet')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(e.name)} (${e.kind === 'private' ? t('privat') : e.kind === 'company' ? t('gesellschaft') : esc(({gbr: 'GbR', gmbh: 'GmbH'})[e.kind] || String(e.kind || ''))}${e.share ? t('anteil_2') + pctText(e.share) : ''})</option>`).join('')}</select></label>
     <span class="sp"></span><button id="st-belege" class="secondary small">${t('belege_0_exportieren', esc(S.steuerJahr))}</button>${xlsxBtn('tax')}${hq('steuer_auswahl')}</div>`;
   const J = ent.years[S.steuerJahr]; if (!J) return h + `<div class="note">${t('keine_daten_fuer_dieses_jahr')}</div>`;
   const objs = Object.keys(J.properties_list);
@@ -5364,7 +5578,7 @@ function vSteuer() {
     for (const l of loans) h += `<tr><td class="ind1">${t('schuldzinsen_0', esc(l))}</td>${objs.map(o => `<td class="num">${F(J.properties_list[o].debt_interest[l] ?? 0)}</td>`).join('')}</tr>`;
     h += `<tr><td class="ind1">${t('afa_manuell')}${hq('afa_manuell')}</td>${objs.map(o => `<td class="num"><input type="number" step="0.01" class="depreciation" data-obj="${esc(o)}" value="${J.properties_list[o].depreciation_source === 'manual' ? J.properties_list[o].depreciation : ''}" placeholder="${J.properties_list[o].depreciation_source === 'calc' ? esc(F(J.properties_list[o].depreciation)) : ''}" style="width:110px"></td>`).join('')}</tr>`;
     h += `<tr class="total"><td>${t('ergebnis_ueberschuss_verlust')}</td>${objs.map(o => `<td class="num ${J.properties_list[o].result < 0 ? 'neg' : 'pos'}">${F(J.properties_list[o].result)}</td>`).join('')}</tr>`;
-    if (ent.share) h += `<tr class="total"><td>${t('davon_anteil_0', (ent.share * 100).toFixed(0))}</td>${objs.map(o => `<td class="num">${F(J.properties_list[o].share_result)}</td>`).join('')}</tr>`;
+    if (ent.share) h += `<tr class="total"><td>${t('davon_anteil_0', pctText(ent.share))}</td>${objs.map(o => `<td class="num">${F(J.properties_list[o].share_result)}</td>`).join('')}</tr>`;
     h += `</tbody></table></div><div class="actions"><button id="afa-save" class="small" title="${esc(t('afa_speichern_tip'))}">${t('afa_speichern')}</button></div>`;
   } else h += `<div class="note">${t('keine_vermietungskategorien_fuer_diese', esc(T.rental_category))}</div>`;
   h += `<h2>${ent.kind === 'private' ? t('steuerpositionen') : t('oberkategorien')}</h2><div class="wrap auto" data-ex="tax.positions"><table class="plain"><thead><tr><th>${t('position')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th class="num">${t('buchungen')}</th></tr></thead><tbody>`;
@@ -5398,7 +5612,6 @@ function vImmobilie(id) {
   if (!IM.kalk || !kalks.some(k => k.id === IM.kalk)) IM.kalk = (kalks.find(k => k.active) || kalks[0] || {}).id || null;
   const k = kalks.find(x => x.id === IM.kalk);
   if (!IM.edit || IM.editFor !== id + '|' + IM.kalk) { IM.edit = JSON.parse(JSON.stringify((k && k.inputs) || null)); IM.editFor = id + '|' + IM.kalk; IM.res = null; }
-  const konten = S.KONTEN.filter(x => !x.group);
   const kats = S.KATS.filter(x => x.depth <= 1);
   let h = `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(im.name)}</h2><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(im.id)}" data-kalk="${esc(IM.kalk || '')}"`)}<button id="im-del" class="danger small">${t('objekt_loeschen')}</button></div>
   <div class="card" style="margin-bottom:12px" data-ex="properties.object"><div class="immo-form">
@@ -5410,13 +5623,13 @@ function vImmobilie(id) {
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div class="actions"><button id="im-save-meta" class="small">${t('objekt_speichern')}</button></div></div>
   <div class="tabs">${[['calc', t('kalkulation')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  if (IM.tab === 'calc') h += vImmoKalk(im, k, konten);
+  if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
   else if (IM.tab === 'sollist') h += vImmoSollIst(d);
   else h += vImmoDokumente(im);
   return h;
 }
-function vImmoKalk(im, k, konten) {
+function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
   let h = `<div class="row tight"><label>${t('szenario')} <select id="im-kalk">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
     <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}
@@ -5432,22 +5645,22 @@ function vImmoKalk(im, k, konten) {
     <h4>${t('nebenkosten_0', hq('immo_nk'))}</h4>
     ${inp('closing_costs.transfer_tax_percent', t('grunderwerbsteuer'), 'number', {step: '0.1'})}${inp('closing_costs.notary', t('notar_kaufvertrag'), 'number', {step: '1'})}${inp('closing_costs.land_register', t('grundbuch'), 'number', {step: '1'})}${inp('closing_costs.broker_fee', t('makler'), 'number', {step: '1'})}${inp('closing_costs.other_depreciation', t('sonstige_afa_basis'), 'number', {step: '1'})}${inp('closing_costs.immediately_deductible', t('sofort_abziehbar'), 'number', {step: '1'})}
     <h4>${t('abschreibung')}</h4>
-    ${inp('building_share_percent', t('gebaeudeanteil'), 'number', {step: '0.01', hq: 'immo_geb'})}${inp('depreciation_percent', 'AfA % p.a.', 'number', {step: '0.01', hq: 'immo_afa'})}${inp('remaining_life_years', t('oder_restnutzungsdauer_jahre'), 'number', {step: '1'})}
+    ${inp('building_share_percent', t('gebaeudeanteil'), 'number', {step: '0.01', hq: 'immo_geb'})}${inp('depreciation_percent', t('afa_prozent_pa'), 'number', {step: '0.01', hq: 'immo_afa'})}${inp('remaining_life_years', t('oder_restnutzungsdauer_jahre'), 'number', {step: '1'})}
     <h4>${t('miete')}</h4>
     ${inp('rent.net_rent_month', t('nettokaltmiete_monat'), 'number', {step: '1'})}${inp('rent.utilities_month', t('umlage_nk_vorauszahlung_monat'), 'number', {step: '1'})}${inp('rent.vacancy_percent', t('leerstand_mietausfall'), 'number', {step: '0.5'})}
     ${sel('rent.index.kind', t('anpassung'), [['cpi', t('indexmiete_vpi')], ['percent', t('feste_steigerung_p_a')], ['none', t('keine')]], 'immo_index')}
     ${inp('rent.index.cpi_base', t('vpi_bei_letzter_anpassung'), 'number', {step: '0.1'})}${inp('rent.index.cpi_current', t('vpi_aktuell'), 'number', {step: '0.1'})}${inp('rent.index.cpi_increase_percent', t('vpi_annahme_p_a'), 'number', {step: '0.1'})}${inp('rent.index.factor', t('weitergabe_faktor_01'), 'number', {step: '0.05'})}${inp('rent.index.threshold_percent', t('schwelle'), 'number', {step: '0.5'})}${inp('rent.index.increase_percent', t('feste_steigerung_p_a'), 'number', {step: '0.1'})}
     <h4>${t('kosten')}</h4>
     ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
-    <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4></div><div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" placeholder="${t('name')}" style="width:140px"><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${g.share_percent ?? ''}" placeholder="${t('anteil_3')}" style="width:90px"><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${g.tax_rate_percent ?? ''}" placeholder="${t('steuersatz')}" style="width:110px"><button class="ghost small im-ges-del" data-i="${i}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>
+    <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4></div><div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" placeholder="${t('name')}" style="width:140px"><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" placeholder="${t('anteil_3')}" style="width:90px"><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" placeholder="${t('steuersatz')}" style="width:110px"><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}</div>
-    <h4 style="margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">${t('finanzierung')}</h4><div id="im-loans">${(e.loans || []).map((l, i) => loanBox(l, i, im, konten)).join('')}</div><div class="row tight"><button id="im-loan-add" class="small secondary">${t('darlehen_hinzufuegen')}</button></div>
+    <h4 style="margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">${t('finanzierung')}</h4><div id="im-loans">${(e.loans || []).map((l, i) => loanBox(l, i, im)).join('')}</div><div class="row tight"><button id="im-loan-add" class="small secondary">${t('darlehen_hinzufuegen')}</button></div>
     <div class="actions"><button id="im-calc" class="small secondary">${t('neu_berechnen')}</button><label class="chk small">${t('szenario_name')} <input type="text" id="im-kalk-name" value="${esc(k ? k.name : t('kalkulation'))}" style="width:160px"></label><button id="im-kalk-save" class="small">${t('speichern')}</button></div><div id="im-err" class="findings"></div></div>
     <div id="im-result">${IM.res ? immoResultHtml(IM.res) : `<div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div>`}</div></div>`;
   return h;
 }
-function loanBox(l, i, im, konten) {
+function loanBox(l, i, im) {
   const p = k => `loans.${i}.${k}`;
   const v = k => l[k] == null ? '' : esc(l[k]);
   const ref = (im.loan_accounts || {})[l.name] || '';
@@ -5479,7 +5692,7 @@ function immoResultHtml(r) {
   const K = r.figures, J = r.years;
   const pct = x => x == null ? '–' : FN(x * 100) + ' %';
   const kp = (l, v) => `<div class="k"><div class="l">${l}</div><div class="v">${v}</div></div>`;
-  let h = `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="kpis">${kp(t('gesamtinvestition'), F0(K.total_investment) + ' €')}${kp(t('eigenkapital_inkl_nk'), F0(K.equity_incl_costs) + ' €')}${kp(t('fremdkapital_ltv'), F0(K.loans) + ' € (' + pct(K.ltv) + ')')}${kp(t('kaufpreisfaktor'), FN(K.price_factor))}${kp(t('bruttomietrendite'), pct(K.gross_rental_yield))}${kp(t('nettomietrendite'), pct(K.net_rental_yield))}${kp(t('cashflow_jahr_1'), F0(K.cashflow_year1) + ' €')}${kp('Cash-on-Cash', pct(K.cash_on_cash))}${kp(t('dscr_jahr_1'), FN(K.dscr_year1))}${kp('AfA p.a.', F0(K.depreciation_year) + ' € (' + FN(K.depreciation_rate || 0) + t('auf') + F0(K.depreciation_base) + ')')}${kp(t('kapitaldienst_monat'), F0(K.debt_service_month) + ' €')}${kp(t('irr_bis') + (K.exit_year || '–'), pct(K.irr))}${K.price_sqm ? kp(t('preis_m2'), F0(K.price_sqm) + ' €') : ''}${K.rent_sqm ? kp(t('miete_m2'), F(K.rent_sqm) + ' €') : ''}</div>
+  let h = `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="kpis">${kp(t('gesamtinvestition'), F0(K.total_investment) + ' €')}${kp(t('eigenkapital_inkl_nk'), F0(K.equity_incl_costs) + ' €')}${kp(t('fremdkapital_ltv'), F0(K.loans) + ' € (' + pct(K.ltv) + ')')}${kp(t('kaufpreisfaktor'), FN(K.price_factor))}${kp(t('bruttomietrendite'), pct(K.gross_rental_yield))}${kp(t('nettomietrendite'), pct(K.net_rental_yield))}${kp(t('cashflow_jahr_1'), F0(K.cashflow_year1) + ' €')}${kp('Cash-on-Cash', pct(K.cash_on_cash))}${kp(t('dscr_jahr_1'), FN(K.dscr_year1))}${kp(t('afa_pa'), F0(K.depreciation_year) + ' € (' + FN(K.depreciation_rate || 0) + t('auf') + F0(K.depreciation_base) + ')')}${kp(t('kapitaldienst_monat'), F0(K.debt_service_month) + ' €')}${kp(t('irr_bis') + (K.exit_year || '–'), pct(K.irr))}${K.price_sqm ? kp(t('preis_m2'), F0(K.price_sqm) + ' €') : ''}${K.rent_sqm ? kp(t('miete_m2'), F(K.rent_sqm) + ' €') : ''}</div>
     ${(r.hints || []).map(x => `<div class="banner" style="margin:4px 0">${esc(x)}</div>`).join('')}
     ${(K.rent_adjustments || []).length ? `<div class="small muted">${t('mietanpassungen')} ` + K.rent_adjustments.slice(0, 6).map(a => a.year + ': +' + FN(a.raise_percent) + ' % → ' + F0(a.net_rent_new) + ' €').join(' · ') + (K.rent_adjustments.length > 6 ? ' …' : '') + '</div>' : ''}
     <div class="im-chart" data-ex="properties.calc.chart">${immoChart(J)}</div></div>
@@ -5504,7 +5717,7 @@ function immoChart(J) {
 function vImmoJahre(d) {
   const J = d.years || []; if (!J.length) return `<div class="note">${t('keine_kalkulation_vorhanden_oder_beric')}</div>`;
   const names = d.loan_names || [];
-  let h = `<div class="toolbar"><span class="muted small">${t('aktive_kalkulation_0_alle_jahre', esc(d.name || ''))}</span><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(d.id)}"`)}</div><div class="wrap" data-ex="properties.years"><table><thead><tr><th>${t('jahr_2')}</th>${[t('miete'), t('umlage'), t('kosten'), t('ruecklage'), t('zinsen'), t('tilgung'), t('sondertilgung'), 'AfA', t('ergebnis'), t('steuer'), t('ergebnis_n_st'), t('ausschuettung'), t('cashflow_2'), t('cashflow_kum'), t('vermoegensaufbau'), t('ek_rendite_2'), t('restschuld'), t('objektwert'), t('ek_im_objekt'), 'DSCR', t('re_nkm_monat')].map(x => `<th>${x}</th>`).join('')}${names.map(n => `<th>${t('0_zins', esc(n))}</th><th>${t('0_tilgung', esc(n))}</th><th>${t('0_saldo', esc(n))}</th>`).join('')}</tr></thead><tbody>`;
+  let h = `<div class="toolbar"><span class="muted small">${t('aktive_kalkulation_0_alle_jahre', esc(d.name || ''))}</span><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(d.id)}"`)}</div><div class="wrap" data-ex="properties.years"><table><thead><tr><th>${t('jahr_2')}</th>${[t('miete'), t('umlage'), t('kosten'), t('ruecklage'), t('zinsen'), t('tilgung'), t('sondertilgung'), t('afa'), t('ergebnis'), t('steuer'), t('ergebnis_n_st'), t('ausschuettung'), t('cashflow_2'), t('cashflow_kum'), t('vermoegensaufbau'), t('ek_rendite_2'), t('restschuld'), t('objektwert'), t('ek_im_objekt'), 'DSCR', t('re_nkm_monat')].map(x => `<th>${x}</th>`).join('')}${names.map(n => `<th>${t('0_zins', esc(n))}</th><th>${t('0_tilgung', esc(n))}</th><th>${t('0_saldo', esc(n))}</th>`).join('')}</tr></thead><tbody>`;
   const c = v => `<td class="${v == null ? 'zero' : v < 0 ? 'neg' : 'pos'}">${v == null ? '–' : F(v)}</td>`;
   for (const j of J) h += `<tr><td>${j.year}${j.months < 12 ? ' (' + j.months + ' ' + t('mon_2') : ''}</td>${[j.rent, j.recoverable_costs, j.costs, j.reserve, j.interest, j.repayment, j.special_repayment, j.depreciation, j.result, j.tax, j.result_after_tax, j.distribution, j.cashflow, j.cashflow_cumulative, j.wealth_build].map(c).join('')}<td>${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100) + ' %'}</td>${[j.remaining_debt, j.value, j.equity_property].map(c).join('')}<td>${FN(j.dscr)}</td>${c(j.net_rent_monthly)}${names.map(n => c(j.loans[n].interest) + c(j.loans[n].repayment) + c(j.loans[n].balance_amount)).join('')}</tr>`;
   h += '</tbody></table></div>';
@@ -5523,7 +5736,7 @@ function vImmoSollIst(d) {
 }
 function vImmoDokumente(im) {
   const docs = im.documents || [];
-  let h = `<div class="note">${H.documents}</div><div class="card" data-ex="properties.documents">${docs.map(d => `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>${S.STATUS.local ? `<button class="ghost small doc-open">${t('oeffnen')}</button><button class="ghost small doc-show">${t('finder')}</button>` : ''}<button class="ghost small doc-del">✕</button></div>`).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`}
+  let h = `<div class="note">${H.documents}</div><div class="card" data-ex="properties.documents">${docs.map(d => `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>${S.STATUS.local ? `<button class="ghost small doc-open">${t('oeffnen')}</button><button class="ghost small doc-show">${t('finder')}</button>` : ''}<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`}
     <div class="row tight" style="margin-top:10px"><input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" style="width:160px"><input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" style="min-width:260px;flex:1">${S.STATUS.local ? `<button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button>` : ''}<button id="doc-add" class="small">${t('verknuepfen')}</button></div></div>`;
   return h;
 }
@@ -5539,7 +5752,7 @@ function bindImmo(main) {
   const id = (location.hash.split('/')[1] || '').split('?')[0]; if (!id) return;
   const im = immoOf(id); if (!im) return;
   $$('.tabs button[data-t]', main).forEach(b => b.addEventListener('click', () => { IM.tab = b.dataset.t; route(); }));
-  const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; await api('/api/properties', {action: 'delete', id}); S.CFG = await api('/api/config'); go('#properties'); });
+  const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id}); S.CFG = await api('/api/config'); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   const sm = $('#im-save-meta', main); if (sm) sm.addEventListener('click', async () => { try { await api('/api/properties', {action: 'update', id, name: $('#im-name').value, area: $('#im-bereich').value, category: $('#im-kat').value, property_account: $('#im-konto').value, in_planning: $('#im-plan').checked, notes: $('#im-notiz').value}); toast(t('gespeichert')); await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
   const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', e => { IM.kalk = e.target.value; IM.edit = null; route(); });
   const kn = $('#im-kalk-new', main); if (kn) kn.addEventListener('click', async () => {
@@ -5547,8 +5760,8 @@ function bindImmo(main) {
     if (!IM.edit) { eing.name = im.name; if (S.DATA && S.DATA.area_info && S.DATA.area_info[im.area] && S.DATA.area_info[im.area].kind === 'private') eing.partners = [{name: t('eigentuemer'), share_percent: 100, tax_rate_percent: 42}]; }
     const name = prompt(t('name_des_szenarios'), IM.edit ? t('variante') : t('basis')); if (!name) return;
     try { const r = await api('/api/properties', {action: 'calc_save', id, calc: {name, inputs: eing}}); S.CFG = await api('/api/config'); IM.kalk = r.property.calcs[r.property.calcs.length - 1].id; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
-  const ka = $('#im-kalk-aktiv', main); if (ka) ka.addEventListener('click', async () => { await api('/api/properties', {action: 'calc_activate', id, calc_id: IM.kalk}); await loadAll(); route(); });
-  const kd = $('#im-kalk-del', main); if (kd) kd.addEventListener('click', async () => { if (!confirm(t('szenario_loeschen_2'))) return; await api('/api/properties', {action: 'calc_delete', id, calc_id: IM.kalk}); IM.kalk = null; IM.edit = null; await loadAll(); route(); });
+  const ka = $('#im-kalk-aktiv', main); if (ka) ka.addEventListener('click', async () => { try { await api('/api/properties', {action: 'calc_activate', id, calc_id: IM.kalk}); await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
+  const kd = $('#im-kalk-del', main); if (kd) kd.addEventListener('click', async () => { if (!confirm(t('szenario_loeschen_2'))) return; try { await api('/api/properties', {action: 'calc_delete', id, calc_id: IM.kalk}); IM.kalk = null; IM.edit = null; await loadAll(); route(); } catch (e) { toast(e.message, 5000); } });
   // Eingaben binden
   $$('[data-p]', main).forEach(inp => inp.addEventListener('input', () => {
     let v = inp.value;
@@ -5574,12 +5787,11 @@ function bindImmo(main) {
   // Dokumente
   const dp = $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + im.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
   const da = $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api('/api/properties', {action: 'doc_add', id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); S.CFG = await api('/api/config'); route(); } catch (e) { toast(e.message, 5000); } });
-  $$('.doc-del', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; await api('/api/properties', {action: 'doc_remove', id, document_id: did}); S.CFG = await api('/api/config'); route(); }));
+  $$('.doc-del', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; try { await api('/api/properties', {action: 'doc_remove', id, document_id: did}); S.CFG = await api('/api/config'); route(); } catch (er) { toast(er.message, 5000); } }));
   $$('.doc-open', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; const d = (im.documents || []).find(x => x.id === did); try { const r = await api('/api/file/open', {path: d.path}); if (r.status === 'icloud') toast(t('datei_liegt_in_icloud_und'), 5000); } catch (er) { toast(er.message, 5000); } }));
   $$('.doc-show', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; const d = (im.documents || []).find(x => x.id === did); try { await api('/api/file/reveal', {path: d.path}); } catch (er) { toast(er.message, 5000); } }));
 }
 
-// ---------------------------------------------------------------- Depots
 // ---------------------------------------------------------------- Umsaetze & Belege
 let UMS = {transactions: [], hits: 0, total: 0, years: []};
 const QUELLE_TIP = {moneymoney: t('aus_moneymoney_2'), waiting: t('wartet_auf_moneymoney')};
@@ -5591,12 +5803,13 @@ function umsQuery(f = S.uf) {
   if (f.direction) q.set('direction', f.direction === 'aus' ? 'out' : 'in');
   if (f.ohne_beleg) q.set('without_receipt', '1'); if (f.uncategorized_flag) q.set('uncategorized', '1');
   if (f.ids && f.ids.length) q.set('ids', f.ids.join(','));          // bookings by their ids
-  if (f.counted) q.set('counted', '1');          // as the categories' counts: booked, MoneyMoney's own category
+  if (f.counted && f.kats && !f.uncategorized_flag) q.set('counted', '1');          // as the categories' counts: booked, MoneyMoney's own category -- only together with the category it came with
   if (f.cfRows) { q.set('cf_rows', JSON.stringify(f.cfRows)); q.set('cf_area', f.cfArea || ''); q.set('cf_months', (f.cfMonths || []).join(',')); }      // behind a figure of the cash flow
   if (f.kats) q.set('categories', JSON.stringify(f.kats)); if (f.kats && f.mitOhne) q.set('with_uncategorized', '1'); if (f.date_from) q.set('from', f.date_from); if (f.date_to) q.set('to', f.date_to);      // opened from a chart
   return q;
 }
-async function loadUms() { const q = umsQuery(); q.set('limit', '400'); UMS = await api('/api/transactions?' + q.toString()); }
+// (an answer that arrives after the page was asked to draw anew is old: the list shown stays that of the newest draw)
+async function loadUms() { const q = umsQuery(), seq = ROUTE_SEQ; q.set('limit', '400'); const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r; }
 async function vUmsaetze() {
   if (!S.DATA) return noData;
   await loadUms();
@@ -5617,10 +5830,10 @@ async function vUmsaetze() {
     <span class="small muted">${t('kategorien')}</span>${f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}<button class="icon ghost" data-kat-all="1" aria-label="${esc(t('entfernen'))}">✕</button></span>`
       : (f.kats || []).map((k, i) => `<span class="chip">${esc(CP(k))}<button class="icon ghost" data-kat-x="${i}" aria-label="${esc(t('entfernen'))}">✕</button></span>`).join('')}
     <input type="text" id="uf-kat-add" list="uf-kats" placeholder="${t('uf_kategorie_hinzu')}" style="min-width:230px"><datalist id="uf-kats">${(S.KATS || []).filter(k => !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>
-    ${f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : ''}
+    ${f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : ''}${f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : ''}
     ${f.date_from || f.date_to || f.kats || f.ids || f.cfRows ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}
   </div></div>
-  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${t('0_treffer_1_von_2', UMS.hits, UMS.hits > UMS.transactions.length ? ' (erste ' + UMS.transactions.length + t('angezeigt_filter_verfeinern') : '', UMS.total)}</span><span class="sp"></span>
+  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${t('0_treffer_1_von_2', UMS.hits, UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', UMS.transactions.length) : '', UMS.total)}</span><span class="sp"></span>
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren_zip')}</button>${hq('belege_ordner')}
     ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}</div>`;          // the transactions as filtered (all matches, not only those shown)
@@ -5655,7 +5868,7 @@ async function openDrawer(txId) {
   $$('.bl-del', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const del = ent && ent.external ? false : confirm(t('zuordnung_entfernen_datei_auch_loesche')); try { await api('/api/receipts/remove', {id, delete_file: del}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   const ep = $('#dr-ext-pick', d); if (ep) ep.onclick = async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('beleg_fuer') + u.name}); if (r.ok) $('#dr-ext', d).value = r.path; else toast(r.text); } catch (er) { toast(er.message, 5000); } };
   const el = $('#dr-ext-link', d); if (el) el.onclick = async () => { const pfad = $('#dr-ext', d).value.trim(); if (!pfad) return toast(t('pfad_fehlt')); try { await api('/api/receipts/link', {tx_id: txId, path: pfad, external: true}); toast(t('verknuepft')); await refreshUms(txId); } catch (er) { toast(er.message, 6000); } };
-  $$('.bl-note', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const n = prompt(t('notiz_zum_beleg'), ent.note || ''); if (n === null) return; await api('/api/receipts/update', {id, note: n}); await refreshUms(txId); });
+  $$('.bl-note', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const n = prompt(t('notiz_zum_beleg'), ent.note || ''); if (n === null) return; try { await api('/api/receipts/update', {id, note: n}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   $$('.bl-show', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); try { await api('/api/receipts/open', {path: ent.path}); } catch (er) { toast(er.message, 4000); } });
   const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
 }
@@ -5830,7 +6043,8 @@ function vRegeln() {
   // Buchungsregeln: one switch (book automatically); loans as collapsible rows; one card per company (area of the kind
   // "Gesellschaft") with its participation and counter accounts; target, actual and difference live; one save bar for all
   const C = S.CFG;
-  const lr = (S.STATUS || {}).last_run, pend = lr && lr.dry_run ? (lr.proposals || []).length : 0, auto = C.dry_run === false, loc = !!(S.STATUS || {}).trusted;
+  AP.clear();          // the account choices of the page drawn before (acctPick): gone with it
+  const lr = (S.STATUS || {}).last_run, pend = lr && lr.dry_run ? (lr.proposals || []).length : 0, auto = C.dry_run === false, loc = !!(S.STATUS || {}).trusted;          // switched at the Mac or from an added iPhone (Face ID)
   let h = `<div class="rules-page" data-ex="accounts.rules"><p class="lead">${t('regeln_lead')} <a href="#bookings">${pend ? tn('0_buchungsvorschlaege', pend) : t('nav_auto_buchungen')} →</a></p>`
     + (S.KONTEN.length ? '' : `<div class="note"><b>${t('noch_keine_konten_geladen_unter')}</b></div>`);
   h += `<div class="group" data-ex="accounts.rules.auto"><div class="set-row"><div class="grow"><b>${t('auto_buchen')}</b><div class="small muted">${t(auto ? 'auto_buchen_an' : 'auto_buchen_aus')}${loc ? '' : ' ' + t('nur_am_mac_klammer')}</div></div>`
@@ -5970,10 +6184,24 @@ function rulesPreviewShow(rp, r) {
 const refName = ref => String(ref || '').split(' | ').slice(1).join(' | ') || '';
 // a rule the assistant made or changed: marked until you confirm it (its bookings wait for approval until then)
 const reviewMark = r => r && r.review ? `<span class="pill warn rv-pill">${t('regel_ki_pruefen')}</span><button class="small secondary rv-ok" type="button" title="${esc(t('regel_bestaetigen_tip'))}">${t('regel_bestaetigen')}</button>` : '';
-function ruleShell(i, name, target, on, open, body, review) {
-  return `<details class="item rule" data-i="${i}"${review ? ' data-review="1"' : ''}${open ? ' open' : ''}><summary><span class="r-name">${esc(name || t('ohne_namen'))}</span><span class="r-target small muted">${target ? '→ ' + esc(target) : ''}</span><span class="r-pv small"></span>${on ? '' : `<span class="pill neutral">${t('aus')}</span>`}${reviewMark({review})}</summary>`
+function ruleShell(i, name, target, on, open, body, review, rest) {
+  return `<details class="item rule" data-i="${i}"${review ? ' data-review="1"' : ''}${rest ? ` data-rest="${esc(rest)}"` : ''}${open ? ' open' : ''}><summary><span class="r-name">${esc(name || t('ohne_namen'))}</span><span class="r-target small muted">${target ? '→ ' + esc(target) : ''}</span><span class="r-pv small"></span>${on ? '' : `<span class="pill neutral">${t('aus')}</span>`}${reviewMark({review})}</summary>`
     + `<div class="rule-body">${body}<div class="rule-foot"><button class="ghost small del">${t('regel_entfernen')}</button></div></div></details>`;
 }
+// what a loan rule holds that its form does not show (further accounts paid from, "expected_monthly", the texts of its bookings --
+// from a package or the assistant): kept with its row and saved with it again (collectRules)
+const LOAN_SHOWN = {rule: ['name', 'active', 'loan_account', 'source_accounts', 'detection', 'kind', 'from_date', 'booking', 'interest', 'review', '_new'],
+  detection: ['counter_iban', 'text_contains', 'exclude_text'], booking: ['counterparty', 'category_repayment', 'category_interest'], interest: ['model', 'rate_list', 'booking_day', 'base_override']};
+function loanRest(l) {
+  const hidden = (o, k) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([f]) => !LOAN_SHOWN[k].includes(f)));
+  const r = hidden(l, 'rule');
+  if ((l.source_accounts || []).length > 1) r.source_accounts = l.source_accounts.slice(1);
+  for (const k of ['detection', 'booking', 'interest']) { const x = hidden(l[k], k); if (Object.keys(x).length) r[k] = x; }
+  return Object.keys(r).length ? JSON.stringify(r) : '';
+}
+// ... the further accounts it is paid from, named below the one the form shows (they stay with it; the field emptied: none)
+const loanMore = l => { const more = (l.source_accounts || []).slice(1).map(r => (S.KONTEN.find(k => k.uuid === String(r).split('|')[0].trim()) || {}).name || refName(r) || String(r));
+  return more.length ? `<div class="small muted f-quelle-more">${esc(t('l_zahlungen_weitere', more.join(', ')))}</div>` : ''; };
 function loanForm(l, i) {
   const z = l.interest || {}, b = l.booking || {}, e = l.detection || {};
   const satz = (z.rate_list || []).map(s => `${s.from_date}: ${s.percent}`).join('; ');
@@ -5984,7 +6212,7 @@ function loanForm(l, i) {
     + f(t('l_aktiv'), 'h_l_aktiv', `<label class="chk"><input type="checkbox" class="f-aktiv" ${l.active === false ? '' : 'checked'}></label>`)
     + g(t('fg_konten'))
     + f(t('l_darlehenskonto'), 'darlehen_konto', acctPick('f-konto', l.loan_account, onlyManual, t('waehlen')))
-    + f(t('l_zahlungen_von'), 'darlehen_quelle', acctPick('f-quelle', (l.source_accounts || [])[0], onlyLeaves, t('waehlen')))
+    + f(t('l_zahlungen_von'), 'darlehen_quelle', acctPick('f-quelle', (l.source_accounts || [])[0], onlyLeaves, t('waehlen')) + loanMore(l))
     + f(t('art'), 'h_l_art', `<select class="f-art"><option value="liability" ${l.kind !== 'forderung' ? 'selected' : ''}>${t('verbindlichkeit_ich_zahle')}</option><option value="forderung" ${l.kind === 'forderung' ? 'selected' : ''}>${t('forderung_ich_erhalte')}</option></select>`)
     + g(t('fg_erkennen'))
     + f(t('l_gegen_iban'), 'darlehen_iban', `<input type="text" class="f-iban" value="${esc(e.counter_iban || '')}" placeholder="${t('de_iban_des_darlehensgebers_nehmers')}">`)
@@ -6000,7 +6228,7 @@ function loanForm(l, i) {
     + f(t('gegenpartei'), 'h_l_gp', `<input type="text" class="f-gp" value="${esc(b.counterparty && b.counterparty !== l.name ? b.counterparty : '')}" placeholder="${esc(l.name || '')}">`)
     + f(t('kategorie_tilgung'), 'h_l_kt', `<select class="f-kt">${catOptions(b.category_repayment)}</select>`)
     + f(t('kategorie_zinsen'), 'h_l_kz', `<select class="f-kz">${catOptions(b.category_interest)}</select>`, 'zo')
-    + `</div>`, !!l.review);
+    + `</div>`, !!l.review, loanRest(l));
 }
 function catOptions(selected) {
   const leaves = S.KATS.filter(k => !k.group);
@@ -6022,15 +6250,16 @@ function collectRules(strict) {
   const lst = s => s.split(';').map(x => x.trim()).filter(Boolean);
   const amount = x => { const n = numIn(x); if (n == null || Number.isNaN(n)) { if (strict) throw new Error(t('zahl_unlesbar', String(x == null ? '' : x).trim())); return 0; } return n; };
   cfg.loans = $$('#loans .item').map(it => {
-    const v = s => $(s, it).value.trim();
+    const v = s => $(s, it).value.trim(), rest = JSON.parse(it.dataset.rest || '{}');          // rest: what the form does not show (loanRest)
     const satz = lst(v('.f-satz')).map(rateIn).filter(r => { if (!r.ok && strict) throw new Error(t('zinssatz_unlesbar', r.text)); return r.ok; }).map(r => ({from_date: r.from_date, percent: r.percent}));
     const basis = {}; lst(v('.f-basis')).forEach(x => { const [k, val] = x.split('='); basis[k.trim()] = amount(val); });
-    const modell = v('.f-modell');
-    const l = { name: v('.f-name'), active: $('.f-aktiv', it).checked, loan_account: v('.f-konto'), source_accounts: v('.f-quelle') ? [v('.f-quelle')] : [],
-      detection: { counter_iban: v('.f-iban').replace(/\s/g, '').toUpperCase(), text_contains: lst(v('.f-text')), exclude_text: lst(v('.f-excl')) },
+    const modell = v('.f-modell'), src = v('.f-quelle'), id = x => String(x).split('|')[0].trim();
+    const l = Object.assign({}, rest, { name: v('.f-name'), active: $('.f-aktiv', it).checked, loan_account: v('.f-konto'),
+      source_accounts: src ? [src].concat((rest.source_accounts || []).filter(x => id(x) !== id(src))) : [],          // the first as chosen, the others as they were (loanMore names them) -- none chosen: none at all
+      detection: Object.assign({}, rest.detection, { counter_iban: v('.f-iban').replace(/\s/g, '').toUpperCase(), text_contains: lst(v('.f-text')), exclude_text: lst(v('.f-excl')) }),
       kind: v('.f-art'), from_date: v('.f-ab'),
-      booking: { counterparty: v('.f-gp') || v('.f-name'), category_repayment: v('.f-kt') || null, category_interest: v('.f-kz') || null } };
-    if (modell) l.interest = { model: modell, rate_list: satz, booking_day: v('.f-tag'), base_override: basis };
+      booking: Object.assign({}, rest.booking, { counterparty: v('.f-gp') || v('.f-name'), category_repayment: v('.f-kt') || null, category_interest: v('.f-kz') || null }) });
+    if (modell) l.interest = Object.assign({}, rest.interest, { model: modell, rate_list: satz, booking_day: v('.f-tag'), base_override: basis }); else delete l.interest;
     if (it.dataset.review) l.review = true;          // from the assistant, not confirmed yet
     return l;
   });
@@ -6063,10 +6292,13 @@ async function restartTo(port, before) {
   }
   if (samePort) location.reload(); else leave();
 }
-async function saveConfig(cfg, findingsEl, trotzdem, extra, quiet) {
+// then: what the page does after its save (the report anew, the state of its form, the way on) -- run here, so that it follows
+// "Trotzdem speichern" just the same
+async function saveConfig(cfg, findingsEl, trotzdem, extra, quiet, then) {
   try {
     const r = await api('/api/config', Object.assign({config: cfg, anyway: !!trotzdem, seen: CFG_DRAWN}, extra || {}), 'PUT');
-    DIRTY.on = false; CFG_DRAWN = cfgCopy(r.config);
+    if (!quiet || r.restart) DIRTY.on = false;          // (a page that saves itself keeps count of what is typed and what is saved: bind, autosave)
+    CFG_DRAWN = cfgCopy(r.config);
     const probleme = (r.findings || []).filter(f => f.severity !== 'ok');      // erfolgreich gepruefte Verweise nicht einzeln auflisten
     S.CFG = r.config;
     if (r.restart) { restartTo(r.port, r.instance); return true; }
@@ -6074,13 +6306,14 @@ async function saveConfig(cfg, findingsEl, trotzdem, extra, quiet) {
     if (quiet) { if (probleme.length) showFindings(findingsEl, probleme, t('gespeichert_2'), 'ok'); else if (findingsEl) findingsEl.innerHTML = ''; }     // saved by itself: only what needs a look
     else { showFindings(findingsEl, probleme, t('gespeichert_2') + (S.KONTEN.length ? '' : t('noch_nicht_gegen_moneymoney_geprueft')), 'ok'); toast(t('gespeichert')); }
     S.STATUS = await api('/api/status'); statusMini();
-    return true;
   } catch (e) {
-    if (e.data && e.data.findings) { showFindings(findingsEl, e.data.findings.filter(f => f.severity !== 'ok'), t('nicht_gespeichert_fehler_beheben_oder'), 'error'); findingsEl.insertAdjacentHTML('beforeend', `<div class="actions"><button id="save-anyway" class="danger small">${t('trotzdem_speichern')}</button></div>`); $('#save-anyway').addEventListener('click', () => saveConfig(cfg, findingsEl, true, extra, quiet)); }
+    if (e.data && e.data.findings) { showFindings(findingsEl, e.data.findings.filter(f => f.severity !== 'ok'), t('nicht_gespeichert_fehler_beheben_oder'), 'error'); findingsEl.insertAdjacentHTML('beforeend', `<div class="actions"><button id="save-anyway" class="danger small">${t('trotzdem_speichern')}</button></div>`); $('#save-anyway', findingsEl).addEventListener('click', () => saveConfig(cfg, findingsEl, true, extra, quiet, then)); }
     else if (e.data && e.data.stale) { showFindings(findingsEl, [], e.message, 'error'); findingsEl.insertAdjacentHTML('beforeend', `<div class="actions"><button class="small secondary cfg-reload">${t('neu_laden')}</button></div>`); $('.cfg-reload', findingsEl).addEventListener('click', async () => { DIRTY.on = false; await loadAll(); route(); }); }
-    else toast(t('fehler_3') + e.message, 5000);
+    else if (e.status !== 401) toast(t('fehler_3') + e.message, 5000);          // (locked meanwhile: the sign-in page says it)
     return false;
   }
+  if (then) await then();
+  return true;
 }
 
 // ---------------------------------------------------------------- Kategorien
@@ -6101,7 +6334,9 @@ async function vKategorien() {
 // that each name the category that holds afterwards -- take Kontor's (MoneyMoney's category is replaced only after asking, as
 // everywhere), keep yours (not doubted again while it keeps it), or another one. Nothing changes by itself.
 async function vAuffaellig() {
-  const r = KZ.d = await api('/api/categories/doubts'); KZ.doubts = r.groups_total;
+  // (the page's state only from the answer that is drawn: one arriving after the page was asked to draw anew is old)
+  const seq = ROUTE_SEQ, r = await api('/api/categories/doubts'); if (seq !== ROUTE_SEQ) return '';
+  KZ.d = r; KZ.doubts = r.groups_total;
   let h = `<div class="note" data-ex="categories.doubts">${tn('kz_auffaellig_note', r.count || 0, hq('kz_auffaellig'))}</div>` + katList('kd-kats');
   if (!r.groups.length) return h + `<div class="card" data-ex="categories.doubts"><div class="v s">${t('kz_auffaellig_leer')}</div><div class="d">${t('kz_auffaellig_leer_d')}</div></div>`;
   h += '<div class="list" data-ex="categories.doubts">';
@@ -6143,12 +6378,13 @@ function bindAuffaellig(main) {
 // hand there meanwhile. Neither wins by itself: keep MoneyMoney's, or enter yours -- read fresh just before, written only over
 // exactly the category shown. At the Mac or on an added iPhone.
 async function vKonflikte() {
-  const r = KZ.c = await api('/api/categories/conflicts'); KZ.conflicts = r.total;
+  const seq = ROUTE_SEQ, r = await api('/api/categories/conflicts'); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
+  KZ.c = r; KZ.conflicts = r.total;
   if (S.STATUS) S.STATUS.category_conflicts = r.total;
   KZ.csel = new Set([...(KZ.csel || [])].filter(i => r.items.some(x => x.id === i)));
   let h = `<div class="note">${t('kz_konflikte_note', hq('kz_konflikte'))}</div>`;
   if (!r.items.length) return h + `<div class="card" data-ex="categories.conflicts"><div class="v s">${t('kz_konflikte_leer')}</div></div>`;
-  const off = r.local ? '' : t('disabled_title_nur_am_mac'), cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
+  const off = r.local ? '' : t('disabled_title_mac_oder_iphone'), cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
   h += `<div class="toolbar"><span class="small muted">${tn('kz_konflikte_n', r.total, r.total)}</span><span class="sp"></span><button id="kc-mm" class="secondary" disabled ${off}>${t('kz_mm_behalten')}</button><button id="kc-mine" disabled ${off}>${t('kz_meine_eintragen')}</button></div>`;
   h += `<div class="wrap auto kc-wrap" data-ex="categories.conflicts"><table class="plain small kc-table"><thead><tr><th><input type="checkbox" id="kc-all" aria-label="${t('alle_2')}" ${r.local ? '' : 'disabled'}></th><th class="kc-d">${t('datum')}</th><th class="kc-a">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kc-x">${t('kz_in_mm')}</th><th class="kc-x">${t('kz_deine_zuordnung')}</th></tr></thead><tbody>`
     // (on the iPhone date, account and both categories stand under the name: the table stays within the screen)
@@ -6190,14 +6426,15 @@ function bindKonflikte(main) {
   upd();
 }
 // Eingetragen: what Kontor entered in MoneyMoney (newest first); taken back -- one or many -- MoneyMoney gets the category it had
-// before. Only at the Mac, only where MoneyMoney still shows Kontor's category.
+// before. At the Mac or from an added iPhone (Face ID), only where MoneyMoney still shows Kontor's category.
 async function vEingetragen() {
-  const r = KZ.w = await api('/api/categories/written'); KZ.written = r.total;
+  const seq = ROUTE_SEQ, r = await api('/api/categories/written'); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
+  KZ.w = r; KZ.written = r.total;
   KZ.wsel = new Set([...(KZ.wsel || [])].filter(i => r.items.some(x => x.id === i && x.undo)));
   let h = `<div class="note">${t('kz_eingetragen_note', hq('kz_eingetragen'))}</div>`;
   if (!r.items.length) return h + `<div class="card" data-ex="categories.written"><div class="v s">${t('kz_eingetragen_leer')}</div></div>`;
   const can = r.items.filter(x => x.undo).length, cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
-  h += `<div class="toolbar"><span class="small muted">${tn('kz_eingetragen_n', r.total, r.total)}</span><span class="sp"></span><button id="kw-undo" class="secondary" disabled ${r.local ? '' : t('disabled_title_nur_am_mac')}>${t('kz_rueckgaengig')}</button></div>`;
+  h += `<div class="toolbar"><span class="small muted">${tn('kz_eingetragen_n', r.total, r.total)}</span><span class="sp"></span><button id="kw-undo" class="secondary" disabled ${r.local ? '' : t('disabled_title_mac_oder_iphone')}>${t('kz_rueckgaengig')}</button></div>`;
   h += `<div class="wrap auto kw-wrap" data-ex="categories.written"><table class="plain small kw-table"><thead><tr><th><input type="checkbox" id="kw-all" aria-label="${t('alle_2')}" ${can && r.local ? '' : 'disabled'}></th><th>${t('kz_eingetragen_am')}</th><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th>${t('kz_vorher')}</th><th>${t('kz_eingetragen_col')}</th><th></th></tr></thead><tbody>`
     + r.items.map(x => `<tr class="${x.undo ? '' : 'off'}" data-id="${x.id}"><td><input type="checkbox" class="kw-sel" data-id="${x.id}" ${x.undo && r.local ? '' : 'disabled'} ${KZ.wsel.has(x.id) ? 'checked' : ''}></td>`
       + `<td style="white-space:nowrap">${esc(FDT(x.time || ''))}</td><td style="white-space:nowrap">${x.date ? FD(x.date) : '–'}</td><td>${esc(x.account || '–')}</td><td>${esc(x.name || '–')}</td>`
@@ -6451,7 +6688,7 @@ async function assignCats(ids, kat, extra = {}) {
     f.push(...((r.mm || {}).foreign || []));
   }
   if (f.length) {
-    const bsp = [...new Set(f.map(x => x.mm))].slice(0, 3).map(x => '„' + esc(x) + '“').join(', ');
+    const bsp = [...new Set(f.map(x => x.mm))].slice(0, 3).map(x => t('ref_zitat', esc(x))).join(', ');
     const v = await choose(tn('mm_fremd_frage', f.length, bsp, esc(kat)), [['overwrite', t('in_moneymoney_ueberschreiben')]]);
     if (v) {
       // ersetzt wird nur, was die Frage gezeigt hat (steht dort inzwischen etwas anderes, bleibt es)
@@ -6522,10 +6759,10 @@ function kzPeriod(p) {
 }
 async function vZuordnen() {
   if (!S.DATA) return noData;
-  const off = await api(`/api/categories/unassigned?min=${KZ.min}&level=${KZ.level || ''}`);
+  const seq = ROUTE_SEQ, off = await api(`/api/categories/unassigned?min=${KZ.min}&level=${KZ.level || ''}`);
+  if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig -- else "Zuordnen" would take the groups of another answer than the one shown)
   KZ.open = off; KZ.rules = null; KZ.doubts = null; KZ.written = off.written; KZ.conflicts = off.conflicts;
   for (const g of off.groups) if (KZ.aus[g.key]) { const ids = new Set(g.ids); for (const i of [...KZ.aus[g.key]]) if (!ids.has(i)) KZ.aus[g.key].delete(i); }
-  const can = true;          // assigning is the release (from the iPhone: entered at the next sync at the Mac)
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
   // the areas you categorise: the others (a company with countless bookings, say) stay out of the list and of the count
   const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
@@ -6533,9 +6770,11 @@ async function vZuordnen() {
   let h = `<div class="toolbar">${chips}${kzPeriod(off.period || {})}
     <label class="chk small" title="${esc(t('kz_ab_tip'))}">${t('ab')} <input type="number" id="kz-min" value="${esc(KZ.min)}" placeholder="0" style="width:80px"> €</label>
     <div class="seg small kz-lvs" role="group" aria-label="${esc(t('kz_stufen'))}" data-ex="categories.levels">${[''].concat(KZ_LV).map(k => `<button data-lv="${k}" class="${(KZ.level || '') === k ? 'on' : ''}" aria-pressed="${(KZ.level || '') === k}">${k ? `<i class="kz-dot ${k}"></i>` + t(`kz_f_${k}`, lvs[k] || 0) : t('kz_f_alle', off.groups_total || 0)}</button>`).join('')}</div>${hq('kz_stufen')}
-    <span class="sp"></span>${can && mitVorschlag.length ? `<button id="kz-alle" class="secondary small">${kzBulkLabel(mitVorschlag.length)}</button>` : ''}</div>
+    <span class="sp"></span>${mitVorschlag.length ? `<button id="kz-alle" class="secondary small">${kzBulkLabel(mitVorschlag.length)}</button>` : ''}</div>
     ${kzProgress(off)}<div class="note" data-ex="categories.open">${tn('n_ohne_kategorie_gruppen', off.open, hq('zuordnen'))}</div>` + katList('kz-kats');
   if (off.waiting) h += `<div class="banner info">${tn('n_warten_auf_mac', off.waiting, off.waiting)}</div>`;
+  for (const x of off.dropped || []) h += `<div class="banner">${esc(x)}</div>`;      // waiting ones a sync did not enter (said here once more, then let go)
+  if (off.hint) return h + `<div class="card" data-ex="categories.open"><div class="d">${esc(off.hint)}</div></div>`;          // nothing read yet: said, not "nothing open"
   if (!off.groups_total) return h + `<div class="card" data-ex="categories.open"><div class="v s">${t('nichts_offen_2')}</div><div class="d">${t('alle_umsaetze_haben_eine_kategorie')}</div></div>`;
   if (!shown.length) return h + `<div class="card" data-ex="categories.open"><div class="v s">${t(`kz_stufe_leer_${KZ.level}`)}</div></div>`;
   if ((off.groups_shown || 0) > off.groups.length) h += `<div class="note">${t('kz_erste_n', F0(off.groups.length), F0(off.groups_shown))}</div>`;
@@ -6546,8 +6785,8 @@ async function vZuordnen() {
       <div class="row tight"><b style="min-width:220px">${esc(g.name)}</b><span class="small muted">${esc(g.accounts.join(', '))}${g.iban ? ' · ' + esc(g.iban) : ''}</span><span class="tag kz-count">${n < g.count ? n + ' / ' : ''}${g.count}×</span><span class="num ${g.sum < 0 ? 'neg' : 'pos'}" style="font-weight:600">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span><span class="small muted">${FD(g.date_from)}${g.date_from !== g.date_to ? ' – ' + FD(g.date_to) : ''}</span><button class="ghost small kz-toggle" aria-expanded="${open ? 'true' : 'false'}">${open ? t('umsaetze_zu') : t('umsaetze_auf')}</button></div>
 
       ${g.count === 1 && g.transactions[0] ? `<div class="small muted kz-one">${esc(g.transactions[0].purpose || '')}${g.transactions[0].kind ? ` <span class="tag">${esc(g.transactions[0].kind)}</span>` : ''}</div>` : ''}
-      <div class="row tight"><input type="text" class="kz-kat" list="kz-kats" value="${esc(CP(g.proposal))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:300px" ${can ? '' : 'disabled'}>${g.proposal ? kzLvTag(g.level, g.chance, g.why, g.currency) : Object.keys(g.proposals).length ? `<span class="tag kz-lv ${g.level} tipped" tabindex="0" data-tip="${esc(t('vorschlaege_je_umsatz_tip'))}">${t('vorschlaege_je_umsatz')}</span>` : ''}
-        <button class="small kz-save" ${can && n ? '' : 'disabled'}>${n < g.count ? tn('n_zuordnen', n, n) : t('zuordnen')}</button>${g.own_account && off.transfer ? `<button class="small secondary kz-umb" title="${esc(t('kz_umbuchung_tip'))}" ${can ? '' : 'disabled'}>${esc(off.transfer)}</button>` : ''}</div>
+      <div class="row tight"><input type="text" class="kz-kat" list="kz-kats" value="${esc(CP(g.proposal))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:300px">${g.proposal ? kzLvTag(g.level, g.chance, g.why, g.currency) : Object.keys(g.proposals).length ? `<span class="tag kz-lv ${g.level} tipped" tabindex="0" data-tip="${esc(t('vorschlaege_je_umsatz_tip'))}">${t('vorschlaege_je_umsatz')}</span>` : ''}
+        <button class="small kz-save" ${n ? '' : 'disabled'}>${n < g.count ? tn('n_zuordnen', n, n) : t('zuordnen')}</button>${g.own_account && off.transfer ? `<button class="small secondary kz-umb" title="${esc(t('kz_umbuchung_tip'))}">${esc(off.transfer)}</button>` : ''}</div>
       ${open ? `<div class="kz-tx-wrap" data-ex="categories.open.group.tx"><table class="plain small kz-tx"><thead><tr><th><input type="checkbox" class="kz-all" ${aus.size ? '' : 'checked'} aria-label="${t('alle_2')}"></th><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th>${mixed ? `<th>${t('vorschlag_tag')}</th>` : ''}</tr></thead><tbody>${g.transactions.map(u => `<tr><td><input type="checkbox" class="kz-sel" data-id="${u.id}" ${aus.has(u.id) ? '' : 'checked'}></td><td style="white-space:nowrap">${FD(u.date)}</td><td style="white-space:nowrap">${esc(u.account)}</td><td class="kz-zweck">${u.name && u.name !== g.name ? `<b>${esc(u.name)}</b> ` : ''}${esc(u.purpose || '–')}${u.kind ? ` <span class="tag">${esc(u.kind)}</span>` : ''}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, g.currency)}</td>${mixed ? `<td>${u.proposal ? `<span class="tipped" tabindex="0" data-tip="${esc(kzWhy(u.level, u.chance, u.why, g.currency))}"><i class="kz-dot ${u.level || ''}" role="img" aria-label="${esc(t(`kz_lv_${u.level}`))}"></i>${esc(CP(u.proposal))}</span>` : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}</div></div>`;
   }
   return h + '</div>';
@@ -6610,9 +6849,10 @@ function bindZuordnen(main) {
     for (const [i, k] of items) (by[k] = by[k] || []).push(i);
     if (!items.length || !confirm(tn('alle_vorschlaege_frage', items.length))) return;
     const sum = {written: 0, later: 0, error: 0, kept: 0, mac_only: 0, unreachable: 0, waiting: 0};
+    let err = '';          // one category failed (gone in MoneyMoney meanwhile): said with what the others came to, not replaced by it
     try { for (const [k, ids] of Object.entries(by)) { const r = (await assignCats(ids, k)).mm || {}; for (const x in sum) sum[x] += r[x] || 0; } }
-    catch (e) { toast(e.message, 6000); }
-    KZ.aus = {}; toast(assignMsg({mm: sum}), 6000); await loadAll(); route();
+    catch (e) { err = e.message; }
+    KZ.aus = {}; toast((err ? err + ' · ' : '') + assignMsg({mm: sum}), err ? 9000 : 6000); await loadAll(); route();
   });
 }
 // Regeln für MoneyMoney: Kontor schlägt sie vor (in MoneyMoneys Schreibweise), angelegt werden sie dort
@@ -6715,9 +6955,9 @@ async function vEinstellungenMM() {
   const setup = setupNav('connect'), first = setup ? `<h2>${t('verbindung')}${hq('mm_kontor')}</h2>${vVerbindung()}${setup.replace('class="setup-nav', 'class="setup-nav below')}` : ok ? '' : conn;
   return `<div data-ex="settings.moneymoney">` + first + `<div data-ex="settings.moneymoney.sync"><h2>${t('synchronisierung')}</h2>${await vSync()}</div>
   <div data-ex="settings.moneymoney.schedule"><h2>${t('abgleich_h')}</h2><div class="form">
-    <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_2')} <input type="number" id="e-intervall" min="5" value="${z.interval_minutes ?? 30}" style="width:70px"> ${t('minuten_nur_wenn_moneymoney_laeuft')}</label>
-    <label>${t('alles_neu_lesen_0', hq('voll_lesen'))}</label><label class="chk">${t('alle_2')} <input type="number" id="e-voll" min="1" value="${z.full_read_days ?? 30}" style="width:70px"> ${t('tage')}</label>
-    <label>${t('umsaetze_lesen_0', hq('months_back'))}</label><label class="chk">${t('die_letzten')} <input type="number" id="e-monate" min="0" value="${b.months_back ?? 0}" style="width:70px"> ${t('monate_0_alle')}</label>
+    <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_2')} <input type="number" id="e-intervall" min="5" value="${esc(z.interval_minutes ?? 30)}" style="width:70px"> ${t('minuten_nur_wenn_moneymoney_laeuft')}</label>
+    <label>${t('alles_neu_lesen_0', hq('voll_lesen'))}</label><label class="chk">${t('alle_2')} <input type="number" id="e-voll" min="1" value="${esc(z.full_read_days ?? 30)}" style="width:70px"> ${t('tage')}</label>
+    <label>${t('umsaetze_lesen_0', hq('months_back'))}</label><label class="chk">${t('die_letzten')} <input type="number" id="e-monate" min="0" value="${esc(b.months_back ?? 0)}" style="width:70px"> ${t('monate_0_alle')}</label>
   </div>${saveBar()}</div>` + (ok && !setup ? conn : '') + '</div>';
 }
 // the setup's way on, as one slim line above a page it leads through (only while the setup is open)
@@ -6770,10 +7010,12 @@ async function vEinstellungenZugang() {
   // On the Mac (lock, Touch ID, address, password), below: access from the iPhone via Tailscale (state, setup, who/where/what, options, hardening)
   const o = (S.CFG || {}).ui || {};
   // the state of Tailscale can take a while (its app answers slowly): the page shows at once, that part follows when it is there
-  const rc = S.remoteCache && Date.now() - S.remoteCache.t < 60000 ? S.remoteCache.r : null, r = rc;
-  if (!rc && !S.remoteLoading) { S.remoteLoading = true;
-    api('/api/remote').then(x => { S.remoteCache = {t: Date.now(), r: x}; }).catch(() => { S.remoteCache = {t: Date.now(), r: null}; })
-      .finally(() => { S.remoteLoading = false; if (S.tab === 'settings' && S.sub === 'access' && !DIRTY.on) route(); }); }
+  // (an answer that failed counts as asked, too -- for a minute, or until "Erneut prüfen": asked anew with every draw, the
+  // page would ask without end. Signed out meanwhile: nothing kept and nothing drawn -- the page after the sign-in asks anew)
+  const fresh = !!S.remoteCache && Date.now() - S.remoteCache.t < 60000, r = fresh ? S.remoteCache.r : null;
+  if (!fresh && !S.remoteLoading) { S.remoteLoading = true;
+    api('/api/remote').then(x => { S.remoteCache = {t: Date.now(), r: x}; return true; }, e => { S.remoteCache = e.status === 401 ? null : {t: Date.now(), r: null, err: e.message}; return e.status !== 401; })
+      .then(draw => { S.remoteLoading = false; if (draw && S.tab === 'settings' && S.sub === 'access' && !DIRTY.on) route(); }); }
   const ts = (r && r.tailscale) || {}, lokal = r ? r.local : S.STATUS.local;
   const ok = b => `<span class="dot ${b ? 'ok' : 'warn'}"></span>`;
   let h = `<div data-ex="settings.access"><div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
@@ -6783,8 +7025,8 @@ async function vEinstellungenZugang() {
   <details class="adv"><summary>${t('erweitert_adresse_port')}</summary><div class="form">
     <label>${t('adresse_0', hq('bind'))}</label><input type="text" id="e-bind" value="${esc(o.bind || '127.0.0.1')}" placeholder="${t('127_0_0_1_oder')}">
     <label>${t('port')} ${hq('port')}</label><input type="number" id="e-port" value="${o.port ?? 8765}" style="width:100px">
-    <label>${t('tls_zertifikat_optional_0', hq('tls'))}</label><input type="text" id="e-cert" value="${esc(o.tls_cert || '')}" placeholder="/Pfad/zert.crt">
-    <label>${t('tls_schluessel_optional')}</label><input type="text" id="e-key" value="${esc(o.tls_key || '')}" placeholder="/Pfad/zert.key">
+    <label>${t('tls_zertifikat_optional_0', hq('tls'))}</label><input type="text" id="e-cert" value="${esc(o.tls_cert || '')}" placeholder="${esc(t('ph_tls_zertifikat'))}">
+    <label>${t('tls_schluessel_optional')}</label><input type="text" id="e-key" value="${esc(o.tls_key || '')}" placeholder="${esc(t('ph_tls_schluessel'))}">
     <div class="full note">${t('adresse_port_neustart')}</div>
   </div></details>
   ${saveBar()}
@@ -6792,8 +7034,9 @@ async function vEinstellungenZugang() {
   h += `</div><div data-ex="settings.access.iphone"><h2>${t('zugriff_vom_iphone')} ${hq('fern')}</h2>`;
   h += `<div class="banner small ${S.STATUS.exposed ? 'err' : 'hidden'}" id="fz-expose">${S.STATUS.exposed ? esc(t('ts_serve_serve')) : ''}</div>`;          // passed on by serve/Funnel: in red, first
   if (!r && S.remoteLoading) return h + `<div class="note"><span class="spin"></span> ${t('wird_geladen')}</div></div></div>`;
+  if (!r) return h + `<div class="banner err">${esc((S.remoteCache || {}).err || t('unbekannt'))} <button class="small secondary" id="fz-recheck">${t('erneut_pruefen')}</button></div></div></div>`;          // not known: said, not shown as switched off
   if (r && r.active) {
-    h += `<div class="banner ${r.listening ? 'ok' : 'warn'}">${r.listening ? t('fern_an', `<b>${esc(r.url)}</b>`) : t('fern_an_wartet', esc(r.error || ''))}</div>
+    h += `<div class="banner ${r.listening ? 'ok' : 'warn'}">${r.listening ? t('fern_an', `<b>${esc(r.url)}</b>`) : r.error ? esc(r.error) : t('fern_an_wartet')}</div>
       <div class="row tight"><button class="secondary small" id="fz-copy" data-url="${esc(r.url)}">${t('link_kopieren')}</button>${lokal ? `<button class="danger small" id="fz-aus">${t('zugriff_ausschalten')}</button>` : ''}</div>
       <div class="kv" style="margin-top:12px"><div>${t('wer')}</div><div>${t(r.passkey_only ? 'fern_wer_pk' : 'fern_wer', esc(ts.account || '?'))}${(ts.devices || []).length ? `<div class="small muted">${t('geraete_im_tailnet')}: ${ts.devices.map(g => esc(g.name) + (g.os ? ' (' + esc(g.os) + ')' : '') + (g.online ? '' : ' · ' + t('offline_klein'))).join(', ')}</div>` : ''}</div>
         <div>${t('wo')}</div><div>${t('fern_wo')}</div>
@@ -6813,7 +7056,7 @@ async function vEinstellungenZugang() {
   if (ts.connected && ts.ip) h += vTsHarden(ts, r);
   h += `<div class="form" style="margin-top:14px">
     <label>${t('aenderungen_vom_iphone')} ${hq('fern_was')}</label><label class="chk"><select id="fz-modus" ${lokal ? '' : 'disabled'}><option value="read" ${!r || r.read_only ? 'selected' : ''}>${t('nur_ansehen')}</option><option value="bearbeiten" ${r && !r.read_only ? 'selected' : ''}>${t('mit_face_id_aendern')}</option></select></label>
-    <label>${t('pk_anmeldung')} ${hq('pk_nur')}</label><label class="chk"><input type="checkbox" id="fz-pkonly" ${r && r.passkey_only ? 'checked' : ''} ${lokal && r && r.devices ? '' : 'disabled'}> ${t('pk_nur_faceid')}</label>
+    <label>${t('pk_anmeldung')} ${hq('pk_nur')}</label><div><label class="chk"><input type="checkbox" id="fz-pkonly" ${r && r.passkey_only ? 'checked' : ''} ${lokal && r && (r.devices || r.passkey_only) ? '' : 'disabled'}> ${t('pk_nur_faceid')}</label>${r && r.passkey_only && !r.devices ? `<div class="small muted" id="fz-pkonly-note">${t('pk_nur_ohne_geraet')}</div>` : ''}</div>
     <label>${t('offline_ansicht_0', hq('offline'))}</label><label class="chk"><input type="checkbox" id="fz-offline" ${!r || r.offline_copy ? 'checked' : ''} ${lokal ? '' : 'disabled'}> ${t('offline_kopie_erlauben')}</label>
   </div>`;
   if (!IS_LOCAL) h += `<div class="kv" style="margin-top:12px"><div>${t('auf_diesem_geraet')}</div><div id="sw-state">${navigator.serviceWorker && navigator.serviceWorker.controller ? t('aktiv_die_zuletzt_geladenen_daten') : (location.protocol === 'https:' || location.hostname === '127.0.0.1' ? t('wird_beim_naechsten_laden_aktiv') : t('nicht_moeglich_ueber_http_tailscale'))}</div></div>
@@ -6832,7 +7075,7 @@ function bindZugang(main) {
   const on = $('#fz-ein', main); if (on) on.addEventListener('click', () => { on.disabled = true; on.classList.add('busy'); msg(t('fern_zertifikat_wird_geholt'), 'hint'); act('enable').finally(() => { on.disabled = false; on.classList.remove('busy'); }); });
   const onh = $('#fz-ein-http', main); if (onh) onh.addEventListener('click', () => { if (confirm(t('ohne_zertifikat_frage'))) act('enable_http'); });
   const off = $('#fz-aus', main); if (off) off.addEventListener('click', () => { if (confirm(t('zugriff_ausschalten_frage'))) act('disable'); });
-  const rc = $('#fz-recheck', main); if (rc) rc.addEventListener('click', async () => { rc.classList.add('busy'); try { S.remoteCache = {t: Date.now(), r: await api('/api/remote?fresh=1')}; } catch (e) { S.remoteCache = null; } route(); });
+  const rc = $('#fz-recheck', main); if (rc) rc.addEventListener('click', async () => { rc.classList.add('busy'); try { S.remoteCache = {t: Date.now(), r: await api('/api/remote?fresh=1')}; } catch (e) { S.remoteCache = e.status === 401 ? null : {t: Date.now(), r: null, err: e.message}; } route(); });
   // which ports Tailscale lets in on this Mac (rules as Tailscale applies them)
   const aclState = $('#fz-acl-state', main);
   const aclCheck = async (fresh) => {
@@ -6928,7 +7171,7 @@ function vEinstellungenDaten() {
   ${S.STATUS.storage.encrypted ? `<h2>${t('datenschluessel_h')} ${hq('datenschluessel')}</h2>
   <div class="row tight"><input type="password" id="dk-pw" placeholder="${t('passwort_zur_bestaetigung')}" autocomplete="current-password" style="width:220px"><button id="dk-go" class="secondary" ${S.STATUS.local ? '' : t('disabled_title_nur_am_mac')}>${t('datenschluessel_erneuern')}</button></div><div id="dk-report"></div>` : ''}`;
 }
-const posRow = (k, v) => `<div class="row tight pos-row"><input type="text" class="p-kat" value="${esc(k)}" placeholder="${t('kategorie_oder_oberkategorie')}"><input type="text" class="p-pos" value="${esc(v)}" placeholder="${t('z_b_sonderausgaben_vorsorge')}"><button class="danger small del-row">×</button></div>`;
+const posRow = (k, v) => `<div class="row tight pos-row"><input type="text" class="p-kat" value="${esc(k)}" placeholder="${t('kategorie_oder_oberkategorie')}"><input type="text" class="p-pos" value="${esc(v)}" placeholder="${t('z_b_sonderausgaben_vorsorge')}"><button class="danger small del-row" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">×</button></div>`;
 function collectSettings() {
   // nur die Felder des sichtbaren Reiters; alles andere bleibt, wie es ist
   const cfg = JSON.parse(JSON.stringify(S.CFG));
@@ -6959,7 +7202,7 @@ function vSicherung() {
   // Sicherung (alles) · Einstellungspaket (zum Weitergeben) · Laden für beides über dieselbe Fläche · Zurücksetzen
   const C = S.CFG;
   return `<div data-ex="settings.backup"><div data-ex="settings.backup.backup"><h2>${t('sicherung_h')} ${hq('sicherung')}</h2><div class="note">${t('sicherung_text')}</div>
-  ${S.STATUS.trusted ? `<div class="row tight"><input type="password" id="bk-pw" placeholder="${t('passwort_fuer_die_sicherung')}" autocomplete="new-password" style="width:230px"><input type="password" id="bk-pw2" placeholder="${t('ph_passwort_wiederholen')}" autocomplete="new-password" style="width:230px"><button id="bk-save" class="secondary">${t('sicherung_verschluesselt_herunterladen')}</button></div><div class="small muted">${t('sicherung_passwort_hinweis')}</div>` : `<div class="small muted">${t('nur_am_mac')}</div>`}
+  ${S.STATUS.trusted ? `<div class="row tight"><input type="password" id="bk-pw" placeholder="${t('passwort_fuer_die_sicherung')}" autocomplete="new-password" style="width:230px"><input type="password" id="bk-pw2" placeholder="${t('ph_passwort_wiederholen')}" autocomplete="new-password" style="width:230px"><button id="bk-save" class="secondary">${t('sicherung_verschluesselt_herunterladen')}</button></div><div class="small muted">${t('sicherung_passwort_hinweis')}${S.STATUS.local ? '' : ' ' + t('sicherung_ohne_gedaechtnis')}</div>` : `<div class="small muted">${t('nur_am_mac')}</div>`}
   </div><div data-ex="settings.backup.package"><h2>${t('einstellungspaket')} ${hq('package')}</h2><div class="note">${t('paket_text', `<code>${t('name_kontor_json')}</code>`)}</div>
   <div class="row tight"><label class="chk">${t('name')} <input type="text" id="pk-name" value="${esc(t('paket_name'))}"></label><button id="pk-export" class="secondary">${t('paket_herunterladen')}</button></div>
   <div class="small muted">${t('aktuell_0_darlehen_1_beteiligungen', (C.loans || []).length, (C.companies || []).length, Object.keys((C.cashflow || {}).positions || {}).length)}</div>
@@ -6986,7 +7229,7 @@ function pkgPreview() {
     try {
       const r = await api('/api/package/import', {package: PKG, mode: mode, assignment: mapping || {}, anyway: !!force});
       if (!r.ok) { PKG_UNRES = r.unresolved; pkgPreview(); showFindings($('#pk-report'), [], r.hint + t('n_offen', r.unresolved.length), 'warning'); return; }
-      S.CFG = r.config; PKG_UNRES = null; showFindings($('#pk-report'), r.findings, t('uebernommen_2') + r.report.join(' · '), 'ok'); toast(t('paket_uebernommen'));
+      S.CFG = r.config; PKG_UNRES = null; typedSaved($('#pk-preview')); showFindings($('#pk-report'), r.findings, t('uebernommen_2') + r.report.join(' · '), 'ok'); toast(t('paket_uebernommen'));
     } catch (e) { showFindings($('#pk-report'), [], e.message, 'error'); }
   };
   $('#pk-import').onclick = () => doImport({}, false);
@@ -7001,15 +7244,12 @@ async function readPkgFile(file) {
       if (!pw) return;
       const r = await api('/api/backup/restore', {backup: obj, password: pw});
       if (r.restart) { restartTo(r.port, r.instance); return; }
-      S.CFG = r.config; toast(t('sicherung_geladen') + r.parts.join(', '), 6000); await loadAll(); route(); return;
+      const left = [['forgotten', 'sicherung_notiz_vergessen'], ['secret', 'sicherung_notiz_zugang']].map(([k, key]) => (r.memory_left || {})[k] ? ' ' + tn(key, r.memory_left[k], asN(r.memory_left[k])) : '').join('');
+      S.CFG = r.config; toast(t('sicherung_geladen') + r.parts.join(', ') + (left ? '.' + left : ''), left ? 12000 : 6000); await loadAll(); route(); return;
     }
-    if (obj.kontor_backup) {
-      const teile = [t('einstellungen'), obj.plan ? t('planung') : '', obj.categories ? t('kategorien') : '', obj.history ? t('verlauf_2') : '', obj.receipts ? t('belegindex') : ''].filter(Boolean).join(', ');
-      if (!confirm(t('sicherung_vom') + (obj.created || '?') + ' (' + t('version') + ' ' + (obj.version || '?') + t('wiederherstellen_ersetzt') + teile + '.')) return;
-      const r = await api('/api/backup/restore', {backup: obj});
-      if (r.restart) { restartTo(r.port, r.instance); return; }
-      S.CFG = r.config; toast(t('sicherung_geladen') + r.parts.join(', '), 6000); await loadAll(); route(); return;
-    }
+    // a backup that is not encrypted: written before Kontor encrypted them all (3.9.27) -- too old to load, said as the service
+    // says it of any file too old; never taken for a package
+    if (obj.kontor_backup) throw new Error(t('s_datei_zu_alt', obj.version || '?'));
     PKG = obj; if (!PKG.config) { if (PKG.loans || PKG.balance) PKG = {kontor_package: 1, name: file.name, config: PKG}; else throw new Error(t('err_kein_paket')); } PKG_UNRES = null; pkgPreview(); }
   catch (e) { toast(t('datei_unlesbar') + e.message, 5000); }
 }
@@ -7074,7 +7314,7 @@ function upReview(info) {
   f.forEach(x => { const k = x.topic || x.kind + ':' + x.file; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
   const entries = [...groups.values()], crit = entries.filter(xs => xs.some(x => x.level !== 'review')).length, rev = entries.length - crit;
   const why = crit && rev ? `${tn('upd_satz_krit', crit)}, ${tn('upd_satz_pruef', rev)}.` : crit ? `${tn('upd_satz_krit', crit)}.` : tn('upd_satz_pruef_allein', rev);
-  const asks = f.length ? `<div class="up-review" id="up-review"><div class="note warn"><b>${t('upd_titel', esc(info.available))}</b><div>${why} ${t('upd_text')}${more('updates')}</div></div>
+  const asks = f.length ? `<div class="up-review" id="up-review" data-digest="${esc(info.review.digest || '')}"><div class="note warn"><b>${t('upd_titel', esc(info.available))}</b><div>${why} ${t('upd_text')}${more('updates')}</div></div>
     <div class="up-list">${entries.map(upEntry).join('')}</div></div>` : '';
   return asks + (plain.length ? `<details class="up-plain" id="up-plain"><summary>${tn('upd_ruhig', plain.length)}</summary><div class="up-quiet">${plain.map(x => `<div>${esc(x.file || '')}${x.where ? ` · <code>${esc(x.where)}</code>` : ''}</div>`).join('')}</div></details>` : '');
 }
@@ -7083,7 +7323,10 @@ function upReview(info) {
 // to them is the approval for exactly the files you were shown; if Kontor finds something (else) when it reads them again,
 // the page shows that instead and nothing is installed.
 async function upInstall(ui) { if (ui.disabled) return;
-    const rev = (S.STATUS.update || {}).review, finds = upFinds(S.STATUS.update);
+    // approved are the findings this page shows -- upReview wrote their digest beside them --, not what a later check found
+    // since (the status is renewed in the background, the page is not drawn anew): Kontor then answers "waits" and the page
+    // shows the new ones (named as the request below reads: its line is one the update check keeps word for word)
+    const shown = $('#up-review'), rev = shown ? shown.dataset : {}, finds = shown ? [shown] : [];
     ui.disabled = true; toast(t('update_wird_installiert'), 30000);
     try { const r = await api('/api/update/install', finds.length ? {approved: rev.digest} : {}); if (!(r.ok && r.restart)) toast(r.text, 8000);
       if (r.ok && r.restart) waitAndReload(true, t('kontor_wird_aktualisiert', r.version || '')); else if (r.needs_approval) { S.STATUS = await api('/api/status'); statusMini(); softRoute(); } else ui.disabled = false; } catch (e) { ui.disabled = false; toast(e.message, 8000); } }
@@ -7144,7 +7387,7 @@ function pyWatch() {
     if (job.state === 'done' && r.python.restart) { pyDraw(r.python); pyRestart(r.instance, true); return; }
     pyDraw(r.python);
     if (job.state === 'running') pyWatch();
-    else { S.STATUS = await api('/api/status'); statusMini(); }
+    else { try { S.STATUS = await api('/api/status'); statusMini(); } catch (e) { /* the next status says it */ } }
   }, 1000);
 }
 function pyBind() {
@@ -7203,7 +7446,7 @@ async function vProtokoll() {
   const body = logLines(r.rows, min);
   const seg = `<div class="seg small" id="log-min" role="group">${[[0, 'log_alles'], [1, 'log_hinweise'], [2, 'log_probleme'], ['net', 'log_internet']].map(([k, l]) => `<button data-min="${k}" class="${min === k ? 'on' : ''}" aria-pressed="${min === k}"${k === 'net' ? ` title="${esc(t('log_internet_tip'))}"` : ''}>${t(l)}</button>`).join('')}</div>`;
   return `<div class="toolbar" data-ex="log.tools">${seg}<button id="log-refresh" class="secondary small">${t('aktualisieren')}</button><button id="diag2" class="secondary small">${t('diagnosedatei_maskiert')}</button><button id="diag3" class="secondary small">${t('diagnosedatei_mit_kontonamen')}</button>${hq('diagnose')}${S.STATUS && S.STATUS.local ? `<button id="log-show" class="secondary small">${t('im_finder_zeigen')}</button>` : ''}</div>
-    <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code> ${t('klartext_rotiert_bei_5_mb')} <code>${t('dienst_err_log')}</code> ${t('fuer_abstuerze_des_dienstes_zur')} <code>${t('library_application_support_kontor')}</code>.</div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min === 'net' ? 'log_kein_internet' : min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
+    <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code> ${t('klartext_hoechstens_2_mb')} <code>${t('dienst_err_log')}</code> ${t('fuer_abstuerze_des_dienstes_zur')} <code>${t('library_application_support_kontor')}</code>.</div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min === 'net' ? 'log_kein_internet' : min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
 }
 // Help: docs/help.de.md or docs/help.en.md (the same file as on GitHub), with contents, search and anchors (#help/<section>)
 const HELP = {md: null, lang: null, q: '', images: {}};
@@ -7372,14 +7615,15 @@ function bindHilfe(main) {
 const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('immobilien'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 async function route() {
   if (DIRTY.on && location.hash !== DIRTY.hash) {
-    if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { history.replaceState(null, '', DIRTY.hash || '#overview'); return; }
+    if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
+    else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { history.replaceState(null, '', DIRTY.hash || '#overview'); return; }
     DIRTY.on = false;
   }
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
   const y0 = pageY();
   freePlace();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
-  S.tab = TITLES[tab] && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
+  S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
   if (S.tab !== tab && location.hash && demoOn()) history.replaceState(null, '', '#overview');
   const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key;
   if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again
@@ -7402,7 +7646,7 @@ async function route() {
     if (S.tab === 'overview') h = await vUebersicht();
     else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
     else if (S.tab === 'cashflow') h = vKapitalfluss(false);
-    else if (S.tab === 'planning') h = vKapitalfluss(true);
+    else if (S.tab === 'planning') h = planError() + vKapitalfluss(true);          // (settings that cannot be calculated: Kontor's standard is shown, and said)
     else if (S.tab === 'bookings') h = vBuchungen(await api('/api/runs'));
     else if (S.tab === 'tax') h = vSteuer();
     else if (S.tab === 'properties') h = vImmobilien(S.sub);
@@ -7474,12 +7718,13 @@ function holdPlace(y) {
   ro.observe(box);
 }
 // Ungespeicherte Aenderungen: Formulare auf Seiten mit Speichern-Knopf melden Aenderungen; Wegnavigieren fragt nach
-const DIRTY = {on: false, hash: location.hash};
+// (leave: set by a page that saves itself -- its pending save, run and awaited when the page is left; never a question there)
+const DIRTY = {on: false, hash: location.hash, leave: null};
 // the settings as the open page was drawn from them: sent along when it saves, so the service keeps what another window or device
 // changed meanwhile (and refuses only where both changed the same thing)
 const cfgCopy = c => c ? JSON.parse(JSON.stringify(c)) : null;
 let CFG_DRAWN = null;
-const GUARDED = ['accounts', 'accounts/areas', 'accounts/rules', 'accounts/tax', 'settings/moneymoney', 'settings/receipts', 'settings/access', 'settings/updates'];   // "Allgemein" saves at once
+const GUARDED = ['accounts', 'accounts/areas', 'accounts/rules'];   // the pages with a save button (the settings and the tax settings save themselves: bind, autosave)
 const guarded = () => GUARDED.includes(S.tab + (S.sub ? '/' + S.sub : ''));
 (function dirtyListeners() {
   // einmal am Hauptbereich (bleibt bestehen); ob die Seite geschuetzt ist, wird beim Ereignis geprueft
@@ -7494,13 +7739,17 @@ function guardDirty(main) {
   $$('[data-savenext]', main).forEach(b => b.addEventListener('click', async () => {
     $$('.findings', main).forEach(f => { f.innerHTML = ''; });
     b.disabled = true;
+    SAVE_NEXT = async () => {          // what follows the save (saveConfig runs it -- also after "Trotzdem speichern")
+      try {
+        await api('/api/report/rebuild', {});
+        if (!(await waitRebuild(t('auswertung_wird_mit_den_gespeicherten')))) return;
+        await loadAll();
+        go(b.dataset.savenext);
+      } catch (e) { toast(e.message, 6000); }
+    };
     try {
       if (!(await SAVE[b.dataset.save]())) return;          // Fehler stehen auf der Seite
-      await api('/api/report/rebuild', {});
-      if (!(await waitRebuild(t('auswertung_wird_mit_den_gespeicherten')))) return;
-      await loadAll();
-      go(b.dataset.savenext);
-    } finally { b.disabled = false; }
+    } finally { SAVE_NEXT = null; b.disabled = false; }
   }));
 }
 async function waitRebuild(title) {
@@ -7511,7 +7760,7 @@ async function waitRebuild(title) {
   document.body.appendChild(ov);
   const t0 = Date.now(), P = {target: 0.03, zeige: 0.03};
   const tick = setInterval(() => {
-    const sec = Math.round((Date.now() - t0) / 1000); $('.el', ov).textContent = sec >= 2 ? sec + ' s' : '';
+    const sec = Math.round((Date.now() - t0) / 1000); $('.el', ov).textContent = sec >= 2 ? t('ki_dauer_s', sec) : '';
     P.zeige = Math.min(Math.max(P.zeige, P.target) + 0.004, P.target + 0.06, 0.97);          // langsam weiter bis kurz vor die nächste Meldung
     $('.bar i', ov).style.width = Math.round(P.zeige * 100) + '%';
   }, 500);
@@ -7532,18 +7781,24 @@ async function waitRebuild(title) {
     toast(t('die_auswertung_dauert_ungewoehnlich_la'), 8000); return true;
   } finally { clearInterval(tick); ov.remove(); }
 }
-// Speichern je Einrichtungsschritt (true = gespeichert)
+// Speichern je Einrichtungsschritt (true = gespeichert); then: what follows the save (saveConfig) -- given by the page's own
+// save button, or SAVE_NEXT of "Speichern und weiter"
+let SAVE_NEXT = null;
 const SAVE = {
-  areas: async () => {
+  areas: async (then = SAVE_NEXT) => {
     const f = $('#findings-b'), cfg = collectBereiche();
     if (!cfg.areas.length) { showFindings(f, [], t('mindestens_ein_bereich_ist_noetig'), 'error'); return false; }
     if (cfg.areas.some(b => !b.name)) { showFindings(f, [], t('jeder_bereich_braucht_einen_namen'), 'error'); return false; }
     if (cfg.areas.some(b => !b.accounts.length)) { showFindings(f, [], t('jeder_bereich_braucht_mindestens_ein'), 'error'); return false; }
-    return saveConfig(cfg, f);
+    return saveConfig(cfg, f, false, null, false, then);
   },
-  accounts: async () => saveConfig(collectKonten(), $('#findings-k2')),
+  accounts: async (then = SAVE_NEXT) => saveConfig(collectKonten(), $('#findings-k2'), false, null, false, then),
 };
 window.addEventListener('beforeunload', e => { if (DIRTY.on) { e.preventDefault(); e.returnValue = ''; } });
+// a request that failed and nobody caught (a click on a page that only knows the good case): said, not silent -- the sign-in
+// page says its own (401). Only what Kontor says itself (a plain Error with its text); a mistake in the page's own code (a
+// TypeError) is no text for the user. Not prevented: either still shows in the console as an error.
+window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && r.constructor === Error && r.message && r.status !== 401 && !S.bye) toast(r.message, 6000); });
 // A figure in a table double-clicked or held (a long touch): toggle(td) -- its row opens or closes. cell(e): the figure, if
 // its row opens at all. The click that ends a hold does nothing else, nor does the menu of a long touch.
 const HOLD = {at: 0};          // when a hold last opened a row: the page is drawn anew, the click that ends the hold lands on the new table
@@ -7640,7 +7895,6 @@ function bind(main) {
   S.toEarlier = false;
   if (S.tab === 'balance') { bindBilanzChart(main); bindBilanzLines(main); setTimeout(() => balFlash(main), 30); }
   const vs = $('#vorschlag-an', main); if (vs) vs.addEventListener('change', e => { S.proposal = e.target.checked; route(); });
-  $$('[data-goto]', main).forEach(c => c.addEventListener('click', e => { if (!e.target.closest('a, button, input, select')) go(c.dataset.goto); }));
   $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => download(b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
     + (b.dataset.xlsx === 'transactions' ? '&' + umsQuery().toString() : '')
     + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
@@ -7669,8 +7923,11 @@ function bind(main) {
       bereichMvState(); it.classList.remove('moved'); void it.offsetWidth; it.classList.add('moved'); it.scrollIntoView({block: 'nearest', behavior: 'smooth'});
     });
   }
-  const sbr = $('#save-bereiche', main); if (sbr) sbr.addEventListener('click', async () => { if (await SAVE.areas()) { const box = $('#findings-b').innerHTML; await rebuildReport(false); const f = $('#findings-b'); if (f) f.innerHTML = box; } });
-  const skn = $('#save-konten', main); if (skn) skn.addEventListener('click', async () => { if (await SAVE.accounts()) { const box = $('#findings-k2').innerHTML; await rebuildReport(false); const f = $('#findings-k2'); if (f) f.innerHTML = box; } });
+  // saved: the report anew, and what the save said stays below the form (the page is drawn anew with the report). The page
+  // left meanwhile: the report is built anew all the same
+  const rebuilt = sel => async () => { const was = $(sel), box = was ? was.innerHTML : null; await rebuildReport(false); const f = $(sel); if (f && box != null) f.innerHTML = box; };
+  const sbr = $('#save-bereiche', main); if (sbr) sbr.addEventListener('click', () => SAVE.areas(rebuilt('#findings-b')));
+  const skn = $('#save-konten', main); if (skn) skn.addEventListener('click', () => SAVE.accounts(rebuilt('#findings-k2')));
   $$('.k-hist', main).forEach(b => b.addEventListener('click', async e => { const btn = e.target; btn.classList.add('busy'); try { const tr = btn.closest('tr'), sel = $('.k-verlauf', tr); await openHistDrawer(tr.dataset.uuid, sel ? sel.value : null); } catch (er) { toast(t('verlauf_konnte_nicht_geladen_werden') + er.message, 6000); } finally { btn.classList.remove('busy'); } }));
   const hp = $('#hi-pick', main); if (hp) hp.addEventListener('click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', '.csv,.txt,.xlsx,.xlsm'); inp.removeAttribute('capture'); inp.onchange = () => { if (inp.files[0]) histImportPreview(inp.files[0]); }; inp.click(); });
   const hd = $('#hi-drop', main); if (hd) { hd.addEventListener('dragover', e => { e.preventDefault(); hd.classList.add('over'); }); hd.addEventListener('dragleave', () => hd.classList.remove('over')); hd.addEventListener('drop', e => { e.preventDefault(); hd.classList.remove('over'); if (e.dataTransfer.files[0]) histImportPreview(e.dataTransfer.files[0]); }); if (HI) renderHistImport(); }
@@ -7695,7 +7952,7 @@ function bind(main) {
     $('#mmh-pick', main).addEventListener('click', () => $('#mmh-file', main).click());
     $('#mmh-file', main).addEventListener('change', e => { send(e.target.files[0]); e.target.value = ''; });
   }
-  const go = $('#gap-ok', main); if (go) go.addEventListener('click', async () => { try { await api('/api/sync/gaps', {}); S.STATUS = await api('/api/status'); statusMini(); softRoute(); } catch (e) { toast(e.message, 5000); } });
+  const gapOk = $('#gap-ok', main); if (gapOk) gapOk.addEventListener('click', async () => { try { await api('/api/sync/gaps', {}); S.STATUS = await api('/api/status'); statusMini(); softRoute(); } catch (e) { toast(e.message, 5000); } });
   $$('.dep-hist', main).forEach(b => b.addEventListener('click', async () => { b.classList.add('busy'); try { await openHistDrawer(b.closest('tr').dataset.uuid); } catch (e) { toast(e.message, 6000); } finally { b.classList.remove('busy'); } }));
   const sn = $('#sync-now', main); if (sn) sn.addEventListener('click', async () => { sn.classList.add('busy'); try { await syncNow(); } finally { sn.classList.remove('busy'); } });
   const sf = $('#sync-full', main); if (sf) sf.addEventListener('click', async () => { sf.classList.add('busy'); try { await syncNow(true); } finally { sf.classList.remove('busy'); } });
@@ -7737,23 +7994,30 @@ function bind(main) {
     const tr = td.closest('tr'), key = tr.dataset.key, cat = tr.dataset.cat, m = td.dataset.month, old = [...td.childNodes].filter(n => n.nodeName !== 'DIV').map(n => n.textContent).join('').split(GRP).join('').trim();
     td.classList.remove('tipped');
     td.innerHTML = `<input type="text" value="${esc(old === '–' ? '' : old)}" style="width:90px;text-align:right;padding:1px 4px" title="${t('leer_vorschlag_verwenden')}">`;
-    const inp = $('input', td); inp.focus(); inp.select();
-    let done = false; const fin = async save => {
+    const inp = $('input', td), first = inp.value; inp.focus(); inp.select();
+    // left without a change (a click elsewhere): nothing is saved -- the suggestion would become a value of your own, and the
+    // month would no longer follow its rule; ↩ takes what stands there, also unchanged
+    let done = false; const fin = async (save, left) => {
       if (done) return;
+      if (left && inp.value.trim() === first.trim()) save = false;
       const v = save ? numIn(inp.value) : null;
       if (save && Number.isNaN(v)) { toast(t('zahl_unlesbar', inp.value.trim()), 6000); inp.focus(); inp.select(); return; }          // stays open: not saved, not thrown away
-      done = true; if (save) await plan(Object.assign({row: key, month: m, value: v == null ? '' : v}, cat != null ? {category: cat} : {})); else route();
+      done = true; if (!save) { route(); return; }
+      await plan(Object.assign({row: key, month: m, value: v == null ? '' : v}, cat != null ? {category: cat} : {}));
+      if (inp.isConnected) done = false;          // not saved (why was said) -- the page was not drawn anew: the field takes ↩ and Esc again
     };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }); inp.addEventListener('blur', () => fin(true));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }); inp.addEventListener('blur', () => fin(true, true));
   }));
   $$('#p_model button', main).forEach(b => b.addEventListener('click', () => planRule({model: b.dataset.m})));
-  const ps = $('#p_save', main); if (ps) ps.addEventListener('click', () => planRule({parameter: {horizon_months: +$('#p_horizont').value, inflation_percent_pa: +$('#p_infl').value, income_increase_percent_pa: +$('#p_se').value, expense_increase_percent_pa: $('#p_sa').value === '' ? '' : +$('#p_sa').value, return_percent_pa: +$('#p_rendite').value},
+  const pn = id => { const v = $(id).value.trim(); return v === '' ? undefined : +v; };          // a field left empty: its value stays as it is (never saved as 0)
+  const ps = $('#p_save', main); if (ps) ps.addEventListener('click', () => planRule({parameter: {horizon_months: pn('#p_horizont'), inflation_percent_pa: pn('#p_infl'), income_increase_percent_pa: pn('#p_se'), expense_increase_percent_pa: $('#p_sa').value === '' ? '' : +$('#p_sa').value, return_percent_pa: pn('#p_rendite')},
     defaults: {income: {method: $('#p_m_in').value, increase: $('#p_g_in').value}, expenses: {method: $('#p_m_out').value, increase: $('#p_g_out').value}}}));
   const pr = $('#p_reset', main); if (pr) pr.addEventListener('click', () => { if (confirm(t('alle_planeinstellungen_und_ueberschrei') + BN() + t('loeschen_2'))) plan({reset_flag: true}); });
   $$('.save-loan', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('tr'); plan({loans: {[tr.dataset.loan]: {interest_percent_pa: $('.lz', tr).value, model: $('.lm', tr).value, payment: $('.lp', tr).value}}}); }));
   $$('.save-wert', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('tr'); const p = $('.wp', tr).value, bs = $('.wb', tr).value, br = $('.wbr', tr).value, an = $('.wa', tr).value; plan({appreciation: {[tr.dataset.acct]: (p === '' && bs === '' && !br) ? null : {percent_pa: p, base: bs, area: br, share: an}}}); }));
-  $$('.ev-save', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('.ev-row'); const ev = {id: tr.dataset.id || undefined, text: $('.ev-text', tr).value, kind: $('.ev-art', tr).value, amount: $('.ev-betrag', tr).value, month: $('.ev-monat', tr).value, recurrence: $('.ev-wdh', tr).value, date_to: $('.ev-bis', tr).value, date_from: $('.ev-von', tr).value, after: $('.ev-nach', tr).value, active: $('.ev-aktiv', tr).checked}; if (!ev.text.trim()) return toast(t('bezeichnung_fehlt')); if (!ev.amount) return toast(t('betrag_fehlt')); plan({event: ev}); }));
+  $$('.ev-save', main).forEach(b => b.addEventListener('click', async e => { const tr = e.target.closest('.ev-row'); const ev = {id: tr.dataset.id || undefined, text: $('.ev-text', tr).value, kind: $('.ev-art', tr).value, amount: $('.ev-betrag', tr).value, month: $('.ev-monat', tr).value, recurrence: $('.ev-wdh', tr).value, date_to: $('.ev-bis', tr).value, date_from: $('.ev-von', tr).value, after: $('.ev-nach', tr).value, active: $('.ev-aktiv', tr).checked}; if (!ev.text.trim()) return toast(t('bezeichnung_fehlt')); if (!ev.amount) return toast(t('betrag_fehlt')); b.disabled = true; await plan({event: ev}); b.disabled = false; }));          // (off while it saves: a second click adds no second event)
   $$('.ev-del', main).forEach(b => b.addEventListener('click', e => { const tr = e.target.closest('.ev-row'); if (confirm(t('ereignis_loeschen'))) plan({event: {id: tr.dataset.id, delete: true}}); }));
+  $$('.own-del', main).forEach(b => b.addEventListener('click', () => plan(Object.assign({row: b.dataset.key, month: b.dataset.m, value: ''}, b.dataset.cat != null ? {category: b.dataset.cat} : {}))));          // (planError: a value of your own, out)
 
   // Buchungen
   const autoSw = $('#auto-book', main); if (autoSw) autoSw.addEventListener('change', async () => {      // book automatically (on) or with approval (off)
@@ -7846,12 +8110,12 @@ function bind(main) {
   const uf = S.uf;
   const bindF = (id, key, prop = 'value') => { const el = $(id, main); if (el) el.addEventListener('change', e => { uf[key] = e.target[prop]; S.sel.clear(); route(); }); };
   $$('[data-ids-x]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, title: '', date_from: '', date_to: ''}); S.sel.clear(); route(); }));
-  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, kats: null, date_from: '', date_to: '', title: '', est: false, katsLabel: '', mitOhne: false, uncategorized_flag: uf.title ? false : uf.uncategorized_flag, direction: uf.title || uf.rChart ? '' : uf.direction, rChart: false}); S.sel.clear(); route(); });
+  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: uf.title ? false : uf.uncategorized_flag, direction: uf.title || uf.rChart ? '' : uf.direction, rChart: false}); S.sel.clear(); route(); });
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { uf[key] = el.value; uf.title = ''; S.sel.clear(); route(); }); }
   const ka = $('#uf-kat-add', main); if (ka) ka.addEventListener('change', () => { const v = ka.value.trim(); if (!v) return;
     const k = v.split(' › ').join(' / '); uf.kats = [...new Set([...(uf.katsLabel ? [] : uf.kats || []), k])]; Object.assign(uf, {title: '', est: false, katsLabel: '', mitOhne: false}); S.sel.clear(); route(); });
-  $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false}, uf.rChart ? {direction: '', rChart: false} : {}); S.sel.clear(); route(); }));
-  $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; S.sel.clear(); route(); }));
+  $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false, counted: false}, uf.rChart ? {direction: '', rChart: false} : {}); S.sel.clear(); route(); }));
+  $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; uf.counted = false; S.sel.clear(); route(); }));
   bindF('#uf-ent', 'entity'); bindF('#uf-jahr', 'year'); bindF('#uf-konto', 'account'); bindF('#uf-ob', 'ohne_beleg', 'checked'); bindF('#uf-ok', 'uncategorized_flag', 'checked');
   const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
   $$('.seg button[data-r]', main).forEach(b => b.addEventListener('click', () => { uf.direction = b.dataset.r; route(); }));
@@ -7868,7 +8132,7 @@ function bind(main) {
     $('#sel-all', tbl).addEventListener('change', e => { S.sel.clear(); if (e.target.checked) UMS.transactions.forEach(u => S.sel.add(u.id)); route(); });
   }
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });
-  const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(); if (!kat) return toast(t('kategorie_waehlen')); if (!confirm(S.sel.size + t('umsaetzen_die_kategorie') + kat + t('zuweisen'))) return; try { const r = await assignCats([...S.sel], kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
+  const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(); if (!kat) return toast(t('kategorie_waehlen')); if (!confirm(t(S.sel.size === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', S.sel.size, kat))) return; try { const r = await assignCats([...S.sel], kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
   const be = $('#bl-export', main); if (be) be.addEventListener('click', async () => { const jahr = prompt(t('jahr_leer_alle'), uf.year || new Date().getFullYear()); if (jahr === null) return; try { const r = await belegeApi('/api/receipts/export', {year: jahr, entity: uf.entity}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } });
 
@@ -7890,7 +8154,7 @@ function bind(main) {
       clearTimeout(pvTimer); pvTimer = setTimeout(preview, 450);
     };
     $('#add-loan', rp).addEventListener('click', () => {
-      $('#loans', rp).insertAdjacentHTML('beforeend', loanForm({name: t('neues_darlehen'), _new: true, from_date: new Date().toISOString().slice(0, 10), interest: {model: 'yearly_base', rate_list: [], booking_day: 'with_payment'}, booking: {category_repayment: 'Umbuchung'}}, $$('#loans .item', rp).length));
+      $('#loans', rp).insertAdjacentHTML('beforeend', loanForm({name: t('neues_darlehen'), _new: true, from_date: isoToday(), interest: {model: 'yearly_base', rate_list: [], booking_day: 'with_payment'}, booking: {category_repayment: 'Umbuchung'}}, $$('#loans .item', rp).length));
       bindDel(main); changed();
       const it = $('#loans', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); const n = $('.f-name', it); n.focus(); n.select();
     });
@@ -7913,6 +8177,10 @@ function bind(main) {
       if (e.target.classList.contains('c-rmode')) { const f = $('.c-ab', e.target.closest('.co-card, .gk-row')); f.classList.toggle('hidden', e.target.value !== 'date'); if (e.target.value === 'date') { if (!f.value) f.value = isoToday(); f.focus(); } }
       const gk = e.target.closest('.gk-row');
       if (gk) gk.classList.remove('invalid');
+      // "Zahlungen von" set to none: the further accounts go with it; no account chosen yet in another area: their line rests
+      const rule = e.target.closest('.rule'), q = rule && $('.f-quelle', rule), more = rule && $('.f-quelle-more', rule);
+      if (more && e.target === q && !q.value) { const rest = JSON.parse(rule.dataset.rest || '{}'); delete rest.source_accounts; if (Object.keys(rest).length) rule.dataset.rest = JSON.stringify(rest); else delete rule.dataset.rest; more.remove(); }
+      else if (more) more.classList.toggle('hidden', !q.value);
       changed();
     });
     rp.addEventListener('click', e => {
@@ -7936,10 +8204,14 @@ function bind(main) {
       const bad = live.filter(r => !$('.g-a', r).value || !$('.g-b', r).value || same(r) || twice(r));
       if (bad.length) { bad.forEach(r => r.classList.add('invalid')); bad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
       let rules; try { rules = collectRules(true); } catch (e) { toast(e.message, 6000); return; }
-      if (await saveConfig(rules, $('#findings', rp), false, {rules_seen: seen})) {
-        seen = seenNow(); saved = rulesJson(); sr.disabled = true; st.textContent = t('regeln_gespeichert'); preview();
+      // saved: the form as it was sent is the saved one (what was typed since stays unsaved), the rules it was drawn from are
+      // the saved ones -- also after "Trotzdem speichern" (else every later save is refused as changed elsewhere)
+      const sent = rulesJson();
+      await saveConfig(rules, $('#findings', rp), false, {rules_seen: seen}, false, () => {
+        seen = seenNow(); saved = sent; const same = rulesJson() === saved;
+        sr.disabled = same; DIRTY.on = !same; st.textContent = t(same ? 'regeln_gespeichert' : 'regeln_ungespeichert'); preview();
         rulesFollowUp(preview);
-      }
+      });
     });
     preview();
   }
@@ -7948,18 +8220,44 @@ function bind(main) {
   // Einstellungen
   // settings save themselves (user, 2026-11-23): a change -- a field left or confirmed, a box ticked, a row removed -- is saved at
   // once, nothing to click; what needs a look (an error, a warning) stays below. The password has its own button (Zugang).
+  // What is typed counts as unsaved until its save is through (DIRTY: the page is not drawn anew under the cursor meanwhile):
+  // typed counts the changes, done up to which of them a save went through -- several saves may be on their way, and one that
+  // ends after its page is gone says nothing about the next page. Leaving the page saves it at once and route() waits for that
+  // (DIRTY.leave; after a sign-in, too: locked while something was typed, the page stays and nothing is sent until then) --
+  // never a question: there is nothing to discard.
   const fe = $('#findings-e[data-autosave]', main), page = fe && (fe.closest('[data-ex]') || main);
+  DIRTY.leave = null;
   if (page) {
-    let tm = 0;
-    const go = () => { clearTimeout(tm); tm = setTimeout(() => { try { saveConfig(collectSettings(), fe, false, null, true); } catch (e) { toast(e.message, 6000); } }, 250); };
-    page.addEventListener('change', e => { if (!/^(pw-|fz-)/.test(e.target.id || '') && !e.target.closest('#findings-e')) go(); });
-    page.addEventListener('click', e => { if (e.target.closest('.del, .del-row')) setTimeout(go, 0); });
+    let tm = 0, typed = 0, done = 0, run = null;
+    const own = e => !/^(pw-|fz-)/.test(e.target.id || '') && !e.target.closest('#findings-e');
+    const mark = () => { if (fe.isConnected) DIRTY.on = typed !== done; };
+    const save = async () => {
+      clearTimeout(tm); tm = 0;
+      if (!S.csrf) return false;          // locked: it stays typed, saved after the sign-in
+      const at = typed; let ok = false;
+      try { ok = await saveConfig(collectSettings(), fe, false, null, true, () => { done = Math.max(done, at); mark(); }); } catch (e) { toast(e.message, 6000); }
+      return ok;
+    };
+    const start = () => { const p = save().finally(() => { if (run === p) run = null; }); return run = p; };
+    const later = () => { typed++; mark(); clearTimeout(tm); tm = setTimeout(start, 250); };
+    page.addEventListener('input', e => { if (own(e)) { typed++; mark(); } });
+    page.addEventListener('change', e => { if (own(e)) later(); });
+    page.addEventListener('click', e => { if (e.target.closest('.del, .del-row')) setTimeout(later, 0); });
+    DIRTY.leave = async () => {
+      try {
+        clearTimeout(tm); tm = 0;
+        if (run) await run;          // a save on its way: through first
+        if (typed === done || await (run || start())) return;          // (asked twice while it saves: one save)
+        // not saved, and why stands below the fields of the page that goes (an error in the settings, changed elsewhere meanwhile): said on the next
+        if ($('.actions', fe)) toast([...fe.children].filter(x => !x.classList.contains('actions')).map(x => x.textContent.trim()).filter(Boolean).join(' '), 8000);
+      } catch (e) { toast(e.message, 6000); }
+    };
   }
   const bs = $('#e-bl-sub', main); if (bs) bs.addEventListener('input', () => { const why = subPatternProblem(bs.value.trim()); bs.classList.toggle('invalid', !!why); bs.title = why; });
   for (const [id, done] of [['#setup-done', true], ['#setup-again', false]]) { const b = $(id, main); if (b) b.addEventListener('click', async () => {
     const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.ui = Object.assign({}, cfg.ui, {setup_done: done});
-    if (await saveConfig(cfg, $('#findings-e', main)) !== false) { if (done) go('#overview'); else route(); } }); }
-  const cb = $('#check-btn', main); if (cb) cb.addEventListener('click', async () => { toast(t('pruefe')); const r = await api('/api/check', {}); if (!r.available) { showFindings($('#findings-e'), [], r.text, 'error'); return; } S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; showFindings($('#findings-e'), r.findings, t('geprueft_gegen_den_aktuellen_stand') + r.accounts.length + t('konten_klammer_zu'), 'ok'); });
+    await saveConfig(cfg, $('#findings-e', main), false, null, false, () => { if (done) go('#overview'); else route(); }); }); }
+  const cb = $('#check-btn', main); if (cb) cb.addEventListener('click', async () => { toast(t('pruefe')); let r; try { r = await api('/api/check', {}); } catch (e) { showFindings($('#findings-e'), [], e.message, 'error'); return; } if (!r.available) { showFindings($('#findings-e'), [], r.text, 'error'); return; } S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; showFindings($('#findings-e'), r.findings, t('geprueft_gegen_den_aktuellen_stand') + r.accounts.length + t('konten_klammer_zu'), 'ok'); });
   const ap = $('#add-pos', main); if (ap) ap.addEventListener('click', e => { e.target.insertAdjacentHTML('beforebegin', posRow('', '')); bindDel(main); });
   const pw = $('#pw-save', main); if (pw) pw.addEventListener('click', async () => { try { const neu = $('#pw-neu').value; if (neu !== $('#pw-neu2').value) return toast(t('passwoerter_ungleich'), 4000);
     await api('/api/password', {old: $('#pw-alt').value, new: neu}); OFFKEY = null; await offKeyEnsure(neu); toast(t('passwort_geaendert')); $('#pw-alt').value = $('#pw-neu').value = $('#pw-neu2').value = ''; } catch (e) { toast(e.message, 4000); } });
@@ -7968,12 +8266,12 @@ function bind(main) {
     // Time Machine: aktuellen Stand zeigen, ein Knopf schaltet um
     const show = st => { tms.textContent = {backed_up: t('tm_gesichert'), excluded: t('tm_ausgeschlossen')}[st] || t('unbekannt'); const b = $('#tm-toggle', main); b.classList.toggle('hidden', !(st in {backed_up: 1, excluded: 1}) || !S.STATUS.local); b.textContent = st === 'excluded' ? t('wieder_sichern') : t('ausschliessen'); b.dataset.st = st; };
     api('/api/timemachine').then(r => show(r.status)).catch(() => show('unknown'));
-    $('#tm-toggle', main).addEventListener('click', async e => { const aus = e.target.dataset.st !== 'excluded'; if (aus && !confirm(t('tm_ausschliessen_frage'))) return; const r = await api('/api/timemachine-exclusion', {exclude: aus}); if (!r.ok) toast(t('fehler_3') + r.text, 5000); show(r.status); });
+    $('#tm-toggle', main).addEventListener('click', async e => { const aus = e.target.dataset.st !== 'excluded'; if (aus && !confirm(t('tm_ausschliessen_frage'))) return; try { const r = await api('/api/timemachine-exclusion', {exclude: aus}); if (!r.ok) toast(t('fehler_3') + r.text, 5000); show(r.status); } catch (er) { toast(er.message, 5000); } });
   }
   for (const [id, url] of [['#diag2', '/api/diagnostics'], ['#diag3', '/api/diagnostics?names=1']]) { const d = $(id, main); if (d) d.addEventListener('click', () => download(url)); }
   const bks = $('#bk-save', main); if (bks) bks.addEventListener('click', async () => {
     const pw = $('#bk-pw', main).value; if (pw.length < 8) return toast(t('sicherungspasswort_mind_8'), 5000); if (pw !== $('#bk-pw2', main).value) return toast(t('passwoerter_ungleich'), 5000);
-    try { const r = await api('/api/backup', {password: pw}); saveJson(r, `Kontor-Sicherung-${new Date().toISOString().slice(0, 10)}.kontor-sicherung.json`); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(t('sicherung_erstellt'), 5000); } catch (e) { toast(e.message, 6000); }
+    try { const r = await api('/api/backup', {password: pw}); saveJson(r, t('sicherung_datei', isoToday())); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(t('sicherung_erstellt'), 5000); } catch (e) { toast(e.message, 6000); }
   });
   const swc = $('#sw-clear', main); if (swc) swc.addEventListener('click', async () => { try { await offForget(); toast(t('gespeicherte_daten_geloescht')); } catch (e) { toast(t('nicht_moeglich') + e.message, 4000); } });
   // uninstall: everything of Kontor on this Mac; afterwards a last page that needs nothing from the (then gone) service
@@ -8012,7 +8310,7 @@ function bind(main) {
     const d = $('#up-avail .d', main), was = d ? d.innerHTML : '';
     uc.classList.add('busy'); uc.setAttribute('aria-busy', 'true'); if (d) d.innerHTML = `<span class="working"><span class="spin xs"></span>${t('pruefe')}</span>`;
     try { await api('/api/update/check', {}); S.STATUS = await api('/api/status'); }
-    catch (e) { uc.classList.remove('busy'); uc.removeAttribute('aria-busy'); if (d) d.innerHTML = was; throw e; }
+    catch (e) { uc.classList.remove('busy'); uc.removeAttribute('aria-busy'); if (d) d.innerHTML = was; toast(e.message, 6000); return; }
     softRoute();
   });
   const ui = $('#up-install', main); if (ui) ui.addEventListener('click', () => upInstall(ui));
@@ -8102,7 +8400,7 @@ async function startRun(dry, freigabe, anchor) {
 // A language model on this Mac (assistant.py) beside every page: its panel stands at the right like the side panel and the page
 // makes room for it (a narrow window: it lies over the page); "#assistant" shows the same conversation as a page. What it may
 // do is set under Einstellungen -> Assistent, at the Mac only; an entry it proposes is made only by a click on its card.
-const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, n: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: ''};
+const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: ''};
 const AS_HIDDEN = ['settings', 'log', 'setup', 'assistant'];          // pages the assistant never reads
 // the thinking effort: chosen only at the top of the panel and remembered on this device (like the theme); before the first choice
 // balanced
@@ -8246,10 +8544,9 @@ function asEntry(p, ask) {
       + (own ? `<div class="${p.replace ? 'as-e-fin' : 'muted small'}">${tn(p.replace ? 'ki_e_pr_ersetzt' : 'ki_e_pr_bleibt', p.count || own.length)}</div><table class="as-e-t as-e-tc"><tbody>${trs(own)}${more > 0 ? `<tr><td colspan="3" class="muted">${t('ki_e_weitere', more)}</td></tr>` : ''}</tbody></table>` : ''), fin, st);
   }
   if (p.kind === 'book' || p.kind === 'hold') {          // waiting auto bookings to book (final in MoneyMoney) or to hold back: how many, how much, each of them
-    // every booking stands on the card: the first ones at once, a long list unfolds (all can be read before the click); a card
-    // saved before 3.17 has only its first rows
+    // every booking stands on the card: the first ones at once, a long list unfolds (all can be read before the click)
     const all = p.rows || [], cut = all.length > 8 ? 6 : all.length, more = (p.count || 0) - all.length;
-    const who = r => [r.account, r.counterparty].filter(Boolean).join(' · ');          // which account, to whom: each row on its own (a card saved before 3.17: the text only)
+    const who = r => [r.account, r.counterparty].filter(Boolean).join(' · ');          // which account, to whom: each row on its own
     const line = r => `<tr><td class="nowrap">${esc(FD(r.label))}</td><td class="as-e-zw" title="${esc([who(r), r.text].filter(Boolean).join('\n'))}">${who(r) ? `<div>${esc(who(r))}</div>` : ''}<div class="muted">${esc(r.text || '')}</div></td><td class="num">${r.new == null ? '' : fmt.format(r.new)}</td></tr>`;
     const rest = all.length > cut ? `<details class="as-e-more" data-id="${esc(p.id)}"${p.more ? ' open' : ''}><summary class="muted small" style="cursor:pointer">${t('ki_e_weitere', all.length - cut)}</summary><table class="as-e-t as-e-tc"><tbody>${all.slice(cut).map(line).join('')}</tbody></table></details>` : '';
     return asCard(p, ask, kind, `<div class="muted small">${tn('ki_e_buchungen', p.count || 0, p.count || 0)}${p.sum != null ? ' · ' + fmt.format(p.sum) : ''}</div>${why}
@@ -8273,7 +8570,7 @@ function asEntry(p, ask) {
 const asKind = k => ({balances: t('ki_e_balances'), plan: t('ki_e_plan'), planrule: t('ki_e_planrule'), event: t('ki_e_event'), params: t('ki_e_params'), category: t('ki_e_category'), book: t('ki_e_book'), hold: t('ki_e_hold'), rule: t('ki_e_rule'), receipt: t('ki_e_receipt'), web: t('ki_a_web')}[k] || '');
 function asCard(p, ask, kind, body, fin, st) {
   // the frame of a proposed change: the tick while the card of changes waits, its kind, title and where, what it changes, its state
-  const tick = p.state === 'queued' && ask ? `<label class="as-e-pick" title="${esc(t('ki_e_auswahl_tip'))}"><input type="checkbox" class="as-pick" data-id="${esc(p.id)}" ${p.off ? '' : 'checked'}></label>` : '';
+  const tick = p.state === 'queued' && ask ? `<label class="as-e-pick" title="${esc(t('ki_e_auswahl_tip'))}"><input type="checkbox" class="as-pick" data-id="${esc(p.id)}" aria-label="${esc(p.title || t('ki_e_auswahl_tip'))}" ${p.off ? '' : 'checked'}></label>` : '';
   // figures it brings in that stand nowhere in what was recognized of the pictures and PDFs given: to check before the click
   const unsure = (p.unchecked || []).length ? `<div class="as-e-fin as-e-check">${esc(t('ki_e_zahl_pruefen', p.unchecked.map(v => (+v).toLocaleString(LOCALE, {minimumFractionDigits: Number.isInteger(+v) ? 0 : 2, maximumFractionDigits: 2})).join(', ')))}</div>` : '';
   return `<div class="as-entry ${esc(p.state)}${p.state === 'queued' && ask ? ' ask' : ''}${p.off ? ' off' : ''}" data-ex="assistant.change">${tick}<div class="as-e-k">${kind}</div><div class="as-e-h">${esc(p.title || '')}</div>${p.sub ? `<div class="muted small">${esc(p.sub)}</div>` : ''}${body}${unsure}${fin}${st}</div>`;
@@ -8289,17 +8586,14 @@ function asBatch(p, m) {
 }
 // The requests on the card of a research: each {id, what: search | read, source, label, tier, query, addresses, sent, state}
 // (model: a question to Claude -- which model is asked; its row stands open while the card asks: the whole text that goes out).
-// (reads: a line of cards saved by 3.16.76-3.16.88, results read with the search's approval). A card saved before the lookups
-// of an answer were asked together named one request: shown as its only one.
-const asWebItems = p => Array.isArray(p.items) ? p.items : (p.items = [{id: p.id, what: p.what || 'search', label: p.label, tier: p.tier, query: p.query, addresses: p.addresses || [],
-  state: p.state === 'ask' ? undefined : p.state === 'expired' ? 'declined' : p.state, count: p.count, text: p.text, links: p.links, old: true}]);          // (old: what was sent is not known any more)
+const asWebItems = p => Array.isArray(p.items) ? p.items : [];
 const asWebFetched = p => asWebItems(p).some(it => it.state === 'done');
 function asWebState(p, ev) {
   // the card after the click or at its end -- the same steps as _web_state() in assistant.py: what was not ticked, and what was
   // not fetched by the time it ended, was not fetched
   for (const it of p.items || []) {
     if (ev.state === 'run' && Array.isArray(ev.chosen) && !ev.chosen.includes(it.id)) it.state = 'declined';
-    else if (['declined', 'expired', 'stopped', 'done'].includes(ev.state) && (!it.state || it.state === 'run') && (it.what !== 'reads' || ev.state !== 'done')) it.state = 'declined';
+    else if (['declined', 'expired', 'stopped', 'done'].includes(ev.state) && (!it.state || it.state === 'run')) it.state = 'declined';
   }
   p.state = ev.state === 'stopped' ? 'done' : ev.state;
 }
@@ -8307,29 +8601,28 @@ function asWebCard(p, i, j) {
   // the lookups of a research, asked for together: each request with its words, source and tier -- its address and what is sent
   // with it on demand (the row opens); Kontor fetches the ticked ones with one click (chat: that click allows the conversation),
   // afterwards each row says what came of it. free: trusted, in a conversation that allows the internet -- no buttons, just shown
-  const items = asWebItems(p), ask = p.state === 'ask', none = p.state === 'declined' || p.state === 'expired', reqs = items.filter(it => it.what !== 'reads'), on = reqs.filter(it => !it.off).length;
+  const items = asWebItems(p), ask = p.state === 'ask', none = p.state === 'declined' || p.state === 'expired', reqs = items, on = reqs.filter(it => !it.off).length;
   const state = it => it.state === 'done' ? `<span class="as-w-st ok">${ICON.check}${it.what === 'read' ? t('ki_w_done_read') : tn(it.source === 'claude' ? 'ki_w_antwort' : 'ki_w_treffer', it.count || 0, it.count || 0)}</span>`
     : it.state === 'run' ? `<span class="as-w-st"><span class="spin xs"></span></span>`
     : it.state === 'failed' ? `<span class="as-w-st">${esc(t('ki_w_fehler', it.text || ''))}</span>`
     : it.state === 'unneeded' ? `<span class="as-w-st">${t('ki_w_unneeded')}</span>`
     : it.state === 'declined' ? `<span class="as-w-st">${t('ki_w_declined')}</span>` : '';
-  const tick = it => ask && items.length > 1 ? `<label class="as-w-pick" title="${esc(t('ki_w_auswahl_tip'))}"><input type="checkbox" class="as-w-tick" data-id="${esc(p.id)}" data-item="${esc(it.id)}" aria-label="${esc(it.what === 'reads' ? tn('ki_w_reads', it.count || 0, it.count || 0) : it.query || '')}" ${it.off || (it.what === 'reads' && !on) ? '' : 'checked'} ${it.what === 'reads' && !on ? 'disabled' : ''}></label>` : '';          // (one request alone: the buttons say it all)
+  const tick = it => ask && items.length > 1 ? `<label class="as-w-pick" title="${esc(t('ki_w_auswahl_tip'))}"><input type="checkbox" class="as-w-tick" data-id="${esc(p.id)}" data-item="${esc(it.id)}" aria-label="${esc(it.query || '')}" ${it.off ? '' : 'checked'}></label>` : '';          // (one request alone: the buttons say it all)
   const row = it => {
-    const off = it.off || (it.what === 'reads' && ask && !on);
-    if (it.what === 'reads') return `<div class="as-w-row reads ${esc(it.state || '')}${off ? ' off' : ''}">${tick(it)}<div class="as-w-plain"><span class="as-w-q">${tn('ki_w_reads', it.count || 0, it.count || 0)}</span>${ask || none ? '' : `<span class="as-w-st${it.state ? '' : ' ok'}">${it.state ? t('ki_w_reads_nein') : ICON.check + t('ki_w_reads_ja')}</span>`}</div></div>`;
+    const off = it.off;
     const adr = it.addresses || [], what = it.what === 'read' ? String(it.query || '').replace(/^https:\/\//, '') : it.query || '';
     const meta = (it.site ? [it.site, t('ki_w_ueber', it.label || '')] : [it.label || '', it.model || '', t('ki_w_stufe', it.tier || 1), it.fallback ? t('ki_w_falls') : '']).filter(Boolean).join(' · ');          // a page on some website: the website first
     const open = it.open != null ? it.open : ask && !!it.model;          // a question to Claude: what goes out stands there whole before the click
     return `<div class="as-w-row ${esc(it.state || '')}${off ? ' off' : ''}">${tick(it)}<details class="as-w-d" data-m="${i}" data-p="${j}" data-i="${esc(it.id || '')}"${open ? ' open' : ''}>
       <summary><span class="as-w-q${it.what === 'read' ? ' one' : ''}">${esc(what)}</span><span class="as-w-sub"><span class="as-w-src">${esc(meta)}</span>${ask || none ? '' : state(it)}</span></summary>
       <dl class="as-w-more"><dt>${tn('ki_w_adresse', adr.length)}</dt><dd>${adr.map(u => `<code>${esc(u)}</code>`).join('')}</dd>
-      ${it.old ? '' : `<dt${it.model ? ' class="whole"' : ''}>${t('ki_w_gesendet')}</dt><dd${it.model ? ' class="whole"' : ''}>${it.sent ? `<code>${esc(it.sent)}</code><span class="muted">${it.key ? t(it.source === 'claude' ? 'ki_w_schluessel_claude' : 'ki_w_schluessel') : ''}</span>` : `<span class="muted">${tn('ki_w_nur_adresse', adr.length)}</span>`}</dd>`}</dl></details></div>`;
+      <dt${it.model ? ' class="whole"' : ''}>${t('ki_w_gesendet')}</dt><dd${it.model ? ' class="whole"' : ''}>${it.sent ? `<code>${esc(it.sent)}</code><span class="muted">${it.key ? t(it.source === 'claude' ? 'ki_w_schluessel_claude' : 'ki_w_schluessel') : ''}</span>` : `<span class="muted">${tn('ki_w_nur_adresse', adr.length)}</span>`}</dd></dl></details></div>`;
   };
   const yes = p.chat ? t('ki_w_chat_ja') : on === reqs.length ? tn('ki_w_alle', on, on) : tn('ki_w_auswahl', on, on);
   const end = ask ? `<div class="as-e-btn"><button class="small as-w-yes" data-id="${esc(p.id)}" ${on ? '' : 'disabled'}${p.chat ? ` title="${esc(t('ki_w_chat_tip'))}"` : ''}>${yes}</button><button class="small secondary as-w-no" data-id="${esc(p.id)}">${t(p.chat ? 'ki_w_chat_nein' : reqs.length > 1 ? 'ki_w_nichts' : 'ki_w_nein')}</button></div>`
     : none ? `<div class="as-e-st">${t(p.state === 'expired' ? 'ki_w_expired' : 'ki_w_declined')}</div>` : '';
   const free = !!p.free, kind = (reqs.length && reqs.every(it => it.what === 'read') ? tn('ki_w_lesen', reqs.length) : t('ki_w_kind'))
-    + (free ? ' · ' + t('ki_w_frei') : p.auto ? ' · ' + t('ki_w_auto') : '');          // (auto: read with the approval of a search, 3.16.76-3.16.88)
+    + (free ? ' · ' + t('ki_w_frei') : '');
   return `<div class="as-entry as-web ${esc(asWebFetched(p) && p.state !== 'run' ? 'done' : p.state || '')}${ask ? ' ask' : ''}${free ? ' free' : ''}" data-ex="assistant.web"><div class="as-e-k" title="${esc(t(free ? 'ki_w_frei_tip' : 'ki_w_tip'))}">${kind}</div>
     ${p.reason ? `<div class="as-e-why">${esc(p.reason)}</div>` : ''}<div class="as-w-list">${items.map(row).join('')}</div>${end}</div>`;
 }
@@ -8860,6 +9153,7 @@ async function asFiles(files) {
   const ta = $('#as-in'); if (!ta) return;
   const room = (AS.st || {}).question_limit || 9000;
   let given = false;
+  if (files.length > AS_FILES_MAX) toast(t('ki_beleg_max', AS_FILES_MAX), 5000);          // the rest is left out: said
   for (const f of files.slice(0, AS_FILES_MAX)) {
     // an Excel or CSV table, a PDF or a picture: goes to Kontor with the question and is read there (a table or the pages of a document as a
     // grid; a receipt by macOS's text recognition, filed only with the click on its card) -- nothing is stored, no right needed to give it
@@ -8892,12 +9186,14 @@ function asFileChip(f, i) {
 }
 // What is open (the same list as on the overview), on an empty conversation: what the assistant can do about it starts with one click as a
 // question (its changes still wait for the click on their card), the rest opens its page. Loaded in the background, drawn when there.
-const AS_ACT = {categorize: ['categorize', 'transactions'], bookings: ['figures'], receipts: ['transactions'], unexplained: ['figures']};
+// (bookings: the question asks for approvals to be proposed -- that takes the right to book, not only to read; a conflict --
+// MoneyMoney got another category meanwhile -- is yours to decide on its page: no question starts for it)
+const AS_ACT = {categorize: ['categorize', 'transactions'], bookings: ['figures', 'book'], receipts: ['transactions'], unexplained: ['figures']};
 function asOpenDraw(a) {
   const L = AS.open_items; if (!L || !L.length) return '';
-  const r = (a.settings || {}).rights || {}, can = act => a.ready && AS_ACT[act] && AS_ACT[act].every(k => r[k]);
+  const r = (a.settings || {}).rights || {}, can = (act, href) => a.ready && href !== '#categories/conflicts' && AS_ACT[act] && AS_ACT[act].every(k => r[k]);
   return `<div class="as-todo"><div class="as-todo-h">${t('ov_offen')}</div>${L.map(([k, x, href, act], i) => `<div class="as-todo-i ${esc(k)}"><i class="ov-todo-d"></i><span>${esc(x)}</span>
-    ${can(act) ? `<button class="small secondary as-do" data-i="${i}" type="button">${t('ki_erledigen')}</button>` : `<a class="small as-todo-go" href="${esc(href)}">${t('ki_oeffnen')}</a>`}</div>`).join('')}</div>`;
+    ${can(act, href) ? `<button class="small secondary as-do" data-i="${i}" type="button">${t('ki_erledigen')}</button>` : `<a class="small as-todo-go" href="${esc(href)}">${t('ki_oeffnen')}</a>`}</div>`).join('')}</div>`;
 }
 async function asOpenLoad() {
   const D = B(); if (!D || !S.STATUS || AS.open_busy) return;
@@ -8942,7 +9238,7 @@ function asPage() {
 const asRefPre = refs => (refs || []).map(r => `[${r.label}]\n${r.text}\n`).join('');          // what a question referred to, for the conversation so far
 const refSend = r => ({label: r.label, page: r.page, text: r.text, go: r.go || null, ex: r.ex || []});          // what goes to Kontor (not what is for the clipboard)
 async function asSend(text) {
-  const refs = (AS.refs || []).slice(0, REF_MAX).map(refSend), files = (AS.files || []).slice(0, AS_FILES_MAX);
+  const refs = (AS.refs || []).slice(0, REF_MAX).map(refSend), files = (AS.files || []).slice(0, AS_FILES_MAX), gen = AS.gen;          // gen: the conversation on screen (another one since: asNew, asOpenChat)
   text = (text || '').trim(); if (!text && !files.length && refs.length) text = t('ki_ref_frage');          // a file alone: no question, it is looked at for itself
   if ((!text && !files.length) || AS.busy) return;
   if (AS.list) { AS.list = false; asHead(); }
@@ -8957,12 +9253,14 @@ async function asSend(text) {
     const receipt_text = AS.msgs.slice(0, -2).some(x => (x.files || []).length > 0);          // ... and a file's text (given with an earlier question): a note from an answer waits for the click
     const ids = [];          // the receipts first, each on its own (in memory at Kontor until the question that names them)
     for (const f of files) ids.push((await api('/api/assistant/attach', {name: f.name, content: await asFileB64(f)})).id);
+    if (gen !== AS.gen) return;          // another conversation on screen meanwhile (the files were still on their way): not asked
     const r = await api('/api/assistant/ask', Object.assign({question: text, conversation: AS.conv, history: hist, page: asPage(), effort: asEffort(), refs, web, receipt_text}, AS.pasted ? {pasted: true} : {}, ids.length ? {files: ids} : {})); AS.pasted = false;
+    if (gen !== AS.gen) { if (!AS.busy) api('/api/assistant/stop', {}).catch(() => {}); return; }          // ... or while Kontor took the question: its answer is no conversation's on screen -- stopped, never the panel's job
     AS.job = r.job; AS.conv = r.conversation;
     if (AS.stopEarly) { AS.stopEarly = false; asStop(); }          // "Stopp" came before the answer had its number
     (um.files || []).forEach((f, k) => { const id = (r.files || {})[ids[k]]; if (id) Object.assign(f, {id, conv: r.conversation}); });          // its name opens it again (from Kontor's memory, in this conversation; the same file given before: by that one's id)
     asPoll(m, r.job);
-  } catch (e) { m.parts.push({k: 'err', text: e.message}); m.state = 'error'; AS.busy = false; asMsgs(); }
+  } catch (e) { if (gen !== AS.gen) return; m.parts.push({k: 'err', text: e.message}); m.state = 'error'; AS.busy = false; asMsgs(); }
 }
 function asMemPart(p) {
   // a note Kontor kept from what you said or from the answer (or forgot, or offers to keep): one quiet line under the answer, with a way back
@@ -9118,7 +9416,7 @@ async function asUi(ev) {
       const f = ev.filter || {};
       const kats = Array.isArray(f.categories) && f.categories.length ? f.categories.filter(c => typeof c === 'string').slice(0, 40) : null;
       Object.assign(S.uf, {entity: f.entity || '', year: f.year || '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, uncategorized_flag: !!f.uncategorized, direction: {out: 'aus', in: 'ein'}[f.direction] || '',
-        kats, date_from: f.from || '', date_to: f.to || '', title: '', est: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
+        kats, date_from: f.from || '', date_to: f.to || '', title: '', est: false, counted: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
       S.sel.clear();
       if (S.tab === 'transactions') await route(); else go('#transactions');
     }
@@ -9376,7 +9674,7 @@ function refFind(e) {
     const box = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
     if ((on || r.intersectsNode(tg)) && (main.contains(box) || dr.contains(box)) && !box.closest('td, th, text, .kpi, .lc-val, .ov-fig, li')) {
       const where = refTitle(box);
-      return Object.assign(refMake(`„${refCut(refOne(st), 40)}“`, [`${t('ref_auswahl')}:`, st.slice(0, 1200)], where, refGo(where && !box.closest('#drawer') ? {mark: {text: where, column: ''}} : {})), {copy: st});
+      return Object.assign(refMake(t('ref_zitat', refCut(refOne(st), 40)), [`${t('ref_auswahl')}:`, st.slice(0, 1200)], where, refGo(where && !box.closest('#drawer') ? {mark: {text: where, column: ''}} : {})), {copy: st});
     }
   }
   const cell = tg.closest('td, th');
@@ -9496,7 +9794,7 @@ async function asRefOpen(r) {
 // stopped before Kontor has taken the question (its answer has no number yet): said again as soon as it has one (asSend) -- a click
 // in that moment is not lost
 function asStop() { if (AS.busy && !AS.job) AS.stopEarly = true; api('/api/assistant/stop', {}).catch(() => {}); }
-async function asNew() { if (AS.busy) asStop(); AS.job = null; AS.busy = false; AS.msgs = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
+async function asNew() { if (AS.busy) asStop(); AS.gen++; AS.job = null; AS.busy = false; AS.msgs = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
 // Saved conversations (Verläufe): kept by Kontor, encrypted, while the setting is on -- opened again here, and they go on where they stood
 async function asHist(open) {
   AS.list = !!open; AS.hover = AS.sel = null;
@@ -9520,7 +9818,7 @@ async function asOpenChat(id) {
   try {
     const r = await api('/api/assistant/chat?id=' + encodeURIComponent(id));
     if (AS.busy) asStop();
-    Object.assign(AS, {job: null, busy: false, conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? Object.assign({role: 'user', text: String(m.text || '')}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {}) : Object.assign({}, m, {parts: m.parts || []}))});          // a question with files: their names (a file alone has no text)
+    Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? Object.assign({role: 'user', text: String(m.text || '')}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {}) : Object.assign({}, m, {parts: m.parts || []}))});          // a question with files: their names (a file alone has no text)
     asHead(); asMsgs(true);
   } catch (e) { toast(e.message, 5000); asHist(true); }
 }
@@ -9529,7 +9827,7 @@ async function asDelChats(id) {
   if (!confirm(all ? t('ki_verlaeufe_alle_frage') : t('ki_verlauf_frage', (c && c.title) || ''))) return;
   try {
     await api('/api/assistant/chats/delete', all ? {all: true} : {id});
-    if (AS.conv && (all ? (AS.chats || []).some(x => x.id === AS.conv) : id === AS.conv)) { if (AS.busy) asStop(); Object.assign(AS, {job: null, busy: false, msgs: [], conv: ''}); }
+    if (AS.conv && (all ? (AS.chats || []).some(x => x.id === AS.conv) : id === AS.conv)) { if (AS.busy) asStop(); Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, msgs: [], conv: ''}); }
   } catch (e) { toast(e.message, 6000); }
   if (AS.list) asHist(true);
 }
@@ -9742,7 +10040,8 @@ async function asMemLoad(body, more, path) {
   let r;
   try { r = body ? await api(path || '/api/assistant/memory', Object.assign({q, limit: n}, body)) : await api(`/api/assistant/memory?q=${encodeURIComponent(q)}&limit=${n}${more ? '&offset=' + had : ''}`); }
   catch (e) { toast(e.message, 6000); return null; }
-  if (more && AS.mem && q === (AS.memQ || '')) r.items = AS.mem.items.concat(r.items.filter(x => !AS.mem.items.some(y => y.id === x.id)));
+  if (q !== (AS.memQ || '')) { if (body) asMemLoad(); return body ? r : null; }          // searched on meanwhile: an answer for other words never replaces the list of the newest search (after a change: that list anew)
+  if (more && AS.mem) r.items = AS.mem.items.concat(r.items.filter(x => !AS.mem.items.some(y => y.id === x.id)));
   AS.mem = r; asMemDraw(); return r;
 }
 function asMemDraw() {
@@ -9943,11 +10242,14 @@ function bindAssistent(main) {
   if (AS.mem) asMemDraw();          // (the page drawn anew: the list as it was, at once -- then fresh)
   asMemLoad();
   on('#as-chats-old', 'click', async () => {          // not continued for a year: gone, after a question
-    if (!confirm(tn('ki_verlaeufe_alt_frage', a.chats_old, asN(a.chats_old)))) return;
+    const old = (AS.st || {}).chats_old || 0;          // (as the button says: the status this page was drawn from)
+    if (!confirm(tn('ki_verlaeufe_alt_frage', old, asN(old)))) return;
     try {
+      const ids = async () => new Set(((await api('/api/assistant/chats')).chats || []).map(c => c.id));
+      const had = await ids();          // (a conversation that is not saved -- "Verläufe speichern" off -- is in no list: it stays on screen)
       await api('/api/assistant/chats/delete', {older_days: 365});
-      const left = new Set(((await api('/api/assistant/chats')).chats || []).map(c => c.id));          // the one on screen deleted: the panel starts anew
-      if (AS.conv && !left.has(AS.conv) && !AS.busy) Object.assign(AS, {job: null, msgs: [], conv: ''});
+      const left = await ids();          // the one on screen deleted: the panel starts anew
+      if (AS.conv && had.has(AS.conv) && !left.has(AS.conv) && !AS.busy) Object.assign(AS, {gen: AS.gen + 1, job: null, msgs: [], conv: ''});
       AS.chats = null; if (AS.list) asHist(true); else if ($('#as-body')) asMsgs(true);
     } catch (e) { toast(e.message, 5000); }
     await asLoad(); route();

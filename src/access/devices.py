@@ -174,13 +174,18 @@ class Devices:
         return bool(found)
 
     def remove(self, did: str) -> Optional[dict]:
-        """The device gone (its passkey works no more): what it was, or None."""
+        """The device gone (its passkey works no more): what it was, or None. The last one, while "Nur mit Face ID" was on
+        by itself (never set): it stays on, stored -- the page showed it as on, and an iPhone lost and removed is the case it
+        is there for (passkey_only; switched off at the Mac before: it stays off)."""
         gone: List[dict] = []
 
         def drop(doc: dict) -> None:
             devs = [d for d in doc.get("devices") or [] if isinstance(d, dict)]
             gone.extend(d for d in devs if d.get("id") == did)
             doc["devices"] = [d for d in devs if d.get("id") != did]
+            left = any(_ID.fullmatch(str(d.get("id") or "")) for d in doc["devices"])
+            if gone and not left and not isinstance(doc.get("passkey_only"), bool):
+                doc["passkey_only"] = True
         if self.get(did) is None:
             return None
         self._update(drop)
@@ -204,13 +209,18 @@ class Devices:
 
     def passkey_only(self) -> bool:
         """Sign-in from other devices only with the passkey of an added device (while the data are open; after a restart the
-        password opens them once, then Face ID). As set at the Mac -- not set: on as soon as a device was added; a damaged
-        list: on."""
+        password opens them once, then Face ID). As set at the Mac -- and it holds as set, also when no device is added (any
+        more: the iPhone lost and removed): the password then signs nobody in from elsewhere, until it is switched off at the
+        Mac, where that always goes (the sign-in at the Mac itself never depends on it). Not set: on as soon as a device is
+        added -- and stored as on when the last one is removed (remove), so it stays on. The list is read once for it: one
+        that does not read (damaged and set aside, or not readable right now) counts as on -- closed, never open."""
         if not self.store.is_open:
             return False
-        doc = self._doc()
+        doc = self._doc()                                # (one read: a second one that failed must not turn "on" into "off")
         v = doc.get("passkey_only")
-        return v if isinstance(v, bool) else bool(self.all())
+        if isinstance(v, bool):
+            return v
+        return any(isinstance(d, dict) and _ID.fullmatch(str(d.get("id") or "")) for d in doc.get("devices") or [])
 
     def set_passkey_only(self, on: bool) -> None:
         self._update(lambda doc: doc.__setitem__("passkey_only", bool(on)))

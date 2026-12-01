@@ -4,7 +4,8 @@ standard library alone: per mapping (a list item starts a new one), each key onc
 Also a plain (unquoted) value with ": " in it (3.17.64: `- name: Browsers (the click paths: Chromium …)`) -- YAML reads a second
 key there, GitHub rejects the file and the nightly run never starts.
 And the night's jobs (NightJobs): each runs exactly one random test -- two in one job take twice the time and are cancelled;
-the night at 3:05 German time by GitHub's own schedule (Night)."""
+the night at 3:05 German time by GitHub's own schedule (Night). On GitHub a browser that is not there is an error, not a skip
+(Browsers: KONTOR_BROWSERS in both workflows, read by tests/conftest.py)."""
 import ast
 import glob
 import os
@@ -12,6 +13,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -82,15 +84,25 @@ class Workflows(unittest.TestCase):
         ok = "a:\n  - b: 1\n    c: 2\n  - b: 3\n    c: 4\nd: |\n  d: inside\n  d: inside\ne: 5\n"
         self.assertEqual(duplicate_keys(ok), [])
 
-    def test_the_broken_file_of_3_17_21(self):
-        try:
-            text = subprocess.run(["git", "show", "8464dfc:.github/workflows/tests.yml"], cwd=ROOT, capture_output=True,
-                                  text=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            self.skipTest("no git")
-        if text.returncode:
-            self.skipTest("commit not in this clone")
-        self.assertEqual([k for _, k in duplicate_keys(text.stdout)], ["env"])
+    def test_only_the_step_that_hangs_on_the_net_may_fail(self):
+        # `continue-on-error` hides a failure: the update from the version before had it "for a few versions" and did not count
+        # for 162 of them. Only the real llama.cpp keeps it (GitHub, Hugging Face, the release of the day) -- and says a
+        # failure in the run's summary, in a step of its own
+        steps = {}
+        for f in sorted(glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))):
+            with open(f, encoding="utf-8") as fh:
+                for step in re.split(r"(?m)^      - ", fh.read())[1:]:
+                    if re.search(r"(?m)^\s+continue-on-error:", step):
+                        steps[os.path.basename(f) + ": " + step.split("\n")[0]] = step
+        self.assertEqual(len(steps), 1, sorted(steps))
+        (name, step), = steps.items()
+        self.assertIn("The real llama.cpp over its socket file", name)
+        self.assertRegex(step, r"(?m)^        id: llama$")
+        with open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8") as fh:
+            after = fh.read().split(step, 1)[1].split("\n      - ")[0]
+        self.assertRegex(after, r"(?m)^        if: \$\{\{ steps\.llama\.outcome == 'failure' \}\}$")
+        self.assertIn("::warning ", after); self.assertIn('>> "$GITHUB_STEP_SUMMARY"', after)
+        self.assertNotIn("continue-on-error", after)
 
 
 def random_tests(path, _seen=None):
@@ -161,7 +173,7 @@ def night_jobs(text):
     """([(name, tests, minutes)], the job's limit in minutes) from nightly.yml: the matrix rows, each with its own or the
     workflow's KONTOR_FUZZ_MINUTES."""
     usual = int(re.search(r"KONTOR_FUZZ_MINUTES: \$\{\{ matrix\.minutes \|\| '(\d+)' \}\}", text).group(1))
-    text = jobs_of(text).get("fuzz", text)               # the tests' job (nightly.yml has the wake-up's beside it)
+    text = jobs_of(text).get("fuzz", text)               # the tests' job (a made-up text in a test has only its lines)
     limit = int(re.search(r"^    timeout-minutes: (\d+)", text, re.M).group(1))
     jobs = []
     for row in re.findall(r"^\s*- \{name: .*\}\s*$", text, re.M):
@@ -274,6 +286,90 @@ class PushJobs(unittest.TestCase):
         with open(os.path.join(ROOT, ".github", "workflows", "nightly.yml"), encoding="utf-8") as f:
             night = {t for _, tests, _ in night_jobs(f.read())[0] for t in shlex.split(tests) if t.endswith(".py")}
         self.assertEqual(sorted(self.NIGHT_ONLY - night), [], "not run at night either")
+
+
+class Browsers(unittest.TestCase):
+    """On GitHub a missing browser is an error: every browser test skips where playwright or Safari's engine is not there
+    (right on a chat's machine) -- on GitHub that would be a green run that looked at no page. The workflows name the browsers
+    they install (KONTOR_BROWSERS), tests/conftest.py turns such a skip into a failure, the click paths raise instead of
+    walking in Chromium alone."""
+
+    def test_the_workflows_name_their_browsers(self):
+        read = lambda name: open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8").read()
+        push, night = jobs_of(read("tests.yml"))["test"], jobs_of(read("nightly.yml"))["fuzz"]
+        # every part with Kontor's own Python installs both and has to have both; Apple's 3.9 (the starter) Chromium only
+        self.assertIn("playwright install --with-deps chromium ${{ matrix.python == '3.15' && 'webkit' || '' }}", push)
+        self.assertRegex(push, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.python == '3\.15' && 'chromium,webkit' \|\| 'chromium' \}\}$")
+        self.assertRegex(push, r"(?m)^        run: python -m pytest -q -rs ")
+        # the night: the jobs that install browsers (the click paths, the data worlds' pages)
+        self.assertIn("if: matrix.browsers", night); self.assertIn("playwright install --with-deps chromium webkit", night)
+        self.assertRegex(night, r"(?m)^          KONTOR_BROWSERS: \$\{\{ matrix\.browsers && 'chromium,webkit' \|\| '' \}\}$")
+        self.assertRegex(night, r"(?m)^          python -m pytest -q -rs ")              # what was skipped is said there too
+        rows = re.findall(r"(?m)^\s*- \{name: .*\}\s*$", night)
+        with_browsers = {re.search(r"tests: \"?(tests/\w+\.py)", r).group(1) for r in rows if "browsers: true" in r}
+        self.assertEqual(with_browsers, {"tests/test_clickpaths.py", "tests/test_data_worlds.py"})
+
+    def test_a_skip_for_a_missing_browser_fails_there(self):
+        d = tempfile.mkdtemp(prefix="kontor-browsers-"); self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "test_probe.py"), "w", encoding="utf-8") as f:
+            f.write("import unittest\n\n\nclass Probe(unittest.TestCase):\n"
+                    "    def test_playwright(self):\n        self.skipTest('playwright fehlt')\n\n"
+                    "    def test_missing(self):\n        raise unittest.SkipTest('playwright missing')\n\n"
+                    "    def test_webkit(self):\n        self.skipTest('WebKit nicht installiert')\n\n"
+                    "    def test_other(self):\n        self.skipTest('node not installed')\n\n"
+                    "    def test_fine(self):\n        pass\n")
+        here = os.path.dirname(os.path.abspath(__file__))
+
+        def run(browsers):
+            env = dict(os.environ, PYTHONPATH=here + os.pathsep + os.environ.get("PYTHONPATH", ""))
+            env.pop("KONTOR_BROWSERS", None)
+            if browsers is not None:
+                env["KONTOR_BROWSERS"] = browsers
+            r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-p", "conftest", "--rootdir", d, "test_probe.py"],
+                               cwd=d, env=env, capture_output=True, text=True, timeout=120)
+            return r.returncode, r.stdout + r.stderr
+        code, out = run(None)                                       # a chat's machine: skipped, as ever
+        self.assertEqual(code, 0, out); self.assertIn("1 passed, 4 skipped", out)
+        code, out = run("")
+        self.assertEqual(code, 0, out); self.assertIn("1 passed, 4 skipped", out)
+        code, out = run("chromium,webkit")                          # GitHub, Kontor's own Python: both have to be there
+        self.assertEqual(code, 1, out); self.assertIn("3 failed, 1 passed, 1 skipped", out)
+        self.assertIn("KONTOR_BROWSERS=chromium,webkit", out); self.assertIn("node not installed", out)
+        for name in ("test_playwright", "test_missing", "test_webkit"):
+            self.assertRegex(out, r"_ Probe\.%s _" % name)
+        code, out = run("chromium")                                 # Apple's 3.9: Safari's engine is not installed there
+        self.assertEqual(code, 1, out); self.assertIn("2 failed, 1 passed, 2 skipped", out)
+
+    def test_which_skips_count(self):
+        import conftest as C
+        self.assertEqual(C.missing_browser("Skipped: playwright fehlt", ["chromium", "webkit"]), "chromium")
+        self.assertEqual(C.missing_browser("Skipped: WebKit nicht installiert", ["chromium", "webkit"]), "webkit")
+        self.assertEqual(C.missing_browser("Skipped: WebKit nicht installiert", ["chromium"]), "")
+        self.assertEqual(C.missing_browser("Skipped: playwright fehlt", []), "")
+        self.assertEqual(C.missing_browser("Skipped: sqlcipher fehlt", ["chromium", "webkit"]), "")
+        # every reason a browser test gives for skipping is one of these: a new wording would slip through on GitHub
+        here, other = os.path.dirname(os.path.abspath(__file__)), []
+        for path in sorted(glob.glob(os.path.join(here, "test_*.py"))):
+            if os.path.basename(path) == "test_workflows.py":
+                continue
+            with open(path, encoding="utf-8") as f:
+                for reason in re.findall(r"""(?:skipTest|SkipTest)\(\s*["']([^"']*)["']""", f.read()):
+                    if re.search(r"(?i)playwright|webkit|chromium|browser", reason) and not C.missing_browser(reason, ["chromium", "webkit"]):
+                        other.append("%s: %s" % (os.path.basename(path), reason))
+        self.assertEqual(other, [])
+        import fixtures as F
+        with open(os.path.join(here, "test_clickpaths.py"), encoding="utf-8") as f:
+            walks = f.read()
+        self.assertEqual(len(re.findall(r"p\.webkit\.launch\(\)\)?\n\s+except Exception:\n\s+if F\.browser_wanted\(\"webkit\"\):\n\s+raise\b", walks)), 3)
+        self.assertNotRegex(walks, r"except Exception:\n\s+pass\s+# Safari")
+        old = os.environ.get("KONTOR_BROWSERS")
+        try:
+            os.environ["KONTOR_BROWSERS"] = "chromium, WebKit"
+            self.assertTrue(F.browser_wanted("webkit")); self.assertFalse(F.browser_wanted("firefox")); self.assertEqual(C.browsers_wanted(), ["chromium", "webkit"])
+            os.environ["KONTOR_BROWSERS"] = ""
+            self.assertFalse(F.browser_wanted("webkit")); self.assertEqual(C.browsers_wanted(), [])
+        finally:
+            os.environ.pop("KONTOR_BROWSERS", None) if old is None else os.environ.update(KONTOR_BROWSERS=old)
 
 
 def schedule(text):

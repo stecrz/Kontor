@@ -81,6 +81,8 @@ e.g. "Summe 1.200,00 € · 350,00 USD", only "350,00 USD" when all are in it �
 a row can differ from its figure (a transfer, interest booked on a loan account …). "ohne geschätzte Umsätze ohne Kategorie":
 transactions without a category that Kontor only estimated for that figure are not listed. Each line: date, counterparty with
 the purpose below, amount in € (outflows negative; another currency: its code before it). From the cash flow: only that area and the months of the figure.
+With more than 500 matches a line below the list says so ("Gezeigt: die ersten 500 von 1.240.") – all of them on the page
+Umsätze & Belege; a list that could not be loaded shows the reason instead.
 
 ## drawer.check — Abgleich mit der Bilanz
 The check of the cash flow against the balance sheet for one column (title "Abgleich mit der Bilanz · Okt 26"), opened from a

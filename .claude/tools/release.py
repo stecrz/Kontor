@@ -14,16 +14,20 @@ what to do; nothing half is ever pushed.
         --wait: wait for GitHub's tests of this version (at most ~9 min) -- only for a big version; otherwise not: a red run
         shows in the next chat's briefing, which fixes it ("fix ci").
 
-The checks: node --check, pyflakes, ESLint (page changed), the tests the change touches (tests/affected.py) without a browser,
-400 random cases when money logic changed, the starter with Python 3.9 when it changed, the help page's search in a browser
-when the help or its search words changed, and what --tests names (with a browser,
-e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer"). The page tests in a browser run on GitHub for every
+The checks: node --check, pyflakes, ESLint (page changed), the tests the change touches (tests/affected.py) without a browser
+and always the one for personal data (tests/test_privacy.py -- the repository is public; subject and changelog points are read
+with the same patterns before anything is committed), 400 random cases when money logic changed, the starter with Python 3.9
+when it changed, the help page's search in a browser when the help or its search words changed, and what --tests names (with
+a browser, e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer"); once VERSION and the changelog are
+written, the tests that read them. The page tests in a browser run on GitHub for every
 push (Chrome and Safari's engine) -- here they take long and are flaky on a slow machine. The checks run in the background and
 are kept per state of the files: a call waits at most ~9 minutes; still running -> "läuft noch", the same command again waits on.
 
 A conflict while rebasing: the files are named, the rebase stays open -- resolve (keep both sides), `git add`,
-`git rebase --continue`, run the same command again. Exit codes: 0 done, 1 checks failed, 2 usage, 3 conflict, 4 refused,
-5 checks still running."""
+`git rebase --continue`, run the same command again. However a call ends between writing the version and the push's answer
+(a lock, a refusal, the lock itself broken, cut off at the tool's time limit), the clone is back at plain own work (send); one
+that could not do that any more (killed) is mended by the next call (leftover). Exit codes: 0 done, 1 checks failed, 2 usage,
+3 conflict, 4 refused, 5 checks still running; 128 + the signal's number when cut off."""
 import glob
 import hashlib
 import importlib.util
@@ -31,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -47,9 +52,12 @@ OWN = ("VERSION", "CHANGELOG.md")                                   # written by
 CALC = tuple("src/finance/%s.py" % m for m in ("rules", "model", "report", "core", "realestate", "tax")) + ("tests/test_fuzz.py",)   # money logic: more random cases
 STARTER = ("kontor.py", "src/update/pyboot.py", "tests/test_python.py")       # what Apple's Python 3.9 runs
 HELP_SEARCH = ("docs/help.de.md", "docs/help.en.md", "tests/search_words.json", "tests/test_findable.py")  # the help page's search: in a browser
+PRIVACY = "tests/test_privacy.py"                                   # the repository is public: every version, whatever it touches (under a second)
+WRITTEN = ["tests/test_rules.py", "-k", "ChangelogTests or HighlightsTests"]      # the tests that read VERSION and CHANGELOG.md: again once they are written
 POINT = re.compile(r"^[^:\n]{2,40}: \S[^\n]*$")
 BIG = 2 * 1024 * 1024
 WAIT = float(os.environ.get("KONTOR_RELEASE_WAIT", "540"))         # seconds one call waits for the checks
+PUSH_WAIT = float(os.environ.get("KONTOR_PUSH_WAIT", "300"))       # ... and for GitHub to take the push
 
 
 def git(*args, check=False, timeout=120, env=None):
@@ -87,7 +95,9 @@ def files_key(extra, new_files=None):
     idx = os.path.join(STATE, "index")
     os.makedirs(STATE, exist_ok=True)
     if os.path.exists(os.path.join(GIT_DIR, "index")):
-        shutil.copy(os.path.join(GIT_DIR, "index"), idx)
+        # with its time: Git reads a file anew only when it was written in the index's own second or later -- a copy dated now
+        # took a change of the same length, made in the second of the checkout, for none ("Dateien während der Prüfung geändert")
+        shutil.copy2(os.path.join(GIT_DIR, "index"), idx)
     env = dict(os.environ, GIT_INDEX_FILE=idx)
     if new_files is None:
         new_files = sorted(out("ls-files", "--others", "--exclude-standard").split())
@@ -134,7 +144,7 @@ def run_checks(extra):
     start = time.time()
     files = changed_files()
     env = dict(os.environ, TZ="Europe/Berlin")
-    quiet = dict(env, PYTHONPATH=no_browser() + os.pathsep + env.get("PYTHONPATH", ""))
+    quiet = dict(env, PYTHONPATH=no_browser() + os.pathsep + env.get("PYTHONPATH", ""), KONTOR_BROWSERS="")    # (GitHub alone insists on its browsers: tests/conftest.py)
     steps = [("node --check " + f, ["node", "--check", f], env) for f in ("web/app.js", "web/i18n.js", "web/sw.js")
              if os.path.exists(os.path.join(ROOT, f))]
     py = sorted(glob.glob(os.path.join(ROOT, "*.py")) + glob.glob(os.path.join(ROOT, "src", "*", "*.py")) + glob.glob(os.path.join(ROOT, "tests", "*.py"))
@@ -145,8 +155,10 @@ def run_checks(extra):
         if not os.path.exists(eslint):
             return False, "ESLint fehlt: erst `bash .claude/tools/setup.sh`."
         steps.append(("eslint", [eslint, "-c", ".github/eslint.config.mjs", "web"], env))
-    tests = subprocess.run([PY, "tests/affected.py"] + files, cwd=ROOT, capture_output=True, text=True).stdout.split()
-    tests = [t for t in tests if os.path.exists(os.path.join(ROOT, t))]
+    named = subprocess.run([PY, "tests/affected.py"] + files, cwd=ROOT, capture_output=True, text=True)
+    if named.returncode != 0:                   # never a green check on an empty list of tests
+        return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die betroffenen Tests nicht\n%s" % named.stderr.strip()[-600:]
+    tests = [t for t in sorted(set(named.stdout.split()) | {PRIVACY}) if os.path.exists(os.path.join(ROOT, t))]
     pytest = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     if tests:
         steps.append(("Tests " + " ".join(t[6:-3] for t in tests), pytest + tests, quiet))
@@ -271,16 +283,101 @@ def changelog(version, points):
 
 
 def back_to_wip():
-    """The version commit back to plain own work (VERSION and changelog as on the main below it)."""
+    """The version commit -- or the own work with VERSION and changelog already written -- back to plain own work (both files
+    as on the main below it)."""
     git("checkout", "HEAD~1", "--", *OWN, check=True)
     git("commit", "--amend", "-q", "--no-verify", "-m", "wip", check=True)
 
 
+def load(name, *path):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, *path))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def guard():
-    spec = importlib.util.spec_from_file_location("kontor_guard", os.path.join(ROOT, ".claude", "hooks", "guard.py"))
-    g = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(g)
-    return g
+    return load("kontor_guard", ".claude", "hooks", "guard.py")
+
+
+def leftover():
+    """A version commit of this script that never got out: the script ended between making it and the push's answer in a way
+    it could not mend itself (killed at the tool's time limit, the machine gone). Taken back to plain own work, as every other
+    end does (back_to_wip) -- before 3.18.0 it stayed, and the way out the next call named led back to itself once main had
+    moved on. One that is out stays, of course."""
+    m = re.match(r"(\d+\.\d+\.\d+): ", out("log", "-1", "--format=%s"))
+    if not m or out("show", "HEAD:VERSION") != m.group(1) or not out("rev-parse", "--verify", "-q", "HEAD~1"):
+        return
+    git("fetch", "-q", "origin", "main")
+    if git("merge-base", "--is-ancestor", "HEAD", "origin/main").returncode == 0:
+        return                          # it is out
+    if set(OWN) - set(out("diff", "--name-only", "HEAD~1", "HEAD").splitlines()):
+        return                          # (not one of this script's: it writes both files)
+    back_to_wip()
+    say("Ein liegen gebliebener Versions-Commit (%s, nie veröffentlicht) ist zurückgenommen – deine Arbeit darin ist unverändert." % m.group(1))
+
+
+def send(version, subject, points, by, seen, stale):
+    """VERSION and the changelog written, the tests that read them, the version commit made, locked and pushed: "" when it is
+    out, else why it was overtaken (main has moved: once more from the newer main) -- or the script stops and says why.
+    Whatever happens in between -- a test fails, the lock breaks, the push gets no answer, the call is cut off (finally) --,
+    the clone is left with plain own work, never with a version that is not out."""
+    is_out = False
+    try:
+        with open(os.path.join(ROOT, "VERSION"), "w", encoding="utf-8") as f:
+            f.write(version + "\n")
+        changelog(version, points)
+        wrong = written_right()
+        if wrong:
+            stop("Prüfung fehlgeschlagen mit VERSION %s und ihrem Changelog-Abschnitt:\n%s\n(alles: %s)\nNicht veröffentlicht. "
+                 "Beheben, dann denselben Befehl erneut." % (version, wrong, LOG), 1)
+        git("add", *OWN, check=True)
+        git("commit", "--amend", "-q", "--no-verify", "-m", "%s: %s" % (version, subject), "-m", by, check=True)
+        try:
+            why = guard_says(seen)
+        except Exception as e:
+            stop("Die Sperre vor dem Push ist selbst fehlgeschlagen (%s: %s) – nichts veröffentlicht, deine Arbeit liegt als ein Commit "
+                 "hier. Ursache beheben (.claude/hooks/guard.py), dann denselben Befehl erneut." % (type(e).__name__, e), 4)
+        if why.startswith(stale):       # main moved in the seconds since it was fetched: overtaken, as when GitHub refuses the push
+            return why
+        if why:
+            stop("Gesperrt vor dem Push: " + why, 4)
+        try:                            # Git's own hook (.githooks/pre-push) checks once more; it is told where the work began
+            r = git("-c", "push.negotiate=true", "push", "-q", "origin", "HEAD:main", timeout=PUSH_WAIT, env=dict(os.environ, KONTOR_SEEN=seen))
+        except subprocess.TimeoutExpired:
+            stop("Push nach %d Sekunden ohne Antwort abgebrochen – VERSION und Changelog wieder wie auf main, deine Arbeit liegt als ein "
+                 "Commit hier. Ob GitHub ihn doch angenommen hat, zeigt `git fetch origin main && git log -1 origin/main`; sonst denselben "
+                 "Befehl erneut." % PUSH_WAIT, 4)
+        if r.returncode == 0:
+            is_out = True
+            return ""
+        # overtaken: GitHub has a main this push does not hold -- Git's words for it (also when main moved while the push was on
+        # its way: "is at ... but expected ..."), or the push hook's. Anything else (a protected branch, no right to write, no
+        # network, another lock of the hook) is said as it is, not tried again
+        if not re.search(r"fetch first|non-fast-forward|is at [0-9a-f]+ but expected|" + re.escape(stale), r.stderr):
+            stop("Push fehlgeschlagen – nichts veröffentlicht:\n" + r.stderr.strip()[-600:], 4)
+        return r.stderr.strip()[-600:] or "abgelehnt"
+    finally:
+        if not is_out:
+            back_to_wip()
+
+
+def personal(texts):
+    """What of the commit's own words -- [(what, text)]: subject, changelog points, --by -- looks personal, by the same
+    patterns as the files (tests/test_privacy.py): they go into the public history with the version and cannot be taken back."""
+    if not os.path.exists(os.path.join(ROOT, PRIVACY)):
+        return []
+    found = load("kontor_privacy", PRIVACY).found_in
+    return [x for what, text in texts for x in found(what, text)]
+
+
+def written_right():
+    """The tests that read VERSION and CHANGELOG.md, with the new version in them (the checks ran before it was written):
+    "" or what failed."""
+    if not os.path.exists(os.path.join(ROOT, WRITTEN[0])):
+        return ""
+    code, since = run_logged([PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"] + WRITTEN, dict(os.environ, TZ="Europe/Berlin"))
+    return "" if code in (0, 5) else failures(since)            # 5: none of these tests here
 
 
 def guard_says(seen):
@@ -356,14 +453,21 @@ def publish(subject, points, by, wanted, wait, extra):
         git("fetch", "-q", "origin", "main", check=True)
     if os.path.exists(os.path.join(GIT_DIR, "rebase-merge")) or os.path.exists(os.path.join(GIT_DIR, "rebase-apply")):
         stop("Ein Rebase ist noch offen: Konflikte lösen, `git add`, `git rebase --continue`, dann erneut.", 3)
+    leftover()
     base = out("merge-base", "HEAD", "origin/main")
+    if not base:                        # a shallow clone whose history no longer reaches main: never "nothing to publish"
+        stop("Kein gemeinsamer Stand mit origin/main in diesem Klon (flach geholt? `git rev-parse --is-shallow-repository`) – mehr "
+             "Geschichte holen: `git fetch --deepen=200 origin main` (reicht es nicht: erneut, oder `git fetch --unshallow origin main`), "
+             "dann denselben Befehl erneut. Nichts veröffentlicht, deine Änderungen liegen unverändert hier.", 4)
     git("add", "-A", check=True)
     big = [f for f in out("diff", "--cached", "--name-only", "--diff-filter=A", base).splitlines()
            if os.path.isfile(os.path.join(ROOT, f)) and os.path.getsize(os.path.join(ROOT, f)) > BIG]
     if big:
         stop("Neue große Dateien (über 2 MB) – gehören die wirklich ins Repo? %s\nSonst entfernen bzw. in .gitignore." % ", ".join(big), 4)
     if [f for f in out("diff", "--cached", "--name-only", base).splitlines() if f in OWN]:
-        stop("VERSION und CHANGELOG.md schreibt nur dieses Skript: `git checkout origin/main -- VERSION CHANGELOG.md`, Punkte als Argumente.", 4)
+        # (against the commit the work sits on -- not origin/main: once main has moved on, that led back to this very stop)
+        stop("VERSION und CHANGELOG.md schreibt nur dieses Skript: `git checkout %s -- VERSION CHANGELOG.md` (der Stand, auf dem deine "
+             "Arbeit sitzt), Punkte als Argumente." % base[:12], 4)
     if not out("diff", "--cached", "--name-only", base):
         forget_seen()
         stop("Nichts zu veröffentlichen.", 0)
@@ -372,6 +476,7 @@ def publish(subject, points, by, wanted, wait, extra):
         f.write(seen + "\n")
     git("reset", "-q", "--soft", base, check=True)                     # own work as one commit on the main it was built on
     git("commit", "-q", "--no-verify", "-m", "wip", check=True)
+    refused, stale = "", guard().STALE
     for attempt in range(4):
         git("fetch", "-q", "origin", "main", check=True)
         if git("merge-base", "--is-ancestor", "origin/main", "HEAD").returncode != 0:
@@ -394,17 +499,8 @@ def publish(subject, points, by, wanted, wait, extra):
             say("main ist während der Prüfung weiter – neu daraufsetzen.")
             continue
         version = bump(out("show", "origin/main:VERSION"), wanted)
-        with open(os.path.join(ROOT, "VERSION"), "w", encoding="utf-8") as f:
-            f.write(version + "\n")
-        changelog(version, points)
-        git("add", *OWN, check=True)
-        git("commit", "--amend", "-q", "--no-verify", "-m", "%s: %s" % (version, subject), "-m", by, check=True)
-        why = guard_says(seen)
-        if why:
-            back_to_wip()
-            stop("Gesperrt vor dem Push: " + why, 4)
-        r = git("-c", "push.negotiate=true", "push", "-q", "origin", "HEAD:main", timeout=300)
-        if r.returncode == 0:
+        refused = send(version, subject, points, by, seen, stale)
+        if not refused:
             forget_seen()
             sha = out("rev-parse", "HEAD")
             git("fetch", "-q", "origin", "main")
@@ -415,11 +511,8 @@ def publish(subject, points, by, wanted, wait, extra):
             if wait:
                 wait_for_github(sha)
             return
-        back_to_wip()
-        if not re.search(r"rejected|fetch first|non-fast-forward|failed to push", r.stderr):
-            stop("Push fehlgeschlagen:\n" + r.stderr.strip()[-600:], 4)
         say("Ein anderer Chat war schneller – neu daraufsetzen, prüfen, nächste Nummer.")
-    stop("Viermal überholt – denselben Befehl erneut.", 4)
+    stop("Viermal überholt – denselben Befehl erneut. Zuletzt:\n" + refused, 4)
 
 
 def main():
@@ -459,7 +552,14 @@ def main():
     bad = [p for p in points if not POINT.match(p)]
     if bad:
         stop("Changelog-Punkt je eine Zeile mit Bezug vorn („KI-Assistent: …“, nur Regeln/Tests/CI: „Entwicklung: …“): %s" % bad[0], 2)
-    publish(subject, points, by_line(by), wanted, wait, extra)
+    by = by_line(by)
+    found = personal([("Betreff", subject)] + [("Changelog-Punkt", p) for p in points] + [("--by", by)])
+    if found:                           # before anything is committed: the repository is public, its history stays
+        stop("Persönliches in dem, was mit der Version veröffentlicht würde (öffentliches Repo, nicht zurückzuholen) – ohne es neu "
+             "schreiben:\n- " + "\n- ".join(found), 4)
+    for sig in (signal.SIGTERM, signal.SIGHUP):     # cut off (the tool's time limit): ends as an exit, so that what is half done is taken back
+        signal.signal(sig, lambda number, frame: sys.exit(128 + number))
+    publish(subject, points, by, wanted, wait, extra)
 
 
 if __name__ == "__main__":

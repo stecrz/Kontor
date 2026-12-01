@@ -293,34 +293,48 @@ _NOT_IN_A_WORD = r"(?<![%s])" % _L, r"(?![%s])(?!-[%s])" % (_L, _L)       # not 
 #   w  Code, Schlüssel, Key by themselves -- everyday words: only what stands right behind them, or behind "ist" and ":", counts
 #   l  a lock with a combination (Kombination, Zahlenschloss, Tresor, Safe) -- everyday words too: only digits in groups behind
 #      them (12 34 56), a number right behind them or behind what they lock (Zahlenschloss Fahrrad 4711), digits as words
-_SECRET_P = (r"[%s]*(?:passwort(?:e|es|s)?|passw(?:ö|oe)rtern?|passwords?|passphrases?|kennwort(?:e|es|s)?|kennw(?:ö|oe)rtern?)" % _L
-             + r"|pw|pwd|passcodes?|secrets?|tokens?|log-?ins?|zugangscodes?|(?:zugangs|anmelde|log-?in)[\s-]?daten|credentials"
+#   q  a security question: its answer is what follows ":", "ist", "lautet" or "Antwort" in the sentence
+_SECRET_P = (r"[%s]*(?:passwort(?:e|es|s)?|passw(?:ö|oe)rtern?|passwords?|passphrases?|kennwort(?:e|es|s)?|kennw(?:ö|oe)rtern?|passw\.)" % _L
+             + r"|pw|pwd|p/w|(?-i:pass)(?=\s*[:=])|passcodes?|secrets?|tokens?|log-?ins?|zugangscodes?|(?:zugangs|anmelde|log-?in)[\s-]?daten|credentials"      # (Passw.: ..., pass: ..., p/w ...)
              r"|(?:api|private|secret|recovery|security|licen[cs]e|product|activation|master|wi-?fi|wlan)[\s_-]?keys?"
              r"|(?:recovery|seed|wallet|backup|mnemonic)[\s-]?(?:phrases?|phrasen|w(?:ö|oe)rter|words)|mnemonics?|wiederherstellungs(?:phrasen?|w(?:ö|oe)rter|satz)"
+             r"|(?:code|geheim|losungs|sicherheits|schl(?:ü|ue)ssel|zugangs)w(?:ort(?:e|es|s)?|(?:ö|oe)rtern?)"
              r"|(?:api[\s_-]?|wiederherstellungs|sicherheits|lizenz|produkt|aktivierungs|zugangs|geheim|privat|master|haupt|wlan-?|netzwerk|entsperr|krypto|verschl(?:ü|ue)sselungs)"
              r"schl(?:ü|ue)ssel[ns]?")
 _SECRET_N = (r"(?:(?:karten|handy|sim|konto|online|banking|ec|giro|app|super|telefon|depot|m|i|sms|push|photo|chip|smart|flicker|qr)[\s-]?)?(?:pins?|pin[\s-]?codes?|puks?|tans?)"
-             r"|cvv2?|cvc2?|geheimzahl(?:en)?|pr(?:ü|ue)fziffern?|kartenpr(?:ü|ue)fnummern?|(?:kredit|bank|giro|ec-?)?kartennummern?|card[\s-]?numbers?"
-             r"|(?:sicherheits|entsperr|freischalt|aktivierungs|best(?:ä|ae)tigungs|t(?:ü|ue)r|tresor|alarm|geheim|master|backup|recovery|log-?in|einmal|sms-?|security|access|unlock|door)"
-             r"[\s-]?codes?")
+             r"|cvv2?|cvc2?|geheim(?:zahl(?:en)?|nummern?)|pr(?:ü|ue)fziffern?|(?:karten)?pr(?:ü|ue)fnummern?|(?:kredit|bank|giro|ec-?)?kartennummern?|card[\s-]?numbers?|tan-?listen?"
+             r"|(?:sicherheits|entsperr|freischalt|aktivierungs|best(?:ä|ae)tigungs|t(?:ü|ue)r|tresor|alarm|geheim|master|backup|recovery|log-?in|einmal|sms-?|security|access|unlock|door"
+             r"|handy|i?phone|ipad|smartphone|tablet|laptop|mac|pc|computer|safe|garagen?|haust(?:ü|ue)r|tor|router|karten|zahlen"
+             # ... of what is locked with digits: Garagentor-Code, Schlüsselkasten-Code, Alarmanlagen-Code, Kellertür-Code
+             r"|(?:garagen|hof|einfahrts|roll)tor|[A-Za-zÄÖÜäöüß]*t(?:ü|ue)r|(?:schl(?:ü|ue)ssel|brief)kasten|alarmanlagen?|schlie(?:ß|ss)fach|spind|keller|fahrrad|schloss|eingangs?"
+             r"|b(?:ü|ue)ro|wohnungs?)[\s-]?codes?"
+             r"|(?:display|bildschirm|handy|tasten|ger(?:ä|ae)te|code)[\s-]?sperren?")       # Displaysperre: 258025
 _SECRET_L = (r"[%s]*kombination(?:en)?|(?:zahlen|fahrrad|vorh(?:ä|ae)nge|koffer|b(?:ü|ue)gel|ketten|spind)schl(?:o|ö|oe)ss(?:es|er|ern)?|[%s]*tresor(?:e|s|en)?"
-             r"|(?-i:Safes?)|combinations?|(?:combination|bike|pad)[\s-]?locks?" % (_L, _L))       # (Safe: the noun, with its capital -- "safe" is an everyday word)
-_SECRET = re.compile(r"(?:%s(?:[%s]+-)*(?:(?P<p>%s)|(?P<n>%s)|(?P<l>%s))|(?<![%s-])(?P<w>codes?|schl(?:ü|ue)ssel[ns]?|keys?))%s"
-                     % (_NOT_IN_A_WORD[0], _L, _SECRET_P, _SECRET_N, _SECRET_L, _L, _NOT_IN_A_WORD[1]), re.I)
-# a password by its own name (not a login, a token, a key of a door): the word right behind it is its value, unless it is an everyday word
-_PASSWORD = re.compile(r"pass|kennw|pwd?$|phrase|w(?:ö|oe)rter|words|mnemonic|wlan|wi-?fi|netzwerk", re.I)
+             r"|(?-i:[A-ZÄÖÜ][a-zäöüß]*schl(?:o|ö|oe)ss(?:es|er|ern)?|Schl(?:o|ö|oe)ss(?:es|er|ern)?|Spind(?:e|es|s)?|Safes?)"        # (the nouns, with their capital: "safe", "beschloss" are everyday words)
+             r"|combinations?|(?:combination|bike|pad)[\s-]?locks?" % (_L, _L))
+_SECRET_Q = r"sicherheits(?:fragen?|antwort(?:en)?)|geheimfragen?|(?:security|secret)[\s-](?:questions?|answers?)|m(?:ä|ae)dchennamen?|maiden\s+names?"      # (what such a question asks for)
+_SECRET = re.compile(r"(?:%s(?:[%s]+-){0,4}(?:(?P<p>%s)|(?P<n>%s)|(?P<l>%s)|(?P<q>%s))|(?<![%s-])(?P<w>codes?|schl(?:ü|ue)ssel[ns]?|keys?))%s"
+                     % (_NOT_IN_A_WORD[0], _L, _SECRET_P, _SECRET_N, _SECRET_L, _SECRET_Q, _L, _NOT_IN_A_WORD[1]), re.I)
+# a password by its own name (not a login, a token, a key of a door): the word right behind it is its value, unless it says something about it
+_PASSWORD = re.compile(r"pass|kennw|pwd?$|p/w|phrase|wort(?:e|es|s)?$|w(?:ö|oe)rtern?$|words|mnemonic|wlan|wi-?fi|netzwerk", re.I)
+_SEED_NAME = re.compile(r"phrase|w(?:ö|oe)rter|words|mnemonic|seed", re.I)
+_WEAK = re.compile(r"tokens?|secrets?", re.I)          # everyday words (Die Token der KI ...): a number counts only right behind them, or behind "ist", ":"
 _QUOTE = "\"'„“‚‘«»"
-_FILLER = (r"jetzt|nun|neu|neuerdings|ab\s+sofort|aktuell|derzeit|momentan|k(?:ü|ue)nftig|wieder|immer|noch|weiterhin|seit\s+heute|now|currently|still|again"
+_FILLER = (r"jetzt|nun|neu|neuerdings|ab\s+sofort|aktuell|derzeit|momentan|k(?:ü|ue)nftig|wieder|immer|noch|weiterhin|seit\s+heute|now|currently|still|again|nicht\s+mehr|no\s+longer"
            r"|die|der|das|the|nr\.?|nummer|number")                    # words between "ist" and the value that say nothing (ist jetzt ..., lautet wieder ...)
-_LINK = re.compile(r"(?:[:=]|(?<![%s])(?:lautet|ist|is|war|was|hei(?:ß|ss)t)(?![%s]))(?:\s*(?<![%s])(?:%s)(?![%s])[,:]?)*\s*[%s]?" % (_L, _L, _L, _FILLER, _L, _QUOTE), re.I)
-_LINKED = re.compile(r"(?:[:=]|(?<![%s])(?:lautet|ist|is|war|was|hei(?:ß|ss)t))$" % _L, re.I)
+# what leads to a value: ":", "=", "ist", "lautet", "heißt" -- and a dash or an arrow set apart (Passwort – Tulpenfeld, Passwort → tulpenfeld)
+_LINK = re.compile(r"(?:->|=>|[:=→]|(?<=\s)[–—-](?=\s)|(?<![%s])(?:lautet|ist|is|war|was|hei(?:ß|ss)t)(?![%s]))(?:\s*(?<![%s])(?:%s)(?![%s])[,:]?)*\s*[%s]?"
+                   % (_L, _L, _L, _FILLER, _L, _QUOTE), re.I)
+_LINKED = re.compile(r"(?:[:=→>]|\s[–—-]|(?<![%s])(?:lautet|ist|is|war|was|hei(?:ß|ss)t))$" % _L, re.I)
+_DASH = re.compile(r"[–—\-→]|=>")
 _FILLED = re.compile(r"(?<![%s])(?:%s)$" % (_L, _FILLER), re.I)
 _TOKEN = re.compile(r"[^\s%s(),;]+" % _QUOTE)
 _COUNT = re.compile(r"\d{1,2}(?:-?[%s]+)+|[qQ][1-4](?:[-/]?(?:19|20)?\d\d)?|(?:19|20)\d\der" % _L)       # 4-stellig, 2-Faktor, 30-Tage-Frist, 2x, Q3-2026, 2025er: no value
 _NO_VALUE = frozenset("wpa2 wpa3 fido2 u2f oauth2 sha256 aes256 mp3 mp4 3ds a4".split())
 # written with a capital inside and no password for all that
 _BRANDS = frozenset("paypal iphone ipad imac icloud macbook macos moneymoney filevault youtube whatsapp linkedin github onedrive keepass keepassxc lastpass touchid faceid "
-                    "hypovereinsbank diba phototan pushtan chiptan mtan smstan itan datev elster mastercard girocard".split())
+                    "hypovereinsbank diba phototan pushtan chiptan mtan smstan itan datev elster mastercard girocard "
+                    "bitwarden 1password dashlane enpass nordpass roboform keychain protonpass schlüsselbund".split())      # ... and where passwords are kept (Passwort: Bitwarden)
 _UNIT = re.compile(r"\s*(?:%|€|eur\b|euro\b|uhr\b|stellig|stellen\b|ziffern\b|zeichen\b|digits?\b|characters?\b|jahre?n?\b|monate?n?\b|tage?n?\b|wochen\b|stunden\b|minuten\b|mal\b|x\b"
                    r"|km\b|kg\b|m²|qm\b|years?\b|months?\b|weeks?\b|days?\b|hours?\b|times\b|k\b|mio\b|tsd\b|versuche?n?\b|attempts?\b)", re.I)
 _SERVICE = re.compile(r"(?<![%s])(?:f(?:ü|ue)r|bei|beim|von|vom|for|at|of)(?:\s+(?:der|die|das|dem|den|des|the|mein\w*|unser\w*|my|our))?\s+[%s]?$" % (_L, _QUOTE), re.I)
@@ -330,20 +344,70 @@ _SOFT = frozenset("sicher unsicher lang kurz neu alt gleich anders falsch richti
                   "wichtig egal schwer leicht einfach kompliziert sicherer besser gültig ungültig ok okay sehr zu nirgends überall hier dort "
                   "safe secure strong weak long short new old same different fine good bad unknown known secret private hidden".split())
 _ADJ = re.compile(r"(?:ab|an|auf|aus|be|ein|mit|nach|um|vor|weg|zu|zurück|hinter|ver)?ge[a-zäöüß]{2,}(?:t|en)|[a-zäöüß]{3,}(?:lich|ig|bar|sam|los|haft|isch|iert|ed|ly)")
-_ALONE = re.compile(r"\s*(?:$|[,.;!?)%s]|(?:und|and|oder|or)(?![%s]))" % (_QUOTE, _L), re.I)
-_SAID_AS = re.compile(r"\s*(?:[:=]|lautet|hei(?:ß|ss)t)", re.I)            # links that name the value (Passwort: ..., lautet ..., heißt ...)
+_ALONE = re.compile(r"\s*(?:$|[,.;!?)/%s]|(?:und|and|oder|or)(?![%s]))" % (_QUOTE, _L), re.I)
+_SAID_AS = re.compile(r"\s*(?:->|=>|[:=→–—\-]|lautet|hei(?:ß|ss)t)", re.I)      # links that name the value (Passwort: ..., lautet ..., heißt ..., Passwort – ...)
 _NUMBER_WORDS = re.compile(r"(?<![%s])(?:(?:null|eins?|zwei|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht|neun|zero|one|two|three|four|five|six|seven|eight|nine)"
                            r"(?:[\s,-]+|$)){3,}" % _L, re.I)                  # PIN: vier sieben eins eins
 # the parts a number written out is made of (siebenundvierzig: sieben, vierzig) ...
-_NUMERAL = (r"drei(?:ß|ss)ig|vierzig|f(?:ü|ue)nfzig|sechzig|siebzig|achtzig|neunzig|zwanzig|sechzehn|siebzehn|hundert|tausend|sieben|null|eine|eins|ein|zwei|zwo|drei|vier"
+_NUMERAL = (r"doppel|double|triple|drei(?:ß|ss)ig|vierzig|f(?:ü|ue)nfzig|sechzig|siebzig|achtzig|neunzig|zwanzig|sechzehn|siebzehn|hundert|tausend|sieben|null|eine|eins|ein|zwei|zwo|drei|vier"
             r"|f(?:ü|ue)nf|sechs|acht|neun|zehn|elf|zw(?:ö|oe)lf|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand"
             r"|eleven|twelve|seven|three|eight|zero|four|five|nine|one|two|six|ten")
 _NUMERAL_WORD = re.compile(r"(?:%s|und|and|-)+" % _NUMERAL, re.I)          # ... and a word made of nothing else
 _NEXT_WORD, _NEXT_NUMERAL = re.compile(r"[\s,]*([%s]+)" % _L), re.compile(r"[\s,]*([%s-]+)" % _L)
-_SEED_SAID = re.compile(r"(?<![%s])(?:recovery|seed|mnemonic|wiederherstellung)\s*[:=]" % _L, re.I)      # a seed phrase by half its name (Recovery: apple banana ...)
-# the word right behind a password's name (WLAN-Passwort Gartenzwerg) -- or, at the end, behind what it is for (Kennwort fürs Depot Rosenhain)
-_PASSWORD_VALUE = re.compile(r"(?:(?:f(?:ü|ue)rs?|bei|beim|vom|von|for|at|of)\s+(?:(?:der|die|das|dem|den|des|the|mein\w*|unser\w*|my|our)\s+)?[%s]+\s+(?=[A-ZÄÖÜ][%s]+%s))?"
-                             r"([%s]+(?:-[%s]+)*)(?![%s\d])" % (_L, _L, _ALONE.pattern, _L, _L, _L))
+# a seed phrase by half its name, with four words and more behind it (Recovery: apple banana ..., Wallet apple banana ...) ...
+_SEED_SAID = re.compile(r"(?<![%s-])(?:recovery|seed|mnemonic|wiederherstellung|wallet)(?:[\s-]?(?:phrase|w(?:ö|oe)rter|words))?\s*[:=]?\s*(?=[a-z])" % _L, re.I)
+# ... by its words alone: behind "Wörter:", or twelve words of three to eight small letters in a row (as the lists of seed words hold them)
+_SEED_WORDS = re.compile(r"(?<![%s])(?:[Ww](?:ö|oe)rter|[Ww]ords)\s*[:=]\s*(?:[a-z]{3,8}[\s,]+){3,}[a-z]{3,8}(?![%s])|(?<![%s])((?:[a-z]{3,8}[ ,]+){11,}[a-z]{3,8})(?![%s])" % (_L, _L, _L, _L))
+_UNLOCKS = re.compile(r"(?<![%s])(?:entsperr|unlock|(?:ö|oe)ffne|schalte)[%s]*[^.;!?]{0,30}?(?<![%s])(?:mit|with)\s+(?:(?:der|dem|the|code|pin|zahl|nummer|number)\s+){0,2}\d(?:[ \-]?\d){2,}(?![\d.,]\d)"
+                      r"|(?<![%s])geht\s+(?:nur\s+)?mit\s+\d(?:[ \-]?\d){2,}\s+auf(?![%s])"
+                      r"|(?<![%s])tipp[%s]*\s+(?:(?:ich|man|wir|du)\s+)?(?:(?:die|den|das)\s+)?\d(?:[ \-]?\d){2,}\s+ein(?![%s])"
+                      % ((_L,) * 8), re.I)           # Mein Handy entsperrt man mit 2580 · Die Haustür geht mit 1907 auf · Am Tor tippe ich 2468 ein
+# a key in groups (a recovery key: ABCD-EFGH-IJKL-MNOP, 123456-234567-345678-456789)
+_KEY_GROUPS = re.compile(r"(?<![A-Za-z0-9-])(?:[A-Z0-9]{4,6}-){3,}[A-Z0-9]{4,6}(?![A-Za-z0-9-])")
+# where one signs in -- behind it, after ":" or a "/", a word shaped like a password tells one (Zugang Elster: Tulpe#99, Onlinebanking mmuster/Tulpe99)
+_ACCESS = re.compile(r"(?<![%s])(?:[%s]*zug(?:ang|(?:ä|ae)nge)|online-?banking|wlan|wi-?fi|icloud|anmeld(?:ung|ename))(?![%s])" % (_L, _L, _L), re.I)
+_MAIL = re.compile(r"[\w.+-]{1,64}@[\w-]+\.[\w.-]+")
+# what a code or a key belongs to when it is none to open anything with -- right before or behind it: a payment's reference, a line of a form, a cost centre, how costs are shared
+_REFERENCE = re.compile(r"(?<![%s])(?:verwendungszweck(?:e|s)?|kostenstellen?|kostenverteilung|umlagen?|verteilung|nebenkosten|betriebskosten|miteigentumsanteile?|mietspiegel"
+                        r"|abrechnung(?:en)?|rechnung(?:en)?|zeile|(?-i:Anlage\s+[A-Z]+)|steuerklasse|lohnsteuer[%s]*)(?![%s])" % (_L, _L, _L), re.I)       # (not a transfer: its code is a TAN)
+_OF = re.compile(r"(?:\s+(?:der|des|die|den|dem|das|f(?:ü|ue)rs?|zur|zum|im|in|vom|von|auf|of|for|the)(?![%s])){0,3}\s*" % _L, re.I)       # (Schlüssel der ..., Code für die ...)
+_ISIN, _WKN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}\d"), re.compile(r"[A-Z0-9]{6}")           # a security by its number: no code to open anything with ...
+_DEPOT = re.compile(r"(?<![%s])(?:depots?|wkn|isin|wertpapier[%s]*|aktien?|etfs?|fonds|positionen?|st(?:ü|ue)ck|anteile?|ticker)(?![%s])" % (_L, _L, _L), re.I)       # ... the WKN where one speaks of securities
+# a secret said to be a day or a year of someone's life, with the day behind it (... ist das Geburtsdatum von Oma: 12.03.1941, ... ist das Hochzeitsjahr 2011)
+_DAY_OF_LIFE = re.compile(r"(?:(?<![%s])(?:ist|sind|lautet|wie|is|like)|[:=])\s*(?:(?:das|der|die|den|dem|mein[%s]*|dein[%s]*|unser[%s]*|sein[%s]*|ihr[%s]*|the|my|our|her|his)\s+)?"
+                          r"(?:geburts(?:datum|tag|jahr)|hochzeits(?:tag|jahr|datum)|jahrestag|birthday|birth\s?(?:date|year)|date\s+of\s+birth|anniversary|wedding\s+(?:day|date|year))" % ((_L,) * 6), re.I)
+# a secret told in part: beginnt mit Tulpe und endet mit 77
+_PARTLY = re.compile(r"(?<![%s])(?:beginnt|startet|endet|f(?:ä|ae)ngt|h(?:ö|oe)rt|starts|begins|ends)\s+(?:mit|auf|with|in)\s+[%s]?([^\s,;%s]+)" % (_L, _QUOTE, _QUOTE), re.I)
+# ... letter by letter: T u l p e 9 9, T-u-l-p-e
+_SPELT = re.compile(r"(?<![\w-])(?:[^\W_][ \-]){3,}[^\W_](?![\w-])")
+# ... behind "nämlich": das gleiche wie beim WLAN, nämlich Gartenzwerg
+_NAMELY = re.compile(r"(?<![%s])(?:n(?:ä|ae)mlich|und\s+zwar|namely)\s+[%s]?([%s]+)[%s]?" % (_L, _QUOTE, _L, _QUOTE), re.I)
+# how many secrets a sentence may name: one that names more is taken for one itself (nobody writes so; it keeps the check quick)
+SECRETS_MAX = 40
+_WORD, _SPACES = re.compile(r"[%s]+(?:-[%s]+)*" % (_L, _L)), re.compile(r"[ \t]*")
+# what a password is for, between its name and its value: a preposition or an article before a name (fürs Depot, der Bank, im Büro), where it is used
+_FOR = frozenset("für fuer fürs fuers bei beim vom von im in am an auf zum zur der die das dem den des meiner meines meinem meine mein unserer unseres unserem unsere unser "
+                 "the for at of my our".split())
+_PLACE = frozenset("zuhause daheim dort hier unterwegs privat beruflich".split())
+_GOES_ON = re.compile(r"\s*(?:(?:gilt|f(?:ü|ue)rs?|for)(?![%s])|(?:ist|is|lautet|hei(?:ß|ss)t)\s*(?:$|[,.;!?]))" % _L, re.I)      # what follows a value: Sommerregen gilt ..., tulpe für alles, ... tulpenfeld ist,
+_named = lambda w: w[:1].isupper() or w.lower() in _BRANDS
+# a clause that ends with its verb: the word behind the password's name there is the verb, not its value (..., dass das Passwort hält)
+_SUBORDINATE = re.compile(r"(?:^|[,;:(])\s*(?:dass|weil|ob|wenn|falls|damit|sobald|solange|obwohl|bevor|nachdem|that|if|because|when|whether|until|once)\s+(?:[^\s,;:]+\s+){0,3}$", re.I)
+# a participle or the like by its form (beantragt, verfällt, dringend, ungeeignet) -- with _ADJ what a word in small letters is when it says how the password is
+_PARTICIPLE = re.compile(r"(?:be|er|ver|ent|zer|über|unter)[a-zäöüß]{3,}t|[a-zäöüß]{4,}end|un[a-zäöüß]{4,}t")
+# what a password "is" without being its value (Das Passwort ist Pflicht, ist Sache meiner Frau, ist Standard vom Router)
+_PREDICATE = frozenset("pflicht sache chefsache privatsache vertrauenssache nebensache ehrensache voraussetzung standard geheimnis vorschrift bedingung thema problem "
+                       "geschichte teil eigentum quatsch unsinn mist pflichtfeld bestandteil grundlage".split())
+# verbs that go with a password, as they end a sentence (Passwort ändern, password sharing): any other word in small letters on -en or -ing there is its value (Passwort kuchen)
+_VERBS = frozenset("""ändern wechseln vergessen merken speichern notieren aufschreiben eingeben zurücksetzen erneuern teilen weitergeben verraten schicken senden nutzen benutzen
+verwenden wählen generieren erstellen anlegen vergeben setzen festlegen tauschen austauschen löschen prüfen testen suchen finden wiederfinden brauchen haben kennen wissen behalten
+einrichten hinterlegen verwahren sichern schützen knacken hacken erraten anfordern beantragen anfragen erfragen bekommen erhalten holen abholen aktualisieren verlängern ablaufen
+verfallen entfallen sperren entsperren freischalten bestätigen wiederholen eintippen tippen schreiben lesen vorlesen ansehen zeigen sagen nennen mitteilen diktieren ersetzen
+übertragen kopieren einfügen drucken ausdrucken verschlüsseln fehlen gelten stimmen passen reichen liegen stehen bleiben kommen gehen laufen funktionieren verlieren stehlen
+klauen ausspähen abgreifen werden sein sollen müssen können dürfen wollen lassen machen tun geben nehmen bringen legen stellen stecken herausgeben rausgeben abgeben angeben
+absichern zusammen hinein herein heraus
+sharing changing rotating resetting cracking guessing typing saving storing keeping using reusing managing generating updating testing checking hashing phishing leaking logging
+missing expiring working failing remembering forgetting entering writing reading sending showing telling asking needing having being doing going coming anything""".split())
 # Words that say something about a password without being one -- behind "Passwort", "ist", ":" (what it does, how it is, where
 # it lies, what it is for). Any other word there counts as its value: rather a note too few than a password kept.
 _EVERYDAY = frozenset("""ändere ändert änderst änderte wechsle wechselt wechselte merke merkt speichere speichert notiere notiert schreibe schreibt nutze nutzt benutze benutzt
@@ -365,12 +429,19 @@ online offline zuerst danach vorher nachher sofort schnell lieber erst nochmal e
 dauernd zuletzt zunächst letztens vorgestern ansonsten sonst stets gern gerne unbedingt keinesfalls niemandem jemandem irgendwie irgendwas
 since unless though although whether without within during between against despite every each both either neither someone anyone nobody myself itself please today tomorrow
 yesterday first later yet instead somewhere anywhere elsewhere anymore maybe perhaps probably never ever sometimes
+siehe älter jünger neuer länger kürzer gleiche gleichen selbe selben als öfter öfters vorhin soeben separat parallel stattdessen zuvor raus weiter vorbei blind manuell notfalls
+gab nahm fand schrieb verlor hieß wusste kannte hing las sah rief ließ trug traf fiel half bat inklusive exklusive kaputt futsch uralt leer doof blöd komplex mies verschieden inkorrekt simpel banal lahm gone lost unsafe invalid aktiv inaktiv
+sparkasse volksbank raiffeisenbank commerzbank postbank comdirect consorsbank targobank santander amazon google microsoft netflix spotify telekom vodafone fritzbox
+finanzamt steuerberater ebay facebook instagram outlook gmail gmx windows
+geburtsdatum geburtsdaten geburtstag datum wort satz spruch zitat standard werkseinstellung zahlen ziffern buchstaben zeichen sonderzeichen dringend dient eignet zählt hängt klebt folgt verfällt umfasst tippt findet
 null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf zero one two three four five six seven eight nine ten""".split())
 _SENTENCE = re.compile(r"(?<=[a-zäöüß)\]%s]{2}[.!?])\s+(?=[%s(]?[A-ZÄÖÜ])|\n+" % (_QUOTE, _QUOTE))       # (not after "3." or "Nr.": rather a sentence too long than a value cut off from its word)
 _CODE_PART = re.compile(r"[A-Za-z0-9_+=]{20,}")      # a long random code: a part of twenty and more characters with small and capital letters and digits
 # ... or one behind the word a request carries its key with (Bearer ...), or with the mark of a service's key before it (sk-..., tvly-..., ghp_...)
-_KEY_SHAPED = re.compile(r"(?<![%s])(?:bearer|authorization)[\s:=\"']+(?:bearer\s+)?([A-Za-z0-9_\-.+/=]{16,})"
-                         r"|(?<![A-Za-z0-9])(?-i:sk|tvly|gh[pousr]|github_pat|glpat|xox[abpsr]|hf|shpat)[-_]([A-Za-z0-9_\-]{16,})" % _L, re.I)      # (the marks in small letters, as keys carry them: not "SK-...")
+# ... or a bare run of hex digits (a key or a hash of one: thirty-two and more)
+_KEY_SHAPED = re.compile(r"(?<![%s])(?:bearer|authorization)[\s:=\"']+(?:(?:bearer|basic)\s+)?([A-Za-z0-9_\-.+/=]{16,})"
+                         r"|(?<![A-Za-z0-9])((?-i:sk|tvly|gh[pousr]|github_pat|glpat|xox[abpsr]|hf|shpat)[-_][A-Za-z0-9_\-]{16,}|sk-ant-[A-Za-z0-9_\-]{12,})"      # (the marks in small letters, as keys carry them: not "SK-Konto ...")
+                         r"|(?<![A-Za-z0-9])([0-9a-f]{32,})(?![A-Za-z0-9])" % _L, re.I)
 _DIGITS = re.compile(r"(?<!\w)\d(?:[ .\-]?\d)*(?!\w)")                # a run of digits, also in groups
 _CARD_WORD = re.compile(r"(?<![%s])(?:[%s]*karten?|cards?|visa|master(?:card)?|amex|american\s+express|maestro|girocard|giro|discover|diners|jcb|unionpay|debit|kredit\w*)(?![%s])" % (_L, _L, _L), re.I)
 # what says that a long number is no card (right before it): Vertragsnummer 1234 ..., Tel. ..., IMEI ...
@@ -405,12 +476,16 @@ def _card_number(text: str) -> bool:
     """A card number of any brand: twelve to nineteen digits (in one piece or in groups, with spaces or hyphens) that pass the
     check digit -- as a whole, or its card-shaped part with an expiry date or check number behind it. Not an IBAN, a phone
     number (+49 ...), a row of years, or a number the words before it name as something else (Vertragsnummer ..., unless the
-    sentence speaks of a card). Visa, Mastercard and Amex as before: wherever they stand, however they are grouped."""
+    sentence speaks of a card). Visa, Mastercard and Amex as before: wherever they stand, however they are grouped -- only
+    in one piece behind such a word they are that word's number (Depotnummer 4012888888881881)."""
     for m in _DIGITS.finditer(text):
         before = text[max(0, m.start() - 40):m.start()]
         if re.search(r"[A-Z]{2}\d{2} ?$", before[-6:]):                # (the digits of an IBAN are no card)
             continue
         groups = re.split(r"[ .\-]", m.group(0))
+        other = _NO_CARD.search(before) is not None and _CARD_WORD.search(text) is None
+        if other and len(groups) == 1:                   # Depotnummer 4012888888881881: in one piece, named as something else
+            continue
         for i in range(len(groups)):                     # the card's own groups, whatever stands before or behind them
             d = ""
             for g in groups[i:]:
@@ -419,7 +494,7 @@ def _card_number(text: str) -> bool:
                     return True
                 if len(d) > 16:
                     break
-        if before.rstrip().endswith("+") or (_NO_CARD.search(before) and not _CARD_WORD.search(text)):
+        if before.rstrip().endswith("+") or other:
             continue
         for part in m.group(0).split("."):               # any other brand: spaces and hyphens only (a full stop: dates, amounts)
             gs = [g for g in re.split(r"[ \-]", part) if g]
@@ -435,38 +510,74 @@ def _card_number(text: str) -> bool:
     return False
 
 
+def _shaped(v: str) -> bool:
+    """Whether a word is shaped like a password: six characters and more, a small letter in it and a digit or a sign no word
+    holds (Tulpe99, Tulpe#99, Gartenzwerg2020) -- not a count (30-Tage-Frist), an amount, an address, the name of a service."""
+    v = v.strip(".,;:")
+    return (len(v) >= 6 and re.search(r"[a-zäöüß]", v) is not None and re.search(r"[\d#$%&*+^~=]", v) is not None and "@" not in v and "://" not in v
+            and not v.lower().startswith("www.") and _COUNT.fullmatch(v) is None and v.lower() not in _NO_VALUE
+            and not any(x in _BRANDS for x in re.split(r"[-/]", v.lower())) and re.fullmatch(r"[\d.,]+[a-zäöüß%€]*", v) is None)
+
+
 def _behind(s: str, pos: int, ends: Set[int]) -> bool:
     """Whether what stands at pos comes right behind a secret word or behind "ist", "lautet", ":" (words that say nothing skipped)."""
-    head = s[:pos]
+    end = pos
     while True:
-        head = head.rstrip(" \t" + _QUOTE)
-        m = _FILLED.search(head)
+        while end > 0 and s[end - 1] in " \t" + _QUOTE:
+            end -= 1
+        m = _FILLED.search(s, max(0, end - 40), end)      # (only the words right before it: a long sentence stays quick)
         if m is None:
-            return len(head) in ends or _LINKED.search(head) is not None
-        head = head[:m.start()]
+            return end in ends or _LINKED.search(s, max(0, end - 12), end) is not None
+        end = m.start()
 
 
-def _everyday(v: str, after: str = "") -> bool:
-    """Whether a word behind a password's name is an everyday word that says something about the password -- and not the
-    password itself: a word of the lists, how something is (sicher, verwahrt), a verb by its form (ändern; ändere ich).
-    after: what follows it."""
+def _strict(v: str, after: str = "") -> bool:
+    """Whether a word behind a password's name says something about the password -- and is not the password itself: a word of
+    the lists, how something is (sicher, verwahrt), a participle (beantragt), a verb before its pronoun (ändere ich).
+    after: what follows it. A word on -en or -ing counts only when the lists know it (ändern -- "kuchen" is a value)."""
     low = v.lower()
-    if len(low) < 3 or _fold(v) in STOP or low in _SOFT or low in _EVERYDAY or low in _BRANDS or _SECRET.fullmatch(v) is not None:
+    if len(low) < 3 or _fold(v) in STOP or low in _SOFT or low in _EVERYDAY or low in _VERBS or low in _BRANDS or _SECRET.fullmatch(v) is not None:
         return True
     if not v[:1].islower():
         return False
-    return (_ADJ.fullmatch(low) is not None or re.fullmatch(r"[a-zäöüß]{2,}(?:en|ern|eln|ing)", low) is not None
+    return (_ADJ.fullmatch(low) is not None or _PARTICIPLE.fullmatch(low) is not None
             or (low.endswith("e") and re.match(r"\s+(?:ich|man|er|sie|es|wir|du)(?![%s])" % _L, after, re.I) is not None))
 
 
-def _phrase(s: str, pos: int) -> int:
-    """How many words in a row at pos are no everyday words (horse battery staple: three)."""
+def _everyday(v: str, after: str = "") -> bool:
+    """... the same, and any word in small letters that has a verb's form (-en, -ing): for words in the middle of a sentence."""
+    return _strict(v, after) or (v[:1].islower() and re.fullmatch(r"[a-zäöüß]{2,}(?:en|ern|eln|ing)", v.lower()) is not None)
+
+
+def _verbal(v: str, after: str = "") -> bool:
+    """Whether a word in small letters with more behind it reads as a verb or as how the password is -- by the lists or by its
+    form (hängt, schickte, bekommst, expires): then the sentence is about the password, the word is not its value."""
+    return _everyday(v, after) or re.search(r"(?:t|te|ten|tet|st|s)$", v.lower()) is not None
+
+
+def _run(s: str, pos: int) -> int:
+    """How many words in small letters in a row at pos are no everyday words (horse battery staple: three)."""
     n = 0
     for m in _NEXT_WORD.finditer(s, pos):
-        if m.start() != pos or _everyday(m.group(1), s[m.end():]):
+        if m.start() != pos or not m.group(1).islower() or _everyday(m.group(1), s[m.end():]):
             break
         n, pos = n + 1, m.end()
     return n
+
+
+def _phrase(s: str, pos: int) -> bool:
+    """Whether the words from pos to the end of the clause (or to a number) are a phrase used as a password: two and more, all
+    in small letters, none of them a word that says something about a password -- the first may be (correct horse battery
+    staple); of two, the first is no verb by its form either (sommer regen -- not "hängt links")."""
+    words, i = [], pos
+    for m in _NEXT_WORD.finditer(s, pos):
+        if m.start() != i:
+            break
+        words.append(m.group(1))
+        i = m.end()
+    if len(words) < 2 or not (_ALONE.match(s, i) or re.match(r"\s*\d", s[i:])) or any(not w.islower() for w in words) or any(_strict(w) for w in words[1:]):
+        return False
+    return len(words) >= 3 or not (_strict(words[0]) or re.search(r"(?:t|te|st)$", words[0]))
 
 
 def _spelled(s: str, pos: int) -> bool:
@@ -480,57 +591,217 @@ def _spelled(s: str, pos: int) -> bool:
     return parts >= 2 and _UNIT.match(s, pos) is None
 
 
-def _combination(tail: str) -> bool:
-    """Whether what follows a lock's word holds its combination: digits in groups (12 34 56 · 12-34-56), a number right behind
-    it, behind what it locks or behind "ist" (Zahlenschloss Fahrrad 4711, Tresor geht mit 4711 auf), digits written as words --
-    no amount, weight or count."""
+def _numbers_said(tail: str) -> bool:
+    """Whether a number is told in words behind a PIN's name: a number written out anywhere (PIN der Karte siebenundvierzig
+    elf), or two and more single ones (zweimal die Sieben und zweimal die Eins) -- none of them a count (vier Stellen)."""
+    single = 0
+    for m in re.finditer(r"(?<![%s])(?:%s|und|and|-)+(?![%s])" % (_L, _NUMERAL, _L), tail, re.I):
+        word = m.group(0).strip("-")
+        if word.lower() in ("ein", "eine", "und", "and", "") or _UNIT.match(tail, m.end()) is not None:
+            continue
+        if _spelled(tail, m.start()):
+            return True
+        single += 1
+    return single >= 2
+
+
+def _combination(tail: str, mixed: bool = False) -> bool:
+    """Whether what follows a lock's word holds its combination: digits in groups (12 34 56 · 12-34-56 -- three groups and
+    more, or five digits: "70 30" is a share), turns (links 12 rechts 34 · 12 rechts, 34 links), a number right behind it,
+    behind what it locks, where it stands or behind "ist" (Zahlenschloss Fahrrad 4711, Tresor im Keller 4711, Safe geht mit
+    4711 auf), digits written as words -- no amount, weight or count, and a year only where it ends the sentence. mixed:
+    the word is "Kombination", which also means things put together -- a number with another one behind it, each with its
+    word, is no combination (Kombination Miete 1200 und Nebenkosten 300)."""
     for g in re.finditer(r"(?<![\w.,/])\d{1,4}(?:[ \-]\d{1,4})+(?!\w|[.,/:]\d)", tail):
         groups = re.split(r"[ \-]", g.group(0))
-        if sum(map(len, groups)) >= 3 and _UNIT.match(tail, g.end()) is None and not all(re.fullmatch(r"(?:19|20)\d\d", x) for x in groups):
+        if (len(groups) >= 3 or sum(map(len, groups)) >= 5) and _UNIT.match(tail, g.end()) is None and not all(re.fullmatch(r"(?:19|20)\d\d", x) for x in groups):
             return True
-    g = re.match(r"[\s:=]*(?:(?:f(?:ü|ue)rs?|vom|am|an|des|der|die|das|den|dem|of|for|the)\s+){0,2}(?:[A-ZÄÖÜ][%s]+[\s:=]+)?"
-                 r"(?:(?:ist|is|lautet|(?:geht|(?:ö|oe)ffnet)(?:\s+sich)?(?:\s+nur)?\s+mit|opens\s+with)\s+)?(\d{3,8})(?!\w|[.,/:]\d)" % _L, tail)
-    if (g is not None and _UNIT.match(tail, g.end()) is None) or _NUMBER_WORDS.search(tail) is not None:
+    if re.search(r"(?:(?<![%s])(?:links|rechts|left|right|[LR])\s*\d{1,3}(?!\d)[\s,;]*){2,}|(?:(?<![\w.,])\d{2,3}\s+(?:nach\s+)?(?:links|rechts|left|right)(?![%s])[\s,;]*(?:(?:und|dann|and|then)\s+)?){2,}"
+                 r"|(?:(?<![\w.,])\d{1,3}\s+(?:nach\s+)?(?:links|rechts|left|right)(?![%s])[\s,;]*(?:(?:und|dann|and|then)\s+)?){3,}"       # (two of one digit: "2 links und 3 rechts" lie there)
+                 % (_L, _L, _L), tail, re.I):
+        return True
+    where = r"(?:(?:f(?:ü|ue)rs?|vom|von|im|in|am|an|auf|unter|hinter|bei|des|der|die|das|den|dem|of|for|the)\s+){0,2}(?:[A-ZÄÖÜ][%s]+[\s:=]+)?" % _L
+    opens = r"(?:(?:ist|is|lautet|(?:geht|(?:ö|oe)ffnet)(?:\s+sich)?(?:\s+nur)?\s+mit|opens\s+with)\s+)?"
+    g = re.match(r"[\s:=]*%s%s(\d{3,8})(?!\w|[.,/:]\d)" % (where, opens), tail)
+    if g is not None and _UNIT.match(tail, g.end()) is None and (not re.fullmatch(r"(?:19|20)\d\d", g.group(1)) or _ALONE.match(tail, g.end()) is not None) \
+            and not (mixed and re.search(r"[%s]\D*\d" % _L, tail[g.end():])
+                     and (re.search(r"[A-ZÄÖÜ][%s]+[\s:=]+$" % _L, tail[:g.start(1)]) or re.match(r"\s+[A-ZÄÖÜ]", tail[g.end():]))):
+        return True
+    if _NUMBER_WORDS.search(tail) is not None:
         return True
     said = re.match(r"[\s:=]*(?:(?:ist|is|lautet)\s+)?", tail)       # Kombination: zwölf vierunddreißig
     return said is not None and _spelled(tail, said.end())
 
 
+def _word_list(text: str) -> bool:
+    """Whether a text holds the words of a seed phrase by themselves: behind "Wörter:", or twelve words (the shortest seed
+    phrase) of three to eight small letters in a row -- nearly all of them different, at most one an everyday word (the
+    lists of seed words hold everyday words too, but twelve words of a sentence hold more of them), and parted the same way
+    throughout, by blanks or by commas (a sentence that lists things has both: balance sheet, cash flow, real estate)."""
+    for m in _SEED_WORDS.finditer(text):
+        if m.group(1) is None:
+            return True
+        words = re.findall(r"[a-z]+", m.group(1))
+        between = [x.strip() for x in re.findall(r"[ ,]+", m.group(1))]
+        for i in range(len(words) - 11):
+            part = words[i:i + 12]
+            if sum(1 for w in part if w in STOP) <= 1 and len(set(part)) >= 11 and len(set(between[i:i + 11])) == 1:
+                return True
+    return False
+
+
+def _direct(s: str, pos: int, own: Callable[[int, int], bool], verb_last: bool = False) -> bool:
+    """Whether the words right behind a password's name hold its value. What it is for may stand between (Passwort Bank
+    Tulpenfeld, Kennwort fürs Depot Rosenhain, WLAN-Passwort im Büro Gartenzwerg). A value is: a name that ends the clause or
+    stands before "gilt", "für", "ist" (Das Kennwort Sommerregen gilt ...); a word in small letters there (Passwort kuchen,
+    Passwort tulpe für alles) -- unless it says something about the password (Passwort ändern, Passwort Sparkasse geändert);
+    a phrase to the end (Passwort correct horse battery staple). A word in small letters with more behind it is a verb: the
+    sentence is about the password (Das Passwort hängt am Kühlschrank, WLAN-Passwort Fritzbox steht auf der Unterseite).
+    verb_last: the clause began with "dass", "weil", "ob" ... -- the word that ends it is its verb (..., dass das Passwort hält)."""
+    named, between, i = None, False, pos
+    while True:
+        m = _WORD.match(s, i)
+        if m is None or own(m.start(), m.end()):
+            break
+        low, j = m.group(0).lower(), _SPACES.match(s, m.end()).end()
+        nxt = _WORD.match(s, j)
+        if low in _FOR:                                  # what it is for: a preposition or an article, then a name (fürs Depot, der Bank, im Büro)
+            if nxt is not None and nxt.group(0).lower() in _FOR:
+                nxt = _WORD.match(s, _SPACES.match(s, nxt.end()).end())
+            if nxt is None or not _named(nxt.group(0)) or own(nxt.start(), nxt.end()):
+                break
+            between, i = True, _SPACES.match(s, nxt.end()).end()
+        elif low in _PLACE and nxt is not None and _named(nxt.group(0)):      # WLAN-Passwort zuhause Gartenzwerg
+            between, i = True, j
+        elif low in ("seit", "ab", "since") and nxt is not None and not own(nxt.start(), nxt.end()):      # Passwort seit gestern Tulpenfeld
+            between, i = True, _SPACES.match(s, nxt.end()).end()
+        elif _named(m.group(0)):
+            named, i = m.group(0), j
+        else:
+            break
+    if _ALONE.match(s, i) is not None or (named is not None and _GOES_ON.match(s, i) is not None):
+        return named is not None and not _strict(named)
+    m = _WORD.match(s, i)
+    if m is None or own(m.start(), m.end()) or not m.group(0).islower():
+        return False
+    if _ALONE.match(s, m.end()) is not None or _GOES_ON.match(s, m.end()) is not None:      # Passwort kuchen · Passwort Bank tulpenfeld · Kennwort sommerregen gilt ...
+        return not _strict(m.group(0), s[m.end():]) and not (verb_last and _GOES_ON.match(s, m.end()) is None)
+    return named is None and not between and (_phrase(s, i) or not _verbal(m.group(0), s[m.end():]))      # ... correct horse battery staple · Passwort tulpe seit Mai
+
+
+def _said_before(s: str, a: int, b: int) -> bool:
+    """Whether a password's value stands before its name or apart from it: "tulpe ist mein Passwort", "Ich habe tulpe als
+    Passwort", "Als Passwort nehme ich immer tulpenfeld", "Das Passwort, tulpe, gilt überall", "Passwort geändert auf
+    tulpenfeld" -- each time a single word that says nothing about a password."""
+    value = lambda w: w is not None and len(w) >= 3 and not _strict(w.lower())
+    m = re.match(r"\s*[%s]?([%s]+(?:-[%s]+)*)[%s]?(?:\s*,\s*so)?\s+(?:ist|is|lautet|hei(?:ß|ss)t|bleibt|war|was)\s+(?:(?:mein|meine|das|unser|unsere|my|the|our)\s+)?(?:(?:neues|neue|aktuelles|new|current)\s+)?$"
+                 % (_QUOTE, _L, _L, _QUOTE), s[:a], re.I)
+    if m is not None and value(m.group(1)):              # Gartenzwerg ist das WLAN-Passwort · Tulpenfeld, so heißt mein Passwort
+        return True
+    m = re.search(r"(?<![%s])([%s]+)[%s]?\s+als\s+(?:(?:mein|meine|my)\s+)?$" % (_L, _L, _QUOTE), s[:a], re.I)
+    if m is not None and value(m.group(1)) and not (m.group(1).islower() and m.group(1).endswith("t")):       # Ich habe tulpe als Passwort (not "taugt als Passwort")
+        return True
+    if re.search(r"(?<![%s])(?:als|as)\s+(?:(?:mein|meine|my)\s+)?$" % _L, s[:a], re.I):       # Als Passwort nehme ich immer tulpenfeld: the last word of the clause
+        clause = re.match(r"[^,.;!?]*", s[b:]).group(0)
+        last = re.search(r"([%s]+)\s*$" % _L, clause)
+        if last is not None and last.start() > 0 and value(last.group(1)):
+            return True
+    m = re.match(r"\s*,\s*[%s]?([%s]+(?:-[%s]+)*)[%s]?\s*," % (_QUOTE, _L, _L, _QUOTE), s[b:])
+    if m is not None and value(m.group(1)):              # Das Passwort, tulpe, gilt überall
+        return True
+    done = r"(?:ge(?:ä|ae)ndert|gesetzt|umgestellt|changed|set)"
+    m = re.search(r"(?<![%s])(?:auf|to)\s+[%s]?([%s]+(?:-[%s]+)*)[%s]?\s+%s(?![%s])|(?<![%s])%s\s+(?:auf|to)\s+[%s]?([%s]+(?:-[%s]+)*)"
+                  % (_L, _QUOTE, _L, _L, _QUOTE, done, _L, _L, done, _QUOTE, _L, _L), s[b:], re.I)
+    return m is not None and value(m.group(1) or m.group(2))       # wurde auf tulpenfeld geändert · geändert auf tulpenfeld
+
+
+def _answer_said(s: str) -> bool:
+    """Whether a sentence that names a security question also tells its answer: a word behind ":", "ist", "lautet" or behind
+    "Antwort" (Sicherheitsfrage: Name des ersten Haustiers ist Bello · Geheimfrage Antwort Rosenhain)."""
+    for m in _LINK.finditer(s):
+        got = _TOKEN.match(s, m.end())
+        v = got.group(0).strip(".:!?") if got else ""
+        if len(v) >= 3 and _SECRET.fullmatch(v) is None and not _strict(v) and v.lower() not in _PREDICATE and (v[:1].isupper() or _ALONE.match(s, got.end()) is not None):
+            return True
+    m = re.search(r"(?<![%s])(?:[Aa]ntwort|[Aa]nswer)\s+([A-ZÄÖÜ][%s]+)" % (_L, _L), s)
+    return m is not None and not _strict(m.group(1)) and _SECRET.fullmatch(m.group(1)) is None
+
+
 def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
     """Whether a sentence that names a secret (found: where, and of which kind) also holds its value."""
+    refers = lambda a, b: _REFERENCE.search(s, max(0, a - 40), a) is not None or _REFERENCE.match(s, _OF.match(s, b).end()) is not None
+    found = [f for f in found if not (f[2] == "w" and refers(f[0], f[1]))]      # a code or a key of a payment, a form, a cost centre: none to open anything with
+    if not found:
+        return False
     ends = {b for _, b, _ in found}
     own = lambda a, b: any(a < y and x < b for x, y, _ in found)       # (a part of the secret word itself: CVV2, FileVault-...)
     code = lambda v: bool(v) and _COUNT.fullmatch(v) is None and v.lower() not in _NO_VALUE and any(c.isdigit() for c in v) and (any(c.isalpha() for c in v) or sum(c.isdigit() for c in v) >= 3)
-    if any(k in ("p", "n") for _, _, k in found):
+    ident = lambda v: (_ISIN.fullmatch(v) is not None and _luhn("".join(str(int(c, 36)) for c in v))) \
+        or (_WKN.fullmatch(v) is not None and _DEPOT.search(s) is not None)      # a security's number behind "Code": an ISIN with its check digit, a WKN where one speaks of securities
+    told = _DAY_OF_LIFE.search(s, min(b for _, b, _ in found))
+    if told is not None and re.search(r"\d{2}", s[told.end():]) and any(k != "q" for _, _, k in found):
+        return True                                      # a day of someone's life as the secret, with the day: ... ist das Geburtsdatum von Oma: 12.03.1941
+    numbered = [(a, b, k) for a, b, k in found if k in ("p", "n")]
+    if numbered:
+        near = all(_WEAK.fullmatch(s[a:b]) for a, b, _ in numbered)      # Token, Secret: everyday words -- a number only right behind them or behind "ist", ":"
         for m in re.finditer(r"\d(?:[ \-]?\d)*", s):     # a number: three digits and more, also in groups -- no amount, date, length
-            before, after = s[:m.start()], s[m.end():]
+            before, after = s[max(0, m.start() - 40):m.start()], s[m.end():m.end() + 40]
             if own(m.start(), m.end()) or (before[-1:] and (before[-1].isalnum() or before[-1] in ".,/§")) or re.match(r"[%s]|[.,/:]\d|-[%s]" % (_L, _L), after):
                 continue
             if sum(c.isdigit() for c in m.group(0)) < 3 or _UNIT.match(after):
                 continue
-            if re.fullmatch(r"(?:19|20)\d\d", m.group(0)) and not _behind(s, m.start(), ends):      # a year in passing (seit 2024, 2024 geändert) -- "PIN 1987" is none
+            if near and (not _behind(s, m.start(), ends) or re.match(r"\s+(?:sind|waren|reichen|gen(?:ü|ue)gen|kosten|passen|fehlen|bleiben)(?![%s])" % _L, after, re.I)):
+                continue                                 # (Token 4096 reichen nicht: how many)
+            if re.fullmatch(r"(?:19|20)\d\d", m.group(0)) and not _behind(s, m.start(), ends) \
+                    and not re.search(r"(?:geburtsjahr|jahrgang|birth\s?year)\s*$", before, re.I):      # a year in passing (seit 2024, 2024 geändert) -- "PIN 1987" is none
                 continue
             return True
         password = any(k == "p" for _, _, k in found)
         for m in _TOKEN.finditer(s):                     # a word with letters and digits (Sommer2024), for a password also one with a capital inside (xKcdHase)
             tok = m.group(0).strip(".:!?")
-            if own(m.start(), m.end()) or _SERVICE.search(s[:m.start()]) or any(p in _BRANDS for p in re.split(r"[-/]", tok.lower())):      # ("für PayPal", "bei N26": the service, not the value)
+            if own(m.start(), m.end()) or _SERVICE.search(s, max(0, m.start() - 60), m.start()) or any(p in _BRANDS for p in re.split(r"[-/]", tok.lower())):      # ("für PayPal", "bei N26": the service, not the value)
                 continue
             if (any(c.isalpha() for c in tok) and code(tok)) or (password and re.search(r"[a-zäöüß][A-ZÄÖÜ]", tok)):
                 return True
         if _NUMBER_WORDS.search(s):                      # digits written as words
             return True
+        for m in _PARTLY.finditer(s):                    # told in part: beginnt mit Tulpe und endet mit 77
+            v = m.group(1).strip(".:!?")
+            if v[:1].isdigit() or (len(v) >= 3 and not own(m.start(1), m.end(1)) and not _everyday(v)):
+                return True
+        if password and (_SPELT.search(s) is not None        # letter by letter: T u l p e 9 9 · behind "nämlich": ..., nämlich Gartenzwerg
+                         or any(len(m.group(1)) >= 3 and not _strict(m.group(1)) and _ALONE.match(s, m.end()) is not None for m in _NAMELY.finditer(s))):
+            return True
+    if any(k == "q" for _, _, k in found) and _answer_said(s):
+        return True
     for a, b, kind in found:                             # what follows "ist", "lautet", ":" or "=" (within the sentence, soon after the word)
         if kind == "l":                                  # a lock: only its combination
-            if _combination(s[b:]):
+            if _combination(s[b:], re.search(r"(?i)[ck]ombination", s[a:b]) is not None):
                 return True
             continue
+        if kind == "q":
+            continue
         direct = len(s) - len(s[b:].lstrip(" \t" + _QUOTE))      # where the word right behind it begins
-        if kind != "w" and _spelled(s, direct):          # PIN siebenundvierzig elf
+        if kind == "n" and _numbers_said(s[b:]):         # PIN der Karte siebenundvierzig elf
             return True
-        if kind == "p" and _PASSWORD.search(s[a:b]):     # Passwort Tulpe, WLAN-Passwort Gartenzwerg -- not "Passwort ändern"
-            got = _PASSWORD_VALUE.match(s, direct)
-            if got and not own(got.start(1), got.end(1)) and not _everyday(got.group(1), s[got.end():]):
+        if kind == "p" and _spelled(s, direct):
+            return True
+        proper = kind == "p" and _PASSWORD.search(s[a:b]) is not None      # a password by its own name
+        if proper and (_direct(s, direct, own, _SUBORDINATE.search(s[:a]) is not None) or _said_before(s, a, b)):
+            return True
+        if proper and _SEED_NAME.search(s[a:b]):         # the words of a seed phrase right behind its name: six and more in small letters, whatever they are
+            words = re.match(r"[\s:=]*((?:[a-z]{3,10}[ ,]+)*[a-z]{3,10})(?![%s])" % _L, s[b:])
+            if words is not None and len(words.group(1).split()) >= 6 and sum(1 for w in re.findall(r"[a-z]+", words.group(1)) if w in STOP) <= 1:
+                return True
+        if proper and direct > b and s[direct - 1] in _QUOTE:            # Passwort "Gartenzwerg": a word in quotation marks right behind it
+            got = _TOKEN.match(s, direct)
+            if got and len(got.group(0)) >= 3 and s[got.end():got.end() + 1] in _QUOTE and s[got.end():got.end() + 1] != "":
+                return True
+        if kind in ("p", "w") and not proper and direct > b:        # Secret abcdefghijklmnop, API-Schlüssel ...: a long word in small letters that ends the clause
+                                                 # (apart from the name: not the rest of keys_from_dialog)
+            got = _TOKEN.match(s, direct)
+            v = got.group(0).strip(".:!?") if got else ""
+            if len(v) >= 12 and re.fullmatch(r"[a-z0-9_\-]+", v) and not _everyday(v) and _ALONE.match(s, got.end()) is not None:
                 return True
         for m in _LINK.finditer(s, b):
             if m.start() - b > 60:
@@ -542,59 +813,87 @@ def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
             if len(v) < 3 or _COUNT.fullmatch(v) is not None:
                 continue
             if kind != "p":
-                if code(v):
+                if code(v) and not (kind == "w" and ident(v)):
                     return True
                 continue
             if any(c.isdigit() for c in v):
                 return True
-            gap = s[b:m.start()]                         # a word only close to its secret word (Passwort für die Bank ist ...; not "Passwort ändern, Termin: Montag")
-            if "," in gap or len(gap.split()) > 5 or _fold(v) in STOP:
-                continue
-            soft = v.lower() in _SOFT or (v[:1].islower() and _ADJ.fullmatch(v.lower()) is not None)
-            alone = _ALONE.match(s, got.end()) is not None if got else False
-            after = s[got.end():] if got else ""
-            if _SAID_AS.match(m.group(0)):               # Passwort: geheim, lautet hunter, heißt Tulpe
-                if alone or (not soft and (v[:1].isupper() or len(v) >= 8 or not _everyday(v, after))):
+            gap = re.sub(r"^\s*,[^,]*,\s*$", "", s[b:m.start()])          # (a clause between: Das Passwort, das ich nutze, ist ...)
+            dash = _DASH.match(m.group(0)) is not None                    # Passwort – Tulpenfeld: only right behind the name, or behind what it is for
+            if "," in gap or len(gap.split()) > 5 or v.lower() in _BRANDS or (dash and any(w.islower() and w.lower() not in _FOR for w in re.findall(r"[%s]+" % _L, gap))):
+                continue                                 # (not "Passwort ändern, Termin: Montag"; "Passwort: Bitwarden" says where it is kept)
+            after = s[got.end():]
+            alone = _ALONE.match(s, got.end()) is not None
+            said = _SAID_AS.match(m.group(0)) is not None                 # Passwort: geheim, lautet hunter, heißt Tulpe
+            if m.group(0)[-1:] in _QUOTE and after[:1] in _QUOTE and after[:1] != "":       # ist "tulpe": in quotation marks
+                return True
+            if _fold(v) in STOP or _strict(v, after):    # an everyday word -- a phrase may follow it (is correct horse battery staple, : mein hund bello),
+                if (said and alone and _fold(v) not in STOP) or _run(s, got.end()) >= 2 or (proper and _direct(s, got.start(), own)):      # or the value behind what it is for (: Bank tulpe)
                     return True
-            elif not soft and (v[:1].isupper() or len(v) >= 8 or alone or not _everyday(v, after)):      # ist Tulpe, ist hunter, ist tulpe für alles -- not "ist sicher verwahrt"
-                return True
-            if got and _everyday(v, after) and _phrase(s, got.end()) >= 2:       # is correct horse battery staple: an everyday word, then words that are none
-                return True
+                continue
+            if v[:1].isupper():                          # ist Tulpe, : Tulpenfeld -- not "ist Pflicht", "ist Sache meiner Frau"
+                if said or v.lower() not in _PREDICATE:
+                    return True
+            elif alone or _GOES_ON.match(s, got.end()) is not None or _phrase(s, got.start()) or not _verbal(v, after):      # ist tulpe, ist tulpe für alles, : sommer regen
+                return True                              # (not a verb or the like with more behind it: "ist älter als ...", ": siehe Passwortmanager", ": klebt am Monitor")
         if kind == "w":                                  # Code 4711, Key ABCD-1234
             got = _TOKEN.match(s, len(s) - len(s[b:].lstrip(" \t" + _QUOTE)))
-            if got and code(got.group(0).strip(".:!?")):
+            if got and code(got.group(0).strip(".:!?")) and not ident(got.group(0).strip(".:!?")):
                 return True
     return False
 
 
 def secret_problem(text: str) -> bool:
-    """Whether a text holds a credential: a long random code (also one of small letters and digits behind "Bearer", or with
-    the mark of a service's key before it: sk-, tvly-, ghp_ ...); a card number of any brand (also with its expiry date or
-    check number behind it); or a sentence that names a secret -- a password, PIN, TAN, key, code, a seed phrase, a card's
-    number or check number, login data, a lock's combination -- together with a value: a number of three digits and more
-    (also in groups: 47 11), a number written out (siebenundvierzig elf), a word with digits or, for a password, with a
-    capital inside, the word right behind a password's name (WLAN-Passwort Gartenzwerg), or what follows "ist", "lautet",
-    ":" (also with "jetzt", "wieder" between) -- unless it is an everyday word (ist sicher, Passwort ändern). A sentence
-    without a value ("Passwörter ändere ich jeden Monat", "Der Safe steht im Keller") and an IBAN are none. In doubt yes --
-    the user is told and can say it without the value."""
+    """Whether a text holds a credential: a long random code (also one of small letters and digits behind "Bearer", with the
+    mark of a service's key before it -- sk-, tvly-, ghp_ ... --, a bare run of hex digits, or a key in groups: ABCD-EFGH-
+    IJKL-MNOP); the words of a seed phrase; a card number of any brand (also with its expiry date or check number behind
+    it); or a sentence that names a secret -- a password (also "Passw.", "pass:", "p/w"), PIN, TAN, key, code (also of a
+    gate, a door, an alarm, a locked screen), a seed phrase, a card's number or check number, login data, a security
+    question, a lock's combination -- together with a value: a number of three digits and more (also in groups: 47 11), a
+    number written out (siebenundvierzig elf), a word with digits or, for a password, with a capital inside, the word right
+    behind a password's name (WLAN-Passwort Gartenzwerg, Passwort Bank Tulpenfeld, Passwort seit gestern Tulpenfeld) or
+    before it (tulpe ist mein Passwort · Tulpenfeld, so heißt mein Passwort), what follows "ist", "lautet", ":", "–" (also
+    with "jetzt", "wieder" between) or "nämlich", a value told letter by letter (T u l p e 9 9) or in part (beginnt mit
+    Tulpe und endet mit 77), a day of someone's life said to be the secret, with the day. Without a secret's name:
+    opening something with a number (Die Haustür geht mit 1907 auf), an e-mail address or a place to sign in (Zugang,
+    Onlinebanking, WLAN) with a word shaped like a password behind it (Zugang Elster: Tulpe#99). A sentence about a secret
+    that tells none stays: what it does, where it lies, how it is ("Das Passwort hängt am Kühlschrank", "Passwort: siehe
+    Passwortmanager", "Das Passwort ist Pflicht", "Der Safe steht im Keller", "Kombination aus 60 40"), a code or key of
+    a payment, a form, a cost centre (Der Schlüssel der Kostenstelle ist 4711), a security's number behind "Code" -- and
+    an IBAN. In doubt yes -- the user is told and can say it without the value. A sentence that names more secrets than
+    SECRETS_MAX is taken for one: the check stays quick on any text."""
     text = str(text or "")
     for m in _CODE_PART.finditer(text):
         v = m.group(0)
         if all(re.search(p, v) for p in (r"[a-z]", r"[A-Z]", r"\d")):
             return True
-    for m in _KEY_SHAPED.finditer(text):                 # Bearer 5f4dcc3b5aa7..., tvly-..., ghp_...: letters and digits, long
-        v = m.group(1) or m.group(2)
-        if re.search(r"[A-Za-z]", v) and re.search(r"\d", v):
+    for m in _KEY_SHAPED.finditer(text):                 # Bearer 5f4dcc3b5aa7..., a bare run of hex digits: letters and digits; tvly-..., ghp_...: by their mark
+        v = m.group(1) or m.group(3)
+        if m.group(2) or (re.search(r"[A-Za-z]", v) and re.search(r"\d", v)):
             return True
-    if any(_phrase(text, m.end()) >= 4 for m in _SEED_SAID.finditer(text)):      # Recovery: apple banana cherry dolphin ...
+    for m in _KEY_GROUPS.finditer(text):                 # a key in groups: letters in two of them and more, or six digits in each
+        parts = m.group(0).split("-")
+        if sum(1 for x in parts if re.search(r"[A-Z]", x)) >= 2 or all(len(x) == 6 and x.isdigit() for x in parts):
+            return True
+    if any(_run(text, m.end()) >= 4 for m in _SEED_SAID.finditer(text)) or _word_list(text):      # Recovery: apple banana cherry dolphin ...
         return True
     if sum(c.isdigit() for c in text) >= 12 and _card_number(text):
         return True
-    if _SECRET.search(text) is None:
-        return False
     for s in sentences(text):
+        if any(_UNIT.match(s, m.end()) is None for m in _UNLOCKS.finditer(s)):      # Mein Handy entsperrt man mit 2580
+            return True
+        if "@" in s:                                     # an address and a password behind it: mm@example.com, Tulpe99!
+            for m in _MAIL.finditer(s):
+                got = _TOKEN.match(s, len(s) - len(s[m.end():].lstrip(" \t,;:/|")))
+                if got is not None and _shaped(got.group(0)):
+                    return True
+        for m in _ACCESS.finditer(s):                    # where one signs in, and behind ":" or a "/" a word shaped like a password
+            words = _TOKEN.findall(s[m.end():m.end() + 200])
+            link = next((i for i, w in enumerate(words) if w[-1:] in ":="), None)
+            if (link is not None and any(_shaped(w) for w in words[link + 1:link + 9])) or any("/" in w and _shaped(w.rsplit("/", 1)[1]) for w in words[:8]):
+                return True
         found = [(m.start(), m.end(), m.lastgroup or "") for m in _SECRET.finditer(s)]
-        if found and _secret_value(s, found):
+        if len(found) > SECRETS_MAX or (found and _secret_value(s, found)):
             return True
     return False
 
@@ -1378,9 +1677,10 @@ class Memory:
     def delete(self, nid: str, quiet: bool = False, by: str = "", earlier: bool = True) -> dict:
         """Forgets a note: gone from its file at once -- and with it the wordings it had replaced, all the way back (forgotten
         means gone: an older wording must not count again). earlier=False keeps them: the one it had replaced counts again
-        (a note just made is taken back). Returns the note, with what went along as "earlier" (the caller may keep it in
-        memory for a while, to bring it all back with restore). The earlier wordings go first, the note itself last: a file
-        that cannot be written leaves the notes as the files have them -- the note is then still there -- and raises."""
+        (a note just made is taken back) -- unless the note is replaced itself: then what it had replaced goes on to the note
+        that replaced it, and still does not count. Returns the note, with what went along as "earlier" (the caller may keep
+        it in memory for a while, to bring it all back with restore). The earlier wordings go first, the note itself last: a
+        file that cannot be written leaves the notes as the files have them -- the note is then still there -- and raises."""
         with self.lock:
             first = self._load().get(str(nid))
             if first is None:
@@ -1397,7 +1697,13 @@ class Memory:
             ids = [o["id"] for o in olds] + [n["id"]]
             segs = list(dict.fromkeys(self._seg[i] for i in ids))
             segs.sort(key=lambda g: g == self._seg[n["id"]])       # (its own file last)
+            heir = notes.get(self._replaced.get(n["id"], "")) if not earlier else None
+            moved = [o for o in n.get("replaces") or [] if o in notes and self._replaced.get(o) == n["id"]] if heir is not None else []
             try:
+                if moved:                                # taken back from the middle: its earlier wordings stay replaced -- by the note that had replaced it
+                    was = list(heir.get("replaces") or [])       # (its own id stays there: written first, this must hold if its own file then fails)
+                    heir["replaces"] = ([o for o in moved if o not in was] + was)[:REPLACED_MAX]
+                    segs = [self._seg[heir["id"]]] + [g for g in segs if g != self._seg[heir["id"]]]      # (that note's file first)
                 had = [i for i in ids if self._vec.pop(i, None) is not None]
                 for seg in list(dict.fromkeys(self._seg[i] for i in had)):      # their embeddings first: a file that cannot be written leaves the notes as they are
                     self._write_vectors(seg)
@@ -1454,9 +1760,11 @@ class Memory:
             self._tell("restore", out, by=by, **({"notes": [dict(o) for o in new if o["id"] != n["id"]]} if len(new) > 1 else {}))
         return out
 
-    def forget_all(self, quiet: bool = False, by: str = "") -> int:
-        """Everything remembered is deleted -- every file of notes, also one that cannot be read."""
-        if self.on_forget is not None:                   # every note there is, also the replaced ones
+    def forget_all(self, quiet: bool = False, by: str = "", reset: bool = False) -> int:
+        """Everything remembered is deleted -- every file of notes, also one that cannot be read. reset: Kontor is reset --
+        nothing is made to last first (on_forget: the list of what was forgotten goes with the reset anyway, and a list
+        that cannot be written must not stop it)."""
+        if self.on_forget is not None and not reset:     # every note there is, also the replaced ones
             with self.lock:
                 every = [dict(n) for n in self._load().values()]
             self.on_forget(every, True)
@@ -1488,16 +1796,21 @@ class Memory:
         with self.lock:
             return {"v": FORMAT, "notes": [dict(n) for n in self._load().values()]}
 
-    def merge(self, data: Any, quiet: bool = False) -> int:
+    def merge(self, data: Any, quiet: bool = False, left: Optional[Dict[str, int]] = None) -> int:
         """Notes of a backup back into the memory: those not there (by their id, or with the same text) are added, nothing
         there is changed or removed. A backup is a file from outside, so what it brings says so (how "backup"), is never
         pinned (it would push the user's own notes out of the profile), and a note of it can replace only another note of
         the same backup -- never one that was there. A note forgotten since the backup was made stays forgotten: one the
         list of what was forgotten names (Forgotten) does not come back. Told to the log (how many). Returns
-        how many were added; a file that cannot be written ends it there (what was written stays, the rest is not there)."""
+        how many were added; a file that cannot be written ends it there (what was written stays, the rest is not there).
+        left: filled with how many notes stayed out and why -- {"forgotten": forgotten since, "secret": taken for a
+        credential by today's check} -- so that whoever restores is told (never which)."""
+        gone = {"forgotten": 0, "secret": 0}
+        if left is not None:
+            left.update(gone)
         if not isinstance(data, dict) or not isinstance(data.get("notes"), list) or not isinstance(data.get("v"), int) or data["v"] > FORMAT:
             return 0
-        added, failed, left = 0, None, 0
+        added, failed = 0, None
         with self.lock:
             notes = self._load()
             forgotten = Forgotten(self.store).note       # (read anew from its file: the list itself is kept by the search in conversations, Talks.gone)
@@ -1506,10 +1819,11 @@ class Memory:
             ids: Set[str] = set()
             for raw in data["notes"][:200000]:
                 n = _valid(raw)
-                if n is None or n["id"] in notes or n["id"] in ids or same_text(n["text"]) in have or secret_problem(n["text"]):
+                if n is None or n["id"] in notes or n["id"] in ids or same_text(n["text"]) in have:
                     continue
-                if forgotten(n["id"]):                   # forgotten since: it stays so
-                    left += 1
+                why = "forgotten" if forgotten(n["id"]) else "secret" if secret_problem(n["text"]) else ""      # forgotten since: it stays so; never a credential
+                if why:
+                    gone[why] += 1
                     continue
                 n["source"]["how"] = "backup"
                 for k in ("batch", "at", "as"):          # (what an import had noted with it: a backup's notes are no import to take back)
@@ -1547,8 +1861,10 @@ class Memory:
             if added:
                 self._relink()
                 self.epoch += 1
-        if added or left:
-            log.info("Memory: %d note(s) restored from a backup, %d left out (forgotten since)", added, left)
+        if left is not None:
+            left.update(gone)
+        if added or any(gone.values()):
+            log.info("Memory: %d note(s) restored from a backup, %d left out (forgotten since), %d left out (taken for credentials)", added, gone["forgotten"], gone["secret"])
         if added:
             if not quiet:
                 self._tell("backup", {}, count=added, by="backup")
@@ -1947,8 +2263,10 @@ class Memory:
 
 
 _MAYBE_SECRET = re.compile(r"(?i)pass|kennw|pwd?\b|pin|puk|tan|code|schl(?:ü|ue|o|ö|oe)ss|key|cvv|cvc|kart|card|log-?in|zugang|geheim|token|secret|credential|phrase"
-                           r"|pr(?:ü|ue)fz|bearer|authori[sz]ation|kombination|combination|tresor|safe|lock|seed|mnemonic|recovery|wiederherstellung"
-                           r"|\d{4}[ .-]?\d{4}[ .-]?\d{4}|[A-Za-z0-9_+=\-]{20,}")
+                           r"|pr(?:ü|ue)f[zn]|bearer|authori[sz]ation|kombination|combination|tresor|safe|lock|spind|seed|mnemonic|recovery|wiederherstellung|wallet"
+                           r"|w(?:ö|oe)rter|words|wort|sicherheitsfrage|geheimfrage|question|antwort|answer|entsperr|sperre|p/w|@|wlan|wi-?fi|icloud|banking|anmeld"
+                           r"|m(?:ä|ae)dchenname|maiden|(?:ö|oe)ffne|schalte|tipp|geht\s+(?:nur\s+)?mit"
+                           r"|\d{4}[ .-]?\d{4}[ .-]?\d{4}|[A-Za-z0-9_+=\-]{16,}|(?:[a-z]{3,8}[ ,]+){9}")
 
 
 def _answer_ok(text: str) -> bool:

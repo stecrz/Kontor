@@ -19,6 +19,8 @@ from __future__ import annotations
 import bisect
 import math
 import re
+import threading
+import time
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Tuple
@@ -27,6 +29,7 @@ MAX_PAGES = 300
 MAX_ITEMS = 250000
 MAX_WORD = 200
 MAX_COLS = 60
+MAX_SECONDS = 20                        # making the tables of one document at most this long (as table_text.MAX_SECONDS for a file)
 TOP_LINES, BOTTOM_LINES = 8, 4          # where running heads and feet are looked for
 SPACE = 0.45                            # of the line's height: words closer than this are one cell
 RIVER = 0.35                            # of the line's height: a river is at least this wide
@@ -43,7 +46,17 @@ _SIGN = re.compile(r"^[-–−+]$")
 _GROUP = re.compile(r"^\d{3}(?:[.,]\d+)?[-–−)]?$")
 _BARE = re.compile(r"^\W*(\d{1,4})\W*$")
 _DATE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$")
+_MONTH = re.compile(r"^(?:0?[1-9]|1[0-2])\.(?:19|20)\d\d$")          # 12.2025, 9.2025: a month and its year
 _SPACES = dict.fromkeys(map(ord, "\u00a0\u2007\u2009\u202f"), " ")
+_due = threading.local()                # (book: until when the document this thread is working on may take)
+
+
+def _in_time() -> None:
+    """Asked in the loops of book() that grow with the document: one that takes longer than MAX_SECONDS is given up and said
+    to be unreadable, like a file table_text reads for too long -- a prepared document must not keep the service busy."""
+    if time.monotonic() > getattr(_due, "at", math.inf):
+        import table_text                                # (its word for "cannot be read": the assistant tells the model so)
+        raise table_text.Unreadable("reading the file takes too long")
 
 
 class Word:
@@ -123,7 +136,7 @@ def _words(page: Any) -> List[Word]:
             continue
         try:
             x, y, w, h = (float(v) / 10.0 for v in it[:4])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):   # (a whole number too large for a place: left out like any other junk)
             continue
         text = it[4].translate(_SPACES).strip()[:MAX_WORD]
         if not text or not all(math.isfinite(v) and abs(v) < 1e5 for v in (x, y, w, h)) or h <= 0 or w < 0:
@@ -156,10 +169,6 @@ def _joins(a: Word, b: Word, unit: float, spaced: bool = True) -> bool:
 def _lone(c: Cell) -> bool:
     """A sign standing alone."""
     return len(c.words) == 1 and bool(_SIGN.match(c.words[0].text))
-
-
-def _is_figure(c: Cell) -> bool:
-    return c.number
 
 
 def _unit(row: List[Word]) -> float:
@@ -325,7 +334,7 @@ def _tails(lines: List[Line]) -> None:
                 continue
             before = ln.cells[i - 1] if i else None
             after = ln.cells[i + 1] if i + 1 < len(ln.cells) else None
-            text = [j for j, o in ((i - 1, before), (i + 1, after)) if o is not None and not _lone(o) and not _is_figure(o)
+            text = [j for j, o in ((i - 1, before), (i + 1, after)) if o is not None and not _lone(o) and not o.number
                     and (c.x0 - o.x1 if j < i else o.x0 - c.x1) <= gap]
             if text:
                 near.append((ln, i, text[0]))
@@ -335,9 +344,16 @@ def _tails(lines: List[Line]) -> None:
         return
     edges.sort()
     merged = set()
-    into: Dict[int, Cell] = {}                           # a cell that went into another: where it is now
+    into: Dict[int, Cell] = {}                           # a cell that went into another: the one it went into
+
+    def now(c: Cell) -> Cell:
+        """Where a cell is now: followed from one to the next (never every entry rewritten at each step -- with thousands
+        of such lines that took the square of their number)."""
+        while id(c) in into:
+            c = into[id(c)]
+        return c
     for ln, i, j in near:
-        c, o = into.get(id(ln.cells[i]), ln.cells[i]), into.get(id(ln.cells[j]), ln.cells[j])
+        c, o = now(ln.cells[i]), now(ln.cells[j])
         at = bisect.bisect_left(edges, ln.cells[i].x1 - 0.3 * ln.h)
         if c is o or (at < len(edges) and edges[at] <= ln.cells[i].x1 + 0.3 * ln.h):
             continue                                     # in a column of figures: a label ending a hair before its amount
@@ -347,9 +363,6 @@ def _tails(lines: List[Line]) -> None:
         a.x0, a.x1 = min(a.x0, b.x0), max(a.x1, b.x1)
         b.words = []                                     # (taken out below: the places of the line's other cells stay as counted)
         into[id(b)] = a
-        for k, v in list(into.items()):
-            if v is b:
-                into[k] = a
     for ln in lines:
         if id(ln) in merged:
             ln.cells = [c for c in ln.cells if c.words]
@@ -471,6 +484,7 @@ def _columns(lines: List[Line]) -> List[Tuple[float, float]]:
     at = [i for i, ln in enumerate(lines) if id(ln) in own]
     more = []
     for ln in lines[at[0] + 1:at[-1]]:
+        _in_time()
         if id(ln) in own or ln.plain or len(ln.cells) < 2:
             continue
         if not any(min(c.x1, b) - max(c.x0, a) > 0.5 and not (c.x0 >= a - 0.5 and c.x1 <= b + 0.5) for c in ln.cells for a, b in rivers):
@@ -546,6 +560,7 @@ def _between_figures(lines: List[Line], rivers: List[Tuple[float, float]], h: fl
     blocks = blocks[:4 * MAX_COLS]
     out: List[Tuple[float, float]] = []
     for (_, a, _), (b, _, _) in zip(blocks, blocks[1:]):
+        _in_time()
         if any(min(b, r1) - max(a, r0) > 0 for r0, r1 in rivers):
             continue                                     # (found above already, or a column of text stands in it)
         both = cross = 0
@@ -563,6 +578,7 @@ def _between_figures(lines: List[Line], rivers: List[Tuple[float, float]], h: fl
         if both >= 2 and cross < 0.4 * len(lines):
             out.append((a, b))
     for edge, _, members in blocks:                      # ... and where labels end a hair before their figures
+        _in_time()
         if members < 2 or any(r0 < edge and r1 >= edge - 0.5 * h for r0, r1 in rivers + out):
             continue                                     # (one figure alone is no column; or the river is there)
         before = cross = 0
@@ -622,6 +638,7 @@ def _slip(a: List[Tuple[str, float]], b: List[Tuple[str, float]], unit: float) -
     0 where no move makes them alike."""
     best, move = 0, 0.0
     for side, x in a[:40]:
+        _in_time()
         for s2, x2 in b[:40]:
             dx = x - x2
             if s2 != side or not 0.5 * unit < abs(dx) <= 30.0:
@@ -670,6 +687,7 @@ def notation(lines: List[Line]) -> str:
         label = False                                    # a text stood before: what follows is no account number
         for c in ln.cells:
             for w in c.words:
+                _in_time()
                 t = w.text.strip("()-–−+%")
                 if re.fullmatch(r"\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}", t):
                     de += 1
@@ -715,13 +733,16 @@ def figure(text: str, de: bool = True, unsure: bool = False) -> Tuple[str, str]:
             mark = cur.group(1).upper()
     if core.endswith("%"):
         core, pct = core[:-1].strip(), True
-    neg = False
+    neg, sign = False, ""
     if core.startswith("(") and core.endswith(")"):
         core, neg = core[1:-1].strip(), True
     if core[:1] in SIGNS and len(core) > 1:
-        neg, core = neg != (core[0] != "+"), core[1:].strip()
+        sign, core = core[0], core[1:].strip()
     elif core[-1:] in SIGNS and len(core) > 1:
-        neg, core = neg != (core[-1] != "+"), core[:-1].strip()
+        sign, core = core[-1], core[:-1].strip()
+    if neg and sign == "+":
+        return "t", s                                    # brackets say negative, the plus in them positive: nobody can tell
+    neg = neg or sign not in ("", "+")                   # (-2.500,00) is negative like (2.500,00) and -2.500,00: never positive
     if de:                                               # (one sign between all groups of a figure: 18 231.417 is no figure)
         ok = re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?: \d{3})+(?:,\d+)?|\d{1,3}(?:'\d{3})+(?:,\d+)?|\d+(?:,\d+)?", core)
         plain = re.sub(r"[. ']", "", core).replace(",", ".")
@@ -729,9 +750,11 @@ def figure(text: str, de: bool = True, unsure: bool = False) -> Tuple[str, str]:
         ok = re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?: \d{3})+(?:\.\d+)?|\d{1,3}(?:'\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?", core)
         plain = re.sub(r"[, ']", "", core)
     whole = re.sub(r"\D", "", plain.split(".")[0])
-    if not ok or len(whole) > 15 or (len(whole) > 1 and whole[0] == "0" and "." not in plain) \
-            or (unsure and re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", core)) or (pct and mark):
-        return "t", s                                    # (0800, 007: a code, not a number -- 0.500 is no thousand either)
+    if not ok or len(whole) > 15 or (len(whole) > 1 and whole[0] == "0" and ("." not in plain or not de)) \
+            or (unsure and re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", core)) or (pct and mark) or (not de and _MONTH.match(core)):
+        return "t", s                                    # (0800, 007: a code, not a number -- 0.500 is no thousand either; and where a
+                                                         # point writes the decimals, 01.2026, 9.2025 and 12.2025 are months and
+                                                         # 02.10 a day: never 1.2026, 9.2025, 12.2025, 2.1)
     try:
         d = Decimal(plain)
     except InvalidOperation:
@@ -774,7 +797,7 @@ def _running(lines: List[Line], where: List[List[int]], items: List[Tuple[int, i
     for r, ln in enumerate(lines):
         got: Dict[int, Decimal] = {}
         for k, c in zip(where[r], ln.cells):
-            if k in (kl, kr) and _is_figure(c) and not _signed(c.text):
+            if k in (kl, kr) and c.number and not _signed(c.text):
                 kind, v = figure(c.text, de, unsure)
                 if kind == "n":
                     got[k] = Decimal(v)
@@ -782,6 +805,41 @@ def _running(lines: List[Line], where: List[List[int]], items: List[Tuple[int, i
             rows.append((got[kl] * sign.get(r, 1), got[kr]))
     steps = [b - before == a for (_, before), (a, b) in zip(rows, rows[1:])]
     return sum(steps) >= 3 and sum(steps) >= 0.5 * len(steps)       # (to the cent, three times and more: no chance)
+
+
+def _first(row: List[float], lo: int, hi: int, holds: Any) -> int:
+    """The first of row[lo:hi] for which holds() is true -- it is false up to a place and true from there on (hi: for none).
+    Found by halving, like bisect with a key (which the Python a Mac brings along does not know)."""
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if holds(row[mid]):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def _close(marks: List[Tuple[float, float]], places: List[float]) -> Tuple[List[bool], List[bool]]:
+    """Edges, each with how far off still counts, and places: which edges have a place that close, and which places such an
+    edge. Pair by pair it is abs(edge - place) <= tolerance, and exactly that is answered -- but by bisection in the sorted
+    places (the nearer a place, the smaller the gap: on either side of an edge the ones that count stand together); asking
+    every pair took the square of a long list's lines."""
+    order = sorted(range(len(places)), key=places.__getitem__)
+    line = [places[i] for i in order]
+    steps = [0] * (len(line) + 1)
+    found = []
+    for e, tol in marks:
+        mid = bisect.bisect_left(line, e)
+        lo = _first(line, 0, mid, lambda x: abs(e - x) <= tol)
+        hi = _first(line, mid, len(line), lambda x: abs(e - x) > tol)
+        found.append(lo < hi)
+        steps[lo] += 1
+        steps[hi] -= 1
+    hit, n = [False] * len(line), 0
+    for k, i in enumerate(order):
+        n += steps[k]
+        hit[i] = n > 0
+    return found, hit
 
 
 def _signs(lines: List[Line], bounds: List[float], spans: Dict[int, Tuple[float, float]], de: bool = True,
@@ -805,16 +863,17 @@ def _signs(lines: List[Line], bounds: List[float], spans: Dict[int, Tuple[float,
     lead = trail = 0
     where = [[_column(c, bounds) for c in ln.cells] for ln in lines]
     for r, ln in enumerate(lines):
+        _in_time()
         for i, c in enumerate(ln.cells):
             if not _lone(c):
-                if _is_figure(c):
+                if c.number:
                     core = _core(c.text)
                     lead += core[:1] in "-–−"
                     trail += core[-1:] in "-–−"
                 continue
             own = where[r][i]
-            kl = where[r][i - 1] if i and _is_figure(ln.cells[i - 1]) and not _signed(ln.cells[i - 1].text) else None
-            kr = where[r][i + 1] if i + 1 < len(ln.cells) and _is_figure(ln.cells[i + 1]) and not _signed(ln.cells[i + 1].text) else None
+            kl = where[r][i - 1] if i and ln.cells[i - 1].number and not _signed(ln.cells[i - 1].text) else None
+            kr = where[r][i + 1] if i + 1 < len(ln.cells) and ln.cells[i + 1].number and not _signed(ln.cells[i + 1].text) else None
             if kl is not None and kl != own and any(j in spans for j in range(kl + 1, own)):
                 kl = None                                # (a column of figures lies between: not that figure's sign)
             if kr is not None and kr != own and any(j in spans for j in range(own + 1, kr)):
@@ -832,23 +891,25 @@ def _signs(lines: List[Line], bounds: List[float], spans: Dict[int, Tuple[float,
     for r, ln in enumerate(lines):
         if ln.numbers:
             for k, c in zip(where[r], ln.cells):
-                if not _lone(c) and not _is_figure(c):
+                if not _lone(c) and not c.number:
                     held.setdefault(k, []).append((c.x0, c.x1))
     for own, items in waiting.items():
+        _in_time()
         rows = {r for r, _, _, _ in items}
         only_l = sum(1 for _, _, kl, kr in items if kl is not None and kr is None)
         only_r = sum(1 for _, _, kl, kr in items if kr is not None and kl is None)
         both = sum(1 for _, _, kl, kr in items if kl is not None and kr is not None)
         figs = [k for _, _, kl, kr in items for k in ((kr,) if only_r or both else (kl,)) if k is not None]
         side = max(sorted(set(figs)), key=figs.count) if figs else own + 1 if only_r or both else own - 1    # the column of figures these dashes could stand for "nothing" beside
-        beside = [r for r, ln in enumerate(lines) if any(k == side and _is_figure(c) for k, c in zip(where[r], ln.cells))]
+        beside = [r for r, ln in enumerate(lines) if any(k == side and c.number for k, c in zip(where[r], ln.cells))]
         full[own] = len(beside) >= 3 and all(r in rows for r in beside)
         heads = [ln.cells[j] for r, ln in enumerate(lines) if r not in rows and side in where[r] for j, k in enumerate(where[r]) if k == own]
         plus = any(lines[r].cells[i].text == "+" for r, i, _, _ in items)
         signs = [(lines[r].cells[i], 0.35 * lines[r].h) for r, i, _, _ in items]
-        like = lambda x0, x1: any(abs(c.x1 - x1) <= tol or abs(c.x0 - x0) <= tol for c, tol in signs)      # set like a sign here: on its right or left edge
-        under = bool(heads) and all(any(abs(c.x1 - hc.x1) <= tol or abs(c.x0 - hc.x0) <= tol for hc in heads) for c, tol in signs)
-        among = sum(1 for x0, x1 in held.get(own, ()) if like(x0, x1))
+        ends, starts = [(c.x1, tol) for c, tol in signs], [(c.x0, tol) for c, tol in signs]
+        texts = held.get(own, ())                        # set like a sign here: on its right or left edge
+        under = bool(heads) and all(a or b for a, b in zip(_close(ends, [hc.x1 for hc in heads])[0], _close(starts, [hc.x0 for hc in heads])[0]))
+        among = sum(1 for a, b in zip(_close(ends, [x1 for _, x1 in texts])[1], _close(starts, [x0 for x0, _ in texts])[1]) if a or b)
         if not plus and (among >= 2 or (heads and (under or len(rows) >= 0.9 * max(1, len(beside))))):
             way[own] = "own"                             # dates or texts stand in this column, set like these dashes; or a heading of its own: they say "nothing"
         elif among and not plus:
@@ -868,6 +929,7 @@ def _signs(lines: List[Line], bounds: List[float], spans: Dict[int, Tuple[float,
         said.add("right" if lead else "left")
     apart = 0
     for own, items in waiting.items():
+        _in_time()
         w = way[own]
         guessed = False
         if w == "?":
@@ -922,15 +984,19 @@ def _sheet(lines: List[Line], rivers: List[Tuple[float, float]], de: bool, unsur
     amounts = set()                                      # cells that hold one amount (with decimals) as written
     kept = 0                                             # cells where an amount stands with something else and is no number (said to the model)
     for r, ln in enumerate(lines):
+        _in_time()
         if not row_pages or row_pages[-1][1] != ln.page:
             row_pages.append((r, ln.page))
         placed: Dict[int, List[str]] = {}
         at = [_column(c, bounds) if bounds else 0 for c in ln.cells]
-        held = {k for k, c in zip(at, ln.cells) if _is_figure(c)}          # the columns this line has a figure in
+        held: Dict[int, float] = {}                      # the columns this line has a figure in: where the first of them begins
+        for k, c in zip(at, ln.cells):                   # (kept per column: asked of every figure for every text, a line of very
+            if c.number:                                 # many cells took the square of their number)
+                held[k] = min(c.x0, held.get(k, c.x0))
         for i, c in enumerate(ln.cells):
             k = at[i]
-            if k in held and k - 1 not in held and k and not _is_figure(c) and _WORDS.search(c.text) and not _CODE.match(c.text) and not _UNIT.match(c.text) \
-                    and all(c.x1 <= o.x0 for j, o in zip(at, ln.cells) if j == k and _is_figure(o)):
+            if k in held and k - 1 not in held and k and not c.number and _WORDS.search(c.text) and not _CODE.match(c.text) and not _UNIT.match(c.text) \
+                    and c.x1 <= held[k]:
                 at[i] = k - 1                            # a text before the figure of its column (a remark set apart, in a column few lines
         for i, c in enumerate(ln.cells):                 # fill): with the text before it -- the figure stays a number. Only words: a sign,
             for k, text in signs.get((r, i)) or [(at[i], c.text)]:      # "./." or a money's letters (AUD) stay with their figure, which is then text
@@ -982,7 +1048,16 @@ def _sheet(lines: List[Line], rivers: List[Tuple[float, float]], de: bool, unsur
 
 def book(layout: Any) -> dict:
     """The workbook of a document's layout ({"pages": [{"n", "w", "h", "how", "items": [[x, y, w, h, text] in tenths of a
-    point, y from the top]}], "count", "cut"}): one sheet per run of pages whose columns hold."""
+    point, y from the top]}], "count", "cut"}): one sheet per run of pages whose columns hold. A document that takes longer
+    than MAX_SECONDS is given up (table_text.Unreadable)."""
+    _due.at = time.monotonic() + MAX_SECONDS
+    try:
+        return _book(layout)
+    finally:
+        del _due.at
+
+
+def _book(layout: Any) -> dict:
     raw = layout.get("pages") if isinstance(layout, dict) else None
     if not isinstance(raw, list):
         raise ValueError("no pages")
@@ -993,6 +1068,7 @@ def book(layout: Any) -> dict:
     total = 0
     short = len(raw) > MAX_PAGES
     for i, p in enumerate(raw[:MAX_PAGES]):
+        _in_time()
         words = _words(p)
         total += len(words)
         if total > MAX_ITEMS:
@@ -1008,6 +1084,7 @@ def book(layout: Any) -> dict:
         numbers.append(n)
     if any(c.spaced for lines in pages for ln in lines for c in ln.cells) and not _spaced(pages):
         pages = [_lines(words, n, spaced=False) for words, n in zip(found, numbers)]      # two numbers a space apart: two figures
+    _in_time()
     dropped = _drop_repeats(pages)
     for lines in pages:                                  # a small number alone at the very top or bottom of a page is its number,
         for ln in ((lines[0], lines[-1]) if len(lines) >= 2 else ()):       # also where nothing proves it (one page): never a figure
@@ -1022,9 +1099,11 @@ def book(layout: Any) -> dict:
 
     def close() -> None:
         if group:
+            _in_time()
             _tails(group)
             sheets.append(_sheet(group, _columns(group), de, unsure, span[0], span[-1]))
     for lines, n in zip(pages, numbers):
+        _in_time()
         if not lines:
             continue
         table = _table_lines(lines)

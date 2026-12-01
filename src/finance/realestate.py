@@ -37,6 +37,7 @@ import math
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 from i18n import tr
+from model import AMOUNT_MAX
 
 
 
@@ -141,10 +142,14 @@ def pruefe(o: dict) -> None:
         if v in (None, ""):
             return 0.0
         x = _f(v)
+        if not math.isfinite(x):                         # (the texts "nan", "inf", "1e999" read as numbers too)
+            raise ValueError(tr("s_s_keine_zahl_r") % (label, v))
         if lo is not None and x < lo:
             raise ValueError(tr("s_s_darf_nicht_kleiner_als") % (label, lo))
         if hi is not None and x > hi:
             raise ValueError(tr("s_s_darf_nicht_groesser_als") % (label, hi))
+        if abs(x) > AMOUNT_MAX:                          # an amount beyond every range: the years' figures left what a number
+            raise ValueError(tr("s_zahl_zu_gross") % ("%s %s" % (label, str(v)[:40])))      # holds (Infinity, NaN in the answer)
         return x
 
     def dat(v, label, required=False):

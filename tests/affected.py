@@ -15,11 +15,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 # files that are no module of the program, and the tests that read them
 TEXTS = {
-    "CHANGELOG.md": ["test_rules.py", "test_hooks.py"], "HIGHLIGHTS.md": ["test_rules.py"], "VERSION": ["test_hooks.py"],
-    "ROADMAP.md": ["test_rules.py"], "CLAUDE.md": ["test_rules.py", "test_hooks.py"], "README.md": ["test_rules.py", "test_privacy.py"],
-    "docs/help.de.md": ["test_rules.py"], "docs/help.en.md": ["test_rules.py"], "docs/ui/": ["test_ui_docs.py"],
-    "web/": ["test_e2e.py", "test_tour.py", "test_clickpaths.py", "test_ui_docs.py", "test_rules.py"], ".claude/": ["test_hooks.py"],
-    ".githooks/": ["test_hooks.py"], ".github/": ["test_workflows.py", "test_hooks.py"], "assistant_eval/": ["test_assistant_eval.py"],
+    # (test_hooks builds its own VERSION, changelog and rules in throwaway clones: these files here are not read by it -- and it
+    # takes minutes)
+    "CHANGELOG.md": ["test_rules.py"], "HIGHLIGHTS.md": ["test_rules.py"], "VERSION": ["test_rules.py"],
+    "ROADMAP.md": ["test_rules.py"], "CLAUDE.md": ["test_rules.py"], "README.md": ["test_rules.py", "test_privacy.py"],
+    "docs/help.de.md": ["test_rules.py", "test_findable.py"], "docs/help.en.md": ["test_rules.py", "test_findable.py"], "docs/ui/": ["test_ui_docs.py"],
+    "docs/rules/": ["test_rules.py"], ".gitignore": ["test_python.py"],
+    # the page: the tests in a browser, and every test that reads its files as text (test_hooks.Affected holds the list true)
+    "web/": ["test_e2e.py", "test_tour.py", "test_clickpaths.py", "test_ui_docs.py", "test_rules.py", "test_passkeys.py", "test_update_guard.py",
+             "test_netlog.py", "test_findable.py", "test_components.py", "test_memory.py", "test_security.py", "test_cashflow.py", "test_categories.py"],
+    ".claude/": ["test_hooks.py"], ".githooks/": ["test_hooks.py"], ".github/": ["test_workflows.py", "test_hooks.py"],
 }
 
 
@@ -40,19 +45,21 @@ def affected(files: list) -> list:
             name = os.path.basename(f)
             if name in texts:
                 pick.add(name)
-            elif name.endswith(".py"):                    # a helper of the tests (fixtures, fake_llama ...): who uses it
-                stem = name[:-3]
-                pick.update(t for t, src in texts.items() if re.search(r"\b%s\b" % re.escape(stem), src))
+            else:                                         # a helper of the tests (fixtures, fake_llama ...) or their data (search_words.json, assistant_eval/...): who names it or its folder
+                stems = {name[:-3] if name.endswith(".py") else name} | set(f.split("/")[1:-1][:1])
+                pick.update(t for t, src in texts.items() if any(re.search(r"\b%s\b" % re.escape(s), src) for s in stems))
             continue
         for key, names in TEXTS.items():
             if f == key or (key.endswith("/") and f.startswith(key)):
                 pick.update(names)
-        if f.endswith(".py") and ("/" not in f or f.startswith("src/") and f.count("/") == 2):     # a part of the program (src/<area>/): every test that names it
-            stem = os.path.basename(f)[:-3]
+        if "/" not in f and f not in TEXTS and not f.endswith(".py"):                             # install.sh, NOTICE ...: every test that names it
+            pick.update(t for t, src in texts.items() if re.search(r"(?<![\w.])%s\b" % re.escape(f), src))
+        if f.endswith(".py") and "/" not in f or f.startswith("src/") and f.count("/") == 2:      # a part of the program (kontor.py, src/<area>/ -- its helpers in Swift and JXA too): every test that names it
+            stem = os.path.splitext(os.path.basename(f))[0]
             pick.update(t for t, src in texts.items() if re.search(r"\b%s\b" % re.escape(stem), src))
-            if stem in ("updates", "update_guard") or re.search(r"\b(subprocess|urllib|socket)\b", open(os.path.join(ROOT, f), encoding="utf-8").read() if os.path.exists(os.path.join(ROOT, f)) else ""):
+            if f.endswith(".py") and (stem in ("updates", "update_guard") or re.search(r"\b(subprocess|urllib|socket)\b", open(os.path.join(ROOT, f), encoding="utf-8").read() if os.path.exists(os.path.join(ROOT, f)) else "")):
                 pick.update({"test_update_guard.py", "test_security.py"})       # it can reach out: what an update would report
-        if f.endswith((".swift", ".jxa", ".sb")):
+        if f.endswith((".swift", ".jxa")):
             pick.update({"test_update_guard.py", "test_security.py"})
     return ["tests/" + t for t in sorted(pick)] or ["tests/test_rules.py"]
 

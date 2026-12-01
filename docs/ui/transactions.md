@@ -14,7 +14,8 @@ included. Third row: chosen categories as chips (each with its subcategories); o
 in that direction count too); a chip "Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked
 elsewhere (a cash flow figure, unclear transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the
 figure clicked also counted transactions without a category that Kontor estimated into it; this list leaves those out, so its sum
-can differ from that figure.
+can differ from that figure. "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten &
+Regeln → Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter aufheben".
 
 ## transactions.hits — Treffer
 "N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. "(erste 400 angezeigt

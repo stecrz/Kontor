@@ -73,7 +73,10 @@ jobs:
           KONTOR_SEQ_SEEDS: ${{ matrix.fixed }}
           KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' night: each job a third of them
           KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # the data worlds' pages: their fixed worlds in every view first (~20 min)
+          # the jobs with browsers: one that does not start is an error (tests/conftest.py, test_clickpaths.py) -- never a
+          # night that walks Chromium alone, or not at all, and reads green
+          KONTOR_BROWSERS: ${{ matrix.browsers && 'chromium,webkit' || '' }}
           TZ: Europe/Berlin
         run: |
           echo "### ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
-          python -m pytest -q ${{ matrix.tests }}
+          python -m pytest -q -rs ${{ matrix.tests }}

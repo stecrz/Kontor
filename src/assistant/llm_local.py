@@ -1,7 +1,8 @@
 """The assistant's language model on this Mac: llama.cpp's server (llama-server) and model files (GGUF) -- installed, updated,
-started and stopped by Kontor, only from Einstellungen -> Assistent, only on your click.
+started and stopped by Kontor: on your click under Einstellungen -> KI-Assistent, and newer versions of what is installed by
+itself as set there ("Automatisch laden": only while the assistant rests, see assistant.py) -- never another model.
 
-What goes over the network -- only on such a click, only downloads, HTTPS, fixed hosts:
+What goes over the network -- only the look for newer versions and downloads, HTTPS, fixed hosts:
   - llama.cpp from its releases on GitHub (api.github.com, github.com, *.githubusercontent.com), checked by the SHA-256 GitHub
     names for the file;
   - a model file from Hugging Face (huggingface.co and its download hosts *.huggingface.co, *.hf.co), checked by its SHA-256.
@@ -69,6 +70,8 @@ MAX_PARTS = 99
 NOT_MODELS = ("mtp-", "imatrix", "dspark-")       # GGUF files beside the models (drafters for faster answers, measurements): no chat models
 STAGED = ".new"                     # a file of a model in several files that has arrived and is checked, until all of them are
 SHA_RE = re.compile(r"[0-9a-f]{64}")
+TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\-]{0,39}")           # a release of llama.cpp (b7123): it names a folder -- never "..", no path
+ASSET_RE = re.compile(r"llama-[A-Za-z0-9_.\-]{1,150}")            # ... and its archive a file in the folder beside it
 MAX_RUNTIME = 2 << 30               # an unpacked llama.cpp is far smaller: more than this is refused
 START_SECONDS = 420                 # a large model from a slow disk
 REACH_SECONDS = 45                  # llama-server listens (and says "loading") long before the model is there
@@ -78,6 +81,7 @@ SOCK_NAME = "m.sock"                # the socket file the model's server listens
 SOCK_MAX = 100                      # bytes of its whole path at most (macOS takes 103)
 # what the models take of the Mac (Settings -> Assistant, while the chart is on screen): Apple's own tools, read only
 PS = "/bin/ps"
+TMUTIL = "/usr/bin/tmutil"
 IOREG = "/usr/sbin/ioreg"
 GPU_BUSY_RE = re.compile(r'"Device Utilization %"\s*=\s*(\d{1,3})\b')
 LOAD_GAP = 1.0                      # seconds: asked again sooner (two windows with the chart), the last measurement is the answer
@@ -375,9 +379,33 @@ def _open(url: str, kind: str, headers: Optional[Dict[str, str]] = None, timeout
     return netlog.Answer(r, why, url, t0)
 
 
+def _read(r, n: int) -> bytes:
+    """The next piece of an answer. The connection breaking off is said as that (not in Python's words for it)."""
+    try:
+        return r.read(n)
+    except (OSError, http.client.HTTPException):
+        raise ValueError(tr("s_ki_abbruch"))
+
+
+def _said(e: BaseException) -> str:
+    """Why a look for newer versions or a download failed, as a line for the page: no connection and a refusal by the
+    source said as that; what Kontor itself found (a ValueError) is in its own words already."""
+    if isinstance(e, urllib.error.HTTPError):
+        return tr("s_download_fehlgeschlagen") % (e.code, e.reason)
+    if isinstance(e, urllib.error.URLError):
+        return tr("s_ki_netz") % str(e.reason)[:200]
+    if isinstance(e, (http.client.HTTPException, ConnectionError, TimeoutError, socket.timeout)):
+        return tr("s_ki_abbruch")
+    return str(e)[:400]
+
+
 def _json_get(url: str, kind: str) -> Any:
     with _open(url, kind, {"Accept": "application/json"}) as r:
-        return json.loads(r.read(8 << 20).decode("utf-8")), r.headers
+        raw = _read(r, 8 << 20)
+        try:
+            return json.loads(raw.decode("utf-8")), r.headers
+        except ValueError:                               # (no JSON at all: a page put in between, an answer cut short)
+            raise ValueError(tr("s_ki_antwort"))
 
 
 def asset_tag() -> str:
@@ -412,10 +440,11 @@ def older_build(tag: str, than: str) -> bool:
 
 
 def pick_asset(release: dict) -> Optional[dict]:
+    """A release's archive for this machine -- by its name, which is a plain file name (ASSET_RE: it is kept under it)."""
     want = "-bin-" + asset_tag()
     for a in release.get("assets") or []:
         name = str(a.get("name") or "")
-        if name.startswith("llama-") and (name.endswith(want + ".tar.gz") or name.endswith(want + ".zip")):
+        if ASSET_RE.fullmatch(name) and (name.endswith(want + ".tar.gz") or name.endswith(want + ".zip")):
             dig = str(a.get("digest") or "")
             return {"name": name, "url": str(a.get("browser_download_url") or ""), "size": int(a.get("size") or 0),
                     "sha256": dig[7:].lower() if dig.startswith("sha256:") and SHA_RE.fullmatch(dig[7:].lower()) else ""}
@@ -661,7 +690,7 @@ class LocalAI:
 
     def runtime(self) -> dict:
         """The installed llama.cpp: {} or {"tag", "bin", "version", "flags", "sock", "installed"} (bin exists; sock: it can
-        listen on a socket file -- not there for one installed before Kontor asked: ensure asks then)."""
+        listen on a socket file -- install_runtime keeps no other; without it ensure starts nothing)."""
         r = self._load("runtime.json")
         b = self._p("runtime", str(r.get("dir") or ""), str(r.get("bin") or "")) if r.get("dir") and r.get("bin") else ""
         inside = os.path.realpath(b).startswith(os.path.realpath(self._p("runtime")) + os.sep) if b else False    # only ever a program in its own folder
@@ -701,7 +730,7 @@ class LocalAI:
     def model_path(self, repo: str, file: str) -> str:
         return self._p("models", repo.replace("/", "--"), file)
 
-    # -- looking for newer versions (by itself, as set) and loading (on your click only) ----------------------------------------------
+    # -- looking for newer versions and loading them (on your click, or by itself as set: assistant.py decides when) -----------------
     def latest_runtime(self) -> dict:
         """The newest published release (pre-releases included, drafts not) with a build for this machine. With min_age
         (updated by itself): only a build out at least that long -- a broken or planted build is usually found and taken
@@ -715,8 +744,8 @@ class LocalAI:
                 continue
             a = pick_asset(rel)
             if a:                             # the newest build it is -- one from another address is refused, not swapped for an older one
-                if not host_allowed(a["url"], GITHUB):
-                    break
+                if not host_allowed(a["url"], GITHUB) or not TAG_RE.fullmatch(str(rel.get("tag_name") or "")):
+                    break                     # (nor one whose tag is no plain name: it names the folder the build is kept in)
                 return dict(a, tag=str(rel.get("tag_name") or "")[:40])
         raise ValueError(tr("s_ki_kein_build") % asset_tag())
 
@@ -766,7 +795,7 @@ class LocalAI:
             cur = self.runtime().get("tag") or ""
             news["runtime"] = {"tag": lr["tag"], "newer": lr["tag"] != cur and not older_build(lr["tag"], cur)}
         except Exception as e:
-            news["error"] = str(e)[:300]
+            news["error"] = _said(e)[:300]
         cat = {c["id"]: c for c in CATALOG + SPEECH + EMBED}
         for mid, m in self.models().items():
             try:
@@ -781,7 +810,7 @@ class LocalAI:
                         if part and ((part["file"], part["sha256"]) != (had.get("file"), had.get("sha256")) or "mmproj_path" not in m):
                             news["models"][mid] = {"newer": True, "size": part["size"]}
             except Exception as e:
-                news.setdefault("error", str(e)[:300])
+                news.setdefault("error", _said(e)[:300])
         self.news = news
         return news
 
@@ -801,8 +830,7 @@ class LocalAI:
             except Cancelled:
                 job["state"] = "cancelled"
             except Exception as e:
-                text = tr("s_ki_netz") % str(e.reason)[:200] if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError) else str(e)[:400]
-                job.update(state="error", text=text)
+                job.update(state="error", text=_said(e))
                 log.warning("Assistant: %s %s not loaded: %s", kind, label, str(e)[:300])
         threading.Thread(target=run, name="kontor-ai-load", daemon=True).start()
         return self.job_view()
@@ -826,9 +854,12 @@ class LocalAI:
 
     def _fetch(self, url: str, kind: str, dest: str, total: int, sha256: str, job: dict) -> str:
         """Loads url into dest (via dest.part, going on where an earlier try stopped); the size and the SHA-256 the source
-        names must fit -- a file without a SHA-256 is not loaded at all. Returns the SHA-256 of the file."""
+        names must fit -- a file without a SHA-256 or without a size is not loaded at all. Returns the SHA-256 of the file."""
         if not SHA_RE.fullmatch(sha256 or ""):             # nothing is installed or run that cannot be checked
             raise ValueError(tr("s_ki_keine_pruefsumme"))
+        if not isinstance(total, int) or total <= 0:       # ... nor loaded without knowing where it ends
+            raise ValueError(tr("s_ki_keine_groesse"))
+        job["file"] = dest                                 # (what this download is writing right now: delete_model leaves it alone)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         self._no_backup()
         part = dest + ".part"
@@ -861,12 +892,15 @@ class LocalAI:
                     while True:
                         if job["cancel"].is_set():
                             raise Cancelled()
-                        chunk = r.read(1 << 20)
+                        chunk = _read(r, 1 << 20)
                         if not chunk:
                             break
                         out.write(chunk)
                         h.update(chunk)
                         job["done"] += len(chunk)
+                        if total and job["done"] > total:         # more than was announced: not read to its end --
+                            os.remove(part)                       # nothing of it stays (as below)
+                            raise ValueError(tr("s_ki_pruefsumme"))
                         now, smp = time.time(), job["samples"]
                         if now - smp[-1][0] >= 0.5:               # a point every half second, the last six seconds
                             smp.append((now, job["done"]))
@@ -884,7 +918,7 @@ class LocalAI:
         if sys.platform == "darwin" and not getattr(self, "_excluded", False):
             self._excluded = True
             try:
-                subprocess.run(["tmutil", "addexclusion", self.base], capture_output=True, timeout=15)
+                subprocess.run([TMUTIL, "addexclusion", self.base], capture_output=True, timeout=15)
             except (OSError, subprocess.TimeoutExpired):
                 pass
 
@@ -895,9 +929,9 @@ class LocalAI:
             if older_build(a["tag"], self.runtime().get("tag") or ""):
                 raise ValueError(tr("s_ki_nichts_neues"))
             job["label"] = a["tag"]
-            tag = re.sub(r"[^\w.\-]", "_", a["tag"]) or "release"
+            tag = re.sub(r"[^\w.\-]", "_", a["tag"]).lstrip(".") or "release"      # a folder in runtime/ -- never the one above it
             rdir = self._p("runtime")
-            arch = os.path.join(rdir, a["name"])
+            arch = os.path.join(rdir, re.sub(r"[^\w.\-]", "_", a["name"]).lstrip(".") or "release")      # ... and a file in it
             sha = self._fetch(a["url"], GITHUB, arch, a["size"], a["sha256"], job)
             tmp = os.path.join(rdir, tag + ".tmp")
             shutil.rmtree(tmp, ignore_errors=True)
@@ -1033,7 +1067,8 @@ class LocalAI:
                 raise ValueError(tr("s_ki_datei_fehlt"))
             address = lambda name_: "https://huggingface.co/%s/resolve/main/%s?download=true" % (quote(repo, safe="/"), quote(name_))
             several = f.get("parts") or []                 # a model in several files: each checked, all put in place together
-            self._begun(model_id, {"repo": repo, "files": [x["file"] for x in several] or [f["file"]], "size": f["size"]})
+            plan = {"repo": repo, "files": [x["file"] for x in several] or [f["file"]], "size": f["size"]}
+            self._begun(model_id, plan)
             if not all(SHA_RE.fullmatch(x["sha256"] or "") for x in several or [f]):     # nothing loaded -- not even its second part -- that cannot be checked
                 raise ValueError(tr("s_ki_keine_pruefsumme"))
             part = None
@@ -1051,6 +1086,7 @@ class LocalAI:
                 if (part["file"], part["sha256"]) in self._parts(repo) and os.path.isfile(at):
                     part = dict(part)                               # (the same, here already -- of this model or another of its repository)
                 else:
+                    self._begun(model_id, dict(plan, part=part["file"]))      # (what a break leaves of it is named too: shown, gone on with, removed)
                     part = dict(part, sha256=self._fetch(address(part["file"]), HF, at, part["size"], part["sha256"], job))
             dest = self.model_path(repo, f["file"])
             staged: List[str] = []
@@ -1162,25 +1198,34 @@ class LocalAI:
                 pass
 
     def _begun(self, model_id: str, plan: dict) -> None:
-        """Notes which files a download is about to bring (models.json, "begun"): what a download that was cancelled or failed
-        left behind can be named and removed (delete_model) -- or gone on with."""
+        """Notes which files a download is about to bring (models.json, "begun"; "part": its picture or audio part, loaded
+        first): what a download that was cancelled or failed left behind can be named and removed (delete_model) -- or gone on with."""
         left = self.begun()
+        old = left.get(model_id) or {}
+        if old.get("part") and old.get("repo") == plan.get("repo"):
+            if "part" not in plan:                        # what an earlier try left of its part stays named, however far this one gets
+                plan = dict(plan, part=old["part"])
+            elif plan["part"] != old["part"]:             # (the part has another name now: what is left of the old one goes)
+                self._drop(self.model_path(old["repo"], old["part"]) + ".part")
         data = self._load("models.json")
         data["begun"] = dict({k: v for k, v in (data.get("begun") or {}).items() if k in left}, **{model_id: plan})      # (what left nothing is forgotten)
         self._save("models.json", data)
 
     def begun(self) -> Dict[str, dict]:
         """Downloads that did not arrive whole and left something on this Mac: id -> {"repo", "files", "bytes", "size"}
-        (bytes: what is there of them, partial or staged; size: the whole model's)."""
+        (bytes: what is there of them, partial or staged -- of its picture or audio part too, "part"; size: the whole model's)."""
         out = {}
         for mid, b in (self._load("models.json").get("begun") or {}).items():
             names = [str(n) for n in b.get("files") or []] if isinstance(b, dict) and isinstance(b.get("files"), list) else []
             if not names or len(names) > MAX_PARTS or not REPO_RE.fullmatch(str(b.get("repo") or "")) or not all(FILE_RE.fullmatch(n) for n in names):
                 continue
             left = [self.model_path(b["repo"], n) + end for n in names for end in (".part", STAGED, STAGED + ".part")]
-            size = sum(os.path.getsize(x) for x in left if os.path.isfile(x))
+            extra = str(b.get("part") or "")               # (only its partial file: the part itself may be another model's too)
+            extra = extra if FILE_RE.fullmatch(extra) else ""
+            size = sum(os.path.getsize(x) for x in left + ([self.model_path(b["repo"], extra) + ".part"] if extra else []) if os.path.isfile(x))
             if size:
-                out[str(mid)] = {"repo": b["repo"], "files": names, "bytes": size, "size": b["size"] if isinstance(b.get("size"), int) else 0}
+                out[str(mid)] = dict({"repo": b["repo"], "files": names, "bytes": size, "size": b["size"] if isinstance(b.get("size"), int) else 0},
+                                     **({"part": extra} if extra else {}))
         return out
 
     def _changing(self, model_id: str) -> None:
@@ -1215,6 +1260,11 @@ class LocalAI:
             path = self.model_path(left["repo"], n)
             self._drop(path + ".part", path + STAGED, path + STAGED + ".part")
             folders.add(os.path.dirname(path))
+        if (left or {}).get("part"):
+            path = self.model_path(left["repo"], left["part"])
+            if not (job and job.get("state") == "running" and job.get("file") == path):      # (unless a download is writing that very file
+                self._drop(path + ".part")                                                    # right now: another model of its repository)
+            folders.add(os.path.dirname(path))
         for folder in folders:
             try:
                 os.rmdir(folder)
@@ -1246,7 +1296,7 @@ class LocalAI:
         pid = info.get("pid")
         if isinstance(pid, int) and pid > 1:
             try:
-                cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=10).stdout
+                cmd = subprocess.run([PS, "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=10).stdout
                 rt = self._p("runtime")
                 if "llama-server" in cmd and (rt in cmd or os.path.realpath(rt) in cmd):
                     os.kill(pid, signal.SIGTERM)
@@ -1311,16 +1361,6 @@ class LocalAI:
         except (OSError, http.client.HTTPException):
             return None
 
-    def _ask_file(self, sandbox: str) -> dict:
-        """Asks the installed llama.cpp once whether it can listen on a socket file, and notes the answer (runtime.json)."""
-        try:
-            kept = dict(self._load("runtime.json"), **dict(zip(("version", "flags", "sock"), self._probe(self.runtime()["path"], sandbox))))
-        except ValueError as e:
-            self.state, self.error = "error", str(e)[:300]
-            raise ModelError(self.error)
-        self._save("runtime.json", kept)
-        return self.runtime()
-
     def ensure(self, model_id: str, ctx: int, sandbox: str = "strict", cancel: Optional[threading.Event] = None, fallback: bool = True, eyes: bool = True) -> None:
         """The model runs and is ready (started if needed; another model, context size or sandbox: started anew).
         sandbox: "strict" | "basic" | "off" -- exactly that, or no start at all. A new build that does not start it: _fall_back (ended at once with its picture part, also there: then _without_part)."""
@@ -1336,8 +1376,6 @@ class LocalAI:
                 raise ModelError(tr("s_ki_nicht_installiert"))
             if not m:
                 raise ModelError(tr("s_ki_modell_fehlt"))
-            if rt.get("sock") is None:                   # installed before Kontor asked whether it can listen on a file: asked now, once
-                rt = self._ask_file(sandbox)
             if not rt.get("sock"):                       # never on an address instead -- a newer llama.cpp can
                 self.state, self.error = "error", tr("s_ki_zu_alt")
                 raise ModelError(self.error)

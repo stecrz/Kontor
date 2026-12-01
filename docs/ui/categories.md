@@ -20,11 +20,15 @@ saved), the period (categories.period; saved), "ab … €" (only transactions w
 not saved, not in the sidebar's count), the level filter (categories.levels). The note "N Umsätze ohne Kategorie in MoneyMoney"
 counts the transactions matching these filters (not the groups). A blue banner counts assignments made
 from another device that wait to be written at the next sync at the Mac (they already count in Kontor; entered only while the
-transaction still is the one assigned – same account, day, amount and name – and the category still exists in MoneyMoney, else
-dropped and named under Auto-Buchungen → Hinweise). "Wahrscheinliche
+transaction still is the one assigned – same account, day, amount and name – and the category still exists in MoneyMoney
+(renamed or moved there: followed by its id), else dropped and named). An orange banner per such note names what a sync dropped
+that way (transaction as the user saw it, or the category gone) – the same text as under Auto-Buchungen → Hinweise; shown until
+the first sync after this page was opened at the Mac or on an added iPhone that may change things (a device that only looks
+leaves it standing). "Wahrscheinliche
 übernehmen (N)": N = transactions of the groups the level filter shows, not deselected, whose own suggestion is "wahrscheinlich";
 in the filter "Möglich" the button reads "Mögliche übernehmen (N)" and N also counts "möglich" ones; never "unsicher"
-ones (no button in that filter). The card "Nichts offen" means no transaction matches.
+ones (no button in that filter). The card "Nichts offen" means no transaction matches; before Kontor has read MoneyMoney at
+all the card says that instead ("Noch kein Lauf …").
 
 ### categories.levels — Wie wahrscheinlich die Vorschläge stimmen (Filter)
 A segmented filter: "Alle (N)" = all groups (counterparties, not transactions), "Wahrscheinlich (N)", "Möglich (N)", "Unsicher (N)" =

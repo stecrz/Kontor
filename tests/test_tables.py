@@ -477,6 +477,80 @@ class Csv(unittest.TestCase):
         got = X.sum_range(b, None, "B2:D7")                                          # (a date with a short year, a code: no figures left out)
         self.assertEqual((got["sum"], got["numbers_added"], got["left_out"], got["texts_like_figures"]["count"], got["texts_like_figures"]["e.g."]), ("1002206.6", 6, {"text": 6}, 4, "1.020"))
 
+    def test_one_column_with_decimal_commas_is_not_cut_at_them(self):
+        """A file of one column whose figures have decimal commas was cut at them: 12,50 became 12 and 50, the sums 119 and 131
+        -- numbers the file does not hold. Commas that all stand in a figure part no fields, however many digits follow; the
+        figures are numbers where the file shows how it writes them, else text -- never cut, never a number made up."""
+        col = lambda b: [b["sheets"][0]["cells"].get((r, 0), ("", ""))[:2] for r in range(b["sheets"][0]["rows"])]
+        b = X.read_csv("Betrag\n12,50\n7,25\n1.234,56\n100,00\n".encode())
+        self.assertEqual((b["sheets"][0]["cols"], b["decimal"], b["unsure"], col(b)), (1, ",", 0, [("t", "Betrag"), ("n", "12.5"), ("n", "7.25"), ("n", "1234.56"), ("n", "100")]))
+        self.assertEqual(X.sum_range(b, None, "A2:A5"), {"sheet": "CSV", "range": "A2:A5", "sum": "1354.31", "numbers_added": 4})          # to the cent
+        # the file shows how it writes its figures -- points for the thousands, money or per cent at a figure, quotes around it, a
+        # decimal point behind a comma for the thousands: numbers, with three decimals and more too
+        for text, sign, want in (("Menge\n1.250,5\n0,125\n10,500\n", ",", ["Menge", "1250.5", "0.125", "10.5"]),
+                                 ('"12,50"\r\n"100,00"\r\n"0,125"\r\n', ",", ["12.5", "100", "0.125"]),
+                                 ("-12,5\n\n1.000,00 €\n(3,10)\n", ",", ["-12.5", "", "1000", "-3.1"]), ("Summe 2026\n12,5 %\n", ",", ["Summe 2026", "12.5%"]),
+                                 ("Betrag\n€ 5,00\n12,50\n7,05\n", ",", ["Betrag", "5", "12.5", "7.05"]), ("Kurs\nEUR 1,0845\n1,0832\n", ",", ["Kurs", "1.0845", "1.0832"]),
+                                 ("Amount\n1,234.56\n2,500\n10,000.10\n", ".", ["Amount", "1234.56", "2500", "10000.1"])):
+            b = X.read_csv(text.encode())
+            self.assertEqual((b["sheets"][0]["cols"], b["decimal"], [v for _, v in col(b)], b["unsure"]), (1, sign, want, 0), text)
+        # nothing shows it: 12,50 could be the fields 12 and 50, 0,125 the fields 0 and 125, 1,234 a thousand, 2024,5 a year and a
+        # count, 12,05 an hour and its minute -- one column, what has a comma kept as text, never cut (three digits behind the comma
+        # were, and one such line cut the whole file)
+        for text in ("12,50\n7,25\n3,10\n", "Betrag\n12,50\n7,25\n100,00\n", "12,50\n7,05\n3,10\n", "Menge\n0,125\n2,375\n10,500\n", "Wert\n12,50\n0,125\n7,25\n",
+                     "Kurs\n1,0845\n1,0832\n1,0911\n", "Amount\n1,234\n2,500\n10,000\n", "Zaehlung\n2024,5\n2025,7\n2026,12\n", "2025,01\n2025,02\n2025,12\n",
+                     "12,05\n13,07\n14,10\n", "100,200\n300,400\n", "12,50", "Betrag\n12,50\nx|y\n", "Konto 4400,12\nKonto 4410,7\n"):
+            b = X.read_csv(text.encode())
+            lines = text.splitlines()
+            self.assertEqual((b["sheets"][0]["cols"], col(b), b["unsure"]), (1, [("t", ln) for ln in lines], sum(ln[:1].isdigit() and "," in ln for ln in lines)), text)
+        b = X.read_csv(b"12,50\n100\n7,25\n")                                         # (a whole number among them is one) -- and a sum says what it left out
+        self.assertEqual((col(b), b["unsure"]), ([("t", "12,50"), ("n", "100"), ("t", "7,25")], 2))
+        got = X.sum_range(b, None, "A1:A3")
+        self.assertEqual((got["sum"], got["numbers_added"], got["left_out"], got["texts_like_figures"]["count"], got["texts_like_figures"]["e.g."]), ("100", 1, {"text": 2}, 2, "12,50"))
+        # ... and commas that do part fields still do: a heading with one, several in a line, a letter beside it, an empty field, quotes around each field
+        for text, rows in (("Menge,Preis\n3,50\n4,25\n", ["| 1 | Menge | Preis |", "| 2 | 3 | 50 |", "| 3 | 4 | 25 |"]),
+                           ("Jahr,Wert\n2024,5\n2025,7\n", ["| 1 | Jahr | Wert |", "| 2 | 2024 | 5 |", "| 3 | 2025 | 7 |"]),
+                           ("1,2,3\n4,5,6\n", ["| 1 | 1 | 2 | 3 |", "| 2 | 4 | 5 | 6 |"]), ("a,1\nb,2\n", ["| 1 | a | 1 |", "| 2 | b | 2 |"]),
+                           ("5,\n6,7\n", ["| 1 | 5 |  |", "| 2 | 6 | 7 |"]), ('"12","50"\n"7","25"\n', ["| 1 | 12 | 50 |", "| 2 | 7 | 25 |"]),
+                           ("Name,Betrag\nA,\"1,50\"\n", ["| 1 | Name | Betrag |", "| 2 | A | 1.5 |"])):
+            b = X.read_csv(text.encode())
+            self.assertEqual((b["delimiter"], X.render(b)["table"].splitlines()[2:]), ("comma", rows), text)
+        b = X.read_csv(b"Betrag;Menge\n12,50;0,125\n7,25;2,375\n")                    # another sign parts the fields: the commas are its figures', as before
+        self.assertEqual((b["delimiter"], X.render(b)["table"].splitlines()[3:]), ("semicolon", ["| 2 | 12.5 | 0,125 |", "| 3 | 7.25 | 2,375 |"]))
+        self.assertEqual([X._decimal_commas(t) for t in ("Betrag\n1.234,56\n", "Betrag\n12,50\n", "12,50\n7,05\n", "12,500\n", "1,234.5\n", "12,50 €\n", '"0,125"\n',
+                                                         "a,b\n", "1,2,3\n", "5,\n", ",5\n", "", "Betrag\n")], [",", "?", "?", "?", ",", ",", ",", "", "", "", "", "", ""])
+        long = "12,50\n" * 3 + "x" * 200000 + ",\n"                                   # (a line cut by the look at the file's start counts for nothing)
+        self.assertEqual((X._decimal_commas("9,05 €\n" + "1,5\n" * 60000), X._decimal_commas(long[:200000 - 2] + "9,5\n")), (",", "?"))
+
+    def test_the_euro_sign_in_front_of_an_amount(self):
+        """"€ 5,00" stayed text (EUR 7,00 and 5,00 € were numbers) and was left out of every sum."""
+        b = X.read_csv("Posten;Betrag\nA;€ 5,00\nB;EUR 7,00\nC;5,00 €\nD;€5,00\nE;€ 1.234,56\nF;€ -5,00\nG;€ fünf\n".encode())
+        self.assertEqual(X.render(b)["table"].splitlines()[3:], ["| 2 | A | 5 |", "| 3 | B | 7 |", "| 4 | C | 5 |", "| 5 | D | 5 |", "| 6 | E | 1234.56 |", "| 7 | F | € -5,00 |", "| 8 | G | € fünf |"])
+        self.assertEqual(X.sum_range(b, None, "B2:B8"), {"sheet": "CSV", "range": "B2:B8", "sum": "1256.56", "numbers_added": 5, "left_out": {"text": 2}})
+
+    def test_a_comma_cut_in_a_row_longer_than_the_head_stays_text(self):
+        """Miete,850,00 under a head of two names was read as 850 and "00" (120,50 as 120 and 50): the sum of the column was 970
+        for 970,50, and nothing counted as unsure. One field more than the head has, digits right behind a figure: nobody can
+        tell a comma of the figure from one between two fields -- kept together as text, counted as unsure; a sum says what it
+        left out."""
+        rows = lambda b: X.render(b)["table"].splitlines()[2:]
+        b = X.read_csv("Posten,Betrag\nMiete,850,00\nStrom,120,50\nWasser,30,25\n".encode())
+        self.assertEqual((b["delimiter"], b["unsure"], rows(b)), ("comma", 3, ["| 1 | Posten | Betrag |", "| 2 | Miete | 850,00 |", "| 3 | Strom | 120,50 |", "| 4 | Wasser | 30,25 |"]))
+        got = X.sum_range(b, None, "B2:B4")
+        self.assertEqual((got["sum"], got["numbers_added"], got["left_out"], got["texts_like_figures"]["count"], got["texts_like_figures"]["e.g."]), ("0", 0, {"text": 3}, 3, "850,00"))
+        for text, unsure, want in (
+                ("Posten\nMiete, warm\n850,00\nStrom, Gas\n120,50\n", 2, ["| 1 | Posten |  |", "| 2 | Miete | warm |", "| 3 | 850,00 |  |", "| 4 | Strom | Gas |", "| 5 | 120,50 |  |"]),
+                ("Posten,Betrag\nMiete,850,00\nKaution,1700\nStrom,120,5\n", 2, ["| 1 | Posten | Betrag |", "| 2 | Miete | 850,00 |", "| 3 | Kaution | 1700 |", "| 4 | Strom | 120,5 |"]),
+                ("Posten,Betrag\nMiete,850.00\nStrom,1,120.50\n", 1, ["| 1 | Posten | Betrag |", "| 2 | Miete | 850 |", "| 3 | Strom | 1,120.50 |"]),       # (a comma for the thousands, cut: it was 1 and 120.5)
+                # as before -- no digit right at the comma, a field that is no figure, an empty one; as many fields as the head has, or two more
+                ("Posten,Betrag\nMiete,850, 00\nStrom,120 ,50\nGas,x,50\nA,,50\n", 0, ["| 1 | Posten | Betrag |  |", "| 2 | Miete | 850 | 00 |", "| 3 | Strom | 120 | 50 |", "| 4 | Gas | x | 50 |", "| 5 | A |  | 50 |"]),
+                ("Menge,Preis\n3,50\n4,25\n", 0, ["| 1 | Menge | Preis |", "| 2 | 3 | 50 |", "| 3 | 4 | 25 |"]), ("5,\n6,7\n", 0, ["| 1 | 5 |  |", "| 2 | 6 | 7 |"]),
+                ("a,b\n1,2,3,4\n", 0, ["| 1 | a | b |  |  |", "| 2 | 1 | 2 | 3 | 4 |"])):
+            b = X.read_csv(text.encode())
+            self.assertEqual((b["delimiter"], b["unsure"], rows(b)), ("comma", unsure, want), text)
+        b = X.read_csv("Posten;Betrag\nMiete;850,00\nStrom;120,50;7\n".encode())           # another sign parts the fields: nothing put together
+        self.assertEqual((b["unsure"], rows(b)[1:]), (0, ["| 2 | Miete | 850 |  |", "| 3 | Strom | 120.5 | 7 |"]))
+
     def test_refused_and_limits(self):
         for data, why in ((b"PK\x03\x04" + b"\0" * 30, "an Excel file with the ending .csv"), (b"\xd0\xcf\x11\xe0" + b"\0" * 30, "an Excel file"), (b"a;b\n\x00\x00", "not a text file"),
                           (b"", "nothing in the file"), (b" ; ;\n;;\n", "nothing in the file"), (b'a;"' + b"x" * (X.MAX_CSV_FIELD + 10) + b'"\n', "too long")):
