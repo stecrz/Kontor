@@ -840,9 +840,9 @@ Fertig, wenn
   der Datenwelten (`tests/data_worlds.py`, `MORE`) und läuft durch Zahlen, Anfragen, Assistent und Seiten. Der Rundgang
   erkennt keinen inhaltlichen Unsinn: nach jeder neuen Art die heikelsten Seiten als Bild ansehen (so fielen die Bereichsleiste
   mit 26-mal „O…“ und die doppelten Achsenwerte auf) und, was auffällt, als Prüfung in den Rundgang schreiben.
-- Noch offen, in dieser Reihenfolge: (1) Reihenfolgen der Bearbeitung – Zufallsfolgen von Änderungen durch den Dienst
-  (zuordnen, zurücknehmen, Regeln und Bereiche ändern, Einstellungen, Sync dazwischen), nach jedem Schritt geht alles auf und
-  nichts Unerlaubtes steht in MoneyMoney; (2) Einstellungen – jeder Wert jeder Einstellung, gültig wie ungültig: gespeichert und
+- Reihenfolgen der Bearbeitung: in `tests/test_sequences.py` (nachts 20 feste Folgen zu 60 Schritten und neue, je Push
+  3 kurze). Weiter ausbauen: Planung, Belege, Immobilien, Buchungen bestätigen/ablehnen, vom iPhone (nur bestätigt) als Schritte.
+- Noch offen, in dieser Reihenfolge: (2) Einstellungen – jeder Wert jeder Einstellung, gültig wie ungültig: gespeichert und
   gleich wieder gelesen oder mit Meldung abgelehnt, nie ein Fehler des Dienstes; (3) Bedienstandards als Rundgang-Prüfung auf
   jeder Seite wie `NAMED` (Namen) und `KEYS` (Tastatur): sichtbarer Fokus auf jedem Bedienelement, Esc/Enter in jedem Dialog,
   weniger Bewegung respektiert; (4) dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null,

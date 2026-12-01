@@ -168,6 +168,17 @@ def category_doubts(app: "App", limit: int = 300) -> dict:
     return res
 
 
+def id_list(v: Any) -> List[int]:
+    """Transaction ids as a page sends them: whole numbers (or their digits) in a list -- anything else is rejected with a
+    message (not a service error)."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, int) and not isinstance(x, bool) or isinstance(x, str) and x.strip().lstrip("-").isdigit()
+                                          for x in v):
+        raise ValueError(tr("s_umsaetze_ungueltig"))
+    return [int(x) for x in v]
+
+
 def assign_categories(app: "App", ids: List[int], pfad: str, modus: str = "auto", local: bool = True, confirmed: Optional[dict] = None,
                       wait: bool = False, grund: str = "assignment") -> dict:
     """Your assignment of a category to transactions (from Kategorisieren or the assistant's card): into MoneyMoney (only categories
@@ -5165,7 +5176,7 @@ def make_handler(app: App):
             if path == "/api/categories/assign":
                 # your assignment goes into MoneyMoney (only categories that exist there); at the Mac right away, from
                 # elsewhere at the next sync at the Mac -- until then it waits in Kontor and counts already
-                ids = [int(x) for x in (body.get("ids") or [])]
+                ids = id_list(body.get("ids"))
                 return self._json(200, assign_categories(app, ids, categorize.norm_cat(str(body.get("category") or "")),
                                                          "overwrite" if body.get("mode") == "overwrite" else "auto", local,
                                                          body.get("confirmed") if isinstance(body.get("confirmed"), dict) else None, bool(body.get("wait"))))
@@ -5238,7 +5249,7 @@ def make_handler(app: App):
                 # category the list showed, read fresh just before; at the Mac or from an added iPhone with Face ID)
                 if not local:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
-                ids = [int(x) for x in (body.get("ids") or [])]
+                ids = id_list(body.get("ids"))
                 if not ids:
                     raise ValueError(tr("s_keine_umsaetze_angegeben"))
                 if len(ids) > 2000:
@@ -5253,7 +5264,7 @@ def make_handler(app: App):
                 # MoneyMoney still shows the one Kontor entered and the transaction is unchanged
                 if not local:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
-                ids = [int(x) for x in (body.get("ids") or [])]
+                ids = id_list(body.get("ids"))
                 if not ids:
                     raise ValueError(tr("s_keine_umsaetze_angegeben"))
                 if len(ids) > 2000:

@@ -45,6 +45,7 @@ jobs:
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: tests/test_rule_worlds.py, fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: tests/test_rule_worlds.py, fixed: "0"}
+          - {name: "Bearbeitungsfolgen (zuordnen, zurücknehmen, Regeln, Bereiche, Einstellungen, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true}
           - {name: "Datenwelten · Zahlen, Anfragen, Assistent · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'not Pages'", fixed: "0"}
@@ -66,6 +67,7 @@ jobs:
         env:
           KONTOR_FUZZ_SEEDS: ${{ matrix.fixed }}
           KONTOR_CLICK_SEEDS: ${{ matrix.fixed }}
+          KONTOR_SEQ_SEEDS: ${{ matrix.fixed }}
           KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # the data worlds' pages: their fixed worlds in every view first (~20 min)
           TZ: Europe/Berlin
         run: |

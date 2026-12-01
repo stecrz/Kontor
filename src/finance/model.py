@@ -455,12 +455,8 @@ def month_end(y: int, m: int) -> date:
 
 
 def add_months(d: date, n: int) -> Tuple[int, int]:
-    y, m = d.year, d.month + n
-    while m > 12:
-        y, m = y + 1, m - 12
-    while m < 1:
-        y, m = y - 1, m + 12
-    return y, m
+    y, m = divmod(d.year * 12 + d.month - 1 + int(n), 12)     # (in one step: a huge n never loops)
+    return y, m + 1
 
 
 def month_key(d: date) -> str:

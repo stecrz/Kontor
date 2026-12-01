@@ -22,7 +22,8 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   hält Zeitplan, Zeitzone und den Start von Hand fest.
   Der Nachtlauf: auf dem neuesten `main` die 1000 festen und so viele neue Zufallsfälle, wie in ~3 h passen, auf mehreren Rechnern
   nebeneinander; dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
-  Safari-Engine – nur nachts, je Push kosteten drei 4 min).
+  Safari-Engine – nur nachts, je Push kosteten drei 4 min) und Bearbeitungsfolgen (`tests/test_sequences.py`, 20 feste mit je 60
+  Schritten und neue; je Push 3 kurze).
   Jeder Zufallstest zieht neue Fälle, bis `KONTOR_FUZZ_MINUTES` seit **seinem** Beginn um sind – zwei in einem Job brauchen die
   doppelte Zeit und GitHub bricht den Job an seiner Grenze ab (bis 3.17.80 der Cashflow-Job, Nacht für Nacht: Cashflow und
   Planung in einer Datei; die neuen Planungsfälle liefen nie). Deshalb je Zufallstest ein eigener Job, bei zwei in einer Datei
@@ -46,6 +47,7 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
 - `test_rules`, `test_cashflow` (Abstimmung je Monat, Zufallsläufe)
 - `test_scenarios` (Lebensfälle über Bereiche: Einlagen, Kauf, Darlehen, Auslagen; Monats-/Jahreswechsel, gemischt)
 - `test_worlds` (Zufallswelten: 1–3 Privatpersonen, bis 4 Firmen, Beteiligungen untereinander, Darlehen, PayPal, Miete, Überweisungen zwischen allen – alles geht auf, nichts bleibt unklar; Zeitraum zehn Tage bis vier Jahre mit Ende 2023–2027, je Bereich ruhig, ein Jahr ohne Buchung, konstant, stark schwankend, ein Schub von Hunderten Buchungen, saisonal, Konten, die mitten im Zeitraum beginnen oder enden – ähnlich in `test_rule_worlds` und `test_cashflow`; dazu feste Sonderfälle an jeder Art Tag zwischen jeder Art Bereich)
+- `test_sequences` (Bearbeitungsfolgen durch den Dienst auf einer Datenwelt: zuordnen, zurücknehmen, Konflikte, Regeln, Bereiche, Einstellungen, Änderungen in MoneyMoney – eigene Kategorien, neue und gelöschte Buchungen, umbenannte Konten, nicht erreichbar –, Abgleiche dazwischen; auch Unsinn: unbekannte oder falsche Umsatz-Nummern, Ordner als Kategorie, dasselbe zweimal, Bereich ohne Konten oder ein Konto in zwei Bereichen, Namen aus Leerzeichen oder Markup, absurde Zahlen und Daten. Nach jedem Schritt: kein Fehler des Dienstes, jeder Monat bis auf den Cent erklärt (jede Abweichung benannt), Vermögen gleich den Kontoständen, die Kontor gelesen hat, nach einem Abgleich gleich MoneyMoney; die Anfragen der Seiten antworten; in MoneyMoney nur Kategorien auf Umsätzen, die zugeordnet oder zurückgenommen wurden – gewählt oder zuvor dort –, Buchungen nur in Offline-Konten und nur im Abgleich)
 - `test_rule_worlds` (Zufallswelten für die Buchungsregeln: Beteiligung täglich/monatlich, Darlehen mit beiden Zinsmodellen, Zinswechsel, Buchungstag, Kontenspiegel – am Ende jeder Cent nachgerechnet, nichts zu viel; dazu Änderungen in MoneyMoney zwischen den Läufen)
 - `test_categories` (dazu die Vorschläge mit Stufe: Chance nach Laplace, Gegenpartei mit Betrag und Wort, Gegenbuchung, Wörter anderer je Gegenpartei, Bedeutung mit erfundenen Einbettungen, Geratenes nur als unsicher, nie selbst eingetragen), `test_e2e` (simuliertes MoneyMoney, HTTP, Browser; Browser-Tests warten auf einen Zustand – `until`, nach dem
   Speichern `stored` (steht es in der Ablage), vor Eingaben in eine Seite, die gleich neu lädt, `quiet` –, nie eine feste Zeit)

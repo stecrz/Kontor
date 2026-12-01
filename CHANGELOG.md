@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.17.176 (2026-12-01 04:35)
+- Kategorisieren: ungültige Umsatz-Nummern mit Meldung abgelehnt statt Dienstfehler
+- Bereiche: Anteil über 100 % oder bis 0 als Fehler gemeldet
+- Bereiche: Hinweis, wenn die gewählten Konten kein Konto enthalten
+- Bilanz: absurde Zahl bei Monate zurück legt Kontor nicht mehr lahm
+- Entwicklung: Zufallsfolgen von Bearbeitungen im Nachtlauf
+
 ## 3.17.175 (2026-12-01 03:47)
 - Updates: Probelauf von Kontors eigenem Python nimmt nur noch zwei feste Aufträge an – ein untergeschobenes Update kann darüber keinen Code starten
 - Updates: dieses Update braucht einmal deine Freigabe – ein geprüfter Aufruf hat sich geändert

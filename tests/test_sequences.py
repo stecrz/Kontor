@@ -1,0 +1,477 @@
+"""Random sequences of edits through the service (the user, 2026-12-01): assign categories and take them back, change rules,
+areas and settings, MoneyMoney changing in between (your own categories, new and deleted bookings, renamed accounts, not
+reachable), syncs between them -- also what makes no sense and nobody would think of (unknown or negative transactions,
+categories that are not there or are folders, the same twice, an area without accounts or one account in two areas, names of
+nothing but spaces or markup, absurd numbers and dates). After every step:
+
+  * no service error: every answer is a result or a rejection with a message (never 500), valid JSON;
+  * every figure adds up: no area fails, every month explained to the cent (cash and net worth), the net worth now is what the
+    accounts of the area in euro hold -- as the areas stand after the step;
+  * the pages' requests answer (a sample each step, all of them at the end);
+  * MoneyMoney holds nothing Kontor may not write: a category only on a transaction you assigned or took back, and only one you
+    chose or that it had before; bookings only into accounts without a bank and only in a sync; nothing else changed.
+
+Found so far: ids that are no numbers were a service error; an area's share of 10^15 was saved (only the sync
+refused the booking it led to); an area whose accounts were only MoneyMoney's root showed nothing, unnamed; months_back of
+10^15 let Kontor count month by month without end.
+
+Every run: a few short fixed sequences (KONTOR_SEQ_SEEDS, default 3; 14 steps); at night (nightly.yml) 20 fixed ones and
+new ones until the time is up, 60 steps each (KONTOR_SEQ_STEPS). A failure names its case ("seed …"; KONTOR_FUZZ_SEED=<number> runs it again) and
+the steps up to it."""
+import copy
+import json
+import os
+import random
+import sys
+import unittest
+from datetime import date, timedelta
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+__import__("program")  # the program's parts on the path (src/<area>/), also when run alone
+import fixtures as F                  # noqa: E402
+import data_worlds as D               # noqa: E402
+import categorize                     # noqa: E402
+import service                        # noqa: E402
+from mm_bridge import MoneyMoneyError  # noqa: E402
+from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
+
+FOUND = []                              # sequences a night found -- once fixed, their number goes here
+ANSWERS = (200, 202, 400, 404, 409)     # a result or a rejection with a message -- never a service error
+# names as nobody would choose them -- and some that look like something else
+ODD_NAMES = ["", " ", "\t\n", "<b>x</b>", "<script>alert(1)</script>", "a" * 400, "Privat", "Privat", "{0}", "%s", "x / y", "x\\y",
+             "😀", "Ünïcödé ß", "null", "0", "-", "...", "Bereich mit Leer", "‮ltr"]
+ODD_CATEGORIES = ["", " ", "Gibt\\Es\\Nicht", "Lebenshaltung", "\\", "\\\\", "<i>x</i>", "a" * 300, "Umbuchung\\", " / ", "Nicht / Da",
+                  "0", "😀"]
+ODD_IDS = [[], [-1], [0], [10 ** 12], ["abc"], [None], [1.5], ["7"], [True], [[1]], [{"a": 1}], list(range(2001)), "5", 5, None, {"a": 1}]
+ODD_DATES = ["", "2026-02-30", "0001-01-01", "9999-12-31", "gestern", "2026-13-01", "26-01-01", None, 5, "2026-01-01T00:00:00"]
+ODD_NUMBERS = [0, -1, 1e15, -1e15, 0.001, "x", "", None, [], {}, True, "3,5", "1e400", 10 ** 30]
+
+
+def steps_per_sequence():
+    env = os.environ.get
+    if env("KONTOR_SEQ_STEPS"):
+        return int(env("KONTOR_SEQ_STEPS"))
+    return 60 if env("KONTOR_FUZZ_MINUTES") or env("KONTOR_FUZZ_SEED") or env("KONTOR_FUZZ_RANDOM") else 14
+
+
+class Sequence:
+    """One world, one service, a random order of edits; checked after every one."""
+
+    def __init__(self, t, seed):
+        self.t, self.seed = t, seed
+        self.rnd = random.Random("edits %d" % seed)
+        self.w = D.World(seed=seed)
+        self.bridges, self.offline_mm = [], False
+        made = self.w.bridge
+
+        def bridge(dry_run=True, timeout=0):        # Kontor's bridge_factory: every bridge kept, for what it wrote
+            if self.offline_mm:
+                raise MoneyMoneyError("MoneyMoney is not running (a test)")
+            b = made(dry_run, timeout)
+            self.bridges.append(b)
+            return b
+        self.w.bridge = bridge
+        self.cats = {x["id"]: {x.get("categoryPath") or ""} for x in self.w.txs}      # what each transaction had in MoneyMoney
+        self.none = {categorize.norm_cat(n) for n, _i, _g, extra in self.w.cats if extra.get("default")}   # MoneyMoney's "no category"
+        self.mine = set()                           # transactions you assigned, took back or solved
+        self.chosen = {}                            # ... and the categories you chose for them
+        self.deleted, self.steps, self.seen_written = set(), [], 0
+        self.syncing, self.synced = False, True
+        self.run = Running(self.w)
+        self.check_writes(sync=True)
+
+    def close(self):
+        self.run.close()
+
+    # -- the service, as the pages ask it --------------------------------------------------------------------------------
+    def call(self, path, body=None):
+        code, r = self.run.call(path, body)
+        self.t.assertIn(code, ANSWERS, "%s %s: %s" % (path, json.dumps(body, default=str)[:300], r))
+        finite(r, path)
+        return code, r
+
+    def note(self, what):
+        self.steps.append(what)
+
+    def where(self):
+        return "%s; steps: %s" % (self.w.describe(), " → ".join(self.steps[-25:]))
+
+    # -- the edits ---------------------------------------------------------------------------------------------------------
+    def leaf_categories(self):
+        return [p for p in self.w.category_paths().values() if not any(q.startswith(p + "\\") for q in self.w.category_paths().values())]
+
+    def some_ids(self):
+        txs = [x["id"] for x in self.w.txs]
+        r = self.rnd.random()
+        if not txs or r < 0.12:
+            return copy.deepcopy(self.rnd.choice(ODD_IDS))
+        n = 1 if r < 0.6 else self.rnd.randint(2, min(40, len(txs)))
+        ids = self.rnd.sample(txs, min(n, len(txs)))
+        if self.rnd.random() < 0.1:
+            ids = ids + ids                         # the same twice
+        if self.rnd.random() < 0.1 and self.deleted:
+            ids.append(self.rnd.choice(sorted(self.deleted)))   # one MoneyMoney no longer has
+        return ids
+
+    def assign(self):
+        ids = self.some_ids()
+        leaves = self.leaf_categories()
+        cat = self.rnd.choice(leaves) if leaves and self.rnd.random() < 0.8 else self.rnd.choice(ODD_CATEGORIES + list(self.w.category_paths().values()) or [""])
+        body = {"ids": ids, "category": cat, "wait": True}
+        if self.rnd.random() < 0.15:
+            body["mode"] = self.rnd.choice(["overwrite", "empty", "x", None])
+        self.note("assign %s → %r" % (str(ids)[:60], cat[:40]))
+        self.remember(ids, cat)
+        code, r = self.call("/api/categories/assign", body)
+        foreign = ((r.get("mm") or {}).get("foreign") or []) if code == 200 else []
+        if foreign and self.rnd.random() < 0.6:   # the question: yes, overwrite what MoneyMoney showed
+            conf = {str(f["id"]): f["mm"] for f in foreign}
+            if self.rnd.random() < 0.15:
+                conf = {k: "Etwas\\Anderes" for k in conf}          # ... answered on a stale page: MoneyMoney shows another one
+            self.note("overwrite %d" % len(conf))
+            self.call("/api/categories/assign", {"ids": [f["id"] for f in foreign], "category": cat, "mode": "overwrite", "confirmed": conf, "wait": True})
+
+    def remember(self, ids, cat):
+        if isinstance(ids, list):
+            for i in ids:
+                if isinstance(i, int) and not isinstance(i, bool):
+                    self.mine.add(i)
+                    self.chosen.setdefault(i, set()).add(categorize.norm_cat(str(cat or "")))
+
+    def undo(self):
+        code, r = self.call("/api/categories/written")
+        items = r.get("items") or []
+        if items and self.rnd.random() < 0.85:
+            ids = [x["id"] for x in self.rnd.sample(items, self.rnd.randint(1, min(5, len(items))))]
+        else:
+            ids = copy.deepcopy(self.rnd.choice(ODD_IDS))
+        self.note("undo %s" % str(ids)[:60])
+        self.remember(ids, "")
+        self.call("/api/categories/undo", {"ids": ids, "wait": True})
+
+    def conflicts(self):
+        code, r = self.call("/api/categories/conflicts")
+        items = [x.get("id") for x in r.get("items") or [] if isinstance(x, dict)]
+        ids = items[:3] if items and self.rnd.random() < 0.8 else copy.deepcopy(self.rnd.choice(ODD_IDS))
+        take = self.rnd.choice(["mm", "mine", "mine", "x", None])
+        self.note("conflicts %s %r" % (str(ids)[:40], take))
+        self.remember(ids, "")
+        self.call("/api/categories/conflicts", {"ids": ids, "take": take})
+
+    def sync(self):
+        self.note("sync")
+        self.syncing = True
+        try:
+            res = self.run.app.do_run(False, True)
+        finally:
+            self.syncing = False
+        forced = any(f["severity"] == "error" for f in service.check_config(self.run.app.ledger, self.run.app.categories_raw, self.run.app.config)) \
+            if self.run.app.ledger is not None else False
+        if not self.offline_mm and not forced:          # (settings saved "anyway" despite errors: a rule may refuse -- said, nothing written)
+            self.t.assertNotEqual(res.get("status"), "error", "sync: %s" % res)
+        self.synced = res.get("status") not in ("error", "unavailable")
+        self.run.app.rebuild_report(wait=True)
+
+    def moneymoney(self):
+        """You, in MoneyMoney: a category of your own, a new booking, one deleted, an account renamed -- or it is not running."""
+        w, rnd = self.w, self.rnd
+        accounts = [a for a in w.accounts if not a["group"] and not a.get("portfolio")]
+        kind = rnd.choice(["category", "category", "booking", "booking", "delete", "rename", "offline"])
+        with w.lock:
+            if kind == "category" and w.txs:
+                x = rnd.choice(w.txs)
+                paths = list(w.category_paths().values())
+                x["categoryPath"] = rnd.choice(paths) if paths and rnd.random() < 0.8 else ""
+                x["category"] = x["categoryPath"].split("\\")[-1]
+                self.cats.setdefault(x["id"], set()).add(x["categoryPath"])
+                self.note("MoneyMoney: category of %d" % x["id"])
+            elif kind == "booking" and accounts:
+                a = rnd.choice(accounts)
+                amount = rnd.choice([0.0, 0.01, -0.01, round(rnd.uniform(-5000, 5000), 2), 9999999.99, -9999999.99])
+                day = rnd.choice([w.today, w.today - timedelta(rnd.randrange(1, 400)), w.start, D.month_end(w.today)])
+                day = max(day, w.start)
+                w._id += 1
+                w.txs.append({"id": w._id, "accountUuid": a["uuid"], "bookingDate": D.stamp(day), "valueDate": D.stamp(day),
+                              "amount": amount, "currency": a["currency"], "name": rnd.choice(ODD_NAMES[:12]) or "Neu", "purpose": "",
+                              "category": "", "categoryPath": "", "categoryUuid": "", "accountNumber": "", "bankCode": "",
+                              "booked": True, "checkmark": False, "comment": "", "bookingText": ""})
+                a["balance"][0][0] = round(a["balance"][0][0] + amount, 2)
+                self.cats[w._id] = {""}
+                self.note("MoneyMoney: booking %.2f on %s" % (amount, day))
+            elif kind == "delete" and w.txs:
+                x = rnd.choice(w.txs)
+                a = next((a for a in w.accounts if a["uuid"] == x["accountUuid"]), None)
+                w.txs.remove(x)
+                if a is not None and x.get("booked", True):
+                    a["balance"][0][0] = round(a["balance"][0][0] - x["amount"], 2)
+                self.deleted.add(x["id"])
+                self.note("MoneyMoney: deleted %d" % x["id"])
+            elif kind == "rename" and accounts:
+                a = rnd.choice(accounts)
+                a["name"] = rnd.choice(ODD_NAMES[1:]) or "Konto"
+                self.note("MoneyMoney: account renamed")
+            elif kind == "offline":
+                self.offline_mm = not self.offline_mm
+                self.note("MoneyMoney %s" % ("not running" if self.offline_mm else "running again"))
+
+    def save_config(self, cfg, rules=False):
+        body = {"config": cfg}
+        if rules:
+            body["rules_seen"] = [self.run.app.config.get(k) or [] for k in service.RULE_SECTIONS]
+        code, r = self.call("/api/config", body)
+        if code == 409 and r.get("findings") and self.rnd.random() < 0.5:
+            self.note("anyway")
+            body["anyway"] = True
+            code, r = self.call("/api/config", body)
+        if code == 200:
+            self.call("/api/report/rebuild", {})          # as the page does after saving
+        return code, r
+
+    def areas(self):
+        cfg = copy.deepcopy(self.run.app.config)
+        areas = cfg.setdefault("areas", [])
+        rnd = self.rnd
+        refs = ["%s | %s" % (a["uuid"], a["name"]) for a in self.w.accounts]
+        kind = rnd.choice(["rename", "move", "add", "remove", "order", "main", "share", "kind", "twice", "empty"])
+        if kind == "rename" and areas:
+            rnd.choice(areas)["name"] = rnd.choice(ODD_NAMES)
+        elif kind == "move" and areas and refs:
+            a = rnd.choice(areas)
+            a["accounts"] = list(a.get("accounts") or []) + [rnd.choice(refs)]
+            for b in areas:
+                if b is not a and rnd.random() < 0.5:
+                    b["accounts"] = [x for x in b.get("accounts") or [] if x not in a["accounts"]]
+        elif kind == "add":
+            areas.append({"id": "seq-%d" % rnd.randrange(10 ** 6), "name": rnd.choice(ODD_NAMES), "kind": rnd.choice(["private", "company", "gbr", "x", ""]),
+                          "accounts": [rnd.choice(refs)] if refs and rnd.random() < 0.6 else []})
+        elif kind == "remove" and areas:
+            areas.remove(rnd.choice(areas))
+        elif kind == "order":
+            rnd.shuffle(areas)
+        elif kind == "main" and areas:
+            for a in areas:
+                a["main_area"] = rnd.random() < 0.3
+        elif kind == "share" and areas:
+            rnd.choice(areas)["share"] = rnd.choice(ODD_NUMBERS + [0.5, 1, 0.3333])
+        elif kind == "kind" and areas:
+            rnd.choice(areas)["kind"] = rnd.choice(["private", "company", "gbr", "person", "", None, 5])
+        elif kind == "twice" and len(areas) > 1 and areas[0].get("accounts"):
+            areas[1]["accounts"] = list(areas[1].get("accounts") or []) + [areas[0]["accounts"][0]]
+        elif kind == "empty" and areas:
+            rnd.choice(areas)["accounts"] = []
+        self.note("areas: %s" % kind)
+        self.save_config(cfg)
+
+    def rules(self):
+        cfg = copy.deepcopy(self.run.app.config)
+        rnd = self.rnd
+        sec = rnd.choice(list(service.RULE_SECTIONS))
+        rules = cfg.setdefault(sec, [])
+        kind = rnd.choice(["remove", "twice", "field", "field", "date", "empty"])
+        if kind == "remove" and rules:
+            rules.remove(rnd.choice(rules))
+        elif kind == "twice" and rules:
+            rules.append(copy.deepcopy(rnd.choice(rules)))
+        elif kind in ("field", "date") and rules:
+            r = rnd.choice(rules)
+            keys = [k for k in r if not isinstance(r[k], (dict, list))] or list(r)
+            if keys:
+                k = rnd.choice(keys)
+                r[k] = rnd.choice(ODD_DATES) if kind == "date" else rnd.choice(ODD_NUMBERS + ODD_NAMES[:6])
+            if isinstance(r.get("interest"), dict) and rnd.random() < 0.5:
+                for x in r["interest"].get("rate_list") or []:
+                    x["percent"] = rnd.choice([-5, 0, 1000, "x", None, 3.25])
+        elif kind == "empty":
+            rules.append({})
+        self.note("rules: %s %s" % (sec, kind))
+        self.save_config(cfg, rules=True)
+
+    def settings(self):
+        rnd = self.rnd
+        kind = rnd.choice(["period", "without", "positions", "dry_run", "balance"])
+        self.note("settings: %s" % kind)
+        if kind == "period":
+            self.call("/api/categories/areas", {"period": {"from": rnd.choice(ODD_DATES + ["2025-01-01", ""]), "to": rnd.choice(ODD_DATES + ["2026-12-31", ""])}, "wait": True})
+        elif kind == "without":
+            ids = [a["id"] for a in self.run.app.config.get("areas") or []]
+            self.call("/api/categories/areas", {"without": rnd.sample(ids, rnd.randint(0, len(ids))) if rnd.random() < 0.8 else rnd.choice([["x"], [5], "x", None]), "wait": True})
+        elif kind == "positions":
+            leaves = self.leaf_categories()
+            cat = rnd.choice(leaves + ODD_CATEGORIES) if leaves else rnd.choice(ODD_CATEGORIES)
+            self.call("/api/categories/positions", {"positions": {cat: rnd.choice(["Gehalt", "", "x", None, 5, "Sonstige Ausgaben"])}, "wait": True})
+        elif kind == "dry_run":
+            cfg = copy.deepcopy(self.run.app.config)
+            cfg["dry_run"] = rnd.choice([True, False, False])
+            self.save_config(cfg)
+        elif kind == "balance":
+            cfg = copy.deepcopy(self.run.app.config)
+            cfg.setdefault("balance", {})["months_back"] = rnd.choice(ODD_NUMBERS + [1, 13, 60, 600])
+            self.save_config(cfg)
+
+    # -- what must hold after every step ---------------------------------------------------------------------------------
+    def plain(self, cat):
+        c = categorize.norm_cat(str(cat or ""))
+        return "" if c in self.none else c
+
+    def check_writes(self, sync):
+        """What reached MoneyMoney since the last look: categories only on your transactions (one you chose or one it had
+        before), bookings only into accounts without a bank -- and only in a sync."""
+        written = [x for b in self.bridges for x in b.written]
+        new, self.seen_written = written[self.seen_written:], len(written)
+        offline = {a["uuid"] for a in self.w.accounts if not a["group"] and not a.get("iban") and not a.get("portfolio")}
+        paths = self.w.category_paths()
+        for x in new:
+            if x[0] == "set":
+                tid, cat = int(x[1]), self.plain(paths.get(x[2] or "", x[2] or ""))
+                self.t.assertIn(tid, self.mine, "a category on a transaction you did not assign: %s" % (x,))
+                ok = {self.plain(c) for c in self.cats.get(tid, set())} | {self.plain(c) for c in self.chosen.get(tid, set())}
+                self.t.assertIn(cat, ok, "a category you did not choose: %s (allowed %s)" % (x, sorted(ok)))
+            elif x[0] == "add":
+                self.t.assertIn(x[1], offline, "a booking into an account with a bank: %s" % (x,))
+                self.t.assertTrue(sync, "a booking outside a sync: %s" % (x,))
+            else:
+                self.t.fail("MoneyMoney was asked to write %s" % (x,))
+        with self.w.lock:                          # what MoneyMoney holds now: each category one it may hold
+            for x in self.w.txs:
+                self.cats.setdefault(x["id"], set()).add(x.get("categoryPath") or "")
+
+    def check(self, sync=False, every_request=False):
+        self.check_writes(sync)
+        run, app = self.run, self.run.app
+        if sync and self.synced and not self.offline_mm and app.ledger is not None:   # what Kontor read is what MoneyMoney holds (without what it plans)
+            with self.w.lock:
+                held = {a["uuid"]: round(a["balance"][0][0], 2) for a in self.w.accounts if not a["group"]}
+            read = {u: round(a.balance, 2) for u, a in app.ledger.fork().without_planned().accounts.items() if u in held}
+            self.t.assertEqual(read, {u: v for u, v in held.items() if u in read}, "balances after the sync")
+        run.wait_report()
+        ds = app.dataset()
+        no_nan(json.dumps(ds, default=str))
+        finite(ds, "dataset")
+        if ds.get("empty"):
+            return
+        resolved = {b["id"]: {a.uuid for a in b["leaves"]} for b in service.bereiche_for(app.ledger, app.config)} if app.ledger is not None else {}
+        for key, area in (ds.get("areas") or {}).items():
+            self.t.assertNotIn("error", area, key)
+            for m, u in (area.get("cashflow") or {}).get("reconciliation", {}).items():
+                for check, why in (("unexplained", "reasons"), ("diff_cash", "reasons_cash")):
+                    reasons = {g[0] for g in u.get(why) or []}       # a difference: each part named (an opening balance, a correction ...)
+                    self.t.assertTrue(abs(u[check]) < 0.005 or (reasons and "ue_rest" not in reasons), "%s %s: %s=%s %s" % (key, m, check, u[check], u.get(why)))
+            nw = (area.get("balance") or {}).get("net_worth") or {}
+            mine = resolved.get(key)                    # the area's accounts as Kontor resolves them (groups, the root)
+            if nw and mine is not None and app.ledger is not None:
+                accs = app.ledger.accounts
+                euro = round(sum(a.balance for u, a in accs.items() if u in mine and not getattr(a, "group", False) and a.currency == "EUR"), 2)
+                now = max((m for m in nw if m <= self.w.today.strftime("%Y-%m")), default=None)
+                if now is not None:
+                    self.t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (key, now))
+        paths = get_requests(self.w, ds)
+        for path in paths if every_request else ["/api/status", "/api/dataset", "/api/config", "/api/categories/written",
+                                                 "/api/categories/unassigned?min=0"] + self.rnd.sample(paths, min(5, len(paths))):
+            raw = "/export/" in path or "/package/" in path
+            code, body = run.call(path, raw=raw)
+            self.t.assertEqual(code, 200, "%s: %s" % (path, body if not raw else body[:300]))
+            if not raw:
+                finite(body, path)
+
+    def play(self, n):
+        edits = [(self.assign, 5), (self.undo, 2), (self.conflicts, 1), (self.sync, 3), (self.moneymoney, 3), (self.areas, 2),
+                 (self.rules, 2), (self.settings, 2)]
+        for _ in range(n):
+            edit = self.rnd.choices([e for e, _w in edits], [w for _e, w in edits])[0]
+            try:
+                edit()
+                self.check(sync=edit == self.sync)
+            except AssertionError as e:
+                raise AssertionError("%s -- %s" % (e, self.where())) from None
+        self.offline_mm = False
+        self.note("sync at the end")
+        self.sync()
+        try:
+            self.check(sync=True, every_request=True)
+        except AssertionError as e:
+            raise AssertionError("%s -- %s" % (e, self.where())) from None
+
+
+class Found(unittest.TestCase):
+    """What the sequences found, as fixed cases: ids that are no transaction numbers are rejected with a message (they were a
+    service error); an area's share must be above 0 and at most all of it (10^15 was saved and only the sync refused the
+    booking it led to); an area whose chosen accounts hold no account is named."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.svc = Running(D.World("voll"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.svc.close()
+
+    def test_ids_that_are_none(self):
+        tx = self.svc.w.txs[0]["id"]
+        for path in ("/api/categories/assign", "/api/categories/undo", "/api/categories/conflicts"):
+            for ids in ([[1]], [{"a": 1}], [None], [True], [1.5], "5", 5, {"a": 1}):
+                with self.subTest(path=path, ids=ids):
+                    code, r = self.svc.call(path, {"ids": ids, "category": "Lebenshaltung", "take": "mm"})
+                    self.assertEqual(code, 400, r)
+                    self.assertTrue(r.get("error"), r)
+        code, r = self.svc.call("/api/categories/undo", {"ids": [str(tx), tx]})       # digits as a text: a number
+        self.assertEqual(code, 200, r)
+        self.assertEqual(service.id_list(["7", -3, 12]), [7, -3, 12])
+        self.assertEqual(service.id_list(None), [])
+
+    def test_share_of_an_area(self):
+        app = self.svc.app
+        # (no number at all -- a text, true -- is dropped when the settings are read, as every value of the wrong kind: no share)
+        for share, bad in ((1e15, True), (0, True), (-0.5, True), (1.0000001, True), ("x", False), (True, False), (0.5, False), (1, False), (None, False)):
+            cfg = copy.deepcopy(app.config)
+            cfg["areas"][0]["share"] = share
+            got = [f for f in service.check_config(app.ledger, app.categories_raw, service.merged_config(cfg)) if f["severity"] == "error" and "Anteil" in f["text"]]
+            self.assertEqual(bool(got), bad, (share, got))
+
+    def test_area_without_any_account(self):
+        app = self.svc.app
+        root = next(a for a in self.svc.w.accounts if a["group"] and a["indentation"] == 0)
+        cfg = copy.deepcopy(app.config)
+        cfg["areas"].append({"id": "nur-wurzel", "name": "Nur die Wurzel", "accounts": ["%s | %s" % (root["uuid"], root["name"])]})
+        found = service.check_config(app.ledger, app.categories_raw, cfg)
+        if not any(b["id"] == "nur-wurzel" and b["leaves"] for b in service.bereiche_for(app.ledger, cfg)):
+            self.assertIn(("warning", "Nur die Wurzel"), [(f["severity"], "Nur die Wurzel") for f in found if "Nur die Wurzel" in f["text"]])
+
+
+class Months(unittest.TestCase):
+    """A huge number of months (balance.months_back 10^15) let Kontor count month by month without end: the sequence hung."""
+
+    def test_months_in_one_step(self):
+        import model
+        for y, m in ((2026, 1), (2026, 12), (1999, 6)):
+            d = date(y, m, 15)
+            for n in range(-150, 151):
+                yy, mm = y, m + n                   # the old way, month by month
+                while mm > 12:
+                    yy, mm = yy + 1, mm - 12
+                while mm < 1:
+                    yy, mm = yy - 1, mm + 12
+                self.assertEqual(model.add_months(d, n), (yy, mm), (d, n))
+        y, m = model.add_months(date(2026, 3, 1), -12 * 10 ** 15)        # at once, not month by month
+        self.assertEqual((y, m), (2026 - 10 ** 15, 3))
+
+    def test_months_a_setting_may_name(self):
+        for v, kept in ((24, True), (0, True), (1200, True), (1201, False), (1e15, False), (-1, False), ("12", False), (True, False)):
+            got = service.merged_config({"balance": {"months_back": v}})["balance"]["months_back"]
+            self.assertEqual(got == v and type(got) is type(v), kept, (v, got))
+
+
+class Sequences(unittest.TestCase):
+    def test_random_sequences(self):
+        n = steps_per_sequence()
+        for seed in F.fuzz_seeds("Bearbeitungsfolgen", fixed_env="KONTOR_SEQ_SEEDS", fixed_default=3, found=FOUND):
+            with self.subTest(seed=seed), F.case(seed):
+                s = Sequence(self, seed)
+                try:
+                    s.play(n)
+                finally:
+                    s.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

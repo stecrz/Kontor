@@ -65,6 +65,9 @@ REF_FIELDS = [
 ]
 
 
+MONTHS_MAX = 1200                               # months a setting may name (balance.months_back, inactive_months)
+
+
 def _shape(cfg: dict) -> dict:
     """A configuration edited by hand or imported may hold the wrong kind of value somewhere (a text where a list belongs, a
     number where an account reference belongs). Such parts are dropped here, once, so nothing after it has to expect them --
@@ -178,8 +181,8 @@ def _shape(cfg: dict) -> dict:
         for f in ("illiquid_accounts", "hidden_accounts", "always_show", "illiquid_roles"):
             if f in bil:
                 bil[f] = texts(bil[f])
-        for f in ("months_back", "inactive_months"):
-            if f in bil and number(bil[f]) is None:
+        for f in ("months_back", "inactive_months"):         # months: none, or up to a hundred years (more would only make Kontor count)
+            if f in bil and not (number(bil[f]) is not None and 0 <= bil[f] <= MONTHS_MAX):
                 bil.pop(f)
     ab = cfg.get("fetch")
     if isinstance(ab, dict):
@@ -826,12 +829,17 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             continue
         if not b.get("accounts"):
             add("error", tr("s_bereich_s_hat_keine_konten") % b.get("name"))
+        sh = b.get("share")                    # your part of it: more than nothing, at most all of it
+        if sh is not None and not (isinstance(sh, (int, float)) and not isinstance(sh, bool) and 0 < sh <= 1):
+            add("error", tr("s_bereich_s_anteil") % b.get("name"))
         for r in b.get("accounts") or []:
             ref("Bereich %s" % b.get("name"), r)
     bereiche = bereiche_for(ledger, config)
     seen_leaf: Dict[str, str] = {}
     roles = account_roles(ledger, config)
     for b in bereiche:
+        if not b["leaves"]:                    # chosen, but none of it is an account (deleted in MoneyMoney, only MoneyMoney's root)
+            add("warning", tr("s_bereich_s_hat_keine_konten") % b["name"])
         for a in b["leaves"]:
             if a.uuid in seen_leaf and seen_leaf[a.uuid] != b["name"]:
                 add("warning", tr("s_konto_s_liegt_in_mehreren") % (a.path, seen_leaf[a.uuid], b["name"]))
