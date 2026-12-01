@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.185 (2026-12-01 13:58)
+- Planung: läuft die Rate eines Kalkulationsdarlehens über eine Kategorie, plant Kontor sie dort nur, wo eindeutig ist, wessen Rate es ist – sonst aus der Kalkulation, mit einem Hinweis unter dem Darlehensplan, dass sie doppelt stehen kann und was zu tun ist
+- Planung: ein getilgtes Kalkulationsdarlehen bekommt keine Raten mehr; Sondertilgungen und tilgungsfreie Zeiten verfälschen die Zuordnung nicht
+- Entwicklung: Zufallstest mit Kalkulationsdarlehen – je Planmonat auf den Cent richtig oder mit Hinweis
+
 ## 3.17.184 (2026-12-01 13:13)
 - Planung: die Rate eines Darlehens aus einer Immobilienkalkulation wird genauer zugeordnet (tilgungsfreie Zeit, Bereitstellungszinsen, Umschuldung, Reihenfolge egal); ist es nicht sicher, nennt ein Hinweis unter dem Darlehensplan Darlehen und Art
 - Internetsuche: ein Geburtsdatum mit angehängtem Monat wie im Reisepass („21NOV1990“) geht nicht hinaus

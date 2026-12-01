@@ -3139,7 +3139,7 @@ def _event_months(ev: dict, future: List[str]) -> List[str]:
 
 
 PAID_ELSEWHERE = 0.8        # the share of a calculation's figure that must show where it is booked for the rate to be held there
-FIT_STEPS = 100000          # ways _fit tries at most (many loans paid out in one month): beyond, the best so far -- named as not certain
+FIT_STEPS = 30000           # ways _fit tries at most (very many loans owing since one month): beyond, nothing is matched -- and it is said
 
 
 def _paid_a_month(rows_: List[dict], months_: List[str]) -> float:
@@ -3149,37 +3149,55 @@ def _paid_a_month(rows_: List[dict], months_: List[str]) -> float:
     return max(0.0, sum(paid[first:]) / len(paid[first:])) if paid[first:] else 0.0
 
 
-def _ways(need: Dict[str, float]) -> List[Tuple[frozenset, Dict[str, float]]]:
-    """The ways rows that are not a loan's own can hold the kinds it has no row for (need: kind -> the calculation's figure a
-    month): (the kinds held, what that takes of each kind's rows) -- none, each kind, both; with both lacking also the whole
-    rate under one kind (a rate booked by one category)."""
+def _ways(need: Dict[str, float], paid: Dict[str, float], usable: Set[str]) -> List[Tuple[frozenset, Dict[str, float]]]:
+    """The ways rows that are not a loan's own can hold the kinds it has no row for (need: kind -> the calculation's regular
+    figure a month; paid: kind -> what the rows of that kind pay a month; usable: the kinds whose rows may hold any of it):
+    (the kinds held, what that takes of each kind's rows) -- each kind in its own rows, both, and with both lacking the whole
+    rate in the rows of one kind -- only where those pay the kind's own figure and PAID_ELSEWHERE of the other's beside it
+    (more interest than the calculation's alone is no repayment). Holding most first: a close way is found early."""
     ks = sorted(need)
-    out = [(frozenset(), {})] + [(frozenset([k]), {k: need[k]}) for k in ks]
+    out = [(frozenset(ks), dict(need))] if len(ks) == 2 and set(ks) <= usable else []
     if len(ks) == 2:
-        out += [(frozenset(ks), dict(need))] + [(frozenset(ks), {k: need[ks[0]] + need[ks[1]]}) for k in ks]
-    return out
+        for k, o in ((ks[0], ks[1]), (ks[1], ks[0])):
+            if k in usable and paid.get(k, 0.0) >= need[k] + PAID_ELSEWHERE * need[o] - 0.005:
+                out.append((frozenset(ks), {k: need[k] + need[o]}))
+    return out + [(frozenset([k]), {k: need[k]}) for k in ks if k in usable] + [(frozenset(), {})]
 
 
-def _fit(needs: List[Tuple[str, Dict[str, float]]], paid: Dict[str, float], more: bool = True) -> Tuple[float, Dict[str, frozenset], Dict[str, float], bool]:
-    """Which of these loans' kinds (needs: (account, kind -> the calculation's figure a month)) rows booked by kind hold, paid:
-    kind -> what those rows pay a month that may be such a rate. Of all ways -- each loan one of _ways, so each rate at most
-    once -- the one that leaves the least unexplained, |paid - the figures held| summed over the kinds; the figures held of a
-    kind must show to PAID_ELSEWHERE at least (no more than paid / PAID_ELSEWHERE). Equally close: the one that holds more (a
-    rate is never planned twice; not more: less), then the first by account. Asked of the loans together, so their order does
-    not count. Answers (what is left unexplained, account -> the kinds held, kind -> the figures held, every way tried)."""
+def _fit(needs: List[Tuple[str, Dict[str, float], Set[str]]], paid: Dict[str, float]) -> Tuple[float, Dict[str, frozenset], bool]:
+    """Which of these loans' kinds (needs: (account, kind -> the calculation's regular figure a month, the kinds whose rows may
+    hold it)) rows booked by kind hold, paid: kind -> what those rows pay a month that may be such a rate. Of all ways -- each
+    loan one of _ways, so each rate at most once -- the one that leaves the least unexplained, |paid - the figures held| summed
+    over the kinds; the figures held of a kind must show to PAID_ELSEWHERE at least (no more than paid / PAID_ELSEWHERE). Asked
+    of the loans together, so their order does not count; ways that cannot come closer are not followed. Answers (what is
+    left unexplained, account -> the kinds held, certain): not certain where another way holding other kinds is as close, or
+    not every way could be tried -- then nothing is held."""
     cap = {k: max(0.0, v) / PAID_ELSEWHERE + 0.005 for k, v in paid.items()}
-    ways = [(u, _ways(need)) for u, need in needs]
-    best: List[Any] = [None, 0]                          # (left, held in all, account -> kinds, kind -> figures), ways tried
+    ways = [(u, _ways(need, paid, usable)) for u, need, usable in needs]
+    more = [{k: 0.0 for k in paid} for _ in range(len(ways) + 1)]          # the most the loans from i on can still take of a kind
+    most = [0.0] * (len(ways) + 1)                                          # ... and of all kinds together
+    for i in range(len(ways) - 1, -1, -1):
+        more[i] = {k: more[i + 1][k] + max(w.get(k, 0.0) for _, w in ways[i][1]) for k in paid}
+        most[i] = most[i + 1] + max(sum(w.values()) for _, w in ways[i][1])
+    st: Dict[str, Any] = {"best": None, "tied": False, "steps": 0}
+
+    def least(i: int, use: Dict[str, float]) -> float:
+        """The least the loans from i on can leave unexplained, given what those before them took (use)."""
+        each = sum(max(0.0, use.get(k, 0.0) - v) + max(0.0, v - use.get(k, 0.0) - more[i][k]) for k, v in paid.items())
+        taken, owed = sum(use.values()), sum(paid.values())
+        return max(each, taken - owed, owed - taken - most[i])
 
     def walk(i: int, held: Dict[str, frozenset], use: Dict[str, float]) -> None:
-        best[1] += 1
-        if best[1] > FIT_STEPS:
+        st["steps"] += 1
+        best = st["best"]
+        if st["steps"] > FIT_STEPS or (best is not None and least(i, use) > best[0] + 0.005):
             return
         if i == len(ways):
-            left, total = sum(abs(v - use.get(k, 0.0)) for k, v in paid.items()), sum(use.values())
-            b = best[0]
-            if b is None or left < b[0] - 0.005 or (left < b[0] + 0.005 and (total - b[1] if more else b[1] - total) > 0.005):
-                best[0] = (left, total, dict(held), dict(use))
+            left = sum(abs(v - use.get(k, 0.0)) for k, v in paid.items())
+            if best is None or left < best[0] - 0.005:
+                st["best"], st["tied"] = (left, dict(held)), False
+            elif left < best[0] + 0.005 and held != best[1]:
+                st["tied"] = True
             return
         u, opts = ways[i]
         for kinds_, takes in opts:
@@ -3190,29 +3208,33 @@ def _fit(needs: List[Tuple[str, Dict[str, float]]], paid: Dict[str, float], more
                 walk(i + 1, dict(held, **{u: kinds_}), nu)
 
     walk(0, {}, {})
-    left, _, held, use = best[0]
-    return round(left, 2), held, use, best[1] <= FIT_STEPS
+    left, held = st["best"]
+    certain = not st["tied"] and st["steps"] <= FIT_STEPS
+    return round(left, 2), (held if certain else {}), certain
 
 
 def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict[str, dict], ist: List[str], full_months: List[str],
-                    future: List[str]) -> Tuple[Dict[str, List[str]], List[dict], List[Tuple[str, str, bool]]]:
+                    future: List[str]) -> Tuple[Dict[str, List[str]], List[dict], List[Tuple[str, List[str], bool]]]:
     """The loans of property calculations (loans: account -> the calculation's series, balances: account -> its balance per
     month) and the rows of the cash flow that hold a loan's rate without being its own -- interest and repayment booked by a
     category, and a rate booked against a loan from another area of yours. Three answers:
 
     1. The kinds (repayment, interest) a loan gets a row from the calculation for: those it has no row of its own for and that
-       are not held elsewhere -- never a rate twice. Held elsewhere, each since the loan owes (before, no rate is its own) and
-       as _fit finds it:
-       - by what is booked against the loan from another area (those rows name it);
-       - by the rows by category, which name no loan: for the loans that owe since the same month together (never one after
-         the other: their order does not count), earlier months first. What those rows pay a month since then may be such a
-         rate beyond what they were found to hold of a loan that owes since earlier, and beyond what they paid before -- unless
-         the rates explain the payments closer with that ended then (commitment interest, a loan this one paid off). Where
-         the other reading holds other kinds and explains the payments nearly as well (closer than a fifth of the figures they
-         differ in), the case is not certain. Equally close: the reading that holds more -- with no closed month after the
-         payout month, the one that holds less (its first rate may be due later). (Taken loan by loan, one after the other,
-         the first loan took the rate of a second, the interest alone a loan's whole rate, and what ran before was taken
-         off -- fourth review of 3.18.0.)
+       are not held elsewhere. The calculation's figure: its regular one (the median of its first 12 months: an extra
+       repayment is no rate). Held elsewhere, each since the loan owes (before, no rate is its own):
+       - by what is booked against the loan from another area (those rows name it), as _fit finds it;
+       - by the rows by category, which name no loan -- only where it is clear whose rate they hold, never guessed. A kind the
+         calculation shows as not due in any closed month since (a grace period) is held by none. Without the calculation's
+         closed months, rows of a kind that began to pay more than a month after the loan owed are not clearly its. The loans
+         whose kinds such rows could hold (they pay PAID_ELSEWHERE of the figure) are taken together where they share rows;
+         loans owing since different months there are not clear. Owing since one month, _fit finds the way, for what those
+         rows pay a month once the rates run (from the month after the payout, or the calculation's first closed month with
+         one due) beyond what they paid before the payout -- unless the rates explain them closer with that ended then
+         (commitment interest, a loan this one paid off). Two ways or both readings as close: not clear. Where the
+         other reading holds other kinds and comes within a fifth of the figures they differ in, the closer counts, said.
+       What is not clear is planned from the calculation -- perhaps beside the same rate in a row by category: said, never
+       silently. (Matched one after the other and across months, the rate of a loan paid out later was taken for an earlier
+       one's, a rate stood twice or not at all in about half the cases with several loans -- fifth review of 3.18.0.)
     2. The rows by category that are planned no further, because their rate moved into a loan's own rows: paid every month
        (their last three), then no more -- and in every closed month since (one at least) the loan's own row of that kind
        was booked in its place, not beside it before, at about its size (not below PAID_ELSEWHERE of that row, not above
@@ -3220,7 +3242,7 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
        rows by the calculation, and in the category's average for a year more. A row paid every quarter, one that goes on
        beside the loan's rows (another loan's rate) and one of another size are planned as ever. Such a row holds no other
        loan's rate (it is planned no more).
-    3. The cases 1. is not certain of: (account, kind, planned from the calculation) -- the planning names them."""
+    3. What the planning says: (account, kinds, planned from the calculation) -- one line a loan."""
     counter = lambda z: (z.get("lbl") or [""])[0] == "cf_einlage_auf"
     kinds = ("repayment", "interest")
     booked = lambda rows_, mk: any(abs(z["amounts"].get(mk) or 0.0) >= 0.005 for z in rows_)
@@ -3245,54 +3267,90 @@ def _calc_loan_rows(fin_rows: List[dict], loans: Dict[str, dict], balances: Dict
     by_cat = {kind: [z for z in fin_rows if z["kind"] == kind and not z.get("account") and not any(z is x for x in moved)] for kind in kinds}
     owes_since = {u: next((mk for mk in ist if (balances[u].get(mk) or 0.0) < -0.005), None) for u in loans}
     lacking: Dict[str, List[str]] = {}
-    open_: Dict[str, Dict[str, float]] = {}              # account -> the kinds no row of its own nor from another area holds
+    said: List[Tuple[str, List[str], bool]] = []
+    cand: Dict[str, Tuple[Dict[str, float], Set[str], Set[str], str]] = {}   # account -> (its kinds rows by category may hold, the kinds of rows
+    #                                                                            that may, what they could, from which month its rates run)
+    unclear: Dict[str, Set[str]] = defaultdict(set)              # account -> kinds rows by category might hold, whose cannot be told
     for u in sorted(loans):
         have = {z["kind"] for z in fin_rows if z.get("account") == u and not counter(z)}
-        need: Dict[str, float] = {}                      # the calculation's figure a month (from its first month on), of the kinds it has no row for
+        need: Dict[str, float] = {}
         for kind in kinds:
             due = [abs(float((loans[u].get(kind) or {}).get(mk, 0.0))) for mk in future]
             first = next((i for i, v in enumerate(due) if v >= 0.005), len(due))
-            rate = sum(due[first:first + 12]) / len(due[first:first + 12]) if due[first:] else 0.0
+            regular = sorted(due[first:first + 12])
+            rate = (regular[(len(regular) - 1) // 2] + regular[len(regular) // 2]) / 2 if regular else 0.0
             if kind not in have and rate >= 0.005:
                 need[kind] = rate
-        if need and owes_since[u] is not None:
-            after = [mk for mk in full_months if mk >= owes_since[u]]
-            mine = {kind: _paid_a_month([z for z in fin_rows if z.get("account") == u and counter(z) and z["kind"] == kind], after) for kind in kinds}
-            held = _fit([(u, need)], mine)[1].get(u, frozenset())
-            need = {k: v for k, v in need.items() if k not in held}
-            if need:
-                open_[u] = need
-        elif need:
-            lacking[u] = [kind for kind in kinds if kind in need]
-    unsure: List[Tuple[str, str, bool]] = []
-    found: List[Tuple[str, str, float]] = []             # (from which month, kind, a month): what the rows by category were found to hold
-    for since in sorted({owes_since[u] for u in open_}):
-        group = [(u, open_[u]) for u in sorted(open_) if owes_since[u] == since]
-        after, before = [mk for mk in full_months if mk >= since], [mk for mk in full_months if mk < since]
+        if not need:
+            continue
+        lacking[u] = [kind for kind in kinds if kind in need]
+        if owes_since[u] is None:                        # (before it owes anything, no rate is its own)
+            continue
+        after = [mk for mk in full_months if mk >= owes_since[u]]
+        # its rates run from the month after the payout (the first may come in it, or a month later: not averaged with a month
+        # without it), or from the first closed month the calculation has one due
+        due_from = next((mk for mk in after if any(abs(float((loans[u].get(k) or {}).get(mk, 0.0))) >= 0.005 for k in kinds)), None)
+        runs = max(after[min(1, len(after) - 1)], due_from or "") if after else ""
+        win = [mk for mk in after if mk >= runs]
+        mine = {kind: _paid_a_month([z for z in fin_rows if z.get("account") == u and counter(z) and z["kind"] == kind], win) for kind in kinds}
+        held = _fit([(u, need, set(kinds))], mine)[1].get(u, frozenset())
+        need = {k: v for k, v in need.items() if k not in held}
+        for k in [k for k in need if [mk for mk in after if mk in (loans[u].get(k) or {})]]:
+            if not any(abs(float(loans[u][k][mk])) >= 0.005 for mk in after if mk in loans[u][k]):
+                del need[k]                              # not due in a closed month yet: no rate by category is it
+        usable = set()
+        for k in need:
+            start = next((mk for mk in after if booked(by_cat[k], mk)), None)
+            if start is None or _paid_a_month(by_cat[k], win) < PAID_ELSEWHERE * need[k] - 0.005:
+                continue                                 # (they cannot hold it)
+            if any(mk in (loans[u].get(k) or {}) for mk in after) or start <= after[min(1, len(after) - 1)]:
+                usable.add(k)
+            else:
+                unclear[u].add(k)                        # they began to pay months after it owed: whose rate, the calculation does not say
+        if need and usable:
+            cand[u] = (need, usable, set().union(*[h for h, _ in _ways(need, {k: _paid_a_month(by_cat[k], win) for k in kinds}, usable)]), runs)
+        lacking[u] = [kind for kind in kinds if kind in lacking[u] and kind not in held]
+    # loans whose kinds the same rows could hold, taken together
+    group = {u: {u} for u in cand}
+    for k in kinds:
+        share = [u for u in cand if k in cand[u][1]]
+        for u in share[1:]:
+            joined = group[share[0]] | group[u]
+            for x in joined:
+                group[x] = joined
+    for g in {frozenset(s) for s in group.values()}:
+        members = sorted(g)
+        if len({owes_since[u] for u in members}) > 1:     # owing since different months: whose rate the rows hold is not clear
+            for u in members:
+                unclear[u] |= cand[u][2]
+            continue
+        since, runs = owes_since[members[0]], max(cand[u][3] for u in members)
+        after, before = [mk for mk in full_months if mk >= runs], [mk for mk in full_months if mk < since]
         paid = {k: _paid_a_month(by_cat[k], after) for k in kinds}
         was = {k: max(_paid_a_month(by_cat[k], before[-12:]), _paid_a_month(by_cat[k], before[-3:])) for k in kinds}
-        earlier = {k: sum(v for m0, kk, v in found if kk == k) for k in kinds}
-        later = {k: sum(v for m0, kk, v in found if kk == k and m0 >= since) for k in kinds}
-        readings = ({k: paid[k] - was[k] - later[k] for k in kinds},       # what they paid before goes on
-                    {k: paid[k] - earlier[k] for k in kinds})              # ... ended then (but what they hold of an earlier loan's rate)
-        more = len(after) > 1                            # (equally close: the way that holds more -- in the payout month alone, less)
-        fits = [_fit(group, r, more) for r in readings]
-        pick = min((0, 1), key=lambda i: (fits[i][0], round(sum(fits[i][2].values()), 2) * (-1 if more else 1)))
-        left, held, use, complete = fits[pick]
+        readings = ({k: paid[k] - was[k] for k in kinds}, paid)     # what they paid before goes on / ended then
+        fits = [_fit([(u, cand[u][0], cand[u][1]) for u in members], r) for r in readings]
+        pick = 1 if fits[1][0] < fits[0][0] - 0.005 else 0
+        left, held, certain = fits[pick]
         other = fits[1 - pick]
-        differ = [(u, k) for u, need in group for k in need if (k in held.get(u, ())) != (k in other[1].get(u, ()))]
-        if not (complete and other[3]):                  # (not every way tried: none of them is certain)
-            unsure += [(u, k, k not in held.get(u, ())) for u, need in group for k in need]
-        elif differ and other[0] - left < (1 - PAID_ELSEWHERE) * sum(open_[u][k] for u, k in differ):
-            unsure += [(u, k, k not in held.get(u, ())) for u, k in differ]
-        for k in kinds:
-            took = min(use.get(k, 0.0), max(0.0, readings[pick][k]))
-            if took >= 0.005:
-                found.append((next((mk for mk in after if booked(by_cat[k], mk)), since), k, took))
-        for u, need in group:
-            if [k for k in kinds if k in need and k not in held.get(u, ())]:
-                lacking[u] = [k for k in kinds if k in need and k not in held.get(u, ())]
-    return {u: lacking[u] for u in loans if u in lacking}, moved, unsure
+        differ = [(u, k) for u in members for k in cand[u][0] if (k in held.get(u, ())) != (k in other[1].get(u, ()))]
+        if not certain or (other[0] - left < 0.005 and (differ or not other[2])):
+            for u in members:                            # two ways as close, or not every way tried: not clear
+                unclear[u] |= cand[u][2]
+            continue
+        if other[2] and differ and other[0] - left < (1 - PAID_ELSEWHERE) * sum(cand[u][0][k] for u, k in differ):
+            for u in members:
+                for where in (True, False):
+                    ks = [k for k in kinds if (u, k) in differ and (k not in held.get(u, ())) == where]
+                    if ks:
+                        said.append((u, ks, where))
+        for u in members:
+            lacking[u] = [k for k in lacking[u] if k not in held.get(u, ())]
+    for u in sorted(unclear):                            # planned from the calculation: one line a loan
+        ks = [k for k in kinds if (k in unclear[u] or any(x[0] == u and x[2] and k in x[1] for x in said)) and k in lacking.get(u, ())]
+        if ks:
+            said = [x for x in said if x[0] != u or not x[2]] + [(u, ks, True)]
+    return {u: lacking[u] for u in loans if lacking.get(u)}, moved, sorted(said, key=lambda x: (x[0], not x[2]))
 
 
 def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[str, Dict[str, float]]] = None,
@@ -3414,6 +3472,11 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     for u in list(immo_wert):
         if now.get(u) is not None:
             immo_wert[u] = _from_actual_value(immo_wert[u], now[u], ist[-1], future)
+    # A loan the account shows paid off (it owed, and owes nothing at the end of the last actual month): no rates from its
+    # calculation any more -- they stood beside the repayment that ended it, month by month (fifth review of 3.18.0).
+    for u in [u for u in immo_loans if u in by_uuid and (now.get(u) or 0.0) > -0.005 and any((v or 0.0) < -0.005 for v in by_uuid[u]["amounts"].values())]:
+        immo_loans[u] = dict(immo_loans[u], interest={mk: 0.0 for mk in future}, repayment={mk: 0.0 for mk in future},
+                             balance_amount={mk: round(now.get(u) or 0.0, 2) for mk in future})
     # A calculation's loan the cash flow has no rows for yet (paid out, no rate booked so far): its interest and repayment get
     # rows of their own, as the calculation's rent and costs do -- named as the first booked rate will name them. (The planned
     # debt followed the calculation all the same: the rates were missing in the bank balance, and the net worth rose by
@@ -3422,12 +3485,12 @@ def apply_plan(dataset: dict, plan: dict, config: dict, fremd_nw: Optional[Dict[
     # Not beside a rate that is booked without the loan's own rows -- by a category (interest, or the whole rate: such a row
     # names no loan) or against the loan from another area of yours: those rows are planned by their own method, as ever, and
     # hold the rate already; a row from the calculation beside them planned it twice. Which rows hold whose rate:
-    # _calc_loan_rows -- asked of the loans, never of the area; what it is not certain of, the planning names (plan_notes).
+    # _calc_loan_rows -- only where that is clear; what is not, is planned from the calculation and named (plan_notes).
     fin_rows = sec_by_name["financing"]["rows"]
     lacking, moved, unsure = _calc_loan_rows(fin_rows, {u: s for u, s in immo_loans.items() if u in by_uuid},
                                              {u: by_uuid[u]["amounts"] for u in immo_loans if u in by_uuid}, ist, full_months, future)
     plan_notes = [tr("plan_rate_unsicher_kalk" if from_calc else "plan_rate_unsicher_kat", by_uuid[u].get("row_name") or by_uuid[u]["name"],
-                     tr("cf_g_tilgung" if kind == "repayment" else "cf_g_zinsen")) for u, kind, from_calc in unsure]
+                     " / ".join(tr(key) for kind, key in (("interest", "cf_g_zinsen"), ("repayment", "cf_g_tilgung")) if kind in ks)) for u, ks, from_calc in unsure]
     for u, kinds in lacking.items():
         label = by_uuid[u].get("row_name") or by_uuid[u]["name"]
         for kind in kinds:

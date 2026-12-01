@@ -2207,13 +2207,13 @@ class PlanRules(PlanAddsUp):
                  + by_cat(-300.0, Z, year[6:]), calc((H, series(-300.0, 0.0))), {"Zinsen": -350.0}, []),
                 ("... the whole rates under one category", salary + house(paid_out) + by_cat(-600.0, D, year[:6], "Rate") + by_cat(-500.0, D, year[6:], "Rate"),
                  both("H"), {"Tilgung": -550.0}, []),
-                ("... at the same amount as before (or another loan's interest going on): never twice, and said", salary + house(paid_out)
-                 + by_cat(-300.0, Z, year), calc((H, series(-300.0, 0.0))), {"Zinsen": -300.0}, [(calc_there, H, "Zinsen")]),
+                ("... at the same amount as before -- or another loan's interest going on: not clear, planned from the calculation, and said",
+                 salary + house(paid_out) + by_cat(-300.0, Z, year), calc((H, series(-300.0, 0.0))), {"Zinsen": -300.0, hz: -300.0}, [(calc_here, H, "Zinsen")]),
                 ("another loan's interest goes on, the calculation's loan just paid out: planned, and said", salary + private + house(date(2026, 5, 20))
                  + by_cat(-320.0, Z, year), both("H"), {"Zinsen": -320.0, ht: -200.0, hz: -300.0}, [(calc_here, H, "Zinsen")]),
-                ("another loan's whole rate goes on at the calculation's, the loan paid out last month: planned (its first rate may be due later), and said",
+                ("another loan's whole rate goes on at the calculation's, the loan paid out last month: not clear, planned, and said",
                  salary + private + house(date(2026, 5, 20)) + by_cat(-500.0, D, year, "Rate"), both("H"), {"Tilgung": -500.0, ht: -200.0, hz: -300.0},
-                 [(calc_here, H, "Tilgung"), (calc_here, H, "Zinsen")]),
+                 [(calc_here, H, "Zinsen / Tilgung")]),
                 ("another loan's interest goes on beside the calculation's", salary + house(paid_out) + by_cat(-120.0, Z, year) + by_cat(-300.0, Z, year[6:]),
                  both("H"), {"Zinsen": -270.0, ht: -200.0}, [])):
             ds = plan_ds(only, txs=txs, immo=immo)
@@ -2226,8 +2226,150 @@ class PlanRules(PlanAddsUp):
             if "Tilgung" not in want:
                 self.assertEqual(s["valuation"], 0.0, what)                    # (the whole rate leaves the bank: nothing is left over as a change in value)
             self.assertEqual(ds["plan_notes"], [tr(key, loan, kind) for key, loan, kind in notes], what)
-        self.assertEqual(tr(calc_there, H, "Zinsen"), "Darlehen Hausbau – Zinsen: Ob die Zeile „Nach Kategorie“ das schon enthält, ist nicht sicher. "
-                                                      "Geplant ist es dort, nicht aus der Kalkulation.")
+        self.assertEqual(tr(calc_here, H, "Zinsen"), "Darlehen Hausbau – Zinsen: Ob die Zeile „Nach Kategorie“ das schon enthält, lässt sich nicht sicher "
+                                                     "sagen. Geplant ist es aus der Kalkulation, vielleicht doppelt – enthält die Zeile es, stelle ihre Regel um "
+                                                     "(etwa auf „keine“).")
+
+    def test_rows_by_category_hold_a_rate_only_where_it_is_clear_whose(self):
+        """Rows by category name no loan, and the fifth review of 3.18.0 found the matching wrong in about half the cases with
+        several loans paid out in different months -- mostly without a word: a later loan's rate taken for an earlier one's, a
+        rate twice or not at all. Now nothing is guessed: where it is not clear whose rate those rows hold (loans owing since
+        different months that could share them, two ways as close, rows that began to pay months after the loan owed while the
+        calculation does not say why), the calculation plans the kinds and the planning says so, the row and the way out --
+        twice only with that line, never a rate lost. A kind the calculation shows as not due in its closed months is no rate
+        by category; the regular figure counts, not an extra repayment; a loan paid off gets no rates any more."""
+        from i18n import tr
+        fut = ["2026-%02d" % m for m in range(6, 13)]
+        year = [(2025, 6 + k) if 6 + k <= 12 else (2026, k - 6) for k in range(12)]              # June 2025 .. May 2026, closed
+
+        def series(interest, repay, start="2026-07", extra=None, past=False):
+            rep = {m: (repay if m >= start else 0.0) for m in fut}
+            if extra:
+                rep[extra[0]] += extra[1]                # an extra repayment the calculation holds
+            s = {"interest": {m: interest for m in fut}, "repayment": rep,
+                 "balance_amount": {m: round(-100000.0 - sum(rep[x] for x in fut if "2026-07" <= x <= m), 2) for m in fut}}
+            if past:                                     # the calculation's closed months too, as a real one has them
+                for y, m in year:
+                    s["interest"]["%d-%02d" % (y, m)], s["repayment"]["%d-%02d" % (y, m)] = (interest if (y, m) > (2025, 6) else 0.0), 0.0
+            return s
+        calc = lambda *loans: [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {k: k for k, _ in loans},
+                                "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {}, "loans": dict(loans)}}]
+        ids = iter(range(100, 10000))
+        by_cat = lambda amount, cat, months, purpose="Zinsen": [(next(ids), "giro", date(y, m, 25), amount, {"cat": cat, "name": "Bank", "purpose": purpose})
+                                                                for y, m in months]
+        salary = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"})]
+        house = lambda day=date(2025, 6, 2): [(4, "darl", day, -100000.0, {"name": "Bank", "purpose": "Auszahlung"}), (5, "giro", day, 100000.0, {"iban": "DE13"})]
+        private = lambda day=date(2025, 6, 2): [(6, "kredit", day, -100000.0, {"purpose": "Auszahlung"}), (7, "giro", day, 100000.0, {"cat": "Finanzierung\\Darlehen"})]
+        Z, D, H, P = "Finanzierung\\Zinsen", "Finanzierung\\Darlehen", "Darlehen Hausbau", "Privatkredit"
+        ht, hz, pt, pz = H + " / Tilgung", H + " / Zinsen", P + " / Tilgung", P + " / Zinsen"
+        here = "plan_rate_unsicher_kalk"
+        paid_off = [(900, "giro", date(2026, 2, 3), -100000.0, {"iban": "DE13"}), (901, "darl", date(2026, 2, 3), 100000.0, {"iban": "DE11"})]
+        only = {"horizon_months": 6, "defaults": {"income": {"method": "none"}}}
+        for what, txs, immo, want, notes in (
+                ("two loans in a grace period, the second paid out a month later: not clear, both from the calculation, said",
+                 salary + house() + private(date(2025, 7, 2)) + by_cat(-300.0, Z, year[1:]) + by_cat(-150.0, Z, year[2:]),
+                 calc((H, series(-300.0, -200.0)), (P, series(-150.0, -100.0))), {"Zinsen": -400.0, ht: -200.0, hz: -300.0, pt: -100.0, pz: -150.0},
+                 [(H, "Zinsen"), (P, "Zinsen / Tilgung")]),
+                ("one loan's whole rate under one category, a later one's interest under another: not clear, said",
+                 salary + private() + house(date(2025, 8, 2)) + by_cat(-250.0, D, year[1:], "Rate") + by_cat(-300.0, Z, year[3:]),
+                 calc((P, series(-150.0, -100.0)), (H, series(-300.0, -200.0))), {"Tilgung": -229.17, "Zinsen": -225.0, ht: -200.0, hz: -300.0, pt: -100.0, pz: -150.0},
+                 [(H, "Zinsen / Tilgung"), (P, "Zinsen / Tilgung")]),
+                ("a grace period the calculation shows in its closed months, a car loan's rate under the repayment's category since January",
+                 salary + private(date(2026, 1, 2)) + house() + by_cat(-300.0, Z, year[1:]) + by_cat(-250.0, D, year[7:], "Rate Autokredit"),
+                 calc((H, series(-300.0, -200.0, "2026-09", past=True))), {"Zinsen": -275.0, "Tilgung": -104.17, ht: -200.0}, []),
+                ("... the calculation without its closed months: the repayment's rows began months after it owed -- not clear, said",
+                 salary + private(date(2026, 1, 2)) + house() + by_cat(-300.0, Z, year[1:]) + by_cat(-250.0, D, year[7:], "Rate Autokredit"),
+                 calc((H, series(-300.0, -200.0, "2026-09"))), {"Zinsen": -275.0, "Tilgung": -104.17, ht: -200.0}, [(H, "Tilgung")]),
+                ("a car loan's interest in the same category: more interest than the calculation's is no repayment",
+                 salary + house() + by_cat(-350.0, Z, year[1:]) + by_cat(-60.0, Z, year[1:], "Zinsen Autokredit"),
+                 calc((H, series(-350.0, -83.0, "2026-09"))), {"Zinsen": -375.83, ht: -83.0}, []),
+                ("the whole rate under one category, an extra repayment in the calculation", salary + house() + by_cat(-500.0, D, year[1:], "Rate"),
+                 calc((H, series(-300.0, -200.0, extra=("2026-09", -5000.0)))), {"Tilgung": -458.33}, []),
+                ("... interest and repayment each by a category", salary + house() + by_cat(-300.0, Z, year[1:]) + by_cat(-200.0, D, year[1:], "Tilgung"),
+                 calc((H, series(-300.0, -200.0, extra=("2026-09", -5000.0)))), {"Zinsen": -275.0, "Tilgung": -183.33}, []),
+                ("a loan paid off: no rates from its calculation any more", salary + house() + by_cat(-300.0, Z, year[1:8]) + paid_off,
+                 calc((H, series(-300.0, -200.0))), {"Zinsen": -175.0}, [])):
+            ds = plan_ds(only, txs=txs, immo=immo)
+            self.assertPlanAddsUp(ds)
+            f = rows(ds, "financing")
+            self.assertEqual({k: z["plan"]["amounts"]["2026-11"] for k, z in f.items() if z["plan"]["amounts"]["2026-11"]}, want, what)
+            self.assertEqual(sorted(k for k, z in f.items() if z.get("synthetic")), sorted(k for k in want if " / " in k), what)
+            s = ds["cashflow"]["sums"]["2026-11"]
+            self.assertEqual((s["financing"], s["cash_change"]), (round(sum(want.values()), 2),) * 2, what)
+            self.assertEqual(ds["plan_notes"], [tr(here, loan, kinds) for loan, kinds in notes], what)
+            if "paid off" in what:
+                self.assertEqual((s["valuation"], next(r for r in ds["balance"]["projection"]["rows"] if r["id"] == "darl")["amounts"]["2026-11"]), (0.0, 0.0))
+        # many loans owing since one month: matched where every way could be tried, else nothing -- and one line a loan, not two
+        rnd = random.Random(3)
+        for n, clear in ((8, True), (25, False)):
+            loans = {"u%02d" % i: {"interest": dict.fromkeys(fut, -round(rnd.uniform(80, 900), 2)), "repayment": dict.fromkeys(fut, -round(rnd.uniform(50, 600), 2)),
+                                   "balance_amount": dict.fromkeys(fut, -100000.0)} for i in range(n)}
+            months = ["%d-%02d" % ym for ym in year]
+            paid = lambda kind: {mk: round(sum(s[kind]["2026-06"] for s in loans.values()), 2) for mk in months[1:]}
+            fin = [{"row": "Zinsen", "kind": "interest", "account": None, "amounts": paid("interest")},
+                   {"row": "Tilgung", "kind": "repayment", "account": None, "amounts": paid("repayment")}]
+            lacking, moved, said = report._calc_loan_rows(fin, loans, {u: {mk: -100000.0 for mk in months} for u in loans}, months + ["2026-06"], months, fut)
+            self.assertEqual((lacking, moved, said) if clear else (len(lacking), len(said), {len(ks) for _, ks, _ in said}),
+                             ({}, [], []) if clear else (n, n, {2}), n)
+
+    def test_random_calculations_loans_beside_rows_by_category(self):
+        """One to three loans of property calculations, paid out in one month or in different ones, their rates booked in the
+        four ways the fifth review of 3.18.0 drew -- the interest by category in a grace period, interest and repayment each by
+        a category, the whole rate under one category, nothing yet -- with the calculation's closed months or without: every
+        plan month's financing is what the rows plan by their method and the calculation's rates no row by category holds, to
+        the cent -- or the planning says it is not clear, and then no rate is missing."""
+        from i18n import tr
+        fut, year = ["2026-%02d" % m for m in range(6, 13)], [(2025, 6 + k) if 6 + k <= 12 else (2026, k - 6) for k in range(12)]
+        Z, D = "Finanzierung\\Zinsen", "Finanzierung\\Darlehen"
+        accounts = {"darl": ("Darlehen Hausbau", {"iban": "DE13"}), "kredit": ("Privatkredit", {"cat": D}), "bspar": ("Bauspardarlehen", {"cat": D})}
+        only = {"horizon_months": 6, "defaults": {"income": {"method": "none"}}}
+        ACCOUNTS["bspar"] = ("Bauspardarlehen", "Privat", "liabilities", None, "offline")
+        try:
+            for seed in F.fuzz_seeds("Kalkulationsdarlehen", fixed_default=12, found=[]):
+                with self.subTest(seed=seed), F.case(seed):
+                    rnd, ids = random.Random(seed), iter(range(100, 100000))
+                    by_cat = lambda amount, cat, months, purpose: [(next(ids), "giro", date(y, m, 25), amount, {"cat": cat, "name": "Bank", "purpose": purpose})
+                                                                   for y, m in months]
+                    txs, loans, want, said = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"})], [], set(), []
+                    same, known, k0 = rnd.random() < 0.4, rnd.random() < 0.5, rnd.randrange(12)
+                    for acct in rnd.sample(sorted(accounts), 1 + seed % 3):
+                        name, side = accounts[acct]
+                        k = k0 if same else rnd.randrange(12)
+                        y, m = year[k]
+                        txs += [(next(ids), acct, date(y, m, 2), -100000.0, {"name": "Bank", "purpose": "Auszahlung"}), (next(ids), "giro", date(y, m, 2), 100000.0, side)]
+                        way, first = rnd.choice(("grace", "both", "whole", "nothing")), k + rnd.choice((0, 1))
+                        way = "nothing" if first >= 12 else "grace" if way == "nothing" and k < 10 else way
+                        i, t = rnd.randrange(10, 61) * 10.0, rnd.randrange(5, 41) * 10.0
+                        if way == "grace":
+                            txs += by_cat(-i, Z, year[first:], "Zinsen")
+                        elif way == "both":
+                            txs += by_cat(-i, Z, year[first:], "Zinsen") + by_cat(-t, D, year[first:], "Tilgung")
+                        elif way == "whole":
+                            txs += by_cat(-(i + t), D, year[first:], "Rate")
+                        want |= {(name, "repayment")} if way == "grace" else {(name, "repayment"), (name, "interest")} if way == "nothing" else set()
+                        rep = {mk: (0.0 if way == "grace" and mk < "2026-07" else -t) for mk in fut}
+                        s = {"interest": {mk: -i for mk in fut}, "repayment": rep,
+                             "balance_amount": {mk: round(-100000.0 + t * len([x for x in fut if "2026-07" <= x <= mk and rep[x]]), 2) for mk in fut}}
+                        if known:                        # the calculation's closed months since the payout
+                            for j in range(k, 12):
+                                mk = "%d-%02d" % year[j]
+                                s["interest"][mk], s["repayment"][mk] = (-i if j >= first else 0.0), (-t if j >= first and way != "grace" else 0.0)
+                        loans.append((name, s))
+                        said += [tr("plan_rate_unsicher_kat", name, kinds) for kinds in ("Zinsen", "Tilgung", "Zinsen / Tilgung")]
+                    ds = plan_ds(only, txs=txs, immo=[{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {n: n for n, _ in loans},
+                                                       "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {}, "loans": dict(loans)}}])
+                    self.assertPlanAddsUp(ds)
+                    f, series_of = rows(ds, "financing"), dict(loans)
+                    planned = {(z["account"] and next(n for a, (n, _) in accounts.items() if a == z["account"]), z["kind"]) for z in f.values() if z.get("synthetic")}
+                    if ds["plan_notes"]:                 # not clear: said -- and then no rate is missing (unless it says one is planned in a row by category)
+                        if not set(ds["plan_notes"]) & set(said):
+                            self.assertLessEqual(want, planned, ds["plan_notes"])
+                        continue
+                    for mk in ds["plan_months"]:
+                        expected = sum(z["plan"]["amounts"][mk] for z in f.values() if not z.get("synthetic")) + sum(series_of[n][kind][mk] for n, kind in want)
+                        self.assertEqual(ds["cashflow"]["sums"][mk]["financing"], round(expected, 2), (mk, sorted(want), sorted(planned)))
+        finally:
+            del ACCOUNTS["bspar"]
 
     def test_planned_figures_beyond_every_range_are_no_plan(self):
         """Settings whose plan leaves what a number holds (an amount of 1e308 kept from before the limit, summed month by month):
