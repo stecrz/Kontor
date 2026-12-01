@@ -5,12 +5,12 @@ die nach der Gesamtprüfung erscheint. Nur die großen Themen, höchstens sechs 
 Einstellungen → Updates zeigt den Überblick vor den einzelnen Versionen; die kommende Hauptversion als „in Arbeit“.
 
 ## 3.18
-- KI-Assistent kennt jede Stelle jeder Seite (Rechtsklick: was eine Zahl ist) und sucht Ursachen über Konten, Umsätze und Beteiligungen hinweg
-- Updates fragen nur bei echtem Risiko – je Fund in klaren Worten erklärt, mit den betroffenen Zeilen
+- KI-Assistent kennt jede Stelle jeder Seite, sucht Ursachen über Konten und Beteiligungen, liest Bilder und PDFs als Ganzes; fragt auf Wunsch Claude
+- Kategorisieren: Vorschläge mit Stufen (wahrscheinlich, möglich, unsicher), „Auffällig“, Konflikte mit MoneyMoney, Zeitraum, Rückgängig
+- Cashflow: Kapitalerträge nach DRS 21, neue Positionen (Auslagen, Rente, Unterhalt), empfohlene Kategorien; Bilanz in heutiger Kaufkraft
 - Planung: Regeln je Bereich, Position und Kategorie, Modelle mit einem Klick, jede Planzahl erklärt; Sparquote, Reichweite, Zinslast
-- KI-Assistent: Modelle nach Zweck, sieht Bilder als Ganzes; fragt auf Wunsch Claude (Anthropic) – jede Frage vorher auf einer Karte
-- iPhone: eigener Face-ID-Schlüssel je Gerät, jede Änderung mit Face ID bestätigt, Geräte am Mac entfernbar; Tailscale wird geprüft
-- Sicherheit: eigenes, aktuelles Python statt Apples Python 3.9 – nach Klick geladen, geprüft und erst nach bestandener Probe in Gebrauch
+- iPhone: Face-ID-Schlüssel je Gerät, jede Änderung bestätigt; Farbschemata (Onyx, Flanell, Messing …); Einstellungen speichern sich selbst
+- Sicherheit: eigenes, aktuelles Python; Updates fragen nur bei echtem Risiko; jede Internetverbindung im Protokoll; alles Fremde benannt
 
 ## 3.17
 - Sicherheit: Daten erst nach deiner Anmeldung lesbar (Passwort oder Touch ID); jedes Update vor dem Installieren gelesen und geprüft

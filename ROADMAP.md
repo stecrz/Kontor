@@ -722,6 +722,14 @@ anhängen – nie löschen.
 - **Lokaler Zweig: nicht mehr erwähnen** (Nutzer, 2026-12-01): Chats sagten im Abschluss jedes Mal, dass der Zweig `claude/…` der
   Sitzung nicht gepusht wird – das weiß er; es steht nicht mehr in der Antwort (`CLAUDE.md`, Parallele Chats; Skill `release`).
   (umgesetzt in 3.17.174)
+- **Keine Rückwärtskompatibilität vor 3.18.0** (Nutzer, 2026-12-01 – er setzt Kontor mit 3.18.0 ohnehin neu auf, samt Datenordner):
+  Sicherungen, Pakete und Gespeichertes älterer Versionen müssen nicht mehr gelesen werden. Übergangscode für Gespeichertes ist
+  entfernt, `core.FILE_FORMAT_SINCE` steht auf 3.18.0 (ältere Dateien lehnt Kontor mit klarer Meldung ab). Es bleibt, was Buchungen
+  erkennt, die ältere Versionen in MoneyMoney geschrieben haben (`rules.py`, bis 3.16.99), und was Vergessenes, Zugangsdaten und
+  Notiztexte in Gesprächen schützt. (umgesetzt in 3.18.0)
+- **3.18.0 vor dem grünen Nachtlauf veröffentlicht** (Nutzer, 2026-12-01 – einmalig): Der Nachtlauf lief auf 3.17.187, demselben
+  Code bis auf sieben englische Texte; die vorbereitete Hilfe, Bilder und Texte lagen nur in der Sitzung. Ein folgender Chat prüft
+  den Nachtlauf und behebt Rotes als „fix nightly“. Die Regel im Skill `major` (erst Nachtlauf grün) bleibt.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -790,6 +798,14 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
 - Internet: Abschirmung des Abrufs und Antworten der Quellen mit echtem Netz; einmal echt jede amtliche Quelle; Claude als Stufe 4 mit
   echtem Schlüssel aus der mit dem Abo verknüpften Console-Organisation – Grenzen (Antwort höchstens 8.192 Token, 5 Websuchen,
   5 Minuten), Antwortzeit, Kosten je Frage.
+- Monatsfelder in Safari und der Mac-App (Verlauf „Monat ergänzen“, geplante Ereignisse): dort sind sie Textfelder – die Seite
+  prüft JJJJ-MM und meldet sonst; ob die Meldung gut zu sehen ist und die Vorbelegung stimmt.
+- MoneyMoney: wonach „from date“ beim Lesen der letzten Tage filtert (Buchungs- oder Wertstellungsdatum) – ein Umsatz mit Buchung
+  vor und Wertstellung nach dem Schnitt darf beim schnellen Lesen nicht fehlen (`core.py`, Gesamtprüfung 3.18.0); was MoneyMoney
+  bei einem Zeitlimit mit einer Kategorie macht, die es danach doch einträgt (Kontor merkt den Versuch und trägt ihn unter
+  „Eingetragen“ nach).
+- Zugang: ob der zweite Zugang (Tailscale-Adresse) nur Absender aus dem Tailnet erreicht; „Nur mit Face ID“ ohne Zertifikat;
+  Sicherung vom iPhone (ohne Gedächtnis) laden.
 - Modelle: Tempo und Arbeitsspeicher von Qwen3.8 27B (genauere Datei, 22 GB) mit langem Kontext; auf einem Rechner mit 128 GB Laden,
   Start und Tempo von Flash Next.
 
@@ -910,13 +926,85 @@ Fertig, wenn
   heute jede Hauptseite ohne Skriptfehler und ein echter Rechtsklick. Weiter: Menü, Tastenkürzel, Scrollen, Einfügen aus der
   Zwischenablage, Diktieren ohne Nachfrage (Playwright mit der Safari-Engine unter Linux bildet das nicht nach).
 
-## Offen nach der Gesamtprüfung 3.17.0
+## Offen nach der Gesamtprüfung 3.18.0
+Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert – mit Empfehlung, wenn der Punkt dran ist:
 - Prüfung vor dem Update: engt untergeschobene Änderungen ein, schließt sie nicht aus; nächster Schritt wäre der Dienst selbst in
   macOS' Sandbox ohne ausgehendes Netz.
 - Filter der Internetsuche: Ziffern statt Buchstaben, rückwärts Geschriebenes und Umlaut-Schreibweisen erkennt er erst ab sechs
   Buchstaben (kürzere Namen gingen so durch) – jede Suche steht vorher auf einer Karte im Chat.
 - Beschädigte Dateien: Planung, Kategorien und Belegindex nennen die Seiten mit Dateinamen (nicht beiseitegelegt); sind Einstellungen,
   Stand und Anmeldedaten zugleich beschädigt, sperrt die Anmeldung („Schlüssel passt nicht“) – ein falscher Schlüssel sieht gleich aus.
-- Nach der Prüfung 3.17.1 offen: Depot mit Lücke zwischen zwei bekannten Ständen – die Änderung landet im Monat des nächsten Stands
-  (gekennzeichnet ist nur die Zeit vor dem ersten); von unterwegs „nur ansehen“ gekennzeichnet, Felder aber nicht gesperrt (der Dienst lehnt ab); Jahrestabelle der
-  Immobilie färbt nur nach Vorzeichen.
+- Depot mit Lücke zwischen zwei bekannten Ständen: die Änderung landet im Monat des nächsten Stands (gekennzeichnet ist nur die
+  Zeit vor dem ersten); Jahrestabelle der Immobilie färbt nur nach Vorzeichen.
+- Planung (Alpha): Rendite und Wertentwicklung „% p.a.“ rechnen je Monat ein Zwölftel auf den laufenden Stand (6 % ergeben nach
+  zwölf Monaten 6,17 %) – Empfehlung: (1+r)^(1/12) je Monat, wie die Steigerungen. Planregeln, eigene Werte und Darlehensangaben
+  hängen an Namen: ein in MoneyMoney umbenanntes Konto oder eine umbenannte Kategorie verliert sie still.
+- Planung und Immobilien (Alpha) haben Speichern-Knöpfe statt sich selbst zu speichern.
+- Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
+- MoneyMoney-Brücke: Betrag, Empfänger und Verwendungszweck einer Regelbuchung stehen für die Dauer des Aufrufs als Argument
+  von `osascript` in der Prozessliste des Macs – Empfehlung: über die Standardeingabe; nur am Mac prüfbar.
+- Python 3.9: Die Entscheidung „keine Rücksicht mehr auf 3.9“ gilt für den Dienst; Installation und Kommandozeile laden aber
+  weiter Teile im Python des Macs (`kontor.py install|uninstall|password`), und der macOS-Lauf auf GitHub prüft deshalb jeden
+  Teil mit Apples Python. Empfehlung: so lassen, bis die Befehle an Kontors eigenes Python weiterreichen.
+- GitHub-Workflows: fremde Actions hängen an Versions-Tags statt an festen Commit-Kennungen (aus der Cloud-Sitzung nicht abrufbar).
+- Testdaten der Bilder: Beteiligungskonten der erfundenen Welt springen im laufenden Monat (Nettovermögen 62 T € → 311 T €) –
+  für Hilfe-Bilder unglaubwürdig; hängt an vielen Tests (siehe „Testwelt ausbauen“).
+- Erkennungen nach Wortlaut (Summe eines Belegs, Zugangsdaten im Gedächtnis, Datum in der Internetsuche, „Merk dir das“): die
+  Fälle aller drei Prüfrunden sind Tests; andere Schreibweisen können in beide Richtungen danebenliegen – gebaut zur sicheren
+  Seite. Bekannt: die Belegsumme bleibt leer, wo zwischen Summenwort und Betrag ein anderes Wort steht; ein fremder Name mit Tag
+  und Monat ohne Jahr geht bei der Internetsuche hinaus (der Filter kennt nur eigene Namen); „Merk dir das, ne?“ gilt als Nein;
+  steht das geänderte Wort einer Notiz in einer Frage von dir, gilt es als gesagt.
+- Planung (Alpha): Ob eine Rate „Nach Kategorie“ zum Darlehen einer Kalkulation gehört, ordnet Kontor nur zu, wo es eindeutig ist
+  (ein Darlehen, oder alle mit demselben Auszahlungsmonat); sonst plant es aus der Kalkulation und nennt unter dem Darlehensplan,
+  dass die Rate doppelt stehen kann. Mit mehreren Darlehen erscheint dieser Hinweis oft – Empfehlung: eine gemeinsame Zuordnung
+  ab dem Monat, in dem alle Raten laufen (in 300 Zufallsfällen nie still falsch, 67 statt 105 Hinweise). Im Monat des Wechsels
+  von der Kategorie aufs Darlehenskonto steht die Rate doppelt, bis der Monat danach abgeschlossen ist. Kommt ein gleichnamiges
+  Konto erst dazu, heißen die Zeilen neu – Planwerte unter dem alten Namen hängen dann an keinem Konto. Eine Sicherung mit
+  Planeinträgen falscher Art wird abgelehnt, ohne den Eintrag zu nennen.
+- Kontostände aus einer Datei mit Komma als Trennzeichen: eine vollständige Zeile unter einer Kopfzeile, die jede Spalte benennt,
+  gilt als richtig (`Datum,Giro,Depot` mit `2025-01-31,1,234` liest 1 und 234); „31.02.25“ wird als Februar gelesen; eine Liste
+  mit Kontenspalte und zwei unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt); in
+  `Datum;Saldo;Notiz` wird die Notiz zum Kontonamen (nicht „sicher“, fällt in der Vorschau auf).
+- Belege: Rückgeld mit Minus vor einer Steuerzeile ergibt keine Summe statt der richtigen; „Summe 40 / Trinkgeld 5 / Bezahlt 45“
+  liest 40 („Bezahlt“ ist kein Summenwort).
+- Prüfung vor dem Update, Grenzen: ein Attribut, das ein Teil setzt und ein anderer beschreibt; ein Pfad, den ein Objekt unter
+  einem unbekannten Namen hält; Löschen und Anlegen von Ordnern; die 14 Namen, die `pyboot`/`pyruntime` nach außen geben;
+  `sys.argv[1:]`, an Ort und Stelle geändert (bewirkt nur Kontor-Befehle). Ein Update aus 3.17 auf 3.18.0 zeigt mehrere Funde
+  zu Kontors eigenem Python (umbenanntes Attribut) – erwartet.
+- Guard (Entwicklung): liest nicht, was nur ein Skript oder die Shell weiß – eine ausgeführte Datei (am Mac auch
+  `osascript x.scpt`), eine Pipe an eine Shell, `$G push`, ein Alias; für den Push nach main hält Gits Hook. Die
+  Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
+- Oberfläche: Umsätze am Mac brechen Konto und Kategorie in zwei Zeilen; „Erste Jahre“ einer Immobilie scrollt unter etwa
+  1500 px Fensterbreite seitwärts; der Hinweis auf ein Update erscheint nachträglich über einer offenen Seite; am iPhone schließt
+  das Menü nicht beim Tippen auf die abgedunkelte Seite; die Änderungsliste unter Updates ist nur deutsch (im Englischen so
+  gekennzeichnet); Status-Marken („new“, „hidden“) beginnen im Englischen klein.
+- Gedächtnis vom iPhone: Regel und Schnittstelle erlauben, Notizen vom hinzugefügten iPhone vergessen zu lassen, die Seite zeigt
+  die Liste aber nur am Mac – entscheiden, ob sie am iPhone erscheinen soll.
+- Sperren: Fortschrittsanzeige und Face-ID-Fenster liegen bis zu 0,4 s über der Anmeldung (ohne Daten); am iPhone verlangt die
+  Offline-Ansicht nach jeder Sperre wieder das Passwort.
+- Einrichtung: der Weg von Schritt zu Schritt ist je Seite anders gelöst (Knöpfe unten, Knopf oben, schmale Zeile) –
+  vereinheitlichen. iPhone: das Menü schließt nicht beim Tippen auf die abgedunkelte Seite daneben.
+- Tests, die unter Last wackeln: `test_update_install_from_archive` (teilt den Temp-Ordner mit parallelen Läufen),
+  `BrowserTest.test_ui` (Zeitgrenze 10 s am Verlaufsfenster), die Bedeutungssuche in `test_memory`.
+
+So umgesetzt nach den geschriebenen Regeln (strengere Lesart) – sag, wenn du es anders willst:
+- Eine Sicherung vom hinzugefügten iPhone enthält das Gedächtnis des Assistenten nicht (Regel: Gedächtnis mitnehmen nur am Mac).
+- „Nur mit Face ID“ gilt auch, wenn der Zugang ohne Zertifikat läuft (lädt das Zertifikat nicht, lauscht Kontor dort nicht), und
+  bleibt an, wenn kein iPhone mehr hinzugefügt ist – auch wenn du den Schalter nie angefasst hast (beim Entfernen des letzten
+  iPhones wird „an“ gespeichert): das Passwort meldet unterwegs dann niemanden an. Am Mac lässt er sich immer ausschalten.
+- Internetsuche: ein Datum mit Jahr geht in keiner Schreibweise hinaus, ein Tag ohne Jahr nicht als Tag einer Person („geboren am
+  3.4.“, „born on April 3“) – dafür sind auch „DAX 30 März 2020“ oder „Abgabefrist 31. Juli Steuererklärung 2025“ gesperrt;
+  „Juli 2026“, Quartale, Jahre und „Abgabefrist 31.7.“ gehen.
+- Gedächtnis: Zugangsdaten auch in Worten, abgekürzt oder buchstabiert abgelehnt (im Zweifel abgelehnt – auch „Kartennummer endet
+  auf 4821“ und eine bloße Zeichenfolge ab 32 Hex-Zeichen); Vergessenes kommt mit einer älteren Sicherung nicht zurück.
+- KI-Assistent: Folgt auf „Merk dir das“ mehr als ein Dank, fragt Kontor („Merken?“); eine eigene oder angeheftete Notiz wird
+  erst nach Klick ersetzt, wenn das Neue nicht in deinen Worten steht oder ein „nicht“, „kein“, „ohne“ wegfällt.
+- Belege: als Betrag gilt nur, was das Summenwort nennt – sonst bleibt er offen (lieber kein Betrag als ein falscher).
+- Kategorisieren: den Hinweis auf verworfene Zuordnungen setzt nur der Mac oder ein iPhone, das ändern darf, auf „gesehen“.
+- Planung: Wo nicht eindeutig ist, ob eine Kategorie-Zeile die Rate eines Kalkulationsdarlehens enthält, plant Kontor die Rate
+  aus der Kalkulation und sagt es (Grundsatz: richtig oder sichtbarer Hinweis, nie still falsch) – lieber einmal zu viel als eine
+  verlorene Rate.
+- Gedächtnis: ein Code für Tür, Tor, Garage, Depot oder App wird nie gemerkt, auch neben „Rechnung“ oder einer Aktie; „Mein
+  Depot Code A0F5UF, 120 Stück“ wird daher abgelehnt.
+- Planung: fester Betrag und Jahresbetrag zählen bei Ausgaben immer als Abfluss (wie das Budget).
+- Kontostände-Import: eine CSV, in der ein Komma zum Betrag gehören könnte, wird abgelehnt statt geraten.

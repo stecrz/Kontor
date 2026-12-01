@@ -7,11 +7,11 @@
 
 **Dein digitaler CFO.** Der Überblick über dein Privatvermögen und die Gesellschaften dahinter – Bilanz, Cashflow, Planung und Steuerübersicht auf Basis von [MoneyMoney](https://moneymoney-app.com) (macOS), für dich privat und für jede Gesellschaft getrennt – und ein KI-Assistent, der nur auf deinem Mac läuft, sich erinnert und Routine abnimmt.
 
-Ein kleiner Dienst, der dauerhaft auf dem Mac läuft, mit einer Oberfläche unter `http://127.0.0.1:8765/` – im Browser, als eigene Mac-App und vom iPhone. Nur Bordmittel von macOS (`openssl`, `osascript`, Swift für kleine Helfer) und Python – das des Macs oder ein aktuelles, das Kontor geprüft in seinen eigenen Ordner lädt –, keine Fremdbibliotheken, keine Zugangsdaten außerhalb von MoneyMoney. Kontor enthält keine Annahmen über deine Konten: Alles wird in der Oberfläche eingerichtet.
+Ein kleiner Dienst, der dauerhaft auf dem Mac läuft, mit einer Oberfläche unter `http://127.0.0.1:8765/` – im Browser, als eigene Mac-App und vom iPhone. Nur Bordmittel von macOS (`openssl`, `osascript`, Swift für kleine Helfer) und Python – ein aktuelles, das Kontor geprüft in seinen eigenen Ordner lädt; das Python des Macs startet es nur –, keine Fremdbibliotheken, keine Zugangsdaten außerhalb von MoneyMoney. Kontor enthält keine Annahmen über deine Konten: Alles wird in der Oberfläche eingerichtet.
 
 - **Alles bleibt auf dem Mac:** verschlüsselt, lesbar erst nach deiner Anmeldung (Passwort oder Touch ID) – auch für jemanden am entsperrten Mac.
 - **Vom iPhone mit Face ID:** über dein privates Tailscale-Netz; jedes iPhone einmal am Mac hinzugefügt, jede Änderung von dort mit Face ID bestätigt, „Entfernen“ sperrt es sofort ([Zugriff vom iPhone](docs/help.de.md#iphone-devices)).
-- **Ins Netz nur, wo du es zulässt:** von selbst fragt Kontor nur nach neuen Versionen (abschaltbar); alles andere – Wertpapiernamen per ISIN, das Laden des Assistenten, seine Internetsuche zum Lesen – erst nach deinem Klick, nie mit deinen Daten ([Sicherheit](docs/help.de.md#security)).
+- **Ins Netz nur, wo du es zulässt:** von selbst fragt Kontor nur nach neuen Versionen (abschaltbar) – für sich und, wenn eingerichtet, für den Assistenten – holt bei eingeschalteter „Kaufkraft“ den Preisindex der Bundesbank und, mit Zugriff vom iPhone, das Zertifikat über Tailscale; alles andere – Wertpapiernamen per ISIN, das erste Laden des Assistenten, seine Internetsuche zum Lesen – erst nach deinem Klick, nie mit deinen Daten. Jede Verbindung steht im Protokoll ([Sicherheit](docs/help.de.md#security)).
 - **In MoneyMoney nur der enge Rahmen:** Buchungen der Buchungsregeln in Offline-Konten und die Kategorie eines Umsatzes, den du zuordnest – nie Überweisungen.
 
 ## Installation
@@ -22,7 +22,7 @@ Auf einem Mac mit MoneyMoney diese Zeile im Terminal ausführen (Programme → D
 bash <(curl -fsSL https://raw.githubusercontent.com/stecrz/Kontor/main/install.sh)
 ```
 
-Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richtet es als Dienst im Hintergrund ein und öffnet die Oberfläche im Browser – dort ein Passwort festlegen, dann führt die [Einrichtung](docs/help.de.md#setup) durch alles Weitere. Eigener Installationsordner, Aktualisieren und Entfernen: [Hilfe](docs/help.de.md#install).
+Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richtet es als Dienst im Hintergrund ein und öffnet Kontor – als eigene Mac-App, sonst im Browser –; dort ein Passwort festlegen, dann führt die [Einrichtung](docs/help.de.md#setup) durch alles Weitere. Eigener Installationsordner, Aktualisieren und Entfernen: [Hilfe](docs/help.de.md#install).
 
 ## Was Kontor zeigt
 
@@ -33,13 +33,19 @@ Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richte
 - Große Grafik und Tabelle arbeiten zusammen: Klick auf eine Fläche klappt sie in der Grafik und in der Tabelle auf, Klick auf einen Wert zeigt ihn in der Grafik; Werte am Monatsende, Zeiträume bis zum letzten abgeschlossenen Monat (der laufende Monat gepunktet, der Plan gestrichelt).
 - Depots mit ihren Wertpapieren, auch rückwirkend – der Verlauf wird einmalig aus MoneyMoney übernommen; fehlende Namen per ISIN nachschlagbar.
 - Drei einzelne Grafiken (Nettovermögen, frei gewählte Positionen wie „Geldanlagen“, Zusammensetzung einer Position); jede kann die große werden.
-- Ansicht je Gerät speichern, Anordnung frei, dunkel (Standard) oder hell, Excel-Export mit aufklappbaren Zeilen.
+- Schalter „Kaufkraft“: Tabelle und Grafiken in heutigem Geld – Vergangenheit nach dem Verbraucherpreisindex (ab 1991), Plan nach der Inflation der Planung.
+- Ansicht je Gerät speichern, Anordnung frei, dunkel (Standard) oder hell, Farbschemata, Excel-Export mit aufklappbaren Zeilen.
 
 **Cashflow** – Überschuss (CFO), Investitionen (CFI) und Finanzierung (CFF) je Monat, Quartal oder Jahr, bis zu den Kategorien aus MoneyMoney:
 
 - Jede Zahl führt zu den Umsätzen dahinter (Seitenfenster), auch zusammengefasste Zeilen wie „Unklar“; Monat für Monat gegen die Bilanz abgestimmt (Bankguthaben und Nettovermögen), Abweichungen mit Grund.
 - Liquiditäts- und Vermögensbrücke, Monatlicher Cashflow (zoombar), Gesamtcashflow als Sankey (Mittelherkunft und -verwendung), Vorjahresvergleich und Ausgaben je Monat – für einen frei wählbaren Zeitraum, auch in den Plan hinein.
 - Umbuchungen zwischen eigenen Konten werden gepaart (Gegen-IBAN, Kategorie, Betrag), Umsätze ohne Kategorie sichtbar geschätzt – ohne etwas in MoneyMoney einzutragen.
+- Feste Positionen für jeden Bereich, darunter deine Kategorien; erhaltene Zinsen, Dividenden und Ausschüttungen als Kapitalerträge unter Investitionen (DRS 21).
+
+**Kategorisieren** – Umsätze ohne Kategorie mit Vorschlag und Stufe (sehr wahrscheinlich, möglich, unsicher), gelernt aus deinen bisherigen Zuordnungen; dein Klick trägt die Kategorie in MoneyMoney ein, zurücknehmbar. „Auffällig“ zeigt Kategorien, die nicht zu den Vorschlägen passen, „Konflikte“, was du in MoneyMoney inzwischen anders kategorisiert hast.
+
+**Planung** (Alpha) – Regeln je Bereich, Position und Kategorie, Modelle mit einem Klick, geplante Ereignisse, Darlehen und Wertentwicklung; jede Planzahl zeigt, wie sie entsteht.
 
 **Übersicht** – die wichtigsten Grafiken auf einer Bildschirmseite: Nettovermögen, Vermögensstruktur, monatlicher Cashflow, Vermögensbrücke und Vermögensaufbau; ein Klick führt an ihre Stelle in Bilanz oder Cashflow.
 
@@ -47,14 +53,14 @@ Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richte
 
 - **Er schlägt vor, du entscheidest:** Kontostände und Planwerte, Kategorien, wartende Auto-Buchungen, Buchungsregeln, Belege – alle Änderungen einer Antwort stehen auf einer Karte, ausgeführt erst nach deinem Klick, danach zurücknehmbar und im Protokoll. Jedes Recht ist einzeln schaltbar; Einstellungen, Zugang, Updates und Überweisungen fasst er nie an.
 - **Er merkt sich, was du ihm sagst** (Ziele, Entscheidungen, Menschen, Vorlieben) und was er dabei herausfindet – kurz und sinngemäß, verschlüsselt, nur auf diesem Mac, jederzeit einsehbar und löschbar.
-- **Nichts verlässt den Mac:** Die Modelle laufen ohne Netz in der Abschirmung von macOS. Ins Netz geht Kontor dafür nur, um nach neueren Versionen zu fragen (von selbst, einstellbar) und – auf Klick – Programm und Modelle zu laden.
+- **Nichts verlässt den Mac:** Die Modelle laufen ohne Netz in der Abschirmung von macOS. Ins Netz geht Kontor dafür nur, um nach neueren Versionen zu fragen und sie zu laden (von selbst, einstellbar; das erste Mal auf deinen Klick).
 - **Internet nur zum Lesen** (ab Werk aus): Kontor sucht selbst bei festen, überwiegend amtlichen Quellen; was gesendet wird, steht vorher auf einer Karte im Chat, nie etwas aus deinen Daten. Mit eigenem Schlüssel kann der Assistent auch Claude von Anthropic fragen – jede Frage erst nach deinem Klick.
 
 **Mac-App** – Kontor in einem eigenen Fenster mit Menüleiste, Tastaturkürzeln und Suche (⌘F); am Mac gebaut, öffnet nur Kontors eigene Seite (Einstellungen → Allgemein → Als App).
 
 **[Demo](docs/help.de.md#demo)** – zum Vorzeigen: eine eigene Umgebung mit erfundenen Beispieldaten (Privatperson, UG, GbR) statt deiner, geöffnet mit deiner Anmeldung unten auf der Anmeldeseite.
 
-**Stand:** Übersicht, Bilanz, Cashflow, Kategorisieren, Auto-Buchungen, Synchronisierung und Einrichtung sind geprüft. Planung, Immobilien, Steuer sowie Umsätze & Belege sind nutzbar, aber noch als „Alpha“ markiert – Zahlen dort bitte gegenprüfen.
+**Stand:** Übersicht, Bilanz, Cashflow, Kategorisieren, Auto-Buchungen, KI-Assistent, Einrichtung, Konten & Regeln (mit den Buchungsregeln), Einstellungen (mit MoneyMoney-Sync, Updates und Protokoll) und Hilfe sind geprüft. Planung, Immobilien, Steuer sowie Umsätze & Belege sind nutzbar, aber noch als „Alpha“ markiert – Zahlen dort bitte gegenprüfen; ebenso die Eigenkapitalquote in der Bilanz.
 
 **Anleitung: [Hilfe](docs/help.de.md)** · English: [help](docs/help.en.md) – dieselbe Hilfe steht in Kontor unter „Hilfe“ (durchsuchbar). Dort steht alles Weitere: was MoneyMoney und was Kontor macht, die Einrichtung, jede Seite, [Sicherheit](docs/help.de.md#security), Kommandozeile und Datenordner, Hilfe bei Fehlern. Alle Bilder zeigen frei erfundene Daten.
 
@@ -72,7 +78,7 @@ Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richte
 - Bilder für Hilfe und README: `python3 tests/screenshots.py [Ordner|-] [de|en]` (aus denselben erfundenen Daten).
 - Seiten ansehen (hell/dunkel, Mac/iPhone): `python3 tests/preview.py <Ordner> ['#route' …]`.
 - Regeln für Änderungen (Version, Sprache, Sicherheit): [CLAUDE.md](CLAUDE.md). Fahrplan: [ROADMAP.md](ROADMAP.md). Änderungen: [CHANGELOG.md](CHANGELOG.md).
-- Jeder Push wird automatisch getestet (GitHub Actions: Python 3.9 und neu, Chrome und Safari-Engine, dazu macOS mit Apples und Kontors eigenem Python, den Swift-Helfern und der Mac-App); nachts laufen 1000 feste und so viele neue Zufallsfälle, wie in drei Stunden passen.
+- Jeder Push wird automatisch getestet (GitHub Actions: Kontors Python und Python 3.9 für den Starter, Chrome und Safari-Engine, dazu macOS mit Apples und Kontors eigenem Python, den Swift-Helfern und der Mac-App); nachts laufen 1000 feste und so viele neue Zufallsfälle, wie in drei Stunden passen.
 
 ## Lizenz
 

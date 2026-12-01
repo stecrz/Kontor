@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.0 (2026-12-01 16:04)
+- Hilfe: deutsch durchgesehen und berichtigt, englisch vollständig und auf dem Stand jeder Seite
+- README: Überblick und Bilder für Hilfe und README neu (deutsch und englisch)
+- Neu einrichten: Sicherungen und Einstellungspakete von vor 3.18.0 liest Kontor nicht mehr
+- Englische Oberfläche: „Accept“, „Add to plan“ und „Undo“ statt „Take“
+- Entwicklung: Fahrplan mit allem, was die Gesamtprüfung bewusst offen ließ oder nach der strengeren Lesart entschied
+
 ## 3.17.187 (2026-12-01 15:11)
 - Cashflow: im Gesamtcashflow steht jeder Name neben seinem Band; lange Namen brechen in Cashflow, Planung, Bilanz und Liquiditätsbrücke um, am iPhone unter dem Text
 - Immobilien: „Erste Jahre“ zeigt die Ausschüttung statt der Steuer – die Spalten ergeben den Cashflow
