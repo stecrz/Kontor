@@ -67,6 +67,7 @@ import webauthn
 from receipts import Belege, file_status, pattern_problem
 import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotRunning, is_running
+from core import shape as shape_config
 from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
                      immo_results, import_package, ledger_fp, merge_holdings, merged_config, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
 from model import Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
@@ -751,8 +752,6 @@ class App:
         self.check_lock = threading.Lock()
         self.ledger_cache_fp: Optional[str] = None
         self.ledger_from_cache = False
-        if store.is_open:
-            threading.Thread(target=self._load_ledger_cache, name="kontor-cache", daemon=True).start()
         self.mmh: dict = {"running": False, "step": None, "result": None}   # Kontostaende aus MoneyMoney einlesen
         if sys.platform == "darwin" and not self.DEMO:          # Touch-ID-Helfer bei Bedarf (neu) uebersetzen
             threading.Thread(target=lambda: log.info("Touch ID helper: %s", auth.build_touchid()), name="kontor-touchid", daemon=True).start()
@@ -776,6 +775,8 @@ class App:
         self._hb_written = 0.0
         self.prev_seen: Optional[datetime] = None       # wann der Dienst vor diesem Start zuletzt lief
         self._read_prev_seen()
+        if store.is_open:                               # last: the thread uses what is set above (mm_probe: it fell over without)
+            threading.Thread(target=self._load_ledger_cache, name="kontor-cache", daemon=True).start()
 
     def _read_prev_seen(self) -> None:
         try:
@@ -4760,6 +4761,10 @@ def make_handler(app: App):
                     except _Stale:
                         return self._json(409, {"error": tr("s_einst_inzwischen_geaendert"), "stale": True})
                     cfg = dict(merged, **{k: cfg[k] for k in own if k in cfg})
+                sent_port = (cfg.get("ui") or {}).get("port") if isinstance(cfg.get("ui"), dict) else None
+                if sent_port not in (None, "") and not (isinstance(sent_port, int) and not isinstance(sent_port, bool) and 1024 <= sent_port <= 65535):
+                    return self._json(400, {"error": tr("s_port_ungueltig")})       # (said so -- not dropped like other values of the wrong kind)
+                cfg = shape_config(cfg)                   # a value of the wrong kind: dropped, its default applies (as Kontor reads them anyway)
                 if app.DEMO:                              # nothing beyond the demo is taken or even tried (no port asked for, no address checked):
                     cfg = {k: v for k, v in cfg.items() if k not in DEMO_FIXED}         # port, address, certificate, access ... as they are
                     cfg.update({k: copy.deepcopy(app.config[k]) for k in DEMO_FIXED if k in app.config})

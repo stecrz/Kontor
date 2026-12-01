@@ -842,6 +842,8 @@ class Assistant:
         new = json.loads(json.dumps(stored(cur)))        # a copy: nothing of the settings in use changes before all is checked
         for k in ("enabled", "model", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update"):
             if k in body:
+                if body[k] is not None and not isinstance(body[k], (str, int, float, bool)):
+                    raise ValueError(tr("s_ungueltige_anfrage_s") % k)      # one value each, never a list or a table
                 new[k] = body[k]
         if "memory" in body:
             new["memory"] = body["memory"]

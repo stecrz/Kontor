@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import time
 import logging
 import os
@@ -68,6 +69,27 @@ REF_FIELDS = [
 MONTHS_MAX = 1200                               # months a setting may name (balance.months_back, inactive_months)
 
 
+def _same_kind(v: Any, default: Any) -> bool:
+    """Is v of the kind of a setting's default: a table, a list, yes/no, a finite number, a text (None: anything)?"""
+    if default is None:
+        return True
+    if isinstance(default, bool):
+        return isinstance(v, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return isinstance(v, type(default))
+
+
+def shape(cfg: dict) -> dict:
+    """Settings as a page sent them, every value of the wrong kind dropped (its default applies) -- what Kontor would read
+    from them anyway, so that nothing after it has to expect anything else."""
+    out = _shape(copy.deepcopy(cfg)) if isinstance(cfg, dict) else {}
+    for im in out.get("real_estate") or []:             # a calculation that is no table: none (an imported package names each it leaves out)
+        if isinstance(im.get("calcs"), list):
+            im["calcs"] = [c for c in im["calcs"] if isinstance(c, dict)]
+    return out
+
+
 def _shape(cfg: dict) -> dict:
     """A configuration edited by hand or imported may hold the wrong kind of value somewhere (a text where a list belongs, a
     number where an account reference belongs). Such parts are dropped here, once, so nothing after it has to expect them --
@@ -94,6 +116,28 @@ def _shape(cfg: dict) -> dict:
             cfg.pop(k)
         elif k in cfg and isinstance(v, list) and k != "assign_without":       # lists of entries (assign_without: of area ids, below)
             cfg[k] = dicts(cfg[k])
+        elif k in cfg and isinstance(v, bool) and not isinstance(cfg[k], bool):
+            cfg.pop(k)
+    for k, v in DEFAULT_CONFIG.items():                 # each setting of a section of the kind its default is -- else the default applies
+        part = cfg.get(k)
+        if isinstance(v, dict) and isinstance(part, dict):
+            for f, dv in v.items():
+                if f in part and part[f] is not None and not _same_kind(part[f], dv):
+                    part.pop(f)
+    kf = cfg.get("cashflow")
+    if isinstance(kf, dict):
+        for f in ("category_to_account", "positions"):     # a category's account / position: a text each
+            if isinstance(kf.get(f), dict):
+                kf[f] = {str(c): x for c, x in kf[f].items() if isinstance(x, str)}
+    for im in cfg.get("real_estate") or []:
+        for f, kind in (("calcs", list), ("documents", list), ("loan_accounts", dict)):
+            if f in im and not isinstance(im[f], kind):
+                im.pop(f)
+        for f in ("property_account", "area", "category", "name", "notes"):     # an account, an area, a name: a text
+            if f in im and not isinstance(im[f], str):
+                im.pop(f)
+        if isinstance(im.get("loan_accounts"), dict):
+            im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)}
     ui = cfg.get("ui")
     if isinstance(ui, dict):                    # a number that is none (or out of range): the default applies -- the service must start
         for f, lo, hi in (("lock_minutes", 1, 100000), ("port", 1024, 65535)):
@@ -1445,6 +1489,10 @@ def save_positions(config: dict, body: dict, ledger: Optional[Ledger]) -> dict:
     kf = cfg.setdefault("cashflow", {})
     pos = {norm_cat(k): v for k, v in (kf.get("positions") or {}).items()}
     acc = {norm_cat(k): v for k, v in (kf.get("category_to_account") or {}).items()}
+    for f in ("positions", "accounts"):                 # each a table category -> a text (or nothing: Kontor's)
+        got = body.get(f)
+        if got is not None and (not isinstance(got, dict) or not all(isinstance(v, (str, type(None))) for v in got.values())):
+            raise ValueError(f)
     for k, v in (body.get("positions") or {}).items():
         p = norm_cat(str(k))
         if not p:

@@ -44,7 +44,8 @@ def _f(v: Any, default: float = 0.0) -> float:
     try:
         if v in (None, ""):
             return default
-        return float(str(v).replace(",", "."))
+        x = float(str(v).replace(",", "."))
+        return x if math.isfinite(x) else default          # ("NaN", "1e400": no number)
     except (TypeError, ValueError):
         return default
 
@@ -127,8 +128,7 @@ def _is_num(v: Any) -> bool:
     if isinstance(v, (int, float)):
         return math.isfinite(v)
     try:
-        float(str(v).replace(",", "."))
-        return True
+        return math.isfinite(float(str(v).replace(",", ".")))
     except ValueError:
         return False
 

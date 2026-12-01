@@ -2017,8 +2017,9 @@ class HelpAndTransactions(_Assist):
         self.assertEqual(got["by_meaning"]["count"], 1); self.assertIn("not in count or sums", got["note"])
         self.assertNotIn("by_meaning", self.tool("search_transactions", {"text": "PKW", "min_amount": 1000, "with_transfers": True}))     # the same filters
         self.assertEqual(self.tool("search_transactions", {"text": "Brötchen", "with_transfers": True})["count"], 1)       # by the words: as before
-        with open(self.beside("embed.json"), encoding="utf-8") as f:
-            self.assertIn("Given a search term, retrieve bank transactions", json.load(f)["body"]["input"][0])
+        with open(self.beside("embeds.jsonl"), encoding="utf-8") as f:     # (any of them: one made in the background may come after it)
+            asked = [json.loads(line)["body"]["input"] for line in f if line.strip()]
+        self.assertTrue(any("Given a search term, retrieve bank transactions" in str(x[0] if isinstance(x, list) else x) for x in asked), asked[-3:])
         self.assertTrue(any(f.startswith("memory-tx-") for f in os.listdir(self.app.data_dir)))
         code, r = self.call("/api/reset", {"password": "sehr-geheimes-passwort"})
         self.assertEqual(code, 200, r)

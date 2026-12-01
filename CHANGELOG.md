@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.17.180 (2026-12-01 08:43)
+- Einstellungen: Jeder Wert jeder Einstellung geprüft – ein Wert der falschen Art führt nie mehr zu einem Dienstfehler, sein Standard gilt
+- Cashflow-Positionen: ungültige Eingaben mit Meldung abgelehnt
+- KI-Assistent: ungültige Einstellungen mit Meldung abgelehnt
+- Immobilien: NaN zählt nicht als Betrag
+- Start: Zwischenspeicher wird zuverlässig gelesen
+- Entwicklung: jeder Wert jeder Einstellung im Nachtlauf (drei Jobs), Stichprobe je Push
+
 ## 3.17.179 (2026-12-01 06:37)
 - Kategorisieren: steht die Kategorie in MoneyMoney schon, erscheint der Umsatz nicht wieder als offen; Zuordnen während eines Abgleichs geht nicht verloren
 - Kategorisieren: nach „Rückgängig“ stimmen Zahlen und Liste sofort

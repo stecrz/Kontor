@@ -46,6 +46,9 @@ jobs:
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: tests/test_rule_worlds.py, fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: tests/test_rule_worlds.py, fixed: "0"}
           - {name: "Bearbeitungsfolgen (zuordnen, zurücknehmen, Regeln, Bereiche, Einstellungen, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
+          - {name: "Einstellungen 1 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "1/3"}
+          - {name: "Einstellungen 2 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "2/3"}
+          - {name: "Einstellungen 3 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "3/3"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true}
           - {name: "Datenwelten · Zahlen, Anfragen, Assistent · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'not Pages'", fixed: "0"}
@@ -68,6 +71,7 @@ jobs:
           KONTOR_FUZZ_SEEDS: ${{ matrix.fixed }}
           KONTOR_CLICK_SEEDS: ${{ matrix.fixed }}
           KONTOR_SEQ_SEEDS: ${{ matrix.fixed }}
+          KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' night: each job a third of them
           KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # the data worlds' pages: their fixed worlds in every view first (~20 min)
           TZ: Europe/Berlin
         run: |

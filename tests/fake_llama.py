@@ -38,7 +38,7 @@ Started with --embedding (the model for finding by meaning): /v1/embeddings only
 of its words -- a word counts by its first five letters, a few words count as the same (SAME: Ferien and Urlaub, Auto and
 Wagen ...) and three times as much; the instruction before a question and the end mark after every text are left out. So texts
 about the same thing are alike without a word in common, as with a real model. (embed-fails beside it: an error; record: the
-last request to embed.json)
+last request to embed.json, each one to embeds.jsonl)
 
 Like llama.cpp it refuses a conversation it cannot put into the model's template (HTTP 500): a tool call in it whose
 arguments are no JSON object, thoughts (reasoning_content) that are no text, a message without content; a reasoning_effort
@@ -259,6 +259,8 @@ def main():
                 if os.path.exists(os.path.join(here, "record")):
                     with open(os.path.join(here, "embed.json"), "w") as f:
                         json.dump({"body": body, "argv": sys.argv[1:]}, f)
+                    with open(os.path.join(here, "embeds.jsonl"), "a") as f:      # ... and every one (one in the background may come last)
+                        f.write(json.dumps({"body": body}) + "\n")
                 if os.path.exists(os.path.join(here, "embed-fails")):
                     return self._json(500, {"error": {"message": "broken on purpose"}})
                 texts = body.get("input") if isinstance(body.get("input"), list) else [body.get("input")]

@@ -842,8 +842,11 @@ Fertig, wenn
   mit 26-mal „O…“ und die doppelten Achsenwerte auf) und, was auffällt, als Prüfung in den Rundgang schreiben.
 - Reihenfolgen der Bearbeitung: in `tests/test_sequences.py` (nachts 20 feste Folgen zu 60 Schritten und neue, je Push
   3 kurze). Weiter ausbauen: Planung, Belege, Immobilien, Buchungen bestätigen/ablehnen, vom iPhone (nur bestätigt) als Schritte.
-- Noch offen, in dieser Reihenfolge: (2) Einstellungen – jeder Wert jeder Einstellung, gültig wie ungültig: gespeichert und
-  gleich wieder gelesen oder mit Meldung abgelehnt, nie ein Fehler des Dienstes; (3) Bedienstandards als Rundgang-Prüfung auf
+- Einstellungen: in `tests/test_settings_values.py` – jeder Wert jeder Einstellung (jeder Schlüssel der Einstellungen, auch in
+  Regeln, Bereichen, Immobilien und Listen; die Felder von Planung, Assistent, Cashflow-Positionen, Bereichen zum Zuordnen,
+  Sprache, Abruf – gelesen aus dem Code des Dienstes), nachts alle auf drei Jobs verteilt, je Push eine Stichprobe von 30.
+  Weiter ausbauen: die übrigen Seiten, die etwas speichern (Immobilien-Kalkulation, Belege, Zugang, Sicherung).
+- Noch offen, in dieser Reihenfolge: (3) Bedienstandards als Rundgang-Prüfung auf
   jeder Seite wie `NAMED` (Namen) und `KEYS` (Tastatur): sichtbarer Fokus auf jedem Bedienelement, Esc/Enter in jedem Dialog,
   weniger Bewegung respektiert; (4) dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null,
   sehr viele Bereiche).

@@ -61,7 +61,7 @@ def own_files():
 
 
 NIGHT_TESTS = ("tests/test_fuzz.py tests/test_cashflow.py tests/test_scenarios.py tests/test_worlds.py tests/test_rule_worlds.py "
-               "tests/test_clickpaths.py tests/test_data_worlds.py tests/test_sequences.py")      # what nightly.yml runs (fixed + new cases)
+               "tests/test_clickpaths.py tests/test_data_worlds.py tests/test_sequences.py tests/test_settings_values.py")      # what nightly.yml runs (fixed + new cases)
 
 
 def tests_on_github():
