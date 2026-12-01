@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.175 (2026-12-01 03:47)
+- Updates: Probelauf von Kontors eigenem Python nimmt nur noch zwei feste Aufträge an – ein untergeschobenes Update kann darüber keinen Code starten
+- Updates: dieses Update braucht einmal deine Freigabe – ein geprüfter Aufruf hat sich geändert
+- Entwicklung: Test gegen den Stand 3.16.100 → 3.17.0 entfernt (alter Aufbau des Programmordners, lief auf GitHub nie)
+
 ## 3.17.174 (2026-12-01 03:03)
 - Entwicklung: Mac-Test zählt den Download von Kontors Python im neuen Protokollformat
 - Entwicklung: Regel – lokaler Zweig der Sitzung wird im Abschluss nicht mehr erwähnt

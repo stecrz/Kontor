@@ -159,15 +159,21 @@ def _env(work: str) -> Dict[str, str]:
             "KONTOR_DIR": os.path.join(work, "data")}
 
 
-def run_python(here: str, exe: str, args: List[str], timeout: int) -> subprocess.CompletedProcess:
+def run_python(here: str, exe: str, what: str, timeout: int) -> subprocess.CompletedProcess:
     """Runs a Python of Kontor's own folder (.python/ -- nothing else is ever started here), alone (-I -S: its own standard
-    library only, no settings of yours) and without writing beside its files (-B), with the words given; in a temporary
-    folder of its own that goes afterwards."""
+    library only, no settings of yours) and without writing beside its files (-B); in a temporary folder of its own that
+    goes afterwards. It does one of two things, named by `what` -- "version": it prints its version; "selftest": it runs
+    pyselftest.py beside this file. Never anything a caller hands in: no code, no other file (so whoever calls this cannot
+    make that Python do anything else -- the check before an update keeps this function as a whole)."""
     if not pyboot.inside(here, exe) or not os.path.isfile(exe):
         raise ValueError("not a Python of Kontor's own folder: %s" % os.path.basename(exe))
+    words = {"version": ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
+             "selftest": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "pyselftest.py")]}.get(what if isinstance(what, str) else "")
+    if not words:
+        raise ValueError("not something Kontor asks of its own Python")
     work = tempfile.mkdtemp(prefix="kontor-python-")
     try:
-        return subprocess.run([exe, "-I", "-S", "-B"] + list(args), capture_output=True, text=True, timeout=timeout, env=_env(work), cwd=work)
+        return subprocess.run([exe, "-I", "-S", "-B"] + words, capture_output=True, text=True, timeout=timeout, env=_env(work), cwd=work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -214,7 +220,7 @@ def sign(here: str, root: str) -> None:
 def starts(here: str, exe: str) -> str:
     """Does this Python start at all? "" when it does, else why not."""
     try:
-        r = run_python(here, exe, ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], 60)
+        r = run_python(here, exe, "version", 60)
     except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         return str(e)[:200] or type(e).__name__
     if r.returncode != 0 or not r.stdout.strip():
@@ -239,7 +245,7 @@ def tried(here: str, exe: str, version: str) -> dict:
     """The new Python loads everything Kontor needs and it works there (pyselftest.py, run by that Python): its answer --
     or ValueError with what is missing. Only the version named counts."""
     try:
-        r = run_python(here, exe, [SELFTEST], TRY_SECONDS)
+        r = run_python(here, exe, "selftest", TRY_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ValueError(tr("s_py_test") % (str(e)[:200] or type(e).__name__))
     try:

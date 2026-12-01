@@ -763,16 +763,31 @@ class Loading(unittest.TestCase):
         self.assertIn("releases/download/%s/" % R.BUILD, yml)
         # only ever a Python of Kontor's own folder is run, and only alone
         with self.assertRaises(ValueError):
-            R.run_python(self.here, sys.executable, ["-c", "pass"], 10)
+            R.run_python(self.here, sys.executable, "version", 10)
         self.assertEqual(R.starts(self.here, "/bin/sh") != "", True)
         exe = put_build(self.here)
-        with mock.patch.dict(os.environ, {"KONTOR_DIR": "/the/real/data", "HTTPS_PROXY": "http://x.invalid", "PYTHONPATH": "/x"}):
-            r = R.run_python(self.here, exe, ["-c", "import json, os, sys; print(json.dumps([sys.flags.isolated, sys.flags.no_site, sys.flags.dont_write_bytecode, dict(os.environ), os.getcwd()]))"], 30)
-        alone, no_site, no_cache, env, cwd = json.loads(r.stdout)
-        self.assertEqual((alone, no_site, no_cache), (1, 1, 1))
-        self.assertEqual(set(env) - {"LC_CTYPE", "PWD", "OLDPWD", "SHLVL", "_"}, {"HOME", "KONTOR_DIR", "LANG", "PATH", "TMPDIR"})      # nothing of Kontor's own environment
-        self.assertTrue(env["KONTOR_DIR"].startswith(env["TMPDIR"])); self.assertIn("kontor-python-", cwd)       # a data folder that is not yours
-        self.assertFalse(os.path.exists(env["TMPDIR"]))                                  # ... and gone afterwards
+        # ... and it does one of two things, never what a caller hands in: no code, no other file, no further word
+        for what in (["-c", "pass"], ("-c", "pass"), "-c", "pass", os.path.join(self.here, "x.py"), R.SELFTEST, "version selftest", "", None, 1, {"version": 1}):
+            with self.subTest(what=what), mock.patch.object(R.subprocess, "run") as never, self.assertRaises(ValueError):
+                R.run_python(self.here, exe, what, 10)
+            never.assert_not_called()
+        seen = {}
+
+        def run(cmd, **kw):
+            seen.update(cmd=list(cmd), env=dict(kw["env"]), cwd=kw["cwd"], there=os.path.isdir(kw["cwd"]))
+            return real(cmd, **kw)
+        real = R.subprocess.run
+        with mock.patch.dict(os.environ, {"KONTOR_DIR": "/the/real/data", "HTTPS_PROXY": "http://x.invalid", "PYTHONPATH": "/x"}), mock.patch.object(R.subprocess, "run", side_effect=run):
+            r = R.run_python(self.here, exe, "version", 30)
+        self.assertEqual(r.stdout.strip(), "%d.%d.%d" % sys.version_info[:3])
+        self.assertEqual(seen["cmd"], [exe, "-I", "-S", "-B", "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"])      # alone, no site, no cache
+        env, cwd = seen["env"], seen["cwd"]
+        self.assertEqual(set(env), {"HOME", "KONTOR_DIR", "LANG", "PATH", "TMPDIR"})      # nothing of Kontor's own environment
+        self.assertTrue(env["KONTOR_DIR"].startswith(env["TMPDIR"])); self.assertIn("kontor-python-", cwd); self.assertEqual(cwd, env["TMPDIR"])       # a data folder that is not yours
+        self.assertTrue(seen["there"]); self.assertFalse(os.path.exists(env["TMPDIR"]))                                  # ... and gone afterwards
+        with mock.patch.object(R.subprocess, "run", side_effect=run):
+            R.run_python(self.here, exe, "selftest", 180)
+        self.assertEqual(seen["cmd"], [exe, "-I", "-S", "-B", R.SELFTEST])              # the self-test beside pyruntime.py, nothing else
 
 
 class SelfTest(unittest.TestCase):
@@ -1384,7 +1399,11 @@ class Guard(unittest.TestCase):
         self.assertIn("-if not self._is_local(s):", lines); self.assertIn("-if root != os.path.join(base, FOLDER, name):", lines)
         # what is started: each function that does it is kept as a whole
         for rel, old, new in (("pyboot.py", b'cmd = [exe, "-I", "-S", os.path.join(here, "kontor.py")]', b'cmd = ["/bin/sh", "-c", os.path.join(here, "kontor.py")]'),
-                              ("pyruntime.py", b'subprocess.run([exe, "-I", "-S", "-B"] + list(args)', b'subprocess.run([exe] + list(args)'),
+                              ("pyruntime.py", b'subprocess.run([exe, "-I", "-S", "-B"] + words', b'subprocess.run([exe] + words'),
+                              # ... and what that Python is asked to do: the two fixed things, in the function itself (no caller's code)
+                              ("pyruntime.py", b'"version": ["-c", "import sys; print(', b'"version": ["-c", "import os; print('),
+                              ("pyruntime.py", b'"selftest": [os.path.join(os.path.dirname(os.path.abspath(__file__)), "pyselftest.py")]', b'"selftest": [os.path.join(here, "docs", "x.py")]'),
+                              ("pyruntime.py", b'    if not words:\n        raise ValueError("not something Kontor asks of its own Python")\n', b'    words = words or list(what)\n'),
                               ("pyruntime.py", b"if got != size or h.hexdigest() != b[\"sha256\"]:", b"if got != size:"),
                               ("pyruntime.py", b"                same(arch, tmp)\n", b""),
                               ("pyruntime.py", b"                tried(self.here, exe, str(b[\"version\"]))\n                self._step(job, \"switch\")", b"                self._step(job, \"switch\")"),

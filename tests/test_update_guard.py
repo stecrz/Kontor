@@ -881,7 +881,7 @@ class Program(unittest.TestCase):
         return G.judge(G._differences(self.scan[0], scanned, set(new)), self.files, new, self.scan, scanned)
 
     def test_a_major_version_asks_only_what_can_be_a_risk(self):
-        """Like the update 3.16.100 -> 3.17.0 (made up on Kontor as it is; the real one: ReleasedVersions): stricter filters and
+        """Like the update 3.16.100 -> 3.17.0 (made up on Kontor as it is -- the real one had the parts beside kontor.py, a layout today's check no longer reads): stricter filters and
         sandbox rules, the check rebuilt, a helper and two calls that go out changed. What asks: the check (one entry for
         all of it, however much changed in it), the helper, one entry per way out whose call changed and one for the filter
         of the internet search (in a chat you allowed, searches go without a click) -- the rest is one quiet line."""
@@ -1659,27 +1659,6 @@ def _files_at(rev: str) -> dict:
     """Kontor's program files as they were in a commit (as an update installs them)."""
     names = subprocess.run(["git", "-C", ROOT, "ls-tree", "-r", "--name-only", rev], capture_output=True, text=True, check=True).stdout.splitlines()
     return {n: subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (rev, n)], capture_output=True, check=True).stdout for n in names if G.installable(n)}
-
-
-@unittest.skipUnless(_commit("ca5b0ba") and _commit("39f7591"), "the history before 3.17.0 is not here (GitHub checks out the newest commit only)")
-class ReleasedVersions(unittest.TestCase):
-    """The update 3.16.100 -> 3.17.0 as it was: 121 findings, each asked about before. Now: the check, the shields that
-    changed in a way that is not only stricter, the internet search's address checks, a new program started, a place
-    named, the three helpers -- and one entry per way out whose calls changed, one for the internet search's filter; the
-    sandbox rules that only got stricter are one quiet line. (Without the history -- GitHub's test runs -- the same in
-    small: Program.test_a_major_version_asks_only_what_can_be_a_risk.)"""
-
-    def test_3_16_100_to_3_17_0(self):
-        found = G.compare(_files_at("ca5b0ba"), _files_at("39f7591"), limit=5000)
-        asks = entries(found)
-        self.assertLessEqual(len(asks), 16, list(asks))
-        crit = {t for t, xs in asks.items() if any(x["level"] == "critical" for x in xs)}
-        self.assertTrue({"check", "model_shield", "reader", "new_program:launchctl", "script:src/macapp/mac_app.swift", "script:src/moneymoney/mm_bridge.jxa", "script:src/access/touchid.swift"} <= crit, crit)
-        self.assertTrue(all(x["level"] == "review" for t, xs in asks.items() if t.startswith("way_") or t == "filter" for x in xs))
-        self.assertTrue({"privacy_problem()", "_LETTERS"} <= {x["where"] for x in asks["filter"]}, asks["filter"])
-        plain = {(f["file"], f["where"]) for f in found if f["level"] == "plain"}
-        self.assertTrue({("src/assistant/web_search.py", "reader_profile()"), ("src/documents/receipt_text.py", "_profile()")} <= plain, plain)
-        self.assertLess(len(json.dumps(found)), 64 * 1024)
 
 
 class Settings(unittest.TestCase):
