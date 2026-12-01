@@ -15,8 +15,7 @@ Von Hand nur, wenn das Skript selbst kaputt ist – dieselben Schritte: `git pul
 
 ## Nur `main` auf GitHub
 Die Cloud-Sitzung legt je Chat einen Zweig `claude/<name>` an und nennt ihn als Push-Ziel. Für Kontor gilt das nicht: der Zweig
-bleibt lokal, veröffentlicht wird nur über `release.py` auf `main` (`guard.py` sperrt `git push … claude/…`). Anlass (Nutzer,
-2026-11-24): ein Chat hatte seinen Zweig zusätzlich gepusht, ein alter CI-Testzweig lag noch da – auf GitHub braucht es nur `main`.
+bleibt lokal, veröffentlicht wird nur über `release.py` auf `main` (`guard.py` sperrt `git push … claude/…`). Anlass: ein Chat hatte seinen Zweig zusätzlich gepusht, ein alter CI-Testzweig lag noch da – auf GitHub braucht es nur `main`.
 Einen übrig gebliebenen Zweig löscht der Nutzer auf GitHub: aus der Cloud-Sitzung verbietet der Proxy das Löschen (3.17.54). Wo es
 geht (`git push origin --delete <zweig>`; die Versionsprüfung lässt das durch, `main` nie), nur, wenn `git log origin/main..origin/<zweig>`
 leer ist oder sein Inhalt nachweislich in `main` steckt.
@@ -36,9 +35,9 @@ leer ist oder sein Inhalt nachweislich in `main` steckt.
   verloren), GitHub den ganzen Push (Job „Versionskette“).
 - Anlass: 3.16.9 und 66ad67f (3.16.21) – `git reset --soft origin/main` auf altem Stand setzte einen alten Baum auf den neuen
   `main` und löschte fremde Versionen; 3.16.35 setzte bei richtiger Kette den Code von 3.16.32 zurück.
-- Anlass der Herkunft (Nutzer, 2026-11-24): 3.17.46 änderte bewusst die Karte, die 3.17.38–3.17.41 gebaut hatten – die alte Sperre
+- Anlass der Herkunft: 3.17.46 änderte bewusst die Karte, die 3.17.38–3.17.41 gebaut hatten – die alte Sperre
   hielt das für einen alten Baum, weil sie jede Zeile der letzten acht Versionen zählte.
-- Fein statt zeilenweise (Nutzer, 2026-11-24, nach 3.17.65): Eine Zeile gilt nur als verloren, wenn fehlt, was die fremde Version in
+- Fein statt zeilenweise (nach 3.17.65): Eine Zeile gilt nur als verloren, wenn fehlt, was die fremde Version in
   sie geschrieben hat – ihre hinzugefügten oder geänderten Wörter samt Wörtern drumherum (mindestens 12 Zeichen, `_added_parts`), eine
   neue Zeile ganz. Wer einen langen Absatz zusammenführt, den beide geändert haben, behält den fremden Teil und wird nicht gesperrt;
   ein zurückgedrehter Wert (`= 45` → `= 30`) oder ein weggelassener Satz sperrt weiter.
@@ -48,8 +47,8 @@ leer ist oder sein Inhalt nachweislich in `main` steckt.
   sein Parameter – ihr Neues daneben bleibt) – ohne Rückfrage, im Ergebnis an den Nutzer die Zeilen und warum ihre Absicht erhalten
   bleibt; oder der Nutzer hat im Chat zugestimmt – nötig, sobald etwas verloren ginge, was die fremde Version wollte (nicht nur die
   Zeilen: die Absicht): dann die gemeldeten Zeilen mit Empfehlung vorlegen. Zuerst immer versuchen, die fremden Zeilen wörtlich zu
-  erhalten. (Nutzer, 2026-11-24: es soll nicht zu Überschreibungen kommen – 3.17.65 ging so durch, obwohl nichts verloren war, die
-  Sperre war zu grob; Nutzer, 2026-11-27, nach einer solchen Rückfrage: „Wenn es logisch ist und die alten Änderungen konzeptionell
+  erhalten. (Es soll nicht zu Überschreibungen kommen – 3.17.65 ging so durch, obwohl nichts verloren war, die
+  Sperre war zu grob; der Nutzer nach einer solchen Rückfrage: „Wenn es logisch ist und die alten Änderungen konzeptionell
   erhalten bleiben, dann musst du nicht fragen.“)
 
 ## Konflikte
@@ -60,7 +59,7 @@ nicht eindeutig auflösen (Unvereinbares, eine Entscheidung steht an): den Nutze
 prüft `release.py` erneut – auch ohne Konflikt, denn Logikfehler meldet Git nicht.
 
 ## Rot auf GitHub
-Der Chat, der veröffentlicht, wartet nicht auf GitHub (Nutzer, 2026-11-24: er sieht selbst nach; Warten kostet Zeit und Credits).
+Der Chat, der veröffentlicht, wartet nicht auf GitHub (er sieht selbst nach; Warten kostet Zeit und Credits).
 Das Lagebild meldet einen roten Lauf jedem Chat einmal: der nächste behebt ihn zuerst, als eigene Version mit „fix ci“ (eine
 Version) bzw. „fix nightly“ (Nachtlauf) im Betreff – daran erkennt das Lagebild der anderen, dass es erledigt ist. Ein anderer war
 schneller: die eigene Korrektur verwerfen, soweit sie dasselbe behebt. Nachtlauf: ein neuer Fall (Nummer ab 1.000.000) kommt nach

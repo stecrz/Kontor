@@ -1,6 +1,6 @@
 # Oberfläche im Einzelnen
 
-Teil von `CLAUDE.md` (Oberfläche, Was wo gepflegt wird) – lesen, wenn man `docs/ui`, die Modellauswahl, die Farben (`web/app.css`) oder Browser-Tests ändert.
+Teil von `CLAUDE.md` (Oberfläche, Was wo gepflegt wird) – lesen, wenn man `docs/ui`, die Modellauswahl, die Farben (`web/app.css`), Bedienelemente oder Browser-Tests ändert.
 
 ## docs/ui – was jede Stelle zeigt
 `docs/ui` (Englisch, nur für den Assistenten; Kontor als Ganzes in `kontor.md`, er steht im Systemtext): je Seite eine Datei, Überschrift
@@ -29,15 +29,14 @@ Einstellungen → Allgemein, je Gerät (`kontor.palette`, `data-palette` am `<ht
 der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbschemata neben Hell und Dunkel“). Regeln:
 - Ein Schema setzt Flächen, Grautöne, Akzent und seinen Auftritt (`test_tour.SCHEME_TOKENS`) und seine eigenen Positionsfarben
   (`SCHEME_POSITIONS`: Positionen der Bilanz `--c-liq` … `--c-verb`, Aktivitäten des Cashflows `--cf-op/inv/fin`, Ring eines
-  Kategorieanteils `--cat1-3`; dazu, wo es passt, die Linie des Nettovermögens `--c-nw`) – Neutral behält seine bisherigen (Nutzer,
-  2026-11-28). Nie Plus/Minus (`--pos`, `--neg`, `--c-ein`, `--c-aus`) oder Warnungen: grün/rot heißt in jedem Schema dasselbe.
+  Kategorieanteils `--cat1-3`; dazu, wo es passt, die Linie des Nettovermögens `--c-nw`) – Neutral behält seine bisherigen. Nie Plus/Minus (`--pos`, `--neg`, `--c-ein`, `--c-aus`) oder Warnungen: grün/rot heißt in jedem Schema dasselbe.
   Positionsfarben untereinander und zum Grund nicht schlechter unterscheidbar als in Neutral (normales Sehen; Rot-Grün-Schwäche ist
-  kein Kriterium – Nutzer, 2026-11-28): `test_positions_apart`.
+  kein Kriterium): `test_positions_apart`.
 - Auftritt (Regeln am Ende von `web/app.css`, nur mit Schema): Licht aus zwei Ecken (`--glow-1/2`, fest hinter allem, `body::before`),
   Seitenleiste und Kopfzeile als Glas, Karten der Übersicht und Grafiken als Glas (`--glass`; nie Tabellen – ihre stehenbleibenden
   Zellen müssen deckend sein), beleuchtete Oberkante (`--edge`, `--edge-line`), Schatten im Ton (`--shadow`), Verlauf der
   Schaltflächen (`--accent` → `--accent-2`, nur bei Schaltflächen ohne eigenen Hintergrund: `:where()`), Ecken (`--radius`). Keine
-  eigene Schrift: überall die Systemschrift (Nutzer, 2026-11-29: eine eigene Schrift nur, wenn sie überall gilt – Tabellen,
+  eigene Schrift: überall die Systemschrift (eine eigene Schrift nur, wenn sie überall gilt – Tabellen,
   Diagramme, jede Zahl – sonst gar nicht; Serifen in Titeln neben Tabellen in der Systemschrift wirkten halbherzig). Ein Schema darf seine Seitenleiste eigens färben (`… .side { … }`;
   Messing hell: in seinen dunklen Farben). Schrift steht nie allein auf einem Verlauf oder Licht: gemessen wird an den einfachen
   Farben, auch an der Stelle, wo das Licht am stärksten ist (`ColourSchemes.test_readable`).
@@ -45,21 +44,20 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Chrome schon – der Nutzer sah sie in der Mac-App). Über dem Licht und auf Glas liegt deshalb ein feines Rauschen (`--grain`, ein
   eigenes SVG als `data:`, etwa zwei Farbstufen) – `test_flat_old_money_and_grain`; ein neues Licht oder Glas bekommt es mit.
 - Die Kopfzeile hat in Ruhe nichts Eigenes – durchsichtig, kein Filter (ein `saturate()` färbte das Licht dahinter und zeigte eine
-  Kante neben dem Titel; Nutzer, 2026-11-28); Glas erst, wenn die Seite darunter scrollt (`under-bar` aus app.js), dann von der
+  Kante neben dem Titel); Glas erst, wenn die Seite darunter scrollt (`under-bar` aus app.js), dann von der
   Seitenleiste bis zum Fensterrand, ebenso die Suche der Hilfe – `test_bar_on_top_in_a_scheme`. Zählt nur, was scrollen kann: Safari
-  federt auch eine Seite nach, die nicht scrollt, ihr `scrollTop` kurz über 0 (Nutzer, 2026-11-29: das Glas blitzte kurz auf).
+  federt auch eine Seite nach, die nicht scrollt, ihr `scrollTop` kurz über 0 (das Glas blitzte kurz auf).
 - Grundflächen nur getönt (OKLCH-Buntheit um 0,01–0,05): kräftige Flächen machen die Grafiken schlechter lesbar. Die Grautöne sind
   die neutralen mit gleicher Abstufung, eingefärbt.
-- Ausstrahlung: ein Finanztool für Vermögensaufbau – mächtig, erfolgreich, nie verspielt (Nutzer, 2026-11-28). Verläufe nur innerhalb
+- Ausstrahlung: ein Finanztool für Vermögensaufbau – mächtig, erfolgreich, nie verspielt. Verläufe nur innerhalb
   eines Farbtons (Metall), kein Farbwechsel; Licht gedämpft; Old-Money-Stil (Messing, Wald, Bordeaux, Onyx, Flanell: deckende Flächen,
-  Haarlinie im Metall des Schemas, Titel halbfett, die gewählte Seite im Menü mit einer geraden Kante links statt eines Rahmens – Nutzer,
-  2026-11-29). Matt, ganz ohne Licht und Verlauf (Nutzer, 2026-11-28: ein echtes Old-Money-Schema, das hochwertig wirkt, ohne weichen
+  Haarlinie im Metall des Schemas, Titel halbfett, die gewählte Seite im Menü mit einer geraden Kante links statt eines Rahmens). Matt, ganz ohne Licht und Verlauf (ein echtes Old-Money-Schema, das hochwertig wirkt, ohne weichen
   Farbübergang): Bordeaux, Onyx, Flanell – kein Glas, Schaltflächen in einer Farbe (`--accent-2` = `--accent`), eine einzige Haarlinie
-  um Karten, Tabellen und Grafiken (eine zweite wirkte doppelt umrandet – Nutzer, 2026-11-29), fast eckig; hell mit Seitenleiste in der
-  dunklen Grundfarbe. Onyx und Flanell sind die schlichten, fast farblosen davon (Nutzer, 2026-11-29: Auswahl bei den schlichten,
+  um Karten, Tabellen und Grafiken (eine zweite wirkte doppelt umrandet), fast eckig; hell mit Seitenleiste in der
+  dunklen Grundfarbe. Onyx und Flanell sind die schlichten, fast farblosen davon (Auswahl bei den schlichten,
   ein Old-Money-Dunkelmodus mit Family-Office-Ausstrahlung – etwas majestätisch, nicht drüber): Onyx warm (Schwarz, Elfenbein,
   Champagner), Flanell kühl (Anthrazit, Kreideweiß, Platin). Flanell steht in der Auswahl gleich nach Neutral (ähnelt ihm am
-  ehesten); Onyx hebt sich ab (Nutzer, 2026-11-29): Kante der gewählten Seite folgt den runden Ecken (wie Bordeaux in 3.17.148),
+  ehesten); Onyx hebt sich ab: Kante der gewählten Seite folgt den runden Ecken (wie Bordeaux in 3.17.148),
   Abschnittstitel der Seitenleiste in Champagner, dunkel eine Linie neben der Seitenleiste, die an beiden Enden ausläuft (die
   durchgehende stand zu hell vor dem Schwarz). Die Kopfzeile hat keine eigene Grundfarbe (sie stand als Band vor dem
   Licht; Glas erst beim Scrollen, siehe oben).
@@ -74,6 +72,17 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Gedruckt wird immer hell und neutral. Ein neues Schema: zwei Blöcke in `web/app.css` (hell, dunkel – Farben als Hex, Licht als rgba), seine
   Scheibe (`.pal-sw[data-pal=…]`), `PALETTES` in `web/app.js`, Name und Tooltip (`farbe_<name>`, `farbe_<name>_tip`) in `web/i18n.js`.
   Ansehen: `python3 tests/preview.py <ordner> '#overview' --palette <name>`.
+
+## Bedienung: Namen, Tastatur, Tippflächen
+- Namen für VoiceOver und Sprachsteuerung: Text, `<label>`, `aria-label` oder `title`. Felder und Menüs in Tabellen und Formularen
+  benennt `nameControls` (app.js) von selbst nach Spalte und Zeile bzw. dem Label daneben; ein Knopf nur aus einem Icon oder ein
+  fokussierbares Diagrammteil braucht `aria-label`. `test_tour` (`NAMED`) prüft jede Seite.
+- Tastatur: klickbare Tabellenzellen macht `keyCells` (app.js) von selbst erreichbar – je Tabelle ein Halt für Tab, Pfeiltasten
+  zwischen den Zellen, Enter/Leertaste wie der Klick; alles andere Klickbare ist ein Knopf oder Link oder bekommt `tabindex="0"` und
+  Enter. `test_tour` (`KEYS`) prüft jede Seite. Nie „öffnet die Tastatur“ schreiben: der Nutzer las es als Bildschirmtastatur.
+- Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
+  `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
+  rechten Rand breiter als den Bildschirm).
 
 ## Browser-Tests
 Neue Browser-Tests warten auf einen Zustand (`until(…)`, `wait_for_function`), nie eine feste Zeit, und vergleichen Maße miteinander,

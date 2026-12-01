@@ -388,7 +388,6 @@ class Hints:
         self._party: dict = {}
         self._mean: Optional[tuple] = None
         self._meant: Dict[int, Any] = {}
-        self._meant_sig: Any = None
         for t in ledger.txs:
             if not t.booked or t.id <= 0 or has_mark(t.purpose):
                 continue
@@ -787,17 +786,6 @@ def combine(hs: List[tuple]) -> Optional[dict]:
         why.append({"k": "also", "a": [rival[1]]})
     p = max(0.0, min(1.0, p))
     return {"category": cat, "chance": round(p, 3), "level": level_of(p), "why": why[:4]}
-
-
-def suggest_one(h: Hints, t: Tx, vec: Optional[Sequence[float]] = None, means: Optional[dict] = None) -> Optional[dict]:
-    """Kontor's suggestion for one transaction (with meaning, when its embedding and the counterparties' are given)."""
-    hs = h.hints(t)
-    if vec is not None and means:
-        area, sign = str(h.area_of.get(t.account_uuid, "")), (-1 if t.amount < 0 else 1)
-        m = h._meaning_hint(t, vec, area, sign, _own(t), means)
-        if m:
-            hs.append(m)
-    return combine(hs)
 
 
 # ---------------------------------------------------------------------------

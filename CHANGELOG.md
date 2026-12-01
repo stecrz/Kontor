@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.17.171 (2026-12-01 01:05)
+- Entwicklung: aufgeräumt vor 3.18.0 – toter Code, ungenutzte Texte und CSS entfernt
+- Entwicklung: Regeln gekürzt – ohne Herkunft und Datum, Tabelle der Teile in docs/rules/aufbau.md
+- Entwicklung: Fahrplan – Erledigtes gestrichen, Prüfungen am echten Gerät zusammengelegt
+
 ## 3.17.170 (2026-12-01 00:30)
 - iPhone: Felder, Menüs, Knöpfe und Haken wieder so groß wie am Mac – mehr auf einen Blick
 - Entwicklung: Prüfung der Tippflächen am iPhone aus dem Rundgang entfernt

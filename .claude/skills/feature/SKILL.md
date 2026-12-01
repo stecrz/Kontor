@@ -8,7 +8,7 @@ description: Einen Punkt aus ROADMAP.md oder einen Wunsch des Nutzers in Kontor 
 Ziel ist ein fertiges, geprüftes Ergebnis, das der Nutzer nur noch ansieht.
 
 1. **Verstehen.** Den Punkt in `ROADMAP.md` lesen (nur den Abschnitt); seine Kriterien „Fertig, wenn“ sind die Abnahme. Betroffene
-   Teile mit der Tabelle „Aufbau“ in `CLAUDE.md` finden und gezielt lesen (`grep -n`, dann den Bereich). Bei sichtbaren Änderungen
+   Teile mit der Tabelle in `docs/rules/aufbau.md` finden und gezielt lesen (`grep -n`, dann den Bereich). Bei sichtbaren Änderungen
    den heutigen Stand der Seite ansehen (Skill `ui-check`).
    Lücken, Fehler und Sonderfälle notieren – auch solche, die der Nutzer nicht genannt hat.
 2. **Planen.** Aufgabenliste anlegen. Rückfragen nur bei Entscheidungen, die teuer umzukehren sind oder Geschmack betreffen

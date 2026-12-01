@@ -9,7 +9,6 @@ Kontor.app/
 .mac-app-*/
 config.json
 *.kontor.json
-!templates/*.kontor.json
 Claude outputs/
 Hinweise-*.md
 mm-history-schema.txt

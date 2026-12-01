@@ -17,7 +17,7 @@ Ausgangspunkt: der Commit des letzten Sprungs, `L=$(git log --format=%H --grep='
    – sie prüfen alles; lokal nicht noch einmal alles. Zusätzlich: eigene Testdaten mit Sonder- und Fehlerfällen für die großen
    Themen seit dem letzten Sprung, alte Funktionen gezielt nachprüfen, ob ein Update sie beschädigt hat; was fehlt, als Test
    ergänzen. Viele Zufallsläufe, wo Rechenlogik geändert wurde (`KONTOR_FUZZ_SEEDS=1000`, auch `test_scenarios`).
-2. **Unabhängig prüfen – mit voller Kraft** (Nutzer, 2026-11-24: beim großen Sprung Claude maximal ausreizen, nichts übersehen):
+2. **Unabhängig prüfen – mit voller Kraft** (beim großen Sprung Claude maximal ausreizen, nichts übersehen):
    alles seit `$L` in Bereiche schneiden (etwa Rechenlogik `rules/model/report/core`, Assistent und Gedächtnis, Oberfläche
    `web/`, Sicherheit und Zugang, Updates und eigenes Python, Tests) und je Bereich einen Agent `reviewer` mit eigenem, frischem
    Kontext starten – nebeneinander. Jeder liest jede seit `$L` geänderte Datei seines Bereichs **vollständig** (große Dateien in
@@ -37,6 +37,13 @@ Ausgangspunkt: der Commit des letzten Sprungs, `L=$(git log --format=%H --grep='
    - Bilder für Hilfe und README neu: `tests/screenshots.py` (de/en, erfundene Daten).
    - `HIGHLIGHTS.md`: Überblick der neuen Hauptversion aus dem Changelog seit `$L` (höchstens sechs Punkte, je eine Zeile bis 150
      Zeichen, keine „Entwicklung“; `HighlightsTests`).
-   - Texte de/en vollständig und einheitlich; `ROADMAP.md`: Erledigtes gestrichen, Offenes aktuell.
+   - Texte de/en vollständig und einheitlich; `ROADMAP.md`: Erledigtes gestrichen, Offenes aktuell (auch „Offen nach der
+     Gesamtprüfung“ und „Am echten Gerät prüfen“: Behobenes streichen, neu Gefundenes eintragen).
+   - Aufräumen: toter Code (Funktionen ohne Aufrufer, Texte in `web/i18n.js` und CSS-Klassen, die nichts mehr nennt), veraltete
+     Verweise in `CLAUDE.md`, `docs/rules/`, Skills. Übergangscode für Gespeichertes älterer Versionen (Kommentare „before 3.x“,
+     „up to 3.x“) bleibt, solange Kontor Sicherungen dieser Versionen annimmt (`core.FILE_FORMAT_SINCE`), ihre Buchungen in
+     MoneyMoney stehen (`rules.py`, bis 3.16.99) oder er schützt, was nie hinaus darf (vergessene Notizen, Zugangsdaten,
+     Notiztexte in Gesprächen) – die Grenze in `FILE_FORMAT_SINCE` nur nach Rückfrage verschieben: sie macht ältere Sicherungen
+     unlesbar.
 5. **Veröffentlichen:** `python3 .claude/tools/release.py "<…>" "<Punkte>" --version X.Y.0 --wait` – hier auf GitHub warten; rot:
    sofort beheben (nächste Version).

@@ -792,7 +792,7 @@ class LayoutTests(unittest.TestCase):
         top = sorted(f for f in os.listdir(program.ROOT) if f.endswith((".py", ".swift", ".jxa")))
         self.assertEqual(top, ["kontor.py"], "a part of the program belongs in src/<area>/ (CLAUDE.md, Aufbau)")
         self.assertEqual(sorted(os.path.basename(d) for d in program.SOURCES),
-                         ["access", "assistant", "documents", "finance", "macapp", "moneymoney", "server", "update"], "a new area: CLAUDE.md, Aufbau")
+                         ["access", "assistant", "documents", "finance", "macapp", "moneymoney", "server", "update"], "a new area: CLAUDE.md, Aufbau, and docs/rules/aufbau.md")
         names = {}
         for path in program.files("*.py"):
             names.setdefault(os.path.basename(path).casefold(), []).append(path)

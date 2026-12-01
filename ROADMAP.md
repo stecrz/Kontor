@@ -685,6 +685,13 @@ anhängen – nie löschen.
   iPhone hat er noch nicht angesehen; er sieht es sich später an und sagt dann, was sich ändern soll. Zurückgenommen: der Abschnitt
   „touch“ in `web/app.css` und die Prüfung der Tippflächen im Rundgang (`TAPS`, `SMALL_TAPS` in `tests/test_tour.py`).
   (umgesetzt in 3.17.170)
+- **Regeln ohne Herkunft und Datum, `CLAUDE.md` schlank** (Nutzer, 2026-12-01): In `CLAUDE.md`, `docs/rules/` und den Skills steht
+  nur die Regel und, wo er etwas erklärt, ihr Grund – „Nutzer, Datum“ ist dort überflüssig, es gilt ohnehin alles. Hier unter
+  „Entschieden“ bleiben Herkunft und Datum (Empfehlung des Chats, angenommen mit der Umsetzung): die Zeit sagt, welche von zwei
+  Entscheidungen gilt, „Nutzer“, was kein Chat von sich aus ändert. `CLAUDE.md` liest jeder Schritt jedes Chats mit, deshalb dort
+  nur, was jeder Chat braucht; Nachschlagewerk (Tabelle der Teile, Einzelheiten der Bedienelemente) in `docs/rules/`. Dazu vor
+  3.18.0 aufgeräumt: toter Code, ungenutzte Texte und CSS, Erledigtes und Doppeltes im Fahrplan. Übergangscode für ältere Daten
+  bleibt (Sicherungen ab 3.17.0 werden angenommen; Skill `major`, „Aufräumen“). (umgesetzt in 3.17.171)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -696,17 +703,10 @@ anhängen – nie löschen.
 - Zukunft: eine gemeinsame KI für Nutzer und Geschäftspartner (später Mitarbeiter) auf einem eigenen Rechner mit starker
   Grafikkarte, Zugang je Konto über einen sicheren Kanal, gemeinsames Gedächtnis; widerspricht heute „alles auf diesem Mac“ –
   erst nach ausdrücklicher Entscheidung. (Ein Gedächtnis über Finanzen hinaus, nur auf diesem Mac: entschieden, siehe Gedächtnis.)
-- Python nach der Umstellung (siehe Entschieden „Aktuelles Python“) – am Mac zu prüfen, dann Vorschlag zur Mindestversion:
-  Am Mac prüfen (lässt sich auf GitHub nicht testen): fragt macOS nach der Umstellung erneut nach der Steuerung von MoneyMoney
-  oder nach Ordnern (erwartet: nein, der Starter bleibt Apples Python); fragt die Firewall bei eingeschaltetem iPhone-Zugang
-  einmal nach dem neuen Programm (erwartet: ja, einmal je Python-Version).
-  Mindestversion: Der ganze Code läuft vorerst weiter mit 3.9, weil das Python des Macs Starter und Reserve ist (startet das eigene nicht, bedient es selbst). Anheben in
-  Schritten: (1) einige Wochen Betrieb im eigenen Python ohne Rückfall; (2) das eigene Python wird Pflicht – Installation und
-  Update laden es, die Reserve ist dann der vorige eigene Build (zwei nebeneinander) statt Apples Python; (3) erst danach darf der
-  Code über dem Starter das eigene Python (heute 3.15) voraussetzen (`kontor.py` bis `pyboot.ready()` und `pyboot.py` bleiben 3.9-tauglich, solange Apples
-  Python startet), CI ohne 3.9; (4) später launchd direkt auf das eigene Python, Apples Python wird nicht mehr gebraucht.
-  Zu entscheiden: ob und wann Kontor auf Apples Python als Reserve verzichtet (ein beschädigtes eigenes Python braucht dann das
-  Netz zum Reparieren). Empfehlung: Schritt 2 frühestens mit der nächsten Python-Version, die Kontor anbietet.
+- Apples Python ganz ablösen (siehe Entschieden „Aktuelles Python“; heute startet es nur noch den Starter): die Installation und
+  jedes Update laden das eigene Python, die Reserve ist der vorige eigene Build (zwei nebeneinander), launchd startet direkt das
+  eigene. Zu entscheiden: ob und wann – ein beschädigtes eigenes Python braucht dann das Netz zum Reparieren. Empfehlung: frühestens
+  mit der nächsten Python-Version, die Kontor anbietet.
 - Bibliotheken in abgeschirmten Helfern (Grundlage für „Fertige Bibliotheken statt Eigenbau“; noch keine Bibliothek eingebaut) –
   Vorschlag für den Mechanismus, Entscheidung zur Herkunft steht aus:
   Voraussetzung ist Kontors eigenes Python (fertige Pakete passen nur zu einer festen Version und Rechnerart; mit Apples Python
@@ -748,6 +748,13 @@ anhängen – nie löschen.
 ## Am echten Gerät prüfen
 Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen oder echtem Konto abschließend prüfbar:
 - Secure Enclave: Touch ID nach Neustart, „Passwort vergessen“, Datenordner von einem anderen Mac (Daten erst nach Anmeldung, 3.16.83).
+- Zugang vom iPhone (Passkey je iPhone, Face ID für jede Änderung, Tailscale-Prüfung): Passkey sichern, Anmelden, Bestätigen
+  (verlangt Safari vorher einen eigenen Tipp, fragt Kontor „Mit Face ID bestätigen?“) – und mit echter Tailscale-App, was
+  `lock status`/`serve status` (App Store und Standalone) liefern; getestet bisher mit Software-Passkey und Chromium.
+- Diktieren mit echtem Mikrofon; Sandbox-Profile der Modelle und des Lesers.
+- Eigenes Python nach der Umstellung: fragt macOS erneut nach der Steuerung von MoneyMoney oder nach Ordnern (erwartet: nein, der
+  Starter bleibt Apples Python); fragt die Firewall bei eingeschaltetem iPhone-Zugang einmal nach dem neuen Programm (erwartet: ja,
+  einmal je Python-Version).
 - Gedächtnis mit echtem Modell: was es merkt (zu viel, zu wenig), Wartezeit bis zum ersten Wort mit Gedächtnis an und aus; ob es die
   passenden Notizen nutzt und „Aus deinen Notizen“ die richtigen nennt; Einbettungsmodell: Start mit `--embedding` in der Sandbox,
   Endzeichen `<|endoftext|>`, Schwellen `memory.SEM_FLOOR`/`SEM_MIN` mit echten Notizen und Gegenparteien, Dauer für Tausende Notizen.
@@ -758,13 +765,10 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   5 Minuten), Antwortzeit, Kosten je Frage.
 - Modelle: Tempo und Arbeitsspeicher von Qwen3.8 27B (genauere Datei, 22 GB) mit langem Kontext; auf einem Rechner mit 128 GB Laden,
   Start und Tempo von Flash Next.
-- Dazu die Punkte unter „Offen nach der Gesamtprüfung 3.17.0“ (iPhone, Diktieren, Sandbox-Profile).
 
 ## 2. KI-Assistent: digitaler CFO
 Ziel: Ein lernender, verlässlicher Mitarbeiter, der die Finanzen kennt, sich erinnert, von selbst auf Wichtiges hinweist und
-Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe („KI-Assistent“) und `CHANGELOG.md`. Gedächtnis,
-Sammelfreigabe, Kategorien, Auto-Buchungen, Buchungsregeln, Belege, Excel/CSV/PDF-Tabellen mit Prüfproben, Internet in vier Stufen,
-verständliche Modellauswahl, große Modelle, Abschirmung ohne Netz: umgesetzt (3.16.13–3.17.29).
+Routine abnimmt – ohne je selbst etwas zu ändern. Was er heute kann: Hilfe („KI-Assistent“) und `CHANGELOG.md`.
 
 Fertig, wenn
 - **Hinweise von selbst:** nach jedem Abgleich prüft Kontor (fester Code) auf Auffälliges – gestiegene Ausgaben, ungewöhnliche
@@ -806,24 +810,16 @@ Ziel: Alles, was der Nutzer heute von Hand prüft, prüfen Tests – damit Opus 
 Fertig, wenn
 - Verständlichkeit (lässt sich nicht fest prüfen): bei jedem großen Versionssprung sieht sich ein Modell alle Seiten an (Skill `major`).
 - Sonderfälle (Nutzer, 2026-11-28, siehe „Entschieden“): Was an Konten, Bereichen, Kategorien und Namen vorkommen kann, ist eine Art
-  der Datenwelten (`tests/data_worlds.py`, `MORE`) und läuft durch Zahlen, Anfragen, Assistent und Seiten – seit 3.17.134: Konten
-  beiderseits der Null, negatives und leeres Vermögen, ruhende/geschlossene/kurzlebige Konten, 27 Bereiche, ohne Kategorien, alles
-  zugeordnet, ohne Konten, fünfzehn Jahre, Namen mit HTML und Sonderzeichen, 0,00 und vorgemerkte Buchungen. Der Rundgang
+  der Datenwelten (`tests/data_worlds.py`, `MORE`) und läuft durch Zahlen, Anfragen, Assistent und Seiten. Der Rundgang
   erkennt keinen inhaltlichen Unsinn: nach jeder neuen Art die heikelsten Seiten als Bild ansehen (so fielen die Bereichsleiste
   mit 26-mal „O…“ und die doppelten Achsenwerte auf) und, was auffällt, als Prüfung in den Rundgang schreiben.
 - Noch offen, in dieser Reihenfolge: (1) Reihenfolgen der Bearbeitung – Zufallsfolgen von Änderungen durch den Dienst
   (zuordnen, zurücknehmen, Regeln und Bereiche ändern, Einstellungen, Sync dazwischen), nach jedem Schritt geht alles auf und
   nichts Unerlaubtes steht in MoneyMoney; (2) Einstellungen – jeder Wert jeder Einstellung, gültig wie ungültig: gespeichert und
   gleich wieder gelesen oder mit Meldung abgelehnt, nie ein Fehler des Dienstes; (3) Bedienstandards als Rundgang-Prüfung auf
-  jeder Seite – erledigt in 3.17.135: jedes Bedienelement hat einen Namen für VoiceOver (35 Arten von Feldern und Menüs hatten
-  keinen; `NAMED`). Gemessen am 28.11.2026 am iPhone über 70 Seiten, noch ohne Prüfung, weil erst ein Umbau sie grün machte:
-  Tippflächen – 159 Arten von Bedienelementen unter 24 px (WCAG 2.2 AA; darunter die Sprünge und Links im Text der Hilfe, die
-  WCAG ausnimmt, und die Haken der Umsatzliste mit 13 px), 270 Arten unter Apples 44 pt; 3.17.143 bis 3.17.169 waren Felder, Menüs,
-  Knöpfe, Leisten und Haken am iPhone 44 pt, geprüft im Rundgang (`TAPS`, `SMALL_TAPS`) – zurückgenommen, am iPhone bleibt alles
-  so dicht wie am Mac (siehe Entschieden „Keine 44 pt am iPhone“); Tastatur – 56 Arten klickbarer
-  Tabellenzellen (Umsätze, Planung, Cashflow, Bilanz) waren mit Tab nicht erreichbar: erledigt in 3.17.140 (`keyCells`, `KEYS`). Dann: sichtbarer Fokus auf jedem
-  Bedienelement, Esc/Enter in jedem Dialog, weniger Bewegung respektiert – je als Prüfung im Rundgang wie `NAMED`; (4) dieselben Sonderfälle in den
-  Rechen-Zufallswelten (`test_worlds`: Konto über und unter null, sehr viele Bereiche).
+  jeder Seite wie `NAMED` (Namen) und `KEYS` (Tastatur): sichtbarer Fokus auf jedem Bedienelement, Esc/Enter in jedem Dialog,
+  weniger Bewegung respektiert; (4) dieselben Sonderfälle in den Rechen-Zufallswelten (`test_worlds`: Konto über und unter null,
+  sehr viele Bereiche).
 
 ## 3. GbR-Entlastung: Immobilien, Steuer, Umsatzsteuer
 Ziel: Eine vermögensverwaltende GbR lässt sich mit Kontor führen – Objekte, Steuer, Voranmeldung, Nebenkosten, Ausschüttungen –
@@ -885,11 +881,6 @@ Fertig, wenn
   Zwischenablage, Diktieren ohne Nachfrage (Playwright mit der Safari-Engine unter Linux bildet das nicht nach).
 
 ## Offen nach der Gesamtprüfung 3.17.0
-- Zugang vom iPhone (Passkey je iPhone, Face ID für jede Änderung, Tailscale-Prüfung; Stand der Umsetzung): am echten iPhone prüfen –
-  Passkey sichern, Anmelden, Bestätigen (verlangt Safari vorher einen eigenen Tipp, fragt Kontor „Mit Face ID bestätigen?“) – und mit
-  echter Tailscale-App, was `lock status`/`serve status` (App Store und Standalone) liefern; getestet bisher mit Software-Passkey und Chromium.
-- Am Mac mit echter Hardware prüfen: Touch ID nach Neustart (Secure Enclave), Diktieren mit echtem Mikrofon, Sandbox-Profile der
-  Modelle und des Lesers, echte Modelle (was das Gedächtnis merkt, Wartezeit), echte Auswertungen (BWA, SuSa) als PDF.
 - Prüfung vor dem Update: engt untergeschobene Änderungen ein, schließt sie nicht aus; nächster Schritt wäre der Dienst selbst in
   macOS' Sandbox ohne ausgehendes Netz.
 - Prüfung vor dem Update (gefunden in 3.17.113): ein neuer Aufrufer des abgeschirmten Lesers der Internetsuche (`web_search.Reader`)

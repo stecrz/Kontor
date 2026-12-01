@@ -3,7 +3,7 @@
 Teil von `CLAUDE.md` (Aufbau). Neue Testdatei oder neuer Prüfbereich: hier eintragen.
 
 ## Wo was läuft
-Zwei Arten auf GitHub, je ein Workflow (Nutzer, 2026-11-27: schlank, nichts verloren): `tests.yml` je Version in wenigen Minuten,
+Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` je Version in wenigen Minuten,
 `nightly.yml` jede Nacht (GitHubs Zeitplan, 3:05 deutscher Zeit) stundenlang mit vielen Zufallsfällen. `test_workflows` hält beide fest (`PushJobs`, `NightJobs`, `Night`).
 - **GitHub, jeder Push** (`.github/workflows/tests.yml`, rund 9 min, für kleine und große Versionen gleich): Linux mit Kontors
   eigenem Python, Chrome und Safari-Engine, in sechs Teilen nebeneinander – Seiten (`test_e2e`); Rundgang (`test_tour`);
@@ -16,7 +16,7 @@ Zwei Arten auf GitHub, je ein Workflow (Nutzer, 2026-11-27: schlank, nichts verl
   Signatur, Selbsttest, Helfer in der Sandbox, Dienst als Kind des Starters, Neustart durch launchd, beschädigt → Apples Python,
   Deinstallieren, Update von der Version davor); Linux prüft denselben Ablauf mit dem echten Build für Linux.
 - **GitHub, nachts** (`.github/workflows/nightly.yml` „Nachtlauf“, GitHubs eigener Zeitplan: 3:05 Europe/Berlin, Sommer wie
-  Winter; Nutzer, 2026-11-27: Uhrzeit dort einstellen, kein eigener Wecker). GitHub stellt den Lauf um 3:05 in die Warteschlange,
+  Winter; Uhrzeit dort einstellen, kein eigener Wecker). GitHub stellt den Lauf um 3:05 in die Warteschlange,
   startet ihn unter Last aber später oder lässt ihn aus (hier bis zu 9 h, Nov. 2026) – daran ändert keine Einstellung etwas; das
   ist hingenommen. Fehlt eine Nacht (über 36 h kein Lauf), meldet es das Lagebild („Nachtlauf fehlt“). `test_workflows.Night`
   hält Zeitplan, Zeitzone und den Start von Hand fest.

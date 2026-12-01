@@ -212,10 +212,6 @@ class Devices:
         v = doc.get("passkey_only")
         return v if isinstance(v, bool) else bool(self.all())
 
-    def passkey_only_set(self) -> Optional[bool]:
-        doc = self._doc()
-        return doc.get("passkey_only") if isinstance(doc.get("passkey_only"), bool) else None
-
     def set_passkey_only(self, on: bool) -> None:
         self._update(lambda doc: doc.__setitem__("passkey_only", bool(on)))
 
