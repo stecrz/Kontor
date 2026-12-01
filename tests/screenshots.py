@@ -19,6 +19,7 @@ import test_assistant as TA   # noqa: E402
 import llm_local              # noqa: E402
 import fixtures as F          # noqa: E402
 from fixtures import new_store   # noqa: E402
+from preview import device_storage                     # noqa: E402
 from service import App, make_handler                  # noqa: E402
 from http.server import ThreadingHTTPServer            # noqa: E402
 from playwright.sync_api import sync_playwright        # noqa: E402
@@ -103,8 +104,10 @@ def main():
             b = p.chromium.launch(args=["--lang=" + LOCALE], env=dict(os.environ, LANGUAGE=LOCALE.replace("-", "_")))
             # the browser's own language as the pictures': date, month and number fields are the browser's (mm/dd/yyyy and "3.5" in a
             # German picture otherwise) -- they follow the browser's language (LANGUAGE on Linux, --lang elsewhere), the page's follows locale
-            pg = b.new_page(viewport={"width": 1360, "height": 820}, device_scale_factor=2, locale=LOCALE)
-            pg.goto(U); pg.evaluate("l => localStorage.setItem('kontor.lang', l)", LANG); pg.reload(); pg.wait_for_selector("#login-pw")
+            ctx = b.new_context(viewport={"width": 1360, "height": 820}, device_scale_factor=2, locale=LOCALE)
+            device_storage(ctx, {"kontor.lang": LANG})
+            pg = ctx.new_page()
+            pg.goto(U); pg.wait_for_selector("#login-pw")
             pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
             pg.wait_for_selector("#shell:not(.hidden)"); pg.wait_for_timeout(800)
             # property with a calculation (for the image and the plan)
@@ -163,8 +166,10 @@ def main():
             pg.click("tr.acct td"); pg.wait_for_selector("#drawer.open"); pg.wait_for_timeout(800)
             save(pg, "account_history", clip={"x": 860, "y": 0, "width": 500, "height": 820})
             # iPhone
-            m = b.new_page(viewport={"width": 390, "height": 760}, device_scale_factor=3, is_mobile=True, has_touch=True, locale=LOCALE)
-            m.context.add_cookies(pg.context.cookies())
+            mctx = b.new_context(viewport={"width": 390, "height": 760}, device_scale_factor=3, is_mobile=True, has_touch=True, locale=LOCALE)
+            mctx.add_cookies(ctx.cookies())
+            device_storage(mctx, {"kontor.lang": LANG})
+            m = mctx.new_page()
             m.goto(U + "#overview"); m.wait_for_timeout(1500)
             m.evaluate("document.querySelectorAll('#banner').forEach(b => { b.className = 'hidden'; b.innerHTML = ''; })")
             save(m, "iphone")

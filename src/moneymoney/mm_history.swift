@@ -1,4 +1,4 @@
-// mm_historie.swift -- fragt das MoneyMoney-Passwort in einem macOS-Dialog ab und gibt NUR daraus abgeleitete
+// mm_history.swift -- fragt das MoneyMoney-Passwort in einem macOS-Dialog ab und gibt NUR daraus abgeleitete
 // Datenbank-Schluessel aus (PBKDF2 mit dem Salz der Datenbank). Das Passwort verlaesst diesen Prozess nie:
 // keine Befehlszeile, keine Datei, keine Umgebungsvariable, keine Ausgabe.
 // Der Dienst uebersetzt ihn nur fuer den Vorgang in einen privaten Ordner (Name "Kontor" = Programmname im Fenster)

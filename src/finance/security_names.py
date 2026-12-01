@@ -4,7 +4,7 @@ Kontostaende"), never on its own.
 What leaves the Mac: only the ISINs of the securities that have no name in MoneyMoney -- no amounts, quantities, accounts,
 names or anything else. HTTPS to one fixed host (api.openfigi.com, a free service for security identifiers), no API key,
 under the same plain name the internet search sends (nothing about Kontor); a redirect is not followed.
-What is kept: the names found (state "wp_suche", ISIN -> name; changeable in the list right after the lookup), used only where
+What is kept: the names found (state "sec_search", ISIN -> name; changeable in the list right after the lookup), used only where
 MoneyMoney has no name; removable at any time. MoneyMoney's own data (name, ISIN) is never changed and stays visible on hover.
 """
 from __future__ import annotations

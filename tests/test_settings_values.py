@@ -203,7 +203,7 @@ class Settings:
             self.t.assertNotIn("error", area, "%s: area %s" % (what, key))
         res = app.do_run(True, True)
         self.t.assertNotEqual(res.get("status"), "error", "%s: sync: %s" % (what, res))
-        for path in ["/api/status", "/api/dataset", "/api/plan", "/api/accounts", "/api/categories", "/api/assistant/status"] + \
+        for path in ["/api/status", "/api/dataset", "/api/accounts", "/api/categories", "/api/assistant/status"] + \
                 self.rnd_requests(ds):
             raw = "/export/" in path
             code, body = run.call(path, raw=raw)

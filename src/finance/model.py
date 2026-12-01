@@ -309,14 +309,6 @@ class Ledger:
     def roots(self) -> List[Account]:
         return [a for a in self.accounts.values() if a.parent is None and a.path]
 
-    def ancestors(self, uuid: str) -> List[Account]:
-        out = []
-        p = self.accounts[uuid].parent
-        while p:
-            out.append(self.accounts[p])
-            p = self.accounts[p].parent
-        return out
-
     # -- Umsaetze und Salden ---------------------------------------------
 
     def transactions(self, uuid: str, booked_only: bool = True) -> List[Tx]:

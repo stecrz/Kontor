@@ -246,7 +246,7 @@ def members(w, group_uuid):
 def get_requests(w, ds):
     """Every request the pages read with (GET), for this world."""
     year = str(w.today.year)
-    out = ["/api/status", "/api/status?fresh=1", "/api/dataset", "/api/config", "/api/plan", "/api/accounts", "/api/categories",
+    out = ["/api/status", "/api/status?fresh=1", "/api/dataset", "/api/config", "/api/accounts", "/api/categories",
            "/api/sync", "/api/runs", "/api/log", "/api/receipts?files=1", "/api/assistant/status", "/api/assistant/chats",
            "/api/assistant/changes", "/api/help", "/api/categories/proposals", "/api/categories/written", "/api/categories/positions",
            "/api/categories/unassigned?min=0", "/api/categories/unassigned?year=%s&min=0" % year, "/api/offline/verifier", "/api/timemachine", "/api/python",

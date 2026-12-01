@@ -440,7 +440,7 @@ class CoreTests(unittest.TestCase):
         odd = core.merged_config({"loans": [dict(loan, detection={"counter_iban": [F.SELLER_IBAN, "keine IBAN"]})]})
         self.assertEqual([f["text"] for f in core.check_config(led, [], odd) if f["severity"] == "error"], ["Darlehen „Verkäuferdarlehen“: „keineIBAN“ ist keine IBAN."])
         none = core.merged_config({"loans": [dict(loan, detection={"counter_iban": []})]})
-        self.assertIn("Darlehen „Verkäuferdarlehen“: Erkennung braucht Gegen-IBAN oder Text.", [f["text"] for f in core.check_config(led, [], none)])
+        self.assertIn("Darlehen „Verkäuferdarlehen“: Erkennung braucht die IBAN der Gegenpartei oder einen Text.", [f["text"] for f in core.check_config(led, [], none)])
         # what is kept per category, account or property: a text or a list in its place is dropped, an entry that is no text too
         # (reading a package with one failed: "'str' object has no attribute 'items'")
         m = core.merged_config({"tax": {"property_loans": "x", "positions": [1], "depreciation": "viel", "entities": "A"},
@@ -2747,8 +2747,7 @@ class AppTests(_AppBase):
         mz2 = [z for z in [s for s in ds["areas"][P]["cashflow"]["sections"] if s["name"] == "expenses"][0]["rows"] if z["row"] == "Wohnen"][0]
         self.assertEqual(mz2["plan"]["method"], "budget"); self.assertAlmostEqual(mz2["plan"]["proposal"][b["plan_months"][0]], round(-1500.0 * 1.03 ** (1 / 12), 2), 2)
         # anderer Bereich hat eigenen (leeren) Plan
-        code, plan_ga = self.call("/api/plan?area=" + F.uid("ga"))
-        self.assertEqual(plan_ga, {})
+        self.assertEqual(self.app.plan_for(F.uid("ga")), {})
         self.assertEqual(len(ds["areas"][F.uid("ga")]["plan_months"]), 25)       # 24 Monate, bis Jahresende aufgefuellt
         self.call("/api/plan", {"area": P, "row": "income/Arbeitseinkommen", "clear_all_overrides": True})
         code, ds = self.call("/api/dataset")
@@ -4397,7 +4396,7 @@ class FeatureTests(_AppBase):
         self.assertEqual(immo["role"], "real_estate")
         tr = [r for r in pr["balance"]["rows"] if r["id"] == F.uid("priv.tr")][0]
         self.assertEqual(tr["role"], "term_investments"); self.assertTrue(tr["inactive"])      # ausgeblendet = wie inaktiv, zaehlt aber mit
-        self.assertFalse([r for r in pr["balance"]["rows"] if r["id"] == F.uid("priv.old")][0]["inactive"])   # inaktiv_monate 0 = nie
+        self.assertFalse([r for r in pr["balance"]["rows"] if r["id"] == F.uid("priv.old")][0]["inactive"])   # inactive_months 0 = nie
         self.assertTrue(any(e["name"] == "Alle Objekte" and e["share"] == 0.4 for e in ds["tax"]["entities"]))
         # Konten-Export und Pakete enthalten die Bereiche
         code, data, hdr = self.call("/api/package/export?name=B", raw=True)
@@ -4703,14 +4702,12 @@ class FeatureTests(_AppBase):
                   loan_accounts={"Verkäuferdarlehen": F.uid("ga.vd") + " | Verkäuferdarlehen"})
         self.app.save_config(cfg)
         self.assertTrue(self.app.rebuild_report(wait=True, grund="test")[0])
-        for path in ("/api/properties", "/api/dataset", "/api/config"):
+        for path in ("/api/dataset", "/api/config"):
             code, raw, _ = self.call(path, raw=True)
             self.assertEqual((code, b"planned figures" in raw, b"Infinity" in raw), (200, False, False), path)
             got = strict(raw)
             if path == "/api/dataset":
                 self.assertEqual(("error" in got["areas"][ga], "plan_error" in got["areas"][ga]), (False, False))
-            elif path == "/api/properties":
-                self.assertIn("Zahl zu groß: Kaufpreis 1e+308", raw.decode())
 
     def test_planning_settings_in_no_form_at_all_never_stop_a_change(self):
         """Planning settings that are not the kind of thing they stand for -- a text where a row's rule belongs, a list where
@@ -4822,7 +4819,7 @@ class FeatureTests(_AppBase):
         """A changed rule of the planning asks before it replaces what is yours beneath it: your values whose suggestion it changes
         (with the value that would come instead) and your rules further down that set what it changes -- kept, nothing of yours
         goes; replaced, they go. A planning model is the area's default for both sides; a category has its own rules and values;
-        a rule saved again unchanged asks nothing; settings of an older Kontor are read as they were."""
+        a rule saved again unchanged asks nothing."""
         import report
         self.login(); self.run_and_wait()
         code, ds = self.call("/api/dataset"); P = ds["main_area"]; fm = ds["areas"][P]["plan_months"]
@@ -5246,6 +5243,12 @@ class FeatureTests(_AppBase):
         self.assertEqual((code, [(v["name"], v["count"], v["certain"]) for v in r["preview"]]), (200, [("Giro", 1, False), ("Wertpapierdepot", 1, False)]))
         code, r = self.call("/api/history/import", {"csv": "Datum;Saldo\n31.01.2025;950,00\n", "account": F.uid("priv.depot")})      # (one balance: that account's)
         self.assertEqual([(v["uuid"], v["certain"]) for v in r["preview"]], [(F.uid("priv.depot"), True)])
+        # a list whose balance's head says so as a part of a word: each account under its name -- not one series "Kontosaldo"
+        # with the last row's balance (the portfolio's), which the giro account's window took as certain
+        code, r = self.call("/api/history/import", {"csv": "Datum;Konto;Kontosaldo\n31.01.2025;Hausbank Giro;1000,00\n31.01.2025;Depot;5000,00\n",
+                                                      "account": F.uid("priv.giro")})
+        self.assertEqual((code, [(v["name"], v["uuid"], v["count"], v["certain"]) for v in r["preview"]]),
+                         (200, [("Depot", F.uid("priv.depot"), 1, True), ("Hausbank Giro", F.uid("priv.giro"), 1, True)]))
 
     def test_external_receipt_link(self):
         self.login(); self.run_and_wait()
@@ -5375,6 +5378,34 @@ class FeatureTests(_AppBase):
             with self.assertRaises(ValueError, msg=cut) as refused:
                 _parse_balance_csv(cut)
             self.assertIn(why, str(refused.exception), cut)
+        # beside a column of the accounts' names a figure is a balance, whatever its head says: "Kontosaldo", "Endsaldo" or
+        # "Kurswert" (a part of a word) was no balance's head there -- one series under that name with the last account's
+        # balance, which an account's window takes for its own. The head that says balance (also as a part of a word), else
+        # the only column of figures; account numbers beside such a head only under "Konto" itself (never "Girokonto"), and of
+        # several columns of figures under heads none of which says balance nothing -- not the last one (Haben as a balance)
+        giro_depot = {"Giro": {"2025-01": 1000.0}, "Depot": {"2025-01": 5000.0}}
+        for fine, want in (("Datum;Konto;Kontosaldo\n31.01.2025;Giro;1000,00\n31.01.2025;Depot;5000,00\n", giro_depot),
+                           ("Datum;Konto;Endsaldo\n31.01.2025;Giro;1000,00\n31.01.2025;Depot;5000,00\n", giro_depot),
+                           ("Datum,Konto,Kontosaldo\n2025-01-31,Giro,1000.00\n2025-01-31,Depot,5000.00\n", giro_depot),
+                           ("Datum;Kontoname;Kurswert\n31.01.2025;Giro;1000,00\n31.01.2025;Depot;5000,00\n", giro_depot),
+                           ("Datum;Konto;Kontonummer;Kontosaldo\n31.01.2025;Giro;12345678;1000,00\n31.01.2025;Depot;87654321;5000,00\n", giro_depot),
+                           ("Datum;Konto;Kontosaldo;Zinssatz\n31.01.2025;Giro;1000,00;2,5\n31.01.2025;Depot;5000,00;0\n", giro_depot),
+                           ("Datum;Konto;Umsatz;Endsaldo\n31.01.2025;Giro;-50,00;1000,00\n31.01.2025;Depot;20,00;5000,00\n", giro_depot),
+                           ("Datum;Konto;Notiz;Kontosaldo\n31.01.2025;Giro;Miete;1000,00\n31.01.2025;Depot;;5000,00\n", giro_depot),
+                           ("Datum;Konto;Bestand\n31.01.2025;Giro;1000,00\n31.01.2025;Depot;5000,00\n", giro_depot),
+                           ("Datum;Konto;Kontosaldo\n31.01.2025;12345678;1.000,00\n31.01.2025;87654321;2.000,00\n",
+                            {"12345678": {"2025-01": 1000.0}, "87654321": {"2025-01": 2000.0}}),
+                           ("Datum;Konto-Nr.;Endsaldo\n31.01.2025;12345678;1000\n", {"12345678": {"2025-01": 1000.0}}),
+                           ("Datum;Girokonto;Depotwert\n31.01.2025;1000;5000\n", {"Girokonto": {"2025-01": 1000.0}, "Depotwert": {"2025-01": 5000.0}}),
+                           ("31.01.2025;Giro;-50,00;1.000,00\n31.01.2025;Depot;20,00;5.000,00\n", giro_depot),          # (no head line: the last)
+                           ("Datum;Konto;Wertpapier-Nr.;Kurswert\n31.01.2025;Depot;840400;5000,00\n", {"Depot": {"2025-01": 5000.0}}),     # (its last part)
+                           ("Datum;Konto;Wertpapier-Nr.;Kurs\n31.01.2025;Depot;840400;12,50\n", {}),
+                           ("Datum;Konto;Soll;Haben\n31.01.2025;Giro;50,00;0,00\n", {}), ("Datum;Name;Soll;Haben\n31.01.2025;Giro;50,00;0,00\n", {})):
+            self.assertEqual(_parse_balance_csv(fine), want, fine)
+        self.assertEqual(history_import.balances_from_rows([["Datum", "Konto", "Kontosaldo"], [day, "Giro", 1000.0], [day, "Depot", 5000.0]]), giro_depot)
+        with self.assertRaises(ValueError, msg="comma") as refused:          # (with a comma: account numbers stay refused, as before)
+            _parse_balance_csv("Datum,Konto,Kontosaldo\n2025-01-31,12345678,1000.00\n")
+        self.assertIn(several, str(refused.exception))
 
     def test_icon_und_neustart_bei_neuem_code(self):
         import service
@@ -5427,7 +5458,7 @@ class FeatureTests(_AppBase):
         self.assertEqual(inner["kontor_backup"], 1); self.assertIn("plan", inner); self.assertIn("categories", inner)
         self.assertEqual(inner["plan"]["areas"][P]["rows"]["income/Arbeitseinkommen"]["method"], "fix")
         self.assertNotIn("auth", inner)
-        # Zuruecksetzen: nur lokal, nur mit Passwort; danach Einrichtung noetig, Passwort bleibt (ohne mit_passwort)
+        # Zuruecksetzen: nur lokal, nur mit Passwort; danach Einrichtung noetig, Passwort bleibt (ohne with_password)
         self.assertEqual(self.call("/api/reset", {"password": "falsch"})[0], 401)
         code, r = self.call("/api/reset", {"password": "sehr-geheimes-passwort"})
         self.assertEqual(code, 200); self.assertFalse(r["setup_again"])
@@ -9008,7 +9039,8 @@ class PageFlowsBrowserTest(unittest.TestCase):
                 try { await readPkgFile(new File([JSON.stringify({kontor_backup: 1, version: '3.9.20', created: '2025-01-01', config: {loans: []}})], 'Kontor-Sicherung.json'));
                   return [document.querySelector('#toast').textContent, sent.length, PKG]; }
                 finally { api = keep; }""")
-            self.assertIn("Kontor 3.9.20", old[0]); self.assertNotIn(pg.evaluate("t('err_kein_paket')"), old[0]); self.assertEqual(old[1:], [0, None])
+            self.assertIn("Kontor 3.9.20", old[0]); self.assertIn("3.18.0", old[0]); self.assertNotIn("{", old[0])
+            self.assertNotIn(pg.evaluate("t('err_kein_paket')"), old[0]); self.assertEqual(old[1:], [0, None])
             # Kategorisieren: nothing read yet is said, not "nothing open"; an answer arriving late is not the page's state;
             # "Alle ... eintragen": the error of one category stands with what the others came to
             pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-min"); quiet(pg)

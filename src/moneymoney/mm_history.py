@@ -669,12 +669,12 @@ def _month_ends(daily: Dict[date, float], kind: str, when: str, scale: float, sa
 def find_history(db: "MemDB", accounts: Dict[str, Dict], today: date, balance_at: Optional[BalanceAt] = None,
                  since: Optional[date] = None) -> Optional[Dict]:
     """Kontostand-Verlauf aus MoneyMoneys Tabellen balance_chart und portfolio_chart.
-    accounts: uuid -> {saldo, depot, iban, nummer, blz, name, waehrung}; balance_at(uuid, tag, nach_wertstellung): Saldo am
-    Ende des Tages laut den Umsaetzen in Kontor (None fuer Depots), verlaesslich ab since.
+    accounts: uuid -> {balance_amount, depot, iban, number, sort_code, name, currency}; balance_at(uuid, tag, nach_wertstellung):
+    Saldo am Ende des Tages laut den Umsaetzen in Kontor (None fuer Depots), verlaesslich ab since.
     Deutung und Massstab werden an diesen Salden geeicht; ein Konto mit Umsaetzen wird nur uebernommen, wenn mindestens 70 %
     seiner Tage passen. Depots (ohne Umsaetze) nur, wenn ihre Punkte zum aktuellen Wert passen (Summe der Veraenderungen
-    bzw. juengster Stand). Liefert {"tabelle", "spalten", "konten": {uuid: {JJJJ-MM: Saldo am Monatsende}}, "treffer",
-    "geprueft"} oder None."""
+    bzw. juengster Stand). Liefert {"table_name", "columns", "accounts": {uuid: {JJJJ-MM: Saldo am Monatsende}}, "opening",
+    "securities", "hits", "verified"} oder None."""
     plain, virtual = table_names(db)
     if "accounts" not in plain or "balance_chart" not in plain:
         log.info("MoneyMoney database: %d tables (%d virtual skipped), no accounts/balance_chart", len(plain), len(virtual))

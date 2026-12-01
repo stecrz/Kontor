@@ -223,16 +223,27 @@ def _value_head(h: Any) -> Optional[int]:
     return min(got) if got else None
 
 
-def _account_head(h: Any, below: List[Any], valued: bool) -> bool:
+def _value_part(h: Any) -> Optional[int]:
+    """Does this head name the balance also as the last part of a word (Kontosaldo, Endsaldo, Kurswert -- not Wertpapier-Nr.)?
+    Only for a column beside the accounts' names: no account is named there. Its place in _VALUE_HEADS, None when it is none."""
+    words = _LETTERS.findall(h.lower()) if isinstance(h, str) else []
+    got = [i for i, w in enumerate(_VALUE_HEADS) if any(x.endswith(w) for x in words)]
+    return min(got) if got else None
+
+
+def _account_head(h: Any, below: List[Any], valued: bool, told: bool = False) -> bool:
     """Does this head name the column of the accounts' names (Konto, Account, Bezeichnung)? Only over cells that are text:
     below "Girokonto" stand that account's balances -- each row would be an account named after its amount. Beside a column of
-    the balance (valued) bare account numbers are names too."""
+    the balance (valued) bare account numbers are names too -- beside one that says so as a part of a word (told: Kontosaldo)
+    only under the word itself (Konto, Konto-Nr., Kontonummer, Account), never under "Girokonto"."""
     if not isinstance(h, str) or not any(k in h.lower() for k in _ACCOUNT_HEADS) or _value_head(h) is not None:
         return False
     filled = [c for c in below if c is not None and str(c).strip()]
     bare = lambda c: not isinstance(c, bool) and (isinstance(c, int) or isinstance(c, float) and c.is_integer()
                                                   or isinstance(c, str) and c.strip().isascii() and c.strip().isdigit())
-    return bool(filled) and (sum(1 for c in filled if _is_text(c)) * 2 >= len(filled) or valued and all(bare(c) for c in filled))
+    plain = any(w in ("konto", "kontonummer", "account") for w in _LETTERS.findall(h.lower()))
+    return bool(filled) and (sum(1 for c in filled if _is_text(c)) * 2 >= len(filled)
+                             or (valued or told and plain) and all(bare(c) for c in filled))
 
 
 def _comma_trouble(rows: List[List[Any]]) -> Optional[str]:
@@ -353,7 +364,8 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
         # (_account_head: "Kontostand" heads the balance, below "Girokonto" stand balances)
         ranks = {j: _value_head(h) for j, h in enumerate(lower) if j != dj and _value_head(h) is not None}
         val_col = min(ranks, key=lambda j: (ranks[j], j)) if ranks else None
-        acct_col = next((j for j, h in enumerate(lower) if j != dj and _account_head(h, [rows[i][j] for i, _ in hits], val_col is not None)), None)
+        told = any(_value_part(h) is not None for j, h in enumerate(lower) if j != dj)
+        acct_col = next((j for j, h in enumerate(lower) if j != dj and _account_head(h, [rows[i][j] for i, _ in hits], val_col is not None, told)), None)
         if acct_col is None:
             # Spalte mit ueberwiegend Text neben den Stichtagen = Kontoname (Langformat ohne Kopfzeile)
             for j in range(width):
@@ -363,9 +375,19 @@ def balances_from_rows(rows: List[List[Any]]) -> Dict[str, Dict[str, float]]:
                 if texts and texts * 2 >= len(hits):
                     acct_col = j
                     break
-            if acct_col is not None and val_col is None:
-                nums = [j for j in range(width) if j not in (dj, acct_col) and sum(1 for i, _ in hits if parse_number(rows[i][j]) is not None) >= 1]
+        if acct_col is not None and val_col is None:
+            # beside the accounts' names a figure is a balance, whatever its head says (Datum;Konto;Kontosaldo was a series
+            # named "Kontosaldo" with the last account's balances): the column whose head says balance as a part of a word
+            # (Kontosaldo, Endsaldo, Kurswert), else the only one with figures; of several with no head over them the last (no
+            # head line); of several under heads none of which says so (Soll, Haben) nobody can tell -- none
+            nums = [j for j in range(width) if j not in (dj, acct_col) and any(parse_number(rows[i][j]) is not None for i, _ in hits)]
+            part = {j: _value_part(lower[j]) for j in nums if _value_part(lower[j]) is not None}
+            if part:
+                val_col = min(part, key=lambda j: (part[j], j))
+            elif len(nums) == 1 or not any(lower[j] for j in nums):
                 val_col = nums[-1] if nums else None
+            else:
+                return {}
         if acct_col is not None and val_col is not None and val_col != dj:
             for i, (mk, day) in hits:
                 v = parse_number(rows[i][val_col])

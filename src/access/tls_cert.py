@@ -405,7 +405,7 @@ def issue(binary: Optional[str], name: str, data_dir: str) -> Tuple[str, str]:
 def setup(config: dict, data_dir: str) -> dict:
     """Richtet https ueber Tailscale ein und gibt die anzupassenden Konfigurationswerte zurueck.
 
-    Rueckgabe: {"oberflaeche": {...}, "url": "https://name:port/", "name": ..., "ip": ..., "gueltig_bis": ...}
+    Rueckgabe: {"ui": {...}, "url": "https://name:port/", "name": ..., "ip": ..., "valid_until": ...}
     """
     binary = find_tailscale()
     if not binary and not localapi_endpoint():

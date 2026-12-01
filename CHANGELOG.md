@@ -1,5 +1,16 @@
 # Änderungen
 
+## 3.17.184 (2026-12-01 13:13)
+- Planung: die Rate eines Darlehens aus einer Immobilienkalkulation wird genauer zugeordnet (tilgungsfreie Zeit, Bereitstellungszinsen, Umschuldung, Reihenfolge egal); ist es nicht sicher, nennt ein Hinweis unter dem Darlehensplan Darlehen und Art
+- Internetsuche: ein Geburtsdatum mit angehängtem Monat wie im Reisepass („21NOV1990“) geht nicht hinaus
+- Gedächtnis: ein Code für Tür, Tor, Garage, Depot oder App wird nie gemerkt, auch wenn im Satz „Rechnung“ steht oder von Aktien die Rede ist
+- Kontostände aus einer Datei: Listen mit „Kontosaldo“, „Endsaldo“ oder „Kurswert“ neben den Kontonamen werden je Konto gelesen
+- KI-Assistent, Belege: nach Gutschein, Rabatt oder Anzahlung zählt die Summe danach; Restbetrag und offener Betrag zählen wie „Zu zahlen“
+- Sicherung und Einstellungspaket: Dateien von vor 3.18.0 werden mit klarer Meldung abgelehnt (Kontor neu einrichten)
+- Texte: „IBAN der Gegenpartei“ und „Gesellschafterkonten“ überall gleich
+- Entwicklung: Aufräumen vor 3.18.0 – toter Code, CSS und zwei ungenutzte Abfragen entfernt, veraltete Verweise berichtigt; Vorschau und Bilder setzen die Sprache vor dem ersten Laden
+- Entwicklung: Guard sperrt eine Suche über die ganze Platte am Mac, ohne Fehlalarm bei einem / in der Zeile; Regeltexte zu Python 3.9 und zur Privatsphäre-Prüfung berichtigt
+
 ## 3.17.183 (2026-12-01 11:54)
 - Updates: die Prüfung vor dem Update meldet, wenn ein Update an einer neuen Stelle eine Datei außerhalb von Kontors Daten schreibt, verschiebt oder ihre Rechte ändert
 - Updates: weitere Wege zu Kontors eigenem Python und jede Änderung daran, aus welchem Ordner Kontor seine Teile lädt, gelten als kritisch

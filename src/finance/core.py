@@ -2174,21 +2174,22 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     return {"kontor_package": 1, "name": name, "version": version(), "created": datetime.now().strftime("%Y-%m-%d"), "config": cfg}
 
 
-FILE_FORMAT_SINCE = (3, 17, 0)        # packages and backups: only from this version on (nothing older is read or converted)
+FILE_FORMAT_SINCE = (3, 18, 0)        # packages and backups: only from this version on (nothing older is read or converted)
 
 
 def check_file_version(d: dict) -> None:
-    """A package or backup written by a Kontor before 3.17.0: refused with a clear message, nothing is read from it. A file
-    without a version (a configuration written by hand) counts as current."""
+    """A package or backup written by a Kontor before FILE_FORMAT_SINCE: refused with a clear message, nothing is read from
+    it. A file without a version (a configuration written by hand) counts as current -- and so does one this very version
+    wrote (it is in the form this code reads, whatever its number)."""
     v = d.get("version") if isinstance(d, dict) else None
-    if not v:
+    if not v or str(v) == version():
         return
     try:
         old = tuple(int(x) for x in str(v).split(".")[:3]) < FILE_FORMAT_SINCE
     except ValueError:
         old = True
     if old:
-        raise ValueError(tr("s_datei_zu_alt", str(v)))
+        raise ValueError(tr("s_datei_zu_alt", str(v), ".".join(map(str, FILE_FORMAT_SINCE))))
 
 
 def keep_documents(cfg: dict, stored: dict) -> dict:

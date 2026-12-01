@@ -485,7 +485,7 @@ class Store:
             else:
                 self._cache.pop(name, None)
 
-    # Bytes (z.B. bericht.html)
+    # Bytes (z.B. moneymoney-ledger.bin)
     def read_bytes(self, name: str) -> Optional[bytes]:
         p = self.path(name)
         with self._key_lock:

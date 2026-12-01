@@ -95,7 +95,7 @@ PLAN_PARAMS = ("horizon_months", "inflation_percent_pa", "income_increase_percen
 
 
 def approval(raw) -> Tuple[Optional[Dict[str, dict]], Optional[str]]:
-    """"Book selected": {mark: {betrag, datum, zweck}} checked -- marks of Kontor, amount not zero, a real date, a short text."""
+    """"Book selected": {mark: {amount, date, purpose, shown}} checked -- marks of Kontor, amount not zero, a real date, a short text."""
     if not isinstance(raw, dict) or len(raw) > 2000:
         return None, tr("s_freigabe_ungueltig")
     out: Dict[str, dict] = {}
@@ -2478,7 +2478,7 @@ class App:
 
     def abruf(self) -> Optional[dict]:
         """Eigener Datenstand von MoneyMoney je Konto (laut dem zuletzt gelesenen Stand): neuester Bankabruf, Konten, die dahinter
-        zurueckliegen (mehr als einen Tag, mit Saldo, nicht laenger als inaktiv_monate), und Konten ohne Abruf (offline)."""
+        zurueckliegen (mehr als einen Tag, mit Saldo, nicht laenger als balance.inactive_months), und Konten ohne Abruf (offline)."""
         led = self.ledger
         if led is None:
             return None
@@ -2671,11 +2671,11 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # What the demo answers -- everything else is refused (a new request is refused there until it is put into one of these lists;
 # tests/test_security.py makes sure every request of the service is in one of them). Reading its own data, the pages, the
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
-DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/plan", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
+DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
                       "/api/transactions", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
-                      "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties", "/api/properties/template",
+                      "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index"))      # (the demo: the index this version holds, never fetched)
 DEMO_GET_PREFIX = ("/api/export/",)    # the Excel files of the pages
 DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/check", "/api/sync", "/api/sync/gaps", "/api/bookings/reject",
@@ -4077,8 +4077,6 @@ def make_handler(app: App):
                 return self._json(200, app.dataset())
             if path == "/api/config":
                 return self._json(200, app.config)
-            if path == "/api/plan":
-                return self._json(200, app.plan_for(q.get("area") or ""))
             if path == "/api/price_index":                # the balance sheet in today's money: the factor of each month (price_index.py)
                 months = price_index.span(q.get("from") or "", q.get("to") or "")
                 app.price_refresh_soon()
@@ -4299,9 +4297,6 @@ def make_handler(app: App):
                 if app.ledger is None:
                     return self._json(200, {"proposals": []})
                 return self._json(200, {"proposals": app.rule_proposals(categorize.load(app.store))})
-            if path == "/api/properties":
-                return self._json(200, {"real_estate": app.config.get("real_estate") or [], "results": {k: {kk: vv for kk, vv in v.items() if kk != "series_data"}
-                                                                                                        for k, v in immo_results(app.config, date.today()).items()}})
             if path == "/api/properties/template":
                 return self._json(200, {"inputs": realestate.normalize({"name": tr("neues_objekt"), "transfer_date": date.today().replace(day=1).isoformat()})})
             return self._json(404, {"error": "unknown"})
@@ -5110,7 +5105,7 @@ def make_handler(app: App):
                 app.save_config(cfg)
                 return self._json(200, {"ok": True, "fetch": app.abruf()})
             if path == "/api/bookings/reject":
-                # a proposed booking you do not want: never proposed again (settings: nicht_buchen), until "Propose again";
+                # a proposed booking you do not want: never proposed again (settings: not_book), until "Propose again";
                 # keys: several at once (both halves of a pair entered by hand)
                 raw = body.get("keys") if isinstance(body.get("keys"), list) else [body.get("key")]
                 if len(raw) > 20:
@@ -5264,7 +5259,7 @@ def make_handler(app: App):
                 return self._json(200, {"ok": True})
             if path.startswith("/api/categories/"):
                 return self._kategorien(path, body, local)
-            if path.startswith("/api/properties"):
+            if path in ("/api/properties", "/api/properties/calculate"):
                 return self._immobilien(path, body, mac)
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
@@ -6148,7 +6143,7 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     if snaps:
         out["snapshots"] = snaps
     rec = part("receipts", "s_teil_belegindex", _receipts_form)
-    if rec:                                              # (an id twice -- an older Kontor's short ones: each entry gets its own, see receipts.own_ids)
+    if rec:                                              # (an id twice -- a file changed by hand: each entry gets its own, see receipts.own_ids)
         out["receipts"] = {"entry_list": own_ids(list(rec.get("entry_list") or []))}
     mmh = part("mm_history_src", "s_teil_mm_verlauf", _mm_history_form)
     if mmh:

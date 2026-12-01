@@ -3,6 +3,7 @@ import re
 import os
 import sys
 import unittest
+from unittest import mock
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -2490,15 +2491,32 @@ class ReferenceTests(unittest.TestCase):
 
 
 class FileFormatTests(unittest.TestCase):
-    """Packages and backups from before 3.17.0: refused with a clear message (nothing older is read or converted)."""
+    """Packages and backups from before 3.18.0: refused with a clear message (nothing older is read or converted -- the
+    user sets Kontor up anew with 3.18.0)."""
 
     def test_old_package_refused(self):
         import core
+        self.assertEqual(core.FILE_FORMAT_SINCE, (3, 18, 0))
         cur = core.merged_config({})
-        for v in ("3.16.99", "3.14.9", "2.0", "kaputt"):
-            with self.assertRaises(ValueError) as e:
-                core.import_package(cur, {"kontor_package": 1, "version": v, "config": {"areas": []}}, None, "replace")
-            self.assertIn("3.17.0", str(e.exception))
-        cfg, _, _ = core.import_package(cur, {"kontor_package": 1, "version": "3.17.0", "config": {"areas": []}}, None, "merge")
-        self.assertEqual(cfg["areas"], [])
+        with mock.patch.object(core, "LOADED_VERSION", "3.18.4"):
+            for v in ("3.17.999", "3.17.0", "3.16.99", "3.14.9", "2.0", "kaputt"):
+                with self.assertRaises(ValueError) as e:
+                    core.import_package(cur, {"kontor_package": 1, "version": v, "config": {"areas": []}}, None, "replace")
+                self.assertIn("3.18.0", str(e.exception)); self.assertIn(v, str(e.exception))
+            for v in ("3.18.0", "3.18.4", "3.19.2", "4.0.0"):
+                cfg, _, _ = core.import_package(cur, {"kontor_package": 1, "version": v, "config": {"areas": []}}, None, "merge")
+                self.assertEqual(cfg["areas"], [])
+        # what this very version wrote is read, whatever its number (while 3.18.0 is being made, the tests' own files)
+        with mock.patch.object(core, "LOADED_VERSION", "3.17.200"):
+            core.import_package(cur, {"kontor_package": 1, "version": "3.17.200", "config": {"areas": []}}, None, "merge")
+            with self.assertRaises(ValueError):
+                core.import_package(cur, {"kontor_package": 1, "version": "3.17.199", "config": {"areas": []}}, None, "merge")
         core.import_package(cur, {"config": {"areas": []}}, None, "merge")          # written by hand, no version: current
+
+    def test_the_page_names_the_same_boundary(self):
+        # an unencrypted backup is refused by the page itself, with the same sentence: its boundary is the service's
+        import core
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        js = open(os.path.join(here, "web", "app.js"), encoding="utf-8").read()
+        self.assertIn("const FILE_SINCE = '%s';" % ".".join(map(str, core.FILE_FORMAT_SINCE)), js)
+        self.assertIn("t('s_datei_zu_alt', obj.version || '?', FILE_SINCE)", js)

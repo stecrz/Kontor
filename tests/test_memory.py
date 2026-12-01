@@ -3460,6 +3460,31 @@ class Major318(_Mem):
         for text in ("Der Schlüssel der Kostenstelle ist 4711", "Die größte Position im Depot hat den Code DE000A0F5UF5", "Token 4096 reichen für das Modell nicht"):
             self.assertEqual(self.m.add(text)["text"], text)
 
+    def test_what_the_fourth_review_found_on_credentials(self):
+        """The fourth review before 3.18.0: a code is a payment's, a form's or a cost centre's only where that word names it
+        right at the code word (Schlüssel der Kostenstelle, Der Verwendungszweck ist der Code ...) -- not a word somewhere
+        before it -- and a WKN only where "WKN" names it or pieces of it are held (not wherever a depot is spoken of); with
+        a thing one unlocks in the sentence (door, gate, garage, app, account, card, phone, safe) neither counts. A code
+        behind what it opens counts too (Code fürs Depot 482913), and the code of a depot, an app, a portal by its name."""
+        for text in ("Nebenkosten: der Code für die Garage ist 2580", "Rechnung bezahlt, der Code fürs Tor ist 4711", "Für die Abrechnung brauche ich den Code 482913 für die Haustür",
+                     "Der Code für mein Depot ist 482913", "Code fürs Depot: 482913", "Der Schlüssel für mein Depot ist 482913", "Der Code für die Aktien-App lautet 271828",
+                     "Der Code für die Fonds-App lautet A1B2C3",
+                     # ... and next to them
+                     "Umlage bezahlt, der Code für den Keller ist 1907", "Betriebskosten: Code der Haustür 4711", "Laut Rechnung ist der Code der Garage 2580",
+                     "Rechnung: Code 4711 für die Haustür", "Kostenstelle 12, der Code fürs Büro ist 3344", "Für die Nebenkosten: Schlüssel für den Briefkasten 2468",
+                     "Rechnung der Kreditkarte: Code 4711", "Mein ETF-Depot: Code 123456", "Fonds: der Code ist 271828", "Die Aktien liegen im Depot, Code 482913",
+                     "Der Code fürs Depot ist A0F5UF", "Code fürs Depot 482913", "Code für die Garage 2580", "Mein Depot-Code ist 482913", "Online-Banking-Code 482913",
+                     "App-Code: 271828"):
+            self.assertTrue(M.secret_problem(text), text)
+            self.assertFalse(M._answer_ok(text), text)
+        for text in ("Der Code der Rechnung ist 4711", "Der Verwendungszweck ist immer der Code RE-2026-0042", "Verwendungszweck: Code RE-2026-0042", "Kostenstelle: Schlüssel 4711",
+                     "Der Code für die Umlage ist 4711", "Der Code der Abrechnung lautet AB-2025-17", "Der Code der Zeile 34 ist 1234", "Mein Depot: Code A0F5UF, 120 Stück",
+                     "Im Depot: Code 716460, 50 Stück", "Der Code (WKN) ist A0F5UF", "Code DE000A0F5UF5 im Depot", "Die WKN ist 482913"):
+            self.assertFalse(M.secret_problem(text), text)
+        for text in ("Nebenkosten: der Code für die Garage ist 2580", "Der Code für mein Depot ist 482913"):       # ... no note of them
+            with self.assertRaises(M.NoteError, msg=text):
+                self.m.add(text)
+
     def test_the_check_for_credentials_stays_quick(self):
         """A long text takes no longer than a short one needs to: a sentence that names secrets by the thousand is taken for
         one itself (SECRETS_MAX), and no word of a long sentence is looked at with the whole sentence before it (the third

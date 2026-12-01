@@ -69,6 +69,10 @@ TOTALS = [
     ("Brot 2,49\nMilch 1,19\nSumme 3.68\nKarte 3,68", 3.68), ("Tanken 45,00 Liter\nGesamt 80.10 EUR\nMwSt 12,79", 80.1), ("Artikel 19,99\nSumme 19.99", 19.99),
     ("Summe 23.59\nMwSt 3,77", 23.59), ("Summe 24.60\nMwSt 3,93", 24.6), ("Total 18.50\nRow 5, Seats 12,14", 18.5), ("Gesamt 8.05 €\ninkl. MwSt 1,29 €", 8.05),
     ("Endbetrag 31.12 EUR\ndarin MwSt 4,97", 31.12),
+    # a fourth review: of two sums of one weight the larger counted, also where something was taken off between them
+    ("Shop\nArtikel 1 19,99\nVersand 4,99\nSumme 24,98\nGutschein -10,00\nGesamt 14,98", 14.98),
+    ("Hotel Muster\nÜbernachtung 300,00\nGesamtbetrag 300,00 EUR\nAnzahlung -100,00 EUR\nOffener Betrag 200,00 EUR", 200.0),
+    ("Werkstatt\nRechnungsbetrag 1.190,00 €\nAnzahlung 500,00 €\nRestbetrag 690,00 €", 690.0),
 ]
 
 
@@ -200,6 +204,27 @@ class Fields(unittest.TestCase):
                 ("Gesamt 1 150,00 EUR\nZu zahlen 1.150,00 EUR", 1150.0, [1150.0, 150.0])):                # (a word of more weight says it)
             f = R.read_fields(text)
             self.assertEqual((f.get("total"), f.get("amounts")), (total, amounts), text)
+
+    def test_after_something_taken_off_the_later_sum_counts(self):
+        """Of two sums of one weight (Summe, Gesamt, Betrag) the larger counted -- also where a voucher, a discount or a down
+        payment stood between them: 24,98 for "Summe 24,98 / Gutschein -10,00 / Gesamt 14,98". There the later one is what is
+        left; what is still open (Restbetrag, offener Betrag) is what is to pay. Where the later one is smaller than the earlier
+        less all that was taken off, nobody can tell: none. Without anything taken off between them, the larger as before."""
+        for text, total in (
+                ("Summe 24,98\nGutschein 10,00\nGesamt 14,98", 14.98), ("Summe 24,98 Gutschein -10,00 Gesamt 14,98", 14.98),
+                ("Summe 50,00\nRabatt -5,00\nVersand 4,99\nGesamt 49,99", 49.99), ("Summe 12,00\nLeergut -0,50\nPfand 3,00\nSumme 14,50", 14.5),
+                ("Gesamtbetrag 300,00\nBereits bezahlt 100,00\nBetrag 200,00", 200.0), ("Total 30.00\nCoupon -5.00\nTotal 25.00", 25.0),
+                ("Summe 100,00\nMwSt 19,00\nBrutto 119,00\nGutschein -19,00\nGesamt 100,00", 100.0), ("Summe 10,00\nStorno -2,00\nSumme 8,00", 8.0),
+                ("Summe 24,98\nGutschein -10,00\nGesamt 14,98\n19% Netto 20,99 MwSt 3,99 Brutto 24,98", 14.98),      # (the tax table repeats the gross)
+                ("Outstanding balance 200.00\nTotal 300.00", 200.0), ("Rechnungsbetrag 119,00\nRestbetrag 0,00", 119.0),
+                ("Gesamtbetrag 119,00\nBereits bezahlt 119,00\nOffener Betrag 0,00", 119.0), ("Summe 10,00\nStorno -2,00\nSumme 12,00", 12.0),
+                ("Summe 20,00\nSie sparen Rabatt 2,50\nBetrag EUR 20,00", 20.0), ("Summe 7,00\nGegeben 10,00\nRückgeld -3,00\nBetrag EUR 7,00", 7.0),
+                # nobody can tell
+                ("Summe 24,98\nGutschein -10,00\nMwSt 19% Netto 12,59 Betrag 2,39", None), ("Summe 24,98\nGutschein eingelöst\nGesamt 14,98", None),
+                ("Restbetrag 1 150,00\nSumme 50,00", None),
+                # nothing taken off between them: the larger; "offen" alone names nothing (opening hours)
+                ("Summe 100,00\nMwSt 19%\nVersand 4,99\nGesamt 104,99", 104.99), ("Mo-Sa offen 8.00 - 20.00 Uhr\nSumme 12,50", 12.5)):
+            self.assertEqual(R.read_fields(text).get("total"), total, text)
 
     def test_ibans_over_line_ends_blanks_and_words_behind(self):
         """What a review found: an IBAN at the end of its line, or written with non-breaking blanks, made reading the receipt

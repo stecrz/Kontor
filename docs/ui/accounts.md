@@ -82,9 +82,11 @@ a month-end value may be missing.
 
 ### accounts.history.import — Kontostände importieren
 Month-end (or daily) balances from a CSV or Excel file: a list (date, account, balance) or a table with dates in the header row or
-the first column; per month the last value counts. A header names the balance only as a whole word (Saldo, Kontostand, Stand,
+the first column; per month the last value counts. Beside a column of account names (one whose cells are text) a figure is the
+balance whatever its header – of several columns of figures the one whose header names it, also as a word's end (Kontosaldo,
+Endsaldo, Kurswert), else none. Without such a column a header names the balance only as a whole word (Saldo, Kontostand, Stand,
 Betrag, Wert, balance, amount, value; of several the one that says balance) – any other header over figures is an account's name
-(Depotwert, Wertpapierdepot), and a column of account names is one whose cells are text. A file separated by commas is refused,
+(Depotwert, Wertpapierdepot). A file separated by commas is refused,
 with the reason, where an amount with a comma in it (1,234.56 or 1234,56, not in quotes) could have been cut in two: a row wider
 than its header, one to three digits right before three digits with cents, a figure before the rest of one with words (56 EUR
 Haben), or a row with its date and several figures unless the header names each of their columns as an account (Datum,Giro,Depot)

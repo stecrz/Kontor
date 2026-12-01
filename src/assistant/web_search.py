@@ -664,13 +664,14 @@ _TERM_MAX = {"Q": 4, "H": 2, "KW": 53}
 def _date(groups: List[str], text: str = "") -> bool:
     """Day, month and year in either order (21/11/1990 · 1990/11/21 · 3_4_2025): a day of someone's life, never sent. text: a
     day written out in it, read word by word --
-      with its year, in any order: 21. November 1990 · 21 Nov 90 · 21sten November 1990 · November 21, 1990 · 1990-Nov-21 ·
-        1990, 3. April · geboren im November 1990 am 21. · dritter April 1990 · 21 XI 1990 · 3.4.90. The month by its German,
-        English, French, Spanish or Italian name, from its first three letters on (Febr., janv., ott) or with one letter
-        wrong (Novmber), by its Portuguese, Dutch, Polish or old German name, as a Roman number or as "elfter"; the year in
-        four digits, in two, in words (neunzehnhundertneunzig) or set apart (1 9 9 0); up to three words or a bracket between
-        the month and a year of four digits (21. November des Jahres 1990 · 21. November (1990)). Not a number that is part
-        of a word (Covid-19 März 2020, G20 November 2025) or larger than a day (S&P 500 März 2020); two digits behind the
+      with its year, in any order: 21. November 1990 · 21 Nov 90 · 21sten November 1990 · 21NOV1990 · 21stNov1990 · November
+        21, 1990 · 1990-Nov-21 · 1990, 3. April · geboren im November 1990 am 21. · dritter April 1990 · 21 XI 1990 · 3.4.90.
+        The month by its German, English, French, Spanish or Italian name, from its first three letters on (Febr., janv.,
+        ott) or with one letter wrong (Novmber), by its Portuguese, Dutch, Polish or old German name, as a Roman number or
+        as "elfter", also glued to the day (21NOV1990); the year in four digits, in two, in words (neunzehnhundertneunzig) or
+        set apart (1 9 9 0); up to three words or a bracket between the month and a year of four digits (21. November des
+        Jahres 1990 · 21. November (1990)). Not a number glued to a word before it (Covid-19 März 2020, G20 November 2025)
+        or larger than a day (S&P 500 März 2020); two digits behind the
         month are no year where they are a time, a count or the day before the next month's name (31. Juli 15 Uhr · 6 Juni
         25 Basispunkte · 1. Mai 15. November);
       without a year only where it stands as a person's day: right behind "am" or "on", up to three words behind "geboren",
@@ -702,7 +703,8 @@ def _date(groups: List[str], text: str = "") -> bool:
         # (two digits are no year where they are a time, a count or the day before the next month's name: 15 Uhr · 14:30 · 25 Basispunkte · 1. Mai 15. November)
         count = re.compile(r"Uhr|Basispunkte?n?|bps?|Prozent(?:punkte?n?)?|percent|Punkte?n?|points?|Euro|EUR|Cent|Mio|Mrd|Millionen|Milliarden|millions?|billions?", re.I)
         person = re.compile(r"geboren|born|geb|geburt[a-zäöüß]*|birth[a-z]*|dob|sternzeichen", re.I)
-        toks = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"\d+|[^\W\d_]+|[^\w\s]|_", text)]
+        # (an ending glued to a day and a word behind it are two: 21stNov1990 -- st, Nov)
+        toks = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"\d+|(?<=\d)(?:s?te[rnms]?|st|nd|rd|th)(?=[^\W\d_]{3})|[^\W\d_]+|[^\w\s]|_", text, re.I)]
         n = len(toks)
         tok = lambda i: toks[i][0] if 0 <= i < n else ""
         glued = lambda i: 0 < i < n and toks[i - 1][2] == toks[i][1]         # nothing between it and what stands before it
@@ -728,7 +730,8 @@ def _date(groups: List[str], text: str = "") -> bool:
             return i
 
         def day(i, free=False):
-            """Where a day at i ends (0: none): 21 · 21. · 21st · 21sten · dritter -- not G20, Covid-19, 3a, 2,5, 14:30, 15 Uhr."""
+            """Where a day at i ends (0: none): 21 · 21. · 21st · 21sten · dritter · 21Nov, 21stNov (the month glued to it) -- not
+            G20, Covid-19, 3a, 2,5, 14:30, 15 Uhr."""
             t = tok(i)
             if said.fullmatch(t):
                 return i + 1
@@ -736,6 +739,8 @@ def _date(groups: List[str], text: str = "") -> bool:
                 return 0
             j = i + 1
             if glued(j) and tok(j)[0].isalpha():
+                if month(j):                             # 21NOV1990, as in a passport: the month begins right there
+                    return j
                 if re.fullmatch(r"st|nd|rd|th|s?te[rnms]?", tok(j), re.I) is None:
                     return 0
                 j += 1

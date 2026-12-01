@@ -2160,6 +2160,75 @@ class PlanRules(PlanAddsUp):
             self.assertEqual((ds["cashflow"]["sums"]["2026-07"]["financing"], ds["cashflow"]["sums"]["2026-07"]["cash_change"]), (total, total), what)
             self.assertEqual(round(f["Darlehen Hausbau / Tilgung"]["plan"]["amounts"]["2026-07"] + f["Darlehen Hausbau / Zinsen"]["plan"]["amounts"]["2026-07"], 2), -500.0, what)
 
+    def test_the_loans_whose_rates_rows_by_category_hold_are_found_together(self):
+        """Rows by category name no loan. Which calculation's loan's rate they hold was decided loan by loan, one after the other,
+        any interest of 80 % of the rate counted as the whole rate, and what they paid before the payout was taken off (fourth
+        review of 3.18.0): a repayment after a grace period was never planned (320.83 instead of 403.83 a month), two loans'
+        interest by one category planned one interest twice and the other repayment never, the same data in another order
+        another rate twice, and commitment interest before the payout or the interest of a loan this one paid off planned the
+        rate twice (575 instead of 275). The loans owing since one month are matched together, the way closest to what those
+        rows pay; what they paid before goes on, unless the rates explain them closer with it ended. Where the other reading
+        comes close, the planning says so: the loan, the kind, where it is planned."""
+        from i18n import tr
+        fut = ["2026-%02d" % m for m in range(6, 13)]
+
+        def series(interest, repay, start="2026-07"):
+            rep = {m: (repay if m >= start else 0.0) for m in fut}
+            return {"interest": {m: interest for m in fut}, "repayment": rep,
+                    "balance_amount": {m: round(-100000.0 - sum(rep[x] for x in fut if x <= m), 2) for m in fut}}
+        calc = lambda *loans: [{"name": "Haus", "category": "", "property_account": None, "loan_accounts": {k: k for k, _ in loans},
+                                "series_data": {"rent": {}, "costs": {}, "reserve": {}, "distribution": {}, "value": {}, "loans": dict(loans)}}]
+        year = [(2025, 6 + k) if 6 + k <= 12 else (2026, k - 6) for k in range(12)]              # June 2025 .. May 2026
+        ids = iter(range(100, 10000))
+        by_cat = lambda amount, cat, months, purpose="Zinsen": [(next(ids), "giro", date(y, m, 25), amount, {"cat": cat, "name": "Bank", "purpose": purpose})
+                                                                for y, m in months]
+        salary = [(1, "giro", date(2025, 6, 5), 300000.0, {"cat": "Gehalt"})]
+        house = lambda day=date(2025, 6, 2): [(4, "darl", day, -100000.0, {"name": "Bank", "purpose": "Auszahlung"}), (5, "giro", day, 100000.0, {"iban": "DE13"})]
+        private = [(6, "kredit", date(2025, 6, 2), -100000.0, {"purpose": "Auszahlung"}), (7, "giro", date(2025, 6, 2), 100000.0, {"cat": "Finanzierung\\Darlehen"})]
+        Z, D, H, P, paid_out = "Finanzierung\\Zinsen", "Finanzierung\\Darlehen", "Darlehen Hausbau", "Privatkredit", date(2025, 12, 2)
+        ht, hz, pt, pz = H + " / Tilgung", H + " / Zinsen", P + " / Tilgung", P + " / Zinsen"
+        both = lambda *order: calc(*[{"H": (H, series(-300.0, -200.0)), "P": (P, series(-150.0, -100.0))}[x] for x in order])
+        calc_there, calc_here = "plan_rate_unsicher_kat", "plan_rate_unsicher_kalk"
+        only = {"horizon_months": 6, "defaults": {"income": {"method": "none"}}}                 # (the salary came once: not planned)
+        for what, txs, immo, want, notes in (
+                ("4 % interest by category in a grace period, 1 % repayment from September", salary + house() + by_cat(-350.0, Z, year[1:]),
+                 calc((H, series(-350.0, -83.0, "2026-09"))), {"Zinsen": -320.83, ht: -83.0}, []),
+                ("... repaying from now on", salary + house() + by_cat(-350.0, Z, year[1:]), calc((H, series(-350.0, -83.0))), {"Zinsen": -320.83, ht: -83.0}, []),
+                ("two loans in a grace period, both interests by one category", salary + house() + private + by_cat(-450.0, Z, year[1:]), both("H", "P"),
+                 {"Zinsen": -412.5, ht: -200.0, pt: -100.0}, []),
+                ("... the loans in the other order", salary + house() + private + by_cat(-450.0, Z, year[1:]), both("P", "H"), {"Zinsen": -412.5, ht: -200.0, pt: -100.0}, []),
+                ("one loan's interest by category, the other's nowhere, that one first", salary + house() + private + by_cat(-300.0, Z, year[1:]),
+                 calc((P, series(-150.0, -100.0)), (H, series(-300.0, 0.0))), {"Zinsen": -275.0, pt: -100.0, pz: -150.0}, []),
+                ("commitment interest before the payout, the interest by the same category since", salary + house(paid_out)
+                 + by_cat(-250.0, Z, year[:6], "Bereitstellungszinsen") + by_cat(-300.0, Z, year[6:]), both("H"), {"Zinsen": -275.0, ht: -200.0}, [(calc_there, H, "Zinsen")]),
+                ("... and a grace period", salary + house(paid_out) + by_cat(-250.0, Z, year[:6], "Bereitstellungszinsen") + by_cat(-300.0, Z, year[6:]),
+                 calc((H, series(-300.0, 0.0))), {"Zinsen": -275.0}, [(calc_there, H, "Zinsen")]),
+                ("a loan this one paid off: its interest before, this one's since", salary + house(paid_out) + by_cat(-400.0, Z, year[:6], "Zinsen Altdarlehen")
+                 + by_cat(-300.0, Z, year[6:]), calc((H, series(-300.0, 0.0))), {"Zinsen": -350.0}, []),
+                ("... the whole rates under one category", salary + house(paid_out) + by_cat(-600.0, D, year[:6], "Rate") + by_cat(-500.0, D, year[6:], "Rate"),
+                 both("H"), {"Tilgung": -550.0}, []),
+                ("... at the same amount as before (or another loan's interest going on): never twice, and said", salary + house(paid_out)
+                 + by_cat(-300.0, Z, year), calc((H, series(-300.0, 0.0))), {"Zinsen": -300.0}, [(calc_there, H, "Zinsen")]),
+                ("another loan's interest goes on, the calculation's loan just paid out: planned, and said", salary + private + house(date(2026, 5, 20))
+                 + by_cat(-320.0, Z, year), both("H"), {"Zinsen": -320.0, ht: -200.0, hz: -300.0}, [(calc_here, H, "Zinsen")]),
+                ("another loan's whole rate goes on at the calculation's, the loan paid out last month: planned (its first rate may be due later), and said",
+                 salary + private + house(date(2026, 5, 20)) + by_cat(-500.0, D, year, "Rate"), both("H"), {"Tilgung": -500.0, ht: -200.0, hz: -300.0},
+                 [(calc_here, H, "Tilgung"), (calc_here, H, "Zinsen")]),
+                ("another loan's interest goes on beside the calculation's", salary + house(paid_out) + by_cat(-120.0, Z, year) + by_cat(-300.0, Z, year[6:]),
+                 both("H"), {"Zinsen": -270.0, ht: -200.0}, [])):
+            ds = plan_ds(only, txs=txs, immo=immo)
+            self.assertPlanAddsUp(ds)
+            f = rows(ds, "financing")
+            self.assertEqual({k: z["plan"]["amounts"]["2026-11"] for k, z in f.items() if z["plan"]["amounts"]["2026-11"]}, want, what)
+            self.assertEqual(sorted(k for k, z in f.items() if z.get("synthetic")), sorted(k for k in want if " / " in k), what)
+            s = ds["cashflow"]["sums"]["2026-11"]
+            self.assertEqual((s["financing"], s["cash_change"]), (round(sum(want.values()), 2),) * 2, what)
+            if "Tilgung" not in want:
+                self.assertEqual(s["valuation"], 0.0, what)                    # (the whole rate leaves the bank: nothing is left over as a change in value)
+            self.assertEqual(ds["plan_notes"], [tr(key, loan, kind) for key, loan, kind in notes], what)
+        self.assertEqual(tr(calc_there, H, "Zinsen"), "Darlehen Hausbau – Zinsen: Ob die Zeile „Nach Kategorie“ das schon enthält, ist nicht sicher. "
+                                                      "Geplant ist es dort, nicht aus der Kalkulation.")
+
     def test_planned_figures_beyond_every_range_are_no_plan(self):
         """Settings whose plan leaves what a number holds (an amount of 1e308 kept from before the limit, summed month by month):
         no plan -- apply_plan says so, and the service plans the area by Kontor's standard. The dataset carried Infinity and NaN,

@@ -508,7 +508,8 @@ class MacGuard(unittest.TestCase):
                       "ls ~/Library/Preferences/../Containers/", "du -sh ~/Library/Preferences/../*", "ls ~/Library/Preferences/../[A-C]*/")
         cases += bash(home, "find ~ -path '*Kontor*' -name '*.json' -exec cat {} +", "find ~ -name 'MoneyMoney*'", "find ~ -name '*.sqlite' -size +1M", "grep -rl iban ~",
                       "grep -rl iban ~/", "grep -rl iban /Users/x", "ls -R ~ | grep -i money", "grep -rl iban $HOME", "cd && grep -rl iban .", "zip -r /tmp/h.zip ~",
-                      "cp -R ~ /tmp/h", "rsync -a ~/ /tmp/h/", "tar czf /tmp/h.tgz /Users/x")
+                      "cp -R ~ /tmp/h", "rsync -a ~/ /tmp/h/", "tar czf /tmp/h.tgz /Users/x",
+                      "find / -name '*.sqlite'", "grep -rl iban /", "cd / && find . -name '*.json'", "du -sh /*", "sudo find // -name x")
         cases += bash(money, "ls ~/Library/Containers/com.money*", "ls ~/Library/Containers/com.moneymoney-app.retail", "ls ~/Library/containers/com.MoneyMoney-app.retail",
                       "sqlite3 ~/Library/Containers/com.moneymoney-app.retail/Data/x.sqlite .dump")
         cases += bash(transfer, "osascript -e 'tell application \"MoneyMoney\" to create bank transfer from account \"A\"'",
@@ -530,7 +531,8 @@ class MacGuard(unittest.TestCase):
                   ("Glob", {"pattern": "**/config.json", "path": "/Users/x"}, whole), ("Glob", {"pattern": "Library/**/*.sqlite", "path": "/Users/x"}, whole),
                   ("Glob", {"pattern": "**/*", "path": "/Users/x/Library"}, whole), ("Glob", {"pattern": lib + "Application Support/Ko*/**"}, whole),
                   ("Glob", {"pattern": lib + "Application Support/[K]ontor/**"}, whole), ("Grep", {"pattern": "iban", "path": "/Users/x"}, home),
-                  ("Grep", {"pattern": "iban", "path": "/Users/x/", "type": "json"}, home), ("mcp__remote-devices__files__search", {"query": "iban", "folder": "~"}, home)]
+                  ("Grep", {"pattern": "iban", "path": "/Users/x/", "type": "json"}, home), ("Grep", {"pattern": "iban", "path": "/"}, home),
+                  ("Glob", {"pattern": "**/*.json", "path": "/"}, home), ("mcp__remote-devices__files__search", {"query": "iban", "folder": "~"}, home)]
         g = guard_module()
         for tool, given, why in cases:
             self.assertIn(why, g.mac_problem(dict(given, _host="Mac"), tool), (tool, given))
@@ -562,7 +564,9 @@ class MacGuard(unittest.TestCase):
                  "tailscale status", "ls ~/Library/Group\\ Containers | grep tailscale", "xattr -l ~/Applications/Kontor/Kontor.app", "echo $HOME; ls ~",
                  "cd ~/Applications/Kontor && git log --oneline -3", "launchctl unload %s; cd ~/Applications/Kontor && git pull && launchctl load %s" % (plist, plist),
                  "cd ~/Applications/Kontor && python3 kontor.py version && ls ~/Library/LaunchAgents", "ls -la ~/Applications/Kontor ~/Library/LaunchAgents",
-                 "ls -la ~ | grep -i kontor", "ls -ltr ~/Downloads", "grep -rn kontor ~/Library/Logs", "find ~/Applications/Kontor -name '*.pyc' -delete", "cp notes.txt ~")
+                 "ls -la ~ | grep -i kontor", "ls -ltr ~/Downloads", "grep -rn kontor ~/Library/Logs", "find ~/Applications/Kontor -name '*.pyc' -delete", "cp notes.txt ~",
+                 "cd ~/Applications/Kontor && grep -rn 'def ' src | cut -d / -f2 | sort | uniq -c",       # (a lone / after the search: no root)
+                 "cd ~/Applications/Kontor && find src -name '*.py' | tr / . | head", "ls /")
         cases = [("Bash", {"command": line}) for line in lines] + [
             ("Read", {"file_path": app + "/src/server/storage.py"}), ("Read", {"file_path": app + "/CLAUDE.md"}), ("Read", {"file_path": app + "/docs/rules/security.md"}),
             ("Edit", {"file_path": app + "/install.sh", "old_string": 'PLIST="$HOME/Library/LaunchAgents/de.kontor.service.plist"', "new_string": "PLIST=x"}),

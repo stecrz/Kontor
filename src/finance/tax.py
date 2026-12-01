@@ -8,11 +8,11 @@ MoneyMoney kategorisiert ist -- je Jahr und Entitaet:
   (z.B. "Vermietung\\Musterstrasse\\Mieteinnahmen"); Objekte entstehen allein aus
   den Kategorienamen -- beliebig viele je Entitaet, nichts ist fest verdrahtet
 * Schuldzinsen je Darlehenskonto (Zins-/Gebuehrenbuchungen), Objekt-Zuordnung
-  ueber steuer.objekt_darlehen oder automatisch bei genau einem Objekt
-* AfA als manueller Wert je Objekt und Jahr (steuer.afa), nicht gebucht
+  ueber tax.property_loans oder automatisch bei genau einem Objekt
+* AfA als manueller Wert je Objekt und Jahr (tax.depreciation), nicht gebucht
 * Privat: Zuordnung der Kategorien zu Steuerpositionen (Anlage N/KAP/V,
   Sonderausgaben, aussergewoehnliche Belastungen, §35a, Spenden, Steuern)
-  ueber steuer.positionen, mit Namensheuristik als Standard
+  ueber tax.positions, mit Namensheuristik als Standard
 * Anteil des Gesellschafters (aus den Beteiligungsregeln) am GbR-Ergebnis
 """
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _position_for(path: str, mapping: Dict[str, str]) -> str:
 
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
               immo_afa: Optional[Dict[str, Dict[str, float]]] = None) -> dict:
-    """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn steuer.afa nichts vorgibt)."""
+    """immo_afa: Objektname -> {Jahr: AfA} aus den Immobilienkalkulationen (gilt, wenn tax.depreciation nichts vorgibt)."""
     if bereiche is None:
         from core import bereiche_for
         bereiche = bereiche_for(ledger, config)

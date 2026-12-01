@@ -72,8 +72,8 @@ def _safe(s: str, n: int = 40) -> str:
 
 def own_ids(entries: List[dict]) -> List[dict]:
     """The entries of an index, each with an id of its own: one whose id an entry before it carries gets a new one. Kontor
-    gives no id twice -- an index from outside can hold one (a backup read back: an older Kontor made short ids without
-    looking, a file can be changed by hand), and with one id twice neither entry could be changed or removed (_one)."""
+    gives no id twice -- an index from outside can hold one (a backup read back, changed by hand), and with one id
+    twice neither entry could be changed or removed (_one)."""
     taken = {e.get("id") for e in entries}
     seen: set = set()
     out = []

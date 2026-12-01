@@ -332,7 +332,7 @@ def tuning(model_id: str) -> Dict[str, Any]:
 
 
 def template_caps(props: Any) -> Dict[str, Any]:
-    """What llama.cpp's /props says of the running model, every value checked (see LocalAI._caps)."""
+    """What llama.cpp's /props says of the running model, every value checked (see LocalAI.caps)."""
     if not isinstance(props, dict) or not isinstance(props.get("chat_template_caps"), dict):
         return {}
     c = props["chat_template_caps"]

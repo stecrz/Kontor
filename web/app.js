@@ -1651,7 +1651,6 @@ async function openItems(D) {
 async function vUebersicht() {
   const D = B();
   if (!D) return S.setup || !S.DATA ? `<div class="card"><div class="v s">${t('willkommen_bei_kontor')}</div><div class="d">${t('die_einrichtung_fuehrt_dich_durch')}</div><div class="actions"><a href="#setup"><button>${t('einrichtung_oeffnen')}</button></a></div></div>` : noArea();
-  const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
   const items = await openItems(D);
   // beside the monthly chart (lower right): what is open, each line leads where it is done -- the list scrolls if long
   const todo = items.length ? `<div class="card ov-todo" data-ov="todo" data-ex="overview.todo"><div class="ov-head"><b>${t('ov_offen')}</b><span class="ov-fig"><span class="ov-s">${items.length}</span></span></div><div class="ov-todo-l">${items.map(([k, x, href]) => `<a href="${href}" class="ov-todo-i ${k}" title="${esc(x)}"><i class="ov-todo-d"></i><span>${esc(x)}</span><span class="ov-todo-c" aria-hidden="true">›</span></a>`).join('')}</div></div>` : '';
@@ -4251,6 +4250,8 @@ function vPlanExtras(D) {
   }
   if (!loanIds.length) h += `<tr><td colspan="5" class="muted">${t('keine_darlehenszeilen_im_kapitalfluss')}</td></tr>`;
   h += '</tbody></table></div>';
+  // a calculation's rate the report cannot tell for certain is held by a row by category or not: said, with where it is planned
+  if ((D.plan_notes || []).length) h += `<div class="note" data-ex="planning.loans.notes">${D.plan_notes.map(esc).join('<br>')}</div>`;
   const leafs = D.balance.rows.filter(r => !r.group && r.role !== 'cash');
   const others = Object.entries((S.DATA && S.DATA.area_names) || {}).filter(([k]) => k !== S.area);
   h += `<h2>${t('wertentwicklung_je_konto_0', hq('wertentwicklung'))}</h2><div class="wrap auto" data-ex="planning.appreciation"><table class="plain pl-form pl-acc"><thead><tr><th>${t('konto_2')}</th><th>${t('position')}</th><th class="num">${t('pct_pa')}</th><th class="num">${t('basis_eur')}</th><th>${t('kopplung_an_bereich')} ${hq('wert_bereich')}</th><th class="num">${t('anteil')}</th><th></th></tr></thead><tbody>`;
@@ -7351,10 +7352,12 @@ async function readPkgFile(file) {
     }
     // a backup that is not encrypted: written before Kontor encrypted them all (3.9.27) -- too old to load, said as the service
     // says it of any file too old; never taken for a package
-    if (obj.kontor_backup) throw new Error(t('s_datei_zu_alt', obj.version || '?'));
+    if (obj.kontor_backup) throw new Error(t('s_datei_zu_alt', obj.version || '?', FILE_SINCE));
     PKG = obj; if (!PKG.config) { if (PKG.loans || PKG.balance) PKG = {kontor_package: 1, name: file.name, config: PKG}; else throw new Error(t('err_kein_paket')); } PKG_UNRES = null; pkgPreview(); }
   catch (e) { toast(t('datei_unlesbar') + e.message, 5000); }
 }
+
+const FILE_SINCE = '3.18.0';      // packages and backups: only from this version on (core.FILE_FORMAT_SINCE; held equal by test_rules.FileFormatTests)
 
 // ---------------------------------------------------------------- Updates
 function clHtml(md, hv = 'h3') {

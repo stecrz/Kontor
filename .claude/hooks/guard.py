@@ -73,7 +73,12 @@ IN_PATH = r"(?:(?<=/)|\b(?:cd|pushd)\s+|^)"                                 # ..
 ALONE = r"(?<![\w./~-])(?:\./|\$\w+/|\$\{\w+\}/)?%s(?![\w.])"              # a name that begins a path (Kontor, $D/Kontor -- not ~/Applications/Kontor, kontor.py)
 NOT_IN = r"(?<![\w/.~$)}\]*?-])"
 HOMES = NOT_IN + r"(?:~[\w.-]*|\$HOME\b|\$\{HOME\}|/Users/[^\s,/;&|)}<>`]+)"
-HOME_ITSELF = r"(?:" + HOMES + r"/*|" + NOT_IN + r"(?:/Users/*|/))" + END + r"|(?<![\w/.-])cd[ \t]*(?=[;&|)\n]|$)"     # ~, $HOME, /Users/x, / -- and where a bare `cd` leads
+HOME_ITSELF = r"(?:" + HOMES + r"/*|" + NOT_IN + r"/Users/*)" + END + r"|(?<![\w/.-])cd[ \t]*(?=[;&|)\n]|$)"     # ~, $HOME, /Users/x -- and where a bare `cd` leads
+# the disk's root as what is gone through: a field of its own (a tool's folder), the folder `cd` leads to, or an argument of a
+# program that goes through folders -- never a lone `/` elsewhere in the line (`cut -d / -f2`, `tr / .` after a search in src)
+ROOT = r"/+[*?]*" + END                          # (also everything right below it: /*)
+ROOT_TARGET = (r"(?:^" + ROOT + r"|(?<![\w/.-])(?:cd|pushd)\s+" + ROOT + r"|(?<![\w.-])(?:find|fd|rg|ag|ack|tree|du|tar|bsdtar|zip|rsync"
+               r"|ditto|cpio|mdfind|[ez]?grep|fgrep|cp|scp|diff|ls)(?![\w.-])[^\n;|&]*?" + NOT_IN + ROOT + r")")
 # a program that goes through everything below a folder: searching, listing in depth, packing, copying
 DEEP_IN = (r"(?<![\w.-])(?:find|fd|rg|ag|ack|tree|du|tar|bsdtar|zip|rsync|ditto|cpio|mdfind)(?![\w.-])|--recursive|\*\*"
            r"|(?-i:(?<![\w-])-[A-Za-z]*R)|(?<![\w.-])(?:[ez]?grep|fgrep|cp|scp|diff)\s[^\n;|&]{0,300}?(?<![\w-])-[A-Za-z]*[ra]")
@@ -91,6 +96,7 @@ RULES = [
              + r"|" + NOT_IN + r"/Users/+[^\s,/]*[*?\[{]|(?<=/)library/[^\n;|&<>]{0,200}?/\.\.(?:(?=/)|" + END + r")",), WHOLE, False),
     (False, (HOME_ITSELF, r"(?<![\w./-])library" + OPEN), WHOLE, False),        # `cd ~`, then `Library` alone
     (False, (HOME_ITSELF, DEEP_IN), HOME, False),
+    (False, (ROOT_TARGET, DEEP_IN), HOME, False),
 ]
 # fields of the usual tools that only write or seek a text: nothing is opened by them (an Edit in the program folder whose
 # lines name the data folder; what Grep seeks in the files) -- a tool of the attached machine: every field counts

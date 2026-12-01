@@ -4928,7 +4928,7 @@ class Receipts(_Assist):
         self.assertEqual(self.call("/api/receipts/remove", {"id": left[1]["id"], "delete_file": True}), (200, {"ok": True}))
         bl = RC.Belege(self.store, self.app.config)
         self.assertEqual([(e["id"], e["path"]) for e in bl.entries()], [(ids[0], a["path"])]); self.assertTrue(os.path.isfile(full(a)))
-        # a backup read back with one id twice (an older Kontor's short ids): each entry comes with its own, the first keeps it
+        # a backup read back with one id twice (a file changed by hand): each entry comes with its own, the first keeps it
         twice = [{"id": "abc123", "tx_id": 1, "path": "2024/a_abc123.pdf", "date": "2024-03-01", "name": "A", "note": ""},
                  {"id": "abc123", "tx_id": 2, "path": "2024/b_abc123.pdf", "date": "2024-05-01", "name": "B", "note": ""},
                  {"id": "def456", "tx_id": 3, "path": "2024/c_def456.pdf", "date": "2024-06-01", "name": "C", "note": ""}]

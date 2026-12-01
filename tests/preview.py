@@ -7,6 +7,7 @@ Without routes: all main pages. Booked as on a first sync with everything new (n
 switched on with the tests' stand-in for llama.cpp (no model, nothing downloaded).
 All names, accounts and amounts come from tests/fixtures.py and are made up."""
 import argparse
+import json
 import os
 import sys
 import tempfile
@@ -27,6 +28,14 @@ PAGES = ["#overview", "#balance", "#cashflow", "#planning", "#properties", "#tax
          "#setup", "#accounts", "#accounts/positions", "#accounts/rules", "#settings", "#settings/moneymoney", "#settings/assistant", "#settings/updates", "#assistant",
          "#log", "#help"]
 SIZES = {"mac": dict(viewport={"width": 1360, "height": 820}), "iphone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)}
+
+
+def device_storage(ctx, items: dict) -> None:
+    """What the page reads from the device (language, theme, colour scheme: {"kontor.lang": "en", ...}) set in every page of
+    the context before its first script runs -- no reload: the page loads anew by itself when the language it finds is not
+    Kontor's, and a script still at work on it then ends with "Execution context was destroyed"."""
+    ctx.add_init_script("(items => { try { for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v); } catch (e) {} })(%s)"
+                        % json.dumps(items))
 
 
 def main() -> None:
@@ -58,21 +67,21 @@ def main() -> None:
             # LANGUAGE on Linux, --lang elsewhere --, what the page formats itself follows the context's locale)
             locale = "en-GB" if a.lang == "en" else "de-DE"
             b = p.chromium.launch(args=["--lang=" + locale], env=dict(os.environ, LANGUAGE=locale.replace("-", "_")))
-            first = b.new_page(locale=locale, **SIZES["mac"])
-            first.goto(url); first.evaluate("l => localStorage.setItem('kontor.lang', l)", a.lang); first.reload()
+            fctx = b.new_context(locale=locale, **SIZES["mac"])
+            device_storage(fctx, {"kontor.lang": a.lang})
+            first = fctx.new_page()
+            first.goto(url)
             first.wait_for_selector("#login-pw")
             first.fill("#login-pw", "sehr-geheimes-passwort"); first.fill("#login-pw2", "sehr-geheimes-passwort"); first.click("#login-btn")
             first.wait_for_selector("#shell:not(.hidden)")
-            cookies = first.context.cookies()
+            cookies = fctx.cookies()
             for size in sizes:
                 for theme in themes:
                     ctx = b.new_context(color_scheme="dark" if theme == "dunkel" else "light", locale=locale, **SIZES[size])
                     ctx.add_cookies(cookies)
+                    device_storage(ctx, {"kontor.lang": a.lang, "kontor.theme": "light" if theme == "hell" else "dark",   # dark is the default
+                                         "kontor.palette": a.palette})
                     pg = ctx.new_page()
-                    pg.goto(url); pg.evaluate("l => localStorage.setItem('kontor.lang', l)", a.lang)
-                    pg.evaluate("t => localStorage.setItem('kontor.theme', t)", "light" if theme == "hell" else "dark")   # dark is the default
-                    pg.evaluate("p => localStorage.setItem('kontor.palette', p)", a.palette)
-                    pg.reload()
                     for route in a.routes or PAGES:
                         pg.goto(url + route); pg.wait_for_timeout(1500)
                         if a.js:

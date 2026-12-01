@@ -2732,6 +2732,17 @@ class Privacy(unittest.TestCase):
             W._date([], q)
         self.assertLess(time.time() - began, 10)
 
+    def test_a_day_of_birth_glued_to_its_month(self):
+        """The fourth review before 3.18.0: the month glued to the day, as a passport or a ticket writes it (21NOV1990), also
+        behind an ending (21stNov1990) -- it went out again for a while. A number glued to a word before it stays none
+        (Covid-19, G20), and so does a word that only begins like a month."""
+        for q in ("Mustermann 21NOV1990", "geboren am 21Nov1990", "Mustermann 03APR1985", "21NOV90 Rente", "Mustermann 21November1990", "Mustermann 21stNov1990",
+                  "DOB 21NOV1990", "Reisepass 03MAR85 Mustermann", "geb. 3Dez1985", "Mustermann 21stenNovember1990", "Mustermann 21STNOV1990", "Mustermann 21Mär1990",
+                  "Mustermann 21Novembre1990", "born 21Nov", "Geburtsdatum 21NOV"):
+            self.assertIn("contains a date", W.privacy_problem(q, self.NONE), q)
+        for q in ("3Marken 2025", "10Jahre 2025", "12Monate 2025", "1stockholder 2025", "Frist 21Nov", "Top10 Mai 2026", "5G Mai 2026 Ausbau", "3Dezimalstellen 2025"):
+            self.assertFalse(W._date([], q), q)
+
     def test_public_codes_only_to_their_own_source(self):
         self.assertEqual(W.privacy_problem("5493001KJTIIGC8Y1R12", self.NONE, source="gleif"), "")
         self.assertTrue(W.privacy_problem("5493001KJTIIGC8Y1R12", self.NONE, source="wikipedia"))

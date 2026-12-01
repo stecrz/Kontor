@@ -3,7 +3,8 @@
 Kontor ist ein lokaler Dienst (Python, nur Standardbibliothek) mit Web-Oberfläche (`web/`), der auf den Daten von
 MoneyMoney (macOS) arbeitet. Er läuft als launchd-Dienst beim Nutzer und startet sich selbst neu, sobald sich `VERSION` ändert.
 Er läuft in seinem eigenen, aktuellen Python in seinem Ordner (bei der Installation geladen, siehe Sicherheit); Apples Python 3.9
-startet nur den Starter – keine Rücksicht mehr auf 3.9 im übrigen Code.
+startet nur den Starter – keine Rücksicht mehr auf 3.9 im übrigen Code, außer dass er dort lesbar bleibt: Installation und
+Kommandozeile laden ihn im Python des Macs, bevor es Kontors eigenes gibt (`test_python`, „what the other commands load“).
 Der Nutzer will Ergebnisse, keine Zwischenstände: selbstständig arbeiten, fragen nur bei echten Produktentscheidungen.
 
 ## Ziel
@@ -60,7 +61,7 @@ Einzelheiten: `docs/rules/tests.md`. Was Claude selbst prüft und mitpflegt, hä
 
 | | Kleine Version (dritte Stelle) | Großer Versionssprung (zweite Stelle) – Skill `major` |
 |---|---|---|
-| Tests | neue Tests für jede Änderung (Normal-, Sonder-, Fehlerfall; Rechenlogik mit Abstimmung auf den Cent); `release.py`: Code-Checks, betroffene Tests ohne Browser, Rechenlogik mit 400 Zufallsfällen, Starter mit Python 3.9, neue Browser-Tests der Änderung über `--tests` | GitHub und der letzte Nachtlauf grün; zusätzlich eigene Sonder- und Fehlerfälle, alte Funktionen gezielt nachgeprüft |
+| Tests | neue Tests für jede Änderung (Normal-, Sonder-, Fehlerfall; Rechenlogik mit Abstimmung auf den Cent); `release.py`: Code-Checks, betroffene Tests ohne Browser, Rechenlogik mit 400 Zufallsfällen, Starter mit Python 3.9, nichts Persönliches (auch in Betreff und Changelog), neue Browser-Tests der Änderung über `--tests` | GitHub und der letzte Nachtlauf grün; zusätzlich eigene Sonder- und Fehlerfälle, alte Funktionen gezielt nachgeprüft |
 | Ansehen | geänderte Seite mit `ui-check` (Mac hell, iPhone dunkel) | jede Seite hell/dunkel, Mac/iPhone; Verlinkungen, Hilfe-Icons, Tooltips |
 | Unabhängig | `reviewer` bei neuen Wegen nach außen, Schreiben nach MoneyMoney, Zugang und Daten | `reviewer` auf alles seit dem letzten Sprung, auch Rechenlogik |
 | Mitpflegen | Texte und Tooltips de + en, `docs/ui`, deutsche Hilfe (nur der betroffene Abschnitt, nur wenn sich Bedienung oder Verhalten ändert), Fahrplan | englische Hilfe (alle seit dem letzten Sprung geänderten Abschnitte), README, Bilder für Hilfe und README, `HIGHLIGHTS.md`, Einheitlichkeit |
@@ -120,7 +121,7 @@ einer dort genannten Datei den Abschnitt lesen** (nur ihn, nicht die ganze Datei
 - **Claude als Recherche-Stufe** (`web_search.py (claude_*), web_reader.ask_claude`): Nur mit eigenem API-Schlüssel, immer mit Karte und Klick, Filter gegen eigene Daten, Tagesgrenze. → [docs/rules/security.md#claude-als-recherche-stufe](docs/rules/security.md#claude-als-recherche-stufe)
 - **Gedächtnis** (`memory.py, assistant.py (_notice, _rests_on)`): Notizen schreibt nur Kontor, nur aus den Worten des Nutzers (bzw. gekennzeichnet aus der Antwort), nie Zugangsdaten; Export/Import nur am Mac. → [docs/rules/security.md#gedaechtnis](docs/rules/security.md#gedaechtnis)
 - **Mac-App** (`mac_app.swift, mac_app.py`): Nur ein Fenster um 127.0.0.1, Mikrofon nur für Kontors Seite, keine eigenen Verbindungen. → [docs/rules/security.md#mac-app](docs/rules/security.md#mac-app)
-- **Eigenes Python** (`pyboot.py, pyruntime.py, pyselftest.py`): Fester, geprüfter Build, nur nach Klick; nur der Starter läuft mit 3.9 und fällt nie aus, der übrige Code nur im eigenen Python. → [docs/rules/security.md#eigenes-python](docs/rules/security.md#eigenes-python)
+- **Eigenes Python** (`pyboot.py, pyruntime.py, pyselftest.py`): Fester, geprüfter Build, nur nach Klick; nur der Starter läuft mit 3.9 und fällt nie aus, der übrige Code nur im eigenen Python (im Python des Macs bleibt er lesbar – für Installation und Kommandozeile). → [docs/rules/security.md#eigenes-python](docs/rules/security.md#eigenes-python)
 - **Fremdes wird benannt** (`components.py, NOTICE`): Alles Fremde mit Version, Lizenz (nachgeschlagen, nie geraten), Herkunft. → [docs/rules/security.md#fremdes-wird-benannt](docs/rules/security.md#fremdes-wird-benannt)
 - **Updates** (`updates.py, update_guard.py`): Kontor nie von selbst installiert; die Prüfung vor dem Update meldet jeden neuen Weg nach außen – Aufrufe nach außen in kleinen, in `CHECKED` eingetragenen Funktionen (höchstens 70 Zeilen). → [docs/rules/security.md#updates](docs/rules/security.md#updates)
 - Keine Passwörter oder Zugangsdaten speichern, protokollieren oder zwischenspeichern; Datenordner verschlüsselt. Einzige Ausnahmen: der

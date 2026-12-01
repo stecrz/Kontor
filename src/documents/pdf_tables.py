@@ -196,7 +196,7 @@ def _prose(row: List[Word], unit: float) -> bool:
 
 def _fuse(cells: List[Cell], unit: float) -> List[Cell]:
     """A mark S or H standing alone close behind a figure belongs to that figure. (A sign standing alone is settled later,
-    with the columns: _sign.)"""
+    with the columns: _signs.)"""
     out: List[Cell] = []
     for c in cells:
         if out and len(c.words) == 1 and c.text in ("S", "H") and amountlike(out[-1].text) and not re.search(r" [SH]$", out[-1].text) \

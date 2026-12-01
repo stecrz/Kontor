@@ -714,7 +714,3 @@ class Bridge:
                 if x["id"] == int(tx_id) and category is not None:
                     path = w.category_paths().get(category, category)
                     x["category"], x["categoryPath"] = path.split("\\")[-1], path
-
-
-def worlds(names=None) -> List[World]:
-    return [World(n) for n in (names or FIXED)]

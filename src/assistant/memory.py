@@ -307,7 +307,7 @@ _SECRET_N = (r"(?:(?:karten|handy|sim|konto|online|banking|ec|giro|app|super|tel
              r"|handy|i?phone|ipad|smartphone|tablet|laptop|mac|pc|computer|safe|garagen?|haust(?:ü|ue)r|tor|router|karten|zahlen"
              # ... of what is locked with digits: Garagentor-Code, Schlüsselkasten-Code, Alarmanlagen-Code, Kellertür-Code
              r"|(?:garagen|hof|einfahrts|roll)tor|[A-Za-zÄÖÜäöüß]*t(?:ü|ue)r|(?:schl(?:ü|ue)ssel|brief)kasten|alarmanlagen?|schlie(?:ß|ss)fach|spind|keller|fahrrad|schloss|eingangs?"
-             r"|b(?:ü|ue)ro|wohnungs?)[\s-]?codes?"
+             r"|b(?:ü|ue)ro|wohnungs?|depot|app|portal|konto|(?:online-?)?banking)[\s-]?codes?"      # ... and of where one signs in: Depot-Code, App-Code
              r"|(?:display|bildschirm|handy|tasten|ger(?:ä|ae)te|code)[\s-]?sperren?")       # Displaysperre: 258025
 _SECRET_L = (r"[%s]*kombination(?:en)?|(?:zahlen|fahrrad|vorh(?:ä|ae)nge|koffer|b(?:ü|ue)gel|ketten|spind)schl(?:o|ö|oe)ss(?:es|er|ern)?|[%s]*tresor(?:e|s|en)?"
              r"|(?-i:[A-ZÄÖÜ][a-zäöüß]*schl(?:o|ö|oe)ss(?:es|er|ern)?|Schl(?:o|ö|oe)ss(?:es|er|ern)?|Spind(?:e|es|s)?|Safes?)"        # (the nouns, with their capital: "safe", "beschloss" are everyday words)
@@ -367,12 +367,23 @@ _KEY_GROUPS = re.compile(r"(?<![A-Za-z0-9-])(?:[A-Z0-9]{4,6}-){3,}[A-Z0-9]{4,6}(
 # where one signs in -- behind it, after ":" or a "/", a word shaped like a password tells one (Zugang Elster: Tulpe#99, Onlinebanking mmuster/Tulpe99)
 _ACCESS = re.compile(r"(?<![%s])(?:[%s]*zug(?:ang|(?:ä|ae)nge)|online-?banking|wlan|wi-?fi|icloud|anmeld(?:ung|ename))(?![%s])" % (_L, _L, _L), re.I)
 _MAIL = re.compile(r"[\w.+-]{1,64}@[\w-]+\.[\w.-]+")
-# what a code or a key belongs to when it is none to open anything with -- right before or behind it: a payment's reference, a line of a form, a cost centre, how costs are shared
+# what a code or a key belongs to when it is none to open anything with: a payment's reference, a line of a form, a cost centre, how costs are shared
 _REFERENCE = re.compile(r"(?<![%s])(?:verwendungszweck(?:e|s)?|kostenstellen?|kostenverteilung|umlagen?|verteilung|nebenkosten|betriebskosten|miteigentumsanteile?|mietspiegel"
                         r"|abrechnung(?:en)?|rechnung(?:en)?|zeile|(?-i:Anlage\s+[A-Z]+)|steuerklasse|lohnsteuer[%s]*)(?![%s])" % (_L, _L, _L), re.I)       # (not a transfer: its code is a TAN)
-_OF = re.compile(r"(?:\s+(?:der|des|die|den|dem|das|f(?:ü|ue)rs?|zur|zum|im|in|vom|von|auf|of|for|the)(?![%s])){0,3}\s*" % _L, re.I)       # (Schlüssel der ..., Code für die ...)
-_ISIN, _WKN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}\d"), re.compile(r"[A-Z0-9]{6}")           # a security by its number: no code to open anything with ...
-_DEPOT = re.compile(r"(?<![%s])(?:depots?|wkn|isin|wertpapier[%s]*|aktien?|etfs?|fonds|positionen?|st(?:ü|ue)ck|anteile?|ticker)(?![%s])" % (_L, _L, _L), re.I)       # ... the WKN where one speaks of securities
+# ... right at the code word: behind it as what it belongs to (Schlüssel der Kostenstelle, Code für die Umlage), or before it as what it is
+# (Verwendungszweck: Code ..., Der Verwendungszweck ist immer der Code ...)
+_OF = re.compile(r"(?:\s+(?:der|des|die|den|dem|das|f(?:ü|ue)rs?|zur|zum|im|in|vom|von|auf|of|for|the)(?![%s])){0,3}\s*" % _L, re.I)
+_REFERS = re.compile(r"%s(?:\s*[:=]|\s+(?:ist|lautet|is))?(?:\s+(?:immer|stets|jeweils|always|der|die|das|den|dem|ein|eine|einen|the|a)(?![%s]))*\s*$" % (_REFERENCE.pattern, _L), re.I)
+# what one unlocks or signs in to: in a sentence that names it, a code is never a payment's or a security's (Rechnung bezahlt, der Code fürs Tor ist 4711)
+_OPENS = re.compile(r"(?<![%s])(?:[%s]*t(?:ü|ue)r(?:e|en)?|(?:[%s]*(?:garagen|hof|einfahrts|roll|garten|haus|park|eingangs))?tor(?:e|es)?|[%s]*garagen?|(?:[%s]+-)?apps?|bankingapp"
+                    r"|[%s]*kont(?:o|os|en)|[%s]*zug(?:ang|(?:ä|ae)nge)|log-?ins?|anmeld[%s]*|portal[%s]*|[%s]*banking|[%s]*karten?|handys?|smartphones?|i?phones?|telefon[%s]*|tablets?|ipads?"
+                    r"|laptops?|computer|pcs?|macs?|macbooks?|bildschirm[%s]*|displays?|tresor[%s]*|safes?|[%s]*schl(?:o|ö|oe)(?:ss|ß)(?:es|er|ern)?|schlie(?:ß|ss)f(?:a|ä|ae)ch(?:er|ern)?"
+                    r"|spind[%s]*|alarm[%s]*|[%s]*kasten|keller|fahrr(?:a|ä|ae)d(?:er|ern)?|b(?:ü|ue)ros?|wohnung(?:en)?|router|wlan|wi-?fi|autos?"
+                    r"|doors?|gates?|garages?|vaults?|locks?|lockers?|cards?|accounts?|devices?)(?![%s])" % ((_L,) * 19), re.I)
+_ISIN, _WKN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}\d"), re.compile(r"[A-Z0-9]{6}")           # a security by its number: an ISIN with its check digit ...
+_WKN_SAID = re.compile(r"(?<![%s])(?:wkn|isin)(?![%s])" % (_L, _L), re.I)                 # ... a WKN where "WKN" names it (Code (WKN) A0F5UF)
+_OWNER, _YEAR = re.compile(r"[%s]+(?:-[%s]+)*[ \t]+" % (_L, _L)), re.compile(r"(?:19|20)\d\d")       # (Code für die Garage 2580: what it opens, then its value)
+_PIECES = re.compile(r"\s*,?\s*\d+(?:[.,]\d+)?\s*(?:st(?:ü|ue)ck|stk\.?|anteile?|shares?)(?![%s])" % _L, re.I)       # ... or how many one holds of it (Code A0F5UF, 120 Stück)
 # a secret said to be a day or a year of someone's life, with the day behind it (... ist das Geburtsdatum von Oma: 12.03.1941, ... ist das Hochzeitsjahr 2011)
 _DAY_OF_LIFE = re.compile(r"(?:(?<![%s])(?:ist|sind|lautet|wie|is|like)|[:=])\s*(?:(?:das|der|die|den|dem|mein[%s]*|dein[%s]*|unser[%s]*|sein[%s]*|ihr[%s]*|the|my|our|her|his)\s+)?"
                           r"(?:geburts(?:datum|tag|jahr)|hochzeits(?:tag|jahr|datum)|jahrestag|birthday|birth\s?(?:date|year)|date\s+of\s+birth|anniversary|wedding\s+(?:day|date|year))" % ((_L,) * 6), re.I)
@@ -729,15 +740,30 @@ def _answer_said(s: str) -> bool:
 
 def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
     """Whether a sentence that names a secret (found: where, and of which kind) also holds its value."""
-    refers = lambda a, b: _REFERENCE.search(s, max(0, a - 40), a) is not None or _REFERENCE.match(s, _OF.match(s, b).end()) is not None
-    found = [f for f in found if not (f[2] == "w" and refers(f[0], f[1]))]      # a code or a key of a payment, a form, a cost centre: none to open anything with
+    seen: Dict[str, bool] = {}
+
+    def opens() -> bool:                                 # a door, an app, a card ... in the sentence: no code there is a payment's or a security's
+        if "opens" not in seen:                          # (looked for once, and only where it decides)
+            seen["opens"] = _OPENS.search(s) is not None
+        return seen["opens"]
+
+    def refers(a: int, b: int) -> bool:                  # a code or a key of a payment, a form, a cost centre: none to open anything with
+        of = _OF.match(s, b)
+        if of.group(0).strip():                          # what it belongs to, right behind it: Schlüssel der Kostenstelle -- not "Code für die Garage"
+            return _REFERENCE.match(s, of.end()) is not None
+        return _REFERS.search(s, max(0, a - 60), a) is not None      # ... or what it is, right before it: Der Verwendungszweck ist immer der Code ...
+    found = [f for f in found if not (f[2] == "w" and refers(f[0], f[1]) and not opens())]
     if not found:
         return False
     ends = {b for _, b, _ in found}
     own = lambda a, b: any(a < y and x < b for x, y, _ in found)       # (a part of the secret word itself: CVV2, FileVault-...)
     code = lambda v: bool(v) and _COUNT.fullmatch(v) is None and v.lower() not in _NO_VALUE and any(c.isdigit() for c in v) and (any(c.isalpha() for c in v) or sum(c.isdigit() for c in v) >= 3)
-    ident = lambda v: (_ISIN.fullmatch(v) is not None and _luhn("".join(str(int(c, 36)) for c in v))) \
-        or (_WKN.fullmatch(v) is not None and _DEPOT.search(s) is not None)      # a security's number behind "Code": an ISIN with its check digit, a WKN where one speaks of securities
+
+    def ident(a: int, got: Any) -> bool:                 # a security's number behind "Code" (a: where the word begins, got: the value)
+        v = got.group(0).strip(".:!?")
+        if _ISIN.fullmatch(v) is not None and _luhn("".join(str(int(c, 36)) for c in v)):
+            return not opens()                           # an ISIN with its check digit
+        return _WKN.fullmatch(v) is not None and (_WKN_SAID.search(s, max(0, a - 12), got.start()) is not None or _PIECES.match(s, got.end()) is not None) and not opens()
     told = _DAY_OF_LIFE.search(s, min(b for _, b, _ in found))
     if told is not None and re.search(r"\d{2}", s[told.end():]) and any(k != "q" for _, _, k in found):
         return True                                      # a day of someone's life as the secret, with the day: ... ist das Geburtsdatum von Oma: 12.03.1941
@@ -813,7 +839,7 @@ def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
             if len(v) < 3 or _COUNT.fullmatch(v) is not None:
                 continue
             if kind != "p":
-                if code(v) and not (kind == "w" and ident(v)):
+                if code(v) and not (kind == "w" and ident(a, got)):
                     return True
                 continue
             if any(c.isdigit() for c in v):
@@ -838,7 +864,13 @@ def _secret_value(s: str, found: List[Tuple[int, int, str]]) -> bool:
                 return True                              # (not a verb or the like with more behind it: "ist älter als ...", ": siehe Passwortmanager", ": klebt am Monitor")
         if kind == "w":                                  # Code 4711, Key ABCD-1234
             got = _TOKEN.match(s, len(s) - len(s[b:].lstrip(" \t" + _QUOTE)))
-            if got and code(got.group(0).strip(".:!?")) and not ident(got.group(0).strip(".:!?")):
+            if got and code(got.group(0).strip(".:!?")) and not ident(a, got):
+                return True
+            of = _OF.match(s, b)                         # ... also behind what it opens: Code fürs Depot 482913, Code für die Garage 2580
+            owner = _OWNER.match(s, of.end()) if of.group(0).strip() else None
+            got = _TOKEN.match(s, owner.end()) if owner else None
+            v = got.group(0).strip(".:!?") if got else ""
+            if code(v) and _YEAR.fullmatch(v) is None and _UNIT.match(s, got.end()) is None and not ident(a, got):
                 return True
     return False
 
@@ -848,19 +880,24 @@ def secret_problem(text: str) -> bool:
     mark of a service's key before it -- sk-, tvly-, ghp_ ... --, a bare run of hex digits, or a key in groups: ABCD-EFGH-
     IJKL-MNOP); the words of a seed phrase; a card number of any brand (also with its expiry date or check number behind
     it); or a sentence that names a secret -- a password (also "Passw.", "pass:", "p/w"), PIN, TAN, key, code (also of a
-    gate, a door, an alarm, a locked screen), a seed phrase, a card's number or check number, login data, a security
-    question, a lock's combination -- together with a value: a number of three digits and more (also in groups: 47 11), a
-    number written out (siebenundvierzig elf), a word with digits or, for a password, with a capital inside, the word right
+    gate, a door, an alarm, a locked screen, a depot, an app), a seed phrase, a card's number or check number, login data,
+    a security question, a lock's combination -- together with a value: a number of three digits and more (also in
+    groups: 47 11), a number written out (siebenundvierzig elf), a word with digits or, for a password, with a capital
+    inside, the word right
     behind a password's name (WLAN-Passwort Gartenzwerg, Passwort Bank Tulpenfeld, Passwort seit gestern Tulpenfeld) or
     before it (tulpe ist mein Passwort · Tulpenfeld, so heißt mein Passwort), what follows "ist", "lautet", ":", "–" (also
     with "jetzt", "wieder" between) or "nämlich", a value told letter by letter (T u l p e 9 9) or in part (beginnt mit
-    Tulpe und endet mit 77), a day of someone's life said to be the secret, with the day. Without a secret's name:
+    Tulpe und endet mit 77), a code behind what it opens (Code fürs Depot 482913), a day of someone's life said to be the
+    secret, with the day. Without a secret's name:
     opening something with a number (Die Haustür geht mit 1907 auf), an e-mail address or a place to sign in (Zugang,
     Onlinebanking, WLAN) with a word shaped like a password behind it (Zugang Elster: Tulpe#99). A sentence about a secret
     that tells none stays: what it does, where it lies, how it is ("Das Passwort hängt am Kühlschrank", "Passwort: siehe
-    Passwortmanager", "Das Passwort ist Pflicht", "Der Safe steht im Keller", "Kombination aus 60 40"), a code or key of
-    a payment, a form, a cost centre (Der Schlüssel der Kostenstelle ist 4711), a security's number behind "Code" -- and
-    an IBAN. In doubt yes -- the user is told and can say it without the value. A sentence that names more secrets than
+    Passwortmanager", "Das Passwort ist Pflicht", "Der Safe steht im Keller", "Kombination aus 60 40"), a code or key that
+    a payment's reference, a form's line, a cost centre or a share of costs names right at the word (Der Schlüssel der
+    Kostenstelle ist 4711, Der Verwendungszweck ist immer der Code RE-2026-0042), a security's number behind "Code" (an ISIN
+    with its check digit, a WKN that "WKN" names or that pieces are held of: Code A0F5UF, 120 Stück) -- neither where the
+    sentence names a thing one unlocks or signs in to (door, gate, garage, app, account, card, phone, safe) -- and an IBAN.
+    In doubt yes -- the user is told and can say it without the value. A sentence that names more secrets than
     SECRETS_MAX is taken for one: the check stays quick on any text."""
     text = str(text or "")
     for m in _CODE_PART.finditer(text):

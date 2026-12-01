@@ -35,7 +35,7 @@ jobs:
         # runs 1000 and new ones; the click paths only at night (random walks, 4 min for three: user 2026-11-27, few minutes per push)
         include:
           - name: "Python 3.9 (wie auf dem Mac) · nur der Starter"
-            python: "3.9"           # Apple's Python only starts the starter (kontor.py up to pyboot.ready(), pyboot.py): only that stays 3.9-able
+            python: "3.9"           # Apple's Python only starts the starter (kontor.py up to pyboot.ready(), pyboot.py); what install, uninstall and open load must still be readable there (test_python)
             os: ubuntu-24.04
             tests: tests/test_python.py
           - name: "Seiten · Chrome + Safari-Engine"

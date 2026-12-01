@@ -99,11 +99,6 @@ def answer_line(text: str) -> Optional[str]:
     return rest
 
 
-def last_paragraph(text: str) -> str:
-    parts = [p for p in re.split(r"\n\s*\n", (text or "").strip()) if p.strip()]
-    return parts[-1] if parts else ""
-
-
 def matches(value: float, expected: float, tol: float, sign: str = "strict", percent: bool = False) -> bool:
     cands = [value]
     if percent:

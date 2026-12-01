@@ -116,10 +116,24 @@ calculation follow that calculation's terms from what the loan account owes at t
 payment each month, interest at its rate on the debt really left (an extra repayment the calculation does not hold lowers it), the
 rest repays (a loan settled once a year: the ratio of the two debts at the last year end holds for the whole year); where account
 and calculation agree to the euro, exactly the calculation. A kind (Zinsen, Tilgung) such a loan has no row for gets one from the
-calculation -- unless booked elsewhere: since the loan owes, the rows "Nach Kategorie" pay at least 80 % of the calculation's
-figure more a month than before (less what another such loan's rate was found in, plus what another of the user's areas books
-against the loan; the whole rate under one kind counts for both). In doubt the row is planned. "Keine Darlehenszeilen im
-Cashflow." = no such loan.
+calculation -- unless held elsewhere (see planning.loans.notes). "Keine Darlehenszeilen im Cashflow." = no such loan.
+
+### planning.loans.notes — Hinweise zum Darlehensplan
+Which rows hold the rate of a property calculation's loan where the loan has no row of its own for a kind (Zinsen, Tilgung), each
+since the loan owes: what another of the user's areas books against the loan, else the rows "Nach Kategorie" -- they name no loan.
+Those are matched for all loans owing since the same month together (their order does not count), earlier months first. Of all
+ways -- a loan's kinds one by one or its whole rate under one kind, each rate at most once, what is held of a kind paid to at least
+80 % (a rate: the calculation's average of its first 12 months) -- Kontor takes the one closest to what those rows pay a month since
+then (from their first payment on), beyond what they hold of a loan owing since earlier and beyond what they paid before (the
+higher average of the last 12 and the last 3 months) -- unless the rates explain it closer with that ended then (commitment
+interest, a loan this one paid off). Equally close: the one that holds more -- a rate is never planned twice (in the payout month
+alone: less, its first rate may be due later). A kind held there gets no row from the calculation; any other kind does. A row
+by category whose rate moved into the loan's own rows (see planning.table.row) holds no other loan's rate.
+
+One line per loan and kind where that matching is not certain: the other reading (paid before goes on, or ended) holds other
+kinds and comes within a fifth of the figures they differ in (or too many loans owe since one month to try every way). It says
+where the kind is planned: "aus der Kalkulation" (a row of its own beside the row by category) or "dort, nicht aus der
+Kalkulation" (in the row by category). No such case: no line.
 
 ## planning.appreciation — Wertentwicklung je Konto
 One row per account of the area except bank accounts (also liabilities and hidden accounts, tag "ausgeblendet"; kept per account,

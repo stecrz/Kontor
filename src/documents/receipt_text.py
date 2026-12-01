@@ -192,7 +192,8 @@ _RATE = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 # the words that name the total: what is to pay (1st group), the invoice's amount (2nd), a sum (3rd) -- an earlier group counts
 # before a later one (Gesamt 119,00 / Rabatt -19,00 / Zu zahlen 100,00). "Gesamt" only alone or with a word for money behind:
 # Gesamtgewicht, Gesamtmenge and Gesamtersparnis name none
-_TOTAL = re.compile(r"(?i)\b(?:(zu (?:zahlen|(?:ü|ue)berweisen)(?:der betrag)?|zahlbetrag|endbetrag|endsumme|total amount due|amount due|total due|balance due)"
+_TOTAL = re.compile(r"(?i)\b(?:(zu (?:zahlen|(?:ü|ue)berweisen)(?:der betrag)?|zahlbetrag|endbetrag|endsumme|rest(?:betrag|summe)|offener (?:rechnungs)?betrag"
+                    r"|total amount due|amount due|total due|balance due|amount outstanding|outstanding (?:amount|balance)|remaining balance)"
                     r"|((?:gesamt)?rechnungs(?:end|gesamt)?betrag|rechnungssumme|invoice amount|invoice total|grand total)"
                     r"|(gesamt(?:betrag|summe|preis|kosten|brutto)?|summe|total(?: amount)?|betrag|brutto(?:betrag|summe)?))\b")
 _NO_TOTAL = re.compile(r"(?i)[\s:]*(?:savings|saved|ersparnis|gespart|rabatt\w*|discount\w*|punkte|points|gewicht|weight|menge|anzahl|quantity)\b")      # behind such a word: Total savings
@@ -201,6 +202,10 @@ _PART = re.compile(r"(?i)[\s:]*(?:netto|net|mwst|ust|vat|tax|mehrwertsteuer|umsa
 _PART_BEFORE = re.compile(r"(?i)\b(?:netto|net|mwst|ust|vat|tax|steuer)[\s-]+$")                           # ... or before it (USt-Betrag): one amount there is a part, no total
 _PART_LINE = re.compile(r"(?i)(?<![^\W\d_])(?:netto\w*|net|mwst|ust|vat|tax|mehrwertsteuer|umsatzsteuer|steuer)(?![^\W\d_])")      # a line of the tax or the net amount (no Taxi, no Internet)
 _DIRECT = re.compile(r"(?i)[\s:*]*(?:%s[\s:*]*)?" % _MONEY)             # between such a word and its figure: a colon, the money -- "right at it"
+# a word that takes something off (Gutschein, Mengenrabatt, Anzahlung, bereits bezahlt): between two sums the later one is
+# what is left (_left)
+_CUT = re.compile(r"(?i)gutschein|gutschrift|rabatt|nachlass|skonto|anzahlung|vorauszahlung|abschlag|abz(?:ü|ue)glich|abzgl"
+                  r"|bereits (?:be|ge)zahlt|bereits beglichen|coupon|voucher|discount|down payment|already paid")
 # what may stand between a word naming the total and its amounts (net, tax, what is to pay) -- any other word ends them:
 _SEP = re.compile(r"[\s:;,.()\[\]=+*/|'\"·…_]+|[-–—]+(?=\s|$)")
 _ALSO = re.compile(r"(?i)(?:%s|(?:netto|net|gross|mwst|ust|vat|tax|inkl|incl|zzgl|exkl|excl|mehrwertsteuer|umsatzsteuer|steuer)(?!\w)\.?)" % _MONEY)
@@ -268,13 +273,13 @@ def _amounts(line: str, comma: bool = False, named: Tuple[int, ...] = ()) -> Lis
     return out
 
 
-def _named(line: str, at: int, found: Dict[int, Tuple[int, float]], stops: set) -> Tuple[List[float], bool]:
+def _named(line: str, at: int, found: Dict[int, Tuple[int, float]], stops: set) -> Tuple[List[float], bool, int]:
     """What a word naming the total names (it ends at `at`): the amounts behind it, up to the next word that is not the money
     or a word of the tax (EUR, netto, MwSt, inkl. ...) -- "Summe EUR 23,45 Bar 50,00" names 23,45, never what was given or
     a customer's number further on. Passed over: a rate (19 %), a quantity (2 Artikel, 3,5 kg, 3 x 4,00), a date, a day or a
     time behind bis, am, by ... Only here a round amount (45,-) and a whole one named with its money (1190 EUR) are read.
     The second value: a figure stands there that cannot be read as its amount (1 150,00, 1.250 €, a bare 14.12 or 2025 with
-    no amount behind it) -- the total then stays unknown, it is never the largest of the rest."""
+    no amount behind it) -- the total then stays unknown, it is never the largest of the rest. The third: where it ends."""
     got: List[float] = []
     pos, unsure = at, False
     while pos < len(line) and pos not in stops:
@@ -301,7 +306,7 @@ def _named(line: str, at: int, found: Dict[int, Tuple[int, float]], stops: set) 
             unsure = unsure or _FIGURISH.match(line, pos) is not None
             break
         pos = m.end()
-    return got, unsure and not got
+    return got, unsure and not got, pos
 
 
 def _before(line: str, upto: int, found: List[Tuple[int, int, float]]) -> List[float]:
@@ -326,6 +331,56 @@ def _pick(values: List[float]) -> Optional[float]:
     rest = list(values)
     rest.remove(top)
     return top if all(abs(v) <= 0.3 * abs(top) or abs(v) >= 0.75 * abs(top) for v in rest) else None
+
+
+def _taken_off(line: str, n: int, found: List[Tuple[int, int, float]], spans: List[Tuple[int, int]]) -> List[Tuple[Tuple[int, int], float]]:
+    """What line n takes off, outside the stretches its words naming the total hold (spans): the amounts of a stretch with a
+    word that takes off (_CUT: Gutschein, Rabatt, Anzahlung, bereits bezahlt -- such a word with none too: nought), elsewhere
+    a negative amount. Each with where it stands and how much."""
+    out: List[Tuple[Tuple[int, int], float]] = []
+    at, k = 0, 0                                         # (found is in the order of the line: each amount looked at once)
+    for a, b in sorted(spans) + [(len(line), len(line))]:
+        if a > at:
+            while k < len(found) and found[k][0] < at:
+                k += 1
+            mine = []
+            while k < len(found) and found[k][1] <= a:
+                mine.append(found[k])
+                k += 1
+            word = _CUT.search(line, at, a)
+            if word:
+                out.append(((n, word.start()), sum(abs(v) for _, _, v in mine)))
+            else:
+                out += [((n, s), -v) for s, _, v in mine if v < 0]
+        at = max(at, b)
+    return out
+
+
+def _left(sums: List[Tuple[Tuple[int, int], float]], cuts: List[Tuple[Tuple[int, int], float]]) -> Optional[float]:
+    """Of several sums of one weight (Summe, Gesamt, Betrag, Brutto -- each with where it stands), the largest: what is added
+    comes after the net amount (Summe 100,00 / MwSt 19,00 / Brutto 119,00). Where something is taken off between two of them
+    (cuts: a voucher, a discount, a down payment, what was paid already), the later one counts instead of those before it --
+    it is what is left (Summe 24,98 / Gutschein -10,00 / Gesamt 14,98: 14,98, not the larger 24,98) -- unless it is smaller
+    than they less all that was taken off: then nobody can tell, None. A sum so replaced does not count again where a later
+    line repeats it (the tax table's gross before the voucher)."""
+    held: List[float] = []
+    gone: set = set()
+    last, j = None, 0                                    # (both in the order of the text: each cut looked at once)
+    for at, v in sums:
+        off = []
+        while j < len(cuts) and cuts[j][0] < at:
+            if last is not None:
+                off.append(cuts[j][1])
+            j += 1
+        if off and held:
+            if abs(v) < max(abs(x) for x in held) - sum(off) - 0.005:
+                return None
+            gone |= {round(abs(x), 2) for x in held} - {round(abs(v), 2)}
+            held = [v]
+        elif round(abs(v), 2) not in gone:
+            held.append(v)
+        last = at
+    return max(held, key=abs) if held else None
 
 
 def _iban_ok(iban: str) -> bool:
@@ -361,19 +416,21 @@ def read_fields(text: str) -> Dict[str, Any]:
     """What the text of a receipt says, by fixed rules: the amounts, the total, the dates (newest first), valid IBANs and the
     issuer (its first line with letters). Unknown stays out -- a wrong total is worse than none. The total is what a word
     naming it names (_named: the amounts right behind it; of net, tax and what is to pay the largest -- "Summe 100,00 19,00
-    119,00": 119,00). Of several such words: what is to pay (Zu zahlen, Zahlbetrag, Endbetrag, amount due -- the last of
-    them) before the invoice's amount (Rechnungsbetrag) before a sum (Gesamt, Summe, Total, Betrag, Brutto -- the largest);
-    nought is none. A word of at least that weight whose figure cannot be read (1 150,00; net, tax and gross that do not
-    fit) leaves the total out. Only where no such word has an amount behind it on its line, the total is the largest amount
+    119,00": 119,00). Of several such words: what is to pay (Zu zahlen, Zahlbetrag, Endbetrag, Restbetrag, offener Betrag,
+    amount due -- the last of them) before the invoice's amount (Rechnungsbetrag) before a sum (Gesamt, Summe, Total,
+    Betrag, Brutto -- the largest; after something taken off between two of them the later one: _left); nought is none. A
+    word of at least that weight whose figure cannot be read (1 150,00; net, tax and gross that do not fit) leaves the total
+    out. Only where no such word has an amount behind it on its line, the total is the largest amount
     of the lines without one -- never a net amount or the tax (Summe netto 100,00; MwSt 19,00), never a figure further on
     its line (Betrag Kundennummer 123456,78)."""
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
     comma = any(m.group(1)[-3] == "," for ln in lines for m in _AMOUNT.finditer(ln))       # it writes its amounts with a comma: 14.11 is no amount on it
     amounts: List[float] = []
     plain: List[float] = []                # the amounts of the lines without a word naming the total, the tax or the net amount
-    said: List[Tuple[int, float]] = []     # what such words name, each with the weight of its word (3: what is to pay)
+    said: List[Tuple[int, float, Tuple[int, int]]] = []     # what such words name, each with the weight of its word (3: what is to pay) and where
+    cuts: List[Tuple[Tuple[int, int], float]] = []          # what is taken off between them (_taken_off)
     unread, guess = 0, True                # the weight of a word whose figure could not be read; whether the largest amount may stand in
-    for ln in lines:
+    for n, ln in enumerate(lines):
         words = list(_TOTAL.finditer(ln))
         real = [m for m in words if not (_NO_TOTAL.match(ln, m.end()) or _NO_TOTAL_BEFORE.search(ln, max(0, m.start() - 40), m.start()))]
         found = _amounts(ln, comma, tuple(m.end() for m in real))
@@ -381,25 +438,31 @@ def read_fields(text: str) -> Dict[str, Any]:
         if not words and not _PART_LINE.search(ln):
             plain += [v for _, _, v in found]
         at, stops = {a: (b, v) for a, b, v in found}, {m.start() for m in words}
+        spans = []                                       # what these words hold of the line: the rest may take something off
         for m in real:
             weight = 4 - m.lastindex
-            got, bad = _named(ln, m.end(), at, stops)
+            got, bad, end = _named(ln, m.end(), at, stops)
+            begin = m.start()
             if not got and not bad and m is words[0]:
                 got = _before(ln, m.start(), found)
+                if got:
+                    begin, end = 0, m.end()              # (119,00 EUR Gesamtbetrag: its amounts stand before it)
+            spans.append((begin, end))
             one = _pick(got) if got else None
             if bad or (got and one is None):
                 unread = max(unread, weight)
             elif len(got) == 1 and (_PART.match(ln, m.end()) or _PART_BEFORE.search(ln, max(0, m.start() - 20), m.start())):
                 guess = False                            # Summe netto 100,00: a part of it -- no total, and none is guessed
             elif got and abs(one) >= 0.005:
-                said.append((weight, one))
+                said.append((weight, one, (n, m.start())))
             elif got or (found and found[-1][0] >= m.end()):
                 guess = False                            # nought (Amount due 0.00), or a figure further on that it does not name (Betrag Kundennummer 123456,78)
+        cuts += _taken_off(ln, n, found, spans)
     total = None
-    top = max((w for w, _ in said), default=0)
+    top = max((w for w, _, _ in said), default=0)
     if top > unread:
-        of_top = [v for w, v in said if w == top]
-        total = of_top[-1] if top == 3 else max(of_top, key=abs)
+        of_top = [(where, v) for w, v, where in said if w == top]
+        total = of_top[-1][1] if top == 3 else _left(of_top, cuts)
     elif not said and not unread and guess and plain:
         total = max(plain, key=abs)
     days = []
