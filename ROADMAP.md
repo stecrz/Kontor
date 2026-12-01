@@ -692,6 +692,22 @@ anhängen – nie löschen.
   nur, was jeder Chat braucht; Nachschlagewerk (Tabelle der Teile, Einzelheiten der Bedienelemente) in `docs/rules/`. Dazu vor
   3.18.0 aufgeräumt: toter Code, ungenutzte Texte und CSS, Erledigtes und Doppeltes im Fahrplan. Übergangscode für ältere Daten
   bleibt (Sicherungen ab 3.17.0 werden angenommen; Skill `major`, „Aufräumen“). (umgesetzt in 3.17.171)
+- **Jeder neue Weg nach außen fällt der Prüfung vor dem Update auf – auch über den abgeschirmten Leser** (Nutzer, 2026-12-01): Er
+  geht davon aus, dass jeder Weg nach außen protokolliert und jeder neue bei der Update-Prüfung gemeldet wird. Die Lücke (seit
+  3.17.113 bekannt): Der Leser der Internetsuche bekommt Adresse und Hosts in seiner Anfrage, die Prüfung hielt sie für bloß
+  Mitgegebenes – ein neuer Aufrufer, etwa ein Abruf im Hintergrund ohne Karte und ohne Eintrag ins Protokoll, war kein Fund.
+  Freigaben im Chat und die Abschirmung betreffen nur den Assistenten zur Laufzeit, nicht neuen Code. Jetzt: Der Leser darf nur
+  an seinen Toren gefragt werden (Assistent, Preisindex), jedes Tor wird als Ganzes geprüft; überall sonst ist er ein neuer Weg
+  nach außen. (umgesetzt in 3.17.172)
+- **Zufallsfolgen und jeder Wert jeder Einstellung im Nachtlauf** (Nutzer, 2026-12-01): Zufallsfolgen von Bearbeitungen
+  (zuordnen, zurücknehmen, Regeln, Bereiche, Einstellungen, dazwischen Abgleiche mit MoneyMoney) und jeder Wert jeder
+  Einstellung, gültig wie ungültig, sehr umfangreich und mit Fällen, die eigentlich keinen Sinn ergeben und die man sich nicht
+  ausdenken würde – nach jedem Schritt muss alles stimmig sein, nie ein Absturz oder Fehler des Dienstes. Umfangreich nur im
+  Nachtlauf (täglich), im Lauf je Version nur eine kleine Stichprobe.
+- **Großer Versionssprung erst nach grünem Nachtlauf des neuesten Stands** (Nutzer, 2026-12-01): Ist der letzte Nachtlauf grün und
+  gab es seither keine neuere Version, gilt er. Sonst wird er angestoßen, wenn gerade keiner läuft, und abgewartet; dann der Skill
+  `major` wie vorgeschlagen (je Bereich ein unabhängiger Prüfer mit voller Kraft, Befunde beheben, jede Seite ansehen, englische
+  Hilfe, README, Bilder, Highlights, Preisindex). (umgesetzt in 3.17.172)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -883,11 +899,6 @@ Fertig, wenn
 ## Offen nach der Gesamtprüfung 3.17.0
 - Prüfung vor dem Update: engt untergeschobene Änderungen ein, schließt sie nicht aus; nächster Schritt wäre der Dienst selbst in
   macOS' Sandbox ohne ausgehendes Netz.
-- Prüfung vor dem Update (gefunden in 3.17.113): ein neuer Aufrufer des abgeschirmten Lesers der Internetsuche (`web_search.Reader`)
-  ist kein Fund – Adresse und erlaubte Hosts reisen in der Anfrage über stdin, die Prüfung hält sie für bloß Mitgegebenes; auch
-  mit Adresse aus Einstellungen. Nur ein Host, der neu im Programm steht, fällt auf. Vorschlag: `Reader.run`/`web_fetch` wie einen
-  Aufruf nach außen behandeln, dessen Anfrage entscheidet (Aufrufer verfolgt, ein neuer Aufrufer ist ein neuer Weg). Den Weg des
-  Preisindex (3.17.113) hat der Nutzer im Chat verlangt; er steht von Hand in `docs/rules/security.md`.
 - Filter der Internetsuche: Ziffern statt Buchstaben, rückwärts Geschriebenes und Umlaut-Schreibweisen erkennt er erst ab sechs
   Buchstaben (kürzere Namen gingen so durch) – jede Suche steht vorher auf einer Karte im Chat.
 - Beschädigte Dateien: Planung, Kategorien und Belegindex nennen die Seiten mit Dateinamen (nicht beiseitegelegt); sind Einstellungen,

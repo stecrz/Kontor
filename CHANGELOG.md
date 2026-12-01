@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.17.172 (2026-12-01 01:47)
+- Updates: Prüfung vor dem Update meldet jeden neuen Aufrufer des abgeschirmten Internet-Lesers
+- Entwicklung: großer Versionssprung erst nach grünem Nachtlauf des neuesten Stands
+
 ## 3.17.171 (2026-12-01 01:05)
 - Entwicklung: aufgeräumt vor 3.18.0 – toter Code, ungenutzte Texte und CSS entfernt
 - Entwicklung: Regeln gekürzt – ohne Herkunft und Datum, Tabelle der Teile in docs/rules/aufbau.md

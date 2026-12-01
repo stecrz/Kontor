@@ -220,6 +220,33 @@ for _rel, _names in (("src/server/service.py", ("_is_local", "_loopback", "_upda
                      ("src/server/service.py", ("_python_do",))):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + _names
 CHECKED["src/server/service.py"] = CHECKED["src/server/service.py"] + ("_update_install",)
+# -- the sealed reader of the internet search (3.17.172): it is told where to connect in its request -- the address and the
+# hosts, over stdin, which is only what is sent along to a fixed program for any other call. So the places that hold it are
+# named here, its gates, each kept as a whole (topic "reader_gate"): the assistant's (its own data checked again, keys,
+# limits, the entry in its log before anything goes out) and the price index's. Anywhere else the reader is a call that
+# reaches out: its class (by any name it is imported under, or in its own file) or an object of it under a name it is kept
+# by (an attribute of that name, read) -- a new place that asks it is a new way out, a changed one is shown
+READER_FILE, READER_CLASS = "src/assistant/web_search.py", "Reader"
+READER_PATH = "web_search." + READER_CLASS
+READER_HELD = frozenset(("web_fetch", "price_reader"))
+READER_GATES: Dict[str, Tuple[str, ...]] = {"src/assistant/assistant.py": ("_reader", "_web_fetch"), "src/server/service.py": ("_price_refresh",)}
+# ... and who may call a gate: by its name (an attribute, or a fixed text given to getattr) only in these functions of its
+# own file, themselves kept as a whole -- the assistant's card (_web: asked or trusted, the right) and the price index's
+# "when it is time"; anywhere else (also another file) that is a way out
+READER_ENTRIES: Dict[str, Dict[str, Tuple[str, ...]]] = {"src/assistant/assistant.py": {"_web_fetch": ("_web_run",), "_web_run": ("_web",)},
+                                                         "src/server/service.py": {"_price_refresh": ("price_refresh_soon",)}}
+READER_CALLERS: Dict[str, Tuple[str, ...]] = {rel: tuple(sorted({c for cs in e.values() for c in cs})) for rel, e in READER_ENTRIES.items()}
+READER_NAMES = frozenset(READER_HELD | {n for e in READER_ENTRIES.values() for n in e} | {READER_CLASS})
+# ... and where a gate hands it on, as "fetch": (the functions that take it, the rules that alone build what it is asked --
+# fetch(_req(...)), fetch(request()) --, the functions of the same file it may be handed to). Any other use of that name in
+# the file (another request, kept, handed elsewhere, set) is a way out; so is one of those functions without it
+READER_HANDED: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]] = {
+    "src/assistant/web_search.py": (("run", "_read"), ("_req", "claude_request"), ("_read",)),
+    "src/finance/price_index.py": (("refresh",), ("request",), ())}
+READER_PARAM = "fetch"
+for _rel, _names in list(READER_GATES.items()) + list(READER_CALLERS.items()):
+    RULES[_rel] = tuple(RULES.get(_rel, ())) + tuple(n for n in _names if n not in RULES.get(_rel, ()))
+RULES["src/finance/price_index.py"] = ("request", "URL", "HOST", "BACK", "MAX_BYTES", "TIMEOUT")
 # ... on the pages: what the update page shows of the findings and how it sends the approval, each as a whole
 PAGE_RULES = {"web/app.js": ("UP_KINDS", "upFinds", "upPlain", "upLines", "upEntry", "upReview", "upInstall")}
 # ... words that carry an approval: where one of them turns up in these files (as a text or as the name of an argument), the
@@ -269,7 +296,11 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     ("reader", "allow", {"src/assistant/web_search.py": ("SOURCES", "LINK_HOSTS", "FEEDS")}),
     # ... the reader's own process: its sandbox profile (judged by its rules), and which program runs as the reader
     ("reader_shield", "shield", {"src/assistant/web_search.py": ("reader_profile",)}),
-    ("reader_shield", "risk", {"src/assistant/web_search.py": ("command", "python_exe", "READER", "SANDBOX", "HERE")}),
+    ("reader_shield", "risk", {"src/assistant/web_search.py": ("command", "python_exe", "READER", "SANDBOX", "HERE"), "src/assistant/assistant.py": ("_reader",)}),
+    # the places that ask the reader (READER_GATES): the assistant's last check before anything goes out (your own data, keys,
+    # limits, the entry in its log) and the price index's fixed request -- no card shows a change there ...
+    ("reader_gate", "risk", {"src/assistant/assistant.py": ("_web_fetch", "_web_run", "_web"), "src/server/service.py": ("_price_refresh", "price_refresh_soon"),
+                             "src/finance/price_index.py": ("request", "URL", "HOST", "BACK", "MAX_BYTES", "TIMEOUT")}),
     # what goes without a card in a chat you allowed: trusted sources and websites -- a change can let more out unasked
     ("trust", "risk", {"src/assistant/web_search.py": ("site", "_ace", "trusted", "trusted_site", "trusted_default", "HOSTS_MAX"), "src/assistant/assistant.py": ("_trusted",)}),
     # ... domains shared by many websites and second-level names (each subdomain its own website): more is stricter -- so are
@@ -317,11 +348,11 @@ for _rel, _names in PROFILES.items():
 # the entries of the update page: (title, explanation) as keys of web/i18n.js, by topic -- a title takes the entry's {0}
 RULE_TOPICS = frozenset([g[0] for g in RULE_GROUPS] + [t for names in PROFILES.values() for t in names.values()] + ["check", "rules"])
 TOPIC_TEXT = {t: ("upd_t_" + t, "upd_w_" + t) for t in (
-    "check", "access", "reader", "reader_shield", "trust", "filter", "web_changes", "model_shield", "receipt_shield", "downloads", "python", "isin",
+    "check", "access", "reader", "reader_gate", "reader_shield", "trust", "filter", "web_changes", "model_shield", "receipt_shield", "downloads", "python", "isin",
     "receipts", "rules", "shadow", "module", "detour", "self", "place", "address", "page", "file", "script", "extra", "unreadable",
     "new_host", "new_program", "new_net", "new_other", "way_host", "way_program", "way_net", "way_other")}
 # ... in this order on the page (a topic not named here after them)
-TOPIC_ORDER = ("check", "access", "model_shield", "reader_shield", "receipt_shield", "reader", "trust", "web_changes", "downloads", "python", "isin",
+TOPIC_ORDER = ("check", "access", "model_shield", "reader_shield", "receipt_shield", "reader", "reader_gate", "trust", "web_changes", "downloads", "python", "isin",
                "receipts", "rules", "shadow", "self", "detour", "module", "new_host", "new_program", "new_net", "new_other", "address", "place",
                "page", "script", "file", "extra", "unreadable", "way_host", "way_program", "way_net", "way_other", "filter")
 _PY_BREAK = re.compile(r"\r\n|\r|\n")                 # where Python ends a line (splitlines cuts at more)
@@ -863,6 +894,8 @@ class _Py:
         inside = [p for p in parts if p in INSIDES]
         if inside:
             return "detour", inside[0]
+        if self._asks_reader(node, root, parts):
+            return "call", READER_PATH
         if root in TYPE_NAMES and "__dict__" in parts and root not in self.assigned and root not in self.bound:
             return "detour", root + ".__dict__"                # the table of names of a kind of value every Python has
         if root is None:
@@ -915,6 +948,50 @@ class _Py:
         if root in MODULE_NAMES and root not in self.assigned:
             return "detour", root                              # a part of Python by its name, though this file does not import it
         return None
+
+    def _asks_reader(self, node: ast.AST, root: Optional[str], parts: List[str]) -> bool:
+        """The sealed reader of the internet search, asked outside its gates (READER_GATES): its class -- by any name it is
+        imported under, through another part, or by its name in its own file --, an object of it read under a name it is kept
+        by (x.web_fetch, not x.web_fetch = ...), a gate called from elsewhere than its callers (READER_ENTRIES), any of these
+        names given to getattr as a fixed text; where a gate hands it on (READER_HANDED), "fetch" in any other way than
+        fetch(<a rule>(...)) or handed to the same file's _read. A gate is a function at the top of its file or a method of a
+        class there, the outermost function around the place."""
+        handed = READER_HANDED.get(self.rel)
+        if handed and root == READER_PARAM:
+            call = self.parents.get(id(node))
+            if parts or not isinstance(getattr(node, "ctx", None), ast.Load):
+                return True                                    # fetch.run(...), fetch.__call__, fetch = ...
+            if isinstance(call, ast.Call) and call.func is node and len(call.args) == 1 and not call.keywords and isinstance(call.args[0], ast.Call) \
+                    and isinstance(call.args[0].func, ast.Name) and call.args[0].func.id in handed[1]:
+                return False                                   # fetch(_req(...)): a request built by a rule
+            return not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in handed[2] and any(a is node for a in call.args))
+        entries = {n: (rel, callers) for rel, e in READER_ENTRIES.items() for n, callers in e.items()}
+        named: List[str] = []
+        if root == "getattr" and not parts and root not in self.bound and root not in self.assigned:
+            call = self.parents.get(id(node))
+            if isinstance(call, ast.Call) and call.func is node and len(call.args) >= 2 and isinstance(call.args[1], ast.Constant) \
+                    and call.args[1].value in READER_NAMES:
+                named = [str(call.args[1].value)]              # getattr(x, "web_fetch")
+        held = any(p in READER_HELD for p in parts[:-1]) or bool(parts) and parts[-1] in READER_HELD and not isinstance(getattr(node, "ctx", None), (ast.Store, ast.Del)) \
+            or any(n in READER_HELD or n == READER_CLASS for n in named)
+        entry = [p for p in parts + named if p in entries]
+        cls = self.rel == READER_FILE and root == READER_CLASS and root not in self.bound
+        if not held and not cls and not entry and root in self.bound and not self.bound[root].startswith("."):
+            path = ".".join([self.bound[root]] + parts)
+            cls = path == READER_PATH or path.startswith(READER_PATH + ".") or self._through(path)[0].split(".")[:2] == READER_PATH.split(".")
+        if not held and not cls and not entry:
+            return False
+        outer, up = None, self.parents.get(id(node))
+        while up is not None:
+            if isinstance(up, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                outer = up
+            up = self.parents.get(id(up))
+        top = self.parents.get(id(outer)) if outer is not None else None
+        if outer is None or not (isinstance(top, ast.Module) or isinstance(top, ast.ClassDef) and isinstance(self.parents.get(id(top)), ast.Module)):
+            return True
+        if entry and not all(entries[e][0] == self.rel and outer.name in entries[e][1] for e in entry):
+            return True                                        # a gate called from elsewhere than its callers
+        return (held or cls) and outer.name not in READER_GATES.get(self.rel, ())
 
     def _names_module(self, node: ast.AST) -> bool:
         root, parts = self._chain(node)
@@ -1023,6 +1100,26 @@ class _Py:
                 r = self._risk(n)
                 if r:
                     self._hit(n, r[0], r[1])
+        handed = READER_HANDED.get(self.rel)                   # a function the reader is handed to, without it under its name
+        for fn in self.tree.body if handed else []:
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name in handed[0] and \
+                    READER_PARAM not in [a.arg for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs]:
+                self._hit(fn, "call", READER_PATH)
+        if handed:                                             # ... the rules and _read: one function each at the top, never another one under their names
+            own = set(handed[1]) | set(handed[2])
+            tops = [st for st in self.tree.body if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)) and st.name in own]
+            for name in own:
+                if sum(1 for st in tops if st.name == name) != 1:
+                    for st in [st for st in tops if st.name == name] or [self.tree.body[0]] if self.tree.body else []:
+                        self._hit(st, "call", READER_PATH)
+            for n in self.nodes:
+                bad = isinstance(n, ast.Name) and n.id in own and not isinstance(n.ctx, ast.Load) or isinstance(n, ast.arg) and n.arg in own or \
+                    isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name in own and n not in tops or \
+                    isinstance(n, ast.alias) and (n.asname or n.name) in own or isinstance(n, (ast.Global, ast.Nonlocal)) and own & set(n.names) or \
+                    isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in handed[1] and \
+                    any(k.arg is None or k.arg in ("url", "hosts") for k in n.keywords)      # _req(..., hosts=...): the rule decides the hosts
+                if bad:
+                    self._hit(n, "call", READER_PATH)
         words = WORDS.get(self.rel, ())
         joins = (ast.BinOp, ast.JoinedStr, ast.Call, ast.Subscript)
         for n in self.nodes:
@@ -1076,7 +1173,7 @@ class _Py:
         address) -- not what is merely sent along to a fixed place (the text given to a program, the content of a request,
         a time limit). Not a call (the name alone, handed on or kept): the whole statement."""
         call = self.parents.get(id(node))
-        if not (isinstance(call, ast.Call) and call.func is node):
+        if not (isinstance(call, ast.Call) and call.func is node) or path == READER_PATH:     # (the reader: what it is built with and asked)
             top = node
             while id(top) in self.parents and not isinstance(top, ast.stmt):
                 top = self.parents[id(top)]

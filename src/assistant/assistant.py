@@ -682,10 +682,15 @@ class Assistant:
         self._watching = False
         self.held = False                              # "never" idle, yet stopped by your click: not started again until it runs once more
         self._kept: Optional[float] = None             # when keep() last started the model by itself
-        self.web_fetch: Callable[[dict], dict] = web_search.Reader(app.data_dir, lambda: self.settings()["sandbox"])      # the reader process (tests: a stand-in)
+        self._reader()                                 # the reader process (self.web_fetch; tests: a stand-in)
         if peer is None:
             self.ai.on_loaded = self._loaded
             self.ai.on_change = self._files_go
+
+    def _reader(self) -> None:
+        """The sealed reader of the internet search, in the sandbox the settings name, kept as self.web_fetch -- handed to
+        no one (one of its gates for the update check: asked anywhere else, it is a new way out)."""
+        self.web_fetch: Callable[[dict], dict] = web_search.Reader(self.app.data_dir, lambda: self.settings()["sandbox"])
 
     def _files_go(self, mid: str) -> None:
         """Files are about to be replaced or removed (a model's, or llama.cpp's: ""): what runs on them ends first."""

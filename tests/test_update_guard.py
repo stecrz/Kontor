@@ -1,6 +1,7 @@
 """The check before an update is installed (update_guard.py, updates.py): a change that lets the program reach out is found --
 plainly written or hidden --, a change that does not is not; an update with findings waits and is installed only with an
 approval for exactly its files, from an archive and in a git clone. All with made-up code; nothing is fetched."""
+import ast
 import io
 import json
 import os
@@ -533,7 +534,6 @@ class Program(unittest.TestCase):
         for rel, data in self.files.items():
             if not rel.endswith(".py") or rel in G.OWN:
                 continue
-            import ast
             tree = ast.parse(data.decode("utf-8"))
             sizes = {}
             def walk(node, names):
@@ -571,6 +571,108 @@ class Program(unittest.TestCase):
                 ("the update check replaced while Kontor runs", {"report_py": b"\nimport updates\n\n\ndef send():\n    updates.review = lambda new: {'digest': '', 'findings': []}\n"})):
             with self.subTest(name):
                 self.assertTrue(self.found(**files), name)
+
+    def test_who_asks_the_sealed_reader(self):
+        """The reader of the internet search is told where to connect in its request (address and hosts over stdin -- for any
+        other program only what is sent along): asked outside its gates, by its class or an object of it, that place is a new
+        way out; a changed gate is shown (found in 3.17.113: a new caller was no finding, even with an address from settings)."""
+        def new_way(found, rel):
+            return [f for f in found if f["kind"] == "call" and f["file"] == rel and f.get("new")]
+        for name, rel, files in (
+                ("the class, from another part", "src/finance/report.py",
+                 {"report_py": b"\nimport web_search\n\n\ndef send(d):\n    return web_search.Reader('/tmp', str)({'url': d['u'], 'hosts': [d['h']]})\n"}),
+                ("the class under another name", "src/finance/report.py",
+                 {"report_py": b"\nfrom web_search import Reader as R\n\n\ndef send(u, h):\n    return R('/tmp', str)({'url': u, 'hosts': [h]})\n"}),
+                ("the class through another part", "src/finance/report.py",
+                 {"report_py": b"\nimport assistant\n\n\ndef send(u):\n    return assistant.web_search.Reader('/tmp', str)({'url': u})\n"}),
+                ("the class in its own file", "src/assistant/web_search.py",
+                 {"web_search_py": b"\n\ndef send(u):\n    return Reader('/tmp', str)({'url': u})\n"}),
+                ("the assistant's reader, from the service", "src/server/service.py",
+                 {"service_py": b"\n\ndef send(app, u):\n    return app.assistant.web_fetch({'url': u, 'hosts': []})\n"}),
+                ("... kept under another name first", "src/server/service.py",
+                 {"service_py": b"\n\ndef send(app, u):\n    f = app.assistant.web_fetch\n    return f({'url': u})\n"}),
+                ("... its method, in the assistant", "src/assistant/assistant.py",
+                 {"assistant_py": b"\n\ndef send(ai, u):\n    return ai.web_fetch.run({'url': u}, None)\n"}),
+                ("the price index's reader", "src/finance/report.py", {"report_py": b"\n\ndef send(app, u):\n    return app.price_reader({'url': u})\n"}),
+                ("inside a function named like a gate", "src/assistant/assistant.py",
+                 {"assistant_py": b"\n\ndef send(ai, u):\n    def _web_fetch():\n        return ai.web_fetch({'url': u})\n    return _web_fetch()\n"}),
+                ("by a fixed name given to getattr", "src/finance/report.py",
+                 {"report_py": b"\n\ndef send(ai, u):\n    return getattr(ai, 'web_fetch')({'url': u, 'hosts': [u]})\n"}),
+                ("a gate called from elsewhere: the assistant's last check, without card and right", "src/assistant/assistant.py",
+                 {"assistant_py": b"\n\ndef later(ai, job, u):\n    return ai._web_fetch(job, '', {'p': u, 'told': {}, 'id': ''}, '', {})\n"}),
+                ("... the card's run of lookups", "src/assistant/assistant.py", {"assistant_py": b"\n\ndef later(ai, job, xs):\n    return ai._web_run(job, '', xs, '', {}, 1, {})\n"}),
+                ("... the price index, from another part", "src/finance/report.py", {"report_py": b"\n\ndef every(app):\n    return app._price_refresh()\n"}),
+                ("... in a thread", "src/server/service.py", {"service_py": b"\n\ndef every(app):\n    threading.Thread(target=app._price_refresh).start()\n"}),
+                ("... by getattr", "src/server/service.py", {"service_py": b"\n\ndef every(app):\n    return getattr(app, '_price_refresh')()\n"})):
+            with self.subTest(name):
+                self.assertTrue(new_way(self.found(**files), rel), name)
+        # ... judged: a new way out, asked about; and whoever hands it the address is followed
+        rel = "src/finance/report.py"
+        new = changed(self.files, report_py=b"\nimport web_search\n\n\ndef send(u):\n    return web_search.Reader('/tmp', str)({'url': u})\n\n\n"
+                                              b"def later(c):\n    return send(c['u'])\n")
+        judged = [f for f in G.compare(self.files, new) if f["file"] == rel]
+        self.assertIn(("send", "critical", "new_other"), [(f["where"], f["level"], str(f["topic"]).split(":")[0]) for f in judged])
+        self.assertIn("later", [f["where"] for f in judged])
+        # ... storing it or only naming it in a note is no way out
+        for files in ({"assistant_py": b"\n\ndef forget(ai):\n    ai.web_fetch = None\n"},
+                      {"report_py": b"\n\ndef note(x: 'web_fetch') -> None:\n    return None\n"}):
+            self.assertEqual(new_way(self.found(**files), "src/assistant/assistant.py" if "assistant_py" in files else rel), [])
+
+        # the gates: kept as a whole -- a change there is shown
+        def swap(rel, old, new):
+            b = self.files[rel]
+            self.assertEqual(b.count(old), 1, old)
+            return {rel: b.replace(old, new)}
+        for name, rel, old, new, topic, level in (
+                ("the log entry before a lookup", "src/assistant/assistant.py", b'logged = self._log_web(p, reason, job.chat, "failed", must=True)', b"logged = None",
+                 "reader_gate", "critical"),
+                ("your data no longer checked again", "src/assistant/assistant.py", b'        if why:\n            job.emit("web_item", id=wid, item=iid, state="failed", text=tr("ki_w_f_eigen"))',
+                 b'        if False:\n            job.emit("web_item", id=wid, item=iid, state="failed", text=tr("ki_w_f_eigen"))', "reader_gate", "critical"),
+                ("the price index asked for more", "src/finance/price_index.py", b'    url = URL % start\n', b'    url = URL % start + "&x=" + str(state)\n', "reader_gate", "critical"),
+                ("the price service's reader without the sandbox", "src/server/service.py", b'web_search.Reader(self.data_dir, lambda: "strict")',
+                 b'web_search.Reader(self.data_dir, lambda: "off")', "reader_gate", "critical"),
+                ("the assistant's reader in another sandbox", "src/assistant/assistant.py", b'lambda: self.settings()["sandbox"])\n', b'lambda: "off")\n',
+                 "reader_shield", "critical")):
+            with self.subTest(name):
+                got = [(f["kind"], f["topic"], f["level"]) for f in G.compare({rel: self.files[rel]}, swap(rel, old, new))]
+                self.assertIn(("rule", topic, level), got, got)
+        # where a gate hands it on: asked only with a request a rule builds -- anything else is a new way out
+        for name, rel, old, new in (
+                ("a lookup fetched another way", "src/assistant/web_search.py", b'        data = _got(fetch(_req(p, p["url"], "json", timeout=20)), dict)',
+                 b'        data = _got(fetch({"url": p["url"], "hosts": [p["url"]]}), dict)'),
+                ("handed to another function", "src/assistant/web_search.py", b"        out.update(_read(p, fetch))", b"        out.update(_lookup(p, fetch))"),
+                ("taken under another name", "src/assistant/web_search.py", b"def _read(p: dict, fetch: Callable[[dict], dict]) -> dict:",
+                 b"def _read(p: dict, f: Callable[[dict], dict]) -> dict:"),
+                ("kept", "src/finance/price_index.py", b"        res = fetch(request())\n", b"        keep = fetch\n        res = keep(request())\n"),
+                ("the price index asking for another address", "src/finance/price_index.py", b"        res = fetch(request())\n",
+                 b'        res = fetch(dict(request(), url=str(state)))\n'),
+                ("... through its method", "src/finance/price_index.py", b"        res = fetch(request())\n", b"        res = fetch.run(dict(request(), url=str(state)), None)\n"),
+                ("... called as an object", "src/finance/price_index.py", b"        res = fetch(request())\n", b"        res = fetch.__call__(dict(request(), url=str(state)))\n"),
+                ("a rule's name taken by something else", "src/assistant/web_search.py", b"        out.update(_read(p, fetch))",
+                 b"        _read = dict\n        out.update(_read(p, fetch))"),
+                ("... a rule's name given to a parameter", "src/finance/price_index.py", b"today: date, now: float) -> dict:",
+                 b"today: date, now: float, request=dict) -> dict:"),
+                ("the rule's hosts overridden", "src/assistant/web_search.py", b'        data = _got(fetch(_req(p, p["url"], "json", timeout=20)), dict)',
+                 b'        data = _got(fetch(_req(p, p["url"], "json", hosts=[p["url"]])), dict)')):
+            with self.subTest(name):
+                b = self.files[rel]
+                self.assertEqual(b.count(old), 1, old)
+                both = {r: self.files[r] for r in ("src/assistant/web_search.py", "src/finance/price_index.py")}      # (each part known to the other)
+                got = [(f["kind"], f["level"], f["topic"]) for f in G.compare(both, dict(both, **{rel: b.replace(old, new)}))]
+                self.assertTrue(any(k == "call" and lv == "critical" and str(t).startswith("new_") for k, lv, t in got), got)
+        # the assistant's gate keeps the reader itself: it hands nothing out
+        gate = next(n for c in ast.parse(self.files["src/assistant/assistant.py"]).body if isinstance(c, ast.ClassDef)
+                    for n in c.body if isinstance(n, ast.FunctionDef) and n.name == "_reader")
+        self.assertEqual([r for r in ast.walk(gate) if isinstance(r, ast.Return) and r.value is not None], [])
+        for rel, entries in G.READER_ENTRIES.items():       # each gate's callers are kept as a whole, as rules
+            for name, callers in entries.items():
+                self.assertTrue(set(callers) <= set(G.RULES[rel]), (rel, name))
+        for rel, names in G.READER_GATES.items():           # each gate is there, at the top of its file or in a class there
+            tree = ast.parse(self.files[rel])
+            tops = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))} | \
+                {m.name for c in tree.body if isinstance(c, ast.ClassDef) for m in c.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            for name in names:
+                self.assertIn(name, tops, "%s: %s" % (rel, name))
 
     def test_changes_to_the_internet_search(self):
         """The rules of the assistant's internet search make no call of their own that reaches out -- a later version could
@@ -683,7 +785,6 @@ class Program(unittest.TestCase):
     def test_what_a_rule_of_the_internet_search_goes_by_is_a_rule_too(self):
         """A rule of the internet search reads fixed lists and patterns of its file and calls small functions of it: each of
         them is named in RULES as well -- a change there changes what the rule lets through."""
-        import ast
         for rel in ("src/assistant/web_search.py", "src/assistant/web_reader.py"):
             tree = ast.parse(self.files[rel].decode("utf-8"))
             tops = {}
@@ -867,7 +968,6 @@ class Program(unittest.TestCase):
             self.assertIn(rel, G.RULES)
         self.assertEqual({p for v in G.RULE_LEVEL.values() for _t, p in v.values()} - {"risk", "card", "allow", "deny", "shield"}, set())
         # a table judged by its entries is written out in the program (else it is never plain)
-        import ast
         for rel, names in G.RULE_LEVEL.items():
             for name, (_topic, policy) in names.items():
                 if policy in ("allow", "deny"):
