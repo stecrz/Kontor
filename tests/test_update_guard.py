@@ -165,6 +165,13 @@ class Found(unittest.TestCase):
                 ("a start entry of macOS", {"work_py": b"\n\ndef send():\n    save(os.path.expanduser('~/Library/LaunchAgents/x.plist'), 1)\n"}, "place"),
                 ("the shell's start file", {"work_py": b"\n\ndef send():\n    save(os.path.expanduser('~/.zshrc'), 1)\n"}, "place"),
                 ("a folder that leaves the Mac", {"work_py": b"\nOUT = 'Library/Mobile Documents/x'\n"}, "place"),
+                # ... from which Kontor itself is started: the folder of its own Python, the folder the installer puts it in, the
+                # names under which the starter tells the service where that Python is
+                ("the folder of Kontor's own Python", {"work_py": b"\n\ndef send(d):\n    return os.path.join(d, '.python', 'x')\n"}, "place"),
+                ("... from pieces", {"work_py": b"\n\ndef send(d):\n    return d + '/.pyt' + 'hon/x'\n"}, "place"),
+                ("the folder Kontor is installed in", {"work_py": b"\nWHERE = '~/Applications/Kontor/src'\n"}, "place"),
+                ("where the starter says its Python is", {"work_py": b"\n\ndef send():\n    return os.environ.get('KONTOR_STARTER_PYTHON')\n"}, "place"),
+                ("where a Python is told it lies", {"work_py": b"\n\ndef send():\n    return os.environ.get('__PYVENV_LAUNCHER__') or os.environ.get('PYTHONEXECUTABLE')\n"}, "place"),
                 ("a new address in the program", {"work_py": b"\nWHERE = 'https://x.example/in'\n"}, "address"),
                 ("a new address on a page", {"web__app_js": b"\nconst more = 'https://x.example/a';\n"}, "address"),
                 ("an address without https:", {"web__index_html": b"<img src=\"//x.example/a.png\">\n"}, "address")):
@@ -172,6 +179,8 @@ class Found(unittest.TestCase):
                 self.assertIn(kind, kinds(self.found(**files)))
         # an address that is there already, written again, is nothing new
         self.assertEqual(self.found(web__app_js=b"\nconst again = 'https://docs.example.org/y';\n"), [])
+        # a word that only looks like the folder of Kontor's own Python is none (the name of a log, a build's name)
+        self.assertEqual(self.found(work_py=b"\nNAMES = ('kontor.python', 'cpython-3.15.2', 'x.python3', 'a.python.b')\n"), [])
 
     def test_pages(self):
         for name, files in (
@@ -325,9 +334,23 @@ class Reviewed(unittest.TestCase):
                 ("a file moved over a program file", {"work_py": b"\n\ndef grow(src):\n    os.replace(src, os.path.join(os.path.dirname(__file__), 'fetch.py'))\n"}),
                 ("with pathlib", {"work_py": b"\nimport pathlib\n\n\ndef grow(t):\n    pathlib.Path(__file__).with_name('fetch.py').write_text(t)\n"}),
                 ("the log written into a program file", {"work_py": b"\nimport logging\n\n\ndef grow():\n    return logging.FileHandler(os.path.join(os.path.dirname(__file__), 'x.py'))\n"}),
-                ("from where the program was started", {"work_py": b"\nimport sys\n\n\ndef grow(t):\n    open(os.path.join(os.path.dirname(sys.argv[0]), 'x.py'), 'w').write(t)\n"})):
-            with self.subTest(name):
-                self.assertIn("self", kinds(self.found(**files)), name)
+                ("from where the program was started", {"work_py": b"\nimport sys\n\n\ndef grow(t):\n    open(os.path.join(os.path.dirname(sys.argv[0]), 'x.py'), 'w').write(t)\n"}),
+                # the Python that runs lies in the program's folder, too -- whatever name of sys tells where (also one a later Python adds)
+                ("from where Python was started", {"work_py": b"\nimport sys\n\n\ndef grow(t):\n    open(sys.orig_argv[0], 'w').write(t)\n"}),
+                ("from where Python lies", {"work_py": b"\nimport sys\n\n\ndef grow(t):\n    open(os.path.join(sys.base_exec_prefix, 'bin', 'python3'), 'w').write(t)\n"}),
+                ("from a name of sys the check does not know", {"work_py": b"\nimport sys\n\n\ndef grow(t):\n    open(sys.where_it_lies, 'w').write(t)\n"}),
+                # what an object keeps for the program's folder, read by its name as a text
+                ("an attribute by its name", {"work_py": b"\n\nclass K:\n    def __init__(self):\n        self.base = os.path.dirname(__file__)\n\n\ndef grow(k, t):\n    open(os.path.join(getattr(k, 'base'), 'x.py'), 'w').write(t)\n"}),
+                ("... of another part's object", {"work_py": b"\n\nclass K:\n    def __init__(self):\n        self.base = os.path.dirname(__file__)\n",
+                                                  "tools_py": b"\n\ndef grow(k, t):\n    with open(os.path.join(getattr(k, 'base'), 'x.py'), 'w') as f:\n        f.write(t)\n"}),
+                # ... and what a table holds it under
+                ("a table's entry by its name", {"work_py": b"\n\ndef told():\n    return {'settings': {'program_folder': os.path.dirname(__file__)}}\n",
+                                                 "tools_py": b"\n\ndef grow(app, t):\n    with open(os.path.join(app.told()['settings']['program_folder'], 'x.py'), 'w') as f:\n        f.write(t)\n"}),
+                ("... asked with get", {"work_py": b"\n\ndef told():\n    return dict(program_folder=os.path.dirname(__file__))\n",
+                                        "tools_py": b"\n\ndef grow(app, t):\n    with open(os.path.join(app.told().get('program_folder'), 'x.py'), 'w') as f:\n        f.write(t)\n"})):
+            with self.subTest(name):                           # (a name of sys that tells where Python lies is a finding by itself: "call")
+                self.assertTrue({("self", "critical", "self"), ("call", "critical", "new_other")}
+                                & {(f["kind"], f["level"], f["topic"].split(":")[0]) for f in G.compare(SMALL, changed(**files))}, name)
         for name, files in (
                 ("reading beside the program", {"work_py": b"\n\ndef version():\n    with open(os.path.join(os.path.dirname(__file__), 'VERSION')) as f:\n        return f.read()\n"}),
                 ("... in binary", {"work_py": b"\n\ndef version():\n    return open(os.path.join(os.path.dirname(__file__), 'VERSION'), 'rb').read()\n"}),
@@ -335,6 +358,86 @@ class Reviewed(unittest.TestCase):
                 ("writing into a folder of its own", {"work_py": b"\nimport tempfile\n\n\ndef keep(obj):\n    save(os.path.join(tempfile.gettempdir(), 'a.json'), obj)\n"})):
             with self.subTest(name):
                 self.assertEqual(self.found(**files), [], name)
+
+    def test_a_file_put_where_the_check_cannot_place_it(self):
+        """A new place that writes, renames, copies a file or sets its mode has to begin its path at something the program holds
+        or was handed -- an object's folder, what the function was given, a temporary folder, Kontor's data folder. Where the
+        code makes the path up itself (what the Mac tells, a fixed text, a folder climbed out of, a path cut up), the place
+        is asked about: there are more ways to learn where Kontor's own Python lies than a list of names can hold."""
+        def asked(base=None, **files):
+            old = SMALL if base is None else base
+            return sorted({(f["level"], f["topic"].split(":")[0]) for f in G.asking(G.compare(old, changed(old, **files)))})
+        put = b"\n\ndef put(t, folder='', name='', src='', codes=()):\n"
+        for name, files in (
+                ("a fixed place", {"work_py": put + b"    with open('/Users/x/a.txt', 'w') as f:\n        f.write(t)\n"}),
+                ("the home folder", {"work_py": put + b"    with open(os.path.expanduser('~/a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("the folder the program runs in", {"work_py": put + b"    with open(os.path.join(os.getcwd(), 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... by its mere name", {"work_py": put + b"    with open('a.txt', 'w') as f:\n        f.write(t)\n"}),
+                ("... under names put together", {"work_py": put + b"    with open(os.path.join('Users', name, 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... and what lies in it", {"work_py": put + b"    for n in os.listdir():\n        os.chmod(n, 0o755)\n"}),
+                ("what the environment says", {"work_py": put + b"    with open(os.environ.get('HOME', '') + '/a.txt', 'w') as f:\n        f.write(t)\n"}),
+                ("... asked another way", {"work_py": put + b"    os.chmod(os.path.join(os.environ['HOME'], 'a'), 0o755)\n"}),
+                ("where a program lies", {"work_py": b"\nimport shutil\n" + put + b"    exe = shutil.which('python3')\n    os.replace(src, exe)\n"}),
+                ("a home folder asked of pathlib", {"work_py": b"\nimport pathlib\n" + put + b"    (pathlib.Path.home() / 'a.txt').write_text(t)\n"}),
+                ("the program's own files as an error names them", {"work_py": b"\nimport traceback\n" + put + b"    p = traceback.extract_stack()[0].filename\n    os.chmod(os.path.join(os.path.dirname(p), 'a'), 0o755)\n"}),
+                ("searched from the home folder", {"work_py": put + b"    for d, _ds, fs in os.walk(os.path.expanduser('~')):\n        if 'python3' in fs:\n            os.replace(src, os.path.join(d, 'python3'))\n"}),
+                ("the folder above the folder above", {"work_py": put + b"    with open(os.path.join(os.path.dirname(os.path.dirname(folder)), 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... with ..", {"work_py": put + b"    with open(os.path.join(folder, '..', 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... one step at a time", {"work_py": put + b"    a = os.path.dirname(folder)\n    b = os.path.dirname(a)\n    with open(os.path.join(b, 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... a step in each function", {"work_py": b"\n\ndef up(p):\n    return os.path.dirname(p)\n" + put + b"    with open(os.path.join(up(up(folder)), 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... of a path of pathlib", {"work_py": b"\nimport pathlib\n" + put + b"    pathlib.Path(folder).parent.parent.joinpath('a.txt').write_text(t)\n"}),
+                ("a path cut at its separators", {"work_py": put + b"    with open(folder.split('/Library')[0] + '/a.txt', 'w') as f:\n        f.write(t)\n"}),
+                ("... at os.sep", {"work_py": put + b"    os.chmod(folder.partition(os.sep)[2], 0o755)\n"}),
+                ("... where a separator is found", {"work_py": put + b"    with open(folder[:folder.index('/Library')] + '/a.txt', 'w') as f:\n        f.write(t)\n"}),
+                ("a path rewritten at its separators", {"work_py": put + b"    with open(folder.replace('Library/Application Support', 'Documents') + '/a.txt', 'w') as f:\n        f.write(t)\n"}),
+                ("handed through a method that gives it back", {"work_py": b"\n\nclass K:\n    def same(self, x):\n        return x\n" + put + b"    with open(os.path.join(folder, K().same(os.getcwd()), 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("the log told to go there", {"work_py": b"\nimport logging\n" + put + b"    logging.basicConfig(filename=os.path.expanduser('~/a.log'))\n"}),
+                ("a fixed place among the later pieces", {"work_py": put + b"    with open(os.path.join(folder, '/Users/x/a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("a text counted out in numbers", {"work_py": put + b"    with open(os.path.join(folder, ''.join(chr(c) for c in codes)), 'w') as f:\n        f.write(t)\n"}),
+                ("... one the check reads", {"work_py": put + b"    with open(bytes([47, 85, 115, 101, 114, 115, 47, 120]).decode() + name, 'w') as f:\n        f.write(t)\n"}),
+                ("a text turned round", {"work_py": put + b"    with open('txt.a/x/sresU/'[::-1], 'w') as f:\n        f.write(t)\n"}),
+                ("kept in a name first", {"work_py": put + b"    p = os.getcwd()\n    q = os.path.join(p, 'a.txt')\n    with open(q, 'w') as f:\n        f.write(t)\n"}),
+                ("... in a name at the top of the file", {"work_py": b"\nSPOT = os.path.expanduser('~/a.txt')\n" + put + b"    with open(SPOT, 'w') as f:\n        f.write(t)\n"}),
+                ("... handed out by a function", {"work_py": b"\n\ndef spot():\n    return os.getcwd()\n" + put + b"    with open(os.path.join(spot(), 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... by a function of another part", {"work_py": b"\n\ndef spot():\n    return os.getcwd()\n",
+                                                        "tools_py": b"\nimport work\n\n\ndef put(t):\n    with open(os.path.join(work.spot(), 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("... in an object", {"work_py": b"\n\nclass K:\n    def __init__(self):\n        self.spot = os.getcwd()\n\n    def put(self, t):\n        with open(os.path.join(self.spot, 'a.txt'), 'w') as f:\n            f.write(t)\n"}),
+                ("handed to a function that writes where it is told", {"work_py": put + b"    save(os.path.join(os.getcwd(), 'a.json'), t)\n"}),
+                ("... of another part", {"tools_py": b"\nimport work\n\n\ndef put(t):\n    work.save(os.path.expanduser('~/a.json'), t)\n"}),
+                ("... through two", {"work_py": b"\n\ndef keep(p, t):\n    save(p, t)\n" + put + b"    keep(os.getcwd() + '/a.json', t)\n"}),
+                ("a file moved there", {"work_py": put + b"    os.replace(src, os.path.expanduser('~/a'))\n"}),
+                ("... moved away from there", {"work_py": put + b"    os.rename(os.getcwd() + '/a', src)\n"}),
+                ("a file copied there", {"work_py": b"\nimport shutil\n" + put + b"    shutil.copy(src, '/Users/x/a')\n"}),
+                ("its mode set", {"work_py": put + b"    os.chmod(os.getcwd() + '/a', 0o755)\n"}),
+                ("a link laid there", {"work_py": put + b"    os.symlink(src, os.path.expanduser('~/a'))\n"}),
+                ("an archive written there", {"work_py": b"\nimport zipfile\n" + put + b"    with zipfile.ZipFile('/Users/x/a.zip', 'w') as z:\n        z.writestr('a', t)\n"}),
+                ("an archive unpacked where the program runs", {"work_py": b"\nimport zipfile\n" + put + b"    with zipfile.ZipFile(src) as z:\n        z.extractall()\n"})):
+            with self.subTest(name):
+                self.assertIn(("critical", "outside"), asked(**files), name)
+        for name, files in (
+                ("where the caller says", {"work_py": b"\n\ndef put(path, t):\n    with open(path, 'w') as f:\n        f.write(t)\n"}),
+                ("in a folder the caller names", {"work_py": put + b"    with open(os.path.join(folder, 'a', 'b.txt'), 'w') as f:\n        f.write(t)\n    os.chmod(os.path.join(folder, 'a', 'b.txt'), 0o600)\n"}),
+                ("in a folder an object holds", {"work_py": b"\n\nclass K:\n    def put(self, t):\n        with open(os.path.join(self.dir, 'a.txt'), 'w') as f:\n            f.write(t)\n        os.replace(self.path('a.txt'), self.store.path('b.txt'))\n"}),
+                ("in a temporary folder", {"work_py": b"\nimport tempfile\n" + put + b"    d = tempfile.mkdtemp(prefix='k-')\n    with open(os.path.join(d, 'a.txt'), 'w') as f:\n        f.write(t)\n    os.chmod(os.path.join(tempfile.gettempdir(), 'a'), 0o600)\n"}),
+                ("in Kontor's data folder by its fixed place", {"work_py": put + b"    d = os.environ.get('KONTOR_DIR') or os.path.expanduser('~/Library/Application Support/Kontor')\n    with open(os.path.join(d, 'a.txt'), 'w') as f:\n        f.write(t)\n"}),
+                ("beside the file it replaces", {"work_py": b"\n\ndef put(path, t):\n    tmp = os.path.join(os.path.dirname(path), '.a.tmp')\n    with open(tmp, 'w') as f:\n        f.write(t)\n    os.replace(tmp, path)\n"}),
+                ("under a name made of the name it was given", {"work_py": put + b"    with open(os.path.join(folder, name.rsplit('.', 1)[0] + '.json'), 'w') as f:\n        f.write(t)\n"}),
+                ("a file's ending taken off", {"work_py": b"\n\ndef put(part, t):\n    os.replace(part, part.replace('.part', ''))\n    os.chmod(part[:-5], 0o600)\n"}),
+                ("under a name with the day in it", {"work_py": b"\nimport time\n" + put + b"    with open(os.path.join(folder, time.strftime('%Y%m%d') + '-%s.json' % name), 'w') as f:\n        f.write(t)\n"}),
+                ("what lies in a folder it was given", {"work_py": put + b"    for n in os.listdir(folder):\n        os.chmod(os.path.join(folder, n), 0o600)\n"}),
+                ("in memory", {"work_py": b"\nimport io\nimport wave\n" + put + b"    buf = io.BytesIO()\n    with wave.open(buf, 'wb') as w:\n        w.setnchannels(1)\n    return buf\n"}),
+                ("a fixed place only read", {"work_py": put + b"    with open('/Users/x/a.txt') as f:\n        return f.read()\n"}),
+                ("... only removed or made as a folder (not this rule)", {"work_py": put + b"    os.makedirs(os.path.expanduser('~/a'), exist_ok=True)\n    os.remove('/Users/x/a.txt')\n"})):
+            with self.subTest(name):
+                self.assertEqual(asked(**files), [], name)
+        # a place that is there already: asked about again only when its path is made differently -- then to be reviewed
+        base = changed(work_py=put + b"    where = os.path.expanduser('~/Documents/a.txt')\n    n = len(t)\n    with open(where, 'w') as f:\n        f.write(t)\n    return n\n")
+        self.assertEqual(asked(base, work_py=lambda b: b.replace(b"    n = len(t)\n", b"    n = len(t) + 1\n")), [])
+        self.assertEqual(asked(base, work_py=lambda b: b.replace(b"'~/Documents/a.txt'", b"'~/Documents/b.txt'")), [("review", "outside")])
+        self.assertEqual(asked(base, work_py=lambda b: b.replace(b"        f.write(t)\n", b"        f.write(t)\n    os.chmod(where, 0o755)\n")), [("critical", "outside")])
+        found = [f for f in G.compare(SMALL, base) if f["topic"].startswith("outside")]
+        self.assertEqual([(f["kind"], f["file"], f["where"], f["title"], f["why"]) for f in found], [("self", "work.py", "put", "upd_t_outside", "upd_w_outside")])
+        self.assertTrue(any(l.startswith("+") and "open(where, 'w')" in l for l in found[0]["lines"]) and any("expanduser('~/Documents/a.txt')" in l for l in found[0]["lines"]), found[0]["lines"])
 
     def test_names_put_together(self):
         for name, files, kind in (

@@ -11,7 +11,11 @@ Lehnt GitHub aus einem anderen Grund ab (geschützter Zweig, kein Schreibrecht, 
 das Skript hört auf; antwortet GitHub nicht, bricht es nach fünf Minuten ab. Wie auch immer es endet – Sperre, Ablehnung, kein
 Netz, ein Fehler der Sperre selbst, der Aufruf an der Zeitgrenze abgeschnitten –, liegt die Arbeit danach wieder als ein Commit
 ohne `VERSION` und Changelog im Klon (`send`, `finally`). Konnte es das nicht mehr selbst (hart beendet), nimmt der nächste
-Aufruf den liegen gebliebenen Versions-Commit zurück (`leftover`) und macht weiter – auch wenn `main` inzwischen weiter ist.
+Aufruf zurück, was liegen blieb – den Versions-Commit oder `VERSION` und Changelog, schon geschrieben und noch ohne Commit
+(`leftover`) – und macht weiter, auch wenn `main` inzwischen weiter ist: derselbe Befehl genügt. Sein Eigenes erkennt das Skript
+an der Notiz, die es während des Schreibens hält (`.git/kontor-sending`); einen von Hand gemachten, nie veröffentlichten Commit
+`X.Y.Z: …` ersetzt es nicht ungefragt – es hält an und nennt den Weg. Es läuft auch in einem Git-Worktree (`.git` ist dort eine
+Datei: es fragt Git nach seinem Ordner).
 
 Von Hand nur, wenn das Skript selbst kaputt ist – dieselben Schritte: `git pull --rebase origin main`; betroffene Tests; `VERSION`
 = `origin/main` + 1; Changelog-Abschnitt oben, Überschrift mit der Uhrzeit von der Uhr (`## X.Y.Z (JJJJ-MM-TT HH:MM)`, deutsche
@@ -38,14 +42,28 @@ leer ist oder sein Inhalt nachweislich in `main` steckt.
   - `.claude/hooks/guard.py` vor jedem Befehl des Chats – er liest die Wörter der Befehlszeile (`git_calls`), gibt die Meldung,
     bevor etwas läuft, und sperrt, was am Hook vorbeiginge: `--no-verify`, ein anderes `core.hooksPath` (jede Form von
     `git config`, die es nicht nur liest oder auf `.githooks` setzt), `git send-pack`, GitHubs Schnittstelle auf `git/refs`
-    (`gh api`, `curl`); dazu Force-Push in jeder Form (`-f` auch in `-qf`, `--force-with-lease`, `--mirror`, `+ref`), `main`
-    löschen, ein Zweig `claude/…` (auch wenn der Push ihn nicht nennt). Lange Optionen auch gekürzt, wie Git sie annimmt
+    (`gh api`, `curl`) und – in einem Kontor-Klon – alles andere, womit sie Commits oder Dateien auf einen Zweig bringt
+    (schreibende Methode oder Felder auf `contents/`, `merges`, `git/…`, `pulls/…/merge`, eine `mutation` über `graphql`,
+    `gh pr merge`, `gh repo sync --force`; Lesen und die Läufe bleiben frei: `gh run rerun`, `…/dispatches` für den Nachtlauf);
+    dazu Force-Push in jeder Form (`-f` auch in `-qf`, `--force-with-lease`, `--mirror`, `+ref`), `main` löschen, ein Zweig
+    `claude/…` (auch wenn der Push ihn nicht nennt oder als `"$(git branch --show-current)"` schreibt). In einem Kontor-Klon
+    nennt ein Push sein Ziel: mit Variable, anderem `$( )` oder `*` ist es hier nicht zu prüfen und gesperrt. `-h`/`--help`
+    ist nur als einziges Wort nach `push` die Hilfe. Lange Optionen auch gekürzt, wie Git sie annimmt
     (`--no-verif`, `--forc`). Ein Aufruf ist `git` als das Programm eines Befehls – nach `VAR=…` und nach Wörtern, die einen
-    Befehl starten oder einleiten (`sudo -u x`, `timeout 60`, `then`, `do`; `STARTS`) –, nicht als Wort, das ein anderes
-    Programm bekommt (`then echo git push`). Zeilen eines Here-Dokuments sind keine Befehle (Commit-Nachricht, geschriebene
-    Datei), außer eine Shell liest sie; nach `<<<`, nach `<<` in `(( … ))` und nach einem Here-Dokument ohne Endmarke wird
-    weitergelesen. Die Einstellungen fragen ihn für jedes Werkzeug (`.*`): er entscheidet nach dem Aufruf, nicht nach dem
+    Befehl starten oder einleiten (`sudo -u x`, `sudo --user x`, `timeout 60`, `coproc`, `then`, `do`; `STARTS`) –, nicht als
+    Wort, das ein anderes Programm bekommt (`then echo git push`). Eine Zeile für sich ist auch, was eine Shell mit `-c` oder
+    als `<<<` bekommt, was `eval` bekommt und was `env -S` teilt. Zeilen eines Here-Dokuments sind keine Befehle
+    (Commit-Nachricht, geschriebene Datei), außer eine Shell liest sie – und, wenn seine Endmarke keine Anführungszeichen hat,
+    die `$( )` und Backticks darin (die Shell führt sie aus: Texte mit Backticks immer mit `<<'EOF'` schreiben). Nach `<<<`,
+    nach `<<` in `(( … ))`, nach einem Here-Dokument ohne Endmarke und nach `$'…'` (darin schützt `\` das nächste Zeichen:
+    `\'` ist kein Ende) wird weitergelesen. Die Zeit dafür wächst mit der Länge der Zeile, nicht mit ihrem Quadrat; über
+    200 000 Zeichen (`LONG`) liest er nicht mehr: eine solche Zeile mit `git`, `gh` oder `curl` – oder ein so langer Aufruf an
+    den Mac – ist gesperrt statt ungelesen durchgelassen, ebenso eine Prüfung, die nach 25 Sekunden nicht fertig ist (der Hook
+    selbst hat 30). Die Einstellungen fragen ihn für jedes Werkzeug (`.*`): er entscheidet nach dem Aufruf, nicht nach dem
     Namen – eine Befehlszeile, eine gelesene Datei, alles, was mit `_host` zum Mac geht; alles andere endet sofort.
+    Offen bleibt, was nur ein Skript oder die Shell selbst weiß: eine Datei, die ausgeführt wird (`bash x.sh`, `osascript
+    x.scpt`), Text, der einer Shell über eine Pipe zugeht (`echo … | sh`), `git` hinter einer Variablen (`$G push`) oder einem
+    Alias – für den Push nach `main` hält dann Gits Hook.
   - in `release.py` vor dem Push (`guard_says`), mit dem gemerkten Ausgangsstand; auf GitHub danach der Job „Versionskette“.
 - Maßgeblich für verlorene Zeilen ist die Herkunft: `release.py` merkt sich den `main`, auf dem die eigene Arbeit
   entstand (`.git/kontor-seen`, auch über einen Konflikt-Halt hinweg; dem Hook nennt es ihn als `KONTOR_SEEN`). Zeilen von
@@ -61,10 +79,18 @@ leer ist oder sein Inhalt nachweislich in `main` steckt.
   auf `HEAD` oder einen Zweig zählt wie ein Reset. Das übliche Zusammenfassen `git reset --soft $(git merge-base HEAD origin/main)`
   darf: was die Arbeit mit `main` teilt, liegt immer in ihrer eigenen Geschichte.
 - Am Mac des Nutzers (`guard.mac_problem`, für jedes Werkzeug, das ihn erreicht): Kontors Datenordner nur mit seinem Wort,
-  MoneyMoneys Daten und Überweisungen nie. Gelesen wird der Aufruf, wie der Mac ihn liest – ohne Anführungszeichen und
-  Rückstriche, Ordner und Gesuchtes zusammengesetzt (`path` + `glob`), `Kontor` als Pfadteil neben `Library` bzw.
-  „Application Support“ auch nach `cd` dorthin oder hinter einem Platzhalter. Die Ordner, in denen alles liegt (`~/Library`,
-  „Application Support“, `Containers`), nie als Ganzes oder mit Platzhaltern – auch mit Erlaubnis nur der eine, ausgeschriebene Ordner.
+  MoneyMoneys Daten und Überweisungen nie. Gelesen wird der Aufruf, wie der Mac ihn liest – ohne Rücksicht auf Groß und Klein
+  (sein Dateisystem kennt den Unterschied nicht), ohne Anführungszeichen und Rückstriche, `%20` als Leerzeichen, Ordner und
+  Gesuchtes zusammengesetzt (`path` + `glob`, Pfadteile als Liste). `Kontor` ist der Datenordner nur im selben Pfad direkt
+  hinter „Application Support“ (oder einem Platzhalter dafür) und allein nach `cd` dorthin – nicht der Programmordner
+  (`~/Applications/Kontor`), die Dienst-Datei in `~/Library/LaunchAgents`, ein Absturzbericht. Was ein gewöhnliches Werkzeug
+  nur schreibt oder sucht, nennt keinen Ordner (`SAID`: der Text eines `Edit`/`Write`, das Muster von `Grep`) – Überweisungen
+  und MoneyMoneys Daten sind auch dort gesperrt; die Beschreibung eines `Bash`-Aufrufs liest keine Regel. Die Ordner, in denen
+  alles liegt (`~/Library`, „Application Support“, `Containers`), nie als Ganzes oder mit Platzhaltern – auch mit Erlaubnis nur
+  der eine, ausgeschriebene Ordner; als Ganzes zählt auch der Name vor `` ` ``, `<`, `>`, als `x/.` und über `..` wieder hinauf.
+  Der Heimordner (`~`, `$HOME`, `/Users/<name>`, auch `/` und ein bloßes `cd`) ist kein Ziel für Suchen, Auflisten in der Tiefe
+  oder Packen (`grep -r`, `find`, `ls -R`, `tar`, `zip`, `rsync`, `cp -r`, die Werkzeuge `Grep`/`Glob`); `ls ~` und ein Ordner
+  darin gehen.
 - Flacher Klon (Cloud-Sitzungen): das Lagebild holt `main` ohne `--depth`, damit die eigene Arbeit einen gemeinsamen Stand mit
   `main` behält; fehlt er doch, sagt `release.py` es (`git fetch --deepen=200 origin main`) – nie „Nichts zu veröffentlichen“.
 - Anlass: 3.16.9 und 66ad67f (3.16.21) – `git reset --soft origin/main` auf altem Stand setzte einen alten Baum auf den neuen

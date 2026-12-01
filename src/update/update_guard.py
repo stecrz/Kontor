@@ -8,7 +8,9 @@ things that let a program reach beyond itself:
     names up as text, the insides of Python);
   - Internet addresses written anywhere in the program or its pages, and places on a Mac from which other programs are
     started (LaunchAgents, shell profiles ...) -- also put together from pieces ('Launch' + 'Agents');
-  - writing into the program's own folder (a program that changes its own files);
+  - writing into the program's own folder (a program that changes its own files) -- and a new place that puts a file (writes,
+    renames, copies it, sets its mode) anywhere the check cannot place: its path has to begin at something the program holds
+    or was handed (an object's folder, a temporary folder, Kontor's data folder), not at what the code makes up itself;
   - what a page could use to send something or to leave Kontor (the pages' security rules are part of the program above);
   - files Kontor cannot read this way (helpers in Swift, scripts, anything that is no text, picture or page) -- of helpers
     and scripts their lines without comments and empty space, with how many lines change and whether calls to the outside
@@ -21,6 +23,7 @@ things that let a program reach beyond itself:
     after it;
   - the three files of Kontor's own Python -- which program is loaded, tried and started, and what runs in it first: a
     change to them is always shown as well;
+  - the first lines of kontor.py that say from which folder the program's parts are loaded;
   - in a git clone, where the whole repository arrives and not only the program: every file of it that is no part of the
     program and no ordinary file of its tests and development (ready-made programs, caches, helpers' folders).
 Nothing new or changed among these: the update is installed as before, without a word. Each finding is then judged (judge):
@@ -64,7 +67,8 @@ RISKY_IN = {
            "mkfifo", "mknod", "chroot", "setuid", "seteuid", "fexecve", "add_dll_directory"),
     "sys": ("modules", "meta_path", "path", "path_hooks", "path_importer_cache", "settrace", "setprofile", "addaudithook", "_getframe", "argv",
             "executable", "stdin", "exit", "builtin_module_names", "displayhook", "excepthook", "unraisablehook", "breakpointhook", "__dict__",
-            "_current_frames", "call_tracing", "setrecursionlimit", "_xoptions", "flags", "prefix", "base_prefix", "exec_prefix"),
+            "_current_frames", "call_tracing", "setrecursionlimit", "_xoptions", "flags", "prefix", "base_prefix", "exec_prefix",
+            "orig_argv", "base_exec_prefix", "pycache_prefix"),
     "logging": ("config",),
     "logging.handlers": ("SocketHandler", "DatagramHandler", "SysLogHandler", "HTTPHandler", "SMTPHandler", "NTEventLogHandler"),
     "shutil": ("register_unpack_format", "register_archive_format"),
@@ -102,7 +106,11 @@ PLACES = re.compile(r"(?i)LaunchAgents|LaunchDaemons|\.zshrc|\.zprofile|\.zshenv
                     r"|\.ssh\b|authorized_keys|Application Scripts|StartupItems|Login ?Items|periodic|\.config/|Mobile Documents|CloudStorage|Dropbox"
                     r"|iCloud|/Volumes/|\.pth\b|sitecustomize|usercustomize|PYTHONSTARTUP|PYTHONPATH|DYLD_|LD_PRELOAD|/dev/tcp|\bcurl\b|\bwget\b"
                     r"|\bnc\b|\bncat\b|\bssh\b|\bscp\b|\bsftp\b|\brsync\b|\bftp\b|\btelnet\b|\bdig\b|\bnslookup\b|do shell script|open location"
-                    r"|\bmailto:|\bsmb:|\bafp:|\bdata:text/html|javascript:")
+                    r"|\bmailto:|\bsmb:|\bafp:|\bdata:text/html|javascript:"
+                    # ... and from which Kontor itself is started: the folder its own Python lies in, the folder install.sh puts the
+                    # program in, the names under which the starter tells the service where that Python is (pyboot.ENV_*), and
+                    # those by which a Python is told where it or its parts lie
+                    r"|(?:^|/)\.python(?:/|$)|Applications/Kontor|KONTOR_STARTER|PYTHONHOME|PYTHONEXECUTABLE|PYTHONUSERBASE|__PYVENV_LAUNCHER__")
 HOST = re.compile(r"(?i)(?:[a-z][a-z0-9+.-]*:)?//((?:[a-z0-9-]+\.)+[a-z0-9-]+|\[[0-9a-f:]+\])")
 ADDRESS = re.compile(r"(?i)\b(?:https?|wss?|ftps?|sftp|ssh|smb|afp|telnet|gopher)://[^\s'\"<>`)\\]{1,80}")
 OWN_ADDRESSES = re.compile(r"^(127\.\d+\.\d+\.\d+|0\.0\.0\.0|100\.64\.0\.0|255\.255\.255\.\d+)$")
@@ -269,6 +277,10 @@ READER_PARAM = "fetch"
 for _rel, _names in list(READER_GATES.items()) + list(READER_CALLERS.items()):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + tuple(n for n in _names if n not in RULES.get(_rel, ()))
 RULES["src/finance/price_index.py"] = ("request", "URL", "HOST", "BACK", "MAX_BYTES", "TIMEOUT")
+# ... where the program's parts are loaded from: the folder kontor.py takes for its own, the folders of the parts in it, and
+# the line that puts them on Python's path ("sys": sys.path[:0] = ...). A change loads the parts, this check with them, from
+# elsewhere
+RULES["kontor.py"] = ("HERE", "sources", "sys")
 # ... on the pages: what the update page shows of the findings and how it sends the approval, each as a whole
 PAGE_RULES = {"web/app.js": ("UP_KINDS", "upFinds", "upPlain", "upLines", "upEntry", "upReview", "upInstall")}
 # ... words that carry an approval: where one of them turns up in these files (as a text or as the name of an argument), the
@@ -352,6 +364,8 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
                         "src/update/pyboot.py": ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python",
                                                  "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again"),
                         "src/server/service.py": ("_python_do",)}),
+    # from which folder the program's parts are loaded (kontor.py: its own folder, src/<area>/ in it, first on Python's path)
+    ("parts", "risk", {"kontor.py": ("HERE", "sources", "sys")}),
     # what goes to OpenFIGI (only ISINs, under a plain name, to that host alone: no redirect is followed) -- after a click, but not shown before
     ("isin", "risk", {"src/finance/security_names.py": ("valid_isin", "redirect_request", "AGENT")}),
     # which receipt files Kontor hands out or opens
@@ -373,11 +387,11 @@ for _rel, _names in PROFILES.items():
 RULE_TOPICS = frozenset([g[0] for g in RULE_GROUPS] + [t for names in PROFILES.values() for t in names.values()] + ["check", "rules"])
 TOPIC_TEXT = {t: ("upd_t_" + t, "upd_w_" + t) for t in (
     "check", "access", "reader", "reader_gate", "reader_shield", "trust", "filter", "web_changes", "model_shield", "receipt_shield", "downloads", "python", "isin",
-    "receipts", "rules", "shadow", "module", "detour", "self", "place", "address", "page", "file", "script", "extra", "unreadable",
+    "receipts", "parts", "rules", "shadow", "module", "detour", "self", "outside", "place", "address", "page", "file", "script", "extra", "unreadable",
     "new_host", "new_program", "new_net", "new_other", "way_host", "way_program", "way_net", "way_other")}
 # ... in this order on the page (a topic not named here after them)
-TOPIC_ORDER = ("check", "access", "model_shield", "reader_shield", "receipt_shield", "reader", "reader_gate", "trust", "web_changes", "downloads", "python", "isin",
-               "receipts", "rules", "shadow", "self", "detour", "module", "new_host", "new_program", "new_net", "new_other", "address", "place",
+TOPIC_ORDER = ("check", "parts", "access", "model_shield", "reader_shield", "receipt_shield", "reader", "reader_gate", "trust", "web_changes", "downloads", "python",
+               "isin", "receipts", "rules", "shadow", "self", "outside", "detour", "module", "new_host", "new_program", "new_net", "new_other", "address", "place",
                "page", "script", "file", "extra", "unreadable", "way_host", "way_program", "way_net", "way_other", "filter")
 _PY_BREAK = re.compile(r"\r\n|\r|\n")                 # where Python ends a line (splitlines cuts at more)
 _ODD_BREAK = re.compile("[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")       # ... where it does not, but splitlines would
@@ -417,6 +431,12 @@ WRITE_METHODS = frozenset(("write_text", "write_bytes", "touch", "rename", "repl
                            "hardlink_to", "link_to", "extractall", "extract", "open"))
 READ_MODE = re.compile(r"^[rbtU]{0,3}$")
 HOME_NAME = "__file__"
+# of sys: what says nothing of a place on this Mac. Every other name of it may tell where Python or the program lies (argv,
+# orig_argv, path, executable, prefix, base_exec_prefix ... and whatever a later Python adds): a path made of it leads there
+SYS_PLAIN = frozenset("""platform version version_info hexversion api_version maxsize maxunicode byteorder float_info int_info hash_info
+thread_info float_repr_style copyright stdin stdout stderr __stdin__ __stdout__ __stderr__ exit exc_info exception getsizeof getrefcount
+getrecursionlimit setrecursionlimit getdefaultencoding getfilesystemencoding getfilesystemencodeerrors getswitchinterval setswitchinterval
+intern is_finalizing flags dont_write_bytecode warnoptions implementation stdlib_module_names builtin_module_names audit""".split())
 # ... what builds a path from another or hands a value on as it is (the way to the program's folder is followed through these)
 PATH_FUNCS = frozenset(("join", "dirname", "abspath", "realpath", "normpath", "normcase", "expanduser", "expandvars", "split", "splitext", "relpath",
                         "commonpath", "commonprefix", "basename"))
@@ -427,6 +447,34 @@ PATH_METHODS = frozenset(("joinpath", "with_name", "with_suffix", "with_stem", "
                           "partition", "rpartition", "removeprefix", "removesuffix", "get", "pop", "setdefault", "copy", "values", "items",
                           "__str__", "__fspath__", "__truediv__", "__add__"))
 PATH_ATTRS = frozenset(("parent", "parents", "anchor"))
+# -- a file put where the check cannot place it (see _Py._roam). What puts a file somewhere or changes one that is there -- not
+# what only removes one or makes a folder --, with the pieces that say where: a new place of the program that does so has to
+# begin its path at something the program holds or was handed (an object's folder, what the function was given, a temporary
+# folder, Kontor's data folder). Where the code makes the path up itself, the place is shown: it may be the folder Kontor's
+# own Python lies in, however that was found -- there are more ways to learn it than any list of names can hold.
+PLANTS = {"os.rename": (0, 1), "os.replace": (0, 1), "os.renames": (0, 1), "os.chmod": (0,), "os.chown": (0,), "os.symlink": (1,), "os.link": (1,),
+          "os.open": (0,), "os.truncate": (0,), "shutil.copy": (1,), "shutil.copy2": (1,), "shutil.copyfile": (1,), "shutil.copytree": (1,),
+          "shutil.copymode": (1,), "shutil.move": (0, 1), "shutil.unpack_archive": (1,), "shutil.make_archive": (0,), "io.open": (0,), "io.FileIO": (0,),
+          "gzip.open": (0,), "gzip.GzipFile": (0,), "zipfile.ZipFile": (0,), "tarfile.open": (0,), "tarfile.TarFile": (0,), "wave.open": (0,),
+          "logging.FileHandler": (0,), "logging.handlers.RotatingFileHandler": (0,), "logging.handlers.TimedRotatingFileHandler": (0,),
+          "logging.handlers.WatchedFileHandler": (0,), "logging.basicConfig": ()}
+PLANT_NAMED = frozenset(("src", "dst", "path", "file", "filename", "target", "extract_dir", "base_name"))
+PLANT_METHODS = frozenset(("write_text", "write_bytes", "touch", "rename", "replace", "chmod", "symlink_to", "hardlink_to", "link_to", "open"))
+# ... what the Mac tells of places: the folder the program runs in, its environment, where a link leads, where a program lies
+ROAM_OS = frozenset(("environ", "environb", "getenv", "getenvb", "getcwd", "getcwdb", "readlink", "ctermid", "get_exec_path", "confstr", "defpath",
+                     "pardir", "getlogin"))
+ROAM_FAR = frozenset(("shutil.which", "pathlib.Path.home", "pathlib.Path.cwd", "os.path.expandvars", "os.path.pardir"))
+ROAM_MODULES = frozenset(("traceback",))                # ... parts of Python that name the program's own files
+ROAM_SEPS = frozenset(("os.sep", "os.altsep", "os.curdir", "os.path.sep", "os.path.altsep", "os.path.curdir"))     # ... "/" by another name
+# ... what hands a path on as it is, or names what lies in a folder it is given
+ROAM_THROUGH = frozenset(("os.listdir", "os.scandir", "os.walk", "os.fwalk", "os.fspath", "os.fsdecode", "os.fsencode", "glob.glob", "glob.iglob",
+                          "fnmatch.filter", "shutil.copy", "shutil.copy2", "shutil.copyfile", "shutil.copytree", "shutil.move", "pathlib.Path",
+                          "pathlib.PurePath", "pathlib.PosixPath", "pathlib.PurePosixPath"))
+ROAM_BUILTINS = frozenset(("open", "input", "eval", "exec", "compile", "__import__", "globals", "locals", "vars", "breakpoint", "memoryview"))
+ROAM_FIXED = frozenset(("str", "bytes", "bytearray", "chr", "ord", "int", "len", "repr", "format", "sorted", "reversed", "list", "tuple", "map",
+                        "filter", "zip", "range", "min", "max", "hex", "oct", "bin", "ascii", "bool", "float", "round", "enumerate", "iter", "next"))
+DATA_PLACE = re.compile(r"Library/Application Support/Kontor(?:/|$)")      # Kontor's data folder by its fixed place ...
+DATA_ENV = "KONTOR_DIR"                                                    # ... and by the name the service is told it under
 PROGRAM_FILE = re.compile(r"(?i)\.(?:py|pyc|pyo|pth|swift|jxa|sh|command|js|mjs|html?)$")
 
 # helpers and scripts Kontor cannot follow like Python: compared by their lines without comments and empty space
@@ -770,6 +818,18 @@ class _Py:
         self.home_attrs: Set[str] = set()                     # ... and values kept in an object (self.base = HERE)
         self.kept: Set[str] = set()                           # ... those of them a line of this file sets, and the same of
         self.kept_anywhere: Set[str] = set()                  # every file: read in another one (app.program_dir), they lead there too
+        self.keys: Set[str] = set()                           # ... and the names under which a table of this file holds such a value
+        self.keys_anywhere: Set[str] = set()                  # ({"program_folder": self.program_dir}), read by that name in any file
+        self.planters: Dict[int, Tuple[str, List[str], Set[str]]] = {}    # functions that put a file where they are told (as writers)
+        self.outside: Dict[int, Tuple[ast.Call, List[ast.AST]]] = {}      # places that put a file where the check cannot place it
+        self.unread: Optional[Set[int]] = None                # texts of fixed pieces the check cannot read (_read_fixed)
+        self.added: Set[int] = {id(n.value) for n in of(ast.AugAssign)}    # what is added to a name (p += "/x")
+        self.roam_sets: Dict[int, List[Tuple[Set[str], ast.AST]]] = {}
+        self.roam_known: Dict[int, Dict[str, int]] = {}       # of each function, top name, function and attribute: where a path
+        self.roam_tops: Dict[str, int] = {}                   # made of it begins (_roam), worked out when it is asked for
+        self.roam_fns: Dict[str, int] = {}
+        self.roam_attrs: Optional[Set[str]] = None
+        self.climbers: Dict[str, bool] = {}                   # functions of this file that give back the folder above something
         self.writers: Dict[int, Tuple[str, List[str], Set[str]]] = {}     # functions that write where they are told: (name, takes, which of it)
         self.echo: Dict[str, Set[int]] = {}                   # functions that give back what they are given: which of it (by place ...
         self.echo_names: Dict[str, Set[str]] = {}             # ... and by name)
@@ -1282,6 +1342,13 @@ class _Py:
             self.spreads[key] = names
         return self.spreads[key]
 
+    def _key(self, node: ast.AST) -> Optional[str]:
+        """The fixed text that stands here as a name or a key ("program_dir"; put together from pieces: as _find read it), or
+        None."""
+        if isinstance(node, ast.Constant):
+            return node.value if isinstance(node.value, str) else None
+        return _text_of(self.folded.get(id(node)))
+
     def _leads(self, x: Optional[ast.AST], names: Set[str], depth: int = 0) -> bool:
         """Does the value of this piece of code come from one of these names -- or from something that leads to the program's
         folder: such a name of another part of the program (updates.HERE), a value an object keeps for it (self.base; also
@@ -1301,7 +1368,7 @@ class _Py:
             root, parts = self._chain(x)
             if root in self.bound and not self.bound[root].startswith("."):
                 path = ".".join([self.bound[root]] + parts).split(".")
-                if path[:1] == ["sys"] and path[1:2] in (["argv"], ["path"], ["executable"], ["prefix"], ["base_prefix"], ["exec_prefix"]):
+                if path[:1] == ["sys"] and len(path) > 1 and path[1] not in SYS_PLAIN:
                     return True
                 for i in range(len(path) - 1, 0, -1):
                     other = self.world.get(".".join(path[:i]))
@@ -1313,6 +1380,10 @@ class _Py:
             f = x.func
             args = list(x.args) + [k.value for k in x.keywords]
             if isinstance(f, ast.Name):
+                if f.id == "getattr" and f.id not in self.defs and len(x.args) > 1:      # getattr(app, "program_dir"): the attribute by its name
+                    name = self._key(x.args[1])                # (a name that is no plain text is asked about anyway: _risk)
+                    if name is not None and (name in self.home_attrs or name in self.kept_anywhere or name in PATH_ATTRS and go(x.args[0])):
+                        return True
                 if f.id in PATH_CALLS and f.id not in self.defs:
                     return any(go(a) for a in args)
                 if f.id in names and f.id in self.defs:          # a function of this file that leads there (def here(): return HERE)
@@ -1336,12 +1407,16 @@ class _Py:
                     return False
                 if f.attr in self.home_attrs:                  # self.here()
                     return True
+                if f.attr in ("get", "pop", "setdefault", "__getitem__") and x.args and self._key(x.args[0]) in self.keys_anywhere:
+                    return True                                # status().get("program_folder")
                 return f.attr in PATH_METHODS and (go(f.value) or any(go(a) for a in args))
             return False
         if isinstance(x, ast.BinOp):
             return go(x.left) or go(x.right)
         if isinstance(x, ast.JoinedStr):
             return any(go(v.value) for v in x.values if isinstance(v, ast.FormattedValue))
+        if isinstance(x, ast.Subscript) and self._key(x.slice) in self.keys_anywhere:
+            return True                                        # status()["settings"]["program_folder"]
         if isinstance(x, (ast.Subscript, ast.Starred, ast.NamedExpr, ast.Await)):
             return go(x.value)
         if isinstance(x, (ast.Tuple, ast.List, ast.Set)):
@@ -1400,6 +1475,22 @@ class _Py:
             if isinstance(st, ast.Assign) and self._leads(st.value, seeds):
                 self.kept.update(t.attr for t in st.targets if isinstance(t, ast.Attribute))
         self.home_attrs |= self.kept
+        # ... and so does the name a table holds it under ({"program_folder": self.program_dir}, d["program_folder"] = ...)
+        for n in self.nodes:
+            pairs: List[Tuple[Optional[ast.AST], ast.AST]] = []
+            if isinstance(n, ast.Dict):
+                pairs = list(zip(n.keys, n.values))
+            elif isinstance(n, ast.Assign):
+                pairs = [(t.slice, n.value) for t in n.targets if isinstance(t, ast.Subscript)]
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "dict":
+                pairs = [(ast.Constant(value=k.arg), k.value) for k in n.keywords if k.arg]
+            if pairs:
+                fn = self._fn(n)
+                names = self._spread(fn, seeds) if fn is not None else seeds
+                for k, v in pairs:                             # (a table inside a table: its own names, not the outer one)
+                    key = _text_of(self._fixed(k)) if k is not None and not isinstance(v, ast.Dict) else None
+                    if key and self._leads(v, names):
+                        self.keys.add(key)
 
     def _writes(self) -> None:
         self.keeps()
@@ -1444,9 +1535,10 @@ class _Py:
             return True
         return False
 
-    def written_through(self, writers: Dict[str, Dict[str, list]], methods: Dict[str, list]) -> bool:
+    def written_through(self, writers: Dict[str, Dict[str, list]], methods: Dict[str, list], plants: bool = False) -> bool:
         """Finds where this file calls a function (of any file) that writes where it is told, and treats that call as a place
-        that writes there. True when a function of this file turned out to be such a function, too."""
+        that writes there. True when a function of this file turned out to be such a function, too. plants: the same for the
+        functions that put a file where they are told (_plant_at)."""
         added = False
         mine = writers.get(self.rel, {})
         for call in self.calls:
@@ -1469,9 +1561,396 @@ class _Py:
             for _name, given, goes in defs:
                 where += [x for i, x in enumerate(call.args) if isinstance(x, ast.Starred) or i < len(given) and given[i] in goes or i >= len(given)]
                 where += [k.value for k in call.keywords if k.arg is None or k.arg in goes]
-            if where and self._write_at(call, where, "→ " + defs[0][0]):
+            if where and (self._plant_at if plants else self._write_at)(call, where, "→ " + defs[0][0]):
                 added = True
         return added
+
+    # -- a file put where the check cannot place it ----------------------------------------------------------------------------
+    def _planted(self, call: ast.Call) -> Optional[List[ast.AST]]:
+        """Of a call that puts a file somewhere or changes one that is there (PLANTS: written, renamed, copied, its mode set;
+        not one that only removes or makes a folder): the pieces that say where. None: no such call."""
+        if self._written(call) is None:
+            return None
+        f, args = call.func, list(call.args)
+        named = [k.value for k in call.keywords if k.arg in PLANT_NAMED]
+        if isinstance(f, ast.Name):                           # open(path, "w")
+            return (args[:1] + named) or None
+        root, parts = self._chain(f)
+        if root in self.bound and parts and not self.bound[root].startswith("."):
+            at = PLANTS.get(".".join([self.bound[root]] + parts))
+            return ([a for i, a in enumerate(args) if i in at or isinstance(a, ast.Starred)] + named) or None if at is not None else None
+        if f.attr in ("extractall", "extract"):                # an archive unpacked: where to (nothing said: where the program runs)
+            return (args[f.attr == "extract":][:1] + [k.value for k in call.keywords if k.arg == "path"]) or [ast.Constant(value=".")]
+        if f.attr in PLANT_METHODS:                            # of a path: itself, and where it is moved to
+            if f.attr == "open" and not any(isinstance(a, ast.Constant) and isinstance(a.value, str) and not READ_MODE.match(a.value)
+                                            for a in args[:2] + [k.value for k in call.keywords if k.arg == "mode"]):
+                return None                                    # (x.open(...) without a way of writing: an opener, an archive read)
+            return [f.value] + (args[:1] if f.attr in ("rename", "replace") else [])
+        return None
+
+    def _only_fixed(self, x: ast.AST) -> bool:
+        """Is this a text made of fixed pieces alone -- put together, turned round, counted out in numbers --, readable
+        (_value) or not? (Not a row of words cut from a text, a number, empty bytes: no text that could be a path.)"""
+        if isinstance(x, ast.Call):
+            f = x.func
+            if isinstance(f, ast.Attribute) and f.attr not in _TEXT_METHODS | {"translate", "zfill", "ljust", "rjust", "center", "expandtabs", "hex"}:
+                return False
+            if isinstance(f, ast.Name) and (f.id not in ("str", "chr", "repr", "format", "bytes", "bytearray")
+                                            or f.id in ("bytes", "bytearray") and not (x.args and isinstance(x.args[0], (ast.List, ast.Tuple, ast.Call)))):
+                return False
+        elif isinstance(x, ast.BinOp) and not isinstance(x.op, (ast.Add, ast.Mod)):
+            return False
+        text = False
+        for n in ast.walk(x):
+            if isinstance(n, ast.Name):
+                up = self.parents.get(id(n))
+                if not (n.id in ROAM_FIXED and n.id not in self.assigned and isinstance(up, ast.Call) and (up.func is n or n.id == "chr")):
+                    return False
+                text = text or n.id in ("chr", "bytes", "bytearray")
+            elif isinstance(n, (ast.Lambda, ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr)):
+                return False
+            elif isinstance(n, ast.Constant) and isinstance(n.value, (str, bytes)) and n.value:
+                text = True
+        return text
+
+    def _read_fixed(self) -> None:
+        """Once for the file: every text put together from fixed pieces alone, read as the text it makes -- and those the
+        check cannot read (a text turned round, counted out, shifted: whatever _value does not follow)."""
+        self.unread = set()
+        for n in self.nodes:
+            if type(n) in (ast.BinOp, ast.JoinedStr, ast.Call, ast.Subscript) and self._only_fixed(n):
+                if not isinstance(self._fixed(n), (str, bytes, int)):
+                    self.unread.add(id(n))
+
+    @staticmethod
+    def _roam_text(text: Optional[str], start: bool) -> int:
+        """A fixed text as (part of) a path: 2 -- it climbs ("..") or, where the path begins, is a fixed place ("/…", "~…");
+        0 -- nothing, or Kontor's data folder by its fixed place; else 1 -- a name."""
+        if not text:
+            return 0
+        if ".." in re.split(r"[/\\]", text):
+            return 2
+        if DATA_PLACE.search(text):
+            return 0
+        return 2 if start and text[0] in "/~" else 1
+
+    def _roam(self, x: Optional[ast.AST], known: Dict[str, int], start: bool = True, depth: int = 0) -> int:
+        """Where the path in this piece of code begins. 0 -- at something the program holds or was handed: an attribute or a
+        method of an object, what the function was given, what a function of the program gives back, a temporary folder,
+        Kontor's data folder. 1 -- at a text or a value that names no place (a file's name, a date, a number): such a path
+        lies wherever the program happens to run. 2 -- somewhere the code makes up itself: what the Mac tells (the folder it
+        runs in, the environment, where a program lies, what a file or another program says), a fixed place ("/…", "~…"), a
+        text the check cannot read, a folder climbed out of ("..", the folder above the folder above) or a path cut at its
+        separators. start: this piece is where the path begins (a later piece only counts when it is 2). known: what the
+        names of the function around it stand for (_roam_names)."""
+        if x is None or depth > 40:
+            return 0
+        if self.unread is None:
+            self._read_fixed()
+
+        def go(y: Optional[ast.AST], first: bool = False) -> int:
+            return self._roam(y, known, first, depth + 1)
+
+        def row(states: List[int]) -> int:                     # one path put together from these, in this order
+            return 2 if 2 in states else states[0] if states else 0
+
+        t = type(x)
+        if t is ast.Constant:
+            return self._roam_text(_text_of(x.value), start) if isinstance(x.value, (str, bytes)) else 0
+        if t in (ast.BinOp, ast.JoinedStr, ast.Call, ast.Subscript):
+            v = self.folded.get(id(x))
+            if isinstance(v, (str, bytes)):                    # a fixed text put together from pieces: as that text
+                return self._roam_text(_text_of(v), start)
+            if id(x) in self.unread:
+                return 2
+        if t is ast.Name:
+            if x.id in known:
+                return known[x.id]
+            if x.id in self.bound and not self.bound[x.id].startswith(".") and x.id not in self.assigned:
+                return self._roam_named(self.bound[x.id], start)
+            return self._roam_top(x.id)
+        if t is ast.Attribute:
+            root, parts = self._chain(x)
+            if root in self.bound and not self.bound[root].startswith(".") and root not in known:
+                return self._roam_named(".".join([self.bound[root]] + parts), start)
+            if x.attr in PATH_ATTRS:                           # the folder above: once
+                return 2 if x.attr == "parents" or self._climbs(x.value) or isinstance(x.value, ast.Name) and known.get("^" + x.value.id) \
+                    else go(x.value, start)
+            return 2 if self._roam_attr(x.attr) else go(x.value, start)      # what an object holds: held, as the object is
+        if t is ast.Call:
+            return self._roam_call(x, known, start, depth)
+        if t is ast.Subscript:
+            if isinstance(x.value, ast.Attribute) and self._dotted(x.value) in ("os.environ", "os.environb"):
+                return 0 if self._key(x.slice) == DATA_ENV else 2
+            if isinstance(x.slice, ast.Slice) and any(isinstance(n, ast.Constant) and isinstance(n.value, (str, bytes)) and "/" in (_text_of(n.value) or "")
+                                                      or isinstance(n, ast.Attribute) and self._dotted(n) in ROAM_SEPS for n in ast.walk(x.slice)):
+                return 2                                       # p[:p.index("/Library")]: a path cut where a separator is found
+            return go(x.value, start)
+        if t is ast.BinOp:
+            if isinstance(x.op, ast.Mod):                      # "%s/x" % (a, b): begins with its first value, or with its own text
+                values = list(x.right.elts) if isinstance(x.right, ast.Tuple) else [x.right]
+                text = x.left.value if isinstance(x.left, ast.Constant) and isinstance(x.left.value, str) else None
+                if text is not None and text.startswith("%") and not text.startswith("%%"):
+                    return row([go(v, start and i == 0) for i, v in enumerate(values)] + [self._roam_text(text, False)])
+                return row([go(x.left, start)] + [go(v) for v in values])
+            if isinstance(x.op, (ast.Add, ast.Div)):
+                return row([go(x.left, start), go(x.right)])
+            return max(go(x.left), go(x.right))
+        if t is ast.JoinedStr:
+            return row([go(v.value if isinstance(v, ast.FormattedValue) else v, start and i == 0) for i, v in enumerate(x.values)])
+        if t in (ast.Starred, ast.NamedExpr, ast.Await, ast.FormattedValue):
+            return go(x.value, start)
+        if t in (ast.Tuple, ast.List, ast.Set):
+            return max([go(e, start) for e in x.elts], default=0)
+        if t is ast.Dict:
+            return max([go(e, start) for e in x.values], default=0)
+        if t is ast.IfExp:
+            return max(go(x.body, start), go(x.orelse, start))
+        if t is ast.BoolOp:
+            return max(go(e, start) for e in x.values)
+        if t in (ast.ListComp, ast.GeneratorExp, ast.SetComp):
+            return max([go(x.elt, start)] + [2 for g in x.generators if go(g.iter, start) == 2])
+        return 0
+
+    def _climbs(self, node: Optional[ast.AST]) -> bool:
+        """Is this the folder above something -- os.path.dirname(...), x.parent, or a function of the program that gives that
+        back (def up(p): return os.path.dirname(p))?"""
+        while isinstance(node, ast.Call) and self._dotted(node.func) in ("os.path.abspath", "os.path.realpath", "os.path.normpath") and node.args:
+            node = node.args[0]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in self.defs:
+            return self._climber(node.func.id)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and self._dotted(node.func).split(".")[0] in self.local:
+            real = self._through(self._dotted(node.func))[0].split(".")
+            other = self.world.get(".".join(real[:-1]))
+            return other is not None and other._climber(real[-1])
+        return isinstance(node, ast.Call) and self._dotted(node.func) == "os.path.dirname" or isinstance(node, ast.Attribute) and node.attr in PATH_ATTRS
+
+    def _climber(self, name: str) -> bool:
+        if name not in self.climbers:
+            self.climbers[name] = False                        # (while it is worked out)
+            self.climbers[name] = any(self._climbs(v) for d in self.defs.get(name, []) for v in self.returns.get(id(d), []))
+        return self.climbers[name]
+
+    def _dotted(self, node: ast.AST) -> str:
+        """The part of Python (or of the program) a dotted name stands for, as it is imported here -- "" when it is none."""
+        root, parts = self._chain(node)
+        return ".".join([self.bound[root]] + parts) if root in self.bound and not self.bound[root].startswith(".") else ""
+
+    def _roam_named(self, dotted: str, start: bool) -> int:
+        """A name of a part of Python or of the program, not called (os.sep, sys.executable, kontor.DATA_DIR)."""
+        parts = dotted.split(".")
+        if parts[0] in self.local:
+            other = self.world.get(".".join(parts[:-1])) if len(parts) > 1 else None
+            return other._roam_top(parts[-1]) if other is not None else 0
+        if dotted in ROAM_SEPS:
+            return 2 if start else 1
+        if parts[0] == "sys":
+            return 0 if len(parts) > 1 and parts[1] in SYS_PLAIN else 2
+        if parts[0] == "os":
+            return 2 if len(parts) > 1 and parts[1] in ROAM_OS or dotted in ROAM_FAR else 0
+        return 2 if parts[0] in ROAM_MODULES or dotted in ROAM_FAR else 0
+
+    def _roam_call(self, x: ast.Call, known: Dict[str, int], start: bool, depth: int) -> int:
+        """What a call gives back, as _roam reads it: a path handed on or put together (os.path, a text's own methods) as what
+        went in; what a function of the program gives back when that is a place made up, and what it only hands on; of a part
+        of Python what the Mac tells of places (2), a temporary place (0), else a value that names no place (1). What a method
+        gives back is as what it is a method of: of an object held (the object says where), of a text a text."""
+        f = x.func
+        args = [a.value if isinstance(a, ast.Starred) else a for a in x.args]
+        every = args + [k.value for k in x.keywords]
+
+        def go(y: Optional[ast.AST], first: bool = False) -> int:
+            return self._roam(y, known, first, depth + 1)
+
+        def row(pieces: List[ast.AST], later: bool = False) -> int:      # one path of these pieces (later: a fixed place among
+            states = [go(e, start and i == 0 or later and i > 0) for i, e in enumerate(pieces)]      # the later ones takes over)
+            return 2 if 2 in states else states[0] if states else 0
+
+        def handed(other: "_Py", name: str) -> int:            # a function of the program: what it gives back, what it hands on
+            if other._climber(name) and any(self._climbs(e) or isinstance(e, ast.Name) and known.get("^" + e.id) for e in args) \
+                    and not any(self._leads(e, self.home | {HOME_NAME}) for e in args):
+                return 2                                       # ... the folder above the folder above, a step in each function
+            return max([other._roam_fn(name)] + [2 for i, e in enumerate(x.args) if i in other.echo.get(name, ()) and go(e) == 2])
+
+        dotted = ""
+        if isinstance(f, ast.Name):
+            if f.id in self.defs or f.id in self.top_classes:
+                return handed(self, f.id)
+            if f.id in known:                                  # something the function was handed, called
+                return 0
+            if f.id in self.bound and not self.bound[f.id].startswith("."):
+                dotted = self.bound[f.id]                      # from os.path import join
+            elif f.id == "chr":                                # a text counted out in numbers
+                return 2
+            elif f.id in ROAM_BUILTINS:                        # what a file says, what was typed: a text of which nothing is known
+                return 1
+            elif f.id in ("str", "repr", "format", "bytes", "bytearray", "getattr", "next", "iter", "reversed"):
+                return go(every[0], start) if every else 0
+            else:
+                return max([go(e, start) for e in every], default=0)
+        elif isinstance(f, ast.Attribute):
+            dotted = self._dotted(f) if self._chain(f)[0] not in known else ""
+        if not dotted:
+            if isinstance(f, ast.Lambda):
+                return max([go(e, start) for e in every], default=0)
+            if not isinstance(f, ast.Attribute):
+                return 0
+            if f.attr in ("split", "rsplit", "partition", "rpartition") and any(
+                    isinstance(e, ast.Constant) and isinstance(e.value, (str, bytes)) and "/" in (_text_of(e.value) or "")
+                    or isinstance(e, ast.Attribute) and self._dotted(e) in ROAM_SEPS for e in every):
+                return 2                                       # a path cut at its separators: another place
+            if f.attr in ("replace", "removeprefix", "removesuffix") and args and isinstance(args[0], ast.Constant) \
+                    and isinstance(args[0].value, (str, bytes)) and "/" in (_text_of(args[0].value) or "") and (_text_of(args[0].value) or "").strip("/"):
+                return 2                                       # ... a stretch of its folders taken out or put otherwise (not "/" alone made harmless)
+            if f.attr == "join" and len(every) == 1:           # sep.join(pieces): the pieces in their order
+                return row(list(every[0].elts)) if isinstance(every[0], (ast.List, ast.Tuple)) else go(every[0], start)
+            if f.attr == "format" and isinstance(f.value, ast.Constant) and isinstance(f.value.value, str):
+                first = f.value.value.startswith("{") and not f.value.value.startswith("{{")       # begins with its first value, or its own text
+                return max(row(every) if first else max([2 for e in every if go(e) == 2], default=0), self._roam_text(f.value.value, start and not first))
+            if f.attr == "joinpath":
+                return row([f.value] + args, True)
+            if any(id(d) in self.methods for d in self.defs.get(f.attr, [])) and self._roam_fn(f.attr):
+                return 2                                       # a method of a class of this file that gives back a place made up
+            if any(go(e) == 2 for e in every):                 # handed a place made up: so is what comes back
+                return 2
+            return go(f.value, start)                          # of an object: held, as the object is; of a text or a path: as that one
+        parts = dotted.split(".")
+        if parts[0] in self.local:                             # a function of another part of the program
+            real = self._through(dotted)[0].split(".")
+            other = self.world.get(".".join(real[:-1]))
+            return handed(other, real[-1]) if other is not None else 0
+        if dotted == "os.path.join" or dotted in ("pathlib.Path", "pathlib.PurePath", "pathlib.PosixPath", "pathlib.PurePosixPath"):
+            return row(args, True) if args else 1
+        if dotted == "os.path.dirname":                        # the folder above: once
+            inner = args[0] if args else None
+            while isinstance(inner, ast.Call) and self._dotted(inner.func) in ("os.path.abspath", "os.path.realpath", "os.path.normpath") and inner.args:
+                inner = inner.args[0]
+            if (self._climbs(inner) or isinstance(inner, ast.Name) and known.get("^" + inner.id)) \
+                    and not self._leads(inner, self.home | {HOME_NAME}):       # (from the program's own file: that is "self", not this)
+                return 2
+            return go(args[0], start) if args else 1
+        if dotted in ROAM_FAR or parts[0] == "os" and len(parts) > 1 and parts[1] in ROAM_OS:      # (but for the data folder, as the service is told it)
+            return 0 if dotted in ("os.environ.get", "os.environb.get", "os.getenv") and args and self._key(args[0]) == DATA_ENV else 2
+        if dotted.startswith("os.path.") and parts[2] in PATH_FUNCS:
+            state = go(args[0], start) if args else 1
+            return state if parts[2] not in ("basename", "relpath", "commonprefix", "commonpath") or state == 2 else 1      # (those: a name)
+        if dotted in ROAM_THROUGH:
+            return max([go(e, start) for e in args], default=2)      # (of nothing: the folder the program runs in)
+        if parts[0] in ("tempfile", "io"):                     # a temporary place; something kept in memory
+            return 0
+        if parts[0] == "sys":
+            return 0 if len(parts) > 1 and parts[1] in SYS_PLAIN else 2
+        if parts[0] in ROAM_MODULES:
+            return 2
+        return 0 if parts[0] == "os" else 1                    # any other part of Python: a value that names no place (a date, a hash,
+                                                               # what another program said -- that it is asked at all is shown as such)
+
+    def _roam_names(self, fn: Optional[ast.AST]) -> Dict[str, int]:
+        """What the names of a function stand for (_roam): what it is given is held; a name set in it, as what is put into it."""
+        if fn is None:
+            return {}
+        if id(fn) not in self.roam_known:
+            a = fn.args                                        # type: ignore[attr-defined]
+            known = {y.arg: 0 for y in a.posonlyargs + a.args + a.kwonlyargs + [z for z in (a.vararg, a.kwarg) if z]}
+            self.roam_known[id(fn)] = known                    # (also while it is worked out)
+            if not self.roam_sets:                             # once for the file: each place a name is set, under every function
+                self.roam_sets[0] = []                         # around it -- the name itself or something in it (d[k] = ...), not
+                for st in self.nodes:                          # an attribute of it (self.x = ...: by the attribute's name, _roam_attr)
+                    if type(st) in _PLACES_OF_VALUES:
+                        put = [(t, st.value) for t in st.targets] if isinstance(st, ast.Assign) else \
+                            [(st.target, st.value)] if isinstance(st, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and st.value is not None else \
+                            [(st.target, st.iter)] if isinstance(st, (ast.For, ast.AsyncFor, ast.comprehension)) else \
+                            [(i.optional_vars, i.context_expr) for i in st.items if i.optional_vars is not None] if isinstance(st, (ast.With, ast.AsyncWith)) else []
+                        sets = []
+                        for target, value in put:
+                            todo, names = [target], set()
+                            while todo:
+                                t = todo.pop()
+                                if isinstance(t, ast.Name):
+                                    names.add(t.id)
+                                elif isinstance(t, (ast.Tuple, ast.List)):
+                                    todo += t.elts
+                                elif isinstance(t, (ast.Starred, ast.Subscript)):
+                                    todo.append(t.value)
+                            if names:
+                                sets.append((names, value))
+                        up = st if sets else None
+                        while up is not None:
+                            if isinstance(up, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                                self.roam_sets.setdefault(id(up), []).extend(sets)
+                            up = self.parents.get(id(up))
+            pairs = self.roam_sets.get(id(fn), [])
+            for targets, _value in pairs:
+                for name in targets:
+                    known.setdefault(name, 0)
+            grown = True
+            while grown:
+                grown = False
+                for targets, value in pairs:
+                    more = id(value) in self.added             # p += "/x": a further piece of what is there
+                    state = self._roam(value, known, not more)
+                    for name in targets:
+                        if state > known[name] and (state == 2 or not more):
+                            known[name], grown = state, True
+                        if not known.get("^" + name) and self._climbs(value):
+                            known["^" + name], grown = 1, True      # (the folder above something: a second step up from it is climbing)
+        return self.roam_known[id(fn)]
+
+    def _roam_top(self, name: str) -> int:
+        """A name set at the top of this file: as what is put into it."""
+        if name not in self.roam_tops:
+            self.roam_tops[name] = 0                           # (while it is worked out)
+            self.roam_tops[name] = max([self._roam(st.value, {}, id(st.value) not in self.added) for st in self.tops.get(name, [])
+                                        if getattr(st, "value", None) is not None], default=0)
+        return self.roam_tops[name]
+
+    def _roam_fn(self, name: str) -> int:
+        """What a function of this file gives back -- 2 when that is a place made up (1, a mere name, is no place: 0)."""
+        if name not in self.roam_fns:
+            self.roam_fns[name] = 0
+            states = [self._roam(v, self._roam_names(d)) for d in self.defs.get(name, []) for v in self.returns.get(id(d), [])]
+            self.roam_fns[name] = 2 if 2 in states else 0
+        return self.roam_fns[name]
+
+    def _roam_attr(self, attr: str) -> bool:
+        """Does a line of this file put a place made up into an attribute of this name (self.spot = os.getcwd())?"""
+        if self.roam_attrs is None:
+            self.roam_attrs = set()
+            for st in self.nodes:
+                if isinstance(st, ast.Assign) and any(isinstance(t, ast.Attribute) for t in st.targets) and \
+                        self._roam(st.value, self._roam_names(self._fn(st))) == 2:
+                    self.roam_attrs.update(t.attr for t in st.targets if isinstance(t, ast.Attribute))
+        return attr in self.roam_attrs
+
+    def _plants(self) -> None:
+        for call in self.calls:
+            where = self._planted(call)
+            if where:
+                self._plant_at(call, where, "")
+
+    def _plant_at(self, call: ast.Call, where: List[ast.AST], through: str) -> bool:
+        """One place that puts a file somewhere (through: by way of a function that does so where it is told): kept when its
+        path does not begin at something the program holds (_roam) -- by way of such a function only when the path is made
+        up, a mere name may be meant as one there. And when the path comes from what the function around it is given, that
+        function puts a file where it is told, too. True when the latter is new."""
+        fn = self._fn(call)
+        known = self._roam_names(fn)
+        state = max([self._roam(e, known) for e in where], default=0)
+        if (state == 2 or state and not through) and id(call) not in self.self_hits and id(call) not in self.outside:
+            self.outside[id(call)] = (call, where)
+        if fn is None:
+            return False
+        a = fn.args                                            # type: ignore[attr-defined]
+        given = [y.arg for y in a.posonlyargs + a.args]
+        if id(fn) in self.methods and given and given[0] in ("self", "cls"):
+            given = given[1:]
+        every = given + [y.arg for y in a.kwonlyargs] + [y.arg for y in (a.vararg, a.kwarg) if y]
+        goes = {g for g in every if any(self._leads(e, self._spread(fn, {g})) for e in where)}
+        old = self.planters.get(id(fn))
+        if goes and (old is None or not goes <= old[2]):
+            self.planters[id(fn)] = (fn.name, given, goes | (old[2] if old else set()))      # type: ignore[attr-defined]
+            return True
+        return False
 
     # -- what reaches a place ------------------------------------------------------------------------------------------------
     def _kept(self, node: ast.AST) -> bool:
@@ -1689,13 +2168,24 @@ class _Py:
                 self._note("rule", name, _same(d), "%s()" % name, _at(d, name=name, where=name + "()"))
             for st in tops.get(name, []):                      # ... a setting at the top of the file
                 self._note("rule", name, _same(st), _show(st), _at(st, name=name, where=name))
-            if name in tops:                                   # ... and what else at the top touches it (NAME.clear(), y = NAME)
-                for st in self.tree.body:
+            if name in tops and name not in self.modules:      # ... and what else at the top touches it (NAME.clear(), y = NAME) --
+                for st in self.tree.body:                      # of a part of Python (sys.path[:0] = ...) only the line that sets it
                     if st not in tops[name] and not isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)) \
                             and any(isinstance(x, ast.Name) and x.id == name for x in ast.walk(st)):
                         self._note("rule", name, _same(st), _show(st), _at(st, name=name, where=name))
         self._rule_changes()
         self._sources()
+        for call, where in self.outside.values():              # a file put where the check cannot place it: the place, and what
+            fn, qual = self._fn(call), self._unit(call)[1]     # its path is made of (so that a change of either is seen)
+            st: ast.AST = call
+            while id(st) in self.parents and not isinstance(st, ast.stmt):
+                st = self.parents[id(st)]
+            feeding, names = self._feeding(fn if fn is not None else st, where, exact=True)
+            pieces = [st] + feeding + [x for n in sorted(names) for x in self.tops.get(n, [])] + [d for n in sorted(names) for d in self.defs.get(n, [])
+                                                                                                    if d is not fn and d.end_lineno - d.lineno < SMALL]
+            what = "%s: %s" % (qual, _show(call, 70))
+            for piece in pieces:
+                self._note("self", what, _same(piece), _show(call, 100), _at(piece, name=what, where=qual, outside=True))
         if _own(self.rel) or self.rel in WHOLE:
             self._note("guard", "", _same(self.tree), self.rel)
 
@@ -1909,11 +2399,13 @@ def _analyse(files: Dict[str, bytes], names: List[str], local: Set[str]) -> Tupl
         if not any([p.aliases() for p in parsed]):
             break
     anywhere: Set[str] = set()                                 # what an object keeps for the program's folder, set in any file:
+    held: Set[str] = set()                                     # ... and the names tables hold it under
     for p in parsed:                                           # known before a file's writes are looked at, whatever the order
         p.keeps()
         anywhere |= p.kept
+        held |= p.keys
     for p in parsed:
-        p.kept_anywhere = anywhere
+        p.kept_anywhere, p.keys_anywhere = anywhere, held
         p.find()
     # a function that hands what it is given on to a place that reaches out: whoever uses it is such a place too -- in any
     # file, and so on, until nothing new is found
@@ -1947,6 +2439,22 @@ def _analyse(files: Dict[str, bytes], names: List[str], local: Set[str]) -> Tupl
                 else:
                     writers.setdefault(p.rel, {}).setdefault(entry[0], []).append(entry)
         if not any([p.written_through(writers, told) for p in parsed]):
+            break
+    # ... and a place that puts a file where the check cannot place it; a function that does so where it is told: a call that
+    # hands it a place the code made up is such a place, too
+    for p in parsed:
+        p._plants()
+    for _ in range(8):
+        planters: Dict[str, Dict[str, list]] = {}
+        named: Dict[str, list] = {}
+        for p in parsed:
+            for fid, entry in p.planters.items():
+                if fid in p.methods:
+                    if entry[0] not in COMMON:
+                        named.setdefault(entry[0], []).append(entry)
+                else:
+                    planters.setdefault(p.rel, {}).setdefault(entry[0], []).append(entry)
+        if not any([p.written_through(planters, named, True) for p in parsed]):
             break
     return parsed, unreadable, common
 
@@ -2780,6 +3288,10 @@ def judge(pairs: List[Tuple[Tuple[str, str, str], Dict[str, object]]], old_files
         level, topic, arg = L_CRITICAL, kind, rel
         if kind == "guard":
             topic = WHOLE.get(rel, "check")
+        elif kind == "self" and inf.get("outside"):            # a file put where the check cannot place it: a new place that does
+            topic, level = "outside", L_CRITICAL if f.get("new") else L_REVIEW      # so -- a risk; its path made differently -- review
+        elif kind == "self" and rel in WHOLE:
+            topic = WHOLE[rel]                                 # in a file kept as a whole (Kontor's own Python lies in the program's folder): its entry
         elif kind == "rule" and rule is None:
             topic, arg = "rules", name                         # a rule nobody judged: a risk
         elif rule is not None and (kind == "rule" or kind in ("call", "around") and rule[1] in ("allow", "deny", "shield")):

@@ -293,19 +293,19 @@ class Runtime:
     folder the job ends at the try and nothing is switched."""
 
     def __init__(self, program_dir: str):
-        self.here = program_dir
+        self.program_dir = program_dir                 # (by this name the check before an update follows the folder in every part)
         self.lock = threading.Lock()
         self.job: Optional[dict] = None
         self.on_switch: Optional[Callable[[], None]] = None       # another Python is to run the service: the service starts anew
 
     # -- what is there ---------------------------------------------------------------------------------------------------
     def status(self) -> dict:
-        st, b = pyboot.read_state(self.here), build()
-        exe = pyboot.exe_in(self.here, st.get("dir"))
-        have, own = bool(exe), running_own(self.here)
+        st, b = pyboot.read_state(self.program_dir), build()
+        exe = pyboot.exe_in(self.program_dir, st.get("dir"))
+        have, own = bool(exe), running_own(self.program_dir)
         failed = st.get("failed") if isinstance(st.get("failed"), dict) else None
         want = exe if st.get("use") == "own" and not failed else ""          # the Python the next start runs the service in ("": the Mac's)
-        runs = pyboot.serving(self.here)
+        runs = pyboot.serving(self.program_dir)
         return {"supported": b is not None,
                 "running": {"version": "%d.%d.%d" % sys.version_info[:3], "own": own, "ended": "" if own else ENDED.get(tuple(sys.version_info[:2]), "")},
                 "offered": {"version": VERSION, "build": BUILD, "size": int(b["size"])} if b else None,
@@ -372,17 +372,17 @@ class Runtime:
         b = build()
         if b is None:
             raise ValueError(tr("s_py_kein_build"))
-        root = pyboot.folder(self.here)
+        root = pyboot.folder(self.program_dir)
         os.makedirs(root, exist_ok=True)
         self.sweep()
         final = os.path.join(root, str(b["name"]))
-        exe = pyboot.exe_in(self.here, b["name"])
+        exe = pyboot.exe_in(self.program_dir, b["name"])
         if exe:                                          # on this Mac already (switched back since, or tried again): tried, not loaded
             self._step(job, "try")
             try:
                 tried(str(b["name"]), str(b["version"]))
             except ValueError:
-                if running_own(self.here):
+                if running_own(self.program_dir):
                     raise
                 exe = ""                                 # damaged: loaded anew
         if not exe:
@@ -397,7 +397,7 @@ class Runtime:
                 self._step(job, "unpack")
                 llm_local.unpack(arch, tmp)
                 same(arch, tmp)
-                exe = pyboot.exe_in(self.here, new)
+                exe = pyboot.exe_in(self.program_dir, new)
                 if not exe:
                     raise ValueError(tr("s_ki_archiv_unsicher"))          # (no program in it: not a build)
                 self._step(job, "try")
@@ -410,20 +410,20 @@ class Runtime:
                 _gone(tmp)
                 _gone(arch)
         self._step(job, "switch")
-        st = pyboot.read_state(self.here)
+        st = pyboot.read_state(self.program_dir)
         st.update(use="own", dir=b["name"], version=b["version"], build=b["build"], sha256=b["sha256"], installed=datetime.now().strftime("%Y-%m-%d %H:%M"))
         st.pop("failed", None)
-        pyboot.write_state(self.here, st)
+        pyboot.write_state(self.program_dir, st)
         log.info("Python: Kontor's own %s (%s) is the one to run the service from the next start", b["version"], b["build"])
 
     # -- away -------------------------------------------------------------------------------------------------------------
     def remove(self) -> dict:
         """The loaded builds go (one that did not start) -- not while the service runs in one of them."""
-        if running_own(self.here) or (self.job and self.job["state"] == "running"):
+        if running_own(self.program_dir) or (self.job and self.job["state"] == "running"):
             raise ValueError(tr("s_py_in_gebrauch"))
-        root = pyboot.folder(self.here)
+        root = pyboot.folder(self.program_dir)
         if os.path.isdir(root):
-            pyboot.write_state(self.here, {})
+            pyboot.write_state(self.program_dir, {})
             for name in os.listdir(root):
                 if name != pyboot.STATE:
                     _gone(os.path.join(root, name))
@@ -433,11 +433,11 @@ class Runtime:
     def sweep(self) -> None:
         """What an earlier try left behind (a file half loaded, a folder half unpacked) and builds no longer in use go --
         never the one the state file names, never while this process runs in one that is not named there."""
-        root = pyboot.folder(self.here)
+        root = pyboot.folder(self.program_dir)
         if not os.path.isdir(root):
             return
-        keep = {pyboot.STATE, pyboot.REMOVE, LIBS, str(pyboot.read_state(self.here).get("dir") or "")}
-        mine = pyboot.serving(self.here)
+        keep = {pyboot.STATE, pyboot.REMOVE, LIBS, str(pyboot.read_state(self.program_dir).get("dir") or "")}
+        mine = pyboot.serving(self.program_dir)
         for name in os.listdir(root):
             path = os.path.join(root, name)
             if name in keep or mine.startswith(os.path.realpath(path) + os.sep):

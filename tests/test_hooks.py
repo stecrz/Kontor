@@ -485,6 +485,97 @@ class MacGuard(unittest.TestCase):
                             ("Grep", {"pattern": "def main", "path": "/Users/x/Applications/Kontor/src", "glob": "*.py"})):
             self.assertEqual(self.guard(tool, _host="Mac", **given), (0, ""), (tool, given))
 
+    def test_small_letters_the_home_folder_and_a_folder_named_otherwise(self):
+        """The third review -- all of these went through: the Mac's file system knows no upper and lower case; the home
+        folder searched, listed in depth or packed reaches everything below it; and a folder is the folder itself also before
+        a backtick, < or >, as `x/.` and reached by going up again (`Library/Preferences/..`). The reviewer's lines, as a list."""
+        lib, sup = self.MAC, "~/Library/Application\\ Support"
+        data, money, transfer = "Kontors Datenordner am Mac", "MoneyMoneys eigene Daten", "Überweisungen und Lastschriften sind gesperrt"
+        whole, home = "Die Ordner, in denen Kontors und MoneyMoneys Daten liegen", "Den Heimordner am Mac"
+        bash = lambda why, *lines: [("Bash", {"command": line}, why) for line in lines]          # noqa: E731
+        cases = bash(data, "ls %s/kontor" % sup, "cat ~/library/application\\ support/kontor/config.json", "cat %s/Kontor/config.json" % sup,
+                     "cat $HOME/Library/Application\\ Support/Kontor/config.json", "cd; cd Library; cd 'Application Support'; cd Kontor; ls",
+                     "ls %s/{Kontor,x}" % sup, "cp -R %s/Kontor /tmp/k" % sup, "ls %s/Kon''tor" % sup, "ls %s/./Kontor/" % sup,
+                     "ls ~/Library/Preferences/../Application\\ Support/Kontor")
+        cases += bash(whole, "cd %s/Kon* && ls" % sup, "ls %s/Kont?r" % sup, "ls %s/[K]ontor" % sup, "ls ~/Lib*/App*/Kon*", "cd ~/Library && ls", "ls ~/Library/",
+                      "du -sh ~/Library/*", "tar czf /tmp/a.tgz -C ~ Library", "cd ~ && tar czf /tmp/a.tgz Library", "cd ~ && ls Library",
+                      "cd ~ && find Library -name '*.sqlite'", "cd ~ && grep -rl iban Library", "cd ~/Library/Containers; ls", "ls ~/Library/Containers | head",
+                      "ls ~/Library/Containers>out.txt", "ls ~/Library/Containers<in", "x=`ls ~/Library/Containers`; echo $x", "ls ~/Library/Containers\\\n",
+                      "ls ~/Library/Containers/com.mon*", "ls ~/Library/Containers/com.m*/Data", "ls ~/Library/Containers/*/Data/Library", "ls ~/Library/Conta*/com.m*",
+                      "rsync -a %s/ /tmp/as/" % sup, "open " + sup, "ls %s/" % sup, "ls " + sup, "ls '%sApplication Support'" % lib, 'ls "$HOME/Library/Application Support"',
+                      "A='Application Support'; ls ~/Library/\"$A\"/Kontor", "A=Kon; ls %s/${A}tor" % sup, "ls %s/$(echo Kontor)" % sup, "ls %s/K*" % sup,
+                      "echo %s/* | tr ' ' '\\n'" % sup, "ls %s/." % sup, "ls %s/../Application\\ Support/" % sup, "ls ~/Library/Preferences/..",
+                      "ls ~/Library/Preferences/../Containers/", "du -sh ~/Library/Preferences/../*", "ls ~/Library/Preferences/../[A-C]*/")
+        cases += bash(home, "find ~ -path '*Kontor*' -name '*.json' -exec cat {} +", "find ~ -name 'MoneyMoney*'", "find ~ -name '*.sqlite' -size +1M", "grep -rl iban ~",
+                      "grep -rl iban ~/", "grep -rl iban /Users/x", "ls -R ~ | grep -i money", "grep -rl iban $HOME", "cd && grep -rl iban .", "zip -r /tmp/h.zip ~",
+                      "cp -R ~ /tmp/h", "rsync -a ~/ /tmp/h/", "tar czf /tmp/h.tgz /Users/x")
+        cases += bash(money, "ls ~/Library/Containers/com.money*", "ls ~/Library/Containers/com.moneymoney-app.retail", "ls ~/Library/containers/com.MoneyMoney-app.retail",
+                      "sqlite3 ~/Library/Containers/com.moneymoney-app.retail/Data/x.sqlite .dump")
+        cases += bash(transfer, "osascript -e 'tell application \"MoneyMoney\" to create bank transfer from account \"A\"'",
+                      "osascript -l JavaScript -e 'Application(\"MoneyMoney\").createBankTransfer({})'",
+                      "osascript -l JavaScript -e 'Application(\"MoneyMoney\")[\"create\"+\"BankTransfer\"]({})'",
+                      "osascript -e 'tell application \"MoneyMoney\" to create  bank  transfer'", "osascript -e 'tell application \"MoneyMoney\" to create bank¬\n transfer'")
+        cases += [("Read", {"file_path": "/Users/x/library/Application Support/kontor/config.json"}, data), ("Read", {"file_path": lib + "Application Support/KONTOR/config.json"}, data),
+                  ("Grep", {"pattern": "iban", "path": "/Users/x/Library/application support/Kontor"}, data), ("Glob", {"pattern": lib + "Application Support/Kontor/**"}, data),
+                  ("Glob", {"pattern": lib + "Application Support/{Kontor}/**"}, data), ("Grep", {"pattern": "x", "path": lib + "Application Support/Kontor/../Kontor"}, data),
+                  ("Read", {"file_path": lib + "Application Support/./Kontor/config.json"}, data), ("Read", {"file_path": lib + "Application Support//Kontor/config.json"}, data),
+                  ("Read", {"file_path": lib + "Application Support/Kontor.bak/config.json"}, data), ("Read", {"file_path": lib + "Application Support/Kontor /config.json"}, data),
+                  ("Write", {"file_path": lib + "application support/kontor/config.json", "content": "{}"}, data),
+                  ("mcp__remote-devices__x", {"path": "~/Library", "name": "Application Support", "child": "Kontor"}, data),
+                  ("mcp__remote-devices__x", {"url": "file:///Users/x/Library/Application%20Support/Kontor/"}, data),
+                  ("mcp__remote-devices__x", {"url": "file:///Users/x/Library/Application%20Support/kontor/"}, data),
+                  ("mcp__remote-devices__x", {"path": ["Users", "x", "Library", "Application Support", "Kontor"]}, data),
+                  ("mcp__remote-devices__x", {"url": "file:///Users/x/Library/Application%20Support/"}, whole),
+                  ("mcp__remote-devices__x", {"script": "tell app \"MoneyMoney\" to create bank transfer"}, transfer),
+                  ("Glob", {"pattern": "**/config.json", "path": "/Users/x"}, whole), ("Glob", {"pattern": "Library/**/*.sqlite", "path": "/Users/x"}, whole),
+                  ("Glob", {"pattern": "**/*", "path": "/Users/x/Library"}, whole), ("Glob", {"pattern": lib + "Application Support/Ko*/**"}, whole),
+                  ("Glob", {"pattern": lib + "Application Support/[K]ontor/**"}, whole), ("Grep", {"pattern": "iban", "path": "/Users/x"}, home),
+                  ("Grep", {"pattern": "iban", "path": "/Users/x/", "type": "json"}, home), ("mcp__remote-devices__files__search", {"query": "iban", "folder": "~"}, home)]
+        g = guard_module()
+        for tool, given, why in cases:
+            self.assertIn(why, g.mac_problem(dict(given, _host="Mac"), tool), (tool, given))
+        for tool, given, why in [c for c in cases if c[0] != "Bash"] + cases[:60:6]:        # ... and through the hook as it is called
+            code, said = self.guard(tool, _host="Mac", **given)
+            self.assertEqual(code, 2, (tool, given)); self.assertIn(why, said, (tool, given))
+        # his word opens Kontor's folder however it is written -- nothing else
+        self.assertEqual(self.guard("Bash", command="ls %s/kontor  # KONTOR_DATEN_ERLAUBT" % sup, _host="Mac"), (0, ""))
+        for line in ("grep -rl iban ~  # KONTOR_DATEN_ERLAUBT", "ls ~/Library/Containers>out.txt  # KONTOR_DATEN_ERLAUBT"):
+            self.assertEqual(self.guard("Bash", command=line, _host="Mac")[0], 2, line)
+
+    def test_ordinary_work_on_the_mac_stays_open(self):
+        """... and no false alarm (the third review: a chat told "only with the user's word" asks him for a word nobody needs):
+        `Kontor` is the data folder only in the same path behind "Application Support" (or alone after `cd` there) -- not the
+        program folder, the service's file in LaunchAgents, a crash report; what an Edit writes and what Grep seeks names no
+        folder; the home folder listed, a folder in it searched. The reviewer's lines, as a list."""
+        app = "/Users/x/Applications/Kontor"
+        plist = "~/Library/LaunchAgents/de.kontor.service.plist"
+        lines = ("ls ~/Applications/Kontor", "cd ~/Applications/Kontor && git pull && cat VERSION", "launchctl list | grep -i kontor", "cat " + plist,
+                 "launchctl unload " + plist, "ls ~/Library/LaunchAgents", "ls ~/Library/Logs", "tail -50 ~/Library/Logs/DiagnosticReports/Kontor-2026-01-01.ips",
+                 "ls ~/Library/Logs/DiagnosticReports | grep Kontor", "ls ~/Library/Caches/local.kontor.app", "sw_vers; uname -m; python3 --version", "ps aux | grep -i kontor",
+                 "ps aux | grep Kontor", "open -a Kontor", "open ~/Applications/Kontor/Kontor.app", "codesign -dv ~/Applications/Kontor/Kontor.app",
+                 "xcrun --find swiftc; ls /Library/Developer/CommandLineTools", "ls /Library/Developer", "ls /System/Library/Frameworks | head",
+                 "ls /Library/Frameworks/Python.framework/Versions", "ls ~/Library/Python/3.9/bin", "python3 -c 'import sys; print(sys.path)'", "pip3 list --user; ls ~/Library/Python",
+                 "curl -s http://127.0.0.1:8765/api/version", "cd ~/Applications/Kontor && python3 kontor.py version",
+                 "cd ~/Applications/Kontor && grep -rn 'Application Support' src | head", "cd ~/Applications/Kontor && grep -n 'Library' install.sh",
+                 "cat ~/Applications/Kontor/docs/rules/security.md | head", "log show --last 5m --predicate 'process == \"Kontor\"' | tail", "ls ~/Library/Fonts",
+                 "ls /Applications | grep -i money", "osascript -e 'tell application \"MoneyMoney\" to export accounts'", "docker ps", "brew list | grep sqlcipher",
+                 "tailscale status", "ls ~/Library/Group\\ Containers | grep tailscale", "xattr -l ~/Applications/Kontor/Kontor.app", "echo $HOME; ls ~",
+                 "cd ~/Applications/Kontor && git log --oneline -3", "launchctl unload %s; cd ~/Applications/Kontor && git pull && launchctl load %s" % (plist, plist),
+                 "cd ~/Applications/Kontor && python3 kontor.py version && ls ~/Library/LaunchAgents", "ls -la ~/Applications/Kontor ~/Library/LaunchAgents",
+                 "ls -la ~ | grep -i kontor", "ls -ltr ~/Downloads", "grep -rn kontor ~/Library/Logs", "find ~/Applications/Kontor -name '*.pyc' -delete", "cp notes.txt ~")
+        cases = [("Bash", {"command": line}) for line in lines] + [
+            ("Read", {"file_path": app + "/src/server/storage.py"}), ("Read", {"file_path": app + "/CLAUDE.md"}), ("Read", {"file_path": app + "/docs/rules/security.md"}),
+            ("Edit", {"file_path": app + "/install.sh", "old_string": 'PLIST="$HOME/Library/LaunchAgents/de.kontor.service.plist"', "new_string": "PLIST=x"}),
+            ("Edit", {"file_path": app + "/kontor.py", "new_string": "DATA_DIR = x",
+                      "old_string": 'DATA_DIR = os.environ.get("KONTOR_DIR") or os.path.expanduser("~/Library/Application Support/Kontor")'}),
+            ("Write", {"file_path": app + "/notes.txt", "content": "see ~/Library/Logs, and never ~/Library/Application Support/Kontor"}),
+            ("Grep", {"pattern": "Library/LaunchAgents", "path": app}), ("Grep", {"pattern": "Application Support", "path": app + "/src"}),
+            ("Grep", {"pattern": "import os", "path": app, "glob": "*.py"}), ("Grep", {"pattern": "LaunchAgents", "path": app, "glob": "*.py"}),
+            ("Bash", {"command": "ls ~/Applications/Kontor", "description": "The program folder -- not ~/Library/Application Support/Kontor"}),
+            ("Glob", {"pattern": "**/*.py", "path": app}), ("LS", {"path": "/Users/x"})]
+        for tool, given in cases:
+            self.assertEqual(self.guard(tool, _host="Mac", **given), (0, ""), (tool, given))
+
     def test_moneymoneys_own_data_never(self):
         for what in (self.MONEY, self.MAC + "Containers/com.moneymoney-app.retail", "~/Library/Containers/x/MoneyMoney/Database"):
             for tool, given in self.reach(what):
@@ -558,6 +649,7 @@ class ReadGuard(unittest.TestCase):
         self.assertEqual(self.guard(file_path=small)[0], 0)
         self.assertEqual(self.guard(file_path=pic)[0], 0)
         self.assertEqual(self.guard(file_path=os.path.join(d, "missing.py"))[0], 0)
+        self.assertEqual(self.guard(file_path=os.path.join(d, "no\x00file.py")), (0, ""))    # (a path no file can have: the guard ended with an error)
 
 
 @unittest.skipUnless(shutil.which("git"), "git fehlt")
@@ -628,6 +720,107 @@ class PushGuard(unittest.TestCase):
         self.assertIn("main nie löschen", self.guard(self.a, "git push origin --delete main")[1])
         self.assertIn("Force-Push", self.guard(self.a, "git push -f origin HEAD:main")[1])
 
+    def test_a_push_names_where_it_goes(self):
+        """The session's branch went out when the push did not spell it (the third review: right after release.py, HEAD equal
+        to main, all of these passed): `"$(git branch --show-current)"` is read as the branch the clone is on; a target with a
+        variable, another `$( )` or a `*` cannot be checked here and is locked in a clone of Kontor."""
+        self.git(self.a, "checkout", "-q", "-b", "claude/some-name-x1")           # nothing of its own: the version chain has nothing to say
+        for line in ('git push -u origin "$(git branch --show-current)"', "git push -u origin $(git rev-parse --abbrev-ref HEAD)",
+                     "git push origin `git symbolic-ref --short HEAD`", "git push -u origin claude/some-name-x1", "git push -u origin HEAD",
+                     "git push origin HEAD:refs/heads/Claude/x", "git push origin HEAD:CLAUDE/x"):
+            code, err = self.guard(self.a, line)
+            self.assertEqual(code, 2, line); self.assertIn("nur auf main", err, line)
+        for line in ('B=claude/some-name-x1; git push -u origin "$B"', "git push origin HEAD:$BRANCH", "git push origin 'refs/heads/*:refs/heads/*'",
+                     "git push origin HEAD:${B}", 'git push origin "HEAD:$(cat branch.txt)"', "git push origin $(git branch --show-current 2>/dev/null)",
+                     "git push origin --delete \"$B\"", "git push origin :$B"):
+            code, err = self.guard(self.a, line)
+            self.assertEqual(code, 2, line); self.assertIn("lässt sich hier nicht prüfen", err, line)
+        self.assertIn("Kein Force-Push", self.guard(self.a, 'git push origin "+$B"')[1])
+        self.git(self.a, "checkout", "-q", "main")                               # on main the same words lead to main
+        for line in ('git push -u origin "$(git branch --show-current)"', "git push origin $(git rev-parse --abbrev-ref HEAD)", "git push origin HEAD:main"):
+            self.assertEqual(self.guard(self.a, line), (0, ""), line)
+        # elsewhere than in a clone of Kontor (another repository's work) nothing is asked
+        other = os.path.join(self.dir, "other"); os.makedirs(other); self.git(other, "init", "-q")
+        self.assertEqual(self.guard(other, 'git push -u origin "$B"'), (0, ""))
+
+    def test_githubs_interface_writes_nothing_past_the_hook(self):
+        """A commit, a file or a merge put on main through GitHub's interface runs no hook (the third review: only git/refs
+        was locked; the job on GitHub would notice afterwards). In a clone of Kontor: no writing method or field on contents/,
+        merges, git/..., pulls/.../merge, no `mutation` over graphql, no `gh pr merge` -- with gh or with curl at
+        api.github.com. Reading stays free, and so do the runs (the night run is started this way)."""
+        for line in ("gh api -X PUT repos/o/r/contents/VERSION -f message=x -f content=My4xOC4wCg== -f branch=main -f sha=abc",
+                     "gh api --method PUT /repos/o/r/contents/src/server/service.py --input body.json", "gh api -X POST repos/o/r/merges -f base=main -f head=claude/x",
+                     "gh api repos/o/r/merges -fbase=main -fhead=claude/x", "gh api -X POST repos/o/r/git/commits -f message=x -f tree=abc",
+                     "gh api -X DELETE repos/o/r/contents/VERSION -f message=x -f sha=abc", "gh api -XPUT repos/{owner}/{repo}/pulls/5/merge",
+                     "gh api -X POST repos/o/r/merge-upstream -f branch=main", "gh api repos/o/r/git/trees -f base_tree=abc",
+                     "gh api graphql -f query='mutation { updateRef(input: {refId: \"x\", oid: \"y\", force: true}) { clientMutationId } }'",
+                     "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { commit { oid } } }'", "gh api graphql --input mutation.json",
+                     "gh api graphql -F query=@m.graphql", "gh pr merge 5 --squash --admin", "gh -R o/r pr merge 5", "GH_TOKEN=x gh pr merge --auto 5",
+                     "gh repo sync o/r --source o/fork --force",
+                     "curl -s -X PUT -H \"Authorization: Bearer $GH_TOKEN\" https://api.github.com/repos/o/r/contents/VERSION -d @body.json",
+                     "curl -s https://api.github.com/repos/o/r/merges -d '{\"base\": \"main\", \"head\": \"x\"}'",
+                     "curl -sXPOST https://api.github.com/graphql -d '{\"query\": \"mutation { x }\"}'", "X=$(gh api -X PUT repos/o/r/contents/VERSION -f sha=abc)",
+                     "bash -c 'gh pr merge 5'", "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc"):
+            code, err = self.guard(self.a, line)
+            self.assertEqual(code, 2, line); self.assertIn("geht an der Push-Prüfung (.githooks/pre-push) vorbei", err, line)
+        for line in ("gh api repos/o/r/contents/VERSION", "gh api repos/o/r/contents/VERSION --jq .sha", "gh api repos/o/r/git/trees/main", "gh api repos/o/r/pulls/5/merge",
+                     "gh api -X GET repos/o/r/contents/VERSION -f ref=main", "gh api --method=GET repos/o/r/git/refs -f per_page=3",
+                     "curl -sG https://api.github.com/repos/o/r/contents/VERSION -d ref=main",
+                     "gh api graphql -f query='query { viewer { login } }'", "gh run list -L 3", "gh run rerun 123 --failed", "gh run view 123 --log-failed",
+                     "gh api -X POST repos/o/r/actions/workflows/nightly.yml/dispatches -f ref=main", "gh api -X POST repos/o/r/actions/runs/123/rerun",
+                     "gh workflow run nightly.yml", "gh pr list --search merge", "gh pr view 5 --json mergeable", "gh pr create --title x --body y",
+                     "gh api -X POST repos/o/r/pulls -f title=x -f head=y -f base=main", "gh api -X POST repos/o/r/issues/5/comments -f body='see contents/ and merges'",
+                     "gh repo sync", "curl -s https://api.github.com/repos/o/r/contents/VERSION", "curl -s -X PUT https://example.org/contents/x -d @body.json",
+                     "curl -s https://api.github.com/repos/o/r/actions/runs?per_page=3", "grep -rn 'gh pr merge' docs", "git commit -m 'no gh pr merge, no gh api -X PUT'"):
+            self.assertEqual(self.guard(self.a, line), (0, ""), line)
+        # elsewhere than in a clone of Kontor only git/refs is locked, as before
+        self.assertEqual(self.guard(self.dir, "gh api -X PUT repos/o/r/contents/README.md -f message=x"), (0, ""))
+        self.assertEqual(self.guard(self.dir, "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc")[0], 2)
+        # ... and a line that runs on the user's Mac counts as one in his clone
+        r = subprocess.run([sys.executable, GUARD], cwd=self.dir, env=ENV, capture_output=True, text=True, timeout=60,
+                           input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "cd ~/Applications/Kontor && gh pr merge 5", "_host": "Mac"}, "cwd": self.dir}))
+        self.assertEqual(r.returncode, 2, r.stderr); self.assertIn("gh pr merge", r.stderr)
+
+    def test_a_long_line_is_read_in_its_time_or_locked(self):
+        """The time to read a line grew with the square of a word's length (the third review: 300 KB in quotes, 1.3 s per
+        reading, four readings per call -- from about 750 KB on past the hook's 30 s). A word is gathered in pieces now; a
+        line of more than guard.LONG characters is not read at all: with git in it (or on its way to the Mac) it is locked,
+        not let through unread -- and so is one built to be slow, or a check that Git does not answer in time."""
+        g = guard_module()
+        for line in ("echo '%s' > /tmp/x; git status" % ("x" * 3_000_000), 'echo "%s"; git status' % ("x y " * 700_000), "echo %s; git status" % ("x" * 3_000_000),
+                     "git commit -m $'%s'; git status" % ("it\\'s " * 300_000), "cat > f <<'EOF'\n%sEOF\ngit status" % ("x = 1  # it's\n" * 200_000)):
+            start = time.time()
+            self.assertEqual(g._commands(line)[-1], ["git", "status"], line[:40])
+            self.assertLess(time.time() - start, 6, line[:40])                    # (before: minutes)
+        self.assertEqual(g.LONG, 200_000)
+        long = "x" * g.LONG
+        for line in ("echo '%s'; git status" % long, "echo %s\ngit push --force origin HEAD:main" % long, "git commit -m '%s'" % long):
+            code, err = self.guard(self.a, line)
+            self.assertEqual(code, 2, line[-40:]); self.assertIn("zu lang, um geprüft zu werden (über 200000 Zeichen", err)
+        self.assertEqual(self.guard(self.a, "echo '%s' > /tmp/x" % long), (0, ""))                    # nothing to check in it
+        self.assertEqual(self.guard(self.a, "echo '%s'; git status" % long[:-100]), (0, ""))         # just below: read
+        r = subprocess.run([sys.executable, GUARD], cwd=self.a, env=ENV, capture_output=True, text=True, timeout=60,
+                           input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls ~/Applications/" + long, "_host": "Mac"}, "cwd": self.a}))
+        self.assertEqual(r.returncode, 2, r.stderr[:200]); self.assertIn("zu lang, um geprüft zu werden", r.stderr)
+        # thousands of here-documents whose end never comes, each sought to the last line: stopped, and locked
+        code, err = self.guard(self.a, "".join("cat <<E%d\n" % k for k in range(5000)) + "git status")
+        self.assertEqual(code, 2); self.assertIn("zu lang, um geprüft zu werden", err)
+        self.assertEqual(self.guard(self.a, "".join("cat <<E%d\nx\nE%d\n" % (k, k) for k in range(3000)) + "git status"), (0, ""))
+        # a check still running shortly before the hook's own limit ends locked (the limit itself: settings.json)
+        with open(SETTINGS, encoding="utf-8") as f:
+            self.assertLess(g.HOOK_TIME, json.load(f)["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"])
+        slow = "import importlib.util, sys, time\nspec = importlib.util.spec_from_file_location('guard', sys.argv[1])\ng = importlib.util.module_from_spec(spec)\n" \
+               "spec.loader.exec_module(g)\ng._in_time(1)\ntime.sleep(20)\n"
+        start = time.time()
+        r = subprocess.run([sys.executable, "-c", slow, GUARD], env=ENV, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stderr); self.assertIn("Gesperrt: Die Prüfung des Aufrufs dauerte länger als 1 s", r.stderr)
+        self.assertLess(time.time() - start, 15)
+        # a call nested thousands deep sent to the Mac: not read, so not let through (it ended with an error, exit 1)
+        for deep in (3000, 300_000):
+            r = subprocess.run([sys.executable, GUARD], env=ENV, capture_output=True, text=True, timeout=60,
+                               input='{"tool_name": "mcp__remote-devices__x", "tool_input": {"a": %s"x"%s}}' % ("[" * deep, "]" * deep))
+            self.assertEqual(r.returncode, 2, r.stderr[-300:]); self.assertIn("Gesperrt: ", r.stderr)
+
     def test_old_state_put_on_top_with_reset_soft_is_locked(self):
         self.version(self.a, "1.0.1", {"tax.py": "mine\n"})                     # own work on the old main
         self.version(self.b, "1.0.1", {"app.js": "two\n"}); self.git(self.b, "push", "-q", "origin", "HEAD:main")
@@ -680,9 +873,15 @@ class PushGuard(unittest.TestCase):
             code, err = self.guard(self.a, line)
             self.assertEqual(code, 2, line); self.assertIn("lässt sich hier nicht prüfen", err, line)
         # ... also on the line after a here-string or a shift (the guard read nothing after them)
-        for before in ('read p q <<< "1 2"\n', "(( n = 1 << 4 ))\n", "x=$((1 << 2))\n"):
+        # ... or after $'...' with \' in it (the third review: a commit message `$'fix: don\'t ...'`, and the reset behind it went through)
+        for before in ('read p q <<< "1 2"\n', "(( n = 1 << 4 ))\n", "x=$((1 << 2))\n", "git commit -q -m $'fix: don\\'t round twice' && ", "echo $'it\\'s'\n",
+                       "git commit -q -m $'a\\\\' && ", 'cat <<E"O"F\nit\'s text\nEOF\n'):
             code, err = self.guard(self.a, before + "git reset --soft 'origin/main'")
             self.assertEqual(code, 2, before); self.assertIn("nicht in deiner Geschichte", err, before)
+        for line in ("cat > note.txt <<EOF\nnow at $(git reset --soft origin/main && git rev-parse HEAD)\nEOF", "bash <<< 'git reset --soft origin/main'",
+                     "env -S 'git reset --soft origin/main'", "coproc git reset --soft origin/main", "sudo --user me git reset --soft origin/main"):
+            code, err = self.guard(self.a, line)
+            self.assertEqual(code, 2, line); self.assertIn("nicht in deiner Geschichte", err, line)
         # the usual way to squash own commits may: what the work shares with main is always in its own history, wherever main is
         for ok in ("git reset --soft $(git merge-base HEAD origin/main)", 'git reset --soft "$(git merge-base origin/main HEAD)"',
                    "git reset --soft `git merge-base HEAD FETCH_HEAD`", "git reset $(git merge-base HEAD main)", "git reset -q --soft $(git merge-base HEAD origin/main) && git status"):
@@ -827,12 +1026,36 @@ class PushGuard(unittest.TestCase):
         # here-string, and the guard read no line after it: all of these went through -- found by the second review)
         g = guard_module()
         self.assertEqual(sum(len(lines) for why, lines in locked), 45)
-        for before in ('read p q <<< "1 2"\n', "(( n = 1 << 4 ))\n", "x=$((1 << 2)); echo $x\n", "cat <<EOF\nnever ended\n", "cat <<'EOF' > notes.txt\na note\nEOF\n"):
+        # ... and after $'...', in which \' is an apostrophe and not the end (the third review: the guard stayed "in the text" to
+        # the last line), or a here-document whose end mark is written in pieces
+        for before in ('read p q <<< "1 2"\n', "(( n = 1 << 4 ))\n", "x=$((1 << 2)); echo $x\n", "cat <<EOF\nnever ended\n", "cat <<'EOF' > notes.txt\na note\nEOF\n",
+                       "git commit -q -m $'fix: don\\'t round twice' && ", "echo $'it\\'s'\n", "printf $'a\\'b\\n'\n", "echo $'it\\'s'; ", 'cat <<E"O"F\ntext\nEOF\n',
+                       "cat <<\\EOF\nit's text\nEOF\n", 'echo $"it is"\n'):
             for why, lines in locked + bent:
                 for line in lines:
                     self.assertIn(why, g.command_problem(before + line, self.a), before + line)
-        for before in ('read p q <<< "1 2"\n', "(( n = 1 << 4 ))\n"):                # ... through the hook as it is called, too
+        for before in ('read p q <<< "1 2"\n', "(( n = 1 << 4 ))\n", "git commit -q -m $'fix: don\\'t round twice' && ", "echo $'it\\'s'\n"):    # ... through the hook as it is called, too
             self.assertEqual([self.guard(self.a, before + line)[0] for line in ("git push --no-verify origin HEAD:main", "git config --unset core.hooksPath")], [2, 2])
+        # what the third review bent further: -h or --help as the value of an option is no call for help (Git pushes); a long
+        # option of sudo or env with its value apart; coproc, env -S, bash -c --, a here-string to a shell; $'...' that spells
+        # a word; `$( )` and backticks in a here-document whose mark has no quotes -- the shell runs them
+        force, around = "git push --force origin HEAD:main", "git push --no-verify origin HEAD:main"
+        for why, lines in (("Kein Force-Push", ("git push -f --exec -h origin HEAD:main", "git push --receive-pack --help origin +HEAD:main", "git push --repo -h origin +HEAD:main",
+                                                "sudo --user me " + force, "env --unset X " + force, "coproc " + force, "env -S '%s'" % force, "env -iS '%s'" % force,
+                                                "env --split-string='%s'" % force, "bash -c -- '%s'" % force, "bash --norc -c -- '%s'" % force, "sh -o errexit -c '%s'" % force,
+                                                "bash <<< '%s'" % force, "bash -s <<<'%s'" % force, "timeout --kill-after 5 60 " + force, "nice -5 " + force,
+                                                "git push $'--force' origin HEAD:main", "$'git' push -f origin HEAD:main", "$'\\x67it' push --force origin HEAD:main",
+                                                "$'\\147it' push --force origin HEAD:main", '$"git" push --force origin HEAD:main',
+                                                "cat > note.txt <<EOF\nnow at $(%s && git rev-parse HEAD)\nEOF" % force, "cat <<EOF\nit says `%s`\nEOF" % force)),
+                           ("nie abschalten oder umgehen", ("git push --no-verify --repo -h origin HEAD:main", "git push --exec --help --no-verify origin HEAD:main",
+                                                            "sudo --user me " + around, "env --unset X " + around, "coproc " + around, "bash -c -- '%s'" % around,
+                                                            "bash <<< '%s'" % around, "cat <<EOF\n$(git config core.hooksPath /dev/null)\nEOF"))):
+            for line in lines:
+                code, err = self.guard(self.a, line)
+                self.assertEqual(code, 2, line); self.assertIn(why, err, line)
+        for line in ("git push -h", "git push --help", "cat > note.txt <<'EOF'\nnow at $(%s)\nEOF" % force, "cat <<\\EOF\nit says `%s`\nEOF" % force,
+                     "echo $'don\\'t %s'" % force, "sudo --login echo ok", "env -S 'echo git' ls", "cat <<< '%s'" % force, "bash script.sh"):
+            self.assertEqual(self.guard(self.a, line), (0, ""), line)
         # what only reads, sets the check as it belongs, or is a text
         for line in ("git config core.hooksPath", "git config --get core.hooksPath", "git config core.hooksPath .githooks", "git -c core.hooksPath=.githooks push origin HEAD:main",
                      "git config --global core.hooksPath", "git config --show-origin --get-all core.hooksPath", "git config get core.hooksPath",
@@ -1239,6 +1462,68 @@ class ReleaseScript(unittest.TestCase):
         code, out = self.release(self.a, "three", "Bilanz: drei")
         self.assertEqual(code, 0, out); self.assertIn("1.0.4 veröffentlicht", out); self.assertEqual(self.main_file("app.py"), "A = 1\nB = 3")
 
+    def test_what_a_killed_call_left_and_a_version_commit_made_by_hand(self):
+        """Killed before the version commit exists -- while the tests that read the new VERSION run: VERSION and the changelog
+        stayed written, and "the same command again" ended with "schreibt nur dieses Skript" (the third review). The script
+        knows what it was writing (a note kept meanwhile) and takes it back by itself. A commit "X.Y.Z: ..." it did not make
+        -- by hand, never published -- was taken for its own and its changelog section replaced without a word: now it stops."""
+        mark = os.path.join(self.dir, "mark")
+        self.write(self.a, {"app.py": "A = 1\nB = 2\n", "tests/test_rules.py": "import os\nimport signal\nimport unittest\n\nimport app\n\n\n"
+                            "def test_ok():\n    assert app.A == 1\n\n\nclass HighlightsTests(unittest.TestCase):\n    def test_overview(self):\n"
+                            "        with open(os.path.join(os.path.dirname(__file__), '..', 'VERSION')) as f:\n            version = f.read().strip()\n"
+                            "        if version != '1.0.0' and not os.path.exists(%r):\n            open(%r, 'w').close()\n"
+                            "            os.kill(os.getppid(), signal.SIGKILL)\n" % (mark, mark)})
+        code, out = self.release(self.a, "two", "Bilanz: zwei", "--by", "Claude X: l")
+        self.assertEqual(code, -9, out); self.assertTrue(os.path.exists(mark))
+        self.assertEqual(self.state(self.a), ("wip", "1.0.0", "M CHANGELOG.md\n M VERSION"))        # its own work as one commit, both files written
+        self.write(self.b, {"other.txt": "y\n"})
+        self.assertEqual(self.release(self.b, "other", "Entwicklung: y", "--by", "Claude Y: l")[0], 0)   # ... and main moves on meanwhile
+        code, out = self.release(self.a, "two", "Bilanz: zwei")                  # the same command again
+        self.assertEqual(code, 0, out); self.assertIn("VERSION und Changelog eines abgebrochenen Laufs (1.0.1, nie veröffentlicht) sind zurückgenommen", out)
+        self.assertIn("1.0.2 veröffentlicht", out)
+        self.assertEqual(self.git(os.path.join(self.dir, "origin.git"), "log", "--format=%s", "main").splitlines(), ["1.0.2: two", "1.0.1: other", "1.0.0: start"])
+        self.assertEqual(self.main_file("CHANGELOG.md").count("## 1.0."), 3); self.assertEqual(self.main_file("app.py"), "A = 1\nB = 2")
+        self.assertEqual(self.state(self.a)[1:], ("1.0.2", ""))
+        # VERSION and the changelog written by hand on plain work (no note of the script's): refused as before, nothing taken back
+        self.write(self.a, {"app.py": "A = 1\nB = 3\n", "VERSION": "1.0.9\n"})
+        code, out = self.release(self.a, "three", "Bilanz: drei")
+        self.assertEqual(code, 4, out); self.assertIn("schreibt nur dieses Skript", out)
+        with open(os.path.join(self.a, "VERSION"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "1.0.9\n")
+        # a version commit made by hand: said, and left as it is -- the way out it names leads out
+        with open(os.path.join(self.a, "CHANGELOG.md"), encoding="utf-8") as f:
+            log = f.read()
+        self.write(self.a, {"VERSION": "1.0.3\n", "CHANGELOG.md": log.replace("\n## ", "\n## 1.0.3 (2026-01-01 10:00)\n- Bilanz: von Hand\n\n## ", 1)})
+        self.git(self.a, "add", "-A"); self.git(self.a, "commit", "-q", "-m", "1.0.3: by hand")
+        code, out = self.release(self.a, "three", "Bilanz: drei")
+        self.assertEqual(code, 4, out); self.assertIn("„1.0.3: by hand“ trägt eine Versionsnummer, ist nie veröffentlicht und stammt nicht von diesem Skript", out)
+        self.assertEqual(self.state(self.a), ("1.0.3: by hand", "1.0.3", "")); self.assertIn("- Bilanz: von Hand", self.git(self.a, "show", "HEAD:CHANGELOG.md"))
+        self.assertEqual(self.main_file("VERSION"), "1.0.2")
+        told = re.search(r"`(git checkout HEAD~1 -- VERSION CHANGELOG\.md) && (git commit --amend -m wip)`", out)
+        self.assertTrue(told, out)
+        self.git(self.a, *told.group(1).split()[1:]); self.git(self.a, *told.group(2).split()[1:])
+        code, out = self.release(self.a, "three", "Bilanz: drei")
+        self.assertEqual(code, 0, out); self.assertIn("1.0.3 veröffentlicht", out)
+        self.assertEqual((self.main_file("app.py"), self.main_file("VERSION")), ("A = 1\nB = 3", "1.0.3")); self.assertNotIn("von Hand", self.main_file("CHANGELOG.md"))
+
+    def test_tests_named_as_in_a_shell_and_a_checkout_that_is_a_worktree(self):
+        # --tests "… -k 'a or b'": the value was split at every blank ("file or directory not found: or") -- it is split as a shell does
+        self.write(self.a, {"app.py": "A = 1\nB = 2\n"})
+        code, out = self.release(self.a, "--check", "--tests", "tests/test_rules.py -k 'test_ok or no_such_test'")
+        self.assertEqual(code, 0, out); self.assertIn("Tests tests/test_rules.py -k 'test_ok or no_such_test'", out)
+        code, out = self.release(self.a, "--check", "--tests", "tests/test_rules.py -k 'no_such_test or none_at_all'")
+        self.assertEqual(code, 1, out)                                           # (no test chosen: not green)
+        # in a worktree .git is a file: the script stopped at its first step -- it asks Git where its folder is
+        tree = os.path.join(self.dir, "tree")
+        self.git(self.a, "checkout", "-q", "--", "app.py"); self.git(self.a, "worktree", "add", "-q", "-b", "side", tree)
+        self.assertTrue(os.path.isfile(os.path.join(tree, ".git")))
+        self.write(tree, {"app.py": "A = 1\nB = 4\n"})
+        self.assertEqual(self.release(tree, "--check")[0], 0)
+        code, out = self.release(tree, "four", "Bilanz: vier", "--by", "Claude X: l")
+        self.assertEqual(code, 0, out); self.assertIn("1.0.1 veröffentlicht", out)
+        self.assertEqual((self.main_file("app.py"), self.main_file("VERSION")), ("A = 1\nB = 4", "1.0.1"))
+        self.assertEqual(self.git(tree, "status", "--porcelain"), "")
+
     def test_a_change_of_the_same_length_in_the_same_second_is_seen(self):
         # the state the checks are kept for is read from a copy of Git's index. Git reads a file anew only when it was written
         # in the index's own second or later; a copy dated now lost that: a file changed with the same length in the second of
@@ -1360,6 +1645,21 @@ class ShellLines(unittest.TestCase):
         self.assertEqual(g._commands("x=$((1 << 4)); y=$(( (2 << 1) + 1 ))\ngit status"), [["1"], ["x=$()"], ["2"], ["+", "1"], ["y=$()"], ["git", "status"]])
         self.assertEqual(g._commands("cat <<EOF\nnever ended; git status"), [["cat"], ["never", "ended"], ["git", "status"]])
         self.assertEqual(g._commands("let 'x = 1 << 4'; cat <<EOF | wc -l\none\nEOF\ngit status"), [["let", "x = 1 << 4"], ["cat"], ["wc", "-l"], ["git", "status"]])
+        # $'...': a backslash guards the next character -- \' is an apostrophe in the text, not its end (the guard read nothing
+        # after it: the third review); \n, \x67 and \147 are what they stand for; $"..." is double quotes
+        self.assertEqual(g._commands("git commit -q -m $'fix: don\\'t round twice' && git status\ngit log -1"),
+                         [["git", "commit", "-q", "-m", "fix: don't round twice"], ["git", "status"], ["git", "log", "-1"]])
+        self.assertEqual(g._commands("echo $'a\\tb\\\\' $'\\x67\\151t' x$'y'z \"$'no'\" $\"it is\" 'a'$'\\''b; ls"), [["echo", "a\tb\\", "git", "xyz", "$'no'", "it is", "a'b"], ["ls"]])
+        self.assertEqual(g._commands("echo $'never closed\\' ; git status"), [["echo", "never closed' ; git status"]])
+        # the end mark of a here-document written in pieces is the mark without its quotes; with no quote in it the shell runs
+        # the $( ) and backticks of its lines -- with one, they are text
+        self.assertEqual(g._commands('cat <<E"O"F\nit\'s text\nEOF\ngit status'), [["cat"], ["git", "status"]])
+        self.assertEqual(g._commands("cat <<\\EOF > f\n$(git log)\nEOF\nls"), [["cat"], ["ls"]])
+        self.assertEqual(g._commands("cat > f <<EOF\nat $(git rev-parse HEAD), `date`, \\$(no) and it's fine\nEOF\nls"), [["cat"], ["git", "rev-parse", "HEAD"], ["date"], ["ls"]])
+        # a shell's line: after -c and its other options, as a here-string, split by env -S
+        self.assertEqual(g._commands("bash -c -- 'git status'; sh -o errexit -ec 'ls'; bash <<< 'git log'; env -S 'git diff' x; bash script.sh"),
+                         [["git", "status"], ["bash", "-c", "--", "git status"], ["ls"], ["sh", "-o", "errexit", "-ec", "ls"], ["git", "log"], ["bash"],
+                          ["git", "diff", "x"], ["env", "-S", "git diff", "x"], ["bash", "script.sh"]])
         # what stands in a $( ) is kept with the word it fills
         (words,) = [w for w in g._commands("git reset --soft \"$(git merge-base HEAD origin/main)\"") if w[1] == "reset"]
         self.assertEqual((words[-1], [list(c) for c in words[-1].inner]), ("$()", [["git", "merge-base", "HEAD", "origin/main"]]))
@@ -1368,6 +1668,8 @@ class ShellLines(unittest.TestCase):
         self.assertEqual(ran("sudo -u me git push; timeout -k 5 60 git push; X=1 Y=2 env -i Z=3 /usr/bin/git push; while ! git push; do sleep 1; done"),
                          ["git", "git", "/usr/bin/git", "git", "sleep", "done"])
         self.assertEqual(ran("nice -n 5 xargs -I {} git push {}; sudo -n git push; exec -a x git push; time -p git push; { git push; }"), ["git"] * 5 + ["}"])
+        self.assertEqual(ran("sudo --user me git push; env --unset X git push; coproc git push; timeout --kill-after 5 60 git push; sudo --preserve-env git push; sudo -- git push"),
+                         ["git"] * 6)
         self.assertEqual(ran("for i in 1 2; do echo git push; done; if true; then echo git push; fi; time grep -rn git push docs; X=1 echo git; sudo -E grep git x; env"),
                          ["for", "echo", "done", "true", "echo", "fi", "grep", "echo", "grep", None])
         self.assertEqual(g.git_calls("for i in 1 2; do echo git push; done; if true; then echo git push origin HEAD:main; fi; time grep -rn git push docs"), [])

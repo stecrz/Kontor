@@ -18,10 +18,11 @@ The checks: node --check, pyflakes, ESLint (page changed), the tests the change 
 and always the one for personal data (tests/test_privacy.py -- the repository is public; subject and changelog points are read
 with the same patterns before anything is committed), 400 random cases when money logic changed, the starter with Python 3.9
 when it changed, the help page's search in a browser when the help or its search words changed, and what --tests names (with
-a browser, e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer"); once VERSION and the changelog are
-written, the tests that read them. The page tests in a browser run on GitHub for every
-push (Chrome and Safari's engine) -- here they take long and are flaky on a slow machine. The checks run in the background and
-are kept per state of the files: a call waits at most ~9 minutes; still running -> "läuft noch", the same command again waits on.
+a browser, e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer" -- the value is split as a shell splits
+it: --tests "tests/test_e2e.py -k 'drawer or sheet'"); once VERSION and the changelog are written, the tests that read them.
+The page tests in a browser run on GitHub for every push (Chrome and Safari's engine) -- here they take long and are flaky on
+a slow machine. The checks run in the background and are kept per state of the files: a call waits at most ~9 minutes; still
+running -> "läuft noch", the same command again waits on.
 
 A conflict while rebasing: the files are named, the rebase stays open -- resolve (keep both sides), `git add`,
 `git rebase --continue`, run the same command again. However a call ends between writing the version and the push's answer
@@ -34,6 +35,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -42,10 +44,19 @@ import time
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-GIT_DIR = os.path.join(ROOT, ".git")
+
+
+def git_dir():
+    """Git's own folder of this checkout: .git -- in a worktree, where .git is a file, the folder Git keeps for it."""
+    r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--absolute-git-dir"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else os.path.join(ROOT, ".git")
+
+
+GIT_DIR = git_dir()
 STATE = os.path.join(GIT_DIR, "kontor-checks")                   # per clone: chats side by side never share it
 LOG = os.path.join(GIT_DIR, "kontor-release.log")
 SEEN = os.path.join(GIT_DIR, "kontor-seen")                      # the main the own work was built on, kept across a conflict stop
+SENDING = os.path.join(GIT_DIR, "kontor-sending")                # the version this script is writing just now: what a killed call leaves is known as its own
 PY = os.path.expanduser("~/kontor-venv/bin/python") if os.path.exists(os.path.expanduser("~/kontor-venv/bin/python")) else sys.executable
 PY39 = os.path.expanduser("~/py39/bin/python")
 OWN = ("VERSION", "CHANGELOG.md")                                   # written by this script only
@@ -170,7 +181,7 @@ def run_checks(extra):
         steps.append(("Starter mit Python 3.9", [PY39, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_python.py"], quiet))
     if any(f in HELP_SEARCH for f in files):   # a few seconds; twice it was red only on GitHub
         steps.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
-    steps += [("Tests " + e, pytest + e.split(), env) for e in extra]
+    steps += [("Tests " + e, pytest + shlex.split(e), env) for e in extra]      # (as a shell splits it: -k 'a or b' is one word)
     for name, cmd, e in steps:
         code, since = run_logged(cmd, e)
         if code != 0:
@@ -301,20 +312,33 @@ def guard():
 
 
 def leftover():
-    """A version commit of this script that never got out: the script ended between making it and the push's answer in a way
-    it could not mend itself (killed at the tool's time limit, the machine gone). Taken back to plain own work, as every other
-    end does (back_to_wip) -- before 3.18.0 it stayed, and the way out the next call named led back to itself once main had
-    moved on. One that is out stays, of course."""
+    """What a call of this script left behind and could not take back itself (killed at the tool's time limit, the machine
+    gone) -- known as its own by the note it keeps while it writes a version (SENDING): the version commit that never got
+    out, or VERSION and the changelog written and not committed yet (killed while the tests that read them ran). Taken back
+    to plain own work, as every other end does (back_to_wip) -- before 3.18.0 the commit stayed, and the way out the next
+    call named led back to itself once main had moved on. A version that is out stays, of course. And a commit "X.Y.Z: ..."
+    that never got out and is not this script's -- made by hand -- is not replaced without a word: the call stops and says
+    how to make plain work of it."""
+    try:
+        sending = open(SENDING, encoding="utf-8").read().strip()
+    except OSError:
+        sending = ""
     m = re.match(r"(\d+\.\d+\.\d+): ", out("log", "-1", "--format=%s"))
-    if not m or out("show", "HEAD:VERSION") != m.group(1) or not out("rev-parse", "--verify", "-q", "HEAD~1"):
-        return
-    git("fetch", "-q", "origin", "main")
-    if git("merge-base", "--is-ancestor", "HEAD", "origin/main").returncode == 0:
-        return                          # it is out
-    if set(OWN) - set(out("diff", "--name-only", "HEAD~1", "HEAD").splitlines()):
-        return                          # (not one of this script's: it writes both files)
-    back_to_wip()
-    say("Ein liegen gebliebener Versions-Commit (%s, nie veröffentlicht) ist zurückgenommen – deine Arbeit darin ist unverändert." % m.group(1))
+    if m and out("show", "HEAD:VERSION") == m.group(1) and out("rev-parse", "--verify", "-q", "HEAD~1"):
+        git("fetch", "-q", "origin", "main")
+        if git("merge-base", "--is-ancestor", "HEAD", "origin/main").returncode != 0 \
+                and not set(OWN) - set(out("diff", "--name-only", "HEAD~1", "HEAD").splitlines()):       # not out, and both files written
+            if sending != m.group(1):
+                stop("Der oberste Commit „%s“ trägt eine Versionsnummer, ist nie veröffentlicht und stammt nicht von diesem Skript "
+                     "(von Hand gemacht?) – es ersetzt ihn nicht ungefragt. VERSION und CHANGELOG.md schreibt nur dieses Skript: "
+                     "`git checkout HEAD~1 -- VERSION CHANGELOG.md && git commit --amend -m wip` (deine übrigen Änderungen darin "
+                     "bleiben), dann denselben Befehl erneut – die Punkte als Argumente." % out("log", "-1", "--format=%s")[:80], 4)
+            back_to_wip()
+            say("Ein liegen gebliebener Versions-Commit (%s, nie veröffentlicht) ist zurückgenommen – deine Arbeit darin ist unverändert." % m.group(1))
+    elif sending and out("status", "--porcelain", "--", *OWN):
+        git("checkout", "HEAD", "--", *OWN, check=True)
+        say("VERSION und Changelog eines abgebrochenen Laufs (%s, nie veröffentlicht) sind zurückgenommen – deine Arbeit ist unverändert." % sending)
+    forget(SENDING)
 
 
 def send(version, subject, points, by, seen, stale):
@@ -324,6 +348,8 @@ def send(version, subject, points, by, seen, stale):
     the clone is left with plain own work, never with a version that is not out."""
     is_out = False
     try:
+        with open(SENDING, "w", encoding="utf-8") as f:                 # (for the call after one that was killed: leftover)
+            f.write(version + "\n")
         with open(os.path.join(ROOT, "VERSION"), "w", encoding="utf-8") as f:
             f.write(version + "\n")
         changelog(version, points)
@@ -360,6 +386,7 @@ def send(version, subject, points, by, seen, stale):
     finally:
         if not is_out:
             back_to_wip()
+        forget(SENDING)
 
 
 def personal(texts):
@@ -410,11 +437,15 @@ def seen_base(base):
     return base
 
 
-def forget_seen():
+def forget(note):
     try:
-        os.remove(SEEN)
+        os.remove(note)
     except OSError:
         pass
+
+
+def forget_seen():
+    forget(SEEN)
 
 
 def theirs(seen, files):

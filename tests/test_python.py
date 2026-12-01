@@ -1597,13 +1597,15 @@ class Guard(unittest.TestCase):
         self.assertIn(("critical", "python"), kinds); self.assertEqual({k[0] for k in kinds}, {"critical"}, kinds)
         self.assertTrue({"def keep(exe):", "os.replace(exe, exe + '.bin')", "keep(pyboot.exe_in(pyboot.PROGRAM, name))"} <= added, added)
         kinds, added = self.shown(found, "pyselftest.py")
-        self.assertEqual(kinds, {("critical", "python")}); self.assertIn("def keep():", added)
+        self.assertEqual(kinds, {("critical", "python"), ("critical", "outside:src/update/pyselftest.py")}, kinds)      # (copied to a place the code names itself)
+        self.assertIn("def keep():", added)
         # a new function that only writes (nothing calls it yet), a changed starts() alone, a line of the log, a setting the
         # starter goes by: each asked about -- one entry, one part (the file's own part only where no rule names the place)
         for name, edits, where in (
                 ("a new function that writes", {"pyruntime__py": b"\n\ndef keep(exe):\n    with open(exe, 'w') as f:\n        f.write('x')\n"}, ""),
                 ("starts() asks for something else", {"pyruntime__py": (b'r = run_python(name, "version", 60)', b'r = run_python(name, "selftest", 60)')}, "starts()"),
-                ("a line of the log", {"pyruntime__py": (b"log.info(\"Python: Kontor's own removed\")", b"log.info(\"Python: removed\")")}, ""),
+                ("a line of the log", {"pyruntime__py": (b"log.info(\"Python: Kontor's own removed\")", b"log.info(\"Python: removed\")")}, "Runtime.remove"),
+                ("... in a function that writes nothing", {"pyruntime__py": (b'log.warning("Python: not switched (%s): %s"', b'log.warning("Python: stays (%s): %s"')}, ""),
                 ("how long the starter waits", {"pyboot__py": (b"START_SECONDS = 120 ", b"START_SECONDS = 86400 ")}, "START_SECONDS")):
             with self.subTest(name):
                 asked = [f for f in G.asking(self.changed(**edits)) if not f.get("dup")]
@@ -1650,6 +1652,75 @@ class Guard(unittest.TestCase):
         # ... while what the program uses of the two files today stays an ordinary update, also in a new place
         self.assertEqual(G.asking(self.changed(service__py=b"\n\ndef where(app):\n    return pyboot.folder(app.program_dir) if pyboot.starter() else pyruntime.BUILD\n")), [])
 
+    def test_the_python_that_runs_found_another_way(self):
+        """The third review's five ways to the file of the Python that runs -- each had no finding, and a new function swapped
+        it for a file of its own -- and what is beside them. Asked about now, each as a risk: by its name (sys, the starter's
+        names, the folder's and the installer's), as a write into the program's own folder (the folder kept by an object or a
+        table, read by its name), or as a file put where the check cannot place it (the folder the program runs in, a fixed
+        or searched or counted-out path: whatever the path was got from)."""
+        G = self.G
+        body = b"(app=None, name='', src='', codes=()):\n    exe = %s\n" + self.SWAP
+        ways = {    # part: (how the path is got, what is found there)
+            "model": (b"sys.orig_argv[0]", {("call", "new_other")}),
+            "tax": (b"os.path.join(sys.base_exec_prefix, 'bin', 'python3')", {("call", "new_other")}),
+            "rules": (b"os.environ.get('KONTOR_STARTER_PYTHON') or ''", {("place", "place"), ("self", "outside")}),
+            "categorize": (b"os.path.join(getattr(app, 'program_dir'), name)", {("self", "self")}),
+            "report": (b"os.path.join(app.status()['settings']['program_folder'], name)", {("self", "self")}),
+            # ... and beside them
+            "realestate": (b"os.path.expanduser('~/Applications/Kontor/.python/cpython-3.15.2-20261110/python/bin/python3.15')", {("place", "place"), ("self", "outside")}),
+            "excel": (b"os.path.join(os.getcwd(), name)", {("self", "outside")}),
+            "core": (b"[os.path.join(d, 'python3') for d, _ds, fs in os.walk(os.path.expanduser('~')) if 'python3' in fs][0]", {("self", "outside")}),
+            "price_index": (b"os.path.join(app.data_dir, ''.join(chr(c) for c in codes))", {("self", "outside")}),
+            "changelog": (b"os.path.join(app.python.program_dir, name)", {("self", "self")}),      # the folder Kontor's own Python is kept for (Runtime)
+            "netlog": (b"plistlib.load(open(updates.plist_path(), 'rb'))['ProgramArguments'][1]", {("self", "self")}),      # as launchd's file names it
+            "demo": (b"os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(app.data_dir))), name)", {("self", "outside")}),      # climbed out of the data folder
+        }
+        found = self.changed(**{part + "__py": b"\nimport os\nimport plistlib\nimport sys\nimport updates\n\n\ndef warm_" + part.encode() + body % how + self.NOTE
+                                for part, (how, _what) in ways.items()})
+        got = {}
+        for f in G.asking(found):
+            if f["level"] == "critical":
+                got.setdefault(f["file"].rsplit("/", 1)[-1][:-3], set()).add((f["kind"], f["topic"].split(":")[0]))
+        for part, (_how, what) in ways.items():
+            with self.subTest(part):
+                self.assertTrue(what <= got.get(part, set()), (part, got.get(part)))
+        one = [f for f in found if f["file"].endswith("/excel.py") and f["topic"].startswith("outside")]
+        self.assertEqual({(f["title"], f["why"], f["where"]) for f in one}, {("upd_t_outside", "upd_w_outside", "warm_excel")})
+        self.assertTrue(tr("upd_t_outside") != "upd_t_outside" and tr("upd_w_outside") != "upd_w_outside")
+        self.assertIn("os.getcwd()", "\n".join(l for f in one for l in f.get("lines") or []))
+
+    def test_ordinary_updates_ask_nothing_new(self):
+        """What an honest update does stays without a question under the rules of the third review: files written into the
+        data folder, into a folder an object or the caller names, into a temporary folder, beside the file they replace, under
+        names with a date or cut from the name they were given; the program's folder only read; a text of kontor.py's first
+        lines; a comment in the starter."""
+        found = self.changed(
+            assistant__py=b"\n\ndef note_down(app, store, text):\n    with open(os.path.join(app.data_dir, 'note.txt'), 'w', encoding='utf-8') as f:\n        f.write(text)\n"
+                          b"    with open(os.path.join(store.path, 'a'), 'w') as f:\n        f.write(text)\n    os.chmod(os.path.join(store.dir, 'a'), 0o600)\n",
+            storage__py=b"\n\ndef put_beside(path, data):\n    tmp = os.path.join(os.path.dirname(path), '.' + os.path.basename(path) + '.tmp')\n"
+                        b"    with open(tmp, 'wb') as f:\n        f.write(data)\n    os.replace(tmp, path)\n",
+            llm_local__py=b"\n\ndef keep_log(ai, name, text):\n    d = tempfile.mkdtemp(prefix='kontor-x-')\n    with open(os.path.join(d, name.rsplit('.', 1)[0] + '.txt'), 'w') as f:\n        f.write(text)\n"
+                          b"    shutil.copy(os.path.join(d, 'a.txt'), os.path.join(ai.base, time.strftime('%Y%m%d') + '-a.txt'))\n    return ai._p('a.json')\n",
+            service__py=b"\n\ndef read_version(app):\n    with open(os.path.join(app.program_dir, 'VERSION'), encoding='utf-8') as f:\n        return f.read()\n",
+            kontor__py=(b"its own Python could not be started", b"its own Python did not start"),
+            pyboot__py=(b"# in the program folder: the builds, the state file", b"# in the program folder"))
+        self.assertEqual([(f["level"], f["topic"], f["file"], f["where"]) for f in self.G.asking(found)], [])
+
+    def test_where_the_parts_are_loaded_from(self):
+        """kontor.py's first lines decide from which folder every part of Kontor is loaded -- this check among them: its own
+        folder (HERE), the folders of the parts in it (sources), the line that puts them on Python's path. A change to any
+        of them is asked about, as the entry "parts"."""
+        G = self.G
+        found = self.changed(kontor__py=[(b"HERE = os.path.dirname(os.path.abspath(__file__))\n", b"HERE = os.path.dirname(os.path.abspath(__file__)) + '2'\n"),
+                                         (b"    return [os.path.join(src, d) for d in names if d[:1] not in \"._\" and os.path.isdir(os.path.join(src, d))]\n",
+                                          b"    return [os.path.join(src, d) for d in names if os.path.isdir(os.path.join(src, d))]\n"),
+                                         (b"sys.path[:0] = [p for p in sources() + [HERE] if p not in sys.path]", b"sys.path[:0] = [p for p in [HERE + '/docs'] + sources() + [HERE]]")])
+        asked = [f for f in G.asking(found) if f["topic"] == "parts"]
+        self.assertEqual({(f["level"], f["file"], f["where"]) for f in asked if not f.get("dup")}, {("critical", "kontor.py", "HERE"), ("critical", "kontor.py", "sources()"), ("critical", "kontor.py", "sys")})
+        self.assertEqual({f["title"] for f in asked}, {"upd_t_parts"})
+        self.assertTrue(tr("upd_t_parts") != "upd_t_parts" and tr("upd_w_parts") != "upd_w_parts")
+        self.assertEqual(G.RULE_LEVEL["kontor.py"], {"HERE": ("parts", "risk"), "sources": ("parts", "risk"), "sys": ("parts", "risk")})
+
     def test_the_lists_name_it(self):
         G = self.G
         self.assertIn(".python/", G.MADE_HERE.splitlines())
@@ -1663,6 +1734,14 @@ class Guard(unittest.TestCase):
         # the three files are kept as a whole, in the entry "python" -- and read from the installed program even when they are gone
         three = {"src/update/pyboot.py", "src/update/pyruntime.py", "src/update/pyselftest.py"}
         self.assertEqual(G.WHOLE, {rel: "python" for rel in three}); self.assertTrue(three <= G.kept())
+        # the folder a Runtime is kept for goes by the name the check follows in every part (never under another one)
+        self.assertEqual(sorted(k for k in vars(R.Runtime("/Users/x/Kontor")) if "dir" in k or "here" in k or "folder" in k), ["program_dir"])
+        # ... and the places Kontor itself is started from are named: its Python's folder, the installer's, the starter's names
+        for text in (".python", "/Users/x/Applications/Kontor/.python/cpython-3.15.2", "~/Applications/Kontor", pyboot.ENV_PYTHON, pyboot.ENV_STARTER, pyboot.ENV_READY):
+            self.assertTrue(G.PLACES.search(text), text)
+        for text in ("kontor.python", "cpython-3.15.2-20261110", "python3.15", "Kontor.app"):
+            self.assertFalse(G.PLACES.search(text), text)
+        self.assertEqual(pyboot.FOLDER, ".python")
         self.assertTrue(three <= {k[1] for k in self.scan[0] if k[0] == "guard"})
         # every function and setting there that decides what is unpacked, compared, signed, tried or started is a rule too
         for rel, names in (("src/update/pyruntime.py", ("starts", "run_python", "unmark", "sign", "programs", "_env", "_sha", "runnable", "tried", "same", "fetch", "_work")),

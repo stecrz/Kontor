@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.17.183 (2026-12-01 11:54)
+- Updates: die Prüfung vor dem Update meldet, wenn ein Update an einer neuen Stelle eine Datei außerhalb von Kontors Daten schreibt, verschiebt oder ihre Rechte ändert
+- Updates: weitere Wege zu Kontors eigenem Python und jede Änderung daran, aus welchem Ordner Kontor seine Teile lädt, gelten als kritisch
+- Entwicklung: Guard liest nach $'…' weiter, sperrt Schreiben nach main über GitHubs Schnittstelle und Push-Ziele mit Variablen
+- Entwicklung: Mac-Regeln ohne Groß/Klein, Heimordner nicht als Ganzes durchsuchen, kein Fehlalarm im Programmordner
+- Entwicklung: release.py räumt nach hartem Ende selbst auf, läuft im Worktree, --tests mit -k 'a or b'
+- Entwicklung: Privatsphäre-Prüfung findet IBANs in jeder Schreibweise
+
 ## 3.17.182 (2026-12-01 11:24)
 - Steuer: AfA speichert sich beim Verlassen des Felds, Ergebnis und „davon Anteil“ folgen sofort; ein Darlehen ohne Objekt steht nicht mehr als Vermietung da; 0,00 ist weder grün noch rot
 - Steuer: „Vermietung je Objekt“ zeigt erst die Arten, dann ihre Summe, Negatives rot
