@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.17.173 (2026-12-01 02:31)
+- Protokoll: jede Internetverbindung als eigene Zeile, farbig hinterlegt – Ziel, Zweck, Ergebnis, Größe, Dauer; nie Suchbegriffe oder Inhalte
+- Protokoll: Ansicht „Internet“ zeigt nur die Verbindungen ins Internet
+- Protokoll: lange Adressen brechen am iPhone um
+- Entwicklung: Test, dass kein Aufruf nach außen am Protokoll vorbeigeht
+
 ## 3.17.172 (2026-12-01 01:47)
 - Updates: Prüfung vor dem Update meldet jeden neuen Aufrufer des abgeschirmten Internet-Lesers
 - Entwicklung: großer Versionssprung erst nach grünem Nachtlauf des neuesten Stands

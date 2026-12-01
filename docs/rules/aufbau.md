@@ -3,7 +3,7 @@
 Teil von `CLAUDE.md` (Aufbau) – vor der Änderung an einem Teil seine Zeile lesen: sie nennt auch die Regeln und Tests, die für ihn
 gelten. Neuer Teil oder neuer Bereich: hier eintragen.
 
-Bereiche (`src/<bereich>/`): `server` (service, demo, i18n, changelog), `finance` (core, model, rules, report, categorize,
+Bereiche (`src/<bereich>/`): `server` (service, demo, i18n, changelog, netlog), `finance` (core, model, rules, report, categorize,
 realestate, tax, price_index, security_names, history_import, excel), `moneymoney` (mm_*), `assistant` (assistant, llm_local,
 memory, web_search, web_reader), `documents` (receipts, receipt_text, table_text, pdf_tables), `access` (access, auth, storage,
 devices, webauthn, qr, tls_cert), `update` (updates, update_guard, pyboot, pyruntime, pyselftest, components), `macapp`.
@@ -30,6 +30,7 @@ devices, webauthn, qr, tls_cert), `update` (updates, update_guard, pyboot, pyrun
 | `devices.py`, `webauthn.py`, `qr.py` | Zugang vom iPhone: hinzugefügte Geräte (Passkeys, verschlüsselt), Link zum Hinzufügen und Herausforderungen (einmal, kurz, im Arbeitsspeicher) / Prüfen von Passkeys mit Bordmitteln (CBOR, COSE, ECDSA P-256, Registrierung und Anmeldung) / QR-Code des Links |
 | `pyboot.py` / `pyruntime.py` / `pyselftest.py` | Kontors eigenes Python: Starter (wählt beim Start, fällt zurück, startet neu; nur Standardbibliothek, läuft mit 3.9) / laden, prüfen, umstellen, entfernen / Selbsttest, den das neue Python vor der Umstellung besteht – Tests: `test_python`, am Mac `tests/mac_python.py` |
 | `components.py` | alles Fremde, das Kontor nutzt, für die Liste „Verwendete Programme“: Python, llama.cpp, Modelle (Lizenz je Repository), Bibliotheken (`LIBRARIES`, noch keine), macOS – Tests: `test_components` |
+| `netlog.py` | jede Verbindung ins Internet eine Zeile im Protokoll (`kontor.net`: Methode, Host, wofür, Ergebnis, Größe wo bekannt, Dauer – nie Inhalte), geschrieben dort, wo sie entsteht; die Seite Protokoll hebt sie hervor, „Internet“ zeigt sie allein (`lines`) – Regeln: `security.md#netzverbindungen`; Tests: `test_netlog`, `test_security.NothingGoesOut` (`LOGGED`, `LOCAL`) |
 | `changelog.py` | Änderungen je Hauptversion für Einstellungen → Updates (`CHANGELOG.md` + `HIGHLIGHTS.md`; getrennt vom Updater) |
 | `web/app.js`, `web/i18n.js` | Oberfläche (eine Datei, Seiten über `#…`), Texte |
 | `docs/ui/*.md` | was jede Stelle der Seiten zeigt, für den Assistenten (Rechtsklick, `search_help`, `kontor.md` im Systemtext) |

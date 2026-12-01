@@ -50,6 +50,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 from urllib.parse import quote, urlparse
 
 from i18n import tr
+import netlog
 
 log = logging.getLogger("kontor.assistant")
 
@@ -359,13 +360,19 @@ class _Checked(urllib.request.HTTPRedirectHandler):
 
 
 def _open(url: str, kind: str, headers: Optional[Dict[str, str]] = None, timeout: int = 30):
-    """The only way out of this module (tests replace it): a GET, nothing is sent but the address."""
+    """The only way out of this module (tests replace it): a GET, nothing is sent but the address. In the log, always (netlog:
+    a refusal at once, an answer when it is closed -- netlog.Answer); Kontor's own Python by its source, the rest is the assistant's."""
     if not host_allowed(url, kind):
         raise ValueError(tr("s_adresse_nicht_erlaubt_s") % url)
     opener = urllib.request.build_opener(_Checked(kind))
     req = urllib.request.Request(url, headers=dict({"User-Agent": "Kontor"}, **(headers or {})))
-    log.info("Assistant download: GET %s", url.split("?")[0])
-    return opener.open(req, timeout=timeout)
+    why, t0 = "Kontor's own Python" if "/astral-sh/python-build-standalone/" in url else "assistant: program and models", time.monotonic()
+    try:
+        r = opener.open(req, timeout=timeout)
+    except BaseException as e:
+        netlog.note(why, "GET", url, ok=False, outcome=netlog.failure(e), since=t0, path=True)
+        raise
+    return netlog.Answer(r, why, url, t0)
 
 
 def _json_get(url: str, kind: str) -> Any:

@@ -41,6 +41,8 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlparse
 
+import netlog
+
 log = logging.getLogger("kontor.assistant")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1530,7 +1532,10 @@ def python_exe() -> str:
 
 
 class Reader:
-    """Starts web_reader.py for one request and takes what it hands back (checked: one JSON object, not too large)."""
+    """Starts web_reader.py for one request and takes what it hands back (checked: one JSON object, not too large). Every
+    request in the log (netlog), here -- the reader in its sandbox writes nothing: method, host, what for, how it ended --
+    never the rest of the address, what was asked or the key. What for, by its gate (update_guard.READER_GATES): the
+    assistant asks with its stop (run), the price index without one (a call); a question to Claude by its host."""
 
     def __init__(self, data_dir: str, sandbox: Callable[[], str]):
         self.data_dir, self.sandbox = data_dir, sandbox
@@ -1545,41 +1550,56 @@ class Reader:
         return cmd
 
     def __call__(self, req: dict) -> dict:
-        return self.run(req, None)
+        return self.run(req, None, "price index")
 
-    def run(self, req: dict, cancel: Optional[threading.Event]) -> dict:
-        """One request in its own process; ended when it takes too long -- or at once when the answer is stopped (cancel)."""
-        env = {"PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "HOME": tempfile.gettempdir()}
-        if os.environ.get("TMPDIR"):
-            env["TMPDIR"] = os.environ["TMPDIR"]
+    def run(self, req: dict, cancel: Optional[threading.Event], why: str = "assistant lookup") -> dict:
+        """One request in its own process; ended when it takes too long -- or at once when the answer is stopped (cancel). In the
+        log, always, however it ends (in_log)."""
+        t0, res = time.monotonic(), {"ok": False, "error": "start"}
         try:
-            proc = subprocess.Popen(self.command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
-                                    cwd=tempfile.gettempdir(), close_fds=True)
-        except OSError:
-            return {"ok": False, "error": "start"}
-        out, end = b"", time.time() + float(req.get("timeout") or 12) + GRACE
-        data = json.dumps(req).encode("utf-8")
-        while True:
+            env = {"PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "HOME": tempfile.gettempdir()}
+            if os.environ.get("TMPDIR"):
+                env["TMPDIR"] = os.environ["TMPDIR"]
             try:
-                out, _ = proc.communicate(input=data, timeout=0.25)
-                break
-            except subprocess.TimeoutExpired:
-                data = None                              # (given once)
-                if (cancel is not None and cancel.is_set()) or time.time() > end:
-                    proc.kill()
-                    proc.communicate()
-                    return {"ok": False, "error": "timeout"} if not (cancel is not None and cancel.is_set()) else {"ok": False, "error": "stopped"}
-        if len(out) > OUT_MAX:
-            return {"ok": False, "error": "size"}
-        try:
-            res = json.loads(out.decode("utf-8", "replace") or "null")
-        except ValueError:
-            res = None
-        if not isinstance(res, dict):
-            log.warning("Assistant: web reader ended without an answer (exit %s)", proc.returncode)
-            return {"ok": False, "error": "start"}
-        return res
+                proc = subprocess.Popen(self.command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                        cwd=tempfile.gettempdir(), close_fds=True)
+            except OSError:
+                return res
+            out, end = b"", time.time() + float(req.get("timeout") or 12) + GRACE
+            data = json.dumps(req).encode("utf-8")
+            while True:
+                try:
+                    out, _ = proc.communicate(input=data, timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    data = None                              # (given once)
+                    if (cancel is not None and cancel.is_set()) or time.time() > end:
+                        proc.kill()
+                        proc.communicate()
+                        res = {"ok": False, "error": "timeout"} if not (cancel is not None and cancel.is_set()) else {"ok": False, "error": "stopped"}
+                        return res
+            if len(out) > OUT_MAX:
+                res = {"ok": False, "error": "size"}
+                return res
+            try:
+                got = json.loads(out.decode("utf-8", "replace") or "null")
+            except ValueError:
+                got = None
+            if not isinstance(got, dict):
+                log.warning("Assistant: web reader ended without an answer (exit %s)", proc.returncode)
+                return res
+            res = got
+            return res
+        finally:
+            self.in_log(req, res, t0, why)
 
+    def in_log(self, req: dict, res: dict, t0: float, why: str) -> None:
+        """The request's line in the log: method, host, what for (a question to Claude by its host), how it ended."""
+        url = str(req.get("url") or "")
+        claude = "key" in req or netlog.where(url) == "api.anthropic.com"
+        outcome = str(res.get("status") or "ok") if res.get("ok") else "failed: %s%s" % (res.get("error") or "?", (" %s" % res["status"]) if res.get("status") else "")
+        netlog.note("question to Claude" if claude else why, "POST" if claude or req.get("method") == "POST" else "GET", url,
+                    ok=bool(res.get("ok")), outcome=outcome, since=t0, via=str(res.get("url") or ""))
 
 __all__ = ["SOURCES", "LABELS", "WebError", "prepare", "prepare_read", "run", "own_index", "privacy_problem", "Reader", "tavily_key", "set_tavily_key",
            "tavily_status", "tavily_spend", "oecd_used", "oecd_spend", "WEB_FILE", "claude_key", "set_claude_key", "claude_settings", "claude_status",

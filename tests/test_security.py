@@ -1302,6 +1302,74 @@ class NothingGoesOut(unittest.TestCase):
         self.assertEqual(names - self.COMMANDS, set(), "a program started by name that is not in NothingGoesOut.COMMANDS")
         self.assertEqual(by_path, self.COMMANDS_BY_PATH, "a program started by a path: name the part in NothingGoesOut.COMMANDS_BY_PATH")
 
+    # every way out writes its line in the log (netlog.py; the user, 2026-12-01: every connection to the internet, always, set
+    # apart): the functions that open one -- and where nothing else may
+    LOGGED = {"updates.py": {"_get", "_clone"}, "llm_local.py": {"_open"}, "security_names.py": {"_post"}, "web_search.py": {"Reader.run"},
+              "tls_cert.py": {"issue"}}         # Tailscale fetches the certificate from Let's Encrypt for Kontor: named as such
+    GIT_OUT = {"fetch", "pull", "clone", "ls-remote", "push", "remote", "submodule"}      # git that may reach the network (remote: also its local get-url)
+    # connections that stay on this Mac: not the internet (llama.cpp's socket file goes through llm_local._OnFile)
+    LOCAL = {("kontor.py", "service_answers"),          # its own service on 127.0.0.1
+             ("tls_cert.py", "localapi")}               # the Tailscale app's interface on this Mac
+
+    def test_every_connection_to_the_internet_is_in_the_log(self):
+        """A call out (urlopen, an opener's open, git fetch, the sealed reader) stands only in a function of LOGGED, and each of
+        them writes to netlog. web_reader.py runs sealed (it may write nothing) and is reported by web_search.Reader.run, the only
+        place that starts it."""
+        defs = {}
+
+        def visit(name, node, qual, fname):             # each node -> the innermost function it stands in (Class.method)
+            for c in ast.iter_child_nodes(node):
+                q, f = qual, fname
+                if isinstance(c, ast.ClassDef):
+                    q = qual + c.name + "."
+                elif isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    f = q + c.name
+                    defs.setdefault(name, []).append((f, c))
+                inner[(name, id(c))] = f
+                visit(name, c, q, f)
+        inner = {}
+        for name, tree in self.trees.items():
+            visit(name, tree, "", "")
+        out, unlogged = [], []
+        for name, tree in self.trees.items():
+            if name == "web_reader.py":
+                continue
+            openers = {t.id for n in ast.walk(tree) if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
+                       and getattr(n.value.func, "attr", getattr(n.value.func, "id", "")) == "build_opener" for t in n.targets if isinstance(t, ast.Name)}
+            for n in ast.walk(tree):
+                if not isinstance(n, ast.Call):
+                    continue
+                fn = n.func
+                attr = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+                base = fn.value if isinstance(fn, ast.Attribute) else None
+                first = n.args[0].value if n.args and isinstance(n.args[0], ast.Constant) else None
+                where = inner.get((name, id(n)), "")
+                opener = attr == "open" and (isinstance(base, ast.Name) and base.id in openers
+                                             or isinstance(base, ast.Call) and getattr(base.func, "attr", getattr(base.func, "id", "")) == "build_opener")
+                if attr == "urlopen" or opener or (attr == "_git" and first in self.GIT_OUT) or (attr == "Popen" and name == "web_search.py") \
+                        or (attr in ("HTTPSConnection", "HTTPConnection", "create_connection") and (name, where) not in self.LOCAL):
+                    if where not in self.LOGGED.get(name, set()):
+                        out.append("%s:%d %s in %s()" % (name, n.lineno, attr, where or "-"))
+        def writes(name, q, f, depth=0):                # netlog.note / netlog.connection -- itself or in a method of its class it calls
+            for c in ast.walk(f):
+                if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute):
+                    on = getattr(c.func.value, "id", "")
+                    if on == "netlog" and c.func.attr in ("note", "connection"):
+                        return True
+                    if on == "self" and depth == 0 and "." in q:
+                        m = q.rsplit(".", 1)[0] + "." + c.func.attr
+                        if any(writes(name, m, g, 1) for mq, g in defs[name] if mq == m):
+                            return True
+            return False
+        for name, wanted in self.LOGGED.items():
+            for q, f in defs[name]:
+                if q in wanted and not writes(name, q, f):
+                    unlogged.append("%s %s()" % (name, q))
+        self.assertEqual(out, [], "a call out outside the functions that write it to the log (NothingGoesOut.LOGGED, netlog.py)")
+        self.assertEqual(unlogged, [], "a way out that writes nothing to the log (netlog.note / netlog.connection)")
+        self.assertEqual(sorted(q for name, w in self.LOGGED.items() for q, _ in defs[name] if q in w),
+                         sorted(q for w in self.LOGGED.values() for q in w), "a function of LOGGED is gone: name where the connection is made now")
+
     def test_the_mac_app_shows_kontor_only(self):
         """Kontor's own Mac app (mac_app.swift): Kontor's address on this Mac only, nothing it fetches itself, no other program;
         the microphone only for Kontor's own page (its address, the main frame); every other address goes to the browser; the

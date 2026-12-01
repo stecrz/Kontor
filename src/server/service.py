@@ -58,6 +58,7 @@ import pyruntime
 import components
 import price_index
 import web_search
+import netlog
 import assistant as assistant_mod
 import demo
 import devices as devices_mod
@@ -3741,10 +3742,12 @@ def make_handler(app: App):
                 n = max(1, min(2000, int(q.get("n", "300"))))
                 try:
                     with open(os.path.join(app.data_dir, "kontor.log"), encoding="utf-8", errors="replace") as f:
-                        lines = f.readlines()[-n:]
+                        lines = f.readlines()
                 except FileNotFoundError:
                     lines = []
-                return self._json(200, {"rows": [l.rstrip("\n") for l in lines]})
+                if q.get("net") == "1":                  # only the connections to the internet -- from the whole file (at most 2 MB)
+                    lines = netlog.lines(lines)
+                return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
             if path == "/api/receipts":

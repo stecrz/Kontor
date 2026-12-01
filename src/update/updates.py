@@ -35,6 +35,7 @@ from urllib.parse import urlparse
 import zipfile
 from typing import Dict, List, Optional, Tuple
 from i18n import tr
+import netlog
 import update_guard
 
 log = logging.getLogger("kontor.update")
@@ -58,18 +59,18 @@ def _vtuple(v: str) -> Tuple[int, ...]:
     return tuple(int(x) for x in nums[:4]) or (0,)
 
 
-def _get(url: str, accept: str = "application/vnd.github+json") -> bytes:
+def _get(url: str, accept: str = "application/vnd.github+json", why: str = "update check") -> bytes:
     host = urlparse(url).netloc
     if host not in ALLOWED_HOSTS or not url.startswith("https://"):
         raise ValueError(tr("s_adresse_nicht_erlaubt_s") % url)
     req = urllib.request.Request(url, headers={"User-Agent": "Kontor-Update", "Accept": accept})
-    log.debug("GET %s (Accept: %s)", url, accept)
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with netlog.connection(why, "GET", url, path=True) as rec, urllib.request.urlopen(req, timeout=TIMEOUT) as r:     # in the log, always
         final = r.geturl()
+        rec["status"], rec["via"] = r.status, final
         if urlparse(final).netloc not in ALLOWED_HOSTS or not final.startswith("https://"):
             raise ValueError(tr("s_umleitung_auf_fremden_host_s") % final)
         data = r.read()
-        log.debug("GET %s -> %s, %d bytes%s", url, r.status, len(data), (" via " + final) if final != url else "")
+        rec["bytes"] = len(data)
         return data
 
 
@@ -279,7 +280,7 @@ def check(repo: str, look: bool = True) -> Dict[str, object]:
                         if "review" in clone:
                             out["review"] = clone["review"]
                     else:
-                        zf, base = _archive(_get(str(out["zip"]), "*/*"))
+                        zf, base = _archive(_get(str(out["zip"]), "*/*", "update check, new files"))
                         if zf is not None and base is not None:
                             out["review"] = review(_new_files(zf, base))
                     if "review" in out:
@@ -418,7 +419,9 @@ def _clone(repo: str) -> Optional[Dict[str, object]]:
         log.error("Update: the clone fetches from %r, not from %r: not updated", origin.stdout.strip()[:200], want)
         return {"text": tr("s_git_pull_fehlgeschlagen") % ("origin %s ≠ %s" % (origin.stdout.strip()[:200] or "?", want or repo))}
     log.info("Update: program folder is a git clone, fetching %s", want)
-    r = _git("fetch", "--quiet", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    with netlog.connection("update check", "git fetch", want, path=True) as rec:          # in the log, always
+        r = _git("fetch", "--quiet", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main")
+        rec["status"], rec["ok"] = "exit %d" % r.returncode, r.returncode == 0
     sha = _git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}").stdout.strip() if r.returncode == 0 else ""
     if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40,64}", sha):
         log.error("Update: git fetch failed: %s", (r.stderr or r.stdout).strip()[:300])
@@ -539,7 +542,7 @@ def install(repo: str, zip_url: Optional[str] = None, restart: bool = True, appr
         return {"ok": False, "text": info.get("error") or tr("s_keine_version_gefunden")}
     log.info("Update: downloading %s", url)
     try:
-        data = _get(str(url), "*/*")
+        data = _get(str(url), "*/*", "update download")
     except urllib.error.HTTPError as e:
         log.error("Update: download failed: HTTP %s at %s (%s)", e.code, e.geturl(), e.reason)
         return {"ok": False, "text": tr("s_download_fehlgeschlagen_http_s_s") % (e.code, e.reason, e.geturl())}

@@ -19,10 +19,12 @@ import shutil
 import ssl
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional, Tuple, Union
 from urllib.parse import quote
 from i18n import tr
+import netlog
 
 log = logging.getLogger("kontor.tls")
 
@@ -346,6 +348,12 @@ def _write_private(path: str, data: str) -> None:
     os.chmod(path, 0o600)
 
 
+# the certificate for the access from the iPhone: Tailscale fetches it from Let's Encrypt when it is new or due (else it hands
+# back the one it holds) -- a connection Kontor causes, in the log as one (netlog; the user, 2026-12-01)
+LE = "Let's Encrypt"
+LE_WHY = "certificate for the access from the iPhone, through Tailscale when new or due"
+
+
 def issue(binary: Optional[str], name: str, data_dir: str) -> Tuple[str, str]:
     """Fetch (or renew) the certificate for ``name``; returns (cert, key). First via the app's local interface, then the
     CLI (certificate and key to stdout, "-"). Kontor writes the files itself: the Mac App Store variant of Tailscale runs
@@ -353,7 +361,7 @@ def issue(binary: Optional[str], name: str, data_dir: str) -> Tuple[str, str]:
     crt, key = cert_paths(data_dir, name)
     os.makedirs(os.path.dirname(crt), mode=0o700, exist_ok=True)
     log.info("Requesting Tailscale certificate")
-    blocks, why = [], ""
+    blocks, why, t0 = [], "", time.monotonic()
     try:                                                  # app's local interface: private key, then the certificate chain
         blocks = _pem_blocks(localapi("/localapi/v0/cert/%s?type=pair" % quote(name, safe=""), 180).decode("utf-8", "replace"))
     except RuntimeError as e:
@@ -374,6 +382,7 @@ def issue(binary: Optional[str], name: str, data_dir: str) -> Tuple[str, str]:
             msg = ((r.stderr or "") + " " + (r.stdout or "")).strip()
             if "not enabled" in msg.lower() or "https" in msg.lower():
                 msg += "\n" + tr("s_tailscale_https_einschalten")
+            netlog.note(LE_WHY, "tailscale cert", LE, ok=False, outcome="failed: exit %d" % r.returncode, since=t0)
             raise RuntimeError("tailscale cert: " + msg[:500])
     else:
         _write_private(crt, "\n".join(certs) + "\n")
@@ -384,6 +393,7 @@ def issue(binary: Optional[str], name: str, data_dir: str) -> Tuple[str, str]:
         pass
     exp = cert_expiry(crt)
     log.info("Certificate stored (valid until %s)", exp.strftime("%Y-%m-%d") if exp else "?")
+    netlog.note(LE_WHY, "tailscale cert", LE, ok=True, outcome="valid until %s" % (exp.strftime("%Y-%m-%d") if exp else "?"), since=t0)
     return crt, key
 
 

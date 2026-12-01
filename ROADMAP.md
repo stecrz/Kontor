@@ -708,6 +708,17 @@ anhängen – nie löschen.
   gab es seither keine neuere Version, gilt er. Sonst wird er angestoßen, wenn gerade keiner läuft, und abgewartet; dann der Skill
   `major` wie vorgeschlagen (je Bereich ein unabhängiger Prüfer mit voller Kraft, Befunde beheben, jede Seite ansehen, englische
   Hilfe, README, Bilder, Highlights, Preisindex). (umgesetzt in 3.17.172)
+- **Jede Internetverbindung im Protokoll, hervorgehoben** (Nutzer, 2026-12-01, auf die Frage, ob die Frage an Claude im Protokoll
+  der Änderungen und Abrufe bleiben soll): „Sämtliche Internetverbindungen sollten im Protokoll/Log gesondert hervorgehoben werden
+  und immer geloggt werden.“ Also: die Frage an Claude bleibt im verschlüsselten Protokoll des Assistenten (dort steht, was
+  hinausging); dazu steht jede Verbindung ins Internet – Update-Prüfung und -Download, Git-Abruf eines Klons, llama.cpp, Modelle,
+  Kontors eigenes Python, OpenFIGI, jede Suche und jeder Abruf des Assistenten, Frage an Claude, Preisindex, das Zertifikat, das
+  Tailscale für den iPhone-Zugang bei Let's Encrypt holt – ausnahmslos, auch gescheitert (ein Download mit dem, was ankam, ein
+  Abbruch als Fehler), als eigene Zeile in `kontor.log` (`netlog.py`, Name `kontor.net`): Methode, Host, wofür, Ergebnis, Größe
+  (wo bekannt), Dauer. Nicht darunter: `xcode-select --install` – das lädt macOS selbst nach dem Klick im Dialog von Apple.
+  Unter Protokoll farbig hinterlegt und mit „Internet“ allein zu sehen (aus der ganzen Datei). Nie, was gefragt oder gesendet wurde (Suchbegriffe, ISINs,
+  Frage, Schlüssel) – `kontor.log` ist Klartext; einen Pfad nur bei festen, öffentlichen Adressen (GitHub, Hugging Face).
+  `test_security.NothingGoesOut` hält fest, dass kein Aufruf nach außen daran vorbeigeht. (umgesetzt in 3.17.173)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -742,9 +753,6 @@ anhängen – nie löschen.
   Zu entscheiden: Herkunft der Wheels – die Paketablage von Python (files.pythonhosted.org; ein neuer Host, den das Update als
   Fund zeigt) oder nur Bibliotheken, die ihre Wheels auch bei GitHub veröffentlichen; und welche Lizenzen in Frage kommen
   (Empfehlung: nur MIT, BSD, Apache 2.0, MPL 2.0 – keine AGPL-Bibliothek wie PyMuPDF).
-- Claude als Recherche-Stufe, Protokoll: Die Frage steht wie bei jeder Suche im Protokoll der Änderungen und Abrufe (verschlüsselt, nur auf
-  dem Mac), von der Antwort nur Zahlen (Token, Websuchen). Der Auftrag sagte „nur Zahlen, nie Inhalte“ – soll auch die Frage nicht hinein?
-  Empfehlung: so lassen, damit nachvollziehbar bleibt, was hinausging.
 - Prüfsatz für den Assistenten in Kontor selbst (heute nur Entwickler-Werkzeug, `tests/assistant_eval`) – Vorschlag, Entscheidung
   steht aus: unter Einstellungen → KI-Assistent stellt sich ein geladenes Modell auf Klick den Aufgaben (nur erfundene Daten der
   Demo, nichts geht hinaus; dauert Stunden, der Mac ist so lange belegt). Kontor zeigt das Ergebnis neben dem des bisherigen

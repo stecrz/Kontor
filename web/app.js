@@ -7184,20 +7184,21 @@ async function vUpdates(form) {
 }
 
 // ---------------------------------------------------------------- Protokoll / Hilfe
-// the log: what to see (everything, notes, only warnings and errors) -- warnings amber, errors red, details quiet
+// the log: what to see (everything, notes, only warnings and errors, only the connections to the internet) -- warnings amber,
+// errors red, details quiet; every connection to the internet (netlog.py: kontor.net) set apart, whatever is chosen
 const LOG_RANK = {DEBUG: 0, INFO: 1, WARNING: 2, ERROR: 3, CRITICAL: 3};
 function logLines(lines, min) {
-  let lv = 'INFO';
-  return lines.map(l => { const m = l.match(/^\S+ \S+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) /); if (m) lv = m[1]; return [lv, l]; })     // a traceback keeps its line's level
-    .filter(([v]) => LOG_RANK[v] >= min).map(([v, l]) => `<span class="lg-${v.toLowerCase()}">${esc(l)}</span>`).join('\n');
+  let lv = 'INFO', net = false;
+  return lines.map(l => { const m = l.match(/^\S+ \S+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) (\S+): /); if (m) { lv = m[1]; net = m[2] === 'kontor.net'; } return [lv, net, l]; })     // a traceback keeps its line's level
+    .filter(([v, n]) => min === 'net' ? n : LOG_RANK[v] >= min).map(([v, n, l]) => `<span class="lg-${v.toLowerCase()}${n ? ' lg-net' : ''}">${esc(l)}</span>`).join('\n');
 }
 async function vProtokoll() {
-  const r = await api('/api/log?n=2000');
+  const min = S.logMin ?? 1, r = await api('/api/log?n=2000' + (min === 'net' ? '&net=1' : ''));      // "Internet": from the whole file
   const ordner = (S.STATUS && S.STATUS.storage && S.STATUS.storage.folder) || t('library_application_support_kontor');
-  const min = S.logMin ?? 1, body = logLines(r.rows, min);
-  const seg = `<div class="seg small" id="log-min" role="group">${[[0, 'log_alles'], [1, 'log_hinweise'], [2, 'log_probleme']].map(([k, l]) => `<button data-min="${k}" class="${min === k ? 'on' : ''}" aria-pressed="${min === k}">${t(l)}</button>`).join('')}</div>`;
+  const body = logLines(r.rows, min);
+  const seg = `<div class="seg small" id="log-min" role="group">${[[0, 'log_alles'], [1, 'log_hinweise'], [2, 'log_probleme'], ['net', 'log_internet']].map(([k, l]) => `<button data-min="${k}" class="${min === k ? 'on' : ''}" aria-pressed="${min === k}"${k === 'net' ? ` title="${esc(t('log_internet_tip'))}"` : ''}>${t(l)}</button>`).join('')}</div>`;
   return `<div class="toolbar" data-ex="log.tools">${seg}<button id="log-refresh" class="secondary small">${t('aktualisieren')}</button><button id="diag2" class="secondary small">${t('diagnosedatei_maskiert')}</button><button id="diag3" class="secondary small">${t('diagnosedatei_mit_kontonamen')}</button>${hq('diagnose')}${S.STATUS && S.STATUS.local ? `<button id="log-show" class="secondary small">${t('im_finder_zeigen')}</button>` : ''}</div>
-    <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code> ${t('klartext_rotiert_bei_5_mb')} <code>${t('dienst_err_log')}</code> ${t('fuer_abstuerze_des_dienstes_zur')} <code>${t('library_application_support_kontor')}</code>.</div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
+    <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code> ${t('klartext_rotiert_bei_5_mb')} <code>${t('dienst_err_log')}</code> ${t('fuer_abstuerze_des_dienstes_zur')} <code>${t('library_application_support_kontor')}</code>.</div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min === 'net' ? 'log_kein_internet' : min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
 }
 // Help: docs/help.de.md or docs/help.en.md (the same file as on GitHub), with contents, search and anchors (#help/<section>)
 const HELP = {md: null, lang: null, q: '', images: {}};
@@ -8012,7 +8013,7 @@ function bind(main) {
   const ui = $('#up-install', main); if (ui) ui.addEventListener('click', () => upInstall(ui));
   pyBind();
   const lr = $('#log-refresh', main); if (lr) lr.addEventListener('click', route);
-  $$('#log-min button', main).forEach(bt => bt.addEventListener('click', () => { S.logMin = +bt.dataset.min; route(); }));
+  $$('#log-min button', main).forEach(bt => bt.addEventListener('click', () => { S.logMin = bt.dataset.min === 'net' ? 'net' : +bt.dataset.min; route(); }));
   const ls = $('#log-show', main); if (ls) ls.addEventListener('click', async () => { try { await api('/api/file/reveal', {path: ((S.STATUS.storage || {}).folder || '') + '/kontor.log'}); } catch (e) { toast(e.message, 5000); } });
 }
 function bindDel(main) {

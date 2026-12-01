@@ -595,7 +595,7 @@ class CoreTests(unittest.TestCase):
         Ohne lesbare VERSION: Release, sonst hoechster Tag."""
         calls = []
 
-        def fake_get(url, accept="application/vnd.github+json"):
+        def fake_get(url, accept="application/vnd.github+json", why=""):
             calls.append(url)
             if url.endswith("/main/VERSION"):
                 return b"9.9.9\n"
@@ -613,7 +613,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(info["date"], "2026-01-02")
         self.assertTrue(calls[0].endswith("/stecrz/Kontor.git/info/refs?service=git-upload-pack"))     # not readable: main as before
 
-        def fake_get2(url, accept="application/vnd.github+json"):
+        def fake_get2(url, accept="application/vnd.github+json", why=""):
             if url.endswith("/main/VERSION"):
                 raise urllib.error.HTTPError(url, 404, "nf", {}, None)
             if url.endswith("/releases/latest"):
@@ -627,7 +627,7 @@ class CoreTests(unittest.TestCase):
         finally:
             updates._get = old
         self.assertEqual(info["available"], "v10.0.0"); self.assertEqual(info["source"], "tag")
-        updates._get = lambda url, accept="": (b"[]" if url.endswith("/tags") else b'{"tag_name": "v3.9.0", "body": "alt"}') \
+        updates._get = lambda url, accept="", why="": (b"[]" if url.endswith("/tags") else b'{"tag_name": "v3.9.0", "body": "alt"}') \
             if "api.github.com" in url else (_ for _ in ()).throw(urllib.error.HTTPError(url, 404, "nf", {}, None))
         try:
             old_tag = updates.check("stecrz/Kontor")                 # old releases, no VERSION: never shown lower than installed
@@ -652,7 +652,7 @@ class CoreTests(unittest.TestCase):
         served = {"/main/VERSION": cur.encode(), "/%s/VERSION" % sha: nxt.encode() + b"\n",
                   "/%s/CHANGELOG.md" % sha: ("## %s (2026-11-28 17:42)\n- Neu\n\n## %s\n- alt\n" % (nxt, cur)).encode()}
 
-        def fake_get(url, accept="application/vnd.github+json"):
+        def fake_get(url, accept="application/vnd.github+json", why=""):
             if url == "https://github.com/stecrz/Kontor.git/info/refs?service=git-upload-pack":
                 return refs
             for end, data in served.items():
@@ -696,7 +696,7 @@ class CoreTests(unittest.TestCase):
         open(os.path.join(prog, ".files"), "w").write("weg.py\nVERSION\n../draussen.txt\n")      # the version before brought weg.py
         open(os.path.join(self.dir, "draussen.txt"), "w").write("x")
         old_get, old_here = updates._get, updates.HERE
-        updates._get = lambda url, accept="": buf.getvalue()
+        updates._get = lambda url, accept="", why="": buf.getvalue()
         updates.HERE = prog
         try:
             res = updates.install("stecrz/Kontor", zip_url="https://codeload.github.com/stecrz/Kontor/zip/main", restart=False)
@@ -725,7 +725,7 @@ class CoreTests(unittest.TestCase):
             for n in z0.namelist():
                 z.writestr(n, b"9.9.10\n" if n.endswith("/VERSION") else z0.read(n))
             z.writestr("stecrz-Kontor-abc123/kontor_alt.py", b"y")
-        updates._get = lambda url, accept="": buf2.getvalue(); updates.HERE = prog
+        updates._get = lambda url, accept="", why="": buf2.getvalue(); updates.HERE = prog
         try:
             self.assertTrue(updates.install("stecrz/Kontor", zip_url="https://codeload.github.com/x", restart=False)["ok"])
         finally:
@@ -741,7 +741,7 @@ class CoreTests(unittest.TestCase):
             if os.sep + "web" + os.sep in b:
                 raise OSError("Festplatte voll")
             return real_copy(a, b, **kw)
-        updates._get = lambda url, accept="": buf3.getvalue(); updates.HERE = prog; updates.shutil.copy2 = stop
+        updates._get = lambda url, accept="", why="": buf3.getvalue(); updates.HERE = prog; updates.shutil.copy2 = stop
         try:
             res = updates.install("stecrz/Kontor", zip_url="https://codeload.github.com/x", restart=False)
         finally:
@@ -751,7 +751,7 @@ class CoreTests(unittest.TestCase):
         self.assertFalse([d for d in os.listdir(tempfile.gettempdir()) if d.startswith("kontor-update-") and os.path.getmtime(os.path.join(tempfile.gettempdir(), d)) > time.time() - 30])
         # no list yet (the first update with this code): nothing removed
         os.remove(os.path.join(prog, ".files")); open(os.path.join(prog, "bleibt.py"), "w").write("x")
-        updates._get = lambda url, accept="": buf3.getvalue(); updates.HERE = prog
+        updates._get = lambda url, accept="", why="": buf3.getvalue(); updates.HERE = prog
         try:
             self.assertTrue(updates.install("stecrz/Kontor", zip_url="https://codeload.github.com/x", restart=False)["ok"])
         finally:

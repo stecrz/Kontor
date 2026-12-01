@@ -18,6 +18,8 @@ from collections import Counter
 from typing import Callable, Dict, Iterable, List, Optional
 from urllib.parse import urlparse
 
+import netlog
+
 log = logging.getLogger("kontor.securities")
 URL = "https://api.openfigi.com/v3/mapping"
 HOST = "api.openfigi.com"
@@ -91,10 +93,14 @@ def set_names(found: dict, names: Dict[str, str], known: Dict[str, str]) -> None
 def _post(jobs: list) -> list:
     req = urllib.request.Request(URL, data=json.dumps(jobs).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "Kontor"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with netlog.connection("names of securities, %d ISINs" % len(jobs), "POST", URL, path=True) as rec, \
+            urllib.request.urlopen(req, timeout=TIMEOUT) as r:          # in the log, always (how many, never which)
+        rec["status"], rec["via"] = r.status, r.geturl()
         if urlparse(r.geturl()).netloc != HOST:
             raise ValueError("redirect to another host: %s" % r.geturl())
-        return json.loads(r.read(1 << 20).decode("utf-8"))
+        raw = r.read(1 << 20)
+        rec["bytes"] = len(raw)
+        return json.loads(raw.decode("utf-8"))
 
 
 def lookup(isins: Iterable[str], post: Optional[Callable[[list], list]] = None, sleep: Callable[[float], None] = time.sleep) -> Dict[str, str]:

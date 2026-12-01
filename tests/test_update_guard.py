@@ -1304,7 +1304,7 @@ class Install(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def install(self, files, **kw):
-        updates._get = lambda url, accept="": archive(files)
+        updates._get = lambda url, accept="", why="": archive(files)
         return updates.install("x/y", zip_url="https://codeload.github.com/x/y/zip/main", restart=False, **kw)
 
     def read(self, rel):
@@ -1346,7 +1346,7 @@ class Install(unittest.TestCase):
         G.RULE_LEVEL = dict(G.RULE_LEVEL, **{"fetch.py": {"ALLOWED": ("reader", "allow")}})
         try:
             fewer = changed(fetch_py=lambda b: b.replace(b"ALLOWED = ('api.example.org',)", b"ALLOWED = ()"), VERSION=lambda b: b"1.0.1\n")
-            updates._get = lambda url, accept="": b"1.0.1\n" if url.endswith("/VERSION") else b"" if url.endswith(".md") else archive(fewer)
+            updates._get = lambda url, accept="", why="": b"1.0.1\n" if url.endswith("/VERSION") else b"" if url.endswith(".md") else archive(fewer)
             info = updates.check("x/y")
             self.assertTrue(info["review"]["findings"]); self.assertEqual(G.asking(info["review"]["findings"]), [])
             self.assertEqual({f["level"] for f in info["review"]["findings"]}, {"plain"})
@@ -1373,7 +1373,7 @@ class Install(unittest.TestCase):
             z.writestr("Kontor-main/.github/x.py", b"import socket\n")
             z.writestr("Other/evil.py", b"import socket\n")
             z.writestr("Kontor-main/../outside.py", b"import socket\n")
-        updates._get = lambda url, accept="": buf.getvalue()
+        updates._get = lambda url, accept="", why="": buf.getvalue()
         res = updates.install("x/y", zip_url="https://codeload.github.com/x", restart=False)
         self.assertTrue(res["ok"], res)
         for gone in ("tests", ".hidden.py", ".github", "evil.py", os.path.join("..", "outside.py")):
@@ -1384,14 +1384,14 @@ class Install(unittest.TestCase):
 
     def test_the_daily_look_reads_the_new_version(self):
         new = changed(work_py=b"\nimport socket\n", VERSION=lambda b: b"1.0.1\n")
-        updates._get = lambda url, accept="": b"1.0.1\n" if url.endswith("/VERSION") else b"" if url.endswith(".md") else archive(new)
+        updates._get = lambda url, accept="", why="": b"1.0.1\n" if url.endswith("/VERSION") else b"" if url.endswith(".md") else archive(new)
         info = updates.check("x/y")
         self.assertTrue(info["newer"]); self.assertEqual(kinds(info["review"]["findings"]), {"module"})
         self.assertEqual(info["review"]["digest"], G.digest(new))
         clean = changed(VERSION=lambda b: b"1.0.1\n")
-        updates._get = lambda url, accept="": b"1.0.1\n" if url.endswith("/VERSION") else b"" if url.endswith(".md") else archive(clean)
+        updates._get = lambda url, accept="", why="": b"1.0.1\n" if url.endswith("/VERSION") else b"" if url.endswith(".md") else archive(clean)
         self.assertEqual(updates.check("x/y")["review"]["findings"], [])
-        def broken(url, accept=""):
+        def broken(url, accept="", why=""):
             if url.endswith("/VERSION"):
                 return b"1.0.1\n"
             raise OSError("offline")
@@ -1640,7 +1640,7 @@ class InstallInAClone(unittest.TestCase):
         """In a clone the settings show what installing will find -- read from the clone's origin, approved as a whole."""
         sha = self.commit({"VERSION": b"1.0.1\n", "work.py": SMALL["work.py"] + b"\nimport socket\n", "__pycache__/a.pyc": b"\x00"})
         keep = updates._get
-        updates._get = lambda url, accept="": b"1.0.1\n" if url.endswith("/VERSION") else b""
+        updates._get = lambda url, accept="", why="": b"1.0.1\n" if url.endswith("/VERSION") else b""
         try:
             info = updates.check("x/y")
         finally:

@@ -480,8 +480,10 @@ td.flash-hit { animation:cellhit 3.3s ease-out; } @keyframes cellhit { 0%, 45% {
 .item { background:var(--head); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; box-shadow:var(--shadow); }
 .item .grow { flex:1; min-width:200px; }
 .item .t { font-weight:600; }
-pre.log { background:var(--head); border:1px solid var(--line); border-radius:var(--radius); padding:12px; font:12px/1.5 ui-monospace, Menlo, monospace; overflow:auto; max-height:calc(100vh - 220px); white-space:pre-wrap; }
+pre.log { background:var(--head); border:1px solid var(--line); border-radius:var(--radius); padding:12px; font:12px/1.5 ui-monospace, Menlo, monospace; overflow:auto; max-height:calc(100vh - 220px); white-space:pre-wrap; overflow-wrap:anywhere; }          /* a long address breaks (iPhone) */
 pre.log .lg-debug { color:var(--muted); } pre.log .lg-warning { color:var(--warn-fg); } pre.log .lg-error, pre.log .lg-critical { color:var(--neg); font-weight:600; }          /* details quiet, warnings amber, errors red */
+pre.log .lg-net { background:var(--accent-soft); box-shadow:inset 3px 0 var(--accent); padding:1px 4px 1px 8px; border-radius:3px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }          /* a connection to the internet: set apart (a bar at its left, on every line it takes) */
+pre.log .lg-net.lg-info { color:var(--accent-fg); }
 .kv { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; font-size:13px; align-items:baseline; }          /* label and value on one line, also beside a button */
 .kv div:nth-child(odd) { color:var(--muted); }
 .steps { counter-reset:s; display:flex; flex-direction:column; gap:10px; }

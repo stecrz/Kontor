@@ -63,5 +63,5 @@
  "cash-flow-total": ["Mittelherkunft Mittelverwendung", "Sankey"],
  "cash-flow-ring": ["Vorjahresvergleich Ausgaben", "Ring Ausgaben"],
  "cash-flow-heatmap": ["Ausgaben je Monat", "Heatmap"],
- "log": ["Protokoll", "Logdatei", "kontor.log"]
+ "log": ["Protokoll", "Logdatei", "kontor.log", "Internetverbindung"]
 }
