@@ -1,6 +1,7 @@
 # assistant — KI-Assistent
 The assistant's window: a conversation with the language model on this Mac, as a panel beside any page (✦ or ⌘K) or as the page
-"KI-Assistent" (the same conversation). Head: the thinking effort for the next questions (Schnell: no thinking; Ausgewogen: the
+"KI-Assistent" (the same conversation). Head: a dot for the model's state (green: running, amber: starting, red: error; none while
+it rests), the thinking effort for the next questions (Schnell: no thinking; Ausgewogen: the
 model's own middle level of thinking, or – for a model without levels – a limit of 4,000 tokens per step told to it beforehand;
 Gründlich: no limit), Verläufe,
 Neue Unterhaltung, wider/narrower, close. Below the answers: the question field with references to places on the page (chips

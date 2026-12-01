@@ -12,7 +12,7 @@ geprüft <date, time> · N gebucht": when the rules were last checked and how ma
 what it booked ("Keine Buchungen nötig." when nothing). A red pill beside the heading: writing stopped with this error.
 Columns: checkbox (only while waiting, at the Mac or on an added iPhone: ticked = booked on approval, unticked = left out this time and keeps
 waiting); Datum = the booking date it gets (for loans editable); Konto = the offline account booked into, its area small below;
-Art: "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
+Art (on a narrow screen: small below the area, not a column of its own): "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
 reversed sign); "Zinsen" = one month's interest on the loan account (negative for a debt: it grows; positive for a receivable);
 "Wertanpassung" = participation account: the difference between its target (share × the company's net worth) and its balance on
 that day; "Kontenspiegel" = a booking of the source account copied with reversed sign. Betrag = € with cents, green positive, red
@@ -60,7 +60,8 @@ below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits
 ## bookings.created — Von Kontor angelegt N
 The bookings in MoneyMoney that carry Kontor's mark (bookings as Kontor makes them: no counterparty account, no booking text – not a
 bank payment whose sender wrote such a mark into its text) – read from MoneyMoney at every sync (Kontor keeps no list of its own), newest
-first; N = how many (at most 500; the table shows 300). Columns: Datum, Konto (area below), Art (from the mark), Betrag (as it stands
+first; N = how many (at most 500; the table shows 300). Columns: Datum, Konto (area below), Art (from the mark; on a narrow screen
+below the account, as in the list above), Betrag (as it stands
 in MoneyMoney now – a change made there counts), Text (purpose without the mark, else the counterparty), Markierung: #kontor-tx-<id>
 = repayment for the payment with that MoneyMoney id; #kontor-zins-2026-10 = interest for that month; #kontor-wert-20261104-1 = value
 adjustment of that day; #kontor-gk-<id> = mirror of the booking with that id.

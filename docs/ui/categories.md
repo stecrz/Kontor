@@ -32,7 +32,7 @@ all the card says that instead ("Noch kein Lauf …").
 
 ### categories.levels — Wie wahrscheinlich die Vorschläge stimmen (Filter)
 A segmented filter: "Alle (N)" = all groups (counterparties, not transactions), "Wahrscheinlich (N)", "Möglich (N)", "Unsicher (N)" =
-groups whose level is that (a group's level is that of its least sure transaction; a group without any suggestion counts as
+groups whose level is that (a level without groups: its name alone, no "(0)") (a group's level is that of its least sure transaction; a group without any suggestion counts as
 "Unsicher"). Counted over all groups under the other filters, also beyond the 300 shown. Choosing one lists only those groups
 (the 300 with the largest sums; then the note "Die N größten von M Gegenparteien"); "Keine … Vorschläge." when there are none.
 "Wahrscheinlich" lists only groups whose every suggestion is "wahrscheinlich" – such suggestions in a mixed group count for "Wahrscheinliche übernehmen"

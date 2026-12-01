@@ -23,8 +23,9 @@ Regeln → Cashflow-Positionen – as counted there, without pending transaction
 
 ## transactions.table — Umsätze
 One row per transaction, newest first (booking date, then MoneyMoney's id). Checkbox: selection for assigning one category to
-several at once (the blue bar above names how many are selected). Datum = booking date. Konto = MoneyMoney account. Name =
-counterparty. Verwendungszweck = purpose (first 140 characters). Betrag = € with cents, signed as in MoneyMoney (negative =
+several at once (the bar above names how many are selected). Datum = booking date. Konto = MoneyMoney account. Name =
+counterparty. Verwendungszweck = purpose (first 140 characters); on a narrow screen the account stands small below the name and the
+purpose is left out (it is in the row's details). Betrag = € with cents, signed as in MoneyMoney (negative =
 outflow, red; positive = inflow, green); an account kept in another currency: in that currency, its code before the amount (e.g.
 "USD" – never converted). Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in
 Kontor, waits to be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank

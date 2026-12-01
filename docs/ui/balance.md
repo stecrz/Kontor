@@ -47,7 +47,7 @@ Range buttons and the field "12 M" = the number of months up to the last closed 
 October a year before to October – a change covers exactly twelve closed months). As the balance sheet it also shows about a
 third of the range ahead – the running month and plan months; "Plan" switches that off. "An Tabelle ausrichten": every value
 stands right above its table column (also year columns), no hover box then.
-Plot: amount axis at the left ("Tsd." = thousand, "Mio." = million; at least five lines), months at the bottom (first and last
+Plot: amount axis at the left ("Tsd." = thousand, "Mio." = million – "T", "M" on a narrow screen; at least five lines), months at the bottom (first and last
 always labelled; a thin line at each new year). Closed months solid; a dashed vertical line marks the end of the last closed
 month; the running month lies under a soft veil (its line dotted, a dot on its value), the plan under a darker shade with dashed
 lines. Hover box: the month ("Oktober 2026", with "Plan" or "laufender Monat" where so), the values of that month end of each
@@ -131,7 +131,7 @@ planned cash flow, the other positions from their accounts' planned values.
 ### balance.table.account — Konto
 One account of the position (in MoneyMoney's order), its dot in the shade used for it in the charts. Values: its balance at each
 month end – computed from MoneyMoney (today's balance minus all later bookings) or, set per account, from entered balances
-(drawer.hist). Tags: "manuell" = an offline account in MoneyMoney; "ausgeblendet" = hidden or empty in all columns shown (listed
+(drawer.hist). Tags: "offline" = an offline account in MoneyMoney; "ausgeblendet" = hidden or empty in all columns shown (listed
 only with the eye); "vor Nov 26 unbekannt" (yellow, portfolios) = no balance known before that month – the months before show
 the first known value carried backwards (flat), not real balances – how the value changed before that month is not known,
 the flat line there is no "unchanged". A portfolio has ▸ for its securities and their number ("(3)", "(2/3)" = 2 of 3 shown).

@@ -60,7 +60,7 @@ Every plan cell has a tooltip saying how it came about – the same text a right
 value and Kontor's suggestion; the base (the months averaged and their average, the month a year before, the fixed or annual amount,
 the budget, a share of the position's amount); the increase factor with its rate and months; the result; and where method and
 increase come from (own rule, the position, the area's default with its planning model, the rates). A year column: how many plan
-months it adds up, how many of them are your own, the rule. A cell with a blue bar at its left edge holds a value of your own (legend
+months it adds up, how many of them are your own, the rule. A cell with a bar at its left edge (in the accent colour: black or white in the neutral scheme) holds a value of your own (legend
 "überschrieben"); "Vorschlagswerte zeigen" shows Kontor's suggestion small below every plan value. Rows from elsewhere: a loan's rows
 by the loan schedule, a property's rows by its calculation, planned events as "Ereignis: <text>". Not planned (0) unless given a rule:
 Wertänderungen, Unklar, contributions and withdrawals, loans taken up, transfers into or out of accounts. The sums follow from the rows:
@@ -75,7 +75,7 @@ your own then (switched off: a double click; ↩ takes it, leaving the field unc
 A position or account row of the plan. Beside its name a tag with the method in effect (Ø 12 Monate, Ø 6 Monate, Vorjahresmonat,
 fester Betrag/Monat, Jahresbetrag/12, MoneyMoney-Budget, Keine; " · Budget <amount>" = the position's budget in MoneyMoney per month;
 "· n Kategorien anders" = categories with a rule of their own); a framed tag = the row has a rule of its own; the tag's tooltip names
-where method and increase come from. Below the name the row's own rule: method ("Standard" = the area's default), "Betrag" (only for
+where method and increase come from. Below the name (on a narrow screen: below the tag, after a tap on it) the row's own rule: method ("Standard" = the area's default), "Betrag" (only for
 fester Betrag = per month, Jahresbetrag = per year, ÷ 12; for an expense position or a category in it always money out, whatever
 sign it is typed with -- as a budget; under Investitionen and Finanzierung the sign typed counts, − = money out), increase ("Steigerung: Standard" = from the area, "ohne Steigerung" = 0 %,
 "eigene Steigerung" = % p.a. beside it); ✓ saves, ↺ deletes the row's own values. A position with categories is the sum of its
@@ -83,7 +83,7 @@ categories in every plan month: each category planned by its own rule, else the 
 the position is shared by its categories that follow it, by their share of the last 12 closed months in its direction (a category
 against it – refunds in an expense position – gets no part: 0); a value of your own for the position goes to its categories without
 a value of their own, by their suggestion in the same direction (where every category has a value of its own, theirs count and the
-position's value shows without the blue bar, its tooltip saying it does not count). Rows of a loan show "Darlehensplan (Zins auf Restsaldo)", of events "aus geplantem Ereignis", of a property
+position's value shows without the bar, its tooltip saying it does not count). Rows of a loan show "Darlehensplan (Zins auf Restsaldo)", of events "aus geplantem Ereignis", of a property
 calculation "aus der Immobilienkalkulation": no rule of their own. A row "Nach Kategorie" (Zinsen, Tilgung) is planned no further
 ("Keine – die Rate läuft jetzt über das Darlehenskonto") once its rate moved into the rows of a property calculation's loan: paid
 every month (its last three), then no more, and in every closed month since (one at least) that loan's own row of the kind was
@@ -105,7 +105,7 @@ named as there; their settings, kept under the name, are shared). Columns: "Darl
 "Zins p.a." (% for the whole plan; empty = the booking rule's rates, each month the one in force – a change entered there for a later date counts from then, on the year's base from the year it applies on 1 January; without a rule rate at the first plan month either, the loan's rows are
 planned by their method instead), "Modell" ("Restschuld monatlich": each month's interest on the current remaining debt;
 "Jahresbasis (31.12.)": on the debt at the end of the year before (or the base the booking rule sets for that year), a twelfth of the year's interest each month and December the cent left over; each month's interest computed exactly and rounded to the cent half a cent up, as the booking rule books it; without an own entry a loan uses its booking rule's
-model, shown in the selection), "Zahlung je Monat" (interest + repayment per month; empty = the average of the
+model, shown in the selection), "Zahlung je Monat" (interest + repayment; empty, grey "Durchschnitt" = the average of the
 last up to 12 closed months). A loan with nothing owed (repaid, or overpaid: its balance on the other side of what its booking
 rule or its account's role says) gets neither in the plan.
 
@@ -123,9 +123,9 @@ Cashflow." = no such loan.
 
 ## planning.appreciation — Wertentwicklung je Konto
 One row per account of the area except bank accounts (also liabilities and hidden accounts, tag "ausgeblendet"; kept per account,
-so two accounts of one name each have their own): "Konto" (its path),
-"Position" (its balance-sheet position), "% p.a." (yearly change in value), "Basis (€, optional)" (a fixed amount the percentage
-applies to; empty = the projected balance itself), "Kopplung an Bereich" (another area), "Anteil" (0–1, empty = 1). Per plan month:
+so two accounts of one name each have their own): "Konto" (its path, without the name of the area chosen above),
+"Position" (its balance-sheet position), "% p.a." (yearly change in value), "Basis (€)" (a fixed amount the percentage
+applies to; empty, grey "Saldo" = the projected balance itself), "Kopplung an Bereich" (another area), "Anteil" (0–1, empty = 1). Per plan month:
 balance + (Basis or balance) × % ÷ 12. Coupled: the balance = Anteil × that area's planned net worth (a participation at its share).
 Without an entry: portfolios, securities and term investments change by "Rendite Wertpapiere/Anlagen" (Parameter), other accounts
 stay; an account of a property calculation grows as the calculation's object value does, from what the account shows at the end of the

@@ -30,14 +30,11 @@ PYTHON = {"name": "Python", "licence": "PSF 2.0"}                  # CPython: Py
 # in the build itself; the licence texts of everything in it lie in its folder (python/lib/python3.x/LICENSE.txt). The page
 # says so in its own words ("holds": web/i18n.js, vp_enthaelt)
 LLAMA = {"name": "llama.cpp", "licence": "MIT"}                    # as the project's own LICENSE file and Kontor's NOTICE say
-# The licence of a model stands in its entry of the assistant's lists ("licence" in llm_local.CATALOG, as its model card says).
-# For the models of the lists whose entries name none (dictation, finding by meaning), by their repository on Hugging Face:
-# what that repository's page names as "License" (looked up 2026-11-23). A model that comes later: "licence" in its entry.
-MODEL_LICENCES: Dict[str, str] = {
-    "ggml-org/Qwen3-ASR-1.7B-GGUF": "Apache 2.0",
-    "ggml-org/Qwen3-ASR-0.6B-GGUF": "Apache 2.0",      # (its own page names none: as the model it is made from, Qwen/Qwen3-ASR-0.6B, names it)
-    "Qwen/Qwen3-Embedding-0.6B-GGUF": "Apache 2.0",
-}
+# The licence of a model stands in its entry of the assistant's lists ("licence" in llm_local.CATALOG, SPEECH and EMBED: what
+# its model card or its repository's page on Hugging Face names as "License" -- those for dictation and finding by meaning
+# looked up 2026-11-23; the settings show it beside each model). Only for a model of the lists whose entry names none, by its
+# repository: here (none at present).
+MODEL_LICENCES: Dict[str, str] = {}
 # Libraries for shielded helpers (ROADMAP.md, "Bibliotheken in abgeschirmten Helfern"): none yet. One entry each --
 #   {"id": "...", "name": "...", "version": "...", "licence": "MIT", "site": "github", "path": "owner/project",
 #    "use": "vp_wofuer_...", "shielded": True}

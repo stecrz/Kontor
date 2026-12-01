@@ -10,7 +10,7 @@ One card per object. Top line: its area, tag "in Planung" = its active scenario 
 the active scenario: "Kaufpreis X € · Faktor F · Bruttorendite Y %" (Faktor = purchase price ÷ yearly net cold rent at the start;
 Bruttorendite = yearly net cold rent ÷ purchase price) – or "keine Kalkulation"; "Cashflow <year>: X € · EK-Rendite Y % · IRR Z %"
 = the first full calendar year (else the first year): its cash flow (green/red), its equity return, and the IRR up to the sale.
-"N Hinweise" = warnings of the scenario (see Kennzahlen). The card "Noch keine Immobilie": no object yet.
+"N Hinweise" = warnings of the scenario (see Kennzahlen). The card "Noch kein Objekt angelegt": no object yet.
 
 ## properties.object — Objektangaben
 The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Vermietungskategorie (its
@@ -36,7 +36,8 @@ loan (amount, rate, annuity / repayment loan / bullet, instalment or initial rep
 follow-up rate, maturity, start, settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account).
 
 ### properties.calc.kpis — Kennzahlen
-Whole €. Gesamtinvestition = purchase price + all closing costs. Eigenkapital inkl. NK = purchase price − loans + closing costs.
+Without a purchase price and without rent there is nothing to calculate: "Noch nichts zu rechnen: Kaufpreis und Miete eintragen."
+stands instead of figures, chart and table. Whole €. Gesamtinvestition = purchase price + all closing costs. Eigenkapital inkl. NK = purchase price − loans + closing costs.
 Fremdkapital (LTV) = sum of loans (LTV = loans ÷ purchase price). Kaufpreisfaktor = purchase price ÷ (net cold rent × 12 at the
 start, no vacancy). Bruttomietrendite = yearly net cold rent ÷ purchase price. Nettomietrendite = (yearly net cold rent −
 non-recoverable costs − reserve) ÷ Gesamtinvestition. Cashflow Jahr 1 = cash flow of the first full calendar year. Cash-on-Cash =

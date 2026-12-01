@@ -57,6 +57,14 @@ def month_text(key: str) -> str:
     return "%s/%s" % (key[5:7], key[:4]) if re.fullmatch(r"\d{4}-\d{2}", key or "") else str(key)
 
 
+def month_short(key: str) -> str:
+    """A month key YYYY-MM as the pages head their columns: "Nov 26" (the names from the catalogue, in the language set)."""
+    if not MONTH_KEY.fullmatch(key or ""):
+        return str(key)
+    names = tr("monate_kurz").split()
+    return "%s %s" % (names[int(key[5:7]) - 1], key[2:4]) if len(names) == 12 else month_text(key)
+
+
 def role_label(role: str) -> str:
     """Name einer Bilanzposition in der eingestellten Sprache."""
     return tr(ROLE_KEYS[role]) if role in ROLE_KEYS else role
@@ -347,7 +355,7 @@ def account_balance_series(ledger: Ledger, acc: Account, months: List[Tuple[int,
             prev = max((kk for kk in known if kk < k), default=first_known)
             h[k] = known[prev]
     if before is None and mkeys and mkeys[0] < first_known and abs(known[first_known]) > 0.005:
-        hinweis = (tr("s_s_kontostaende_vor_s_sind") % (acc.name, month_text(first_known)))
+        hinweis = (tr("s_s_kontostaende_vor_s_sind") % (acc.name, month_short(first_known)))
     return h, hinweis, sorted(known)
 
 

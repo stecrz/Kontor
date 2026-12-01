@@ -57,7 +57,8 @@ class TreeTests(unittest.TestCase):
         led2 = make_ledger({}, [])
         acc = led2.resolve("00000000-0000-0000-0000-000000000000 | Verkäuferdarlehen")
         self.assertEqual(acc.uuid, F.uid("ga.vd"))
-        self.assertTrue(any("Neue UUID" in h for h in led2.hints))
+        self.assertTrue(any("nicht mehr" in h and F.uid("ga.vd") in h and "Konten & Regeln" in h for h in led2.hints), led2.hints)     # says where to put it right, names no file
+        self.assertFalse(any("config.json" in h for h in led.hints + led2.hints))
         with self.assertRaises(KeyError):
             led2.resolve("00000000-0000-0000-0000-000000000000 | Gibt es nicht")
         # Offline-Erkennung: Extension-Konto ohne BLZ, aber aktualisiert -> nicht manuell
@@ -737,6 +738,136 @@ class CatalogTests(unittest.TestCase):
             i18n.set_lang("de")
         self.assertEqual(i18n.tr("cf_ausgaben_vorjahre", 2), "Ausgaben im Vergleich zu 2 Jahren davor")
         self.assertEqual(i18n.tr("unbekannter_schluessel"), "unbekannter_schluessel")
+
+    # keys the page puts together where no family prefix stands in the code (t(k + '_lang')), and plain words a table names
+    # (SUB_LABEL: the settings' tabs; the bookings' "entfällt") -- a plain word in quotes alone is no use: it is too often
+    # something else (a route, a field of the data)
+    COMPOSED = {"tsd_lang", "mio_lang", "mrd_lang"}
+    TABLE_WORDS = {"allgemein", "zugang", "updates", "entfaellt"}
+
+    def _sources(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        read = lambda *p: open(os.path.join(here, *p), encoding="utf-8").read()      # noqa: E731
+        txt = read("web", "i18n.js")
+        return json.loads(txt[txt.index("{"):txt.rindex("}") + 1]), read("web", "app.js"), read("web", "index.html"), "\n".join(open(f, encoding="utf-8").read() for f in program.files("*.py"))
+
+    def test_every_key_is_used(self):
+        """No text nothing shows: every key is named by t()/tn()/tr()/data-i18n, belongs to a family the code builds from a
+        prefix (t(`ki_note_${x}`), tr("ki_tool_%s" % x), "pos_" + x), or -- only with an underscore in its name -- stands in a
+        table of the code. (Found before 3.18.0: ten keys left over, among them "accounts", "install", "stand".)"""
+        cat, js, html, py = self._sources()
+        used = set(re.findall(r"\bt[xn]?\('(\w+)'", js)) | set(re.findall(r'data-i18n(?:-ph|-aria)?="(\w+)"', html)) | set(re.findall(r'\btrn?\("(\w+)"', py))
+        code = js + py
+        families = set(re.findall(r"`([a-z0-9_]+_)\$\{", code)) | set(re.findall(r"""['"]([a-z0-9_]+_)%[sd]""", code)) | set(re.findall(r"""['"]([a-z0-9_]+_)['"] \+""", code)) \
+            | set(re.findall(r"""['"]([a-z0-9_]+_)\{""", code))
+        self.assertTrue({"ki_tool_", "ki_note_", "pos_", "page_", "upd_t_"} <= families, sorted(families))
+        named = set(re.findall(r"""['"`]([a-z0-9]+_[a-z0-9_]+)['"`]""", code))
+        left = sorted(k for k in cat if k not in used and k not in named and not any(k.startswith(p) for p in families) and k not in self.COMPOSED | self.TABLE_WORDS)
+        self.assertEqual(left, [], "texts in web/i18n.js that nothing uses -- remove them")
+        self.assertEqual(sorted((self.COMPOSED | self.TABLE_WORDS) - set(cat)), [])
+        self.assertIn("t(k + (long ? '_lang' : '_kurz'))", js)
+        for k in ("bereiche", "stand", "isin", "regeln", "treffer", "sicherung", "accounts", "install", "pos_income", "pos_expenses", "updates_note", "darlehen_sub"):
+            self.assertNotIn(k, cat)
+
+    def test_one_and_many(self):
+        """A text with a number in it has a form for one and one for many ("singular|plural") and is called by tn()/trn(), which
+        choose -- never by t()/tr(), which would show both; and a text counted by tn() has the two forms in both languages."""
+        cat, js, html, py = self._sources()
+        forms = {k for k, v in cat.items() if "|" in v[0] or "|" in v[1]}
+        plain = set(re.findall(r"\bt\('(\w+)'", js)) | set(re.findall(r'\btr\("(\w+)"', py))
+        counted = set(re.findall(r"\btn\('(\w+)'", js)) | set(re.findall(r'\btrn\("(\w+)"', py))
+        self.assertEqual(sorted(forms & plain), [])
+        self.assertEqual(sorted(k for k in counted if k in cat and k not in forms), [])
+        for k in forms:
+            self.assertEqual(cat[k][0].count("|"), cat[k][1].count("|"), k)
+        # found before 3.18.0: "1 vorgemerkte Umsätze", "1 Spalten/Konten erkannt", "alle 1 Tage" -- and three numbers in one
+        # sentence ("1 Gesellschaften mit Regeln"): those name what is counted before the number
+        for k in ("0_vorgemerkte_umsaetze_zusammen_1", "0_spalten_konten_erkannt_1", "0_1_monate_2_3"):
+            self.assertIn(k, forms, k); self.assertIn(k, counted, k)
+        self.assertEqual(cat["voll_lesen_info"], ["Zuletzt komplett gelesen: {0}", "Last read completely: {0}"])          # (how often: the field below says it -- no "alle 1 Tage" left to get wrong)
+        self.assertIn("vorgemerkter Umsatz", cat["0_vorgemerkte_umsaetze_zusammen_1"][0].split("|")[0])
+        self.assertIn("pending transaction ", cat["0_vorgemerkte_umsaetze_zusammen_1"][1].split("|")[0])
+        for k in ("aktuell_0_darlehen_1_beteiligungen", "0_darlehen_1_beteiligungen_2"):
+            for text in cat[k]:
+                self.assertIsNone(re.search(r"\{\d\} [A-Za-zÄÖÜ]", text), text)          # no "{1} Gesellschaften": the number after its name
+
+    def test_months_as_the_pages_write_them(self):
+        """A note about the balances names its month as the pages head their columns ("Nov 26"), in the language set -- the
+        rules' notes keep MM/YYYY, as in the bookings they write."""
+        import i18n
+        import report
+        self.assertEqual((report.month_short("2026-11"), report.month_short("2025-03"), report.month_text("2026-11")), ("Nov 26", "Mär 25", "11/2026"))
+        self.assertEqual((report.month_short("2026-13"), report.month_short(""), report.month_short("irgendwann")), ("2026-13", "", "irgendwann"))
+        i18n.set_lang("en")
+        try:
+            self.assertEqual((report.month_short("2025-03"), report.month_short("2026-12")), ("Mar 25", "Dec 26"))
+            self.assertEqual(i18n.tr("s_s_kontostaende_vor_s_sind") % ("Depot", report.month_short("2026-11")), "“Depot”: no balance known before Nov 26 – enter or read in monthly balances.")
+        finally:
+            i18n.set_lang("de")
+        self.assertEqual(i18n.tr("s_s_kontostaende_vor_s_sind") % ("Depot", report.month_short("2026-11")), "„Depot“: vor Nov 26 kein Stand bekannt – Monatsstände eintragen oder einlesen.")
+
+    def test_texts_say_what_is_true(self):
+        """What the page says about Kontor itself is as the rules have it (docs/rules/security.md): what connects by itself,
+        who may sign in from where, who may approve -- and messages name places of the page, never files or fields of the data."""
+        cat, js, html, py = self._sources()
+        for k, v in cat.items():
+            for text in v:
+                self.assertNotIn("keinem anderen Server", text, k); self.assertNotIn("no other server", text, k)
+                self.assertNotIn("config.json", text, k); self.assertNotIn("basis_override", text, k); self.assertNotIn("ab_datum", text, k)
+        tip = cat["einzige_netzverbindung_von_kontor_einm"]
+        for de, en in (("Automatisch laden", "Load automatically"), ("Kaufkraft", "Purchasing power"), ("Bundesbank", "Bundesbank"), ("Tailscale", "Tailscale"), ("Protokoll", "log")):
+            self.assertIn(de, tip[0]); self.assertIn(en, tip[1])
+        self.assertIn("Automatisch laden", cat["h_assistent"][0]); self.assertIn("Load automatically", cat["h_assistent"][1])
+        self.assertNotIn("gilt immer das Passwort", cat["eingeschaltet_die_anmeldung_am_mac"][0]); self.assertIn("Face ID", cat["eingeschaltet_die_anmeldung_am_mac"][0])
+        self.assertNotIn("Schrift", cat["h_farben"][0]); self.assertNotIn("type", cat["h_farben"][1])
+        # approving bookings: at the Mac or from an added iPhone -- the button says so where it rests
+        run = js[js.index('<button id="run-live"'):][:400]
+        self.assertIn("t('disabled_title_mac_oder_iphone')", run); self.assertNotIn("nur_am_mac", run)
+        # the same thing by the same word on the pages that set Kontor up (Konten & Regeln, Einstellungen) and in messages
+        for k in ("regel_darlehen_h", "das_manuell_gefuehrte_darlehenskonto_i", "h_co_gk", "s_s_s_hat_eine_bankanbindung", "s_verweigert_s_ist_kein_manuell", "kb_how_sek_investitionen"):
+            self.assertIn("Offline-Kont", cat[k][0], k); self.assertNotIn("manuell geführt", cat[k][0], k); self.assertNotIn("manuelle Konten", cat[k][0], k)
+        for k in ("l_gegen_iban", "h_l_excl", "h_co_gp", "regel_darlehen_h"):
+            self.assertNotIn("Gegenseite", cat[k][0], k)
+        for k in ("bericht_aktualisiert", "s_bericht_fehlgeschlagen_s", "der_dienst_antwortet_noch_nicht", "moneymoney_nicht_verfuegbar_bericht_sp", "unter_einrichtung_den_bericht_erstelle"):
+            self.assertIn("Auswertung", cat[k][0], k); self.assertNotIn("Bericht", cat[k][0], k)
+        # ... and in what the pages show: no "manuell" for an offline account, no "Gegenseite", no "Salden"; never checked reads the same everywhere
+        old = re.compile(r"[Mm]anuelle[nrs]? (Konto|Konten|Darlehen)|manuell geführt|Gegenseite|Salden")
+        self.assertEqual(sorted(k for k, v in cat.items() if old.search(v[0])), [])
+        self.assertEqual((cat["regel_darlehen_titel"][0], cat["manuell"][0]), ("Darlehen", "offline"))
+        self.assertEqual(cat["ki_noch_nie"], cat["noch_nicht_geprueft"]); self.assertEqual(cat["ki_noch_nie"][0], "noch nie geprüft")
+        self.assertIn("KI-Assistenten", cat["vp_wofuer_llama"][0]); self.assertIn("KI-Assistent", cat["upd_t_downloads"][0])
+        # English: quotation marks as in print, never the typewriter's around a name
+        typed = re.compile(r"(?<![A-Za-z0-9])'[^']{1,60}'(?![A-Za-z])")
+        self.assertEqual(sorted(k for k, v in cat.items() if typed.search(v[1])), [])
+        # English: one word for one thing, the one the English help uses -- the sandbox (not a shield, nothing sealed), on the
+        # Mac, the receipt folder, interest on debt, dictating; RAM for the Mac's memory where the assistant's memory stands too
+        other = re.compile(r"\b[Ss]hield|\b[Ss]ealed|\bat the Mac\b|receipts folder|[Dd]ebt interest|for dictation\b|\borganiz|\brecogniz")
+        self.assertEqual(sorted(k for k, v in cat.items() if other.search(v[1])), [])
+        self.assertEqual((cat["role_eventual"][1], cat["x_schuldzinsen"][1], cat["kb_g_property"][1], cat["vp_abgeschirmt"][1]), ("Guarantees & sureties", "Interest on debt %s", "Rental", "sandboxed"))
+        self.assertEqual((cat["ki_gedaechtnis"][1], cat["ki_last_ram"][1]), ("Memory", "RAM"))
+        for k in ("ki_platz", "ki_ab_ram", "ki_braucht_mac", "ki_zu_gross_tip", "ki_knapp_tip", "h_ki_kontext", "h_ki_leerlauf"):
+            self.assertIn("RAM", cat[k][1], k); self.assertNotIn("emory", cat[k][1], k)
+        # where macOS keeps the permission to control MoneyMoney: said one way
+        for k in ("wofuer_kontor_liest_ueber_die", "s_keine_berechtigung_moneymoney_zu_steue"):
+            self.assertIn("Automation → python3 → MoneyMoney einschalten.", cat[k][0], k); self.assertNotIn("Python/Kontor", cat[k][0], k)
+
+    def test_stylesheet_names_what_exists(self):
+        """web/app.css: every var(--x) without a fallback has its definition -- in the stylesheet or set by the page (found
+        before 3.18.0: the find bar's background was var(--card), which nothing defined: the page showed through) -- and no
+        control gets an invisible larger area to tap (docs/rules/ui.md, "Bedienung")."""
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        css = re.sub(r"/\*.*?\*/", "", open(os.path.join(here, "web", "app.css"), encoding="utf-8").read(), flags=re.S)
+        js = open(os.path.join(here, "web", "app.js"), encoding="utf-8").read() + open(os.path.join(here, "web", "index.html"), encoding="utf-8").read()
+        defined = set(re.findall(r"(--[\w-]+)\s*:", css)) | set(re.findall(r"setProperty\('(--[\w-]+)'", js)) | set(re.findall(r"(--[\w-]+)\s*:", js))
+        m = re.search(r"for \(const k of \[([^\]]+)\]\) \{[^}]*setProperty\('--' \+ k,", js)          # the Mac app's window buttons (chromeApply)
+        self.assertTrue(m)
+        defined |= {"--" + x for x in re.findall(r"'(\w+)'", m.group(1))}
+        used = set(re.findall(r"var\((--[\w-]+)\s*\)", css)) | set(re.findall(r"var\((--[\w-]+)\s*\)", js))
+        self.assertTrue(len(used) > 50 and "--head" in used, len(used))
+        self.assertEqual(sorted(used - defined), [], "var(--…) without a definition")
+        self.assertIsNone(re.search(r"::(?:before|after)\s*\{[^}]*inset:\s*-", css), "an invisible area around a control")
+        self.assertNotIn("::placeholder { color:var(--faint)", css)
+        self.assertIn("::placeholder { color:var(--muted); opacity:1; }", css)          # readable in dark as well: it says what counts when a field is left empty
 
 
 class TransitTests(unittest.TestCase):

@@ -236,7 +236,7 @@ const H = {
   assistent: t('h_assistent'), ki_abschirmung: t('h_ki_abschirmung'), ki_kontext: t('h_ki_kontext'), ki_leerlauf: t('h_ki_leerlauf'), ki_auslastung: t('h_ki_auslastung'),
   ki_eintragen: t('h_ki_eintragen'), ki_eigenes: t('h_ki_eigenes'), ki_diktat: t('h_ki_diktat'), ki_bedeutung: t('h_ki_bedeutung'), ki_sp_start: t('h_ki_sp_start'), ki_mikrofilter: t('h_ki_mikrofilter'), ki_speichern: t('h_ki_speichern'), ki_internet: t('h_ki_internet'), ki_tavily: t('h_ki_tavily'), ki_claude: t('h_ki_claude'), ki_claude_tag: t('h_ki_claude_tag'), ki_vertraut: t('h_ki_vertraut'), ki_websites: t('h_ki_websites'),
   ki_gedaechtnis: t('h_ki_gedaechtnis'),
-  ki_programm: t('h_ki_programm'), ki_auto_suchen: t('h_ki_auto_suchen'), ki_modelle: t('h_ki_modelle'), ki_ablage: t('h_ki_ablage'),
+  ki_programm: t('h_ki_programm'), ki_betrieb: t('h_ki_betrieb'), ki_auto_suchen: t('h_ki_auto_suchen'), ki_modelle: t('h_ki_modelle'), ki_ablage: t('h_ki_ablage'),
   darlehen_iban: t('die_rate_wird_am_gegenkonto'),
   darlehen_konto: t('das_manuell_gefuehrte_darlehenskonto_i'),
   darlehen_quelle: t('das_konto_von_dem_die'),
@@ -251,6 +251,7 @@ const H = {
   inflation: t('ausgaben_steigen_standardmaessig_mit_d'),
   steig_ein: t('jaehrliche_steigerung_der_einnahmen_z'),
   rendite: t('jaehrliche_wertentwicklung_fuer_wertpa'),
+  darlehensplan: t('h_darlehensplan'), wertentwicklung: t('h_wertentwicklung'),
   event: t('einmalige_oder_wiederkehrende_planerei'),
   wert_bereich: t('beteiligungskonto_an_das_nettovermoege'),
   immo_uebergang: t('erster_monat_mit_nutzen_und'),
@@ -280,7 +281,7 @@ const H = {
   bch: t('bch_hinweis'),
   geld_unterwegs: t('geld_unterwegs_tip'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  umsatzfilter: t('h_umsatzfilter'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'),
+  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -296,10 +297,10 @@ const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_ab
   h_l_name: 'rules-loans', h_l_aktiv: 'rules-loans', h_l_art: 'rules-loans', h_l_text: 'rules-loans', h_l_excl: 'rules-loans', h_l_zinstag: 'rules-loans', h_l_ab: 'rules-loans',
   h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors',
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
-  rendite: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', fern_was: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
+  rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', fern_was: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components',
-  update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
-const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' toolbar, 3.17.85)
+  update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
+const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
 const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'properties', tax: 'tax',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
@@ -322,6 +323,7 @@ const ICON = {
   bolt: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6z"/></svg>',
   hand: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5v-.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V12m0-3.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L3.4 15a1.6 1.6 0 0 1 2.4-2.1L8 15"/></svg>',
   expand: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+  shrink: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M4 14h6v6M21 3l-7 7M3 21l7-7"/></svg>',
   pin: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 7 4 4H6l4-4-1-7z"/></svg>',
   reset: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
   eye: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -348,10 +350,12 @@ document.addEventListener('click', e => {
 });
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  umsatzfilter: 'receipts', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  umsatzfilter: 'receipts', ums_zeile: 'receipts', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
+// a text with its "?" at the end: the mark stays with the last word (where a narrow screen breaks the text, never alone on a line)
+const hqEnd = (txt, k) => { const s = String(txt).trim(), i = s.lastIndexOf(' '); return esc(s.slice(0, i + 1)) + `<span class="nw">${esc(s.slice(i + 1))}${hq(k)}</span>`; };
 document.addEventListener('click', e => {
   // with a mouse a click on "?" opens the matching help section; on touch devices the first tap shows the tip, the second opens the help
   const q = e.target.closest('.hq[data-help]'); if (!q || !matchMedia('(hover: hover)').matches) return;
@@ -1301,7 +1305,8 @@ async function loadAll() {
   if (S.DATA) { const keys = Object.keys(S.DATA.areas || {}); if (!S.area || !keys.includes(S.area)) S.area = S.DATA.main_area || keys[0]; }
   if (OFFLINE.mode) offlineBanner();
   else if (status.update && status.update.newer) banner('Kontor ' + status.update.available + t(upFinds(status.update).length ? 'upd_banner' : 'ist_verfuegbar_unter_updates_installie'), upFinds(status.update).length ? 'warn' : 'info');
-  else if (S.DATA && (S.DATA.accounts_new || []).length) { const b = $('#banner'); b.innerHTML = `${t('neue_oder_unbestaetigte_konten_0', esc(S.DATA.accounts_new.slice(0, 4).map(k => k.name).join(', ')), S.DATA.accounts_new.length > 4 ? ' …' : '')} <a href="#accounts">${t('bereich_und_position_bestaetigen')}</a>`; b.className = 'banner info'; }
+  // (accounts new or not confirmed yet: no line up here -- it came in above an open page after a save and was gone at the next start;
+  // "Offen" on the overview names them and leads to their page)
   else if (S.DATA) banner('');
   statusMini(); bereichSeg();
 }
@@ -1361,9 +1366,9 @@ function realCtl() {
 const BN = u => (S.DATA && S.DATA.area_names && S.DATA.area_names[u || S.area]) || '';
 function mmState(st) {
   const m = st.moneymoney || {};
-  if (!m.running) return {cls: 'off', text: t('moneymoney_aus')};
-  if (m.locked === true) return {cls: 'warn', text: t('moneymoney_gesperrt')};
-  return {cls: 'ok', text: t('moneymoney_laeuft')};
+  if (!m.running) return {cls: 'off', text: t('moneymoney_aus'), short: t('mm_kurz_aus')};
+  if (m.locked === true) return {cls: 'warn', text: t('moneymoney_gesperrt'), short: t('mm_kurz_gesperrt')};
+  return {cls: 'ok', text: t('moneymoney_laeuft'), short: t('mm_kurz_laeuft')};
 }
 const nKonten = n => n === 1 ? t('ein_konto') : n + t('konten');
 function fmtZeit(ts) {
@@ -1411,7 +1416,10 @@ function tabsInView(main) {
     const on = $('button.on', box), m = $('.tbadge', box), mark = m && m.closest('button');
     let [a, z] = on ? span(on) : [0, box.scrollWidth];          // where the view may start: the open tab within it ...
     if (mark && mark !== on) { const [ma, mz] = span(mark); if (Math.max(a, ma) <= Math.min(z, mz)) { a = Math.max(a, ma); z = Math.min(z, mz); } }          // ... and the marked one, where both fit
-    box.scrollLeft = Math.max(0, Math.min(Math.max(box.scrollLeft, a), z));
+    const or = on && on.getBoundingClientRect(), mid = or ? or.left - r0 + or.width / 2 - box.clientWidth / 2 : box.scrollLeft;          // ... in the middle where it may be: a neighbour on each side shows that there is more
+    box.scrollLeft = Math.max(0, Math.min(Math.max(mid, a), z));
+    const ends = () => { box.classList.toggle('more-l', box.scrollLeft > 1); box.classList.toggle('more-r', box.scrollLeft + box.clientWidth < box.scrollWidth - 1); };          // the bar fades out where more tabs follow
+    ends(); box.addEventListener('scroll', ends, {passive: true});
   });
 }
 function dueTabs(due) {          // the settings' tabs drawn already: their marks as they are now
@@ -1584,21 +1592,37 @@ function niceTicks(min, max, n, least = 0) {
   // about n round steps (1, 2, 5 × 10^k); with fewer than "least" lines a finer round step (also 2.5: 0 / 25 / 50 / 75 / 100 Tsd.)
   const span = (max - min) || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p, step = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
   const make = st => { const o = []; for (let k = Math.ceil(min / st - 1e-9); k * st <= max + st * 1e-9; k++) { const v = k * st; o.push(Math.abs(v) < st * 1e-6 ? 0 : v); } return o; };   // no "-0"
+  // what the axis can say (Fk: whole thousands from 100T on, a tenth of them below, a hundredth of a million or billion)
+  const resOf = o => { const r = Math.max(...o.map(Math.abs)); return r >= 1e9 ? 1e7 : r >= 1e6 ? 1e4 : r >= 1e5 ? 1e3 : r >= 1e4 ? 100 : 1; };
   let out = make(step);
   if (least && out.length < least) {
     const finer = []; for (const e of [1, 0.1]) for (const x of [10, 5, 2.5, 2, 1]) if (x * p * e < step * (1 - 1e-9)) finer.push(x * p * e);
-    for (const st of finer.sort((a, b) => b - a)) { const o = make(st); if (o.length >= least) { out = o; break; } }
+    // a step between what the axis can say is left out: lines at 97,5T and 92,5T were labelled 98T and 93T (the 2 beside it is taken)
+    const says = (o, st) => { const k = st / resOf(o); return k < 1 || Math.abs(k - Math.round(k)) < 1e-9; };
+    for (const st of finer.sort((a, b) => b - a)) { const o = make(st); if (o.length >= least && says(o, st)) { out = o; break; } }
   }
   // the same figure throughout and not on a round step (three months of 1.234,56 €): the round steps around it -- never none
   // (the charts take their range from the first and last line: none drew NaN)
   if (!out.length) out = [Math.floor(min / step) * step + 0, Math.ceil(max / step) * step + 0];
-  // never finer than the axis can say (Fk: whole thousands from 100T on, a tenth of them below, a hundredth of a million or
-  // billion): 482.400 € moving by 2.700 € had lines every 500 € -- labelled -480T, -480T, -481T, -481T
-  const r = Math.max(...out.map(Math.abs)), res = r >= 1e9 ? 1e7 : r >= 1e6 ? 1e4 : r >= 1e5 ? 1e3 : r >= 1e4 ? 100 : 1;
+  // never finer than the axis can say: 482.400 € moving by 2.700 € had lines every 500 € -- labelled -480T, -480T, -481T, -481T
+  const res = resOf(out);
   if (out.length > 1 && out[1] - out[0] < res * (1 - 1e-9)) { out = make(res); if (out.length < 2) out = [Math.floor(min / res) * res + 0, Math.ceil(max / res) * res + 0]; }
   return out;
 }
 
+// A note of the report (dataset.warnings: plain texts the service made from the catalogue) leads to the page where it is put
+// right -- told by which of the catalogue's texts it is (either language: the service's may differ from this device's). The
+// rules' other notes: to their list under Auto-Buchungen, where each stands with its rule.
+const NOTE_PAGE = {s_s_kontostaende_vor_s_sind: '#accounts/history', s_s_die_rueckrechnung_aus_den: '#accounts', s_fremdwaehrung: '#accounts', s_s_ohne_bestaetigte_zuordnung_einrichtu: '#accounts',
+  s_n_umbuchungen_unklar: '#cashflow', s_s_anteil_fehlt: '#accounts/areas', s_zuordnung_kategorie_fehlt: '#categories', s_zuordnung_umsatz_anders: '#categories',
+  s_s_keine_jahresanfangsbasis_kein_zinssa: '#accounts/rules', s_s_konto_hat_eine_bankanbindung: '#accounts/rules', s_s_zielkonto_hat_eine_bankanbindung: '#accounts/rules', s_s_zielkonto_ist_eine_gruppe: '#accounts/rules',
+  s_s_darlehenskonto_ist_eine_gruppe: '#accounts/rules', s_s_quelle_ist_eine_gruppe: '#accounts/rules', s_s_zielkonto_liegt_innerhalb_der: '#accounts/rules', s_s_spiegel_selbst: '#accounts/rules',
+  s_s_spiegel_kein_offline: '#accounts/rules', s_zinsmodell_unbekannt: '#accounts/rules'};
+const noteShape = s => new RegExp('^' + s.replace(/%%/g, '\u0001').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%[sd]|\\\{\d\\\}/g, '[^]*').replace(/\u0001/g, '%') + '$');
+function notePage(w) {
+  for (const [k, page] of Object.entries(NOTE_PAGE)) if ((I18N[k] || []).some(x => String(x).split('|').some(s => noteShape(s).test(w)))) return page;
+  return '#bookings';
+}
 // What is open -- for the overview (a card beside the monthly chart) and the assistant (on an empty conversation, each with what it can do
 // about it): [kind, text, page, what the assistant may be asked to do (or '')]. Kontor's own figures; no model needed.
 async function openItems(D) {
@@ -1614,7 +1638,7 @@ async function openItems(D) {
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
   if (ob.hits) items.push(['neutral', tn('n_ausgaben', ob.hits) + ' ' + yr + t('ohne_beleg'), '#transactions?no_receipt=1', 'receipts']);
   const ue = (D.cashflow.reconciliation || {})[cur]; if (ue && Math.abs(ue.unexplained) > 1) items.push(['warn', t('unerklaerte_vermoegensaenderung_im_lau') + F(ue.unexplained) + t('pruefzeile'), '#cashflow', 'unexplained']);
-  for (const w of (D.warnings || []).slice(0, 3)) items.push(['warn', w, w === D.plan_error ? '#planning' : '#bookings', '']);          // (the planning's own note leads to the planning)
+  for (const w of (D.warnings || []).slice(0, 3)) items.push(['warn', w, w === D.plan_error ? '#planning' : notePage(w), '']);          // (the planning's own note leads to the planning, every other one to where it is put right)
   if (S.STATUS.update && S.STATUS.update.newer) items.push(upFinds(S.STATUS.update).length ? ['warn', t('upd_braucht_freigabe', S.STATUS.update.available), '#settings/updates', ''] : ['info', t('update') + S.STATUS.update.available + t('verfuegbar'), '#settings/updates', '']);
   if (asNewer()) items.push(['info', t('ki_neues_da'), '#settings/assistant', '']);
   if (S.STATUS.python) items.push([S.STATUS.python === 'newer' ? 'info' : 'warn', t(`py_offen_${S.STATUS.python}`), '#settings/updates', '']);
@@ -1630,7 +1654,7 @@ async function vUebersicht() {
   const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
   const items = await openItems(D);
   // beside the monthly chart (lower right): what is open, each line leads where it is done -- the list scrolls if long
-  const todo = items.length ? `<div class="card ov-todo" data-ov="todo" data-ex="overview.todo"><div class="ov-head"><b>${t('ov_offen')}</b><span class="ov-fig"><span class="ov-s">${items.length}</span></span></div><div class="ov-todo-l">${items.map(([k, x, href]) => `<a href="${href}" class="ov-todo-i ${k}"><i class="ov-todo-d"></i><span>${esc(x)}</span><span class="ov-todo-c" aria-hidden="true">›</span></a>`).join('')}</div></div>` : '';
+  const todo = items.length ? `<div class="card ov-todo" data-ov="todo" data-ex="overview.todo"><div class="ov-head"><b>${t('ov_offen')}</b><span class="ov-fig"><span class="ov-s">${items.length}</span></span></div><div class="ov-todo-l">${items.map(([k, x, href]) => `<a href="${href}" class="ov-todo-i ${k}" title="${esc(x)}"><i class="ov-todo-d"></i><span>${esc(x)}</span><span class="ov-todo-c" aria-hidden="true">›</span></a>`).join('')}</div></div>` : '';
   // ex: where the card and its head figure stand in Kontor's description of the page (docs/ui/overview.md)
   const card = (id, title, go, ex, foot = '') => `<div class="card link ov-card" data-ov="${id}" data-ovgo="${go}" ${ex[0]} role="link" tabindex="0" aria-label="${esc(title)}"><div class="ov-head"><b>${esc(title)}</b><span class="ov-fig" id="ov-fig-${id}" ${ex[1] || ''}></span></div><div class="ov-plot" id="ov-${id}"></div>${foot}</div>`;
   const unk = cfDone(D).slice(-12).some(k => Math.abs(((D.cashflow.sums || {})[k] || {}).unclear || 0) >= 0.5);          // grey bars drawn: named too
@@ -1730,9 +1754,9 @@ function ovNetWorth(D, W, H) {
   const v = ms.map(k => nw[k]), last = v[v.length - 1], yago = ms.length > 12 ? v[v.length - 13] : null;
   const P = {l: 46, r: 8, t: 8, b: 20}, ticks = niceTicks(Math.min(...v), Math.max(...v), 3, 3), lo = Math.min(ticks[0], ...v), hi = Math.max(ticks[ticks.length - 1], ...v);
   const x = i => P.l + i / (ms.length - 1) * (W - P.l - P.r), y = val => P.t + (hi - val) / ((hi - lo) || 1) * (H - P.t - P.b), ref = Math.max(Math.abs(lo), Math.abs(hi));
-  const pts = v.map((val, i) => `${x(i).toFixed(1)},${y(val).toFixed(1)}`).join(' ');
+  const line = smoothD(v.map((val, i) => [x(i), y(val)])), base = y(Math.max(lo, 0)).toFixed(1);          // the line rounded as in the balance sheet's chart (the same figures)
   let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc(Fk(tk, false, ref))}</text>`).join('');
-  g += `<polygon class="ov-area" points="${x(0).toFixed(1)},${y(Math.max(lo, 0)).toFixed(1)} ${pts} ${x(ms.length - 1).toFixed(1)},${y(Math.max(lo, 0)).toFixed(1)}"/><polyline class="ov-line" points="${pts}"/>`;
+  g += `<path class="ov-area" d="${line}L${x(ms.length - 1).toFixed(1)} ${base}L${x(0).toFixed(1)} ${base}Z"/><path class="ov-line" d="${line}"/>`;
   g += `<circle class="ov-dot" cx="${x(ms.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4"/>`;
   // each month: a guide and its point under the pointer, the figure and its changes in the tooltip
   const sw = (W - P.l - P.r) / Math.max(1, ms.length - 1), sgn = d => FS0(d, '') + ' €';
@@ -1789,6 +1813,7 @@ function ovComposition(D, W, H) {
   const tile = (x, y, w, h, color, name, v, chg, good = true, v0 = null) => {
     x += 1; y += 1; w -= 2; h -= 2; if (w < 1 || h < 1) return '';
     const room = n => Math.floor((w - 14) / n), cut = (txt, n) => txt.length > room(n) ? txt.slice(0, Math.max(1, room(n) - 1)) + '…' : txt;
+    const whole = (txt, n) => txt.length <= room(n);          // a figure stands whole or not at all: "155T…" read as an amount
     const share = FN(Math.abs(v) / (total || 1) * 100, 0) + ' %', cls = !chg || chg.startsWith('±') ? '' : (chg.startsWith('+') === good ? ' pos' : ' neg');
     const tip = cfTip(`<div class="cf-tip-h">${esc(name)}</div>` + cfTipRow('none', ML(k), F0(v) + ' €') + (has0 && name !== t('ov_fehlbetrag') ? cfTipRow('none', ML(k0), v0 == null ? esc(t('unbekannt')) : F0(v0) + ' €', chg ? {cls: cls.trim(), txt: esc(chg)} : null) : '')
       + `<div class="cf-tip-note">${esc(t('ov_anteil', share))}</div>`);
@@ -1796,8 +1821,11 @@ function ovComposition(D, W, H) {
       + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="3" height="${h.toFixed(1)}" rx="1.5" style="fill:${color}"/>`;
     if (w >= 46 && h >= 20) {
       g += `<text class="ov-tm-n" x="${(x + 9).toFixed(1)}" y="${(y + 15).toFixed(1)}">${esc(cut(name, 6.8))}</text>`;
-      if (h >= 36) g += `<text class="ov-tm-v" x="${(x + 9).toFixed(1)}" y="${(y + 30).toFixed(1)}">${esc(cut(Fs(v, 0) + ' €', 6.2))}</text>`;
-      if (h >= 52 && chg) g += `<text class="ov-tm-v ov-tm-c${cls}" x="${(x + 9).toFixed(1)}" y="${(y + 45).toFixed(1)}">${esc(cut(chg, 6.2))}</text>`;
+      const amt = Fs(v, 0) + ' €', hasAmt = h >= 36 && whole(amt, 6.2);
+      // (a tile too low for a second line, wide enough for both: the amount at the right of its name)
+      if (!hasAmt && h < 36 && whole(name + '   ' + amt, 6.8)) g += `<text class="ov-tm-v" x="${(x + w - 7).toFixed(1)}" y="${(y + 15).toFixed(1)}" text-anchor="end">${esc(amt)}</text>`;
+      if (hasAmt) g += `<text class="ov-tm-v" x="${(x + 9).toFixed(1)}" y="${(y + 30).toFixed(1)}">${esc(amt)}</text>`;
+      if (hasAmt && h >= 52 && chg && whole(chg, 6.2)) g += `<text class="ov-tm-v ov-tm-c${cls}" x="${(x + 9).toFixed(1)}" y="${(y + 45).toFixed(1)}">${esc(chg)}</text>`;
     }
     return g + '</g>';
   };
@@ -1814,7 +1842,14 @@ function ovComposition(D, W, H) {
   const aktiva = assets.map(r => [ROLE[r.role][1], r.name, val(r), yoy(val(r), then(r)), true, then(r)])
     .concat(liab.filter(r => val(r) > 0.5).map(r => [ROLE.liabilities[1], r.name, val(r), yoy(val(r), then(r)), true, then(r)]));
   if (equity < -0.5) aktiva.push(['var(--c-neutral)', t('ov_fehlbetrag'), -equity, '', true, null]);
-  const side = (list, x0) => treemap(list.map(e => e[2]), x0, cap, half, ph).map(q => { const [c, n, v, chg, good, v0] = list[q.i]; return tile(q.x, q.y, q.w, q.h, c, n, v, chg, good, v0); }).join('');
+  // where the treemap leaves a larger entry only a slim upright strip (a low card, the iPhone: no room for its name, its amount cut
+  // off), the half's tiles stand one below the other over its whole width instead
+  const stack = (vals, x0) => { const sum = vals.reduce((a, v) => a + v, 0); if (!(sum > 0)) return [];
+    // (an entry of some weight is at least as high as its name -- the largest gives the room)
+    const hs = vals.map(v => v / sum * ph), big = hs.indexOf(Math.max(...hs)); hs.forEach((h, i) => { if (i !== big && vals[i] / sum >= 0.04 && h < 23 && hs[big] - (23 - h) > 60) { hs[big] -= 23 - h; hs[i] = 23; } });          // (23: a tile is drawn 2 px smaller, its name needs 20)
+    let y = cap; return vals.map((v, i) => { const q = {i, x: x0, y, w: half, h: hs[i]}; y += q.h; return q; }); };
+  const tiles = (vals, x0) => { const sum = vals.reduce((a, v) => a + v, 0) || 1, qs = treemap(vals, x0, cap, half, ph); return qs.some(q => q.w < 60 && q.h >= 36 && vals[q.i] / sum >= 0.08) ? stack(vals, x0) : qs; };
+  const side = (list, x0) => tiles(list.map(e => e[2]), x0).map(q => { const [c, n, v, chg, good, v0] = list[q.i]; return tile(q.x, q.y, q.w, q.h, c, n, v, chg, good, v0); }).join('');
   const g = `<g data-ex="overview.comp.assets"><text class="ov-cap" x="2" y="11">${esc(t('ov_aktiva'))}</text>${side(aktiva, 0)}</g>`
     + `<g data-ex="overview.comp.funding"><text class="ov-cap" x="${(x2 + 2).toFixed(1)}" y="11">${esc(t('ov_passiva'))}</text>${side(passiva, x2)}</g>`;
   return {svg: `<svg class="cf-svg ov-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t('vermoegensstruktur'))}">${g}</svg>`,
@@ -1837,7 +1872,8 @@ function ovMonths(D, W, H) {
   else ticks = ticks.filter(v => v >= lo - 1e-6 && v <= hi + 1e-6);
   const P = {l: 46, r: 6, t: 8, b: 20}, ref = Math.max(Math.abs(lo), Math.abs(hi));
   const y = v => P.t + (hi - Math.max(lo, Math.min(hi, v))) / ((hi - lo) || 1) * (H - P.t - P.b), slot = (W - P.l - P.r) / bs.length, bw = Math.max(3, Math.min(22, slot - 6));
-  let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc(Fk(tk, false, ref))}</text>`).join('');
+  // (money in with its +, as on the cash flow's own chart of the months)
+  let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc((tk > 0 ? '+' : '') + Fk(tk, false, ref))}</text>`).join('');
   g += `<line class="cf-grid-l zero" x1="${P.l}" x2="${W - P.r}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>`;
   bs.forEach((b, i) => {
     const x0 = P.l + slot * i + (slot - bw) / 2; let up = 0, dn = 0;
@@ -1866,7 +1902,7 @@ function ovWealth(D, W, H) {
   let lvl = 0; const list = rows.map(r => { if (r.kind === 'tot') { lvl = r.v; return {...r, a: 0, b: r.v}; } const o = {...r, a: lvl, b: lvl + r.v}; lvl += r.v; return o; });
   const lo = Math.min(0, ...list.map(r => Math.min(r.a, r.b))), hi = Math.max(0, ...list.map(r => Math.max(r.a, r.b)));
   const nameW = Math.min(W * 0.36, 170), numW = 74, L = nameW + 4, R = W - numW - 6, X = v => L + (v - lo) / ((hi - lo) || 1) * (R - L);
-  const rh = Math.min(30, Math.max(18, (H - 6) / list.length)), bh = Math.min(14, rh * 0.5);
+  const rh = Math.min(44, Math.max(18, (H - 6) / list.length)), bh = Math.min(14, rh * 0.5);          // (the rows share the card's height: no empty band below five steps)
   let g = '', yy = 3, prevEnd = null;
   for (const r of list) {
     const mid = yy + rh / 2, x0 = X(Math.min(r.a, r.b)), x1 = X(Math.max(r.a, r.b)), cls = r.kind === 'tot' ? 'tot' : r.kind === 'one' ? 'unk' : r.v >= 0 ? 'in' : 'out';
@@ -1904,7 +1940,7 @@ const MODULES = [
 ];
 // the cash flow positions are filled in by Kontor's proposals; the step is done once you took them over (or chose one yourself)
 const positionsConfirmed = () => { const kf = (S.CFG || {}).cashflow || {}; return kf.positions_confirmed === true || Object.keys(kf.positions || {}).length > 0; };
-// the setup stays in the menu (and guides from step to step) until you close it yourself: "Einrichtung abgeschlossen"
+// the setup stays in the menu (and guides from step to step) until you close it yourself: "Einrichtung abschließen"
 const nextModule = id => MODULES[MODULES.findIndex(m => m.id === id) + 1];          // the next step of the setup
 const setupMissing = () => MODULES.some(m => !m.optional && !m.done());
 const setupOpen = () => !((S.CFG || {}).ui || {}).setup_done;          // (also before the settings have arrived, just after signing in)
@@ -1918,7 +1954,7 @@ function vEinrichtung() {
   const miss = setupMissing(), close = setupOpen()
     ? `<button id="setup-done" ${miss ? `disabled title="${esc(t('einrichtung_erst_noetige'))}"` : `title="${esc(t('einrichtung_abschliessen_tip'))}"`}>${t('einrichtung_abschliessen')}</button>`
     : `<button id="setup-again" class="secondary" title="${esc(t('einrichtung_wieder_tip'))}">${t('einrichtung_wieder')}</button>`;
-  h += `<div data-ex="setup.finish"><div class="actions">${close}<button id="check-btn" class="secondary">${t('einrichtung_pruefen')}</button>${hq('einrichtung_knoepfe')}</div><div id="findings-e" class="findings"></div></div>`;
+  h += `<div data-ex="setup.finish"><div class="actions">${close}<span class="act-hq"><button id="check-btn" class="secondary">${t('einrichtung_pruefen')}</button>${hq('einrichtung_knoepfe')}</span></div><div id="findings-e" class="findings"></div></div>`;
   if (!S.DATA) h += `<div class="card" data-ex="setup.report"><h3>${t('erste_auswertung_erstellen')}</h3><div class="small muted">${t('liest_alle_umsaetze_aus_moneymoney')}</div><div class="actions"><button id="w-report" class="small">${t('auswertung_erstellen')}</button></div></div>`;
   return h;
 }
@@ -1938,7 +1974,7 @@ function mmhStep1(st) {
 async function vMMHistorie() {
   let r = {}; try { r = await api('/api/sync'); } catch (e) {}
   const rest = depotSection(r) + histImportSection();
-  return setupNav('history') + `<div data-ex="accounts.history"><div data-ex="accounts.history.moneymoney"><h2>${t('verlauf_aus_mm_h')}</h2>` + (S.STATUS.local ? vMMImport() : `<div class="note">${t('nur_direkt_am_mac_moeglich')}</div>`) + '</div>' + rest + '</div>';
+  return setupNav('history') + `<div data-ex="accounts.history"><div data-ex="accounts.history.moneymoney"><h2>${t('verlauf_aus_mm_h')}${S.STATUS.local ? hq('mmhist') : ''}</h2>` + (S.STATUS.local ? vMMImport() : `<div class="note">${t('nur_direkt_am_mac_moeglich')}</div>`) + '</div>' + rest + '</div>';
 }
 function histImportSection() {
   return `<div data-ex="accounts.history.import"><h2>${t('saldenverlauf_importieren_0', hq('verlauf_import'))}</h2><div class="note">${t('fuer_depots_und_konten_ohne')}</div>
@@ -1948,7 +1984,7 @@ function vMMImport() {
   const st = S.STATUS, last = (st.moneymoney || {}).history;
   const n = x => x === 1 ? t('ein_konto_2') : x + t('konten');
   return `${last ? `<div class="banner info small">${t('uebernommen_am_0_1_2', esc(fmtZeit(last.time)), n(last.accounts), last.date_from ? `${t('0_bis_1_2', ML(last.date_from), ML(last.date_to))}` : '')}</div>` : ''}
-  <div class="note">${t('kontor_uebernimmt_einmalig_den_bisheri', hq('mmhist'))}</div>
+  <div class="note">${t('kontor_uebernimmt_einmalig_den_bisheri')}</div>
   <div class="steps">
     <div class="step ${(st.moneymoney || {}).running ? '' : 'done'}" id="mmh-s1">${mmhStep1(st)}</div>
     <div class="step"><div class="b"><b>${t('datei_im_finder_zeigen')}</b>${t('kontor_oeffnet_ein_finder_fenster')}<div class="actions"><button id="mmh-zeigen" class="small">${t('im_finder_zeigen')}</button></div><div class="small muted">${t('kein_fenster_in_moneymoney_hilfe')}</div></div></div>
@@ -1960,7 +1996,7 @@ function vMMImport() {
 function depotSection(r) {
   const dep = r.depots || [];
   let h = (r.gaps || []).length ? `<div class="banner">${t('moeglicherweise_fehlen_depotstaende_mo', r.gaps.map(l => `<b>${esc(l.name)}</b> ${l.months.map(ML).join(', ')}`).join('; '))} <button class="small secondary" id="gap-ok">${t('hinweis_ausblenden')}</button></div>` : '';
-  if (dep.length) h += `<h2>${t('depots_wertverlauf_0', hq('depotverlauf'))}</h2><div class="note">${t('depot_verlauf_note', r.recorded_since ? ML(r.recorded_since) : t('heute'))}${more('balances')}</div>
+  if (dep.length) h += `<h2>${t('depots_wertverlauf_0', hq('depotverlauf'))}</h2><div class="note">${t('depot_verlauf_note', r.recorded_since ? ML(r.recorded_since) : t('heute'))}</div>
     <div class="wrap auto"><table class="plain acct-table sync-table"><thead><tr><th>${t('depot')}</th><th>${t('bereich')}</th><th>${t('bekannt_ab')}</th><th></th></tr></thead><tbody>${dep.map(k => `<tr data-uuid="${k.uuid}"><td>${esc(k.name)}<div class="small muted">${esc(CP(k.path.split(' / ').slice(0, -1).join(' / ')))}</div></td><td class="small">${esc(k.area || '–')}</td><td>${k.first_balance ? ML(k.first_balance) : '–'}${k.from_moneymoney ? ` <span class="small muted">${t('aus_moneymoney')}</span>` : ''}${k.own ? ` <span class="small muted">${t('0_eingetragen', k.own)}</span>` : ''}</td><td class="c nowrap"><button class="small secondary dep-hist">${t('staende_eintragen')}</button></td></tr>`).join('')}</tbody></table></div>`;
   return h ? `<div data-ex="accounts.history.depots">${h}</div>` : '';
 }
@@ -2066,7 +2102,7 @@ function vVerbindung() {
   const st = S.STATUS;
   return `<div class="steps" data-ex="settings.moneymoney.connection">
     <div class="step ${mmStepDone(st) ? 'done' : ''}" id="vb-mm">${mmStepInner(st)}</div>
-    <div class="step ${S.KONTEN.length ? 'done' : ''}"><div class="b"><b>${t('zugriff_erlauben_und_konten_lesen', hq('berechtigung'))}</b>${t('macos_fragt_einmal_ob_python3')}<div class="actions"><button id="w-check" class="small">${t('verbindung_pruefen')}</button></div><div id="w-busy" class="prog-wrap hidden"><div class="prog"><i id="w-prog"></i></div><span class="prog-l" id="w-prog-l">${t('lese_konten_und_umsaetze_aus')}</span></div><div id="w-findings" class="findings"></div></div></div>
+    <div class="step ${S.KONTEN.length ? 'done' : ''}"><div class="b"><b>${t('zugriff_erlauben_und_konten_lesen', hq('berechtigung'))}</b>${t('macos_fragt_einmal_ob_python3')}<div class="actions"><button id="w-check" class="small${S.KONTEN.length ? ' secondary' : ''}">${t('verbindung_pruefen')}</button></div><div id="w-busy" class="prog-wrap hidden"><div class="prog"><i id="w-prog"></i></div><span class="prog-l" id="w-prog-l">${t('lese_konten_und_umsaetze_aus')}</span></div><div id="w-findings" class="findings"></div></div></div>
     </div>`;
 }
 const FIRMA_RE = /\b(gmbh|ug|ag|se|kg|ohg|gbr|egbr|e\.?\s?k\.?|e\.?\s?v\.?|eg|ltd|inc|llc|holding|verwaltung|beteiligung|immobilien|stiftung|verein|genossenschaft|partner|&\s?co)\b/i;
@@ -2105,11 +2141,19 @@ function bereichForm(b, i) {
     <label>${t('art')}</label><select class="b-art"${saved ? ' data-touched="1"' : ''}><option value="private" ${art === 'private' ? 'selected' : ''}>${t('privat')}</option><option value="company" ${art === 'company' ? 'selected' : ''}>${t('gesellschaft_gbr_gmbh')}</option></select>
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
     <label class="b-anteil-row ${art === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${art === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
-    <label>${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
+    <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
   </div></div><div class="b-side"><div class="b-mvs"><button class="secondary small b-mv" data-d="-1" title="${t('nach_oben')}">▲</button><button class="secondary small b-mv" data-d="1" title="${t('nach_unten')}">▼</button></div><button class="danger small del">${t('entfernen')}</button></div></div>`;
 }
 function bereichMvState() { const its = $$('#bereiche .item'); its.forEach((it, i) => { const [up, dn] = $$('.b-mv', it); if (up) up.disabled = i === 0; if (dn) dn.disabled = i === its.length - 1; }); }
+// the tree scrolls in its box (all of MoneyMoney's accounts, for every area): an area's own accounts in view when it is drawn --
+// its first tick near the top, the row above it (its group) still to be seen; an area without a tick starts at the top
+function bereichKontenInView(main) {
+  $$('.b-konten', main).forEach(box => { const first = $('.b-k:checked', box); if (!first) return;
+    const row = first.closest('label'), above = row.previousElementSibling || row;
+    box.scrollTop = Math.max(0, box.scrollTop + above.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientTop - 6); });
+}
 function bindBereichKonten(main) {
+  bereichKontenInView(main);
   // a group ticked: every account under it is in it (ticked and locked -- to take one out, the group is unticked first)
   $$('.b-konten', main).forEach(box => box.addEventListener('change', e => {
     const cb = e.target; if (!cb.classList.contains('b-k') || cb.dataset.gruppe !== '1') return;
@@ -2157,7 +2201,7 @@ async function vKontenEditor() {
     // Vorschlag (was Kontor aus Name, Typ und Gruppe erkennt) steht in der Liste mit „(Vorschlag)“; gestrichelt = Vorschlag gewählt
     const sv = k.role_proposal || rolle, vv = k.depot ? 'balances' : 'transactions';
     const dash = (cur, v) => cur === v ? ' proposal' : '';
-    h += `<tr data-uuid="${k.uuid}" data-ref="${k.uuid} | ${esc(k.name)}" data-auto="${auto ? 1 : 0}" data-grenze="${grenze}" class="${kontoHidden(vis, auto) ? 'inactive' : ''}${k.confirmed ? '' : ' neu'}"><td title="${esc(k.path)}">${esc(k.name)}${k.confirmed ? '' : `<span class="tag warn">${t('neu')}</span>`}<span class="tag k-vis">${t('ausgeblendet')}</span>${k.stale ? `<span class="tag warn" title="${t('saldo_0_aber_seit_1', F(k.balance_amount), esc(k.last_booking || k.updated || t('jeher')))}">${t('veraltet')}</span>` : ''}<div class="small muted">${esc(CP(k.path.split(' / ').slice(0, -1).join(' / ')))} · ${k.depot ? t('depot') : (k.manual || k.fetch === 'offline') ? t('manuell') : esc(k.type_name || t('bank'))}</div></td><td><select class="k-bereich"><option value="">${t('b_wie_bereiche')}</option>${bereiche.map(([id, n]) => `<option value="${esc(id)}" ${bsel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
+    h += `<tr data-uuid="${k.uuid}" data-ref="${k.uuid} | ${esc(k.name)}" data-auto="${auto ? 1 : 0}" data-grenze="${grenze}" class="${kontoHidden(vis, auto) ? 'inactive' : ''}${k.confirmed ? '' : ' neu'}"><td title="${esc(k.path)}">${esc(k.name)}${k.confirmed ? '' : `<span class="tag warn">${t('neu')}</span>`}<span class="tag k-vis">${t('ausgeblendet')}</span>${k.stale ? `<span class="tag warn" title="${t('saldo_0_aber_seit_1', F(k.balance_amount), esc(k.last_booking || k.updated || t('jeher')))}">${t('veraltet')}</span>` : ''}<div class="small muted">${esc(CP(k.path.split(' / ').slice(0, -1).join(' / ')))}${(art => art ? ` · <span class="k-art">${art}</span>` : '')(k.depot ? t('depot') : (k.manual || k.fetch === 'offline') ? (ab[k.uuid] ? '' : t('konto_art_offline')) : esc(k.type_name || t('bank')))}</div></td><td><select class="k-bereich"><option value="">${t('b_wie_bereiche')}</option>${bereiche.map(([id, n]) => `<option value="${esc(id)}" ${bsel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
       <td><select class="k-rolle${dash(rolle, sv)}" data-vor="${esc(sv)}">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${rolle === v ? 'selected' : ''}>${l}${v === sv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select></td>
       <td class="nowrap"><select class="k-verlauf${dash(quelle, vv)}" data-vor="${vv}">${[['transactions', t('umsaetze_2')], ['balances', t('kontostaende')]].map(([v, l]) => `<option value="${v}" ${quelle === v ? 'selected' : ''}>${l}${v === vv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select> <button class="ghost small k-hist" title="${t('monatsstaende_ansehen_und_bearbeiten')}">${t('verlauf')}</button></td>
       <td>${ab[k.uuid] ? `<select class="ab-sel" title="${esc((ab[k.uuid].reason || t('wird_von_moneymoney_bei_bank')) + (ab[k.uuid].kind === 'online' && ab[k.uuid].time ? ' · ' + t('letzter_abruf') + ' ' + fmtZeit(ab[k.uuid].time) : ''))}"><option value="online" ${ab[k.uuid].kind === 'online' ? 'selected' : ''}>${t('art_online')}</option><option value="offline" ${ab[k.uuid].kind === 'offline' ? 'selected' : ''}>${t('art_offline')}</option></select>` : '–'}</td>
@@ -2178,7 +2222,7 @@ function renderHistImport() {
   const el = $('#hi-preview'); if (!el || !HI) return;
   const leaves = S.KONTEN.filter(k => !k.group);
   const opts = sel => `<option value="">${t('nicht_uebernehmen')}</option>` + leaves.map(k => `<option value="${k.uuid} | ${esc(k.name)}" ${sel === k.uuid ? 'selected' : ''}>${esc(k.name)}${k.depot ? t('depot_2') : ''}${k.history_source === 'balances' ? t('kontostaende_2') : ''}</option>`).join('');
-  el.innerHTML = `<div class="card" style="margin-top:12px"><h3>${esc(HI.name)} <span class="muted">${t('0_spalten_konten_erkannt_1', HI.preview.length, HI.hints.length ? ' · ' + esc(HI.hints.join(' ')) : '')}</span></h3>
+  el.innerHTML = `<div class="card" style="margin-top:12px"><h3>${esc(HI.name)} <span class="muted">${tn('0_spalten_konten_erkannt_1', HI.preview.length, HI.hints.length ? ' · ' + esc(HI.hints.join(' ')) : '')}</span></h3>
     <div class="wrap auto"><table class="plain"><thead><tr><th>${t('in_der_datei')}</th><th class="num">${t('monate')}</th><th>${t('zeitraum')}</th><th>${t('konto_in_kontor')}</th></tr></thead><tbody>${HI.preview.map(v => `<tr data-name="${esc(v.name)}"><td>${esc(v.name)}</td><td class="num">${v.count}</td><td class="small">${ML(v.date_from)} – ${ML(v.date_to)}</td><td><select class="hi-map">${opts(v.uuid)}</select>${v.uuid && !v.certain ? ` <span class="tag" title="${t('automatisch_zugeordnet_pruefen')}">${t('vorschlag')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="row tight" style="margin-top:8px"><label class="chk"><input type="checkbox" id="hi-gaps" checked> ${t('nur_monate_uebernehmen_fuer_die')}</label><button id="hi-import" class="small">${t('uebernehmen')}</button><span class="small muted">${t('ohne_zuordnung_bleibt_eine_zeile')}</span></div><div id="hi-report" class="findings"></div></div>`;
   $('#hi-import').onclick = async () => {
@@ -2281,10 +2325,10 @@ function renderHist(r) {
                : t('eingetragene_kontostaende_sind_massgeb'))
     : t('saldo_am_monatsende_heutiger_saldo');
   const P = r.check || {}, infos = [];
-  if (r.hint) infos.push(r.hint.replace(/^'[^']*': /, ''));
+  if (r.hint) infos.push(r.hint.replace(/^[„“'][^“”']*[“”']: /, ''));
   if (!stand && P.first_booking && Math.abs(P.opening_balance || 0) > 0.005) infos.push(t('moneymoney_hat_umsaetze_erst_ab', FD(P.first_booking), F(P.opening_balance)));
   if (!stand && !P.bookings && !r.depot) infos.push(t('keine_umsaetze_in_moneymoney_der'));
-  if (P.pending_count) infos.push(`${t('0_vorgemerkte_umsaetze_zusammen_1', P.pending_count, F(P.pending_sum))}`);
+  if (P.pending_count) infos.push(`${tn('0_vorgemerkte_umsaetze_zusammen_1', P.pending_count, F(P.pending_sum))}`);
   if (!r.live) infos.push(t('noch_kein_moneymoney_stand_im'));
   $('#hq-hinweis', d).innerHTML = infos.map(t => `<div class="banner info small">${esc(t)}</div>`).join('');
   const pending = r.source_saved && r.source !== r.source_saved;
@@ -2529,6 +2573,11 @@ const BCH = {d: null, i0: 0, i1: 0, drag: null, ro: null};
 const ACC_STEPS = [[0, 0], [22, -.13], [-22, .09], [40, .02], [-40, -.08], [11, .15], [-11, -.18], [32, .12], [-32, -.02], [0, -.24]];   // [hue °, lightness]
 const accIdx = (D, r) => Math.max(0, D.balance.rows.filter(x => !x.group && x.role === r.role).indexOf(r));
 const cssColor = c => c.startsWith('var(') ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() : c;
+// a colour of the page as [r, g, b] (0–255); what is no #rgb / #rrggbb: a middle grey
+const cssRgb = name => { const h = cssColor(`var(${name})`).replace('#', ''), f = h.length === 3 ? h.split('').map(c => c + c).join('') : h; return /^[0-9a-f]{6}$/i.test(f) ? [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)) : [142, 142, 147]; };
+// the text that reads best on a coloured area: white or black, whichever stands out more (contrast as WCAG counts it) -- a share
+// inside a slice or band in the page's text colour stood at 2 : 1 on the strong reds
+const inkOn = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), L = 0.2126 * r + 0.7152 * g + 0.0722 * b; return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#fff' : '#000'; };
 function hexToOklch(hex) {
   const n = parseInt(hex.slice(1), 16), [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -2618,7 +2667,7 @@ function vBilanzChart(D) {
     : '';
   const below = type === 'sel' ? `<div class="lc-chips below" id="big-chips" ${tex}>${avail.map(r => `<label class="lc-chip"><input type="checkbox" data-r="${r}" ${sel.includes(r) ? 'checked' : ''}><i style="background:${ROLE[r][1]}"></i>${esc(ROLE[r][0])}</label>`).join('')}</div>`
     : type === 'pos' ? `<div class="lc-chips below" id="big-accs" ${tex}></div>` : '';
-  return `<div class="card bch${bchLinked() ? ' linked' : ''}${type !== 'balance' ? ' big-' + type : ''}" id="bch" data-ex="balance.chart"><div class="bch-head">${title}<span class="bch-range${type !== 'balance' ? ' sub' : ''}" id="bch-range"></span> ${hq('bch')}${((k) => `<button class="th-mv" data-blk="chart" data-mv="-1" title="${t('grafik_hoch')}"${k === 0 ? ' disabled' : ''}>↑</button><button class="th-mv" data-blk="chart" data-mv="1" title="${t('grafik_runter')}"${k === 2 ? ' disabled' : ''}>↓</button>`)(bilBlocks().indexOf('chart'))}<span class="sp"></span><button class="ghost small bch-link${bchLinked() ? ' on' : ''}" id="bch-link" title="${t('bch_link_tip')}" aria-pressed="${bchLinked()}">${t('bch_link')}</button>${type === 'balance' ? `<button class="lc-mode bch-plan-tg${S.bchPlan !== false ? ' on' : ''}" id="bch-plan" title="${t('bch_plan_tip')}">${t('plan')}</button>` : ''}<label class="bch-n" title="${t('bch_monate_tip')}"><input type="number" id="bch-n" min="1" max="${n - 1}" step="1">${t('bch_m')}</label><div class="seg small" id="bch-rb">${rb.map(([m, l]) => `<button data-m="${m}">${l}</button>`).join('')}</div></div>${type !== 'balance' ? `<div class="lc-row2 bch-row2" ${tex}><span class="lc-val" id="bch-val" data-ex="balance.value"></span></div>` : ''}
+  return `<div class="card bch${bchLinked() ? ' linked' : ''}${type !== 'balance' ? ' big-' + type : ''}" id="bch" data-ex="balance.chart"><div class="bch-head">${title}<span class="bch-range${type !== 'balance' ? ' sub' : ''}" id="bch-range"></span> ${hq('bch')}${((k) => `<button class="th-mv" data-blk="chart" data-mv="-1" title="${t('grafik_hoch')}"${k === 0 ? ' disabled' : ''}>↑</button><button class="th-mv" data-blk="chart" data-mv="1" title="${t('grafik_runter')}"${k === 2 ? ' disabled' : ''}>↓</button>`)(bilBlocks().indexOf('chart'))}<span class="sp"></span><button class="lc-mode bch-link${bchLinked() ? ' on' : ''}" id="bch-link" title="${t('bch_link_tip')}" aria-pressed="${bchLinked()}">${t('bch_link')}</button>${type === 'balance' ? `<button class="lc-mode bch-plan-tg${S.bchPlan !== false ? ' on' : ''}" id="bch-plan" title="${t('bch_plan_tip')}">${t('plan')}</button>` : ''}<label class="bch-n" title="${t('bch_monate_tip')}"><input type="number" id="bch-n" min="1" max="${n - 1}" step="1">${t('bch_m')}</label><div class="seg small" id="bch-rb">${rb.map(([m, l]) => `<button data-m="${m}">${l}</button>`).join('')}</div></div>${type !== 'balance' ? `<div class="lc-row2 bch-row2" ${tex}><span class="lc-val" id="bch-val" data-ex="balance.value"></span></div>` : ''}
     <div class="bch-plot" id="bch-plot" ${tex}><svg class="bch-svg" id="bch-svg"></svg><div class="bch-tip hidden" id="bch-tip"></div></div>${below}</div>`;
 }
 function bchDraw() {
@@ -2629,7 +2678,8 @@ function bchDraw() {
   // shift by a fraction of a month (a clicked table column: its month lands exactly above it); the neighbours fill the edges
   const sh = link ? 0 : BCH.sh || 0, last = d.months.length - 1;
   // aligned: the plot uses the full width on the left too (above the row labels of the table it shows the columns scrolled out there)
-  const P = link ? {l: 58, r: Math.max(10, W - link.r), t: 8, b: 24} : {l: 58, r: 10, t: 8, b: 24};
+  const tight = W < 640;          // a narrow chart: its amounts short (600T, not 600 Tsd.) and the room for them smaller
+  const P = link ? {l: 58, r: Math.max(10, W - link.r), t: 8, b: 24} : {l: tight ? 46 : 58, r: 10, t: 8, b: 24};
   const pts = link ? link.cols : [];
   if (!link) for (let i = Math.max(0, i0 - (sh < 0 ? 1 : 0)); i <= Math.min(last, i1 + (sh > 0 ? 1 : 0)); i++) pts.push({i, x: P.l + (i - i0 - sh) * (W - P.l - P.r) / Math.max(1, n)});
   const N = pts.length - 1;
@@ -2648,7 +2698,7 @@ function bchDraw() {
   const x = i => P.l + (i - i0 - sh) * (W - P.l - P.r) / Math.max(1, n), y = v => P.t + (max - v) * (H - P.t - P.b) / (max - min);
   const pf = v => v.toFixed(1);
   let g = `<rect class="bch-bg" x="${P.l}" y="${P.t}" width="${Math.max(0, W - P.l - P.r)}" height="${H - P.t - P.b}"/>`;
-  for (const [t, ref] of axisTicks(min, max, H < 220 ? 5 : 6, 5)) g += `<line class="bch-grid${Math.abs(t) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(t))}" y2="${pf(y(t))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(t) + 4)}">${Fk(t, true, ref)}</text>`;
+  for (const [t, ref] of axisTicks(min, max, H < 220 ? 5 : 6, 5)) g += `<line class="bch-grid${Math.abs(t) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(t))}" y2="${pf(y(t))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(t) + 4)}">${Fk(t, !tight, ref)}</text>`;
   let plot = '';                                        // everything that is clipped to the plot when aligned with the table
   if (link) {
     // time axis: the column labels of the table (thinned out when the columns are narrow)
@@ -3980,10 +4030,10 @@ function vPlanParams(D) {
     + `<div class="row tight" data-ex="planning.params.model"><span>${t('pp_modell', hq('plan_modell'))}</span><div class="seg small" id="p_model" role="group" aria-label="${esc(t('pp_modell', ''))}">${PLAN_MODELS.map(k => `<button data-m="${k}" class="${P.model === k ? 'on' : ''}" title="${esc(t(`pm_${k}_tip`))}">${t(`pm_${k}`)}</button>`).join('')}</div>${P.model ? '' : `<span class="tag">${t('pm_eigenes')}</span>`}</div>`
     + `<div class="row tight"><label>${t('pp_einnahmen', hq('method'))} ${msel('p_m_in', di.method)}</label>${gsel('p_g_in', di.increase_percent_pa)}<span class="tb-sep"></span><label>${t('pp_ausgaben')} ${msel('p_m_out', de.method)}</label>${gsel('p_g_out', de.increase_percent_pa)}</div>`
     + `<div class="row tight"><label>${t('horizont')} <input id="p_horizont" type="number" min="1" max="240" value="${P.horizon_months ?? 24}" style="width:70px"> ${t('monate')}</label>
-      <label>${t('inflation_0', hq('inflation'))} <input id="p_infl" type="number" step="0.1" value="${P.inflation_percent_pa ?? 2}" style="width:64px"> ${t('pct_pa')}</label>
-      <label>${t('steigerung_einnahmen_0', hq('steig_ein'))} <input id="p_se" type="number" step="0.1" value="${P.income_increase_percent_pa ?? 0}" style="width:64px"> %</label>
-      <label>${t('pp_steig_ausgaben')} <input id="p_sa" type="number" step="0.1" value="${P.expense_rate_own ? P.expense_increase_percent_pa ?? '' : ''}" placeholder="${t('inflation')}" style="width:112px"> %</label>
-      <label>${t('rendite_wertpapiere_anlagen_0', hq('rendite'))} <input id="p_rendite" type="number" step="0.1" value="${P.return_percent_pa ?? 0}" style="width:64px"> %</label>
+      <label>${t('inflation_0', hq('inflation'))} <span class="nw"><input id="p_infl" type="number" step="0.1" value="${P.inflation_percent_pa ?? 2}" style="width:64px"> ${t('pct_pa')}</span></label>
+      <label>${t('steigerung_einnahmen_0', hq('steig_ein'))} <span class="nw"><input id="p_se" type="number" step="0.1" value="${P.income_increase_percent_pa ?? 0}" style="width:64px"> ${t('pct_pa')}</span></label>
+      <label>${t('pp_steig_ausgaben')} <span class="nw"><input id="p_sa" type="number" step="0.1" value="${P.expense_rate_own ? P.expense_increase_percent_pa ?? '' : ''}" placeholder="${t('inflation')}" style="width:112px"> ${t('pct_pa')}</span></label>
+      <label>${t('rendite_wertpapiere_anlagen_0', hq('rendite'))} <span class="nw"><input id="p_rendite" type="number" step="0.1" value="${P.return_percent_pa ?? 0}" style="width:64px"> ${t('pct_pa')}</span></label>
       <button id="p_save" class="small">${t('uebernehmen')}</button><button id="p_reset" class="small secondary" title="${t('alle_planeinstellungen_dieses_bereichs')}">${t('plan_zuruecksetzen')}</button></div></div>`;
 }
 // what a changed rule sits above (your own values and rules further down), for the question: keep them or replace them
@@ -4191,25 +4241,26 @@ function vPlanExtras(D) {
   // report plans the loan by (the name of its row there)
   const accRow = id => D.balance.rows.find(r => r.id === id);
   const loanIds = [...new Set(fin.filter(z => z.account && (z.kind === 'repayment' || z.kind === 'interest')).map(z => z.account))].filter(id => accRow(id) && accRow(id).name);
-  let h = `<h2>${t('darlehensplan')}</h2><div class="note">${t('zins_auf_den_fortgeschriebenen_restsal')}</div><div class="wrap auto" data-ex="planning.loans"><table class="plain"><thead><tr><th>${t('darlehen')}</th><th>${t('zins_p_a')}</th><th>${t('modell')}</th><th>${t('zahlung_je_monat_leer_durchschnitt')}</th><th></th></tr></thead><tbody>`;
+  let h = `<h2>${t('darlehensplan')} ${hq('darlehensplan')}</h2><div class="wrap auto" data-ex="planning.loans"><table class="plain pl-form"><thead><tr><th>${t('darlehen')}</th><th class="num">${t('zins_p_a')}</th><th>${t('modell')}</th><th class="num">${t('zahlung_je_monat')}</th><th></th></tr></thead><tbody>`;
   for (const id of loanIds) {
     const r = accRow(id), name = r.name, shown = loanIds.some(x => x !== id && accRow(x).name === name) ? CP(r.path || name) : name;
     const d = (P.loans || {})[name] || {}; const cfgLoan = loans[id];          // (the booking rule of this very account)
     // the model as it is calculated: set here, else the booking rule's -- a click on ✓ (to change the payment) keeps it
     const MODEL = {remaining_debt_monthly: t('restschuld_monatlich'), yearly_base: t('jahresbasis_31_12')}, md = d.model || (cfgLoan || {}).model || 'remaining_debt_monthly';
-    h += `<tr data-loan="${esc(name)}"><td>${esc(shown)}${cfgLoan ? `<span class="tag">${t('regel')} ` + esc(MODEL[cfgLoan.model] || cfgLoan.model || '') + '</span>' : ''}</td><td class="num"><input type="number" step="0.01" class="lz" value="${d.interest_percent_pa ?? ''}" style="width:90px"></td><td><select class="lm">${Object.entries(MODEL).map(([k, l]) => `<option value="${k}" ${md === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td class="num"><input type="number" step="0.01" class="lp" value="${d.payment ?? ''}" style="width:110px"></td><td><button class="small save-loan" title="${t('uebernehmen')}">✓</button></td></tr>`;
+    h += `<tr data-loan="${esc(name)}"><td>${esc(shown)}${cfgLoan ? `<span class="tag">${t('regel')} ` + esc(MODEL[cfgLoan.model] || cfgLoan.model || '') + '</span>' : ''}</td><td class="num" data-l="${t('zins_p_a')}"><input type="number" step="0.01" class="lz" value="${d.interest_percent_pa ?? ''}" style="width:90px"></td><td data-l="${t('modell')}"><select class="lm">${Object.entries(MODEL).map(([k, l]) => `<option value="${k}" ${md === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td class="num" data-l="${t('zahlung_je_monat')}"><input type="number" step="0.01" class="lp" value="${d.payment ?? ''}" placeholder="${t('durchschnitt')}" aria-label="${esc(t('zahlung_je_monat') + ', ' + shown)}" style="width:130px"></td><td><button class="small save-loan" title="${t('uebernehmen')}">✓</button></td></tr>`;
   }
   if (!loanIds.length) h += `<tr><td colspan="5" class="muted">${t('keine_darlehenszeilen_im_kapitalfluss')}</td></tr>`;
   h += '</tbody></table></div>';
   const leafs = D.balance.rows.filter(r => !r.group && r.role !== 'cash');
   const others = Object.entries((S.DATA && S.DATA.area_names) || {}).filter(([k]) => k !== S.area);
-  h += `<h2>${t('wertentwicklung_je_konto_0', hq('rendite'))}</h2><div class="note">${t('jaehrliche_wertaenderung_in_prozent_ba', hq('wert_bereich'))}</div><div class="wrap auto" data-ex="planning.appreciation"><table class="plain"><thead><tr><th>${t('konto_2')}</th><th>${t('position')}</th><th>${t('pct_pa')}</th><th>${t('basis_optional')}</th><th>${t('kopplung_an_bereich')}</th><th>${t('anteil')}</th><th></th></tr></thead><tbody>`;
+  h += `<h2>${t('wertentwicklung_je_konto_0', hq('wertentwicklung'))}</h2><div class="wrap auto" data-ex="planning.appreciation"><table class="plain pl-form pl-acc"><thead><tr><th>${t('konto_2')}</th><th>${t('position')}</th><th class="num">${t('pct_pa')}</th><th class="num">${t('basis_eur')}</th><th>${t('kopplung_an_bereich')} ${hq('wert_bereich')}</th><th class="num">${t('anteil')}</th><th></th></tr></thead><tbody>`;
+  const ownArea = BN() + ' / ', shortPath = p => String(p || '').startsWith(ownArea) ? String(p).slice(ownArea.length) : p;          // the area is chosen above: not in every row again
   const ap = P.appreciation || {}, apHas = k => k != null && Object.prototype.hasOwnProperty.call(ap, k);
   for (const r of leafs) {
     // set under the account's id: two accounts of one name are two rows, each with its own. An entry under its name or path
     // counts first, as the report reads it -- it stays where it is
     const key = [r.name, r.path].find(apHas) || r.id, w = ap[key] || {};
-    h += `<tr data-acct="${esc(key)}"><td>${esc(r.path)}${r.inactive ? `<span class="tag">${t('ausgeblendet')}</span>` : ''}</td><td class="small">${(ROLE[r.role] || [r.role])[0]}</td><td class="num"><input type="number" step="0.1" class="wp" value="${esc(w.percent_pa ?? '')}" style="width:80px"></td><td class="num"><input type="number" step="1" class="wb" value="${esc(w.base ?? '')}" style="width:130px"></td><td><select class="wbr"><option value="">–</option>${others.map(([k, n]) => `<option value="${esc(k)}" ${w.area === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td class="num"><input type="number" step="0.01" min="0" max="1" class="wa" value="${esc(w.share ?? '')}" placeholder="1" style="width:70px"></td><td><button class="small save-wert" title="${t('uebernehmen')}">✓</button></td></tr>`;
+    h += `<tr data-acct="${esc(key)}"><td>${esc(shortPath(r.path))}${r.inactive ? `<span class="tag">${t('ausgeblendet')}</span>` : ''}</td><td class="small">${(ROLE[r.role] || [r.role])[0]}</td><td class="num" data-l="${t('pct_pa')}"><input type="number" step="0.1" class="wp" value="${esc(w.percent_pa ?? '')}" style="width:80px"></td><td class="num" data-l="${t('basis_eur')}"><input type="number" step="1" class="wb" value="${esc(w.base ?? '')}" placeholder="${t('saldo')}" aria-label="${esc(t('basis_eur') + ', ' + shortPath(r.path))}" style="width:130px"></td><td data-l="${t('kopplung_an_bereich')}"><select class="wbr"><option value="">–</option>${others.map(([k, n]) => `<option value="${esc(k)}" ${w.area === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td><td class="num" data-l="${t('anteil')}"><input type="number" step="0.01" min="0" max="1" class="wa" value="${esc(w.share ?? '')}" placeholder="1" aria-label="${esc(t('anteil') + ', ' + shortPath(r.path))}" style="width:70px"></td><td><button class="small save-wert" title="${t('uebernehmen')}">✓</button></td></tr>`;
   }
   h += '</tbody></table></div>';
   // planned events
@@ -4225,16 +4276,16 @@ function vPlanExtras(D) {
   // a new event: the first plan month (the month after the running one, by the calendar here -- not UTC's, not the 31st plus a month)
   const nextM = (D.plan_months || [])[0] || (() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
   const evRow = (e, isNew) => `<div class="ev-row item" data-id="${esc(e.id || '')}"><div class="grow">
-    <div class="row tight"><input type="text" class="ev-text" value="${esc(e.text || '')}" placeholder="${t('bezeichnung_z_b_rueckzahlung_unternehm')}" style="width:260px">
+    <div class="row tight"><input type="text" class="ev-text" value="${esc(e.text || '')}" placeholder="${t('bezeichnung')}">
       <select class="ev-art" aria-label="${t('art')}">${[['reallocation', t('umschichtung')], ['expense', t('ausgabe')], ['income', t('einnahme')]].map(([v, l]) => `<option value="${v}" ${(e.kind || 'reallocation') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="chk small">${t('betrag')} <input type="number" step="0.01" class="ev-betrag" value="${esc(e.amount ?? '')}" style="width:120px"></label>
       <label class="chk small">${t('monat_2')} <input type="month" class="ev-monat" value="${esc(e.month || (isNew ? nextM : ''))}"></label>
-      <select class="ev-wdh">${Object.entries(WH).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="chk small">${t('bis')} <input type="month" class="ev-bis" value="${esc(e.date_to || '')}" title="${t('enddatum_bei_wiederholung_leer_horizon')}"></label></div>
-    <div class="row tight"><label class="chk small">${t('von')} <select class="ev-von">${kOpt(e.date_from)}</select></label><span class="muted">→</span><label class="chk small">${t('nach')} <select class="ev-nach">${kOpt(e.after)}</select></label>
+      <span class="ev-rep"><select class="ev-wdh">${Object.entries(WH).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="chk small">${t('bis')} <input type="month" class="ev-bis" value="${esc(e.date_to || '')}" title="${t('enddatum_bei_wiederholung_leer_horizon')}"></label></span></div>
+    <div class="row tight"><label class="chk small">${t('von')} <select class="ev-von">${kOpt(e.date_from)}</select></label><label class="chk small"><span class="muted" aria-hidden="true">→</span> ${t('nach')} <select class="ev-nach">${kOpt(e.after)}</select></label>
       <label class="chk small"><input type="checkbox" class="ev-aktiv" ${e.active !== false ? 'checked' : ''}> ${t('aktiv')}</label>
       <button class="small ev-save">${e.id ? t('speichern') : t('hinzufuegen')}</button>${e.id ? `<button class="small danger ev-del">${t('loeschen')}</button>` : ''}</div></div></div>`;
-  h += `<h2>${t('geplante_ereignisse_0', hq('event'))}</h2><div class="note">${t('umschichtung_betrag_geht_von_von')}</div><div class="list" data-ex="planning.events">`;
+  h += `<h2>${t('geplante_ereignisse_0', hq('event'))}</h2><div class="list" data-ex="planning.events">`;
   for (const e of evs) h += evRow(e, false);
   h += evRow({}, true) + '</div>';
   return h;
@@ -4598,8 +4649,10 @@ function cfDrawBridge(which = 'liq') {
   const W = Math.max(280, el.clientWidth), rh = r => r.kind === 'tot' || r.depth === 0 ? 24 : r.depth === 1 ? 21 : 19, rowsH = list.reduce((a, r) => a + rh(r), 0) + 6, AX = 18, H = rowsH + AX;
   const cw = r => r.depth ? 6.1 : 6.9, ind = r => 3 + r.depth * 10, disc = 10;          // parts one step further in
   const need = r => ind(r) + disc + r.label.length * cw(r) + (r.act && !r.depth ? 11 : 0) + (r.abbr ? 24 : 0) + 4;
-  // the names take the room of the main rows -- the same whatever is open (longer names of parts are shortened, the full name on hover)
-  const nameW = Math.min(W * 0.45, Math.max(Math.min(W * 0.32, 180), ...tree.map(r => need({...r, depth: 0})))), numW = 66, chW = has ? 44 : 0, L = nameW + 6, R = W - numW - chW - 8;
+  // the names take the room of the main rows -- the same whatever is open (longer names of parts are shortened, the full name on hover);
+  // where the chart is wide enough, the room of their parts one level in as well ("Wertpapiere & Geldanlagen" whole at the Mac)
+  const partsW = W >= 480 ? tree.flatMap(r => (r.kids || []).map(k => need({...k, depth: 1, act: null}))) : [];
+  const nameW = Math.min(W * 0.45, Math.max(Math.min(W * 0.32, 180), ...tree.map(r => need({...r, depth: 0})), ...partsW)), numW = 66, chW = has ? 44 : 0, L = nameW + 6, R = W - numW - chW - 8;
   const lo0 = Math.min(0, ...list.map(r => Math.min(r.a, r.b))), hi0 = Math.max(0, ...list.map(r => Math.max(r.a, r.b)));
   // zoomed in (a range dragged on the chart): that range fills the width, longer bars are cut at the edge and marked
   const zs = S[P.zoom], z = zs && zs[1] > zs[0] && zs[0] < hi0 && zs[1] > lo0 ? zs : null;
@@ -4728,10 +4781,12 @@ function cfDrawMonths() {
   bs.forEach((b, i) => { const yn = y(b.net); if (b.net >= y0 - 0.005 && b.net <= y1 + 0.005 && Math.abs(yn - y(0)) >= 4) g += `<line class="cf-net" x1="${(x(i) - over * 0.7).toFixed(1)}" x2="${(x(i) + bw + over * 0.7).toFixed(1)}" y1="${yn.toFixed(1)}" y2="${yn.toFixed(1)}"/>`; });
   const t2 = H1 + gapH, z2 = t2 + H2 / 2, y2 = v => z2 - Math.max(-nmax, Math.min(nmax, v)) / nmax * (H2 / 2 - 2);
   g += `<text class="cf-sub-l" x="4" y="${(t2 - (upCut2 ? 25 : 15)).toFixed(1)}">${esc(t('cf_veraenderung_nv'))}</text>`;          // a little room below the title
-  // its scale: the top, the middle (0) and the bottom labelled, halfway a faint line
+  // its scale: the top, the middle (0) and the bottom labelled, halfway a faint line -- in thousands where the scale above it speaks
+  // in thousands and this one ends on whole hundreds of them (not +5T there and +5.000 here; a smaller or zoomed one: as it is)
+  const ref2 = zNw === 1 && nmax >= 1000 && nmax < 1e4 && ref >= 1e4 && ref < 1e6 ? 1e4 : nmax;
   for (const v of [nmax, nmax / 2, 0, -nmax / 2, -nmax]) {
     const yy = y2(v), lab = v === 0 || Math.abs(v) === nmax;
-    g += `<line class="cf-grid-l${v === 0 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}"/>` + (lab ? `<text class="cf-tick" x="${P.l - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end">${(v > 0 ? '+' : '') + Fk(v, W >= 640, nmax)}</text>` : '');
+    g += `<line class="cf-grid-l${v === 0 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}"/>` + (lab ? `<text class="cf-tick" x="${P.l - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end">${(v > 0 ? '+' : '') + Fk(v, W >= 640, ref2)}</text>` : '');
   }
   bs.forEach((b, i) => {
     for (const sign of [1, -1]) {
@@ -4824,11 +4879,14 @@ function cfDrawPie() {
   const arc = (a0, a1, ri, ro) => { const big = a1 - a0 > Math.PI ? 1 : 0;
     return `M${pt(ro, a0, cx, cy)}A${ro},${ro} 0 ${big} 1 ${pt(ro, a1, cx, cy)}L${pt(ri, a1, cx, cy)}A${ri},${ri} 0 ${big} 0 ${pt(ri, a0, cx, cy)}Z`; };
   const kv = (k, v, cls) => `<span>${esc(k)}</span><b class="${cls || ''}">${v}</b>`;
+  // a slice's colour as it is drawn (app.css: the position's red or green mixed into the card's ground by --k), for the share inside it
+  const pieK = i => Math.round(100 - i * (55 / Math.max(1, n - 1))), baseRgb = cssRgb(up ? '--pos' : '--neg'), headRgb = cssRgb('--head'), restRgb = cssRgb('--cf-unk');
+  const sliceRgb = (e, i) => e.rest ? restRgb : baseRgb.map((v, c) => v * pieK(i) / 100 + headRgb[c] * (1 - pieK(i) / 100));
   let g = '';
   const labels = [], geoTip = [];
   items.forEach((e, i) => {
     const {a0: s0, a1: s1, mid} = geo[i], a0 = s0 + gap / 2, a1 = Math.max(s1 - gap / 2, a0 + 0.002);
-    const shade = e.rest ? '' : `style="--k:${Math.round(100 - i * (55 / Math.max(1, n - 1)))}%"`;
+    const shade = e.rest ? '' : `style="--k:${pieK(i)}%"`;
     const ps = e.parts.slice().sort((x, y) => y.v - x.v), shown = ps.slice(0, NCAT), rest = ps.slice(NCAT), other = rest.reduce((s2, d) => s2 + d.v, 0);
     const segs = shown.map((d, k) => ({...d, key: 'cat' + (k + 1)})).concat(other >= 0.5 ? [{label: t('cf_uebrige', rest.length), v: other, key: 'cat0', p: cfRestP(rest, P0.prev)}] : []);
     let sub = '', b = a0; const sum = segs.reduce((s2, d) => s2 + d.v, 0) || 1;
@@ -4842,7 +4900,7 @@ function cfDrawPie() {
     // its share, small, inside the slice where the box fits between the ring's edges and the slice's sides
     const pc = cfPct(e.v, total) + ' %', pw = pc.length * 5.6 + 4, ph = 10, rm = (R0 + R1) / 2, sn = Math.abs(Math.sin(mid)), cs = Math.abs(Math.cos(mid));
     const share = pw * sn + ph * cs <= R1 - R0 - 3 && pw * cs + ph * sn <= (a1 - a0) * rm - 4
-      ? `<text class="cf-pie-p" x="${(cx + rm * Math.sin(mid)).toFixed(1)}" y="${(cy - rm * Math.cos(mid) + 3.5).toFixed(1)}" text-anchor="middle">${pc}</text>` : '';
+      ? `<text class="cf-pie-p" style="fill:${inkOn(sliceRgb(e, i))}" x="${(cx + rm * Math.sin(mid)).toFixed(1)}" y="${(cy - rm * Math.cos(mid) + 3.5).toFixed(1)}" text-anchor="middle">${pc}</text>` : '';
     geoTip[i] = tip;
     g += `<g class="cf-pie-sl${st}" data-cftip="${tip}" data-pie="${i}" tabindex="0" aria-pressed="${i === sel}" aria-label="${esc(e.label + ': ' + cfEur(e.v))}"><path class="cf-pie-a${e.rest ? ' rest' : ''}" ${shade} d="${arc(a0, a1, R0, R1)}"/>${share}${sub}</g>`;
     if (sel < 0) labels.push({e, i, mid, ch, tip, r: R1, main: true});          // the positions: close to the ring (its outer ring of categories only shows on hover)
@@ -4874,15 +4932,19 @@ function cfDrawPie() {
     let yPrev = -Infinity; for (const l of ls) { l.ly = Math.max(l.y, yPrev + LH, 18); yPrev = l.ly; }
     let over = (ls.length ? ls[ls.length - 1].ly : 0) - (H - 16); for (let k = ls.length - 1; k >= 0 && over > 0; k--) { ls[k].ly -= over; over = k ? Math.max(0, ls[k - 1].ly - (ls[k].ly - LH)) : 0; }
   }
-  const maxCh = Math.max(4, Math.floor(labW / CW)), CWM = 7.1;          // the positions a little larger than their categories
+  const CWM = 7.1;          // the positions a little larger than their categories
   // a label answers a click over its whole area, also between its two lines (an invisible box behind them)
-  const hw = (l, name) => Math.min(labW + 22, Math.max(name.length + (l.key ? 2 : 0), (F0(l.e.v) + (l.ch ? ' ' + l.ch.txt : '')).length) * (l.main ? CWM : CW) + 8);
+  const hw = (l, name) => Math.max(name.length + (l.key ? 2 : 0), (F0(l.e.v) + (l.ch ? ' ' + l.ch.txt : '')).length) * (l.main ? CWM : CW) + 8;
   for (const l of labels) {
     const tx = l.right ? cx + l.r + 22 : cx - l.r - 22, anchor = l.right ? 'start' : 'end';
     const ex = cx + (l.r + 3) * Math.sin(l.mid), ey = cy - (l.r + 3) * Math.cos(l.mid), kx = l.right ? tx - 5 : tx + 5;
-    const mc = l.main ? Math.floor((labW + R2 - R1) / CWM) : maxCh, name = l.e.label.length > mc ? l.e.label.slice(0, mc - 1) + '…' : l.e.label;
+    // the name whole where the room beside the ring holds it (measured, not guessed by letters); a little smaller where that makes
+    // it fit; only then shortened (whole on hover)
+    const px = l.main ? 12.5 : 11.5, roomN = (l.right ? W - tx : tx) - 2 - (l.key ? textW('● ', px) : 0);
+    let name = l.e.label, sm = false;
+    if (textW(name, px) > roomN) { if (textW(name, px - 1.5) <= roomN) sm = true; else { while (name.length > 3 && textW(name + '…', px) > roomN) name = name.slice(0, -1); name += '…'; } }
     g += `<path class="cf-pie-lead" d="M${ex.toFixed(1)},${ey.toFixed(1)}L${kx.toFixed(1)},${(l.ly - 4).toFixed(1)}"/>`
-      + `<g class="cf-pie-lab${l.main ? ' main' : ''}" data-cftip="${l.tip}" data-pie="${l.i}"${l.kats && l.kats.length ? ` data-kats="${esc(JSON.stringify(l.kats))}" data-name="${esc(l.e.label)}"${l.est ? ' data-est="1"' : ''} tabindex="0"` : ''}><rect class="cf-pie-hit" x="${(l.right ? tx - 4 : tx - hw(l, name) + 4).toFixed(1)}" y="${(l.ly - 19).toFixed(1)}" width="${hw(l, name).toFixed(1)}" height="32"/><text x="${tx.toFixed(1)}" y="${(l.ly - 6).toFixed(1)}" text-anchor="${anchor}" class="cf-pie-n">${l.key ? `<tspan class="cf-pie-k ${l.key}">● </tspan>` : ''}${esc(name)}</text>`
+      + `<g class="cf-pie-lab${l.main ? ' main' : ''}" data-cftip="${l.tip}" data-pie="${l.i}"${l.kats && l.kats.length ? ` data-kats="${esc(JSON.stringify(l.kats))}" data-name="${esc(l.e.label)}"${l.est ? ' data-est="1"' : ''} tabindex="0"` : ''}><rect class="cf-pie-hit" x="${(l.right ? tx - 4 : tx - hw(l, name) + 4).toFixed(1)}" y="${(l.ly - 19).toFixed(1)}" width="${hw(l, name).toFixed(1)}" height="32"/><text x="${tx.toFixed(1)}" y="${(l.ly - 6).toFixed(1)}" text-anchor="${anchor}" class="cf-pie-n${sm ? ' sm' : ''}">${l.key ? `<tspan class="cf-pie-k ${l.key}">● </tspan>` : ''}${esc(name)}</text>`
       + `<text x="${tx.toFixed(1)}" y="${(l.ly + 9).toFixed(1)}" text-anchor="${anchor}" class="cf-pie-m">${esc(F0(l.e.v))}${l.ch ? `<tspan class="${l.ch.cls}"> ${esc(l.ch.txt)}</tspan>` : ''}</text></g>`;
   }
   // the middle: the total and its change (hovering it names both periods and the amounts) -- or the position kept open
@@ -4969,7 +5031,7 @@ function cfDrawHeat() {
     return Math.abs(p) < 0.5 ? (Math.abs(v) < 0.5 ? '±0%' : '✦') : pctCell((v - p) / Math.abs(p) * 100); };          // new: its mark, as in the cells
   const every = Math.max(1, Math.ceil(ms.length * 34 / Math.max(1, el.clientWidth * 0.66)));          // names that fit
   const kv = (k, v) => `<span>${esc(k)}</span><b>${v}</b>`;
-  let h = `<div class="cf-heat${up ? ' ein' : ''}${chgMode ? ' chg' : ''}"${chgMode ? ' data-ex="cashflow.heatmap.change"' : ''} style="--ch:${Math.round(Math.max(18, Math.min(32, 240 / rows.length)))}px;grid-template-columns:minmax(90px, 24%) repeat(${ms.length}, minmax(0, 1fr)) auto"><span></span>${ms.map((m, i) => { const on = (ms.length - 1 - i) % every === 0, first = ms.findIndex((x, j) => (ms.length - 1 - j) % every === 0) === i; return `<span class="cf-heat-m">${on ? esc(lab(m, (first || m.endsWith('-01')) && every * el.clientWidth * 0.66 / ms.length >= 46)) : ''}</span>`; }).join('')}<span class="cf-heat-m cf-heat-avg" title="${esc(t(chgMode ? 'cf_heat_vj_ges' : 'cf_schnitt_monat'))}">${chgMode ? '±' : 'Ø'}</span>`;
+  let h = `<div class="cf-heat${up ? ' ein' : ''}${chgMode ? ' chg' : ''}"${chgMode ? ' data-ex="cashflow.heatmap.change"' : ''} style="--ch:${Math.round(Math.max(18, Math.min(32, 240 / rows.length)))}px;grid-template-columns:minmax(108px, 24%) repeat(${ms.length}, minmax(0, 1fr)) auto"><span></span>${ms.map((m, i) => { const on = (ms.length - 1 - i) % every === 0, first = ms.findIndex((x, j) => (ms.length - 1 - j) % every === 0) === i; return `<span class="cf-heat-m">${on ? esc(lab(m, (first || m.endsWith('-01')) && every * el.clientWidth * 0.66 / ms.length >= 46)) : ''}</span>`; }).join('')}<span class="cf-heat-m cf-heat-avg" title="${esc(t(chgMode ? 'cf_heat_vj_ges' : 'cf_schnitt_monat'))}">${chgMode ? '±' : 'Ø'}</span>`;
   CF.heat.rows.forEach((r, ri) => {
     const open = r.none || r.paths.size, S2 = r.total ? scT : sc;
     if (r.total) h += `<span class="cf-heat-sep"></span>`;
@@ -5070,18 +5132,32 @@ function cfDrawFlow() {
   const allKeys = []; { const walk = (e, side, parent) => { const key = keyOf(e, side, parent); if (e.kids && e.kids.length > 1) { allKeys.push(key); e.kids.forEach(k => walk(k, side, key)); } };
     F.src.forEach(e => walk(e, 's', null)); F.use.forEach(e => walk(e, 'u', null)); }
   CF.flowAll = allKeys;          // a click beside the bands: all open -- or, when any is, all closed (a normal pointer there)
-  // amounts short (17,4T): the names take less room, the bands more
-  // half width: the amount small below the name, both as short as they can be -- the bands keep the middle
-  const amt = v => Fs(v);
-  // the names take a fixed share of the width -- opening an item never narrows the bands (longer names shortened, whole on hover)
+  // amounts in one unit for the whole chart (not 17,4T beside 8.660): whole euros while all are below 100T, thousands from then
+  // on (millions as they come) -- the exact amount is in the tooltip
+  const big = Math.max(0, ...L0.concat(R0).map(e => Math.abs(e.v)));
+  const amt = v => big < 1e5 ? F0(v) : Math.abs(v) >= 1e6 ? Fs(v) : (v / 1e3).toLocaleString(LOCALE, {maximumFractionDigits: Math.abs(v) < 1e5 ? 1 : 0}) + t('tsd_kurz');
+  // the names take a fixed share of the width -- opening an item never narrows the bands
   const W = Math.max(300, el.clientWidth), narrow = W < 760;
-  const LW = narrow ? Math.max(90, W * 0.27) : Math.min(220, W * 0.24), RW = LW, nodeW = 8, gap = 5, tiny = W < 480, LH = tiny ? 28 : 18, HEAD = 13;          // iPhone: the amount below the name          // a name and its amount on one line; an opened group: a row above
+  const LW = narrow ? Math.max(90, W * 0.3) : Math.min(220, W * 0.24), RW = LW, nodeW = 8, gap = 5, tiny = W < 480, LINE = 13, HEAD = 13;
+  // a name and its amount: on one line where both fit (the iPhone: the amount small on a line of its own); else the name on two
+  // lines, broken at a word -- the rest shares its line with the amount. A single word a little too wide is set smaller; only
+  // what fits neither way is shortened (whole on hover). Measured, not guessed by letters. Rows: [name, amount, smaller]
+  const LAB = new Map(), roomPx = LW - 8, wide = (s, px = 12) => textW(s, px);
+  const labOf = e => { if (LAB.has(e)) return LAB.get(e);
+    const a = amt(e.v), lab = (e.more ? '▸ ' : '') + e.label, own = tiny ? [['', a]] : [], wa = tiny ? 0 : wide(a) + 5;
+    const one = s => { const room = roomPx - wa; if (wide(s) <= room) return [s, tiny ? '' : a, false];
+      if (!s.includes(' ') && wide(s, 10) <= room) return [s, tiny ? '' : a, true];
+      let c = s; while (c.length > 3 && wide(c + '…') > room) c = c.slice(0, -1); return [c + '…', tiny ? '' : a, false]; };
+    let at = -1; for (let i = 2; i < lab.length - 1; i++) if (lab[i] === ' ' && wide(lab.slice(0, i)) <= roomPx) at = i;
+    const rows = wide(lab) + wa <= roomPx || at < 0 ? [one(lab), ...own] : [[lab.slice(0, at), '', false], one(lab.slice(at + 1)), ...own];
+    LAB.set(e, rows); return rows; };
+  const labH = e => labOf(e).length * LINE + (tiny ? 2 : 5);
   // beside another chart in the same row: as tall as that one's content (its plot -- not the card, which the row stretches)
   el.innerHTML = ''; const card = el.closest('.cf-card'), ct = card ? card.getBoundingClientRect().top : 0;
   const sib = card && card.classList.contains('cf-half') ? [card.previousElementSibling, card.nextElementSibling].find(x => x && x.classList.contains('cf-half') && Math.abs(x.getBoundingClientRect().top - ct) < 2) : null;
   const sp = sib && $('.cf-plot', sib), room = sp ? Math.min(640, sp.getBoundingClientRect().bottom - el.getBoundingClientRect().top) : 0;
   const heads = list => list.filter((e, i) => e.parentKey && (i === 0 || list[i - 1].parentKey !== e.parentKey)).length;
-  const n = Math.max(L0.length * (LH + 3) + heads(L0) * HEAD, R0.length * (LH + 3) + heads(R0) * HEAD), H = Math.max(200, n + 22 + (tiny ? 12 : 0), room), top = 16, bot = H - 6 - (tiny ? 12 : 0);       // beside a taller card: its height
+  const need = list => list.reduce((s, e) => s + labH(e) + 3, 0) + heads(list) * HEAD, n = Math.max(need(L0), need(R0)), H = Math.max(200, n + 22 + (tiny ? 12 : 0), room), top = 16, bot = H - 6 - (tiny ? 12 : 0);       // beside a taller card: its height
   const avail = side => (bot - top) - gap * (side.length - 1);
   let k = Math.min(avail(L0), avail(R0)) / F.total;
   for (let i = 0; i < 6; i++) { const over = Math.max(...[L0, R0].map(sd => sd.reduce((a, e) => a + Math.max(1.5, e.hv * k), 0) - avail(sd))); if (over <= 0.5) break; k *= Math.max(0.1, 1 - over / (bot - top)); }
@@ -5114,7 +5190,10 @@ function cfDrawFlow() {
   let gi = 0;
   const grad = (e, left) => { const id = 'cffl' + (gi++), own = sc(e);
     defs += `<linearGradient id="${id}" x1="0" x2="1" y1="0" y2="0">${left ? `<stop offset="0.7" stop-color="${own}"/><stop offset="1" stop-color="${midC}"/>` : `<stop offset="0" stop-color="${midC}"/><stop offset="0.3" stop-color="${own}"/>`}</linearGradient>`; return id; };
-  const share = (e, x, y, anchor) => e.h >= 15 && e.v / F.total >= 0.05 ? `<text class="cf-fl-p" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}">${cfPct(e.v, F.total)} %</text>` : '';
+  // (a share that would touch the total or the period standing above the middle is left out: the tooltip has it)
+  const midW = Math.max(textW(F0(F.total) + ' €', 11), textW(spanTxt, 10)) / 2 + 6, pctW = s => textW(s, 10.5);
+  const clear = (e, x, y, anchor) => { const s = cfPct(e.v, F.total) + ' %', x0 = anchor === 'end' ? x - pctW(s) : x, x1 = x0 + pctW(s); return y + 6 < mTop - 32 || y - 8 > mTop - 2 || x1 < xM - midW || x0 > xM + midW; };
+  const share = (e, x, y, anchor) => e.h >= 15 && e.v / F.total >= 0.05 && clear(e, x, y, anchor) ? `<text class="cf-fl-p" style="fill:${inkOn(rgbOf(sc(e)))}" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}">${cfPct(e.v, F.total)} %</text>` : '';
   // a click: an item with parts opens them; a part that has none closes its group again (on the band or its name)
   const tgt = e => e.more ? ` data-fl="${esc(e.key)}" tabindex="0" role="button" aria-expanded="false"` : e.parentKey ? ` data-fl="${esc(e.parentKey)}" tabindex="0" role="button" aria-expanded="true"` : '';
   const tcls = e => e.more ? ' more' : e.parentKey ? ' back' : '';
@@ -5142,18 +5221,18 @@ function cfDrawFlow() {
     + `<text class="cf-fl-mid cf-fl-span" x="${xM.toFixed(1)}" y="${(mTop - 21).toFixed(1)}" text-anchor="middle">${esc(spanTxt)}</text>`;          // the period, small above the total
   // names beside the bars: at their middle, pushed apart where bars are thin (a short line leads to the bar); opened parts carry
   // their item's name, and a row to close them again
-  const labels = (list, left) => { let yPrev = -Infinity;
-    const out = list.map((e, i) => { const head = !!e.parentKey && (i === 0 || list[i - 1].parentKey !== e.parentKey), gapY = LH + (head ? HEAD : 0);
-      const y = Math.max(e.y + e.h / 2, yPrev + gapY, top + 6 + (head ? HEAD : 0)); yPrev = y; return {e, y, head, gapY}; });
-    let over = out.length ? out[out.length - 1].y - (bot - 4) : 0; for (let i = out.length - 1; i >= 0 && over > 0; i--) { out[i].y -= over; over = i ? Math.max(0, out[i - 1].y - (out[i].y - out[i].gapY)) : 0; }
-    const room = Math.floor((LW - 14) / 6.3);          // characters for the name and its amount (iPhone: the name alone)
-    return out.map(({e, y, head}) => { const x = left ? xL - 6 : xR + nodeW + 6, disc = e.more ? '▸ ' : '', mid = e.y + e.h / 2;
-      const a = amt(e.v), fit = tiny ? room : Math.max(4, room - a.length - 1), lab = disc + e.label, nm = lab.length > fit ? lab.slice(0, Math.max(3, fit - 1)) + '…' : lab;
-      const close = head ? `<text class="cf-fl-up" data-fl="${esc(e.parentKey)}" x="${x.toFixed(1)}" y="${(y - (tiny ? 15 : 12)).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">▾ ${esc(e.parentLabel || '')}</text>` : '';
+  const labels = (list, left) => { let yPrev = -Infinity, hPrev = 0;
+    // (a label's y is the middle of its lines; the next one stands half of both heights below it)
+    const out = list.map((e, i) => { const head = !!e.parentKey && (i === 0 || list[i - 1].parentKey !== e.parentKey), hh = labH(e), gapY = (i ? (hPrev + hh) / 2 : 0) + (head ? HEAD : 0);
+      const y = Math.max(e.y + e.h / 2, yPrev + gapY, top + hh / 2 - 3 + (head ? HEAD : 0)); yPrev = y; hPrev = hh; return {e, y, head, gapY, hh}; });
+    let over = out.length ? out[out.length - 1].y + out[out.length - 1].hh / 2 - 5 - bot : 0; for (let i = out.length - 1; i >= 0 && over > 0; i--) { out[i].y -= over; over = i ? Math.max(0, out[i - 1].y - (out[i].y - out[i].gapY)) : 0; }
+    return out.map(({e, y, head, hh}) => { const x = left ? xL - 6 : xR + nodeW + 6, mid = e.y + e.h / 2, rows = labOf(e), anchor = left ? 'end' : 'start';
+      const close = head ? `<text class="cf-fl-up" data-fl="${esc(e.parentKey)}" x="${x.toFixed(1)}" y="${(y - hh / 2 - (tiny ? 1 : 3)).toFixed(1)}" text-anchor="${anchor}">▾ ${esc(e.parentLabel || '')}</text>` : '';
       return close + (Math.abs(y - mid) > 2 ? `<path class="cf-fl-lead" d="M${(left ? xL - 1 : xR + nodeW + 1).toFixed(1)},${mid.toFixed(1)}L${(left ? xL - 5 : xR + nodeW + 5).toFixed(1)},${y.toFixed(1)}"/>` : '')
         + `<g class="cf-fl-l${tcls(e)}"${e.more || e.parentKey ? ` data-fl="${esc(e.more ? e.key : e.parentKey)}"` : ''} data-cftip="${tipOf(e)}">`
-        + (tiny ? `<text class="cf-fl-t" x="${x.toFixed(1)}" y="${(y - 2).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">${esc(nm)}</text><text class="cf-fl-t cf-fl-v cf-fl-v2" x="${x.toFixed(1)}" y="${(y + 10).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">${esc(a)}</text>`
-          : `<text class="cf-fl-t" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">${esc(nm)} <tspan class="cf-fl-v">${esc(a)}</tspan></text>`) + `</g>`; }).join(''); };
+        + rows.map(([nm, a, sm], k) => { const yy = (y + 4 + (k - (rows.length - 1) / 2) * LINE).toFixed(1);
+          return !nm ? `<text class="cf-fl-t cf-fl-v cf-fl-v2" x="${x.toFixed(1)}" y="${yy}" text-anchor="${anchor}">${esc(a)}</text>`
+            : `<text class="cf-fl-t${sm ? ' sm' : ''}" x="${x.toFixed(1)}" y="${yy}" text-anchor="${anchor}">${esc(nm)}${a ? ` <tspan class="cf-fl-v">${esc(a)}</tspan>` : ''}</text>`; }).join('') + `</g>`; }).join(''); };
   g += labels(L, true) + labels(R, false);
   el.innerHTML = `<svg class="cf-svg cf-fl" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t('cf_herkunft_verwendung'))}"><defs>${defs}</defs>${g}</svg>`;
 }
@@ -5397,13 +5476,13 @@ async function vSync() {
   const tage = t => r.newest && t ? Math.floor((new Date(r.newest.replace(' ', 'T')) - new Date(t.replace(' ', 'T'))) / 864e5) : null;
   const card = (t, v, d) => `<div class="card"><div class="l">${t}</div><div class="v s">${v}</div><div class="d">${d}</div></div>`;
   let h = `<div class="cards">
-    ${card('MoneyMoney', `<span class="dot ${mmState(st).cls}"></span>${mmState(st).text}`, m.running ? (m.locked ? t('zum_lesen_in_moneymoney_entsperren') : t('kontor_kann_lesen')) : t('kontor_rechnet_mit_dem_zuletzt'))}
+    ${card('MoneyMoney', `<span class="dot ${mmState(st).cls}"></span>${mmState(st).short}`, m.running ? (m.locked ? t('zum_lesen_in_moneymoney_entsperren') : t('kontor_kann_lesen')) : t('kontor_rechnet_mit_dem_zuletzt'))}
     ${card(t('banken_moneymoney'), r.newest ? esc(fmtZeit(r.newest)) : '–', t('neuester_bankabruf_in_moneymoney_den'))}
     ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_alle') + esc(z.interval_minutes) + t('minuten_wenn_moneymoney_laeuft_und') : t('automatischer_abgleich_ist_aus')) + '.')}
     ${hasRules() ? card(t('regeln_zuletzt_angewendet'), l ? esc(fmtZeit(l.time)) : '–', `${t('nur_wenn_sich_in_moneymoney')} <a href="#bookings">${t('nav_auto_buchungen')}</a>`) : ''}
   </div>
   <div class="toolbar"><button id="sync-now" ${OFFLINE.mode ? 'disabled' : ''}>${t('jetzt_synchronisieren')}</button><button id="sync-full" class="secondary" ${OFFLINE.mode ? 'disabled' : ''}>${t('alles_neu_lesen')}</button>${hq('sync_knoepfe')}<span class="sp"></span><a class="small" href="#log">${t('protokoll')}</a></div>
-  <div class="small muted sync-full-info">${t('voll_lesen_info', r.full_read && r.full_read.last ? esc(fmtZeit(r.full_read.last)) : '–', (r.full_read || {}).days || 30)}</div>`;
+  <div class="small muted sync-full-info">${t('voll_lesen_info', r.full_read && r.full_read.last ? esc(fmtZeit(r.full_read.last)) : '–')}</div>`;
   if (stale.length) h += `<div class="banner">${t('0_mehr_als_einen_tag', stale.length === 1 ? t('1_konto_liegt') : stale.length + t('konten_liegen'), esc(stale.map(k => { const d = tage(k.time); return d ? `${k.name} (${d} ${d === 1 ? t('tag') : t('tage')})` : k.name; }).join(', ')))}</div>`;
   if (m.problem_text) h += `<div class="banner err">${t('moneymoney_lief_am_0_kontor', esc(fmtZeit(m.problem_text.time)), esc(m.problem_text.text))}</div>`;
   return h;
@@ -5492,6 +5571,8 @@ async function bkRecalc(depth = 0) {
 // an account in the lists of bookings with its area below it, small and grey (account names repeat across areas)
 const areaOfAcct = id => { const k = (S.KONTEN || []).find(x => x.uuid === id), a = k && ((S.CFG || {}).areas || []).find(b => String(b.id) === String(k.area_id)); return a ? a.name : ''; };
 const acctCell = (name, id) => { const a = areaOfAcct(id); return esc(name) + (a ? `<div class="small muted">${esc(a)}</div>` : ''); };
+// in the lists of bookings: at the iPhone the kind stands below the account (its own column is left out there, so that the amount is in view)
+const bkAcct = (name, id, kind) => acctCell(name, id) + `<div class="small muted bk-art-m">${esc(kind)}</div>`;
 function vBuchungen(runs) {
   BOOK.runs = runs;
   // Auto-Buchungen: what the auto rules would book (waiting for approval) and have booked; the rules themselves under Auto-Regeln
@@ -5499,7 +5580,7 @@ function vBuchungen(runs) {
   const pending = l && l.dry_run && (l.proposals || []).length ? l.proposals.length : 0;
   const artL = {repayment: t('art_tilgung'), interest: t('art_zins'), value: t('art_wert'), mirror: t('art_spiegel')};
   let h = `<div class="toolbar">
-    ${pending ? `<button id="run-live" class="ico" ${local ? `title="${esc(t('jetzt_buchen_tip'))}"` : t('disabled_title_nur_am_mac')}>${ICON.check}<span>${t('jetzt_buchen')} (<span id="sel-n">${bkChosen(l)}</span>)</span></button>` : ''}
+    ${pending ? `<button id="run-live" class="ico" ${local ? `title="${esc(t('jetzt_buchen_tip'))}"` : t('disabled_title_mac_oder_iphone')}>${ICON.check}<span>${t('jetzt_buchen')} (<span id="sel-n">${bkChosen(l)}</span>)</span></button>` : ''}
     ${ask ? `<button id="bk-refresh" class="secondary ico" title="${esc(t('freigabe_aktualisieren_tip'))}" ${OFFLINE.mode ? 'disabled' : ''}>${ICON.refresh}<span>${t('aktualisieren')}</span></button>` : ''}
     <span class="sp"></span><a class="small" href="#accounts/rules" title="${esc(t('zu_den_regeln_tip'))}">${t('zu_den_regeln')}</a>
     <a class="mode-chip${ask ? '' : ' auto'}" href="#accounts/rules" title="${t(ask ? 'auto_buchen_aus' : 'auto_buchen_an')}">${ask ? ICON.hand : ICON.bolt}${t(ask ? 'modus_freigabe' : 'modus_automatisch')}</a>
@@ -5518,14 +5599,14 @@ function vBuchungen(runs) {
         const off = new Set([...BOOK.off].filter(k => keys.has(k)).concat(noted)), edits = Object.fromEntries(Object.entries(BOOK.edits).filter(([k]) => keys.has(k)));
         Object.assign(BOOK, {time: l.time, notes, edits, off, calc: null, extra: {}, editing: new Set(), needCalc: off.size > 0 || Object.keys(edits).length > 0}); }
       const plain = txt => String(txt || '').replace(/\s*·?\s*#kontor-[a-z]+-[A-Za-z0-9-]+/g, '').trim();
-      h += `<div class="wrap auto" data-ex="bookings.list"><table class="plain bk-table"><thead><tr>${pick ? `<th class="c"><input type="checkbox" id="bk-all" title="${esc(t('bk_alle_tip'))}" ${BOOK.off.size || bkRows(l).some(r => r.gone) ? '' : 'checked'} aria-label="${esc(t('alle'))}"></th>` : ''}<th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>`
+      h += `<div class="wrap auto" data-ex="bookings.list"><table class="plain bk-table"><thead><tr>${pick ? `<th class="c"><input type="checkbox" id="bk-all" title="${esc(t('bk_alle_tip'))}" ${BOOK.off.size || bkRows(l).some(r => r.gone) ? '' : 'checked'} aria-label="${esc(t('alle'))}"></th>` : ''}<th>${t('datum')}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>`
         + bkRows(l).map(({v, k, off, e, gone, waits, b, new: neu, adjusted}) => {
           const d = e.date ?? v.date, z = e.purpose ?? plain(v.text), changed = Object.keys(e).length > 0, loan = v.kind === 'repayment' || v.kind === 'interest';
           const pills = (changed ? ` <span class="pill info">${t('geaendert')}</span>` : '') + (adjusted ? ` <span class="pill info" title="${esc(t('angepasst_tip'))}">${t('angepasst')}</span>` : '')
             + (neu ? ` <span class="pill info" title="${esc(t('neu_dazu_tip'))}">${t('neu_dazu')}</span>` : '')
             + (!ask && v.retroactive ? ` <span class="pill neutral" title="${esc(t('aelter_tip'))}">${t('aelter')}</span>` : '') + (v.note ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '') + (gone ? ` <span class="pill neutral" title="${esc(t(waits ? 'bk_wartet_tip' : 'entfaellt_tip'))}">${t(waits ? 'bk_wartet' : 'entfaellt')}</span>` : '');
           return `<tr data-key="${esc(k)}" class="${off || gone ? 'off' : ''}${gone ? ' gone' : ''}${BOOK.editing.has(k) ? ' editing' : ''}">${pick ? `<td class="c">${k ? `<input type="checkbox" class="bk-on" title="${esc(t('bk_on_tip'))}" ${off || gone ? '' : 'checked'}${gone ? ' disabled' : ''}>` : ''}</td>` : ''}`
-            + `<td style="white-space:nowrap"><span class="${loan ? 'v' : ''}">${FD(d)}</span>${loan ? `<input type="date" class="bk-d e" value="${esc(d)}">` : ''}</td><td>${acctCell(v.account_name || v.account, v.account_id)}</td><td>${esc(artL[v.kind] || v.kind)}</td>`
+            + `<td style="white-space:nowrap"><span class="${loan ? 'v' : ''}">${FD(d)}</span>${loan ? `<input type="date" class="bk-d e" value="${esc(d)}">` : ''}</td><td>${bkAcct(v.account_name || v.account, v.account_id, artL[v.kind] || v.kind)}</td><td class="bk-art">${esc(artL[v.kind] || v.kind)}</td>`
             + `<td class="num ${b < 0 ? 'neg' : 'pos'}"><span class="${loan ? 'v' : ''}">${F(b)}</span>${loan ? `<input type="number" step="0.01" class="bk-b e" value="${b}">` : ''}</td>`
             + `<td data-ex="bookings.list.text"><span class="v">${esc(z)}</span><input type="text" class="bk-z e" value="${esc(z)}">${pills}<div class="small muted">${esc(v.rule || '')}${v.category ? ' · ' + esc(v.category) : ''}</div>${v.note ? `<div class="small bk-note">${esc(v.note)}</div>` : ''}</td>`
             + (ed ? `<td class="nowrap">${k ? (local ? `<button class="icon bk-edit" title="${esc(t('bearbeiten'))}" aria-label="${esc(t('bearbeiten'))}">${ICON.pencil}</button>` : '') + `<button class="icon bk-rej" title="${esc(t('verwerfen'))}" aria-label="${esc(t('verwerfen'))}">✕</button>` : ''}</td>` : '') + `</tr>`;
@@ -5544,8 +5625,8 @@ function vBuchungen(runs) {
   // what Kontor made in MoneyMoney: the bookings carrying its mark
   const ang = runs.created_at || [];
   h += `<h2 data-ex="bookings.created">${t('angelegt_titel')} <span class="x">${ang.length}</span></h2>`
-    + (ang.length ? `<div class="wrap auto" style="max-height:420px" data-ex="bookings.created"><table class="plain"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th><th>${t('markierung')}</th></tr></thead><tbody>`
-      + ang.slice(0, 300).map(v => `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${acctCell(v.account, v.account_id)}</td><td>${esc(artL[v.kind] || v.kind)}</td><td class="num ${v.amount < 0 ? 'neg' : 'pos'}">${F(v.amount)}</td><td class="small">${esc(v.purpose || v.counterparty)}</td><td class="small muted" style="white-space:nowrap">${esc(v.mark)}</td></tr>`).join('')
+    + (ang.length ? `<div class="wrap auto bk-made" data-ex="bookings.created"><table class="plain bk-table"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th><th>${t('markierung')}</th></tr></thead><tbody>`
+      + ang.slice(0, 300).map(v => `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${bkAcct(v.account, v.account_id, artL[v.kind] || v.kind)}</td><td class="bk-art">${esc(artL[v.kind] || v.kind)}</td><td class="num ${v.amount < 0 ? 'neg' : 'pos'}">${F(v.amount)}</td><td><span class="v">${esc(v.purpose || v.counterparty)}</span></td><td class="small muted nowrap">${esc(v.mark)}</td></tr>`).join('')
       + `</tbody></table></div>` : `<div class="muted small" data-ex="bookings.created">${t('keine_angelegt')}</div>`);
   // history: only the checks (when, how many proposed and booked, errors) -- the bookings themselves are listed above
   h += `<details class="calc" data-keep="bk-hist" data-ex="bookings.history"${keepOpen('bk-hist')}><summary title="${esc(t('bk_verlauf_tip'))}">${t('verlauf_2')} (${(runs.history_source || []).length})</summary><div class="wrap auto"><table class="plain"><thead><tr><th>${t('zeit')}</th><th class="num">${t('vorschlaege')}</th><th class="num">${t('gebucht_2')}</th><th>${t('fehler_2')}</th></tr></thead><tbody>`
@@ -5561,31 +5642,46 @@ function vSteuer() {
   if (!S.steuerJahr) S.steuerJahr = String(years[years.length - 1]);
   if (!S.steuerEnt || !ents.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = (ents.find(e => e.uuid === S.area) || ents[0]).uuid;
   const ent = ents.find(e => e.uuid === S.steuerEnt) || ents[0];
+  // an area in the menu: its name, its kind unless the name says it ("Alpha GbR", not "Alpha GbR (GbR)"), the share in a company
+  const entLabel = e => { const kind = e.kind === 'private' ? t('privat') : e.kind === 'company' ? t('gesellschaft') : ({gbr: 'GbR', gmbh: 'GmbH'})[e.kind] || String(e.kind || '');
+    const extra = [String(e.name || '').toLowerCase().includes(kind.toLowerCase()) ? '' : kind, e.share ? t('anteil') + ' ' + pctText(e.share) : ''].filter(Boolean);
+    return e.name + (extra.length ? ` (${extra.join(', ')})` : ''); };
+  const sg = v => Math.abs(v || 0) < 0.005 ? 'zero' : v < 0 ? 'neg' : 'pos';          // nothing: neutral, neither green nor red
   let h = `<div class="toolbar"><label>${t('jahr_2')} <select id="st-jahr">${years.map(y => `<option ${String(y) === S.steuerJahr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
-    <label>${t('entitaet')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(e.name)} (${e.kind === 'private' ? t('privat') : e.kind === 'company' ? t('gesellschaft') : esc(({gbr: 'GbR', gmbh: 'GmbH'})[e.kind] || String(e.kind || ''))}${e.share ? t('anteil_2') + pctText(e.share) : ''})</option>`).join('')}</select></label>
-    <span class="sp"></span><button id="st-belege" class="secondary small">${t('belege_0_exportieren', esc(S.steuerJahr))}</button>${xlsxBtn('tax')}${hq('steuer_auswahl')}</div>`;
+    <label>${t('bereich')} <select id="st-ent">${ents.map(e => `<option value="${esc(e.uuid)}" ${e.uuid === ent.uuid ? 'selected' : ''}>${esc(entLabel(e))}</option>`).join('')}</select></label>
+    <span class="sp"></span><button id="st-belege" class="secondary small">${t('belege_exportieren')}</button>${xlsxBtn('tax')}${hq('steuer_auswahl')}</div>`;
   const J = ent.years[S.steuerJahr]; if (!J) return h + `<div class="note">${t('keine_daten_fuer_dieses_jahr')}</div>`;
-  const objs = Object.keys(J.properties_list);
-  h += `<div class="cards" data-ex="tax.cards"><div class="card"><div class="l">${t('einnahmen_kategorisiert')}</div><div class="v">${F0(J.sum_income)} €</div></div><div class="card"><div class="l">${t('ausgaben_kategorisiert')}</div><div class="v">${F0(J.sum_expenses)} €</div></div><div class="card"><div class="l">${t('schuldzinsen')}</div><div class="v">${F0(Object.values(J.debt_interest).reduce((a, b) => a + b, 0))} €</div></div><div class="card"><div class="l">${t('ohne_kategorie')}</div><div class="v">${J.uncategorized_flag.count ? '<span class="pill warn">' + J.uncategorized_flag.count + ` ${t('buchungen')}</span>` : `<span class="pill ok">${t('keine')}</span>`}</div><div class="d">${F(J.uncategorized_flag.amount)} € – <a href="#transactions?uncategorized=1&year=${S.steuerJahr}&entity=${encodeURIComponent(ent.uuid)}">${t('kategorisieren')}</a></div></div></div>`;
+  // interest of a loan that belongs to no object is no rental: its column stands only beside real objects, and takes no AfA
+  const LOOSE = new Set(I18N.tax_darlehen_ohne_objekt || []), objs = Object.keys(J.properties_list), real = objs.filter(o => !LOOSE.has(o)), open = J.uncategorized_flag;
+  h += `<div class="cards" data-ex="tax.cards"><div class="card"><div class="l">${t('einnahmen_kategorisiert')}</div><div class="v">${F0(J.sum_income)} €</div></div><div class="card"><div class="l">${t('ausgaben_kategorisiert')}</div><div class="v">${F0(J.sum_expenses)} €</div></div><div class="card"><div class="l">${t('schuldzinsen')}</div><div class="v">${F0(Object.values(J.debt_interest).reduce((a, b) => a + b, 0))} €</div></div><div class="card"><div class="l">${t('ohne_kategorie')}</div><div class="v">${open.count ? `<span class="pill warn">${tn('n_umsaetze', open.count)}</span>` : `<span class="pill ok">${t('keine')}</span>`}</div>${open.count ? `<div class="d">${F(open.amount)} € – <a href="#transactions?uncategorized=1&year=${S.steuerJahr}&entity=${encodeURIComponent(ent.uuid)}">${t('kategorisieren')}</a></div>` : ''}</div></div>`;
   if ((ent.not_converted || []).length) h += `<div class="note" data-ex="tax.cards">${esc(t('steuer_nicht_umgerechnet', ent.not_converted.map(x => `${x.account} (${x.currency})`).join(', ')))}</div>`;
-  if (objs.length) {
-    h += `<h2>${t('vermietung_je_objekt')} <span class="x">${t('kategorien_0_objekt_art', esc(T.rental_category))}</span></h2><div class="wrap auto" data-ex="tax.rental"><table class="plain"><thead><tr><th>${t('position')}</th>${objs.map(o => `<th class="num">${esc(o)}</th>`).join('')}</tr></thead><tbody>`;
-    const arten = [...new Set(objs.flatMap(o => Object.keys(J.properties_list[o].kinds)))];
-    for (const a of arten) h += `<tr><td class="ind1">${esc(a)}</td>${objs.map(o => `<td class="num">${F(J.properties_list[o].kinds[a] ?? 0)}</td>`).join('')}</tr>`;
-    h += `<tr class="total"><td>${t('einnahmen')}</td>${objs.map(o => `<td class="num pos">${F(J.properties_list[o].income_sum)}</td>`).join('')}</tr>`;
-    h += `<tr class="total"><td>${t('werbungskosten_ohne_zinsen_afa')}</td>${objs.map(o => `<td class="num neg">${F(J.properties_list[o].deductible_costs)}</td>`).join('')}</tr>`;
-    const loans = [...new Set(objs.flatMap(o => Object.keys(J.properties_list[o].debt_interest)))];
-    for (const l of loans) h += `<tr><td class="ind1">${t('schuldzinsen_0', esc(l))}</td>${objs.map(o => `<td class="num">${F(J.properties_list[o].debt_interest[l] ?? 0)}</td>`).join('')}</tr>`;
-    h += `<tr><td class="ind1">${t('afa_manuell')}${hq('afa_manuell')}</td>${objs.map(o => `<td class="num"><input type="number" step="0.01" class="depreciation" data-obj="${esc(o)}" value="${J.properties_list[o].depreciation_source === 'manual' ? J.properties_list[o].depreciation : ''}" placeholder="${J.properties_list[o].depreciation_source === 'calc' ? esc(F(J.properties_list[o].depreciation)) : ''}" style="width:110px"></td>`).join('')}</tr>`;
-    h += `<tr class="total"><td>${t('ergebnis_ueberschuss_verlust')}</td>${objs.map(o => `<td class="num ${J.properties_list[o].result < 0 ? 'neg' : 'pos'}">${F(J.properties_list[o].result)}</td>`).join('')}</tr>`;
-    if (ent.share) h += `<tr class="total"><td>${t('davon_anteil_0', pctText(ent.share))}</td>${objs.map(o => `<td class="num">${F(J.properties_list[o].share_result)}</td>`).join('')}</tr>`;
-    h += `</tbody></table></div><div class="actions"><button id="afa-save" class="small" title="${esc(t('afa_speichern_tip'))}">${t('afa_speichern')}</button></div>`;
-  } else h += `<div class="note">${t('keine_vermietungskategorien_fuer_diese', esc(T.rental_category))}</div>`;
-  h += `<h2>${ent.kind === 'private' ? t('steuerpositionen') : t('oberkategorien')}</h2><div class="wrap auto" data-ex="tax.positions"><table class="plain"><thead><tr><th>${t('position')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th class="num">${t('buchungen')}</th></tr></thead><tbody>`;
+  if (real.length) {
+    const P = J.properties_list, neg = v => v < -0.005 ? ' neg' : '';
+    h += `<h2>${t('vermietung_je_objekt')} ${hq('steuer_verm')}</h2><div class="wrap auto" data-ex="tax.rental"><table class="plain"><thead><tr><th>${t('position')}</th>${objs.map(o => `<th class="num">${esc(o)}</th>`).join('')}</tr></thead><tbody>`;
+    // the parts first, then what they add up to (as a sum is read): the kinds that brought money in, "Einnahmen"; the kinds that cost,
+    // "Werbungskosten" -- per object, as the report adds them (a kind in for one object and out for another stands in both groups,
+    // each with its own side); interest and AfA are rows of their own, not parts of the costs above them
+    const arten = [...new Set(objs.flatMap(o => Object.keys(P[o].kinds)))], side = (a, s) => objs.some(o => (P[o].kinds[a] ?? 0) * s > 0.005);
+    for (const s of [1, -1]) {
+      for (const a of arten.filter(x => side(x, s))) h += `<tr class="ind1"><td>${esc(a)}</td>${objs.map(o => { const v = P[o].kinds[a] ?? 0; return `<td class="num${neg(v)}">${v * s > 0.005 ? F(v) : ''}</td>`; }).join('')}</tr>`;
+      h += s > 0 ? `<tr class="total"><td>${t('einnahmen')}</td>${objs.map(o => `<td class="num ${sg(P[o].income_sum)}">${F(P[o].income_sum)}</td>`).join('')}</tr>`
+        : `<tr class="total"><td>${t('werbungskosten_ohne_zinsen_afa')}</td>${objs.map(o => `<td class="num ${sg(P[o].deductible_costs)}">${F(P[o].deductible_costs)}</td>`).join('')}</tr>`;
+    }
+    const loans = [...new Set(objs.flatMap(o => Object.keys(P[o].debt_interest)))];
+    for (const l of loans) h += `<tr><td>${t('schuldzinsen_0', esc(l))}</td>${objs.map(o => { const v = P[o].debt_interest[l] ?? 0; return `<td class="num${neg(v)}">${F(v)}</td>`; }).join('')}</tr>`;
+    // the AfA as the figures beside it (40.000,00); it saves itself when its field is left or confirmed (bind)
+    h += `<tr><td>${t('afa_manuell')}${hq('afa_manuell')}</td>${objs.map(o => LOOSE.has(o) ? '<td></td>' : `<td class="num"><input type="text" inputmode="decimal" class="depreciation" data-obj="${esc(o)}" aria-label="${esc(t('afa_manuell') + ', ' + o)}" value="${P[o].depreciation_source === 'manual' ? esc(F(P[o].depreciation)) : ''}" placeholder="${P[o].depreciation_source === 'calc' ? esc(F(P[o].depreciation)) : ''}"></td>`).join('')}</tr>`;
+    h += `<tr class="total"><td>${t('ergebnis_ueberschuss_verlust')}</td>${objs.map(o => `<td class="num ${sg(P[o].result)}">${F(P[o].result)}</td>`).join('')}</tr>`;
+    if (ent.share) h += `<tr class="total"><td>${t('davon_anteil_0', pctText(ent.share))}</td>${objs.map(o => `<td class="num ${sg(P[o].share_result)}">${F(P[o].share_result)}</td>`).join('')}</tr>`;
+    h += `</tbody></table></div><div id="findings-afa" class="findings"></div>`;
+  } else h += `<div class="note">${hqEnd(t('keine_vermietungskategorien_fuer_diese'), 'steuer_verm')}</div>`;
+  // a company's groups are its top categories: the rental categories under their own name there, not as the private form's "Anlage V"
+  const priv = ent.kind === 'private', posName = pos => !priv && /^Anlage V\b/.test(pos) ? T.rental_category || pos : pos;
+  h += `<h2>${priv ? t('steuerpositionen') : t('oberkategorien')} ${hq('steuer_positionen')}</h2><div class="wrap auto" data-ex="tax.positions"><table class="plain"><thead><tr><th>${priv ? t('position') : t('oberkategorie')} › ${t('kategorie')}</th><th class="num">${t('betrag')}</th><th class="num">${t('umsaetze_2')}</th></tr></thead><tbody>`;
   for (const [pos, p] of Object.entries(J.positions)) {
-    h += `<tr class="sub"><td colspan="2">${esc(pos)}</td><td class="num ${p.amount < 0 ? 'neg' : 'pos'}">${F(p.amount)}</td><td></td></tr>` + p.categories.map(k => `<tr><td></td><td>${esc(CP(k.path))}</td><td class="num">${F(k.amount)}</td><td class="num">${k.count}</td></tr>`).join('');
+    h += `<tr class="sub"><td>${esc(posName(pos))}</td><td class="num ${sg(p.amount)}">${F(p.amount)}</td><td></td></tr>` + p.categories.map(k => `<tr class="ind1"><td>${esc(CP(k.path))}</td><td class="num${k.amount < -0.005 ? ' neg' : ''}">${F(k.amount)}</td><td class="num">${k.count}</td></tr>`).join('');
   }
-  h += `</tbody></table></div><div class="note">${t('zusammenstellung_der_kategorisierten_b')}</div>`;
+  h += `</tbody></table></div><div class="note">${t('keine_steuerberatung')}</div>`;
   return h;
 }
 
@@ -5596,8 +5692,8 @@ const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x
 function vImmobilien(id) {
   if (id) return vImmobilie(id);
   const list = S.CFG.real_estate || [];
-  let h = `<div class="toolbar"><span class="muted small">${t('kalkulationen_je_objekt_mehrere_szenar')}${more('setup-property')}</span><span class="sp"></span><button id="im-new" class="small" title="${esc(t('immo_neu_tip'))}">${t('neues_objekt')}</button></div>`;
-  if (!list.length) return h + `<div class="card" data-ex="properties.list"><div class="v s">${t('noch_keine_immobilie')}</div><div class="d">${t('lege_ein_objekt_an_und')}</div></div>`;
+  let h = `<div class="toolbar"><span class="sp"></span><button id="im-new" class="small" title="${esc(t('immo_neu_tip'))}">${t('neues_objekt')}</button></div>`;
+  if (!list.length) return h + `<div class="card" data-ex="properties.list"><div class="v s">${t('noch_keine_immobilie')}</div><div class="d">${t('lege_ein_objekt_an_und')}${more('setup-property')}</div></div>`;
   h += '<div class="cards k3" data-ex="properties.list">' + list.map(im => { const d = immoData(im.id) || {}; const K = d.figures || {}; const j1 = (d.years || []).find(j => j.months === 12) || (d.years || [])[0];
     return `<div class="card clickable" data-im="${esc(im.id)}" tabindex="0" style="cursor:pointer"><div class="l">${esc(BN(im.area) || im.area || '–')}${im.in_planning ? `<span class="tag">${t('in_planung')}</span>` : ''}</div><div class="v s">${esc(im.name)}</div>
       <div class="d">${K.purchase_price != null ? t('kaufpreis') + F0(K.purchase_price) + t('faktor') + FN(K.price_factor) + t('bruttorendite') + (K.gross_rental_yield != null ? FN(K.gross_rental_yield * 100) + ' %' : '–') : t('keine_kalkulation')}</div>
@@ -5619,7 +5715,7 @@ function vImmobilie(id) {
     <label>${t('bereich_0', hq('area'))}</label><select id="im-bereich">${Object.entries((S.DATA && S.DATA.area_names) || {}).map(([bid, n]) => `<option value="${esc(bid)}" ${im.area === bid ? 'selected' : ''}>${esc(n)}</option>`).join('') || (S.CFG.areas || []).map(b => `<option value="${esc(b.id)}" ${im.area === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
     <label>${t('vermietungskategorie_0', hq('immo_kategorie'))}</label><input type="text" id="im-kat" list="im-kats" value="${esc(im.category || '')}" placeholder="${esc(!im.category && d.category_auto && d.category ? t('automatisch_0', d.category) : t('vermietung_objekt'))}"><datalist id="im-kats">${kats.map(c => `<option value="${esc(c.raw)}">`).join('')}</datalist>
     <label>${t('objektkonto_wert_0', hq('immo_objektkonto'))}</label><select id="im-konto">${acctOptions(im.property_account, x => !x.group)}</select>
-    <label>${t('in_planung_uebernehmen_0', hq('immo_planung'))}</label><label class="switch"><input type="checkbox" id="im-plan" ${im.in_planning ? 'checked' : ''}><i></i>${im.in_planning ? t('aktiv') : t('aus')}</label>
+    <label>${t('in_planung_uebernehmen_0', hq('immo_planung'))}</label><label class="switch"><input type="checkbox" id="im-plan" ${im.in_planning ? 'checked' : ''}><i></i></label>
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div class="actions"><button id="im-save-meta" class="small">${t('objekt_speichern')}</button></div></div>
   <div class="tabs">${[['calc', t('kalkulation')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -5631,9 +5727,8 @@ function vImmobilie(id) {
 }
 function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
-  let h = `<div class="row tight"><label>${t('szenario')} <select id="im-kalk">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
-    <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}
-    <span class="small muted">${t('das_aktive_szenario_gilt_fuer')}</span></div>`;
+  let h = `<div class="row tight"><label>${t('szenario')} <select id="im-kalk" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
+    <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}</div>`;
   if (!IM.edit) return h + `<div class="note">${t('noch_keine_kalkulation_kalkulation_anl')}</div>`;
   const e = IM.edit;
   const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label><input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`; };
@@ -5652,7 +5747,7 @@ function vImmoKalk(im, k) {
     ${inp('rent.index.cpi_base', t('vpi_bei_letzter_anpassung'), 'number', {step: '0.1'})}${inp('rent.index.cpi_current', t('vpi_aktuell'), 'number', {step: '0.1'})}${inp('rent.index.cpi_increase_percent', t('vpi_annahme_p_a'), 'number', {step: '0.1'})}${inp('rent.index.factor', t('weitergabe_faktor_01'), 'number', {step: '0.05'})}${inp('rent.index.threshold_percent', t('schwelle'), 'number', {step: '0.5'})}${inp('rent.index.increase_percent', t('feste_steigerung_p_a'), 'number', {step: '0.1'})}
     <h4>${t('kosten')}</h4>
     ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
-    <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4></div><div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" placeholder="${t('name')}" style="width:140px"><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" placeholder="${t('anteil_3')}" style="width:90px"><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" placeholder="${t('steuersatz')}" style="width:110px"><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>
+    <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4></div><div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><label class="im-ges-f"><span>${t('name')}</span><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" style="width:140px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" style="width:110px"></label><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}</div>
     <h4 style="margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">${t('finanzierung')}</h4><div id="im-loans">${(e.loans || []).map((l, i) => loanBox(l, i, im)).join('')}</div><div class="row tight"><button id="im-loan-add" class="small secondary">${t('darlehen_hinzufuegen')}</button></div>
@@ -5691,29 +5786,34 @@ function setp(o, path, v) { const ks = path.split('.'); let a = o; for (let i = 
 function immoResultHtml(r) {
   const K = r.figures, J = r.years;
   const pct = x => x == null ? '–' : FN(x * 100) + ' %';
-  const kp = (l, v) => `<div class="k"><div class="l">${l}</div><div class="v">${v}</div></div>`;
-  let h = `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="kpis">${kp(t('gesamtinvestition'), F0(K.total_investment) + ' €')}${kp(t('eigenkapital_inkl_nk'), F0(K.equity_incl_costs) + ' €')}${kp(t('fremdkapital_ltv'), F0(K.loans) + ' € (' + pct(K.ltv) + ')')}${kp(t('kaufpreisfaktor'), FN(K.price_factor))}${kp(t('bruttomietrendite'), pct(K.gross_rental_yield))}${kp(t('nettomietrendite'), pct(K.net_rental_yield))}${kp(t('cashflow_jahr_1'), F0(K.cashflow_year1) + ' €')}${kp('Cash-on-Cash', pct(K.cash_on_cash))}${kp(t('dscr_jahr_1'), FN(K.dscr_year1))}${kp(t('afa_pa'), F0(K.depreciation_year) + ' € (' + FN(K.depreciation_rate || 0) + t('auf') + F0(K.depreciation_base) + ')')}${kp(t('kapitaldienst_monat'), F0(K.debt_service_month) + ' €')}${kp(t('irr_bis') + (K.exit_year || '–'), pct(K.irr))}${K.price_sqm ? kp(t('preis_m2'), F0(K.price_sqm) + ' €') : ''}${K.rent_sqm ? kp(t('miete_m2'), F(K.rent_sqm) + ' €') : ''}</div>
+  // a figure with a term of the trade (LTV, Cash-on-Cash, DSCR, IRR) says in its tooltip what it is -- as the plan's key figures do
+  const kp = (l, v, tip) => `<div class="k${tip ? ' tipped" tabindex="0" data-tip="' + esc(tip) : ''}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  // nothing to calculate yet (no price, no rent): said so -- not a dozen zeros, "AfA 0 € (2,00 % auf 0)" and a chart from 0 to 1
+  if (!(K.purchase_price > 0) && !J.some(j => j.rent)) return `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="muted">${t('im_noch_nichts')}</div></div>`;
+  let h = `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="kpis im-kpis">${kp(t('gesamtinvestition'), F0(K.total_investment) + ' €')}${kp(t('eigenkapital_inkl_nk'), F0(K.equity_incl_costs) + ' €')}${kp(t('fremdkapital_ltv'), F0(K.loans) + ' € (' + pct(K.ltv) + ')', t('im_tip_ltv'))}${kp(t('kaufpreisfaktor'), FN(K.price_factor))}${kp(t('bruttomietrendite'), pct(K.gross_rental_yield))}${kp(t('nettomietrendite'), pct(K.net_rental_yield))}${kp(t('cashflow_jahr_1'), F0(K.cashflow_year1) + ' €')}${kp('Cash-on-Cash', pct(K.cash_on_cash), t('im_tip_coc'))}${kp(t('dscr_jahr_1'), FN(K.dscr_year1), t('im_tip_dscr'))}${kp(t('afa_pa'), F0(K.depreciation_year) + ' € (' + FN(K.depreciation_rate || 0) + t('auf') + F0(K.depreciation_base) + ')')}${kp(t('kapitaldienst_monat'), F0(K.debt_service_month) + ' €')}${kp(t('irr_bis') + (K.exit_year || '–'), pct(K.irr), t('im_tip_irr'))}${K.price_sqm ? kp(t('preis_m2'), F0(K.price_sqm) + ' €') : ''}${K.rent_sqm ? kp(t('miete_m2'), F(K.rent_sqm) + ' €') : ''}</div>
     ${(r.hints || []).map(x => `<div class="banner" style="margin:4px 0">${esc(x)}</div>`).join('')}
     ${(K.rent_adjustments || []).length ? `<div class="small muted">${t('mietanpassungen')} ` + K.rent_adjustments.slice(0, 6).map(a => a.year + ': +' + FN(a.raise_percent) + ' % → ' + F0(a.net_rent_new) + ' €').join(' · ') + (K.rent_adjustments.length > 6 ? ' …' : '') + '</div>' : ''}
     <div class="im-chart" data-ex="properties.calc.chart">${immoChart(J)}</div></div>
-    <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3><div class="wrap auto"><table class="plain"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete')}</th><th class="num">${t('kosten')}</th><th class="num">${t('zinsen')}</th><th class="num">${t('tilgung')}</th><th class="num">${t('afa')}</th><th class="num">${t('ergebnis')}</th><th class="num">${t('steuer')}</th><th class="num">${t('cashflow_2')}</th><th class="num">${t('vermoegensaufbau')}</th><th class="num">${t('ek_rendite_2')}</th><th class="num">${t('restschuld')}</th></tr></thead><tbody>`
-    + J.slice(0, 12).map(j => `<tr><td>${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td><td class="num">${F0(j.rent)}</td><td class="num">${F0(j.costs + j.reserve)}</td><td class="num">${F0(j.interest)}</td><td class="num">${F0(j.repayment + j.special_repayment)}</td><td class="num">${F0(j.depreciation)}</td><td class="num ${j.result < 0 ? 'neg' : 'pos'}">${F0(j.result)}</td><td class="num">${F0(j.tax)}</td><td class="num ${j.cashflow < 0 ? 'neg' : 'pos'}">${F0(j.cashflow)}</td><td class="num">${F0(j.wealth_build)}</td><td class="num">${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + ' %'}</td><td class="num">${F0(j.remaining_debt)}</td></tr>`).join('') + '</tbody></table></div></div>';
+    <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3><div class="wrap auto"><table class="plain im-years"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete')}</th><th class="num">${t('kosten')}</th><th class="num">${t('zinsen')}</th><th class="num">${t('tilgung')}</th><th class="num">${t('afa')}</th><th class="num">${t('ergebnis')}</th><th class="num">${t('steuer')}</th><th class="num">${t('im_k_cashflow')}</th><th class="num">${t('im_k_vermoegensaufbau')}</th><th class="num">${t('ek_rendite_2')}</th><th class="num">${t('im_k_restschuld')}</th></tr></thead><tbody>`
+    + J.slice(0, 12).map(j => `<tr><td class="nowrap">${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td><td class="num">${F0(j.rent)}</td><td class="num">${F0(j.costs + j.reserve)}</td><td class="num">${F0(j.interest)}</td><td class="num">${F0(j.repayment + j.special_repayment)}</td><td class="num">${F0(j.depreciation)}</td><td class="num ${j.result < 0 ? 'neg' : 'pos'}">${F0(j.result)}</td><td class="num">${F0(j.tax)}</td><td class="num ${j.cashflow < 0 ? 'neg' : 'pos'}">${F0(j.cashflow)}</td><td class="num">${F0(j.wealth_build)}</td><td class="num">${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + ' %'}</td><td class="num">${F0(j.remaining_debt)}</td></tr>`).join('') + '</tbody></table></div></div>';
   return h;
 }
-function immoChart(J) {
+// drawn at the width of its card (immoChartFit): as one picture of 560 px scaled down, its axes stood at 6 px at the iPhone
+function immoChart(J, W = 560) {
   if (!J.length) return '';
-  const W = 560, H = 200, P = {l: 56, r: 56, t: 10, b: 24}, n = J.length, bw = (W - P.l - P.r) / n;
+  const slim = W < 420, H = 200, P = slim ? {l: 44, r: 44, t: 10, b: 24} : {l: 56, r: 56, t: 10, b: 24}, n = J.length, bw = (W - P.l - P.r) / n;
   const cfs = J.map(j => j.cashflow), rs = J.map(j => j.remaining_debt), ws = J.map(j => j.value);
   const cmax = Math.max(...cfs, 1) * 1.1, cmin = Math.min(...cfs, 0) * 1.1, rmax = Math.max(...rs, ...ws, 1) * 1.05;
   const yc = v => P.t + (cmax - v) * (H - P.t - P.b) / ((cmax - cmin) || 1), yr = v => P.t + (rmax - v) * (H - P.t - P.b) / rmax, x = i => P.l + i * bw;
-  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}">`;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
   for (const [t, ref] of axisTicks(cmin, cmax, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${yc(t)}" y2="${yc(t)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${yc(t) + 4}" text-anchor="end">${Fk(t, false, ref)}</text>`;
-  cfs.forEach((v, i) => { s += `<rect x="${(x(i) + bw * 0.15).toFixed(1)}" y="${Math.min(yc(v), yc(0)).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${Math.abs(yc(v) - yc(0)).toFixed(1)}" fill="${v < 0 ? 'var(--c-aus)' : 'var(--c-ein)'}" rx="2"/>`; if (i % Math.ceil(n / 8) === 0) s += `<text x="${(x(i) + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${J[i].year}</text>`; });
+  cfs.forEach((v, i) => { s += `<rect x="${(x(i) + bw * 0.15).toFixed(1)}" y="${Math.min(yc(v), yc(0)).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${Math.abs(yc(v) - yc(0)).toFixed(1)}" fill="${v < 0 ? 'var(--c-aus)' : 'var(--c-ein)'}" rx="2"/>`; if (i % Math.ceil(n / (slim ? 5 : 8)) === 0) s += `<text x="${(x(i) + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${J[i].year}</text>`; });
   s += `<path d="${rs.map((v, i) => (i ? 'L' : 'M') + (x(i) + bw / 2).toFixed(1) + ' ' + yr(v).toFixed(1)).join(' ')}" fill="none" stroke="var(--c-verb)" stroke-width="2"/>`;
   s += `<path d="${ws.map((v, i) => (i ? 'L' : 'M') + (x(i) + bw / 2).toFixed(1) + ' ' + yr(v).toFixed(1)).join(' ')}" fill="none" stroke="var(--c-immo)" stroke-width="2" stroke-dasharray="4 3"/>`;
   for (const [t, ref] of axisTicks(0, rmax, 4)) s += `<text x="${W - P.r + 6}" y="${yr(t) + 4}">${Fk(t, false, ref)}</text>`;
   return s + `</svg><div class="chart-legend"><span><i style="background:var(--c-ein)"></i>${t('cashflow_je_jahr_links')}</span><span><i style="background:var(--c-verb)"></i>${t('restschuld_rechts')}</span><span><i style="background:var(--c-immo)"></i>${t('objektwert_rechts')}</span></div>`;
 }
+function immoChartFit() { const box = $('#im-result .im-chart'); if (box && IM.res) box.innerHTML = immoChart(IM.res.years, Math.max(260, Math.floor(box.clientWidth))); }
 function vImmoJahre(d) {
   const J = d.years || []; if (!J.length) return `<div class="note">${t('keine_kalkulation_vorhanden_oder_beric')}</div>`;
   const names = d.loan_names || [];
@@ -5742,7 +5842,7 @@ function vImmoDokumente(im) {
 }
 async function immoCalc() {
   if (!IM.edit) return;
-  try { IM.res = await api('/api/properties/calculate', {inputs: IM.edit, without_months: true}); const el = $('#im-result'); if (el) el.innerHTML = immoResultHtml(IM.res); const er = $('#im-err'); if (er) er.innerHTML = ''; }
+  try { IM.res = await api('/api/properties/calculate', {inputs: IM.edit, without_months: true}); const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er) er.innerHTML = ''; }
   catch (e) { const el = $('#im-err'); if (el) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 function bindImmo(main) {
@@ -5783,7 +5883,7 @@ function bindImmo(main) {
   const sv = $('#im-kalk-save', main); if (sv) sv.addEventListener('click', async () => {
     const dk = {}; $$('.im-loan-konto', main).forEach(sel => { const name = sel.closest('.loan-box').querySelector('[data-p$=".name"]').value; if (sel.value) dk[name] = sel.value; });
     try { await api('/api/properties', {action: 'update', id, loan_accounts: dk}); await api('/api/properties', {action: 'calc_save', id, calc: {id: IM.kalk, name: $('#im-kalk-name').value, inputs: IM.edit}}); toast(t('kalkulation_gespeichert')); await loadAll(); route(); } catch (e) { $('#im-err').innerHTML = `<div class="error">${esc(e.message)}</div>`; } });
-  if (IM.edit && !IM.res) immoCalc();
+  if (IM.edit && !IM.res) immoCalc(); else immoChartFit();
   // Dokumente
   const dp = $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + im.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
   const da = $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api('/api/properties', {action: 'doc_add', id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); S.CFG = await api('/api/config'); route(); } catch (e) { toast(e.message, 5000); } });
@@ -5819,12 +5919,12 @@ async function vUmsaetze() {
     <select id="uf-ent"><option value="">${t('alle_bereiche')}</option>${Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join('')}</select>
     <select id="uf-jahr"><option value="">${t('alle_jahre')}</option>${UMS.years.map(y => `<option ${f.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
     <select id="uf-konto"><option value="">${t('alle_konten')}</option>${konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>
-    <input type="search" id="uf-q" data-find placeholder="${t('suche_name_zweck_kategorie_betrag')}" value="${esc(f.q)}" style="min-width:220px">${hq('umsatzfilter')}
+    <input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}" style="min-width:220px">${hq('umsatzfilter')}
   </div><div class="toolbar">
-    <div class="seg"><button data-r="" class="${!f.direction ? 'on' : ''}">${t('alle_2')}</button><button data-r="aus" class="${f.direction === 'aus' ? 'on' : ''}">${t('ausgaben')}</button><button data-r="ein" class="${f.direction === 'ein' ? 'on' : ''}">${t('einnahmen')}</button></div>
-    <label class="switch"><input type="checkbox" id="uf-ob" ${f.ohne_beleg ? 'checked' : ''}><i></i>${t('ohne_beleg_2')}</label>
-    <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('ohne_kategorie_2')}</label>
-    <label class="small">${t('cf_von')} <input type="date" id="uf-von" value="${esc(f.date_from)}"></label><label class="small">${t('cf_bis')} <input type="date" id="uf-bis" value="${esc(f.date_to)}"></label>
+    <div class="seg"><button data-r="" class="${!f.direction ? 'on' : ''}">${t('alle')}</button><button data-r="aus" class="${f.direction === 'aus' ? 'on' : ''}">${t('ausgaben')}</button><button data-r="ein" class="${f.direction === 'ein' ? 'on' : ''}">${t('einnahmen')}</button></div>
+    <span class="uf-pair"><label class="switch"><input type="checkbox" id="uf-ob" ${f.ohne_beleg ? 'checked' : ''}><i></i>${t('ohne_beleg_2')}</label>
+    <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('ohne_kategorie_2')}</label></span>
+    <span class="uf-pair"><label class="small">${t('cf_von')} <input type="date" id="uf-von" value="${esc(f.date_from)}"></label><label class="small">${t('cf_bis')} <input type="date" id="uf-bis" value="${esc(f.date_to)}"></label></span>
   </div>
   <div class="toolbar uf-ext">${f.ids || f.cfRows ? `<span class="chip">${esc(f.title || '')}<button class="icon ghost" data-ids-x="1" aria-label="${esc(t('entfernen'))}">✕</button></span>` : ''}
     <span class="small muted">${t('kategorien')}</span>${f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}<button class="icon ghost" data-kat-all="1" aria-label="${esc(t('entfernen'))}">✕</button></span>`
@@ -5833,13 +5933,13 @@ async function vUmsaetze() {
     ${f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : ''}${f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : ''}
     ${f.date_from || f.date_to || f.kats || f.ids || f.cfRows ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}
   </div></div>
-  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${t('0_treffer_1_von_2', UMS.hits, UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', UMS.transactions.length) : '', UMS.total)}</span><span class="sp"></span>
+  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(t('0_treffer_1_von_2', UMS.hits, UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', UMS.transactions.length) : '', UMS.total), 'ums_zeile')}</span><span class="sp"></span>
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
-    <button id="bl-export" class="secondary small">${t('belege_exportieren_zip')}</button>${hq('belege_ordner')}
-    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}</div>`;          // the transactions as filtered (all matches, not only those shown)
+    <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
+    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
   if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
-  h += `<div class="wrap" data-ex="transactions.table"><table class="plain" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('name')}</th><th>${t('verwendungszweck')}</th><th class="num">${t('betrag')}</th><th>${t('kategorie')}</th><th class="num">${t('belege')}</th></tr></thead><tbody>`
-    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap">${FD(u.date)}</td><td class="small">${esc(u.account_name)}</td><td>${esc(u.name)}</td><td class="small muted" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}</td><td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
+  h += `<div class="wrap" data-ex="transactions.table"><table class="plain" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th><th>${t('datum')}</th><th class="ums-acc">${t('konto_2')}</th><th>${t('name')}</th><th class="ums-purpose">${t('verwendungszweck')}</th><th class="num">${t('betrag')}</th><th>${t('kategorie')}</th><th class="num">${t('belege')}</th></tr></thead><tbody>`
+    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap">${FD(u.date)}</td><td class="small ums-acc">${esc(u.account_name)}</td><td class="ums-name">${esc(u.name)}<div class="small muted ums-acc-m">${esc(u.account_name)}</div></td><td class="small muted ums-purpose" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}</td><td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
     + '</tbody></table></div>';
   return h;
 }
@@ -6034,8 +6134,9 @@ function acctLabels(list) {
 }
 function acctOptions(selected, filter) {
   const sel = (selected || '').split('|')[0].trim(), list = S.KONTEN.filter(filter || (() => true)), lab = acctLabels(list);
+  const deep = list.some(k => k.group);          // indented under their groups only where the groups are in the list too
   return `<option value="">${t('waehlen')}</option>` + list.map(k =>
-    `<option value="${k.uuid} | ${esc(k.name)}" ${k.uuid === sel ? 'selected' : ''}>${' '.repeat(k.depth * 3)}${esc(lab.get(k.uuid))}${k.group ? t('gruppe_suffix') : (k.manual ? t('manuell_2') : '')}</option>`).join('')
+    `<option value="${k.uuid} | ${esc(k.name)}" ${k.uuid === sel ? 'selected' : ''}>${deep ? ' '.repeat(k.depth * 3) : ''}${esc(lab.get(k.uuid))}${k.group ? t('gruppe_suffix') : (k.manual ? t('manuell_2') : '')}</option>`).join('')
     + (sel && !S.KONTEN.some(k => k.uuid === sel) ? `<option value="${esc(selected)}" selected>${t('0_nicht_gefunden', esc(selected))}</option>` : '');
 }
 const onlyManual = k => !k.group && k.manual, onlyLeaves = k => !k.group;
@@ -6050,15 +6151,15 @@ function vRegeln() {
   h += `<div class="group" data-ex="accounts.rules.auto"><div class="set-row"><div class="grow"><b>${t('auto_buchen')}</b><div class="small muted">${t(auto ? 'auto_buchen_an' : 'auto_buchen_aus')}${loc ? '' : ' ' + t('nur_am_mac_klammer')}</div></div>`
     + `<label class="switch${loc ? '' : ' off'}"><input type="checkbox" id="auto-book" ${auto ? 'checked' : ''} ${loc ? '' : 'disabled'}><i></i></label></div></div>`;
   h += `<section class="rule-sec" data-ex="accounts.rules.loans"><div class="sec-head"><h2>${t('regel_darlehen_titel')}${hq('regel_darlehen_h')}</h2><span class="sp"></span><button id="add-loan" class="secondary small add-rule">${t('darlehen_hinzufuegen')}</button></div>`
-    + `<p class="sec-sub">${t('darlehen_sub')}${more('setup-loans')}</p><div class="list" id="loans">${(C.loans || []).map((l, i) => loanForm(l, i)).join('')}</div><div class="empty small muted">${t('leer_darlehen')}</div></section>`;
+    + `<div class="list" id="loans">${(C.loans || []).map((l, i) => loanForm(l, i)).join('')}</div><div class="empty small muted">${t('leer_darlehen')}${more('setup-loans')}</div></section>`;
   const cos = companyAreas();
-  h += `<section class="rule-sec" data-ex="accounts.rules.companies"><div class="sec-head"><h2>${t('regel_beteiligungen')}${hq('regel_gesellschaften_h')}</h2></div><p class="sec-sub">${t('gesellschaften_sub')}</p>`
+  h += `<section class="rule-sec" data-ex="accounts.rules.companies"><div class="sec-head"><h2>${t('regel_beteiligungen')}${hq('regel_gesellschaften_h')}</h2></div>`
     + `<div id="companies">${cos.map(b => companyCard(b, (C.companies || []).find(g => String(g.area) === String(b.id)) || {})).join('')}</div>`
     + (cos.length ? '' : `<div class="empty small muted">${t('leer_gesellschaften')} <a href="#accounts/areas">${t('mod_areas')} →</a></div>`) + `</section>`;
   h += `<section class="rule-sec" data-ex="accounts.rules.mirrors"><div class="sec-head"><h2>${t('co_gegenkonten')}${hq('h_co_gk')}</h2><span class="sp"></span><button id="add-mirror" class="secondary small add-rule">${t('gegenkonto_hinzufuegen')}</button></div>`
-    + `<p class="sec-sub">${t('spiegel_sub')}</p><div id="mirrors">${(C.account_mirrors || []).map(mirrorRow).join('')}</div><div class="empty small muted">${t('leer_spiegel')}</div></section>`;
+    + `<div id="mirrors">${(C.account_mirrors || []).map(mirrorRow).join('')}</div><div class="empty small muted">${t('leer_spiegel')}</div></section>`;
   h += `<div id="rules-warn" class="findings"></div><div id="findings" class="findings"></div>`
-    + `<div class="savebar"><span class="small muted"><span id="rules-state">${t('regeln_gespeichert')}</span>${more('rules')}</span><span class="sp"></span>`
+    + `<div class="savebar"><span class="small muted"><span id="rules-state">${t('regeln_gespeichert')}</span></span><span class="sp"></span>`
     + `<button id="save-rules" data-cmd-s disabled>${t('speichern_und_pruefen')}</button></div></div>`;
   return h;
 }
@@ -6481,7 +6582,7 @@ async function vPositionen() {
   // a property's categories have its own rows (rent, costs); only saving, financing or leaving out takes them elsewhere
   const objOpts = sel => `<option value=""></option>` + OBJ_OUT.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(posLabel(k))}</option>`).join('');
   let h = `<div data-ex="accounts.positions"><div class="toolbar"><a class="small" href="#cashflow">${t('zum_cashflow')}</a><span class="sp"></span><button id="kp-save" ${setupOpen() ? 'class="secondary" ' : ''}disabled>${t('speichern')}</button>${setupOpen() ? kpNext() : ''}</div>
-    ${kbCard()}<div class="wrap kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th>${t('cashflow_position')} ${hq('position_kat')}</th><th>${t('zielkonto')} ${hq('zielkonto')}</th></tr></thead><tbody>`;
+    ${kbCard()}<div class="wrap auto kp-wrap" data-ex="accounts.positions.table"><table class="plain kp-table"><thead><tr><th>${t('kategorie_in_moneymoney')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('letzte_12_monate')}</th><th class="kp-arrow"></th><th><div class="kp-pz"><span class="kp-ph">${t('cashflow_position')} ${hq('position_kat')}</span><span>${t('zielkonto')} ${hq('zielkonto')}</span></div></th></tr></thead><tbody>`;
   // categories Kontor does not know and you did not place, with payments between your areas: those count as contributions or
   // withdrawals, not under the "other" shown here -- named, so that a later choice changing the figures is no surprise
   const npath = x => String(x || '').split(/ › |\\| \/ /).map(p => p.trim()).filter(Boolean).join(' / '), UNS = {};
@@ -6489,9 +6590,9 @@ async function vPositionen() {
   d.categories.forEach((r, i) => {
     const parent = (d.categories[i + 1] || {}).depth > r.depth, own = r.own || '', uns = !own ? UNS[npath(r.path)] : null;
     h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}</td>
-      <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n ${r.sum_12m < 0 ? 'neg' : ''}">${r.sum_12m ? `<a href="#" class="kp-tx" data-tx="12m">${F0(r.sum_12m)}</a>` : ''}</td><td class="kp-arrow" aria-hidden="true">→</td>
-      <td><select class="kp-pos"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}>${r.property_name ? objOpts(own) : opts(own, r.company)}</select></td>
-      <td>${(() => { const at = autoTarget(r.path); return `<select class="kp-konto${at.miss && !r.account ? ' kp-miss' : ''}">${acctOptions(r.account, k => !k.group && (k.depot || k.role === 'term_investments' || k.role === 'cash' || k.role === 'participations' || k.role === 'real_estate')).replace(t('waehlen'), () => esc(at.text))}</select>`; })()}</td></tr>`;
+      <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n ${r.sum_12m < 0 ? 'neg' : ''}">${r.count_all ? `<a href="#" class="kp-tx" data-tx="12m">${F0(r.sum_12m)}</a>` : ''}</td><td class="kp-arrow" aria-hidden="true">→</td>
+      <td><div class="kp-pz"><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}>${r.property_name ? objOpts(own) : opts(own, r.company)}</select>
+      ${(() => { const at = autoTarget(r.path); return `<select class="kp-konto${at.miss && !r.account ? ' kp-miss' : ''}" aria-label="${esc(t('zielkonto') + ', ' + r.name)}">${acctOptions(r.account, k => !k.group && (k.depot || k.role === 'term_investments' || k.role === 'cash' || k.role === 'participations' || k.role === 'real_estate')).replace(t('waehlen'), () => esc(at.text))}</select>`; })()}</div></td></tr>`;
   });
   return h + '</tbody></table></div>' + vAnlageEmpfaenger() + '</div>';
 }
@@ -6582,7 +6683,7 @@ function vAnlageEmpfaenger() {
   for (const [id, d] of areas) {
     const KF = d.cashflow, mine = cfg[id] || {};
     if (areas.length > 1) h += `<h3 class="kp-h3">${esc(BN(id))}</h3>`;
-    h += `<div class="wrap kp-wrap"><table class="plain kp-table ka-table"><thead><tr><th>${t('empfaenger')}</th><th class="kp-n">${t('kategorie')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('summe_label')}</th><th class="kp-arrow"></th><th>${t('zielkonto')}</th></tr></thead><tbody>`;
+    h += `<div class="wrap auto kp-wrap"><table class="plain kp-table ka-table"><thead><tr><th>${t('empfaenger')}</th><th class="kp-n">${t('kategorie')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('summe_label')}</th><th class="kp-arrow"></th><th>${t('zielkonto')}</th></tr></thead><tbody>`;
     for (const a of KF.saving_recipients) {
       const own = mine[a.key] || '', ownId = own === 'external' ? '' : own.split('|')[0].trim();
       const ziele = new Set([...(KF.saving_targets || []), ownId].filter(Boolean));
@@ -6764,14 +6865,16 @@ async function vZuordnen() {
   KZ.open = off; KZ.rules = null; KZ.doubts = null; KZ.written = off.written; KZ.conflicts = off.conflicts;
   for (const g of off.groups) if (KZ.aus[g.key]) { const ids = new Set(g.ids); for (const i of [...KZ.aus[g.key]]) if (!ids.has(i)) KZ.aus[g.key].delete(i); }
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
+  // a level's button: dot and name stay together (narrow, only the count goes below them); nothing in it: its name alone, as a tab without a count
+  const lvLabel = (k, n, dot = '') => { const s = t(k, n), m = s.match(/^(.*?)\s*(\(\d+\))$/); return `<span class="nw">${dot}${esc(m ? m[1] : s)}</span>${m && n ? ' ' + m[2] : ''}`; };
   // the areas you categorise: the others (a company with countless bookings, say) stay out of the list and of the count
   const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
   const chips = areas.length > 1 ? `<div class="kz-areas" role="group" aria-label="${esc(t('kz_bereiche'))}" title="${esc(t('kz_bereiche_tip'))}">${areas.map(k => `<label class="lc-chip"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}>${esc(BN(k))}</label>`).join('')}</div>` : '';
   let h = `<div class="toolbar">${chips}${kzPeriod(off.period || {})}
     <label class="chk small" title="${esc(t('kz_ab_tip'))}">${t('ab')} <input type="number" id="kz-min" value="${esc(KZ.min)}" placeholder="0" style="width:80px"> €</label>
-    <div class="seg small kz-lvs" role="group" aria-label="${esc(t('kz_stufen'))}" data-ex="categories.levels">${[''].concat(KZ_LV).map(k => `<button data-lv="${k}" class="${(KZ.level || '') === k ? 'on' : ''}" aria-pressed="${(KZ.level || '') === k}">${k ? `<i class="kz-dot ${k}"></i>` + t(`kz_f_${k}`, lvs[k] || 0) : t('kz_f_alle', off.groups_total || 0)}</button>`).join('')}</div>${hq('kz_stufen')}
+    <span class="kz-lvs-w"><div class="seg small kz-lvs" role="group" aria-label="${esc(t('kz_stufen'))}" data-ex="categories.levels">${[''].concat(KZ_LV).map(k => `<button data-lv="${k}" class="${(KZ.level || '') === k ? 'on' : ''}" aria-pressed="${(KZ.level || '') === k}">${k ? lvLabel(`kz_f_${k}`, lvs[k] || 0, `<i class="kz-dot ${k}"></i>`) : lvLabel('kz_f_alle', off.groups_total || 0)}</button>`).join('')}</div>${hq('kz_stufen')}</span>
     <span class="sp"></span>${mitVorschlag.length ? `<button id="kz-alle" class="secondary small">${kzBulkLabel(mitVorschlag.length)}</button>` : ''}</div>
-    ${kzProgress(off)}<div class="note" data-ex="categories.open">${tn('n_ohne_kategorie_gruppen', off.open, hq('zuordnen'))}</div>` + katList('kz-kats');
+    ${kzProgress(off)}<div class="note" data-ex="categories.open">${hqEnd(tn('n_ohne_kategorie_gruppen', off.open, ''), 'zuordnen')}</div>` + katList('kz-kats');
   if (off.waiting) h += `<div class="banner info">${tn('n_warten_auf_mac', off.waiting, off.waiting)}</div>`;
   for (const x of off.dropped || []) h += `<div class="banner">${esc(x)}</div>`;      // waiting ones a sync did not enter (said here once more, then let go)
   if (off.hint) return h + `<div class="card" data-ex="categories.open"><div class="d">${esc(off.hint)}</div></div>`;          // nothing read yet: said, not "nothing open"
@@ -6955,9 +7058,9 @@ async function vEinstellungenMM() {
   const setup = setupNav('connect'), first = setup ? `<h2>${t('verbindung')}${hq('mm_kontor')}</h2>${vVerbindung()}${setup.replace('class="setup-nav', 'class="setup-nav below')}` : ok ? '' : conn;
   return `<div data-ex="settings.moneymoney">` + first + `<div data-ex="settings.moneymoney.sync"><h2>${t('synchronisierung')}</h2>${await vSync()}</div>
   <div data-ex="settings.moneymoney.schedule"><h2>${t('abgleich_h')}</h2><div class="form">
-    <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_2')} <input type="number" id="e-intervall" min="5" value="${esc(z.interval_minutes ?? 30)}" style="width:70px"> ${t('minuten_nur_wenn_moneymoney_laeuft')}</label>
-    <label>${t('alles_neu_lesen_0', hq('voll_lesen'))}</label><label class="chk">${t('alle_2')} <input type="number" id="e-voll" min="1" value="${esc(z.full_read_days ?? 30)}" style="width:70px"> ${t('tage')}</label>
-    <label>${t('umsaetze_lesen_0', hq('months_back'))}</label><label class="chk">${t('die_letzten')} <input type="number" id="e-monate" min="0" value="${esc(b.months_back ?? 0)}" style="width:70px"> ${t('monate_0_alle')}</label>
+    <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><span class="e-pre"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_abstand')}</span> <input type="number" id="e-intervall" min="5" value="${esc(z.interval_minutes ?? 30)}" style="width:70px"> ${t('minuten_nur_wenn_moneymoney_laeuft')}</label>
+    <label>${t('alles_neu_lesen_0', hq('voll_lesen'))}</label><label class="chk"><span class="e-pre">${t('alle_abstand')}</span> <input type="number" id="e-voll" min="1" value="${esc(z.full_read_days ?? 30)}" style="width:70px"> ${t('tage')}</label>
+    <label>${t('umsaetze_lesen_0', hq('months_back'))}</label><label class="chk"><span class="e-pre">${t('die_letzten')}</span> <input type="number" id="e-monate" min="0" value="${esc(b.months_back ?? 0)}" style="width:70px"> ${t('monate_0_alle')}</label>
   </div>${saveBar()}</div>` + (ok && !setup ? conn : '') + '</div>';
 }
 // the setup's way on, as one slim line above a page it leads through (only while the setup is open)
@@ -6970,15 +7073,14 @@ function vEinstellungenBelege() {
   return `<div data-ex="settings.receipts"><div class="form">
     <label>${t('belegordner_0', hq('belege_ordner'))}</label><div><input type="text" id="e-bl-ordner" value="${esc(bl.folder || '~/Documents/Kontor-Belege')}" style="width:100%"><div class="small muted">${bl.folder_confirmed ? t('wird_beim_ersten_beleg_angelegt') : t('noch_nicht_angelegt_beim_ersten')}</div></div>
     <label>${t('unterordner_muster_0', hq('belege_sub'))}</label><input type="text" id="e-bl-sub" value="${esc(bl.subfolder || '{year}')}" placeholder="${t('jahr_jahr_entitaet_entitaet_jahr')}">
-    <div class="full note">${t('belege_werden_als_normale_dateien_2')}</div>
   </div>${saveBar()}</div>`;
 }
 function vEinstellungenSteuer() {
   const st = S.CFG.tax || {}, loans = S.KONTEN.filter(k => !k.group && k.role === 'liabilities');
-  return `<div data-ex="accounts.tax"><div class="note">${t('steuer_einstellungen_note')}</div><div class="form">
+  return `<div data-ex="accounts.tax"><div class="form">
     <label>${t('vermietungs_oberkategorie')}${hq('steuer_verm')}</label><input type="text" id="e-verm" value="${esc(st.rental_category || 'Vermietung')}">
-    <div class="full"><h3>${t('darlehen_objekt')}${hq('steuer_darlehen')}</h3>${loans.length ? `<table class="plain objloans"><thead><tr><th>${t('darlehenskonto')}</th><th>${t('objekt_wie_in_der_kategorie')}</th></tr></thead><tbody>${loans.map(l => `<tr><td>${esc(l.name)}<div class="small muted">${esc(CP(l.path.split(' / ').slice(0, -1).join(' / ')))}</div></td><td><input type="text" class="e-obj" data-ref="${l.uuid} | ${esc(l.name)}" value="${esc((st.property_loans || {})[l.uuid + ' | ' + l.name] || Object.entries(st.property_loans || {}).find(([k]) => k.startsWith(l.uuid))?.[1] || '')}" placeholder="${t('objektname_wie_in_der_kategorie')}"></td></tr>`).join('')}</tbody></table>` : `<span class="muted small">${t('keine_darlehenskonten_erkannt')}</span>`}</div>
-    <label>${t('kategorie_steuerposition')}${hq('steuer_pos')}</label><div class="list" id="tax-positions">${Object.entries(st.positions || {}).filter(([k]) => !k.startsWith('_')).map(([k, v]) => posRow(k, v)).join('')}<button id="add-pos" class="secondary small" style="align-self:flex-start;width:auto">${t('zuordnung_hinzufuegen')}</button></div>
+    <label class="top">${t('darlehen_objekt')}${hq('steuer_darlehen')}</label>${loans.length ? `<div class="wrap auto"><table class="plain objloans"><thead><tr><th>${t('darlehenskonto')}</th><th>${t('objekt_wie_in_der_kategorie')}</th></tr></thead><tbody>${loans.map(l => `<tr><td>${esc(l.name)}<div class="small muted">${esc(CP(l.path.split(' / ').slice(0, -1).join(' / ')))}</div></td><td><input type="text" class="e-obj" data-ref="${l.uuid} | ${esc(l.name)}" value="${esc((st.property_loans || {})[l.uuid + ' | ' + l.name] || Object.entries(st.property_loans || {}).find(([k]) => k.startsWith(l.uuid))?.[1] || '')}"></td></tr>`).join('')}</tbody></table></div>` : `<span class="muted small">${t('keine_darlehenskonten_erkannt')}</span>`}
+    <label class="top">${t('kategorie_steuerposition')}${hq('steuer_pos')}</label><div class="list" id="tax-positions">${Object.entries(st.positions || {}).filter(([k]) => !k.startsWith('_')).map(([k, v]) => posRow(k, v)).join('')}<button id="add-pos" class="secondary small" style="align-self:flex-start;width:auto">${t('zuordnung_hinzufuegen')}</button></div>
   </div>
   ${saveBar()}</div>`;
 }
@@ -7046,9 +7148,9 @@ async function vEinstellungenZugang() {
   } else {
     h += `<div class="banner info">${t('fern_aus')}</div><div class="note">${t('fern_warum')}</div>
       <ol class="steps">
-        <li>${ok(ts.found && ts.connected)} ${t('fern_schritt_mac')} ${ts.found ? (ts.connected ? `<span class="small muted">${t('fern_verbunden_als', esc(ts.name || ''), esc(ts.account || '?'))}</span>` : `<span class="small">${tsReason(ts)}</span> <button class="secondary small" id="fz-recheck">${t('erneut_pruefen')}</button>`) : `<a href="https://tailscale.com/download/mac" target="_blank" rel="noopener">${t('herunterladen')}</a>`}</li>
-        <li>${ok((ts.devices || []).some(g => /ios/i.test(g.os)))} ${t('fern_schritt_iphone')} <a href="https://apps.apple.com/app/tailscale/id1470499037" target="_blank" rel="noopener">App Store</a>${(ts.devices || []).some(g => /ios/i.test(g.os)) ? ` <span class="small muted">${esc(ts.devices.filter(g => /ios/i.test(g.os)).map(g => g.name).join(', '))}</span>` : ''}</li>
-        <li>${ok(ts.https)} ${t('fern_schritt_https')} <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">${t('tailscale_admin')}</a></li>
+        <li class="dotted">${ok(ts.found && ts.connected)} ${t('fern_schritt_mac')} ${ts.found ? (ts.connected ? `<span class="small muted">${t('fern_verbunden_als', esc(ts.name || ''), esc(ts.account || '?'))}</span>` : `<span class="small">${tsReason(ts)}</span> <button class="secondary small" id="fz-recheck">${t('erneut_pruefen')}</button>`) : `<a href="https://tailscale.com/download/mac" target="_blank" rel="noopener">${t('herunterladen')}</a>`}</li>
+        <li class="dotted">${ok((ts.devices || []).some(g => /ios/i.test(g.os)))} ${t('fern_schritt_iphone')} <a href="https://apps.apple.com/app/tailscale/id1470499037" target="_blank" rel="noopener">App Store</a>${(ts.devices || []).some(g => /ios/i.test(g.os)) ? ` <span class="small muted">${esc(ts.devices.filter(g => /ios/i.test(g.os)).map(g => g.name).join(', '))}</span>` : ''}</li>
+        <li class="dotted">${ok(ts.https)} ${t('fern_schritt_https')} <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">${t('tailscale_admin')}</a></li>
         <li>${lokal ? `<button id="fz-ein" ${ts.connected ? '' : 'disabled'}>${t('zugriff_einschalten')}</button>${ts.connected && !ts.https ? ` <button id="fz-ein-http" class="secondary small">${t('ohne_zertifikat_einschalten')}</button>` : ''}` : t('nur_am_mac')}</li>
         <li>${t('fern_schritt_oeffnen')}</li>
       </ol><div id="fz-msg" class="findings"></div>`;
@@ -7158,7 +7260,7 @@ function devBind(main, d) {
 }
 function vEinstellungenUpdates() {
   const up = S.CFG.updates || {};
-  return `<h2>${t('einstellungen')}</h2><div class="form">
+  return `<h2>${t('up_pruefung')}</h2><div class="form">
     <label>${t('automatisch_pruefen_0', hq('updates'))}</label><label class="chk"><select id="e-up-pruefen">${[['daily', t('taeglich')], ['weekly', t('woechentlich')], ['aus', t('nie')]].map(([v, l]) => `<option value="${v}" ${(up.check_mode || 'daily') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>${t('quelle_github_0', hq('update_quelle'))}</label><input type="text" id="e-up-repo" value="https://github.com/${esc(up.repo || 'stecrz/Kontor')}">
   </div>
@@ -7426,8 +7528,7 @@ async function vUpdates(form) {
     ${form || ''}
     ${vpBox(r.components, r.python)}
     <div data-ex="settings.updates.changes">${info && info.notes && info.newer ? `<h2>${t('neu_in_0', esc(info.since && info.since !== info.available ? t('0_bis_1', info.since, info.available) : info.available))}</h2>${clHtml(info.notes)}` : ''}
-    ${clHistory(r.history)}</div>
-    <div class="note">${t('updates_note', esc('https://github.com/' + ((S.CFG.updates || {}).repo || 'stecrz/Kontor')))}${more('updates')}</div></div>`;
+    ${clHistory(r.history)}</div></div>`;
   return h;
 }
 
@@ -7446,7 +7547,7 @@ async function vProtokoll() {
   const body = logLines(r.rows, min);
   const seg = `<div class="seg small" id="log-min" role="group">${[[0, 'log_alles'], [1, 'log_hinweise'], [2, 'log_probleme'], ['net', 'log_internet']].map(([k, l]) => `<button data-min="${k}" class="${min === k ? 'on' : ''}" aria-pressed="${min === k}"${k === 'net' ? ` title="${esc(t('log_internet_tip'))}"` : ''}>${t(l)}</button>`).join('')}</div>`;
   return `<div class="toolbar" data-ex="log.tools">${seg}<button id="log-refresh" class="secondary small">${t('aktualisieren')}</button><button id="diag2" class="secondary small">${t('diagnosedatei_maskiert')}</button><button id="diag3" class="secondary small">${t('diagnosedatei_mit_kontonamen')}</button>${hq('diagnose')}${S.STATUS && S.STATUS.local ? `<button id="log-show" class="secondary small">${t('im_finder_zeigen')}</button>` : ''}</div>
-    <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code> ${t('klartext_hoechstens_2_mb')} <code>${t('dienst_err_log')}</code> ${t('fuer_abstuerze_des_dienstes_zur')} <code>${t('library_application_support_kontor')}</code>.</div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min === 'net' ? 'log_kein_internet' : min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
+    <div class="note" data-ex="log.file">${t('datei')} <code>${esc(ordner)}/kontor.log</code></div><pre class="log" data-ex="log.lines">` + (body || `<span class="lg-info">${esc(t(min === 'net' ? 'log_kein_internet' : min >= 2 ? 'log_nichts' : 'log_leer'))}</span>`) + '</pre>';
 }
 // Help: docs/help.de.md or docs/help.en.md (the same file as on GitHub), with contents, search and anchors (#help/<section>)
 const HELP = {md: null, lang: null, q: '', images: {}};
@@ -7988,6 +8089,9 @@ function bind(main) {
   $$('.edit .save', main).forEach(b => b.addEventListener('click', e => { const box = e.target.closest('.edit'), ga = $('.steig-art', box).value;
     planRule(Object.assign({row: box.dataset.key, method: $('.meth', box).value, amount: $('.amount', box).value, increase: ga === 'own' ? $('.steig', box).value : ga}, box.dataset.cat != null ? {category: box.dataset.cat} : {})); }));
   $$('.reset-row', main).forEach(b => b.addEventListener('click', async e => { const x = e.target.closest('.reset-row'); await plan(Object.assign({row: x.dataset.key, clear_all_overrides: true}, x.dataset.cat != null ? {category: x.dataset.cat} : {})); }));
+  // at the iPhone a row's rule waits behind its tag (app.css: five positions filled the screen): a tap on the tag shows the fields, another hides them
+  $$('.ptable td > .tag.tipped', main).forEach(tag => { tag.addEventListener('click', () => { tag.parentElement.classList.toggle('rule-open'); syncNamesOf(tag); });
+    tag.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tag.click(); } }); });
   $$('td.plan.editable', main).forEach(td => td.addEventListener('dblclick', () => {
     if ($('input', td)) return;
     TIP.hide();
@@ -8100,11 +8204,7 @@ function bind(main) {
   const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { S.steuerJahr = e.target.value; route(); });
   const se = $('#st-ent', main); if (se) se.addEventListener('change', e => { S.steuerEnt = e.target.value; route(); });
   const sb = $('#st-belege', main); if (sb) sb.addEventListener('click', async () => { try { const r = await belegeApi('/api/receipts/export', {year: S.steuerJahr, entity: S.steuerEnt}); toast(t('export_erstellt') + r.file, 8000); } catch (e) { toast(e.message, 6000); } });
-  const afa = $('#afa-save', main); if (afa) afa.addEventListener('click', async () => {
-    const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.tax = cfg.tax || {}; cfg.tax.depreciation = cfg.tax.depreciation || {};
-    $$('.depreciation', main).forEach(i => { const o = i.dataset.obj; cfg.tax.depreciation[o] = typeof cfg.tax.depreciation[o] === 'object' && cfg.tax.depreciation[o] ? cfg.tax.depreciation[o] : {}; if (i.value === '') delete cfg.tax.depreciation[o][S.steuerJahr]; else cfg.tax.depreciation[o][S.steuerJahr] = parseFloat(i.value); });
-    const fe = document.createElement('div'); if (await saveConfig(cfg, fe)) toast(t('afa_gespeichert_wirkt_nach_dem')); else if (fe.textContent.trim()) toast(fe.textContent.trim(), 8000);
-  });
+  // (the AfA saves itself: below, after the settings' own saving -- it sets DIRTY.leave as they do)
 
   // Umsaetze & Belege
   const uf = S.uf;
@@ -8252,6 +8352,41 @@ function bind(main) {
         if ($('.actions', fe)) toast([...fe.children].filter(x => !x.classList.contains('actions')).map(x => x.textContent.trim()).filter(Boolean).join(' '), 8000);
       } catch (e) { toast(e.message, 6000); }
     };
+  }
+  // Steuer: an object's AfA saves itself when its field is left or confirmed, as the settings do -- nothing to click; what needs a
+  // look stands below the table, and the figures follow at once (the report is built anew in the background). Only the fields
+  // typed in are written; what is no number is not saved and stays in its field, marked. Each field says where it stands
+  // (data-typed: 1 -- being typed in, 2 -- left or confirmed, to be saved; none -- as saved), and DIRTY.on holds only while one
+  // of them is not saved: with all of it saved nothing is typed any more, so the page is drawn anew as soon as the report
+  // built from the save is there (pollStatus) -- the result and "davon Anteil" follow without loading the page again. (The
+  // settings count typed/done for a whole page they send; here one field goes while another may still be typed in.)
+  const afaFe = $('#findings-afa', main);
+  if (afaFe) {
+    const fields = () => $$('.depreciation', main), open = () => fields().filter(i => i.dataset.typed);
+    const mark = () => { if (afaFe.isConnected) DIRTY.on = open().length > 0; };
+    let run = null;
+    const save = async () => {
+      if (!S.csrf) return false;          // locked: it stays typed, saved after the sign-in
+      const sent = fields().filter(i => i.dataset.typed === '2').map(i => [i, i.value]); if (!sent.length) return true;
+      const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.tax = cfg.tax || {}; const dep = cfg.tax.depreciation = cfg.tax.depreciation || {};
+      for (const [i, v] of sent) {
+        const o = i.dataset.obj, n = numIn(v); i.classList.toggle('invalid', Number.isNaN(n));
+        if (Number.isNaN(n)) { toast(t('afa_keine_zahl'), 5000); return false; }
+        dep[o] = typeof dep[o] === 'object' && dep[o] ? dep[o] : {};
+        if (n == null) delete dep[o][S.steuerJahr]; else dep[o][S.steuerJahr] = n;
+      }
+      return await saveConfig(cfg, afaFe, false, null, true, () => {
+        // what was sent is typed no longer (a field typed on meanwhile stays so) and stands as the figures beside it
+        for (const [i, v] of sent) if (i.value === v && i.dataset.typed === '2') { delete i.dataset.typed; const n = numIn(v); if (n != null) i.value = F(n); i.dataset.saved = i.value; typedSaved(i.parentElement); }
+        mark();
+        api('/api/report/rebuild', {}).then(() => pollStatus()).catch(e => { if (e.status !== 401) toast(e.message, 6000); });
+      });
+    };
+    // one save at a time (a second field left meanwhile is saved right after it; leaving the page waits for the one on its way)
+    const start = () => run || (run = save().catch(e => { toast(e.message, 6000); return false; }).then(ok => { run = null; return ok && fields().some(i => i.dataset.typed === '2') ? start() : ok; }));
+    const left = i => { if (!i.dataset.typed) return; if (i.value === (i.dataset.saved ?? i.defaultValue)) { delete i.dataset.typed; i.classList.remove('invalid'); mark(); return; } i.dataset.typed = '2'; start(); };          // (put back as it was drawn or last saved: nothing to save)
+    fields().forEach(i => { i.addEventListener('input', () => { i.dataset.typed = '1'; mark(); }); for (const ev of ['change', 'blur']) i.addEventListener(ev, () => left(i)); });
+    DIRTY.leave = async () => { if (run) await run; open().forEach(i => { i.dataset.typed = '2'; }); if (open().length) await start(); };
   }
   const bs = $('#e-bl-sub', main); if (bs) bs.addEventListener('input', () => { const why = subPatternProblem(bs.value.trim()); bs.classList.toggle('invalid', !!why); bs.title = why; });
   for (const [id, done] of [['#setup-done', true], ['#setup-again', false]]) { const b = $(id, main); if (b) b.addEventListener('click', async () => {
@@ -8843,7 +8978,7 @@ function asHead() {
     <span class="as-hb"><select id="as-eff" title="${esc(effTip)}" aria-label="${esc(t('ki_denken'))}">${AS_EFFORTS.map(k => `<option value="${k}" ${asEffort() === k ? 'selected' : ''}>${t(`ki_denken_${k}`)}</option>`).join('')}</select>
     <button class="icon as-hist-btn${AS.list ? ' on' : ''}" title="${esc(t('ki_verlaeufe'))}" aria-label="${esc(t('ki_verlaeufe'))}" aria-pressed="${AS.list}">${ICON.history}</button>
     <button class="icon as-new" title="${esc(t('ki_neu'))}" aria-label="${esc(t('ki_neu'))}">${ICON.compose}</button>
-    <button class="icon as-big" title="${esc(t(page ? 'ki_neben_seite' : 'ki_gross'))}" aria-label="${esc(t(page ? 'ki_neben_seite' : 'ki_gross'))}">${ICON.expand}</button>
+    <button class="icon as-big" title="${esc(t(page ? 'ki_neben_seite' : 'ki_gross'))}" aria-label="${esc(t(page ? 'ki_neben_seite' : 'ki_gross'))}">${page ? ICON.shrink : ICON.expand}</button>
     ${page ? '' : `<button class="icon as-close" title="${esc(t('ki_schliessen'))}" aria-label="${esc(t('ki_schliessen'))}">✕</button>`}</span>`;
 }
 function asDraw() {
@@ -9338,8 +9473,8 @@ function asFind(text, column) {
       offer(sc(asLabel(cell)), 3, {what: 'row', label: asLabel(cell), row: tr, vals: twin ? twin.rows[tr.rowIndex] : tr, head: (twin || tbl).rows[0], name: cell});
     }
   }
-  for (const h of $$('.card b, .card .l, .card .t, .ov-head b, h2, h3, legend, .module .t', main)) {          // cards and sections by their title
-    if (seen(h)) offer(sc(asLabel(h)), 2, {what: 'card', label: asLabel(h), el: h.closest('.card, .module, fieldset') || h});
+  for (const h of $$('.card b, .card .l, .card .t, .ov-head b, h2, h3, legend', main)) {          // cards and sections by their title
+    if (seen(h)) offer(sc(asLabel(h)), 2, {what: 'card', label: asLabel(h), el: h.closest('.card, fieldset') || h});
   }
   for (const el of [...$$('button, a, label, summary, .seg button', main), ...$$('#nav a, #sync-btn, #lock-btn, #assist-btn')]) {       // controls and menu entries
     if (seen(el)) offer(Math.max(sc(asLabel(el)), sc(asNorm(el.getAttribute('aria-label'))), sc(asNorm(el.title))), 1, {what: 'control', label: asLabel(el) || asNorm(el.title), el});
@@ -9458,7 +9593,7 @@ function refHeading(el) {          // a table without a card of its own: the hea
 }
 function refTitle(el) {          // the card or section something stands in, by its title
   const dr = el.closest('#drawer'); if (dr) return refLabel($(':scope > h2', dr));
-  const box = el.closest('.card, .co-card, .module, fieldset'); if (!box) return refHeading(el);
+  const box = el.closest('.card, .co-card, fieldset'); if (!box) return refHeading(el);
   return refChartTitle(box) || refLabel($(':scope legend, :scope .t, :scope > details > summary', box)) || refHeading(box);
 }
 function refGo(extra) {          // where it was: page, area, view -- as asOpen() opens it again
@@ -9623,7 +9758,7 @@ function refFig(tg, card) {
     title, refGo({mark: title && !card.closest('#drawer') ? {text: title, column: ''} : null, fig: {tip: tip ? tip.head : '', label: label || '', value}})), value ? {copy: refNum(value), copyKey: 'wert_kopieren'} : {});
 }
 function refMarkFig(fig) {          // the figure itself, in its marked card (or anywhere on the page): marked, with its hover box
-  const card = $('#main .as-mark') && $('#main .as-mark').matches('.card, .module, fieldset') ? $('#main .as-mark') : $('#main');
+  const card = $('#main .as-mark') && $('#main .as-mark').matches('.card, fieldset') ? $('#main .as-mark') : $('#main');
   let el = fig.tip ? [...card.querySelectorAll('[data-cftip]')].find(x => refSeen(x) && asNorm((refTip(x) || {}).head) === asNorm(fig.tip)) : null;
   if (!el && fig.value) {
     const all = refLeaves(card).filter(x => refSeen(x) && refOne(x.textContent) === fig.value);
@@ -9950,6 +10085,9 @@ async function vEinstellungenAssistent() {
   const others = `<div class="as-item as-group">${t('ki_eigenes_modell')}${hq('ki_eigenes')}</div>`;
   const mlist = models.map((m, i) => (i && (models[i - 1].kind || '') === (m.kind || '') ? '' : m.kind ? `<div class="as-item as-group">${t(`ki_gruppe_${m.kind}`)}</div>` : others) + mrow(m)).join('')
     + (models.length && !models[models.length - 1].kind ? '' : others);
+  // a model for dictating or for finding by meaning: its name (hover: repository and file), what it is like, and below it maker, licence and size as for the others
+  const sub = m => `<b title="${esc(m.repo + (m.file ? ' · ' + m.file : ''))}">${esc(m.name)}</b>${m.recommended ? ` <span class="pill info">${t('ki_empfohlen')}</span>` : ''}<br><span class="as-m-note">${t(`ki_note_${m.note}`)}</span><br><span class="muted small">${[
+    esc(m.maker || ''), m.licence ? `<span title="${esc(t(AS_LICENCES[m.licence] || 'ki_lizenz_eigen_tip'))}">${t('ki_lizenz', esc(m.licence))}</span>` : '', m.installed ? asGB(m.size) : t('ki_gb_ca', m.gb)].filter(Boolean).join(' · ')}</span>`;
   const state = sv.state || 'stopped', opt = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
   const use = state === 'ready' && sv.tps ? t('ki_tempo', asN(sv.tps)) : '';
   // under the internet's checkbox, while it is allowed: the Tavily key, what goes without asking (sources, websites)
@@ -9966,7 +10104,7 @@ async function vEinstellungenAssistent() {
     <span class="as-wk-l">${t('ki_vertraut')}${hq('ki_vertraut')}</span><div class="as-trust">${((a.web || {}).sources || []).map(x => `<label class="chk"><input type="checkbox" class="as-trust-src" value="${esc(x.id)}" ${(wt.sources || []).includes(x.id) ? 'checked' : ''}> <span>${esc(x.label)}</span></label>`).join('')}</div>
     <label for="as-websites">${t('ki_websites')}${hq('ki_websites')}</label><input type="text" id="as-websites" value="${esc((wt.hosts || []).join(', '))}" placeholder="${esc(t('ki_websites_ph'))}" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url"></div>` : '';
   return `<div data-ex="settings.assistant"><div class="row tight">${swCtl('as-enabled', st.enabled, t('ki_verwenden'))}${hq('assistent')}</div>
-  <div data-ex="settings.assistant.program"><h2>${t('ki_programm')}${hq('ki_programm')}<span class="x">llama.cpp</span></h2>
+  <div data-ex="settings.assistant.program"><h2>${t('ki_programm')}${hq('ki_programm')}</h2>
   <div class="as-list"><div class="as-item"><span><b>llama.cpp</b><br><span class="muted small">${rt.installed ? esc(rt.tag || rt.version || '') + (rt.date ? ' · ' + esc(FDT(rt.date)) : '') : t('ki_nicht_installiert')}</span></span>
     <span class="as-act">${rt.newer ? `<span class="pill info">${t('ki_neuer', esc(rt.latest))}</span>` : ''}
       ${!rt.installed || rt.newer ? `<button class="small" id="as-rt-install" ${busy}>${t(rt.installed ? 'ki_aktualisieren' : 'ki_installieren')}</button>` : ''}
@@ -9979,7 +10117,7 @@ async function vEinstellungenAssistent() {
   ${prog('model')}${err('model')}
   </div><div data-ex="settings.assistant.dictation"><h2>${t('ki_diktat')}${hq('ki_diktat')}</h2>
   <div class="as-list">${(a.speech || []).map(m => `<div class="as-item${m.id === a.speech_in_use ? ' on' : ''}"><label class="chk"><input type="radio" name="as-speech" value="${esc(m.id)}" ${m.id === a.speech_in_use ? 'checked' : ''} ${m.installed ? '' : 'disabled'}>
-      <span><b>${esc(m.name)}</b> <span class="muted">${t(`ki_note_${m.note}`)}</span><br><span class="muted small">${esc(m.installed ? m.file : m.repo)} · ${m.installed ? asGB(m.size) : t('ki_gb_ca', m.gb)}</span></span></label>
+      <span>${sub(m)}</span></label>
     <span class="as-act">${m.newer ? `<span class="pill info">${t('ki_neuere_datei')}</span>` : m.installed ? `<span class="pill ok">${t('ki_geladen')}</span>` : ''}
       ${!m.installed || m.newer ? `<button class="small secondary as-dl" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-fit="" ${busy}>${t(m.installed ? 'ki_aktualisieren' : 'ki_laden')}</button>` : ''}
       ${m.installed ? `<button class="small secondary as-del" data-id="${esc(m.id)}" data-name="${esc(m.name)}" ${busy}>${t('ki_loeschen')}</button>` : ''}</span></div>`).join('')}
@@ -9988,7 +10126,7 @@ async function vEinstellungenAssistent() {
     <div id="as-mic-perm"></div>` : ''}</div>
   ${prog('speech')}${err('speech')}
   </div><div data-ex="settings.assistant.meaning"><h2>${t('ki_bedeutung')}${hq('ki_bedeutung')}</h2>
-  <div class="as-list">${(a.embed || []).map(m => `<div class="as-item${m.installed ? ' on' : ''}"><span><b>${esc(m.name)}</b> <span class="muted">${t(`ki_note_${m.note}`)}</span><br><span class="muted small">${esc(m.installed ? m.file : m.repo)} · ${m.installed ? asGB(m.size) : t('ki_gb_ca', m.gb)}</span></span>
+  <div class="as-list">${(a.embed || []).map(m => `<div class="as-item${m.installed ? ' on' : ''}"><span>${sub(m)}</span>
     <span class="as-act">${m.newer ? `<span class="pill info">${t('ki_neuere_datei')}</span>` : m.installed ? `<span class="pill ok">${t('ki_geladen')}</span>` : ''}
       ${!m.installed || m.newer ? `<button class="small secondary as-dl" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-fit="" ${busy}>${t(m.installed ? 'ki_aktualisieren' : 'ki_laden')}</button>` : ''}
       ${m.installed ? `<button class="small secondary as-del" data-id="${esc(m.id)}" data-name="${esc(m.name)}" ${busy}>${t('ki_loeschen')}</button>` : ''}</span></div>`).join('')}</div>
@@ -10003,7 +10141,7 @@ async function vEinstellungenAssistent() {
   </div>
   <h2>${t('ki_ablage')}${hq('ki_ablage')}</h2>
   <div class="row tight as-folder">${a.folder ? `<span class="mono small">${esc(a.folder)}</span><button class="small secondary" id="as-reveal" ${a.folder_exists ? '' : 'disabled'}>${t('im_finder_zeigen')}</button>` : ''}<span class="muted small">${t('ki_platz', asGB(a.disk_free || 0), asRAM(pf.ram || 0))}</span></div>
-  </div><div data-ex="settings.assistant.operation"><h2>${t('ki_betrieb')}</h2>
+  </div><div data-ex="settings.assistant.operation"><h2>${t('ki_betrieb')}${hq('ki_betrieb')}</h2>
   <div class="form">
     <label>${t('ki_zustand')}</label><div class="row tight as-run-row"><span class="pill ${state === 'ready' ? 'ok' : state === 'error' ? 'err' : state === 'starting' ? 'info' : 'neutral'}" id="as-state">${t(`ki_z_${state}`)}</span>
       ${state === 'ready' ? `<span class="tag${sv.sealed === 'strict' ? '' : ' warn'}" title="${esc(t(sv.sealed === 'strict' ? 'ki_abgeschirmt_tip' : sv.sealed ? 'ki_abgeschirmt_einfach_tip' : 'ki_nicht_abgeschirmt_tip'))}">${t(sv.sealed === 'strict' ? 'ki_abgeschirmt' : sv.sealed ? 'ki_abgeschirmt_einfach' : 'ki_nicht_abgeschirmt')}</span>` : ''}<span class="muted small" id="as-use">${esc(use)}</span>
@@ -10021,7 +10159,7 @@ async function vEinstellungenAssistent() {
   </div><div data-ex="settings.assistant.memory"><h2>${t('ki_gedaechtnis')}${hq('ki_gedaechtnis')}</h2>
   <div class="row tight">${swCtl('as-mem', st.memory !== false, t('ki_g_verwenden'))}<span class="muted small" id="as-mem-n"></span></div>
   <div class="as-mem"><div class="as-mem-bar"><input type="text" id="as-mem-new" maxlength="600" placeholder="${esc(t('ki_g_neu'))}" aria-label="${esc(t('ki_g_merken'))}" autocomplete="off" value="${esc(AS.memNew || '')}"><button class="small" id="as-mem-add" ${AS.memNew ? '' : 'disabled'}>${t('ki_g_merken')}</button></div>
-    <div class="as-mem-bar"><input type="search" id="as-mem-q" placeholder="${esc(t('ki_g_suchen'))}" aria-label="${esc(t('ki_g_suchen'))}" value="${esc(AS.memQ || '')}"></div>
+    <div class="as-mem-bar${AS.memQ || (AS.mem || {}).notes ? '' : ' hidden'}"><input type="search" id="as-mem-q" placeholder="${esc(t('ki_g_suchen'))}" aria-label="${esc(t('ki_g_suchen'))}" value="${esc(AS.memQ || '')}"></div>
     <div id="as-mem-warn"></div>
     <div class="as-list" id="as-mem-list"><div class="as-item muted small"><span>${t('ki_laedt_kurz')}</span></div></div>
     <div class="row tight as-mem-foot"><button class="small secondary" id="as-mem-export" title="${esc(t('ki_g_exportieren_tip'))}" disabled>${t('ki_g_exportieren')}</button><input type="file" id="as-mem-file" class="file-in" accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json"><label for="as-mem-file" class="file-btn" id="as-mem-import" title="${esc(t('ki_g_importieren_tip'))}">${t('ki_g_importieren')}</label><button class="small secondary hidden" id="as-mem-unimport"></button><button class="small secondary" id="as-mem-all" disabled>${t('ki_g_alles_vergessen')}</button></div>
@@ -10029,7 +10167,7 @@ async function vEinstellungenAssistent() {
   </div><div data-ex="settings.assistant.rights"><h2>${t('ki_rechte')}${hq('ki_sicher')}</h2>
   <div class="as-rights">${[['ki_rg_lesen', ['read']], ['ki_rg_zeigen', ['navigate']], ['ki_rg_aendern', ['enter_values', 'categorize', 'book', 'rules', 'receipts']], ['ki_rg_zugang', ['remote']], ['ki_rg_internet', ['internet']]].map(([g, ks]) =>
     `<div class="as-rg"><div class="as-rg-h">${t(g)}${g === 'ki_rg_aendern' ? hq('ki_eintragen') : g === 'ki_rg_internet' ? hq('ki_internet') : ''}</div>${ks.map(k => `<label class="chk"><input type="checkbox" class="as-right" data-r="${k}" ${(k === 'read' ? r.figures && r.transactions && r.page : r[k]) ? 'checked' : ''}> <span>${t(`ki_r_${k}`)}</span></label>${k === 'internet' ? webKey : ''}`).join('')}</div>`).join('')}</div>
-  <div class="note">${t('ki_nie')}${more('assistant-rights')}</div>
+  <div class="note">${t('ki_nie')}</div>
   </div><details class="as-log" id="as-log" data-ex="settings.assistant.changes"><summary title="${esc(t('ki_aenderungen_tip'))}">${t('ki_aenderungen')}</summary><div id="as-log-list" class="muted small">${t('ki_laedt_kurz')}</div></details></div>`;
 }
 // Einstellungen -> KI-Assistent -> Gedächtnis: what it was told to remember -- look, add, change, pin, forget (only at the Mac)
@@ -10048,6 +10186,7 @@ function asMemDraw() {
   const r = AS.mem, box = $('#as-mem-list'); if (!r || !box) return;
   const n = $('#as-mem-n'); if (n) n.textContent = r.notes ? tn('ki_g_n', r.notes, asN(r.notes)) + (r.pinned ? ' · ' + t('ki_g_angeheftet_n', asN(r.pinned)) : '') + (r.meaning && r.meaning.done < r.meaning.total ? ' · ' + t('ki_g_bedeutung_n', asN(r.meaning.done), asN(r.meaning.total)) : '') : '';
   const all = $('#as-mem-all'); if (all) all.disabled = !r.notes;
+  const find = $('#as-mem-q'); if (find) find.parentNode.classList.toggle('hidden', !r.notes && !AS.memQ);          // nothing to search through yet: no search field
   const ex = $('#as-mem-export'); if (ex) ex.disabled = !r.notes;
   const un = $('#as-mem-unimport'), li = r.last_import;          // the latest import of which something can be taken back
   if (un) { un.classList.toggle('hidden', !li); if (li) { un.textContent = t('ki_g_import_zurueck'); un.title = t('ki_g_import_zurueck_tip', FDT(li.at)); } }

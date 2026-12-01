@@ -2753,6 +2753,8 @@ class Tools(_Assist):
         wav = b"RIFF" + (36 + 32000).to_bytes(4, "little") + b"WAVEfmt " + bytes(20) + b"data" + (32000).to_bytes(4, "little") + bytes(32000)
         st = self.a.status(True)
         self.assertEqual((st["dictation"], [m["installed"] for m in st["speech"]]), (False, [False, False]))
+        self.assertEqual([(m["maker"], m["licence"], m["recommended"]) for m in st["speech"]], [("Alibaba", "Apache 2.0", True), ("Alibaba", "Apache 2.0", False)])
+        self.assertTrue(st["embed"] and all(m["maker"] and m["licence"] for m in st["embed"]))
         with self.assertRaises(ValueError) as cm:
             self.a.transcribe(wav)
         self.assertIn("Diktiermodell", str(cm.exception))

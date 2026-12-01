@@ -202,9 +202,9 @@ class Page(unittest.TestCase):
                 self.assertEqual(len(got), 7)
                 self.assertTrue(got[0].startswith("Python %s? Darin läuft Kontor · Lizenz PSF 2.0 · GitHub: astral-sh/python-build-standalone" % R.VERSION), got[0])
                 self.assertIn("Enthält unter anderem OpenSSL (Apache 2.0) und SQLite (gemeinfrei)", got[0]); self.assertTrue(got[0].endswith("nicht abgeschirmt"), got[0])
-                self.assertEqual(got[1], "llama.cpp b9999 Führt die Modelle des Assistenten aus · Lizenz MIT · GitHub: ggml-org/llama.cpp abgeschirmt")
+                self.assertEqual(got[1], "llama.cpp b9999 Führt die Modelle des KI-Assistenten aus · Lizenz MIT · GitHub: ggml-org/llama.cpp abgeschirmt")
                 mine = next(r for r in got if r.startswith("Ein Modell"))
-                self.assertEqual(mine, "Ein Modell Sprachmodell des Assistenten · ein-modell.gguf · Lizenz: siehe Herkunft · Hugging Face: jemand/Ein-Modell-GGUF abgeschirmt")
+                self.assertEqual(mine, "Ein Modell Modell für Antworten · ein-modell.gguf · Lizenz: siehe Herkunft · Hugging Face: jemand/Ein-Modell-GGUF abgeschirmt")          # named as on the assistant's tab
                 self.assertTrue(any("Modell zum Diktieren" in r and "Lizenz Apache 2.0" in r for r in got)); self.assertTrue(any("Suche nach Bedeutung" in r for r in got))
                 self.assertTrue(got[-1].startswith("macOS") and "Teil von macOS (Apple)" in got[-1] and "Lizenz" not in got[-1], got[-1])
                 hrefs = pg.evaluate(links)

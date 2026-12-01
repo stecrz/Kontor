@@ -9,7 +9,7 @@ charts in Cashflow (period: the last 12 months).
 
 ## overview.nw — Nettovermögen
 Net worth of the area at each month end over the last twelve closed months: 13 points – the month end a year before the last
-closed month and the twelve after it – as a gold line over a pale area, straight lines between the month ends; a dot marks the
+closed month and the twelve after it – as a gold line over a pale area, drawn through the month ends as a rounded curve (as in the balance sheet's chart); a dot marks the
 last value. No running month, no plan. Left axis: amounts (T = thousand, M = million), fitted to the values shown; bottom:
 first, middle and last month ("Okt 25", "Apr 26", "Okt 26" = October 2026). Net worth = all balances of the area that count in
 net worth, assets minus debts (Bilanz, row Nettovermögen).
@@ -28,10 +28,12 @@ What the area's wealth consists of at the end of the last closed month, as a bal
 add up to the same total). Left, "Vermögen" (overview.comp.assets): every position with a positive value as a tile, its area
 proportional to its amount. Right, "Finanziert durch" (overview.comp.funding): net worth and the debts on the same scale – so
 the share of net worth (roughly the equity ratio) shows at a glance. Guarantees and accounts outside net worth are left out.
-Each tile: name; amount, short ("420T €" = 420,000 €); below it the change against the same month end a year before in percent
+Each tile: name; amount, short ("420T €" = 420,000 €; in a tile too low for a second line at the right of the name); below it the change against the same month end a year before in percent
 ("±0,0 %" unchanged, "−2,3 %") – only where every account in it had a known balance a year before; no percentage when there is
 nothing to compare (new, unknown, about 0 a year before). Green = better (assets up, debts down), red = worse. Long names are
-shortened, small tiles show no text.
+shortened; an amount or percentage stands whole or not at all (never cut); small tiles show no text. Where a larger entry would
+only get a slim upright strip (a low card, a narrow screen), the tiles of that half stand one below the other over its whole
+width – their heights by amount (one too low for its name gets that much from the largest).
 Hover box of a tile: its name; the amount at the last closed month end ("Okt 26: 420.000 €"); the amount a year before
 ("Okt 25: …" or "unbekannt") with the change in percent; "Anteil 23 %" = its share of the whole (the gross assets, or the debts
 when they are larger) – a share, not a change.
@@ -85,7 +87,7 @@ Einnahmen (income), Ausgaben (expenses), Investitionen (investing: buying assets
 loans taken up and contributions up; repayment, interest paid, withdrawals down) and, grey, Unklar (named in the legend when there is any).
 Colours as in the legend below the chart. The short dashed stroke on a column = the change in cash of that month (Veränderung
 Bankguthaben: the sum of all parts, money in minus money out); missing when it lies close to the zero line. Left axis: amounts
-per month (T = thousand). If a few months are far larger than the rest (e.g. a property purchase), the axis follows the others
+per month (T = thousand; money in with "+"). If a few months are far larger than the rest (e.g. a property purchase), the axis follows the others
 and those columns are cut, marked with a slanted stroke. Labels: first, middle and last month.
 Hover box of a month: the month, each part with its sign (Einnahmen, Ausgaben, Investitionen, Finanzierung, Unklar) and
 "= Veränderung Bankguthaben". Transfers between the area's own accounts are no payments; changes in value (prices) are not in
@@ -140,7 +142,8 @@ month, negative. Change: positive (green) = less debt. Below: "getilgt 7.200 €
 … €" = it rose by that much. No split into Geldfluss and Wert; the hover box notes that fewer debts raise the net worth.
 
 ## overview.todo — Offen
-What is open in Kontor, each line leading to the page where it is done; the number at the top right counts the lines. Missing
+What is open in Kontor, each line leading to the page where it is done (two lines of text at most; the whole text in its tooltip
+and on that page); the number beside the title counts the lines. Missing
 when nothing is open. Lines (yellow dot: to look at; grey: for information; blue: news):
 - "n Buchungen warten auf Freigabe" – bookings the booking rules prepared, waiting for approval under Auto-Buchungen.
 - "n Umsätze ohne Kategorie – zuordnen" – transactions without a category in MoneyMoney in the areas and the period chosen under

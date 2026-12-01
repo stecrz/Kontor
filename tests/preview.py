@@ -54,8 +54,11 @@ def main() -> None:
     url = "http://127.0.0.1:%d/" % srv.server_address[1]
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch()
-            first = b.new_page(**SIZES["mac"])
+            # date, month and number fields are the browser's own: in the pictures' language (they follow the browser's language --
+            # LANGUAGE on Linux, --lang elsewhere --, what the page formats itself follows the context's locale)
+            locale = "en-GB" if a.lang == "en" else "de-DE"
+            b = p.chromium.launch(args=["--lang=" + locale], env=dict(os.environ, LANGUAGE=locale.replace("-", "_")))
+            first = b.new_page(locale=locale, **SIZES["mac"])
             first.goto(url); first.evaluate("l => localStorage.setItem('kontor.lang', l)", a.lang); first.reload()
             first.wait_for_selector("#login-pw")
             first.fill("#login-pw", "sehr-geheimes-passwort"); first.fill("#login-pw2", "sehr-geheimes-passwort"); first.click("#login-btn")
@@ -63,7 +66,7 @@ def main() -> None:
             cookies = first.context.cookies()
             for size in sizes:
                 for theme in themes:
-                    ctx = b.new_context(color_scheme="dark" if theme == "dunkel" else "light", **SIZES[size])
+                    ctx = b.new_context(color_scheme="dark" if theme == "dunkel" else "light", locale=locale, **SIZES[size])
                     ctx.add_cookies(cookies)
                     pg = ctx.new_page()
                     pg.goto(url); pg.evaluate("l => localStorage.setItem('kontor.lang', l)", a.lang)

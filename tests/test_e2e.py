@@ -2571,7 +2571,7 @@ class AppTests(_AppBase):
             row = next(z for b in ds["areas"].values() for z in b["balance"]["rows"] if z.get("id") == F.uid("priv.depot"))
             self.assertEqual(row["amounts"]["2025-06"], 70000.27)
             self.assertIsNone(row.get("projected_before"))                           # vor der Aufzeichnung leer, nicht "unbekannt"
-            self.assertNotIn("fortgeschrieben", h.get("hint") or "")
+            self.assertNotIn("kein Stand bekannt", h.get("hint") or "")
             # Verlauf der Konten mit Umsaetzen passt nirgends (versetzt): nur das Depot wird uebernommen, die Konten behalten Kontors Salden
             code, r = self._mm_upload(self._mm_db(versatz=True)); self.assertTrue(r["ok"], r); self.assertEqual((r["accounts"], r["depots"]), (1, 1))
             # aelteres Format (SQLCipher 3) und Cocoa-Zeit ebenso
@@ -3260,6 +3260,55 @@ console.log(JSON.stringify(cases.map(C => {
     def test_single_month(self):
         r = self.run_js([{"xs": [50], "sign": 1, "layers": [[5], [7]]}, {"xs": [50], "sign": -1, "layers": [[5]]}])
         self.assertEqual(r[0]["bands"], [0, 1]); self.assertEqual(r[1]["bands"], [])
+
+
+class AxisLabelTests(unittest.TestCase):
+    """The lines of an axis stand where their labels say (niceTicks and Fk in web/app.js, run in node): a small chart from 89T
+    to 101,5T had lines at 97,5T and 92,5T labelled 98T and 93T -- whole thousands are all the axis says from 100T on."""
+
+    def run_js(self, cases):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = open(os.path.join(root, "web", "app.js"), encoding="utf-8").read()
+        fk = src[src.index("const Fk = "):src.index("// short amounts in charts")]
+        ticks = src[src.index("function niceTicks("):src.index("// What is open")]
+        js = ("const LOCALE = 'de-DE', U = {tsd_kurz: 'T', mio_kurz: 'M', mrd_kurz: 'Mrd'}, t = k => U[k], F0 = v => Math.round(v).toLocaleString(LOCALE);\n"
+              + fk + ticks + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+              "\nconsole.log(JSON.stringify(cases.map(([a, b, n, least]) => { const ts = niceTicks(a, b, n, least), ref = Math.max(...ts.map(Math.abs));"
+              "\n  return [ts, ts.map(v => Fk(v, false, ref))]; })));")
+        import subprocess
+        got = subprocess.run([node, "-e", js], input=json.dumps(cases), capture_output=True, text=True, timeout=60)
+        self.assertEqual(got.returncode, 0, got.stderr[-600:])
+        return json.loads(got.stdout)
+
+    @staticmethod
+    def said(label):
+        m = re.match(r"^(-?[\d.,]+)(T|M|Mrd)?$", label)
+        return float(m.group(1).replace(".", "").replace(",", ".")) * {"T": 1e3, "M": 1e6, "Mrd": 1e9, None: 1}[m.group(2)]
+
+    def test_lines_where_the_labels_say(self):
+        (ts, labs), (ts2, labs2), (ts3, labs3) = self.run_js([[89000, 101500, 4, 4], [54000, 66500, 4, 4], [150700, 160200, 3, 3]])
+        self.assertEqual(labs, ["90T", "92T", "94T", "96T", "98T", "100T"])       # was 90T, 93T, 95T, 98T, 100T for lines every 2,5T
+        self.assertEqual(ts, [90000, 92000, 94000, 96000, 98000, 100000])
+        self.assertIn("57,5T", labs2); self.assertIn("62,5T", labs2)              # below 100T a tenth can be said: lines every 2,5T stay
+        for t, lab in zip(ts2 + ts3, labs2 + labs3):
+            self.assertAlmostEqual(self.said(lab), t, places=6, msg=(ts2, labs2, ts3, labs3))
+
+    def test_any_range(self):
+        import random
+        rnd = random.Random(7)
+        cases = []
+        for _ in range(3000):
+            mid = rnd.choice([1, -1]) * 10 ** (rnd.random() * 10.5); span = 10 ** (rnd.random() * 9 - 1); lo = mid - span * rnd.random()
+            cases.append([lo, lo + span, rnd.randint(2, 7), rnd.choice([0, 3, 4, 5])])
+        for c, (ts, labs) in zip(cases, self.run_js(cases)):
+            self.assertTrue(ts, c)
+            if len(ts) > 1:              # (a single line of a range far smaller than its figure stands between two labels: nothing to compare it with)
+                self.assertEqual(len(set(labs)), len(labs), (c, labs))
+                for t, lab in zip(ts, labs):
+                    self.assertLessEqual(abs(self.said(lab) - t), abs(t) * 1e-9 + 1e-9, (c, ts, labs))
 
 
 class BereichOrderTests(unittest.TestCase):
@@ -4280,7 +4329,7 @@ class FeatureTests(_AppBase):
         # kein aelterer Stand bekannt: keine Schaetzung -- der erste bekannte Wert steht davor, gekennzeichnet
         self.assertEqual(depot["amounts"]["2026-10"], 85000.0); self.assertEqual(depot["amounts"]["2024-11"], 85000.0)
         self.assertNotIn("geschaetzt_bis", depot); self.assertEqual(depot["projected_before"], "2026-11")
-        self.assertTrue(any("fortgeschrieben" in w for w in b["warnings"]))
+        self.assertIn("„Depot“: vor Nov 26 kein Stand bekannt – Monatsstände eintragen oder einlesen.", b["warnings"])     # short, the month as the pages write it
         # in the cash flow: what the depot did up to that month is no change in value -- a row of its own, named so
         wert = [z for z in [s for s in b["cashflow"]["sections"] if s["name"] == "valuation"][0]["rows"] if z.get("account") == F.uid("priv.depot")]
         for z in wert:
@@ -5791,7 +5840,7 @@ class FeatureTests(_AppBase):
         saldo = {k["uuid"]: k["balance_amount"] for k in ds["accounts"] if not k["group"]}
         self.assertEqual(pb["balance"]["net_worth"]["2026-11"], round(sum(saldo[F.uid(k)] for k in ("ga.kk", "ga.immo", "ga.vd", "ga.kap.a", "ga.kap.b")), 2))
         code, h = self.call("/api/history?account=" + F.uid("priv.depot"))
-        self.assertNotIn("geschaetzt_bis", h); self.assertIn("fortgeschrieben", h["hint"])          # keine Schaetzung mehr
+        self.assertNotIn("geschaetzt_bis", h); self.assertIn("kein Stand bekannt", h["hint"])          # keine Schaetzung mehr
         # Pruefung im Verlauf-Fenster: Anfangssaldo und Buchungen
         code, h = self.call("/api/history?account=" + F.uid("priv.giro"))
         self.assertIn("opening_balance", h["check"]); self.assertGreater(h["check"]["bookings"], 0)
@@ -6756,6 +6805,19 @@ class BrowserTest(unittest.TestCase):
                 pg.select_option('.kp-table tr[data-p="Umbuchung"] .kp-pos', "living")          # (saved at once)
                 until(pg, "document.querySelectorAll('.kb-table tr.kb-ok').length === %d" % (n0 - 1)); kb = pg.inner_text(".kb-table"); self.assertIn("keine", kb); self.assertNotIn("fehlt", kb); self.assertNotIn("bei Bedarf", kb)
                 pg.select_option('.kp-table tr[data-p="Umbuchung"] .kp-pos', ""); until(pg, "document.querySelectorAll('.kb-table tr.kb-ok').length === %d" % n0)
+                # payments that add up to nothing in the twelve months: a "0" to click, not an empty cell (a category without any transaction stays empty)
+                zero = pg.evaluate("""(async () => { const a0 = api;
+                    api = async (path, body) => { const r = await a0(path, body); if (path !== '/api/categories/positions' || body) return r;
+                      const one = r.categories[0]; r.categories[0] = Object.assign({}, one, {count_all: 5, sum_12m: 0});
+                      r.categories.push(Object.assign({}, one, {path: 'Ohne Umsatz', name: 'Ohne Umsatz', depth: 0, count: 0, count_all: 0, sum_12m: 0})); return r; };
+                    try { const d = document.createElement('div'); d.innerHTML = await vPositionen(); const rows = [...d.querySelectorAll('.kp-table:not(.ka-table) tr[data-p]')], last = rows[rows.length - 1];
+                      return [rows[0].cells[2].textContent.trim(), !!rows[0].querySelector('a.kp-tx[data-tx="12m"]'), last.dataset.p, last.cells[1].textContent.trim() + last.cells[2].textContent.trim()]; }
+                    finally { api = a0; } })()""")
+                self.assertEqual(zero, ["0", True, "Ohne Umsatz", ""])
+                # the accounts to choose from stand at the field's edge -- indented only where their groups are listed with them
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('.kp-konto option')].length > 0 && [...document.querySelectorAll('.kp-konto option')].every(o => !/^[\\s\\u00a0]/.test(o.textContent))"))
+                self.assertTrue(pg.evaluate("S.KONTEN.some(k => k.group && k.depth >= 0) && /\\u00a0{3}/.test(acctOptions(''))"))
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('.kp-wrap')].every(w => getComputedStyle(w).maxHeight === 'none')"))          # the table runs through: its end is not below the window
                 # a count opens its payments in the side panel
                 pg.click(".kp-table tr[data-p='Umbuchung'] a.kp-tx >> nth=0"); pg.wait_for_selector("#drawer.open tbody tr")
                 self.assertTrue(pg.inner_text("#drawer h2").startswith("Umbuchung")); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
@@ -9019,6 +9081,20 @@ class PageFlowsBrowserTest(unittest.TestCase):
                 const does = a => { d.innerHTML = asOpenDraw(a); return [...d.querySelectorAll('.as-todo-i')].map(r => !!r.querySelector('.as-do')); };
                 try { return [does(st(false)), does(st(true))]; } finally { AS.open_items = keep; }""")
             self.assertEqual(todo, [[False, True, False], [False, True, True]])
+            # ... a note of the report leads to where it is put right -- the depot without earlier balances to Kontostände (every
+            # note led to Auto-Buchungen), an unclear transfer to the cash flow, a rule's own note to their list -- in either
+            # language of the note, and the link drawn carries it
+            jump = run("""const say = (k, ...v) => { let i = 0; return t(k).split('|')[0].replace(/%s/g, () => v[i++]).replace(/\\{0\\}/g, v[0]); };
+                const notes = [say('s_s_kontostaende_vor_s_sind', 'Depot', 'Nov 26'), say('s_n_umbuchungen_unklar', 3), say('s_s_letzte_erkannte_zahlung_am', 'Verkäuferdarlehen', '01.09.2026')];
+                const en = I18N.s_s_kontostaende_vor_s_sind[1].replace('%s', 'Depot').replace('%s', 'Nov 26'), share = I18N.s_s_anteil_fehlt[0].replace('%s', 'Alpha GbR');
+                const items = await openItems(Object.assign({}, B(), {warnings: notes})), keep = AS.open_items, d = document.createElement('div');
+                AS.open_items = items.filter(i => i[1] === notes[0]);
+                try { d.innerHTML = asOpenDraw({ready: true, settings: {rights: {}}});
+                  return [notes.map(n => (items.find(i => i[1] === n) || [])[2]), [notePage(en), notePage(share), notePage('etwas anderes')], d.querySelector('.as-todo-go').getAttribute('href'), notes[0]]; }
+                finally { AS.open_items = keep; }""")
+            self.assertEqual(jump[:3], [["#accounts/history", "#cashflow", "#bookings"], ["#accounts/history", "#accounts/areas", "#bookings"], "#accounts/history"])
+            self.assertEqual(jump[3], "„Depot“: vor Nov 26 kein Stand bekannt – Monatsstände eintragen oder einlesen.")
+            self.assertTrue(run("return Object.keys(NOTE_PAGE).every(k => Array.isArray(I18N[k]));"))          # (each a text of the catalogue)
             # ... more files than go with one question: said; a card of a research without requests draws
             files = run("""const keep = AS.files, ta = document.querySelector('#as-in') ? null : document.body.appendChild(Object.assign(document.createElement('textarea'), {id: 'as-in'}));
                 AS.files = []; document.querySelector('#toast').textContent = '';
@@ -9327,6 +9403,13 @@ class PageLogicBrowserTest(unittest.TestCase):
                     try { window.lcPosRole = () => null; await route(); return LC.pos === undefined; } finally { window.lcPosRole = real; await route(); } }"""))
                 # macOS switches to light ("like the system") over something typed in and not saved: the page stays
                 pg.evaluate("location.hash = '#accounts/areas'"); pg.wait_for_selector("#bereiche .item")
+                # ... each area's tree of accounts (all of MoneyMoney's, scrolling in its box) shows the area's own: its first tick
+                # stands in view -- for a company further down the tree the box scrolled there --, the label at the top of the box
+                seen = pg.evaluate("""[...document.querySelectorAll('#bereiche .b-konten')].map(box => { const c = box.querySelector('.b-k:checked'); if (!c) return null;
+                    const a = box.getBoundingClientRect(), r = c.closest('label').getBoundingClientRect(), l = box.previousElementSibling.getBoundingClientRect();
+                    return [r.top >= a.top - 1 && r.bottom <= a.bottom + 1, box.scrollHeight > box.clientHeight + 1 && box.scrollTop > 0, l.top - a.top < r.height]; })""")
+                self.assertTrue(len(seen) >= 2 and all(s and s[0] and s[2] for s in seen), seen)
+                self.assertTrue(any(s[1] for s in seen), seen)
                 pg.evaluate("LS.set('kontor.theme', 'auto'); applyTheme('auto')")
                 self.assertEqual(pg.evaluate("document.documentElement.dataset.theme"), "dark")
                 alpha = "#bereiche .item:nth-child(2)"
@@ -9904,12 +9987,14 @@ class LockEmptiesTest(unittest.TestCase):
                 pg.evaluate(idle_lock); pg.wait_for_selector("#login:not(.hidden)")
                 self.assertEqual(pg.evaluate("[!!document.querySelector('#ctx'), CTX.close, S.DATA, WIPE.kept]"), [False, None, None, None]); self.assertEqual(pg.evaluate(outside), [])
                 PageLogicBrowserTest._sign_in(pg); pg.wait_for_selector("#p_model"); until(pg, "!!S.CFG && !!S.DATA")
-                # Steuer: a depreciation typed and saved with its button (the page is not drawn anew) -- saved, it keeps nothing
-                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#main .depreciation"); quiet(pg)
+                # Steuer: a depreciation typed is kept; left, the field saves itself (the page is not drawn anew at once) -- saved, it
+                # keeps nothing (an area with a rental object: the private one has none, and so no field)
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+                pg.evaluate("() => { S.steuerEnt = S.DATA.tax.entities.find(e => e.share).uuid; return route(); }"); pg.wait_for_selector("#main .depreciation")
                 self.assertFalse(keeps())
                 pg.fill("#main .depreciation >> nth=0", "1234"); self.assertTrue(keeps())
-                pg.click("#afa-save"); stored(pg, lambda: 1234 in [v for o in store.load("config.json")["tax"]["depreciation"].values() for v in (o.values() if isinstance(o, dict) else [o])])
-                until(pg, "!lockKeeps()")
+                pg.press("#main .depreciation >> nth=0", "Tab"); stored(pg, lambda: 1234 in [v for o in store.load("config.json")["tax"]["depreciation"].values() for v in (o.values() if isinstance(o, dict) else [o])])
+                until(pg, "!lockKeeps()"); quiet(pg)          # (the report built from it is there, the page drawn from it)
                 pg.fill("#main .depreciation >> nth=0", "1300"); self.assertTrue(keeps())          # ... changed again: typed again
                 pg.evaluate("route()"); pg.wait_for_selector("#main .depreciation"); self.assertFalse(keeps())
                 # a field that only says how a button is to act has nothing to lose: it keeps nothing
@@ -9955,6 +10040,244 @@ class LockEmptiesTest(unittest.TestCase):
                 b.close()
         finally:
             PageLogicBrowserTest._close(self, d, app, srv)
+
+
+class PagesAsSeenBrowserTest(unittest.TestCase):
+    """What the pages show, as found by looking at them before 3.18.0. Steuer: interest of a loan alone is no rental (no table,
+    no AfA for it), nothing is neither green nor red, an area is named once, the AfA saves itself when its field is left and the
+    figures follow; Umsätze, Planung, Kategorisieren, Auto-Buchungen, Einrichtung say what they should without explaining on the
+    page; a share inside a slice reads on its colour, both parts of the monthly chart count in one unit. At the iPhone: the amount
+    of a transaction or booking is in view without scrolling sideways, a heading scrolls with its column, names and amounts are
+    whole or not there, a row's plan rule waits behind its tag, the forms below the plan stay inside their card."""
+
+    _open = PageLogicBrowserTest._open
+    _close = PageLogicBrowserTest._close
+    _sign_in = staticmethod(PageLogicBrowserTest._sign_in)
+
+    def test_at_the_mac(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.emulate_media(color_scheme="light")
+                pg.goto(url); pg.evaluate("localStorage.setItem('kontor.theme', 'light')"); pg.reload(); self._sign_in(pg, first=True)
+                # --- Steuer, the private area: only a loan's interest there -- no rental table, no AfA, the area named once
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+                names = pg.eval_on_selector_all("#st-ent option", "os => os.map(o => o.textContent)")
+                self.assertEqual(names[:2], ["Privat", "Alpha GbR (Anteil 40 %)"])
+                loose = pg.evaluate("Object.keys(S.DATA.tax.entities.find(e => e.uuid === S.steuerEnt).years[S.steuerJahr].properties_list)")
+                self.assertEqual(loose, ["(Darlehen ohne Objekt)"])              # (what the report gives: the loan's interest, no object)
+                main = pg.inner_text("#main")
+                self.assertIsNone(pg.query_selector('[data-ex="tax.rental"]')); self.assertIsNone(pg.query_selector(".depreciation, #afa-save"))
+                self.assertNotIn("Entität", main); self.assertIn("11 Umsätze", main); self.assertIn("Keine Steuerberatung.", main)
+                self.assertLess(len(pg.eval_on_selector_all("#main .note", "ns => ns[ns.length - 1].textContent")), 40)          # the long footer went into the tooltips
+                # no rental: one short line with its "?" (four lines of explanation at the iPhone), and one name for the export
+                self.assertEqual(pg.eval_on_selector_all("#main .note", "ns => [ns[0].textContent.trim().replace(/\\s*\\?$/, ''), !!ns[0].querySelector('.nw .hq')]"), ["Keine Vermietungskategorien in diesem Bereich.", True])
+                self.assertEqual(pg.inner_text("#st-belege"), "Belege exportieren")
+                # --- a company: its object with the AfA as a figure, the loose column beside it without a field, nothing coloured at 0,00
+                pg.select_option("#st-ent", label=names[1]); pg.wait_for_selector(".depreciation")
+                self.assertEqual(pg.input_value(".depreciation"), "40.000,00")
+                # the parts above their sum (as a sum is read): what came in, "Einnahmen"; what it cost, "Werbungskosten"; interest and
+                # AfA rows of their own; what is negative red, the share coloured as the result
+                rows = pg.eval_on_selector_all('[data-ex="tax.rental"] tbody tr', "rs => rs.map(r => [r.className, r.cells[0].textContent.trim().split(/[ (]/)[0], r.cells[1].className])")
+                self.assertEqual([r[1] for r in rows], ["Mieteinnahmen", "Einnahmen", "Hausgeld", "Werbungskosten", "Schuldzinsen", "AfA", "Ergebnis", "davon"])
+                self.assertEqual([r[0] for r in rows], ["ind1", "total", "ind1", "total", "", "", "total", "total"])
+                self.assertEqual([rows[i][2] for i in (0, 2, 4, 6, 7)], ["num", "num neg", "num neg", "num pos", "num pos"])
+                self.assertIn("neg", pg.eval_on_selector_all('[data-ex="tax.positions"] tr.ind1 td.num', "cs => cs.filter(c => c.textContent.trim().startsWith('-'))[0].className"))
+                self.assertTrue(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('[data-ex=\"tax.rental\"] tr.ind1 td')).paddingLeft) > parseFloat(getComputedStyle(document.querySelector('[data-ex=\"tax.rental\"] tr.total td')).paddingLeft)"))
+                self.assertIn("Vermietung", pg.inner_text('[data-ex="tax.positions"] tr.sub')); self.assertNotIn("Anlage V", pg.inner_text('[data-ex="tax.positions"]'))
+                got = pg.evaluate("""() => { const e = S.DATA.tax.entities.find(x => x.uuid === S.steuerEnt), J = e.years[S.steuerJahr], P = J.properties_list, loose = t('tax_darlehen_ohne_objekt'), was = J.uncategorized_flag;
+                    P[loose] = {kinds: {}, debt_interest: {'Darlehen X': -100}, depreciation: 0, depreciation_source: '', income_sum: 0, deductible_costs: 0, loan_interest: -100, result: -100, share_result: -40};
+                    J.uncategorized_flag = {count: 0, amount: 0};
+                    try { const h = vSteuer(); return [(h.match(/class="depreciation"/g) || []).length, h.includes(esc(loose)), /class="num zero">0,00</.test(h), /class="num (pos|neg)">0,00</.test(h), h.includes('#transactions?uncategorized')]; }
+                    finally { delete P[loose]; J.uncategorized_flag = was; } }""")
+                self.assertEqual(got, [1, True, True, False, False])
+                # --- the AfA saves itself when its field is left; the figures follow; what is no number is not saved
+                dep = lambda: ((store.load("config.json").get("tax") or {}).get("depreciation") or {}).get("Parkweg") or {}
+                pg.fill(".depreciation", "41.000,50"); pg.press(".depreciation", "Tab")
+                stored(pg, lambda: dep().get("2026") == 41000.5)
+                # (the result follows without loading the page again: saved, nothing is typed any more, and the page is drawn from the
+                # report built anew -- it stood at 22.700,00 until the page was loaded again)
+                total = "(i => [...document.querySelectorAll('[data-ex=\"tax.rental\"] tr.total')].slice(-2)[i].cells[1])"
+                until(pg, total + "(0).textContent.trim() === '21.699,50'")          # 104.500 − 8.800 − 33.000 − 41.000,50
+                self.assertEqual(pg.evaluate("[%s(1).textContent.trim(), DIRTY.on, lockKeeps()]" % total), ["8.679,80", False, False])          # davon Anteil 40 %
+                self.assertEqual(pg.input_value(".depreciation"), "41.000,50")
+                # ... no line about unconfirmed accounts came in above the page with it ("Offen" on the overview names them)
+                self.assertEqual(pg.evaluate("[(S.DATA.accounts_new || []).length > 0, document.querySelector('#banner').classList.contains('hidden') || !document.querySelector('#banner').textContent.trim()]"), [True, True])
+                # the whole surplus written off: the result and the share at 0,00, neither green nor red
+                pg.fill(".depreciation", "62700"); pg.press(".depreciation", "Enter")
+                until(pg, total + "(0).textContent.trim() === '0,00'")
+                self.assertEqual(pg.evaluate("[%s(0).className, %s(1).textContent.trim(), %s(1).className, document.querySelector('.depreciation').value]" % (total, total, total)), ["num zero", "0,00", "num zero", "62.700,00"])
+                # typed and put back as it stood: nothing to save, nothing kept
+                pg.fill(".depreciation", "1"); self.assertTrue(pg.evaluate("DIRTY.on")); pg.fill(".depreciation", "62.700,00"); pg.press(".depreciation", "Tab")
+                until(pg, "!DIRTY.on"); self.assertEqual(dep().get("2026"), 62700)
+                pg.fill(".depreciation", "41.000,50"); pg.press(".depreciation", "Tab"); stored(pg, lambda: dep().get("2026") == 41000.5); until(pg, total + "(0).textContent.trim() === '21.699,50'")
+                pg.fill(".depreciation", "viel"); pg.press(".depreciation", "Tab"); pg.wait_for_selector(".depreciation.invalid")
+                self.assertEqual(dep().get("2026"), 41000.5)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table"); quiet(pg)          # leaving with it: nothing saved, nothing asked
+                self.assertEqual(dep().get("2026"), 41000.5)
+                # --- Umsätze: the count without a manual, the search field's hint whole
+                hits = pg.inner_text(".ums-hits")
+                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")
+                self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
+                self.assertEqual(pg.inner_text(".uf-filters .seg button"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
+                # --- Planung: the three forms explain themselves in their "?", an account is named without the area chosen above
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".pl-acc"); quiet(pg)
+                got = pg.evaluate("""(() => { const hs = [...document.querySelectorAll('#main h2')].filter(h => h.nextElementSibling && h.nextElementSibling.matches('[data-ex^="planning."]'));
+                    const area = BN() + ' / ', accs = [...document.querySelectorAll('.pl-acc tbody td:first-child')].map(td => td.textContent);
+                    return [hs.length, hs.every(h => h.querySelector('.hq')), accs.length > 2 && !accs.some(a => a.startsWith(area)), document.querySelector('.lp').placeholder, document.querySelector('.wb').placeholder,
+                      [...document.querySelectorAll('.pl-form .lp, .pl-form .wb, .pl-form .wa')].every(i => (i.getAttribute('aria-label') || '').includes(', '))]; })()""")
+                self.assertEqual(got, [3, True, True, "Durchschnitt", "Saldo", True])
+                # balances (at the beginning, at the end) are no flows: grey in the plan months too, as in the year's column
+                self.assertTrue(pg.evaluate("""(() => { const s = document.createElement('span'); s.style.color = 'var(--muted)'; document.body.appendChild(s); const c = getComputedStyle(s).color; s.remove();
+                    const cells = [...document.querySelectorAll('.ptable tr.bal td.plan')]; return cells.length > 4 && cells.every(x => getComputedStyle(x).color === c); })()"""))
+                # --- Kategorisieren: a group's sum red as every amount; a level without groups carries no "(0)"
+                pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-group"); quiet(pg)
+                self.assertTrue(pg.evaluate("""(() => { const s = document.createElement('span'); s.style.color = 'var(--neg)'; document.body.appendChild(s); const c = getComputedStyle(s).color; s.remove();
+                    return getComputedStyle(document.querySelector('.kz-group .num.neg')).color === c; })()"""))
+                lv = pg.eval_on_selector_all(".kz-lvs button", "bs => bs.map(b => b.textContent.trim())")
+                self.assertTrue(lv[0].startswith("Alle (")); self.assertFalse(any("(0)" in x for x in lv), lv); self.assertTrue(any(re.search(r"\(\d+\)$", x) for x in lv[1:]), lv)
+                # --- Cashflow: the share inside a slice reads on its colour; both parts of the monthly chart in one unit
+                pg.evaluate("location.hash = '#cashflow'"); pg.wait_for_selector("#cf-pie .cf-pie-p"); pg.wait_for_selector("#cf-months .cf-tick")
+                self.assertEqual(pg.evaluate("[inkOn([192, 57, 43]), inkOn([250, 221, 216]), inkOn([28, 28, 30]), inkOn([255, 255, 255])]"), ["#fff", "#000", "#fff", "#000"])
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#cf-pie .cf-pie-p')).fill"), "rgb(255, 255, 255)")          # the largest slice: the strong red
+                ticks = pg.eval_on_selector_all("#cf-months .cf-tick", "ts => ts.map(x => x.textContent)")
+                self.assertTrue(any(re.fullmatch(r"[+\-−]?\d+(,\d)?T", x) for x in ticks), ticks)
+                self.assertFalse(any(re.fullmatch(r"[+\-−]?\d{1,3}\.\d{3}", x) for x in ticks), ticks)          # was +5T above and +5.000 below
+                # Gesamtcashflow: the amounts of the list in one unit (17,4T stood beside 8.660), the names whole where there is room
+                fl = pg.eval_on_selector_all("#cf-flow .cf-fl-l", "gs => gs.map(g => [[...g.querySelectorAll('.cf-fl-t')].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()).join(' ').trim(), [...g.querySelectorAll('.cf-fl-v')].map(x => x.textContent).join('')])")
+                self.assertGreater(len(fl), 5); self.assertEqual(len({a.endswith("T") for _, a in fl}), 1, fl)
+                self.assertFalse(any("…" in n for n, _ in fl), fl); self.assertIn("Wertpapiere & Geldanlagen", [n for n, _ in fl]); self.assertIn("Mehr Bankguthaben", [n for n, _ in fl])
+                # Liquiditätsbrücke: the parts of its rows (opened as it starts) are named whole, too
+                self.assertIn("Wertpapiere & Geldanlagen", pg.eval_on_selector_all("#cf-bridge text", "ts => ts.map(x => x.textContent)"))
+                # Übersicht: what is open takes two lines before it is cut, the whole text in its tooltip; the change in a tile reads on its tint
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector("#ov-comp .ov-tm-c"); quiet(pg)
+                got = pg.evaluate("""(() => { const rgb = c => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+                    const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+                    const worst = Math.min(...[...document.querySelectorAll('#ov-comp .ov-tm-c.pos, #ov-comp .ov-tm-c.neg')].map(tx => { const a = lum(getComputedStyle(tx).fill), b = lum(getComputedStyle(tx.closest('.ov-tile').querySelector('.ov-tm')).fill); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }));
+                    const it = [...document.querySelectorAll('.ov-todo-i')].find(a => a.textContent.includes('Konten')), sp = it.querySelector('span');
+                    return [worst >= 4.5, it.title === sp.textContent, getComputedStyle(sp).webkitLineClamp, sp.scrollHeight <= sp.clientHeight + 1]; })()""")
+                self.assertEqual(got, [True, True, "2", True])
+                # --- Immobilien: nothing to calculate yet is said, not shown as a dozen zeros
+                got = pg.evaluate("[immoResultHtml({figures: {purchase_price: 0, total_investment: 0}, years: [{year: 2026, months: 2, rent: 0}], hints: []}).includes(t('im_noch_nichts')), t('noch_keine_immobilie')]")
+                self.assertEqual(got, [True, "Noch kein Objekt angelegt"])
+                # --- Auto-Buchungen: the mode has an edge of its own (its ground is the page's in the light mode); Einrichtung: the button says what it does
+                pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".mode-chip")
+                self.assertNotEqual(pg.evaluate("getComputedStyle(document.querySelector('.mode-chip')).boxShadow"), "none")
+                pg.evaluate("location.hash = '#setup'"); pg.wait_for_selector(".setup-list")
+                steps = pg.inner_text(".setup-list")
+                self.assertNotIn("manuelle Konten", steps); self.assertNotIn("Saldenverlauf", steps); self.assertIn("Offline-Konten", steps)
+                self.assertEqual(pg.evaluate("t('einrichtung_abschliessen')"), "Einrichtung abschließen")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_at_the_iphone(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                in_view = """sel => { const w = document.querySelector(sel).closest('.wrap'), r = w.getBoundingClientRect();
+                    return [...w.querySelectorAll('tbody tr')].slice(0, 12).every(tr => { const c = tr.querySelector('td.num'); return c && c.getBoundingClientRect().right <= r.right + 1 && c.getBoundingClientRect().left >= r.left; }); }"""
+                # scrolled sideways, the first heading stays above its own column (it stood still above the amounts)
+                with_head = """sel => { const t = document.querySelector(sel), w = t.closest('.wrap'); w.scrollLeft = 120; const th = t.tHead.rows[0].cells[0], td = t.tBodies[0].rows[0].cells[0];
+                    const ok = w.scrollLeft > 50 && Math.abs(th.getBoundingClientRect().left - td.getBoundingClientRect().left) < 1.5; w.scrollLeft = 0; return ok; }"""
+                # --- Umsätze: date, name with the account below it and the amount in view
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                self.assertTrue(pg.evaluate(in_view, "#ums-table")); self.assertTrue(pg.evaluate(with_head, "#ums-table"))
+                self.assertEqual(pg.evaluate("[getComputedStyle(document.querySelector('#ums-table td.ums-acc')).display, getComputedStyle(document.querySelector('#ums-table .ums-acc-m')).display]"), ["none", "block"])
+                self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.ums-hits .nw'), q = n.querySelector('.hq'); return !!q && n.getClientRects().length === 1; })()"))          # the "?" with the last word
+                # --- Auto-Buchungen: the kind below the account, the amount in view -- in both lists
+                pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".bk-made tbody tr"); quiet(pg)
+                self.assertTrue(pg.evaluate(in_view, "[data-ex='bookings.list'] .bk-table")); self.assertTrue(pg.evaluate(in_view, ".bk-made .bk-table")); self.assertTrue(pg.evaluate(with_head, ".bk-made .bk-table"))
+                self.assertEqual(pg.evaluate("[getComputedStyle(document.querySelector('.bk-table td.bk-art')).display, getComputedStyle(document.querySelector('.bk-table .bk-art-m')).display, getComputedStyle(document.querySelector('.bk-made')).maxHeight]"), ["none", "block", "none"])
+                # --- Cashflow: every name of the table whole, with its "?" (the short names left out); Planung: results break as there
+                pg.evaluate("location.hash = '#cashflow'"); pg.wait_for_selector(".cf-names tbody td"); quiet(pg)
+                got = pg.evaluate("""[[...document.querySelectorAll('.cf-names tbody td')].filter(td => td.scrollWidth > td.clientWidth).map(td => td.textContent.trim()),
+                    [...document.querySelectorAll('.cf-names .cf-abbr')].every(a => getComputedStyle(a).display === 'none'), document.querySelectorAll('.cf-names tbody td .hq').length >= 5]""")
+                self.assertEqual(got, [[], True, True])
+                # Gesamtcashflow: no share touches the total above the middle; the names whole, on two lines where one is too short
+                got = pg.evaluate("""(() => { const box = e => e.getBoundingClientRect(), mids = [...document.querySelectorAll('#cf-flow .cf-fl-mid')].map(box);
+                    const hit = [...document.querySelectorAll('#cf-flow .cf-fl-p')].map(box).filter(a => mids.some(b => a.left < b.right + 4 && a.right > b.left - 4 && a.top < b.bottom + 2 && a.bottom > b.top - 2)).length;
+                    const svg = box(document.querySelector('#cf-flow svg')), ts = [...document.querySelectorAll('#cf-flow .cf-fl-t')];
+                    return [hit, document.querySelectorAll('#cf-flow .cf-fl-p').length > 3, ts.filter(x => x.textContent.includes('…')).map(x => x.textContent), ts.every(x => box(x).left >= svg.left - 1 && box(x).right <= svg.right + 1),
+                      [...document.querySelectorAll('#cf-flow .cf-fl-l')].some(g => g.querySelectorAll('.cf-fl-t').length === 3)]; })()""")
+                self.assertEqual(got, [0, True, [], True, True])
+                # the ring's names and the heatmap's (its sum, too) whole
+                pg.wait_for_selector("#cf-pie .cf-pie-n")
+                got = pg.evaluate("""(() => { const svg = document.querySelector('#cf-pie svg').getBoundingClientRect();
+                    return [[...document.querySelectorAll('#cf-pie .cf-pie-n')].filter(x => x.textContent.includes('…') || x.getBoundingClientRect().left < svg.left - 1 || x.getBoundingClientRect().right > svg.right + 1).map(x => x.textContent),
+                      [...document.querySelectorAll('.cf-heat-n')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent), [...document.querySelectorAll('.cf-heat-n.tot')].map(x => x.textContent.trim())]; })()""")
+                self.assertEqual(got[:2], [[], []]); self.assertTrue(got[2] and all(" " in x for x in got[2]), got)
+                # Bilanz: the large chart's amounts short where it is narrow (600T, not 600 Tsd.)
+                pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#bch .bch-y"); quiet(pg)
+                ticks = pg.eval_on_selector_all("#bch .bch-y", "ts => ts.map(x => x.textContent)")
+                self.assertTrue(any(x.endswith("T") for x in ticks), ticks); self.assertFalse(any("Tsd" in x for x in ticks), ticks)
+                # --- Übersicht: an amount or a percentage in a tile is whole or not there
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector("#ov-comp .ov-tile"); quiet(pg)
+                texts = pg.eval_on_selector_all("#ov-comp .ov-tm-v", "ts => ts.map(x => x.textContent)")
+                self.assertTrue(texts); self.assertFalse(any("…" in x for x in texts), texts)
+                self.assertTrue(all(re.fullmatch(r"[\d.,]+[TM]? €|[+−±][\d.,]+T? %", x) for x in texts), texts)
+                self.assertGreaterEqual(pg.evaluate("document.querySelectorAll('#ov-comp .ov-tm-n').length"), 4)          # the larger entries named (slim strips had no room)
+                # ... each of them with its amount -- in a tile too low for a second line at the right of its name
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#ov-comp .ov-tile')].filter(g => g.querySelector('.ov-tm-n') && !g.querySelector('.ov-tm-v')).map(g => g.querySelector('.ov-tm-n').textContent)"), [])
+                # --- Planung: a row's rule behind its tag (a tap shows it, both sides of the table as high again); the forms inside their cards
+                pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".ptable .edit", state="attached"); quiet(pg)
+                row = "tr[data-key='expenses/Wohnen']:not([data-cat])"
+                shown = "(() => { const e = document.querySelector(\"%s .edit\"); return !!e && e.getClientRects().length > 0; })()" % row
+                self.assertFalse(pg.evaluate(shown))
+                h0 = pg.evaluate("document.querySelector(\"%s\").getBoundingClientRect().height" % row)
+                pg.click(row + " td > .tag.tipped"); until(pg, shown)
+                hs = pg.evaluate("[...document.querySelectorAll(\"%s\")].map(r => Math.round(r.getBoundingClientRect().height))" % row)
+                self.assertGreater(hs[0], h0); self.assertEqual(len(set(hs)), 1, hs)          # (names and figures: the same row height)
+                pg.click(row + " td > .tag.tipped"); until(pg, "!(%s)" % shown)
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('.cf-names tbody td > .tag.tipped')].every(t => t.getBoundingClientRect().right <= t.parentElement.getBoundingClientRect().right + 1)"))          # the tag whole
+                got = pg.evaluate("""['planning.loans', 'planning.appreciation'].map(k => { const w = document.querySelector(`[data-ex="${k}"]`), r = w.getBoundingClientRect();
+                    return w.scrollWidth <= w.clientWidth + 1 && [...w.querySelectorAll('input, select, button')].every(e => e.getBoundingClientRect().right <= r.right + 1); })""")
+                self.assertEqual(got, [True, True])
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('.ev-row')].every(r => { const n = r.querySelector('.ev-nach').closest('label'); return n.textContent.includes('→'); })"))
+                # the names of the plan's rows whole (accounts, positions: they were cut -- "Darlehen Lindenst…" -- with no way to read them)
+                got = pg.evaluate("""[[...document.querySelectorAll('.cf-names tbody td')].filter(td => td.scrollWidth > td.clientWidth + 1).map(td => td.textContent.trim().slice(0, 30)),
+                    [...document.querySelectorAll('.cf-names tbody td')].some(td => td.textContent.includes('Darlehen Lindenstraße') && td.getBoundingClientRect().height > 40)]""")
+                self.assertEqual(got, [[], True])
+                # Immobilien, an object's page: each of a partner's fields under its own name (they broke apart from a heading row), the
+                # chart drawn at the width of its card (its axes stood at 6 px), the first years' table pinned at its year when scrolled
+                pg.evaluate("""async () => { const r = await api('/api/properties', {action: 'create', name: 'Lindenstraße 12', area: S.area}); S.CFG = await api('/api/config'); const id = r.property.id;
+                    const tpl = (await api('/api/properties/template')).inputs; Object.assign(tpl, {name: 'Lindenstraße 12', purchase_price: 420000, partners: [{name: 'Eigentümer', share_percent: 100, tax_rate_percent: 42}]}); tpl.rent.net_rent_month = 1650;
+                    tpl.loans = [{name: 'Darlehen 1', amount: 300000, interest_percent: 3.6, kind: 'annuity', annuity_month: 1500, settlement: 'monthly', deductible: true}];
+                    await api('/api/properties', {action: 'calc_save', id, calc: {name: 'Basis', inputs: tpl}}); S.CFG = await api('/api/config'); await loadAll(); location.hash = '#properties/' + id; }""")
+                pg.wait_for_selector("#im-result .im-chart svg"); pg.wait_for_selector(".im-years")
+                got = pg.evaluate("""(() => { const fs = [...document.querySelectorAll('#im-ges .im-ges-f')], svg = document.querySelector('#im-result .im-chart svg'), w = document.querySelector('.im-years').closest('.wrap');
+                    const under = fs.every(f => { const s = f.querySelector('span').getBoundingClientRect(), i = f.querySelector('input').getBoundingClientRect(); return s.height > 0 && s.bottom <= i.top + 1 && Math.abs(s.left - i.left) < 2; });
+                    w.scrollLeft = 80; const y = w.querySelector('tbody td'), pinned = w.scrollLeft > 40 && Math.abs(y.getBoundingClientRect().left - w.getBoundingClientRect().left) < 2; w.scrollLeft = 0;
+                    return [fs.length, under, Math.abs(+svg.getAttribute('viewBox').split(' ')[2] - svg.getBoundingClientRect().width) < 2, parseFloat(getComputedStyle(svg.querySelector('text')).fontSize) >= 10, pinned]; })()""")
+                self.assertEqual(got, [3, True, True, True, True])
+                # --- Kategorisieren: no "?" alone on a line
+                pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-group"); quiet(pg)
+                got = pg.evaluate("""(() => { const seg = document.querySelector('.kz-lvs').getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect(), n = document.querySelector('[data-ex="categories.open"] .nw');
+                    return [q.top < seg.bottom && q.bottom > seg.top, !!n.querySelector('.hq') && n.getClientRects().length === 1]; })()""")
+                self.assertEqual(got, [True, True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
 
 
 class CategorizePeriodBrowserTest(unittest.TestCase):
@@ -10184,6 +10507,20 @@ class SettingsMarkTest(unittest.TestCase):
                     seen = pg.evaluate("""(() => { const box = document.querySelector('#main .tabs'), on = box.querySelector('button.on'), a = box.getBoundingClientRect(), r = on.getBoundingClientRect();
                         return r.left >= a.left - 1 && r.right <= a.right + 1; })()""")
                     self.assertTrue(seen, dev)                                             # the open tab in view (on the iPhone: scrolled to)
+                    ends = pg.evaluate("""(() => { const box = document.querySelector('#main .tabs'), m = getComputedStyle(box).webkitMaskImage || getComputedStyle(box).maskImage;
+                        return {wide: box.scrollWidth > box.clientWidth + 1, l: box.classList.contains('more-l'), r: box.classList.contains('more-r'), left: box.scrollLeft > 1,
+                                right: box.scrollLeft + box.clientWidth < box.scrollWidth - 1, mask: !!m && m !== 'none'}; })()""")
+                    self.assertEqual((ends["l"], ends["r"]), (ends["left"], ends["right"]), dev)          # the bar fades out exactly where tabs follow
+                    self.assertEqual(ends["mask"], ends["wide"], dev)                                   # (the Mac: all tabs fit, nothing fades)
+                    if dev == "iphone":
+                        self.assertTrue(ends["wide"] and (ends["l"] or ends["r"]), ends)
+                        pg.evaluate("document.querySelector('#main .tabs').scrollLeft = 0"); until(pg, "!document.querySelector('#main .tabs').classList.contains('more-l') && document.querySelector('#main .tabs').classList.contains('more-r')")
+                        # Sichern: a folder's path without a space breaks -- the page stays as wide as the screen
+                        pg.evaluate("location.hash = '#settings/backup'"); pg.wait_for_selector("#main .kv")
+                        pg.evaluate("document.querySelector('#main .kv div:nth-child(2)').textContent = '/Users/x/' + 'EinSehrLangerOrdnernameOhneLeerzeichen'.repeat(6)")
+                        self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), pg.evaluate("window.innerWidth"), dev)
+                        self.assertLessEqual(pg.evaluate("Math.ceil(document.querySelector('#main .kv').getBoundingClientRect().right)"), pg.evaluate("window.innerWidth"), dev)
+                        pg.evaluate("location.hash = '#settings/updates'"); until(pg, "!!document.querySelector('#main .tabs button.on[data-next=\"#settings/updates\"]')")
                     self.assertFalse(pg.evaluate("document.querySelector('.side').classList.contains('open')"), dev)
                     # a plain update: a dot; none: no mark
                     app.update_info = dict(asks, review={"digest": "x", "findings": []})

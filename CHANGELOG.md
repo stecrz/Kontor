@@ -1,5 +1,23 @@
 # Änderungen
 
+## 3.17.182 (2026-12-01 11:24)
+- Steuer: AfA speichert sich beim Verlassen des Felds, Ergebnis und „davon Anteil“ folgen sofort; ein Darlehen ohne Objekt steht nicht mehr als Vermietung da; 0,00 ist weder grün noch rot
+- Steuer: „Vermietung je Objekt“ zeigt erst die Arten, dann ihre Summe, Negatives rot
+- Übersicht und KI-Assistent: Hinweise unter „Offen“ führen dorthin, wo man sie behebt (fehlende Depot-Stände zu Kontostände)
+- Übersicht: Vermögensstruktur am iPhone mit Namen und Beträgen; die Zeile „Neue oder unbestätigte Konten“ über den Seiten entfällt („Offen“ nennt sie)
+- Bilanz: kleine Grafiken beschriften ihre Linien richtig (97,5T stand als 98T da)
+- Cashflow, Planung, Bilanz: laufender Monat und Plan besser lesbar; Bestände in Planmonaten grau; im Gesamtcashflow eine Einheit
+- iPhone: Betrag unter Umsätze und Auto-Buchungen ohne seitliches Scrollen im Bild; Namen in Tabellen, Ring und Heatmap umbrochen statt gekürzt
+- iPhone: Planung mit der Regel hinter der Marke ihrer Methode, Darlehensplan und Wertentwicklung als Zeilen; Zielkonto unter der Position
+- iPhone: Reiterleisten zeigen, dass weitere Reiter folgen; lange Ordnerpfade machen die Seite nicht breiter; Inhaltsverzeichnis der Hilfe antippbar; Seite hinter dem Menü abgedunkelt
+- Immobilien: eine leere Kalkulation sagt, was fehlt; LTV, DSCR, IRR und Cash-on-Cash erklären sich im Tooltip; am iPhone Felder beschriftet und Grafik lesbar; „Erste Jahre“ nicht mehr abgeschnitten
+- Konten & Regeln: Kontenbaum eines Bereichs zeigt seine Konten; Steuer-Reiter aufgeräumt; „(Vorschlag)“ ganz lesbar; „Offline“ nur einmal je Konto
+- Einstellungen: Hinweise sagen richtig, wann Kontor sich von selbst verbindet (Update-Prüfung, KI-Assistent, Preisindex bei „Kaufkraft“, Zertifikat fürs iPhone)
+- KI-Assistent: Diktier- und Suchmodell mit Hersteller und Lizenz; „Automatisch prüfen“ wie unter Updates
+- Lesbarkeit: Platzhalter, Code, graue Pillen, Seitenleiste und Beträge auf Kacheln mit mehr Kontrast; Überschriften der Hilfe größer
+- Texte: ein Wort für dasselbe (Bereich, Darlehen, Offline-Konto, Gegenpartei, Kontostände), Einzahl/Mehrzahl stimmt, Erklärungen stehen im „?“ statt auf der Seite
+- Entwicklung: Tests für ungenutzte Texte, Einzahl/Mehrzahl, undefinierte CSS-Variablen und was die Seiten zeigen (Mac und iPhone)
+
 ## 3.17.181 (2026-12-01 09:33)
 - Zugang: gesperrt bleibt nichts von deinen Daten in der Seite – keine Rückfrage, kein Menü, auch nicht in einem verdeckten Fenster; nach der Anmeldung ist alles wieder da
 - Zugang: Getipptes, das beim Sperren noch nicht gespeichert war, bleibt stehen; nach dem Sperren fragt nichts mehr im Hintergrund; ⌘L sperrt auch, wenn der Dienst gerade nicht antwortet

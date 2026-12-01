@@ -6,7 +6,8 @@ MoneyMoney), the charts below it for one period. The area switch at the top choo
 charts, never the table. Amounts are euros of this area; inflows +, outflows −.
 
 ## cashflow.table — Tabelle (Kapitalflussrechnung)
-Rows: Überschuss (CFO) with Einnahmen and Ausgaben, Investitionen (CFI), Free Cashflow, Finanzierung (CFF), Unklar, Veränderung
+Rows: Überschuss (CFO) with Einnahmen and Ausgaben, Investitionen (CFI), Free Cashflow, Finanzierung (CFF) – the short names CFO, CFI, CFF
+are left out on a narrow screen –, Unklar, Veränderung
 Bankguthaben (with Bankguthaben am Anfang/Ende), Umschichtungen, Wertänderungen, Veränderung Nettovermögen (with Nettovermögen am
 Anfang/Ende); the rows from Umschichtungen down are a little lighter (from cash to net worth). A row shows only where there is money
 in it in some column. Coloured squares before a name: its colour in the charts (cyan Überschuss, yellow Investitionen, magenta
@@ -188,7 +189,7 @@ line – inflows up, outflows down, by kind: Einnahmen (green), Ausgaben (red), 
 (grey); each kind with the sign of its month's total. A short dashed line marks the month's result, Veränderung Bankguthaben
 (missing when close to zero or cut). Lower part, on its own scale ("Veränderung Nettovermögen"): the same months split into
 Bankguthaben (= Veränderung Bankguthaben, grey), Umschichtungen (beige) and Wertänderungen (grey-blue), stacked; its dashed line is
-Veränderung Nettovermögen. The scale labels are amounts per month ("+20T" = +20.000 €). When a few months are far larger than most
+Veränderung Nettovermögen. The scale labels are amounts per month ("+20T" = +20.000 €), the lower part in thousands too where the upper one is ("+5T", not "+5.000"). When a few months are far larger than most
 (over three times the upper quartile), the scale follows the rest: those bars are cut, marked with two strokes and labelled with the
 full height of the cut stack – above the upper part "+11,6T" = the sum of all upward parts of that month (all inflows), below it
 "−50T" = the sum of all downward parts (all outflows); at the lower part likewise the sum of its positive resp. negative parts
@@ -216,7 +217,8 @@ sales of assets, "Weniger Bankguthaben" (cash went down); right what it went to:
 sign of its sum over the period. Both sides add up to the same total – shown above the middle in euros: everything that came in
 during the period (with "Weniger Bankguthaben" if cash fell) = everything it went to; above it the period and its length ("Nov 25 –
 Okt 26 · 1 Jahr"; little room: only the length). Each band is as wide as its amount; bands of at least 5 % carry their share of the
-total ("12 %"). Flows under 3 % stand together as "Übrige (n)". The names carry short amounts ("17,4T" = 17.400 €); ▸ opens an item
+total ("12 %"; left out where it would touch the total above the middle). Flows under 3 % stand together as "Übrige (n)". The names carry their amounts in one unit for the whole chart (whole euros while every
+amount is below 100T, else thousands: "17,4T" = 17.400 €; a long name stands on two lines); ▸ opens an item
 into its parts (categories, accounts), "▾ <Name>" closes them. The bands meet in the middle on purpose: money has no label, so no
 source is tied to a use. Hover: Betrag, Anteil (of the total), Vorperiode (the item's amount on the same side in the comparison
 period; 0 if it was not there), Veränderung, and its parts.

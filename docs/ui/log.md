@@ -6,13 +6,13 @@ warnings and errors. It never holds passwords, IBANs, balances, amounts or searc
 ## log.tools — Anzeige und Diagnose
 "Alles" (also details, level DEBUG), "Hinweise" (default: INFO and above), "Warnungen & Fehler" or "Internet" (only the
 connections to the internet, the newest 2,000 of the whole file) choose which lines are shown;
-"Aktualisieren" reads the file again. "Diagnosedatei (maskiert)" downloads status, configuration, the last run and the last 400 log
+"Aktualisieren" reads the file again. "Diagnosedatei (ohne Kontonamen)" downloads status, configuration, the last run and the last 400 log
 lines, account and area names replaced by Konto01, Bereich0 … (and a loan's counter IBAN); "Diagnosedatei (mit Kontonamen)" keeps
 the names. Neither holds balances or passwords. "Im Finder zeigen" (only at the Mac) shows the file.
 
 ## log.file — Datei
-Where the file lies (Kontor's data folder, kontor.log): one file of at most 2 MB – when it grows past that, the oldest entries are
-dropped. Beside it service.err.log for crashes of the service. How to reach the folder when the interface does not open.
+Where the file lies (Kontor's data folder, kontor.log). Not on the page, but true of the file: one file of at most 2 MB – when it
+grows past that, the oldest entries are dropped; beside it service.err.log for crashes of the service.
 
 ## log.lines — Protokollzeilen
 The newest 2,000 lines of the file, oldest first. Each line: date and time (Mac's local time, "2026-11-22 14:03:12"), level

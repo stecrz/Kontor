@@ -1002,7 +1002,9 @@ class Positions(Reconciles):
         import report as R
         txt = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "i18n.js"), encoding="utf-8").read()
         cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
-        self.assertFalse([k for k, _s, _r in R.POSITIONS + [("transfer", "", ""), ("income", "", ""), ("expenses", "", "")] if "pos_" + k not in cat])
+        self.assertFalse([k for k, _s, _r in R.POSITIONS + [("transfer", "", "")] if "pos_" + k not in cat])
+        # (the sections have their own texts -- "einnahmen", "ausgaben": no position is called income or expenses, and no text is kept for one)
+        self.assertFalse({"income", "expenses"} & set(R.POS)); self.assertTrue({"einnahmen", "ausgaben"} <= set(cat)); self.assertFalse({"pos_income", "pos_expenses"} & set(cat))
 
     def test_your_choice_counts_for_the_category_and_below(self):
         cfg = {"cashflow": {"positions": {"Einkommen": "work_income", "Einkommen / Zinsen": "capital_income", "Sparen": "saving"}}}

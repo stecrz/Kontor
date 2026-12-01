@@ -31,8 +31,8 @@ account in MoneyMoney later changes nothing.
 ### accounts.accounts.table — Kontentabelle
 Rows grouped by area: a shaded heading row with the area's name (order as under Bereiche; accounts without an area last, "ohne
 Bereich"); within an area the accounts in MoneyMoney's order.
-- **Konto**: the account's name; small below it its groups in MoneyMoney and its kind (Depot, manuell = kept by hand/offline, else
-  MoneyMoney's account type). Tags: "neu" = not confirmed yet (the values shown are Kontor's proposals); "ausgeblendet" = hidden on
+- **Konto**: the account's name; small below it its groups in MoneyMoney and its kind (Depot, else MoneyMoney's account
+  type; none for an offline account – the column Art says "Offline"). Tags: "neu" = not confirmed yet (the values shown are Kontor's proposals); "ausgeblendet" = hidden on
   the other pages (row grey, still counted in every sum); "veraltet?" = a balance other than 0 but no booking and no refresh for
   N months (hover: balance and since when) – maybe a closed account.
 - **Bereich**: the area the account counts in; a choice here wins over the groups ticked under Bereiche. "– wie unter Bereiche –" =
@@ -80,7 +80,7 @@ MoneyMoney gives only a portfolio's current value, not its history; Kontor recor
 A banner "Möglicherweise fehlen Depotstände" names portfolios and months where MoneyMoney fetched while Kontor was not running, so
 a month-end value may be missing.
 
-### accounts.history.import — Saldenverlauf importieren
+### accounts.history.import — Kontostände importieren
 Month-end (or daily) balances from a CSV or Excel file: a list (date, account, balance) or a table with dates in the header row or
 the first column; per month the last value counts. A header names the balance only as a whole word (Saldo, Kontostand, Stand,
 Betrag, Wert, balance, amount, value; of several the one that says balance) – any other header over figures is an account's name
@@ -132,7 +132,7 @@ One row per category, indented under its parent (parents in bold).
 - **Umsätze**: number of booked transactions with this category or one below it, in all areas, over all months read (a click lists
   them).
 - **Letzte 12 Monate**: their sum from the same day a year ago up to today, whole euros, inflows positive, outflows negative (red);
-  a click lists them.
+  "0" when they cancel out or none fell into these twelve months (empty only for a category without any transaction); a click lists them.
 - **Position im Cashflow**: the position it counts in. The empty choice is automatic and names its result: "… (automatisch)" =
   the choice of the nearest parent, else Kontor's proposal from the name (two names: the areas count it differently); "Je
   Unterkategorie (automatisch)" = each subcategory on its own; a property's category: its own rows "Immobilie …" unless set to
@@ -141,7 +141,7 @@ outside the user's areas (a company: its equity under financing; private: a comp
 under "Tilgung" counts as a loan taken up; "Nicht
   berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice of the
   user also counts for the categories below without their own.
-- **Zielkonto** (only with "Sparen & Anlegen"): the account the money goes into – "nicht nötig" (the money arrives on own accounts,
+- **Zielkonto** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (the money arrives on own accounts,
   Kontor sees the counter-booking), "automatisch: <Konto>" (found), "fehlt – bitte wählen" (marked; choose one).
 
 ### accounts.positions.mixed — gemischt?
@@ -189,7 +189,7 @@ A switch (changeable at the Mac or from an added iPhone with Face ID). On: at ev
 accounts) and reports it; older bookings still wait for approval. Off (default): bookings are proposals waiting under
 Auto-Buchungen for the user's approval.
 
-### accounts.rules.loans — Manuelle Darlehen
+### accounts.rules.loans — Darlehen
 For loans kept in MoneyMoney as an offline account: Kontor recognises each instalment on the paying account and books it as
 repayment on the loan account, plus interest each month. Each loan is one foldable row: its name, "→ <Darlehenskonto>", then its
 state – "✓ aktuell" (nothing to book) or "N Buchungen offen" (bookings the rule would make now; a click lists them in the side
@@ -197,7 +197,7 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 - Name; Aktiv. **Konten**: Darlehenskonto (offline account), Zahlungen von (paying account), Art – Verbindlichkeit (the user pays)
   or Forderung (the user receives). "Weitere Konten: …" below Zahlungen von: further paying accounts the rule holds (from a
   package or the assistant) – they stay with it while an account is chosen above; set to none, the rule has no paying account.
-- **Rate erkennen**: IBAN der Gegenseite, oder Text enthält (text in the purpose), Ausschließen, wenn Text enthält.
+- **Rate erkennen**: IBAN der Gegenpartei, oder Text enthält (text in the purpose), Ausschließen, wenn Text enthält.
 - **Zinsen**: Zinsmodell – Jahresbasis (rate × balance on 31 Dec of the year before, 1/12 per month), Restschuld monatlich (rate/12 ×
   balance of the month before), or keine Zinsen (instalments only); Zinssätze with start dates ("2026-01-01: 3,3"); Zinsbuchung (on
   the instalment's day or Ultimo); Zinsbasis erzwingen (a base per year).
@@ -236,7 +236,7 @@ The basis of the tax overview (page Steuer), for all areas:
 - **Vermietungs-Oberkategorie** (default "Vermietung"): the MoneyMoney category whose subcategories are the rental properties, each
   with its kinds below ("Vermietung › <Objekt> › <Art>") – the tax overview reads rent and costs per property from them.
 - **Darlehen → Objekt**: one row per account with the position Verbindlichkeiten (its groups below); the property it finances, named
-  as in the rental category – its interest then counts as that property's interest on debt. "keine Darlehenskonten erkannt": no
+  as in the rental category – its interest then counts as that property's interest on debt (empty: the only property's, with several none's). "keine Darlehenskonten erkannt": no
   account with that position.
 - **Kategorie → Steuerposition**: pairs of a category (or a parent category, for everything below it) and the tax position it
   counts as (e.g. "Sonderausgaben / Vorsorge") – for the main (private) area; a company's positions are its top-level

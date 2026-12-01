@@ -132,9 +132,12 @@ CATALOG: List[Dict[str, Any]] = [
 KINDS = ("thorough", "fast", "simple", "large")       # the groups of the list, in this order
 # For dictating: models that only write down what is said (speech recognition). llama.cpp runs them like any other model,
 # with their audio part (a second file, "mmproj-...") beside them -- on this Mac, without a network, in the same sandbox.
+# "maker", "licence" as in CATALOG; "recommended": the one the list recommends (the more accurate one).
 SPEECH: List[Dict[str, Any]] = [
-    {"id": "qwen3-asr-1.7b", "name": "Qwen3-ASR 1.7B", "repo": "ggml-org/Qwen3-ASR-1.7B-GGUF", "pick": ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "F16", "BF16"], "gb": 3, "note": "speech"},
-    {"id": "qwen3-asr-0.6b", "name": "Qwen3-ASR 0.6B", "repo": "ggml-org/Qwen3-ASR-0.6B-GGUF", "pick": ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "F16", "BF16"], "gb": 1, "note": "speech_small"},
+    {"id": "qwen3-asr-1.7b", "name": "Qwen3-ASR 1.7B", "repo": "ggml-org/Qwen3-ASR-1.7B-GGUF", "pick": ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "F16", "BF16"], "gb": 3, "note": "speech",
+     "maker": "Alibaba", "licence": "Apache 2.0", "recommended": True},
+    {"id": "qwen3-asr-0.6b", "name": "Qwen3-ASR 0.6B", "repo": "ggml-org/Qwen3-ASR-0.6B-GGUF", "pick": ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "F16", "BF16"], "gb": 1, "note": "speech_small",
+     "maker": "Alibaba", "licence": "Apache 2.0"},      # (its own page names no licence: as the model it is made from, Qwen/Qwen3-ASR-0.6B, names it)
 ]
 SPEECH_IDS = tuple(c["id"] for c in SPEECH)
 # A model that answers and reads pictures has its picture part beside it in its repository (a second file, "mmproj-...", about
@@ -148,6 +151,7 @@ PICTURE_TOKENS = 1536
 # without a network, in the same sandbox. query: put before a question (the model is trained so); eos: after every text.
 EMBED: List[Dict[str, Any]] = [
     {"id": "qwen3-embedding-0.6b", "name": "Qwen3-Embedding 0.6B", "repo": "Qwen/Qwen3-Embedding-0.6B-GGUF", "pick": ["Q8_0", "F16"], "gb": 1, "note": "embed",
+     "maker": "Alibaba", "licence": "Apache 2.0",
      "query": "Instruct: %s\nQuery:", "task": "Given a question, retrieve the notes that help to answer it", "eos": "<|endoftext|>"},
 ]
 EMBED_IDS = tuple(c["id"] for c in EMBED)
@@ -1736,9 +1740,11 @@ class LocalAI:
                            "partial": (begun.get(c["id"]) or {}).get("bytes", 0),
                            "newer": bool(((news.get("models") or {}).get(c["id"]) or {}).get("newer"))})
         speech = [{"id": c["id"], "name": c["name"], "repo": c["repo"], "note": c["note"], "gb": c["gb"], "installed": c["id"] in have,
+                   "maker": c["maker"], "licence": c["licence"], "recommended": bool(c.get("recommended")),
                    "size": size(have[c["id"]]) if c["id"] in have else 0,
                    "file": have[c["id"]]["file"] if c["id"] in have else "", "newer": bool(((news.get("models") or {}).get(c["id"]) or {}).get("newer"))} for c in SPEECH]
         embed = [{"id": c["id"], "name": c["name"], "repo": c["repo"], "note": c["note"], "gb": c["gb"], "installed": c["id"] in have,
+                  "maker": c["maker"], "licence": c["licence"],
                   "size": have[c["id"]]["size"] if c["id"] in have else 0, "file": have[c["id"]]["file"] if c["id"] in have else "",
                   "newer": bool(((news.get("models") or {}).get(c["id"]) or {}).get("newer"))} for c in EMBED]
         for mid, m in have.items():

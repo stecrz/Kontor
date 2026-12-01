@@ -169,7 +169,9 @@ CHECKS = r"""(() => {
   const over = (t, b) => [t[0] * t[3] + b[0] * (1 - t[3]), t[1] * t[3] + b[1] * (1 - t[3]), t[2] * t[3] + b[2] * (1 - t[3]), 1];
   const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const seen = new Set();
+  // named once per element and tenth of contrast (several cells share one) -- or, with window.CONTRAST_BY_TEXT, once per element
+  // and text with its lowest contrast: what two colour schemes are compared by
+  const seen = new Map(), byText = !!window.CONTRAST_BY_TEXT;
   for (const el of document.querySelectorAll('body *')) {
     if (!vis(el) || el.closest('svg, [disabled], [aria-disabled="true"]')) continue;
     const own = [...el.childNodes].filter(n => n.nodeType === 3 && n.nodeValue.trim()).map(n => n.nodeValue.trim()).join(' ');
@@ -189,8 +191,11 @@ CHECKS = r"""(() => {
     const cs = getComputedStyle(el), fg0 = rgba(cs.color); if (!fg0) continue;
     const fg = over([fg0[0], fg0[1], fg0[2], fg0[3] * opacity], bg);
     const size = parseFloat(cs.fontSize), need = size >= 24 || (Number(cs.fontWeight) >= 700 && size >= 18.66) ? 3 : 4.5;
-    const q = ratio(fg, bg), k = desc(el) + '|' + Math.round(q * 10);
-    if (q < need && !seen.has(k)) { seen.add(k); out.contrast.push({element: desc(el), text: own.slice(0, 40), ratio: Math.round(q * 100) / 100, need}); }
+    const q = ratio(fg, bg), k = desc(el) + '|' + (byText ? own.slice(0, 40) : Math.round(q * 10));
+    if (q < need) {
+      const c = {element: desc(el), text: own.slice(0, 40), ratio: Math.round(q * 100) / 100, need};
+      if (!seen.has(k)) { seen.set(k, c); out.contrast.push(c); } else if (byText && c.ratio < seen.get(k).ratio) seen.get(k).ratio = c.ratio;
+    }
   }
   out.keys = [...new Set(out.keys)]; out.junk = [...new Set(out.junk)];
   return out;
@@ -722,6 +727,7 @@ class PageTourTest(unittest.TestCase):
                             if pg.evaluate("location.hash") == h:
                                 pg.evaluate("route()")
                             settle(pg)
+                            pg.evaluate("window.CONTRAST_BY_TEXT = true")     # every text by itself: the same ones in each scheme
                             for c in pg.evaluate(CHECKS)["contrast"]:          # the lowest of each text (several cells share one)
                                 q = low.setdefault((theme, h, c["element"], c["text"]), {})
                                 q[pal] = min(q.get(pal, c["ratio"]), c["ratio"])

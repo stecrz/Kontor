@@ -23,8 +23,8 @@ button "Einrichten" or "Anpassen" leading to its page. Steps and when they count
 - **Buchungsregeln** (optional): loans, participations, account mirrors; done when there is at least one rule.
 - **Immobilien**, **Steuer**, **Belege**, **iPhone-Zugriff**, **KI-Assistent** (switched on and a model ready), all optional.
 
-## setup.finish — Einrichtung abgeschlossen / prüfen
-"Einrichtung abgeschlossen" hides the setup from the menu (possible once the needed steps – those without "optional" – are done);
+## setup.finish — Einrichtung abschließen / prüfen
+"Einrichtung abschließen" hides the setup from the menu (possible once the needed steps – those without "optional" – are done);
 afterwards "In der Seitenleiste zeigen" brings it back. "Einrichtung prüfen" reads MoneyMoney and checks that every account and
 category the areas, rules, properties, cash flow and tax refer to still exists there (e.g. after renaming); the findings stand
 below. It changes nothing.

@@ -33,16 +33,16 @@ The connection to MoneyMoney, how current the data is and when Kontor reads. Kon
 interface only while MoneyMoney runs and is unlocked; it never starts MoneyMoney.
 
 ### settings.moneymoney.connection — Verbindung
-Two steps: "MoneyMoney läuft" (dot green: running and unlocked; amber: locked; grey: not running) and "Zugriff erlauben und
+Two steps: "MoneyMoney läuft" (dot green: "Läuft und ist entsperrt."; amber: locked; grey: not running) and "Zugriff erlauben und
 Konten lesen" – macOS asks once whether Kontor (python3) may control MoneyMoney (Automation); "Verbindung prüfen" reads accounts
 and categories (progress bar). Once connected the section is folded ("MoneyMoney verbunden, Konten gelesen").
 
 ### settings.moneymoney.sync — Datenstand
-Cards: **MoneyMoney** (running / locked / not running; without reading Kontor works with the last data read), **Banken →
+Cards: **MoneyMoney** ("läuft" / "gesperrt" / "aus"; without reading Kontor works with the last data read), **Banken →
 MoneyMoney** (the newest fetch from the banks in MoneyMoney – started in MoneyMoney, by hand or its schedule), **MoneyMoney →
 Kontor** (when Kontor last read; automatic every N minutes or off), **Regeln zuletzt angewendet** (with booking rules). Buttons:
 "Jetzt synchronisieren" (reads new transactions, applies the rules, updates every page), "Alles neu lesen" (reads all transactions
-again – needed when something older changed in MoneyMoney). Below: when everything was last read and every how many days.
+again – needed when something older changed in MoneyMoney). Below: when everything was last read.
 Banners: accounts more than a day behind the newest bank fetch (e.g. a TAN needed); MoneyMoney ran but Kontor could not read.
 
 ### settings.moneymoney.schedule — Abgleich
@@ -123,22 +123,23 @@ the model in use by itself. Marks "geladen", "neuere Datei", "angefangen · … 
 this Mac of it; "Weiter laden" goes on, "Verwerfen" removes it); the dot chooses the model in use; "Laden", "Aktualisieren", "Löschen".
 
 ### settings.assistant.dictation — Modell zum Diktieren
-A second, small model that only turns speech into text (accurate or smaller); the dot chooses it. "Diktiermodell starten": with the
+A second, small model that only turns speech into text (accurate – "empfohlen" – or smaller); per model, as for the answering
+models, maker, licence and file size ("ca." before it is loaded; hover on the name: repository and file); the dot chooses it. "Diktiermodell starten": with the
 assistant (ready at once, uses 1–3 GB memory) or on the click on the microphone. "Mikrofonfilter": the Mac's echo and noise filter
 on (about two seconds until it hears after a pause) or off (hears at once). Below: whether the microphone is allowed.
 
 ### settings.assistant.meaning — Suche nach Bedeutung
-A third, small model that writes nothing but compares texts: notes, help and transactions are then found by meaning too
+A third, small model (shown with maker, licence and file size) that writes nothing but compares texts: notes, help and transactions are then found by meaning too
 ("Ferien" finds "Urlaub"). It starts and ends with the answering model. While texts get their embeddings in the background (after the
 first question, for thousands of transactions a while), a grey line under it says how many were made and, for help and transactions,
 about how many are left; the work is throttled (after each batch a pause twice as long) and "Stoppen" under Betrieb ends it until the
 next question or "Starten".
 
 ### settings.assistant.updates — Aktualisierung und Ablage
-**Automatisch suchen**: how often Kontor asks GitHub and Hugging Face for a newer llama.cpp or newer files of the models loaded –
+**Automatisch prüfen**: how often Kontor asks GitHub and Hugging Face for a newer llama.cpp or newer files of the models loaded –
 täglich (default), wöchentlich, monatlich, nie; nothing of the user is sent. **Automatisch laden** (default on): what was found is
 loaded by itself once the assistant was not used for 10 minutes, only in the strict sandbox; of llama.cpp only a build out for two
-days, never an older one; a new build that does not start the model gives way to the one before. "Zuletzt gesucht", "Nach Neuem suchen",
+days, never an older one; a new build that does not start the model gives way to the one before. "Zuletzt geprüft", "Jetzt prüfen",
 "Alles aktualisieren" (loads what was found, one after another). **Ablage**: the folder of program and models and "Frei auf dem
 Mac … · Arbeitsspeicher …".
 
@@ -170,7 +171,7 @@ macOS's own tools (ps, ioreg), never in the background.
 
 ### settings.assistant.memory — Gedächtnis
 "Gedächtnis verwenden" (default on) and the notes the assistant keeps -- short, condensed from what the user said or from its
-answers: number, pinned ones, progress of the search by meaning. Add a note by hand, search the notes, and per note its date and how
+answers: number, pinned ones, progress of the search by meaning. Add a note by hand, search the notes (the search field only once there is a note), and per note its date and how
 it came about ("in einer Unterhaltung gesagt", "aus einer Antwort des Assistenten", "in den Einstellungen notiert", "aus einer Sicherung", "importiert" -- a note from an answer that came back from a backup or a file says both; "immer dabei" = goes with every question), pin, change, forget; "Alles vergessen". Never passwords, PINs, TANs or keys.
 "Exportieren": all notes that count as one file in an open format, not encrypted – on top a Markdown list to read (per note its
 day, where it came from, whether it is pinned, what it replaced), under it the same as JSON for programs (format `kontor-memory`:
@@ -192,7 +193,7 @@ without asking ("Ohne Rückfrage") and further websites. **Claude-Schlüssel (op
 questions to Claude (tier 4), typed once and never shown again – "Gespeichert · heute N von M Anfragen" counts today's questions
 against the day's limit; with a key **Claude-Modell** (Opus 5.5, Sonnet 5.5 or Fable 5.2: which model answers) and
 **Claude-Anfragen je Tag** (the most questions that go out in a day, default 20). Claude is never among "Ohne Rückfrage": every
-question is asked on a card. Never: settings, access, updates, transfers, itself.
+question is asked on a card. Below the rights, "Nie": settings, access, updates, transfers, itself – no right opens these.
 
 ### settings.assistant.changes — Protokoll der Änderungen und Abrufe
 Folded table of everything the assistant changed after a click, every internet lookup and every change of the memory, newest
@@ -214,7 +215,7 @@ the user's own data counts as "existing way changed" (one entry). The box above 
 plain words) opens to an explanation, then file and function or setting, "neu/geändert/entfernt" and the lines concerned
 ("−" removed, "+" new, a line around them; "… und N weitere Zeilen": not shown). "Freigeben und installieren" installs exactly
 these files. Below, quiet and folded: "N Änderungen an Regeln – nur strenger" with file and name;
-with only these the update installs with the ordinary button. Fields: **Automatisch prüfen** (täglich, wöchentlich, nie), **Quelle (GitHub)** – a tag warns when it is not the
+with only these the update installs with the ordinary button. Fields under "Prüfung": **Automatisch prüfen** (täglich, wöchentlich, nie), **Quelle** – a tag warns when it is not the
 official repository.
 
 ### settings.updates.python — Python
