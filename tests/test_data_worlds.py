@@ -52,7 +52,7 @@ AXES = r"""(() => { const bad = []; let x = 12345;
   for (let i = 0; i < 4000 && bad.length < 5; i++) {
     const mid = (rnd() < 0.5 ? -1 : 1) * Math.pow(10, rnd() * 10.5), span = Math.pow(10, rnd() * 9 - 1), min = mid - span * rnd(), max = min + span;
     const n = 2 + Math.floor(rnd() * 6), least = rnd() < 0.5 ? 0 : 3, ts = niceTicks(min, max, n, least), ref = Math.max(...ts.map(Math.abs));
-    const labs = ts.map(v => Fk(v, false, ref));
+    const labs = ts.map(v => Fk(v, ref));
     if (!ts.length || new Set(labs).size < labs.length || ts.some(v => !isFinite(v))) bad.push(JSON.stringify([min, max, n, least, labs]));
   }
   return bad; })()"""

@@ -57,19 +57,19 @@ Axis labels shortened (T = thousand). The first year may be partial.
 ### properties.calc.years — Erste Jahre
 The first 12 calendar years, whole €. Miete = net cold rent after vacancy. Kosten = non-recoverable costs + reserve. Zinsen = all
 loans. Tilgung = regular + special. AfA = depreciation. Ergebnis = taxable result: rent + non-recoverable costs (not the reserve)
-+ deductible interest + AfA (+ immediately deductible costs in the first year). Steuer = Σ partners −share × Ergebnis × tax rate
-(negative = to pay, positive = refund). Cashflow = rent + costs + reserve + interest + repayments + Ausschüttung (Ergebnis > 0:
-−Ergebnis × distribution %; else the tax refund, if chosen). Vermögensaufbau = cash flow minus repayments (repaid debt counts as
-wealth, so it adds). EK-Rendite = Vermögensaufbau ÷ (equity incl. closing costs + Vermögensaufbau of earlier years). Restschuld =
-debt left at year end.
++ deductible interest + AfA (+ immediately deductible costs in the first year). Ausschüttung = distribution paid out
+(Ergebnis > 0: −Ergebnis × distribution %), or in a loss year the partners' tax refund (if chosen). Cashflow = Miete + Kosten +
+Zinsen + Tilgung + Ausschüttung (AfA and Ergebnis are no payments: they only decide the Ausschüttung). Vermögensaufbau = cash flow
+minus repayments (repaid debt counts as wealth, so it adds). EK-Rendite = Vermögensaufbau ÷ (equity incl. closing costs +
+Vermögensaufbau of earlier years). Restschuld = debt left at year end.
 
 ## properties.years — Jahrestabelle
 All years of the active scenario as saved, € with cents, coloured by sign only (so Restschuld shows green). Columns as in Erste
 Jahre, plus: Umlage (service charge advances, pass through); Kosten = non-recoverable costs only, Rücklage on its own; Tilgung and
-Sondertilgung apart; Ergebnis n. St. = Ergebnis + Steuer; Ausschüttung = distribution paid out, or in a loss year the tax refund (if
-chosen); Cashflow kum. = summed from the first year; Objektwert; EK im Objekt = Objektwert − Restschuld; DSCR (as in Kennzahlen,
-"–" without debt service); NKM/Monat = net cold rent per month that year after index increases, before vacancy. Then per loan
-"<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its balance at year end (negative, as a debt).
+Sondertilgung apart; Steuer = Σ partners −share × Ergebnis × tax rate (negative = to pay, positive = refund); Ergebnis n. St. =
+Ergebnis + Steuer; Cashflow kum. = summed from the first year; Objektwert; EK im Objekt = Objektwert − Restschuld; DSCR (as in
+Kennzahlen, "–" without debt service); NKM/Monat = net cold rent per month that year after index increases, before vacancy. Then
+per loan "<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its balance at year end (negative, as a debt).
 
 ## properties.target — Soll/Ist
 Each calendar year with a scenario year and transactions: Soll = active scenario, Ist = MoneyMoney (booked), Δ = Ist − Soll,

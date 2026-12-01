@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.17.187 (2026-12-01 15:11)
+- Cashflow: im Gesamtcashflow steht jeder Name neben seinem Band; lange Namen brechen in Cashflow, Planung, Bilanz und Liquiditätsbrücke um, am iPhone unter dem Text
+- Immobilien: „Erste Jahre“ zeigt die Ausschüttung statt der Steuer – die Spalten ergeben den Cashflow
+- Übersicht: die Vermögensstruktur zeigt am Mac Namen und Beträge ganz; alle Grafiken rechnen in „T“ statt „Tsd.“; Grau fürs Bankguthaben erklärt
+- Oberfläche: Bereiche, KI-Assistent, Hilfe, Kategorisieren, Steuer und MoneyMoney-Sync aufgeräumt; Einzahl/Mehrzahl stimmt („1 Treffer von 1 Umsatz“, „1 Ausgabe 2026 ohne Beleg“)
+- Englische Oberfläche: „Import“ bzw. „Apply“ statt „Take over“; „Equity stakes“, „Reallocations“, „Real estate“ einheitlich; Monate als „Oct ’26“; Beschriftungen beginnen groß
+- iPhone: ein langer Seitentitel kürzt nur seinen Text, ALPHA und „?“ bleiben ganz
+
 ## 3.17.186 (2026-12-01 14:24)
 - Entwicklung: der Zufallstest der Kalkulationsdarlehen läuft nachts in einem eigenen Job (CI war rot)
 

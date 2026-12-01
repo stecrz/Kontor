@@ -58,11 +58,11 @@ def month_text(key: str) -> str:
 
 
 def month_short(key: str) -> str:
-    """A month key YYYY-MM as the pages head their columns: "Nov 26" (the names from the catalogue, in the language set)."""
+    """A month key YYYY-MM as the pages head their columns: "Nov 26", "Nov ’26" (names and form from the catalogue, in the language set)."""
     if not MONTH_KEY.fullmatch(key or ""):
         return str(key)
     names = tr("monate_kurz").split()
-    return "%s %s" % (names[int(key[5:7]) - 1], key[2:4]) if len(names) == 12 else month_text(key)
+    return tr("monat_jahr", names[int(key[5:7]) - 1], key[2:4]) if len(names) == 12 else month_text(key)
 
 
 def role_label(role: str) -> str:
@@ -2517,7 +2517,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                     first = fortgeschrieben.get(acc.uuid)
                     if abs(val) >= 0.005 and first and mk <= first:      # no balance known before: the first one carried back -- its own row
                         R.add("valuation", name, name + " / unbekannt", mk, val, account=acc.uuid, kind="depot", nw=True,
-                              lbl=("cf_wert_unbekannt", name, month_text(first)))
+                              lbl=("cf_wert_unbekannt", name, month_short(first)))      # "vor Nov 26", as the note on it says
                     elif abs(val) >= 0.005:
                         R.add("valuation", name, name, mk, val, account=acc.uuid, kind="depot", nw=True)
                 else:                                   # saving you sent there without a booking counts as paid in

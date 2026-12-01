@@ -30,8 +30,8 @@ proportional to its amount. Right, "Finanziert durch" (overview.comp.funding): n
 the share of net worth (roughly the equity ratio) shows at a glance. Guarantees and accounts outside net worth are left out.
 Each tile: name; amount, short ("420T €" = 420,000 €; in a tile too low for a second line at the right of the name); below it the change against the same month end a year before in percent
 ("±0,0 %" unchanged, "−2,3 %") – only where every account in it had a known balance a year before; no percentage when there is
-nothing to compare (new, unknown, about 0 a year before). Green = better (assets up, debts down), red = worse. Long names are
-shortened; an amount or percentage stands whole or not at all (never cut); small tiles show no text. Where a larger entry would
+nothing to compare (new, unknown, about 0 a year before). Green = better (assets up, debts down), red = worse. Names too long for
+their tile are shortened (measured); an amount or percentage stands whole or not at all (never cut); small tiles show no text. Where a larger entry would
 only get a slim upright strip (a low card, a narrow screen), the tiles of that half stand one below the other over its whole
 width – their heights by amount (one too low for its name gets that much from the largest).
 Hover box of a tile: its name; the amount at the last closed month end ("Okt 26: 420.000 €"); the amount a year before

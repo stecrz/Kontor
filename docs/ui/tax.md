@@ -42,5 +42,5 @@ except a property's price, purchase costs and deposit, which stand in a group of
 Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
 the rest "ohne Zuordnung". For a company "Oberkategorien": grouped by top-level category (the rental categories under the rental
 category's own name). Group rows: position name and its sum.
-Indented rows below: category (A › B), Betrag = its sum in the year, Umsätze = number of transactions. Groups alphabetical, categories by
+Indented rows below: category (A › B; for a company without the top category its group row names), Betrag = its sum in the year, Umsätze = number of transactions. Groups alphabetical, categories by
 size of the amount.

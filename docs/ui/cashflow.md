@@ -108,7 +108,8 @@ as "Umbuchung" and "Konto ohne Position": "Umbuchung mit <Konto>" (a transfer wi
 levels Hauptebenen and Überblick only its sum. Not planned (plan columns 0).
 
 ### cashflow.table.cash — Veränderung Bankguthaben
-Veränderung Bankguthaben = Überschuss + Investitionen + Finanzierung + Unklar of the column: by how much the cash (Bankguthaben: the
+Veränderung Bankguthaben = Überschuss + Investitionen + Finanzierung + Unklar of the column (its grey square: the colour of
+Bankguthaben in the lower part of Monatlicher Cashflow): by how much the cash (Bankguthaben: the
 sum of the liquid accounts, money in transit over a month end included) is higher (+) or lower (−) at the end than at the start. ✱
 at a figure: the balance sheet differs in a month of that column (see the row "Abgleich mit der Bilanz"). Opened (level Positionen):
 "Bankguthaben am Anfang" = cash at the end of the month before the column's first month; "Bankguthaben am Ende" = cash at the end of
@@ -137,7 +138,7 @@ the account's other side stands under Investitionen/Finanzierung: "<Konto> / Rü
 participation beyond the money paid in, "Anfangssaldo <Konto>" (an account starting with a balance), "Anlage ohne Zielkonto" (saving
 whose account is unknown – it offsets the rise of the depot it went into; link "Ziel festlegen"), "Darlehen ohne Konto" (a loan
 taken up or repaid by category: its debt is in none of the user's accounts, so the net worth Kontor sees moves by that amount). One row per account; a depot
-with no balance known before some month has a second row "<Depot> / bis <Monat> unbekannt": up to that month its first known
+with no balance known before some month has a second row "<Depot> (vor <Monat> kein Stand)", e.g. "vor Nov 26": up to that month its first known
 balance stands carried back, so what is there is only what was paid in or out (with the sign turned), no real change in value. In plan
 columns the total also holds the planned changes in value that have no row of their own (Wertentwicklung je Konto, participations
 linked to another area, values of property calculations) – so there the rows need not add up to it.
@@ -175,7 +176,8 @@ before the period, grey), then the steps – Einnahmen, Ausgaben, each kind of i
 "(Plan)" when that month is planned). Unknown start: no Anfangsbestand, the last row is "Veränderung Bankguthaben". Each bar starts
 where the one before ended (green in, red out; dashed lines join them). A coloured bracket over rows is no step: it spans its parts
 and stands for their sum (Überschuss cyan, Investitionen yellow, Finanzierung magenta; deeper levels grey). ▸ opens a row into its
-positions, then categories (at most eight parts; the smaller ones together as "Übrige (n)"), ▾ closes it.
+positions, then categories (at most eight parts; the smaller ones together as "Übrige (n)"), ▾ closes it. A name too long for its
+room goes on in a second line (shortened only if that is too little; the full name on hover).
 
 Right: the amount in whole euros (+ for an inflow step, totals without sign) and its change against the comparison period, short
 ("+12%", "−5%", from 1000 % "+2T%"; none when the comparison is 0 or unknown; none for totals, Unklar, Abgleich) – for an outflow
@@ -218,7 +220,8 @@ sign of its sum over the period. Both sides add up to the same total – shown a
 during the period (with "Weniger Bankguthaben" if cash fell) = everything it went to; above it the period and its length ("Nov 25 –
 Okt 26 · 1 Jahr"; little room: only the length). Each band is as wide as its amount; bands of at least 5 % carry their share of the
 total ("12 %"; left out where it would touch the total above the middle). Flows under 3 % stand together as "Übrige (n)". The names carry their amounts in one unit for the whole chart (whole euros while every
-amount is below 100T, else thousands: "17,4T" = 17.400 €; a long name stands on two lines); ▸ opens an item
+amount is below 100T, else thousands: "17,4T" = 17.400 €; a long name stands on two lines), each beside its own band (a thin
+band keeps the room its name needs); ▸ opens an item
 into its parts (categories, accounts), "▾ <Name>" closes them. The bands meet in the middle on purpose: money has no label, so no
 source is tied to a use. Hover: Betrag, Anteil (of the total), Vorperiode (the item's amount on the same side in the comparison
 period; 0 if it was not there), Veränderung, and its parts.

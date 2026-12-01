@@ -3,16 +3,16 @@ Kontor reads the banking app MoneyMoney on this Mac (accounts, balances, transac
 balance sheet, cash flow and planning – for each **area** (Bereich): the private area and each company (GbR, UG, GmbH …). Every
 account belongs to exactly one area and has one **position** (Position) of the balance sheet. The area switch at the top of a page
 (e.g. "Privat · Alpha GbR · Beta GbR") chooses whose figures are shown; a company's figures are always the company's own (100 %),
-never the user's share – the share shows only in the private area, as the value of the participation account (share × the
+never the user's share – the share shows only in the private area, as the value of the stake account (share × the
 company's net worth, kept by a booking rule).
 
 Positions, from most to least liquid: Bankguthaben (cash), Wertpapiere (securities, portfolios), Festanlagen (term investments),
-Immobilien (real estate), Beteiligungen (participations), Sachwerte (tangible assets), Forderungen (receivables), Sonstiges
+Immobilien (real estate), Beteiligungen (equity stakes), Sachwerte (tangible assets), Forderungen (receivables), Sonstiges
 (other), Verbindlichkeiten (liabilities, negative). Not in net worth: Eventualverbindlichkeiten (guarantees) and accounts set to
 "nicht bilanzieren"; accounts in a foreign currency are never converted (shown outside net worth). **Nettovermögen** (net worth) =
 the sum of all balances of the area in net worth: assets minus liabilities.
 
-Time: values are **month-end balances**; the running month shows today's balance. Month labels like "Okt 26" mean October 2026;
+Time: values are **month-end balances**; the running month shows today's balance. Month labels like "Okt 26" (in English "Oct ’26") mean October 2026;
 "Nov 25 – Okt 26" is a range of months, both included. Charts and the overview count the **closed months** (the running month is
 not finished); "12 Monate" means the last twelve closed months. The running month or year is shown faded; **plan** values (months
 after the running one) are faded and hatched. Year columns: flows as the year's sum ("Σ 2026"), balances as the year-end value.

@@ -154,7 +154,8 @@ main { flex:1; min-width:0; padding:0 24px calc(20px + env(safe-area-inset-botto
 /* title | areas | assistant: the areas centred where there is room; else they move towards the free side, then their names get
    shorter ("…") -- the title keeps its full width (it is short on the pages with areas) */
 .topbar { display:grid; grid-template-columns:minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); align-items:center; gap:12px; padding:14px 0 10px; position:sticky; top:0; background:var(--bg); z-index:5; }
-.topbar h1 { grid-column:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .topbar #bereich-seg { grid-column:2; justify-self:center; }
+.topbar h1 { grid-column:1; white-space:nowrap; min-width:0; display:flex; align-items:center; } .topbar #bereich-seg { grid-column:2; justify-self:center; }
+.topbar h1 .pt { min-width:0; overflow:hidden; text-overflow:ellipsis; } .topbar h1 :is(.alpha-tag, .page-hq) { flex:none; }          /* only the title's text gets shorter ("…"), the Alpha mark and the "?" stay whole */
 .topbar h1 { font-size:22px; margin:0; font-weight:700; letter-spacing:-.02em; }
 .topbar h1 .page-hq { margin-left:9px; top:-2px; }          /* centred on the title's letters, a little apart */
 /* Kontor's own Mac app: no title bar -- the page as in the browser, the window buttons small in the top left corner where
@@ -692,6 +693,7 @@ text.as-mark-svg { stroke:none !important; fill:var(--mark, #f59e0b) !important;
 .as-load { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; max-width:540px; } .as-load-t { border:1px solid var(--line); border-radius:8px; padding:6px 8px 4px; background:var(--head); min-width:0; } .as-load-h { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; column-gap:6px; font-size:12px; color:var(--muted); } .as-load-h span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .as-load-h b { color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; } .as-spark { display:block; width:100%; height:30px; margin-top:2px; } .as-spark .l { fill:none; stroke:var(--fg); stroke-width:1.5; stroke-linejoin:round; } .as-spark .a { fill:var(--fg); opacity:.1; }
 @media (max-width: 900px) { #assist-btn { margin-left:auto; } .assist { width:100vw; right:-100vw; } .as-form textarea, .as-form .as-ghost, .as-form { font-size:16px; }          /* 16px: no zoom into the field (see .as-mem-bar) */
   .as-item { flex-wrap:wrap; } }
+@media (max-width: 700px) { .as-item:has(.as-dl, .as-del) > .as-act { flex-basis:100%; } }          /* "Laden", "Löschen" in a row of their own in every model's row (beside a short text, below a long one, they jumped) */
 
 /* Hilfe-Tooltips */
 .hq { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; flex:none; border-radius:50%; background:var(--group); color:var(--muted); font-size:11px; font-weight:700; margin-left:5px; cursor:help; position:relative; vertical-align:middle; border:1px solid var(--line); user-select:none; }
@@ -714,13 +716,13 @@ label .hq { vertical-align:-2px; }
 .srow .a { display:flex; gap:6px; flex-wrap:wrap; }
 .acct-table td, .acct-table th { padding:5px 6px; }
 .acct-table td.nowrap { white-space:nowrap; }
-.chk.implied { opacity:.6; }
+.chk.implied { opacity:.6; } .b-konten label.chk { align-items:flex-start; } .b-konten label.chk input { margin-top:3px; }          /* a name on two lines (the iPhone): its box at the first line */
 @media (max-width: 900px) { .srow { grid-template-columns:30px 1fr; } .srow .a { grid-column:2; } }
 .acct-table td, .acct-table th { white-space:normal; }
 .acct-table select { padding:2px 6px; font-size:12px; }
 .acct-table tr.inactive td { color:var(--faint); }
 .acct-table .k-vis { display:none; } .acct-table tr.inactive .k-vis { display:inline-block; }
-.acct-table select.k-bereich { width:108px; } .acct-table select.k-rolle { width:204px; } .acct-table select.k-verlauf { width:176px; } .acct-table select.k-show { width:112px; } .acct-table select.ab-sel { width:74px; }          /* position and history: wide enough for the longest entry with "(Vorschlag)" */
+.acct-table select.k-bereich { width:108px; } .acct-table select.k-rolle { width:204px; } .acct-table select.k-verlauf { width:186px; } .acct-table select.k-show { width:112px; } .acct-table select.ab-sel { width:74px; }          /* position and history: wide enough for the longest entry with "(Vorschlag)" / "(suggested)" */
 .acct-table .k-hist { padding-left:4px; padding-right:4px; } .acct-table .k-art { white-space:nowrap; }
 .acct-table select.proposal { border-style:dashed; }
 
@@ -893,7 +895,7 @@ pre.code { background:var(--head); border:1px solid var(--line); border-radius:8
 a.more { white-space:nowrap; }
 /* narrow: long addresses in the text break anywhere -- in a table only where a word would overflow (else its columns shrink to a few
    letters, words broken letter by letter: 3.17.96); its first column without the cap of a page's names */
-@media (max-width: 800px) { .help-layout { grid-template-columns:minmax(0, 1fr); } .help-layout > :last-child { overflow-wrap:anywhere; } .help-layout > :last-child table { overflow-wrap:break-word; } .help-layout > :last-child table :is(th, td):first-child { max-width:none; } .help-toc { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; gap:6px; } .help-toc a { background:var(--head); border:1px solid var(--line); } .help-toc a.help-toc-x { margin:0; padding-top:5px; border:1px solid var(--line); border-radius:7px; } }          /* (the contents side by side: each entry a small surface, so that it reads as something to tap) */
+@media (max-width: 800px) { .help-layout { grid-template-columns:minmax(0, 1fr); } .help-layout > :last-child { overflow-wrap:anywhere; } .help-layout > :last-child table { overflow-wrap:break-word; } .help-layout > :last-child table :is(th, td):first-child { max-width:none; } .help-toc { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; gap:6px; } .help-toc a { background:var(--head); border:1px solid var(--line); } .help-toc a.help-toc-x { margin:0; padding-top:5px; border:1px solid var(--line); border-radius:7px; color:var(--fg); } }          /* (the contents side by side: each entry a small surface, so that it reads as something to tap; the log in the text's colour too -- grey on a surface read as locked) */
 .wrap td .cnt { font-weight:400; }              /* number of accounts or securities next to a row: not bold */
 
 /* rule proposals for MoneyMoney: the expression, selectable as a whole */
@@ -972,7 +974,7 @@ tr.fcf td { font-style:normal; color:var(--muted); border-top:1px dashed var(--l
 .cf-svg.cf-fl { display:block; } .cf-fl-b { transition:opacity .15s; } .cf-fl-span { font-size:10px; } .cf-fl-p { fill:var(--fg); opacity:.92; font-size:10.5px; font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none; }          /* as the ring's shares */ .cf-fl-mid { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
 .cf-fl-veil { fill:var(--head); opacity:.62; pointer-events:none; } .cf-fl .more, .cf-fl .back, .cf-fl-up { cursor:pointer; } .cf-fl-up { fill:var(--muted); font-size:11px; } .cf-fl-l.more:hover .cf-fl-t:not(.cf-fl-v) { text-decoration:underline; }
 .cf-fl-g { outline:none; } .cf-fl-g:focus-visible .cf-fl-n { stroke:var(--fg); stroke-width:1.5; }
-.cf-fl-t { fill:var(--fg); font-size:12px; } .cf-fl-t.cf-fl-v2 { font-size:10.5px; } .cf-fl-t.sm { font-size:10px; }          /* a single word a little too wide for its room */ .cf-fl-v { fill:var(--muted); font-variant-numeric:tabular-nums; } .cf-fl-lead { fill:none; stroke:var(--line-2); stroke-width:1; } .cf-sub-l { fill:var(--fg); font-size:12px; font-weight:600; }
+.cf-fl-t { fill:var(--fg); font-size:12px; } .cf-fl-t.cf-fl-v2 { font-size:10.5px; } .cf-fl-t.sm { font-size:10px; }          /* a single word a little too wide for its room */ .cf-fl-v { fill:var(--muted); font-variant-numeric:tabular-nums; } .cf-fl-lead { fill:none; stroke:var(--faint); stroke-width:1; } .cf-sub-l { fill:var(--fg); font-size:12px; font-weight:600; }
 .cf-br-bg { fill:transparent; } .cf-br-row { outline:none; cursor:default; } .cf-br-row:is(:hover, :focus-visible) .cf-br-bg { fill:var(--sub); }
 .cf-br-n { fill:var(--fg); font-size:12px; } .cf-br-row.kid .cf-br-n { fill:var(--muted); font-size:11.5px; } .cf-br-row:is(.tot, .grp) .cf-br-n { font-weight:600; }
 .cf-br-abbr { fill:var(--muted); font-size:9.5px; font-weight:500; letter-spacing:.04em; }
@@ -1073,6 +1075,13 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
   .cf-tbl td:first-child { white-space:normal; line-height:1.25; overflow-wrap:break-word; }      /* long names break instead of being cut -- results, positions, accounts, categories (Cashflow and Planung alike) */
   /* the names' column is narrow there: the short names (CFO, CFI, CFF) are left out rather than cut, and a little less air makes room for "Umschichtungen" with its "?" */
   .cf-tbl .cf-abbr { display:none; } .cf-tbl td:first-child { padding-right:2px; } .cf-tbl td:first-child .hq { margin-left:2px; } .cf-tbl .cf-key { margin-right:4px; }
+  /* a broken name goes on under its text, not under the triangle: the triangle's 16 px hang out to the left of the first line */
+  .cf-tbl td:first-child:has(> .disc:first-child) { padding-left:25px; text-indent:-16px; } .cf-tbl .ind1 td:first-child:has(> .disc:first-child) { padding-left:38px; } .cf-tbl .ind2 td:first-child:has(> .disc:first-child) { padding-left:52px; } .cf-tbl td:first-child:has(> .disc:first-child) * { text-indent:0; }
+  .cf-tbl td:first-child:has(> .disc:first-child + .cf-key) { padding-left:37px; text-indent:-28px; } .cf-tbl .ind1 td:first-child:has(> .disc:first-child + .cf-key) { padding-left:50px; } .cf-tbl .ind2 td:first-child:has(> .disc:first-child + .cf-key) { padding-left:64px; }          /* (with a colour key: its 12 px as well) */
+  /* the balance sheet's names break as well (they were cut, "Verbindlichkeiten…", and the count with them) -- under their text */
+  .bil-tbl td:first-child { white-space:normal; line-height:1.25; overflow-wrap:break-word; } .bil-tbl tr.acct .nm, .bil-tbl tr.wpr .nm { display:inline; white-space:normal; max-width:none; }
+  .bil-tbl td:first-child:has(> .caret:not(.dep):first-child + .pos-dot) { padding-left:39px; text-indent:-30px; } .bil-tbl tr.total td:first-child:has(> .caret:first-child + .nw-sw) { padding-left:43px; text-indent:-34px; }
+  .bil-tbl :is(tr.acct, tr.transit) td:first-child:has(> .pos-dot:first-child, > .caret.dep:first-child + .pos-dot) { padding-left:48px; text-indent:-16px; } .bil-tbl tr.wpr td:first-child { padding-left:66px; text-indent:-16px; } .bil-tbl td:first-child * { text-indent:0; }          /* (triangle and colour: 14 + 16 px; a portfolio's triangle hangs out already) */
 }
 .kz-areas { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .tag.kz-lv { font-weight:600; text-decoration:none; } .tag.kz-lv.high { background:var(--ok-bg); color:var(--ok-fg); } .tag.kz-lv.medium { background:var(--warn-bg); color:var(--warn-fg); } .tag.kz-lv.low { background:var(--err-bg); color:var(--err-fg); }          /* how sure a suggestion is: green, yellow, red -- and its word */
@@ -1087,7 +1096,7 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 /* a group: its sum green or red as every amount; in its rows the gap alone sets the parts apart (a tag's own margin and the button's padding made the left edges jump where a row wraps) */
 .kz-group .num.neg { color:var(--neg); } .kz-group .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; } .kz-group .kz-toggle { padding-left:0; }
 .note .nw, .ums-hits .nw { white-space:nowrap; }          /* a text's "?" stays with its last word (hqEnd) */
-.kz-lvs-w { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; } .kz-lvs-w .seg { min-width:0; } .kz-lvs .nw { white-space:nowrap; } @media (max-width:700px) { .kz-lvs button { padding-left:6px; padding-right:6px; } }          /* the levels and their "?" stay in one line */
+.kz-lvs-w { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; } .kz-lvs-w .seg { min-width:0; } .kz-lvs .nw { white-space:nowrap; } .kz-lvs .kz-n { font-size:10.5px; } @media (max-width:700px) { .kz-lvs button { padding-left:5px; padding-right:5px; white-space:nowrap; } .kz-lvs .kz-dot { margin-right:3px; } }          /* the levels and their "?" stay in one line */
 .kz-bar { flex:0 0 140px; height:6px; border-radius:3px; background:var(--line-2); overflow:hidden; }
 .kz-bar > i { display:block; height:100%; background:var(--pos); border-radius:3px; }
 .toolbar .ums-hits { flex:1 1 0; min-width:180px; }          /* the count and its hint wrap, the buttons stay in one row */

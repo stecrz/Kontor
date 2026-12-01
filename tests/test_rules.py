@@ -740,10 +740,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(i18n.tr("cf_ausgaben_vorjahre", 2), "Ausgaben im Vergleich zu 2 Jahren davor")
         self.assertEqual(i18n.tr("unbekannter_schluessel"), "unbekannter_schluessel")
 
-    # keys the page puts together where no family prefix stands in the code (t(k + '_lang')), and plain words a table names
-    # (SUB_LABEL: the settings' tabs; the bookings' "entfällt") -- a plain word in quotes alone is no use: it is too often
-    # something else (a route, a field of the data)
-    COMPOSED = {"tsd_lang", "mio_lang", "mrd_lang"}
+    # plain words a table names (SUB_LABEL: the settings' tabs; the bookings' "entfällt") -- a plain word in quotes alone is no
+    # use: it is too often something else (a route, a field of the data)
     TABLE_WORDS = {"allgemein", "zugang", "updates", "entfaellt"}
 
     def _sources(self):
@@ -763,11 +761,10 @@ class CatalogTests(unittest.TestCase):
             | set(re.findall(r"""['"]([a-z0-9_]+_)\{""", code))
         self.assertTrue({"ki_tool_", "ki_note_", "pos_", "page_", "upd_t_"} <= families, sorted(families))
         named = set(re.findall(r"""['"`]([a-z0-9]+_[a-z0-9_]+)['"`]""", code))
-        left = sorted(k for k in cat if k not in used and k not in named and not any(k.startswith(p) for p in families) and k not in self.COMPOSED | self.TABLE_WORDS)
+        left = sorted(k for k in cat if k not in used and k not in named and not any(k.startswith(p) for p in families) and k not in self.TABLE_WORDS)
         self.assertEqual(left, [], "texts in web/i18n.js that nothing uses -- remove them")
-        self.assertEqual(sorted((self.COMPOSED | self.TABLE_WORDS) - set(cat)), [])
-        self.assertIn("t(k + (long ? '_lang' : '_kurz'))", js)
-        for k in ("bereiche", "stand", "isin", "regeln", "treffer", "sicherung", "accounts", "install", "pos_income", "pos_expenses", "updates_note", "darlehen_sub"):
+        self.assertEqual(sorted(self.TABLE_WORDS - set(cat)), [])
+        for k in ("tsd_lang", "mio_lang", "mrd_lang", "bereiche", "stand", "isin", "regeln", "treffer", "sicherung", "accounts", "install", "pos_income", "pos_expenses", "updates_note", "darlehen_sub"):
             self.assertNotIn(k, cat)
 
     def test_one_and_many(self):
@@ -792,17 +789,64 @@ class CatalogTests(unittest.TestCase):
             for text in cat[k]:
                 self.assertIsNone(re.search(r"\{\d\} [A-Za-zÄÖÜ]", text), text)          # no "{1} Gesellschaften": the number after its name
 
+    def test_english_as_it_is_written(self):
+        """The English pages as found by looking at them before 3.18.0: the form follows the number that counts ("1 of 379
+        transactions", "0 of 1 transaction categorised", "1 expense in 2026 without a receipt" -- one text, never put together),
+        "übernehmen" is to import (balances) or to apply (a plan, proposals, a package) -- never "take over" --, one name for one
+        thing (equity stakes, real estate, reallocations), "to do" is not "open", what comes in German says so, a month with
+        its year never reads as a day ("Oct ’26"), labels and options begin with a capital, and no space before "…" or "%"."""
+        cat, js, html, py = self._sources()
+
+        def tn(k, lang, n, *a):          # as tn() in app.js
+            f = cat[k][lang].split("|"); s = f[0] if len(f) == 1 or n == 1 else f[1]; v = [n, *a]
+            return re.sub(r"\{(\d+)\}", lambda m: str(v[int(m.group(1))]), s)
+        self.assertEqual((tn("treffer_von_umsaetzen", 1, 379, "379", "1", ""), tn("treffer_von_umsaetzen", 1, 1, "1", "1", "")), ("1 of 379 transactions", "1 of 1 transaction"))
+        self.assertEqual((tn("treffer_von_umsaetzen", 0, 379, "379", "1", ""), tn("treffer_von_umsaetzen", 0, 1, "1", "1", "")), ("1 Treffer von 379 Umsätzen", "1 Treffer von 1 Umsatz"))
+        self.assertEqual(tn("kz_sicher", 1, 1, "1", "0", 0), "0 of 1 transaction categorised · 0% of the amount")
+        self.assertEqual(tn("kz_sicher", 0, 1, "1", "0", 0), "0 von 1 Umsatz sicher zugeordnet · 0 % des Betrags")
+        self.assertEqual((tn("n_ausgaben_ohne_beleg", 1, 1, "2026"), tn("n_ausgaben_ohne_beleg", 1, 89, "2026")), ("1 expense in 2026 without a receipt", "89 expenses in 2026 without a receipt"))
+        self.assertEqual(tn("n_ausgaben_ohne_beleg", 0, 1, "2026"), "1 Ausgabe 2026 ohne Beleg")
+        self.assertIn("tn('treffer_von_umsaetzen', UMS.total,", js); self.assertIn("tn('kz_sicher', n,", js); self.assertIn("tn('n_ausgaben_ohne_beleg', ob.hits, yr)", js)
+        en = {k: v[1] for k, v in cat.items()}
+        self.assertEqual(sorted(k for k, v in en.items() if re.search(r"\b[Tt]ak(e|en|es|ing) over\b|\bhits\b|articipation|[Mm]oves? between accounts", v)), [])
+        self.assertEqual((en["uebernehmen"], en["uebernehmen_import"], en["verlauf_aus_mm_h"]), ("Apply", "Import", "Import from MoneyMoney"))
+        self.assertIn("t('uebernehmen_import')}</button>", js)
+        self.assertEqual({en[k] for k in ("beteiligungen", "cf_g_beteiligungen", "regel_beteiligungen")}, {"Equity stakes"})
+        self.assertEqual((en["co_beteiligung"], en["s_regel_beteiligung"] % "Alpha GbR"), ("Stake account", "Stake in Alpha GbR"))
+        self.assertEqual({en["immobilien"], en["mod_properties"]}, {"Real estate"})
+        self.assertEqual((en["cf_umschichtungen"], en["umschichtung"], en["tax_umschichtung"]), ("Reallocations", "Reallocation", "Reallocation (not relevant)"))
+        self.assertEqual((en["ov_offen"], en["ki_oeffnen"]), ("To do", "Open"))
+        for k in ("aenderungen_je_hauptversion", "neu_in_0"):          # HIGHLIGHTS.md and CHANGELOG.md are German
+            self.assertTrue(en[k].endswith(" (in German)"), k); self.assertNotIn("German", cat[k][0])
+        self.assertEqual((cat["monat_jahr"][0].format("Okt", "26"), en["monat_jahr"].format("Oct", "26")), ("Okt 26", "Oct ’26"))
+        self.assertIn("const ML = m => t('monat_jahr',", js); self.assertNotIn("MONATE[mo - 1] + ' ' +", js)
+        self.assertEqual((en["vorschlag_opt"], cat["vorschlag_opt"][0]), (" (suggested)", " (Vorschlag)"))
+        self.assertEqual((en["monate_einheit"], en["monate"]), ("months", "Months"))          # "Horizon 24 months"
+        for k in ("inflationsbereinigt", "ueberschrieben", "alle_bereiche", "alle_jahre", "alle_konten", "ohne_beleg_2", "ohne_kategorie_2", "ausgeblendete_hier_zeigen",
+                  "nach_aktivitaet", "pp_mit_steig", "ev_aktiv", "einmalig", "takt_taeglich", "taeglich", "nie", "rueck_datum", "rueck_alles", "tax_nicht_abziehbar",
+                  "art_privat", "keine_wahl", "ja", "nein", "ab_jahr", "ki_leerlauf_n", "speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus"):
+            self.assertTrue(en[k][0].isupper(), k)
+        self.assertEqual({en[k].split(": ", 1)[1][0] for k in ("speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus")}, {"A", "H"})          # after the colon: as the step is called
+        # "…" stands close in English -- where it is not a word left out ("from … €", "“remember …”"); "%" too
+        spaced = {"kz_sicher_tip", "alle_zeilen_tip_n", "woher_die_monatsstaende_kommen_umsaetz", "zielkonto_tip", "anl_tip", "h_ki_gedaechtnis"}
+        self.assertEqual(sorted(k for k, v in en.items() if re.search(r"[  ]…", v)), sorted(spaced))
+        self.assertEqual(sorted(k for k, v in en.items() if re.search(r"(\d|\}|%[sd])[  ]%", v)), [])
+        self.assertEqual((cat["hilfe_durchsuchen"][0][-2:], en["hilfe_durchsuchen"][-2:]), (" …", "p…"))
+        self.assertIn("const PCT = LANG === 'en' ? '%' : ' %', ELL = LANG === 'en' ? '…' : ' …';", js)
+        self.assertEqual(re.findall(r"\+ ' %'|\} %[)<]|' …'", js[js.index("\n", js.index("const PCT")):]), [])          # appended by the page: PCT and ELL
+
     def test_months_as_the_pages_write_them(self):
-        """A note about the balances names its month as the pages head their columns ("Nov 26"), in the language set -- the
-        rules' notes keep MM/YYYY, as in the bookings they write."""
+        """A note about the balances names its month as the pages head their columns ("Nov 26"), in the language set -- in
+        English with the apostrophe ("Nov ’26": "Nov 26" reads as a day there) -- the rules' notes keep MM/YYYY, as in the
+        bookings they write."""
         import i18n
         import report
         self.assertEqual((report.month_short("2026-11"), report.month_short("2025-03"), report.month_text("2026-11")), ("Nov 26", "Mär 25", "11/2026"))
         self.assertEqual((report.month_short("2026-13"), report.month_short(""), report.month_short("irgendwann")), ("2026-13", "", "irgendwann"))
         i18n.set_lang("en")
         try:
-            self.assertEqual((report.month_short("2025-03"), report.month_short("2026-12")), ("Mar 25", "Dec 26"))
-            self.assertEqual(i18n.tr("s_s_kontostaende_vor_s_sind") % ("Depot", report.month_short("2026-11")), "“Depot”: no balance known before Nov 26 – enter or read in monthly balances.")
+            self.assertEqual((report.month_short("2025-03"), report.month_short("2026-12")), ("Mar ’25", "Dec ’26"))
+            self.assertEqual(i18n.tr("s_s_kontostaende_vor_s_sind") % ("Depot", report.month_short("2026-11")), "“Depot”: no balance known before Nov ’26 – enter or import monthly balances.")
         finally:
             i18n.set_lang("de")
         self.assertEqual(i18n.tr("s_s_kontostaende_vor_s_sind") % ("Depot", report.month_short("2026-11")), "„Depot“: vor Nov 26 kein Stand bekannt – Monatsstände eintragen oder einlesen.")
@@ -816,9 +860,10 @@ class CatalogTests(unittest.TestCase):
                 self.assertNotIn("keinem anderen Server", text, k); self.assertNotIn("no other server", text, k)
                 self.assertNotIn("config.json", text, k); self.assertNotIn("basis_override", text, k); self.assertNotIn("ab_datum", text, k)
         tip = cat["einzige_netzverbindung_von_kontor_einm"]
-        for de, en in (("Automatisch laden", "Load automatically"), ("Kaufkraft", "Purchasing power"), ("Bundesbank", "Bundesbank"), ("Tailscale", "Tailscale"), ("Protokoll", "log")):
+        for de, en in (("Automatisch laden", "Download automatically"), ("Kaufkraft", "Purchasing power"), ("Bundesbank", "Bundesbank"), ("Tailscale", "Tailscale"), ("Protokoll", "log")):
             self.assertIn(de, tip[0]); self.assertIn(en, tip[1])
-        self.assertIn("Automatisch laden", cat["h_assistent"][0]); self.assertIn("Load automatically", cat["h_assistent"][1])
+        self.assertIn("Automatisch laden", cat["h_assistent"][0]); self.assertIn("Download automatically", cat["h_assistent"][1])
+        self.assertIn(cat["ki_auto_laden"][1], cat["h_ki_auto_suchen"][1])          # the tooltip names the switch as it reads
         self.assertNotIn("gilt immer das Passwort", cat["eingeschaltet_die_anmeldung_am_mac"][0]); self.assertIn("Face ID", cat["eingeschaltet_die_anmeldung_am_mac"][0])
         self.assertNotIn("Schrift", cat["h_farben"][0]); self.assertNotIn("type", cat["h_farben"][1])
         # approving bookings: at the Mac or from an added iPhone -- the button says so where it rests
@@ -831,11 +876,12 @@ class CatalogTests(unittest.TestCase):
             self.assertNotIn("Gegenseite", cat[k][0], k)
         for k in ("bericht_aktualisiert", "s_bericht_fehlgeschlagen_s", "der_dienst_antwortet_noch_nicht", "moneymoney_nicht_verfuegbar_bericht_sp", "unter_einrichtung_den_bericht_erstelle"):
             self.assertIn("Auswertung", cat[k][0], k); self.assertNotIn("Bericht", cat[k][0], k)
-        # ... and in what the pages show: no "manuell" for an offline account, no "Gegenseite", no "Salden"; never checked reads the same everywhere
+        # ... and in what the pages show: no "manuell" for an offline account, no "Gegenseite", no "Salden"; never checked reads the same
+        # everywhere -- beside "Zuletzt geprüft" without the word again ("Zuletzt geprüft · noch nie geprüft")
         old = re.compile(r"[Mm]anuelle[nrs]? (Konto|Konten|Darlehen)|manuell geführt|Gegenseite|Salden")
         self.assertEqual(sorted(k for k, v in cat.items() if old.search(v[0])), [])
         self.assertEqual((cat["regel_darlehen_titel"][0], cat["manuell"][0]), ("Darlehen", "offline"))
-        self.assertEqual(cat["ki_noch_nie"], cat["noch_nicht_geprueft"]); self.assertEqual(cat["ki_noch_nie"][0], "noch nie geprüft")
+        self.assertEqual((cat["ki_zuletzt_gesucht"][0], cat["ki_noch_nie"], cat["noch_nicht_geprueft"]), ("Zuletzt geprüft", ["noch nie", "never"], ["noch nie geprüft", "never checked"]))
         self.assertIn("KI-Assistenten", cat["vp_wofuer_llama"][0]); self.assertIn("KI-Assistent", cat["upd_t_downloads"][0])
         # English: quotation marks as in print, never the typewriter's around a name
         typed = re.compile(r"(?<![A-Za-z0-9])'[^']{1,60}'(?![A-Za-z])")

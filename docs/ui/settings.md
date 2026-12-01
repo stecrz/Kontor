@@ -38,7 +38,7 @@ Konten lesen" – macOS asks once whether Kontor (python3) may control MoneyMone
 and categories (progress bar). Once connected the section is folded ("MoneyMoney verbunden, Konten gelesen").
 
 ### settings.moneymoney.sync — Datenstand
-Cards: **MoneyMoney** ("läuft" / "gesperrt" / "aus"; without reading Kontor works with the last data read), **Banken →
+Cards (whether MoneyMoney runs: under Verbindung and in the sidebar; while it does not, Kontor works with the last data read): **Banken →
 MoneyMoney** (the newest fetch from the banks in MoneyMoney – started in MoneyMoney, by hand or its schedule), **MoneyMoney →
 Kontor** (when Kontor last read; automatic every N minutes or off), **Regeln zuletzt angewendet** (with booking rules). Buttons:
 "Jetzt synchronisieren" (reads new transactions, applies the rules, updates every page), "Alles neu lesen" (reads all transactions

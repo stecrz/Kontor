@@ -3034,6 +3034,25 @@ class ImmoEngineTests(unittest.TestCase):
         self.assertEqual(J2[2026]["result"], -3050.0); self.assertEqual(J2[2026]["tax"], 1281.0); self.assertEqual(J2[2026]["cashflow"], -4419.0)
         self.assertEqual(J2[2026]["remaining_debt"], 274200.0); self.assertEqual(J2[2029]["remaining_debt"], 255553.33); self.assertEqual(J2[2030]["return_on_equity"], 0.0455)
 
+    def test_first_years_add_up_to_the_cash_flow(self):
+        """The columns of "Erste Jahre" give its cash flow to the cent: Miete + Kosten (with the reserve) + Zinsen + Tilgung (with
+        special repayments) + Ausschüttung -- in years with a surplus (a share paid out), with a loss and the partners' refund in the
+        cash flow, and with a loss without it. (The tax stood there instead of the Ausschüttung: Miete − Steuer read as the way to
+        the cash flow and was 700 € off.)"""
+        import realestate
+        low = dict(GA_EINGABEN, rent=dict(GA_EINGABEN["rent"], net_rent_month=5000))          # 60.000 rent: a loss in the first years
+        for o, kind in ((GA_EINGABEN, "surplus"), (dict(low, tax_refund_in_cashflow=True), "refund"), (dict(low, tax_refund_in_cashflow=False), "none")):
+            J = realestate.berechne(o, TODAY)["years"]
+            for j in J:
+                shown = j["rent"] + (j["costs"] + j["reserve"]) + j["interest"] + (j["repayment"] + j["special_repayment"]) + j["distribution"]
+                self.assertAlmostEqual(shown, j["cashflow"], delta=0.005, msg=(kind, j["year"]))
+            first = J[0]
+            if kind == "surplus":
+                self.assertGreater(first["result"], 0); self.assertEqual(first["distribution"], round(-first["result"] * 0.5, 2))
+            else:
+                self.assertLess(first["result"], 0); self.assertEqual(first["distribution"], first["tax"] if kind == "refund" else 0.0)
+                self.assertNotEqual(first["tax"], 0.0)
+
     def test_loan_variants_and_hints(self):
         import realestate
         base = {"name": "Test", "purchase_price": 500000, "transfer_date": "2026-05-01", "horizon_years": 12, "building_share_percent": 80,
@@ -3276,7 +3295,7 @@ class AxisLabelTests(unittest.TestCase):
         js = ("const LOCALE = 'de-DE', U = {tsd_kurz: 'T', mio_kurz: 'M', mrd_kurz: 'Mrd'}, t = k => U[k], F0 = v => Math.round(v).toLocaleString(LOCALE);\n"
               + fk + ticks + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
               "\nconsole.log(JSON.stringify(cases.map(([a, b, n, least]) => { const ts = niceTicks(a, b, n, least), ref = Math.max(...ts.map(Math.abs));"
-              "\n  return [ts, ts.map(v => Fk(v, false, ref))]; })));")
+              "\n  return [ts, ts.map(v => Fk(v, ref))]; })));")
         import subprocess
         got = subprocess.run([node, "-e", js], input=json.dumps(cases), capture_output=True, text=True, timeout=60)
         self.assertEqual(got.returncode, 0, got.stderr[-600:])
@@ -4335,8 +4354,10 @@ class FeatureTests(_AppBase):
             months = [m for m, v in z["amounts"].items() if abs(v or 0) >= 0.005]
             if (z.get("lbl") or [""])[0] == "cf_wert_unbekannt":
                 self.assertTrue(all(m <= "2026-11" for m in months), months)
+                self.assertEqual(list(z["lbl"][1:]), ["Depot", "Nov 26"])          # "Depot (vor Nov 26 kein Stand)": the month as the note on it writes it
             else:
                 self.assertTrue(all(m > "2026-11" for m in months), months)
+        self.assertTrue(any((z.get("lbl") or [""])[0] == "cf_wert_unbekannt" for z in wert))
         # Verlauf: Monatsstaende setzen, Import, Quelle umstellen
         code, h = self.call("/api/history?account=" + F.uid("priv.depot"))
         self.assertEqual(h["source"], "balances"); self.assertEqual(h["recorded"]["2026-11"], 85000.0)
@@ -9354,6 +9375,8 @@ class PageLogicBrowserTest(unittest.TestCase):
         srv.shutdown(); srv.server_close()
         app.stop.set()
         shutil.rmtree(d, ignore_errors=True)
+        import i18n
+        i18n.set_lang("de")             # a page test that switched to English leaves the next test of this process in German again
 
     @staticmethod
     def _sign_in(pg, first=False):
@@ -10085,6 +10108,16 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
     _open = PageLogicBrowserTest._open
     _close = PageLogicBrowserTest._close
     _sign_in = staticmethod(PageLogicBrowserTest._sign_in)
+    # Gesamtcashflow: every name's middle within the height of its own band -- [as many names as bands, the names that are not]
+    BESIDE = """(() => { const ls = [...document.querySelectorAll('#cf-flow .cf-fl-l')], ns = [...document.querySelectorAll('#cf-flow .cf-fl-g .cf-fl-n')];
+        return [ls.length > 5 && ls.length === ns.length, ls.map((l, i) => { const a = l.getBoundingClientRect(), b = ns[i].getBoundingClientRect(), m = (a.top + a.bottom) / 2;
+          return m >= b.top - 3 && m <= b.bottom + 3 ? '' : l.textContent; }).filter(Boolean)]; })()"""
+    # a name broken onto more lines goes on under its text, not under the triangle or the colour before it: [name, how far the
+    # lines below start left of its first letter] of each broken name in the cells chosen
+    BROKEN = """sel => [...document.querySelectorAll(sel)].map(td => { const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT, {acceptNode: n => n.textContent.trim() && !n.parentElement.closest('.disc, .caret') ? 1 : 3});
+        const first = w.nextNode(); if (!first) return null; const r = document.createRange(); r.setStart(first, 0); r.setEnd(td, td.childNodes.length);
+        const rs = [...r.getClientRects()].filter(x => x.width > 0.5), f = rs[0], below = rs.filter(x => x.top > f.bottom - 2);
+        return below.length ? [r.toString().trim(), Math.round(f.left - Math.min(...below.map(x => x.left)))] : null; }).filter(Boolean)"""
 
     def test_at_the_mac(self):
         try:
@@ -10125,6 +10158,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertIn("neg", pg.eval_on_selector_all('[data-ex="tax.positions"] tr.ind1 td.num', "cs => cs.filter(c => c.textContent.trim().startsWith('-'))[0].className"))
                 self.assertTrue(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('[data-ex=\"tax.rental\"] tr.ind1 td')).paddingLeft) > parseFloat(getComputedStyle(document.querySelector('[data-ex=\"tax.rental\"] tr.total td')).paddingLeft)"))
                 self.assertIn("Vermietung", pg.inner_text('[data-ex="tax.positions"] tr.sub')); self.assertNotIn("Anlage V", pg.inner_text('[data-ex="tax.positions"]'))
+                # ... below it the categories without that name again (each row began with "Vermietung ›")
+                subs = pg.eval_on_selector_all('[data-ex="tax.positions"] tr.ind1 td:first-child', "cs => cs.map(c => c.textContent.trim())")
+                self.assertIn("Parkweg › Mieteinnahmen", subs); self.assertFalse(any(x.startswith("Vermietung ›") for x in subs), subs)
                 got = pg.evaluate("""() => { const e = S.DATA.tax.entities.find(x => x.uuid === S.steuerEnt), J = e.years[S.steuerJahr], P = J.properties_list, loose = t('tax_darlehen_ohne_objekt'), was = J.uncategorized_flag;
                     P[loose] = {kinds: {}, debt_interest: {'Darlehen X': -100}, depreciation: 0, depreciation_source: '', income_sum: 0, deductible_costs: 0, loan_interest: -100, result: -100, share_result: -40};
                     J.uncategorized_flag = {count: 0, amount: 0};
@@ -10187,6 +10223,10 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 fl = pg.eval_on_selector_all("#cf-flow .cf-fl-l", "gs => gs.map(g => [[...g.querySelectorAll('.cf-fl-t')].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()).join(' ').trim(), [...g.querySelectorAll('.cf-fl-v')].map(x => x.textContent).join('')])")
                 self.assertGreater(len(fl), 5); self.assertEqual(len({a.endswith("T") for _, a in fl}), 1, fl)
                 self.assertFalse(any("…" in n for n, _ in fl), fl); self.assertIn("Wertpapiere & Geldanlagen", [n for n, _ in fl]); self.assertIn("Mehr Bankguthaben", [n for n, _ in fl])
+                # ... each name beside its own band (as tall as the names need: they stood beside a neighbour's band)
+                self.assertEqual(pg.evaluate(self.BESIDE), [True, []])
+                # the grey of the bank in the monthly chart's lower part: the key at the row "Veränderung Bankguthaben" (explained nowhere)
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('tr[data-tog=\"t:bank\"] .cf-key.bank')).backgroundColor === getComputedStyle(document.querySelector('#cf-months .cf-col.bank')).fill"), True)
                 # Liquiditätsbrücke: the parts of its rows (opened as it starts) are named whole, too
                 self.assertIn("Wertpapiere & Geldanlagen", pg.eval_on_selector_all("#cf-bridge text", "ts => ts.map(x => x.textContent)"))
                 # Übersicht: what is open takes two lines before it is cut, the whole text in its tooltip; the change in a tile reads on its tint
@@ -10197,6 +10237,19 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     const it = [...document.querySelectorAll('.ov-todo-i')].find(a => a.textContent.includes('Konten')), sp = it.querySelector('span');
                     return [worst >= 4.5, it.title === sp.textContent, getComputedStyle(sp).webkitLineClamp, sp.scrollHeight <= sp.clientHeight + 1]; })()""")
                 self.assertEqual(got, [True, True, "2", True])
+                # Vermögensstruktur as wide as at a 14" MacBook: names and amounts measured, not guessed by letters -- nothing cut where
+                # it fits ("Darlehen Lindenstra…"), no tile with a name and without its amount (Nettovermögen had none)
+                got = pg.evaluate("""(() => { const d = document.body.appendChild(document.createElement('div')); d.innerHTML = ovComposition(B(), 323, 242).svg;
+                    try { return [[...d.querySelectorAll('.ov-tm-n')].map(x => x.textContent).filter(x => x.includes('…')), [...d.querySelectorAll('.ov-tile')].filter(g => g.querySelector('.ov-tm-n') && !g.querySelector('.ov-tm-v')).map(g => g.querySelector('.ov-tm-n').textContent),
+                      [...d.querySelectorAll('.ov-tm-n')].map(x => x.textContent)]; } finally { d.remove(); } })()""")
+                self.assertEqual(got[:2], [[], []]); self.assertIn("Darlehen Lindenstraße", got[2]); self.assertIn("Nettovermögen", got[2])
+                # --- Bilanz: the large chart in the unit of every other chart (600T, not 600 Tsd.)
+                pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#bch .bch-y"); quiet(pg)
+                ticks = pg.eval_on_selector_all("#bch .bch-y", "ts => ts.map(x => x.textContent)")
+                self.assertTrue(any(re.fullmatch(r"-?\d+T", x) for x in ticks), ticks); self.assertFalse(any("Tsd" in x for x in ticks), ticks)
+                # --- MoneyMoney-Sync: whether MoneyMoney runs is said once (under Verbindung and in the sidebar), not again under Datenstand
+                pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector('[data-ex="settings.moneymoney.sync"] .card'); quiet(pg)
+                self.assertEqual(pg.eval_on_selector_all('[data-ex="settings.moneymoney.sync"] .card .l', "ls => ls.map(l => l.textContent.trim())")[:2], ["Banken → MoneyMoney", "MoneyMoney → Kontor"])
                 # --- Immobilien: nothing to calculate yet is said, not shown as a dozen zeros
                 got = pg.evaluate("[immoResultHtml({figures: {purchase_price: 0, total_investment: 0}, years: [{year: 2026, months: 2, rent: 0}], hints: []}).includes(t('im_noch_nichts')), t('noch_keine_immobilie')]")
                 self.assertEqual(got, [True, "Noch kein Objekt angelegt"])
@@ -10245,6 +10298,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 got = pg.evaluate("""[[...document.querySelectorAll('.cf-names tbody td')].filter(td => td.scrollWidth > td.clientWidth).map(td => td.textContent.trim()),
                     [...document.querySelectorAll('.cf-names .cf-abbr')].every(a => getComputedStyle(a).display === 'none'), document.querySelectorAll('.cf-names tbody td .hq').length >= 5]""")
                 self.assertEqual(got, [[], True, True])
+                broken = pg.evaluate(self.BROKEN, ".cf-names tbody td")          # (a broken name went on under the triangle)
+                self.assertIn("Veränderung Bankguthaben", " ".join(n for n, _ in broken)); self.assertTrue(all(d <= 1 for _, d in broken), broken)
                 # Gesamtcashflow: no share touches the total above the middle; the names whole, on two lines where one is too short
                 got = pg.evaluate("""(() => { const box = e => e.getBoundingClientRect(), mids = [...document.querySelectorAll('#cf-flow .cf-fl-mid')].map(box);
                     const hit = [...document.querySelectorAll('#cf-flow .cf-fl-p')].map(box).filter(a => mids.some(b => a.left < b.right + 4 && a.right > b.left - 4 && a.top < b.bottom + 2 && a.bottom > b.top - 2)).length;
@@ -10252,6 +10307,10 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     return [hit, document.querySelectorAll('#cf-flow .cf-fl-p').length > 3, ts.filter(x => x.textContent.includes('…')).map(x => x.textContent), ts.every(x => box(x).left >= svg.left - 1 && box(x).right <= svg.right + 1),
                       [...document.querySelectorAll('#cf-flow .cf-fl-l')].some(g => g.querySelectorAll('.cf-fl-t').length === 3)]; })()""")
                 self.assertEqual(got, [0, True, [], True, True])
+                self.assertEqual(pg.evaluate(self.BESIDE), [True, []])          # ... each beside its own band (they stood a band too high)
+                # Liquiditätsbrücke: a long name on two lines, as the tables break theirs (it was cut: "Wertpapiere & Geld…")
+                got = pg.evaluate("[[...document.querySelectorAll('#cf-bridge .cf-br-n')].map(x => x.textContent.trim()), document.querySelectorAll('#cf-bridge .cf-br-n tspan[dy]').length]")
+                self.assertIn("Wertpapiere & Geldanlagen", got[0]); self.assertFalse(any("…" in x for x in got[0]), got[0]); self.assertGreater(got[1], 0)
                 # the ring's names and the heatmap's (its sum, too) whole
                 pg.wait_for_selector("#cf-pie .cf-pie-n")
                 got = pg.evaluate("""(() => { const svg = document.querySelector('#cf-pie svg').getBoundingClientRect();
@@ -10262,6 +10321,11 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#balance'"); pg.wait_for_selector("#bch .bch-y"); quiet(pg)
                 ticks = pg.eval_on_selector_all("#bch .bch-y", "ts => ts.map(x => x.textContent)")
                 self.assertTrue(any(x.endswith("T") for x in ticks), ticks); self.assertFalse(any("Tsd" in x for x in ticks), ticks)
+                # ... the table's names break as Cashflow's and Planung's do (they were cut, "Verbindlichkeiten…", and the count with them)
+                got = pg.evaluate("[...document.querySelectorAll('.bil-tbl tbody td:first-child')].filter(td => td.scrollWidth > td.clientWidth + 1).map(td => td.textContent.trim())")
+                self.assertEqual(got, [])
+                broken = pg.evaluate(self.BROKEN, ".bil-tbl tbody td:first-child")
+                self.assertIn("Verbindlichkeiten (1)", [n for n, _ in broken]); self.assertTrue(all(d <= 1 for _, d in broken), broken)
                 # --- Übersicht: an amount or a percentage in a tile is whole or not there
                 pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector("#ov-comp .ov-tile"); quiet(pg)
                 texts = pg.eval_on_selector_all("#ov-comp .ov-tm-v", "ts => ts.map(x => x.textContent)")
@@ -10289,6 +10353,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 got = pg.evaluate("""[[...document.querySelectorAll('.cf-names tbody td')].filter(td => td.scrollWidth > td.clientWidth + 1).map(td => td.textContent.trim().slice(0, 30)),
                     [...document.querySelectorAll('.cf-names tbody td')].some(td => td.textContent.includes('Darlehen Lindenstraße') && td.getBoundingClientRect().height > 40)]""")
                 self.assertEqual(got, [[], True])
+                broken = pg.evaluate(self.BROKEN, ".cf-names tbody td")
+                self.assertTrue(any("Darlehen Lindenstraße" in n for n, _ in broken), broken); self.assertTrue(all(d <= 1 for _, d in broken), broken)
                 # Immobilien, an object's page: each of a partner's fields under its own name (they broke apart from a heading row), the
                 # chart drawn at the width of its card (its axes stood at 6 px), the first years' table pinned at its year when scrolled
                 pg.evaluate("""async () => { const r = await api('/api/properties', {action: 'create', name: 'Lindenstraße 12', area: S.area}); S.CFG = await api('/api/config'); const id = r.property.id;
@@ -10301,11 +10367,98 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     w.scrollLeft = 80; const y = w.querySelector('tbody td'), pinned = w.scrollLeft > 40 && Math.abs(y.getBoundingClientRect().left - w.getBoundingClientRect().left) < 2; w.scrollLeft = 0;
                     return [fs.length, under, Math.abs(+svg.getAttribute('viewBox').split(' ')[2] - svg.getBoundingClientRect().width) < 2, parseFloat(getComputedStyle(svg.querySelector('text')).fontSize) >= 10, pinned]; })()""")
                 self.assertEqual(got, [3, True, True, True, True])
+                # the first years: the columns add up to the cash flow -- Miete + Kosten + Zinsen + Tilgung + Ausschüttung (the tax stood
+                # before it, and Miete − Steuer was 700 € off); whole euros each, so a euro or two apart at most
+                got = pg.evaluate("""(() => { const tb = document.querySelector('.im-years'), hs = [...tb.tHead.rows[0].cells].map(c => c.textContent.replace(/\\u00ad/g, '')), ix = n => hs.indexOf(n);
+                    const num = s => +s.trim().replace(/\\./g, '').replace(',', '.').replace('−', '-');
+                    return [hs.slice(ix('Ergebnis')), [...tb.tBodies[0].rows].map(r => { const v = n => num(r.cells[ix(n)].textContent); return Math.abs(v('Miete') + v('Kosten') + v('Zinsen') + v('Tilgung') + v('Ausschüttung') - v('Cashflow')); })]; })()""")
+                self.assertEqual(got[0][:3], ["Ergebnis", "Ausschüttung", "Cashflow"]); self.assertEqual(len(got[1]), 12); self.assertLessEqual(max(got[1]), 2, got[1])
                 # --- Kategorisieren: no "?" alone on a line
                 pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-group"); quiet(pg)
                 got = pg.evaluate("""(() => { const seg = document.querySelector('.kz-lvs').getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect(), n = document.querySelector('[data-ex="categories.open"] .nw');
                     return [q.top < seg.bottom && q.bottom > seg.top, !!n.querySelector('.hq') && n.getClientRects().length === 1]; })()""")
                 self.assertEqual(got, [True, True])
+                # ... each level on one line, its count a little smaller beside it ("Alle / (1)" took two)
+                got = pg.evaluate("[[...document.querySelectorAll('.kz-lvs button')].map(b => Math.round(b.getBoundingClientRect().height)), document.querySelectorAll('.kz-lvs .kz-n').length]")
+                self.assertEqual(len(set(got[0])), 1, got); self.assertLess(got[0][0], 26, got); self.assertGreater(got[1], 0)
+                # --- Konten & Regeln, Bereiche: a group's name and its note one text (they stood as two columns, "Alpha / GbR"), its box at the first line
+                pg.evaluate("location.hash = '#accounts/areas'"); pg.wait_for_selector(".b-konten label.chk"); quiet(pg)
+                got = pg.evaluate("""[...document.querySelectorAll('.b-konten label.chk')].filter(l => { const sp = l.querySelectorAll(':scope > span');
+                    return sp.length !== 1 || (l.querySelector('.muted') && !sp[0].querySelector('.muted')) || Math.abs(l.querySelector('input').getBoundingClientRect().top - sp[0].getBoundingClientRect().top) > 6; }).map(l => l.textContent.trim())""")
+                self.assertEqual(got, [])
+                # --- Einstellungen, KI-Assistent: "Laden" and "Löschen" in a row of their own in every model's row (beside a short text,
+                # below a long one, they jumped) -- two rows as the page draws them
+                got = pg.evaluate("""(() => { const d = document.querySelector('#main').appendChild(document.createElement('div')); d.className = 'as-list';
+                    d.innerHTML = ['Klein.', 'Für Macs mit wenig Arbeitsspeicher; bei Zahlen und langen Dokumenten unzuverlässig.'].map(x => `<div class="as-item"><label class="chk"><input type="radio" name="x"><span><b>Modell</b><br><span class="as-m-note">${x}</span></span></label><span class="as-act"><button class="small secondary as-dl">Laden</button></span></div>`).join('');
+                    try { return [...d.querySelectorAll('.as-item')].map(it => it.querySelector('.as-act').getBoundingClientRect().top >= it.querySelector('.chk').getBoundingClientRect().bottom - 1); } finally { d.remove(); } })()""")
+                self.assertEqual(got, [True, True])
+                # --- Hilfe: "Protokoll" in the contents in the text's colour, as the chapters (grey on its surface read as locked)
+                pg.evaluate("location.hash = '#help'"); pg.wait_for_selector(".help-toc a.help-toc-x")
+                self.assertTrue(pg.evaluate("getComputedStyle(document.querySelector('.help-toc a.help-toc-x')).color === getComputedStyle(document.querySelector('.help-toc a:not(.help-toc-x)')).color"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_in_english(self):
+        """The English pages as found by looking at them before 3.18.0 (the words themselves: test_rules.CatalogTests
+        .test_english_as_it_is_written): what was found counted in the right form ("1 of 379 transactions"), "To do" above the
+        open items and the expenses without a receipt in one sentence, a month with its year that does not read as a day ("Oct
+        ’26"), per cent set close, the sidebar's entries on one line, "(suggested)" whole in the accounts' menus, the changes
+        said to be German. At the iPhone a long title gets shorter by its own text -- the Alpha mark and the "?" stay whole."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.wait_for_selector("#login:not(.hidden)")
+                with pg.expect_navigation(): pg.select_option("#lang-sel", "en")
+                pg.wait_for_selector("#login:not(.hidden)"); self._sign_in(pg, first=True)
+                stored(pg, lambda: store.load("config.json")["ui"].get("language") == "en")
+                self.assertEqual(pg.evaluate("[LANG, ML('2026-10'), ML('2025-03'), PCT, ELL]"), ["en", "Oct ’26", "Mar ’25", "%", "…"])
+                # --- Übersicht
+                pg.evaluate("location.hash = '#overview'"); pg.wait_for_selector(".ov-todo"); quiet(pg)
+                self.assertEqual(pg.inner_text(".ov-todo .ov-head b"), "To do")
+                self.assertRegex(pg.inner_text(".ov-todo"), r"\b\d+ expenses? in \d{4} without a receipt\b")
+                main = pg.inner_text("#main")
+                self.assertIn("Oct ’26", main); self.assertIsNone(re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d\d\b", main)); self.assertIsNone(re.search(r"\d %", main))
+                # --- Umsätze: all found, then one; the sidebar's entries each on one line
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions\s*\?$")
+                pg.fill("#uf-q", "38.000,00"); until(pg, "UMS.hits === 1 && /^1 of /.test(document.querySelector('.ums-hits').textContent)")
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions\s*\?$")
+                hs = pg.evaluate("[...document.querySelectorAll('#nav a')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))")
+                self.assertEqual(len(set(hs)), 1, hs); self.assertEqual(pg.inner_text("#nav a[href='#transactions'] span"), "Transactions")
+                self.assertEqual(pg.evaluate("document.querySelector('#page-title .pt').textContent"), "Transactions & receipts")
+                # --- Konten: what Kontor suggests reads whole in its menu
+                pg.evaluate("location.hash = '#accounts'"); pg.wait_for_selector(".k-verlauf"); quiet(pg)
+                cut = pg.evaluate("""[...document.querySelectorAll('.k-verlauf, .k-rolle')].filter(s => { const cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d');
+                    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return c.measureText(s.options[s.selectedIndex].text).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 22 > s.clientWidth; })
+                    .map(s => s.options[s.selectedIndex].text)""")          # (22: the menu's arrow)
+                self.assertEqual(cut, [])
+                self.assertIn("Transactions (suggested)", pg.eval_on_selector_all(".k-verlauf", "ss => ss.map(s => s.options[s.selectedIndex].text)"))
+                # --- Kategorisieren: the form after the total; Updates: the list of changes is German
+                pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-prog"); quiet(pg)
+                self.assertRegex(pg.inner_text(".kz-prog > span:nth-child(2)"), r"^[\d,]+ of [\d,]+ transactions? categorised · \d+% of the amount$")
+                self.assertEqual(pg.evaluate("tn('kz_sicher', 1, F0(1), F0(0), 0)"), "0 of 1 transaction categorised · 0% of the amount")
+                pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("[data-ex='settings.updates.changes'] h2"); quiet(pg)
+                self.assertTrue(pg.inner_text("[data-ex='settings.updates.changes'] h2").startswith("Changes by major version (in German)"))
+                # --- iPhone: the title's text shortened, the mark and the "?" whole
+                ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                ctx.add_init_script("try { localStorage.setItem('kontor.lang', 'en'); } catch (e) {}")
+                ph = ctx.new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#transactions'"); ph.wait_for_selector("#ums-table tbody tr"); quiet(ph)
+                got = ph.evaluate("""(() => { const h = document.querySelector('#page-title'), r = h.getBoundingClientRect(), pt = h.querySelector('.pt'), whole = el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= r.right + 0.5;
+                    pt.textContent += ' – a name longer than the bar';          // (with the assistant's button beside it, the English title is cut as it is)
+                    return [LANG, pt.scrollWidth > pt.clientWidth, getComputedStyle(pt).textOverflow, whole(h.querySelector('.alpha-tag')), whole(h.querySelector('.page-hq'))]; })()""")
+                self.assertEqual(got, ["en", True, "ellipsis", True, True])
                 self.assertEqual(errors, [])
                 b.close()
         finally:

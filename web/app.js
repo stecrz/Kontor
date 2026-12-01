@@ -117,6 +117,7 @@ function tn(k, n, ...a) { const f = t(k).split('|'), s = f.length > 1 ? f[n === 
 
 // ---------------------------------------------------------------- Grundlagen
 const LOCALE = LANG === 'en' ? 'en-GB' : 'de-DE';
+const PCT = LANG === 'en' ? '%' : ' %', ELL = LANG === 'en' ? '…' : ' …';          // "12,5 %", "12.5%"; "Laden …", "Loading…"
 const fmt = new Intl.NumberFormat(LOCALE, {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const fmt0 = new Intl.NumberFormat(LOCALE, {maximumFractionDigits: 0});
 // (what rounds to nothing is 0, never "-0,00": the rest of a sum of cents)
@@ -156,23 +157,23 @@ const numIn = s => {
   const v = Number((int || '0') + (frac ? '.' + frac : ''));
   return isFinite(v) ? (neg ? -v : v) : NaN;
 };
-// amounts on axes: short where space is tight (T / M, English k / M), long on wide charts (Tsd. / Mio.);
+// amounts on axes: short, on every chart alike (T / M, English k / M -- 600T, never 600 Tsd. beside 62,5T);
 // ref = largest tick of the axis, so that all ticks share one unit (5T, 10T, 15T instead of 5.000, 10T, 15T)
-const Fk = (v, long, ref = v) => {
+const Fk = (v, ref = v) => {
   if (v == null || isNaN(v)) return '–';
   if (Math.abs(v) < 1e-9) return '0';
-  const a = Math.abs(ref), f = (x, d) => x.toLocaleString(LOCALE, {maximumFractionDigits: d}), u = k => t(k + (long ? '_lang' : '_kurz'));
-  return a >= 1e9 ? f(v / 1e9, 2) + u('mrd') : a >= 1e6 ? f(v / 1e6, 2) + u('mio') : a >= 1e4 ? f(v / 1e3, a < 1e5 ? 1 : 0) + u('tsd') : F0(v);
+  const a = Math.abs(ref), f = (x, d) => x.toLocaleString(LOCALE, {maximumFractionDigits: d});
+  return a >= 1e9 ? f(v / 1e9, 2) + t('mrd_kurz') : a >= 1e6 ? f(v / 1e6, 2) + t('mio_kurz') : a >= 1e4 ? f(v / 1e3, a < 1e5 ? 1 : 0) + t('tsd_kurz') : F0(v);
 };
 // short amounts in charts: one decimal at most (12,4M; 10,8T), none from 100T on -- the exact figure is in the tooltip
 const Fs = (v, tDec) => { const a = Math.abs(v), f = (x, d) => x.toLocaleString(LOCALE, {maximumFractionDigits: d});
   return a >= 1e9 ? f(v / 1e9, 1) + t('mrd_kurz') : a >= 1e6 ? f(v / 1e6, 1) + t('mio_kurz') : a >= 1e4 ? f(v / 1e3, tDec ?? (a < 1e5 ? 1 : 0)) + t('tsd_kurz') : F0(v); };
 // ticks of an axis as [tick, largest tick] (an array of ticks or the arguments of niceTicks)
-const textW = (s, px = 11) => { const c = textW.c || (textW.c = document.createElement('canvas').getContext('2d')); c.font = `${px}px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(s).width; };
+const textW = (s, px = 11, weight = 400) => { const c = textW.c || (textW.c = document.createElement('canvas').getContext('2d')); c.font = `${weight} ${px}px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(s).width; };
 const axisTicks = (...a) => { const ts = Array.isArray(a[0]) ? a[0] : niceTicks(...a), r = Math.max(...ts.map(Math.abs)); return ts.map(v => [v, r]); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MONATE = LANG === 'en' ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] : ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
-const ML = m => MONATE[+m.slice(5) - 1] + ' ' + m.slice(2, 4);
+const ML = m => t('monat_jahr', MONATE[+m.slice(5) - 1], m.slice(2, 4));          // "Okt 26", "Oct ’26" (an English "Oct 26" reads as a day)
 const MLL = m => new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString(LOCALE, {month: 'long', year: 'numeric'});          // "November 2025"
 const FD = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(0, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');
 const FDT = d => FD(d) + (d && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(d) ? t('um_0_uhr', d.slice(11, 16)) : '');      // date, with time if known (changelog headings)
@@ -1450,7 +1451,7 @@ function statusMini() {
   if (st.read_only) h += `<div class="sm-ro" title="${esc(t({setting: 'ro_why_setting', device: 'ro_why_device', password: 'ro_why_password', http: 'ro_why_http'}[st.read_only_why] || 's_von_unterwegs_nur_ansehen'))}">${ICON.eye}${t('nur_ansehen')}</div>`;          // from another device: what you change is not taken
   if (m.as_of || ba) {
     const n = ba ? ba.back_count : 0;
-    const warn = n ? ` <span class="sm-badge" title="${esc(n + (n === 1 ? t('konto') : t('konten')) + t('laenger_nicht_abgerufen') + ba.back.slice(0, 5).map(k => k.name).join(', ') + (n > 5 ? ' …' : '') + t('details_unter_synchronisierung'))}">⚠ ${n}</span>` : '';
+    const warn = n ? ` <span class="sm-badge" title="${esc(n + (n === 1 ? t('konto') : t('konten')) + t('laenger_nicht_abgerufen') + ba.back.slice(0, 5).map(k => k.name).join(', ') + (n > 5 ? ELL : '') + t('details_unter_synchronisierung'))}">⚠ ${n}</span>` : '';
     h += `<a href="#settings/moneymoney" class="sm-link" title="${t('details_zur_synchronisierung')}">`
       + zeile(t('banken_mm'), (ba ? esc(fmtZeit(ba.newest)) : '–') + warn, '')
       + zeile(t('mm_kontor'), m.as_of ? esc(fmtZeit(m.as_of)) : '–', '') + '</a>';
@@ -1636,7 +1637,7 @@ async function openItems(D) {
   if ((S.DATA.accounts_new || []).length) items.push(['warn', nKonten(S.DATA.accounts_new.length) + t('ohne_bestaetigte_zuordnung_bereich_pos'), '#accounts', '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
-  if (ob.hits) items.push(['neutral', tn('n_ausgaben', ob.hits) + ' ' + yr + t('ohne_beleg'), '#transactions?no_receipt=1', 'receipts']);
+  if (ob.hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob.hits, yr), '#transactions?no_receipt=1', 'receipts']);
   const ue = (D.cashflow.reconciliation || {})[cur]; if (ue && Math.abs(ue.unexplained) > 1) items.push(['warn', t('unerklaerte_vermoegensaenderung_im_lau') + F(ue.unexplained) + t('pruefzeile'), '#cashflow', 'unexplained']);
   for (const w of (D.warnings || []).slice(0, 3)) items.push(['warn', w, w === D.plan_error ? '#planning' : notePage(w), '']);          // (the planning's own note leads to the planning, every other one to where it is put right)
   if (S.STATUS.update && S.STATUS.update.newer) items.push(upFinds(S.STATUS.update).length ? ['warn', t('upd_braucht_freigabe', S.STATUS.update.available), '#settings/updates', ''] : ['info', t('update') + S.STATUS.update.available + t('verfuegbar'), '#settings/updates', '']);
@@ -1754,7 +1755,7 @@ function ovNetWorth(D, W, H) {
   const P = {l: 46, r: 8, t: 8, b: 20}, ticks = niceTicks(Math.min(...v), Math.max(...v), 3, 3), lo = Math.min(ticks[0], ...v), hi = Math.max(ticks[ticks.length - 1], ...v);
   const x = i => P.l + i / (ms.length - 1) * (W - P.l - P.r), y = val => P.t + (hi - val) / ((hi - lo) || 1) * (H - P.t - P.b), ref = Math.max(Math.abs(lo), Math.abs(hi));
   const line = smoothD(v.map((val, i) => [x(i), y(val)])), base = y(Math.max(lo, 0)).toFixed(1);          // the line rounded as in the balance sheet's chart (the same figures)
-  let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc(Fk(tk, false, ref))}</text>`).join('');
+  let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc(Fk(tk, ref))}</text>`).join('');
   g += `<path class="ov-area" d="${line}L${x(ms.length - 1).toFixed(1)} ${base}L${x(0).toFixed(1)} ${base}Z"/><path class="ov-line" d="${line}"/>`;
   g += `<circle class="ov-dot" cx="${x(ms.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="4"/>`;
   // each month: a guide and its point under the pointer, the figure and its changes in the tooltip
@@ -1770,7 +1771,7 @@ function ovNetWorth(D, W, H) {
 }
 // a change in percent, as short as it can be: one decimal under 100 %, whole numbers above, thousands abbreviated
 const ovPct = d => { if (d == null || !isFinite(d)) return ''; const a = Math.abs(d), s = d > 0.05 ? '+' : d < -0.05 ? '−' : '±';
-  return s + (a >= 999.5 ? (a / 1000).toLocaleString(LOCALE, {maximumFractionDigits: a >= 9950 ? 0 : 1}) + t('tsd_kurz') : a >= 99.95 ? Math.round(a).toLocaleString(LOCALE) : a.toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1})) + ' %'; };
+  return s + (a >= 999.5 ? (a / 1000).toLocaleString(LOCALE, {maximumFractionDigits: a >= 9950 ? 0 : 1}) + t('tsd_kurz') : a >= 99.95 ? Math.round(a).toLocaleString(LOCALE) : a.toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1})) + PCT; };
 // 2. What the net worth consists of now, as a balance sheet: the assets as a treemap (each position by its size, with its share),
 // beside them in one column what pays for them -- equity and debts, on the same scale (so the equity ratio shows at a glance)
 function treemap(vals, x, y, w, h) {          // squarified: [{i, x, y, w, h}] for values sorted from the largest
@@ -1811,20 +1812,23 @@ function ovComposition(D, W, H) {
   // where they fit (all of it, with its share of the total, in the hover). good: a rise is good (assets) or bad (debts)
   const tile = (x, y, w, h, color, name, v, chg, good = true, v0 = null) => {
     x += 1; y += 1; w -= 2; h -= 2; if (w < 1 || h < 1) return '';
-    const room = n => Math.floor((w - 14) / n), cut = (txt, n) => txt.length > room(n) ? txt.slice(0, Math.max(1, room(n) - 1)) + '…' : txt;
-    const whole = (txt, n) => txt.length <= room(n);          // a figure stands whole or not at all: "155T…" read as an amount
-    const share = FN(Math.abs(v) / (total || 1) * 100, 0) + ' %', cls = !chg || chg.startsWith('±') ? '' : (chg.startsWith('+') === good ? ' pos' : ' neg');
+    // measured, not guessed by letters (a name was cut, an amount left out where both fit): the name 12 px semibold, figures 11 px
+    // with even digits (a little wider than the canvas measures them)
+    const room = w - 14, nameW = s => textW(s, 12, 600), figW = s => textW(s, 11) * 1.05 + 1;
+    const cut = txt => { if (nameW(txt) <= room) return txt; let c = txt; while (c.length > 1 && nameW(c + '…') > room) c = c.slice(0, -1); return c + '…'; };
+    const whole = txt => figW(txt) <= room;          // a figure stands whole or not at all: "155T…" read as an amount
+    const share = FN(Math.abs(v) / (total || 1) * 100, 0) + PCT, cls = !chg || chg.startsWith('±') ? '' : (chg.startsWith('+') === good ? ' pos' : ' neg');
     const tip = cfTip(`<div class="cf-tip-h">${esc(name)}</div>` + cfTipRow('none', ML(k), F0(v) + ' €') + (has0 && name !== t('ov_fehlbetrag') ? cfTipRow('none', ML(k0), v0 == null ? esc(t('unbekannt')) : F0(v0) + ' €', chg ? {cls: cls.trim(), txt: esc(chg)} : null) : '')
       + `<div class="cf-tip-note">${esc(t('ov_anteil', share))}</div>`);
     let g = `<g class="ov-tile" data-cftip="${tip}"><rect class="ov-tm" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" style="--c:${color}"/>`
       + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="3" height="${h.toFixed(1)}" rx="1.5" style="fill:${color}"/>`;
     if (w >= 46 && h >= 20) {
-      g += `<text class="ov-tm-n" x="${(x + 9).toFixed(1)}" y="${(y + 15).toFixed(1)}">${esc(cut(name, 6.8))}</text>`;
-      const amt = Fs(v, 0) + ' €', hasAmt = h >= 36 && whole(amt, 6.2);
+      g += `<text class="ov-tm-n" x="${(x + 9).toFixed(1)}" y="${(y + 15).toFixed(1)}">${esc(cut(name))}</text>`;
+      const amt = Fs(v, 0) + ' €', hasAmt = h >= 36 && whole(amt);
       // (a tile too low for a second line, wide enough for both: the amount at the right of its name)
-      if (!hasAmt && h < 36 && whole(name + '   ' + amt, 6.8)) g += `<text class="ov-tm-v" x="${(x + w - 7).toFixed(1)}" y="${(y + 15).toFixed(1)}" text-anchor="end">${esc(amt)}</text>`;
+      if (!hasAmt && h < 36 && nameW(name) + 10 + figW(amt) <= w - 16) g += `<text class="ov-tm-v" x="${(x + w - 7).toFixed(1)}" y="${(y + 15).toFixed(1)}" text-anchor="end">${esc(amt)}</text>`;
       if (hasAmt) g += `<text class="ov-tm-v" x="${(x + 9).toFixed(1)}" y="${(y + 30).toFixed(1)}">${esc(amt)}</text>`;
-      if (hasAmt && h >= 52 && chg && whole(chg, 6.2)) g += `<text class="ov-tm-v ov-tm-c${cls}" x="${(x + 9).toFixed(1)}" y="${(y + 45).toFixed(1)}">${esc(chg)}</text>`;
+      if (hasAmt && h >= 52 && chg && whole(chg)) g += `<text class="ov-tm-v ov-tm-c${cls}" x="${(x + 9).toFixed(1)}" y="${(y + 45).toFixed(1)}">${esc(chg)}</text>`;
     }
     return g + '</g>';
   };
@@ -1872,7 +1876,7 @@ function ovMonths(D, W, H) {
   const P = {l: 46, r: 6, t: 8, b: 20}, ref = Math.max(Math.abs(lo), Math.abs(hi));
   const y = v => P.t + (hi - Math.max(lo, Math.min(hi, v))) / ((hi - lo) || 1) * (H - P.t - P.b), slot = (W - P.l - P.r) / bs.length, bw = Math.max(3, Math.min(22, slot - 6));
   // (money in with its +, as on the cash flow's own chart of the months)
-  let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc((tk > 0 ? '+' : '') + Fk(tk, false, ref))}</text>`).join('');
+  let g = ticks.map(tk => `<line class="cf-grid-l${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(tk).toFixed(1)}" y2="${y(tk).toFixed(1)}"/><text class="cf-tick" x="${P.l - 6}" y="${(y(tk) + 4).toFixed(1)}" text-anchor="end">${esc((tk > 0 ? '+' : '') + Fk(tk, ref))}</text>`).join('');
   g += `<line class="cf-grid-l zero" x1="${P.l}" x2="${W - P.r}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>`;
   bs.forEach((b, i) => {
     const x0 = P.l + slot * i + (slot - bw) / 2; let up = 0, dn = 0;
@@ -2132,12 +2136,12 @@ function bereichForm(b, i) {
     const fixed = !k.group && b.id && mapped[k.uuid] ? mapped[k.uuid] : null, implied = within !== null || !!fixed;
     const checked = fixed ? fixed === b.id : sel.has(k.uuid) || implied;
     if (k.group && sel.has(k.uuid) && within === null) within = k.depth;
-    rows.push(`<label class="chk small ${implied ? 'implied' : ''}" style="padding-left:${k.depth * 14}px"${fixed ? ` title="${esc(t('b_zugeordnet_unter_konten', ids.get(fixed)))}"` : ''}><input type="checkbox" class="b-k" data-ebene="${k.depth}" data-gruppe="${k.group ? 1 : 0}"${fixed ? ` data-fixed="1"${sel.has(k.uuid) ? ' data-listed="1"' : ''}` : ''} value="${k.uuid} | ${esc(k.name)}" ${checked ? 'checked' : ''} ${implied ? 'disabled' : ''}> ${esc(k.name)}${k.group ? ` <span class="muted">${t('gruppe_mit_allen_konten_darunter')}</span>` : ''}</label>`);
+    rows.push(`<label class="chk small ${implied ? 'implied' : ''}" style="padding-left:${k.depth * 14}px"${fixed ? ` title="${esc(t('b_zugeordnet_unter_konten', ids.get(fixed)))}"` : ''}><input type="checkbox" class="b-k" data-ebene="${k.depth}" data-gruppe="${k.group ? 1 : 0}"${fixed ? ` data-fixed="1"${sel.has(k.uuid) ? ' data-listed="1"' : ''}` : ''} value="${k.uuid} | ${esc(k.name)}" ${checked ? 'checked' : ''} ${implied ? 'disabled' : ''}> <span>${esc(k.name)}${k.group ? ` <span class="muted">${t('gruppe_mit_allen_konten_darunter')}</span>` : ''}</span></label>`);          // name and its note one text: at the iPhone they broke into two columns
   }
   return `<div class="item" data-i="${i}"><div class="grow"><div class="form">
     <label>${t('name')}</label><input type="text" class="b-name" value="${esc(b.name || '')}">
     <input type="hidden" class="b-id" value="${esc(b.id || '')}">
-    <label>${t('art')}</label><select class="b-art"${saved ? ' data-touched="1"' : ''}><option value="private" ${art === 'private' ? 'selected' : ''}>${t('privat')}</option><option value="company" ${art === 'company' ? 'selected' : ''}>${t('gesellschaft_gbr_gmbh')}</option></select>
+    <label>${t('art')}</label><select class="b-art"${saved ? ' data-touched="1"' : ''}><option value="private" ${art === 'private' ? 'selected' : ''}>${t('art_privat')}</option><option value="company" ${art === 'company' ? 'selected' : ''}>${t('gesellschaft_gbr_gmbh')}</option></select>
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
     <label class="b-anteil-row ${art === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${art === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
     <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
@@ -2184,7 +2188,7 @@ async function vKontenEditor() {
   const bereiche = (S.CFG.areas || []).length ? S.CFG.areas.map(b => [b.id, b.name]) : Object.entries((S.DATA && S.DATA.area_names) || {});
   const neu = leaves.filter(k => !k.confirmed);
   let h = `<div data-ex="accounts.accounts"><div class="note">${t('konten_note', more('accounts'))}</div>
-  ${neu.length ? `<div class="banner info">${t('0_noch_nicht_bestaetigt_1', nKonten(neu.length), esc(neu.slice(0, 6).map(k => k.name).join(', ')), neu.length > 6 ? ' …' : '')}</div>` : ''}
+  ${neu.length ? `<div class="banner info">${t('0_noch_nicht_bestaetigt_1', nKonten(neu.length), esc(neu.slice(0, 6).map(k => k.name).join(', ')), neu.length > 6 ? ELL : '')}</div>` : ''}
   <div class="row tight"><label>${t('nach_aktivitaet_ausblenden_ohne_bestan')} <input type="number" id="k-inaktiv" min="0" value="${cfg.balance.inactive_months ?? 12}" style="width:70px"> ${t('monaten_0', hq('inactive'))}</label><label class="switch"><input type="checkbox" id="k-show-inactive" checked><i></i>${t('ausgeblendete_hier_zeigen')}</label></div>
   <div class="wrap auto" data-ex="accounts.accounts.table"><table class="plain acct-table"><thead><tr><th>${t('konto_2')}</th><th>${t('bereich_0', hq('area'))}</th><th>${t('position_0', hq('position_kurz'))}</th><th>${t('verlauf_0', hq('verlauf_kurz'))}</th><th>${t('art')}${hq('ab_art')}</th><th>${t('anzeige_0', hq('anzeige'))}</th><th class="num">${t('saldo')}</th></tr></thead><tbody>`;
   // Reihenfolge: Bereiche wie unter „Bereiche“ angeordnet, darin die Konten wie in MoneyMoney; ohne Bereich zum Schluss
@@ -2201,8 +2205,8 @@ async function vKontenEditor() {
     const sv = k.role_proposal || rolle, vv = k.depot ? 'balances' : 'transactions';
     const dash = (cur, v) => cur === v ? ' proposal' : '';
     h += `<tr data-uuid="${k.uuid}" data-ref="${k.uuid} | ${esc(k.name)}" data-auto="${auto ? 1 : 0}" data-grenze="${grenze}" class="${kontoHidden(vis, auto) ? 'inactive' : ''}${k.confirmed ? '' : ' neu'}"><td title="${esc(k.path)}">${esc(k.name)}${k.confirmed ? '' : `<span class="tag warn">${t('neu')}</span>`}<span class="tag k-vis">${t('ausgeblendet')}</span>${k.stale ? `<span class="tag warn" title="${t('saldo_0_aber_seit_1', F(k.balance_amount), esc(k.last_booking || k.updated || t('jeher')))}">${t('veraltet')}</span>` : ''}<div class="small muted">${esc(CP(k.path.split(' / ').slice(0, -1).join(' / ')))}${(art => art ? ` · <span class="k-art">${art}</span>` : '')(k.depot ? t('depot') : (k.manual || k.fetch === 'offline') ? (ab[k.uuid] ? '' : t('konto_art_offline')) : esc(k.type_name || t('bank')))}</div></td><td><select class="k-bereich"><option value="">${t('b_wie_bereiche')}</option>${bereiche.map(([id, n]) => `<option value="${esc(id)}" ${bsel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
-      <td><select class="k-rolle${dash(rolle, sv)}" data-vor="${esc(sv)}">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${rolle === v ? 'selected' : ''}>${l}${v === sv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select></td>
-      <td class="nowrap"><select class="k-verlauf${dash(quelle, vv)}" data-vor="${vv}">${[['transactions', t('umsaetze_2')], ['balances', t('kontostaende')]].map(([v, l]) => `<option value="${v}" ${quelle === v ? 'selected' : ''}>${l}${v === vv ? ` (${t('vorschlag')})` : ''}</option>`).join('')}</select> <button class="ghost small k-hist" title="${t('monatsstaende_ansehen_und_bearbeiten')}">${t('verlauf')}</button></td>
+      <td><select class="k-rolle${dash(rolle, sv)}" data-vor="${esc(sv)}">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${rolle === v ? 'selected' : ''}>${l}${v === sv ? t('vorschlag_opt') : ''}</option>`).join('')}</select></td>
+      <td class="nowrap"><select class="k-verlauf${dash(quelle, vv)}" data-vor="${vv}">${[['transactions', t('umsaetze_2')], ['balances', t('kontostaende')]].map(([v, l]) => `<option value="${v}" ${quelle === v ? 'selected' : ''}>${l}${v === vv ? t('vorschlag_opt') : ''}</option>`).join('')}</select> <button class="ghost small k-hist" title="${t('monatsstaende_ansehen_und_bearbeiten')}">${t('verlauf')}</button></td>
       <td>${ab[k.uuid] ? `<select class="ab-sel" title="${esc((ab[k.uuid].reason || t('wird_von_moneymoney_bei_bank')) + (ab[k.uuid].kind === 'online' && ab[k.uuid].time ? ' · ' + t('letzter_abruf') + ' ' + fmtZeit(ab[k.uuid].time) : ''))}"><option value="online" ${ab[k.uuid].kind === 'online' ? 'selected' : ''}>${t('art_online')}</option><option value="offline" ${ab[k.uuid].kind === 'offline' ? 'selected' : ''}>${t('art_offline')}</option></select>` : '–'}</td>
       <td><select class="k-show" title="${auto ? t('kein_bestand_und_kein_umsatz') + (cfg.balance.inactive_months ?? 12) + t('monaten') : t('mit_bestand_oder_umsatz_in') + (cfg.balance.inactive_months ?? 12) + t('monaten')}"><option value="">${t('nach_aktivitaet')}</option><option value="show" ${vis === 'show' ? 'selected' : ''}>${t('immer_anzeigen')}</option><option value="hide" ${vis === 'hide' ? 'selected' : ''}>${t('ausblenden')}</option></select></td>
       <td class="num ${(k.balance_amount || 0) < 0 ? 'neg' : 'pos'}">${FCur(k.balance_amount, k.currency)}</td></tr>`;
@@ -2223,7 +2227,7 @@ function renderHistImport() {
   const opts = sel => `<option value="">${t('nicht_uebernehmen')}</option>` + leaves.map(k => `<option value="${k.uuid} | ${esc(k.name)}" ${sel === k.uuid ? 'selected' : ''}>${esc(k.name)}${k.depot ? t('depot_2') : ''}${k.history_source === 'balances' ? t('kontostaende_2') : ''}</option>`).join('');
   el.innerHTML = `<div class="card" style="margin-top:12px"><h3>${esc(HI.name)} <span class="muted">${tn('0_spalten_konten_erkannt_1', HI.preview.length, HI.hints.length ? ' · ' + esc(HI.hints.join(' ')) : '')}</span></h3>
     <div class="wrap auto"><table class="plain"><thead><tr><th>${t('in_der_datei')}</th><th class="num">${t('monate')}</th><th>${t('zeitraum')}</th><th>${t('konto_in_kontor')}</th></tr></thead><tbody>${HI.preview.map(v => `<tr data-name="${esc(v.name)}"><td>${esc(v.name)}</td><td class="num">${v.count}</td><td class="small">${ML(v.date_from)} – ${ML(v.date_to)}</td><td><select class="hi-map">${opts(v.uuid)}</select>${v.uuid && !v.certain ? ` <span class="tag" title="${t('automatisch_zugeordnet_pruefen')}">${t('vorschlag')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <div class="row tight" style="margin-top:8px"><label class="chk"><input type="checkbox" id="hi-gaps" checked> ${t('nur_monate_uebernehmen_fuer_die')}</label><button id="hi-import" class="small">${t('uebernehmen')}</button><span class="small muted">${t('ohne_zuordnung_bleibt_eine_zeile')}</span></div><div id="hi-report" class="findings"></div></div>`;
+    <div class="row tight" style="margin-top:8px"><label class="chk"><input type="checkbox" id="hi-gaps" checked> ${t('nur_monate_uebernehmen_fuer_die')}</label><button id="hi-import" class="small">${t('uebernehmen_import')}</button><span class="small muted">${t('ohne_zuordnung_bleibt_eine_zeile')}</span></div><div id="hi-report" class="findings"></div></div>`;
   $('#hi-import').onclick = async () => {
     const zuordnung = {}; $$('#hi-preview tr[data-name]').forEach(tr => { zuordnung[tr.dataset.name === t('s_ohne_konto') ? '' : tr.dataset.name] = $('.hi-map', tr).value; });
     try { const r = await api('/api/history/import', {file: HI.b64, name: HI.name, assignment: zuordnung, take_over: true, gaps_only: $('#hi-gaps').checked}); showFindings($('#hi-report'), [], r.taken_over + t('monatswerte_fuer') + (r.accounts === 1 ? t('ein_konto_2') : r.accounts + t('konten')) + t('uebernommen') + (r.report ? t('bericht_aktualisiert') : '.'), 'ok'); typedSaved($('#hi-preview')); await loadAll(); } catch (e) { showFindings($('#hi-report'), [], e.message, 'error'); }
@@ -2254,7 +2258,7 @@ function holdingsBox(uuid) {
   // Depot: Positionen aus MoneyMoney (Stand des letzten Lesens), aufklappbar oben im Verlaufsfenster
   const d = ((S.DATA && S.DATA.depots) || []).find(x => x.account === uuid); if (!d || !d.positions.length) return '';
   const gv = d.cost_basis ? d.sum - d.cost_basis : null, cur = d.currency && d.currency !== 'EUR' ? esc(d.currency) : '€';
-  return `<details class="holdings" data-ex="drawer.hist.holdings"><summary>${tn('0_positionen', d.positions.length)} · ${F0(d.sum)} ${cur}${gv != null ? ` · <span class="${R0(gv) >= 0 ? 'pos' : 'neg'}">${FS0(gv)} ${cur} (${FN((d.sum / d.cost_basis - 1) * 100, 1)} %)</span>` : ''}</summary>
+  return `<details class="holdings" data-ex="drawer.hist.holdings"><summary>${tn('0_positionen', d.positions.length)} · ${F0(d.sum)} ${cur}${gv != null ? ` · <span class="${R0(gv) >= 0 ? 'pos' : 'neg'}">${FS0(gv)} ${cur} (${FN((d.sum / d.cost_basis - 1) * 100, 1)}${PCT})</span>` : ''}</summary>
     <div class="small muted" style="margin:4px 0">${t('bestaende_aus_moneymoney_stand_des')} ${xlsxBtn('holdings')}</div>
     <table class="plain small"><thead><tr><th>${t('position')}</th><th class="num">${t('menge')}</th><th class="num">${t('wert')}${cur !== '€' ? ' (' + cur + ')' : ''}</th><th class="num">${t('gv_kurz')}</th></tr></thead><tbody>`
     + d.positions.map(p => `<tr><td title="${esc([p.isin, p.asset_class].filter(Boolean).join(' · '))}">${esc(p.name)}</td><td class="num">${p.quantity.toLocaleString(LOCALE, {maximumFractionDigits: 4})}</td><td class="num">${F(p.value)}</td><td class="num ${p.value - p.cost_basis >= 0 ? 'pos' : 'neg'}">${p.cost_basis ? F(p.value - p.cost_basis) : ''}</td></tr>`).join('')
@@ -2278,7 +2282,7 @@ async function openHistDrawer(uuid, vorschau) {
     <div class="hist-grid" id="h-grid"></div>
     <div class="actions" id="h-actions"><button id="h-save" class="small">${t('speichern')}</button><button id="h-undo" class="small secondary hidden">${t('verwerfen')}</button><button id="h-clear" class="small secondary">${t('alle_eigenen_werte_loeschen')}</button></div></div>
     <div id="h-importbox"><h3>${t('import_aus_saldenexport')}</h3><div class="small muted">${t('csv_mit_datum_saldo_ein')}</div>
-    <textarea id="h-csv" placeholder="${t('datum_saldo_31_12_2024')}"></textarea><div class="actions"><button id="h-import" class="small secondary">${t('vorschau')}</button><button id="h-import2" class="small hidden">${t('uebernehmen')}</button></div><div id="h-prev" class="findings"></div></div></div>`;
+    <textarea id="h-csv" placeholder="${t('datum_saldo_31_12_2024')}"></textarea><div class="actions"><button id="h-import" class="small secondary">${t('vorschau')}</button><button id="h-import2" class="small hidden">${t('uebernehmen_import')}</button></div><div id="h-prev" class="findings"></div></div></div>`;
   d.classList.add('open');
   renderHist(r);
   $('.close', d).onclick = closeDrawer;
@@ -2394,13 +2398,13 @@ function hcDraw() {
   if (HC.yr) [min, max] = HC.yr;
   const x = i => P.l + (i - f0) * (W - P.l - P.r) / span, y = v => P.t + (max - v) * (H - P.t - P.b) / (max - min), f = v => v.toFixed(1);
   let g = '';
-  for (const [tk, ref] of axisTicks(min, max, 3)) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${f(y(tk))}" y2="${f(y(tk))}"/><text class="bch-y" x="${P.l - 5}" y="${f(y(tk) + 4)}">${Fk(tk, false, ref)}</text>`;
+  for (const [tk, ref] of axisTicks(min, max, 3)) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${f(y(tk))}" y2="${f(y(tk))}"/><text class="bch-y" x="${P.l - 5}" y="${f(y(tk) + 4)}">${Fk(tk, ref)}</text>`;
   const ppm = (W - P.l - P.r) / span, step = [1, 2, 3, 6, 12, 24, 60, 120].find(st => st * ppm >= 52) || 120;
   for (let i = i0; i <= i1; i++) {
     const mk = pts[i][0], mo = +mk.slice(5), yr = +mk.slice(0, 4), xi = x(i);
     if (mo === 1 && xi > P.l) g += `<line class="bch-year" x1="${f(xi)}" x2="${f(xi)}" y1="${P.t}" y2="${H - P.b}"/>`;
     const lab = step < 12 ? (mo - 1) % step === 0 : mo === 1 && yr % (step / 12) === 0;
-    if (lab && xi > P.l + 12 && xi < W - 14) g += `<text class="bch-x" x="${f(xi)}" y="${H - 4}">${step < 12 ? (mo === 1 ? yr : MONATE[mo - 1] + ' ' + String(yr).slice(2)) : yr}</text>`;
+    if (lab && xi > P.l + 12 && xi < W - 14) g += `<text class="bch-x" x="${f(xi)}" y="${H - 4}">${step < 12 ? (mo === 1 ? yr : t('monat_jahr', MONATE[mo - 1], String(yr).slice(2))) : yr}</text>`;
   }
   const line = pts.slice(i0, i1 + 1).map((p, k) => (k ? 'L' : 'M') + f(x(i0 + k)) + ' ' + f(y(p[1]))).join(''), yb = f(Math.max(P.t, Math.min(H - P.b, y(0))));
   g += `<clipPath id="h-clip"><rect x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}"/></clipPath>`
@@ -2436,14 +2440,14 @@ function openWpDrawer(id) {
   bindHistChart($('#h-chart', d), pts);
   const g = $('#h-grid', d); if (g) g.scrollTop = g.scrollHeight;
 }
-const pctQ = q => (q * 100).toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %';
+const pctQ = q => (q * 100).toLocaleString(LOCALE, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + PCT;
 function openEkqDrawer(mk) {
   // the equity ratio of a month, step by step: equity, own debts, the share of each company's debts, the ratio
   if (drawerAgain('ekq:' + mk)) return;
   const EQ = ((B() || {}).balance || {}).equity_ratio, e = EQ && EQ.months[mk], d = $('#drawer'); if (!e) return;
   const row = (l, v, c = '') => `<tr class="${c}"><td>${l}</td><td class="num">${v == null ? '–' : F0(v) + ' €'}</td></tr>`;
   const sub = list => list.map(([n, v]) => `<tr class="muted ind1"><td>${esc(n)}</td><td class="num">${F0(v)} €</td></tr>`).join('');
-  const pct = a => (a * 100).toLocaleString(LOCALE, {maximumFractionDigits: 2}) + ' %';
+  const pct = a => (a * 100).toLocaleString(LOCALE, {maximumFractionDigits: 2}) + PCT;
   let h = row(t('nettovermoegen'), e.nw) + (e.capital_amount ? row(t('ekq_kapital'), e.capital_amount) : '') + row(t('ekq_ek'), e.equity_value, 'total')
     + row(t('ekq_eigene'), e.own) + sub(e.accounts);
   for (const f of e.businesses) h += row(t('ekq_firma', esc(f.name), pct(f.share), F0(f.debts) + ' €'), f.pro_rata) + sub(f.accounts);
@@ -2677,7 +2681,7 @@ function bchDraw() {
   // shift by a fraction of a month (a clicked table column: its month lands exactly above it); the neighbours fill the edges
   const sh = link ? 0 : BCH.sh || 0, last = d.months.length - 1;
   // aligned: the plot uses the full width on the left too (above the row labels of the table it shows the columns scrolled out there)
-  const tight = W < 640;          // a narrow chart: its amounts short (600T, not 600 Tsd.) and the room for them smaller
+  const tight = W < 640;          // a narrow chart: the room for its amounts smaller
   const P = link ? {l: 58, r: Math.max(10, W - link.r), t: 8, b: 24} : {l: tight ? 46 : 58, r: 10, t: 8, b: 24};
   const pts = link ? link.cols : [];
   if (!link) for (let i = Math.max(0, i0 - (sh < 0 ? 1 : 0)); i <= Math.min(last, i1 + (sh > 0 ? 1 : 0)); i++) pts.push({i, x: P.l + (i - i0 - sh) * (W - P.l - P.r) / Math.max(1, n)});
@@ -2697,7 +2701,7 @@ function bchDraw() {
   const x = i => P.l + (i - i0 - sh) * (W - P.l - P.r) / Math.max(1, n), y = v => P.t + (max - v) * (H - P.t - P.b) / (max - min);
   const pf = v => v.toFixed(1);
   let g = `<rect class="bch-bg" x="${P.l}" y="${P.t}" width="${Math.max(0, W - P.l - P.r)}" height="${H - P.t - P.b}"/>`;
-  for (const [t, ref] of axisTicks(min, max, H < 220 ? 5 : 6, 5)) g += `<line class="bch-grid${Math.abs(t) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(t))}" y2="${pf(y(t))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(t) + 4)}">${Fk(t, !tight, ref)}</text>`;
+  for (const [t, ref] of axisTicks(min, max, H < 220 ? 5 : 6, 5)) g += `<line class="bch-grid${Math.abs(t) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(t))}" y2="${pf(y(t))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(t) + 4)}">${Fk(t, ref)}</text>`;
   let plot = '';                                        // everything that is clipped to the plot when aligned with the table
   if (link) {
     // time axis: the column labels of the table (thinned out when the columns are narrow)
@@ -3574,8 +3578,8 @@ const pctGrowth = (from, change) => {
   if (Math.abs(change) < 0.5 || Math.abs(from) < 1) return '';
   const p = change / Math.abs(from) * 100, sign = p > 0 ? '+' : '−', a = Math.abs(p);
   if (a >= 100000) return '';
-  if (a >= 10000) return sign + Math.round(a / 1000).toLocaleString(LOCALE, {useGrouping: false}) + t('tsd_kurz') + ' %';
-  return sign + a.toLocaleString(LOCALE, {maximumFractionDigits: a >= 100 ? 0 : 1, useGrouping: false}) + ' %';
+  if (a >= 10000) return sign + Math.round(a / 1000).toLocaleString(LOCALE, {useGrouping: false}) + t('tsd_kurz') + PCT;
+  return sign + a.toLocaleString(LOCALE, {maximumFractionDigits: a >= 100 ? 0 : 1, useGrouping: false}) + PCT;
 };
 function lcDraw(id) {
   const st = LC[id], box = $(`#lc-${id}-plot`), svg = $(`#lc-${id}-svg`); if (!st || !box || !svg) return;
@@ -3608,10 +3612,10 @@ function lcDraw(id) {
   const pad = (max - min) * 0.08; max += pad; if (!st.stack || min < 0) min -= pad;
   const yr = (S.lcYr || {})[id]; if (yr) [min, max] = yr;    // range set on the y axis (a tap there resets it)
   const ticks = axisTicks(min, max, 4, 4);                // at least four lines (finer round steps when needed)
-  P.l = Math.max(30, Math.ceil(Math.max(...ticks.map(([v, r]) => textW(Fk(v, false, r))))) + 12);      // axis only as wide as its labels
+  P.l = Math.max(30, Math.ceil(Math.max(...ticks.map(([v, r]) => textW(Fk(v, r))))) + 12);      // axis only as wide as its labels
   const x = i => P.l + (i - i0) * (W - P.l - P.r) / Math.max(1, n), y = v => P.t + (max - v) * (H - P.t - P.b) / (max - min), pf = v => v.toFixed(1);
   let g = '', pl = '';
-  for (const [tk, ref] of ticks) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(tk))}" y2="${pf(y(tk))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(tk) + 4)}">${Fk(tk, false, ref)}</text>`;
+  for (const [tk, ref] of ticks) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${pf(y(tk))}" y2="${pf(y(tk))}"/><text class="bch-y" x="${P.l - 6}" y="${pf(y(tk) + 4)}">${Fk(tk, ref)}</text>`;
   g += monthAxis(d, i0, i1, x, P, W, H, false);          // first and last month labelled: the period of value and change
   // completed months solid, the running month dotted, the plan dashed; as in the large chart a veil lies over the areas of the
   // plan, and over the running month it leads softly from none to the plan's; the dashed vertical line marks the cut
@@ -3925,14 +3929,14 @@ const SEC_LABEL = {operating: t('cf_operativ'), income: t('einnahmen'), expenses
 const SEC_HELP = {operating: 'cf_operativ', investing: 'cf_invest', financing: 'cf_finanz', valuation: 'cf_wert', unclear: 'cf_unklar'};
 const SEC_ABBR = {operating: 'CFO', investing: 'CFI', financing: 'CFF'};     // the official short names (cash flow from operations, investing, financing)
 const SEC_KEY = {operating: 'op', investing: 'inv', financing: 'fin', income: 'ein', expenses: 'aus', valuation: 'value'};          // the colour of the activity in the charts
-const METH = {rolling12: t('12_monate'), rolling6: t('6_monate'), prev_year: t('vorjahresmonat'), fix: t('fester_betrag_monat'), yearly_amount: t('meth_jahresbetrag'), budget: t('meth_budget'), none: t('keine')};
+const METH = {rolling12: t('12_monate'), rolling6: t('6_monate'), prev_year: t('vorjahresmonat'), fix: t('fester_betrag_monat'), yearly_amount: t('meth_jahresbetrag'), budget: t('meth_budget'), none: t('keine_wahl')};
 // Planning: rules on three levels (the area's default, a position, a category -- the deepest one that sets a field counts) and
 // how each plan cell came about, said in its tooltip (and given to the assistant with a right click on it)
 const PLAN_AREA_METH = ['rolling12', 'rolling6', 'prev_year', 'budget', 'none'];
 const PLAN_MODELS = ['even', 'careful', 'prev_year', 'budget'];
 const PLAN_FIXED = {loans: 'darlehensplan_zins_auf_restsaldo', event: 'plan_aus_ereignis', property: 'plan_aus_kalkulation'};
-const planPct = g => +g === 0 ? t('keine') : t('pw_pct_pa', FN(g, 1));
-const planShare = s => FN(s * 100, s * 100 % 1 ? 1 : 0) + ' %';
+const planPct = g => +g === 0 ? t('keine_wahl') : t('pw_pct_pa', FN(g, 1));
+const planShare = s => FN(s * 100, s * 100 % 1 ? 1 : 0) + PCT;
 function planSrc(from, isCat, P) {          // where a rule's field comes from
   if (from === 'category') return t('pw_von_eigen');
   if (from === 'position') return t(isCat ? 'pw_von_position' : 'pw_von_eigen');
@@ -4011,7 +4015,7 @@ function planEdit(key, cat, own, nOv) {
 // the plan's key figures over its next 12 months, each with how it is computed in its tooltip
 function vPlanFigures(D) {
   const f = D.plan_figures; if (!f || !f.n) return '';
-  const span = `${ML(f.months[0])} – ${ML(f.months[1])}`, pc = x => x == null ? '–' : FN(x * 100, 1) + ' %';
+  const span = `${ML(f.months[0])} – ${ML(f.months[1])}`, pc = x => x == null ? '–' : FN(x * 100, 1) + PCT;
   const k = (l, v, tip) => `<div class="k tipped" tabindex="0" data-tip="${esc(tip)}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   return `<div class="kpis plan-kpis" data-ex="planning.figures">`
     + k(t('pf_sparquote'), pc(f.saving_rate), t(f.saving_rate == null ? 'pf_ohne_einnahmen' : 'pf_sparquote_tip', F0(f.surplus), F0(f.income), span))
@@ -4028,7 +4032,7 @@ function vPlanParams(D) {
   return `<div class="card" data-ex="planning.params" style="margin-bottom:12px"><h3>${t('parameter')}</h3>`
     + `<div class="row tight" data-ex="planning.params.model"><span>${t('pp_modell', hq('plan_modell'))}</span><div class="seg small" id="p_model" role="group" aria-label="${esc(t('pp_modell', ''))}">${PLAN_MODELS.map(k => `<button data-m="${k}" class="${P.model === k ? 'on' : ''}" title="${esc(t(`pm_${k}_tip`))}">${t(`pm_${k}`)}</button>`).join('')}</div>${P.model ? '' : `<span class="tag">${t('pm_eigenes')}</span>`}</div>`
     + `<div class="row tight"><label>${t('pp_einnahmen', hq('method'))} ${msel('p_m_in', di.method)}</label>${gsel('p_g_in', di.increase_percent_pa)}<span class="tb-sep"></span><label>${t('pp_ausgaben')} ${msel('p_m_out', de.method)}</label>${gsel('p_g_out', de.increase_percent_pa)}</div>`
-    + `<div class="row tight"><label>${t('horizont')} <input id="p_horizont" type="number" min="1" max="240" value="${P.horizon_months ?? 24}" style="width:70px"> ${t('monate')}</label>
+    + `<div class="row tight"><label>${t('horizont')} <input id="p_horizont" type="number" min="1" max="240" value="${P.horizon_months ?? 24}" style="width:70px"> ${t('monate_einheit')}</label>
       <label>${t('inflation_0', hq('inflation'))} <span class="nw"><input id="p_infl" type="number" step="0.1" value="${P.inflation_percent_pa ?? 2}" style="width:64px"> ${t('pct_pa')}</span></label>
       <label>${t('steigerung_einnahmen_0', hq('steig_ein'))} <span class="nw"><input id="p_se" type="number" step="0.1" value="${P.income_increase_percent_pa ?? 0}" style="width:64px"> ${t('pct_pa')}</span></label>
       <label>${t('pp_steig_ausgaben')} <span class="nw"><input id="p_sa" type="number" step="0.1" value="${P.expense_rate_own ? P.expense_increase_percent_pa ?? '' : ''}" placeholder="${t('inflation')}" style="width:112px"> ${t('pct_pa')}</span></label>
@@ -4198,10 +4202,11 @@ function vKapitalfluss(editable) {
   const fcf = (() => { const o = secTotal('operating'), i2 = secTotal('investing'); return o.map((v, i) => v + i2[i]); })();
   const fcfZs = [...opZs, ...(KF.sections.find(x => x.name === 'investing') || {rows: []}).rows];
   h += section('investing') + (cfLevel() >= 2 ? `<tr class="fcf"${EXT('fcf')}${zsOf(fcfZs, t('cf_fcf'))}><td>${NOCARET}${named(t('cf_fcf'), 'cf_fcf', 'FCF')}</td>${nums(fcf, fcfZs)}</tr>` : '') + section('financing') + section('unclear');
-  // the change in cash -- the bank balance at the start and the end inside it (open from the level "positions")
+  // the change in cash -- the bank balance at the start and the end inside it (open from the level "positions"); its key: the grey of
+  // the bank in the monthly chart's lower part
   const bOpen = cfOpen('t:bank', 1);
   const cashZs = KF.sections.filter(x => x.name !== 'valuation').flatMap(x => x.rows);
-  h += `<tr class="total"${EXT('cash')} data-tog="t:bank" data-depth="0"${zsOf(cashZs, t('zahlungsfluss_gesamt_veraenderung_liqu'))}><td>${caret('t:bank', 0, bOpen)}${named(t('zahlungsfluss_gesamt_veraenderung_liqu'), 'cf_bank')}</td>${checked(secTotal('cash_change'), 'diff_cash', cashZs)}</tr>`;
+  h += `<tr class="total"${EXT('cash')} data-tog="t:bank" data-depth="0"${zsOf(cashZs, t('zahlungsfluss_gesamt_veraenderung_liqu'))}><td>${caret('t:bank', 0, bOpen)}${dot('bank')}${named(t('zahlungsfluss_gesamt_veraenderung_liqu'), 'cf_bank')}</td>${checked(secTotal('cash_change'), 'diff_cash', cashZs)}</tr>`;
   // inside it: start + change + difference to the balance sheet = end (the difference before the end: it is added)
   if (bOpen) h += bal(t('bankguthaben_anfang'), c => allM[allM.indexOf(c.months[0]) - 1])
     + (anyOff('diff_cash') ? check('cf_abgleich_bank', 'diff_cash', 'reasons_cash') : '') + bal(t('bankguthaben_ende'), c => c.months[c.months.length - 1]);
@@ -4284,7 +4289,7 @@ function vPlanExtras(D) {
       <span class="ev-rep"><select class="ev-wdh">${Object.entries(WH).map(([v, l]) => `<option value="${v}" ${(e.recurrence || 'once') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="chk small">${t('bis')} <input type="month" class="ev-bis" value="${esc(e.date_to || '')}" title="${t('enddatum_bei_wiederholung_leer_horizon')}"></label></span></div>
     <div class="row tight"><label class="chk small">${t('von')} <select class="ev-von">${kOpt(e.date_from)}</select></label><label class="chk small"><span class="muted" aria-hidden="true">→</span> ${t('nach')} <select class="ev-nach">${kOpt(e.after)}</select></label>
-      <label class="chk small"><input type="checkbox" class="ev-aktiv" ${e.active !== false ? 'checked' : ''}> ${t('aktiv')}</label>
+      <label class="chk small"><input type="checkbox" class="ev-aktiv" ${e.active !== false ? 'checked' : ''}> ${t('ev_aktiv')}</label>
       <button class="small ev-save">${e.id ? t('speichern') : t('hinzufuegen')}</button>${e.id ? `<button class="small danger ev-del">${t('loeschen')}</button>` : ''}</div></div></div>`;
   h += `<h2>${t('geplante_ereignisse_0', hq('event'))}</h2><div class="list" data-ex="planning.events">`;
   for (const e of evs) h += evRow(e, false);
@@ -4343,10 +4348,10 @@ function cfChange(cur, prev, upGood) {
   if (prev == null || Math.abs(prev) < 0.005) return null;
   const d = (cur - prev) / Math.abs(prev) * 100;
   if (Math.abs(d) >= 100000) return null;                     // from almost nothing: says nothing
-  if (Math.abs(cur - prev) < 0.5) return {txt: '±0 %', cls: '', d: 0};      // only the same amount is unchanged; a small change keeps its sign
+  if (Math.abs(cur - prev) < 0.5) return {txt: '±0' + PCT, cls: '', d: 0};      // only the same amount is unchanged; a small change keeps its sign
   const a = Math.abs(d), txt = a >= 999.5 ? (a / 1000).toLocaleString(LOCALE, {maximumFractionDigits: a >= 10000 ? 0 : 1}) + t('tsd_kurz')      // short, as in the balance sheet: +10T %
     : a < 0.01 ? '<' + (0.01).toLocaleString(LOCALE) : a.toLocaleString(LOCALE, {maximumFractionDigits: a < 0.1 ? 2 : a < 10 ? 1 : 0});
-  return {txt: (d > 0 ? '+' : '−') + txt + ' %', cls: (d > 0) === upGood ? 'pos' : 'neg', d};
+  return {txt: (d > 0 ? '+' : '−') + txt + PCT, cls: (d > 0) === upGood ? 'pos' : 'neg', d};
 }
 // the change in a narrow column (the bridges): from 1000 % on only the rounded thousands ("+2T%"), else as above without the space
 const cfChgShort = ch => Math.abs(ch.d || 0) >= 999.5 ? (ch.d > 0 ? '+' : '−') + Math.round(Math.abs(ch.d) / 1000).toLocaleString(LOCALE) + t('tsd_kurz') + '%' : ch.txt.replace(' %', '%');
@@ -4647,13 +4652,23 @@ function cfDrawBridge(which = 'liq') {
   let lvl = 0;
   list.forEach(r => { if (r.kind === 'tot') { r.a = 0; r.b = r.v; lvl = r.v; } else if (!r.br) { r.a = lvl; r.b = lvl + r.v; lvl = r.b; } });
   list.forEach((r, i) => { if (r.br) { const parts = list.slice(i + 1, r.end).filter(x => !x.br); r.a = parts.length ? parts[0].a : lvl; r.b = parts.length ? parts[parts.length - 1].b : lvl; } });
-  const W = Math.max(280, el.clientWidth), rh = r => r.kind === 'tot' || r.depth === 0 ? 24 : r.depth === 1 ? 21 : 19, rowsH = list.reduce((a, r) => a + rh(r), 0) + 6, AX = 18, H = rowsH + AX;
+  const W = Math.max(280, el.clientWidth), AX = 18;
   const cw = r => r.depth ? 6.1 : 6.9, ind = r => 3 + r.depth * 10, disc = 10;          // parts one step further in
   const need = r => ind(r) + disc + r.label.length * cw(r) + (r.act && !r.depth ? 11 : 0) + (r.abbr ? 24 : 0) + 4;
   // the names take the room of the main rows -- the same whatever is open (longer names of parts are shortened, the full name on hover);
   // where the chart is wide enough, the room of their parts one level in as well ("Wertpapiere & Geldanlagen" whole at the Mac)
   const partsW = W >= 480 ? tree.flatMap(r => (r.kids || []).map(k => need({...k, depth: 1, act: null}))) : [];
   const nameW = Math.min(W * 0.45, Math.max(Math.min(W * 0.32, 180), ...tree.map(r => need({...r, depth: 0})), ...partsW)), numW = 66, chW = has ? 44 : 0, L = nameW + 6, R = W - numW - chW - 8;
+  // a name too long for its room goes on in a second line, broken at a word (as the tables break theirs at the iPhone); only what
+  // fits neither way is shortened, the full name on hover. Measured, not guessed by letters
+  const nmW = (s, r) => textW(s, r.depth ? 11.5 : 12, r.kind === 'tot' || (r.kind !== 'one' && !r.depth) || (r.depth && r.br) ? 600 : 400);
+  const linesOf = r => { const room = nameW - ind(r) - disc - (r.kind === 'act' ? 11 : 0) - (r.abbr ? 24 : 0), w = s => nmW(s, r), lab = r.label;
+    const cut = s => { if (w(s) <= room) return s; let c = s; while (c.length > 3 && w(c + '…') > room) c = c.slice(0, -1); return c + '…'; };
+    if (w(lab) <= room) return [lab];
+    let at = -1; for (let i = 2; i < lab.length - 1; i++) if (lab[i] === ' ' && w(lab.slice(0, i)) <= room) at = i;
+    return at < 0 ? [cut(lab)] : [lab.slice(0, at), cut(lab.slice(at + 1))]; };
+  const LN = new Map(list.map(r => [r, linesOf(r)])), LH = 13;
+  const rh = r => (r.kind === 'tot' || r.depth === 0 ? 24 : r.depth === 1 ? 21 : 19) + (LN.get(r).length - 1) * LH, rowsH = list.reduce((a, r) => a + rh(r), 0) + 6, H = rowsH + AX;
   const lo0 = Math.min(0, ...list.map(r => Math.min(r.a, r.b))), hi0 = Math.max(0, ...list.map(r => Math.max(r.a, r.b)));
   // zoomed in (a range dragged on the chart): that range fills the width, longer bars are cut at the edge and marked
   const zs = S[P.zoom], z = zs && zs[1] > zs[0] && zs[0] < hi0 && zs[1] > lo0 ? zs : null;
@@ -4665,15 +4680,16 @@ function cfDrawBridge(which = 'liq') {
   let lastX = -Infinity;          // labels never on top of each other (a narrow screen: fewer of them)
   const ticks = niceTicks(lo, hi, Math.max(2, Math.min(5, Math.floor((R - L) / 70))), 3).filter(v => v >= lo - sp * 1e-6 && v <= hi + sp * 1e-6)
     .filter(v => { const x = X(v); if (x - lastX < 38) return false; lastX = x; return true; });
-  let g = ticks.map(v => `<line class="cf-br-grid${Math.abs(v) < sp * 1e-6 ? ' zero' : ''}" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${AX}" y2="${AX + rowsH}"/><text class="cf-tick" x="${X(v).toFixed(1)}" y="${AX - 6}" text-anchor="middle">${esc(Fk(v, false, Math.max(Math.abs(lo), Math.abs(hi))))}</text>`).join('')
+  let g = ticks.map(v => `<line class="cf-br-grid${Math.abs(v) < sp * 1e-6 ? ' zero' : ''}" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${AX}" y2="${AX + rowsH}"/><text class="cf-tick" x="${X(v).toFixed(1)}" y="${AX - 6}" text-anchor="middle">${esc(Fk(v, Math.max(Math.abs(lo), Math.abs(hi))))}</text>`).join('')
     + `<rect class="cf-br-axis" x="${L}" y="0" width="${(R - L).toFixed(1)}" height="${AX}"/>`, y = AX + 3, prevEnd = null;
   list.forEach(r => {
     const h = rh(r), mid = y + h / 2, bh = r.kind === 'tot' ? 12 : r.depth === 0 ? 10 : r.depth === 1 ? 8 : 6, x0 = X(Math.min(r.a, r.b)), x1 = X(Math.max(r.a, r.b));
     const ch = r.kind === 'tot' ? null : cfChangeAmt(r.v, r.p, r.act === 'op'), kind = r.kind === 'tot' ? 'tot' : r.kind === 'one' ? 'one' : r.depth === 0 ? 'grp' : 'kid';          // investing, financing, interest, values: no colour (better or worse is not known)
     // a dashed line joins each step to the one before (a bracket is no step)
     if (!r.br && prevEnd != null) { const xj = X(r.kind === 'tot' ? r.b : r.a); g += `<line class="cf-br-link" x1="${xj.toFixed(1)}" x2="${xj.toFixed(1)}" y1="${prevEnd.toFixed(1)}" y2="${(mid - bh / 2).toFixed(1)}"/>`; }
-    const dsc = r.hasKids ? `<text class="cf-br-disc" x="${ind(r)}" y="${(mid + 4).toFixed(1)}">${r.br ? '▾' : '▸'}</text>` : '';
-    const nx = ind(r) + disc, room = Math.floor((nameW - nx - (r.kind === 'act' ? 11 : 0) - (r.abbr ? 24 : 0)) / cw(r));
+    const ln = LN.get(r), ty = mid + 4 - (ln.length - 1) * LH / 2;          // (the first line's baseline: the triangle stands at it)
+    const dsc = r.hasKids ? `<text class="cf-br-disc" x="${ind(r)}" y="${ty.toFixed(1)}">${r.br ? '▾' : '▸'}</text>` : '';
+    const nx = ind(r) + disc;
     let mark = '';
     if (r.br) {          // a bracket over the parts: what they add up to, in the activity's colour (deeper: grey)
       const yb = mid, e0 = X(r.a), e1 = X(r.b), c = r.depth === 0 ? r.act : r.depth === 1 ? 'deep' : 'deep deeper';      // each level thinner
@@ -4690,12 +4706,12 @@ function cfDrawBridge(which = 'liq') {
     }
     // the amount and its change stand at the right, the parts open with a click (a shortened name: its full one); on the amount
     // or the change: both exact, with the period before and the parts
-    const cutName = r.label.length > room;
+    const cutName = ln.join(' ') !== r.label;
     const tipI = chW && ch ? cfTip(`<div class="cf-tip-h">${esc(r.label)}</div><div class="cf-tip-kv"><span>${esc(t('betrag'))}</span><b>${cfEur(r.v)}</b><span>${esc(t('cf_vorjahr'))}</span><b class="pl">${r.p != null ? cfEur(r.p) : '–'}</b><span>${esc(t('cf_veraenderung'))}</span><b class="pl ${ch.cls}">${esc(ch.txt)}</b></div>`
         + (r.hasKids ? r.kids.map(k => cfTipRow('sw ' + (k.v >= 0 ? 'in' : 'out'), k.label, cfEur(k.v), cfChangeAmt(k.v, k.p, r.act === 'op') || {cls: '', txt: ''})).join('') : '')) : null;
     const balT = r.bal ? t(r.bal.startsWith('nw') ? 'cf_zur_bilanz_nv' : 'cf_zur_bilanz_liq', ML(r.bal.split('|')[1])) : '';          // a total: a click shows it in the balance sheet
     g += `<g class="cf-br-row ${kind}${r.br ? ' br' : ''}${r.hasKids || r.bal ? ' more' : ''}"${r.hasKids ? ` tabindex="0" role="button" data-br="${esc(r.id)}" aria-expanded="${r.br}"` : r.bal ? ` tabindex="0" role="link" data-bal="${esc(r.bal)}"` : ''} aria-label="${esc(r.label + ': ' + cfEur(r.v))}">${cutName || r.long || balT ? `<title>${esc(balT || r.long || r.label)}</title>` : ''}<rect class="cf-br-bg" x="0" y="${y}" width="${W}" height="${h}" rx="4"/>`
-      + dsc + `<text class="cf-br-n" x="${nx}" y="${(mid + 4).toFixed(1)}">${esc(cutName ? r.label.slice(0, Math.max(3, room - 1)) + '…' : r.label)}${r.kind === 'act' && r.act !== 'plain' ? `<tspan class="cf-br-dot ${r.act}" dx="4" dy="-1">●</tspan>` : ''}${r.abbr ? `<tspan class="cf-br-abbr" dx="3" dy="${r.kind === 'act' ? 1 : 0}">${r.abbr}</tspan>` : ''}</text>`
+      + dsc + `<text class="cf-br-n" x="${nx}" y="${ty.toFixed(1)}">${ln.map((s, i) => i ? `<tspan x="${nx}" dy="${LH}">${esc(s)}</tspan>` : esc(s) + (ln.length > 1 ? ' ' : '')).join('')}${r.kind === 'act' && r.act !== 'plain' ? `<tspan class="cf-br-dot ${r.act}" dx="4" dy="-1">●</tspan>` : ''}${r.abbr ? `<tspan class="cf-br-abbr" dx="3" dy="${r.kind === 'act' ? 1 : 0}">${r.abbr}</tspan>` : ''}</text>`
       + mark + `<text class="cf-br-v" x="${(W - chW - 4).toFixed(1)}" y="${(mid + 4).toFixed(1)}" text-anchor="end"${tipI != null ? ` data-cftip="${tipI}"` : ''}>${(r.kind === 'tot' || r.v < 0 ? '' : '+') + esc(F0(r.v))}</text>`
       + (tipI != null ? `<text class="cf-br-c ${ch.cls}" x="${(W - 2).toFixed(1)}" y="${(mid + 4).toFixed(1)}" text-anchor="end" data-cftip="${tipI}">${esc(cfChgShort(ch))}</text>` : '') + `</g>`;
     if (!r.br) prevEnd = mid + bh / 2;
@@ -4749,12 +4765,12 @@ function cfDrawMonths() {
   else ticks = ticks.filter(v => v <= hi + step * 1e-6 && v >= lo - step * 1e-6);
   const y0 = clip ? lo : ticks[0], y1 = clip ? hi : ticks[ticks.length - 1], ref = Math.max(Math.abs(y0), Math.abs(y1));
   const y = v => P.t + (y1 - Math.max(y0, Math.min(y1, v))) / ((y1 - y0) || 1) * (H1 - P.t);
-  const slot = (W - P.l - P.r) / bs.length, cutLab = v => { const l = (v > 0 ? '+' : '') + Fk(v, false, Math.abs(v)); return l.length * 6.2 > slot - 3 ? (v > 0 ? '+' : '') + Fs(v) : l; },          // a cut bar's height: short where columns are narrow
+  const slot = (W - P.l - P.r) / bs.length, cutLab = v => { const l = (v > 0 ? '+' : '') + Fk(v, Math.abs(v)); return l.length * 6.2 > slot - 3 ? (v > 0 ? '+' : '') + Fs(v) : l; },          // a cut bar's height: short where columns are narrow
     bw = Math.max(2, Math.min(22, slot - 5)), x = i => P.l + slot * i + (slot - bw) / 2, cx = i => P.l + slot * (i + 0.5);
   // the running month and plan months: hatched behind their bars, as in the table
   let g = `<defs><pattern id="cf-m-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="cf-hatch-l" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>`
     + bs.map((b, i) => msOf(b).some(m => cfIsOpen(D, m)) ? `<rect class="cf-ahead" x="${(P.l + slot * i + 1).toFixed(1)}" y="2" width="${(slot - 2).toFixed(1)}" height="${H - 20}" rx="3"/>` : '').join('');
-  for (const v of ticks) g += `<line class="cf-grid-l${Math.abs(v) < step * 1e-6 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="cf-tick" x="${P.l - 7}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${(v > 0 ? '+' : '') + Fk(v, W >= 640, ref)}</text>`;
+  for (const v of ticks) g += `<line class="cf-grid-l${Math.abs(v) < step * 1e-6 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="cf-tick" x="${P.l - 7}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${(v > 0 ? '+' : '') + Fk(v, ref)}</text>`;
   bs.forEach((b, i) => {
     for (const sign of [1, -1]) {
       const ps = parts.filter(k => b[k] * sign > 0.005); let acc = 0;
@@ -4787,7 +4803,7 @@ function cfDrawMonths() {
   const ref2 = zNw === 1 && nmax >= 1000 && nmax < 1e4 && ref >= 1e4 && ref < 1e6 ? 1e4 : nmax;
   for (const v of [nmax, nmax / 2, 0, -nmax / 2, -nmax]) {
     const yy = y2(v), lab = v === 0 || Math.abs(v) === nmax;
-    g += `<line class="cf-grid-l${v === 0 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}"/>` + (lab ? `<text class="cf-tick" x="${P.l - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end">${(v > 0 ? '+' : '') + Fk(v, W >= 640, ref2)}</text>` : '');
+    g += `<line class="cf-grid-l${v === 0 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}"/>` + (lab ? `<text class="cf-tick" x="${P.l - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end">${(v > 0 ? '+' : '') + Fk(v, ref2)}</text>` : '');
   }
   bs.forEach((b, i) => {
     for (const sign of [1, -1]) {
@@ -4894,12 +4910,12 @@ function cfDrawPie() {
     for (const d of segs) { const w = (a1 - a0) * d.v / sum, b1 = b + w; d.mid = (b + b1) / 2;
       if (segs.length > 1) sub += `<path class="cf-pie-sub ${d.key}" d="${arc(b + 0.004, Math.max(b + 0.006, b1 - 0.004), R1 + 3, R2)}"/>`; b = b1; }
     const ch = cfChange(e.v, e.p, up);
-    const tip = cfTip(`<div class="cf-tip-h">${esc(e.label)}</div><div class="cf-tip-kv">${kv(t('betrag'), cfEur(e.v))}${kv(t('anteil'), cfPct(e.v, total) + ' %', 'pl')}`
+    const tip = cfTip(`<div class="cf-tip-h">${esc(e.label)}</div><div class="cf-tip-kv">${kv(t('betrag'), cfEur(e.v))}${kv(t('anteil'), cfPct(e.v, total) + PCT, 'pl')}`
       + (P0.prev ? `${kv(t('cf_vorperiode'), e.p != null ? cfEur(e.p) : '–', 'pl')}${kv(t('cf_veraenderung'), ch ? ch.txt : '–', 'pl ' + (ch ? ch.cls : ''))}` : '') + `</div>`
       + (segs.length > 1 ? segs.map(d => cfTipRow(d.key, d.label, cfEur(d.v), cfChange(d.v, d.p, up) || {cls: '', txt: ''})).join('') : ''));
     const st = sel < 0 ? '' : i === sel ? ' on' : ' off';
     // its share, small, inside the slice where the box fits between the ring's edges and the slice's sides
-    const pc = cfPct(e.v, total) + ' %', pw = pc.length * 5.6 + 4, ph = 10, rm = (R0 + R1) / 2, sn = Math.abs(Math.sin(mid)), cs = Math.abs(Math.cos(mid));
+    const pc = cfPct(e.v, total) + PCT, pw = pc.length * 5.6 + 4, ph = 10, rm = (R0 + R1) / 2, sn = Math.abs(Math.sin(mid)), cs = Math.abs(Math.cos(mid));
     const share = pw * sn + ph * cs <= R1 - R0 - 3 && pw * cs + ph * sn <= (a1 - a0) * rm - 4
       ? `<text class="cf-pie-p" style="fill:${inkOn(sliceRgb(e, i))}" x="${(cx + rm * Math.sin(mid)).toFixed(1)}" y="${(cy - rm * Math.cos(mid) + 3.5).toFixed(1)}" text-anchor="middle">${pc}</text>` : '';
     geoTip[i] = tip;
@@ -4910,7 +4926,7 @@ function cfDrawPie() {
       if (!one.length) labels.push({e, i, mid, ch, tip, r: R2});
       const restKats = rest.flatMap(d => d.kat ? [d.kat] : d.kats || []);
       // each category (or "Übrige") its own hover box: its amount, its share of the position, the comparison period, the change
-      const ctip = d => { const c = cfChange(d.v, d.p, up); return cfTip(`<div class="cf-tip-h">${esc(d.label.startsWith(e.label + ' › ') ? d.label : e.label + ' › ' + d.label)}</div><div class="cf-tip-kv">${kv(t('betrag'), cfEur(d.v))}${kv(t('cf_anteil_an', e.label), cfPct(d.v, e.v) + ' %', 'pl')}`
+      const ctip = d => { const c = cfChange(d.v, d.p, up); return cfTip(`<div class="cf-tip-h">${esc(d.label.startsWith(e.label + ' › ') ? d.label : e.label + ' › ' + d.label)}</div><div class="cf-tip-kv">${kv(t('betrag'), cfEur(d.v))}${kv(t('cf_anteil_an', e.label), cfPct(d.v, e.v) + PCT, 'pl')}`
         + (P0.prev ? `${kv(t('cf_vorperiode'), d.p != null ? cfEur(d.p) : '–', 'pl')}${kv(t('cf_veraenderung'), c ? c.txt : '–', 'pl ' + (c ? c.cls : ''))}` : '') + `</div>`); };
       for (const d of one) labels.push({e: d, i, mid: d.mid, ch: cfChange(d.v, d.p, up), tip: ctip(d), r: R2, key: segs.length > 1 ? d.key : '',
         kats: d.key === 'cat0' ? restKats : d.kat ? [d.kat] : d.kats || [], est: d.key === 'cat0' ? rest.some(x => !x.kat && !x.kats) : !d.kat && !d.kats});
@@ -4990,7 +5006,7 @@ function cfDrawHeat() {
   const cnt = {}; all.forEach(m => { cnt[bk(m)] = (cnt[bk(m)] || 0) + 1; });
   const ms = [...new Set(all.map(bk))], sek = D.cashflow.sections.find(s => s.name === sec) || {rows: []}, by = new Map();
   const ahead = new Set(all.filter(m => cfIsOpen(D, m)).map(bk));          // the running month and plan months: hatched
-  const lab = (k, full) => q ? k.slice(5) + ' ' + k.slice(2, 4) : full ? ML(k) : MONATE_LANG[+k.slice(5) - 1].slice(0, 3);
+  const lab = (k, full) => q ? t('monat_jahr', k.slice(5), k.slice(2, 4)) : full ? ML(k) : MONATE_LANG[+k.slice(5) - 1].slice(0, 3);
   const catName = cfDetName;
   for (const z of sek.rows) {
     const k = zLabel(z), r = by.get(k) || {label: k, v: {}, cats: new Map(), paths: new Set(), est: false, none: !!(z.lbl && z.lbl[0] === 'cf_ohne_kategorie'), zs: []}; r.zs.push(z);
@@ -5049,7 +5065,7 @@ function cfDrawHeat() {
       const parts = shown.length > 1 || (shown.length === 1 && shown[0][0] !== r.label) ? `<div class="cf-tip-kv cf-tip-parts">${shown.map(([n, x]) => kv(n, cfEur(x))).join('')}${rest.length ? kv(t('cf_uebrige', rest.length), cfEur(rest.reduce((a, [, x]) => a + x, 0))) : ''}</div>` : '';
       const tip = cfTip(`<div class="cf-tip-h">${esc(r.label)} <span class="muted">· ${esc(q ? lab(m) : ML(m))}</span></div>${cfTipRow(up ? 'sw in' : 'sw out', t(up ? 'einnahmen' : 'ausgaben'), cfEur(v))}${before}${parts}${q && cnt[m] < 3 ? `<div class="cf-tip-note">${esc(t('cf_teilquartal', cnt[m]))}</div>` : ''}${open && Math.abs(v) >= 0.5 ? `<div class="cf-tip-hint">${esc(t('cf_klick_umsaetze'))}</div>` : ''}`);
       return `<span class="cf-heat-c${k ? '' : ' none'}${chgMode && !c ? ' na' : ''}${good === true ? ' good' : good === false ? ' bad' : ''}${q && cnt[m] < 3 ? ' part' : ''}${open && Math.abs(v) >= 0.5 ? ' open' : ''}${big ? ' big' : ''}${neu ? ' neu' : ''}${ahead.has(m) ? ' ahead' : ''}"${ex} style="${k ? `--k:${Math.round(k * 100)}%` : ''}" data-cftip="${tip}" tabindex="0"${open && Math.abs(v) >= 0.5 ? ` data-hr="${ri}" data-hm="${m}"` : ''}>${big ? `<b class="cf-heat-x" data-up="${!c || c.d > 0 ? 1 : 0}" data-lvl="${(x => x > 10 ? 3 : x > 3 ? 2 : 1)((chgMode ? Math.abs(c.d) : v) / S2.cap)}">${esc(mark)}</b>` : neu ? `<b class="cf-heat-x neu" aria-label="${esc(t('cf_heat_neu'))}">✦</b>` : ''}</span>`; }).join('')          // an outlier: its amount (its change) in the cell
-      + `<span class="cf-heat-v${r.total ? ' tot' : ''}"${ex}>${esc(chgMode ? heatAll(r) : Fk(r.sum / all.length, false, r.total ? Math.abs(r.sum / all.length) : avgMax))}</span>`;
+      + `<span class="cf-heat-v${r.total ? ' tot' : ''}"${ex}>${esc(chgMode ? heatAll(r) : Fk(r.sum / all.length, r.total ? Math.abs(r.sum / all.length) : avgMax))}</span>`;
   });
   el.innerHTML = h + '</div>';
   // too narrow for the amount (the change): a mark -- one, two or three by how far beyond the regular scale (3 and 10 times)
@@ -5157,14 +5173,20 @@ function cfDrawFlow() {
   el.innerHTML = ''; const card = el.closest('.cf-card'), ct = card ? card.getBoundingClientRect().top : 0;
   const sib = card && card.classList.contains('cf-half') ? [card.previousElementSibling, card.nextElementSibling].find(x => x && x.classList.contains('cf-half') && Math.abs(x.getBoundingClientRect().top - ct) < 2) : null;
   const sp = sib && $('.cf-plot', sib), room = sp ? Math.min(640, sp.getBoundingClientRect().bottom - el.getBoundingClientRect().top) : 0;
-  const heads = list => list.filter((e, i) => e.parentKey && (i === 0 || list[i - 1].parentKey !== e.parentKey)).length;
-  const need = list => list.reduce((s, e) => s + labH(e) + 3, 0) + heads(list) * HEAD, n = Math.max(need(L0), need(R0)), H = Math.max(200, n + 22 + (tiny ? 12 : 0), room), top = 16, bot = H - 6 - (tiny ? 12 : 0);       // beside a taller card: its height
-  const avail = side => (bot - top) - gap * (side.length - 1);
-  let k = Math.min(avail(L0), avail(R0)) / F.total;
-  for (let i = 0; i < 6; i++) { const over = Math.max(...[L0, R0].map(sd => sd.reduce((a, e) => a + Math.max(1.5, e.hv * k), 0) - avail(sd))); if (over <= 0.5) break; k *= Math.max(0.1, 1 - over / (bot - top)); }
+  // each name beside its own band: every node has a slot as tall as its band or its name, whichever is taller, the band in its
+  // middle (a thin band keeps the room its name needs -- no name drifts off beside a neighbour's band). The chart as tall as
+  // that takes with the bands at least two thirds of it; beside a taller card as tall as that one, the bands as thick as fits
+  const isHead = (list, i) => !!list[i].parentKey && (i === 0 || list[i - 1].parentKey !== list[i].parentKey);
+  const bandH = (e, k) => Math.max(1.5, e.hv * k);
+  const slots = (list, k) => list.map((e, i) => ({own: Math.max(bandH(e, k) + gap, labH(e) + 3), head: isHead(list, i) ? HEAD : 0}));
+  const tall = k => Math.max(...[L0, R0].map(sd => slots(sd, k).reduce((a, s) => a + s.own + s.head, 0) - gap));
+  const edge = (ok, lo, hi) => { for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return [lo, hi]; };
+  const kTop = 1e5 / F.total, kWant = edge(k => F.total * k < tall(k) * 2 / 3, 0, kTop)[1];
+  const H = Math.max(200, tall(kWant) + 22 + (tiny ? 12 : 0), room), top = 16, bot = H - 6 - (tiny ? 12 : 0);
+  const k = edge(k => tall(k) <= bot - top, 0, kTop)[0];
   const xL = LW, xM = W / 2, xR = W - RW - nodeW;
-  const lay = list => { const sh = list.reduce((a, e) => a + Math.max(1.5, e.hv * k), 0) + gap * (list.length - 1); let y = top + ((bot - top) - sh) / 2;
-    return list.map(e => { const h = Math.max(1.5, e.hv * k), o = {...e, y, h}; y += h + gap; return o; }); };
+  const lay = list => { const sl = slots(list, k), sh = sl.reduce((a, s) => a + s.own + s.head, 0) - gap; let y = top + ((bot - top) - sh) / 2;
+    return list.map((e, i) => { const h = bandH(e, k), o = {...e, y: y + sl[i].head + (sl[i].own - gap - h) / 2, h}; y += sl[i].own + sl[i].head; return o; }); };
   // the waist: the bands meet a little narrower in the middle than at the sides -- just enough for the period and the total above it
   const WAIST = Math.max(0.6, Math.min(0.88, ((bot - top) - 2 * ((narrow ? 44 : 38) - top)) / (F.total * k))), L = lay(L0), R = lay(R0), mH = F.total * k * WAIST, mTop = top + ((bot - top) - mH) / 2;
   // the colours as values (the bands mix them): each band runs from its own colour to the colour of everything that came in
@@ -5193,8 +5215,8 @@ function cfDrawFlow() {
     defs += `<linearGradient id="${id}" x1="0" x2="1" y1="0" y2="0">${left ? `<stop offset="0.7" stop-color="${own}"/><stop offset="1" stop-color="${midC}"/>` : `<stop offset="0" stop-color="${midC}"/><stop offset="0.3" stop-color="${own}"/>`}</linearGradient>`; return id; };
   // (a share that would touch the total or the period standing above the middle is left out: the tooltip has it)
   const midW = Math.max(textW(F0(F.total) + ' €', 11), textW(spanTxt, 10)) / 2 + 6, pctW = s => textW(s, 10.5);
-  const clear = (e, x, y, anchor) => { const s = cfPct(e.v, F.total) + ' %', x0 = anchor === 'end' ? x - pctW(s) : x, x1 = x0 + pctW(s); return y + 6 < mTop - 32 || y - 8 > mTop - 2 || x1 < xM - midW || x0 > xM + midW; };
-  const share = (e, x, y, anchor) => e.h >= 15 && e.v / F.total >= 0.05 && clear(e, x, y, anchor) ? `<text class="cf-fl-p" style="fill:${inkOn(rgbOf(sc(e)))}" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}">${cfPct(e.v, F.total)} %</text>` : '';
+  const clear = (e, x, y, anchor) => { const s = cfPct(e.v, F.total) + PCT, x0 = anchor === 'end' ? x - pctW(s) : x, x1 = x0 + pctW(s); return y + 6 < mTop - 32 || y - 8 > mTop - 2 || x1 < xM - midW || x0 > xM + midW; };
+  const share = (e, x, y, anchor) => e.h >= 15 && e.v / F.total >= 0.05 && clear(e, x, y, anchor) ? `<text class="cf-fl-p" style="fill:${inkOn(rgbOf(sc(e)))}" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}">${cfPct(e.v, F.total)}${PCT}</text>` : '';
   // a click: an item with parts opens them; a part that has none closes its group again (on the band or its name)
   const tgt = e => e.more ? ` data-fl="${esc(e.key)}" tabindex="0" role="button" aria-expanded="false"` : e.parentKey ? ` data-fl="${esc(e.parentKey)}" tabindex="0" role="button" aria-expanded="true"` : '';
   const tcls = e => e.more ? ' more' : e.parentKey ? ' back' : '';
@@ -5206,7 +5228,7 @@ function cfDrawFlow() {
     const mix = e.key.endsWith('|~'), ch = chg(e.v, e.p, upG(e.act)), ks = (e.kids || []).slice().sort((a, b) => b.v - a.v);
     const shown = ks.length > 8 ? ks.slice(0, 7) : ks, rest = ks.slice(shown.length);
     const row = (label, v, p, act) => cfTipRow('none', label, cfEur(v), chg(v, p, upG(act)) || {cls: '', txt: ''});
-    const i = cfTip(`<div class="cf-tip-h">${esc(e.label)}</div><div class="cf-tip-kv">${kv(t('betrag'), cfEur(e.v))}${kv(t('anteil'), cfPct(e.v, F.total) + ' %', 'pl')}`
+    const i = cfTip(`<div class="cf-tip-h">${esc(e.label)}</div><div class="cf-tip-kv">${kv(t('betrag'), cfEur(e.v))}${kv(t('anteil'), cfPct(e.v, F.total) + PCT, 'pl')}`
       + (F.has ? kv(t('cf_vorperiode'), e.p != null ? cfEur(e.p) : '–', 'pl') + kv(t('cf_veraenderung'), ch ? ch.txt : '–', 'pl ' + (ch ? ch.cls : '')) : '') + `</div>`
       + (ks.length > 1 ? shown.map(k => row(k.label, k.v, k.p, mix ? k.act : e.act)).join('')
         + (rest.length ? row(t('cf_uebrige', rest.length), rest.reduce((a, k) => a + k.v, 0), cfRestP(rest, F.has), mix ? null : e.act) : '') : ''));
@@ -5477,7 +5499,6 @@ async function vSync() {
   const tage = t => r.newest && t ? Math.floor((new Date(r.newest.replace(' ', 'T')) - new Date(t.replace(' ', 'T'))) / 864e5) : null;
   const card = (t, v, d) => `<div class="card"><div class="l">${t}</div><div class="v s">${v}</div><div class="d">${d}</div></div>`;
   let h = `<div class="cards">
-    ${card('MoneyMoney', `<span class="dot ${mmState(st).cls}"></span>${mmState(st).short}`, m.running ? (m.locked ? t('zum_lesen_in_moneymoney_entsperren') : t('kontor_kann_lesen')) : t('kontor_rechnet_mit_dem_zuletzt'))}
     ${card(t('banken_moneymoney'), r.newest ? esc(fmtZeit(r.newest)) : '–', t('neuester_bankabruf_in_moneymoney_den'))}
     ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_alle') + esc(z.interval_minutes) + t('minuten_wenn_moneymoney_laeuft_und') : t('automatischer_abgleich_ist_aus')) + '.')}
     ${hasRules() ? card(t('regeln_zuletzt_angewendet'), l ? esc(fmtZeit(l.time)) : '–', `${t('nur_wenn_sich_in_moneymoney')} <a href="#bookings">${t('nav_auto_buchungen')}</a>`) : ''}
@@ -5654,7 +5675,7 @@ function vSteuer() {
   const J = ent.years[S.steuerJahr]; if (!J) return h + `<div class="note">${t('keine_daten_fuer_dieses_jahr')}</div>`;
   // interest of a loan that belongs to no object is no rental: its column stands only beside real objects, and takes no AfA
   const LOOSE = new Set(I18N.tax_darlehen_ohne_objekt || []), objs = Object.keys(J.properties_list), real = objs.filter(o => !LOOSE.has(o)), open = J.uncategorized_flag;
-  h += `<div class="cards" data-ex="tax.cards"><div class="card"><div class="l">${t('einnahmen_kategorisiert')}</div><div class="v">${F0(J.sum_income)} €</div></div><div class="card"><div class="l">${t('ausgaben_kategorisiert')}</div><div class="v">${F0(J.sum_expenses)} €</div></div><div class="card"><div class="l">${t('schuldzinsen')}</div><div class="v">${F0(Object.values(J.debt_interest).reduce((a, b) => a + b, 0))} €</div></div><div class="card"><div class="l">${t('ohne_kategorie')}</div><div class="v">${open.count ? `<span class="pill warn">${tn('n_umsaetze', open.count)}</span>` : `<span class="pill ok">${t('keine')}</span>`}</div>${open.count ? `<div class="d">${F(open.amount)} € – <a href="#transactions?uncategorized=1&year=${S.steuerJahr}&entity=${encodeURIComponent(ent.uuid)}">${t('kategorisieren')}</a></div>` : ''}</div></div>`;
+  h += `<div class="cards" data-ex="tax.cards"><div class="card"><div class="l">${t('einnahmen_kategorisiert')}</div><div class="v">${F0(J.sum_income)} €</div></div><div class="card"><div class="l">${t('ausgaben_kategorisiert')}</div><div class="v">${F0(J.sum_expenses)} €</div></div><div class="card"><div class="l">${t('schuldzinsen')}</div><div class="v">${F0(Object.values(J.debt_interest).reduce((a, b) => a + b, 0))} €</div></div><div class="card"><div class="l">${t('ohne_kategorie')}</div><div class="v">${open.count ? `<span class="pill warn">${tn('n_umsaetze', open.count)}</span>` : `<span class="pill ok">${t('keine_wahl')}</span>`}</div>${open.count ? `<div class="d">${F(open.amount)} € – <a href="#transactions?uncategorized=1&year=${S.steuerJahr}&entity=${encodeURIComponent(ent.uuid)}">${t('kategorisieren')}</a></div>` : ''}</div></div>`;
   if ((ent.not_converted || []).length) h += `<div class="note" data-ex="tax.cards">${esc(t('steuer_nicht_umgerechnet', ent.not_converted.map(x => `${x.account} (${x.currency})`).join(', ')))}</div>`;
   if (real.length) {
     const P = J.properties_list, neg = v => v < -0.005 ? ' neg' : '';
@@ -5678,9 +5699,11 @@ function vSteuer() {
   } else h += `<div class="note">${hqEnd(t('keine_vermietungskategorien_fuer_diese'), 'steuer_verm')}</div>`;
   // a company's groups are its top categories: the rental categories under their own name there, not as the private form's "Anlage V"
   const priv = ent.kind === 'private', posName = pos => !priv && /^Anlage V\b/.test(pos) ? T.rental_category || pos : pos;
+  // ... and in the rows below them the path without that name (it stood again in every row: "Vermietung › Lindenstraße › Miete")
+  const below = (pos, path) => { const top = posName(pos) + ' / '; return !priv && path.startsWith(top) && path.length > top.length ? path.slice(top.length) : path; };
   h += `<h2>${priv ? t('steuerpositionen') : t('oberkategorien')} ${hq('steuer_positionen')}</h2><div class="wrap auto" data-ex="tax.positions"><table class="plain"><thead><tr><th>${priv ? t('position') : t('oberkategorie')} › ${t('kategorie')}</th><th class="num">${t('betrag')}</th><th class="num">${t('umsaetze_2')}</th></tr></thead><tbody>`;
   for (const [pos, p] of Object.entries(J.positions)) {
-    h += `<tr class="sub"><td>${esc(posName(pos))}</td><td class="num ${sg(p.amount)}">${F(p.amount)}</td><td></td></tr>` + p.categories.map(k => `<tr class="ind1"><td>${esc(CP(k.path))}</td><td class="num${k.amount < -0.005 ? ' neg' : ''}">${F(k.amount)}</td><td class="num">${k.count}</td></tr>`).join('');
+    h += `<tr class="sub"><td>${esc(posName(pos))}</td><td class="num ${sg(p.amount)}">${F(p.amount)}</td><td></td></tr>` + p.categories.map(k => `<tr class="ind1"><td>${esc(CP(below(pos, k.path)))}</td><td class="num${k.amount < -0.005 ? ' neg' : ''}">${F(k.amount)}</td><td class="num">${k.count}</td></tr>`).join('');
   }
   h += `</tbody></table></div><div class="note">${t('keine_steuerberatung')}</div>`;
   return h;
@@ -5697,8 +5720,8 @@ function vImmobilien(id) {
   if (!list.length) return h + `<div class="card" data-ex="properties.list"><div class="v s">${t('noch_keine_immobilie')}</div><div class="d">${t('lege_ein_objekt_an_und')}${more('setup-property')}</div></div>`;
   h += '<div class="cards k3" data-ex="properties.list">' + list.map(im => { const d = immoData(im.id) || {}; const K = d.figures || {}; const j1 = (d.years || []).find(j => j.months === 12) || (d.years || [])[0];
     return `<div class="card clickable" data-im="${esc(im.id)}" tabindex="0" style="cursor:pointer"><div class="l">${esc(BN(im.area) || im.area || '–')}${im.in_planning ? `<span class="tag">${t('in_planung')}</span>` : ''}</div><div class="v s">${esc(im.name)}</div>
-      <div class="d">${K.purchase_price != null ? t('kaufpreis') + F0(K.purchase_price) + t('faktor') + FN(K.price_factor) + t('bruttorendite') + (K.gross_rental_yield != null ? FN(K.gross_rental_yield * 100) + ' %' : '–') : t('keine_kalkulation')}</div>
-      <div class="d">${j1 ? t('cashflow') + j1.year + ': <b class="' + (j1.cashflow < 0 ? 'neg' : 'pos') + '">' + F0(j1.cashflow) + ` €</b> ${t('ek_rendite')} ` + (j1.return_on_equity != null ? FN(j1.return_on_equity * 100, 1) + ' %' : '–') + t('irr') + (K.irr != null ? FN(K.irr * 100, 1) + ' %' : '–') : ''}</div>
+      <div class="d">${K.purchase_price != null ? t('kaufpreis') + F0(K.purchase_price) + t('faktor') + FN(K.price_factor) + t('bruttorendite') + (K.gross_rental_yield != null ? FN(K.gross_rental_yield * 100) + PCT : '–') : t('keine_kalkulation')}</div>
+      <div class="d">${j1 ? t('cashflow') + j1.year + ': <b class="' + (j1.cashflow < 0 ? 'neg' : 'pos') + '">' + F0(j1.cashflow) + ` €</b> ${t('ek_rendite')} ` + (j1.return_on_equity != null ? FN(j1.return_on_equity * 100, 1) + PCT : '–') + t('irr') + (K.irr != null ? FN(K.irr * 100, 1) + PCT : '–') : ''}</div>
       ${(d.hints || []).length ? `<div class="d"><span class="pill warn">${tn('0_hinweise', d.hints.length)}</span></div>` : ''}</div>`; }).join('') + '</div>';
   return h;
 }
@@ -5744,10 +5767,10 @@ function vImmoKalk(im, k) {
     ${inp('building_share_percent', t('gebaeudeanteil'), 'number', {step: '0.01', hq: 'immo_geb'})}${inp('depreciation_percent', t('afa_prozent_pa'), 'number', {step: '0.01', hq: 'immo_afa'})}${inp('remaining_life_years', t('oder_restnutzungsdauer_jahre'), 'number', {step: '1'})}
     <h4>${t('miete')}</h4>
     ${inp('rent.net_rent_month', t('nettokaltmiete_monat'), 'number', {step: '1'})}${inp('rent.utilities_month', t('umlage_nk_vorauszahlung_monat'), 'number', {step: '1'})}${inp('rent.vacancy_percent', t('leerstand_mietausfall'), 'number', {step: '0.5'})}
-    ${sel('rent.index.kind', t('anpassung'), [['cpi', t('indexmiete_vpi')], ['percent', t('feste_steigerung_p_a')], ['none', t('keine')]], 'immo_index')}
+    ${sel('rent.index.kind', t('anpassung'), [['cpi', t('indexmiete_vpi')], ['percent', t('feste_steigerung_p_a')], ['none', t('keine_wahl')]], 'immo_index')}
     ${inp('rent.index.cpi_base', t('vpi_bei_letzter_anpassung'), 'number', {step: '0.1'})}${inp('rent.index.cpi_current', t('vpi_aktuell'), 'number', {step: '0.1'})}${inp('rent.index.cpi_increase_percent', t('vpi_annahme_p_a'), 'number', {step: '0.1'})}${inp('rent.index.factor', t('weitergabe_faktor_01'), 'number', {step: '0.05'})}${inp('rent.index.threshold_percent', t('schwelle'), 'number', {step: '0.5'})}${inp('rent.index.increase_percent', t('feste_steigerung_p_a'), 'number', {step: '0.1'})}
     <h4>${t('kosten')}</h4>
-    ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
+    ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine_wahl')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
     <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4></div><div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><label class="im-ges-f"><span>${t('name')}</span><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" style="width:140px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" style="width:110px"></label><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}</div>
@@ -5786,17 +5809,17 @@ function get(o, path) { return path.split('.').reduce((a, k) => (a == null ? und
 function setp(o, path, v) { const ks = path.split('.'); let a = o; for (let i = 0; i < ks.length - 1; i++) { const k = ks[i]; if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; } a[ks[ks.length - 1]] = v; }
 function immoResultHtml(r) {
   const K = r.figures, J = r.years;
-  const pct = x => x == null ? '–' : FN(x * 100) + ' %';
+  const pct = x => x == null ? '–' : FN(x * 100) + PCT;
   // a figure with a term of the trade (LTV, Cash-on-Cash, DSCR, IRR) says in its tooltip what it is -- as the plan's key figures do
   const kp = (l, v, tip) => `<div class="k${tip ? ' tipped" tabindex="0" data-tip="' + esc(tip) : ''}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   // nothing to calculate yet (no price, no rent): said so -- not a dozen zeros, "AfA 0 € (2,00 % auf 0)" and a chart from 0 to 1
   if (!(K.purchase_price > 0) && !J.some(j => j.rent)) return `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="muted">${t('im_noch_nichts')}</div></div>`;
   let h = `<div class="card" data-ex="properties.calc.kpis"><h3>${t('kennzahlen')}</h3><div class="kpis im-kpis">${kp(t('gesamtinvestition'), F0(K.total_investment) + ' €')}${kp(t('eigenkapital_inkl_nk'), F0(K.equity_incl_costs) + ' €')}${kp(t('fremdkapital_ltv'), F0(K.loans) + ' € (' + pct(K.ltv) + ')', t('im_tip_ltv'))}${kp(t('kaufpreisfaktor'), FN(K.price_factor))}${kp(t('bruttomietrendite'), pct(K.gross_rental_yield))}${kp(t('nettomietrendite'), pct(K.net_rental_yield))}${kp(t('cashflow_jahr_1'), F0(K.cashflow_year1) + ' €')}${kp('Cash-on-Cash', pct(K.cash_on_cash), t('im_tip_coc'))}${kp(t('dscr_jahr_1'), FN(K.dscr_year1), t('im_tip_dscr'))}${kp(t('afa_pa'), F0(K.depreciation_year) + ' € (' + FN(K.depreciation_rate || 0) + t('auf') + F0(K.depreciation_base) + ')')}${kp(t('kapitaldienst_monat'), F0(K.debt_service_month) + ' €')}${kp(t('irr_bis') + (K.exit_year || '–'), pct(K.irr), t('im_tip_irr'))}${K.price_sqm ? kp(t('preis_m2'), F0(K.price_sqm) + ' €') : ''}${K.rent_sqm ? kp(t('miete_m2'), F(K.rent_sqm) + ' €') : ''}</div>
     ${(r.hints || []).map(x => `<div class="banner" style="margin:4px 0">${esc(x)}</div>`).join('')}
-    ${(K.rent_adjustments || []).length ? `<div class="small muted">${t('mietanpassungen')} ` + K.rent_adjustments.slice(0, 6).map(a => a.year + ': +' + FN(a.raise_percent) + ' % → ' + F0(a.net_rent_new) + ' €').join(' · ') + (K.rent_adjustments.length > 6 ? ' …' : '') + '</div>' : ''}
+    ${(K.rent_adjustments || []).length ? `<div class="small muted">${t('mietanpassungen')} ` + K.rent_adjustments.slice(0, 6).map(a => a.year + ': +' + FN(a.raise_percent) + PCT + ' → ' + F0(a.net_rent_new) + ' €').join(' · ') + (K.rent_adjustments.length > 6 ? ELL : '') + '</div>' : ''}
     <div class="im-chart" data-ex="properties.calc.chart">${immoChart(J)}</div></div>
-    <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3><div class="wrap auto"><table class="plain im-years"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete')}</th><th class="num">${t('kosten')}</th><th class="num">${t('zinsen')}</th><th class="num">${t('tilgung')}</th><th class="num">${t('afa')}</th><th class="num">${t('ergebnis')}</th><th class="num">${t('steuer')}</th><th class="num">${t('im_k_cashflow')}</th><th class="num">${t('im_k_vermoegensaufbau')}</th><th class="num">${t('ek_rendite_2')}</th><th class="num">${t('im_k_restschuld')}</th></tr></thead><tbody>`
-    + J.slice(0, 12).map(j => `<tr><td class="nowrap">${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td><td class="num">${F0(j.rent)}</td><td class="num">${F0(j.costs + j.reserve)}</td><td class="num">${F0(j.interest)}</td><td class="num">${F0(j.repayment + j.special_repayment)}</td><td class="num">${F0(j.depreciation)}</td><td class="num ${j.result < 0 ? 'neg' : 'pos'}">${F0(j.result)}</td><td class="num">${F0(j.tax)}</td><td class="num ${j.cashflow < 0 ? 'neg' : 'pos'}">${F0(j.cashflow)}</td><td class="num">${F0(j.wealth_build)}</td><td class="num">${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + ' %'}</td><td class="num">${F0(j.remaining_debt)}</td></tr>`).join('') + '</tbody></table></div></div>';
+    <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3><div class="wrap auto"><table class="plain im-years"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete')}</th><th class="num">${t('kosten')}</th><th class="num">${t('zinsen')}</th><th class="num">${t('tilgung')}</th><th class="num">${t('afa')}</th><th class="num">${t('ergebnis')}</th><th class="num">${t('im_k_ausschuettung')}</th><th class="num">${t('im_k_cashflow')}</th><th class="num">${t('im_k_vermoegensaufbau')}</th><th class="num">${t('ek_rendite_2')}</th><th class="num">${t('im_k_restschuld')}</th></tr></thead><tbody>`
+    + J.slice(0, 12).map(j => `<tr><td class="nowrap">${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td><td class="num">${F0(j.rent)}</td><td class="num">${F0(j.costs + j.reserve)}</td><td class="num">${F0(j.interest)}</td><td class="num">${F0(j.repayment + j.special_repayment)}</td><td class="num">${F0(j.depreciation)}</td><td class="num ${j.result < 0 ? 'neg' : 'pos'}">${F0(j.result)}</td><td class="num">${F0(j.distribution)}</td><td class="num ${j.cashflow < 0 ? 'neg' : 'pos'}">${F0(j.cashflow)}</td><td class="num">${F0(j.wealth_build)}</td><td class="num">${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + PCT}</td><td class="num">${F0(j.remaining_debt)}</td></tr>`).join('') + '</tbody></table></div></div>';
   return h;
 }
 // drawn at the width of its card (immoChartFit): as one picture of 560 px scaled down, its axes stood at 6 px at the iPhone
@@ -5807,11 +5830,11 @@ function immoChart(J, W = 560) {
   const cmax = Math.max(...cfs, 1) * 1.1, cmin = Math.min(...cfs, 0) * 1.1, rmax = Math.max(...rs, ...ws, 1) * 1.05;
   const yc = v => P.t + (cmax - v) * (H - P.t - P.b) / ((cmax - cmin) || 1), yr = v => P.t + (rmax - v) * (H - P.t - P.b) / rmax, x = i => P.l + i * bw;
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
-  for (const [t, ref] of axisTicks(cmin, cmax, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${yc(t)}" y2="${yc(t)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${yc(t) + 4}" text-anchor="end">${Fk(t, false, ref)}</text>`;
+  for (const [t, ref] of axisTicks(cmin, cmax, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${yc(t)}" y2="${yc(t)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${yc(t) + 4}" text-anchor="end">${Fk(t, ref)}</text>`;
   cfs.forEach((v, i) => { s += `<rect x="${(x(i) + bw * 0.15).toFixed(1)}" y="${Math.min(yc(v), yc(0)).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${Math.abs(yc(v) - yc(0)).toFixed(1)}" fill="${v < 0 ? 'var(--c-aus)' : 'var(--c-ein)'}" rx="2"/>`; if (i % Math.ceil(n / (slim ? 5 : 8)) === 0) s += `<text x="${(x(i) + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${J[i].year}</text>`; });
   s += `<path d="${rs.map((v, i) => (i ? 'L' : 'M') + (x(i) + bw / 2).toFixed(1) + ' ' + yr(v).toFixed(1)).join(' ')}" fill="none" stroke="var(--c-verb)" stroke-width="2"/>`;
   s += `<path d="${ws.map((v, i) => (i ? 'L' : 'M') + (x(i) + bw / 2).toFixed(1) + ' ' + yr(v).toFixed(1)).join(' ')}" fill="none" stroke="var(--c-immo)" stroke-width="2" stroke-dasharray="4 3"/>`;
-  for (const [t, ref] of axisTicks(0, rmax, 4)) s += `<text x="${W - P.r + 6}" y="${yr(t) + 4}">${Fk(t, false, ref)}</text>`;
+  for (const [t, ref] of axisTicks(0, rmax, 4)) s += `<text x="${W - P.r + 6}" y="${yr(t) + 4}">${Fk(t, ref)}</text>`;
   return s + `</svg><div class="chart-legend"><span><i style="background:var(--c-ein)"></i>${t('cashflow_je_jahr_links')}</span><span><i style="background:var(--c-verb)"></i>${t('restschuld_rechts')}</span><span><i style="background:var(--c-immo)"></i>${t('objektwert_rechts')}</span></div>`;
 }
 function immoChartFit() { const box = $('#im-result .im-chart'); if (box && IM.res) box.innerHTML = immoChart(IM.res.years, Math.max(260, Math.floor(box.clientWidth))); }
@@ -5820,7 +5843,7 @@ function vImmoJahre(d) {
   const names = d.loan_names || [];
   let h = `<div class="toolbar"><span class="muted small">${t('aktive_kalkulation_0_alle_jahre', esc(d.name || ''))}</span><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(d.id)}"`)}</div><div class="wrap" data-ex="properties.years"><table><thead><tr><th>${t('jahr_2')}</th>${[t('miete'), t('umlage'), t('kosten'), t('ruecklage'), t('zinsen'), t('tilgung'), t('sondertilgung'), t('afa'), t('ergebnis'), t('steuer'), t('ergebnis_n_st'), t('ausschuettung'), t('cashflow_2'), t('cashflow_kum'), t('vermoegensaufbau'), t('ek_rendite_2'), t('restschuld'), t('objektwert'), t('ek_im_objekt'), 'DSCR', t('re_nkm_monat')].map(x => `<th>${x}</th>`).join('')}${names.map(n => `<th>${t('0_zins', esc(n))}</th><th>${t('0_tilgung', esc(n))}</th><th>${t('0_saldo', esc(n))}</th>`).join('')}</tr></thead><tbody>`;
   const c = v => `<td class="${v == null ? 'zero' : v < 0 ? 'neg' : 'pos'}">${v == null ? '–' : F(v)}</td>`;
-  for (const j of J) h += `<tr><td>${j.year}${j.months < 12 ? ' (' + j.months + ' ' + t('mon_2') : ''}</td>${[j.rent, j.recoverable_costs, j.costs, j.reserve, j.interest, j.repayment, j.special_repayment, j.depreciation, j.result, j.tax, j.result_after_tax, j.distribution, j.cashflow, j.cashflow_cumulative, j.wealth_build].map(c).join('')}<td>${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100) + ' %'}</td>${[j.remaining_debt, j.value, j.equity_property].map(c).join('')}<td>${FN(j.dscr)}</td>${c(j.net_rent_monthly)}${names.map(n => c(j.loans[n].interest) + c(j.loans[n].repayment) + c(j.loans[n].balance_amount)).join('')}</tr>`;
+  for (const j of J) h += `<tr><td>${j.year}${j.months < 12 ? ' (' + j.months + ' ' + t('mon_2') : ''}</td>${[j.rent, j.recoverable_costs, j.costs, j.reserve, j.interest, j.repayment, j.special_repayment, j.depreciation, j.result, j.tax, j.result_after_tax, j.distribution, j.cashflow, j.cashflow_cumulative, j.wealth_build].map(c).join('')}<td>${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100) + PCT}</td>${[j.remaining_debt, j.value, j.equity_property].map(c).join('')}<td>${FN(j.dscr)}</td>${c(j.net_rent_monthly)}${names.map(n => c(j.loans[n].interest) + c(j.loans[n].repayment) + c(j.loans[n].balance_amount)).join('')}</tr>`;
   h += '</tbody></table></div>';
   return h;
 }
@@ -5934,7 +5957,7 @@ async function vUmsaetze() {
     ${f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : ''}${f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : ''}
     ${f.date_from || f.date_to || f.kats || f.ids || f.cfRows ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}
   </div></div>
-  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(t('0_treffer_1_von_2', UMS.hits, UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', UMS.transactions.length) : '', UMS.total), 'ums_zeile')}</span><span class="sp"></span>
+  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', UMS.transactions.length) : ''), 'ums_zeile')}</span><span class="sp"></span>
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
     ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
@@ -6112,7 +6135,7 @@ function pickFiles(txId, camera) {
 async function uploadFiles(txId, files) {
   for (const f of files) {
     if (f.size > 60 * 1024 * 1024) { toast(f.name + t('zu_gross_max_60_mb'), 5000); continue; }
-    toast(t('lade') + f.name + ' …', 60000);
+    toast(t('lade') + f.name + ELL, 60000);
     try {
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
       await belegeApi('/api/receipts/upload', {tx_id: txId, file_name: f.name, content: b64});
@@ -6170,7 +6193,7 @@ function companyAreas() {
   const list = own.length ? own : S.KONTEN.filter(k => k.group && k.depth === 0).map(r => ({id: r.uuid, name: r.name}));
   return list.filter(b => b.active !== false && (b.kind || guessArt(b.name)) === 'company');
 }
-const pctText = v => (Math.round(parseFloat(v) * 10000) / 100).toLocaleString(LOCALE) + ' %';
+const pctText = v => (Math.round(parseFloat(v) * 10000) / 100).toLocaleString(LOCALE) + PCT;
 function acctSel(cls, selected, filter, empty) {
   const sel = (selected || '').split('|')[0].trim(), list = S.KONTEN.filter(filter), lab = acctLabels(list);
   return `<select class="${cls}"><option value="">${empty}</option>` + list.map(k => `<option value="${k.uuid} | ${esc(k.name)}" ${k.uuid === sel ? 'selected' : ''}>${esc(lab.get(k.uuid))}</option>`).join('')
@@ -6846,7 +6869,7 @@ function kzProgress(off) {
   if (!n) return '';
   const raw = all > 0 ? 100 * (off.assigned_sum || 0) / all : off.open ? 0 : 100;
   const pct = off.open ? Math.min(99, Math.floor(raw)) : 100, w = off.open ? Math.min(99.5, raw) : 100;
-  const txt = off.open ? t('kz_sicher', F0(off.assigned || 0), F0(n), pct) : tn('kz_sicher_alle', n, F0(n));
+  const txt = off.open ? tn('kz_sicher', n, F0(n), F0(off.assigned || 0), pct) : tn('kz_sicher_alle', n, F0(n));
   return `<div class="note kz-prog" data-ex="categories.progress"><span class="kz-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t('kz_sicher_aria', pct))}"><i style="width:${w.toFixed(1)}%"></i></span><span>${txt}</span>${hq('kz_sicher')}</div>`;
 }
 // the period under Kategorisieren: the running year, the year before (1 January to 31 December each -- from and to always filled,
@@ -6866,8 +6889,8 @@ async function vZuordnen() {
   KZ.open = off; KZ.rules = null; KZ.doubts = null; KZ.written = off.written; KZ.conflicts = off.conflicts;
   for (const g of off.groups) if (KZ.aus[g.key]) { const ids = new Set(g.ids); for (const i of [...KZ.aus[g.key]]) if (!ids.has(i)) KZ.aus[g.key].delete(i); }
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
-  // a level's button: dot and name stay together (narrow, only the count goes below them); nothing in it: its name alone, as a tab without a count
-  const lvLabel = (k, n, dot = '') => { const s = t(k, n), m = s.match(/^(.*?)\s*(\(\d+\))$/); return `<span class="nw">${dot}${esc(m ? m[1] : s)}</span>${m && n ? ' ' + m[2] : ''}`; };
+  // a level's button: dot, name and its count (a little smaller) on one line; nothing in it: its name alone, as a tab without a count
+  const lvLabel = (k, n, dot = '') => { const s = t(k, n), m = s.match(/^(.*?)\s*(\(\d+\))$/); return `<span class="nw">${dot}${esc(m ? m[1] : s)}</span>${m && n ? ` <span class="kz-n">${m[2]}</span>` : ''}`; };
   // the areas you categorise: the others (a company with countless bookings, say) stay out of the list and of the count
   const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
   const chips = areas.length > 1 ? `<div class="kz-areas" role="group" aria-label="${esc(t('kz_bereiche'))}" title="${esc(t('kz_bereiche_tip'))}">${areas.map(k => `<label class="lc-chip"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}>${esc(BN(k))}</label>`).join('')}</div>` : '';
@@ -7734,7 +7757,7 @@ async function route() {
   if (qs && S.tab === 'transactions') { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (p.get('year')) S.uf.year = p.get('year'); if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(null, '', '#transactions'); }
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (S.tab === 'log' ? 'settings' : S.tab)));          // the log: reached from the settings (and the help)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
-  $('#page-title').textContent = (S.tab === 'properties' && S.sub ? t('immobilie') : TITLES[S.tab]);
+  $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? t('immobilie') : TITLES[S.tab])}</span>`;
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   $('#bereich-seg').classList.toggle('hidden', !(S.DATA && Object.keys(S.DATA.areas || {}).length > 1 && ['overview', 'balance', 'cashflow', 'planning'].includes(S.tab)));
@@ -7880,7 +7903,7 @@ async function waitRebuild(title) {
       }
       const f = b.progress || {};
       if ((f.share || 0) > P.target) { P.target = f.share; P.zeige = Math.max(P.zeige, P.target); }
-      $('.st', ov).textContent = (f.step || t('laeuft')) + ' · ' + Math.round(P.target * 100) + ' %';
+      $('.st', ov).textContent = (f.step || t('laeuft')) + ' · ' + Math.round(P.target * 100) + PCT;
     }
     toast(t('die_auswertung_dauert_ungewoehnlich_la'), 8000); return true;
   } finally { clearInterval(tick); ov.remove(); }
@@ -8808,7 +8831,7 @@ function asChPlot(c, W, col) {
   if (st && ticks[ticks.length - 1] < hi - (hi - lo) * 0.04) ticks.push(ticks[ticks.length - 1] + st);          // a line at both ends of the values (not for a sliver)
   if (st && ticks[0] > lo + (hi - lo) * 0.04) ticks.unshift(ticks[0] - st);
   lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
-  const ref = Math.max(...ticks.map(Math.abs)), labs = ticks.map(tk => Fk(tk, false, ref));
+  const ref = Math.max(...ticks.map(Math.abs)), labs = ticks.map(tk => Fk(tk, ref));
   const P = {l: Math.ceil(Math.max(...labs.map(l => textW(l)))) + 10, r: 10, t: 10, b: 20}, H = Math.round(Math.min(260, Math.max(176, W * 0.4))), iw = W - P.l - P.r, band = iw / n;          // wider (as a page): a little taller
   const x = c.kind === 'bar' ? i => P.l + band * (i + 0.5) : i => n > 1 ? P.l + i * iw / (n - 1) : P.l + iw / 2;
   const y = v => P.t + (hi - v) * (H - P.t - P.b) / (hi - lo);
@@ -8892,7 +8915,7 @@ function asChTip(h, touch) {
   if (c.kind === 'hbar') {
     const v = c.series[0].values[i], same = c.series[0].values.filter(x => x != null && (x < 0) === (v < 0)).reduce((a, x) => a + Math.abs(x), 0);
     tip.innerHTML = `<div class="bch-tip-h">${esc(c.x[i])}</div><div class="on"><i style="background:${col[i]}"></i><span>${esc(c.series[0].name)}</span><b>${F0(v)} €</b></div>`
-      + (same ? `<div><i></i><span>${t('anteil')}</span><b>${(Math.abs(v) / same * 100).toLocaleString(LOCALE, {maximumFractionDigits: 1})} %</b></div>` : '') + go;
+      + (same ? `<div><i></i><span>${t('anteil')}</span><b>${(Math.abs(v) / same * 100).toLocaleString(LOCALE, {maximumFractionDigits: 1})}${PCT}</b></div>` : '') + go;
     hv.innerHTML = `<rect class="bch-sel" x="0" y="${f(2 + i * G.row)}" width="${G.W}" height="${G.row}" rx="4"/>`;
     tip.style.top = Math.min(G.H - 10, (i + 1) * G.row + 4) * box.querySelector('.as-ch-svg').getBoundingClientRect().height / G.H + 'px'; left = true;
   } else {
@@ -9887,7 +9910,7 @@ async function asQuick(ref, x, y) {
         else if (ev.type === 'error') throw new Error(ev.text || '');
         else if (ev.type === 'done') cut = !!ev.cut;
       }
-      if (cut && text.trim() && !/[.!?…]\s*$/.test(text)) text = text.trimEnd() + ' …';          // the short limit reached in the middle of a sentence
+      if (cut && text.trim() && !/[.!?…]\s*$/.test(text)) text = text.trimEnd() + ELL;          // the short limit reached in the middle of a sentence
       if (text.trim()) show(`<div class="as-t">${asMd(text)}</div>`);
       if (p.done || p.gone) break;
     }
@@ -10213,7 +10236,7 @@ async function asMemImport(file) {
   const refused = r => {          // where the file does not fit, and why -- nothing of it was taken
     const at = x => t(r.kind === 'list' ? 'ki_g_import_zeile' : 'ki_g_import_notiz', asN(x.at)), more = r.problem_count - r.problems.length;
     const why = x => x.why === 'long' ? t('ki_g_import_long', asN(r.text_max)) : t(`ki_g_import_${x.why}`);
-    say(r.problems.map(x => ({severity: 'warning', text: `${at(x)}: ${why(x)}${x.text ? ' – ' + x.text + ' …' : ''}`})).concat(more > 0 ? [{severity: 'hint', text: t('ki_g_import_mehr', asN(more))}] : []),
+    say(r.problems.map(x => ({severity: 'warning', text: `${at(x)}: ${why(x)}${x.text ? ' – ' + x.text + ELL : ''}`})).concat(more > 0 ? [{severity: 'hint', text: t('ki_g_import_mehr', asN(more))}] : []),
       tn('ki_g_import_fehler', r.problem_count, asN(r.problem_count)));
   };
   let text, r;
@@ -10258,7 +10281,7 @@ const asLoadText = l => (l.total ? t('ki_laedt', l.label || '', asGB(l.done), as
 // a download of the assistant (its program or a model) goes on while you work elsewhere in Kontor: a line at the bottom left
 // (spinner, what, how far; the details on hover, a click leads to it), watched every second and a half until it is over
 const asLoading = () => { const l = (AS.st || {}).load; return l && (l.state === 'running' || (AS.st || {}).updating) ? l : null; };
-const asLoadShort = l => t(l.kind === 'runtime' ? 'ki_sm_programm' : 'ki_sm_modell') + (l.total ? ' · ' + Math.floor(100 * l.done / l.total) + ' %' : '');
+const asLoadShort = l => t(l.kind === 'runtime' ? 'ki_sm_programm' : 'ki_sm_modell') + (l.total ? ' · ' + Math.floor(100 * l.done / l.total) + PCT : '');
 let AS_WATCH = null;
 function asWatch() {
   if (AS_WATCH || !asLoading()) return;
@@ -10281,7 +10304,7 @@ function asWatch() {
 // last two minutes -- asked every two seconds only while the chart is on the page and the window in front, kept in the page only
 // (left and back within two minutes: the lines go on after a gap). Nothing is measured otherwise (LoadMeter in llm_local.py).
 const LOAD_SPAN = 120000, LOAD_EVERY = 2000;
-const asPct = v => v.toLocaleString(LOCALE, {maximumFractionDigits: v < 10 ? 1 : 0}) + ' %';
+const asPct = v => v.toLocaleString(LOCALE, {maximumFractionDigits: v < 10 ? 1 : 0}) + PCT;
 function asSpark(pts, key, max, now) {
   const W = 120, H = 30, x = tt => W - (now - tt) / LOAD_SPAN * W, y = v => H - 1 - Math.max(0, Math.min(1, v / max)) * (H - 2), f = n => n.toFixed(1);
   const segs = []; let cur = [], prev = null;          // a gap (no answer, the page away) breaks the line

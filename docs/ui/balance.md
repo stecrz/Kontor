@@ -47,7 +47,7 @@ Range buttons and the field "12 M" = the number of months up to the last closed 
 October a year before to October – a change covers exactly twelve closed months). As the balance sheet it also shows about a
 third of the range ahead – the running month and plan months; "Plan" switches that off. "An Tabelle ausrichten": every value
 stands right above its table column (also year columns), no hover box then.
-Plot: amount axis at the left ("Tsd." = thousand, "Mio." = million – "T", "M" on a narrow screen; at least five lines), months at the bottom (first and last
+Plot: amount axis at the left ("T" = thousand, "M" = million, as on every chart; at least five lines), months at the bottom (first and last
 always labelled; a thin line at each new year). Closed months solid; a dashed vertical line marks the end of the last closed
 month; the running month lies under a soft veil (its line dotted, a dot on its value), the plan under a darker shade with dashed
 lines. Hover box: the month ("Oktober 2026", with "Plan" or "laufender Monat" where so), the values of that month end of each
