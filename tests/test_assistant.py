@@ -4520,6 +4520,33 @@ class Receipts(_Assist):
         self.assertEqual(self.store.load("receipts.json")["entry_list"], [])
         self.assertFalse(os.path.exists(os.path.join(self.belege, e["path"])))
 
+    def test_the_same_file_again_is_linked_and_taken_back_without_it(self):
+        """A receipt whose bytes lie in the receipts folder already: filed as a link to that file; taken back, only the new
+        link goes -- the file and the transaction that had it before keep it. Linked to that transaction already: no card."""
+        import receipts as RC
+        other = next(t for t in self.app.umsatzliste() if t["id"] != self.tx["id"] and t["amount"] < 0)
+        bl = RC.Belege(self.store, self.app.config); bl.ensure_folder()
+        had = bl.add_bytes(dict(other, entity_name=""), "Rechnung.pdf", self.PDF)
+        full = os.path.join(self.belege, had["path"])
+        _, f = self.attach()
+        r = self.a.ask({"question": 'call file_receipt {"receipt": "%s", "transaction": %d}' % (f["id"], self.tx["id"]), "files": [f["id"]]})
+        evs = events(self.a, r["job"], until="batch")
+        card = next(e for e in evs if e["type"] == "entry")
+        self.assertTrue(card["same"]); self.assertTrue(card["sub"].endswith(had["path"]), card["sub"])    # where it stays, said
+        self.a.confirm(r["job"], next(e["id"] for e in evs if e["type"] == "batch"), True, None, True); events(self.a, r["job"])
+        got = self.store.load("receipts.json")["entry_list"]
+        self.assertEqual(sorted(e["tx_id"] for e in got), sorted([other["id"], self.tx["id"]]))
+        self.assertTrue(all(e["path"] == had["path"] for e in got))
+        self.assertEqual([n for _, _, ns in os.walk(self.belege) for n in ns], [os.path.basename(full)])    # stored once
+        self.a.take_back(card["id"], True)
+        self.assertEqual([e["id"] for e in self.store.load("receipts.json")["entry_list"]], [had["id"]])
+        with open(full, "rb") as fh:
+            self.assertEqual(fh.read(), self.PDF)                                      # the file that was there stays
+        # linked to that transaction already: no card, the model is told
+        self.assertIn("has this receipt already", text_of(self.ask('call file_receipt {"receipt": "%s", "transaction": %d}' % (f["id"], other["id"]),
+                                                                   conversation=r["conversation"])))
+        self.assertEqual(len(self.store.load("receipts.json")["entry_list"]), 1)
+
     def test_rules_that_stumble_do_not_lose_the_receipt(self):
         """Should the fixed rules ever fail on a receipt's text (an IBAN at the end of its line once did): its text is read all
         the same, the rules found nothing -- never the receipt unreadable at every try, recognized anew each time."""

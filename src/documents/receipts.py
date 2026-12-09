@@ -171,6 +171,12 @@ class Belege:
             raise ValueError(tr("s_datei_zu_gross_max_d") % (MAX_FILE // (1024 * 1024)))
         if not data:
             raise ValueError(tr("s_leere_datei"))
+        had, same = self.same_file(data, ext, tx)
+        if had is not None:                                               # linked to this transaction already: nothing new
+            return dict(had, same="had")
+        if same is not None:               # a receipt of Kontor's with these bytes (one invoice for several transactions): linked, not stored twice
+            e = self._link(tx, self._rel(same), len(data), note, filename, os.path.splitext(filename)[0], made=self._maker(same))
+            return dict(e, same="linked")
         sub = self.subfolder(tx)
         target_dir = os.path.join(self.folder, sub)
         os.makedirs(target_dir, exist_ok=True)
@@ -211,12 +217,13 @@ class Belege:
 
     def deletable(self, e: dict) -> bool:
         """May "delete with file" remove the file? Never a linked one from outside. In the folder: a file really in it -- or one
-        Kontor put there itself through a subfolder that is a link elsewhere (its name ends with the entry's id)."""
+        Kontor put there itself through a subfolder that is a link elsewhere (its name ends with the entry's id -- or, linked to
+        a receipt Kontor stored for another entry, with that one's: `made`)."""
         if e.get("external") or not self.allowed(e):
             return False
         full = self.full_path(e)
         stem = os.path.splitext(os.path.basename(full))[0]
-        return self.inside(full) or bool(e.get("id") and stem.endswith("_" + str(e["id"])))
+        return self.inside(full) or any(k and stem.endswith("_" + str(k)) for k in (e.get("id"), e.get("made")))
 
     def servable(self, e: dict) -> Optional[str]:
         """Path of the entry's file if it exists and may be handed out, else None."""
@@ -227,13 +234,56 @@ class Belege:
         full = os.path.normpath(os.path.join(self.folder, rel_path))
         if not full.startswith(os.path.normpath(self.folder) + os.sep) or not self.inside(full) or not os.path.isfile(full):
             raise ValueError(tr("s_datei_liegt_nicht_im_belegordner"))
+        return self._link(tx, self._rel(full), os.path.getsize(full), note, os.path.basename(rel_path), os.path.basename(rel_path))
+
+    def _rel(self, full: str) -> str:
+        return os.path.relpath(full, os.path.normpath(self.folder)).replace("\\", "/")
+
+    def _link(self, tx: Optional[dict], rel: str, size: int, note: str, original: str, name: str, made: str = "") -> dict:
+        """A new entry for a file in the receipts folder (`rel`, checked by the caller); the file itself is not touched.
+        made: the id in the file's name, where Kontor stored it for another entry (see deletable)."""
         entry = {"id": self._new_id(), "tx_id": (tx or {}).get("id"), "account": (tx or {}).get("account"), "entity": (tx or {}).get("entity"),
                  "date": (tx or {}).get("date") or date.today().isoformat(), "amount": (tx or {}).get("amount"),
-                 "name": (tx or {}).get("name") or os.path.basename(rel_path), "path": os.path.relpath(full, os.path.normpath(self.folder)).replace("\\", "/"),
-                 "size_bytes": os.path.getsize(full), "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": note, "original": os.path.basename(rel_path)}
+                 "name": (tx or {}).get("name") or name, "path": rel,
+                 "size_bytes": size, "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": note, "original": original,
+                 **({"made": made} if made else {})}
         self.entries().append(entry)
         self._save()
         return entry
+
+    def _maker(self, full: str) -> str:
+        """The id of the entry Kontor stored this file for (its name ends with it), if an entry has or had it."""
+        stem = os.path.splitext(os.path.basename(full))[0]
+        for e in self.entries():
+            if not e.get("external") and self.full_path(e) == full:
+                for k in (e.get("made"), e.get("id")):
+                    if k and stem.endswith("_" + str(k)):
+                        return str(k)
+        return ""
+
+    def same_file(self, data: bytes, ext: str, tx: Optional[dict]) -> tuple:
+        """(entry of this transaction with exactly these bytes, or None; full path of a receipt file with them, or None) -- so
+        that a receipt uploaded once more (the same invoice for several transactions) is linked, not stored twice. Only files
+        that are linked to an entry already, in the receipts folder (also in a subfolder that is a link, e.g. into iCloud Drive),
+        of the same type: never a file outside the folder (linked only at the Mac), nor one the user put there himself and
+        never gave Kontor (a "delete with file" of the new link would take it). Only a file of the same size is read."""
+        found, seen = None, set()
+        for e in self.entries():
+            full = None if e.get("external") else self.servable(e)
+            if full is None or os.path.splitext(full)[1].lower() != ext:
+                continue
+            if full not in seen:
+                seen.add(full)
+                try:
+                    if os.path.getsize(full) == len(data):
+                        with open(full, "rb") as f:
+                            if f.read(len(data) + 1) == data:
+                                found = full
+                except OSError:
+                    pass
+            if found == full and e.get("tx_id") == (tx or {}).get("id"):
+                return e, full
+        return None, found
 
     def external_ok(self, full: str) -> bool:
         """A file outside the receipts folder that may be linked and handed out: a document type of receipts, not hidden, not
@@ -282,7 +332,7 @@ class Belege:
         if e is None:
             return False
         self.index["entry_list"] = [x for x in self.entries() if x is not e]
-        shared = any(x.get("path") == e.get("path") and bool(x.get("external")) == bool(e.get("external")) for x in self.entries())
+        shared = any(self.full_path(x) == self.full_path(e) and bool(x.get("external")) == bool(e.get("external")) for x in self.entries())
         if delete_file and not shared and self.deletable(e):
             try:
                 os.remove(self.full_path(e))

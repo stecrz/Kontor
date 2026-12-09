@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.3 (2026-12-09 15:08)
+- Belege: dieselbe Datei erneut hochgeladen (eine Rechnung für mehrere Umsätze) wird verknüpft statt doppelt gespeichert
+- KI-Assistent: Beleg, der schon im Belegordner liegt, wird nur verknüpft; Zurücknehmen lässt die Datei
+
 ## 3.18.2 (2026-12-02 00:59)
 - Entwicklung: Tests der Sperre und der Update-Seite an 3.18.1 angepasst
 

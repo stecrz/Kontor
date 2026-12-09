@@ -1191,6 +1191,112 @@ class ReceiptLinks(unittest.TestCase):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+class ReceiptStoredOnce(unittest.TestCase):
+    """A receipt uploaded again with the same bytes (one invoice for several transactions) is linked to the file Kontor has
+    for it already, not stored twice -- never to a file outside the folder, a link leading out, or one the user put into the
+    folder himself and never gave Kontor; the file goes only with the last entry that uses it."""
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="kontor-bl1-")
+        self.folder = os.path.join(self.base, "Belege")
+        os.makedirs(self.folder)
+        data = os.path.join(self.base, "data"); os.makedirs(data)
+        self.bl = Belege(_Store(data), {"receipts": {"folder": self.folder}})
+        self.t1 = {"id": 1, "date": "2026-03-01", "amount": -40.0, "name": "Handwerker"}
+        self.t2 = {"id": 2, "date": "2026-04-01", "amount": -60.0, "name": "Handwerker"}
+
+    def tearDown(self):
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def files(self):
+        return sorted(os.path.relpath(os.path.join(r, f), self.folder) for r, _, fs in os.walk(self.folder) for f in fs)
+
+    def test_same_bytes_linked_once(self):
+        pdf = b"%PDF-1.4 eine Rechnung fuer zwei Zahlungen"
+        a = self.bl.add_bytes(self.t1, "Rechnung.pdf", pdf, "Anzahlung")
+        self.assertNotIn("same", a)
+        b = self.bl.add_bytes(self.t2, "Rechnung (1).PDF", pdf, "Rest")
+        self.assertEqual((b["same"], b["path"], b["tx_id"], b["note"], b["original"], b["size_bytes"]),
+                         ("linked", a["path"], 2, "Rest", "Rechnung (1).PDF", len(pdf)))
+        self.assertNotEqual(a["id"], b["id"])
+        self.assertEqual(self.files(), [a["path"]])                                  # one file, two entries
+        self.assertEqual(self.bl.counts(), {1: 1, 2: 1})
+        c = self.bl.add_bytes(self.t2, "nochmal.pdf", pdf)                            # again for the same transaction: nothing new
+        self.assertEqual((c["same"], c["id"], c["note"]), ("had", b["id"], "Rest"))
+        self.assertEqual(len(self.bl.entries()), 2)
+        d = self.bl.add_bytes(self.t2, "Rechnung.pdf", pdf[:-1] + b"X")               # the same size, other bytes: a file of its own
+        self.assertNotIn("same", d); self.assertEqual(len(self.files()), 2)
+        self.assertNotIn("same", self.bl.add_bytes(self.t2, "Rechnung.txt", pdf))     # another type: a file of its own
+        self.assertEqual(len(self.files()), 3)
+        self.assertEqual(self.bl.add_bytes(None, "lose.pdf", pdf)["same"], "linked")  # without a transaction as well
+        self.assertEqual(self.bl.add_bytes(None, "lose.pdf", pdf)["same"], "had")
+        self.assertEqual(len(self.files()), 3)
+        # the file goes only with the last entry that uses it
+        for e in (a, b):
+            self.assertTrue(self.bl.remove(e["id"], delete_file=True))
+            self.assertTrue(os.path.isfile(os.path.join(self.folder, a["path"])))
+        loose = next(e for e in self.bl.entries() if e["tx_id"] is None)
+        self.assertTrue(self.bl.remove(loose["id"], delete_file=True))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, a["path"])))
+
+    def test_shared_by_the_place_not_the_spelling(self):
+        bl = Belege(self.bl.store, {"receipts": {"folder": self.folder, "subfolder": "."}})     # receipts right in the folder: "./name"
+        a = bl.add_bytes(self.t1, "Rechnung.pdf", b"%PDF-1.4 punkt")
+        b = bl.add_bytes(self.t2, "Rechnung.pdf", b"%PDF-1.4 punkt")
+        self.assertEqual(b["same"], "linked"); self.assertEqual(bl.full_path(a), bl.full_path(b))
+        self.assertTrue(bl.remove(b["id"], delete_file=True))
+        self.assertTrue(os.path.isfile(bl.full_path(a)))                              # transaction 1 still has it
+        self.assertEqual(bl.check(), [])
+
+    def test_a_file_put_into_the_folder_by_hand_is_not_taken(self):
+        os.makedirs(os.path.join(self.folder, "Vertraege"))
+        mine = os.path.join(self.folder, "Vertraege", "Mietvertrag.pdf")
+        with open(mine, "wb") as f:
+            f.write(b"%PDF-1.4 Vertrag")
+        e = self.bl.add_bytes(self.t1, "scan.pdf", b"%PDF-1.4 Vertrag")
+        self.assertNotIn("same", e)                                                   # stored as an upload of its own
+        self.assertTrue(self.bl.remove(e["id"], delete_file=True))
+        self.assertTrue(os.path.isfile(mine))                                         # the user's own file never hit
+        linked = self.bl.link_existing(self.t1, "Vertraege/Mietvertrag.pdf")          # given to Kontor: then it counts
+        self.assertEqual(self.bl.add_bytes(self.t2, "scan.pdf", b"%PDF-1.4 Vertrag")["path"], linked["path"])
+        os.symlink(os.path.join(self.folder, "weg.pdf"), os.path.join(self.folder, "kaputt.pdf"))     # a broken link in the folder
+        self.assertNotIn("same", self.bl.add_bytes(self.t2, "neu.pdf", b"%PDF-1.4 neu"))              # stops nothing
+
+    def test_never_a_file_outside_the_folder(self):
+        secret = os.path.join(self.base, "geheim.pdf")
+        with open(secret, "wb") as f:
+            f.write(b"%PDF-1.4 geheim")
+        os.symlink(secret, os.path.join(self.folder, "Fremd.pdf"))                   # a link leading out of the folder
+        self.bl.index["entry_list"] += [{"id": "e" * 16, "tx_id": 9, "path": secret, "external": True},     # linked from outside
+                                        {"id": "f" * 16, "tx_id": 8, "path": "Fremd.pdf"}]                 # an old entry on the link
+        e = self.bl.add_bytes(self.t1, "geheim.pdf", b"%PDF-1.4 geheim")
+        self.assertNotIn("same", e)                                                   # stored in the folder as before
+        self.assertTrue(self.bl.inside(self.bl.full_path(e)))
+        self.assertEqual(self.bl.add_bytes(self.t2, "geheim.pdf", b"%PDF-1.4 geheim")["path"], e["path"])
+
+    def test_a_subfolder_that_is_a_link_counts(self):
+        cloud = os.path.join(self.base, "Cloud", "2025"); os.makedirs(cloud)
+        os.symlink(cloud, os.path.join(self.folder, "2025"))                          # {year} a link (e.g. into iCloud Drive)
+        bl = Belege(self.bl.store, {"receipts": {"folder": self.folder, "subfolder": "{year}"}})
+        a = bl.add_bytes(dict(self.t1, date="2025-03-01"), "beleg.pdf", b"%PDF-1.4 wolke")
+        b = bl.add_bytes(dict(self.t2, date="2025-05-01"), "beleg.pdf", b"%PDF-1.4 wolke")
+        c = bl.add_bytes(dict(self.t2, id=3, date="2026-05-01"), "beleg.pdf", b"%PDF-1.4 wolke")
+        self.assertEqual(([b["same"], c["same"]], b["path"], c["path"]), (["linked"] * 2, a["path"], a["path"]))
+        self.assertEqual(os.listdir(cloud), [os.path.basename(a["path"])])
+        self.assertEqual(bl.servable(b), bl.full_path(a))
+        for e in (a, b, c):                                                           # in any order: the file goes with the last
+            self.assertTrue(os.path.isfile(bl.full_path(a)))
+            self.assertTrue(bl.remove(e["id"], delete_file=True))
+        self.assertEqual(os.listdir(cloud), [])
+        with open(os.path.join(cloud, "fremd.pdf"), "wb") as f:                       # not put there by Kontor: never deleted
+            f.write(b"%PDF-1.4 fremd")
+        bl.index["entry_list"].append({"id": "a" * 16, "tx_id": 5, "path": "2025/fremd.pdf"})
+        d = bl.add_bytes(dict(self.t1, date="2025-01-01"), "x.pdf", b"%PDF-1.4 fremd")
+        self.assertEqual((d["same"], d.get("made")), ("linked", None))
+        self.assertTrue(bl.remove("a" * 16, delete_file=True)); self.assertTrue(bl.remove(d["id"], delete_file=True))
+        self.assertTrue(os.path.isfile(os.path.join(cloud, "fremd.pdf")))
+
+
 class LinkedFilesOpenAsDocuments(unittest.TestCase):
     """A linked file opens in its own app only when it is a document (service.DOCUMENTS); a page, a script, a program, an
     archive or anything that only looks like a document is shown in Finder, never opened (3.16.61)."""

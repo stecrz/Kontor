@@ -3174,6 +3174,8 @@ const I18N = {
 "s_plan_nicht_lesbar":["Nicht lesbar: %s.", "Cannot be read: %s."],
 "s_plan_anders":["Inzwischen hat sich geändert, was die Regel behalten oder ersetzen würde – nichts geändert. Bitte neu ansehen.", "What the rule would keep or replace has changed meanwhile – nothing changed. Please look again."],
 "datei_abgelegt":["{0} abgelegt", "{0} filed"],
+"datei_schon_da":["{0}: schon im Belegordner – verknüpft", "{0}: already in the receipt folder – linked"],
+"ki_e_schon_da":["Liegt schon im Belegordner – wird verknüpft, nicht doppelt gespeichert.", "Already in the receipt folder – linked, not stored twice."],
 "b_wie_bereiche":["– wie unter Bereiche –", "– as under Areas –"],
 "ref_eigener_stand":["selbst eingetragen", "entered by you"],
 "ref_veraenderung_zu":["Veränderung gegenüber {0}", "change against {0}"],

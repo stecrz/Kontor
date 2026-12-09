@@ -3621,9 +3621,11 @@ class Assistant:
             raise ToolError("transaction: the id of a transaction (from read_receipt or search_transactions), or leave it out to file the receipt without one.")
         note = re.sub(r"\s+", " ", str(a.get("note") or "")).strip()[:200]
         try:
-            place = self.hooks["receipt_place"](None if tid is None else int(tid))
+            place = self.hooks["receipt_place"](None if tid is None else int(tid), f["data"], f["name"])
         except ValueError as e:
             raise ToolError(str(e))
+        if place.get("had"):                             # the same file, linked to this transaction already
+            raise ToolError("This transaction has this receipt already (%s) -- nothing to file." % place["had"])
         tx = place.get("tx")
         rd = self._receipt_read(f)                       # what differs, also when the model did not read it first
         diffs = []
@@ -3639,7 +3641,7 @@ class Assistant:
                 if gap > 3:
                     diffs.append({"what": "date", "days": gap})
         card = {"kind": "receipt", "receipt": f["id"], "title": f["name"], "sub": place["folder"], "create": not place["exists"], "diffs": diffs,
-                **({"note": note} if note else {}),
+                **({"note": note} if note else {}), **({"same": True} if place.get("same") else {}),
                 "rows": [{"label": tx["date"], "text": " · ".join(x for x in (tx.get("name"), tx.get("account_name")) if x), "new": tx["amount"]}] if tx else []}
         did: Dict[str, Any] = {}
 

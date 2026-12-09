@@ -354,13 +354,16 @@ def receipt_matches(app: "App", fields: dict, amount: Optional[float], day: Opti
     return receipt_text.candidates(fields, rows, amount, day, name)
 
 
-def receipt_place(app: "App", tid: Optional[int]) -> dict:
-    """Where a receipt would be filed (for the card): the transaction, the folder shown with ~, whether it is there yet."""
+def receipt_place(app: "App", tid: Optional[int], data: bytes = b"", name: str = "") -> dict:
+    """Where a receipt would be filed (for the card): the transaction, the folder shown with ~, whether it is there yet --
+    a receipt of Kontor's with the same bytes: its file, which the click links (same), or that this transaction has it (had)."""
     tx = receipt_tx(app, tid)
     bl = Belege(app.store, app.config)
-    full = os.path.join(bl.folder, bl.subfolder(tx))
+    had, same = bl.same_file(data, os.path.splitext(name)[1].lower(), tx) if data else (None, None)
+    full = same or os.path.join(bl.folder, bl.subfolder(tx))
     home = os.path.expanduser("~")
-    return {"tx": tx, "folder": "~" + full[len(home):] if full.startswith(home + os.sep) else full, "exists": os.path.isdir(bl.folder)}
+    return {"tx": tx, "folder": "~" + full[len(home):] if full.startswith(home + os.sep) else full, "exists": os.path.isdir(bl.folder),
+            **({"had": had.get("path")} if had else {"same": True} if same else {})}
 
 
 def assistant_file_receipt(app: "App", data: bytes, name: str, tid: Optional[int], note: str) -> dict:
@@ -371,7 +374,8 @@ def assistant_file_receipt(app: "App", data: bytes, name: str, tid: Optional[int
         e = Belege(app.store, app.config).add_bytes(receipt_tx(app, tid), name, data, note)
     except OSError as ex:                                # the folder cannot be made or written: its reason on the card
         raise ValueError(str(ex))
-    log.info("Receipt stored after the user's click on the assistant's card (%d KB)", len(data) // 1024)
+    log.info("Receipt %s after the user's click on the assistant's card (%d KB)", "linked to the same file in the folder" if e.get("same") else "stored",
+             len(data) // 1024)
     return dict(e)
 
 
@@ -379,10 +383,13 @@ def assistant_unfile_receipt(app: "App", did: dict) -> None:
     """Takes a receipt filed by the assistant back: its entry and its file -- unless it was changed since (linked to another
     transaction, another note, moved) or is gone."""
     bl = Belege(app.store, app.config)
+    if did.get("same") == "had":                     # it was linked to this transaction before: the click added nothing to take back
+        return
     e = next((x for x in bl.entries() if x.get("id") == did.get("id")), None)
     if e is None or any(e.get(k) != did.get(k) for k in ("tx_id", "note", "path", "name", "date", "amount")):
         raise ValueError(tr("s_ki_inzwischen_geaendert"))
-    bl.remove(e["id"], delete_file=True, like={k: did.get(k) for k in ("tx_id", "note", "path", "name", "date", "amount")})      # exactly this one
+    bl.remove(e["id"], delete_file=not did.get("same"),             # a file that was there before (the same bytes): it stays
+              like={k: did.get(k) for k in ("tx_id", "note", "path", "name", "date", "amount")})      # exactly this one
     log.info("Receipt filed by the assistant taken back")
 
 
@@ -983,7 +990,7 @@ class App:
                     "receipt_layout": lambda data: receipt_text.layout_of(data, self.store.data_dir),
                     "receipt_pictures": lambda data: receipt_text.pictures_of(data, self.store.data_dir),
                     "receipt_matches": lambda fields, amount, day, name: receipt_matches(self, fields, amount, day, name),
-                    "receipt_place": lambda tid: receipt_place(self, tid),
+                    "receipt_place": lambda tid, data=b"", name="": receipt_place(self, tid, data, name),
                     "file_receipt": lambda data, name, tid, note: assistant_file_receipt(self, data, name, tid, note),
                     "unfile_receipt": lambda did: assistant_unfile_receipt(self, did),
                     "categories": lambda: positions_overview(self.ledger, self.config, self.categories_raw, date.today()) if self.ledger is not None else {},
@@ -5449,7 +5456,7 @@ def make_handler(app: App):
                     raise ValueError(tr("s_dateiinhalt_unlesbar"))
                 e = bl.add_bytes(tx_of(body), str(body.get("file_name") or "Beleg"), data, str(body.get("note") or ""))
                 # linked in Kontor only -- a receipt's path is never written into MoneyMoney (decided 22.11.2026)
-                log.info("Receipt stored (%d KB)", len(data) // 1024)
+                log.info("Receipt %s (%d KB)", "linked to the same file in the folder" if e.get("same") else "stored", len(data) // 1024)
                 return self._json(200, {"ok": True, "entry": e})
             if path == "/api/receipts/link":
                 if body.get("external") and not local:            # a file outside the receipts folder: only chosen at the Mac
