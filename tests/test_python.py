@@ -975,9 +975,15 @@ class SelfTest(unittest.TestCase):
             mm_history._aes_cbc(); mm_history._sqlite_lib()
         except mm_history.HistorieError as e:
             self.skipTest("no AES or no SQLite to call here: %s" % e)
-        before = set(glob.glob(os.path.join(tempfile.gettempdir(), "kontor-selftest-*")))
-        pyselftest.the_macs_libraries()
-        self.assertEqual(set(glob.glob(os.path.join(tempfile.gettempdir(), "kontor-selftest-*"))), before)       # its made-up database is gone again
+        # in a temporary folder of this test alone: other tests run beside it (release.py), another selftest's folder is not this one's
+        own_tmp, keep_tmp = tempfile.mkdtemp(prefix="kontor-py-tmp-"), tempfile.tempdir
+        self.addCleanup(shutil.rmtree, own_tmp, True)
+        tempfile.tempdir = own_tmp
+        try:
+            pyselftest.the_macs_libraries()
+        finally:
+            tempfile.tempdir = keep_tmp
+        self.assertEqual(glob.glob(os.path.join(own_tmp, "kontor-selftest-*")), [])       # its made-up database is gone again
         with mock.patch.object(mm_history.MemDB, "rows", lambda self, sql, params=(): [(8, "x")] if "from t" in sql else []):
             with self.assertRaises(RuntimeError):
                 pyselftest.the_macs_libraries()

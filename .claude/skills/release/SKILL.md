@@ -29,7 +29,9 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
    - Während der Arbeit beliebig oft nur prüfen: `python3 .claude/tools/release.py --check [--tests …]`. Der Wert von `--tests`
      wird geteilt wie in einer Shell – mehrere Tests in einfachen Anführungszeichen:
      `--tests "tests/test_e2e.py -k 'drawer or sheet'"`.
-   - „Prüfung läuft noch“ (Ausgang 5): denselben Befehl erneut – die Prüfung läuft im Hintergrund weiter. Wurde der Aufruf
+   - „Prüfung läuft noch“ (Ausgang 5): denselben Befehl erneut – die Prüfung läuft im Hintergrund weiter. Haben andere Chats
+     inzwischen veröffentlicht: ebenso – sie läuft zu Ende, danach prüft das Skript nur nach, was die neuen Versionen mitberühren;
+     keine eigene Schleife oder Wiederholung von Hand. Wurde der Aufruf
      abgeschnitten oder hart beendet (Zeitgrenze): ebenso – was liegen blieb (der Versions-Commit, oder `VERSION` und Changelog
      schon geschrieben), nimmt das Skript von selbst zurück. Einen Commit `X.Y.Z: …` von Hand ersetzt es nicht: es hält an (4)
      und nennt den Weg.

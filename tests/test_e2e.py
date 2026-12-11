@@ -891,13 +891,17 @@ class CoreTests(unittest.TestCase):
                 raise OSError("Festplatte voll")
             return real_copy(a, b, **kw)
         updates._get = lambda url, accept="", why="": buf3.getvalue(); updates.HERE = prog; updates.shutil.copy2 = stop
+        # its download folder in a temporary folder of this test alone: other tests run beside it (release.py) and install too
+        own_tmp, old_tmp = tempfile.mkdtemp(prefix="kontor-e2e-tmp-"), tempfile.tempdir
+        self.addCleanup(shutil.rmtree, own_tmp, True)
+        tempfile.tempdir = own_tmp
         try:
             res = updates.install("stecrz/Kontor", zip_url="https://codeload.github.com/x", restart=False)
         finally:
-            updates._get, updates.HERE, updates.shutil.copy2 = old_get, old_here, real_copy
+            updates._get, updates.HERE, updates.shutil.copy2, tempfile.tempdir = old_get, old_here, real_copy, old_tmp
         self.assertFalse(res["ok"]); self.assertIn("Festplatte voll", res["text"])
         self.assertEqual(open(os.path.join(prog, "VERSION")).read().strip(), "9.9.10")         # the old number: offered again
-        self.assertFalse([d for d in os.listdir(tempfile.gettempdir()) if d.startswith("kontor-update-") and os.path.getmtime(os.path.join(tempfile.gettempdir(), d)) > time.time() - 30])
+        self.assertEqual([d for d in os.listdir(own_tmp) if d.startswith("kontor-update-")], [])   # its download folder is gone again
         # no list yet (the first update with this code): nothing removed
         os.remove(os.path.join(prog, ".files")); open(os.path.join(prog, "bleibt.py"), "w").write("x")
         updates._get = lambda url, accept="", why="": buf3.getvalue(); updates.HERE = prog

@@ -24,8 +24,12 @@ when it changed, the help page's search in a browser when the help or its search
 a browser, e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer" -- the value is split as a shell splits
 it: --tests "tests/test_e2e.py -k 'drawer or sheet'"); once VERSION and the changelog are written, the tests that read them.
 The page tests in a browser run on GitHub for every push (Chrome and Safari's engine) -- here they take long and are flaky on
-a slow machine. The checks run in the background and are kept per state of the files: a call waits at most ~9 minutes; still
-running -> "läuft noch", the same command again waits on.
+a slow machine. One test file per run, up to four side by side (KONTOR_CHECK_JOBS), the longest first. The checks run in the
+background and are kept per state of the files: a call waits at most ~9 minutes; still running -> "läuft noch", the same command
+again waits on -- also when main moved meanwhile: the check runs to its end, then the work goes onto the newer main. On a newer
+main the same own change is not checked from scratch: the code checks, the test for personal data and of the rest what the newer
+versions touch as well, and the tests of own files that name a part they changed (since_green, named_parts); all again when a
+file both changed or what picks the checks changed. A red run does not stop the others: all failures at once.
 
 A conflict while rebasing: the files are named, the rebase stays open -- resolve (keep both sides), `git add`,
 `git rebase --continue`, run the same command again. However a call ends between writing the version and the push's answer
@@ -76,6 +80,12 @@ NIGHT = ".github/workflows/nightly.yml"                             # the nightl
 NIGHT_HELPERS = ("tests/data_worlds.py",)                           # ... or for the worlds its tests draw (test_data_worlds)
 PROGRAM = re.compile(r"^(src/.+\.(py|jxa|swift)|web/app\.js|kontor\.py)$")
 WHY = {"night": "", "gone": []}                                     # --ohne-nachtlauf, --test-entfernt: said in the version's commit
+GREEN = os.path.join(STATE, "green.json")                           # the last green check: the main it ran on, the own files, --tests
+FULL_AGAIN = ("tests/affected.py", "tests/conftest.py", ".claude/tools/release.py")   # what picks the checks: changed on main -> all again
+JOBS = int(os.environ["KONTOR_CHECK_JOBS"]) if os.environ.get("KONTOR_CHECK_JOBS", "").isdigit() else 0
+JOBS = max(1, JOBS or min(4, os.cpu_count() or 1))                  # test runs side by side
+TOOK = os.path.join(STATE, "took.json")                             # seconds per test run: the longest start first
+LONG_FILE = 150                                                     # a test file that took longer: its classes in several runs
 
 
 def git(*args, check=False, timeout=120, env=None):
@@ -101,15 +111,22 @@ def stop(text, code):
 # ---------------------------------------------------------------- checks
 
 
+def base_rev():
+    """The main the work here is built on (after the rebase while publishing: the newest)."""
+    return out("merge-base", "HEAD", "origin/main") or out("rev-parse", "origin/main")
+
+
 def changed_files():
-    files = set(out("diff", "--name-only", "origin/main").split())
-    files.update(out("ls-files", "--others", "--exclude-standard").split())
+    """The own change: what differs from the main the work is built on (committed or not, new files too) -- not from a newer
+    main it does not hold yet (its versions would count as own: other tests, and their code as changed without nightly cases)."""
+    files = set(git("diff", "-z", "--no-renames", "--name-only", base_rev()).stdout.split("\0"))      # (a renamed file: both names)
+    files.update(git("ls-files", "-z", "--others", "--exclude-standard").stdout.split("\0"))
     return sorted(f for f in files if f)
 
 
 def files_key(extra, new_files=None):
     """The state of all files (changed or not, new ones too -- or only `new_files` of the new ones) and the extra tests:
-    checks are kept per key. Returns (key, the new files counted)."""
+    checks are kept per key. Returns (key, the new files counted, the tree of that state)."""
     idx = os.path.join(STATE, "index")
     os.makedirs(STATE, exist_ok=True)
     if os.path.exists(os.path.join(GIT_DIR, "index")):
@@ -123,7 +140,68 @@ def files_key(extra, new_files=None):
     for i in range(0, len(new_files), 200):
         git("add", "--", *[f for f in new_files[i:i + 200] if os.path.exists(os.path.join(ROOT, f))], env=env)
     tree = git("write-tree", env=env).stdout.strip()
-    return hashlib.sha1((tree + "\0" + "\0".join(extra)).encode()).hexdigest()[:16], new_files
+    return hashlib.sha1((tree + "\0" + "\0".join(extra)).encode()).hexdigest()[:16], new_files, tree
+
+
+def blobs(rev, files):
+    """{file: its blob in `rev`} for those of `files` that exist there."""
+    found = {}
+    for i in range(0, len(files), 200):
+        for entry in git("ls-tree", "-z", rev, "--", *files[i:i + 200]).stdout.split("\0"):
+            if "\t" in entry:
+                meta, path = entry.split("\t", 1)
+                found[path] = meta.split()[2]
+    return found
+
+
+def own_state(files, tree, base):
+    """The own change exactly: per changed file its blob on the main below the work and in the checked state ("" where it does
+    not exist). The checked state is that main with these files as they are here -- nothing else differs."""
+    old, new = blobs(base, files), blobs(tree, files)
+    return {f: [old.get(f, ""), new.get(f, "")] for f in files}
+
+
+def since_green(own, extra, main):
+    """The files main changed since the last green check -- if that check had the same own change (every own file the same on
+    main then and now, and the same here) and the same --tests: the state checked then was that main with the own files, the
+    state now is this main with the same own files, so only those files differ. None: check everything (nothing green yet,
+    the own change differs -- a conflict resolved, a file both changed --, or what picks the checks changed on main)."""
+    try:
+        with open(GREEN, encoding="utf-8") as f:
+            green = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if green.get("extra") != extra or green.get("own") != own or not green.get("main"):
+        return None
+    if git("merge-base", "--is-ancestor", green["main"], main).returncode != 0:
+        return None
+    delta = [f for f in git("diff", "-z", "--no-renames", "--name-only", green["main"], main).stdout.split("\0") if f]   # (renamed: the old name too)
+    return None if any(f in FULL_AGAIN for f in delta) else delta
+
+
+def named_parts(files, delta):
+    """The own files that name a part of the program the newer versions changed (or renamed, or removed) -- its name as a word,
+    as tests/affected.py finds a test of a part: what the own change uses of it may no longer be there (a function renamed,
+    its arguments changed). Their tests run again, all of them."""
+    stems = {os.path.splitext(os.path.basename(f))[0] for f in delta
+             if f.endswith(".py") and "/" not in f or f.startswith("src/") and f.count("/") == 2}
+    if not stems:
+        return []
+    word = re.compile(r"\b(%s)\b" % "|".join(re.escape(x) for x in sorted(stems)))
+    found = []
+    for f in files:
+        try:
+            with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
+                if word.search(fh.read()):
+                    found.append(f)
+        except (OSError, UnicodeDecodeError):
+            pass
+    return found
+
+
+def test_files(arguments):
+    """The test files a --tests value names (tests/x.py, also with ::name)."""
+    return {w.split("::")[0] for w in shlex.split(arguments) if re.match(r"^tests/[^/]+\.py(::|$)", w)}
 
 
 def no_browser():
@@ -148,19 +226,114 @@ def run_logged(cmd, env):
     return code, start
 
 
-def failures(since):
+def failures(since, path=LOG):
     """The lines of the log since `since` that name what failed."""
-    with open(LOG, encoding="utf-8", errors="replace") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         f.seek(since)
         lines = f.read().splitlines()
     hits = [x for x in lines if re.match(r"^(FAILED|ERROR)\b|^E\s|^\S+:\d+:\d*:? |^\s+\d+:\d+\s+error|SyntaxError", x)]
     return "\n".join(hits[:25] or lines[-15:])
 
 
-def run_checks(extra):
-    """Code checks and the tests the change touches (without a browser) plus `extra` (with one): (ok, text for the chat)."""
+def run_side_by_side(runs):
+    """The test runs [(name, cmd, env, path)], JOBS at a time, the longest first (as long as the last time in this clone, else
+    by the size of the file): one test file per run -- a change of the service touches half the tests, one after the other
+    they took 30 to 45 minutes; the machine has several cores, GitHub splits them over six machines too. Each run in its own
+    process and log (a folder per check: two checks of one clone at once keep theirs apart), all kept in LOG. A red one does
+    not stop the others: all failures at once, as one pytest over all files said them. -> [(name, its failures)] of the red ones."""
+    try:
+        with open(TOOK, encoding="utf-8") as f:
+            took = json.load(f)
+    except (OSError, ValueError):
+        took = {}
+    size = lambda path: os.path.getsize(os.path.join(ROOT, path)) / 2000 if path and os.path.exists(os.path.join(ROOT, path)) else 0
+
+    def guess(run):                             # seconds: its own time, else its share of its file's time or size
+        part = re.search(r" \d+/(\d+)$", run[0])
+        whole = run[0][:part.start()] if part else run[0]
+        return took.get(run[0]) or took.get(whole, size(run[3])) / (int(part.group(1)) if part else 1)
+    waiting = sorted(runs, key=lambda r: -guess(r))
+    logs = os.path.join(STATE, "logs", str(os.getpid()))
+    os.makedirs(logs, exist_ok=True)
+    going, red, n = [], [], 0
+    while waiting or going:
+        while len(going) < JOBS:
+            # never one file twice at once (the starter's tests in Python 3.9 beside the same file in Kontor's Python, the 400
+            # random cases beside test_fuzz): a test that looks at the shared temporary folder would see the other one's files
+            free = [r for r in waiting if r[3] not in {g[4] for g in going if g[0].split(" ")[0] != r[0].split(" ")[0]}]
+            if not free:
+                break
+            name, cmd, env, path = free[0]
+            waiting.remove(free[0])
+            n += 1
+            log = open(os.path.join(logs, "%d.log" % n), "w+", encoding="utf-8")
+            log.write("\n$ %s\n" % " ".join(cmd))
+            log.flush()
+            going.append((name, subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env), log, time.time(), path))
+        time.sleep(0.2)
+        for run in list(going):
+            name, proc, log, began, _ = run
+            code = proc.poll()
+            if code is None and time.time() - began > 3600:
+                proc.kill()
+                code = proc.wait()
+                log.write("\n(timed out after an hour)\n")
+            if code is None:
+                continue
+            going.remove(run)
+            took[name] = round(time.time() - began, 1)
+            if re.search(r" \d+/\d+$", name):               # a part of a long file: the file's time is the sum of its parts
+                whole = name.rsplit(" ", 1)[0]
+                took[whole] = round(sum(v for k, v in took.items() if k.rsplit(" ", 1)[0] == whole and k != whole), 1)
+            log.seek(0)
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(log.read())
+            log.close()
+            if code != 0:
+                red.append((name, failures(0, log.name)))
+    with open(TOOK, "w", encoding="utf-8") as f:
+        json.dump(took, f)
+    shutil.rmtree(logs, ignore_errors=True)
+    return red
+
+
+def file_runs(test, cmd, env):
+    """The runs for one test file: one -- or, if it took longer than LONG_FILE seconds the last time in this clone (the longest
+    alone took 9 minutes, all others side by side were done long before), its test classes in up to JOBS runs, as many tests
+    in each as can be. What runs is what pytest itself collects (a class with inherited tests too); if collecting fails, the
+    file in one run, which then says why. -> [(name, cmd, env, path)]"""
+    name = test[6:-3]
+    try:
+        with open(TOOK, encoding="utf-8") as f:
+            took = json.load(f).get(name, 0)
+    except (OSError, ValueError):
+        took = 0
+    if JOBS < 2 or took <= LONG_FILE:
+        return [(name, cmd + [test], env, test)]
+    r = subprocess.run(cmd + ["--collect-only", test], cwd=ROOT, capture_output=True, text=True, env=env, timeout=600)
+    groups = {}
+    for line in r.stdout.splitlines() if r.returncode == 0 else []:
+        if line.startswith(test + "::"):
+            parts = line.split("::")
+            key = "::".join(parts[:2]) if len(parts) > 2 else line          # a class, or a test function on its own
+            groups[key] = groups.get(key, 0) + 1
+    if len(groups) < 2:
+        return [(name, cmd + [test], env, test)]
+    parts = [[0, []] for _ in range(min(JOBS, len(groups)))]
+    for key, n in sorted(groups.items(), key=lambda g: -g[1]):
+        part = min(parts, key=lambda p: p[0])
+        part[0] += n
+        part[1].append(key)
+    return [("%s %d/%d" % (name, i + 1, len(parts)), cmd + keys, env, test) for i, (_, keys) in enumerate(parts)]
+
+
+def run_checks(extra, files=None, delta=None):
+    """Code checks and the tests the change touches (without a browser) plus `extra` (with one): (ok, text for the chat).
+    `delta` (the files main changed since the last green check of the same own change, see since_green): the code checks and
+    the test for personal data again, of the rest only what those files touch as well (tests/affected.py for both) -- what they
+    do not touch stays as it was green, by the same rule that picks the tests at all. GitHub runs everything after the push."""
     start = time.time()
-    files = changed_files()
+    files = changed_files() if files is None else files
     env = dict(os.environ, TZ="Europe/Berlin")
     quiet = dict(env, PYTHONPATH=no_browser() + os.pathsep + env.get("PYTHONPATH", ""), KONTOR_BROWSERS="")    # (GitHub alone insists on its browsers: tests/conftest.py)
     steps = [("node --check " + f, ["node", "--check", f], env) for f in ("web/app.js", "web/i18n.js", "web/sw.js")
@@ -177,25 +350,57 @@ def run_checks(extra):
     if named.returncode != 0:                   # never a green check on an empty list of tests
         return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die betroffenen Tests nicht\n%s" % named.stderr.strip()[-600:]
     tests = [t for t in sorted(set(named.stdout.split()) | {PRIVACY}) if os.path.exists(os.path.join(ROOT, t))]
+    again = lambda test, group: True                                # everything (no green check of this own change yet)
+    if delta is not None:
+        touched = subprocess.run([PY, "tests/affected.py"] + delta, cwd=ROOT, capture_output=True, text=True) if delta else None
+        if touched is not None and touched.returncode != 0:
+            return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der neuen Versionen nicht\n%s" % touched.stderr.strip()[-600:]
+        touched = set(touched.stdout.split()) if touched is not None else set()
+        users = named_parts(files, delta)
+        if users:
+            r = subprocess.run([PY, "tests/affected.py"] + users, cwd=ROOT, capture_output=True, text=True)
+            if r.returncode != 0:
+                return False, "Prüfung fehlgeschlagen: tests/affected.py nennt die Tests der eigenen Dateien nicht\n%s" % r.stderr.strip()[-600:]
+            touched |= set(r.stdout.split())
+        again = lambda test, group: test in touched or any(f in group for f in delta)
+        held = [t for t in tests if t != PRIVACY and not again(t, ())]
+        tests = [t for t in tests if t == PRIVACY or again(t, ())]
     pytest = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-    if tests:
-        steps.append(("Tests " + " ".join(t[6:-3] for t in tests), pytest + tests, quiet))
-    if any(f in CALC for f in files):
-        steps.append(("400 Zufallsfälle", pytest + ["tests/test_fuzz.py"], dict(quiet, KONTOR_FUZZ_SEEDS="400")))
-    if any(f in STARTER for f in files):
+    runs = [r for t in tests for r in file_runs(t, pytest, quiet)]      # side by side, without a browser
+    if any(f in CALC for f in files) and again("tests/test_fuzz.py", CALC):
+        runs.append(("400 Zufallsfälle", pytest + ["tests/test_fuzz.py"], dict(quiet, KONTOR_FUZZ_SEEDS="400"), "tests/test_fuzz.py"))
+    if any(f in STARTER for f in files) and again("tests/test_python.py", STARTER):
         if not os.path.exists(PY39):
             return False, "Python 3.9 für den Starter fehlt: erst `bash .claude/tools/setup.sh`."
-        steps.append(("Starter mit Python 3.9", [PY39, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_python.py"], quiet))
-    if any(f in HELP_SEARCH for f in files):   # a few seconds; twice it was red only on GitHub
-        steps.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
-    steps += [("Tests " + e, pytest + shlex.split(e), env) for e in extra]      # (as a shell splits it: -k 'a or b' is one word)
+        runs.append(("Starter mit Python 3.9", [PY39, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_python.py"], quiet, "tests/test_python.py"))
+    browser = []                                                    # then, alone as before: in a browser, on a busy machine they were flaky
+    if any(f in HELP_SEARCH for f in files) and again("tests/test_findable.py", HELP_SEARCH):   # a few seconds; twice it was red only on GitHub
+        browser.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
+    browser += [("Tests " + e, pytest + shlex.split(e), env) for e in extra      # (as a shell splits it: -k 'a or b' is one word)
+                if not test_files(e) or any(again(t, ()) for t in test_files(e))]
     for name, cmd, e in steps:
         code, since = run_logged(cmd, e)
         if code != 0:
             return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (name[:200], failures(since), LOG)
+    red = run_side_by_side(runs)
+    if red:
+        return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (
+            ", ".join(n for n, _ in red)[:200], "\n".join("[%s]\n%s" % (n, f) if len(red) > 1 else f for n, f in red[:6]), LOG)
+    for name, cmd, e in browser:
+        code, since = run_logged(cmd, e)
+        if code != 0:
+            return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (name[:200], failures(since), LOG)
     took = int(time.time() - start)
-    return True, "Geprüft in %d:%02d – %s; Browser-Tests der Seiten: auf GitHub" % (
-        took // 60, took % 60, "; ".join(n for n, _, _ in steps if not n.startswith("node")))
+    text = "Geprüft in %d:%02d – %s; Browser-Tests der Seiten: auf GitHub" % (
+        took // 60, took % 60, "; ".join([n for n, _, _ in steps if not n.startswith("node")]
+                                         + (["Tests " + " ".join(t[6:-3] for t in tests)] if tests else [])
+                                         + [r[0] for r in runs if r[3] not in tests or not r[0].startswith(r[3][6:-3])]
+                                         + [n for n, _, _ in browser]
+                                         + (["%d Läufe nebeneinander" % JOBS] if len(runs) > 1 and JOBS > 1 else [])))
+    if delta is not None:
+        text += ("\nNach den neuen Versionen auf main nur nachgeprüft, was sie mitberühren (%d Dateien); schon grün und nicht berührt: %s"
+                 % (len(delta), " ".join(t[6:-3] for t in held) or "–"))
+    return True, text
 
 
 def night_files():
@@ -250,18 +455,16 @@ def checks(extra):
     if wrong:
         say("Prüfung fehlgeschlagen: " + wrong)
         return False
-    key, new_files = files_key(extra)
+    key, new_files, tree = files_key(extra)
     with open(os.path.join(STATE, key + ".files"), "w", encoding="utf-8") as f:
         f.write("\n".join(new_files))
     result, pid_file = os.path.join(STATE, key + ".json"), os.path.join(STATE, key + ".pid")
-    alive = False
-    if os.path.exists(pid_file):
-        try:
-            os.kill(int(open(pid_file).read().strip()), 0)
-            alive = True
-        except (OSError, ValueError):
-            pass
+    alive = running(key)
     if not os.path.exists(result) and not alive:
+        files, main = changed_files(), base_rev()
+        own = own_state(files, tree, main)
+        with open(os.path.join(STATE, key + ".plan"), "w", encoding="utf-8") as f:
+            json.dump({"main": main, "files": files, "own": own, "delta": since_green(own, extra, main)}, f)
         open(LOG, "w").close()
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--run-checks", key] + sum([["--tests", e] for e in extra], []),
                              cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -294,13 +497,32 @@ def checks(extra):
     return r["ok"]
 
 
+def running(key):
+    """Whether a check of the state `key` runs just now."""
+    try:
+        os.kill(int(open(os.path.join(STATE, key + ".pid")).read().strip()), 0)
+        return not os.path.exists(os.path.join(STATE, key + ".json"))
+    except (OSError, ValueError):
+        return False
+
+
 def background(key, extra):
-    """The worker of checks(): runs them and keeps the result for the key -- only if the files did not change meanwhile."""
+    """The worker of checks(): runs them and keeps the result for the key -- only if the files did not change meanwhile. Green:
+    kept as the last green check (GREEN), so that after newer versions on main only what they touch is checked again."""
     listed = os.path.join(STATE, key + ".files")
     new_files = open(listed, encoding="utf-8").read().split("\n") if os.path.exists(listed) else []
-    ok, text = run_checks(extra)
+    try:
+        with open(os.path.join(STATE, key + ".plan"), encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError):
+        plan = {}
+    ok, text = run_checks(extra, plan.get("files"), plan.get("delta"))
     if files_key(extra, [f for f in new_files if f])[0] != key:      # what the tests make themselves does not count
         ok, text = False, "Dateien während der Prüfung geändert – denselben Befehl erneut."
+    if ok and plan.get("main"):
+        with open(GREEN + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"main": plan["main"], "own": plan["own"], "extra": extra}, f)
+        os.replace(GREEN + ".tmp", GREEN)
     with open(os.path.join(STATE, key + ".json.tmp"), "w", encoding="utf-8") as f:
         json.dump({"ok": ok, "text": text}, f)
     os.replace(os.path.join(STATE, key + ".json.tmp"), os.path.join(STATE, key + ".json"))
@@ -567,7 +789,12 @@ def publish(subject, points, by, wanted, wait, extra):
     refused, stale = "", guard().STALE
     for attempt in range(4):
         git("fetch", "-q", "origin", "main", check=True)
-        if git("merge-base", "--is-ancestor", "origin/main", "HEAD").returncode != 0:
+        behind = git("merge-base", "--is-ancestor", "origin/main", "HEAD").returncode != 0
+        if behind and running(files_key(extra)[0]):
+            # a check of this very state runs: it runs to its end first (every newer version on main started all checks anew,
+            # five times in an hour), then the work goes onto the newer main and only what the newer versions touch is checked again
+            say("main ist weiter – die laufende Prüfung läuft zu Ende, danach nur nachprüfen, was die neuen Versionen berühren.")
+        elif behind:
             r = git("rebase", "-q", "origin/main")
             if r.returncode != 0:
                 files = out("diff", "--name-only", "--diff-filter=U").splitlines()

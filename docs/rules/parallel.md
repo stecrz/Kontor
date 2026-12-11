@@ -7,6 +7,19 @@ Teil von `CLAUDE.md` (Parallele Chats) – lesen bei einem Konflikt, einer Sperr
 entstand, holen, daraufsetzen (`rebase`), prüfen, Nummer aus dem frisch geholten `main` + 1, Changelog-Abschnitt oben, Sperre
 (`guard.push_check`), Push. Abgelehnt, weil ein anderer Chat schneller war: `VERSION` und `CHANGELOG.md` verworfen, neu
 daraufgesetzt, wieder geprüft, nächste Nummer. `VERSION` und `CHANGELOG.md` werden nie zusammengeführt – sie entstehen neu.
+
+Nach dem Daraufsetzen wird nicht alles neu geprüft: War dieselbe eigene Änderung auf einem älteren `main` grün
+(`.git/kontor-checks/green.json`: jener `main`, je eigene Datei ihr Stand dort und hier, `--tests`), unterscheidet sich der neue
+Stand vom geprüften nur in den Dateien der neuen Versionen (umbenannte mit altem und neuem Namen). Dann laufen die Code-Checks,
+`test_privacy` und von den übrigen die, die auch diese Dateien berühren (`tests/affected.py` für beide; ebenso 400 Zufallsfälle,
+Starter, Hilfesuche, `--tests`), dazu alle Tests jeder eigenen Datei, die einen Teil des Programms nennt, den die neuen Versionen
+geändert, umbenannt oder entfernt haben (`named_parts`: was die eigene Änderung davon nutzt, kann weg sein) – der Rest bleibt grün
+nach derselben Regel, nach der die Tests überhaupt gewählt werden; GitHub prüft nach dem Push ohnehin alles. Alles neu,
+wenn eine Datei beide geändert haben (auch ohne Konflikt zusammengeführt), ein Konflikt gelöst wurde oder sich auf `main` geändert hat,
+was die Prüfungen wählt (`FULL_AGAIN`: `tests/affected.py`, `tests/conftest.py`, `release.py`). Rückt `main` weiter, während die
+Prüfung noch läuft (Ausgang 5, derselbe Befehl erneut), läuft sie zu Ende, statt neu zu beginnen; erst dann setzt das Skript auf und
+prüft nach. Was zusammengeführt wird und wie gesperrt wird, ändert das nicht. Anlass: fünf fremde Versionen in einer Stunde
+starteten eine 45-minütige Prüfung fünfmal von vorn.
 Lehnt GitHub aus einem anderen Grund ab (geschützter Zweig, kein Schreibrecht, kein Netz), steht der Grund im Wortlaut da und
 das Skript hört auf; antwortet GitHub nicht, bricht es nach fünf Minuten ab. Wie auch immer es endet – Sperre, Ablehnung, kein
 Netz, ein Fehler der Sperre selbst, der Aufruf an der Zeitgrenze abgeschnitten –, liegt die Arbeit danach wieder als ein Commit

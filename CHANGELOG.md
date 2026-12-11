@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.18 (2026-12-11 23:35)
+- Entwicklung: nach fremden Versionen nur nachprüfen, was sie berühren; laufende Prüfung läuft zu Ende
+- Entwicklung: lokale Prüfung mit Testdateien nebeneinander, lange Dateien in Teilen
+
 ## 3.18.17 (2026-12-11 23:17)
 - Entwicklung: Mac-Test wartet weiter, wenn der Neustart des Dienstes eine Antwort abschneidet
 

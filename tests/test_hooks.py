@@ -1598,6 +1598,147 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(self.git(os.path.join(self.dir, "origin.git"), "log", "--format=%s", "main").splitlines(), ["1.0.2: w", "1.0.1: faster", "1.0.0: start"])
         self.assertEqual((self.main_file("z.txt"), self.main_file("w.txt")), ("z", "w"))
 
+    @staticmethod
+    def marking(name, imports):
+        """A test file that notes in KONTOR_RUNS each time it runs."""
+        return ("import os\n\n%s\n\n\ndef test_%s():\n    assert %s\n    with open(os.environ['KONTOR_RUNS'], 'a') as f:\n        f.write('%s\\n')\n"
+                % ("\n".join("import " + m for m in imports), name, " and ".join(imports), name))
+
+    def runs(self, path):
+        with open(path, encoding="utf-8") as f:
+            text = f.read().split()
+        open(path, "w").close()
+        return sorted(text)
+
+    def test_newer_versions_check_again_only_what_they_touch(self):
+        # five versions of other chats in an hour started the whole check (45 min) anew five times. The own change was green on
+        # the main below it; on a newer main only what the newer versions touch as well runs again (tests/affected.py for both)
+        # -- what they do not touch stays green, by the rule that picks the tests at all; GitHub runs everything after the push
+        runs, s = os.path.join(self.dir, "runs"), self.clone("s")
+        env = {"KONTOR_RUNS": runs}
+        self.write(s, {"app.py": "A = 1\nB = 1\n\n\n\n\nZ = 0\n", "other.py": "C = 1\n", "tests/test_app.py": self.marking("app", ["app"]),
+                       "tests/test_other.py": self.marking("other", ["other"]), "tests/test_both.py": self.marking("both", ["app", "other"])})
+        self.assertEqual(self.release(s, "tests", "Entwicklung: Tests", "--by", "Claude S: l", env=env)[0], 0)
+        for d in (self.a, self.b):
+            self.git(d, "pull", "-q", "--rebase", "origin", "main")
+        self.runs(runs)
+        self.write(self.a, {"app.py": "A = 1\nB = 5\n\n\n\n\nZ = 0\n"})
+        code, out = self.release(self.a, "--check", env=env)
+        self.assertEqual(code, 0, out); self.assertEqual(self.runs(runs), ["app", "both"])
+        self.write(self.b, {"other.py": "C = 2\n"})
+        self.assertEqual(self.release(self.b, "c two", "Entwicklung: c", "--by", "Claude Y: l", env=env)[0], 0)
+        self.assertEqual(self.runs(runs), ["both", "other"])
+        code, out = self.release(self.a, "b five", "Bilanz: B fünf", "--by", "Claude X: l", env=env)
+        self.assertEqual(code, 0, out); self.assertIn("1.0.3 veröffentlicht", out)
+        self.assertEqual(self.runs(runs), ["both"])                           # test_app: green before, the newer version does not touch it
+        self.assertIn("nur nachgeprüft", out); self.assertIn("nicht berührt: test_app", out)
+        self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 5\n\n\n\n\nZ = 0", "C = 2"))
+        # a file both changed (merged by Git without a conflict): the own change is not the one that was green -- all again
+        self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.a, {"app.py": "A = 1\nB = 6\n\n\n\n\nZ = 0\n"})
+        self.assertEqual(self.release(self.a, "--check", env=env)[0], 0)
+        self.write(self.b, {"app.py": "A = 1\nB = 5\n\n\n\n\nZ = 9\n"})
+        self.assertEqual(self.release(self.b, "z nine", "Entwicklung: z", env=env)[0], 0)
+        self.runs(runs)
+        code, out = self.release(self.a, "b six", "Bilanz: B sechs", env=env)
+        self.assertEqual(code, 0, out); self.assertIn("1.0.5 veröffentlicht", out); self.assertNotIn("nur nachgeprüft", out)
+        self.assertEqual(self.runs(runs), ["app", "both"])
+        self.assertEqual(self.main_file("app.py"), "A = 1\nB = 6\n\n\n\n\nZ = 9")
+        # what picks the checks changed on main (tests/affected.py): all again, too
+        self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.a, {"app.py": "A = 1\nB = 7\n\n\n\n\nZ = 9\n"})
+        self.assertEqual(self.release(self.a, "--check", env=env)[0], 0)
+        with open(os.path.join(self.b, "tests", "affected.py"), "a", encoding="utf-8") as f:
+            f.write("# picked anew\n")
+        self.assertEqual(self.release(self.b, "affected", "Entwicklung: affected", env=env)[0], 0)
+        self.runs(runs)
+        code, out = self.release(self.a, "b seven", "Bilanz: B sieben", env=env)
+        self.assertEqual(code, 0, out); self.assertNotIn("nur nachgeprüft", out); self.assertEqual(self.runs(runs), ["app", "both"])
+
+    def test_what_the_own_change_uses_of_a_newer_version_is_checked_again(self):
+        # (the independent review) on a newer main the own tests ran again only if they named a file of the newer versions:
+        # the own change starts to call lib.f, another chat renames it to g -- test_app names app only and stayed "green", main
+        # was red after the push. An own file that names a part the newer versions changed: its tests again. And a part renamed
+        # on main counts with its old name too (Git's rename detection had named only the new one)
+        s = self.clone("s")
+        self.write(s, {"lib.py": "def f():\n    return 1\n", "oldmod.py": "V = 1\n# -\n# -\n# -\n",
+                       "tests/test_app.py": "import app\n\n\ndef test_app():\n    assert app.A == 1\n"})
+        self.assertEqual(self.release(s, "base", "Entwicklung: base", "--by", "Claude S: l")[0], 0)
+        for d in (self.a, self.b):
+            self.git(d, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.a, {"app.py": "import lib\n\nA = 1\nB = lib.f()\n"})
+        self.assertEqual(self.release(self.a, "--check")[0], 0)
+        self.write(self.b, {"lib.py": "def g():\n    return 1\n"})
+        self.assertEqual(self.release(self.b, "f is g", "Entwicklung: g", "--by", "Claude Y: l")[0], 0)
+        code, out = self.release(self.a, "use lib", "Bilanz: lib", "--by", "Claude X: l")
+        self.assertEqual(code, 1, out); self.assertIn("test_app", out); self.assertIn("has no attribute 'f'", out)
+        self.assertEqual(self.main_file("VERSION"), "1.0.2")
+        # renamed on main: a new test of the own change still imports the old name
+        self.git(self.a, "reset", "-q", "--hard", "origin/main"); self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.a, {"tests/test_new.py": "import oldmod\n\n\ndef test_new():\n    assert oldmod.V == 1\n"})
+        self.assertEqual(self.release(self.a, "--check")[0], 0)
+        self.git(self.b, "mv", "oldmod.py", "newmod.py")
+        self.assertEqual(self.release(self.b, "renamed", "Entwicklung: umbenannt")[0], 0)
+        code, out = self.release(self.a, "new test", "Entwicklung: neu")
+        self.assertEqual(code, 1, out); self.assertIn("test_new", out); self.assertEqual(self.main_file("VERSION"), "1.0.3")
+
+    def test_a_long_file_runs_in_parts_side_by_side(self):
+        # a test file that took long the last time (test_update_guard alone 9 minutes, the rest side by side long done): its classes
+        # in several runs side by side -- what runs is what pytest collects (a class's inherited tests too); red in one part is
+        # said with its name and its failure
+        state = os.path.join(self.a, ".git", "kontor-checks")
+        os.makedirs(state, exist_ok=True)
+        took = lambda: json.load(open(os.path.join(state, "took.json"), encoding="utf-8"))
+        long_ago = lambda: json.dump(dict(took() if os.path.exists(os.path.join(state, "took.json")) else {}, test_long=400),
+                                     open(os.path.join(state, "took.json"), "w", encoding="utf-8"))
+        self.write(self.a, {"app.py": "A = 1\nB = 2\n", "tests/test_long.py": (
+            "import unittest\n\nimport app\n\n\nclass Base(unittest.TestCase):\n    def test_a(self):\n        assert app.A == 1\n\n\n"
+            "class Second(Base):\n    def test_b(self):\n        assert app.B < 9\n")})
+        long_ago()
+        code, out = self.release(self.a, "--check", env={"KONTOR_CHECK_JOBS": "2"})
+        self.assertEqual(code, 0, out); self.assertIn("2 Läufe nebeneinander", out)
+        with open(os.path.join(self.a, ".git", "kontor-release.log"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("tests/test_long.py::Second", log); self.assertIn("tests/test_long.py::Base", log)
+        self.assertGreaterEqual(len(re.findall(r"^\d+ passed", log, re.M)), 3, log)   # both parts and test_rules, each its own run
+        self.assertIn("2 passed", log)                                         # Second: its own test and the one it inherits
+        self.assertEqual(sorted(k for k in took() if k.startswith("test_long")), ["test_long", "test_long 1/2", "test_long 2/2"])
+        self.assertLess(took()["test_long"], 400)                              # the file's time: the sum of its parts
+        self.write(self.a, {"app.py": "A = 1\nB = 9\n"})
+        long_ago()
+        code, out = self.release(self.a, "--check", env={"KONTOR_CHECK_JOBS": "2"})
+        self.assertEqual(code, 1, out); self.assertRegex(out, r"Prüfung fehlgeschlagen: test_long [12]/2"); self.assertIn("test_b", out)
+        long_ago()
+        code, out = self.release(self.a, "--check", env={"KONTOR_CHECK_JOBS": "1"})   # one at a time: the file in one run
+        self.assertEqual(code, 1, out); self.assertIn("Prüfung fehlgeschlagen: test_long\n", out)
+
+    def test_a_running_check_runs_to_its_end_when_main_moves(self):
+        # main moved while the check still ran (exit 5, called again): the work went onto the newer main at once and the check
+        # began anew -- now it runs to its end, then only what the newer versions touch is checked again
+        runs, gate, s = os.path.join(self.dir, "runs"), os.path.join(self.dir, "gate"), self.clone("s")
+        env = {"KONTOR_RUNS": runs, "KONTOR_GATE": gate}
+        slow = self.marking("slow", ["time", "app"]) + ("    for _ in range(900):\n        if os.path.exists(os.environ['KONTOR_GATE']):\n"
+                                                         "            break\n        time.sleep(0.1)\n    assert app.A == 1\n")
+        self.write(s, {"other.py": "C = 1\n", "tests/test_slow.py": slow})
+        open(gate, "w").close()
+        self.assertEqual(self.release(s, "slow", "Entwicklung: langsam", "--by", "Claude S: l", env=env)[0], 0)
+        for d in (self.a, self.b):
+            self.git(d, "pull", "-q", "--rebase", "origin", "main")
+        os.remove(gate); self.runs(runs)
+        self.write(self.a, {"app.py": "A = 1\nB = 7\n"})
+        code, out = self.release(self.a, "seven", "Bilanz: sieben", "--by", "Claude X: l", env=dict(env, KONTOR_RELEASE_WAIT="3"))
+        self.assertEqual(code, 5, out); self.assertIn("läuft noch", out)
+        self.write(self.b, {"other.py": "C = 3\n"})
+        self.assertEqual(self.release(self.b, "c three", "Entwicklung: c", "--by", "Claude Y: l", env=env)[0], 0)
+        code, out = self.release(self.a, "seven", "Bilanz: sieben", env=dict(env, KONTOR_RELEASE_WAIT="3"))
+        self.assertEqual(code, 5, out); self.assertIn("läuft zu Ende", out)
+        open(gate, "w").close()
+        code, out = self.release(self.a, "seven", "Bilanz: sieben", env=env)
+        self.assertEqual(code, 0, out); self.assertIn("1.0.3 veröffentlicht", out); self.assertIn("nur nachgeprüft", out)
+        # once: no second check beside the first, and the newer version does not touch test_slow -- not again after it
+        self.assertEqual(self.runs(runs), ["slow"])
+        self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 7", "C = 3"))
+
 
 class Affected(unittest.TestCase):
     """tests/affected.py: which test files a change touches -- what reads a file runs with it (release.py runs only these, the

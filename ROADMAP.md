@@ -386,6 +386,14 @@ anhängen – nie löschen.
   fremden Zeilen nur von seiner entschiedenen Änderung überholt sind und ihr Zweck erhalten bleibt – erst wörtlich erhalten, was geht,
   im Ergebnis die Zeilen und den Grund nennen; ginge eine Absicht verloren, vorher mit Empfehlung fragen (`CLAUDE.md`,
   `docs/rules/parallel.md`, Skill `release`, Meldungen von `guard.py` und `release.py`). (umgesetzt in 3.17.116)
+- **Überholt: nicht alles neu prüfen** (Nutzer, 2026-12-11, nach Meldungen wie „main fünfmal weitergeschoben, die 45-minütige
+  Prüfung fing jedes Mal neu an“; „Warum dauert der Test überhaupt 45 Minuten? Wir haben doch den Nachtlauf“): Bei parallelen
+  Veröffentlichungen soll nicht immer von vorn geprüft werden – wichtiger bleibt, dass alles funktioniert und alle Änderungen aller
+  Chats erhalten und sauber aufgelöst werden. Umgesetzt: nach fremden Versionen nur nachprüfen, was sie mitberühren (alles neu bei
+  einer Datei, die beide geändert haben); eine laufende Prüfung läuft zu Ende; die Testdateien lokal nebeneinander statt hintereinander.
+  Zusammenführen und Sperren unverändert (`docs/rules/parallel.md`, `docs/rules/tests.md`). Die 45 Minuten waren nicht die Breite des
+  Nachtlaufs, sondern ein großer Teil der Tests je Push, hintereinander auf einem Rechner (GitHub: sechs nebeneinander, ~9 min).
+  (umgesetzt in 3.18.18)
 - **Nur nötige MCP-Dienste, nur `main` auf GitHub** (Nutzer, 2026-11-24 – Credits für hohe Denkstufen statt für Kontext): Claude in
   Chrome, Claude Docs und `github` gesperrt (Code über Klon, `git` und `gh`); `claude-code-remote` bleibt, weil es die Plattform selbst
   ist (Umgebung, Netz, Schlüssel). Der Zweig `claude/…` jeder Cloud-Sitzung bleibt lokal, der Guard sperrt den Push dorthin;
