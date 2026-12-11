@@ -894,7 +894,7 @@ function lockWipe() {
   const parts = wipeParts();
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
-  UMS = copyOf(WIPE.fresh.UMS); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
+  UMS = copyOf(WIPE.fresh.UMS); umsKey = ''; umsLimit = UMS_STEP; KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
   AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null;
 }
 // ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)

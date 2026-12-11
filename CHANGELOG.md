@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.13 (2026-12-11 22:36)
+- Sperren: auch die letzte Suche unter Umsätze & Belege wird aus der Seite geleert
+
 ## 3.18.12 (2026-12-11 22:13)
 - Mac-App: Pfeil statt Textzeiger über dem Seitentitel und im ganzen Streifen zum Verschieben
 - Mac-App: ⌘S speichert sofort nach einer Änderung

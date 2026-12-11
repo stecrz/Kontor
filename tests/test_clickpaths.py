@@ -1080,6 +1080,9 @@ class _Kontor:
         n = len(errors) if errors is not None else 0
         pg.evaluate("lockNow()")
         pg.wait_for_selector("#demo-btn", state="visible")
+        left = pg.evaluate("WIPE.done ? [umsKey, umsLimit === UMS_STEP] : null")      # emptied: the transactions' last query (a search) too
+        if left is not None and left != ["", True]:
+            raise AssertionError("left in the page after the lock: the transactions' query %r" % (left,))
         pg.click("#demo-btn"); pg.fill("#login-pw", PASSWORD); pg.click("#login-btn")
         T.wait_shell(pg)
         T.until(pg, "typeof demoOn === 'function' && demoOn() && DEMO_PAGE && !!S.KONTEN.length", 30)
