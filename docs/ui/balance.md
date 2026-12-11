@@ -84,17 +84,17 @@ minus first, divided by the months between them; green up, red down) – not an 
 "Tiefststand" = the highest and the lowest net worth at a month end in that range, with its month below.
 
 ## balance.sel — Auswahl
-The sum of freely chosen positions at each month end (checkboxes below; default Bankguthaben, Wertpapiere and Festanlagen =
+The sum of freely chosen positions at each month end (checkboxes below; default Zahlungsmittel, Wertpapiere and Festanlagen =
 "Geldanlagen"), one line in the mixed colour of the chosen positions. The title names the choice in words: one position by its
 name, all of them as "Nettovermögen", typical combinations by their name, otherwise "A + B" or "Nettovermögen ohne
 Beteiligungen" (shortened words in the small chart). The title's hover box spells out the names (only positions the area has):
-Bankguthaben + Wertpapiere = Liquides Vermögen; + Festanlagen = Geldanlagen; + Beteiligungen + Forderungen = Geldvermögen;
+Zahlungsmittel + Wertpapiere = Liquides Vermögen; + Festanlagen = Geldanlagen; + Beteiligungen + Forderungen = Geldvermögen;
 + Sachvermögen (Immobilien + Sachwerte) + Sonstiges = Bruttovermögen; + Verbindlichkeiten = Nettovermögen; Gebundenes Vermögen =
 Bruttovermögen − Liquides Vermögen. Hover box of a month: each chosen position's balance and "Summe". "keine Position gewählt": no
 box ticked. Value and change: balance.value.
 
 ## balance.pos — Zusammensetzung
-One position (chosen in the menu in the head; default Bankguthaben when it has several accounts) split into its accounts, stacked
+One position (chosen in the menu in the head; default Zahlungsmittel when it has several accounts) split into its accounts, stacked
 in the account colours of the table, ordered as in balance.bil (later and changing ones outside); the line is always the whole position. "Depot" (only where the
 position holds a portfolio): portfolios split into their securities instead. Below, each account or security with a value in the
 range can be unticked – the line stays the whole position. Hover box: the month, each account's (security's) balance, "Auswahl" =
@@ -122,10 +122,10 @@ their securities (balance.table.security), Geldtransit (balance.table.transit), 
 net worth (balance.table.outside).
 
 ### balance.table.pos — Position
-A balance sheet position (Bankguthaben, Wertpapiere, Festanlagen, Immobilien, Beteiligungen, Sachwerte, Forderungen, Sonstiges,
+A balance sheet position (Zahlungsmittel, Wertpapiere, Festanlagen, Immobilien, Beteiligungen, Sachwerte, Forderungen, Sonstiges,
 Verbindlichkeiten) with its colour dot: each value is the sum of all its accounts at that month end – hidden and empty ones
 included. "(2)" = its number of accounts; "(9/12)" = 9 of 12 shown, the others empty or hidden but counted. A position with
-nothing in the columns shown is left out (unless the eye is on). Bankguthaben includes the money in transit. Plan columns: Bankguthaben from the
+nothing in the columns shown is left out (unless the eye is on). Zahlungsmittel includes the money in transit. Plan columns: Zahlungsmittel from the
 planned cash flow, the other positions from their accounts' planned values.
 
 ### balance.table.account — Konto
@@ -135,7 +135,7 @@ month end – computed from MoneyMoney (today's balance minus all later bookings
 only with the eye); "vor Nov 26 unbekannt" (yellow, portfolios) = no balance known before that month – the months before show
 the first known value carried backwards (flat), not real balances – how the value changed before that month is not known,
 the flat line there is no "unchanged". A portfolio has ▸ for its securities and their number ("(3)", "(2/3)" = 2 of 3 shown).
-Plan columns: the account's planned values from Planung where it has some; accounts of Bankguthaben have none (the position
+Plan columns: the account's planned values from Planung where it has some; accounts of Zahlungsmittel have none (the position
 takes the planned cash).
 
 ### balance.table.security — Wertpapier
@@ -146,7 +146,7 @@ explains (e.g. cash in the portfolio). The portfolio's row above is the total.
 
 ### balance.table.transit — Geldtransit
 Money between two of the area's own accounts over a month end: debited from one account in the old month, credited to the other
-only in the new one (or the other way round). Its value at a month end is the amount under way then; it counts to Bankguthaben
+only in the new one (or the other way round). Its value at a month end is the amount under way then; it counts to Zahlungsmittel
 (and so to net worth), so net worth does not seem to dip for a few days. The pairs are the transfers the cash flow recognises
 (counter IBAN, category "Umbuchung", Kontor's marks in its own bookings – never one in the text of a bank payment, which its sender wrote; equal amount, a few days apart); 0 when nothing was under way. The transfers themselves: drawer.transit.
 

@@ -6,7 +6,7 @@ account belongs to exactly one area and has one **position** (Position) of the b
 never the user's share – the share shows only in the private area, as the value of the stake account (share × the
 company's net worth, kept by a booking rule).
 
-Positions, from most to least liquid: Bankguthaben (cash), Wertpapiere (securities, portfolios), Festanlagen (term investments),
+Positions, from most to least liquid: Zahlungsmittel (cash), Wertpapiere (securities, portfolios), Festanlagen (term investments),
 Immobilien (real estate), Beteiligungen (equity stakes), Sachwerte (tangible assets), Forderungen (receivables), Sonstiges
 (other), Verbindlichkeiten (liabilities, negative). Not in net worth: Eventualverbindlichkeiten (guarantees) and accounts set to
 "nicht bilanzieren"; accounts in a foreign currency are never converted (shown outside net worth). **Nettovermögen** (net worth) =
@@ -22,8 +22,8 @@ life or business, by fixed positions with the user's MoneyMoney categories in th
 cash flow statement has it, DRS 21, in every area), **Investitionen** (investing: buying and selling assets – money leaves the bank
 account but stays wealth; also **Kapitalerträge**, interest and dividends received, which do raise net worth), **Finanzierung**
 (financing: loans taken up, repayment, interest paid, partners' contributions and withdrawals, distributions paid). Their sum, together with
-what is unclear, is the **Veränderung Bankguthaben** (change in cash). **Veränderung Nettovermögen** (change in net worth) =
-Veränderung Bankguthaben + **Umschichtungen** (money that left the bank accounts but stays wealth: investments, repayment of
+what is unclear, is the **Veränderung Zahlungsmittel** (change in cash). **Veränderung Nettovermögen** (change in net worth) =
+Veränderung Zahlungsmittel + **Umschichtungen** (money that left the bank accounts but stays wealth: investments, repayment of
 loans, money taken up as a loan with a minus) + **Wertänderungen** (changes in value without a payment: prices, revaluations,
 participations). Transfers between the user's own accounts never count as income or expense. Transactions without a category
 are estimated by Kontor ("geschätzt") – nothing is written into MoneyMoney for that.

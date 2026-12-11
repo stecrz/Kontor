@@ -756,6 +756,12 @@ anhängen – nie löschen.
   langsame und gleichzeitige Anfragen, beschädigte Dateien im Datenordner mit Neustart; danach muss alles beim Alten und stimmig
   sein, nichts darf nach außen gehen oder ein fremdes Programm starten. Dazu Namen wie `__proto__` und unsichtbare
   Unicode-Zeichen in den Datenwelten. Was er findet, wird behoben. (umgesetzt in 3.18.14)
+- **„Zahlungsmittel“ statt „Bankguthaben“** (Nutzer, 2026-12-11): Die Position umfasst Bargeld, Giro, Tagesgeld und Kreditkarte –
+  „Bankguthaben“ war fachlich zu eng (Bargeld, Kreditkartensaldo). „Zahlungsmittel“ wie in der Kapitalflussrechnung (IAS 7,
+  DRS 21: Zahlungsmittel und -äquivalente, jederzeit fällige Bankschulden verrechnet); Englisch bleibt „Cash“. Abgelehnt:
+  „Barvermögen“ (wörtlich nur Bargeld, im Alltag mal mit Wertpapieren; „…vermögen“ neben „Nettovermögen“ verwechselbar) und
+  „Liquidität“ (kollidiert mit „Liquides Vermögen“ = Zahlungsmittel + Wertpapiere; Lehrbücher zählen marktgängige Wertpapiere
+  teils zur Liquidität ersten Grades). (umgesetzt in 3.18.19)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

@@ -11,7 +11,7 @@ on this page changes a figure except through the category written into MoneyMone
 ## categories.open — Offen
 The transactions without a category, grouped by counterparty (by its IBAN, else its name, else the first words of the purpose), sorted by
 the size of the group's sum (largest absolute sum first), at most 300 groups. Only transactions that need a category: booked (not
-pending), on accounts with the position Bankguthaben, not Kontor's own bookings (a #kontor mark in a booking as Kontor makes
+pending), on accounts with the position Zahlungsmittel, not Kontor's own bookings (a #kontor mark in a booking as Kontor makes
 them: no counterparty account, no booking text – a mark in the text of a bank payment, which its sender wrote, does not count), not a transfer between two accounts
 of the same area (counter IBAN of an own account in the same area, or paired with a counter-booking by the cash flow). Payments
 between two of the user's areas do appear (a contribution, withdrawal, salary or rent needs a category).

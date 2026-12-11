@@ -2988,14 +2988,14 @@ class AppTests(_AppBase):
         self.assertEqual(len(MS.export_sheets(self.app, "transactions", None, "months", None, {})[0].rows), lst["total"])
         for was in ("cashflow", "planning"):
             names = [str(r[0]).strip() for r in MS.export_sheets(self.app, was, None, "months")[0].rows if r and r[0]]      # the table (first sheet)
-            for want in ("Überschuss", "Einnahmen", "Investitionen", "Finanzierung", "Veränderung Bankguthaben", "Abgleich mit der Bilanz", "Umschichtungen", "Veränderung Nettovermögen"):
+            for want in ("Überschuss", "Einnahmen", "Investitionen", "Finanzierung", "Veränderung Zahlungsmittel", "Abgleich mit der Bilanz", "Umschichtungen", "Veränderung Nettovermögen"):
                 self.assertIn(want, names, was)
             self.assertFalse([n for n in names if "_" in n or ("Umschichtung" in n and n != "Umschichtungen")], was)
         # the rows add up: change in cash + moves between accounts + changes in value = change in net worth (each column)
         sh = MS.export_sheets(self.app, "cashflow", None, "months")[0]
         rowof = {str(r[0]).strip(): r for r in sh.rows if r and r[0]}
         for i in range(1, len(sh.header)):
-            got = sum((rowof[k][i] or 0) for k in ("Veränderung Bankguthaben", "Umschichtungen", "Wertänderungen") if k in rowof)
+            got = sum((rowof[k][i] or 0) for k in ("Veränderung Zahlungsmittel", "Umschichtungen", "Wertänderungen") if k in rowof)
             self.assertAlmostEqual(got, rowof["Veränderung Nettovermögen"][i] or 0, delta=0.02, msg=sh.header[i])
         # balance sheet: everything in it (positions, accounts, securities), grouped; collapsed as on the page
         code, data, hdr = self.call("/api/export/balance.xlsx?mode=months&open=securities&dep=" + F.uid("priv.depot"), raw=True)
@@ -6127,7 +6127,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#nav a[href='#overview']"); pg.wait_for_selector(".ov-grid")
                 self.assertRegex(pg.inner_text(".ov-card[data-ov='comp'] .ov-head"), r"Vermögen \w+ \d\d")
                 # hovering a chart: the figures under the pointer (a month, a tile, a step of the bridge, a month of the net worth)
-                for sel, needle in (("#ov-months .cf-hit >> nth=3", "Veränderung Bankguthaben"), ("#ov-comp .ov-tile >> nth=0", "Anteil"),
+                for sel, needle in (("#ov-months .cf-hit >> nth=3", "Veränderung Zahlungsmittel"), ("#ov-comp .ov-tile >> nth=0", "Anteil"),
                                     ("#ov-wealth .cf-hit >> nth=1", "€"), ("#ov-nw .ov-pt >> nth=5", "ggü. Vormonat")):
                     pg.hover(sel); pg.wait_for_timeout(120)
                     self.assertFalse(pg.evaluate("document.querySelector('#cf-tip').classList.contains('hidden')"), sel); self.assertIn(needle, pg.inner_text("#cf-tip"))
@@ -6581,13 +6581,13 @@ class BrowserTest(unittest.TestCase):
                     return [s.net_worth_delta, s.valuation, u]; })()""")
                 pg.hover("#cf-months .cf-hit >> nth=11"); pg.wait_for_timeout(150)
                 tip = pg.inner_text("#cf-tip")
-                self.assertIn("=\nVeränderung Bankguthaben", tip)                                     # the results: "=" instead of a colour
+                self.assertIn("=\nVeränderung Zahlungsmittel", tip)                                     # the results: "=" instead of a colour
                 k11 = pg.get_attribute("#cf-months .cf-hit >> nth=11", "data-k")                          # its month heading in the table, softly
                 self.assertEqual(pg.eval_on_selector_all(".cf-tbl:not(.cf-names) thead th.cf-hov", "e => e.map(x => x.dataset.key)"), [k11])
-                for w in ("Einnahmen", "Ausgaben", "Investitionen", "Finanzierung", "Veränderung Bankguthaben", "Umschichtungen", "Wertänderungen", "Veränderung Nettovermögen"):
+                for w in ("Einnahmen", "Ausgaben", "Investitionen", "Finanzierung", "Veränderung Zahlungsmittel", "Umschichtungen", "Wertänderungen", "Veränderung Nettovermögen"):
                     self.assertIn(w, tip)
                 f0 = lambda v: pg.evaluate("v => F0(v)", v)
-                self.assertIn(f0(nwk[2]), tip.split("Umschichtungen")[1][:24]); self.assertIn(f0(nwk[0] - nwk[1] - nwk[2]), tip.split("Bankguthaben")[-1][:24])          # below: the short word, as in the legend
+                self.assertIn(f0(nwk[2]), tip.split("Umschichtungen")[1][:24]); self.assertIn(f0(nwk[0] - nwk[1] - nwk[2]), tip.split("Zahlungsmittel")[-1][:24])          # below: the short word, as in the legend
                 self.assertIn(f0(nwk[0]), tip.split("Veränderung Nettovermögen")[1][:24]); self.assertIn("+", tip)              # movements with a sign
                 pg.mouse.move(5, 5)
                 self.assertGreaterEqual(len(pg.query_selector_all("#cf-tip i.sw")), 5)
@@ -6601,7 +6601,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(tip.startswith(done), tip); self.assertNotIn(running, pg.inner_text(".cf-period"))
                 # 3. money flow: sources on the left, uses on the right, through one column; both sides the same sum, each band its amount
                 fl = pg.evaluate("(() => { const F = CF.flow; return [F.src.reduce((a, e) => a + e.v, 0), F.use.reduce((a, e) => a + e.v, 0), F.src.map(e => e.label), F.use.map(e => e.label)]; })()")
-                self.assertLess(abs(fl[0] - fl[1]), 1); self.assertIn("Arbeitseinkommen", fl[2]); self.assertIn("Mehr Bankguthaben", fl[3])
+                self.assertLess(abs(fl[0] - fl[1]), 1); self.assertIn("Arbeitseinkommen", fl[2]); self.assertIn("Mehr Zahlungsmittel", fl[3])
                 self.assertEqual(len(pg.query_selector_all("#cf-flow .cf-fl-g")), len(fl[2]) + len(fl[3]))
                 self.assertIsNone(pg.query_selector("#cf-flow .cf-fl-m")); self.assertTrue(pg.query_selector("#cf-flow linearGradient"))      # no grey bar: the colours run into one another
                 self.assertIn("Arbeitseinkommen", pg.text_content("#cf-flow")); self.assertIsNone(pg.query_selector(".cf-su-col"))
@@ -6789,7 +6789,7 @@ class BrowserTest(unittest.TestCase):
                 # an account that did not exist yet (no balance in the balance sheet) had nothing: the bank balance is known all the same
                 st2 = pg.evaluate("""(() => { const D = JSON.parse(JSON.stringify(B())), ms = D.months.filter(m => m < D.actual_until).slice(-12), prev = D.months[D.months.indexOf(ms[0]) - 1];
                     D.balance.rows.find(r => !r.group && r.role === 'cash').amounts[prev] = null; return cfBridgeSteps(D, ms, []).map(x => x.label); })()""")
-                self.assertEqual((st2[0], st2[-1]), ("Bankguthaben am Anfang", "Bankguthaben am Ende"))
+                self.assertEqual((st2[0], st2[-1]), ("Zahlungsmittel am Anfang", "Zahlungsmittel am Ende"))
                 fig = lambda: pg.text_content("#cf-pie .cf-pie-v")
                 before = fig()
                 self.assertIsNone(pg.query_selector("#cf-zeit button[data-z='all']"))          # always a period, never everything
@@ -6984,7 +6984,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(len(pg.query_selector_all("#main .tabs button")), 4)          # Offen, Auffällig, Regeln für MoneyMoney, Eingetragen
                 # Bilanz: Positionen/Gruppen, inaktive, Konto-Klick -> Verlauf
                 pg.click("#nav a[href='#balance']"); pg.wait_for_selector("tr.pos")
-                self.assertIn("Bankguthaben", pg.query_selector("#main").inner_text())
+                self.assertIn("Zahlungsmittel", pg.query_selector("#main").inner_text())
                 # pages not fully tested yet carry "Alpha" in the menu and at the title; the balance sheet does not
                 self.assertTrue(pg.query_selector("#nav a.alpha[href='#planning'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#balance'] .alpha-tag"))
                 self.assertIsNone(pg.query_selector("#nav a[href='#cashflow'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#categories'] .alpha-tag"))
@@ -7005,11 +7005,11 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(name(['cash', 'securities', 'term_investments', 'liabilities'], False), "Geldanlagen + Verbindl.")
                 self.assertEqual(name([r for r in av if r != 'participations']), "Nettovermögen ohne Beteiligungen")
                 self.assertEqual(name(['cash', 'securities', 'term_investments', 'real_estate']), "Geldanlagen + Immobilien")      # a tie: in plus
-                self.assertEqual(name(['cash', 'real_estate']), "Bankguthaben + Immobilien"); self.assertEqual(name(av), "Nettovermögen")
+                self.assertEqual(name(['cash', 'real_estate']), "Zahlungsmittel + Immobilien"); self.assertEqual(name(av), "Nettovermögen")
                 pg.eval_on_selector("#lc-sel-title", "e => e.scrollIntoView({block: 'center'})"); pg.wait_for_timeout(200)      # below the table: in view first (a scroll hides a tip)
-                pg.hover("#lc-sel-title"); pg.wait_for_selector(".tip"); self.assertIn("Bankguthaben + Wertpapiere", pg.inner_text(".tip")); self.assertIn("+ Wertpapiere\n= Liquides Vermögen", pg.inner_text(".tip")); pg.mouse.move(5, 5)
+                pg.hover("#lc-sel-title"); pg.wait_for_selector(".tip"); self.assertIn("Zahlungsmittel + Wertpapiere", pg.inner_text(".tip")); self.assertIn("+ Wertpapiere\n= Liquides Vermögen", pg.inner_text(".tip")); pg.mouse.move(5, 5)
                 # the names as one written sum, each word once
-                self.assertEqual(pg.evaluate("a => lcSumTip(a)", av).split("\n"), ["\u2007 Bankguthaben", "+ Wertpapiere", "= Liquides Vermögen", "+ Festanlagen", "= Geldanlagen", "+ Beteiligungen",
+                self.assertEqual(pg.evaluate("a => lcSumTip(a)", av).split("\n"), ["\u2007 Zahlungsmittel", "+ Wertpapiere", "= Liquides Vermögen", "+ Festanlagen", "= Geldanlagen", "+ Beteiligungen",
                                  "= Geldvermögen", "+ Immobilien", "= Bruttovermögen", "+ Verbindlichkeiten", "= Nettovermögen", "",
                                  "Gebundenes Verm. = Bruttoverm. − Liquides Verm."])
                 self.assertIn("+ Sachvermögen (Immobilien + Sachwerte)", pg.evaluate("a => lcSumTip(a)", av + ["tangibles"]))
@@ -7671,7 +7671,7 @@ class BrowserTest(unittest.TestCase):
                 msg = pg.evaluate("api('/api/plan', {area: 'x'}).then(() => 'ok').catch(e => e.message)")
                 self.assertIn("Offline", msg)
                 pg.click("#nav a[href='#balance']"); pg.wait_for_selector("tr.pos")
-                self.assertIn("Bankguthaben", pg.query_selector("#main").inner_text())
+                self.assertIn("Zahlungsmittel", pg.query_selector("#main").inner_text())
                 # eine Tabelle: Positionen zugeklappt, aufklappbar; Plan-Spalten rechts in derselben Tabelle
                 self.assertEqual(len(pg.query_selector_all("#main table")), 1); self.assertIsNone(pg.query_selector("tr.acct"))
                 self.assertTrue(pg.query_selector("#main thead th.plan")); self.assertNotIn("Fortschreibung", pg.query_selector("#main").inner_text())
@@ -10430,10 +10430,10 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # Gesamtcashflow: the amounts of the list in one unit (17,4T stood beside 8.660), the names whole where there is room
                 fl = pg.eval_on_selector_all("#cf-flow .cf-fl-l", "gs => gs.map(g => [[...g.querySelectorAll('.cf-fl-t')].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()).join(' ').trim(), [...g.querySelectorAll('.cf-fl-v')].map(x => x.textContent).join('')])")
                 self.assertGreater(len(fl), 5); self.assertEqual(len({a.endswith("T") for _, a in fl}), 1, fl)
-                self.assertFalse(any("…" in n for n, _ in fl), fl); self.assertIn("Wertpapiere & Geldanlagen", [n for n, _ in fl]); self.assertIn("Mehr Bankguthaben", [n for n, _ in fl])
+                self.assertFalse(any("…" in n for n, _ in fl), fl); self.assertIn("Wertpapiere & Geldanlagen", [n for n, _ in fl]); self.assertIn("Mehr Zahlungsmittel", [n for n, _ in fl])
                 # ... each name beside its own band (as tall as the names need: they stood beside a neighbour's band)
                 self.assertEqual(pg.evaluate(self.BESIDE), [True, []])
-                # the grey of the bank in the monthly chart's lower part: the key at the row "Veränderung Bankguthaben" (explained nowhere)
+                # the grey of the bank in the monthly chart's lower part: the key at the row "Veränderung Zahlungsmittel" (explained nowhere)
                 self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('tr[data-tog=\"t:bank\"] .cf-key.bank')).backgroundColor === getComputedStyle(document.querySelector('#cf-months .cf-col.bank')).fill"), True)
                 # Liquiditätsbrücke: the parts of its rows (opened as it starts) are named whole, too
                 self.assertIn("Wertpapiere & Geldanlagen", pg.eval_on_selector_all("#cf-bridge text", "ts => ts.map(x => x.textContent)"))
@@ -10507,7 +10507,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     [...document.querySelectorAll('.cf-names .cf-abbr')].every(a => getComputedStyle(a).display === 'none'), document.querySelectorAll('.cf-names tbody td .hq').length >= 5]""")
                 self.assertEqual(got, [[], True, True])
                 broken = pg.evaluate(self.BROKEN, ".cf-names tbody td")          # (a broken name went on under the triangle)
-                self.assertIn("Veränderung Bankguthaben", " ".join(n for n, _ in broken)); self.assertTrue(all(d <= 1 for _, d in broken), broken)
+                self.assertIn("Veränderung Zahlungsmittel", " ".join(n for n, _ in broken)); self.assertTrue(all(d <= 1 for _, d in broken), broken)
                 # Gesamtcashflow: no share touches the total above the middle; the names whole, on two lines where one is too short
                 got = pg.evaluate("""(() => { const box = e => e.getBoundingClientRect(), mids = [...document.querySelectorAll('#cf-flow .cf-fl-mid')].map(box);
                     const hit = [...document.querySelectorAll('#cf-flow .cf-fl-p')].map(box).filter(a => mids.some(b => a.left < b.right + 4 && a.right > b.left - 4 && a.top < b.bottom + 2 && a.bottom > b.top - 2)).length;

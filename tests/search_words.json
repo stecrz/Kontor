@@ -57,7 +57,7 @@
  "advanced": ["für Fortgeschrittene", "über die Oberfläche hinaus"],
  "install": ["installieren", "deinstallieren", "Kontor entfernen", "Terminal", "Kommandozeile"],
  "troubleshooting": ["Fehlermeldung", "Fehler", "Problem", "funktioniert nicht"],
- "cash-flow-bridge": ["Liquiditätsbrücke Bankguthaben"],
+ "cash-flow-bridge": ["Liquiditätsbrücke Zahlungsmittel"],
  "cash-flow-months": ["monatlicher Cashflow"],
  "cash-flow-wealth": ["Vermögensbrücke"],
  "cash-flow-total": ["Mittelherkunft Mittelverwendung", "Sankey"],

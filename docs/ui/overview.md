@@ -46,7 +46,7 @@ invoices, provisions and the like that are on no account are missing (its toolti
 (e.g. participations below zero) is not in it – it stands at the right with the debts.
 
 ### overview.comp.assets — Vermögen
-The left half: the positions with a positive value (Bankguthaben, Wertpapiere, Festanlagen, Immobilien, Beteiligungen,
+The left half: the positions with a positive value (Zahlungsmittel, Wertpapiere, Festanlagen, Immobilien, Beteiligungen,
 Sachwerte, Forderungen, Sonstiges), each as a tile in its position colour as in Bilanz, the largest first. Amount = the sum of the
 position's accounts at the end of the last closed month – the same figure as the position's row in the balance sheet table.
 A loan account in credit (overpaid) is no debt: it stands here under its own name. When the debts are larger than the assets,
@@ -57,7 +57,7 @@ negative net worth), without a comparison.
 The right half: what stands against the assets. "Nettovermögen" (gold) = assets minus debts, shown only when positive; its
 percentage compares with the net worth a year before (only if every position was known then). Then each debt account
 (position Verbindlichkeiten with a negative balance) as a red tile, the largest first. A position that is no debt but below zero
-as a whole (overdrawn Bankguthaben, Beteiligungen worth less than nothing) also stands here, red, under the position's name.
+as a whole (overdrawn Zahlungsmittel, Beteiligungen worth less than nothing) also stands here, red, under the position's name.
 These red tiles show their amount **without a sign** – "301T €" is a debt of 301,000 € (in the balance sheet −301.000), in the
 tile and in its hover box. Their percentage is the change of that debt against a year before (only where its balance then is
 known): a rise (more debt) red, a fall (repaid) green.
@@ -86,17 +86,17 @@ The payments of the last twelve closed months, one column per month: money in up
 Einnahmen (income), Ausgaben (expenses), Investitionen (investing: buying assets down, selling up), Finanzierung (financing:
 loans taken up and contributions up; repayment, interest paid, withdrawals down) and, grey, Unklar (named in the legend when there is any).
 Colours as in the legend below the chart. The short dashed stroke on a column = the change in cash of that month (Veränderung
-Bankguthaben: the sum of all parts, money in minus money out); missing when it lies close to the zero line. Left axis: amounts
+Zahlungsmittel: the sum of all parts, money in minus money out); missing when it lies close to the zero line. Left axis: amounts
 per month (T = thousand; money in with "+"). If a few months are far larger than the rest (e.g. a property purchase), the axis follows the others
 and those columns are cut, marked with a slanted stroke. Labels: first, middle and last month.
 Hover box of a month: the month, each part with its sign (Einnahmen, Ausgaben, Investitionen, Finanzierung, Unklar) and
-"= Veränderung Bankguthaben". Transfers between the area's own accounts are no payments; changes in value (prices) are not in
+"= Veränderung Zahlungsmittel". Transfers between the area's own accounts are no payments; changes in value (prices) are not in
 this chart. It is the upper part of the monthly chart in Cashflow.
 
 ### overview.months.head — Kopfzahl Monatlicher Cashflow
-"Bankguthaben 12 Monate +8.660 €": the change of the bank balances over all closed months shown together (twelve, or as many as
-there are yet: "Bankguthaben 5 Monate") – the sum of the monthly changes (the dashed strokes), not a figure per month; green:
-the bank balances rose, red: they fell, "±0 €" unchanged. Not a surplus: investing and financing are in it.
+"Zahlungsmittel 12 Monate +8.660 €": the change of cash over all closed months shown together (twelve, or as many as
+there are yet: "Zahlungsmittel 5 Monate") – the sum of the monthly changes (the dashed strokes), not a figure per month; green:
+cash rose, red: it fell, "±0 €" unchanged. Not a surplus: investing and financing are in it.
 
 ## overview.build — Vermögensaufbau
 For each building block of the area's wealth: what it is worth and how it changed in the twelve closed months named at the top
@@ -129,7 +129,7 @@ closed month. Geldfluss: purchases and sales and, with the loans in it, repaymen
 it). Wert: revaluations of the property accounts without a payment.
 
 ### overview.build.liq — Liquidität & Anlagen
-Everything that is no debt, no property and no participation: Bankguthaben (with money in transit), Wertpapiere, Festanlagen,
+Everything that is no debt, no property and no participation: Zahlungsmittel (with money in transit), Wertpapiere, Festanlagen,
 Sachwerte, Forderungen, Sonstiges. Value: their sum at the end of the last closed month (as those positions in Bilanz).
 Geldfluss: what flowed in or out – surplus saved, money paid for or received from the other blocks (purchases, repayment,
 contributions). Wert: price changes of portfolios and other changes in value without a payment (also balance corrections).

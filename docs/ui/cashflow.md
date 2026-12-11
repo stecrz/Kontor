@@ -8,7 +8,7 @@ charts, never the table. Amounts are euros of this area; inflows +, outflows −
 ## cashflow.table — Tabelle (Kapitalflussrechnung)
 Rows: Überschuss (CFO) with Einnahmen and Ausgaben, Investitionen (CFI), Free Cashflow, Finanzierung (CFF) – the short names CFO, CFI, CFF
 are left out on a narrow screen –, Unklar, Veränderung
-Bankguthaben (with Bankguthaben am Anfang/Ende), Umschichtungen, Wertänderungen, Veränderung Nettovermögen (with Nettovermögen am
+Zahlungsmittel (with Zahlungsmittel am Anfang/Ende), Umschichtungen, Wertänderungen, Veränderung Nettovermögen (with Nettovermögen am
 Anfang/Ende); the rows from Umschichtungen down are a little lighter (from cash to net worth). A row shows only where there is money
 in it in some column. Coloured squares before a name: its colour in the charts (cyan Überschuss, yellow Investitionen, magenta
 Finanzierung, green Einnahmen, red Ausgaben, beige Umschichtungen, grey-blue Wertänderungen).
@@ -101,25 +101,25 @@ MoneyMoney category beside the loans (money in under a repayment category counts
 payments of a category with the position "Einlagen & Entnahmen" (partners outside the user's areas).
 
 ### cashflow.table.unclear — Unklar
-Bookings Kontor could not place, with their amount (they count in Veränderung Bankguthaben and Veränderung Nettovermögen), grouped
+Bookings Kontor could not place, with their amount (they count in Veränderung Zahlungsmittel and Veränderung Nettovermögen), grouped
 as "Umbuchung" and "Konto ohne Position": "Umbuchung mit <Konto>" (a transfer with an account it cannot place), "Umbuchung mit
 <Konto> ohne Gegenbuchung" (the counter-booking in that account of the area is missing), "Umbuchung ohne erkanntes Gegenkonto"
 (category Umbuchung, no counterpart found), "<Konto> (Position unbekannt)" (an account without a balance-sheet position). At the
 levels Hauptebenen and Überblick only its sum. Not planned (plan columns 0).
 
-### cashflow.table.cash — Veränderung Bankguthaben
-Veränderung Bankguthaben = Überschuss + Investitionen + Finanzierung + Unklar of the column (its grey square: the colour of
-Bankguthaben in the lower part of Monatlicher Cashflow): by how much the cash (Bankguthaben: the
+### cashflow.table.cash — Veränderung Zahlungsmittel
+Veränderung Zahlungsmittel = Überschuss + Investitionen + Finanzierung + Unklar of the column (its grey square: the colour of
+Zahlungsmittel in the lower part of Monatlicher Cashflow): by how much the cash (Zahlungsmittel: the
 sum of the liquid accounts, money in transit over a month end included) is higher (+) or lower (−) at the end than at the start. ✱
 at a figure: the balance sheet differs in a month of that column (see the row "Abgleich mit der Bilanz"). Opened (level Positionen):
-"Bankguthaben am Anfang" = cash at the end of the month before the column's first month; "Bankguthaben am Ende" = cash at the end of
+"Zahlungsmittel am Anfang" = cash at the end of the month before the column's first month; "Zahlungsmittel am Ende" = cash at the end of
 its last month (running month: today; plan months: planned = previous + planned change). Both as in the balance sheet's position
-Bankguthaben, without sign; empty before the first month of data. Anfang + Veränderung (+ the check's difference, if any) = Ende.
+Zahlungsmittel, without sign; empty before the first month of data. Anfang + Veränderung (+ the check's difference, if any) = Ende.
 
 ### cashflow.table.check — Abgleich mit der Bilanz
-Shown only where a month differs: inside Veränderung Bankguthaben (difference of cash) and inside Veränderung Nettovermögen
+Shown only where a month differs: inside Veränderung Zahlungsmittel (difference of cash) and inside Veränderung Nettovermögen
 (difference of net worth), before the end row. Each cell: what the balance sheet shows more (+) or less (−) than the cash flow
-explains, summed over the column's actual months (cash: change of the liquid accounts − Veränderung Bankguthaben; net worth: change
+explains, summed over the column's actual months (cash: change of the liquid accounts − Veränderung Zahlungsmittel; net worth: change
 of net worth − Veränderung Nettovermögen). "✓" = that column adds up to the cent; empty = plan or the first month of data. Muted,
 dotted: a known cause (tooltip), e.g. "Kategorie „Nicht berücksichtigen“", "Geld in Transit über das Monatsende", "Korrektur
 Kontostand <Konto>", "Anfangssaldo <Konto>", "Wertänderung <Konto>"; yellow, bold: no known cause ("Ohne erkannte Ursache",
@@ -127,7 +127,7 @@ Kontostand <Konto>", "Anfangssaldo <Konto>", "Wertänderung <Konto>"; yellow, bo
 
 ### cashflow.table.moves — Umschichtungen
 Money that left (or entered) the bank accounts but stays wealth: investing, repaying a loan, a loan taken up – added back here with
-the opposite sign (investing −1.000 € → Umschichtungen +1.000 €; a loan paid out +10.000 € → −10.000 €). Veränderung Bankguthaben +
+the opposite sign (investing −1.000 € → Umschichtungen +1.000 €; a loan paid out +10.000 € → −10.000 €). Veränderung Zahlungsmittel +
 Umschichtungen + Wertänderungen = Veränderung Nettovermögen. Opened (level Details): one row per kind (e.g. Wertpapiere &
 Geldanlagen, Tilgung, Darlehensaufnahme).
 
@@ -146,7 +146,7 @@ linked to another area, values of property calculations) – so there the rows n
 ### cashflow.table.networth — Veränderung Nettovermögen
 Veränderung Nettovermögen = everything that changed net worth in the column: Überschuss, interest, contributions and withdrawals,
 Wertänderungen, Unklar – not investing, repaying or taking up loans (they only move money between accounts). Equals Veränderung
-Bankguthaben + Umschichtungen + Wertänderungen. ✱: differs from the balance sheet in a month of the column. Opened: "Nettovermögen
+Zahlungsmittel + Umschichtungen + Wertänderungen. ✱: differs from the balance sheet in a month of the column. Opened: "Nettovermögen
 am Anfang" (end of the month before the column) and "Nettovermögen am Ende" (end of its last month; plan: projected), as in the
 balance sheet, without sign; Anfang + Veränderung (+ check) = Ende.
 
@@ -173,7 +173,7 @@ is 0 (or the change is 100.000 % and more); "±0 %" = the same amount (to 50 cen
 A waterfall from the cash at the start of the period to the cash at its end. Rows: "Anfangsbestand" (cash at the end of the month
 before the period, grey), then the steps – Einnahmen, Ausgaben, each kind of investing and financing, Unklar, "Abgleich Bilanz"
 (what the balance sheet shows beyond the payments, only if ≥ 0,50 €) – then "Endbestand" (cash at the end of the last month;
-"(Plan)" when that month is planned). Unknown start: no Anfangsbestand, the last row is "Veränderung Bankguthaben". Each bar starts
+"(Plan)" when that month is planned). Unknown start: no Anfangsbestand, the last row is "Veränderung Zahlungsmittel". Each bar starts
 where the one before ended (green in, red out; dashed lines join them). A coloured bracket over rows is no step: it spans its parts
 and stands for their sum (Überschuss cyan, Investitionen yellow, Finanzierung magenta; deeper levels grey). ▸ opens a row into its
 positions, then categories (at most eight parts; the smaller ones together as "Übrige (n)"), ▾ closes it. A name too long for its
@@ -188,16 +188,16 @@ at the edge marked with two strokes; "Ganze Brücke" shows all). Amounts are sum
 ## cashflow.months — Monatlicher Cashflow
 Upper part, one column per month of the period (more than 36 months: per year, a partial year faded): stacked bars from the zero
 line – inflows up, outflows down, by kind: Einnahmen (green), Ausgaben (red), Investitionen (yellow), Finanzierung (magenta), Unklar
-(grey); each kind with the sign of its month's total. A short dashed line marks the month's result, Veränderung Bankguthaben
+(grey); each kind with the sign of its month's total. A short dashed line marks the month's result, Veränderung Zahlungsmittel
 (missing when close to zero or cut). Lower part, on its own scale ("Veränderung Nettovermögen"): the same months split into
-Bankguthaben (= Veränderung Bankguthaben, grey), Umschichtungen (beige) and Wertänderungen (grey-blue), stacked; its dashed line is
+Zahlungsmittel (= Veränderung Zahlungsmittel, grey), Umschichtungen (beige) and Wertänderungen (grey-blue), stacked; its dashed line is
 Veränderung Nettovermögen. The scale labels are amounts per month ("+20T" = +20.000 €), the lower part in thousands too where the upper one is ("+5T", not "+5.000"). When a few months are far larger than most
 (over three times the upper quartile), the scale follows the rest: those bars are cut, marked with two strokes and labelled with the
 full height of the cut stack – above the upper part "+11,6T" = the sum of all upward parts of that month (all inflows), below it
 "−50T" = the sum of all downward parts (all outflows); at the lower part likewise the sum of its positive resp. negative parts
-(Bankguthaben, Umschichtungen, Wertänderungen) – never the month's result (Veränderung Bankguthaben or Nettovermögen, which only the
+(Zahlungsmittel, Umschichtungen, Wertänderungen) – never the month's result (Veränderung Zahlungsmittel or Nettovermögen, which only the
 hover box gives then). A highlighted scale has been zoomed by hand. Running and plan months: hatched background. Hover over a month:
-Einnahmen, Ausgaben, Investitionen, Finanzierung, Unklar (rows of 0 left out), "= Veränderung Bankguthaben"; then Bankguthaben,
+Einnahmen, Ausgaben, Investitionen, Finanzierung, Unklar (rows of 0 left out), "= Veränderung Zahlungsmittel"; then Zahlungsmittel,
 Umschichtungen, Wertänderungen, "= Veränderung Nettovermögen" – all flows of that month (or year) in euros.
 
 ## cashflow.wealth — Vermögensbrücke
@@ -214,10 +214,10 @@ Wertänderungen −22.000 against −21.000 = "+4,8%": the loss grew. Hover as i
 
 ## cashflow.flow — Gesamtcashflow
 Sankey diagram of the sources and uses of money in the period. Left everything that came in: income positions, Darlehensaufnahme,
-sales of assets, "Weniger Bankguthaben" (cash went down); right what it went to: expense positions, investments, Tilgung, Zinsen,
-"Mehr Bankguthaben" (cash went up); also Unklar and "Abgleich mit der Bilanz" on the side of their sign. An item is placed by the
+sales of assets, "Weniger Zahlungsmittel" (cash went down); right what it went to: expense positions, investments, Tilgung, Zinsen,
+"Mehr Zahlungsmittel" (cash went up); also Unklar and "Abgleich mit der Bilanz" on the side of their sign. An item is placed by the
 sign of its sum over the period. Both sides add up to the same total – shown above the middle in euros: everything that came in
-during the period (with "Weniger Bankguthaben" if cash fell) = everything it went to; above it the period and its length ("Nov 25 –
+during the period (with "Weniger Zahlungsmittel" if cash fell) = everything it went to; above it the period and its length ("Nov 25 –
 Okt 26 · 1 Jahr"; little room: only the length). Each band is as wide as its amount; bands of at least 5 % carry their share of the
 total ("12 %"; left out where it would touch the total above the middle). Flows under 3 % stand together as "Übrige (n)". The names carry their amounts in one unit for the whole chart (whole euros while every
 amount is below 100T, else thousands: "17,4T" = 17.400 €; a long name stands on two lines), each beside its own band (a thin

@@ -37,7 +37,7 @@ Bereich"); within an area the accounts in MoneyMoney's order.
   N months (hover: balance and since when) – maybe a closed account.
 - **Bereich**: the area the account counts in; a choice here wins over the groups ticked under Bereiche. "– wie unter Bereiche –" =
   no choice of its own: it counts in the area whose group contains it, else nowhere (then under "ohne Bereich").
-- **Position**: balance-sheet position (Bankguthaben … Verbindlichkeiten, "Avale & Bürgschaften" and "nicht bilanzieren" outside
+- **Position**: balance-sheet position (Zahlungsmittel … Verbindlichkeiten, "Avale & Bürgschaften" and "nicht bilanzieren" outside
   net worth). It also decides how the account's transactions count in the cash flow (cash: income/expenses; loans:
   interest/repayment; securities, real estate, participations, tangibles: investing/value changes).
 - **Verlauf**: where month-end balances come from – "Umsätze" (today's balance minus all later booked transactions; default for

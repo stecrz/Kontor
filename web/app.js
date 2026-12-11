@@ -3348,7 +3348,7 @@ function lcSelTitle(sel, avail, long) {
   return [short ? text(true) : full, [now, defs ? t('lc_gruppen') + '\n' + defs : ''].filter(Boolean).join('\n\n')];
 }
 function lcSumTip(avail) {
-  // the named combinations as a written sum, each word once:   Bankguthaben / + Wertpapiere / = Liquides Vermögen / + Festanlagen /
+  // the named combinations as a written sum, each word once:   Zahlungsmittel / + Wertpapiere / = Liquides Vermögen / + Festanlagen /
   // = Geldanlagen / + Beteiligungen / + Forderungen / = Geldvermögen / + Sachvermögen (Immobilien + Sachwerte) / + Sonstiges /
   // = Bruttovermögen / + Verbindlichkeiten / = Nettovermögen   (gross = financial + real assets, as usual)
   const G = lcGroups(avail, true), has = r => avail.includes(r), lines = [], sum = [], used = new Set();

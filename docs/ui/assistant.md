@@ -19,7 +19,7 @@ button "<Seite> ›" opens Bilanz or Cashflow in the same view. Kinds:
   Vermögen and Verbindlichkeiten as Übersicht → Vermögensstruktur counts them: a position below zero that is no debt stands with
   the Verbindlichkeiten, a loan account in credit with the Vermögen.
 - **Cashflow** (bars): lines of the cash flow – Einnahmen, Ausgaben, Überschuss (default these three), Investitionen, Finanzierung,
-  Zinsen, Wertänderungen, Unklar, Veränderung Bankguthaben, Veränderung Nettovermögen; or rows/categories of it. Each column is the
+  Zinsen, Wertänderungen, Unklar, Veränderung Zahlungsmittel, Veränderung Nettovermögen; or rows/categories of it. Each column is the
   sum of that month (a year column: of its months in view); default the last twelve closed months.
 - **Aufteilung** (horizontal bars, largest first): one period's expenses or income by positions or categories ("Ausgaben nach
   Positionen", default the last twelve closed months), or the assets at one month-end by positions or accounts ("Vermögen nach

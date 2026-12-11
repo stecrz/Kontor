@@ -44,15 +44,15 @@ with a rule of their own keep it, unless the user chooses "Ersetzen" when asked.
 Three key figures of the plan, each over the next 12 plan months (the months named in its tooltip). Sparquote: Überschuss ÷
 Einnahmen of those months, in % (Überschuss = Einnahmen + Ausgaben, expenses negative; interest and dividends received are not
 in either – they stand under Investitionen, DRS 21); "–" without planned income. Reichweite: the
-bank balance at the end of the running month ÷ the planned average fall of the bank balance per month (the row "Veränderung
-Bankguthaben" of those months) = how many months the money lasts; "–" when the bank balance does not fall in the plan; 0 when it is
+cash at the end of the running month ÷ the planned average fall of cash per month (the row "Veränderung
+Zahlungsmittel" of those months) = how many months the money lasts; "–" when cash does not fall in the plan; 0 when it is
 already at or below zero. Zinslast: planned interest on loans (the interest rows of Finanzierung, as a positive amount) ÷ Einnahmen of
 those months, in %; "–" without planned income. Plan values with overrides count as they stand; "inflationsbereinigt" does not change
 them.
 
 ## planning.table — Tabelle (Plan)
 The cash flow table of the area (same rows and levels as on the page Cashflow: Überschuss with Einnahmen and Ausgaben and their
-positions, Investitionen, Finanzierung, Unklar, Veränderung Bankguthaben, Umschichtungen, Wertänderungen, Veränderung Nettovermögen;
+positions, Investitionen, Finanzierung, Unklar, Veränderung Zahlungsmittel, Umschichtungen, Wertänderungen, Veränderung Nettovermögen;
 opened at the level "Positionen", "Details" shows the categories). Columns: the actual months (the running month faded), then the plan
 months with a tinted background (headings hatched), year columns "Σ 2026" (the running year "Ist + Plan"). Figures without a + sign.
 
@@ -64,7 +64,7 @@ months it adds up, how many of them are your own, the rule. A cell with a bar at
 "überschrieben"); "Vorschlagswerte zeigen" shows Kontor's suggestion small below every plan value. Rows from elsewhere: a loan's rows
 by the loan schedule, a property's rows by its calculation, planned events as "Ereignis: <text>". Not planned (0) unless given a rule:
 Wertänderungen, Unklar, contributions and withdrawals, loans taken up, transfers into or out of accounts. The sums follow from the rows:
-Veränderung Bankguthaben = the planned rows; "Bankguthaben am Ende" = the month before + that change; "Nettovermögen am Ende" = planned
+Veränderung Zahlungsmittel = the planned rows; "Zahlungsmittel am Ende" = the month before + that change; "Nettovermögen am Ende" = planned
 cash + projected balance of every account + planned contributions into participations held here (a planned payment to another area
 of the user's, or to a company not kept here, lowers the planned net worth as it does in the actual months); Wertänderungen in plan
 columns = planned changes in value without a row of their own. "inflationsbereinigt": each plan value × (1 + inflation)^(−n/12); the rows Anfang/Ende hidden. While it is on,
@@ -153,7 +153,7 @@ the plan columns and in the projected net worth.
 ## planning.events — Geplante Ereignisse
 One line per planned event, the last one empty for a new event. Fields: "Bezeichnung", kind (Umschichtung, Ausgabe, Einnahme),
 "Betrag" (€), "Monat" (its first month), repetition (einmalig, monatlich, je Quartal, jährlich), "bis" (the last month; empty = to
-the end of the plan), "Von" → "Nach" (accounts; empty = "Bankguthaben (Bereich)", the area's cash; "fehlt: <name>" = the account
+the end of the plan), "Von" → "Nach" (accounts; empty = "Zahlungsmittel (Bereich)", the area's cash; "fehlt: <name>" = the account
 stored for the event is not in the area any more – it counts as the area's cash until another is chosen), "aktiv" (inactive events
 do not count). Only plan months count; "Monat" and "bis" are months as JJJJ-MM (anything else is refused), a new event starts in
 the first plan month.

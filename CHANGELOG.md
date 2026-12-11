@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.20 (2026-12-11 23:58)
+- Bilanz, Cashflow, Planung: „Zahlungsmittel“ statt „Bankguthaben“
+
 ## 3.18.19 (2026-12-11 23:47)
 - KI-Assistent: llama.cpp ließ sich bei „Automatisch laden“ nicht laden („keine fertige Version“) – Kontor sucht jetzt weiter zurück nach einer zwei Tage alten Version
 - Entwicklung: Zufallsfälle der llama.cpp-Fassungen im Nachtlauf

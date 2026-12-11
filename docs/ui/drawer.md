@@ -86,7 +86,7 @@ Umsätze & Belege; a list that could not be loaded shows the reason instead.
 
 ## drawer.check — Abgleich mit der Bilanz
 The check of the cash flow against the balance sheet for one column (title "Abgleich mit der Bilanz · Okt 26"), opened from a
-check row of the cash flow – for the bank balances (their change against the cash rows) or for net worth (its change against the
+check row of the cash flow – for cash (its change against the cash rows) or for net worth (its change against the
 rows that change it). At the top the reasons for the difference, each "reason: amount €" (with the month when the column spans
 several): Kategorie „Nicht berücksichtigen" (transactions left out on purpose), Geld in Transit über das Monatsende, Korrektur
 Kontostand / Anfangssaldo / Wertänderung of an account, Kontostand unbekannt (accounts with a known balance in only one of the two
