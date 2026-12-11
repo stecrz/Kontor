@@ -52,6 +52,14 @@ Bereich"); within an area the accounts in MoneyMoney's order.
 In the Bereich, Position and Verlauf menus "(Vorschlag)" marks Kontor's proposal (from name, type, group, portfolio); a dashed
 border means the proposal is chosen, a solid border the user's own choice.
 
+### accounts.accounts.merged — Zusammengefasste Konten
+Below the table: accounts shown as one row in the balance sheet (balance.table.merged), one line per combination – its name
+in the balance sheet (empty: the grey text is the name it gets, that of its newest account), its accounts as chips (✕ takes
+one out), a menu to add an account (only accounts in no other combination, of the same area and position as those in it, as
+chosen in the table above), ✕ at the end separates them again. "getrennt" (yellow) = its accounts are in different areas or
+positions now: the balance sheet shows each part apart. Display only – figures, cash flow, rules and MoneyMoney stay per
+account; saved with the page.
+
 ## accounts.history — Kontostände
 Where the history of balances comes from beyond what MoneyMoney's interface gives: once from MoneyMoney's database file, for
 portfolios from Kontor's own monthly records, and from a file with month-end balances. Each month-end balance taken over counts

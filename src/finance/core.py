@@ -47,7 +47,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "areas": [],
     "real_estate": [],
     "balance": {"months_back": 0, "roles": {}, "history_source": {},
-               "inactive_months": 12, "hidden_accounts": [], "always_show": [], "view": "positions"},
+               "inactive_months": 12, "hidden_accounts": [], "always_show": [], "view": "positions",
+               "merged": []},        # accounts shown as one in the balance sheet: {"id", "name" (yours, else ""), "accounts": [ref]}
     "cashflow": {"positions": {}, "category_to_account": {},
                      "recipient_to_account": {},      # per area: recipient (IBAN, else name) -> the account saving goes into | "external"
                      "transfer_categories": ["Umbuchung"], "transfer_pairing": True, "pairing_manual_accounts": True},
@@ -66,6 +67,7 @@ REF_FIELDS = [
 ]
 
 
+MERGED_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")    # a combination of accounts (balance.merged): its id
 MONTHS_MAX = 1200                               # months a setting may name (balance.months_back, inactive_months)
 
 
@@ -240,6 +242,22 @@ def _shape(cfg: dict) -> dict:
         for f in ("hidden_accounts", "always_show"):
             if f in bil:
                 bil[f] = texts(bil[f])
+        if "merged" in bil:             # an id of letters, digits, - and _; an account in one combination only (the first)
+            groups, ids, taken = [], set(), set()
+            for g in dicts(bil["merged"]):
+                gid, accs, heads = text(g.get("id")).strip(), [], set()
+                if not MERGED_ID.fullmatch(gid) or gid in ids:      # (a line left out takes no account)
+                    continue
+                for r in texts(g.get("accounts")):
+                    head = r.split("|")[0].strip()
+                    if head and head not in taken and head not in heads:
+                        heads.add(head)
+                        accs.append(r)
+                if accs:
+                    taken |= heads
+                    ids.add(gid)
+                    groups.append({"id": gid, "name": " ".join(text(g.get("name")).split())[:80], "accounts": accs})
+            bil["merged"] = groups
         for f in ("months_back", "inactive_months"):         # months: none, or up to a hundred years (more would only make Kontor count)
             if f in bil and not (number(bil[f]) is not None and 0 <= bil[f] <= MONTHS_MAX):
                 bil.pop(f)
@@ -1073,6 +1091,15 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             add("error", tr("s_unbekannte_verlaufsquelle_s_fuer_s") % (v, k))
     for k in (bil.get("hidden_accounts") or []) + (bil.get("always_show") or []):
         setting(tr("s_chk_bilanz_anzeige"), k)
+    area_of = {a.uuid: b["id"] for b in bereiche for a in b["leaves"]}
+    for g in bil.get("merged") or []:
+        if not isinstance(g, dict):
+            continue
+        what = tr("s_chk_zusammengefasst") % g["name"] if g.get("name") else tr("s_chk_zusammengefasst_0")
+        found = [a for a in (setting(what, r, group_ok=False) for r in g.get("accounts") or []) if a is not None and not a.group]
+        # shown as one only within one area and one position: accounts of several stand apart (each part on its own)
+        if len({(area_of.get(a.uuid), roles.get(a.uuid)) for a in found}) > 1:
+            add("warning", tr("s_zusammengefasst_getrennt") % ", ".join(a.name for a in found))
     for im in config.get("real_estate") or []:
         n = im.get("name") or "?"
         if im.get("property_account"):
@@ -1468,8 +1495,10 @@ def prune_account_settings(config: dict, ledger: Optional[Ledger]) -> dict:
 
     def known(r) -> bool:
         return not account_deleted(ledger, r)
+    merged = [g for g in bil.get("merged") or [] if isinstance(g, dict) and isinstance(g.get("accounts"), list)]
     refs = [k for key in ("roles", "history_source") if isinstance(bil.get(key), dict) for k in bil[key] if not str(k).startswith("_")] \
-        + [r for key in ("hidden_accounts", "always_show") if isinstance(bil.get(key), list) for r in bil[key]]
+        + [r for key in ("hidden_accounts", "always_show") if isinstance(bil.get(key), list) for r in bil[key]] \
+        + [r for g in merged for r in g["accounts"]]
     lost = len({str(r).split("|")[0].strip() for r in refs if not known(r)})
     if lost > max(3, len({str(r).split("|")[0].strip() for r in refs}) // 2):     # other accounts altogether (another database open): nothing is dropped
         return config
@@ -1479,7 +1508,36 @@ def prune_account_settings(config: dict, ledger: Optional[Ledger]) -> dict:
     for key in ("hidden_accounts", "always_show"):
         if isinstance(bil.get(key), list):
             bil[key] = [r for r in bil[key] if known(r)]
+    if "merged" in bil:                 # a combination keeps the accounts still there (none left: it goes)
+        bil["merged"] = [g for g in (dict(g, accounts=[r for r in g["accounts"] if known(r)]) for g in merged) if g["accounts"]]
     return cfg
+
+
+def merged_groups(config: dict, ledger: Optional[Ledger]) -> List[dict]:
+    """The combinations of accounts (Konten & Regeln -> Konten: balance.merged) with their accounts' ids, as the report shows
+    them (report.merged_accounts): [{"id", "name", "members": [uuid, ...]}]. An account not found (deleted in MoneyMoney) or
+    a group of accounts is left out; without MoneyMoney read, the id of each reference counts."""
+    out: List[dict] = []
+    for g in (config.get("balance") or {}).get("merged") or []:
+        if not isinstance(g, dict):
+            continue
+        members: List[str] = []
+        for r in g.get("accounts") or []:
+            if not isinstance(r, str):
+                continue
+            if ledger is None:
+                u = r.split("|")[0].strip()
+            else:
+                try:
+                    a = ledger.resolve(r)
+                except KeyError:
+                    continue
+                u = "" if a.group else a.uuid
+            if u and u not in members:
+                members.append(u)
+        if members:
+            out.append({"id": str(g.get("id") or ""), "name": str(g.get("name") or ""), "members": members})
+    return out
 
 
 def positions_overview(ledger: Ledger, config: dict, categories: List[dict], today: date) -> dict:
@@ -2177,6 +2235,9 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
     for key in ("roles", "history_source", "accounts_mapping"):
         if bil.get(key):
             bil[key] = {(fn("balance." + key, k) if not k.startswith("_") else k): v for k, v in bil[key].items()}
+    for g in bil.get("merged") or []:
+        if isinstance(g, dict) and isinstance(g.get("accounts"), list):
+            g["accounts"] = [fn("balance.merged", x) for x in g["accounts"]]
     for im in cfg.get("real_estate") or []:
         if im.get("property_account"):
             im["property_account"] = fn("real_estate.property_account", im["property_account"])

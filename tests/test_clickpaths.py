@@ -89,7 +89,7 @@ SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "
 TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
-           "#main tr.pos td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
+           "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, #ums-more, "          # Umsätze & Belege: a column's order, either way; more rows
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas

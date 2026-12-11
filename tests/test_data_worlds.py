@@ -201,6 +201,7 @@ def check_figures(t, run):
             euro = round(sum(a["balance"][0][0] for a in w.accounts if a["uuid"] in mine and not a["group"] and a["currency"] == "EUR"), 2)
             now = max(m for m in nw if m <= w.today.strftime("%Y-%m"))
             t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (at, now))
+        check_merged(t, w, area, at)
         out = (area.get("balance") or {}).get("outside") or []
         for r in out:
             if accounts.get(r.get("id"), {}).get("currency", "EUR") != "EUR":
@@ -219,6 +220,37 @@ def check_figures(t, run):
         shown = {r.get("id") for area in ds["areas"].values() for r in (area.get("balance") or {}).get("outside") or []}
         t.assertLessEqual({a["uuid"] for a in foreign}, shown, "other currencies apart")
     return ds
+
+
+def check_merged(t, w, area, at):
+    """Accounts shown as one: of each line the accounts of this area, by position (two or more each, an account in one row
+    only, in the order of the balance sheet); each month the sum of what its accounts show (unknown where none is known), the
+    plan likewise -- and the accounts themselves stay rows of their own (only shown as one)."""
+    bal = area.get("balance") or {}
+    rows = [r for r in bal.get("rows") or [] if not r.get("group") and not r.get("transit")]
+    at_row = {r["id"]: i for i, r in enumerate(rows)}
+    proj = {r["id"]: r.get("amounts") or {} for r in (bal.get("projection") or {}).get("rows") or [] if not r.get("group")}
+    want, taken = [], set()
+    for g in core.shape(w.config(""))["balance"]["merged"]:           # (as saved: an account in the first line only)
+        us = [u for u in dict.fromkeys(r.split(" | ")[0] for r in g["accounts"]) if u in at_row and u not in taken]
+        roles = sorted({rows[at_row[u]]["role"] for u in us})
+        for role in roles:
+            mine = sorted((u for u in us if rows[at_row[u]]["role"] == role), key=at_row.get)
+            if len(mine) > 1:
+                taken.update(mine)
+                want.append(("m:" + g["id"] + (":" + role if len(roles) > 1 else ""), role, mine))
+    got = bal.get("merged") or []
+    t.assertEqual([(m["id"], m["role"], m["members"]) for m in got], want, "%s: combined accounts" % at)
+    for m in got:
+        for key, series in (("amounts", lambda u: rows[at_row[u]].get("amounts") or {}), ("plan", lambda u: proj.get(u) or {})):
+            months = {k for u in m["members"] for k in series(u)}
+            t.assertEqual(set(m[key]), months, "%s %s: months of %s" % (at, m["id"], key))
+            for k in months:
+                known = [series(u)[k] for u in m["members"] if series(u).get(k) is not None]
+                if known:
+                    t.assertAlmostEqual(m[key][k], round(sum(known), 2), 2, "%s %s %s %s" % (at, m["id"], key, k))
+                else:
+                    t.assertIsNone(m[key][k], "%s %s %s %s: unknown" % (at, m["id"], key, k))
 
 
 def uid_area(w, key):

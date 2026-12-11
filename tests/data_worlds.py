@@ -627,7 +627,7 @@ class World:
                        "interest": {"model": "yearly_base", "rate_list": [{"from_date": ln["buy"].isoformat(), "percent": 3.0}], "booking_day": "with_payment"},
                        "booking": {"counterparty": self.payee("seller"), "category_repayment": "Umbuchung", "category_interest": "Finanzierung\\Zinsen"}}
                       for ln in self.loans],
-            "balance": {"months_back": max(13, min(60, self.months + 1))},
+            "balance": {"months_back": max(13, min(60, self.months + 1)), "merged": self.merged()},
             "cashflow": {"category_to_account": {"Investments\\ETF": self.ref("priv.depot")}} if any(x[0] == "priv.depot" for x in self.layout) else {},
             "real_estate": [self._property(i, p) for i, p in enumerate(self.properties)],
             "updates": {"check_mode": "aus"},
@@ -635,6 +635,17 @@ class World:
             "ui": {"lock_minutes": 15, "port": 0},
         }
         return cfg
+
+    def merged(self) -> List[dict]:
+        """Accounts shown as one (Konten & Regeln -> Konten): drawn from the label alone (the world stays the one it was) --
+        none, or up to three lines of two to four accounts, at times of several areas or positions, an account in two lines."""
+        rnd = random.Random("merged " + self.label)
+        leaves = [x[0] for x in self.ordered_layout() if not x[4]]
+        out = []
+        for i in range(rnd.choice([0, 0, 1, 2, 3]) if len(leaves) > 1 else 0):
+            keys = rnd.sample(leaves, min(len(leaves), rnd.choice([2, 2, 3, 4])))
+            out.append({"id": "dw%d" % i, "name": rnd.choice(["", "", "Zusammen %d" % (i + 1)]), "accounts": [self.ref(k) for k in keys]})
+        return out
 
     def _property(self, i: int, p: dict) -> dict:
         name = self.nm("Lindenhof", "Wohn- und Geschäftshaus Lindenhof 3–7 mit Hinterhaus")

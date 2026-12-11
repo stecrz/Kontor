@@ -119,6 +119,7 @@ class World:
     def __init__(self, seed, privates=None, companies=None, owners=None):
         """A world at random from a seed -- or (privates given) just these areas and owners, without bookings."""
         rnd = self.rnd = random.Random(seed)
+        self.seed = seed
         self.accounts = {}              # key -> (name, area, role, iban, kind)
         self.uid = {}                   # key (or an area) -> its id in MoneyMoney
         self.txs = []                   # (id, key, day, amount, extra)
@@ -618,7 +619,15 @@ class World:
                   "accounts": [self.uid[a]], **({} if a in self.privates else {"share": round(sum(self.owners[a].values()) / len(self.owners[a]), 4)})}
                  for a in self.areas]
         companies = [{"area": self.uid[c], "participation": self.uid[self.holder[c] + "|stake:" + c]} for c in self.companies]
-        return {"balance": {"roles": roles}, "areas": areas, "companies": companies}
+        # accounts shown as one (Konten & Regeln -> Konten): drawn apart (the world stays the one it was), of one area and
+        # position each -- the click paths open and close them
+        pick, by = random.Random("merged %r" % (self.seed,)), {}
+        for k, v in sorted(self.accounts.items()):
+            by.setdefault((v[1], v[2]), []).append(k)
+        two = [ks for ks in by.values() if len(ks) > 1]
+        merged = [{"id": "w%d" % i, "name": pick.choice(["", "Zusammen"]), "accounts": [self.uid[k] for k in pick.sample(ks, min(len(ks), pick.choice([2, 3])))]}
+                  for i, ks in enumerate(pick.sample(two, min(len(two), pick.choice([0, 1, 2]))))]
+        return {"balance": {"roles": roles, "merged": merged}, "areas": areas, "companies": companies}
 
     def config(self):
         s = self.settings()

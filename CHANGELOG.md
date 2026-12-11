@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.23 (2026-12-12 00:28)
+- Bilanz: Konten zusammenfassen – eine Zeile mit der Summe, Klick auf den Namen klappt die Konten auf; einrichten unter Konten & Regeln → Konten
+- Excel-Export: zusammengefasste Konten wie in der Bilanz
+
 ## 3.18.22 (2026-12-12 00:13)
 - Datenstand: Abgleich sofort, sobald MoneyMoney alle Konten abgerufen hat – sonst nach 30 s statt 45 s
 - Datenstand: Wechsel zu Kontor gleicht neue Stände sofort ab – kein „Sync“ mehr nötig

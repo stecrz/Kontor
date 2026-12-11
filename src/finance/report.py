@@ -383,6 +383,40 @@ def balance_history(ledger: Ledger, leaves: List[Account], months: List[Tuple[in
     return hist, warnings, quelle, fortgeschrieben
 
 
+def merged_accounts(area: dict, groups: List[dict]) -> List[dict]:
+    """Accounts you combined (Konten & Regeln -> Konten: balance.merged; groups as core.merged_groups gives them) as one row of
+    the balance sheet -- for the display only: every figure stays reckoned per account, nothing is left out or counted twice.
+    Of each combination the accounts of this area that stand in one position (in two positions: each part its own row; an
+    account alone: none), in the order of the balance sheet. Per month the sum of what is known (unknown where none of them is
+    known); "plan": the same of the projection (apply_plan has run). The id: "m:<id>", with ":<position>" where it is split."""
+    bal = area.get("balance") or {}
+    rows = [r for r in bal.get("rows") or [] if not r.get("group") and not r.get("transit")]
+    at = {r["id"]: i for i, r in enumerate(rows)}
+    proj = {r["id"]: r.get("amounts") or {} for r in ((bal.get("projection") or {}).get("rows") or []) if not r.get("group")}
+
+    def total(series: List[Dict[str, Any]]) -> Dict[str, Optional[float]]:
+        out: Dict[str, Optional[float]] = {}
+        for mk in sorted({k for s in series for k in s}):
+            known = [s[mk] for s in series if s.get(mk) is not None]
+            out[mk] = round(sum(known), 2) if known else None
+        return out
+    out, taken = [], set()
+    for g in groups:
+        by_role: Dict[str, List[str]] = {}
+        for u in g.get("members") or []:
+            if u in at and u not in taken:
+                by_role.setdefault(rows[at[u]]["role"], []).append(u)
+        for role, us in by_role.items():
+            if len(us) < 2:
+                continue
+            us.sort(key=lambda u: at[u])
+            taken.update(us)
+            out.append({"id": "m:" + str(g.get("id")) + (":" + role if len(by_role) > 1 else ""), "name": str(g.get("name") or ""), "role": role,
+                        "members": us, "amounts": total([rows[at[u]].get("amounts") or {} for u in us]),
+                        "plan": total([proj[u] for u in us if u in proj])})
+    return out
+
+
 def account_months(ledger: Ledger, acc: Account, today: date, extra_keys=()) -> List[Tuple[int, int]]:
     """The months of an account's history view: from its first booking or the first known value on, at least 12. A key that
     is no month (YYYY-MM, 01 to 12) never counts: from a month 13 the count went on without end."""

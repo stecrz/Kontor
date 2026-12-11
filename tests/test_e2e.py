@@ -1230,6 +1230,105 @@ class IncrementalReadTests(unittest.TestCase):
         self.assertEqual(core.prune_account_settings(cfg4, led), cfg4)
 
 
+class MergedAccountsTests(unittest.TestCase):
+    """Konten zusammenfassen (balance.merged): only shown as one row -- the setting is shaped (ids, one combination per account),
+    follows deleted and renamed accounts, warns where accounts stand apart; the row adds up to the cent, splits by position,
+    keeps unknown unknown; its name is yours, else the newest account's with a balance in the columns shown."""
+    def setUp(self):
+        reset_mock(); patch_today()
+        self.cfg = core.merged_config(config_for_test("/tmp/kontor-belege-test"))
+
+    @staticmethod
+    def ref(key, name=None):
+        return F.uid(key) + " | " + (name or key)
+
+    def test_setting_shaped(self):
+        a, b, c = self.ref("priv.giro"), self.ref("priv.tr"), self.ref("priv.depot")
+        got = core.shape({"balance": {"merged": [
+            {"id": "g1", "name": "  Alt \n und   neu ", "accounts": [a, b, 5, None, a]},
+            {"id": "g1", "name": "dieselbe id", "accounts": [c]},                     # the id once
+            {"id": "x y", "accounts": [c]}, {"id": "", "accounts": [c]}, {"id": "z" * 41, "accounts": [c]},   # no id of that kind
+            {"id": "g2", "name": "N" * 120, "accounts": [F.uid("priv.giro") + " | anderer Name", c]},       # an account in one only
+            {"id": "g3", "accounts": []}, {"id": "g4"}, "kein Eintrag", 7]}})
+        self.assertEqual(got["balance"]["merged"], [{"id": "g1", "name": "Alt und neu", "accounts": [a, b]},
+                                                    {"id": "g2", "name": "N" * 80, "accounts": [c]}])
+        self.assertNotIn("merged", core.shape({"balance": {"merged": "nichts"}})["balance"])       # of the wrong kind: none
+        self.assertEqual(core.merged_config({})["balance"]["merged"], [])
+
+    def test_groups_follow_the_accounts(self):
+        led = core.fetch(MockBridge(True), self.cfg, TODAY)
+        gone = "0d8ae4d1-0000-4000-8000-000000000000 | Gibt es nicht mehr"
+        cfg = copy.deepcopy(self.cfg)
+        cfg["balance"]["merged"] = [
+            {"id": "g1", "name": "", "accounts": [F.uid("priv.tr") + " | alter Name", self.ref("priv.giro"), gone, F.uid("priv") + " | Privat"]},
+            {"id": "g2", "name": "Nur weg", "accounts": [gone.replace("0d8ae4d1", "0d8ae4d2")]}]
+        # the accounts by their id (a name changed in MoneyMoney does not matter), a deleted one or a group left out
+        self.assertEqual(core.merged_groups(cfg, led), [{"id": "g1", "name": "", "members": [F.uid("priv.tr"), F.uid("priv.giro")]}])
+        self.assertEqual([g["members"] for g in core.merged_groups(cfg, None)][0][:2], [F.uid("priv.tr"), F.uid("priv.giro")])
+        self.assertEqual(core.merged_groups({"balance": {"merged": ["x", {"id": "g", "accounts": [3]}]}}, led), [])
+        # deleted in MoneyMoney: gone with the next save, a combination left without accounts with it
+        out = core.prune_account_settings(cfg, led)["balance"]["merged"]
+        self.assertEqual(out, [{"id": "g1", "name": "", "accounts": [F.uid("priv.tr") + " | alter Name", self.ref("priv.giro"), F.uid("priv") + " | Privat"]}])
+        # a package for another Mac: the accounts by name, read back by name
+        pkg = core.export_package(cfg, "Vorlage", strip_uuids=True, ledger=led)
+        names = pkg["config"]["balance"]["merged"][0]["accounts"]
+        self.assertTrue(all("|" not in r for r in names) and len(names) == 4, names)
+        got, unresolved, _ = core.import_package(core.merged_config({}), pkg, led, "replace")
+        self.assertEqual(got["balance"]["merged"][0]["accounts"][:2], [F.uid("priv.tr") + " | Broker Giro", F.uid("priv.giro") + " | Hausbank Giro"])
+
+    def test_findings(self):
+        led = core.fetch(MockBridge(True), self.cfg, TODAY)
+        def found(groups):
+            cfg = copy.deepcopy(self.cfg); cfg["balance"]["merged"] = groups
+            return [f for f in core.check_config(led, [], core.merged_config(cfg)) if "usammengefasst" in f["text"] and f["severity"] != "ok"]
+        self.assertEqual(found([{"id": "g", "name": "", "accounts": [self.ref("priv.giro"), self.ref("priv.tr")]}]), [])
+        # another position, another area: a warning (each part stands on its own); an account not there: as every setting
+        for other in ("priv.depot", "gb.kk"):
+            f = found([{"id": "g", "name": "", "accounts": [self.ref("priv.giro"), self.ref(other)]}])
+            self.assertEqual([x["severity"] for x in f], ["warning"], f)
+        f = found([{"id": "g", "name": "Eins", "accounts": [self.ref("priv.giro"), "Konto das es nie gab"]}])
+        self.assertEqual([x["severity"] for x in f], ["error"], f); self.assertIn("„Eins“", f[0]["text"])
+        f = found([{"id": "m1x", "name": "", "accounts": ["Konto das es nie gab"]}])            # without a name: not its id
+        self.assertEqual([x["severity"] for x in f], ["error"], f); self.assertNotIn("m1x", f[0]["text"])
+
+    def test_row_adds_up(self):
+        import report
+        row = lambda i, role, am, **k: dict({"id": i, "name": i.upper(), "role": role, "group": False, "amounts": am}, **k)
+        area = {"balance": {"rows": [
+            {"id": "cash", "group": True, "role": "cash", "amounts": {}},
+            row("a", "cash", {"2024-01": 100.1, "2024-02": 0.0, "2024-05": None}),
+            row("t", "cash", {"2024-01": 9.0}, transit=True),
+            row("b", "cash", {"2024-02": 50.2, "2024-03": 60.35, "2024-05": None}),
+            row("c", "securities", {"2024-01": 0.1}), row("d", "cash", {"2024-01": 1.0}), row("e", "securities", {"2024-01": 0.2}),
+            row("f", "cash", {"2024-01": 7.0})],
+            "projection": {"rows": [{"id": "a", "group": False, "amounts": {"2024-06": 0.0}}, {"id": "b", "group": False, "amounts": {"2024-06": 70.15}}]}}}
+        got = report.merged_accounts(area, [
+            {"id": "g1", "name": "", "members": ["b", "a", "zz"]},                # order of the balance sheet; not in this area: left out
+            {"id": "g2", "name": "Gemischt", "members": ["c", "d", "e"]},          # two positions: each part, the one alone none
+            {"id": "g3", "name": "", "members": ["a", "f"]},                       # a in g1 already: f alone, no row
+            {"id": "g4", "name": "", "members": ["t", "f"]}])                      # money in transit is no account
+        self.assertEqual(got, [
+            {"id": "m:g1", "name": "", "role": "cash", "members": ["a", "b"],
+             "amounts": {"2024-01": 100.1, "2024-02": 50.2, "2024-03": 60.35, "2024-05": None}, "plan": {"2024-06": 70.15}},
+            {"id": "m:g2:securities", "name": "Gemischt", "role": "securities", "members": ["c", "e"], "amounts": {"2024-01": 0.3}, "plan": {}}])
+        self.assertEqual(report.merged_accounts({}, [{"id": "g", "members": ["a", "b"]}]), [])
+
+    def test_name(self):
+        import service as MS
+        old = {"name": "Alt", "amounts": {"2023-11": 400.0, "2023-12": 500.0, "2024-06": 0.0, "2024-12": 0.0}}
+        new = {"name": "Neu", "amounts": {"2024-05": 0.0, "2024-06": 520.0, "2024-12": 600.0}}
+        val = lambda r: r["amounts"]
+        y = lambda *ys: [(x, [x + "-%02d" % m for m in range(1, 13)], False) for x in ys]
+        self.assertEqual(MS.merged_name({"name": ""}, [old, new], val, y("2023")), "Alt")        # 2023 alone: the account of then
+        self.assertEqual(MS.merged_name({"name": ""}, [old, new], val, y("2023", "2024")), "Neu")
+        self.assertEqual(MS.merged_name({"name": ""}, [old, new], val, y("2025")), "Neu")         # none with a balance: the newest
+        self.assertEqual(MS.merged_name({"name": "Mein Konto"}, [old, new], val, y("2023")), "Mein Konto")
+        both = {"name": "Auch neu", "amounts": {"2024-06": 1.0}}                                   # the same month: the later in order
+        self.assertEqual(MS.merged_name({"name": ""}, [both, new], val, y("2024")), "Neu")
+        self.assertEqual(MS.merged_name({"name": ""}, [new, both], val, y("2024")), "Auch neu")
+        self.assertEqual(MS.merged_name({"name": ""}, [], val, y("2024")), "")
+
+
 class _AppBase(unittest.TestCase):
     """Gemeinsamer Aufbau: Dienst auf freiem Port, Cookie-Jar, CSRF."""
 
@@ -1413,6 +1512,55 @@ class AppTests(_AppBase):
         same = copy.deepcopy(drawn); same.setdefault("schedule", {})["interval_minutes"] = 45
         self.assertEqual(self.call("/api/config", {"config": same, "anyway": True, "seen": drawn}, method="PUT")[0], 200)
         self.assertIn("neu", [b["id"] for b in self.app.config["areas"]])
+
+    def test_merged_accounts_shown_as_one(self):
+        """Combined accounts: one row in the balance sheet with the sum of theirs (the plan too), every figure stays per account
+        (rows, net worth, cash flow unchanged); the workbook shows the row in the place of the first, its accounts below it,
+        open as on the page; undone, all is as before."""
+        import service as MS
+        self.login(); self.run_and_wait()
+        prv = F.uid("priv")
+        before = self.call("/api/dataset")[1]["areas"][prv]
+        self.assertEqual(before["balance"]["merged"], [])
+        cfg = copy.deepcopy(self.app.config)
+        cfg["balance"]["merged"] = [{"id": "mg", "name": "", "accounts": [F.uid("priv.tr") + " | Broker Giro", F.uid("priv.giro") + " | Hausbank Giro"]},
+                                    {"id": "md", "name": "Darlehen Beta", "accounts": [F.uid("gb.d1") + " | x", F.uid("gb.d2") + " | y"]}]
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        ds = self.call("/api/dataset")[1]
+        b = ds["areas"][prv]["balance"]
+        m, = b["merged"]
+        self.assertEqual((m["id"], m["role"], m["members"]), ("m:mg", "cash", [F.uid("priv.giro"), F.uid("priv.tr")]))
+        by = {r["id"]: r for r in b["rows"]}
+        for k in set(by[F.uid("priv.giro")]["amounts"]) | set(by[F.uid("priv.tr")]["amounts"]):
+            parts = [by[u]["amounts"].get(k) for u in m["members"] if by[u]["amounts"].get(k) is not None]
+            self.assertAlmostEqual(m["amounts"][k], sum(parts), places=2)
+        self.assertEqual(m["plan"], {})                     # bank accounts are planned as their position, not each
+        gb = ds["areas"][F.uid("gb")]["balance"]; d, = gb["merged"]                      # loans each: the plan adds up too
+        proj = {r["id"]: r["amounts"] for r in gb["projection"]["rows"]}
+        self.assertEqual((d["name"], d["role"], sorted(d["plan"])), ("Darlehen Beta", "liabilities", sorted(proj[F.uid("gb.d1")])))
+        for k in d["plan"]:
+            self.assertAlmostEqual(d["plan"][k], proj[F.uid("gb.d1")][k] + proj[F.uid("gb.d2")][k], places=2)
+        for k in ("rows", "net_worth"):                                          # only shown: nothing else changes
+            self.assertEqual(json.dumps(b[k], sort_keys=True), json.dumps(before["balance"][k], sort_keys=True), k)
+        self.assertEqual(json.dumps(ds["areas"][prv]["cashflow"], sort_keys=True), json.dumps(before["cashflow"], sort_keys=True))
+        # the workbook: one row in the place of the first account, named as the page names it, its accounts below (collapsed)
+        names = lambda sh: [str(r[0]) if r else "" for r in sh.rows]
+        sh = MS.export_sheets(self.app, "balance", None, "months", {"open": {"cash"}})[0]
+        n = names(sh); i = n.index("    Broker Giro")
+        self.assertEqual(n[i:i + 3], ["    Broker Giro", "        Hausbank Giro", "        Broker Giro"])
+        self.assertEqual(sh.levels[i:i + 3], [1, 2, 2]); self.assertNotIn(i, sh.hidden_rows)
+        self.assertTrue({i + 1, i + 2} <= sh.hidden_rows)
+        cols = [c for c in range(1, len(sh.header)) if sh.rows[i + 1][c] is not None and sh.rows[i + 2][c] is not None]
+        self.assertGreater(len(cols), 12)
+        for c in cols:
+            self.assertAlmostEqual(sh.rows[i][c], sh.rows[i + 1][c] + sh.rows[i + 2][c], places=2)
+        sh = MS.export_sheets(self.app, "balance", None, "months", {"open": {"cash"}, "mrg": {"m:mg"}})[0]
+        self.assertFalse({i + 1, i + 2} & sh.hidden_rows)
+        # undone: as before
+        cfg["balance"]["merged"] = []
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        self.assertEqual(self.call("/api/dataset")[1]["areas"][prv]["balance"]["merged"], [])
+        self.assertEqual(names(MS.export_sheets(self.app, "balance", None, "months", {"open": {"cash"}})[0])[i:i + 2], ["    Hausbank Giro", "    Broker Giro"])
 
     def test_receipt_pattern_only_known_placeholders(self):
         """A sub-folder pattern with braces around anything but the placeholders is not saved (at the Mac too)."""
@@ -10043,7 +10191,7 @@ class LockEmptiesTest(unittest.TestCase):
     # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
     KEEP = {"S": ["csrf", "bye", "tab", "sub", "area", "steuerEnt", "mode", "plan", "real", "realB", "all", "alleB", "proposal", "cfEbene", "planEbene", "cfZeit", "cfVon", "cfBis", "cfPieArt",
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
-                  "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen"],
+                  "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
             "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"]}
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
@@ -10425,6 +10573,76 @@ class LockEmptiesTest(unittest.TestCase):
                 b.close()
         finally:
             PageLogicBrowserTest._close(self, d, app, srv)
+
+
+class MergedAccountsBrowserTest(unittest.TestCase):
+    """Combined accounts on the page: one row with ▸ before the name; the name opens and closes its accounts, a value keeps
+    its own click (the chart, nothing opens); set up at the bottom of Konten -- the name grey from the newest account, ✕
+    takes an account out (the last one the line), "+" offers only accounts of the same area and position; saved with the page."""
+
+    def test_row_and_editor(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-mrg-")
+        store = new_store(d); cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["balance"]["merged"] = [{"id": "mg", "name": "", "accounts": [F.uid("priv.giro") + " | Hausbank Giro", F.uid("priv.tr") + " | Broker Giro"]}]
+        store.save("config.json", cfg); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                pg.goto(url + "#balance"); pg.wait_for_selector("tr.pos[data-pos='cash']")
+                pg.click("tr.pos[data-pos='cash'] td:first-child"); pg.wait_for_selector("tr.mrgr")
+                self.assertEqual(pg.locator("tr.mrgr .nm").first.text_content(), "Broker Giro")    # the newest (the same month: the later one)
+                self.assertEqual(pg.locator("tr.acct.mem").count(), 0)
+                self.assertIn("Hausbank Giro", pg.get_attribute("tr.mrgr td:first-child", "title") or "")
+                pg.click("tr.mrgr td:first-child .nm"); pg.wait_for_selector("tr.acct.mem")
+                self.assertEqual(pg.eval_on_selector_all("tr.acct.mem .nm", "els => els.map(e => e.textContent)"), ["Hausbank Giro", "Broker Giro"])
+                pg.locator("tr.mrgr td:not(:first-child)").nth(3).click(); pg.wait_for_timeout(300)              # a value: its own click, still open
+                self.assertEqual(pg.locator("tr.acct.mem").count(), 2)
+                pg.click("tr.mrgr td:first-child .nm"); pg.wait_for_function("!document.querySelector('tr.acct.mem')")
+                # the row is the sum of its accounts (each month shown)
+                self.assertTrue(pg.evaluate("""() => { const D = BB(), m = D.balance.merged[0], by = Object.fromEntries(D.balance.rows.map(r => [r.id, r]));
+                    return Object.keys(m.amounts).every(k => Math.abs((m.amounts[k] || 0) - m.members.reduce((s, u) => s + (by[u].amounts[k] || 0), 0)) < 0.005); }"""))
+                # Konten: the line, the name grey from the newest account
+                pg.goto(url + "#accounts"); pg.wait_for_selector("#mrg-list .mrg-item")
+                self.assertEqual(pg.get_attribute(".mrg-item .mrg-name", "placeholder"), "Broker Giro")
+                self.assertEqual(pg.locator(".mrg-item .chip").count(), 2)
+                pg.click(".mrg-item .chip:first-child .mrg-x"); self.assertEqual(pg.locator(".mrg-item .chip").count(), 1)
+                pg.click(".mrg-item .chip .mrg-x"); self.assertEqual(pg.locator(".mrg-item").count(), 0)     # the last account: the line goes
+                pg.click("#mrg-new"); pg.wait_for_selector(".mrg-item .mrg-add")
+                first = pg.eval_on_selector(".mrg-item .mrg-add", "s => [...s.options].slice(1).map(o => o.textContent)")
+                self.assertIn("Depot", first); self.assertIn("Hausbank Giro", first)
+                pg.select_option(".mrg-item .mrg-add", label="Hausbank Giro"); pg.wait_for_selector(".mrg-item .chip")
+                fit = pg.eval_on_selector(".mrg-item .mrg-add", "s => [...s.options].slice(1).map(o => o.textContent)")
+                self.assertEqual(fit, ["Broker Giro"])                                   # only bank accounts of this area
+                pg.select_option(".mrg-item .mrg-add", label="Broker Giro")
+                self.assertTrue(pg.eval_on_selector(".mrg-item .mrg-add", "s => s.disabled"))  # nothing more fits
+                pg.fill(".mrg-item .mrg-name", "Girokonto"); pg.click("#save-konten")
+                for _ in range(100):
+                    if (app.config.get("balance") or {}).get("merged") and app.config["balance"]["merged"][0]["name"] == "Girokonto":
+                        break
+                    pg.wait_for_timeout(100)
+                g, = app.config["balance"]["merged"]
+                self.assertEqual(([r.split("|")[0].strip() for r in g["accounts"]], g["name"]), ([F.uid("priv.giro"), F.uid("priv.tr")], "Girokonto"))
+                pg.wait_for_function("() => Object.values((S.DATA || {}).areas || {}).some(a => ((a.balance || {}).merged || []).some(m => m.name === 'Girokonto'))")
+                pg.goto(url + "#balance"); pg.wait_for_selector("tr.mrgr")                  # (the report built anew after saving)
+                self.assertEqual(pg.locator("tr.mrgr .nm").first.text_content(), "Girokonto")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
 
 
 class PagesAsSeenBrowserTest(unittest.TestCase):

@@ -116,8 +116,8 @@ year-end balance; the running year (faded, "Ist + Plan") its last month with a v
 plan years (hatched) their planned December. Green positive (assets), red negative (debts); "–" = no balance that month (e.g.
 before an account's first booking).
 Header cell "Position / Konto": ▸ opens all positions; the eye with a number shows empty and hidden accounts and securities –
-they count in every sum anyway. Rows: positions (balance.table.pos) with their accounts (balance.table.account), portfolios with
-their securities (balance.table.security), Geldtransit (balance.table.transit), the plan's contributions
+they count in every sum anyway. Rows: positions (balance.table.pos) with their accounts (balance.table.account), accounts
+combined into one row (balance.table.merged), portfolios with their securities (balance.table.security), Geldtransit (balance.table.transit), the plan's contributions
 (balance.table.contributions), Nettovermögen (balance.table.nw) with the equity ratio (balance.table.ekq), then what is outside
 net worth (balance.table.outside).
 
@@ -137,6 +137,16 @@ the first known value carried backwards (flat), not real balances – how the va
 the flat line there is no "unchanged". A portfolio has ▸ for its securities and their number ("(3)", "(2/3)" = 2 of 3 shown).
 Plan columns: the account's planned values from Planung where it has some; accounts of Zahlungsmittel have none (the position
 takes the planned cash).
+
+### balance.table.merged — Zusammengefasste Konten
+Several accounts of the position shown as one row (combined under Konten & Regeln → Konten, e.g. an old and a new account
+after a change of bank, or an account kept by hand before MoneyMoney fetched it). Only the display: every figure is still
+worked out per account, the cash flow keeps its rows per account, nothing is left out or counted twice. Values: per month end
+the sum of its accounts' balances (each from its own source, transactions or balances); "–" where none of them has a balance;
+plan columns: the sum of their planned values. Name: the one set for it, else that of its newest account with a balance in
+the last column shown (a view of an earlier year names the account of then). "(2)" = its number of accounts. Its hover text:
+when each account had a balance ("Jan 19 – Jun 24", "seit Jul 24" = until today). Opened (▸), its accounts stand below it as
+balance.table.account rows, a step further in. The position's sum and the net worth are the same either way.
 
 ### balance.table.security — Wertpapier
 A security of an opened portfolio: its value at each month end – past months from MoneyMoney's history or Kontor's monthly

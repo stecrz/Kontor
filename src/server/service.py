@@ -71,9 +71,9 @@ import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
-                     immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
+                     immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
-from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, role_label
+from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
 from model import own_marks
@@ -2659,6 +2659,12 @@ class App:
             if isinstance(wcfg, dict) and any(isinstance(v, dict) and v.get("area") for v in wcfg.values()):
                 bereiche[bid] = copy.deepcopy(raw["areas"][bid])
                 run(bid, fremd)
+        # accounts you combined: one row each in the balance sheet -- only shown so (every figure stays per account), after the
+        # planning, so the plan of the accounts adds up in it too
+        groups = merged_groups(self.config, self.ledger)
+        for b in bereiche.values():
+            if "error" not in b and isinstance(b.get("balance"), dict):
+                b["balance"]["merged"] = merged_accounts(b, groups)
         # Never a figure that is no number (Infinity, NaN -- from a balance beyond every range kept from before the limit of
         # number_in): JSON has neither, no page reads such an answer, every page stayed empty. The area whose figures they are
         # says so instead of its figures; anything else of the kind is unknown (null).
@@ -3148,6 +3154,21 @@ def _last(d: dict, months: List[str]):
         if d.get(m) is not None:
             return d[m]
     return None
+
+
+def merged_name(m: dict, members: List[dict], values: Callable[[dict], dict], cols: list) -> str:
+    """The name of accounts combined in a table with these columns, as the page names them (app.js mrgName): yours, else that
+    of the newest of them with a balance in the last column where any has one (2024 alone: the account of then), else the
+    newest. Newest: its first balance latest; the same month: the later one in MoneyMoney's order."""
+    if m.get("name"):
+        return m["name"]
+    start = lambda r: next((k for k in sorted(r.get("amounts") or {}) if abs((r["amounts"][k] or 0.0)) >= 0.005), "")
+    newest = lambda rs: max(enumerate(rs), key=lambda x: (start(x[1]), x[0]))[1]["name"]
+    for c in reversed(cols):
+        has = [r for r in members if abs(_last(values(r), c[1]) or 0.0) >= 0.005]
+        if has:
+            return newest(has)
+    return newest(members) if members else ""
 
 
 EXPORT_FILE_KEYS = {"balance": "xf_balance", "cashflow": "xf_cashflow", "planning": "xf_planning", "tax": "xf_tax", "transactions": "xf_transactions",
@@ -3886,18 +3907,38 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
                 bold.append(len(rows) - 1)
             if hide:
                 hidden.append(len(rows) - 1)
+        def account(r: dict, level: int, shown: bool) -> None:
+            """An account (one level below what holds it; shown: that is open) and the securities of a portfolio below it."""
+            skip = not v.get("all") and (r.get("inactive") or empty(allw(r)))
+            add("    " * level + r["name"], allw(r), level, not shown or skip)
+            dep_open = shown and not skip and r["id"] in v.get("dep", ())
+            for w in r.get("securities") or []:
+                gone = not v.get("all") and (empty(w["amounts"]) or not any(w["amounts"].get(m) not in (None, 0) for m in recent))
+                add("    " * (level + 1) + w["name"] + (" (%s)" % w["isin"] if w.get("isin") and w["isin"] != w["name"] else ""), w["amounts"],
+                    level + 1, not dep_open or gone)
+        # accounts you combined: one row in the place of the first, its accounts below it (open as on the page)
+        merged = {u: m for m in bil.get("merged") or [] for u in m.get("members") or []}
+        by_id = {r["id"]: r for r in bil.get("rows", []) if not r["group"]}
+        done: Set[str] = set()
         role_open = False
         for r in bil.get("rows", []):
             if r["group"]:
                 role_open = r["role"] in v.get("open", ())
                 add(r["name"], allw(r), 0, False, True)
                 continue
-            skip = not v.get("all") and (r.get("inactive") or empty(allw(r)))
-            add("    " + r["name"], allw(r), 1, not role_open or skip)
-            dep_open = role_open and not skip and r["id"] in v.get("dep", ())
-            for w in r.get("securities") or []:
-                gone = not v.get("all") and (empty(w["amounts"]) or not any(w["amounts"].get(m) not in (None, 0) for m in recent))
-                add("        " + w["name"] + (" (%s)" % w["isin"] if w.get("isin") and w["isin"] != w["name"] else ""), w["amounts"], 2, not dep_open or gone)
+            m = merged.get(r["id"])
+            if m is None:
+                account(r, 1, role_open)
+                continue
+            if m["id"] in done:
+                continue
+            done.add(m["id"])
+            mem = [by_id[u] for u in m["members"] if u in by_id]
+            w = dict(m.get("amounts") or {}, **(m.get("plan") or {}))
+            skip = not v.get("all") and (all(x.get("inactive") for x in mem) or empty(w))
+            add("    " + merged_name(m, mem, allw, cols), w, 1, not role_open or skip)
+            for x in mem:
+                account(x, 2, role_open and not skip and m["id"] in v.get("mrg", ()))
         nw = dict(bil.get("net_worth", {}), **((bil.get("projection") or {}).get("net_worth") or {}))
         add(tr("x_nettovermoegen"), nw, 0, False, True)
         add(tr("x_davon_liquide"), bil.get("liquid_net_worth", {}), 0, False)
@@ -4525,7 +4566,7 @@ def make_handler(app: App):
             if path.startswith("/api/export/"):
                 was = path[len("/api/export/"):].replace(".xlsx", "")
                 view = {"open": set((q.get("open") or "").split(",")) - {""}, "dep": set((q.get("dep") or "").split(",")) - {""}, "all": q.get("all") == "1",
-                        "real": q.get("real") == "1"}
+                        "mrg": set((q.get("mrg") or "").split(",")) - {""}, "real": q.get("real") == "1"}
                 data = workbook(export_sheets(app, was, q.get("area"), "years" if q.get("mode") == "years" else "months", view, q if was == "transactions" else None))
                 return self._raw(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                  {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s.xlsx" % (tr(EXPORT_FILE_KEYS[was]) if was in EXPORT_FILE_KEYS else was, date.today().isoformat()))})

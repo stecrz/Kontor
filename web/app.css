@@ -820,6 +820,7 @@ table.plain.im-years th:first-child, table.plain.im-years td:first-child { posit
 .pos .caret { display:inline-block; width:14px; color:var(--muted); }
 /* balance sheet: accounts a little indented under their position, securities further; long names shortened (full on hover) */
 .wrap tr.acct td:first-child, .wrap tr.transit td:first-child { padding-left:32px; } .wrap tr.wpr td:first-child { padding-left:50px; }
+.wrap tr.acct.mem td:first-child { padding-left:48px; } .wrap tr.wpr.mem td:first-child { padding-left:66px; }          /* accounts inside combined ones: a step further in */
 .wrap tr.acct .nm, .wrap tr.wpr .nm { display:inline-block; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
 .bil-tbl { --bil-w:250px; }
 @media (max-width:820px) { .bil-tbl { --bil-w:180px; }          /* the first column narrower: its head on two lines where it needs them (iPhone:
@@ -829,6 +830,7 @@ table.plain.im-years th:first-child, table.plain.im-years td:first-child { posit
 /* fixed width (no jumping when rows open), adjustable by dragging the edge of the header cell */
 .bil-tbl th:first-child, .bil-tbl td:first-child { width:var(--bil-w); min-width:var(--bil-w); max-width:var(--bil-w); white-space:nowrap; }
 .bil-tbl tr.acct .nm { max-width:calc(var(--bil-w) - 104px); } .bil-tbl tr.wpr .nm { max-width:calc(var(--bil-w) - 84px); }
+.bil-tbl tr.acct.mem .nm { max-width:calc(var(--bil-w) - 120px); } .bil-tbl tr.wpr.mem .nm { max-width:calc(var(--bil-w) - 100px); }
 .col-grip { position:absolute; top:0; right:0; width:7px; height:100%; cursor:col-resize; z-index:5; touch-action:none; }
 .col-grip:hover, .col-grip.on { background:linear-gradient(to right, transparent 3px, var(--line-2) 3px, var(--line-2) 5px, transparent 5px); }
 .caret.dep { display:inline-block; width:14px; margin-left:-14px; color:var(--muted); cursor:pointer; } .caret.dep:hover { color:var(--accent-fg); }
@@ -1046,6 +1048,13 @@ tr.fcf td { font-style:normal; color:var(--muted); border-top:1px dashed var(--l
 .sw.value { background:var(--cf-wert); } .sw.bank { background:var(--cf-bank); } .sw.umsch { background:var(--cf-umsch); }
 .cf-tip-hint { font-size:10px; color:var(--muted); margin-top:4px; }
 .chip { display:inline-flex; align-items:center; gap:6px; padding:3px 4px 3px 11px; border-radius:999px; background:var(--group); font-size:12.5px; } .chip button.icon { padding:1px 7px; font-size:11px; }
+/* accounts combined (Konten & Regeln → Konten): a line each -- its name, its accounts as chips with the menu to add one, ✕ separates */
+.mrg-box { margin-top:20px; } .mrg-box h3 { margin:0 0 6px; }
+.mrg-item { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:7px 0; border-bottom:1px solid var(--line); }
+.mrg-item:first-child { border-top:1px solid var(--line); }
+.mrg-item .mrg-name { width:210px; max-width:100%; padding:3px 8px; } .mrg-chips { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; flex:1 1 260px; min-width:0; }
+.mrg-chips .mrg-add { width:auto; max-width:230px; padding:2px 6px; font-size:12px; }          /* as dense as the menus of the table above */ .mrg-item .mrg-del { margin-left:auto; } .mrg-item .tag { margin-left:0; }
+#mrg-new { margin-top:10px; }
 .cf-heat-c.open, .cf-heat-n.open { cursor:pointer; } .cf-heat-n.open:hover { text-decoration:underline dotted; text-underline-offset:3px; } .cf-pie-lab[data-kats]:hover .cf-pie-n { text-decoration:underline; }
 .cf-hit { fill:var(--fg); fill-opacity:0; cursor:default; outline:none; } .cf-hit:hover, .cf-hit:focus-visible { fill-opacity:.06; }
 .cf-card .lc-title .hq { margin-left:2px; }
@@ -1098,6 +1107,7 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
   .bil-tbl td:first-child { white-space:normal; line-height:1.25; overflow-wrap:break-word; } .bil-tbl tr.acct .nm, .bil-tbl tr.wpr .nm { display:inline; white-space:normal; max-width:none; }
   .bil-tbl td:first-child:has(> .caret:not(.dep):first-child + .pos-dot) { padding-left:39px; text-indent:-30px; } .bil-tbl tr.total td:first-child:has(> .caret:first-child + .nw-sw) { padding-left:43px; text-indent:-34px; }
   .bil-tbl :is(tr.acct, tr.transit) td:first-child:has(> .pos-dot:first-child, > .caret.dep:first-child + .pos-dot) { padding-left:48px; text-indent:-16px; } .bil-tbl tr.wpr td:first-child { padding-left:66px; text-indent:-16px; } .bil-tbl td:first-child * { text-indent:0; }          /* (triangle and colour: 14 + 16 px; a portfolio's triangle hangs out already) */
+  .bil-tbl tr.acct.mem td:first-child:has(> .pos-dot:first-child, > .caret.dep:first-child + .pos-dot) { padding-left:64px; } .bil-tbl tr.wpr.mem td:first-child { padding-left:82px; }
 }
 .kz-fb { gap:8px 14px; margin:6px 0 10px; } .kz-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; max-width:100%; }          /* Kategorisieren: what counts (pop-up buttons), then how sure -- one bar */
 .kz-areas { display:flex; flex-direction:column; gap:7px; max-height:min(50vh, 286px); overflow:auto; margin:0 -4px; padding:2px 4px; } .kz-areas label.chk { gap:8px; align-items:flex-start; } .kz-areas label.chk input { margin-top:2px; flex:none; }          /* many areas: the list scrolls */

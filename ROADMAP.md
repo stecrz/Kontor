@@ -769,6 +769,17 @@ anhängen – nie löschen.
   „Sync“: sofort, sobald jedes abgerufene Konto neu abgerufen ist, sonst 30 s nach dem letzten neuen Stand (statt 45 s – ein
   weiterer Abgleich danach ist in Ordnung), und sofort beim Wechsel zu Kontor am Mac. Bedingung: kein halber Stand – ändern sich
   Kontostände oder Abrufzeiten in MoneyMoney während des Lesens, verwirft Kontor das Gelesene und liest neu. (umgesetzt in 3.18.22)
+- **Konten zusammenfassen statt „Vorgänger“** (Nutzer, 2026-12-11): Konten, die eigentlich eines sind (früher von Hand geführt,
+  heute als Depot aus MoneyMoney; nach einem Bankwechsel neu angelegt; auch mehr als zwei), sollen als ein Konto erscheinen.
+  Abgelehnt: eine Kette „Vorgänger“ – zu eng, es soll auch künftige, andere Gründe abdecken, Konten zusammenzuzählen. Entschieden:
+  eine allgemeine Zusammenfassung unten unter Konten & Regeln → Konten (einfach anzulegen, zu ändern und ohne Nachteil wieder
+  aufzulösen, die Kontentabelle bleibt unverändert), nur als Anzeige: eine Zeile mit der Summe der Stände in Bilanz, Grafiken und
+  Excel-Export; ein Klick auf den Namen (mit Pfeil) klappt die Konten auf, die Werte behalten ihren Klick. Alte Konten werden auf
+  0 ausgebucht; hat eines noch Stand, zählt es einfach mit. Umbuchungen zwischen den Konten bleiben stehen (sie heben sich auf) –
+  ausgeblendet würden sie nur, wenn sicher immer alles erkannt würde. Name: eigener, sonst automatisch das neueste Konto mit Stand
+  im gezeigten Zeitraum (für frühere Jahre also das von damals). Annahme des Chats: nur Konten desselben Bereichs und derselben
+  Position werden zusammengezählt; Cashflow, Übersicht, Planung und Assistent bleiben je Konto, ebenso Umsätze & Belege (wie in
+  MoneyMoney: jeder Umsatz gehört zu einem echten Konto – auf die Frage des Nutzers, ob das so ist). (umgesetzt in 3.18.23)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

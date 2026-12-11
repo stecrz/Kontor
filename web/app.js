@@ -293,13 +293,14 @@ const H = {
   package: t('einstellungspaket_regeln_bereiche_posi'),
   bch: t('bch_hinweis'),
   geld_unterwegs: t('geld_unterwegs_tip'),
+  zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
   umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
-  inactive: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
+  inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
   cf_bank: 'cash-flow', cf_umsch: 'cash-flow', cf_fcf: 'cash-flow', cf_nv: 'cash-flow', cf_abgleich_bank: 'cash-flow', cf_abgleich_nv: 'cash-flow', cf_bruecke: 'cash-flow-bridge', cf_verm_bruecke: 'cash-flow-wealth', cf_je_monat_t: 'cash-flow-months', cf_herkunft_verwendung: 'cash-flow-total',
@@ -844,7 +845,7 @@ const WIPE = {fresh: null, done: false, conv: '', kept: null, drawer: false, loc
 const WIPE_KEEP = {
   S: ['csrf', 'bye', 'tab', 'sub', 'area', 'steuerEnt', 'mode', 'plan', 'real', 'realB', 'all', 'alleB', 'proposal', 'cfEbene', 'planEbene', 'cfZeit', 'cfVon', 'cfBis', 'cfPieArt', 'cfHeatMode',
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
-    'bilW', 'blocks', 'posOpen', 'depOpen'],
+    'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
@@ -2228,8 +2229,64 @@ async function vKontenEditor() {
       <td><select class="k-show" title="${auto ? t('kein_bestand_und_kein_umsatz') + (cfg.balance.inactive_months ?? 12) + t('monaten') : t('mit_bestand_oder_umsatz_in') + (cfg.balance.inactive_months ?? 12) + t('monaten')}"><option value="">${t('nach_aktivitaet')}</option><option value="show" ${vis === 'show' ? 'selected' : ''}>${t('immer_anzeigen')}</option><option value="hide" ${vis === 'hide' ? 'selected' : ''}>${t('ausblenden')}</option></select></td>
       <td class="num ${(k.balance_amount || 0) < 0 ? 'neg' : 'pos'}">${FCur(k.balance_amount, k.currency)}</td></tr>`;
   }
-  h += `</tbody></table></div><div class="actions"><button id="save-konten" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts/history" data-save="accounts">${t('speichern_und_weiter_kontostaende_aus')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-k2" class="findings"></div></div>`;
+  h += `</tbody></table></div>${mrgEditor(leaves)}<div class="actions"><button id="save-konten" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts/history" data-save="accounts">${t('speichern_und_weiter_kontostaende_aus')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-k2" class="findings"></div></div>`;
   return h;
+}
+// Konten zusammenfassen (shown as one row in the balance sheet, report.merged_accounts): a line per combination -- its name
+// (yours; empty: the newest account's, grey in the field), its accounts as chips (✕ takes one out, the last takes the line),
+// "+" adds one of the same area and position (as chosen in the table above); saved with the page, undone without a trace
+const mrgRef = k => `${k.uuid} | ${k.name}`;
+function mrgAuto(gid) {
+  // the name the balance sheet gives it without yours (once saved): that of its newest account
+  for (const D of Object.values((S.DATA && S.DATA.areas) || {})) for (const m of ((D.balance || {}).merged || []))
+    if (m.id === 'm:' + gid) { const x = bilAccs(D, m.role).find(y => y.id === m.id); if (x) return x.auto; }
+  return '';
+}
+function mrgItem(g) {
+  const leaves = S.KONTEN.filter(k => !k.group);
+  const chips = (g.accounts || []).map(r => { const u = r.split('|')[0].trim(), k = leaves.find(x => x.uuid === u), nm = k ? k.name : (r.split('|').slice(1).join('|').trim() || u);
+    return `<span class="chip" data-ref="${esc(k ? mrgRef(k) : r)}">${esc(nm)}<button class="icon ghost mrg-x" aria-label="${esc(t('mrg_entfernen', nm))}">✕</button></span>`; }).join('');
+  return `<div class="mrg-item" data-id="${esc(g.id)}"><input type="text" class="mrg-name" maxlength="80" value="${esc(g.name || '')}" placeholder="${esc(mrgAuto(g.id) || t('mrg_name_ph'))}" aria-label="${esc(t('mrg_name'))}">`
+    + `<span class="mrg-chips">${chips}<select class="mrg-add" aria-label="${esc(t('mrg_konto_dazu'))}"></select></span><span class="tag warn mrg-warn hidden" title="${esc(t('mrg_getrennt_tip'))}">${t('mrg_getrennt')}</span>`
+    + `<button class="icon ghost mrg-del" title="${esc(t('mrg_aufloesen'))}" aria-label="${esc(t('mrg_aufloesen'))}">✕</button></div>`;
+}
+function mrgEditor() {
+  const groups = ((S.CFG.balance || {}).merged || []);
+  return `<div class="mrg-box" data-ex="accounts.accounts.merged"><h3>${t('zusammengefasste_konten')}${hq('zusammenfassen')}</h3><div id="mrg-list">${groups.map(mrgItem).join('')}</div>`
+    + `<button class="secondary small" id="mrg-new">${t('konten_zusammenfassen')}</button></div>`;
+}
+function mrgRefresh(main) {
+  // what "+" offers: accounts in no combination; once one is in it, only those of its area and position (as chosen in the table)
+  const leaves = S.KONTEN.filter(k => !k.group), tr = u => $(`tr[data-uuid="${CSS.escape(u)}"]`, main);
+  const place = u => { const r = tr(u), k = leaves.find(x => x.uuid === u) || {}; return [(r && $('.k-bereich', r).value) || k.area_id || '', r ? $('.k-rolle', r).value : k.role || '']; };
+  const used = new Set($$('#mrg-list .chip[data-ref]', main).map(c => c.dataset.ref.split('|')[0].trim()));
+  $$('#mrg-list .mrg-item', main).forEach(it => {
+    const mine = $$('.chip[data-ref]', it).map(c => c.dataset.ref.split('|')[0].trim()), at = mine.length ? place(mine[0]).join('\u001f') : null;
+    const fit = leaves.filter(k => !used.has(k.uuid) && (at == null || place(k.uuid).join('\u001f') === at));
+    $('.mrg-add', it).innerHTML = `<option value="">${esc(mine.length ? t('mrg_plus_konto') : t('mrg_erstes_konto'))}</option>` + fit.map(k => `<option value="${esc(mrgRef(k))}">${esc(k.name)}</option>`).join('');
+    $('.mrg-add', it).disabled = !fit.length;
+    $('.mrg-warn', it).classList.toggle('hidden', new Set(mine.map(u => place(u).join('\u001f'))).size < 2);          // (positions changed above: shown apart)
+  });
+}
+function bindMrg(main) {
+  const list = $('#mrg-list', main); if (!list) return;
+  list.addEventListener('click', e => {
+    const x = e.target.closest('.mrg-x'), del = e.target.closest('.mrg-del');
+    if (x) { const it = x.closest('.mrg-item'); x.closest('.chip').remove(); if (!$('.chip', it)) it.remove(); mrgRefresh(main); }
+    else if (del) { del.closest('.mrg-item').remove(); mrgRefresh(main); }
+  });
+  list.addEventListener('change', e => {
+    const sel = e.target.closest('.mrg-add'); if (!sel || !sel.value) return;
+    const k = S.KONTEN.find(y => y.uuid === sel.value.split('|')[0].trim()); if (!k) return;
+    sel.insertAdjacentHTML('beforebegin', `<span class="chip" data-ref="${esc(mrgRef(k))}">${esc(k.name)}<button class="icon ghost mrg-x" aria-label="${esc(t('mrg_entfernen', k.name))}">✕</button></span>`);
+    mrgRefresh(main); const again = $(`.mrg-item[data-id="${CSS.escape(sel.closest('.mrg-item').dataset.id)}"] .mrg-add`, main); if (again && !again.disabled) again.focus();
+  });
+  $('#mrg-new', main).addEventListener('click', () => {
+    list.insertAdjacentHTML('beforeend', mrgItem({id: 'm' + Math.random().toString(36).slice(2, 10), name: '', accounts: []}));
+    mrgRefresh(main); $('.mrg-item:last-child .mrg-add', list).focus();
+  });
+  $$('.acct-table .k-bereich, .acct-table .k-rolle', main).forEach(sel => sel.addEventListener('change', () => mrgRefresh(main)));
+  mrgRefresh(main);
 }
 let HI = null;   // {name, b64, preview, hints}
 async function histImportPreview(file) {
@@ -2268,6 +2325,8 @@ function collectKonten() {
     b.history_source[ref] = $('.k-verlauf', tr).value;
     if ($('.k-show', tr).value === 'hide') b.hidden_accounts.push(ref); if ($('.k-show', tr).value === 'show') b.always_show.push(ref); });
   b.inactive_months = Math.max(0, parseInt($('#k-inaktiv').value) || 0);
+  // combined accounts: as listed below the table (a line without accounts goes)
+  if ($('#mrg-list')) b.merged = $$('#mrg-list .mrg-item').map(it => ({id: it.dataset.id, name: $('.mrg-name', it).value.trim(), accounts: $$('.chip[data-ref]', it).map(c => c.dataset.ref)})).filter(g => g.accounts.length);
   return cfg;
 }
 // Verlauf (Monatsstaende) je Konto
@@ -2500,6 +2559,42 @@ const histTyped = d => $$('#h-grid input:not([disabled])', d).some(i => i.value 
 const drawerDirty = () => histTyped($('#drawer')) || !!($('#drawer #h-csv') && $('#drawer #h-csv').value.trim());
 
 // ---------------------------------------------------------------- Bilanz
+// Accounts combined (Konten & Regeln → Konten): one row of the balance sheet, only shown so -- the report keeps every figure per
+// account (D.balance.merged: of one area and one position, report.merged_accounts). bilAccs: the accounts of a position as the
+// balance sheet shows them -- a combination in the place of its first account, its accounts inside it (members); its amounts
+// with the plan, its colour that of its first account, its name for all months (mrgName: for the columns shown)
+function bilAccs(D, role) {
+  const all = D.balance.rows.filter(x => !x.group && x.role === role), M = (D.balance.merged || []).filter(m => m.role === role);
+  if (!M.length) return all;
+  const pr = D.balance.projection || null, proj = pr ? Object.fromEntries(pr.rows.map(r => [r.id, r.amounts])) : {};
+  const vals = x => proj[x.id] ? Object.assign({}, x.amounts, proj[x.id]) : x.amounts, months = [...D.months, ...(pr ? (D.plan_months || []) : [])];
+  const of = new Map(); M.forEach(m => m.members.forEach(u => of.set(u, m)));
+  const out = [], done = new Set();
+  all.forEach((r, i) => {
+    const m = of.get(r.id); if (!m) { out.push(r); return; }
+    if (done.has(m.id)) return; done.add(m.id);
+    const members = m.members.map(u => all.find(x => x.id === u)).filter(Boolean); if (!members.length) return;
+    const x = {id: m.id, merged: true, own: m.name || '', role, members, shade: i, amounts: Object.assign({}, m.amounts, m.plan),
+      inactive: members.every(y => y.inactive), projected_before: members.map(y => y.projected_before).filter(Boolean).sort().pop() || null};
+    x.auto = mrgName(x, [{months}], vals); x.name = x.own || x.auto; x.path = mrgSpans(D, x); out.push(x);
+  });
+  return out;
+}
+// the name of combined accounts in these columns: yours, else that of the newest of them with a balance in the last column
+// where any has one (2024 alone: the account of then), else the newest -- the first balance latest, the same month: the later
+// in MoneyMoney's order (as the workbook names it: service.merged_name)
+function mrgName(r, C, vals) {
+  if (!r.merged || r.own) return r.own || r.name;
+  const start = x => Object.keys(x.amounts || {}).sort().find(k => Math.abs(x.amounts[k] || 0) >= 0.005) || '';
+  const newest = rs => rs.slice().reverse().reduce((b, x) => start(x) > start(b) ? x : b).name;
+  for (let k = C.length - 1; k >= 0; k--) { const has = r.members.filter(x => Math.abs(lastOf(vals(x), C[k].months) || 0) >= 0.005); if (has.length) return newest(has); }
+  return newest(r.members);
+}
+// when which of them had a balance (the tooltip of the name): "Barclays: Jan 19 – Jun 24", "easybank: seit Jul 24"
+function mrgSpans(D, r) {
+  return r.members.map(x => { const ks = Object.keys(x.amounts || {}).sort().filter(k => Math.abs(x.amounts[k] || 0) >= 0.005);
+    return !ks.length ? t('mrg_ohne', x.name) : ks[ks.length - 1] >= D.actual_until ? t('mrg_seit', x.name, ML(ks[0])) : t('mrg_von_bis', x.name, ML(ks[0]), ML(ks[ks.length - 1])); }).join('\n');
+}
 function vBilanz() {
   // Eine Tabelle: Positionen (farbig, aufklappbar) mit ihren Konten; Plan-Spalten rechts angehängt
   const D = BB(); if (!D) return noArea();
@@ -2512,6 +2607,7 @@ function vBilanz() {
   S.posOpen = S.posOpen || {};
   const allOpen = pos.length && pos.every(r => S.posOpen[r.role]);
   S.depOpen = S.depOpen || {};                          // portfolios opened into their securities (each on its own)
+  S.mrgOpen = S.mrgOpen || {};                          // accounts combined, opened into their accounts
   const ord = bilBlocks(), at = ord.indexOf('table');
   // top: the view (months/years) for chart and table; the table options sit in its header cell (no gap to the chart)
   const top = `<div class="toolbar" data-ex="balance.toolbar">${viewCtl()}${yearCtl()}<span class="tb-sep"></span>${realCtl()}<span class="sp"></span>${viewBtns()}${xlsxBtn('balance')}</div>`, chart = vBilanzChart(D);
@@ -2522,42 +2618,57 @@ function vBilanz() {
   // hidden: what you hid yourself, and whatever is empty in every column shown -- an account idle today (auto-inactive) shows
   // where it still had a balance in the months on screen
   const autoIdle = new Set(D.accounts_inactive_auto || []), empty = r => C.every(c => { const v = lastOf(werte(r), c.months); return v == null || Math.abs(v) < 0.005; });
-  const hidden = r => (r.inactive && !autoIdle.has(r.id)) || empty(r);
+  const idle = r => r.merged ? r.members.every(x => autoIdle.has(x.id)) : autoIdle.has(r.id);          // (combined: all of them)
+  const hidden = r => (r.inactive && !idle(r)) || empty(r);
+  const accsOf = role => bilAccs(D, role);              // the accounts of a position as shown (combined ones as one)
   // securities like accounts: hidden when empty in all columns or without a value for the inactivity period (sold long ago)
   const inakt = +((S.CFG || {}).balance || {}).inactive_months || 12, recent = D.months.slice(-inakt);
   const secHidden = w => C.every(c => { const v = lastOf(w.amounts, c.months); return v == null || Math.abs(v) < 0.005; }) || !recent.some(m => w.amounts[m] != null && Math.abs(w.amounts[m]) >= 0.005);
   // hidden securities count only where their position is open (the eye shows what this view can show)
-  const nSecHid = D.balance.rows.reduce((n, r) => n + (S.posOpen[r.role] ? (r.securities || []).filter(secHidden).length : 0), 0);
-  const skip = r => !S.alleB && hidden(r), anyHidden = D.balance.rows.some(r => !r.group && hidden(r)) || nSecHid > 0;
+  // (accounts inside combined ones, too, where it is open)
+  const shownRows = pos.flatMap(p => accsOf(p.role)), inOpen = shownRows.filter(r => r.merged && S.mrgOpen[r.id]).flatMap(r => r.members);
+  const nSecHid = [...D.balance.rows, ...inOpen].reduce((n, r) => n + (S.posOpen[r.role] ? (r.securities || []).filter(secHidden).length : 0), 0);
+  const skip = r => !S.alleB && hidden(r), anyHidden = shownRows.some(hidden) || inOpen.some(hidden) || nSecHid > 0;
   // header cell: ▸/▾ expands or collapses all positions, the eye also shows empty and hidden accounts and securities (only when there are any)
-  const nHid = D.balance.rows.filter(r => !r.group && hidden(r)).length + nSecHid;
+  const nHid = shownRows.filter(hidden).length + inOpen.filter(r => S.posOpen[r.role] && hidden(r)).length + nSecHid;
   const first = `<div class="th-first"><button class="th-btn" id="pos-all" title="${allOpen ? t('nur_positionen') : t('konten_zeigen')}">${allOpen ? '▾' : '▸'}</button><span>${t('position_konto')}</span>${hq('bilanz_tabelle')}`
     + `<span class="th-mvs"><button class="th-mv" data-blk="table" data-mv="-1" title="${t('tbl_hoch')}"${at === 0 ? ' disabled' : ''}>↑</button><button class="th-mv" data-blk="table" data-mv="1" title="${t('tbl_runter')}"${at === 2 ? ' disabled' : ''}>↓</button></span><span class="sp"></span>`
     + (anyHidden ? `<label class="th-hid${S.alleB ? ' on' : ''}" title="${t('alle_zeilen_tip_n', nHid)}"><input type="checkbox" id="alle-zeilen" ${S.alleB ? 'checked' : ''}>${S.alleB ? ICON.eye : ICON.eyeOff}${nHid}</label>` : '') + `</div><span class="col-grip" title="${t('spalte_breite')}"></span>`;
   h += `<div class="wrap bil-tbl" data-ex="balance.table"${S.bilW ? ` style="--bil-w:${S.bilW}px"` : ''}><table>` + thead(first, C) + '<tbody>';
-  for (const r of D.balance.rows) {
-    if (r.group) {
-      const [label, color] = ROLE[r.role] || [r.name, 'var(--c-neutral)'], open = !!S.posOpen[r.role];
-      // number of accounts; "shown/all" when empty or hidden ones are left out (explained in the help of the header cell)
-      const accs = D.balance.rows.filter(x => !x.group && x.role === r.role), shown = accs.filter(x => !skip(x)).length;
-      if (!S.alleB && accs.length && !shown && empty(r)) continue;          // nothing in it in the months shown: the position too
-      const cnt = shown < accs.length ? `<span class="small muted cnt" title="${t('n_von_m_konten', shown, accs.length)}">(${shown}/${accs.length})</span>` : `<span class="small muted cnt">(${accs.length})</span>`;
-      h += row(r, 'group pos', `<span class="caret">${open ? '▾' : '▸'}</span><i class="pos-dot" style="background:${color}"></i>${label} ${cnt}`, 'data-ex="balance.table.pos"').replace('<tr ', `<tr data-pos="${r.role}" `).replace(` data-id="${r.id}"`, '');
-      continue;
+  // an account (mem: inside combined ones, a step further in) and the securities of an opened portfolio
+  const acct = (r, mem) => {
+    const shKey = `${(ROLE[r.role] || [0, 'var(--c-neutral)'])[1]}|${r.shade ?? accIdx(D, r)}`;          // (to colour it again in another theme: printing)
+    const sh = accShade((ROLE[r.role] || [0, 'var(--c-neutral)'])[1], r.shade ?? accIdx(D, r)), dot = `<i class="pos-dot" data-sh="${esc(shKey)}" style="${swatch(sh.color, sh.hatch)}"></i>`;      // shade as in the chart
+    if (r.transit) { h += row(r, 'ind1 transit clickable', `${dot}${esc(r.name)} ${hq('geld_unterwegs')}`, 'data-ex="balance.table.transit"'); return; }
+    if (r.merged) {
+      // combined: its name and how many accounts (the tooltip: when which of them); a click on the name opens it
+      const open = !!S.mrgOpen[r.id], n = r.members.length, nv = r.members.filter(x => !skip(x)).length;
+      const mcnt = ` <span class="small muted cnt"${nv < n ? ` title="${t('n_von_m_konten', nv, n)}"` : ''}>(${nv < n ? nv + '/' + n : n})</span>`;
+      h += row(r, 'clickable acct mrgr ind1', `<span class="caret dep mrg" data-mrg="${esc(r.id)}" title="${t(open ? 'mrg_zuklappen' : 'mrg_aufklappen')}">${open ? '▾' : '▸'}</span>` + dot
+        + `<span class="nm">${esc(mrgName(r, C, werte))}</span>` + mcnt + tag(r), 'data-ex="balance.table.merged"');
+      if (open) r.members.forEach(x => { if (!skip(x)) acct(x, true); });
+      return;
     }
-    if (!S.posOpen[r.role] || skip(r)) continue;
-    const shKey = `${(ROLE[r.role] || [0, 'var(--c-neutral)'])[1]}|${accIdx(D, r)}`;          // (to colour it again in another theme: printing)
-    const sh = accShade((ROLE[r.role] || [0, 'var(--c-neutral)'])[1], accIdx(D, r)), dot = `<i class="pos-dot" data-sh="${esc(shKey)}" style="${swatch(sh.color, sh.hatch)}"></i>`;      // shade as in the chart
-    if (r.transit) { h += row(r, 'ind1 transit clickable', `${dot}${esc(r.name)} ${hq('geld_unterwegs')}`, 'data-ex="balance.table.transit"'); continue; }
     const wp = r.securities && r.securities.length ? r.securities : null, dOpen = wp && S.depOpen[r.id];
     // a portfolio: number of its securities, like the accounts of a position ("shown/all" when some are hidden)
     const wn = wp ? wp.filter(w => !w.rest).length : 0, wv = wp ? wp.filter(w => !w.rest && !(!S.alleB && secHidden(w))).length : 0;
     const wcnt = wp ? ` <span class="small muted cnt"${wv < wn ? ` title="${t('n_von_m_wp', wv, wn)}"` : ''}>(${wv < wn ? wv + '/' + wn : wn})</span>` : '';
-    h += row(r, 'clickable acct ind1', (wp ? `<span class="caret dep" data-dep="${esc(r.id)}" title="${t(dOpen ? 'wp_zuklappen' : 'wp_aufklappen')}">${dOpen ? '▾' : '▸'}</span>` : '') + dot + `<span class="nm">${esc(r.name)}</span>` + wcnt + tag(r), 'data-ex="balance.table.account"');
+    h += row(r, `clickable acct ${mem ? 'mem ind2' : 'ind1'}`, (wp ? `<span class="caret dep" data-dep="${esc(r.id)}" title="${t(dOpen ? 'wp_zuklappen' : 'wp_aufklappen')}">${dOpen ? '▾' : '▸'}</span>` : '') + dot + `<span class="nm">${esc(r.name)}</span>` + wcnt + tag(r), 'data-ex="balance.table.account"');
     // securities of an expanded portfolio (shades of the account colour, as in the charts); long names shortened, full on hover
     if (dOpen) wp.forEach((w, j) => { if (!S.alleB && secHidden(w)) return; const ws = accShade(sh.color, j + 1);
-      h += `<tr class="wpr clickable ind2${w.rest ? ' muted' : ''}" data-wp="${esc(w.id)}" data-ex="balance.table.security"><td title="${esc(wpTip(w))}"><i class="pos-dot" data-sh="${esc(shKey + '|' + (j + 1))}" style="${swatch(ws.color, ws.hatch)}"></i><span class="nm">${esc(w.name)}</span></td>${cells(C, c => lastOf(w.amounts, c.months))}</tr>`; });
-    if (pr && r.role === 'participations' && proj.contributions && r === D.balance.rows.filter(x => !x.group && x.role === 'participations').slice(-1)[0])
+      h += `<tr class="wpr clickable ${mem ? 'mem ind3' : 'ind2'}${w.rest ? ' muted' : ''}" data-wp="${esc(w.id)}" data-ex="balance.table.security"><td title="${esc(wpTip(w))}"><i class="pos-dot" data-sh="${esc(shKey + '|' + (j + 1))}" style="${swatch(ws.color, ws.hatch)}"></i><span class="nm">${esc(w.name)}</span></td>${cells(C, c => lastOf(w.amounts, c.months))}</tr>`; });
+  };
+  for (const r of D.balance.rows) {
+    if (!r.group) continue;
+    const [label, color] = ROLE[r.role] || [r.name, 'var(--c-neutral)'], open = !!S.posOpen[r.role];
+    // number of accounts (combined ones as one); "shown/all" when empty or hidden ones are left out (explained in the help of the header cell)
+    const accs = accsOf(r.role), shown = accs.filter(x => !skip(x)).length;
+    if (!S.alleB && accs.length && !shown && empty(r)) continue;          // nothing in it in the months shown: the position too
+    const cnt = shown < accs.length ? `<span class="small muted cnt" title="${t('n_von_m_konten', shown, accs.length)}">(${shown}/${accs.length})</span>` : `<span class="small muted cnt">(${accs.length})</span>`;
+    h += row(r, 'group pos', `<span class="caret">${open ? '▾' : '▸'}</span><i class="pos-dot" style="background:${color}"></i>${label} ${cnt}`, 'data-ex="balance.table.pos"').replace('<tr ', `<tr data-pos="${r.role}" `).replace(` data-id="${r.id}"`, '');
+    if (!open) continue;
+    accs.forEach(a => { if (!skip(a)) acct(a, false); });
+    if (pr && r.role === 'participations' && proj.contributions && accs.length && !skip(accs[accs.length - 1]))
       h += row({id: 'contributions', name: t('einlagen_entnahmen_kumuliert_plan'), amounts: {}}, 'ind1 muted', t('einlagen_entnahmen_beteiligungen_kumul'), 'data-ex="balance.table.contributions"');
   }
   // key figures under net worth (equity ratio, alpha): folded by default, the name of net worth opens them like a position
@@ -2648,15 +2759,18 @@ function bchBilanz(D) {
   const series = [];
   for (const r of D.balance.rows.filter(x => x.group && ROLE[x.role])) {
     const [label, color] = ROLE[r.role];
-    const accs = (S.posOpen || {})[r.role] ? D.balance.rows.filter(x => !x.group && x.role === r.role) : [];
-    accs.forEach((a, i) => {
-      const sh = accShade(color, i), wp = (S.depOpen || {})[a.id] && a.securities && a.securities.length ? a.securities : null;
-      if (!wp) { series.push(Object.assign({role: r.role, acc: a.id, dep: !!(a.securities && a.securities.length), label: a.name, op: 1, sub: true, vals: vals(a)}, sh)); return; }
+    const accs = (S.posOpen || {})[r.role] ? bilAccs(D, r.role) : [];
+    // accounts combined: one area (its accounts where it is opened in the table: each with mrg, the combination's id)
+    accs.forEach(a0 => (a0.merged && !(S.mrgOpen || {})[a0.id] ? [a0] : a0.merged ? a0.members : [a0]).forEach(a => {
+      const sh = accShade(color, a.shade ?? accIdx(D, a)), mrg = a0.merged && a !== a0 ? a0.id : undefined;
+      if (a.merged) { series.push(Object.assign({role: r.role, acc: a.id, mg: true, label: a.name, full: a.path, op: 1, sub: true, vals: vals(a)}, sh)); return; }
+      const wp = (S.depOpen || {})[a.id] && a.securities && a.securities.length ? a.securities : null;
+      if (!wp) { series.push(Object.assign({role: r.role, acc: a.id, mrg, dep: !!(a.securities && a.securities.length), label: a.name, op: 1, sub: true, vals: vals(a)}, sh)); return; }
       // a portfolio opened in the table: its securities; months without any known security (and the plan) as the portfolio itself
       const known = months.map((m, k) => k < D.months.length && wp.some(p => p.amounts[m] != null));
-      wp.forEach((p, j) => series.push(Object.assign({role: r.role, acc: a.id, wp: p.id, label: p.name, full: wpTip(p, a.name), op: 1, sub: true, vals: months.map((m, k) => known[k] ? p.amounts[m] ?? null : null)}, accShade(sh.color, j + 1))));
-      series.push(Object.assign({role: r.role, acc: a.id, dep: true, label: a.name, op: 1, sub: true, vals: vals(a).map((v, k) => known[k] ? null : v)}, sh));
-    });
+      wp.forEach((p, j) => series.push(Object.assign({role: r.role, acc: a.id, mrg, wp: p.id, label: p.name, full: wpTip(p, a.name), op: 1, sub: true, vals: months.map((m, k) => known[k] ? p.amounts[m] ?? null : null)}, accShade(sh.color, j + 1))));
+      series.push(Object.assign({role: r.role, acc: a.id, mrg, dep: true, label: a.name, op: 1, sub: true, vals: vals(a).map((v, k) => known[k] ? null : v)}, sh));
+    }));
     if (!accs.length) series.push({role: r.role, pos: true, label, color, op: 1, vals: vals(r)});
   }
   const nwAll = pr ? Object.assign({}, D.balance.net_worth, pr.net_worth) : D.balance.net_worth;
@@ -3197,7 +3311,7 @@ function bchBind() {
   hit.addEventListener('gestureend', e => { e.preventDefault(); BCH.gesture = null; });
 }
 const bchRowSeries = tr => { const d = BCH.d, p = tr.dataset.pos, a = tr.dataset.id, w = tr.dataset.wp;
-  return d ? d.series.filter(x => p ? x.role === p : w ? x.wp === w : a ? x.acc === a : false) : []; };
+  return d ? d.series.filter(x => p ? x.role === p : w ? x.wp === w : a ? x.acc === a || x.mrg === a : false) : []; };
 function bchTableHover(tr) {
   // the mouse over the name of a row marks the same position, account or security in the large chart (where it shows it)
   if (!BCH.d || bigType() !== 'balance' || BCH.flash) return;
@@ -3231,15 +3345,16 @@ function bchToggle(x, m) {
   // a click on an area of the balance sheet chart, as in the table: a position opens into its accounts, a portfolio into its
   // securities; a click on what cannot be split further (an account, a security) closes the whole position again
   const r = x.role, D = B(); if (!r || !D) return false;
-  S.posOpen = S.posOpen || {}; S.depOpen = S.depOpen || {};
+  S.posOpen = S.posOpen || {}; S.depOpen = S.depOpen || {}; S.mrgOpen = S.mrgOpen || {};
   if (x.pos) S.posOpen[r] = true;
   else if (x.acc && x.dep && !x.wp && !S.depOpen[x.acc]) S.depOpen[x.acc] = true;
-  else { S.posOpen[r] = false; for (const a of D.balance.rows) if (!a.group && a.role === r) S.depOpen[a.id] = false; }
+  else if (x.acc && x.mg && !S.mrgOpen[x.acc]) S.mrgOpen[x.acc] = true;          // accounts combined: into its accounts
+  else { S.posOpen[r] = false; for (const a of D.balance.rows) if (!a.group && a.role === r) S.depOpen[a.id] = false; for (const m of D.balance.merged || []) if (m.role === r) S.mrgOpen[m.id] = false; }
   BCH.lastToggle = Date.now(); bchHover(null);
   // afterwards: the table stays where it was (and moves to the month only if needed); what just opened (or closed) is marked
   // until the mouse moves, then again only the area under it
   const w = $('#main .wrap.snap'), sl = w ? w.scrollLeft : null;
-  const pick = x.pos ? (y => y.role === r) : x.acc && x.dep && !x.wp && S.depOpen[x.acc] ? (y => y.acc === x.acc) : (y => y.pos && y.role === r);
+  const pick = x.pos ? (y => y.role === r) : x.acc && x.dep && !x.wp && S.depOpen[x.acc] ? (y => y.acc === x.acc) : x.acc && x.mg && S.mrgOpen[x.acc] ? (y => y.mrg === x.acc) : (y => y.pos && y.role === r);
   Promise.resolve(route()).then(() => requestAnimationFrame(() => {
     const w2 = $('#main .wrap.snap'); if (w2 && sl != null) w2.scrollLeft = sl;
     if (m) bchJump(m);
@@ -3439,12 +3554,13 @@ function lcStack(D, rolle, mode) {
   const months = [...D.months, ...(pr ? (D.plan_months || []) : [])];
   const color = (ROLE[rolle] || [0, 'var(--c-neutral)'])[1], vs = w => months.map(m => w[m] == null ? null : w[m] * defl(m));
   const accs = D.balance.rows.filter(x => !x.group && x.role === rolle), series = [];
-  accs.forEach((a, i) => {
-    const sh = accShade(color, i);
+  // accounts combined: one series -- broken down into securities, its accounts each (as on their own)
+  bilAccs(D, rolle).forEach(a0 => (a0.merged && mode === 'depot' && a0.members.some(x => x.securities && x.securities.length) ? a0.members : [a0]).forEach(a => {
+    const sh = accShade(color, a.shade ?? accIdx(D, a));
     if (mode === 'depot' && a.securities && a.securities.length)
       a.securities.forEach((p, j) => series.push(Object.assign({key: p.id, acc: a.id, label: p.name, full: wpTip(p, a.name), vals: vs(p.amounts)}, accShade(sh.color, j + 1))));
     else series.push(Object.assign({key: a.id, acc: a.id, label: a.name, full: a.path || a.name, vals: vs(Object.assign({}, a.amounts, proj[a.id] || {}))}, sh));
-  });
+  }));
   const tot = accs.map(a => vs(Object.assign({}, a.amounts, proj[a.id] || {})));
   const vals = months.map((m, k) => { let v = null; for (const x of tot) if (x[k] != null) v = (v || 0) + x[k]; return v; });
   return {months, ist: D.months.length, vals, series: series.filter(x => x.vals.some(v => v != null && Math.abs(v) >= 0.005))};   // small amounts too (e.g. 0.29 € cash)
@@ -3534,7 +3650,7 @@ function viewSet(saved) {
   const keys = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, x]) => x));
   S.mode = m;
   S.lcOrder = Array.isArray(v.order) && v.order.length === VIEW_ORDER.length && VIEW_ORDER.every(x => v.order.includes(x)) ? v.order.slice() : VIEW_ORDER.slice();
-  S.bchLink = !!v.link; S.alleB = !!v.all; S.posOpen = keys(v.posOpen); S.depOpen = keys(v.depOpen);
+  S.bchLink = !!v.link; S.alleB = !!v.all; S.posOpen = keys(v.posOpen); S.depOpen = keys(v.depOpen); S.mrgOpen = keys(v.mrgOpen);
   S.blocks = Array.isArray(v.blocks) ? v.blocks.slice() : null;
   S.bchPlan = !v.noPlan; S.bilW = +v.bilW || null;
   S.lcSel = Array.isArray(v.sel) ? v.sel.slice() : null; S.lcPos = typeof v.pos === 'string' ? v.pos : null; S.lcPosModes = keys(v.posMode);
@@ -3553,6 +3669,7 @@ function viewSnap() {
   const on = o => Object.keys(o || {}).filter(k => o[k]);
   if (on(S.posOpen).length) v.posOpen = Object.fromEntries(on(S.posOpen).map(k => [k, 1]));
   if (on(S.depOpen).length) v.depOpen = Object.fromEntries(on(S.depOpen).map(k => [k, 1]));
+  if (on(S.mrgOpen).length) v.mrgOpen = Object.fromEntries(on(S.mrgOpen).map(k => [k, 1]));
   if (S.lcSel) v.sel = S.lcSel.slice();
   if (S.lcPos) v.pos = S.lcPos;
   if (on(S.lcPosModes).length) v.posMode = Object.assign({}, S.lcPosModes);
@@ -8127,7 +8244,7 @@ function bind(main) {
   const vs = $('#vorschlag-an', main); if (vs) vs.addEventListener('change', e => { S.proposal = e.target.checked; route(); });
   $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => download(b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
     + (b.dataset.xlsx === 'transactions' ? '&' + umsQuery().toString() : '')
-    + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
+    + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&mrg=${encodeURIComponent(Object.keys(S.mrgOpen || {}).filter(k => S.mrgOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
 
   // Einrichtung
   const wc = $('#w-check', main); if (wc) wc.addEventListener('click', async () => {
@@ -8158,6 +8275,7 @@ function bind(main) {
   const rebuilt = sel => async () => { const was = $(sel), box = was ? was.innerHTML : null; await rebuildReport(false); const f = $(sel); if (f && box != null) f.innerHTML = box; };
   const sbr = $('#save-bereiche', main); if (sbr) sbr.addEventListener('click', () => SAVE.areas(rebuilt('#findings-b')));
   const skn = $('#save-konten', main); if (skn) skn.addEventListener('click', () => SAVE.accounts(rebuilt('#findings-k2')));
+  bindMrg(main);
   $$('.k-hist', main).forEach(b => b.addEventListener('click', async e => { const btn = e.target; btn.classList.add('busy'); try { const tr = btn.closest('tr'), sel = $('.k-verlauf', tr); await openHistDrawer(tr.dataset.uuid, sel ? sel.value : null); } catch (er) { toast(t('verlauf_konnte_nicht_geladen_werden') + er.message, 6000); } finally { btn.classList.remove('busy'); } }));
   const hp = $('#hi-pick', main); if (hp) hp.addEventListener('click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', '.csv,.txt,.xlsx,.xlsm'); inp.removeAttribute('capture'); inp.onchange = () => { if (inp.files[0]) histImportPreview(inp.files[0]); }; inp.click(); });
   const hd = $('#hi-drop', main); if (hd) { hd.addEventListener('dragover', e => { e.preventDefault(); hd.classList.add('over'); }); hd.addEventListener('dragleave', () => hd.classList.remove('over')); hd.addEventListener('drop', e => { e.preventDefault(); hd.classList.remove('over'); if (e.dataTransfer.files[0]) histImportPreview(e.dataTransfer.files[0]); }); if (HI) renderHistImport(); }
@@ -8203,7 +8321,8 @@ function bind(main) {
 
   // Bilanz
   $$('tr.acct[data-id]', main).forEach(tr => tr.addEventListener('click', e => { const td = valueCell(e, tr), dep = td && $('[data-dep]', tr);
-    if (!td) openHistDrawer(tr.dataset.id);
+    if (!td && tr.classList.contains('mrgr')) { S.mrgOpen = S.mrgOpen || {}; S.mrgOpen[tr.dataset.id] = !S.mrgOpen[tr.dataset.id]; route(); }      // accounts combined: its name opens it into its accounts
+    else if (!td) openHistDrawer(tr.dataset.id);
     else if (dep) { S.depOpen = S.depOpen || {}; S.depOpen[dep.dataset.dep] = !S.depOpen[dep.dataset.dep]; redrawnMark(`tr.acct[data-id="${CSS.escape(tr.dataset.id)}"]`, td, bchFlash); }      // a portfolio: its securities open/close
     else bchFlash(tr, td); }));
   $$('tr.wpr[data-wp]', main).forEach(tr => tr.addEventListener('click', e => { const td = valueCell(e, tr); if (td) bchFlash(tr, td); else openWpDrawer(tr.dataset.wp); }));
