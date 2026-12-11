@@ -761,7 +761,7 @@ anhängen – nie löschen.
   DRS 21: Zahlungsmittel und -äquivalente, jederzeit fällige Bankschulden verrechnet); Englisch bleibt „Cash“. Abgelehnt:
   „Barvermögen“ (wörtlich nur Bargeld, im Alltag mal mit Wertpapieren; „…vermögen“ neben „Nettovermögen“ verwechselbar) und
   „Liquidität“ (kollidiert mit „Liquides Vermögen“ = Zahlungsmittel + Wertpapiere; Lehrbücher zählen marktgängige Wertpapiere
-  teils zur Liquidität ersten Grades). (umgesetzt in 3.18.19)
+  teils zur Liquidität ersten Grades). (umgesetzt in 3.18.20)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.21 (2026-12-11 23:58)
+- Entwicklung: Fahrplan nennt die Version von „Zahlungsmittel“ (3.18.20)
+
 ## 3.18.20 (2026-12-11 23:58)
 - Bilanz, Cashflow, Planung: „Zahlungsmittel“ statt „Bankguthaben“
 
