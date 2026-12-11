@@ -14,7 +14,10 @@ name: Nachtlauf
 # and Safari's engine: 40 fixed walks and their found ones (FOUND_CLICKS), then new ones -- only here, not per push. The data
 # worlds (tests/data_worlds.py: long names, large amounts, empty and full areas, other currencies, month and year ends) go
 # through the whole service -- figures, requests, the assistant; and every page in Chrome, each fixed world in every view, new
-# random worlds after them. A failure names its case: KONTOR_FUZZ_SEED=<number> runs it again. About 3 hours, well under the
+# random worlds after them. The attacks (tests/test_attacks.py): malformed HTTP, forged sessions and tokens, foreign pages and
+# names, proxies, another device, the demo, paths out of every folder, hostile values in every field, slow and parallel
+# requests, damaged files and restarts, changed backups and passkeys, broken Excel and CSV files -- refused, nothing changed,
+# nothing out, Kontor still working. A failure names its case: KONTOR_FUZZ_SEED=<number> runs it again. About 3 hours, well under the
 # user's limit of 5; red: the next chat fixes it ("fix nightly", CLAUDE.md).
 on:
   schedule:
@@ -52,6 +55,7 @@ jobs:
           - {name: "Einstellungen 3 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "3/3"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true}
+          - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100"}
           - {name: "Datenwelten · Zahlen, Anfragen, Assistent · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'not Pages'", fixed: "0"}
           - {name: "Datenwelten · Seiten in Chrome · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Pages", fixed: "0", browsers: true, minutes: "150"}
     steps:
@@ -72,6 +76,7 @@ jobs:
           KONTOR_FUZZ_SEEDS: ${{ matrix.fixed }}
           KONTOR_CLICK_SEEDS: ${{ matrix.fixed }}
           KONTOR_SEQ_SEEDS: ${{ matrix.fixed }}
+          KONTOR_ATTACK_SEEDS: ${{ matrix.fixed }}
           KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' night: each job a third of them
           KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # the data worlds' pages: their fixed worlds in every view first (~20 min)
           # the jobs with browsers: one that does not start is an error (tests/conftest.py, test_clickpaths.py) -- never a

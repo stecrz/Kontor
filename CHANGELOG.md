@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.14 (2026-12-11 22:50)
+- Sicherheit: doppeldeutige Anfragen (zwei Host-Zeilen, Transfer-Encoding), Ziele mit Schema und Host und Anfragen ohne HTTP/1-Statuszeile werden abgelehnt; als Host gilt nur Name und Port; jede Antwort trägt die Sicherheits-Kopfzeilen
+- Sicherheit: Kontostände aus Excel mit festen Grenzen – Zip-Bomben und riesige Tabellen legen den Dienst nicht mehr lahm; kaputte Excel- und CSV-Dateien geben eine klare Meldung
+- Datenordner: eine beschädigte Datei wird bei der Anmeldung oder der ersten Anfrage beiseitegelegt, statt jede Anfrage scheitern zu lassen; Geräteliste und Internet-Schlüssel bleiben dabei geschlossen
+- Fehler: tief verschachtelte oder ungültige Eingaben, ein Objekt als Umsatz-ID, Text als Jahr im Beleg-Export, die Abrufart einer Kontogruppe und eine Immobilien-Rechnung ohne Eingaben geben eine Meldung statt eines internen Fehlers
+- Entwicklung: Nachtlauf mit eigenem Job für Angriffe und Zerstörungsversuche (100 feste und neue Fälle mit je 40 Angriffen); Datenwelten mit Namen wie __proto__ und unsichtbaren Unicode-Zeichen
+
 ## 3.18.13 (2026-12-11 22:36)
 - Sperren: auch die letzte Suche unter Umsätze & Belege wird aus der Seite geleert
 

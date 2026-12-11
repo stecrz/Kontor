@@ -1128,6 +1128,9 @@ class ReceiptLinks(unittest.TestCase):
             self.assertEqual((filed(), receipts._safe("???")), (os.path.join("Allgemein", "Konto"), "Beleg"))      # filed under the same names in every language
         finally:
             i18n.set_lang("de")
+        for year in ("../../x", "/tmp/x", "`touch x`", "2026/..", "２０２６", "20261", "26"):              # a year names the archive: nothing else does
+            with self.assertRaises(ValueError, msg=year):
+                self.bl.export_zip(year, None, {})
         self.assertEqual(sorted(os.listdir(os.path.join(self.folder, "Export"))), ["Belege_alle_alle.zip", "Receipts_2026_all.zip"])
         self.assertFalse([x for x in self.bl.listing() if x["path"].startswith("Export")])       # (an export is no receipt)
 

@@ -1591,6 +1591,33 @@ class OverHttp(unittest.TestCase):
         self.assertEqual((code, r.get("passkey_only")), (403, True))                   # no password session from elsewhere
         self.assertEqual(self.at_mac("/api/status")[0], 200)                           # the Mac: as ever
 
+    def test_a_damaged_device_list_at_the_next_start(self):
+        """Damaged while Kontor was off: the sign-in sets aside what will never open -- the device list looks after its own
+        damage (fail closed), never set aside as a file like any other (then gone: the password alone would do from elsewhere)."""
+        p, key = self.pair()
+        self.assertTrue(self.app.passkey_only())
+        self.srv.shutdown(); self.srv.server_close()
+        path = os.path.join(self.dir, "devices.json.enc")
+        raw = bytearray(open(path, "rb").read()); raw[len(raw) // 2] ^= 0x01
+        with open(path, "wb") as f:
+            f.write(bytes(raw))
+        import storage
+        import test_e2e as E
+        self.app = self.MA.App(storage.Store.closed(self.dir), self.dir, bridge_factory=E.MockBridge)
+        self.app.tailscale = lambda fresh=False: {"found": False}
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), self.MA.make_handler(self.app))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.mac = Client(self.srv.server_address[1])
+        code, r = self.at_mac("/api/login", {"password": "sehr-geheimes-passwort"})
+        self.assertEqual(code, 200, r)
+        self.mac.csrf = r["csrf"]
+        code, r = self.on_phone(self.phone(), "/api/login", {"password": "sehr-geheimes-passwort"})
+        self.assertEqual((code, r.get("passkey_only")), (403, True))                   # no password session from elsewhere
+        self.assertTrue(self.app.passkey_only()); self.assertTrue(self.app.devices.damaged())
+        st = self.at_mac("/api/devices")[1]
+        self.assertEqual(st["devices"], []); self.assertTrue(st["damaged"]["kept"].startswith("devices.json.enc.damaged-"))
+        self.assertFalse([x for x in self.app.set_aside() if x["file"] == "devices.json"])   # (said under Zugang, not twice)
+
     def test_sign_in_challenges_have_a_budget_and_confirmations_stay(self):
         p, key = self.pair()
         raw = json.dumps({"language": "de"}).encode()

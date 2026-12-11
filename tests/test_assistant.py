@@ -4930,6 +4930,8 @@ class Receipts(_Assist):
         # an id no entry has: nothing is hit
         self.assertEqual(self.call("/api/receipts/remove", {"id": "abc123", "delete_file": True}), (200, {"ok": False}))
         self.assertEqual(self.call("/api/receipts/update", {"id": "abc123", "note": "x"})[1]["ok"], False)
+        for tid in ({"/": "x"}, [1], True, 1.5, "1; x", "１"):                       # a transaction's id is a number, nothing else: refused
+            self.assertEqual(self.call("/api/receipts/update", {"id": ids[0], "tx_id": tid})[0], 400, tid)
         self.assertTrue(os.path.isfile(full(a))); self.assertTrue(os.path.isfile(full(b)))
         # the second one deleted with its file: the first and its file stay
         self.assertEqual(self.call("/api/receipts/update", {"id": ids[1], "note": "die zweite"})[1]["entry"]["path"], b["path"])

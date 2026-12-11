@@ -1,15 +1,13 @@
 """Import von Saldenverlaeufen aus Tabellen (CSV/XLSX): Langformat (Datum, Konto, Saldo), Matrix
 (Zeilen = Konten, Spalten = Stichtage) oder transponiert (Zeilen = Stichtage, Spalten = Konten).
-Ohne Fremdbibliotheken: XLSX wird direkt aus dem ZIP gelesen (Shared Strings, Datumsformate)."""
+Ohne Fremdbibliotheken: XLSX liest table_text (Shared Strings, Datumsformate, Grenzen)."""
 from __future__ import annotations
 
 import csv
 import io
 import re
-import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
-from xml.etree import ElementTree as ET
 
 from i18n import tr
 
@@ -86,101 +84,60 @@ def parse_number(v: Any) -> Optional[float]:
 
 
 # ---------------------------------------------------------------------------
-# XLSX lesen (ohne openpyxl)
+# XLSX lesen (table_text: ohne Fremdbibliotheken, mit Grenzen)
 # ---------------------------------------------------------------------------
 
-_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
-       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
-       "p": "http://schemas.openxmlformats.org/package/2006/relationships"}
-_EPOCH = datetime(1899, 12, 30)
-
-
-def _col_index(ref: str) -> int:
-    n = 0
-    for ch in ref:
-        if ch.isalpha():
-            n = n * 26 + (ord(ch.upper()) - 64)
-        else:
-            break
-    return n - 1
-
-
-def _is_date_fmt(code: str) -> bool:
-    c = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", code or "").lower()
-    if "y" in c or "d" in c:
-        return True
-    return "m" in c and "h" not in c and "s" not in c
+MAX_GRID = 2_000_000                   # cells of one sheet up to its last value (rows times columns) at most
 
 
 def read_xlsx(data: bytes) -> Dict[str, List[List[Any]]]:
-    """Blattname -> Zeilen (Listen von Werten: str, float, datetime, None)."""
+    """Blattname -> Zeilen (Listen von Werten: str, float, datetime, None). Read by table_text -- within its limits (unpacked
+    size, parts, cells, time; no XML entities, no part outside the file): the reader of its own that stood here had none, a
+    file of a few KB could unpack to gigabytes or name a cell in row 999,999,999 (found by tests/test_attacks.py). A file that
+    is no Excel file or too large: ValueError with Kontor's message."""
+    import table_text
+    try:
+        book = table_text.read_xlsx(data)
+    except table_text.Unreadable as e:                   # (a limit broken: said as such -- the file itself may be fine)
+        raise ValueError(tr("s_excel_zu_gross" if re.search(r"more than|too large|too long|too many", str(e)) else "s_excel_unlesbar"))
     out: Dict[str, List[List[Any]]] = {}
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        names = set(z.namelist())
-        shared: List[str] = []
-        if "xl/sharedStrings.xml" in names:
-            root = ET.fromstring(z.read("xl/sharedStrings.xml"))
-            for si in root.findall("m:si", _NS):
-                shared.append("".join(t.text or "" for t in si.iter("{%s}t" % _NS["m"])))
-        date_styles: List[bool] = []
-        if "xl/styles.xml" in names:
-            st = ET.fromstring(z.read("xl/styles.xml"))
-            fmts = {int(f.get("numFmtId")): f.get("formatCode", "") for f in st.findall("m:numFmts/m:numFmt", _NS)}
-            builtin_dates = set(range(14, 23)) | set(range(45, 48)) | {27, 28, 29, 30, 31, 36, 50, 51, 52, 53, 54, 55, 56, 57, 58}
-            for xf in st.findall("m:cellXfs/m:xf", _NS):
-                fid = int(xf.get("numFmtId", "0"))
-                date_styles.append(fid in builtin_dates or (fid in fmts and _is_date_fmt(fmts[fid])))
-        rels: Dict[str, str] = {}
-        if "xl/_rels/workbook.xml.rels" in names:
-            for rel in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")):
-                rels[rel.get("Id")] = rel.get("Target")
-        wb = ET.fromstring(z.read("xl/workbook.xml"))
-        for sh in wb.findall("m:sheets/m:sheet", _NS):
-            rid = sh.get("{%s}id" % _NS["r"])
-            target = rels.get(rid, "")
-            path = target if target.startswith("xl/") else ("xl/" + target.lstrip("/"))
-            if path not in names:
-                continue
-            rows: Dict[int, Dict[int, Any]] = {}
-            root = ET.fromstring(z.read(path))
-            for c in root.iter("{%s}c" % _NS["m"]):
-                ref = c.get("r") or ""
-                rown = int(re.sub(r"[A-Za-z]", "", ref) or 0) - 1
-                coln = _col_index(ref)
-                t = c.get("t")
-                sidx = int(c.get("s") or 0)
-                v_el = c.find("m:v", _NS)
-                val: Any = None
-                if t == "s" and v_el is not None and v_el.text is not None:
-                    val = shared[int(v_el.text)] if int(v_el.text) < len(shared) else ""
-                elif t == "inlineStr":
-                    val = "".join(x.text or "" for x in c.iter("{%s}t" % _NS["m"]))
-                elif t in ("str", "e"):
-                    val = v_el.text if v_el is not None else ""
-                elif t == "b":
-                    val = (v_el is not None and v_el.text == "1")
-                elif v_el is not None and v_el.text not in (None, ""):
-                    try:
-                        num = float(v_el.text)
-                    except ValueError:
-                        num = None
-                    if num is not None and sidx < len(date_styles) and date_styles[sidx] and 1 < num < 2958466:
-                        val = _EPOCH + timedelta(days=num)
-                    else:
-                        val = num
-                if val is None:
-                    continue
-                rows.setdefault(rown, {})[coln] = val
-            if not rows:
-                out[sh.get("name") or path] = []
-                continue
-            maxc = max(max(r) for r in rows.values()) + 1
-            grid = []
-            for i in range(max(rows) + 1):
-                r = rows.get(i, {})
-                grid.append([r.get(j) for j in range(maxc)])
-            out[sh.get("name") or path] = grid
+    too_large = False
+    for sh in book.get("sheets") or []:
+        cells = {rc: v for rc, v in (sh.get("cells") or {}).items() if rc[0] >= 0 and rc[1] >= 0}     # (a cell before any row: none)
+        if not cells:
+            out[sh["name"]] = []
+            continue
+        rows, cols = max(r for r, _ in cells) + 1, max(c for _, c in cells) + 1
+        if rows * cols > MAX_GRID:                       # this sheet left out, the others read
+            too_large = True
+            continue
+        grid: List[List[Any]] = [[None] * cols for _ in range(rows)]
+        for (r, c), (kind, text, _formula) in cells.items():
+            grid[r][c] = _cell(kind, text)
+        out[sh["name"]] = grid
+    if too_large and not any(out.values()):
+        raise ValueError(tr("s_excel_zu_gross"))
     return out
+
+
+def _cell(kind: str, text: str) -> Any:
+    """A cell of table_text as the tables here are read: a number as float, a date as datetime, a text as it is."""
+    if kind == "n":
+        try:
+            return float(text)
+        except ValueError:
+            return text
+    if kind == "d":
+        m = re.match(r"^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$", text)
+        if m:
+            try:
+                return datetime(*(int(x) for x in m.groups() if x is not None))
+            except ValueError:
+                return text
+        return text
+    if kind == "b":
+        return text == "TRUE"
+    return text or None
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +151,10 @@ def read_csv_rows(text: str) -> List[List[Any]]:
     sample = text[:3000]
     counts = {d: sample.count(d) for d in (";", "\t", ",")}
     delim = max(counts, key=lambda d: counts[d]) if any(counts.values()) else ";"
-    rows = [r for r in csv.reader(io.StringIO(text), delimiter=delim) if any(str(c).strip() for c in r)]
+    try:                              # (newline="": a line break inside quotes, or a lone CR, read as csv means it)
+        rows = [r for r in csv.reader(io.StringIO(text, newline=""), delimiter=delim) if any(str(c).strip() for c in r)]
+    except csv.Error:                 # a field past csv's limit, a NUL byte, quotes that never end: no table
+        raise ValueError(tr("s_csv_unlesbar"))
     if delim == ",":                  # a comma inside an amount (1,234.56 or 1234,56) not in quotes cuts it in two -- nothing rather than wrong figures
         why = _comma_trouble(rows)
         if why:

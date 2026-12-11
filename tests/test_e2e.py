@@ -2735,7 +2735,8 @@ class AppTests(_AppBase):
         self.assertEqual(self.call("/api/run", {"dry_run": True}, origin="http://evil.example")[0], 403)
         # DNS rebinding: a foreign name pointing to 127.0.0.1 gets nothing; *.localhost and localhost are fine
         import http.client
-        for host, want in (("evil.example:%d" % self.port, 421), ("kontor.localhost:%d" % self.port, 200), ("localhost:%d" % self.port, 200)):
+        for host, want in (("evil.example:%d" % self.port, 421), ("kontor.localhost:%d" % self.port, 200), ("localhost:%d" % self.port, 200),
+                           ("127.0.0.1:%d@evil.example" % self.port, 421), ("[::1]:%d" % self.port, 200), ("[::ffff:127.0.0.1]", 421)):   # (a name and a port only)
             c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5); c.request("GET", "/", headers={"Host": host})
             self.assertEqual(c.getresponse().status, want, host); c.close()
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

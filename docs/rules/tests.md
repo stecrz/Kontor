@@ -37,6 +37,8 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   mit `-k` getrennt (`test_workflows.NightJobs` prüft es bei jedem Push).
   Dazu die Datenwelten (`test_data_worlds`): Zahlen, Anfragen, Assistent und – mit Chrome – jede Seite, die festen Welten in jeder
   Ansicht, dann neue Zufallswelten.
+  Dazu Angriffe und Zerstörungsversuche (`test_attacks`, eigener Job: 100 feste Fälle mit je 40 Angriffen, dann neue; je Push 3
+  kurze) – siehe unten.
   Von Hand (fiel eine Nacht aus, oder nach einer Korrektur): GitHub → Actions → Nachtlauf → „Run workflow“ startet ihn sofort
   (oder `gh workflow run nightly.yml -R stecrz/Kontor`).
 - **Lokal** (`.claude/tools/release.py`, Skill `release`): Code-Checks, betroffene Tests (`tests/affected.py`) ohne Browser und
@@ -64,6 +66,9 @@ Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedac
   `tests/test_settings_values.py` (jeder Wert jeder Einstellung).
 - **Rechenlogik**: `tests/test_fuzz.py`, `tests/test_cashflow.py` (`random_*`), `tests/test_scenarios.py`, `tests/test_worlds.py`,
   `tests/test_rule_worlds.py`.
+- **Eingaben von außen** (neue Anfrage, neues Feld, Datei zum Hochladen, neue Datei im Datenordner, Zugang): `tests/test_attacks.py`
+  – neue Anfragen trifft er von selbst (aus `DEMO_GET`/`DEMO_POST`/`DEMO_NEVER`, Felder wie die Seiten sie senden); was am Mac
+  wirkt (ein Programm, ein Fenster, das Internet), gehört in `ACTS`, ein neues Dateiformat in `uploads`/`parsers`.
 `release.py` prüft es: ist Programm geändert (`src/`, `web/app.js`, `kontor.py`), muss eine Datei aus der Matrix von `nightly.yml`
 (oder `tests/data_worlds.py`) neue Zeilen haben. Ausweg nur für Code, den der Nachtlauf nicht ausführen kann (Swift, Starter,
 Installation): `--ohne-nachtlauf "<Grund>"` – steht im Commit. Ein Fall, den eine Nacht gefunden hat, kommt nach der Korrektur in
@@ -96,7 +101,9 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   ausgeglichen), eine Firma mit dauerhaft negativem Nettovermögen, eine mit genau 0,00; ein Konto, das bis vor wenigen Tagen auf
   0,00 stand, ein vor langem geleertes (geschlossen), eines, das zehn Tage lebte; 27 Bereiche mit lauter gleichnamigen Konten;
   MoneyMoney ganz ohne Kategorien (alles zuzuordnen) bzw. alles zugeordnet (nichts zuzuordnen); ganz ohne Konten; fünfzehn
-  Jahre; Namen mit HTML, Anführungszeichen, „ / “ im Kategorienamen, Emoji, Zeilenumbruch, „{0}“ und „%s“; zwei gleichnamige
+  Jahre; Namen mit HTML, Anführungszeichen, „ / “ im Kategorienamen, Emoji, Zeilenumbruch, „{0}“ und „%s“, Namen, die jedes
+  Objekt in JavaScript hat (`__proto__`, `constructor`: Konto, Kategorien, Empfänger), Rechts-nach-links- und unsichtbare Zeichen,
+  ein Name mit und ohne kombinierenden Akzent (3.18.10); zwei gleichnamige
   Konten in einem Bereich; eine Buchung über 0,00 und eine vorgemerkte (in keinem Saldo). Dazu prüft der Rundgang jeder Welt:
   kein Name wird als HTML gelesen, der Buchungstext steht da, wie er ist; keine Achse sagt zweimal dasselbe (`AXES`: 4000
   Zufallsbereiche durch `niceTicks`/`Fk`); in der Bereichsleiste behält ein gekürzter Name seine ersten Buchstaben, der gewählte
@@ -107,6 +114,31 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   zu jedem Bereich, Konto und Monat – nie mitten im JSON abgeschnitten –, eine ganze Frage, jede Seite im Browser am Tag der Welt.
   Je Push die fünfzehn festen Welten (`FIXED`, Seiten in je einer Ansicht – die von `NIGHT_PAGES` nur nachts) und vier zufällige; nachts mehr, siehe oben.
   Neue Sonderfälle gehören als Art in `data_worlds.py` (`MORE`), nicht als einzelner Test: dann laufen sie nachts in jeder Kombination)
+- `test_attacks` (Angriffe und Zerstörungsversuche, Zufallsfälle über den ganzen Dienst auf einer Datenwelt: kaputtes HTTP am Socket
+  – Methode, Ziel, Version, Kopfzeilen, die Python nicht liest, doppelte Host/Länge/Token, Längen, die lügen, Chunks, eine zweite
+  Anfrage im Körper, Bytes –; ganze Anfragen mit je einem Fehler – keine, gefälschte oder abgelaufene Sitzung, kein oder falsches
+  CSRF-Token, fremdes Origin, fremder Host (DNS-Rebinding), Kopfzeilen eines Proxys –; feindliche Werte in jedem Feld jeder Anfrage
+  (aus dem Code des Dienstes, `test_settings_values.page_fields`) und in Abfragen – Pfade aus jedem Ordner, Befehle für Shell,
+  AppleScript und JavaScript, Markup, Formatzeichen, Unicode an seinen Rändern (einzelne Surrogate, Richtungszeichen), sehr lang,
+  tief verschachtelt –; fremdes Gerät ohne Passkey (`MAC_ONLY`, jede Änderung); die Demo (nie die echten Daten); Hochladen mit
+  feindlichen Namen und Inhalten (Belege, Kontostände in CSV/Excel samt Zip-Bombe und XML-Entitäten, Pakete, Gedächtnis), eine
+  Sicherung, um ein Byte verändert; langsame und viele Verbindungen; Anfragen nebeneinander; beschädigte Dateien – gekürzt, ein
+  Bit, leer, Müll, Klartext, ältere Kopie, weg – mit Neustart; die Leser allein mit veränderten Eingaben (CBOR, DER, Passkey-
+  Signaturen, Excel, CSV, Sicherungen). Nach jedem Angriff: immer eine Antwort (kein abgestürzter Handler – `handle_error` –,
+  nichts hängt), nie 500, nie Pythons eigene Worte in einer Fehlermeldung (`PY_TEXT`), jede Antwort mit den Sicherheits-Kopfzeilen;
+  Abgelehntes ändert nichts (Kontors Dateien, MoneyMoney) und verrät nichts; nichts geht nach außen, kein Programm startet außer
+  `OWN_PROGRAMS`, kein Pfad verlässt Kontors Ordner (ein Kanarienordner, auf den jeder Pfad der Angriffe zeigt); MoneyMoney bekommt
+  nur Erlaubtes; am Ende des Falls Bericht, jede Anfrage der Seiten und ein Neustart. Gefunden damit (3.18.10): einzelne Surrogate
+  und tief verschachteltes JSON ließen die Verbindung ohne Antwort enden, der Excel-Leser für Kontostände ohne jede Grenze
+  (Zip-Bombe, Zelle in Zeile 999.999.999) und mit internem Fehler bei kaputter Datei, CSV mit losem CR, eine beschädigte Datei
+  außer Einstellungen/Zustand/Anmeldung legte bis zum Beiseitelegen jede Anfrage lahm, die sie brauchte, zwei Host-Zeilen
+  (die erste galt), Antworten von http.server selbst ohne Sicherheits-Kopfzeilen, Anfragen ohne Status-Zeile (HTTP/0.9) und mit
+  Schema und Host im Ziel beantwortet, Host „127.0.0.1:Port@fremd“ als Kontors Name gelesen, Pythons Texte in Meldungen, beliebiger
+  Text als Jahr im Namen des Beleg-Exports, Abrufart einer Gruppe, Immobilien-Rechnung ohne Eingaben und ein Objekt als Umsatz-ID
+  eines Belegs als interner Fehler. Nach einem Neustart auf beschädigten Dateien prüft er auch: nur Beschädigtes beiseitegelegt,
+  nichts Heiles fort, die Geräteliste geschlossen (die unabhängige Prüfung fand, dass die allgemeine Prüfung sie sonst wie jede
+  Datei beiseitelegte – dann ging von außen das Passwort allein). Gefundenes nach der Korrektur in `FOUND`; ein Fall: `KONTOR_FUZZ_SEED=<Nummer>`, Zahl der Angriffe
+  `KONTOR_ATTACK_STEPS`)
 - `test_assistant` (mit `fake_llama.py` statt llama.cpp, Downloads ohne Netz)
 - `test_assistant_eval` (Prüfsatz `assistant_eval/`: 73 Aufgaben durch den Assistenten auf der Demo-Welt – jede Musterlösung besteht, keine falsche Antwort; mit echtem Modell nur am Mac, README dort; ändert sich ein Werkzeug oder die Demo-Welt, Aufgaben in `tasks.json` mitziehen)
 - `test_tables` (Excel lesen: Werte wie in Excel, Ausschnitte, Summen; abgelehnt: alte/geschützte Dateien, Entitäten, Grenzen, Teile außerhalb; CSV: Trennzeichen, Kodierung, Schreibweise je Spalte, Grenzen; Prüfproben: Summen, Überträge, Soll/Haben, SUMME-Formeln, eine verlesene Zahl, eine verlorene Zeile; Zeilen suchen)

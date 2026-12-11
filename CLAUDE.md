@@ -55,8 +55,8 @@ bisherigen Verlauf neu – Kosten wachsen mit Länge des Verlaufs × Zahl der Sc
 ## Prüfen – zwei Stufen
 Auf GitHub zwei Arten, je ein Workflow: jede Version gleich, ob klein oder groß, in wenigen Minuten
 (`.github/workflows/tests.yml`: alle Tests in Teilen nebeneinander, Kontors Python und 3.9 für den Starter, Chrome und
-Safari-Engine, macOS mit Mac-App und Abschirmung); jede Nacht stundenlang 1000 feste und neue Zufallsfälle und Klickpfade
-durch die Oberfläche (`.github/workflows/nightly.yml`: GitHubs Zeitplan 3:05 deutscher Zeit, oft verspätet – hingenommen);
+Safari-Engine, macOS mit Mac-App und Abschirmung); jede Nacht stundenlang 1000 feste und neue Zufallsfälle, Klickpfade
+durch die Oberfläche und Angriffe auf den Dienst (`.github/workflows/nightly.yml`: GitHubs Zeitplan 3:05 deutscher Zeit, oft verspätet – hingenommen);
 Einzelheiten: `docs/rules/tests.md`. Was Claude selbst prüft und mitpflegt, hängt von der Stufe ab:
 
 | | Kleine Version (dritte Stelle) | Großer Versionssprung (zweite Stelle) – Skill `major` |

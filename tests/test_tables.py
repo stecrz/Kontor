@@ -429,6 +429,25 @@ class Find(unittest.TestCase):
                          (6, {"D": "6516.25 (3 numbers: all of them sums or carry-overs, they may repeat one another)", "E": "154077 (3 numbers: all of them sums or carry-overs, they may repeat one another)"}))
 
 
+class Balances(unittest.TestCase):
+    """The balances of accounts from an Excel file (history_import, read by table_text): values as the import needs them."""
+
+    def test_values_cells_before_rows_and_sheets_too_large(self):
+        import history_import as H
+        got = H.read_xlsx(book([("T", SHEET, None)], SHARED))["T"]
+        self.assertEqual(got[0][:2], ["Position", "Betrag"]); self.assertTrue(all(isinstance(r, list) for r in got))
+        lost = '<sheetData><c><v>1</v></c></sheetData>'                                  # a cell before any row: none, no error
+        self.assertEqual(H.read_xlsx(book([("T", lost, None)]))["T"], [])
+        both = '<sheetData><c><v>7</v></c><row r="1"><c r="A1"><v>2</v></c></row></sheetData>'
+        self.assertEqual(H.read_xlsx(book([("T", both, None)]))["T"], [[2.0]])        # ... nor does it take another's place
+        far = '<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="900000"><c r="Z900000"><v>2</v></c></row></sheetData>'
+        two = H.read_xlsx(book([("Weit", far, None), ("T", both, None)]))
+        self.assertEqual((sorted(two), two["T"]), (["T"], [[2.0]]))                    # a sheet too large left out, the other read
+        with self.assertRaises(ValueError) as e:
+            H.read_xlsx(book([("Weit", far, None)]))
+        self.assertEqual(str(e.exception), "Die Tabelle ist zu groß.")
+
+
 class Csv(unittest.TestCase):
     def test_delimiters_notations_and_encodings(self):
         export = ('"Konto";"Beschriftung";"EB-Wert";"Soll";"Haben";"Saldo";"Stand"\r\n"0027";"EDV-Software, Lizenzen";18.420,00;0,00;920,00;"17.500,00 S";31.10.2026\r\n'

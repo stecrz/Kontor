@@ -21,7 +21,7 @@ import secrets
 import subprocess
 import threading
 import time
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from i18n import tr
 
 _MISSING = object()
@@ -636,6 +636,25 @@ class Store:
                 os.remove(self.path(name))
             except FileNotFoundError:
                 pass
+
+    def damaged(self, name: str) -> Optional[str]:
+        """Why this file will never open with the key (not the store's format, its check sum does not match: changed, cut short,
+        written with another key) -- None: as written with this key, or not there. Nothing is decrypted: cheap enough for every
+        file at a sign-in (App.unlock)."""
+        with self._key_lock:
+            self._need_key()
+            if not self.encrypted:
+                return None
+            try:
+                with open(self.path(name), "rb") as f:
+                    raw = f.read()
+            except FileNotFoundError:
+                return None
+            return damage(self.master, raw)
+
+    def files(self) -> List[str]:
+        """The store's own files, as the names it reads them by ("plan.json", "chats/x.json") -- never one set aside."""
+        return sorted(n[:-len(".enc")] for n in _enc_files(self.data_dir))
 
     def set_aside(self, name: str) -> Optional[str]:
         """A file that does not read (damaged), out of the way so that Kontor can go on without it: renamed, never deleted or

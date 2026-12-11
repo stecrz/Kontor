@@ -736,7 +736,13 @@ anhängen – nie löschen.
 - **3.18.0 vor dem grünen Nachtlauf veröffentlicht** (Nutzer, 2026-12-01 – einmalig): Der Nachtlauf lief auf 3.17.187, demselben
   Code bis auf sieben englische Texte; die vorbereitete Hilfe, Bilder und Texte lagen nur in der Sitzung. Ein folgender Chat prüft
   den Nachtlauf und behebt Rotes als „fix nightly“. Die Regel im Skill `major` (erst Nachtlauf grün) bleibt.
-
+- **Nachtlauf mit Angriffen und Zerstörungsversuchen** (Nutzer, 2026-12-11): Ein fast immer grüner Nachtlauf heißt, dass er zu
+  wenig findet – kein Programm ist fehlerfrei. Er soll deutlich mehr Rand- und seltene Fälle, Sicherheitsprüfungen, Angriffe und
+  Versuche prüfen, Kontor zu zerstören. Dafür ein eigener Job (`tests/test_attacks.py`): kaputte und doppeldeutige Anfragen,
+  gefälschte Sitzungen, fremde Geräte, die Demo, feindliche Dateien (Zip-Bomben, XML mit Entitäten, kaputte Sicherungen),
+  langsame und gleichzeitige Anfragen, beschädigte Dateien im Datenordner mit Neustart; danach muss alles beim Alten und stimmig
+  sein, nichts darf nach außen gehen oder ein fremdes Programm starten. Dazu Namen wie `__proto__` und unsichtbare
+  Unicode-Zeichen in den Datenwelten. Was er findet, wird behoben. (umgesetzt in 3.18.10)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

@@ -378,6 +378,8 @@ class Belege:
         """The receipts of a year and an area (None: all of them) as one archive in the folder "Export": the files and a list
         of them (CSV). The archive and its list are named in the language set; every file is in it once, under a name of
         its own -- the one its line of the list names."""
+        if year and not re.fullmatch(r"[0-9]{4}", year):                  # a year, nothing else in the archive's name
+            raise ValueError(tr("s_jahr_ungueltig"))
         err = self.ensure_folder()
         if err:
             raise OSError(err)

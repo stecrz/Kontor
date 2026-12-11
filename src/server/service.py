@@ -89,6 +89,40 @@ MAX_BODY = 2 * 1024 * 1024
 MAX_UPLOAD = 90 * 1024 * 1024      # Base64 eines 60-MB-Belegs
 MAX_RESTORE = 64 * 1024 * 1024     # a backup to restore (with everything the assistant was told to remember)
 MAX_SPEECH = 28 * 1024 * 1024      # a dictated recording (base64 of at most 20 MB of WAV: ten minutes), a receipt given to the assistant (20 MB)
+MAX_DEPTH = 64                     # levels of a request's JSON at most (no page sends a tenth of that)
+_HALF_PAIR = re.compile("[\ud800-\udfff]")
+# Python's own words in an error (a value no check of Kontor's expected): the page says it in Kontor's words (said)
+_PY_WORDS = re.compile(r"invalid literal for|could not convert|object has no attribute|is not subscriptable|object is not iterable|NoneType|"
+                       r"unhashable type|unsupported operand|codec can't|not supported between|argument must be|positional argument|"
+                       r"required argument|index out of range|is out of range|must be in \d|Invalid isoformat|math domain|division by zero")
+
+
+def plain_json(obj: Any) -> None:
+    """A request as a page sends it: no deeper than MAX_DEPTH, every text Unicode. A lone half of a surrogate pair ("\\ud800",
+    which JSON lets through) can be neither saved nor sent back -- the answer itself was lost, the connection ended without one;
+    a request nested a hundred thousand deep overflowed the reader (both found by tests/test_attacks.py). ValueError otherwise."""
+    stack = [(obj, 0)]
+    while stack:
+        x, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            raise ValueError(tr("s_json_zu_tief"))
+        if isinstance(x, str):
+            if _HALF_PAIR.search(x):
+                raise ValueError(tr("s_text_kein_unicode"))
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                if _HALF_PAIR.search(k):
+                    raise ValueError(tr("s_text_kein_unicode"))
+                stack.append((v, depth + 1))
+        elif isinstance(x, list):
+            stack.extend((v, depth + 1) for v in x)
+
+
+def said(e: Exception) -> str:
+    """The text of a refusal for the page: Kontor's own -- not Python's ("invalid literal for int() with base 10"), which a
+    value no check expected would otherwise show (a limit of "abc" in a query, a date that is none)."""
+    text = str(e)
+    return tr("s_ungueltige_anfrage") if not text or _PY_WORDS.search(text) else text
 PLAN_PARAMS = ("horizon_months", "inflation_percent_pa", "income_increase_percent_pa",
                "expense_increase_percent_pa", "return_percent_pa", "fi_real_return_percent")
 
@@ -336,6 +370,8 @@ def receipt_tx(app: "App", tid: Any, ums: Optional[dict] = None) -> Optional[dic
     """The transaction a receipt is filed to (with its area's name for the subfolder) -- None: filed without one."""
     if tid in (None, ""):
         return None
+    if isinstance(tid, bool) or not isinstance(tid, (int, str)) or not re.fullmatch(r"-?[0-9]{1,18}", str(tid).strip()):
+        raise ValueError(tr("s_umsatz_s_nicht_gefunden_liste") % str(tid)[:40])       # (a number, nothing else, is a transaction's id)
     ums = ums if ums is not None else {t["id"]: t for t in app.umsatzliste()}
     t = ums.get(int(tid))
     if t is None:
@@ -698,6 +734,13 @@ def balance_lookup(ledger: Ledger) -> Callable[[str, date, bool], Optional[float
 
 
 DAMAGED_KEY = "set_aside"                     # in state.json: files that did not read at a sign-in and were set aside (App.unlock)
+CORE_DOCS = ("config.json", "state.json", "auth.json")      # read at every sign-in: set aside only then (App.unlock)
+# files that look after their own damage, never set aside by the rest: the devices (devices.py -- set aside there and written
+# anew closed: no devices, "Nur mit Face ID" on; gone, the password alone would do from elsewhere) and the keys and counts of
+# the internet search (web_search.py: while it does not read, nothing goes out -- gone, the counts would start at 0)
+OWN_DAMAGE = frozenset((devices_mod.DEVICES_FILE, web_search.WEB_FILE))
+# what Kontor builds anew by itself (from MoneyMoney, the notes): set aside without a note on the page -- nothing to restore
+REBUILT = re.compile(r"(?:dataset|transactions|cf-ids)\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
 TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Touch ID request (random, made by the page)
 TID_LOCK = threading.Lock()
 SETUP_LOCK = threading.Lock()                        # the first password is set once: a second click meanwhile waits for nothing
@@ -817,8 +860,12 @@ class App:
             try:
                 # the settings, the state, the password record (the sign-in reads it right after): all read before any is set
                 # aside -- what may pass (the disk, openssl) raises here, with nothing changed
-                docs = {n: self.store.read_record(n) for n in ("config.json", "state.json", "auth.json")}
+                docs = {n: self.store.read_record(n) for n in CORE_DOCS}
                 aside = [self._set_aside(n) for n, (_, why) in docs.items() if why]
+                # every other file of the store this key will never open (cut short, changed, not Kontor's): set aside the same
+                # way -- read only later, it stopped every request that needed it (a damaged plan.json: each look at the figures
+                # an internal error; found by tests/test_attacks.py). What it held is built anew or starts empty.
+                aside += self._aside_damaged()
                 raw, st = docs["config.json"][0], docs["state.json"][0]
                 if docs["config.json"][1]:               # the settings are gone: the factory's -- with the access as this service was started
                     raw = {"ui": access.start_settings(self.data_dir)}       # (port, address, certificate, Touch ID, lock)
@@ -839,6 +886,23 @@ class App:
             access.write_start(self.data_dir, self.config)
             log.info("Data opened after sign-in (%s) -- schedule and auto bookings go on", how)
 
+    def _aside_damaged(self) -> List[dict]:
+        """At a sign-in: the other files of the store that will never open with this key, set aside -- not those that look after
+        their own damage (OWN_DAMAGE); one that cannot be looked at or moved (the disk) is left, the sign-in goes on. Noted for
+        the page: what is not built anew by itself."""
+        noted = []
+        for n in self.store.files():
+            if n in CORE_DOCS or n in OWN_DAMAGE:
+                continue
+            try:
+                if self.store.damaged(n):
+                    entry = self._set_aside(n)
+                    if not REBUILT.fullmatch(n):
+                        noted.append(entry)
+            except OSError as e:
+                log.warning("%s not looked at after the sign-in (%s) -- left as it is", n, type(e).__name__)
+        return noted
+
     def _set_aside(self, name: str) -> dict:
         """The settings, the state or the password record after a sign-in, damaged for good -- the key is right (access checked
         it), yet the file does not open with it or holds no such record: it must not lock you out for ever. Set aside under
@@ -856,6 +920,34 @@ class App:
             return any(x.get("file") == "config.json" for x in self.set_aside()) or bool(self.store.read_record("config.json")[1])
         except Exception:                                # neither the state nor the settings read right now: not known
             return True
+
+    def damaged_now(self, e: StoreDamaged) -> str:
+        """A file of the store that stopped reading while Kontor runs: set aside like one found at the sign-in, and noted -- the
+        next request goes on without it (built anew or empty). Not the settings, the state, the password record: read at every
+        sign-in, written again and again -- those are left for the next start ("start"; a request needing them says why
+        meanwhile); not those that look after their own damage (OWN_DAMAGE). "aside": set aside, "": left as it is."""
+        if e.name in CORE_DOCS:
+            return "start"
+        if e.name in OWN_DAMAGE or not self.store.is_open:
+            return ""
+        with self._open_lock:                            # (two requests at once on the one file: set aside once -- and never
+            try:                                         # one written anew meanwhile)
+                if not self._still_damaged(e.name):        # set aside by the other, or written anew: the next request reads
+                    return "aside"
+                entry = self._set_aside(e.name)
+                if not REBUILT.fullmatch(e.name):
+                    self.store.update("state.json", lambda cur: cur.__setitem__(DAMAGED_KEY, (cur.get(DAMAGED_KEY) or []) + [entry]), {})
+                return "aside"
+            except Exception as x:                       # (the disk itself fails: said by the answer, nothing more here)
+                log.warning("Damaged %s not set aside (%s)", e.name, type(x).__name__)
+                return ""
+
+    def _still_damaged(self, name: str) -> bool:
+        try:
+            self.store.load_shared(name) if name.endswith(".json") else self.store.read_bytes(name)
+        except StoreDamaged:
+            return True
+        return False
 
     def set_aside(self) -> List[dict]:
         """The files that did not read at a sign-in and were set aside (unlock), until the note is closed or a backup restored."""
@@ -3908,7 +4000,12 @@ def make_handler(app: App):
         timeout = 60                    # a connection that sends nothing (or stops reading) ends, its thread with it
 
         def _handed_over(self) -> bool:
-            """The real Kontor or its demo -- decided anew for each request on the connection: True when the other one answered."""
+            """The real Kontor or its demo -- decided anew for each request on the connection: True when the other one answered
+            (or nobody: a request of HTTP/0.9 gets no answer -- one without a status line and the security headers, read by
+            whatever reads it; no browser asks that way)."""
+            if not str(self.request_version).startswith("HTTP/1."):
+                self.close_connection = True
+                return True
             if "_home" not in self.__dict__:
                 self._home = type(self)                   # the handler the connection came in with: the real Kontor's
             cls = _pick(self)
@@ -3952,22 +4049,36 @@ def make_handler(app: App):
             return s
 
         def _sec_headers(self) -> None:
+            self._sec_sent = True
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                              "img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 
+        def end_headers(self) -> None:
+            # every answer with the security headers -- also those http.server writes itself (a method it does not know, a
+            # request line too long, too many header lines; found by tests/test_attacks.py)
+            if not getattr(self, "_sec_sent", False):
+                self._sec_headers()
+            self._sec_sent = False
+            BaseHTTPRequestHandler.end_headers(self)
+
         def _json(self, code: int, obj: Any, extra: Optional[Dict[str, str]] = None) -> None:
             if app.DEMO:
                 obj = app.shown(obj)                     # its settings without the assistant's setup (model, trusted websites)
             try:
                 body = json.dumps(obj, ensure_ascii=False, default=str, allow_nan=False).encode("utf-8")
+            except UnicodeEncodeError:
+                # A text that is no Unicode (a lone half of a surrogate pair): written as JSON escapes it -- the answer is
+                # never lost for it (it was: the connection ended without one)
+                log.warning("Answer to %s: a text that is no Unicode", self.path.split("?")[0])
+                body = json.dumps(no_nan(obj), ensure_ascii=True, default=str).encode("ascii")
             except ValueError:
                 # A figure that is no number (NaN, Infinity -- kept from before Kontor refused them): JSON has none, and no
                 # page reads an answer holding one (the window to put the value right stayed empty). Unknown instead (null).
                 log.warning("Answer to %s: a figure that is no number", self.path.split("?")[0])
-                body = json.dumps(no_nan(obj), ensure_ascii=False, default=str).encode("utf-8")
+                body = json.dumps(no_nan(obj), ensure_ascii=True, default=str).encode("ascii")
             self._raw(code, body, "application/json; charset=utf-8", extra)
 
         def _raw(self, code: int, body: bytes, ctype: str, extra: Optional[Dict[str, str]] = None, cache: str = "no-store") -> None:
@@ -3986,7 +4097,10 @@ def make_handler(app: App):
                 self.wfile.write(view[i:i + 262144])
 
         def _body(self, limit: int = MAX_BODY) -> dict:
-            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ValueError("Content-Length")
             if n < 0:
                 raise ValueError("Content-Length")
             if n > limit:
@@ -4006,9 +4120,13 @@ def make_handler(app: App):
                 if len(text) > 300:
                     raise ValueError(tr("s_zahl_zu_gross") % text[:40])
                 return int(text)
-            obj = json.loads(raw.decode("utf-8") or "{}", parse_constant=no_number, parse_float=no_number, parse_int=whole)
+            try:
+                obj = json.loads(raw.decode("utf-8") or "{}", parse_constant=no_number, parse_float=no_number, parse_int=whole)
+            except RecursionError:
+                raise ValueError(tr("s_json_zu_tief"))
             if not isinstance(obj, dict):
                 raise ValueError(tr("s_json_erwartet"))
+            plain_json(obj)
             return obj
 
         def _signed_in(self, remote: str, via: str, body: dict, device: Optional[str] = None) -> None:
@@ -4031,11 +4149,29 @@ def make_handler(app: App):
             log.info("Demo opened from %s", remote)
             return self._json(200, {"ok": True, "csrf": s["csrf"], "demo": True}, self._set_cookie(s["token"]))
 
+        def _damaged(self, e: StoreDamaged):
+            """A file of Kontor's that no longer reads (found by tests/test_attacks.py: each request needing it was an internal
+            error, until the next sign-in): set aside, said -- the page loaded again goes on without it."""
+            log.error("%s %s: %s", self.command, urlparse(self.path).path, e)
+            done = app.damaged_now(e)
+            text = {"aside": "s_datei_beiseitegelegt", "start": "s_datei_beschaedigt_neustart"}.get(done, "s_datei_beschaedigt")
+            return self._json(409, {"error": tr(text) % e, "damaged": True})
+
+        def _ambiguous(self) -> bool:
+            """Header lines a reader could take two ways -- two Hosts, two lengths, two tokens, a body in chunks Kontor does not
+            read: never answered (a proxy in front might read the other one: request smuggling; RFC 9112 asks for 400). Kontor
+            took the first of two Hosts (found by tests/test_attacks.py)."""
+            h = self.headers
+            return h.get("Transfer-Encoding") is not None or \
+                any(len(h.get_all(k) or []) > 1 for k in ("Host", "Content-Length", "Origin", "X-CSRF-Token", "Cookie", "X-Kontor-Confirm"))
+
         def _proxied(self) -> bool:
             """Passed on by a proxy ("tailscale serve", Funnel, any other: they add such headers) -- such a request would arrive
             from this Mac itself and is never answered: Kontor never sits behind a proxy. Also a request whose header lines do not
             read cleanly (a line Python stops at, e.g. a space before the colon: what follows it would go unseen)."""
             h = self.headers
+            if not hasattr(h, "get_payload"):            # no header lines at all (a request of HTTP/0.9): nothing of Kontor's
+                return True
             if getattr(h, "defects", None) or (h.get_payload() or "").strip():
                 return True
             return any(PROXIED.fullmatch(k.strip()) for k in h.keys())
@@ -4089,8 +4225,8 @@ def make_handler(app: App):
                 return True
             if not auth.is_loopback(bound):
                 return True
-            host = (self.headers.get("Host") or "").strip().lower()
-            name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+            m = re.fullmatch(r"\[([0-9a-f:.]+)\]|([a-z0-9.-]+)", re.sub(r":[0-9]{1,5}$", "", (self.headers.get("Host") or "").strip().lower()))
+            name = (m.group(1) or m.group(2)) if m else ""        # a name and a port, nothing else ("127.0.0.1:80@evil.example" is none)
             return name in ("127.0.0.1", "localhost", "::1") or name.endswith(".localhost")
 
         def _origin_ok(self) -> bool:
@@ -4128,7 +4264,10 @@ def make_handler(app: App):
             u = urlparse(self.path)
             if self._proxied():
                 return self._refuse_proxied()
-            if not self._host_ok():
+            if self._ambiguous():
+                return self._refuse_unread(400, tr("s_ungueltige_anfrage"))
+            if not self._host_ok() or not self.path.startswith("/"):
+                # (a target with scheme and host -- a proxy's way of asking, never a browser's: its host would go unchecked)
                 return self._raw(421, b"falsche Adresse", "text/plain; charset=utf-8")
             if not u.path.startswith("/api/"):
                 return self._static(u.path)
@@ -4167,7 +4306,9 @@ def make_handler(app: App):
             try:
                 return self._get(u.path, q, s)
             except ValueError as e:
-                return self._json(400, {"error": str(e)})
+                return self._json(400, {"error": said(e)})
+            except StoreDamaged as e:
+                return self._damaged(e)
             except (BrokenPipeError, ConnectionResetError):
                 log.debug("GET %s: connection closed by client", u.path)
                 return None
@@ -4486,8 +4627,10 @@ def make_handler(app: App):
             self._raw_body = b""
             if self._proxied():
                 return self._refuse_proxied()
-            if not u.path.startswith("/api/") or not self._origin_ok() or not self._host_ok():
-                return self._json(403, {"error": "rejected"})
+            if self._ambiguous():
+                return self._refuse_unread(400, tr("s_ungueltige_anfrage"))
+            if not u.path.startswith("/api/") or not self.path.startswith("/") or not self._origin_ok() or not self._host_ok():
+                return self._refuse_unread(403, "rejected")
             if self._loopback() and (u.path in SIGN_IN or u.path in MAC_ONLY):
                 # "tailscale serve"/Funnel passes Kontor's port on: from this Mac's address may come anyone -- no sign-in (nor
                 # Touch ID), nothing that stays at the Mac, until it is switched off; not looked yet since the start: a sign-in
@@ -4647,7 +4790,9 @@ def make_handler(app: App):
                 return res
             except ValueError as e:
                 log.warning("%s %s rejected (invalid input)", self.command, u.path)          # its text may name a category: not in the log
-                return self._json(400, {"error": str(e)})
+                return self._json(400, {"error": said(e)})
+            except StoreDamaged as e:
+                return self._damaged(e)
             except MoneyMoneyError as e:
                 log.warning("%s %s: MoneyMoney not available: %s", self.command, u.path, e)
                 return self._json(502, {"error": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)})
@@ -5221,7 +5366,10 @@ def make_handler(app: App):
                 ab = cfg.setdefault("fetch", {})
                 for k in ("online", "offline"):
                     ab[k] = [r for r in ab.get(k) or [] if r.split("|")[0].strip() != acc.uuid]
-                detected = abruf_arten(app.ledger, cfg)[acc.uuid]["kind"]
+                kinds = abruf_arten(app.ledger, cfg)
+                if acc.uuid not in kinds:                # (a group, a portfolio: nothing is fetched for it on its own)
+                    raise ValueError(tr("s_keine_abrufart"))
+                detected = kinds[acc.uuid]["kind"]
                 if isinstance(want, bool) and (want != (detected == "online")):
                     ab["online" if want else "offline"].append("%s | %s" % (acc.uuid, acc.name))
                 app.save_config(cfg)
@@ -5308,7 +5456,11 @@ def make_handler(app: App):
             if path == "/api/package/import":
                 pkg = body.get("package")
                 if isinstance(pkg, str):
-                    pkg = json.loads(pkg)
+                    try:
+                        pkg = json.loads(pkg)
+                    except (ValueError, RecursionError):
+                        raise ValueError(tr("s_paket_unlesbar"))
+                    plain_json(pkg)                  # (texts in it as in any request: Unicode, not too deep)
 
                 def taken(now: dict) -> Tuple[dict, List[dict], List[str]]:
                     """The settings as they stand with the package taken in. It never switches booking without asking nor
@@ -5406,6 +5558,7 @@ def make_handler(app: App):
                 sich = body.get("backup") or {}
                 if isinstance(sich, dict) and sich.get("kontor_backup_encrypted"):
                     sich = backup_decrypt(sich, str(body.get("password") or ""))
+                plain_json(sich)                         # (what the file holds as any request: Unicode, not too deep)
                 if not isinstance(sich, dict) or not sich.get("kontor_backup") or not isinstance(sich.get("config"), dict):
                     raise ValueError(tr("s_keine_kontor_sicherung"))
                 check_file_version(sich)
@@ -5610,7 +5763,7 @@ def make_handler(app: App):
                 show_in_finder(target)
                 return self._json(200, {"ok": True})
             if path == "/api/receipts/export":
-                target = bl.export_zip(str(body.get("year") or "") or None, str(body.get("entity") or "") or None, names)
+                target = bl.export_zip(str(body.get("year") or "").strip() or None, str(body.get("entity") or "") or None, names)
                 if local and sys.platform == "darwin":
                     show_in_finder(target, select=True)
                 log.info("Receipt export created")
@@ -5792,6 +5945,8 @@ def make_handler(app: App):
 
         def _immobilien(self, path: str, body: dict, local: bool = True):
             if path == "/api/properties/calculate":
+                if not isinstance(body.get("inputs") or {}, dict):
+                    raise ValueError(tr("s_objekt_eingaben_ungueltig"))
                 res = realestate.berechne(body.get("inputs") or {}, date.today())
                 res.pop("months", None) if body.get("without_months") else None
                 return self._json(200, res)
@@ -5967,7 +6122,7 @@ def backup_decrypt(wrapper: dict, password: str) -> dict:
             raise ValueError("iter")
         key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds, 32)
         return json.loads(decrypt(key, blob).decode("utf-8"))
-    except (KeyError, TypeError, ValueError, StoreError, binascii.Error):
+    except (KeyError, TypeError, ValueError, RecursionError, StoreError, binascii.Error):
         raise ValueError(tr("s_sicherung_passwort_falsch"))
 
 
@@ -6414,7 +6569,7 @@ def remote_change(path: str, body: dict) -> bool:
 
 _KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|state|transactions|categories|mm-history|assistant-changes|assistant-web|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
-                          r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock)|key\.json(?:\.tmp)?|key\.lock"
+                          r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|assistant|chats)(?=\s|$)")
 
 

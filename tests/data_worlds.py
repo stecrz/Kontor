@@ -30,7 +30,9 @@ and by more kinds, the lives of accounts and of whole installations (MORE; drawn
   nocat  a MoneyMoney without categories (none at all, or only its own "Unkategorisiert"): every booking is to assign
   allcat every booking has its category: nothing to assign
   odd    names as people type them: HTML, quotes and an ampersand, a slash in a category's name (" / " is how Kontor writes
-         a path), emoji, line breaks and tabs, "{0}" and "%s"; two accounts of one name in one area; a booking of 0.00; a
+         a path), emoji, line breaks and tabs, "{0}" and "%s"; names of what every object in JavaScript has ("__proto__",
+         "constructor") for an account, categories and payees; a right-to-left mark, zero width spaces, one name twice with
+         and without a combining accent, a payee only invisible; two accounts of one name in one area; a booking of 0.00; a
          booking not yet booked (in no balance)
   old    fifteen years (ten in some random worlds) instead of one to four
 
@@ -72,7 +74,11 @@ EDGE_DAYS = [date(2026, 12, 31), date(2027, 1, 1), date(2028, 2, 29), date(2027,
 ODD_ACCOUNT = '<b>Konto</b> & "Söhne" \'GmbH\''
 ODD_PAYEE = '<img src=x onerror="window.__xss=1"> & Co. KG'
 ODD_PURPOSE = "Rechnung\nzweite Zeile\tmit Tab  und  doppelten  Leerzeichen <script>window.__xss=2</script> ' \" %s {0} %d 100 % 🏦"
-ODD_CATEGORIES = [("Auto / Verkehr", 0, True, {}), ("Tanken & Laden <Strom>", 1, False, {}), ("\"Sonstiges\" 'privat' 🏠", 0, False, {})]
+ODD_CATEGORIES = [("Auto / Verkehr", 0, True, {}), ("Tanken & Laden <Strom>", 1, False, {}), ("\"Sonstiges\" 'privat' 🏠", 0, False, {}),
+                  ("__proto__", 0, True, {}), ("constructor", 1, False, {}), ("hasOwnProperty", 0, False, {})]
+ODD_KEYS = ("__proto__", "constructor", "toString", "hasOwnProperty", "valueOf")       # what every object in JavaScript has: as names
+ODD_UNICODE = ("Cafe\u0301 Me\u0301tro", "Caf\u00e9 M\u00e9tro",                         # one name twice: with a combining accent and without
+               "\u202eHbmG\u202c Rechts\u200blinks", "\u200b", "\u00a0", "Null\u200dBreite \ufeff")   # right-to-left, zero width, only an invisible one
 LONG_WORD = "Grundstücksverwaltungsgesellschaftsbeteiligungsverrechnungskonto"          # 64 letters, nowhere to break
 
 CATEGORIES = [("Unkategorisiert", 0, False, {"default": True}), ("Umbuchung", 0, False, {}),
@@ -497,7 +503,8 @@ class World:
         self.notes.append("%d areas" % len(self.areas))
 
     def _odd(self) -> None:
-        """Odd names (ODD_...), two accounts of one name in one area, a booking of 0.00, one not yet booked."""
+        """Odd names (ODD_...), names of what every object in JavaScript has, invisible and right-to-left marks, two accounts of
+        one name in one area, a booking of 0.00, one not yet booked."""
         a1 = self.account("priv.odd1", ODD_ACCOUNT, "Girokonto", 100.0)
         a2 = self.account("priv.odd2", ODD_ACCOUNT, "Sparkonto", 200.0)
         if "nocat" not in self.kinds:
@@ -506,6 +513,12 @@ class World:
             self.tx(a1, self.on(m, 11), -45.67, ODD_PAYEE, ODD_PURPOSE, "Auto / Verkehr\\Tanken & Laden <Strom>")
             self.tx(a2, self.on(m, 12), -1.0, "O'Neil & Söhne \"Handel\"", "x", ODD_CATEGORIES[2][0])
             self.tx(a1, self.on(m, 13), -9.99, ODD_PAYEE, "", "")
+        a3 = self.account("priv.odd3", ODD_KEYS[0], "Girokonto", 0.0)              # an account named as what every object has
+        a4 = self.account("priv.odd4", ODD_UNICODE[0], "Kreditkarte", 0.0, bank=False)
+        self.account("priv.odd5", ODD_UNICODE[1], "Kreditkarte", 0.0, bank=False)
+        for n, m in enumerate(self.month_starts()):
+            self.tx(a3, self.on(m, 14), -12.5, ODD_KEYS[n % len(ODD_KEYS)], ODD_KEYS[(n + 1) % len(ODD_KEYS)], "__proto__\\constructor")
+            self.tx(a4, self.on(m, 15), -7.0, ODD_UNICODE[n % len(ODD_UNICODE)], ODD_UNICODE[(n + 2) % len(ODD_UNICODE)], "hasOwnProperty")
         self.tx(a1, self.today, 0.0, self.payee("bank"), "Rechnungsabschluss ohne Betrag", "", zero=True)
         self.tx(a1, self.today, -33.33, "Vorgemerkt & Co.", "Kartenzahlung, noch nicht gebucht", "", booked=False)
         self.notes.append("odd names, a booking of 0.00, one not yet booked")
