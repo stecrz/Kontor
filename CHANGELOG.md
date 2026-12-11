@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.5 (2026-12-11 20:16)
+- Entwicklung: Mac-Test kennt die Summe in der Trefferzeile der Umsätze
+
 ## 3.18.4 (2026-12-11 19:36)
 - Umsätze & Belege: alle Angaben eines Umsatzes (ganzer Zweck, IBAN, Referenzen, Kommentar)
 - Umsätze & Belege: Suche nach jedem Wort, Beträgen wie 12,50, >100, IBAN

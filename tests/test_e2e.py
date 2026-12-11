@@ -10326,7 +10326,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(dep().get("2026"), 41000.5)
                 # --- Umsätze: the count without a manual, the search field's hint whole
                 hits = pg.inner_text(".ums-hits")
-                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")
+                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen( · Summe [^?]+)?\s*\?$")          # with the hits' sum (3.18.4)
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
                 self.assertEqual(pg.inner_text(".uf-filters .seg button"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
                 # --- Planung: the three forms explain themselves in their "?", an account is named without the area chosen above
