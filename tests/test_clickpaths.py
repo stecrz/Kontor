@@ -166,7 +166,7 @@ SNAP = r"""(root => {
 
 # layout of what is on screen now: sideways, outside the window, cut off, spilling, covered
 LAYOUT = r"""(() => {
-  const out = {wide: null, outside: [], cut: [], over: []};
+  const out = {wide: null, outside: [], cut: [], over: [], narrow: []};
   const de = document.documentElement, vw = de.clientWidth, vh = de.clientHeight;
   const CS = new Map(), cs = el => { let s = CS.get(el); if (!s) { s = getComputedStyle(el); CS.set(el, s); } return s; };
   const shown = el => el.checkVisibility ? el.checkVisibility({opacityProperty: true, visibilityProperty: true}) && el.getClientRects().length > 0 : el.getClientRects().length > 0;
@@ -261,6 +261,13 @@ LAYOUT = r"""(() => {
       if (!seen.has(k)) { seen.add(k); out.over.push(desc(el) + ' „' + words(el) + '“ unter ' + desc(top) + (words(top) ? ' „' + words(top) + '“' : '')); }
       break;
     }
+  }
+  // 5. a category field (Kategorisieren, open) shows the whole path: at least 450 px where its row has room, else the whole
+  // row -- never wider than it (300 px cut the names off)
+  for (const f of document.querySelectorAll('.kz-kat')) {
+    if (!shown(f)) continue;
+    const w = f.getBoundingClientRect().width, room = f.parentElement.clientWidth;
+    if (w < Math.min(450, room) - 1 || w > room + 1) out.narrow.push(desc(f) + ' ' + Math.round(w) + ' px, Zeile ' + Math.round(room) + ' px');
   }
   return out;
 })()"""
@@ -477,6 +484,8 @@ class Walk:
             self.problem("abgeschnitten: %s" % x)
         for x in r["over"][:6]:
             self.problem("überlappt: %s" % x)
+        for x in r["narrow"][:3]:
+            self.problem("Kategoriefeld zu schmal oder zu breit: %s" % x)
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
         h, plain, self.plain = self.js("location.hash"), self.plain, False
         if not self.stable():
@@ -1441,6 +1450,24 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(len(r["over"]), 1, r["over"]); self.assertIn("span „Erster“ unter div › span#cover", r["over"][0])
         self.assertEqual(len(r["outside"]), 1, r["outside"]); self.assertIn("div#ctx", r["outside"][0])
         self.assertIsNone(r["wide"])
+        self.assertEqual(r["narrow"], [])
+
+    def test_finds_a_narrow_category_field(self):
+        sync_playwright = TT._playwright()
+        fit = "flex:0 1 480px;min-width:min(300px, 100%);box-sizing:border-box"
+        page = f"""<html><body style="margin:0;font:14px sans-serif">
+          <div style="display:flex;flex-wrap:wrap;width:1000px"><input class="kz-kat" id="old" style="min-width:300px;width:300px"><button>Zuordnen</button></div>
+          <div style="display:flex;flex-wrap:wrap;width:1000px"><input class="kz-kat" style="{fit}"><button>Zuordnen</button></div>
+          <div style="display:flex;flex-wrap:wrap;width:340px"><input class="kz-kat" style="{fit}"><button>Zuordnen</button></div>
+          <div style="display:flex;flex-wrap:wrap;width:340px"><input class="kz-kat" id="spill" style="width:480px;flex:none"><button>Zuordnen</button></div>
+          <div style="width:1000px" hidden><input class="kz-kat" style="width:100px"></div></body></html>"""
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1100, "height": 600})
+            pg.set_content(page)
+            r = pg.evaluate(LAYOUT)
+            b.close()
+        self.assertEqual(len(r["narrow"]), 2, r["narrow"])
+        self.assertIn("input#old", r["narrow"][0]); self.assertIn("input#spill", r["narrow"][1])
 
     def test_a_cell_beyond_its_scrolled_edge_is_not_free(self):
         """A table's cell scrolled sideways beyond its box's edge, its middle on the card around it: not free to click -- in view

@@ -7414,6 +7414,12 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#nav a[href='#categories']"); pg.wait_for_selector(".kz-group")
                 self.assertTrue(pg.inner_text("#page-title").startswith("Kategorisieren")); self.assertEqual(pg.get_attribute("#page-title .page-hq", "data-help"), "categories"); self.assertIsNone(pg.query_selector("#kz-mm-on"))
                 pg.wait_for_selector(".kz-save:not([disabled])")
+                # the category field shows the whole path: 480 px on the Mac (300 cut the names off), in a narrow window the whole row
+                fw = lambda: pg.evaluate("() => { const f = document.querySelector('.kz-group .kz-kat'); return [f.getBoundingClientRect().width, f.parentElement.clientWidth]; }")
+                self.assertAlmostEqual(fw()[0], 480, delta=1)
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)
+                w, room = fw(); self.assertAlmostEqual(w, room, delta=1); self.assertLess(w, 480)
+                pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(300)
                 # how sure each suggestion is: the button that takes them all at once takes sure ones only, the filter "Unsicher"
                 # never offers it; each group shows its level
                 sure = pg.evaluate("() => KZ.open.groups.reduce((n, g) => n + Object.values(g.levels || {}).filter(l => l === 'high').length, 0)")

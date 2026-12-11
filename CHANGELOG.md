@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.10 (2026-12-11 21:33)
+- Kategorisieren: Kategoriefeld breiter, ganzer Name sichtbar
+
 ## 3.18.9 (2026-12-11 21:08)
 - Übersicht: Grafiken in Safari wieder in voller Höhe, Legende darunter
 - Entwicklung: Rundgang prüft Platz der Grafiken auf der Übersicht
