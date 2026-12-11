@@ -451,6 +451,19 @@ td.flash-hit { animation:cellhit 3.3s ease-out; } @keyframes cellhit { 0%, 45% {
 .chart-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
 .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 12px; } .uf-filters { margin:6px 0 12px; } .uf-filters .toolbar { margin:0 0 8px; }          /* the filters: three quiet rows */ .sync-full-info { margin:-6px 0 12px; }
 .toolbar .sp { flex:1; }
+/* a pop-up button (details.fpop): the value it holds, like a menu; its choices in a panel beneath, with their name and "?" -- above
+   the page, under the bar at the top (z-index 5: scrolled, it passes beneath; what lies below with sticky parts of its own, as a
+   group's table under Kategorisieren, keeps them inside: isolation); iPhone: the panel as wide as the row of buttons (app.js: kzPop) */
+.fpop { position:relative; min-width:0; max-width:100%; }
+.fpop > summary { list-style:none; display:flex; align-items:center; gap:7px; max-width:260px; border:1px solid var(--line-2); border-radius:var(--radius-s); padding:4px 10px 4px 11px; background:var(--head); color:var(--fg); cursor:pointer; user-select:none; -webkit-user-select:none; white-space:nowrap; }
+.fpop > summary::-webkit-details-marker { display:none; }
+.fpop > summary::after { content:""; flex:none; width:5px; height:5px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); transition:transform .15s; }
+.fpop[open] > summary::after { transform:translateY(1px) rotate(-135deg); }
+.fpop > summary:hover { border-color:var(--faint); } .fpop[open] > summary, .fpop > summary:focus-visible { outline:3px solid var(--accent-soft); border-color:var(--accent); }
+.fpop-v { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.fpop-p { position:absolute; top:calc(100% + 6px); left:0; z-index:4; width:max-content; min-width:230px; max-width:min(340px, calc(100vw - 24px)); display:flex; flex-direction:column; gap:10px; padding:10px 12px 12px; background:var(--head); border:1px solid var(--line-2); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.22); }
+.fpop-h { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--muted); }
+@media (max-width:700px) { .kz-scope { position:relative; flex-basis:100%; } .kz-scope .fpop { position:static; } .kz-scope .fpop > summary { max-width:100%; } .kz-scope .fpop-p { left:0; right:0; width:auto; min-width:0; max-width:none; } }
 #kp-next { margin-left:auto; }          /* the setup's way on: at the right also when it wraps onto a line of its own (iPhone) */
 .toolbar select { max-width:100%; } .toolbar label:has(> select) { display:inline-flex; align-items:center; gap:4px; min-width:0; max-width:100%; } .toolbar label > select { min-width:0; }          /* a long name in a menu never widens the page (iPhone) */
 .th-first { display:flex; align-items:center; gap:5px; }
@@ -1083,7 +1096,8 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
   .bil-tbl td:first-child:has(> .caret:not(.dep):first-child + .pos-dot) { padding-left:39px; text-indent:-30px; } .bil-tbl tr.total td:first-child:has(> .caret:first-child + .nw-sw) { padding-left:43px; text-indent:-34px; }
   .bil-tbl :is(tr.acct, tr.transit) td:first-child:has(> .pos-dot:first-child, > .caret.dep:first-child + .pos-dot) { padding-left:48px; text-indent:-16px; } .bil-tbl tr.wpr td:first-child { padding-left:66px; text-indent:-16px; } .bil-tbl td:first-child * { text-indent:0; }          /* (triangle and colour: 14 + 16 px; a portfolio's triangle hangs out already) */
 }
-.kz-areas { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.kz-fb { gap:8px 14px; margin:6px 0 10px; } .kz-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; max-width:100%; }          /* Kategorisieren: what counts (pop-up buttons), then how sure -- one bar */
+.kz-areas { display:flex; flex-direction:column; gap:7px; max-height:min(50vh, 286px); overflow:auto; margin:0 -4px; padding:2px 4px; } .kz-areas label.chk { gap:8px; align-items:flex-start; } .kz-areas label.chk input { margin-top:2px; flex:none; }          /* many areas: the list scrolls */
 .kz-kat { flex:0 1 480px; min-width:min(300px, 100%); }          /* the category with its whole path; on the iPhone as wide as the row */
 .tag.kz-lv { font-weight:600; text-decoration:none; } .tag.kz-lv.high { background:var(--ok-bg); color:var(--ok-fg); } .tag.kz-lv.medium { background:var(--warn-bg); color:var(--warn-fg); } .tag.kz-lv.low { background:var(--err-bg); color:var(--err-fg); }          /* how sure a suggestion is: green, yellow, red -- and its word */
 /* Auffällig: label | category and its tag | its choice ("Andere …" beside "Übernehmen") -- one grid, so both choices stand one
@@ -1097,18 +1111,20 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 }
 .kz-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:1px; background:var(--faint); }
 .kz-dot.high { background:var(--pos); } .kz-dot.medium { background:#e6a100; } .kz-dot.low { background:var(--neg); }
-.kz-period { display:inline-flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.kz-period .kz-range { display:inline-flex; gap:6px; align-items:center; }          /* from – to wrap together */
-.kz-period input[type=date] { width:auto; min-width:0; }
-.kz-prog { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:4px; }
+.fpop-p #kz-seg { display:flex; } .fpop-p #kz-seg button { flex:1; }          /* the period: its years as wide as the panel, from and to below */
+.kz-range { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:6px 10px; align-items:center; } .kz-range label { font-size:12.5px; color:var(--muted); } .kz-range input[type=date] { width:100%; min-width:0; }
+#kz-min { width:110px; } #kz-areas-all { align-self:flex-start; margin:-4px 0 -2px -8px; }
+.kz-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; } .kz-status .kz-prog { margin:0; flex:1 1 auto; min-width:0; }          /* how far, and what to take at once: the list's own line */
+.kz-prog { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:4px; } .kz-prog .kz-txt { min-width:0; }
 /* a group: its sum green or red as every amount; in its rows the gap alone sets the parts apart (a tag's own margin and the button's padding made the left edges jump where a row wraps) */
-.kz-group .num.neg { color:var(--neg); } .kz-group .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; } .kz-group .kz-toggle { padding-left:0; }
+.kz-group { isolation:isolate; } .kz-group .num.neg { color:var(--neg); } .kz-group .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; } .kz-group .kz-toggle { padding-left:0; }
 .note .nw, .ums-hits .nw { white-space:nowrap; }          /* a text's "?" stays with its last word (hqEnd) */
 .kz-lvs-w { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; } .kz-lvs-w .seg { min-width:0; } .kz-lvs .kz-n { font-size:10.5px; flex:none; } @media (max-width:700px) { .kz-lvs button { padding-left:5px; padding-right:5px; } .kz-lvs .kz-dot { margin-right:3px; } }          /* the levels and their "?" stay in one line */
 .kz-lvs button { display:inline-flex; align-items:baseline; gap:3px; min-width:0; white-space:nowrap; } .kz-lvs button.on { flex-shrink:0; } .kz-lvs .nw { min-width:1.7em; overflow:hidden; text-overflow:ellipsis; }          /* too little room (iPhone, many counts; 3.18.1: the last reached under the "?"): the others as dot and count (app.js: kzLevelsFit), the chosen one whole -- still too little: shorter with "…" */
 .kz-lvs.tight button { position:relative; } .kz-lvs.tight button:not(.on) .kz-name { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; } .kz-lvs.tight button:not(.on) { flex-shrink:0; } .kz-lvs.tight button:not(.on) .nw { min-width:0; flex:none; } .kz-lvs.tight button.on { flex-shrink:1; } .kz-lvs.tight button:not(.on) .kz-dot { margin-right:0; }
 .kz-bar { flex:0 0 140px; height:6px; border-radius:3px; background:var(--line-2); overflow:hidden; }
 .kz-bar > i { display:block; height:100%; background:var(--pos); border-radius:3px; }
+@media (max-width:700px) { .kz-prog .kz-bar { flex-basis:100%; } }          /* iPhone: the bar across, its words below */
 .toolbar .ums-hits { flex:1 1 0; min-width:180px; }          /* the count and its hint wrap, the buttons stay in one row */
 @media (max-width: 700px) { .bk-table td:nth-last-child(-n+2):not(.num):not(.nowrap) { min-width:240px; } }          /* iPhone: the purpose keeps a width (scrolls sideways) instead of very tall rows */
 /* the lists of bookings and transactions at the iPhone: date, name or account and the amount in view without scrolling sideways -- the kind below the

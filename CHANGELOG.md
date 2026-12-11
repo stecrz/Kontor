@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.11 (2026-12-11 21:55)
+- Kategorisieren: Filter in einer Leiste – Bereiche, Zeitraum, Mindestbetrag als Auswahlknöpfe
+- Kategorisieren: Fortschritt und „Wahrscheinliche übernehmen“ in einer Zeile, Zählzeile entfällt
+
 ## 3.18.10 (2026-12-11 21:33)
 - Kategorisieren: Kategoriefeld breiter, ganzer Name sichtbar
 

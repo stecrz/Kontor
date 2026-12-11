@@ -15,10 +15,10 @@ pending), on accounts with the position Bankguthaben, not Kontor's own bookings 
 them: no counterparty account, no booking text – a mark in the text of a bank payment, which its sender wrote, does not count), not a transfer between two accounts
 of the same area (counter IBAN of an own account in the same area, or paired with a counter-booking by the cash flow). Payments
 between two of the user's areas do appear (a contribution, withdrawal, salary or rent needs a category).
-Filters above the list: area chips (only ticked areas are listed and counted; the others' positions the cash flow estimates;
-saved), the period (categories.period; saved), "ab … €" (only transactions whose absolute amount is at least this; this view only,
-not saved, not in the sidebar's count), the level filter (categories.levels). The note "N Umsätze ohne Kategorie in MoneyMoney"
-counts the transactions matching these filters (not the groups). A blue banner counts assignments made
+Filters above the list, in one bar: three pop-up buttons, each showing what it holds – the areas (categories.areas; saved), the
+period (categories.period; saved), the minimum amount (categories.amount; this view only) –, then the level filter
+(categories.levels). Below them one line: the progress (categories.progress) and, at its right, the button that takes the likely
+suggestions at once. How many transactions are open under these filters: M − N of the progress line. A blue banner counts assignments made
 from another device that wait to be written at the next sync at the Mac (they already count in Kontor; entered only while the
 transaction still is the one assigned – same account, day, amount and name – and the category still exists in MoneyMoney
 (renamed or moved there: followed by its id), else dropped and named). An orange banner per such note names what a sync dropped
@@ -39,19 +39,33 @@ groups whose level is that (a level without groups: its name alone, no "(0)") (a
 "Wahrscheinlich" lists only groups whose every suggestion is "wahrscheinlich" – such suggestions in a mixed group count for "Wahrscheinliche übernehmen"
 under "Alle".
 
+### categories.areas — Bereiche zum Kategorisieren
+A pop-up button (only with more than one area). On it: "Alle Bereiche" when every area is ticked, the area's name when one is, both
+names when two are, else "N von M Bereichen". Its panel lists every area with a box: only ticked areas are listed and counted (the
+tab, the sidebar's number, the overview's open points); the cash flow estimates the others' positions. Saved in the settings
+(assign_without: the areas not ticked) at each change; at first the private ones. At least one stays ticked. "Alle auswählen"
+(while not all are ticked) ticks every area.
+
+### categories.amount — Mindestbetrag
+A pop-up button. On it: "Alle Beträge", or "Ab N €" when a minimum is set. Only transactions whose absolute amount (sign ignored) is
+at least this are listed and counted in the progress line and the levels; this view only – not saved, not in the sidebar's number
+or the tab's count.
+
 ### categories.period — Zeitraum
+A pop-up button. On it: the year when the period is 1 January – 31 December of one year, "Alle Jahre" when both days are empty,
+else the days ("01.03.2025 – 31.12.2025", "Ab 01.03.2025", "Bis 31.12.2025"). Its panel: the year buttons and the fields Von and Bis.
 Which booking days Kategorisieren covers: from – to, both days included; an empty field is open (from: since the first
 transaction; to: up to today and later). Saved in the settings (assign_from, assign_to) at each change and kept until the next.
 Not chosen yet: the running year, 1 January – 31 December – it moves on to the new year by itself on 1 January. Buttons: the
 running year and the year before (each fills 1 January – 31 December; a year chosen this way stays, also after the year turns),
 "Alle" (both empty); a button is highlighted when the fields hold what it fills. Transactions outside the period are
-neither listed nor counted: not here (the tab "Offen (N)", the note, the progress bar), not in the number beside "Kategorisieren"
+neither listed nor counted: not here (the tab "Offen (N)", the progress bar), not in the number beside "Kategorisieren"
 in the sidebar, not in the overview's open points (the sidebar number and the overview's "N Umsätze ohne Kategorie" are the
 same count: ticked areas and this period, as of the last report). The cash flow keeps estimating their positions; nothing in
 MoneyMoney changes. Replaces the former "Ignorieren vor" day (now the start of the period) and the year selection.
 
 ### categories.progress — Fortschritt (sicher zugeordnet / geschätzt)
-Above the note: a bar and "N von M Umsätzen sicher zugeordnet · P % des Betrags". M = the transactions under the same filters as the
+Below the filters, the list's own line: a bar and "N von M Umsätzen sicher zugeordnet · P % des Betrags". M = the transactions under the same filters as the
 list (ticked areas, the period, "ab … €"; only those that need a category: booked, on bank accounts, not Kontor's own
 bookings, not a transfer between accounts of the same area). N = of them, those with a category – MoneyMoney's or assigned in Kontor and
 waiting to be written; the cash flow counts these where their category says (surely placed). M − N = the open ones the list shows; the

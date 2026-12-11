@@ -198,7 +198,6 @@ const H = {
   berechtigung: t('wofuer_kontor_liest_ueber_die'),
   position: t('die_bilanzposition_eines_kontos_sie'),
   history_source: t('umsaetze_saldo_am_monatsende_heutiger'),
-  zuordnen: t('hier_landen_alle_umsaetze_die'),
   regeln_mm: t('regeln_mm_tip'),
   verlauf_import: t('datei_mit_monats_oder_tagesstaenden'),
   inactive: t('gilt_fuer_konten_mit_anzeige'),
@@ -227,7 +226,7 @@ const H = {
   voll_lesen: t('voll_lesen_tip'),
   sync_knoepfe: t('sync_knoepfe_tip'),
   kz_eingetragen: t('kz_eingetragen_tip'), kz_konflikte: t('kz_konflikte_tip'),
-  kz_sicher: t('kz_sicher_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'),
+  kz_sicher: t('kz_sicher_tip'), kz_bereiche: t('kz_bereiche_tip'), kz_zeitraum: t('kz_zeitraum_tip'), kz_ab: t('kz_ab_tip'), kz_stufen: t('kz_stufen_tip'), kz_auffaellig: t('kz_auffaellig_tip'),
   belege_ordner: t('belege_werden_als_normale_dateien'),
   belege_sub: t('platzhalter_jahr_monat_entitaet_bereic'),
   months_back: t('wie_viele_monate_historie_gelesen'),
@@ -288,7 +287,7 @@ const H = {
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
-  zuordnen: 'categories', kz_sicher: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
+  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
   cf_bank: 'cash-flow', cf_umsch: 'cash-flow', cf_fcf: 'cash-flow', cf_nv: 'cash-flow', cf_abgleich_bank: 'cash-flow', cf_abgleich_nv: 'cash-flow', cf_bruecke: 'cash-flow-bridge', cf_verm_bruecke: 'cash-flow-wealth', cf_je_monat_t: 'cash-flow-months', cf_herkunft_verwendung: 'cash-flow-total',
   cf_ausgaben_kuchen: 'cash-flow-ring', cf_heatmap: 'cash-flow-heatmap',
@@ -5529,6 +5528,14 @@ function bkRows(l) {
 const KEEP_OPEN = new Set();
 const keepOpen = k => KEEP_OPEN.has(k) ? ' open' : '';
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-keep]')) { if (d.open) KEEP_OPEN.add(d.dataset.keep); else KEEP_OPEN.delete(d.dataset.keep); } }, true);
+// a pop-up button (details.fpop): one open at a time; a click elsewhere closes it, Esc too (back on its button)
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); }, true);
+document.addEventListener('pointerdown', e => $$('details.fpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }), true);
+document.addEventListener('keydown', e => {
+  const d = e.key === 'Escape' && !$('.dlg-back, #ctx') ? $('details.fpop[open]') : null; if (!d) return;
+  e.stopPropagation(); d.open = false;
+  const a = document.activeElement; if (!a || a === document.body || d.contains(a)) $('summary', d).focus({preventScroll: true});          // (Safari: a click focuses nothing)
+});
 // draw the page again with `sel` where it was on the screen (rows added above it do not push it away)
 async function routeKeeping(sel) {
   const el = sel && $(sel, $('#main')), top = el ? el.getBoundingClientRect().top : null;
@@ -6902,17 +6909,43 @@ function kzProgress(off) {
   const raw = all > 0 ? 100 * (off.assigned_sum || 0) / all : off.open ? 0 : 100;
   const pct = off.open ? Math.min(99, Math.floor(raw)) : 100, w = off.open ? Math.min(99.5, raw) : 100;
   const txt = off.open ? tn('kz_sicher', n, F0(n), F0(off.assigned || 0), pct) : tn('kz_sicher_alle', n, F0(n));
-  return `<div class="note kz-prog" data-ex="categories.progress"><span class="kz-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t('kz_sicher_aria', pct))}"><i style="width:${w.toFixed(1)}%"></i></span><span>${txt}</span>${hq('kz_sicher')}</div>`;
+  return `<div class="note kz-prog" data-ex="categories.progress"><span class="kz-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t('kz_sicher_aria', pct))}"><i style="width:${w.toFixed(1)}%"></i></span><span class="kz-txt">${hqEnd(txt, 'kz_sicher')}</span></div>`;
 }
+// a filter as a pop-up button: what it holds on the button, its choices in a panel beneath with their name and "?" -- open while the
+// page is drawn anew (a box ticked, a year chosen: data-keep), one at a time, closed by a click elsewhere or Esc (app.css: .fpop);
+// ex: its place for the assistant, the whole attribute written out (the test finds it)
+const kzPop = (key, ex, name, value, help, body) => `<details class="fpop" id="kz-f-${key}" data-keep="kz-f-${key}" ${ex}${keepOpen('kz-f-' + key)}><summary title="${esc(name)}" aria-label="${esc(name + ': ' + value)}"><span class="fpop-v">${esc(value)}</span></summary>
+  <div class="fpop-p" role="group" aria-label="${esc(name)}"><div class="fpop-h">${esc(name)}${hq(help)}</div>${body}</div></details>`;
 // the period under Kategorisieren: the running year, the year before (1 January to 31 December each -- from and to always filled,
-// the user's choice), or all; [from, to] as ISO days, '' open
+// the user's choice), or all; [from, to] as ISO days, '' open. On its button: the year, all years, or the days
 const kzYear = y => y ? [y + '-01-01', y + '-12-31'] : ['', ''];
+function kzPeriodValue(p) {
+  const from = p.from || '', to = p.to || '', y = from.slice(0, 4);
+  if (!from && !to) return t('kz_f_alle_jahre');
+  if (/^\d{4}-01-01$/.test(from) && to === y + '-12-31') return y;
+  return from && to ? FD(from) + ' – ' + FD(to) : from ? t('kz_f_ab_tag', FD(from)) : t('kz_f_bis_tag', FD(to));
+}
 function kzPeriod(p) {
   const now = new Date().getFullYear(), from = p.from || '', to = p.to || '';
   const on = y => { const [f, e] = kzYear(y); return from === f && to === e; };
   const seg = [String(now), String(now - 1), ''].map(y => `<button data-y="${y}" class="${on(y) ? 'on' : ''}" title="${esc(y ? t('kz_jahr_tip', y) : t('kz_alle_tip'))}">${y || t('alle')}</button>`).join('');
-  return `<div class="kz-period" role="group" aria-label="${esc(t('kz_zeitraum'))}" data-ex="categories.period"><div class="seg" id="kz-seg">${seg}</div>
-    <span class="kz-range"><input type="date" id="kz-von" value="${esc(from)}" aria-label="${esc(t('kz_von'))}" title="${esc(t('kz_von_tip'))}"><span class="muted">–</span><input type="date" id="kz-bis" value="${esc(to)}" aria-label="${esc(t('kz_bis'))}" title="${esc(t('kz_bis_tip'))}"></span></div>`;
+  return kzPop('period', 'data-ex="categories.period"', t('kz_zeitraum'), kzPeriodValue(p), 'kz_zeitraum', `<div class="seg" id="kz-seg">${seg}</div>
+    <div class="kz-range"><label for="kz-von">${t('kz_von')}</label><input type="date" id="kz-von" value="${esc(from)}" title="${esc(t('kz_von_tip'))}"><label for="kz-bis">${t('kz_bis')}</label><input type="date" id="kz-bis" value="${esc(to)}" title="${esc(t('kz_bis_tip'))}"></div>`);
+}
+// which areas count (the others -- a company with countless bookings, say -- stay out of the list and of the count); on the
+// button: all, the one, the two, or how many of how many
+function kzAreas(off) {
+  const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
+  if (areas.length < 2) return '';
+  const on = areas.filter(k => !ohne.has(String(k)));
+  const value = on.length === areas.length ? t('kz_f_bereiche_alle') : on.length && on.length < 3 ? on.map(BN).join(', ') : tn('kz_f_bereiche_n', areas.length, on.length);
+  return kzPop('areas', 'data-ex="categories.areas"', t('kz_bereiche'), value, 'kz_bereiche', `<div class="kz-areas">${areas.map(k => `<label class="chk"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}><span>${esc(BN(k))}</span></label>`).join('')}</div>`
+    + (on.length < areas.length ? `<button class="ghost small" id="kz-areas-all" title="${esc(t('kz_f_bereiche_alle_tip'))}">${t('kz_f_bereiche_alle_an')}</button>` : ''));
+}
+// from which amount (this view only): on the button all amounts or "ab … €"
+function kzAmount() {
+  const v = +KZ.min, value = v > 0 ? t('kz_f_ab_betrag', v % 1 ? F(v) : F0(v)) : t('kz_f_alle_betraege');
+  return kzPop('amount', 'data-ex="categories.amount"', t('kz_betrag'), value, 'kz_ab', `<label class="chk">${t('ab')} <input type="number" id="kz-min" value="${esc(KZ.min)}" placeholder="0" min="0" step="any" title="${esc(t('kz_ab_tip'))}"> €</label>`);
 }
 async function vZuordnen() {
   if (!S.DATA) return noData;
@@ -6923,14 +6956,13 @@ async function vZuordnen() {
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
   // a level's button: dot, name and its count (a little smaller) on one line; nothing in it: its name alone, as a tab without a count
   const lvLabel = (k, n, dot = '') => { const s = t(k, n), m = s.match(/^(.*?)\s*(\(\d+\))$/), w = esc(m ? m[1] : s); return `<span class="nw">${dot}${dot ? `<span class="kz-name">${w}</span>` : w}</span>${m && n ? ` <span class="kz-n">${m[2]}</span>` : ''}`; };
-  // the areas you categorise: the others (a company with countless bookings, say) stay out of the list and of the count
-  const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
-  const chips = areas.length > 1 ? `<div class="kz-areas" role="group" aria-label="${esc(t('kz_bereiche'))}" title="${esc(t('kz_bereiche_tip'))}">${areas.map(k => `<label class="lc-chip"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}>${esc(BN(k))}</label>`).join('')}</div>` : '';
-  let h = `<div class="toolbar">${chips}${kzPeriod(off.period || {})}
-    <label class="chk small" title="${esc(t('kz_ab_tip'))}">${t('ab')} <input type="number" id="kz-min" value="${esc(KZ.min)}" placeholder="0" style="width:80px"> €</label>
-    <span class="kz-lvs-w"><div class="seg small kz-lvs" role="group" aria-label="${esc(t('kz_stufen'))}" data-ex="categories.levels">${[''].concat(KZ_LV).map(k => `<button data-lv="${k}" class="${(KZ.level || '') === k ? 'on' : ''}" aria-pressed="${(KZ.level || '') === k}">${k ? lvLabel(`kz_f_${k}`, lvs[k] || 0, `<i class="kz-dot ${k}"></i>`) : lvLabel('kz_f_alle', off.groups_total || 0)}</button>`).join('')}</div>${hq('kz_stufen')}</span>
-    <span class="sp"></span>${mitVorschlag.length ? `<button id="kz-alle" class="secondary small">${kzBulkLabel(mitVorschlag.length)}</button>` : ''}</div>
-    ${kzProgress(off)}<div class="note" data-ex="categories.open">${hqEnd(tn('n_ohne_kategorie_gruppen', off.open, ''), 'zuordnen')}</div>` + katList('kz-kats');
+  // the filters in one bar: what counts -- areas and period, saved -- and from which amount, each a pop-up button showing what it
+  // holds; beside them how sure the suggestions are. Below, how far it is and what to take at once (the list's own line)
+  let h = `<div class="toolbar kz-fb"><div class="kz-scope">${kzAreas(off)}${kzPeriod(off.period || {})}${kzAmount()}</div>
+    <span class="kz-lvs-w"><div class="seg small kz-lvs" role="group" aria-label="${esc(t('kz_stufen'))}" data-ex="categories.levels">${[''].concat(KZ_LV).map(k => `<button data-lv="${k}" class="${(KZ.level || '') === k ? 'on' : ''}" aria-pressed="${(KZ.level || '') === k}">${k ? lvLabel(`kz_f_${k}`, lvs[k] || 0, `<i class="kz-dot ${k}"></i>`) : lvLabel('kz_f_alle', off.groups_total || 0)}</button>`).join('')}</div>${hq('kz_stufen')}</span></div>`;
+  const prog = kzProgress(off), bulk = mitVorschlag.length ? `<button id="kz-alle" class="secondary small">${kzBulkLabel(mitVorschlag.length)}</button>` : '';
+  if (prog || bulk) h += `<div class="kz-status">${prog}${bulk}</div>`;          // (the progress takes the room between: the button at the right, below it when it wraps)
+  h += katList('kz-kats');
   if (off.waiting) h += `<div class="banner info">${tn('n_warten_auf_mac', off.waiting, off.waiting)}</div>`;
   for (const x of off.dropped || []) h += `<div class="banner">${esc(x)}</div>`;      // waiting ones a sync did not enter (said here once more, then let go)
   if (off.hint) return h + `<div class="card" data-ex="categories.open"><div class="d">${esc(off.hint)}</div></div>`;          // nothing read yet: said, not "nothing open"
@@ -6960,17 +6992,25 @@ function kzLevelsFit(main) {
 window.addEventListener('resize', () => { if (S.tab === 'categories' && !PRINT.on) kzLevelsFit($('#main')); });
 
 function bindZuordnen(main) {
+  // a box ticked or a year chosen with the keyboard: the focus on it again once the page is drawn anew (its panel stays open)
+  const refocus = el => { KZ.focus = el === document.activeElement ? (el.dataset.area != null ? `input[data-area="${CSS.escape(el.dataset.area)}"]` : el.dataset.y != null ? `#kz-seg button[data-y="${el.dataset.y}"]` : null) : null; };
+  if (KZ.focus) { const f = $(KZ.focus, main); KZ.focus = null; if (f && f.closest('details[open]')) f.focus({preventScroll: true}); }
   const km = $('#kz-min', main); if (km) km.addEventListener('change', e => { KZ.min = e.target.value; KZ.aus = {}; route(); });
-  const ka = $('.kz-areas', main); if (ka) ka.addEventListener('change', async () => {
+  const setAreas = async ohne => {
+    try { const r = await api('/api/categories/areas', {without: ohne, wait: true}); S.CFG = r.config; KZ.aus = {}; await loadAll(); route(); } catch (e) { toast(e.message, 5000); route(); }          // (refused: the boxes as saved again)
+  };
+  const ka = $('.kz-areas', main); if (ka) ka.addEventListener('change', e => {
     const ohne = $$('input[data-area]', ka).filter(i => !i.checked).map(i => i.dataset.area);
+    refocus(e.target);
     if (ohne.length === $$('input[data-area]', ka).length) { toast(t('kz_ein_bereich')); route(); return; }       // at least one stays
-    try { const r = await api('/api/categories/areas', {without: ohne, wait: true}); S.CFG = r.config; KZ.aus = {}; await loadAll(); route(); } catch (e) { toast(e.message, 5000); }
+    setAreas(ohne);
   });
+  const kaa = $('#kz-areas-all', main); if (kaa) kaa.addEventListener('click', () => setAreas([]));          // many areas: all at once
   // the period: what is booked outside it is left out here and in the counts (saved on each change, kept until the next)
   const setPeriod = async (from, to) => {
     try { const r = await api('/api/categories/areas', {period: {from, to}, wait: true}); S.CFG = r.config; KZ.aus = {}; await loadAll(); route(); } catch (e) { toast(e.message, 5000); route(); }
   };
-  $$('#kz-seg button', main).forEach(b => b.addEventListener('click', () => { const [from, to] = kzYear(b.dataset.y); setPeriod(from, to); }));
+  $$('#kz-seg button', main).forEach(b => b.addEventListener('click', () => { refocus(b); const [from, to] = kzYear(b.dataset.y); setPeriod(from, to); }));
   const kf = $('#kz-von', main), kt = $('#kz-bis', main);
   [kf, kt].forEach(i => i && i.addEventListener('change', () => {
     if ([kf.value, kt.value].some(v => v && !/^\d{4}-\d{2}-\d{2}$/.test(v))) return;

@@ -747,6 +747,15 @@ anhängen – nie löschen.
   unter denselben Sicherheitsregeln. In MoneyMoney bleiben, was Kontor nie tut: Überweisungen und Lastschriften, der Abruf bei den
   Banken, Kategorienbaum und Regeln, Ändern und Löschen von Buchungen. Umsetzung siehe „MoneyMoney ersetzen“. (Teil 1 umgesetzt in
   3.18.4: Umsätze mit allen Angaben, Suche wie in MoneyMoney, Sortieren, alle Treffer, Summen)
+- **Kategorisieren: Filter übersichtlich** (Nutzer, 2026-12-11): Die Filter standen lose nebeneinander – Bereiche als Haken,
+  Zeitraum mit Jahresknöpfen und zwei Datumsfeldern, „ab … €“, die Stufen –, darunter zwei Zeilen Kleingedrucktes: auf den ersten
+  Blick unübersichtlich, am Mac wie am iPhone, und mit vielen Bereichen zu breit. Gewünscht: klar strukturiert, für wenige und viele
+  Bereiche; Zeitraum, Stufen und Fortschrittsbalken bleiben; Ein- und Ausklappbares erlaubt; die vorhandenen Filter reichen.
+  Umgesetzt: eine Leiste – Bereiche, Zeitraum und Mindestbetrag als Auswahlknöpfe, die zeigen, was gilt („Alle Bereiche“, „2 von 12
+  Bereichen“, „2026“, „Ab 500 €“), ihre Wahl in einem Feld darunter (Bereiche als Liste, die bei vielen scrollt, mit „Alle
+  auswählen“); daneben die Stufen; darunter eine Zeile mit Balken und „Wahrscheinliche übernehmen“. Selbst entschieden
+  (zurückzunehmen auf Wunsch): die Zeile „N Umsätze ohne Kategorie in MoneyMoney, nach Gegenpartei“ und ihr „?“ entfallen – die Zahl
+  steht im Reiter und im Balken (M − N), was in der Liste fehlt, in der Hilfe; keine neuen Filter. (umgesetzt in 3.18.11)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

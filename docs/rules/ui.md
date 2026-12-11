@@ -80,6 +80,11 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Tastatur: klickbare Tabellenzellen macht `keyCells` (app.js) von selbst erreichbar – je Tabelle ein Halt für Tab, Pfeiltasten
   zwischen den Zellen, Enter/Leertaste wie der Klick; alles andere Klickbare ist ein Knopf oder Link oder bekommt `tabindex="0"` und
   Enter. `test_tour` (`KEYS`) prüft jede Seite. Nie „öffnet die Tastatur“ schreiben: der Nutzer las es als Bildschirmtastatur.
+- Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Mindestbetrag): Auswahlknopf `details.fpop`
+  (`kzPop` in app.js) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben
+  oder Esc schließt (Esc zurück auf den Knopf), beim Neuzeichnen bleibt es offen (`data-keep`); das Feld liegt über der Seite, unter
+  der Leiste oben (darunter Liegendes mit eigenen stehenbleibenden Teilen: `isolation:isolate`); in `test_clickpaths` eine Ebene
+  (`LAYER`, `FREE`) mit eigenem Schritt (`do_filter`).
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).

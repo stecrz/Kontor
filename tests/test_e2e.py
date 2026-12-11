@@ -9187,7 +9187,7 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertNotIn(pg.evaluate("t('err_kein_paket')"), old[0]); self.assertEqual(old[1:], [0, None])
             # Kategorisieren: nothing read yet is said, not "nothing open"; an answer arriving late is not the page's state;
             # "Alle ... eintragen": the error of one category stands with what the others came to
-            pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-min"); quiet(pg)
+            pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-f-amount > summary"); quiet(pg)
             tag = run("""const a0 = api; let n = 0, go; const gate = new Promise(r => { go = r; });
                 api = async (p, ...r) => { if (!String(p).startsWith('/api/categories/unassigned')) return a0(p, ...r);
                   const k = ++n, res = await a0(p, ...r); res.tag = k === 1 ? 'old' : 'new'; if (k === 1) await gate; return res; };
@@ -10541,9 +10541,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                     const num = s => +s.trim().replace(/\\./g, '').replace(',', '.').replace('−', '-');
                     return [hs.slice(ix('Ergebnis')), [...tb.tBodies[0].rows].map(r => { const v = n => num(r.cells[ix(n)].textContent); return Math.abs(v('Miete') + v('Kosten') + v('Zinsen') + v('Tilgung') + v('Ausschüttung') - v('Cashflow')); })]; })()""")
                 self.assertEqual(got[0][:3], ["Ergebnis", "Ausschüttung", "Cashflow"]); self.assertEqual(len(got[1]), 12); self.assertLessEqual(max(got[1]), 2, got[1])
-                # --- Kategorisieren: no "?" alone on a line
+                # --- Kategorisieren: no "?" alone on a line (the levels', the progress line's -- the line of the count is gone)
                 pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-group"); quiet(pg)
-                got = pg.evaluate("""(() => { const seg = document.querySelector('.kz-lvs').getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect(), n = document.querySelector('[data-ex="categories.open"] .nw');
+                got = pg.evaluate("""(() => { const seg = document.querySelector('.kz-lvs').getBoundingClientRect(), q = document.querySelector('.kz-lvs-w > .hq').getBoundingClientRect(), n = document.querySelector('[data-ex="categories.progress"] .nw');
                     return [q.top < seg.bottom && q.bottom > seg.top, !!n.querySelector('.hq') && n.getClientRects().length === 1]; })()""")
                 self.assertEqual(got, [True, True])
                 # ... each level on one line, its count a little smaller beside it ("Alle / (1)" took two)
@@ -10634,7 +10634,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertIn("Transactions (suggested)", pg.eval_on_selector_all(".k-verlauf", "ss => ss.map(s => s.options[s.selectedIndex].text)"))
                 # --- Kategorisieren: the form after the total; Updates: the list of changes is German
                 pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-prog"); quiet(pg)
-                self.assertRegex(pg.inner_text(".kz-prog > span:nth-child(2)"), r"^[\d,]+ of [\d,]+ transactions? categorised · \d+% of the amount$")
+                self.assertRegex(pg.evaluate("(() => { const s = document.querySelector('.kz-prog > span:nth-child(2)').cloneNode(true); s.querySelectorAll('.hq').forEach(q => q.remove()); return s.textContent; })()"),
+                                 r"^[\d,]+ of [\d,]+ transactions? categorised · \d+% of the amount$")          # (its "?" with the last word)
                 self.assertEqual(pg.evaluate("tn('kz_sicher', 1, F0(1), F0(0), 0)"), "0 of 1 transaction categorised · 0% of the amount")
                 pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("[data-ex='settings.updates.changes'] h2"); quiet(pg)
                 self.assertTrue(pg.inner_text("[data-ex='settings.updates.changes'] h2").startswith("Changes by major version (in German)"))
@@ -10680,8 +10681,10 @@ class CategorizePeriodBrowserTest(unittest.TestCase):
                 pg.goto("http://127.0.0.1:%d/" % port)
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
                 wait_shell(pg)
-                pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-seg")
+                pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector("#kz-f-period > summary")
                 y = pg.evaluate("new Date().getFullYear()")
+                said = lambda: pg.inner_text("#kz-f-period > summary").strip()
+                pg.click("#kz-f-period > summary"); pg.wait_for_selector("#kz-seg")          # the period's pop-up: open while the page is drawn anew
                 badge = lambda: pg.evaluate("(document.querySelector('#nav a[href=\"#categories\"] .nbadge') || {}).textContent || ''")
                 shown = lambda: pg.evaluate("((S.DATA.categories || {}).total || {}).without || 0")
                 tab = lambda: pg.inner_text("#main .tabs button[data-next='#categories']")
@@ -10698,12 +10701,13 @@ class CategorizePeriodBrowserTest(unittest.TestCase):
                 pg.click("#kz-seg button[data-y='']")
                 until(pg, "document.querySelector('#kz-seg button[data-y=\"\"]').classList.contains('on')")
                 self.assertEqual(cfg(), ("", ""))
+                self.assertEqual(said(), "Alle Jahre"); self.assertTrue(pg.evaluate("document.querySelector('#kz-f-period').open"))          # its button says it; still open
                 n1 = shown()
                 self.assertGreater(n1, n0); self.assertEqual(badge(), str(n1) if n1 < 100 else "99+"); self.assertIn("(%d)" % n1, tab())
                 # the running year and the year before: their buttons fill from and to, both
                 pg.click("#kz-seg button[data-y='%d']" % y)
                 until(pg, "document.querySelector('#kz-seg button[data-y=\"%d\"]').classList.contains('on')" % y)
-                self.assertEqual(cfg(), ("%d-01-01" % y, "%d-12-31" % y))
+                self.assertEqual(cfg(), ("%d-01-01" % y, "%d-12-31" % y)); self.assertEqual(said(), str(y))
                 pg.click("#kz-seg button[data-y='%d']" % (y - 1))
                 until(pg, "document.querySelector('#kz-seg button[data-y=\"%d\"]').classList.contains('on')" % (y - 1))
                 self.assertEqual(cfg(), ("%d-01-01" % (y - 1), "%d-12-31" % (y - 1)))
@@ -10713,10 +10717,146 @@ class CategorizePeriodBrowserTest(unittest.TestCase):
                 pg.fill("#kz-von", "%d-03-01" % (y - 1))
                 until(pg, "document.querySelector('#kz-von') && document.querySelector('#kz-von').value === '%d-03-01' && !document.querySelector('#kz-seg button.on')" % (y - 1))
                 self.assertEqual(cfg(), ("%d-03-01" % (y - 1), "%d-12-31" % (y - 1)))
+                self.assertEqual(said(), "01.03.%d – 31.12.%d" % (y - 1, y - 1))
                 # the first day after the last: refused, nothing changed
                 pg.fill("#kz-von", "%d-01-01" % y)
                 until(pg, "!!document.querySelector('#toast') && document.querySelector('#toast').textContent.includes('nach dem letzten')")
                 self.assertEqual(cfg(), ("%d-03-01" % (y - 1), "%d-12-31" % (y - 1)))
+                until(pg, "!!document.querySelector('#kz-von') && document.querySelector('#kz-von').value === '%d-03-01'" % (y - 1))          # drawn as saved
+                self.assertEqual(said(), "01.03.%d – 31.12.%d" % (y - 1, y - 1))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class CategorizeFiltersBrowserTest(unittest.TestCase):
+    """Kategorisieren in the browser: the filters in one bar -- areas, period and minimum amount as pop-up buttons that say what
+    holds, the levels beside them, the progress and the button that takes them at once on the line below. A pop-up opens alone,
+    stays open while the page is drawn anew, closes with Esc (back on its button) or a click beside it; its panel lies inside the
+    window, above the list (a group's table too), beneath the bar at the top. Few areas and many; MacBook and iPhone."""
+
+    def test_filter_bar(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-kzf-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        without = lambda: sorted(store.load("config.json").get("assign_without") or [])
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.evaluate("location.hash = '#categories'"); pg.wait_for_selector(".kz-fb .fpop > summary"); pg.wait_for_selector(".kz-group")
+                said = lambda k: pg.inner_text("#kz-f-%s .fpop-v" % k).strip()
+                opened = lambda: pg.evaluate("[...document.querySelectorAll('details.fpop[open]')].map(d => d.id)")
+                names = pg.evaluate("Object.keys(S.DATA.areas).map(k => BN(k))")
+                self.assertEqual(len(names), 3, names)
+                # one bar: the three buttons and the levels on one line, the progress line below; each button says what holds
+                got = pg.evaluate("""(() => { const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; }, bar = document.querySelector('.kz-fb').getBoundingClientRect();
+                    const ms = [...document.querySelectorAll('.kz-fb .fpop > summary'), document.querySelector('.kz-lvs')].map(mid), st = document.querySelector('.kz-status').getBoundingClientRect();
+                    return [ms.length, Math.max(...ms) - Math.min(...ms) < 3, st.top >= bar.bottom - 0.5, !!document.querySelector('.kz-status .kz-prog')]; })()""")
+                self.assertEqual(got, [4, True, True, True])
+                # the button that takes them at once: at the right of the progress line (iPhone: below it, at the left -- below)
+                side = """(() => { const st = document.querySelector('.kz-status'); if (!st.querySelector('#kz-alle')) st.insertAdjacentHTML('beforeend', '<button id="kz-alle" class="secondary small">Wahrscheinliche übernehmen (12)</button>');
+                    const s = st.getBoundingClientRect(), bt = st.querySelector('#kz-alle').getBoundingClientRect(), p = st.querySelector('.kz-prog').getBoundingClientRect();
+                    return bt.top >= p.bottom - 0.5 ? (Math.abs(bt.left - s.left) < 1 ? 'below, left' : 'below, ' + Math.round(bt.left - s.left)) : Math.abs(bt.right - s.right) < 1 ? 'right' : 'beside, ' + Math.round(s.right - bt.right); })()"""
+                self.assertEqual(pg.evaluate(side), "right")
+                ticked = pg.eval_on_selector_all("input[data-area]", "bs => bs.filter(b => b.checked).map(b => b.closest('label').textContent.trim())")
+                self.assertEqual(said("areas"), ticked[0] if len(ticked) == 1 else "Alle Bereiche" if len(ticked) == 3 else ", ".join(ticked))
+                self.assertEqual((said("period"), said("amount")), (str(TODAY.year), "Alle Beträge"))
+                self.assertEqual(pg.get_attribute("#kz-f-period > summary", "aria-label"), "Zeitraum: %d" % TODAY.year)
+                self.assertEqual(pg.get_attribute("#kz-f-amount > summary", "aria-label"), "Mindestbetrag: Alle Beträge")
+                self.assertIsNone(pg.query_selector("[data-ex='categories.open'].note"))          # the line of the count is gone (the tab and the bar say it)
+                # alone: another one opened closes the first; Esc closes it, back on its button; Enter opens it; a click beside closes it
+                pg.click("#kz-f-areas > summary"); until(pg, "document.querySelector('#kz-f-areas').open")
+                inside = "k => { const r = document.querySelector('#' + k + ' .fpop-p').getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && r.width > 100; }"
+                self.assertTrue(pg.evaluate(inside, "kz-f-areas"))
+                pg.click("#kz-f-period > summary"); until(pg, "document.querySelector('#kz-f-period').open")
+                self.assertEqual(opened(), ["kz-f-period"])
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#kz-f-period').open")
+                self.assertTrue(pg.evaluate("document.activeElement === document.querySelector('#kz-f-period > summary')"))
+                pg.focus("#kz-f-amount > summary"); pg.keyboard.press("Enter"); until(pg, "document.querySelector('#kz-f-amount').open")
+                pg.click("#page-title .pt"); until(pg, "!document.querySelector('#kz-f-amount').open")
+                self.assertEqual(opened(), [])
+                # the minimum amount: its button says it, the list follows, the panel stays open; empty again: all amounts
+                pg.click("#kz-f-amount > summary"); pg.fill("#kz-min", "500"); pg.keyboard.press("Enter")
+                until(pg, "KZ.min === '500' && !!document.querySelector('#kz-f-amount') && document.querySelector('#kz-f-amount').open && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Ab 500 €'")
+                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => Math.abs(u.amount) >= 500))"))
+                pg.fill("#kz-min", ""); pg.keyboard.press("Enter")
+                until(pg, "KZ.min === '' && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Alle Beträge'")
+                # the areas: each box saved at once, the panel open, its button saying what holds -- the two names, all, or one
+                pg.click("#kz-f-areas > summary"); until(pg, "document.querySelector('#kz-f-areas').open")
+                boxes = lambda: pg.eval_on_selector_all("input[data-area]", "bs => bs.map(b => [b.closest('label').textContent.trim(), b.checked])")
+                n_on = lambda: len([x for x in boxes() if x[1]])
+                for nm, on in boxes():
+                    if on and n_on() > 1:
+                        n = n_on(); pg.click("#kz-f-areas label:has-text('%s')" % nm)
+                        until(pg, "!!document.querySelector('#kz-f-areas') && document.querySelector('#kz-f-areas').open && KZ.open && (KZ.open.skipped || []).length === %d && [...document.querySelectorAll('input[data-area]')].filter(b => b.checked).length === %d"
+                              % (3 - n + 1, n - 1))
+                one = [nm for nm, on in boxes() if on]
+                self.assertEqual(len(one), 1); self.assertEqual(said("areas"), one[0]); self.assertEqual(pg.evaluate("(KZ.open.skipped || []).length"), 2)          # (at first the private ones: nothing saved yet)
+                second = [nm for nm, on in boxes() if not on][0]
+                pg.click("#kz-f-areas label:has-text('%s')" % second)
+                until(pg, "document.querySelector('#kz-f-areas .fpop-v').textContent.includes(%s) && document.querySelector('#kz-f-areas').open" % json.dumps(second))
+                self.assertEqual(sorted(said("areas").split(", ")), sorted(one + [second])); self.assertEqual(len(without()), 1)
+                pg.click("#kz-areas-all")
+                until(pg, "document.querySelector('#kz-f-areas .fpop-v').textContent.trim() === 'Alle Bereiche' && !document.querySelector('#kz-areas-all')")
+                self.assertEqual(without(), []); self.assertTrue(all(on for nm, on in boxes()))
+                # with the keyboard: the box keeps the focus once the page is drawn anew
+                pg.focus("input[data-area]"); pg.keyboard.press("Space")
+                until(pg, "!!document.activeElement && document.activeElement.matches('input[data-area]') && !document.activeElement.checked && document.querySelector('#kz-f-areas').open")
+                # the last one stays: refused, still ticked
+                for nm, on in boxes():
+                    if on and n_on() > 1:
+                        n = n_on(); pg.click("#kz-f-areas label:has-text('%s')" % nm)
+                        until(pg, "KZ.open && (KZ.open.skipped || []).length === %d && [...document.querySelectorAll('input[data-area]')].filter(b => b.checked).length === %d" % (3 - n + 1, n - 1))
+                last = [nm for nm, on in boxes() if on][0]
+                pg.click("#kz-f-areas label:has-text('%s')" % last)
+                until(pg, "!!document.querySelector('#toast') && document.querySelector('#toast').textContent.includes('Mindestens ein Bereich')")
+                until(pg, "[...document.querySelectorAll('input[data-area]')].filter(b => b.checked).length === 1")
+                self.assertEqual(len(without()), 2)
+                pg.click("#kz-areas-all"); until(pg, "!document.querySelector('#kz-areas-all')")
+                # above the list, a group's table too (its heading stays when scrolled: kept inside the group)
+                pg.keyboard.press("Escape")
+                pg.click(".kz-group .kz-toggle"); pg.wait_for_selector(".kz-tx thead th")
+                pg.click("#kz-f-areas > summary"); until(pg, "document.querySelector('#kz-f-areas').open")
+                top = """k => { const p = document.querySelector('#' + k + ' .fpop-p'), r = p.getBoundingClientRect(), t = document.querySelector('.kz-tx thead th').getBoundingClientRect();
+                    const x = Math.max(r.left, t.left) + 4, y = Math.min(r.bottom, t.bottom) - 3; return x < r.right && y > r.top && x < t.right && y > t.top ? p.contains(document.elementFromPoint(x, y)) : 'no overlap'; }"""
+                pg.evaluate("(() => { const p = document.querySelector('#kz-f-areas .fpop-p'), th = document.querySelector('.kz-tx thead th'); p.style.minHeight = (th.getBoundingClientRect().bottom - p.getBoundingClientRect().top + 20) + 'px'; })()")
+                self.assertIs(pg.evaluate(top, "kz-f-areas"), True)
+                pg.keyboard.press("Escape")
+                # iPhone: the panel as wide as the row of buttons, inside the screen; many areas: how many of how many, the list scrolls;
+                # scrolled, the panel passes beneath the bar at the top
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(150)
+                self.assertEqual(pg.evaluate(side), "below, left")
+                pg.evaluate("""(() => { const ks = Object.keys(S.DATA.areas); for (let i = 0; i < 12; i++) { const k = ks[i] || ('x' + i); S.DATA.areas[k] = S.DATA.areas[k] || {}; S.DATA.area_names[k] = k.startsWith('x') ? 'Gesellschaft ' + i + ' mit einem langen Namen GmbH & Co. KG' : BN(k); }
+                    KEEP_OPEN.add('kz-f-areas'); route(); })()""")
+                until(pg, "document.querySelectorAll('input[data-area]').length === 12 && document.querySelector('#kz-f-areas').open")
+                k_on = pg.evaluate("[...document.querySelectorAll('input[data-area]')].filter(b => b.checked).length")
+                self.assertEqual(said("areas"), "Alle Bereiche" if k_on == 12 else "%d von 12 Bereichen" % k_on)
+                got = pg.evaluate("""(() => { const p = document.querySelector('#kz-f-areas .fpop-p').getBoundingClientRect(), s = document.querySelector('.kz-scope').getBoundingClientRect(), l = document.querySelector('.kz-areas');
+                    return [Math.abs(p.left - s.left) < 1 && Math.abs(p.right - s.right) < 1, p.left >= 0 && p.right <= innerWidth, l.scrollHeight > l.clientHeight + 10, document.documentElement.scrollWidth <= innerWidth]; })()""")
+                self.assertEqual(got, [True, True, True, True])
+                self.assertTrue(pg.evaluate(inside, "kz-f-areas"))
+                pg.evaluate("""(() => { document.querySelector('#main').style.paddingBottom = '1200px'; const bar = document.querySelector('.topbar').getBoundingClientRect(), p = document.querySelector('#kz-f-areas .fpop-p').getBoundingClientRect();
+                    pageTo(pageY() + p.top - bar.bottom + 24); })()"""); pg.wait_for_timeout(100)          # (room below to scroll: the panel's top under the bar)
+                got = pg.evaluate("""(() => { const bar = document.querySelector('.topbar').getBoundingClientRect(), p = document.querySelector('#kz-f-areas .fpop-p').getBoundingClientRect();
+                    if (!(p.top < bar.bottom - 6)) return 'not beneath the bar (' + Math.round(p.top) + ' / ' + Math.round(bar.bottom) + ')';
+                    return document.elementFromPoint(p.left + 30, bar.bottom - 4).closest('.topbar') ? true : 'panel above the bar'; })()""")
+                self.assertIs(got, True)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

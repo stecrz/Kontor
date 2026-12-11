@@ -89,7 +89,8 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, #ums-more, "          # Umsätze & Belege: a column's order, either way; more rows
-           ".kd-toggle, .kd-other")          # Kategorisieren → Auffällig: a group's transactions; the line for another category
+           ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
+           "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas
 
 # what the page holds as its view (compared when the same view of the same data is opened again)
 VIEW_KEY = r"""(() => {
@@ -116,7 +117,7 @@ FREE = r"""(() => {
   let h = hit(); if (h === 'ok') return 'ok';
   el.scrollIntoView({block: 'center', inline: 'center'}); h = hit(); if (h === 'ok') return 'ok';
   if (!h) return 'away';
-  for (let a = h; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return 'layer'; }
+  for (let a = h; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed' || a.matches('.fpop-p')) return 'layer'; }          // (an open filter's panel: above the page on purpose)
   return 'covered ' + h.tagName.toLowerCase() + (h.id ? '#' + h.id : '') + (typeof h.className === 'string' && h.className ? '.' + h.className.trim().split(/\s+/)[0] : '') + ' „' + (h.textContent || '').trim().slice(0, 30) + '“';
 })()"""
 # the marked element lies under something that stays (a sticky column or bar): a click that found it free and was caught by such
@@ -129,6 +130,24 @@ STAYING = r"""(() => {
   for (let a = e; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return true; }
   return false;
 })()"""
+# what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
+# years or the days; all amounts or the minimum -- '' when it fits, else what it shows (a filter drawn anew with stale words)
+FILTER_SAYS = r"""(k => {
+  const d = document.getElementById(k), v = d.querySelector('.fpop-v').textContent.trim();
+  if (k === 'kz-f-areas') {
+    const bs = [...d.querySelectorAll('input[data-area]')], on = bs.filter(b => b.checked), nm = b => b.closest('label').textContent.trim();
+    const ok = on.length === bs.length ? v === t('kz_f_bereiche_alle') : on.length === 1 ? v === nm(on[0]) : on.length === 2 ? on.every(b => v.includes(nm(b)))
+      : v.includes(String(on.length)) && v.includes(String(bs.length));
+    return ok ? '' : '„' + v + '“ bei ' + on.length + ' von ' + bs.length;
+  }
+  if (k === 'kz-f-period') {
+    const f = d.querySelector('#kz-von').value, e = d.querySelector('#kz-bis').value, y = f.slice(0, 4);
+    const ok = !f && !e ? v === t('kz_f_alle_jahre') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
+    return ok ? '' : '„' + v + '“ bei ' + f + ' – ' + e;
+  }
+  const m = +d.querySelector('#kz-min').value;
+  return (m > 0 ? v.includes(m % 1 ? F(m) : F0(m)) : v === t('kz_f_alle_betraege')) ? '' : '„' + v + '“ bei ' + m;
+})"""
 # a point on the marked shape of a chart, from its box's top left (the middle of a ring's part lies in the ring's hole, that of
 # a bar under its label): where a user clicks it; null: none found. A whole pixel whose neighbours one pixel away hit the shape
 # too -- WebKit taps on whole pixels, so a point half a pixel inside a hairline band (a small amount beside a big one in the flow
@@ -222,7 +241,7 @@ LAYOUT = r"""(() => {
   }
   // 4. covered: something of the same layer lies on a control or a text (what opens above the page, the bar at the top, a column
   // or heading that stays and a tooltip lie above it on purpose)
-  const LAYER = '#drawer, #ctx, .dlg-back, #assist, #toast, .side, .topbar, #find-bar, .as-pop, #cf-mpick, [id$="-tip"], [role="tooltip"]';
+  const LAYER = '#drawer, #ctx, .dlg-back, #assist, #toast, .side, .topbar, #find-bar, .as-pop, #cf-mpick, .fpop-p, [id$="-tip"], [role="tooltip"]';
   const LY = new Map(), layer = el => {
     if (LY.has(el)) return LY.get(el);
     let r = document.body;
@@ -512,7 +531,7 @@ class Walk:
 
     # -- the steps ---------------------------------------------------------------------------------------------------------
     def walk(self, n):
-        acts = [("page", 6), ("toggle", 5), ("open", 5), ("ref", 3), ("dialog", 2), ("scroll", 2), ("save", 1), ("panel", 1)]
+        acts = [("page", 6), ("toggle", 5), ("open", 5), ("ref", 3), ("dialog", 2), ("scroll", 2), ("save", 1), ("panel", 1), ("filter", 1)]
         for _ in range(n):
             name = self.rnd.choices([a for a, w in acts], weights=[w for a, w in acts])[0]
             self.n += 1
@@ -588,6 +607,73 @@ class Walk:
             return self.do_page()
         self.note("Umschalter " + got)
         if self.press() and self.settle():
+            self.check()
+
+    def do_filter(self):
+        """A filter as a pop-up button (Kategorisieren: areas, period, minimum amount): opened -- it alone, its panel inside the
+        window --; now and then a choice in it (an area, a year, an amount): the panel stays open, its button says what holds now;
+        closed with Esc (the focus back on its button) or a click beside it -- or left open for the next step."""
+        if not self.js("!!document.querySelector('#main details.fpop')"):
+            if self.rnd.random() < 0.5:
+                return self.do_toggle()
+            self.note("Kategorisieren")
+            self.js("location.hash = '#categories'")
+            if not self.until("!!document.querySelector('#main details.fpop > summary')", 10) or not self.settle():
+                return
+            self.check()
+        if not self.js("!!document.querySelector('#main details.fpop[open]')"):
+            got = self.pick("[...document.querySelectorAll('#main details.fpop > summary')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))")
+            if not got:
+                return
+            self.note("Filter " + got)
+            if not self.press() or not self.settle():
+                return
+        k = self.js("(document.querySelector('#main details.fpop[open]') || {}).id || ''")
+        if not k or self.js("document.querySelectorAll('details.fpop[open]').length") != 1:
+            self.problem("Filter: nicht genau einer offen (%s)" % (k or "keiner"))
+            return
+        self.check()
+        out = self.js("k => { const r = document.querySelector('#' + k + ' .fpop-p').getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5 ? [r.left, r.right, innerWidth].map(Math.round) : null; }", k)
+        if out:
+            self.problem("Filter %s: das Feld reicht über das Fenster %s" % (k, out))
+        if self.rnd.random() < 0.6:          # a choice in it: the page is drawn anew, the filter stays open and says what holds
+            if k == "kz-f-amount":
+                v = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000"])
+                self.note("ab %s €" % (v or "leer"))
+                self.pg.locator("#kz-min").fill(v, timeout=4000); self.pg.keyboard.press("Enter")
+            else:
+                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k))
+                if not got:
+                    return
+                self.note(got)
+                if not self.press():
+                    return
+            if not self.settle():
+                return
+            if not self.until("k => !!document.getElementById(k) && document.getElementById(k).open && !document.querySelector('#main .loading')", 15, k):
+                self.problem("Filter %s nach der Wahl nicht mehr offen" % k)
+                return
+            said = self.js(FILTER_SAYS, k)
+            if said:
+                self.problem("Filter %s: der Knopf zeigt %s" % (k, said))
+            self.check()
+            if self.rnd.random() < 0.4:
+                return                       # left open: the next step finds it so
+        if self.rnd.random() < 0.5:
+            self.note("Esc")
+            self.pg.keyboard.press("Escape")
+            if not self.until("k => !document.getElementById(k).open && document.activeElement === document.querySelector('#' + k + ' > summary')", 3, k):
+                self.problem("Esc schließt den Filter %s nicht (oder nicht zurück auf seinen Knopf)" % k)
+        else:
+            self.note("daneben")
+            p = self.js("(() => { const r = document.querySelector('#page-title .pt').getBoundingClientRect(); return [r.left + Math.min(20, r.width / 2), r.top + r.height / 2]; })()")
+            if self.mobile:
+                self.pg.touchscreen.tap(p[0], p[1])
+            else:
+                self.pg.mouse.click(p[0], p[1])
+            if not self.until("k => !document.getElementById(k).open", 3, k):
+                self.problem("ein Klick daneben schließt den Filter %s nicht" % k)
+        if self.settle():
             self.check()
 
     def do_scroll(self):
