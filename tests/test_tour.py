@@ -142,6 +142,12 @@ KEYS = r"""(async () => { const out = [];
     if (kc.length && n !== 1) out.push('table' + (t.className ? '.' + t.className.split(/\s+/)[0] : '') + ': ' + n + ' stops for Tab'); }
   return [...new Set(out)]; })()"""
 
+# the overview: each chart has room in its card, its legend below it (WebKit of December 2026 left cards at their content's height
+# after the grid got its height -- the chart 0 px high, the legend over it: nights of 3.18.3)
+OV_ROOM = r"""(() => [...document.querySelectorAll('.ov-grid .ov-plot')].filter(p => p.getClientRects().length).flatMap(p => {
+  const r = p.getBoundingClientRect(), k = p.parentElement.querySelector('.ov-key'), c = p.closest('[data-ov]'), n = c ? c.dataset.ov : '?';
+  return [...(r.height < 40 ? [n + ': Grafik ' + Math.round(r.height) + ' px hoch'] : []), ...(k && k.getBoundingClientRect().top < r.bottom - 1 ? [n + ': Legende über der Grafik'] : [])]; }))()"""
+
 CHECKS = r"""(() => {
   const out = {overflow: null, keys: [], junk: [], contrast: []};
   const vis = el => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0; };
@@ -583,6 +589,9 @@ class PageTourTest(unittest.TestCase):
                 tab = h[1:].split("/")[0]
                 todo += [s for s in pg.evaluate(SUBPAGES, tab) if s not in seen]
                 r = pg.evaluate(CHECKS)
+                if tab == "overview":
+                    for miss in pg.evaluate(OV_ROOM):
+                        problems.append("%s %s: Übersicht: %s" % (view, h, miss))
                 for miss in pg.evaluate(NAMED):
                     problems.append("%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, miss))
                 for miss in pg.evaluate(KEYS):

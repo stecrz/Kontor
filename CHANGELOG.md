@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.9 (2026-12-11 21:08)
+- Übersicht: Grafiken in Safari wieder in voller Höhe, Legende darunter
+- Entwicklung: Rundgang prüft Platz der Grafiken auf der Übersicht
+
 ## 3.18.8 (2026-12-11 20:50)
 - Entwicklung: Fahrplan nennt die richtige Version für Auffällig
 
