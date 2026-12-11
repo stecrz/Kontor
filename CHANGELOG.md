@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.24 (2026-12-12 00:40)
+- Nachtlauf: die Abrufe in MoneyMoney als eigener Job – je Job nur ein Zufallstest
+
 ## 3.18.23 (2026-12-12 00:28)
 - Bilanz: Konten zusammenfassen – eine Zeile mit der Summe, Klick auf den Namen klappt die Konten auf; einrichten unter Konten & Regeln → Konten
 - Excel-Export: zusammengefasste Konten wie in der Bilanz
