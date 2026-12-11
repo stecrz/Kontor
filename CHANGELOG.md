@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.25 (2026-12-12 00:41)
+- Übersicht: Grafik nie über ihrer Legende, auch in niedrigen Fenstern und neben dem Assistenten
+- Übersicht: Vermögensaufbau bleibt in seiner Karte
+- Übersicht: neu gezeichnet, wenn der Assistent daneben aufgeht
+- Entwicklung: Klickpfade nachts auch in niedrigen Fenstern, Rundgang prüft den Platz jeder Grafik
+
 ## 3.18.24 (2026-12-12 00:40)
 - Nachtlauf: die Abrufe in MoneyMoney als eigener Job – je Job nur ein Zufallstest
 

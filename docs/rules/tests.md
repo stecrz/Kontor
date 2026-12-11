@@ -155,7 +155,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `test_clickpaths` (Klickpfade: Seiten, Dialoge, Seitenfenster und Bezüge – Rechtsklick, „Im Chat fragen“, zurück per Klick – in
   wechselnder Reihenfolge, hell/dunkel, Mac/iPhone, Chromium/WebKit, auf wechselnden Welten: Testwelt, Demo, Zufallswelt aus
   `test_worlds`, leeres Kontor; nachts auf dem Mac etwa jeder dritte Fall in einem Stand-in der Mac-App (`SHELL`: Streifen zum
-  Verschieben, Menü mit ⌘); nach jedem Schritt kein Skriptfehler, keine waagrechte Scrollleiste, nichts überlappt, nichts
+  Verschieben, Menü mit ⌘), etwa jeder vierte in einem niedrigeren Fenster (`LOW_HEIGHTS`; beides nur aus der Nummer, gefundene
+  Fälle laufen wie gefunden); nach jedem Schritt kein Skriptfehler, keine waagrechte Scrollleiste, nichts überlappt, nichts
   abgeschnitten, Aufgehendes im Fenster, jeder Knopf und Link mit Hand, in der Mac-App jedes Bedienelement im Streifen ein Klick und
   dort sonst der Pfeil (`BAND`); Esc, Enter und ⌘S wirken; Zustände bleiben beim erneuten Öffnen von Seite und
   Seitenfenster. Ein Fehler nennt Fall, Ansicht und jeden Schritt: `KONTOR_FUZZ_SEED=<Nummer>`; von Hand 3 feste

@@ -143,10 +143,20 @@ KEYS = r"""(async () => { const out = [];
   return [...new Set(out)]; })()"""
 
 # the overview: each chart has room in its card, its legend below it (WebKit of December 2026 left cards at their content's height
-# after the grid got its height -- the chart 0 px high, the legend over it: nights of 3.18.3)
+# after the grid got its height -- the chart 0 px high, the legend over it: nights of 3.18.3); each chart at least its least height
+# (OV_MIN_H; the blocks of wealth building as tall as they are), drawn inside its room -- a chart drawn at its least height in a smaller
+# room lay over its legend, the blocks below their card (a short window, a legend on more lines beside the assistant: 3.18.14) --,
+# the legend inside its card, the cards of a row alike in height
 OV_ROOM = r"""(() => [...document.querySelectorAll('.ov-grid .ov-plot')].filter(p => p.getClientRects().length).flatMap(p => {
   const r = p.getBoundingClientRect(), k = p.parentElement.querySelector('.ov-key'), c = p.closest('[data-ov]'), n = c ? c.dataset.ov : '?';
-  return [...(r.height < 40 ? [n + ': Grafik ' + Math.round(r.height) + ' px hoch'] : []), ...(k && k.getBoundingClientRect().top < r.bottom - 1 ? [n + ': Legende über der Grafik'] : [])]; }))()"""
+  const s = p.querySelector(':scope > svg'), g = s && s.getBoundingClientRect(), b = c ? c.getBoundingClientRect() : r;
+  return [...(r.height < 40 ? [n + ': Grafik ' + Math.round(r.height) + ' px hoch'] : []), ...(k && k.getBoundingClientRect().top < r.bottom - 1 ? [n + ': Legende über der Grafik'] : []),
+    ...(n !== 'build' && r.height < OV_MIN_H - 0.5 ? [n + ': Grafik ' + Math.round(r.height) + ' px hoch, weniger als ' + OV_MIN_H] : []),
+    ...(g && (g.bottom > r.bottom + 0.5 || g.top < r.top - 0.5) ? [n + ': Grafik ' + Math.round(g.height) + ' px hoch in ' + Math.round(r.height) + ' px Platz'] : []),
+    ...(k && k.getBoundingClientRect().bottom > b.bottom + 0.5 ? [n + ': Legende unter der Karte'] : []),
+    ...([...p.querySelectorAll('.ov-bs > *')].some(e => e.getBoundingClientRect().bottom > r.bottom + 0.5 || e.getBoundingClientRect().top < r.top - 0.5) ? [n + ': Bausteine über den Rand'] : [])]; })
+  .concat([...document.querySelectorAll('.ov-grid > .ov-card')].flatMap((c, i, all) => all.slice(i + 1).filter(o => Math.abs(o.getBoundingClientRect().top - c.getBoundingClientRect().top) < 1
+    && Math.abs(o.getBoundingClientRect().height - c.getBoundingClientRect().height) > 1).map(o => c.dataset.ov + ', ' + o.dataset.ov + ': in einer Reihe verschieden hoch'))))()"""
 
 CHECKS = r"""(() => {
   const out = {overflow: null, keys: [], junk: [], contrast: []};

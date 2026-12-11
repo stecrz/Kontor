@@ -7,7 +7,7 @@ Kontor läuft als kleiner Dienst auf deinem Mac; die Oberfläche öffnest du als
 <a id="overview"></a>
 ## Übersicht
 
-Die Startseite: die wichtigsten Grafiken auf einen Blick – ohne Tabellen und ohne Planwerte, aus den abgeschlossenen Monaten, am Mac in drei Spalten auf einer Bildschirmseite:
+Die Startseite: die wichtigsten Grafiken auf einen Blick – ohne Tabellen und ohne Planwerte, aus den abgeschlossenen Monaten, am Mac in drei Spalten auf einer Bildschirmseite (in einem niedrigen Fenster etwas länger, damit jede Grafik Platz hat):
 
 - **Nettovermögen**: die letzten zwölf abgeschlossenen Monate, daneben der Stand und die Veränderung.
 - **Vermögensstruktur**: der letzte abgeschlossene Monat – links das Vermögen als Kacheln, rechts, was dafür steht: Nettovermögen und Schulden im selben Maßstab; je Kachel Betrag und Veränderung zum Vorjahr (nur wo der Stand vor einem Jahr bekannt ist). Keine Bilanzsumme: bei einer Gesellschaft fehlt, was auf keinem Konto steht (Ware, offene Rechnungen, Rückstellungen).

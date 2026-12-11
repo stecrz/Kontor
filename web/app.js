@@ -1706,19 +1706,41 @@ function bindOverview(main) {
   $$('.ov-card', main).forEach(c => { c.addEventListener('click', e => { if (!e.target.closest('a, button')) ovGo(e.target.closest('[data-ovgo]').dataset.ovgo); });          // a key figure: its own place
     c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ovGo(c.dataset.ovgo); } }); });
   ovDraw();
+  // another width without the window's (the assistant's panel beside the page): drawn anew -- legend and figures on more lines,
+  // the charts in the room left (the window's own size: its resize below)
+  if (OV_RO) OV_RO.disconnect();
+  // (drawn for this width just now: only another one draws again -- any other, to the fraction of a pixel: the panel's last step
+  // is less than one, clientWidth rounds it away, and it can break a line of the legend)
+  const width = () => grid.getBoundingClientRect().width; let last = width();
+  OV_RO = new ResizeObserver(onResizeFrame(() => { if (PRINT.on || !grid.isConnected || width() === last) return; last = width(); ovDraw(); }));
+  OV_RO.observe(grid);
 }
+let OV_RO = null;
+const OV_MIN_H = 130;          // the least height of a chart on the overview
 function ovDraw() {
   const D = B(), grid = $('#main .ov-grid'); if (!D || !grid) return;
   // one screen in three columns: the grid takes the height left below it, not more than a calm size (a narrower window: the
   // cards of their own height, in two columns or stacked)
   const wide = window.innerWidth > 1100;
   grid.style.height = wide ? Math.min(660, Math.max(460, window.innerHeight - grid.getBoundingClientRect().top - pageY() - 24)) + 'px' : '';
-  // the figure first (it can take a second line on a narrow screen), then the chart in the room left; the hover texts anew
+  // the figures first (one can take a second line on a narrow screen), the charts emptied (the blocks of wealth building drawn:
+  // as tall as they are), then each chart in the room left; the hover texts anew
   CF.tips = []; const tipBox = $('#cf-tip'); if (tipBox) tipBox.classList.add('hidden');
-  const put = (id, fn) => { const el = $('#ov-' + id); if (!el) return; const f = $('#ov-fig-' + id); el.innerHTML = '';
-    if (f) f.innerHTML = fn(D, 320, 200).fig || '';
-    const r = el.getBoundingClientRect(), out = fn(D, Math.max(240, Math.floor(r.width)), Math.max(130, Math.floor(r.height))); el.innerHTML = out.svg; };
-  put('nw', ovNetWorth); put('comp', ovComposition); put('months', ovMonths); put('wealth', ovWealth); put('build', ovBuild);
+  for (const c of grid.children) if (c.classList.contains('card')) c.style.height = c.style.maxHeight = '';
+  const charts = [['nw', ovNetWorth], ['comp', ovComposition], ['months', ovMonths], ['wealth', ovWealth], ['build', ovBuild]].map(([id, fn]) => [id, fn, $('#ov-' + id)]).filter(x => x[2]);
+  for (const [id, fn, el] of charts) { el.innerHTML = id === 'build' ? fn(D, 0, 0).svg : ''; const f = $('#ov-fig-' + id); if (f) f.innerHTML = fn(D, 320, 200).fig || ''; }
+  // nothing taller than its room (a chart over its legend, blocks below their card): a short window, a legend or figure on more
+  // lines (beside the assistant, a long language) -- the row of a chart with less than its least height, of blocks with less than
+  // theirs, grows by what it lacks (three columns: the grid, every row alike; narrower: the cards of that row), the page scrolls
+  const lack = new Map();          // a row's top -> the pixels its tightest place lacks
+  for (const [id, , el] of charts) {
+    const h = el.getBoundingClientRect().height, need = id !== 'build' ? OV_MIN_H : [...(el.firstElementChild || el).children].reduce((a, c) => a + c.getBoundingClientRect().height, 0);
+    if (h >= need) continue;
+    const top = Math.round(el.closest('.card').getBoundingClientRect().top); lack.set(top, Math.max(lack.get(top) || 0, Math.ceil(need - h))); }
+  if (lack.size && wide) grid.style.height = grid.getBoundingClientRect().height + 2 * Math.max(...lack.values()) + 'px';
+  else if (lack.size) [...grid.children].filter(c => c.classList.contains('card')).map(c => { const b = c.getBoundingClientRect(); return [c, lack.get(Math.round(b.top)), b.height]; })
+    .filter(x => x[1]).forEach(([c, n, h]) => { c.style[c.classList.contains('ov-todo') ? 'maxHeight' : 'height'] = h + n + 'px'; });          // (all measured first: a row grown moves those below)
+  for (const [, fn, el] of charts) { const r = el.getBoundingClientRect(); el.innerHTML = fn(D, Math.max(240, Math.floor(r.width)), Math.max(OV_MIN_H, Math.floor(r.height))).svg; }
 }
 const ovEmpty = txt => ({svg: `<div class="ov-empty muted small">${esc(txt)}</div>`, fig: ''});
 // 5. Wealth building: per building block -- participations, property (net of its loans, where they are linked to it), cash and

@@ -61,6 +61,8 @@ FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKi
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
 FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
                                 # left at their content's height after the grid got its height)
+FOUND_CLICKS += [1000006, 1000044]     # 3.18.14 (nights of 3.18.3, WebKit): the same on the monthly cash flow; and a chart was drawn at
+                                       # least 130 px high in a smaller room (short window, legend on more lines): OverviewRoomTest
 FOUND_CLICKS += [587775456]     # 3.17.137 (a run by hand, the walk's own mistake of 3.17.131): a cell armed on the cash flow page, a row
                                 # tapped on another page later -- taken for a first tap that shows no numbers
 FOUND_CLICKS += [103983820, 308844772]     # 3.17.131 (a night): on the iPhone the first tap on a cell of the heat map showed no numbers
@@ -83,6 +85,7 @@ KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
 MAC_SIZES = [(1440, 900), (1512, 945), (1280, 800)]          # a 14-inch MacBook, the window nearly full screen (and a bit smaller)
+LOW_HEIGHTS = (560, 620, 680)          # now and then at night a window lower than the screen (Case: drawn from the number alone)
 # pages that only show (a click there opens, folds or picks a view -- never changes data); the others hold forms
 SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "categories", "bookings")
 # switches of a view, safe to click anywhere (the choice of an area, months or years, levels, periods, ranges ...)
@@ -387,6 +390,11 @@ class Case:
         # inside Kontor's own Mac app: now and then on the Mac at night, drawn from the number alone (every other case, its
         # steps too, stays as it was; a case a night found walks as it did)
         self.shell = not fixed and self.device == "mac" and seed not in FOUND_CLICKS and random.Random("shell %d" % seed).random() < 0.3
+        # a window not at full height: now and then on the Mac at night, drawn from the number alone as above (the overview's rows
+        # grow when a chart lacks room, the page scrolls: 3.18.14)
+        low = random.Random("height %d" % seed)
+        if not fixed and self.device == "mac" and seed not in FOUND_CLICKS and low.random() < 0.25:
+            self.size = (self.size[0], low.choice(LOW_HEIGHTS))
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
@@ -1500,6 +1508,76 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                 self.assertEqual(pg.evaluate("document.querySelectorAll('.as-mark').length"), 0)
                 self.assertEqual(errors, [])
                 ctx.close()
+                for b in engines:
+                    b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.assistant_stop(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class OverviewRoomTest(_Kontor, unittest.TestCase):
+    """The overview's charts in their room, their legend below them, in both engines. Nights of 3.18.3 (cases 1000006, 1000044,
+    WebKit): the legend of the monthly cash flow under its chart -- WebKit gave the cards their content's height when the charts
+    were measured (3.18.9: the cards their row's height outright), and a chart was drawn at least 130 px high, also in a smaller
+    room. That room is smaller still in a short window or with a legend on more lines (beside the assistant, a long language):
+    3.18.14 lets the row grow by what its tightest chart lacks -- three columns: the grid, every row alike; narrower: the cards of
+    that row -- and the page scrolls. Drawn anew (a resize), the same; the room back (the legend short again), the heights too."""
+
+    GREW = """(() => { const g = document.querySelector('.ov-grid'); return innerWidth > 1100
+      ? parseFloat(g.style.height) > Math.min(660, Math.max(460, innerHeight - g.getBoundingClientRect().top - pageY() - 24)) + 0.5
+      : [...g.children].some(c => c.style.height || c.style.maxHeight); })()"""
+    ROWS = "JSON.stringify([document.querySelector('.ov-grid').style.height, ...[...document.querySelectorAll('.ov-grid > .card')].map(c => c.dataset.ov + ':' + c.style.height + c.style.maxHeight)])"
+
+    def test_charts_never_over_their_legend(self):
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.lang = "test", "de"
+        d = tempfile.mkdtemp(prefix="kontor-found-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        # (width, height, what narrows the room): a short window; a narrow one (the legend on three lines); beside the assistant
+        # (legend and figure on more lines); a legend made taller in three columns, two and one
+        views = ((1280, 520, ""), (1110, 560, ""), (1280, 680, "assistant"), (1280, 800, "legend"), (900, 700, "legend"), (700, 800, "legend"))
+        try:
+            with sync_playwright() as p:
+                engines = [p.chromium.launch()]
+                try:
+                    engines.append(p.webkit.launch())
+                except Exception:
+                    if F.browser_wanted("webkit"):
+                        raise                  # GitHub's run installs it: there it has to start
+                for b in engines:
+                    errors = []
+                    ctx = b.new_context(viewport={"width": 1440, "height": 900}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                    pg = ctx.new_page()
+                    pg.on("pageerror", lambda e: errors.append(str(e)))
+                    self.sign_in(pg, base, c)
+                    pg.evaluate("location.hash = '#overview'"); T.until(pg, "!!document.querySelector('#ov-months svg')"); TT.settle(pg)
+                    # room enough (a MacBook's window): one screen, nothing grown
+                    self.assertEqual(json.loads(pg.evaluate(self.ROWS))[0], "660px", b.browser_type.name)
+                    self.assertEqual(pg.evaluate(TT.OV_ROOM), [], b.browser_type.name)
+                    for w, h, how in views:
+                        at = "%s %d×%d %s" % (b.browser_type.name, w, h, how)
+                        pg.set_viewport_size({"width": w, "height": h}); pg.wait_for_timeout(250)
+                        if how == "assistant":          # the panel slides in: the page narrower, the window as it was -- drawn anew by itself
+                            pg.evaluate("document.body.classList.add('as-open')"); pg.wait_for_timeout(600)
+                        else:
+                            pg.evaluate("document.querySelector('.ov-key').style.paddingTop = %s; ovDraw()" % json.dumps("90px" if how == "legend" else ""))
+                        self.assertEqual(pg.evaluate(TT.OV_ROOM), [], at)
+                        self.assertTrue(pg.evaluate(self.GREW), at + ": nothing grew -- the case does not narrow the room")
+                        rows = pg.evaluate(self.ROWS)
+                        self.assertEqual(pg.evaluate("(() => { ovDraw(); return %s; })()" % self.ROWS), rows, at + ": drawn anew")
+                        pg.evaluate("document.querySelector('.ov-key').style.paddingTop = ''; document.body.classList.remove('as-open')"); pg.wait_for_timeout(400)
+                    # the room back: the grid and the cards as before
+                    pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(250); pg.evaluate("ovDraw()")
+                    rows = json.loads(pg.evaluate(self.ROWS))
+                    self.assertEqual(rows[0], "660px", b.browser_type.name); self.assertTrue(all(x.endswith(":") for x in rows[1:]), rows)
+                    self.assertFalse(pg.evaluate("document.documentElement.scrollHeight > innerHeight + 2"), b.browser_type.name)
+                    self.assertEqual(errors, [])
+                    ctx.close()
                 for b in engines:
                     b.close()
         finally:
