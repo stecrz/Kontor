@@ -7691,8 +7691,9 @@ class BrowserTest(unittest.TestCase):
 
 
 class DoubtsBrowserTest(unittest.TestCase):
-    """Kategorisieren → Auffällig in the browser: each choice names the category that holds afterwards -- keeping yours takes a group
-    out, taking Kontor's replaces MoneyMoney's category only after the question, "Andere …" opens a field (made-up shops)."""
+    """Kategorisieren → Auffällig in the browser: two lines, each category named once with its choice beside it (also on the
+    iPhone, nothing cut) -- keeping yours takes a group out, taking Kontor's replaces MoneyMoney's category only after the question,
+    "Andere …" opens a third line with a field (made-up shops)."""
 
     def test_fine_as_is_and_change_after_asking(self):
         try:
@@ -7723,10 +7724,38 @@ class DoubtsBrowserTest(unittest.TestCase):
                 pg.goto("http://127.0.0.1:%d/#categories/doubts" % port); pg.wait_for_selector(".kd-group")
                 self.assertEqual(len(pg.query_selector_all(".kd-group")), 2)
                 self.assertIn("Auffällig (2)", pg.inner_text("#main .tabs"))
-                self.assertEqual(pg.inner_text(".kd-group .kd-take"), "„Lebensmittel“ übernehmen")
-                self.assertEqual(pg.inner_text(".kd-group .kd-keep"), "„Wohnen › Miete“ behalten")
-                self.assertFalse(pg.is_visible(".kd-group .kd-kat"))                # another one: only on a click
+                # two lines, each category named once with its choice beside it: yours -- keep --, Kontor's -- take (or another)
+                self.assertEqual(pg.inner_text(".kd-group .kd-take"), "Übernehmen")
+                self.assertEqual(pg.inner_text(".kd-group .kd-keep"), "Behalten")
+                self.assertEqual(pg.get_attribute(".kd-group .kd-take", "aria-label"), "„Lebensmittel“ übernehmen")    # (for VoiceOver: which one)
+                self.assertEqual(pg.get_attribute(".kd-group .kd-keep", "aria-label"), "„Wohnen › Miete“ behalten")
+                lay = pg.evaluate("""(() => { const g = document.querySelector('.kd-group'), r = [...g.querySelectorAll('.kd-row:not([hidden])')];
+                  const box = el => el.getBoundingClientRect(), keep = box(g.querySelector('.kd-keep')), take = box(g.querySelector('.kd-take'));
+                  return {lines: r.map(x => x.innerText.replace(/\\s+/g, ' ').trim()), text: g.innerText,
+                    keep_in: r[0].contains(g.querySelector('.kd-keep')), take_in: r[1].contains(g.querySelector('.kd-take')),
+                    aligned: Math.abs(keep.left - take.left) < 1 && Math.abs(keep.width - take.width) < 1, below: keep.bottom <= take.top,
+                    cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp b')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
+                self.assertEqual(len(lay["lines"]), 2)
+                self.assertTrue(lay["lines"][0].startswith("Deine Kategorie Wohnen › Miete"), lay["lines"])
+                self.assertTrue(lay["lines"][1].startswith("Kontors Vorschlag Lebensmittel"), lay["lines"])
+                self.assertEqual(lay["text"].count("Wohnen › Miete"), 1, lay["text"])          # not twice (above and in its button)
+                self.assertEqual(lay["text"].count("Lebensmittel"), 1, lay["text"])
+                self.assertTrue(lay["keep_in"] and lay["take_in"] and lay["below"])
+                self.assertTrue(lay["aligned"], lay)                                 # one column: as wide as the wider, one under the other
+                self.assertEqual(lay["cut"], [])
+                self.assertFalse(pg.is_visible(".kd-group .kd-kat"))                # another one: only on a click, a third line
                 pg.click(".kd-group .kd-other"); self.assertTrue(pg.is_visible(".kd-group .kd-kat"))
+                self.assertEqual(pg.get_attribute(".kd-group .kd-other", "aria-expanded"), "true")
+                self.assertEqual(pg.evaluate("document.querySelector('.kd-group').querySelectorAll('.kd-row:not([hidden])').length"), 3)
+                # on the iPhone: the label above, the category beside its choice -- within the screen, nothing cut
+                pg.set_viewport_size({"width": 390, "height": 844})
+                until(pg, "document.querySelector('.kd-group .kd-keep').getBoundingClientRect().right <= innerWidth")
+                narrow = pg.evaluate("""(() => { const g = document.querySelector('.kd-group'), box = el => el.getBoundingClientRect();
+                  return {wide: document.documentElement.scrollWidth > innerWidth + 1, out: [...g.querySelectorAll('.kd-cmp button, .kd-cmp input')].filter(b => box(b).right > box(g).right + 1).map(b => b.textContent || b.placeholder),
+                    beside: box(g.querySelector('.kd-cat')).top < box(g.querySelector('.kd-keep')).bottom && box(g.querySelector('.kd-cat')).right <= box(g.querySelector('.kd-keep')).left,
+                    cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp .tag')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
+                self.assertEqual(narrow, {"wide": False, "out": [], "beside": True, "cut": []})
+                pg.set_viewport_size({"width": 1440, "height": 900})
                 pg.click(".kd-group[data-key*='metzgerei'] .kd-keep")               # yours is right: out of the list, nothing written
                 until(pg, "document.querySelectorAll('.kd-group').length === 1")
                 self.assertFalse([w for x in MockBridge.instances for w in x.written if w[0] == "set"])

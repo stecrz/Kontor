@@ -86,7 +86,8 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
-           "#ums-table .th-sort, #ums-more")          # Umsätze & Belege: a column's order, either way; more rows
+           "#ums-table .th-sort, #ums-more, "          # Umsätze & Belege: a column's order, either way; more rows
+           ".kd-toggle, .kd-other")          # Kategorisieren → Auffällig: a group's transactions; the line for another category
 
 # what the page holds as its view (compared when the same view of the same data is opened again)
 VIEW_KEY = r"""(() => {

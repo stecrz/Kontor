@@ -547,6 +547,12 @@ anhängen – nie löschen.
   Umgesetzt: „Deine Kategorie → Kontors Vorschlag“ nebeneinander, und jeder Knopf nennt die Kategorie, die danach gilt:
   „„Vorschlag“ übernehmen“ (deine ersetzt Kontor in MoneyMoney nach Rückfrage), „„Deine“ behalten“ (nichts in MoneyMoney, aus der
   Liste), „Andere …“ (Feld erst auf Klick). Abgelöst: Feld mit Kontors Vorschlag, „Ändern“ und „Passt so“. (umgesetzt in 3.17.120)
+- **Auffällig: jede Kategorie einmal, ihr Knopf daneben** (Nutzer, 2026-12-11): Die Kategorie stand doppelt – klein oben und im
+  Knopf, dort abgeschnitten. Gewünscht: eine Zeile „Deine Kategorie“ mit „Behalten“ daneben, darunter „Kontors Vorschlag“ mit
+  „Übernehmen“ – so ist klar, dass man entweder nichts ändert oder überschreibt; die Wahrscheinlichkeit ist ihm weniger wichtig,
+  „Andere …“ möglichst nicht als eigene Zeile. Umgesetzt: zwei Zeilen in einem Raster (Knöpfe untereinander, gleich breit, nichts
+  abgeschnitten), „passt kaum“ bzw. die Stufe als Marke neben der Kategorie, „Andere …“ neben „Übernehmen“ (öffnet erst auf Klick
+  eine dritte Zeile mit Feld); am iPhone die Bezeichnung darüber. Abgelöst: Knöpfe mit dem Namen der Kategorie. (umgesetzt in 3.18.5)
 - **„sehr wahrscheinlich“ statt „sicher“** (Nutzer, 2026-11-28): Die oberste Stufe der Vorschläge hieß „sicher“ – irreführend, auch ein
   solcher Vorschlag kann falsch sein; es ist Kontors Einschätzung, die man nicht überbewerten soll. Umgesetzt: Stufen „sehr
   wahrscheinlich“ (ab 80 %), „wahrscheinlich“ (ab 60 %), „unsicher“; der Tooltip sagt „stimmt nach Kontors Erfahrung zu etwa P %“, der

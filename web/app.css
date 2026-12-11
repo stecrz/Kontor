@@ -1085,8 +1085,15 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 }
 .kz-areas { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .tag.kz-lv { font-weight:600; text-decoration:none; } .tag.kz-lv.high { background:var(--ok-bg); color:var(--ok-fg); } .tag.kz-lv.medium { background:var(--warn-bg); color:var(--warn-fg); } .tag.kz-lv.low { background:var(--err-bg); color:var(--err-fg); }          /* how sure a suggestion is: green, yellow, red -- and its word */
-.kd-cmp { gap:6px 10px; align-items:center; margin:4px 0 6px; } .kd-cmp .tag { margin-left:0; } .kd-side { display:inline-flex; align-items:center; gap:6px; min-width:0; } .kd-arrow { color:var(--muted); }
-.kd-other-row[hidden] { display:none; } .kd-act { gap:8px; } .kd-act button { max-width:22em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }          /* each choice names its category; a long one is cut, the tooltip has it */
+/* Auffällig: label | category and its tag | its choice ("Andere …" beside "Übernehmen") -- one grid, so both choices stand one
+   under the other, as wide as the wider; nothing cut (a long category wraps) */
+.kd-cmp { display:grid; grid-template-columns:max-content minmax(14em, max-content) max-content max-content; gap:6px 12px; align-items:center; margin:6px 0 2px; }
+.kd-row { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; align-items:center; } .kd-row[hidden] { display:none; }
+.kd-c { min-width:0; overflow-wrap:anywhere; } .kd-c .tag { margin-left:0; white-space:nowrap; } .kd-row > button { white-space:nowrap; } .kd-kat { min-width:0; width:100%; }          /* (the category's column at least 14em: the field fits, nothing moves when it opens) */
+@media (max-width:700px) {          /* the label above, the category beside its choice */
+  .kd-cmp { grid-template-columns:minmax(0, 1fr) max-content max-content; row-gap:2px; } .kd-row > span.muted { grid-column:1 / -1; } .kd-row + .kd-row { margin-top:6px; }
+  .kd-row > button:not(.kd-other) { grid-column:2; } .kd-kat { grid-column:1 / -1; }          /* (the field the whole width, "Eintragen" under the other choices) */
+}
 .kz-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:1px; background:var(--faint); }
 .kz-dot.high { background:var(--pos); } .kz-dot.medium { background:#e6a100; } .kz-dot.low { background:var(--neg); }
 .kz-period { display:inline-flex; flex-wrap:wrap; gap:6px; align-items:center; }

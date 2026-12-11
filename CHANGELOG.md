@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.7 (2026-12-11 20:50)
+- Kategorisieren: Auffällig – je Kategorie eine Zeile, „Behalten“ bzw. „Übernehmen“ daneben, nichts doppelt oder abgeschnitten
+- Entwicklung: Zufallsklicks im Nachtlauf auch unter Auffällig
+
 ## 3.18.6 (2026-12-11 20:32)
 - Entwicklung: englischer Seitentest an Suche und Summe der Umsätze angepasst
 
