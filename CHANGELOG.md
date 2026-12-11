@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.8 (2026-12-11 20:50)
+- Entwicklung: Fahrplan nennt die richtige Version für Auffällig
+
 ## 3.18.7 (2026-12-11 20:50)
 - Kategorisieren: Auffällig – je Kategorie eine Zeile, „Behalten“ bzw. „Übernehmen“ daneben, nichts doppelt oder abgeschnitten
 - Entwicklung: Zufallsklicks im Nachtlauf auch unter Auffällig
