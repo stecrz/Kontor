@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.6 (2026-12-11 20:32)
+- Entwicklung: englischer Seitentest an Suche und Summe der Umsätze angepasst
+
 ## 3.18.5 (2026-12-11 20:16)
 - Entwicklung: Mac-Test kennt die Summe in der Trefferzeile der Umsätze
 

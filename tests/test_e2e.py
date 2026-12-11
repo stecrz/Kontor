@@ -10584,9 +10584,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertIn("Oct ’26", main); self.assertIsNone(re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d\d\b", main)); self.assertIsNone(re.search(r"\d %", main))
                 # --- Umsätze: all found, then one; the sidebar's entries each on one line
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions\s*\?$")
-                pg.fill("#uf-q", "38.000,00"); until(pg, "UMS.hits === 1 && /^1 of /.test(document.querySelector('.ums-hits').textContent)")
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions\s*\?$")
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions( · Total [^?]+)?\s*\?$")          # with the hits' sum (3.18.4)
+                pg.fill("#uf-q", '"38.000,00"'); until(pg, "UMS.hits === 1 && /^1 of /.test(document.querySelector('.ums-hits').textContent)")          # in quotes: the words of a text (3.18.4: with decimals alone, the amount)
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions( · Total [^?]+)?\s*\?$")
                 hs = pg.evaluate("[...document.querySelectorAll('#nav a')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))")
                 self.assertEqual(len(set(hs)), 1, hs); self.assertEqual(pg.inner_text("#nav a[href='#transactions'] span"), "Transactions")
                 self.assertEqual(pg.evaluate("document.querySelector('#page-title .pt').textContent"), "Transactions & receipts")
