@@ -2574,6 +2574,7 @@ const I18N = {
 "s_datei_zu_alt":["Diese Datei stammt von Kontor {0} – Kontor lädt nur Dateien ab Version {1}. Bitte neu einrichten.", "This file comes from Kontor {0} – Kontor loads only files from version {1} on. Please set up anew."],
 "s_ki_archiv_unsicher":["Das geladene Archiv ist nicht so aufgebaut wie erwartet – nichts wurde installiert.", "The downloaded archive is not built as expected – nothing was installed."],
 "s_ki_kein_build":["llama.cpp bietet für diesen Rechner (%s) keine fertige Version an.", "llama.cpp offers no ready-made version for this machine (%s)."],
+"s_ki_build_zu_neu":["Keine Version von llama.cpp ist schon zwei Tage draußen – mit „Automatisch laden“ nimmt Kontor nur solche.", "No build of llama.cpp has been out for two days yet – with “Download automatically” Kontor only takes those."],
 "s_ki_repo_ungueltig":["Bitte ein Modell bei Hugging Face in der Form „Anbieter/Name“ und eine .gguf-Datei angeben.", "Please give a model at Hugging Face as “owner/name” and a .gguf file."],
 "s_ki_laedt_schon":["Es wird bereits etwas geladen.", "Something is being downloaded already."],
 "s_ki_platz_fehlt":["Zu wenig Speicherplatz: gebraucht %s GB, frei %s GB.", "Not enough disk space: %s GB needed, %s GB free."],

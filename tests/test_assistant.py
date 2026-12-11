@@ -105,6 +105,7 @@ class Net:
 
     def __init__(self):
         self.files, self.calls, self.no_range, self.slow = {}, [], False, None
+        self.pages = None                   # instead of the four releases below: the list of releases page by page (RELEASES_PER_PAGE each)
         arch = runtime_archive()
         name = "llama-%s-bin-%s.tar.gz" % (TAG, L.asset_tag())
         self.asset_url = "https://github.com/ggml-org/llama.cpp/releases/download/%s/%s" % (TAG, name)
@@ -150,6 +151,10 @@ class Net:
             raise ValueError("address not allowed: " + url)
         self.calls.append((url, dict(headers or {})))
         base = url.split("?")[0]
+        if self.pages is not None and url.startswith(L.RELEASES_URL):
+            page = int(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("page", ["1"])[0])
+            more = {"Link": '<%s&page=%d>; rel="next"' % (L.RELEASES_URL, page + 1)} if page < len(self.pages) else {}
+            return Resp(json.dumps(self.pages[page - 1] if page <= len(self.pages) else []).encode(), headers=more)
         if url == L.RELEASES_URL:          # newest first: a draft, the newest build (a pre-release), a full release without builds, an older build
             return Resp(json.dumps([self.draft, self.release, self.no_builds, self.older]).encode())
         if base.startswith("https://huggingface.co/api/models/") and base.endswith("/tree/main"):
@@ -6418,6 +6423,69 @@ class AutoUpdate(_Assist):
         for bad in ("soon", "2999-01-01T00:00:00Z"):                              # a date that cannot be read or lies ahead: not old enough
             self.net.release["published_at"] = bad
             self.assertEqual(self.a.ai.latest_runtime()["tag"], "b4000", bad)
+
+    def test_a_build_out_for_two_days_lies_pages_back(self):
+        """llama.cpp publishes 15 to 40 builds a day: the newest out for two days is found further back, page by page."""
+        ai, per = self.a.ai, L.RELEASES_PER_PAGE
+
+        def rel(n, hours, build=True):
+            r = {"tag_name": "b%d" % n, "draft": False, "prerelease": True,
+                 "published_at": (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                 "assets": [dict(self.net.release["assets"][-1], name="llama-b%d-bin-%s.tar.gz" % (n, L.asset_tag()))] if build else []}
+            return r
+
+        def lay(rels):
+            self.net.pages = [rels[i:i + per] for i in range(0, len(rels), per)] or [[]]
+            self.net.calls.clear()
+
+        def pages_asked():
+            return [u for u, _ in self.net.calls if u.startswith(L.RELEASES_URL)]
+
+        # a build an hour apart, 60 of them: the newest out for 48 hours is the 49th -- on the third page
+        newest = 9000
+        lay([rel(newest - i, i + 0.5) for i in range(60)])
+        self.assertEqual(ai.latest_runtime()["tag"], "b%d" % (newest - 48))
+        self.assertEqual(pages_asked(), [L.RELEASES_URL, L.RELEASES_URL + "&page=2", L.RELEASES_URL + "&page=3"])
+        self.assertTrue(self.a.look(auto=True)["runtime"]["newer"])
+        # by your click (not updated by itself): the newest, from the first page alone
+        self.a.set({"auto_update": False}); self.net.calls.clear()
+        self.assertEqual(ai.latest_runtime()["tag"], "b%d" % newest)
+        self.assertEqual(pages_asked(), [L.RELEASES_URL])
+        self.a.set({"auto_update": True})
+        # releases without a build and one that did not start here are passed over on later pages too
+        rels = [rel(newest - i, i + 0.5, build=i != 48) for i in range(60)]
+        lay(rels)
+        ai._save("runtime-bad.json", {"tags": ["b%d" % (newest - 49)]})
+        self.assertEqual(ai.latest_runtime()["tag"], "b%d" % (newest - 50))
+        ai._save("runtime-bad.json", {"tags": []})
+        # a page that holds fewer (GitHub leaves drafts out after counting): the next one is asked for all the same
+        self.net.pages = [[rel(newest - i, i + 0.5) for i in range(per - 5)], [rel(newest - 100, 72)]]; self.net.calls.clear()
+        self.assertEqual(ai.latest_runtime()["tag"], "b%d" % (newest - 100))
+        self.assertEqual(len(pages_asked()), 2)
+        # every build younger than two days: said as that, not as "no build for this machine"; the page GitHub names no next one after is the last
+        lay([rel(newest - i, i * 0.5) for i in range(per + 5)])
+        with self.assertRaises(ValueError) as cm:
+            ai.latest_runtime()
+        self.assertEqual(str(cm.exception), L.tr("s_ki_build_zu_neu"))
+        self.assertEqual(len(pages_asked()), 2)
+        # never more than RELEASES_PAGES pages, however many there are
+        lay([rel(newest - i, i * 0.01) for i in range(per * (L.RELEASES_PAGES + 3))])
+        with self.assertRaises(ValueError) as cm:
+            ai.latest_runtime()
+        self.assertEqual(str(cm.exception), L.tr("s_ki_build_zu_neu"))
+        self.assertEqual(len(pages_asked()), L.RELEASES_PAGES)
+        # no build for this machine at all: said as before
+        lay([rel(newest - i, 72 + i, build=False) for i in range(5)])
+        with self.assertRaises(ValueError) as cm:
+            ai.latest_runtime()
+        self.assertEqual(str(cm.exception), L.tr("s_ki_kein_build") % L.asset_tag())
+        # the newest build from another address on a later page: refused, not swapped for an older one
+        rels = [rel(newest - i, i + 0.5) for i in range(60)]
+        rels[48]["assets"][0] = dict(rels[48]["assets"][0], browser_download_url="https://example.com/llama.tar.gz")
+        lay(rels)
+        with self.assertRaises(ValueError) as cm:
+            ai.latest_runtime()
+        self.assertEqual((str(cm.exception), len(pages_asked())), (L.tr("s_ki_kein_build") % L.asset_tag(), 3))
 
     def test_a_build_that_does_not_start_gives_way(self):
         ai = self.a.ai

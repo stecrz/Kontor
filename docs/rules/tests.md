@@ -36,7 +36,7 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   Planung in einer Datei; die neuen Planungsfälle liefen nie). Deshalb je Zufallstest ein eigener Job, bei zwei in einer Datei
   mit `-k` getrennt (`test_workflows.NightJobs` prüft es bei jedem Push).
   Dazu die Datenwelten (`test_data_worlds`): Zahlen, Anfragen, Assistent und – mit Chrome – jede Seite, die festen Welten in jeder
-  Ansicht, dann neue Zufallswelten.
+  Ansicht, dann neue Zufallswelten; daneben (`Releases`) zufällige Listen der Fassungen von llama.cpp – welche der Assistent lädt.
   Dazu Angriffe und Zerstörungsversuche (`test_attacks`, eigener Job: 100 feste Fälle mit je 40 Angriffen, dann neue; je Push 3
   kurze) – siehe unten.
   Von Hand (fiel eine Nacht aus, oder nach einer Korrektur): GitHub → Actions → Nachtlauf → „Run workflow“ startet ihn sofort

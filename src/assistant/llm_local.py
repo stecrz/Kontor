@@ -59,7 +59,11 @@ GITHUB, HF = "github", "hf"
 RUNTIME_REPO = "ggml-org/llama.cpp"
 # the newest releases, not ".../releases/latest": llama.cpp publishes its builds as pre-releases, and "latest" is only the newest
 # full release -- one without any build (v0.7.0, only "nightly-tag.txt")
-RELEASES_URL = "https://api.github.com/repos/%s/releases?per_page=10" % RUNTIME_REPO
+RELEASES_PER_PAGE = 20
+RELEASES_URL = "https://api.github.com/repos/%s/releases?per_page=%d" % (RUNTIME_REPO, RELEASES_PER_PAGE)
+# ... and further back, page by page: llama.cpp publishes 15 to 40 builds a day, so one out for min_age (two days) lies 30 to 80
+# releases back -- at most this many pages
+RELEASES_PAGES = 10
 REPO_RE = re.compile(r"[A-Za-z0-9][\w.\-]{0,95}/[A-Za-z0-9][\w.\-]{0,95}")
 FILE_RE = re.compile(r"[A-Za-z0-9][\w.\-]{0,180}\.gguf")
 # where a model file lies in its repository: at the top, or one folder down (large models: a folder for each variant)
@@ -738,20 +742,25 @@ class LocalAI:
     def latest_runtime(self) -> dict:
         """The newest published release (pre-releases included, drafts not) with a build for this machine. With min_age
         (updated by itself): only a build out at least that long -- a broken or planted build is usually found and taken
-        back within hours -- and never one that did not start here before (bad_builds)."""
-        rels, _ = _json_get(RELEASES_URL, GITHUB)
-        bad = self.bad_builds()
-        for rel in rels if isinstance(rels, list) else []:
-            if not isinstance(rel, dict) or rel.get("draft"):
-                continue
-            if str(rel.get("tag_name") or "")[:40] in bad or (self.min_age and not _aged(rel.get("published_at"), self.min_age)):
-                continue
-            a = pick_asset(rel)
-            if a:                             # the newest build it is -- one from another address is refused, not swapped for an older one
-                if not host_allowed(a["url"], GITHUB) or not TAG_RE.fullmatch(str(rel.get("tag_name") or "")):
-                    break                     # (nor one whose tag is no plain name: it names the folder the build is kept in)
-                return dict(a, tag=str(rel.get("tag_name") or "")[:40])
-        raise ValueError(tr("s_ki_kein_build") % asset_tag())
+        back within hours -- and never one that did not start here before (bad_builds). Page by page, up to RELEASES_PAGES."""
+        bad, young = self.bad_builds(), False
+        for page in range(1, RELEASES_PAGES + 1):     # further back only while none fits (the next page: one more connection)
+            rels, headers = _json_get(RELEASES_URL + ("&page=%d" % page if page > 1 else ""), GITHUB)
+            rels = rels if isinstance(rels, list) else []
+            for rel in rels:
+                if not isinstance(rel, dict) or rel.get("draft") or str(rel.get("tag_name") or "")[:40] in bad:
+                    continue
+                a = pick_asset(rel)
+                if a and self.min_age and not _aged(rel.get("published_at"), self.min_age):
+                    young = True              # a build, but not out long enough yet
+                    continue
+                if a:                         # the newest build it is -- one from another address is refused, not swapped for an older one
+                    if not host_allowed(a["url"], GITHUB) or not TAG_RE.fullmatch(str(rel.get("tag_name") or "")):
+                        raise ValueError(tr("s_ki_kein_build") % asset_tag())    # (nor one whose tag is no plain name: it names a folder)
+                    return dict(a, tag=str(rel.get("tag_name") or "")[:40])
+            if not rels or 'rel="next"' not in str(headers.get("Link") or ""):    # the last page there is (GitHub names the next one;
+                break                                                               # a page may hold fewer, drafts left out)
+        raise ValueError(tr("s_ki_build_zu_neu") if young else tr("s_ki_kein_build") % asset_tag())
 
     def listing(self, repo: str) -> List[Any]:
         """What Hugging Face lists of a repository (its files and folders, as it says them -- repo_files reads them)."""

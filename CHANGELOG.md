@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.19 (2026-12-11 23:47)
+- KI-Assistent: llama.cpp ließ sich bei „Automatisch laden“ nicht laden („keine fertige Version“) – Kontor sucht jetzt weiter zurück nach einer zwei Tage alten Version
+- Entwicklung: Zufallsfälle der llama.cpp-Fassungen im Nachtlauf
+
 ## 3.18.18 (2026-12-11 23:35)
 - Entwicklung: nach fremden Versionen nur nachprüfen, was sie berühren; laufende Prüfung läuft zu Ende
 - Entwicklung: lokale Prüfung mit Testdateien nebeneinander, lange Dateien in Teilen

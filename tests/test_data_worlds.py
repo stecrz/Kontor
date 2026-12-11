@@ -26,7 +26,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from http.cookiejar import CookieJar
 from http.server import ThreadingHTTPServer
 
@@ -585,6 +585,115 @@ class Figures(unittest.TestCase):
                     self.world(w)
                 except AssertionError as e:
                     raise AssertionError("seed %d: %s -- %s" % (seed, w.describe(), e)) from e
+
+
+RELEASES_FOUND: list = []           # cases of the release lists a night has found: run on every push from then on
+
+
+class Releases(unittest.TestCase):
+    """llama.cpp's releases at random (the fixed cases: test_assistant.AutoUpdate): any number of them, an hour or a few apart,
+    drafts, releases without a build for this Mac or with one from another address, tags that are no plain name, dates that
+    cannot be read, builds that did not start here, pages GitHub serves shorter -- with and without "updated by itself" (only
+    a build out for two days). latest_runtime takes the first that fits in GitHub's order, asks page after page only while
+    none fits and GitHub names a next one, never more than RELEASES_PAGES; refuses the newest that fits if it is from
+    another address instead of taking an older one; and says why it found none."""
+
+    def setUp(self):
+        import llm_local as L
+        self.L, keep = L, L._open
+        self.addCleanup(setattr, L, "_open", keep)
+        self.dir = tempfile.mkdtemp(prefix="kontor-releases-"); self.addCleanup(shutil.rmtree, self.dir, True)
+        self.ai = L.LocalAI(os.path.join(self.dir, "assistant"), self.dir, self.dir + "-prog")
+
+    def lists(self, seed):
+        """A world of releases: (pages as GitHub serves them, min_age, builds that did not start here)."""
+        import random
+        L, r = self.L, random.Random(seed)
+        per, mine = L.RELEASES_PER_PAGE, L.asset_tag()
+        n = r.choice([0, 1, r.randint(2, per), r.randint(per, 4 * per), r.randint(4 * per, (L.RELEASES_PAGES + 3) * per)])
+        gap, hours, num = r.choice([0.2, 0.7, 1.5, 6.0]), r.uniform(0, 5), 20000 + r.randint(0, 999)
+        min_age = r.choice([0, A.AUTO_AGE])
+        rels = []
+        for _ in range(n):
+            kind = r.choices(["build", "draft", "none", "other", "foreign", "badtag", "undated", "garbled", "junk"],
+                             weights=[78, 3, 4, 4, 1, 1, 3, 1, 1])[0]
+            if abs(hours * 3600 - min_age) < 300:          # never a build right at two days (the clock moves on while the case runs)
+                hours += 0.2
+            tag = "b%d" % num
+            name = "llama-%s-bin-%s.tar.gz" % (tag, "win-cpu-x64" if kind == "other" else mine)
+            url = ("https://example.com/" if kind == "foreign" else "https://github.com/ggml-org/llama.cpp/releases/download/%s/" % tag) + name
+            rel = {"tag_name": "../" + tag if kind == "badtag" else tag, "draft": kind == "draft", "prerelease": True,
+                   "published_at": (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                   "assets": [] if kind == "none" else [{"name": name, "browser_download_url": url, "size": 1000 + num,
+                                                          "digest": "sha256:" + ("%064x" % (num * 7919))}]}
+            if kind == "undated":
+                del rel["published_at"]                    # (not named at all: counts as old enough)
+            elif kind == "garbled":
+                rel["published_at"] = r.choice(["soon", "2999-01-01T00:00:00Z", ""])
+            rels.append(r.choice(["x", None, 7]) if kind == "junk" else rel)
+            hours += gap * r.uniform(0.3, 1.7)
+            num -= r.randint(1, 9)
+        pages = [rels[i:i + per] for i in range(0, len(rels), per)] or [[]]
+        for pg in pages:                                   # a page GitHub serves shorter (drafts left out after counting)
+            if len(pg) > 2 and r.random() < 0.1:
+                del pg[r.randrange(len(pg))]
+        tags = [x["tag_name"] for pg in pages for x in pg if isinstance(x, dict)]
+        bad = r.sample(tags, min(len(tags), r.choice([0, 0, 1, 3]))) if tags else []
+        return pages, min_age, bad
+
+    def case(self, seed):
+        import test_assistant as TA
+        L = self.L
+        pages, min_age, bad = self.lists(seed)
+        calls = []
+
+        def answer(url, kind, headers=None, timeout=30):
+            self.assertTrue(L.host_allowed(url, kind), url)
+            calls.append(url)
+            page = int(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("page", ["1"])[0])
+            more = {"Link": '<%s&page=%d>; rel="next"' % (L.RELEASES_URL, page + 1)} if page < len(pages) else {}
+            return TA.Resp(json.dumps(pages[page - 1] if page <= len(pages) else []).encode(), headers=more)
+        L._open = answer
+        self.ai._save("runtime-bad.json", {"tags": bad})
+        self.ai.min_age = min_age
+        # what it ought to find: the first in GitHub's order that fits, on the pages it may ask for
+        want, young, at = None, False, min(len(pages), L.RELEASES_PAGES)
+        for i, pg in enumerate(pages[:L.RELEASES_PAGES]):
+            for x in pg:
+                if not isinstance(x, dict) or x["draft"] or x["tag_name"] in bad:
+                    continue
+                if not any(a["name"].endswith("-bin-%s.tar.gz" % L.asset_tag()) for a in x["assets"]):
+                    continue
+                when = x.get("published_at")
+                old = when is None or (when[:2] == "20" and when < "2900" and
+                                       (datetime.now(timezone.utc) - datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() >= min_age)
+                if min_age and not old:
+                    young = True
+                    continue
+                want, at = x, i + 1
+                break
+            if want:
+                break
+        asked = [L.RELEASES_URL] + [L.RELEASES_URL + "&page=%d" % p for p in range(2, at + 1)]
+        refused = want is not None and (want["tag_name"].startswith("../") or "example.com" in want["assets"][0]["browser_download_url"])
+        if want is None or refused:
+            with self.assertRaises(ValueError) as cm:
+                self.ai.latest_runtime()
+            said = L.tr("s_ki_build_zu_neu") if want is None and young else L.tr("s_ki_kein_build") % L.asset_tag()
+            self.assertEqual(str(cm.exception), said)
+        else:
+            got = self.ai.latest_runtime()
+            a = want["assets"][0]
+            self.assertEqual((got["tag"], got["url"], got["size"], got["sha256"]),
+                             (want["tag_name"], a["browser_download_url"], a["size"], a["digest"][7:]))
+        self.assertEqual(calls, asked)
+        self.assertLessEqual(len(calls), L.RELEASES_PAGES)
+
+    def test_random_release_lists(self):
+        got = F.fuzz_seeds("llama.cpp-Fassungen", fixed_env="KONTOR_RELEASE_SEEDS", fixed_default=200, found=RELEASES_FOUND)
+        for seed in itertools.islice(got, 200 + len(RELEASES_FOUND) + (20000 if at_night() else 0)):     # (a few ms each: not the whole night)
+            with self.subTest(seed=seed), F.case(seed):
+                self.case(seed)
 
 
 class Pages(unittest.TestCase):
