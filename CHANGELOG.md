@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.16 (2026-12-11 23:11)
+- Kategorisieren: Auffällig – Prozentzahl statt „passt kaum“, auch beim Vorschlag
+- Kategorisieren: Auffällig – Kategorien, Prozente und Knöpfe seitenweit in einer Linie
+- Entwicklung: Nachtlauf prüft, dass Auffällig in einer Linie steht
+
 ## 3.18.15 (2026-12-11 22:51)
 - Entwicklung: Fahrplan und Testregeln nennen die Version der Angriffe im Nachtlauf (3.18.14)
 

@@ -218,7 +218,7 @@ SNAP = r"""(root => {
 
 # layout of what is on screen now: sideways, outside the window, cut off, spilling, covered
 LAYOUT = r"""(() => {
-  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: []};
+  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: [], ragged: []};
   const de = document.documentElement, vw = de.clientWidth, vh = de.clientHeight;
   const CS = new Map(), cs = el => { let s = CS.get(el); if (!s) { s = getComputedStyle(el); CS.set(el, s); } return s; };
   const shown = el => el.checkVisibility ? el.checkVisibility({opacityProperty: true, visibilityProperty: true}) && el.getClientRects().length > 0 : el.getClientRects().length > 0;
@@ -328,6 +328,12 @@ LAYOUT = r"""(() => {
     if (cs(el).cursor !== 'pointer' && !(cs(el).cursor === 'auto' && el.matches('a[href]'))) out.hand.push(desc(el) + ' „' + words(el) + '“ (' + cs(el).cursor + ')');
   }
   out.hand = [...new Set(out.hand)];
+  // 7. Kategorisieren → Auffällig: the choices one under the other down the page (one left edge), the percentages beside the
+  // categories in one column (one right edge) where they stand in a column of their own (Mac; on the iPhone after the name)
+  const edge = (q, side) => { const xs = [...document.querySelectorAll(q)].filter(shown).map(el => Math.round(el.getBoundingClientRect()[side]));
+    if (xs.length > 1 && Math.max(...xs) - Math.min(...xs) > 1) out.ragged.push(q + ': ' + [...new Set(xs)].join(', ') + ' px'); };
+  edge('.kd-list .kd-row > button:not(.kd-other)', 'left');
+  if ([...document.querySelectorAll('.kd-list .kd-c')].some(c => cs(c).display === 'contents')) edge('.kd-list .kd-p', 'right');
   return out;
 })()"""
 
@@ -550,6 +556,8 @@ class Walk:
             self.problem("Kategoriefeld zu schmal oder zu breit: %s" % x)
         for x in r["hand"][:6]:
             self.problem("ohne Hand: %s" % x)
+        for x in r["ragged"][:3]:
+            self.problem("Auffällig nicht in einer Linie: %s" % x)
         if self.c.shell:
             self.band()
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
@@ -1630,6 +1638,25 @@ class CheckerTest(unittest.TestCase):
             b.close()
         self.assertEqual(len(r["narrow"]), 2, r["narrow"])
         self.assertIn("input#old", r["narrow"][0]); self.assertIn("input#spill", r["narrow"][1])
+
+    def test_finds_choices_out_of_line(self):
+        """Kategorisieren → Auffällig: buttons of two groups at different places (a group's own grid, its column as wide as its
+        category) are found; one grid for the list is not."""
+        sync_playwright = TT._playwright()
+        row = '<div class="kd-row" style="display:flex;gap:8px"><span class="kd-c" style="display:contents"><b>{0}</b><span class="kd-p">5 %</span></span><button>Behalten</button></div>'
+        page = ('<html><body style="margin:0;font:14px sans-serif"><div class="kd-list" id="own">' + row.format("Lebensmittel") + row.format("Freizeit › Restaurants und Cafés") + '</div>'
+                '<div class="kd-list" id="one" style="display:grid;grid-template-columns:max-content max-content max-content">' + row.format("Miete").replace('display:flex;gap:8px', 'display:contents')
+                + row.format("Freizeit › Restaurants und Cafés").replace('display:flex;gap:8px', 'display:contents') + '</div></body></html>')
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1100, "height": 600})
+            pg.set_content(page)
+            ragged = pg.evaluate(LAYOUT)["ragged"]
+            pg.evaluate("document.getElementById('own').remove()")
+            lined = pg.evaluate(LAYOUT)["ragged"]
+            b.close()
+        self.assertEqual(len(ragged), 2, ragged)
+        self.assertIn("button", ragged[0]); self.assertIn(".kd-p", ragged[1])
+        self.assertEqual(lined, [])
 
     def test_a_cell_beyond_its_scrolled_edge_is_not_free(self):
         """A table's cell scrolled sideways beyond its box's edge, its middle on the card around it: not free to click -- in view

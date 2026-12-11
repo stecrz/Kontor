@@ -6507,24 +6507,27 @@ async function vKategorien() {
   return `<div class="tabs-row">${tabs}<a class="small tabs-aside" href="#accounts/positions" title="${esc(t('kz_zu_positionen_tip'))}">${t('cashflow_positionen')}</a></div>` + body;
 }
 // Auffällig: categories that make no sense to Kontor -- leaving the transaction out, Kontor would suggest another at least 60 %
-// likely and gives the one it has under 10 %. Per counterparty and category two lines, each category named once with its choice
-// beside it: yours -- keep it (not doubted again while it keeps it) --, Kontor's suggestion -- take it (MoneyMoney's category is
-// replaced only after asking, as everywhere) or another one ("Andere …": a third line with a field). Nothing changes by itself.
+// likely and gives the one it has under 10 %. Per counterparty and category two lines, each category named once with how likely
+// it is and its choice beside it: yours -- keep it (not doubted again while it keeps it) --, Kontor's suggestion -- take it
+// (MoneyMoney's category is replaced only after asking, as everywhere) or another one ("Andere …": a third line with a field).
+// Nothing changes by itself. One grid for all groups: categories, percentages and buttons in one line down the page.
+// (how likely a category is, in whole percent: never "0 %" or "100 %" -- yours is doubted, not ruled out; Kontor's is no certainty)
+const kdPct = p => p < 0.005 ? t('kz_pct_unter1') : p > 0.995 ? t('kz_pct_ueber99') : Math.round(100 * p) + PCT;
 async function vAuffaellig() {
   // (the page's state only from the answer that is drawn: one arriving after the page was asked to draw anew is old)
   const seq = ROUTE_SEQ, r = await api('/api/categories/doubts'); if (seq !== ROUTE_SEQ) return '';
   KZ.d = r; KZ.doubts = r.groups_total;
   let h = `<div class="note" data-ex="categories.doubts">${tn('kz_auffaellig_note', r.count || 0, hq('kz_auffaellig'))}</div>` + katList('kd-kats');
   if (!r.groups.length) return h + `<div class="card" data-ex="categories.doubts"><div class="v s">${t('kz_auffaellig_leer')}</div><div class="d">${t('kz_auffaellig_leer_d')}</div></div>`;
-  h += '<div class="list" data-ex="categories.doubts">';
+  h += '<div class="list kd-list" data-ex="categories.doubts">';
   for (const g of r.groups) {
     const open = KZ.expanded['d|' + g.key];
     h += `<div class="item kd-group" data-key="${esc(g.key)}" data-ex="categories.doubts.group"><div class="grow">
       <div class="row tight"><b style="min-width:220px">${esc(g.name)}</b><span class="small muted">${esc(g.accounts.join(', '))}${g.iban ? ' · ' + esc(g.iban) : ''}</span><span class="tag">${g.count}×</span><span class="num ${g.sum < 0 ? 'neg' : 'pos'}" style="font-weight:600">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span><button class="ghost small kd-toggle" aria-expanded="${open ? 'true' : 'false'}">${open ? t('umsaetze_zu') : t('umsaetze_auf')}</button></div>
       <div class="kd-cmp">
-        <div class="kd-row"><span class="small muted">${t('kz_deine')}</span><span class="kd-c"><b class="kd-cat">${esc(CP(g.category))}</b> <span class="tag kz-lv low tipped" tabindex="0" data-tip="${esc(t('kz_kaum_tip', Math.round(100 * g.support)))}">${t('kz_passt_kaum')}</span></span><button class="small secondary kd-keep" aria-label="${esc(t('kz_behalten', CP(g.category)))}" title="${esc(tn('kz_behalten_tip', g.count))}">${t('kz_behalten_k')}</button></div>
-        <div class="kd-row"><span class="small muted">${t('kz_vorschlag')}</span><span class="kd-c"><b class="kd-prop">${esc(CP(g.proposal))}</b> ${kzLvTag(g.level, g.chance, g.why, g.currency)}</span><button class="small kd-take" aria-label="${esc(t('kz_uebernehmen', CP(g.proposal)))}" title="${esc(tn('kz_uebernehmen_tip', g.count, CP(g.proposal)))}">${t('kz_uebernehmen_k')}</button><button class="small ghost kd-other" aria-expanded="false" title="${esc(t('kz_andere_tip'))}">${t('kz_andere')}</button></div>
-        <div class="kd-row kd-other-row" hidden><span class="small muted">${t('kz_andere_kat')}</span><input type="text" class="kd-kat" list="kd-kats" placeholder="${esc(t('kategorie_aus_moneymoney'))}" aria-label="${esc(t('kz_andere_kat'))}"><button class="small kd-change" title="${esc(tn('kz_andere_ok_tip', g.count))}">${t('kz_andere_ok')}</button></div></div>
+        <div class="kd-row"><span class="small muted kd-l">${t('kz_deine')}</span><span class="kd-c"><b class="kd-cat">${esc(CP(g.category))}</b> <span class="tag kz-lv low tipped kd-p" tabindex="0" data-tip="${esc(t('kz_kaum_tip', Math.round(100 * g.support)))}">${kdPct(g.support)}</span></span><button class="small secondary kd-keep" aria-label="${esc(t('kz_behalten', CP(g.category)))}" title="${esc(tn('kz_behalten_tip', g.count))}">${t('kz_behalten_k')}</button></div>
+        <div class="kd-row"><span class="small muted kd-l">${t('kz_vorschlag')}</span><span class="kd-c"><b class="kd-prop">${esc(CP(g.proposal))}</b> <span class="tag kz-lv ${g.level} tipped kd-p" tabindex="0" data-tip="${esc(kzWhy(g.level, g.chance, g.why, g.currency))}">${kdPct(g.chance)}</span></span><button class="small kd-take" aria-label="${esc(t('kz_uebernehmen', CP(g.proposal)))}" title="${esc(tn('kz_uebernehmen_tip', g.count, CP(g.proposal)))}">${t('kz_uebernehmen_k')}</button><button class="small ghost kd-other" aria-expanded="false" title="${esc(t('kz_andere_tip'))}">${t('kz_andere')}</button></div>
+        <div class="kd-row kd-other-row" hidden><span class="small muted kd-l">${t('kz_andere_kat')}</span><input type="text" class="kd-kat" list="kd-kats" placeholder="${esc(t('kategorie_aus_moneymoney'))}" aria-label="${esc(t('kz_andere_kat'))}"><button class="small kd-change" title="${esc(tn('kz_andere_ok_tip', g.count))}">${t('kz_andere_ok')}</button></div></div>
       ${open ? `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>${g.transactions.map(u => `<tr><td style="white-space:nowrap">${FD(u.date)}</td><td style="white-space:nowrap">${esc(u.account)}</td><td class="kz-zweck">${u.name && u.name !== g.name ? `<b>${esc(u.name)}</b> ` : ''}${esc(u.purpose || '–')}${u.kind ? ` <span class="tag">${esc(u.kind)}</span>` : ''}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, g.currency)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div></div>`;
   }
   return h + '</div>';

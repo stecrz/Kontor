@@ -7738,17 +7738,26 @@ class DoubtsBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.get_attribute(".kd-group .kd-keep", "aria-label"), "„Wohnen › Miete“ behalten")
                 lay = pg.evaluate("""(() => { const g = document.querySelector('.kd-group'), r = [...g.querySelectorAll('.kd-row:not([hidden])')];
                   const box = el => el.getBoundingClientRect(), keep = box(g.querySelector('.kd-keep')), take = box(g.querySelector('.kd-take'));
-                  return {lines: r.map(x => x.innerText.replace(/\\s+/g, ' ').trim()), text: g.innerText,
+                  const all = q => [...document.querySelectorAll(q)].map(el => Math.round(box(el).left)), right = q => [...document.querySelectorAll(q)].map(el => Math.round(box(el).right));
+                  return {lines: r.map(x => x.innerText.replace(/\\s+/g, ' ').trim()), text: g.innerText, pct: [...g.querySelectorAll('.kd-p')].map(p => p.textContent),
+                    tips: [...g.querySelectorAll('.kd-p')].map(p => p.dataset.tip.split('\\n')[0]),
                     keep_in: r[0].contains(g.querySelector('.kd-keep')), take_in: r[1].contains(g.querySelector('.kd-take')),
                     aligned: Math.abs(keep.left - take.left) < 1 && Math.abs(keep.width - take.width) < 1, below: keep.bottom <= take.top,
-                    cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp b')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
+                    buttons: new Set(all('.kd-keep, .kd-take')).size, pcts: new Set(right('.kd-p')).size, cards: new Set(right('.kd-group')).size,
+                    cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp b, .kd-p')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
                 self.assertEqual(len(lay["lines"]), 2)
                 self.assertTrue(lay["lines"][0].startswith("Deine Kategorie Wohnen › Miete"), lay["lines"])
                 self.assertTrue(lay["lines"][1].startswith("Kontors Vorschlag Lebensmittel"), lay["lines"])
                 self.assertEqual(lay["text"].count("Wohnen › Miete"), 1, lay["text"])          # not twice (above and in its button)
                 self.assertEqual(lay["text"].count("Lebensmittel"), 1, lay["text"])
+                self.assertNotIn("passt kaum", lay["text"])                         # (the same on every line: said nothing)
+                # how likely each category is, in percent -- yours under 10 % (a doubt), Kontor's at least 60 %; the tooltips say what each is
+                self.assertTrue(all(re.fullmatch(r"\d+ %", p) for p in lay["pct"]), lay["pct"])
+                self.assertLess(int(lay["pct"][0].split()[0]), 10); self.assertGreaterEqual(int(lay["pct"][1].split()[0]), 60)
+                self.assertTrue(lay["tips"][0].startswith("Für diese Kategorie spricht") and lay["tips"][1].startswith("Wahrscheinlich – stimmt"), lay["tips"])
                 self.assertTrue(lay["keep_in"] and lay["take_in"] and lay["below"])
                 self.assertTrue(lay["aligned"], lay)                                 # one column: as wide as the wider, one under the other
+                self.assertEqual((lay["buttons"], lay["pcts"], lay["cards"]), (1, 1, 1), lay)          # ... down the page: one grid for all groups, cards as wide as the page
                 self.assertEqual(lay["cut"], [])
                 self.assertFalse(pg.is_visible(".kd-group .kd-kat"))                # another one: only on a click, a third line
                 pg.click(".kd-group .kd-other"); self.assertTrue(pg.is_visible(".kd-group .kd-kat"))

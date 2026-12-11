@@ -553,6 +553,11 @@ anhängen – nie löschen.
   „Andere …“ möglichst nicht als eigene Zeile. Umgesetzt: zwei Zeilen in einem Raster (Knöpfe untereinander, gleich breit, nichts
   abgeschnitten), „passt kaum“ bzw. die Stufe als Marke neben der Kategorie, „Andere …“ neben „Übernehmen“ (öffnet erst auf Klick
   eine dritte Zeile mit Feld); am iPhone die Bezeichnung darüber. Abgelöst: Knöpfe mit dem Namen der Kategorie. (umgesetzt in 3.18.7)
+- **Auffällig: Prozent statt „passt kaum“, ein Raster für die Seite** (Nutzer, 2026-12-11): Die rote Marke „passt kaum“ stand bei
+  jedem Eintrag gleich und sagte nichts (jeder Eintrag hier passt kaum). Gewünscht: weglassen, an ihrer Stelle die Prozentzahl aus
+  dem Tooltip – auch beim Vorschlag die Passgenauigkeit in Prozent, damit beides in eine Spalte passt. Umgesetzt: je Zeile die
+  Prozentzahl in der Farbe ihrer Stufe (deine immer unter 10 %, also rot), die Stufe als Wort nur noch im Tooltip; ein Raster für
+  alle Karten, Kategorien, Prozente und Knöpfe seitenweit in einer Linie. (umgesetzt in 3.18.16)
 - **„sehr wahrscheinlich“ statt „sicher“** (Nutzer, 2026-11-28): Die oberste Stufe der Vorschläge hieß „sicher“ – irreführend, auch ein
   solcher Vorschlag kann falsch sein; es ist Kontors Einschätzung, die man nicht überbewerten soll. Umgesetzt: Stufen „sehr
   wahrscheinlich“ (ab 80 %), „wahrscheinlich“ (ab 60 %), „unsicher“; der Tooltip sagt „stimmt nach Kontors Erfahrung zu etwa P %“, der

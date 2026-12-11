@@ -132,12 +132,15 @@ and Kontor's suggestion, the surest doubt first, at most 300.
 
 ### categories.doubts.group — Auffällige Gegenpartei
 Bold the counterparty, grey accounts and IBAN, "N×" its doubted transactions with this category, their sum (signed). Below, two
-lines, each category named once with its choice beside it (for all N): "Deine Kategorie" – the category they have, in bold, red
-tag "passt kaum" (tooltip: about P % – what everything comparable gives it) – "Behalten" changes nothing in MoneyMoney and keeps
-them out of this list while they keep this category (stored in categories.json: doubt_ok); "Kontors Vorschlag" – in bold with its
-level tag (tooltip: percentage and reasons, counted without these transactions) – "Übernehmen" writes it into MoneyMoney,
-replacing the user's category only after the question every replacement asks; "Andere …" beside it opens a third line, "Andere
-Kategorie", with a field for a category from MoneyMoney and "Eintragen" (same question). "Umsätze ▾": date, account, purpose, amount.
+lines, each category named once, how likely it is and its choice beside it (for all N); one grid for all groups, so categories,
+percentages and buttons stand in one line down the page (on the iPhone the label above, the percentage after the name).
+"Deine Kategorie" – the category they have, in bold, its percentage in a red tag: what everything comparable gives it, under 10 %
+(tooltip says so; "unter 1 %" below half a percent) – "Behalten" changes nothing in MoneyMoney and keeps them out of this list
+while they keep this category (stored in categories.json: doubt_ok). "Kontors Vorschlag" – in bold, its percentage in the tag of
+its level (green from 80 %, yellow from 60 %; tooltip: level, percentage and reasons, counted without these transactions; "über
+99 %" above 99.5) – "Übernehmen" writes it into MoneyMoney, replacing the user's category only after the question every
+replacement asks; "Andere …" beside it opens a third line, "Andere Kategorie", with a field for a category from MoneyMoney and
+"Eintragen" (same question). "Umsätze ▾": date, account, purpose, amount.
 
 ## categories.rules — Regeln für MoneyMoney
 Proposed rules for MoneyMoney (Kontor cannot create rules there), sorted by how many still-open transactions they would catch, at
