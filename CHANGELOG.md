@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.12 (2026-12-11 22:13)
+- Mac-App: Pfeil statt Textzeiger über dem Seitentitel und im ganzen Streifen zum Verschieben
+- Mac-App: ⌘S speichert sofort nach einer Änderung
+- Bedienung: Hand auf sortierbaren Spaltenköpfen, allen Aufklappern und erklärten Links
+- Entwicklung: Klickpfade prüfen Mauszeiger, nachts auch als Mac-App
+
 ## 3.18.11 (2026-12-11 21:55)
 - Kategorisieren: Filter in einer Leiste – Bereiche, Zeitraum, Mindestbetrag als Auswahlknöpfe
 - Kategorisieren: Fortschritt und „Wahrscheinliche übernehmen“ in einer Zeile, Zählzeile entfällt

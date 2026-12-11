@@ -8681,8 +8681,34 @@ class MacAppBrowserTest(unittest.TestCase):
                 pg3.set_viewport_size({"width": 1440, "height": 900})
                 until(pg3, """(() => { const q = document.querySelector('.topbar .page-hq').getBoundingClientRect(), d = (window.__shell.filter(m => m.drag).pop() || {}).drag || [];
                     return d.some(h => JSON.stringify(h) === JSON.stringify([q.left, q.top, q.width, q.height].map(Math.round))); })()""")
+                # the pointer there: the arrow over the title, as over a title bar (a click moves the window, no text to select) --
+                # the "?" beside it stays a click with its own; below the strip the page's own again
+                mid = "(s => (r => [Math.round(r.left + %s), Math.round(r.top + r.height / 2)])(document.querySelector(s).getBoundingClientRect()))"
+                arrow = "getComputedStyle(document.querySelector('.topbar h1 .pt')).cursor === 'default' && document.documentElement.classList.contains('in-band')"
+                pg3.mouse.move(*pg3.evaluate(mid % "8", ".topbar h1 .pt")); until(pg3, arrow)
+                pg3.mouse.move(*pg3.evaluate(mid % "r.width / 2", ".topbar .page-hq"))
+                until(pg3, "!document.documentElement.classList.contains('in-band') && getComputedStyle(document.querySelector('.topbar .page-hq')).cursor === 'help'")
+                pg3.mouse.move(700, 400); until(pg3, "!document.documentElement.classList.contains('in-band')")
+                pg3.mouse.move(*pg3.evaluate(mid % "8", ".topbar h1 .pt")); until(pg3, arrow)
+                # a side window scrolled: what moves out of the strip is no spot of its own any more (the app learns it), and back
+                pg3.evaluate("""(d => { d.innerHTML = '<button class="close">✕</button><div style="height:3000px"></div>'; d.classList.add('open'); })(document.querySelector('#drawer'))""")
+                spot = """(() => { const r = document.querySelector('#drawer .close').getBoundingClientRect(), d = (window.__shell.filter(m => m.drag).pop() || {}).drag || [];
+                    return d.some(h => JSON.stringify(h) === JSON.stringify([r.left, r.top, r.width, r.height].map(Math.round))); })()"""
+                until(pg3, "!document.querySelector('#drawer').getAnimations().length && (%s)" % spot); pg3.wait_for_timeout(300)          # (slid in: nothing but the scroll moves it now)
+                pg3.evaluate("document.querySelector('#drawer').scrollTop = 400"); until(pg3, "!(%s)" % spot)
+                pg3.evaluate("document.querySelector('#drawer').scrollTop = 0"); until(pg3, spot)
+                pg3.evaluate("(d => { d.classList.remove('open'); d.innerHTML = ''; })(document.querySelector('#drawer'))")
                 pg3.evaluate("window.dispatchEvent(new CustomEvent('kontorchrome', {detail: {tb: 0, tl: 0, ly: 0, lb: 0}}))")          # full screen: as in the browser
                 self.assertFalse(pg3.evaluate("document.body.classList.contains('mac-chrome')"))
+                self.assertFalse(pg3.evaluate("document.documentElement.classList.contains('in-band')"))
+                self.assertNotEqual(pg3.evaluate("getComputedStyle(document.querySelector('.topbar h1 .pt')).cursor"), "default")
+                # its menu follows the page's buttons: a change enables the save button -- ⌘S (the menu's "Sichern") is on at once
+                saving = "(((window.__shell.filter(m => m.commands).pop() || {}).commands || []).find(c => c.id === 'save') || {}).on"
+                pg3.evaluate("location.replace('#accounts/rules')"); pg3.wait_for_selector("#save-rules")
+                until(pg3, "%s === false" % saving)
+                pg3.evaluate("document.querySelector('#save-rules').disabled = false"); until(pg3, "%s === true" % saving)
+                pg3.evaluate("document.querySelector('#save-rules').disabled = true"); until(pg3, "%s === false" % saving)
+                pg3.evaluate("location.replace('#settings')"); pg3.wait_for_selector("#e-theme")
                 until(pg3, "JSON.stringify((window.__shell.filter(m => m.drag).pop() || {}).drag) === '[]'")
                 pg3.select_option("#e-theme", "light"); until(pg3, "window.__shell.some(m => m.theme === 'light')")
                 pg3.select_option("#e-theme", "auto"); until(pg3, "window.__shell.some(m => m.theme === 'auto')")          # like macOS: the window follows it

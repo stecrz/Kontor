@@ -7,7 +7,9 @@ an empty Kontor (MoneyMoney without any account).
 
 After every step: no script error, the page never scrolls sideways, nothing lies on a control or a text (but what opens above
 the page on purpose: the side window, a menu, a dialog, the bar at the top, a column that stays), no text cut off (unless an
-ellipsis says so) and no words beyond their button, and what opens above the page lies inside the window. Keys: Esc closes what
+ellipsis says so) and no words beyond their button, what opens above the page lies inside the window, and every button and link
+shows the hand. Now and then on the Mac inside Kontor's own Mac app (a stand-in for it: the strip at the top of its window moves
+the window): every control there stays a click, and wherever a click moves the window the pointer is the arrow. Keys: Esc closes what
 is open (side window, menu, dialog, the menu of a right click), Enter takes the focused choice (a dialog, the menu of a right
 click, a focused card or field), ⌘S saves the booking rules (and saves nothing while nothing changed). States stay when a page
 or a side window is opened again: the same view of the same data shows what was opened, chosen and scrolled before.
@@ -57,7 +59,7 @@ FOUND_CLICKS += [552234862]     # 3.17.96 (by hand, iPhone, WebKit, under load -
 FOUND_CLICKS += [594715502, 740557602, 843199979]     # 3.17.105 (a night, WebKit; under load only): the same on a page change from the
                                 # balance or the cash flow -- the new page drawn inside an observer's callback (WebKit runs a finished
                                 # request's answer there) took away what the old page's charts observed (PageSwapObserversTest)
-FOUND_CLICKS += [665057054]     # 3.18.7 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
+FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's legends over their charts in WebKit of December 2026 (cards
                                 # left at their content's height after the grid got its height)
 FOUND_CLICKS += [587775456]     # 3.17.137 (a run by hand, the walk's own mistake of 3.17.131): a cell armed on the cash flow page, a row
                                 # tapped on another page later -- taken for a first tap that shows no numbers
@@ -92,6 +94,34 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas
 
+# Kontor's own Mac app around the page (mac_app.swift; as in test_e2e): the menu's words and entries go to it, it says where its
+# window buttons are and how high the strip that moves the window is -- and its menu answers the keys with ⌘, as the app's menu
+# does (kontorCmd: the page leaves them to it)
+SHELL = """window.webkit = {messageHandlers: {kontor: {postMessage: m => { if (m.commands) window.__menu = m.commands;
+    return Promise.resolve(m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};
+  document.addEventListener('keydown', e => { if (!e.metaKey || e.altKey || e.ctrlKey) return;
+    const k = (e.key || '').toLowerCase(), c = (window.__menu || []).find(x => x.key === k && !!x.shift === e.shiftKey);
+    if (c) { e.preventDefault(); if (c.on) kontorCmd(c.id); } }, true);"""
+
+# in that app: the controls at the top of the window, each a spot of its own in the strip (its click stays a click, the app does
+# not move the window) -- the topmost thing at a point of it, in the strip; two frames after the last change (the page tells the
+# app in the next frame)
+BAND = r"""(async () => {
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  if (!document.body.classList.contains('mac-chrome')) return [];
+  const out = [], tb = CHROME.tb;
+  const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
+  const desc = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).filter(c => c !== 'on').slice(0, 2).join('.') : '');
+  for (const el of document.querySelectorAll('button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"], .hq, .brand')) {
+    if (!shown(el) || el.disabled || getComputedStyle(el).pointerEvents === 'none') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.top >= tb - 2 || r.bottom <= 2 || r.right <= 0 || r.left >= innerWidth) continue;
+    const x = r.left + r.width / 2, y = Math.max(r.top, 0) + (Math.min(r.bottom, tb) - Math.max(r.top, 0)) / 2, top = document.elementFromPoint(x, y);
+    if (!top || !(top === el || el.contains(top))) continue;          // under something else here (a dialog's shade, a side window)
+    if (chromeIn(x, y)) out.push(desc(el) + ' „' + (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 30) + '“');
+  }
+  return [...new Set(out)]; })()"""
+
 # what the page holds as its view (compared when the same view of the same data is opened again)
 VIEW_KEY = r"""(() => {
   const skip = new Set(['DATA', 'CFG', 'KONTEN', 'KATS', 'STATUS', 'csrf', 'tab', 'sub', 'sel']), o = {};
@@ -109,6 +139,9 @@ FREE = r"""(() => {
   const bar = document.querySelector('.topbar'), top = bar && !bar.closest('#drawer') ? bar.getBoundingClientRect().bottom : 0;
   const hit = () => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (y < top + 4 || y > innerHeight - 4 || x < 0 || x > innerWidth) return null;
+    // (wholly in the window, if it fits: Playwright scrolls a part beyond the window's edge into view itself -- after the state
+    // was noted, the page then left a few pixels elsewhere: a night's click path in the Mac app, a link 3px below the edge, 3.18.12)
+    if (r.height < innerHeight - top - 8 && (r.top < 0 || r.bottom > innerHeight)) return null;
     // (its middle outside a box that clips it -- a table's cell scrolled sideways beyond its edge: not to be seen there, though
     // the point lies on the card around it; a tap would scroll it under the names that stay -- a night's click path, 3.17.95)
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a);
@@ -185,7 +218,7 @@ SNAP = r"""(root => {
 
 # layout of what is on screen now: sideways, outside the window, cut off, spilling, covered
 LAYOUT = r"""(() => {
-  const out = {wide: null, outside: [], cut: [], over: [], narrow: []};
+  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: []};
   const de = document.documentElement, vw = de.clientWidth, vh = de.clientHeight;
   const CS = new Map(), cs = el => { let s = CS.get(el); if (!s) { s = getComputedStyle(el); CS.set(el, s); } return s; };
   const shown = el => el.checkVisibility ? el.checkVisibility({opacityProperty: true, visibilityProperty: true}) && el.getClientRects().length > 0 : el.getClientRects().length > 0;
@@ -288,6 +321,13 @@ LAYOUT = r"""(() => {
     const w = f.getBoundingClientRect().width, room = f.parentElement.clientWidth;
     if (w < Math.min(450, room) - 1 || w > room + 1) out.narrow.push(desc(f) + ' ' + Math.round(w) + ' px, Zeile ' + Math.round(room) + ' px');
   }
+  // 6. a button or a link shows the hand: the pointer says a click acts (a disabled one the arrow; a menu's entries the arrow, as
+  // in macOS's menus; a link's "auto" is the hand -- Safari's engine gives links no cursor of their own)
+  for (const el of document.querySelectorAll('button, a[href], summary, [role="button"]')) {
+    if (el.disabled || el.closest('[aria-disabled="true"], #ctx, .ctx') || el.matches('.as-mic.start') || !shown(el) || cs(el).pointerEvents === 'none') continue;
+    if (cs(el).cursor !== 'pointer' && !(cs(el).cursor === 'auto' && el.matches('a[href]'))) out.hand.push(desc(el) + ' „' + words(el) + '“ (' + cs(el).cursor + ')');
+  }
+  out.hand = [...new Set(out.hand)];
   return out;
 })()"""
 
@@ -338,13 +378,16 @@ class Case:
         self.world_seed = rnd.randrange(10 ** 9)
         self.assistant = self.kind in ("test", "random") and (seed % 2 == 0 if fixed else rnd.random() < 0.6)
         self.all_new = rnd.random() < 0.5
+        # inside Kontor's own Mac app: now and then on the Mac at night, drawn from the number alone (every other case, its
+        # steps too, stays as it was; a case a night found walks as it did)
+        self.shell = not fixed and self.device == "mac" and seed not in FOUND_CLICKS and random.Random("shell %d" % seed).random() < 0.3
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
         view = "%s %s%s, %s, %s" % ("Mac" if self.device == "mac" else "iPhone", "dunkel" if self.theme == "dark" else "hell",
                                     " %d×%d" % self.size if self.device == "mac" else "", "WebKit" if self.engine == "webkit" else "Chromium",
                                     "englisch" if self.lang == "en" else "deutsch")
-        return "Fall %d (%s; %s%s)" % (self.seed, world, view, "; Assistent an" if self.assistant else "")
+        return "Fall %d (%s; %s%s%s)" % (self.seed, world, view, "; Mac-App" if self.shell else "", "; Assistent an" if self.assistant else "")
 
 
 class Walk:
@@ -505,6 +548,10 @@ class Walk:
             self.problem("überlappt: %s" % x)
         for x in r["narrow"][:3]:
             self.problem("Kategoriefeld zu schmal oder zu breit: %s" % x)
+        for x in r["hand"][:6]:
+            self.problem("ohne Hand: %s" % x)
+        if self.c.shell:
+            self.band()
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
         h, plain, self.plain = self.js("location.hash"), self.plain, False
         if not self.stable():
@@ -528,6 +575,28 @@ class Walk:
         self.snaps[key] = snap
         self.latest[h] = key
         self.last_hash = h
+
+    def band(self):
+        """Inside the Mac app: every control at the top of the window is a click of its own in the strip that moves the window,
+        and the pointer at a few points of the strip is the arrow exactly where a click there moves the window (its own
+        numbers: the case's steps stay as they were)."""
+        for x in self.js(BAND)[:6]:
+            self.problem("im Streifen der Mac-App verschiebt ein Klick das Fenster: %s" % x)
+        rnd = random.Random(self.c.seed * 1000 + self.n)
+        w, tb = self.js("innerWidth"), self.js("CHROME.tb")
+        if not tb:
+            return
+        for _ in range(4):
+            x, y = rnd.randrange(4, w - 4), rnd.randrange(1, int(tb) - 1)
+            self.pg.mouse.move(x, y)
+            self.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")          # (Chromium hands a move to the page with the next frame)
+            got = self.js("""([x, y]) => { const el = document.elementFromPoint(x, y), moves = chromeIn(x, y);
+                return {moves, arrow: document.documentElement.classList.contains('in-band'), cursor: el ? getComputedStyle(el).cursor : 'default',
+                        el: el ? el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/)[0] : '') : ''}; }""", [x, y])
+            if got["moves"] != got["arrow"] or (got["moves"] and got["cursor"] != "default"):
+                self.problem("Mauszeiger im Streifen der Mac-App bei %d, %d (%s): %s, %s" % (x, y, got["el"], got["cursor"],
+                             "ein Klick verschiebt das Fenster" if got["moves"] else "ein Klick bleibt ein Klick"))
+        self.rest_pointer()
 
     # -- the steps ---------------------------------------------------------------------------------------------------------
     def walk(self, n):
@@ -931,6 +1000,8 @@ class Walk:
             self.problem("eine Änderung macht die Regeln nicht speicherbar")
             return
         self.note("Schwelle %s" % v)
+        if self.c.shell:          # the Mac app: its menu learns from the page that "Sichern" is on now (in the next frame -- before a person's ⌘S)
+            self.until("(window.__menu || []).some(c => c.id === 'save' && c.on)", 3)
         self.pg.keyboard.press("Meta+s")
         if not self.until("document.querySelector('#save-rules').disabled && !DIRTY.on", 20):
             self.problem("⌘S speichert die geänderten Regeln nicht")
@@ -1034,6 +1105,8 @@ class ClickPathTest(_Kontor, unittest.TestCase):
                 dev["viewport"] = {"width": c.size[0], "height": c.size[1]}
             ctx = browsers[c.engine].new_context(color_scheme=c.theme, timezone_id="Europe/Berlin", **dev)
             ctx.add_init_script("try { localStorage.setItem('kontor.theme', %s); localStorage.setItem('kontor.lang', %s); } catch (e) {}" % (json.dumps(c.theme), json.dumps(c.lang)))
+            if c.shell:
+                ctx.add_init_script(SHELL)
             try:
                 if c.kind != "demo":          # the browser's clock on the world's day (the demo lives today)
                     ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))

@@ -756,6 +756,9 @@ anhängen – nie löschen.
   auswählen“); daneben die Stufen; darunter eine Zeile mit Balken und „Wahrscheinliche übernehmen“. Selbst entschieden
   (zurückzunehmen auf Wunsch): die Zeile „N Umsätze ohne Kategorie in MoneyMoney, nach Gegenpartei“ und ihr „?“ entfallen – die Zahl
   steht im Reiter und im Balken (M − N), was in der Liste fehlt, in der Hilfe; keine neuen Filter. (umgesetzt in 3.18.11)
+- **Mauszeiger passt zur Aktion** (Nutzer, 2026-12-11): Über dem Seitentitel in der Mac-App stand der Textzeiger, ein Klick dort
+  verschiebt aber das Fenster – der Zeiger soll zeigen, was ein Klick tut, nirgends etwas anderes versprechen. Im Streifen, der das
+  Fenster verschiebt, daher der Pfeil wie über einer Titelleiste; Regeln für alle Zeiger: `docs/rules/ui.md`, „Bedienung“. (umgesetzt in 3.18.12)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

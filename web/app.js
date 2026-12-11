@@ -40,12 +40,13 @@ shellPost({labels: Object.fromEntries(Object.entries(SHELL_MENU).map(([k, v]) =>
 // Kontor's name), and the strip at the top moves the window -- the app says how high it is and where the buttons are (tb, tl,
 // ly, lb: right end, middle, bottom; this page's px, 0 in full screen), the page tells it where it has something to click in
 // that strip (those spots stay clicks)
-const CHROME = {tb: 0, tl: 0, ly: 0, lb: 0, sent: ''};
+const CHROME = {tb: 0, tl: 0, ly: 0, lb: 0, sent: '', holes: [], band: false};
 const CHROME_CLICK = 'button, a[href], input, select, textarea, label, summary, [role=button], [tabindex]:not([tabindex="-1"]), .seg, .hq';
 function chromeApply(c) {
   if (!c || typeof c !== 'object') return;
   for (const k of ['tb', 'tl', 'ly', 'lb']) { CHROME[k] = Math.max(0, +c[k] || 0); document.documentElement.style.setProperty('--' + k, CHROME[k] + 'px'); }
   document.body.classList.toggle('mac-chrome', CHROME.tb > 0);
+  if (!CHROME.tb) chromeBand(false);
   chromeHoles();
 }
 function chromeHoles() {
@@ -54,16 +55,28 @@ function chromeHoles() {
     const r = el.getBoundingClientRect();
     if (r.width && r.height && r.top < CHROME.tb && r.bottom > 0 && r.right > 0 && r.left < innerWidth) holes.push([r.left, r.top, r.width, r.height].map(v => Math.round(v)));
   }
+  CHROME.holes = holes;
   const s = JSON.stringify(holes);
   if (s !== CHROME.sent) { CHROME.sent = s; shellPost({drag: holes}); }
 }
+// over the strip the arrow, as over a title bar -- wherever a click there moves the window (the app's own test: inside the
+// strip, outside every spot, 2px around each): a text cursor over the page's title or a hand would promise what the click does not do
+const chromeIn = (x, y) => CHROME.tb > 0 && y >= 0 && y < CHROME.tb && !CHROME.holes.some(([l, t, w, h]) => x >= l - 2 && x < l + w + 2 && y >= t - 2 && y < t + h + 2);
+function chromeBand(on) { if (on !== CHROME.band) { CHROME.band = on; document.documentElement.classList.toggle('in-band', on); } }
 if (SHELL) {
   let frame = 0;
   const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; chromeHoles(); }); };
   new MutationObserver(later).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'style']});
   addEventListener('resize', later); addEventListener('transitionend', later);
+  addEventListener('scroll', later, true);          // (a side window scrolled: what it has to click moves into the strip or out of it)
+  addEventListener('mousemove', e => { if (!e.buttons) chromeBand(chromeIn(e.clientX, e.clientY)); }, {passive: true});          // (a selection or a chart drawn from below keeps its pointer)
   addEventListener('kontorchrome', e => chromeApply(e.detail));
   shellPost({chrome: 1}).then(chromeApply);
+  // its menu's entries on and off as the page's buttons are: a change enables the save button, and ⌘S saves at once (the menu
+  // knew only what the page last told it -- a click of the status or the next page)
+  let menu = 0;
+  new MutationObserver(() => { if (!menu) menu = requestAnimationFrame(() => { menu = 0; keysShow(); }); })
+    .observe(document.body, {subtree: true, attributes: true, attributeFilter: ['disabled']});
 }
 // pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
 const ALPHA_TABS = new Set(['planning', 'properties', 'tax', 'transactions']);

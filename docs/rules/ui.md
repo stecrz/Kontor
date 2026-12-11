@@ -85,6 +85,14 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   oder Esc schließt (Esc zurück auf den Knopf), beim Neuzeichnen bleibt es offen (`data-keep`); das Feld liegt über der Seite, unter
   der Leiste oben (darunter Liegendes mit eigenen stehenbleibenden Teilen: `isolation:isolate`); in `test_clickpaths` eine Ebene
   (`LAYER`, `FREE`) mit eigenem Schritt (`do_filter`).
+- Mauszeiger zeigt, was ein Klick tut: Hand auf allem Klickbaren (Knöpfe, Links, Aufklapper, klickbare Zeilen und Zellen, auch
+  sortierbare Spaltenköpfe); Pfeil auf Deaktiviertem, in Menüs (Rechtsklick, wie macOS), auf Beschriftungen von Haken und
+  Auswahlfeldern (wie macOS) und auf Diagrammteilen, die nur einen Tooltip zeigen; Hilfe-Zeiger auf „?“ und Erklärtem, das sonst nichts tut (`.tipped`; ein erklärter Link oder Knopf zeigt die Hand);
+  Kreuz auf bearbeitbaren Planzellen (wie eine Tabellenkalkulation); Pfeile zum Ziehen an Achsen und Spaltenrändern; Textzeiger nur,
+  wo sich Text markieren oder eingeben lässt. Mac-App: im Streifen oben, der das Fenster verschiebt, der Pfeil wie über einer
+  Titelleiste – überall außer auf den Stellen, die ein Klick bleiben (`chromeIn`, Klasse `in-band` am `<html>`; dieselbe Prüfung wie
+  `mac_app.swift`). `test_clickpaths` hält es nach jedem Schritt fest (`LAYOUT` 6., `BAND`), `test_e2e` (`test_mac_app_in_the_interface`)
+  den Streifen.
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).
