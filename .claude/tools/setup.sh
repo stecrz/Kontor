@@ -22,6 +22,10 @@ if [ -x ~/kontor-venv/bin/python ]; then
   PWV="$(python3 -m pip show playwright 2>/dev/null | sed -n 's/^Version: //p')"
   if VIRTUAL_ENV=~/kontor-venv try uv pip install -q pytest "playwright${PWV:+==$PWV}" cryptography pyflakes; then ok "pytest, playwright, pyflakes" "ok"
   else ok "pytest, playwright, pyflakes" "FEHLT (siehe $LOG)"; fi
+  # a wheel this Python's build cannot load (seen: only an abi3t one for an early 3.15): the last line before it, else the
+  # tests of the MoneyMoney database fail with "only on the Mac"
+  ~/kontor-venv/bin/python -c "from cryptography.hazmat.primitives.ciphers import Cipher" 2>/dev/null \
+    || VIRTUAL_ENV=~/kontor-venv try uv pip install -q --reinstall "cryptography<47"
 fi
 
 if [ -x ~/py39/bin/python ] || { try uv python install 3.9 && try uv venv -q -p 3.9 ~/py39 && VIRTUAL_ENV=~/py39 try uv pip install -q pytest cryptography; }

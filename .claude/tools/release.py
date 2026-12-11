@@ -11,6 +11,9 @@ what to do; nothing half is ever pushed.
         faster (push refused): VERSION and changelog dropped, rebased, checked again, next number -- by itself, up to 4 times.
         --by: model and link of this session, e.g. "Claude Opus 5.5: https://claude.ai/code/session_..." -- once per clone
         (kept in .git/kontor-by). --version X.Y.0: a big version step (only after the user agreed; skill "major").
+        Every change of the program brings cases for the nightly run, and no test is ever taken out (night_rules) -- the ways
+        out, both said in the commit: --ohne-nachtlauf "<why>" (code the nightly run cannot run: Swift, starter, installation),
+        --test-entfernt "<name>: <why the test was wrong>".
         --wait: wait for GitHub's tests of this version (at most ~9 min) -- only for a big version; otherwise not: a red run
         shows in the next chat's briefing, which fixes it ("fix ci").
 
@@ -69,6 +72,10 @@ POINT = re.compile(r"^[^:\n]{2,40}: \S[^\n]*$")
 BIG = 2 * 1024 * 1024
 WAIT = float(os.environ.get("KONTOR_RELEASE_WAIT", "540"))         # seconds one call waits for the checks
 PUSH_WAIT = float(os.environ.get("KONTOR_PUSH_WAIT", "300"))       # ... and for GitHub to take the push
+NIGHT = ".github/workflows/nightly.yml"                             # the nightly run: every change of the program brings cases for it
+NIGHT_HELPERS = ("tests/data_worlds.py",)                           # ... or for the worlds its tests draw (test_data_worlds)
+PROGRAM = re.compile(r"^(src/.+\.(py|jxa|swift)|web/app\.js|kontor\.py)$")
+WHY = {"night": "", "gone": []}                                     # --ohne-nachtlauf, --test-entfernt: said in the version's commit
 
 
 def git(*args, check=False, timeout=120, env=None):
@@ -191,9 +198,58 @@ def run_checks(extra):
         took // 60, took % 60, "; ".join(n for n, _, _ in steps if not n.startswith("node")))
 
 
+def night_files():
+    """The test files the nightly run walks (its matrix names them) and the worlds they draw from."""
+    try:
+        text = open(os.path.join(ROOT, NIGHT), encoding="utf-8").read()
+    except OSError:
+        return []
+    return sorted(set(re.findall(r"\btests:\s*\"?(tests/[A-Za-z0-9_]+\.py)", text)) | set(NIGHT_HELPERS))
+
+
+def test_names(text):
+    return set(re.findall(r"^\s*def (test_\w+)\s*\(", text or "", re.M))
+
+
+def night_rules(files):
+    """The two rules of the tests (CLAUDE.md, Prüfen): every new or changed part of the program brings cases for the nightly run
+    -- lines added to one of its tests --, and no test is ever taken out (one that moved to another file is still there).
+    -> what is wrong ("" when nothing). The way out is named and goes into the version's commit."""
+    wrong = []
+    base = out("merge-base", "HEAD", "origin/main") or "origin/main"
+    nightly = night_files()
+    program = [f for f in files if PROGRAM.match(f)]
+    if program and nightly and not WHY["night"]:
+        added = lambda f: (f in out("ls-files", "--others", "--exclude-standard").split() or
+                           any(l.startswith("+") and not l.startswith("+++") for l in out("diff", base, "--", f).splitlines()))
+        if not any(f in files and added(f) for f in nightly):
+            wrong.append("Programm geändert (%s), aber kein neuer Fall im Nachtlauf. Jede neue oder geänderte Funktion braucht Fälle im "
+                         "Nachtlauf (CLAUDE.md, Prüfen; wo welche hingehören: docs/rules/tests.md, „Nachtlauf für jede Funktion“) – in "
+                         "einer dieser Dateien ergänzen: %s. Nur Code, den der Nachtlauf nicht ausführen kann (Swift, Starter, Installation): "
+                         "--ohne-nachtlauf \"<Grund>\" – steht dann im Commit."
+                         % (", ".join(program[:4]) + (" …" if len(program) > 4 else ""), ", ".join(os.path.basename(f) for f in nightly)))
+    now = set()
+    for f in glob.glob(os.path.join(ROOT, "tests", "*.py")):
+        now |= test_names(open(f, encoding="utf-8").read())
+    gone = sorted({n for f in out("ls-tree", "-r", "--name-only", base, "tests").split() if f.endswith(".py")
+                   for n in test_names(out("show", "%s:%s" % (base, f)))} - now)
+    named = {w.split(":")[0].strip() for w in WHY["gone"]}
+    missing = [n for n in gone if n not in named]
+    if missing:
+        wrong.append("Test entfernt: %s. Tests werden nie gelöscht – nur, wenn sicher ist, dass der Test selbst falsch war (dann "
+                     "--test-entfernt \"<Name>: <warum falsch>\", steht im Commit); umbenannt oder in eine andere Datei verschoben "
+                     "zählt nicht als entfernt, wenn der Name bleibt." % ", ".join(missing))
+    return "\n".join(wrong)
+
+
 def checks(extra):
     """The checks for the files as they are now, run once per state in the background (a long test run outlasts one call):
-    True green, False red (said), or the call ends with exit 5 while they still run."""
+    True green, False red (said), or the call ends with exit 5 while they still run. First, at once and every time: the rules
+    of the tests (night_rules)."""
+    wrong = night_rules(changed_files())
+    if wrong:
+        say("Prüfung fehlgeschlagen: " + wrong)
+        return False
     key, new_files = files_key(extra)
     with open(os.path.join(STATE, key + ".files"), "w", encoding="utf-8") as f:
         f.write("\n".join(new_files))
@@ -358,7 +414,8 @@ def send(version, subject, points, by, seen, stale):
             stop("Prüfung fehlgeschlagen mit VERSION %s und ihrem Changelog-Abschnitt:\n%s\n(alles: %s)\nNicht veröffentlicht. "
                  "Beheben, dann denselben Befehl erneut." % (version, wrong, LOG), 1)
         git("add", *OWN, check=True)
-        git("commit", "--amend", "-q", "--no-verify", "-m", "%s: %s" % (version, subject), "-m", by, check=True)
+        body = [by] + (["Ohne neuen Fall im Nachtlauf: " + WHY["night"]] if WHY["night"] else []) + ["Test entfernt: " + w for w in WHY["gone"]]
+        git("commit", "--amend", "-q", "--no-verify", "-m", "%s: %s" % (version, subject), "-m", "\n".join(body), check=True)
         try:
             why = guard_says(seen)
         except Exception as e:
@@ -558,6 +615,10 @@ def main():
             extra.append(next(it, ""))
         elif a == "--wait":
             wait = True
+        elif a == "--ohne-nachtlauf":
+            WHY["night"] = next(it, "").strip()
+        elif a == "--test-entfernt":
+            WHY["gone"].append(next(it, "").strip())
         elif a == "--check":
             check_only = True
         elif a == "--run-checks":
@@ -584,7 +645,8 @@ def main():
     if bad:
         stop("Changelog-Punkt je eine Zeile mit Bezug vorn („KI-Assistent: …“, nur Regeln/Tests/CI: „Entwicklung: …“): %s" % bad[0], 2)
     by = by_line(by)
-    found = personal([("Betreff", subject)] + [("Changelog-Punkt", p) for p in points] + [("--by", by)])
+    found = personal([("Betreff", subject)] + [("Changelog-Punkt", p) for p in points] + [("--by", by)]
+                     + [("--ohne-nachtlauf", WHY["night"])] + [("--test-entfernt", w) for w in WHY["gone"]])
     if found:                           # before anything is committed: the repository is public, its history stays
         stop("Persönliches in dem, was mit der Version veröffentlicht würde (öffentliches Repo, nicht zurückzuholen) – ohne es neu "
              "schreiben:\n- " + "\n- ".join(found), 4)

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.4 (2026-12-11 19:36)
+- Umsätze & Belege: alle Angaben eines Umsatzes (ganzer Zweck, IBAN, Referenzen, Kommentar)
+- Umsätze & Belege: Suche nach jedem Wort, Beträgen wie 12,50, >100, IBAN
+- Umsätze & Belege: Sortieren per Spaltenkopf, weitere anzeigen, Summe der Treffer und Auswahl
+- Entwicklung: jede Änderung braucht Fälle im Nachtlauf, Tests werden nie gelöscht
+
 ## 3.18.3 (2026-12-09 15:08)
 - Belege: dieselbe Datei erneut hochgeladen (eine Rechnung für mehrere Umsätze) wird verknüpft statt doppelt gespeichert
 - KI-Assistent: Beleg, der schon im Belegordner liegt, wird nur verknüpft; Zurücknehmen lässt die Datei

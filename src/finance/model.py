@@ -89,6 +89,12 @@ class Tx:
     checkmark: bool = False
     comment: str = ""
     mm_category_path: Optional[str] = None      # Original aus MoneyMoney, wenn category_path von Kontor ueberlagert wurde
+    # shown in a transaction's details only (as MoneyMoney exports them, where it does): the other side's bank code or BIC,
+    # the SEPA references
+    counter_bic: str = ""
+    e2e: str = ""
+    mandate: str = ""
+    creditor_id: str = ""
 
     @property
     def text(self) -> str:
@@ -161,6 +167,12 @@ def accounts_from_export(raw: List[Dict[str, Any]]) -> Dict[str, Account]:
     return accounts
 
 
+def _ref(v: Any) -> str:
+    """A SEPA reference as MoneyMoney exports it -- "NOTPROVIDED" (the sender gave none) is none."""
+    s = str(v or "").strip()
+    return "" if s.upper() == "NOTPROVIDED" else s[:140]
+
+
 def tx_from_export(raw: List[Dict[str, Any]]) -> List[Tx]:
     out: List[Tx] = []
     for r in raw:
@@ -183,6 +195,10 @@ def tx_from_export(raw: List[Dict[str, Any]]) -> List[Tx]:
             booked=bool(r.get("booked", True)),
             checkmark=bool(r.get("checkmark", False)),
             comment=str(r.get("comment") or ""),
+            counter_bic=str(r.get("bankCode") or "").strip(),
+            e2e=_ref(r.get("endToEndReference")),
+            mandate=_ref(r.get("mandateReference")),
+            creditor_id=_ref(r.get("creditorId")),
         ))
     out.sort(key=lambda t: (t.booking_date, t.id))
     return out
@@ -586,6 +602,8 @@ def ledger_from_bytes(raw: bytes) -> Tuple["Ledger", Optional[datetime]]:
     # Zeitraum und Zeitpunkt des letzten vollstaendigen Lesens (Grundlage fuers schnelle Lesen; fehlt -> naechstes Lesen vollstaendig)
     ledger.since = date.fromisoformat(data["since"]) if data.get("since") else None
     ledger.full_at = datetime.fromisoformat(data["full_at"]) if data.get("full_at") else None
+    if "counter_bic" not in tf:
+        ledger.full_at = None           # kept before a transaction had its references: the next read reads them all (until then shown as read)
     saved = data.get("saved")
     return ledger, (datetime.fromisoformat(saved) if saved else None)
 

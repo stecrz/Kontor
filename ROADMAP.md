@@ -731,6 +731,17 @@ anhängen – nie löschen.
   Code bis auf sieben englische Texte; die vorbereitete Hilfe, Bilder und Texte lagen nur in der Sitzung. Ein folgender Chat prüft
   den Nachtlauf und behebt Rotes als „fix nightly“. Die Regel im Skill `major` (erst Nachtlauf grün) bleibt.
 
+- **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
+  Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
+  absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`
+  (Prüfen) und `docs/rules/tests.md`, Skills `feature`/`release`; `release.py` lässt eine Änderung am Programm ohne neue Zeilen in
+  einer Nachtlauf-Datei und einen verschwundenen Test nicht durch – Auswege nur mit Grund im Commit. (umgesetzt in 3.18.4)
+- **MoneyMoney nur noch Datenquelle und für Überweisungen** (Nutzer, 2026-12-11): Was er heute in MoneyMoney ansieht und tut, soll
+  Kontor können – Kontenliste mit Salden, Umsatzsuche, saubere Darstellung aller Umsätze mit allen Angaben, Buchungen von Hand –,
+  unter denselben Sicherheitsregeln. In MoneyMoney bleiben, was Kontor nie tut: Überweisungen und Lastschriften, der Abruf bei den
+  Banken, Kategorienbaum und Regeln, Ändern und Löschen von Buchungen. Umsetzung siehe „MoneyMoney ersetzen“. (Teil 1 umgesetzt in
+  3.18.4: Umsätze mit allen Angaben, Suche wie in MoneyMoney, Sortieren, alle Treffer, Summen)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
@@ -908,6 +919,13 @@ Fertig, wenn
 - die Planung aus den Ist-Zahlen fortschreibt (je Cashflow-Position, Budgets aus MoneyMoney), Darlehen und Immobilien einbezieht und Ereignisse kennt;
 - jede Zahl ihre Herkunft zeigt (Ist, Plan, Annahme); nichts wird geschätzt, ohne es so zu kennzeichnen;
 - Tests prüfen Fortschreibung, Zinseszins und Grenzen; Hilfe und Bilder aktuell; ohne „Alpha“.
+
+## MoneyMoney ersetzen (Nutzer, 2026-12-11)
+Fertig, wenn er für Ansehen, Suchen und Buchen in Offline-Konten MoneyMoney nicht mehr öffnen muss:
+- Kontenliste wie in MoneyMoney neben den Umsätzen: Bereiche und Konten mit Saldo und Summen, ein Klick zeigt die Umsätze des
+  Kontos; dazu der Saldo nach jedem Umsatz (laufender Kontostand), wenn ein Konto gewählt ist.
+- Buchung von Hand in ein Offline-Konto (Datum, Name, Zweck, Betrag, Kategorie aus MoneyMoney) – nur nach Klick, wie die Auto-Buchungen
+  frisch gelesen und geprüft, ohne Kontors Markierung (sie zählt wie eine in MoneyMoney getippte Buchung), protokolliert.
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.

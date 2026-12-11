@@ -17,7 +17,9 @@ Ziel ist ein fertiges, geprüftes Ergebnis, das der Nutzer nur noch ansieht.
 3. **Umsetzen.** Regeln aus `CLAUDE.md`: Sicherheit zuerst, Texte nur über `web/i18n.js` (de + en), jede neue oder geänderte
    Karte, Grafik, Tabelle oder Kennzahl mit `data-ex` und ihrer Beschreibung in `docs/ui` („Was wo gepflegt wird“), nichts schätzen,
    Apples Human Interface Guidelines, hell und dunkel, Mac und iPhone. Bestehendes vereinfachen, wo es Fehler vermeidet.
-4. **Testen.** Neue Fälle in `tests/` mit erfundenen Daten: Normalfall, Sonderfälle, Fehlerfälle. Rechenlogik mit
+4. **Testen.** Neue Fälle in `tests/` mit erfundenen Daten: Normalfall, Sonderfälle, Fehlerfälle – und immer Fälle im Nachtlauf
+   (`docs/rules/tests.md`, „Nachtlauf für jede Funktion“; `release.py` lässt sonst nichts durch). Bestehende Tests nie löschen
+   oder abschwächen. Rechenlogik mit
    Abstimmungen (Summen müssen aufgehen, auf den Cent); wo sich Zustände ändern, Zufallsläufe wie `tests/test_fuzz.py`.
    Oberfläche mit `ui-check` ansehen, Browser-Test für neue Bedienwege (lokal über `release.py --check --tests "…"`).
    Zwischendurch prüfen: `python3 .claude/tools/release.py --check`.

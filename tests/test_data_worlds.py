@@ -299,11 +299,74 @@ def check_requests(t, run, ds):
     for c in r.get("categories") or []:
         if str(c.get("path") or "").replace("\\", " / ") in fx_paths:
             t.assertFalse(c.get("sum_12m"), "a category of another currency summed in euros: %s" % c)
+    check_transaction_list(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):
         code, r = run.call(path, body)
         t.assertIn(code, (200, 202), "%s: %s" % (path, r))
+
+
+def _de(x):
+    """An amount as one writes it in German: 1.234,50."""
+    return ("%.2f" % x).replace(".", ",") if abs(x) < 1000 else "{:,.2f}".format(x).replace(",", "#").replace(".", ",").replace("#", ".")
+
+
+def check_transaction_list(t, run):
+    """Umsätze & Belege on this world, as in MoneyMoney: every column's order either way holds the same rows, a page is the start
+    of the whole list; a search finds a transaction by its amount as written (with and without sign, compared), by a word of its
+    whole purpose, its IBAN in groups of four and its references -- and every hit fits; its details give all MoneyMoney has of it."""
+    import random
+    code, r = run.call("/api/transactions?limit=100000")
+    rows = r["transactions"]
+    t.assertEqual(len(rows), r["hits"])
+    ids = sorted(x["id"] for x in rows)
+    keys = {"date": lambda x: (x["date"], x["id"]), "amount": lambda x: x["amount"], "name": lambda x: (x.get("name") or "").lower(),
+            "account": lambda x: (x.get("account_name") or "").lower(), "category": lambda x: (x.get("category") or "~").lower()}
+    for key, f in keys.items():
+        for d in ("asc", "desc"):
+            got = run.call("/api/transactions?limit=100000&sort=%s&dir=%s" % (key, d))[1]["transactions"]
+            t.assertEqual(sorted(x["id"] for x in got), ids, key + " " + d)
+            ks = [f(x) for x in got]
+            t.assertEqual(ks, sorted(ks, reverse=d == "desc"), key + " " + d)
+            part = run.call("/api/transactions?limit=7&sort=%s&dir=%s" % (key, d))[1]
+            t.assertEqual([x["id"] for x in part["transactions"]], [x["id"] for x in got[:7]], key + " " + d)
+    raw = {x["id"]: x for x in run.w.txs}
+    rnd = random.Random(len(rows) * 7919 + len(run.w.txs))
+    found = lambda q: run.call("/api/transactions?limit=100000&q=" + urllib.parse.quote(q))[1]["transactions"]
+    for x in rnd.sample(rows, min(20, len(rows))):
+        a, src = x["amount"], raw.get(x["id"]) or {}
+        hits = found(_de(abs(a)))
+        t.assertIn(x["id"], [h["id"] for h in hits], _de(abs(a)))
+        t.assertTrue(all(abs(abs(h["amount"]) - abs(a)) < 0.005 for h in hits), _de(abs(a)))
+        signed = ("-" if a < 0 else "+") + _de(abs(a))
+        hits = found(signed)
+        t.assertIn(x["id"], [h["id"] for h in hits], signed)
+        t.assertTrue(all(abs(h["amount"] - a) < 0.005 for h in hits), signed)
+        if abs(a) >= 0.02:
+            below = _de(abs(a) - 0.01)
+            t.assertIn(x["id"], [h["id"] for h in found(">" + below)], ">" + below)
+            t.assertNotIn(x["id"], [h["id"] for h in found("<" + below)], "<" + below)
+        words = [w for w in (src.get("purpose") or "").split() if len(w) >= 4 and w.isalnum()]
+        if words:
+            w = rnd.choice(words)
+            t.assertIn(x["id"], [h["id"] for h in found(w)], w)
+        code, det = run.call("/api/transaction?id=%d" % x["id"])
+        if x["id"] <= 0:                     # a booking Kontor plans (not in MoneyMoney yet): nothing more than its row
+            t.assertEqual(code, 404, x)
+            continue
+        t.assertEqual(code, 200, x)
+        t.assertEqual(det["purpose"], src.get("purpose") or "", x["id"])
+        iban = str(src.get("accountNumber") or "").replace(" ", "").upper()
+        t.assertEqual(det["counter_iban"], iban)
+        ref = {"mandate": src.get("mandateReference") or "", "creditor_id": src.get("creditorId") or "", "counter_bic": src.get("bankCode") or "",
+               "e2e": "" if (src.get("endToEndReference") or "") == "NOTPROVIDED" else src.get("endToEndReference") or ""}
+        t.assertEqual({k: det[k] for k in ref}, ref, x["id"])
+        if iban:
+            grouped = " ".join(iban[i:i + 4] for i in range(0, len(iban), 4))
+            t.assertIn(x["id"], [h["id"] for h in found(grouped)], grouped)
+        if ref["mandate"]:
+            t.assertIn(x["id"], [h["id"] for h in found(ref["mandate"])], ref["mandate"])
 
 
 def tool_calls(w, ds):

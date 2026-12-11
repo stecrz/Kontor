@@ -6,7 +6,10 @@ MoneyMoney holds no reference to them. Alpha: still being finished.
 
 ## transactions.filters — Filter
 First row: Bereich (one area or all), Jahr (booking year; the years that have transactions), Konto (accounts of the chosen area),
-search (matches name, purpose, category, account name or the amount as written in the data, e.g. -12.5). Second row: Alle /
+search (every word must fit: name, the whole purpose, booking text, MoneyMoney's comment, category, account name, the other
+side's IBAN and BIC, mandate reference, creditor ID, end-to-end reference; "text in quotes" = one word; an amount as written –
+"12,50" or "1.234,50" = exactly this amount in or out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the
+sign, a plain number like "75" = that amount or the number in the text). Second row: Alle /
 Ausgaben (amount below 0) / Einnahmen (0 or more); "ohne Beleg" (no receipt linked); "ohne Kategorie" (needs a category and has
 none – transfers between own accounts and accounts that need no category are left out); von/bis = booking date range, both days
 included. Third row: chosen categories as chips (each with its subcategories); opened from a chart they are set already, a chip
@@ -18,12 +21,16 @@ can differ from that figure. "nur gebuchte Umsätze mit dieser Kategorie in Mone
 Regeln → Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter aufheben".
 
 ## transactions.hits — Treffer
-"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. "(erste 400 angezeigt
-…)": only the newest 400 matches are listed – the Excel export contains all N.
+"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. "(neueste K
+angezeigt)": only the first K matches in the list's order are shown (400 at first; "N weitere anzeigen" below the table shows more)
+– the Excel export contains all N. "Summe X €": the sum of all N matches in euros (pending ones included); an account in another
+currency adds its own sum with its code, never converted.
 
 ## transactions.table — Umsätze
-One row per transaction, newest first (booking date, then MoneyMoney's id). Checkbox: selection for assigning one category to
-several at once (the bar above names how many are selected). Datum = booking date. Konto = MoneyMoney account. Name =
+One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
+Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
+Checkbox: selection for assigning one category to several at once (the bar above names how many are selected and "Summe" = their
+sum). Datum = booking date. Konto = MoneyMoney account. Name =
 counterparty. Verwendungszweck = purpose (first 140 characters); on a narrow screen the account stands small below the name and the
 purpose is left out (it is in the row's details). Betrag = € with cents, signed as in MoneyMoney (negative =
 outflow, red; positive = inflow, green); an account kept in another currency: in that currency, its code before the amount (e.g.
@@ -36,7 +43,10 @@ accounts of the same area may show "ohne" although it needs no category (the fil
 ## transactions.detail — Umsatz (Seitenfenster)
 One transaction. Heading: counterparty. Datum = booking date; Betrag = € signed (red outflow, green inflow; an account in another
 currency: in it, with its code); Konto = account · its
-area; Zweck = purpose (first 140 characters); Kategorie = the category with its parent categories (or "ohne"; "–" for a transfer between own accounts, which needs none) · where it comes
+area; Zweck = the whole purpose; then only what MoneyMoney has of it: Wertstellung = value date (when it differs from the booking
+date); IBAN Gegenpartei = the other side's IBAN · its BIC or bank code; Buchungstext = the bank's kind of booking (e.g.
+"Lastschrift"); Mandatsreferenz, Gläubiger-ID = of a SEPA direct debit; Ende-zu-Ende-Ref. = the sender's reference ("NOTPROVIDED"
+is left out); Kommentar = the comment in MoneyMoney (read only, Kontor never writes it). Kategorie = the category with its parent categories (or "ohne"; "–" for a transfer between own accounts, which needs none) · where it comes
 from ("aus MoneyMoney", or assigned in Kontor and waiting to be written); Status = "gebucht" (booked by the bank) or "vorgemerkt" (pending), "· abgehakt" =
 ticked in MoneyMoney; ID = MoneyMoney's id of the transaction. "Belege (N)": N receipts linked; each with its file name, tag "Mac"
 = a link to a file outside the receipt folder (the file stays where it is), its size in KB (files in the folder) or "iCloud, nicht

@@ -2679,7 +2679,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # tests/test_security.py makes sure every request of the service is in one of them). Reading its own data, the pages, the
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
-                      "/api/transactions", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
+                      "/api/transactions", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
@@ -3476,13 +3476,106 @@ def _plan_update(app: "App", body: dict) -> dict:
     return {"ok": True, "plan": plan_all["areas"].get(bereich, {})}
 
 
+_AMOUNT_RE = re.compile(r"^(<=|>=|<|>)?([+-])?(\d[\d.,]*)(?:€|eur)?$")
+
+
+def _number(text: str) -> Optional[float]:
+    """An amount as written: "12,50", "1.000,00", "12.50", "1,000.00", "1000" -- the last of a dot and a comma is the decimal
+    point; one alone is a thousands separator only if groups of three follow (and the language writes it so: "1.000" in German,
+    "1,000" in English), otherwise the decimal point."""
+    if "." in text and "," in text:
+        dec = "." if text.rfind(".") > text.rfind(",") else ","
+        whole, _, frac = text.rpartition(dec)
+        whole = whole.replace("." if dec == "," else ",", "")
+    elif "," in text or "." in text:
+        sep = "," if "," in text else "."
+        grouped = re.fullmatch(r"\d{1,3}(\%s\d{3})+" % sep, text) and sep == ("." if i18n.lang() == "de" else ",")
+        whole, frac = (text.replace(sep, ""), "") if grouped else text.rpartition(sep)[::2]
+    else:
+        whole, frac = text, ""
+    if not whole.isdigit() or (frac and not frac.isdigit()):
+        return None
+    return float(whole + ("." + frac if frac else ""))
+
+
+def search_terms(q: str) -> List[Tuple[str, Any]]:
+    """The words of a search on the transactions page, each of which must fit (as in MoneyMoney): "text" in quotes is one word;
+    an amount ("75", "-75", "12,50", ">100", "<=50") -- with a sign or decimals the amount alone, a plain number the amount (either
+    sign) or the text, with < or > the amount without its sign. -> [(kind, value)]: ("text", s), ("amount", (sign, x)),
+    ("number", (s, x)), ("cmp", (op, x))."""
+    out: List[Tuple[str, Any]] = []
+    q = re.sub(r"\b[a-z]{2}\d{2}(?: ?[0-9a-z]{4})+(?: ?[0-9a-z]{1,3})?\b", lambda m: m.group(0).replace(" ", ""), (q or "").lower())     # an IBAN in groups of four: one word
+    for quoted, word in re.findall(r'"([^"]*)"|(\S+)', q):
+        w = (quoted if quoted else word).strip()
+        if not w:
+            continue
+        m = None if quoted else _AMOUNT_RE.match(w)
+        x = _number(m.group(3).rstrip(".,")) if m else None
+        if m is None or x is None:
+            out.append(("text", w))
+        elif m.group(1):
+            out.append(("cmp", (m.group(1), x)))
+        elif m.group(2) or re.search(r"[.,]\d{1,2}$", m.group(3)) or w.endswith(("€", "eur")):
+            out.append(("amount", (m.group(2) or "", x)))
+        else:
+            out.append(("number", (w, x)))
+    return out
+
+
+def search_fits(terms: List[Tuple[str, Any]], text: str, refs: str, amount: float) -> bool:
+    """Every word fits: text = what one reads of a transaction (name, purpose, booking text, comment, category, account),
+    refs = its numbers (IBAN, BIC, references) -- searched with words and long numbers only, so that "75" finds amounts, not
+    every IBAN with a 75 in it."""
+    a = abs(round(amount, 2))
+    for kind, v in terms:
+        if kind == "text":
+            if v not in text and v.replace(" ", "") not in refs:
+                return False
+        elif kind == "amount":
+            sign, x = v
+            if abs(a - x) >= 0.005 or (sign == "-" and amount >= 0) or (sign == "+" and amount < 0):
+                return False
+        elif kind == "cmp":
+            op, x = v
+            if not {"<": a < x - 0.004, "<=": a <= x + 0.004, ">": a > x + 0.004, ">=": a >= x - 0.004}[op]:
+                return False
+        else:
+            w, x = v
+            if abs(a - x) >= 0.005 and w not in text and not (len(w) >= 5 and w in refs):
+                return False
+    return True
+
+
+def _search_index(app: "App") -> Dict[int, Tuple[str, str]]:
+    """Per transaction the whole of what a search reads in it (the list on the page keeps only the start of a purpose):
+    (text, numbers), lower case -- built once per state read from MoneyMoney."""
+    led = app.ledger
+    got = getattr(app, "_search_idx", None)
+    if got is not None and got[0] is led:
+        return got[1]
+    idx: Dict[int, Tuple[str, str]] = {}
+    for t in (led.txs if led is not None else []):
+        if t.id > 0:
+            idx[t.id] = (" ".join(x for x in (t.name, t.purpose, t.booking_text, t.comment) if x).lower(),
+                         " ".join(x for x in (t.counter_iban, t.counter_bic, t.e2e, t.mandate, t.creditor_id) if x).replace(" ", "").lower())
+    app._search_idx = (led, idx)
+    return idx
+
+
+SORTS = {"date": lambda t: (t["date"], t["id"]), "amount": lambda t: (t["amount"], t["date"], t["id"]),
+         "name": lambda t: ((t.get("name") or "").lower(), t["date"], t["id"]),
+         "account": lambda t: ((t.get("account_name") or "").lower(), t["date"], t["id"]),
+         "category": lambda t: ((t.get("category") or "~").lower(), t["date"], t["id"])}
+
+
 def filter_transactions(app: "App", q: dict):
     """The transactions page's filter (entity, year, account, search, direction, receipts, categories from a chart, ids,
     counted: only what the categories' counts count -- booked, MoneyMoney's own category):
     the matching transactions in their order, the receipt counts and all transactions -- for the list and its Excel export."""
     ums = app.umsatzliste()
     counts = Belege(app.store, app.config).counts()
-    qs = (q.get("q") or "").lower().strip()
+    terms = search_terms(q.get("q") or "")
+    idx = _search_index(app) if terms else {}
     # opened from a chart: these categories (and the ones below them) only
     want = None
     if q.get("categories"):
@@ -3534,10 +3627,29 @@ def filter_transactions(app: "App", q: dict):
             continue
         if q.get("to") and t["date"] > q["to"]:
             continue
-        if qs and qs not in (t["name"] + " " + t["purpose"] + " " + t["category"] + " " + t["account_name"] + " " + str(t["amount"])).lower():
-            continue
+        if terms:
+            text, refs = idx.get(t["id"]) or ((t["name"] + " " + t["purpose"]).lower(), "")
+            if not search_fits(terms, text + " " + (t["category"] + " " + t["account_name"]).lower(), refs, t["amount"]):
+                continue
         out.append(t)
+    key = SORTS.get(str(q.get("sort") or "date"), SORTS["date"])
+    if key is not SORTS["date"] or q.get("dir") == "asc":           # (the list comes newest first)
+        out.sort(key=key, reverse=q.get("dir") != "asc")
     return out, counts, ums
+
+
+def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
+    """One transaction of the list (an account in an area) with all MoneyMoney exported of it: the whole purpose, value date,
+    booking text, the other side's IBAN and BIC, the SEPA references, MoneyMoney's comment and tick -- read only."""
+    if not tx_id.isdigit() or app.ledger is None:
+        return None
+    row = next((t for t in app.umsatzliste() if t["id"] == int(tx_id)), None)
+    tx = next((t for t in app.ledger.txs if t.id == int(tx_id)), None)
+    if row is None or tx is None:
+        return None
+    return dict(row, purpose=tx.purpose, name=tx.name, value_date=tx.value_date.isoformat() if tx.value_date else None,
+                booking_text=tx.booking_text, counter_iban=tx.counter_iban, counter_bic=tx.counter_bic, e2e=tx.e2e,
+                mandate=tx.mandate, creditor_id=tx.creditor_id, comment=tx.comment, checkmark=tx.checkmark, booked=tx.booked)
 
 
 def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: Optional[dict] = None, query: Optional[dict] = None) -> List[Sheet]:
@@ -4139,6 +4251,9 @@ def make_handler(app: App):
                 return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
+            if path == "/api/transaction":                   # one transaction with everything MoneyMoney gave of it (its side panel)
+                got = transaction_details(app, str(q.get("id") or ""))
+                return self._json(200, got) if got else self._json(404, {"error": tr("s_umsatz_weg")})
             if path == "/api/receipts":
                 bl = Belege(app.store, app.config)
                 return self._json(200, {"entry_list": [dict(e, status=file_status(bl.full_path(e))) if e.get("external") else e for e in reversed(bl.entries())],
@@ -4347,7 +4462,7 @@ def make_handler(app: App):
 
         def _umsaetze(self, q: dict) -> dict:
             hits, counts, ums = filter_transactions(app, q)
-            limit = max(1, min(5000, int(q.get("limit", "500"))))
+            limit = max(1, min(100000, int(q.get("limit", "500")) if str(q.get("limit", "500")).isdigit() else 500))
             jahre = sorted({t["date"][:4] for t in ums}, reverse=True)
             out = [dict(t, receipts=counts.get(t["id"], 0)) for t in hits[:limit]]
             other: Dict[str, float] = {}                 # amounts in another currency: never in the sum in euros (Kontor does not convert)

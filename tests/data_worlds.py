@@ -251,6 +251,9 @@ class World:
                          "currency": cur, "name": name, "purpose": purpose, "category": category.split("\\")[-1], "categoryPath": category,
                          "categoryUuid": "", "accountNumber": self.ibans.get(counter, ""), "bankCode": "", "booked": booked,
                          "checkmark": False, "comment": "", "bookingText": ""})
+        if self.ibans.get(counter) and self._id % 3 == 0:        # SEPA references as a bank gives them (from the id: no draw of the world's)
+            self.txs[-1].update(bankCode="TESTDEFF%03d" % (self._id % 1000), mandateReference="MREF-%d" % self._id,
+                                creditorId="DE%02dZZZ%011d" % (self._id % 97, self._id), endToEndReference="NOTPROVIDED" if self._id % 2 else "E2E-%d" % self._id)
 
     def move(self, src: str, dst: str, d: date, x: float, what: str, dst_day: Optional[date] = None, x_dst: Optional[float] = None) -> None:
         """Money from one bank account to another (both with their IBANs: Kontor pairs them)."""

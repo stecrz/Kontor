@@ -908,6 +908,42 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(prog, "bleibt.py"))); self.assertEqual(open(os.path.join(prog, "VERSION")).read().strip(), "9.9.11")
 
 
+class TransactionSearchTests(unittest.TestCase):
+    """The words of a search on Umsätze & Belege (service.search_terms / search_fits)."""
+
+    def test_amounts_as_written(self):
+        import i18n
+        import service
+        try:
+            i18n.set_lang("de")
+            for text, x in (("12,50", 12.5), ("1.000,00", 1000.0), ("1.000", 1000.0), ("12.50", 12.5), ("1,000.00", 1000.0), ("1000", 1000.0),
+                            ("0,5", 0.5), ("1.234.567,89", 1234567.89), ("1,5", 1.5)):
+                self.assertEqual(service._number(text), x, text)
+            i18n.set_lang("en")
+            self.assertEqual((service._number("1,000"), service._number("1.000"), service._number("1,5")), (1000.0, 1.0, 1.5))
+        finally:
+            i18n.set_lang("de")
+        for bad in ("1,2,3,4x", "a", "", "1..", ","):
+            self.assertIsNone(service._number(bad), bad)
+
+    def test_words(self):
+        import service
+        T = service.search_terms
+        self.assertEqual(T('Miete "Parkweg 7" -800 >100 <=2.000 75 12,50€'),
+                         [("text", "miete"), ("text", "parkweg 7"), ("amount", ("-", 800.0)), ("cmp", (">", 100.0)), ("cmp", ("<=", 2000.0)),
+                          ("number", ("75", 75.0)), ("amount", ("", 12.5))])
+        self.assertEqual(T(""), []); self.assertEqual(T('  "" '), [])
+        self.assertEqual(T("2026-4711 de02"), [("text", "2026-4711"), ("text", "de02")])
+        self.assertEqual(T("IBAN DE02 3002 0900 0106 5310 65 miete"), [("text", "iban"), ("text", "de02300209000106531065"), ("text", "miete")])
+        fits = service.search_fits
+        self.assertTrue(fits(T("75"), "x", "", -75.0)); self.assertTrue(fits(T("75"), "rechnung 75", "", -3.0))
+        self.assertFalse(fits(T("75"), "x", "de75", -3.0)); self.assertTrue(fits(T("12345"), "x", "de0212345", -3.0))
+        self.assertFalse(fits(T("-75"), "x", "", 75.0)); self.assertTrue(fits(T("+75"), "x", "", 75.0)); self.assertFalse(fits(T("+75"), "x", "", -75.0))
+        self.assertTrue(fits(T(">100 <200"), "x", "", -150.0)); self.assertFalse(fits(T(">100 <200"), "x", "", 250.0))
+        self.assertFalse(fits(T(">100"), "x", "", 100.0)); self.assertTrue(fits(T(">=100"), "x", "", -100.0))
+        self.assertTrue(fits(T("de02 3002"), "x", "de02300209", 1.0))
+
+
 class TailscaleTests(unittest.TestCase):
     """Tailscale state with a stand-in CLI: reason when not connected, certificate via stdout (works with the sandboxed App Store variant)."""
     def fake(self, body):
@@ -2816,6 +2852,50 @@ class AppTests(_AppBase):
         self.assertEqual(self.call("/api/touchid", {})[0], 403)
         with self.opener.open("http://127.0.0.1:%d/" % self.port) as r:
             self.assertIn("Kontor", r.read().decode()); self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+
+    def test_transactions_as_in_moneymoney(self):
+        """Umsätze & Belege as MoneyMoney shows them: everything of a transaction in its details, a search for every word (German
+        amounts, comparisons, IBAN, references, the whole purpose), the order of a column, more than the first page."""
+        self.login(); self.run_and_wait()
+        long_purpose = "Rechnung 2026-4711 Wartung Heizung Parkweg " + "x" * 160 + " Endewort"
+        creditor = "DE98" + "ZZZ09999999999"        # made up; a creditor ID looks like an IBAN to test_privacy, so put together here
+        MockBridge.state["txs"].append(dict(F.tx("priv.giro", date(2026, 10, 28), -1234.5, "Heizungsbau Kühn", long_purpose,
+                                                 counter_iban="DE02300209000106531065", booking_text="Lastschrift", comment="Termin im März"),
+                                            bankCode="DUSSDEDDXXX", endToEndReference="NOTPROVIDED", mandateReference="MAND-0815",
+                                            creditorId=creditor))
+        self.app.do_run(True, False, full=True); self.wait_report()
+        tid = next(t.id for t in self.app.ledger.txs if t.name == "Heizungsbau Kühn")
+        found = lambda q: [x["id"] for x in self.call("/api/transactions?limit=5000&q=" + urllib.parse.quote(q))[1]["transactions"]]
+        for q in ("heizungsbau", "1.234,50", "1234,5", "-1234,50", "1234.50 kühn", ">1000 heizung", "endewort", "lastschrift", "märz",
+                  "DE02 3002", "DE02 3002 0900 0106 5310 65", "mand-0815", "de98zzz", "dussdeddxxx", '"wartung heizung"', "4711"):
+            self.assertIn(tid, found(q), q)
+        for q in ("+1234,50", "<1000 heizung", "heizungsbau supermarkt", '"heizung wartung"', "notprovided"):
+            self.assertNotIn(tid, found(q), q)
+        self.assertNotIn(tid, found("30"))            # a short number: the amount or the text, never the digits of an IBAN
+        code, d = self.call("/api/transaction?id=%d" % tid)
+        self.assertEqual(code, 200)
+        self.assertEqual((d["purpose"], d["counter_iban"], d["counter_bic"], d["mandate"], d["creditor_id"], d["e2e"], d["comment"], d["booking_text"]),
+                         (long_purpose, "DE02300209000106531065", "DUSSDEDDXXX", "MAND-0815", creditor, "", "Termin im März", "Lastschrift"))
+        self.assertEqual((d["value_date"], d["booked"], d["amount"]), ("2026-10-28", True, -1234.5))
+        self.assertEqual(len(self.call("/api/transactions?q=heizungsbau")[1]["transactions"][0]["purpose"]), 140)      # the list: its start
+        for bad in ("abc", "999999999", "-1", ""):
+            self.assertEqual(self.call("/api/transaction?id=" + bad)[0], 404, bad)
+        # a column's order, either way; the list newest first otherwise
+        rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]["transactions"]
+        amounts = [x["amount"] for x in rows("sort=amount&dir=asc")]
+        self.assertEqual(amounts, sorted(amounts)); self.assertEqual([x["amount"] for x in rows("sort=amount&dir=desc")], sorted(amounts, reverse=True))
+        names = [x["name"].lower() for x in rows("sort=name&dir=asc")]
+        self.assertEqual(names, sorted(names))
+        newest = [(x["date"], x["id"]) for x in rows("")]
+        self.assertEqual(newest, sorted(newest, reverse=True)); self.assertEqual([(x["date"], x["id"]) for x in rows("sort=date&dir=asc")], newest[::-1])
+        self.assertEqual([(x["date"], x["id"]) for x in rows("sort=kaputt")], newest)
+        # more than one page, a sum of all matches
+        code, u = self.call("/api/transactions?limit=3")
+        self.assertEqual((code, len(u["transactions"])), (200, 3)); self.assertGreater(u["hits"], 3)
+        self.assertEqual(self.call("/api/transactions?limit=x")[0], 200)
+        everything = rows("")
+        self.assertEqual(len(everything), u["hits"])
+        self.assertAlmostEqual(u["sum"], round(sum(x["amount"] for x in everything if not x.get("currency")), 2), places=2)
 
     def test_umsaetze_belege_exports(self):
         self.login(); self.run_and_wait()
@@ -9392,6 +9472,51 @@ class PageLogicBrowserTest(unittest.TestCase):
         if first:
             pg.fill("#login-pw2", "sehr-geheimes-passwort")
         pg.click("#login-btn"); wait_shell(pg)
+
+    def test_transactions_list_as_in_moneymoney(self):
+        """Umsätze & Belege: a column's heading orders the list (again: the other way round, aria-sort says how), "weitere anzeigen"
+        shows more rows where the page shows only the first, the sum of the matches and of a selection, a row's details show what
+        MoneyMoney has of it (the whole purpose, the other side's IBAN)."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                amounts = lambda: pg.evaluate("[...document.querySelectorAll('#ums-table tbody tr')].map(r => +r.dataset.id).map(id => UMS.transactions.find(u => u.id === id).amount)")
+                pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.sort === 'amount' && document.querySelector('#ums-table th[aria-sort]')"); quiet(pg)
+                got = amounts(); self.assertEqual(got, sorted(got)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "ascending")
+                pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.dir === 'desc' && S.uf.sort === 'amount'"); quiet(pg)
+                got = amounts(); self.assertEqual(got, sorted(got, reverse=True)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "descending")
+                self.assertIn("Summe", pg.inner_text(".ums-hits"))
+                # the first page only: more on a click (the order kept)
+                pg.evaluate("umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
+                self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
+                pg.click("#ums-more"); until(pg, "document.querySelectorAll('#ums-table tbody tr').length > 5"); quiet(pg)
+                got = amounts(); self.assertEqual(got, sorted(got, reverse=True))
+                # a selection's sum, kept up to date
+                pg.click("#ums-table tbody tr:nth-child(1) input.sel"); pg.wait_for_selector("#sel-sum")
+                pg.click("#ums-table tbody tr:nth-child(2) input.sel"); quiet(pg)
+                two = pg.evaluate("UMS.transactions.filter(u => S.sel.has(u.id)).reduce((a, u) => a + u.amount, 0)")
+                self.assertEqual(pg.inner_text("#sel-sum"), pg.evaluate("t('ums_summe', F(%r) + ' €')" % two))
+                # the details: the whole purpose and the other side's IBAN in groups of four
+                tid = next(t.id for t in app.ledger.txs if t.counter_iban and len(t.purpose) > 0 and t.booked)
+                pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ids: [%d], title: 'T'}); S.sel.clear(); route()" % tid); pg.wait_for_selector("#ums-table tbody tr[data-id='%d']" % tid); quiet(pg)
+                pg.click("#ums-table tbody tr[data-id='%d'] td.ums-name" % tid); pg.wait_for_selector("#drawer.open .kv"); quiet(pg)
+                kv = pg.inner_text("#drawer .kv")
+                tx = next(t for t in app.ledger.txs if t.id == tid)
+                self.assertIn(tx.purpose, kv); self.assertIn(tx.counter_iban[:4] + " " + tx.counter_iban[4:8], kv); self.assertIn("IBAN Gegenpartei", kv)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
 
     def test_lock_requests_and_forms(self):
         try:

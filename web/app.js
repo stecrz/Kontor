@@ -398,7 +398,7 @@ const TIP = {hide: () => {}};
 const DEMO_OFF = new Set(['setup', 'settings', 'log']);          // pages the demo does not have (about this Mac and the real Kontor)
 const S = { tab: 'overview', mode: 'months', plan: true, real: false, all: false, collapsed: {}, csrf: null, area: null, cfEbene: 0, planEbene: 2, cfTog: {'s:operating': true},          /* at the start: main lines, income and expenses open (a level clicked: exactly that level) */ cfZeit: '12m', cfVon: null, cfBis: null, cfPieArt: 'aus',
             DATA: null, CFG: null, KONTEN: [], KATS: [], STATUS: null, steuerJahr: null, steuerEnt: null, proposal: false,
-            uf: {entity: '', year: '', account: '', q: '', ohne_beleg: false, uncategorized_flag: false, direction: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
+            uf: {entity: '', year: '', account: '', q: '', sort: 'date', dir: 'desc', ohne_beleg: false, uncategorized_flag: false, direction: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
 
 function choose(msg, opts) {
   // Rückfrage mit mehreren Antworten (statt confirm): opts = [[wert, text, klasse], ...]; Abbrechen, Escape oder daneben -> null
@@ -5924,6 +5924,7 @@ function umsQuery(f = S.uf) {
   const q = new URLSearchParams();
   const P = {entity: 'entity', year: 'year', account: 'account', q: 'q'};
   for (const k in P) if (f[k]) q.set(P[k], f[k]);
+  if (f.sort && (f.sort !== 'date' || f.dir === 'asc')) { q.set('sort', f.sort); q.set('dir', f.dir === 'asc' ? 'asc' : 'desc'); }      // a column clicked
   if (f.direction) q.set('direction', f.direction === 'aus' ? 'out' : 'in');
   if (f.ohne_beleg) q.set('without_receipt', '1'); if (f.uncategorized_flag) q.set('uncategorized', '1');
   if (f.ids && f.ids.length) q.set('ids', f.ids.join(','));          // bookings by their ids
@@ -5933,7 +5934,17 @@ function umsQuery(f = S.uf) {
   return q;
 }
 // (an answer that arrives after the page was asked to draw anew is old: the list shown stays that of the newest draw)
-async function loadUms() { const q = umsQuery(), seq = ROUTE_SEQ; q.set('limit', '400'); const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r; }
+// the newest 400 first; "Weitere anzeigen" adds more (another filter or order: 400 again)
+const UMS_STEP = 400; let umsLimit = UMS_STEP, umsKey = '';
+async function loadUms() { const q = umsQuery(), seq = ROUTE_SEQ, key = q.toString(); if (key !== umsKey) { umsKey = key; umsLimit = UMS_STEP; }
+  q.set('limit', String(umsLimit)); const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r; }
+// a column's heading: a click orders the list by it (again: the other way round) -- as in MoneyMoney and Finder
+const UMS_DIR = {date: 'desc', amount: 'asc', name: 'asc', account: 'asc', category: 'asc'};
+function umsTh(key, label, cls = '') {
+  const f = S.uf, on = (f.sort || 'date') === key, dir = on ? f.dir : UMS_DIR[key];
+  return `<th class="${cls}" ${on ? `aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button class="th-sort${on ? ' on' : ''}" data-sort="${key}" title="${esc(t('ums_sortieren'))}">${label}<span class="chev" aria-hidden="true">${on ? (dir === 'asc' ? '▲' : '▼') : ''}</span></button></th>`;
+}
+const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 async function vUmsaetze() {
   if (!S.DATA) return noData;
   await loadUms();
@@ -5957,24 +5968,45 @@ async function vUmsaetze() {
     ${f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : ''}${f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : ''}
     ${f.date_from || f.date_to || f.kats || f.ids || f.cfRows ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}
   </div></div>
-  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', UMS.transactions.length) : ''), 'ums_zeile')}</span><span class="sp"></span>
+  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '') + (UMS.hits ? ` · ${t('ums_summe', sumLine(UMS.sum, UMS.sum_other))}` : ''), 'ums_zeile')}</span><span class="sp"></span>
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
     ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
-  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
-  h += `<div class="wrap" data-ex="transactions.table"><table class="plain" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th><th>${t('datum')}</th><th class="ums-acc">${t('konto_2')}</th><th>${t('name')}</th><th class="ums-purpose">${t('verwendungszweck')}</th><th class="num">${t('betrag')}</th><th>${t('kategorie')}</th><th class="num">${t('belege')}</th></tr></thead><tbody>`
-    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap">${FD(u.date)}</td><td class="small ums-acc">${esc(u.account_name)}</td><td class="ums-name">${esc(u.name)}<div class="small muted ums-acc-m">${esc(u.account_name)}</div></td><td class="small muted ums-purpose" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}</td><td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
+  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
+  h += `<div class="wrap" data-ex="transactions.table"><table class="plain" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${umsTh('date', t('datum'))}${umsTh('account', t('konto_2'), 'ums-acc')}${umsTh('name', t('name'))}<th class="ums-purpose">${t('verwendungszweck')}</th>${umsTh('amount', t('betrag'), 'num')}${umsTh('category', t('kategorie'))}<th class="num">${t('belege')}</th></tr></thead><tbody>`
+    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${FD(u.date)}</td><td class="small ums-acc">${esc(u.account_name)}</td><td class="ums-name">${esc(u.name)}<div class="small muted ums-acc-m">${esc(u.account_name)}</div></td><td class="small muted ums-purpose" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}</td><td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
     + '</tbody></table></div>';
+  if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;
   return h;
 }
+function selSum() {          // the selected rows (on the page): in euros, other currencies each in their own
+  const sel = UMS.transactions.filter(u => S.sel.has(u.id)), other = {};
+  sel.filter(u => u.currency).forEach(u => { other[u.currency] = (other[u.currency] || 0) + u.amount; });
+  return sumLine(sel.filter(u => !u.currency).reduce((a, u) => a + u.amount, 0), other);
+}
+// the lines of a transaction's details that MoneyMoney filled in (none: not shown)
+const IBAN_FMT = s => String(s || '').replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim();
+function txDetails(x) {
+  if (!x) return '';
+  const rows = [];
+  if (x.value_date && x.value_date !== x.date) rows.push([t('wertstellung'), FD(x.value_date)]);
+  if (x.counter_iban) rows.push([t('iban_gegenseite'), `<span class="mono small">${esc(/^[A-Z]{2}\d{2}/.test(x.counter_iban) ? IBAN_FMT(x.counter_iban) : x.counter_iban)}</span>${x.counter_bic ? ` <span class="small muted">· ${esc(x.counter_bic)}</span>` : ''}`]);
+  if (x.booking_text) rows.push([t('buchungstext'), esc(x.booking_text)]);
+  if (x.mandate) rows.push([t('mandatsreferenz'), `<span class="mono small">${esc(x.mandate)}</span>`]);
+  if (x.creditor_id) rows.push([t('glaeubiger_id'), `<span class="mono small">${esc(x.creditor_id)}</span>`]);
+  if (x.e2e) rows.push([t('e2e_referenz'), `<span class="mono small">${esc(x.e2e)}</span>`]);
+  if (x.comment) rows.push([t('kommentar_mm'), `<span class="pre">${esc(x.comment)}</span>`]);
+  return rows.map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
+}
 async function openDrawer(txId) {
-  const u = UMS.transactions.find(x => x.id === txId); if (!u) return;
-  const bl = await api('/api/receipts?files=1');
+  const u0 = UMS.transactions.find(x => x.id === txId); if (!u0) return;
+  const [bl, more] = await Promise.all([api('/api/receipts?files=1'), txId > 0 ? api('/api/transaction?id=' + txId).catch(() => null) : null]);          // (a booking Kontor plans: not in MoneyMoney yet)
+  const u = more ? Object.assign({}, u0, more) : u0;
   const mine = bl.entry_list.filter(e => e.tx_id === txId), free = bl.files.filter(d => !d.linked);
   const st = S.STATUS;
   const d = $('#drawer');
   d.innerHTML = `${CLOSE_BTN}<h2>${esc(u.name)}</h2><div data-ex="transactions.detail">
-    <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div>${esc(u.purpose) || '–'}</div><div>${t('kategorie')}</div><div>${u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`}${u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : ''}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
+    <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div class="pre">${esc(u.purpose) || '–'}</div>${txDetails(more)}<div>${t('kategorie')}</div><div>${u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`}${u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : ''}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
     ${u.needs !== false ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
     <h3>${t('belege_n', mine.length)}</h3>
     ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
@@ -8255,12 +8287,16 @@ function bind(main) {
   bindF('#uf-ent', 'entity'); bindF('#uf-jahr', 'year'); bindF('#uf-konto', 'account'); bindF('#uf-ob', 'ohne_beleg', 'checked'); bindF('#uf-ok', 'uncategorized_flag', 'checked');
   const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
   $$('.seg button[data-r]', main).forEach(b => b.addEventListener('click', () => { uf.direction = b.dataset.r; route(); }));
+  $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;
+    if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
+  const um = $('#ums-more', main); if (um) um.addEventListener('click', () => { umsLimit += UMS_STEP * 5; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
   const tbl = $('#ums-table', main);
   if (tbl) {
     $$('tbody tr', tbl).forEach(tr => {
       const id = +tr.dataset.id;
       tr.addEventListener('click', e => { if (e.target.closest('input,button,a')) return; openDrawer(id); });
-      $('.sel', tr).addEventListener('change', e => { if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) route(); });
+      $('.sel', tr).addEventListener('change', e => { if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) return route();
+        const ss = $('#sel-sum', main), bn = ss && ss.closest('.banner'); if (ss) ss.textContent = t('ums_summe', selSum()); if (bn && bn.firstChild && bn.firstChild.nodeType === 3) bn.firstChild.textContent = bn.firstChild.textContent.replace(/^\d+/, S.sel.size); });
       const ab = $('.add-beleg', tr); if (ab) ab.addEventListener('click', () => pickFiles(id, false));
       tr.addEventListener('dragover', e => { e.preventDefault(); tr.classList.add('sel'); }); tr.addEventListener('dragleave', () => tr.classList.toggle('sel', S.sel.has(id)));
       tr.addEventListener('drop', async e => { e.preventDefault(); tr.classList.toggle('sel', S.sel.has(id)); await uploadFiles(id, e.dataTransfer.files); });

@@ -50,6 +50,30 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   `KONTOR_FUZZ_RANDOM=<Anzahl>` oder `KONTOR_FUZZ_MINUTES=<Minuten>`; einen Fall aus einer Fehlermeldung („seed …“) wiederholen:
   `KONTOR_FUZZ_SEED=<Nummer>`. `pytest -rs` nennt Übersprungenes.
 
+## Nachtlauf für jede Funktion
+Jede neue oder geänderte Funktion bekommt Fälle im Nachtlauf – zusätzlich zu den festen Tests, die jeder Push ausführt. Feste
+Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedacht hat (Zufallswelten, Zufallsklicks). Wohin:
+- **Anfragen, Zahlen, Listen, Suche** (was eine Seite vom Dienst liest): `tests/test_data_worlds.py` (`check_requests` und die
+  Prüfungen daneben, z. B. `check_transaction_list`) – Eigenschaften, die in jeder Welt gelten müssen (Summen gehen auf, jede
+  Sortierung hält dieselben Zeilen, eine Suche findet, was sie finden soll, und nur das); neue Felder in den Welten selbst
+  (`tests/data_worlds.py`) aus der Kennung ableiten, nicht aus dem Zufall der Welt – sonst ändern sich alle festen Fälle.
+- **Bedienung** (Knöpfe, Umschalter, Seitenfenster, Dialoge): `tests/test_clickpaths.py` – neue Bedienelemente in `TOGGLES` bzw.
+  die Schritte (`do_*`), damit die Zufallsklicks sie treffen; die Prüfung nach jedem Schritt (Überlappung, Abschneiden, Zustand
+  beim erneuten Öffnen) gilt dann von selbst.
+- **Was etwas ändert** (Zuordnen, Zurücknehmen, Regeln, Buchen, Einstellungen): `tests/test_sequences.py` (Bearbeitungsfolgen) bzw.
+  `tests/test_settings_values.py` (jeder Wert jeder Einstellung).
+- **Rechenlogik**: `tests/test_fuzz.py`, `tests/test_cashflow.py` (`random_*`), `tests/test_scenarios.py`, `tests/test_worlds.py`,
+  `tests/test_rule_worlds.py`.
+`release.py` prüft es: ist Programm geändert (`src/`, `web/app.js`, `kontor.py`), muss eine Datei aus der Matrix von `nightly.yml`
+(oder `tests/data_worlds.py`) neue Zeilen haben. Ausweg nur für Code, den der Nachtlauf nicht ausführen kann (Swift, Starter,
+Installation): `--ohne-nachtlauf "<Grund>"` – steht im Commit. Ein Fall, den eine Nacht gefunden hat, kommt nach der Korrektur in
+die Liste der festen Fälle (`FOUND`, `FOUND_CLICKS` …).
+
+**Tests werden nie gelöscht oder abgeschwächt.** Ein roter Test zeigt einen Fehler im Programm, bis sicher bewiesen ist, dass der
+Test selbst falsch war (dann mit Grund: `release.py --test-entfernt "<Name>: <warum falsch>"`, steht im Commit). `release.py`
+vergleicht die Namen aller `test_…` mit dem Stand, auf dem die Arbeit beruht; umbenannt oder verschoben mit gleichem Namen zählt
+nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue Verhalten angepasst, nicht entfernt.
+
 ## Dateien
 
 - `fixtures.py` (erfundene Daten)

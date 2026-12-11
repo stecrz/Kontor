@@ -1339,6 +1339,41 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(code, 0, out); self.assertIn("test_privacy", out); self.assertIn("1.0.1 veröffentlicht", out)
         self.assertIn("- Bilanz: Darlehen DL01 2026 2027 2028 fortgeschrieben\n", self.main_file("CHANGELOG.md") + "\n")
 
+    def test_every_change_brings_nightly_cases_and_no_test_goes(self):
+        """A change of the program needs new lines in a test the nightly run walks (its matrix names it) -- or the reason why
+        not, said in the commit; a test taken out needs the reason why it was wrong, said in the commit; moved or renamed with
+        its name kept is no test taken out."""
+        seed = self.clone("seed2")
+        self.write(seed, {".github/workflows/nightly.yml": "jobs:\n  t:\n    strategy:\n      matrix:\n        include:\n"
+                          "          - {name: \"Welten\", tests: tests/test_worlds.py, fixed: \"1000\"}\n",
+                          "tests/test_worlds.py": "def test_world():\n    assert True\n", "src/finance/calc.py": "X = 1\n"})
+        self.git(seed, "add", "-A"); self.git(seed, "commit", "-q", "-m", "1.0.0: nightly"); self.git(seed, "push", "-q", "origin", "HEAD:main")
+        self.git(self.a, "pull", "-q", "origin", "main")
+        self.write(self.a, {"src/finance/calc.py": "X = 2\n"})
+        code, out = self.release(self.a, "--check")
+        self.assertEqual(code, 1, out); self.assertIn("kein neuer Fall im Nachtlauf", out); self.assertIn("test_worlds.py", out)
+        self.write(self.a, {"tests/test_rules.py": "import app\n\ndef test_ok():\n    assert app.A == 1\n\n\ndef test_more():\n    assert True\n"})
+        self.assertEqual(self.release(self.a, "--check")[0], 1)          # (a test that does not run at night does not count)
+        self.write(self.a, {"tests/test_worlds.py": "def test_world():\n    assert True\n\n\ndef test_calc():\n    assert True\n"})
+        code, out = self.release(self.a, "--check")
+        self.assertEqual(code, 0, out)
+        # a test taken out: refused -- named with why it was wrong, it goes, and the commit says so
+        self.write(self.a, {"tests/test_rules.py": "import app\n\n\ndef test_more():\n    assert app.A == 1\n"})
+        code, out = self.release(self.a, "--check")
+        self.assertEqual(code, 1, out); self.assertIn("Test entfernt: test_ok", out)
+        self.write(self.a, {"tests/test_other.py": "import app\n\n\ndef test_ok():\n    assert app.A == 1\n"})
+        self.assertEqual(self.release(self.a, "--check")[0], 0, "moved to another file: still there")
+        os.remove(os.path.join(self.a, "tests", "test_other.py"))
+        code, out = self.release(self.a, "calc", "Entwicklung: calc", "--by", "Claude X: l", "--test-entfernt", "test_ok: prüfte A doppelt")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git(os.path.join(self.dir, "origin.git"), "log", "-1", "--format=%b", "main"), "Claude X: l\nTest entfernt: test_ok: prüfte A doppelt")
+        # code the night cannot run: with the reason, said in the commit
+        self.write(self.a, {"src/finance/calc.py": "X = 3\n"})
+        self.assertEqual(self.release(self.a, "--check")[0], 1)
+        code, out = self.release(self.a, "calc3", "Entwicklung: calc3", "--ohne-nachtlauf", "nur ein Kommentar")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Ohne neuen Fall im Nachtlauf: nur ein Kommentar", self.git(os.path.join(self.dir, "origin.git"), "log", "-1", "--format=%b", "main"))
+
     def test_a_shallow_clone_cut_off_from_main_is_told(self):
         # no commit in common with main (a shallow clone whose main was fetched with --depth): "Nichts zu veröffentlichen" and
         # exit 0 it said -- the change stayed where it was, the chat reported it published

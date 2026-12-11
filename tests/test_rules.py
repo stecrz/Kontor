@@ -705,7 +705,7 @@ class CatalogTests(unittest.TestCase):
         cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
         self.assertEqual(cat["ref_zitat"], ["„{0}“", "“{0}”"])
         self.assertEqual(cat["kategorie_zuweisen_frage_1"][0], "{0} Umsatz die Kategorie „{1}“ zuweisen?")
-        self.assertIn("first {0} shown", cat["angezeigt_filter_verfeinern"][1])
+        self.assertIn("newest {0} shown", cat["angezeigt_filter_verfeinern"][1])
         for k in ("afa_pa", "afa_prozent_pa", "ph_tls_zertifikat", "ph_tls_schluessel", "sicherung_datei"):
             self.assertNotEqual(cat[k][0], cat[k][1], k)
 

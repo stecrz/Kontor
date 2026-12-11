@@ -61,10 +61,16 @@ Einzelheiten: `docs/rules/tests.md`. Was Claude selbst prüft und mitpflegt, hä
 
 | | Kleine Version (dritte Stelle) | Großer Versionssprung (zweite Stelle) – Skill `major` |
 |---|---|---|
-| Tests | neue Tests für jede Änderung (Normal-, Sonder-, Fehlerfall; Rechenlogik mit Abstimmung auf den Cent); `release.py`: Code-Checks, betroffene Tests ohne Browser, Rechenlogik mit 400 Zufallsfällen, Starter mit Python 3.9, nichts Persönliches (auch in Betreff und Changelog), neue Browser-Tests der Änderung über `--tests` | GitHub und der letzte Nachtlauf grün; zusätzlich eigene Sonder- und Fehlerfälle, alte Funktionen gezielt nachgeprüft |
+| Tests | neue Tests für jede Änderung (Normal-, Sonder-, Fehlerfall; Rechenlogik mit Abstimmung auf den Cent), immer auch Fälle im Nachtlauf; `release.py`: Code-Checks, betroffene Tests ohne Browser, Rechenlogik mit 400 Zufallsfällen, Starter mit Python 3.9, nichts Persönliches (auch in Betreff und Changelog), neue Browser-Tests der Änderung über `--tests` | GitHub und der letzte Nachtlauf grün; zusätzlich eigene Sonder- und Fehlerfälle, alte Funktionen gezielt nachgeprüft |
 | Ansehen | geänderte Seite mit `ui-check` (Mac hell, iPhone dunkel) | jede Seite hell/dunkel, Mac/iPhone; Verlinkungen, Hilfe-Icons, Tooltips |
 | Unabhängig | `reviewer` bei neuen Wegen nach außen, Schreiben nach MoneyMoney, Zugang und Daten | `reviewer` auf alles seit dem letzten Sprung, auch Rechenlogik |
 | Mitpflegen | Texte und Tooltips de + en, `docs/ui`, deutsche Hilfe (nur der betroffene Abschnitt, nur wenn sich Bedienung oder Verhalten ändert), Fahrplan | englische Hilfe (alle seit dem letzten Sprung geänderten Abschnitte), README, Bilder für Hilfe und README, `HIGHLIGHTS.md`, Einheitlichkeit |
+
+**Nachtlauf für jede Funktion:** Jede neue oder geänderte Funktion bekommt Fälle in den Tests des Nachtlaufs (Zufallswelten,
+Klickpfade, Bearbeitungsfolgen, Einstellungen, Rechenfälle – wo was hingehört: `docs/rules/tests.md`, „Nachtlauf für jede
+Funktion“), nicht nur einen festen Test. **Tests werden nie gelöscht oder abgeschwächt** – nur, wenn sicher ist, dass der Test
+selbst falsch war, und dann mit Grund. `release.py` hält beides fest (ohne neuen Fall im Nachtlauf bzw. mit verschwundenem Test
+rot; die Auswege `--ohne-nachtlauf`/`--test-entfernt` nur mit Grund, der im Commit steht).
 
 ## Jede Änderung abschließen
 Skill `release`: `release.py` prüft, setzt auf den neuesten `main`, schreibt `VERSION` (dritte Stelle +1) und den Changelog,
