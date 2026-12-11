@@ -742,7 +742,7 @@ anhängen – nie löschen.
   gefälschte Sitzungen, fremde Geräte, die Demo, feindliche Dateien (Zip-Bomben, XML mit Entitäten, kaputte Sicherungen),
   langsame und gleichzeitige Anfragen, beschädigte Dateien im Datenordner mit Neustart; danach muss alles beim Alten und stimmig
   sein, nichts darf nach außen gehen oder ein fremdes Programm starten. Dazu Namen wie `__proto__` und unsichtbare
-  Unicode-Zeichen in den Datenwelten. Was er findet, wird behoben. (umgesetzt in 3.18.10)
+  Unicode-Zeichen in den Datenwelten. Was er findet, wird behoben. (umgesetzt in 3.18.14)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

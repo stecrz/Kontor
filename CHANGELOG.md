@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.15 (2026-12-11 22:51)
+- Entwicklung: Fahrplan und Testregeln nennen die Version der Angriffe im Nachtlauf (3.18.14)
+
 ## 3.18.14 (2026-12-11 22:50)
 - Sicherheit: doppeldeutige Anfragen (zwei Host-Zeilen, Transfer-Encoding), Ziele mit Schema und Host und Anfragen ohne HTTP/1-Statuszeile werden abgelehnt; als Host gilt nur Name und Port; jede Antwort trägt die Sicherheits-Kopfzeilen
 - Sicherheit: Kontostände aus Excel mit festen Grenzen – Zip-Bomben und riesige Tabellen legen den Dienst nicht mehr lahm; kaputte Excel- und CSV-Dateien geben eine klare Meldung

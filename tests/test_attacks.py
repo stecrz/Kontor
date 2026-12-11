@@ -849,7 +849,7 @@ class Attack:
         shutil.copytree(self.run.dir, kept)
         try:
             # an iPhone's list with "Nur mit Face ID" on: damaged, it stays closed (devices.py) -- never set aside as a file like
-            # any other, then gone (found by the review of 3.18.10: the password alone would have done from elsewhere)
+            # any other, then gone (found by the review of 3.18.14: the password alone would have done from elsewhere)
             self.run.app.store.save("devices.json", {"devices": [], "passkey_only": True})
             names = sorted(n for n in os.listdir(self.run.dir) if os.path.isfile(os.path.join(self.run.dir, n)) and n != "key.lock")
             aside_before = {n for n in names if ".damaged-" in n}

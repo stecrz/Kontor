@@ -103,7 +103,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   MoneyMoney ganz ohne Kategorien (alles zuzuordnen) bzw. alles zugeordnet (nichts zuzuordnen); ganz ohne Konten; fünfzehn
   Jahre; Namen mit HTML, Anführungszeichen, „ / “ im Kategorienamen, Emoji, Zeilenumbruch, „{0}“ und „%s“, Namen, die jedes
   Objekt in JavaScript hat (`__proto__`, `constructor`: Konto, Kategorien, Empfänger), Rechts-nach-links- und unsichtbare Zeichen,
-  ein Name mit und ohne kombinierenden Akzent (3.18.10); zwei gleichnamige
+  ein Name mit und ohne kombinierenden Akzent (3.18.14); zwei gleichnamige
   Konten in einem Bereich; eine Buchung über 0,00 und eine vorgemerkte (in keinem Saldo). Dazu prüft der Rundgang jeder Welt:
   kein Name wird als HTML gelesen, der Buchungstext steht da, wie er ist; keine Achse sagt zweimal dasselbe (`AXES`: 4000
   Zufallsbereiche durch `niceTicks`/`Fk`); in der Bereichsleiste behält ein gekürzter Name seine ersten Buchstaben, der gewählte
@@ -128,7 +128,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   nichts hängt), nie 500, nie Pythons eigene Worte in einer Fehlermeldung (`PY_TEXT`), jede Antwort mit den Sicherheits-Kopfzeilen;
   Abgelehntes ändert nichts (Kontors Dateien, MoneyMoney) und verrät nichts; nichts geht nach außen, kein Programm startet außer
   `OWN_PROGRAMS`, kein Pfad verlässt Kontors Ordner (ein Kanarienordner, auf den jeder Pfad der Angriffe zeigt); MoneyMoney bekommt
-  nur Erlaubtes; am Ende des Falls Bericht, jede Anfrage der Seiten und ein Neustart. Gefunden damit (3.18.10): einzelne Surrogate
+  nur Erlaubtes; am Ende des Falls Bericht, jede Anfrage der Seiten und ein Neustart. Gefunden damit (3.18.14): einzelne Surrogate
   und tief verschachteltes JSON ließen die Verbindung ohne Antwort enden, der Excel-Leser für Kontostände ohne jede Grenze
   (Zip-Bombe, Zelle in Zeile 999.999.999) und mit internem Fehler bei kaputter Datei, CSV mit losem CR, eine beschädigte Datei
   außer Einstellungen/Zustand/Anmeldung legte bis zum Beiseitelegen jede Anfrage lahm, die sie brauchte, zwei Host-Zeilen
