@@ -2448,7 +2448,7 @@ class AppTests(_AppBase):
             self.app.config.setdefault("schedule", {})["automatic"] = True
             depot["balance"][0][0] += 1000; self.app.capture(); self.assertIsNotNone(self.app.mm_retry_at)
             import time as _t
-            self.assertGreater(self.app.mm_retry_at, _t.time() + 30)            # erst wenn MoneyMoney fertig abgerufen hat
+            self.assertGreater(self.app.mm_retry_at, _t.time() + 20)            # erst wenn MoneyMoney fertig abgerufen hat
             self.app.do_run(True, force=False); self.assertIsNone(self.app.mm_retry_at)   # Lauf (Testmodus) hat den Stand gelesen
             self.app.capture(); self.assertIsNone(self.app.mm_retry_at)          # -> kein zweiter Lauf hinterher
             # Mac schlief (kein Abruf seit dem letzten Lauf) -> keine Meldung
@@ -2698,6 +2698,128 @@ class AppTests(_AppBase):
             self.assertTrue(H._sqlite_lib().sqlite3_deserialize)
         finally:
             H.sys = real
+
+    def test_abgleich_nach_abruf(self):
+        """Ein Abruf in MoneyMoney: abgleichen, sobald jedes abgerufene Konto neu abgerufen ist -- auch ueber einen Abgleich
+        mittendrin hinweg (Codes fuer die letzten Banken); sonst 30 s nach dem letzten neuen Stand; seit Wochen nicht abgerufene
+        Konten zaehlen nicht; zurueck zu Kontor: sofort."""
+        import service as MA
+        import time as _t
+        self.login()
+        self.run_and_wait()
+        old = MA.is_running; MA.is_running = lambda: True
+        try:
+            self.app.config.setdefault("schedule", {})["automatic"] = True
+            online = sorted(self.app._online())
+            self.assertGreaterEqual(len(online), 3, online)
+            accs = {a["uuid"]: a for a in MockBridge.state["accounts"]}
+            fetch = lambda u, h=1: accs[u].__setitem__("refreshTimestamp", accs[u]["refreshTimestamp"] + timedelta(hours=h))
+            self.app.capture()                                                        # Kontor's own bookings (offline accounts):
+            self.assertIsNone(self.app._round_since)                                  # no fetch in MoneyMoney
+            self.app._sync_new_data()
+            self.app.capture(); self.assertIsNone(self.app.mm_retry_at)                # nichts Neues
+            self.assertEqual(self.app._next_look(), 30)
+            fetch(online[0]); self.app.capture()                                      # der Abruf beginnt: noch nicht alle
+            self.assertTrue(_t.time() + 25 < self.app.mm_retry_at <= _t.time() + 30.5)
+            self.assertIsNotNone(self.app._round_since); self.assertEqual(self.app._next_look(), 10)
+            self.app._sync_new_data()                                                 # Abgleich mittendrin (nach den 30 s)
+            self.assertIsNone(self.app.mm_retry_at); self.assertIsNotNone(self.app._round_since)
+            for u in online[1:-1]:
+                fetch(u)
+            self.app.capture(); self.assertGreater(self.app.mm_retry_at, _t.time() + 25)
+            fetch(online[-1]); self.app.capture()                                     # das letzte Konto: sofort
+            self.assertLessEqual(self.app.mm_retry_at, _t.time()); self.assertIsNone(self.app._round_since)
+            self.assertEqual(self.app._next_look(), 1)
+            self.app._sync_new_data(); self.assertIsNone(self.app.mm_retry_at)
+            # an account last fetched weeks before the others (connection dead) is not waited for
+            fetch(online[0], -24 * 30); self.app._sync_new_data()
+            for u in online[1:]:
+                fetch(u)
+            self.app.capture(); self.assertLessEqual(self.app.mm_retry_at, _t.time())
+            self.app._sync_new_data()
+            # a fetch never through (a code not entered): not waited for after ROUND_MAX
+            fetch(online[1]); self.app.capture(); self.app._round_since -= MA.ROUND_MAX + 1
+            self.app.capture(); self.assertIsNone(self.app._round_since)
+            self.app._sync_new_data()
+            # back to Kontor with new data: synced at once, without the wait
+            fetch(online[1]); self.app.capture(); self.assertGreater(self.app.mm_retry_at, _t.time() + 25)
+            n = self.app.last_run_at; self.app._captured_at = 0
+            code, r = self.call("/api/sync/look", {}); self.assertEqual((code, r["started"]), (200, True))
+            for _ in range(100):
+                if self.app.mm_retry_at is None and not self.app.running and self.app.last_run_at != n:
+                    break
+                _t.sleep(0.05)
+            self.assertIsNone(self.app.mm_retry_at); self.assertNotEqual(self.app.last_run_at, n)
+            # a sync read the first accounts before any look saw them (schedule, "Sync"): the rest fetched -> still at once
+            self.app._round_since = None                                              # (the fetch before: through)
+            new = max(accs[u]["refreshTimestamp"] for u in online) + timedelta(hours=1)
+            accs[online[0]]["refreshTimestamp"] = new; self.app._sync_new_data(); self.assertIsNone(self.app._round_since)
+            for u in online[1:]:
+                accs[u]["refreshTimestamp"] = new + timedelta(minutes=4)
+            self.app.capture(); self.assertLessEqual(self.app.mm_retry_at, _t.time())
+            self.app._sync_new_data()
+            # an account deleted in MoneyMoney is no fetch
+            gone = accs[online[-1]]; MockBridge.state["accounts"].remove(gone)
+            self.app.capture(); self.assertIsNone(self.app._round_since); self.assertGreater(self.app.mm_retry_at, _t.time() + 25)
+            MockBridge.state["accounts"].append(gone); self.app._sync_new_data()
+            # MoneyMoney changing while read: "unavailable", again in a minute -- coming back to Kontor does not sync meanwhile
+            fetch(online[1]); self.app.capture()
+            busy = lambda *a, **k: {"status": "unavailable", "text": "busy"}
+            real_run, self.app.do_run = self.app.do_run, busy
+            try:
+                self.app._sync_new_data()
+                self.assertEqual(self.app.retry_reason, "available again"); self.assertGreater(self.app.mm_retry_at, _t.time() + 50)
+                ran = []; self.app.do_run = lambda *a, **k: ran.append(1) or {"status": "ok"}
+                self.app._captured_at = _t.time(); self.assertTrue(self.app.look_now()); _t.sleep(0.3)
+                self.assertEqual(ran, [])
+            finally:
+                self.app.do_run = real_run
+            self.app._sync_new_data()
+            # MoneyMoney locked with new data waiting: looked at as usual (30 s), not every 10 s all night
+            fetch(online[1]); self.app.capture(); self.assertEqual(self.app._next_look(), 10)
+            self.app.mm_probe = (_t.time(), True); self.assertGreater(self.app._next_look(), 29)
+            self.app.mm_probe = (_t.time(), False); self.app._sync_new_data()
+            self.app.config["schedule"]["automatic"] = False                         # automatic sync off: nothing
+            code, r = self.call("/api/sync/look", {}); self.assertEqual((code, r["started"]), (200, False))
+            self.assertEqual(self.app._next_look(), 30)
+        finally:
+            MA.is_running = old
+
+    def test_lesen_waehrend_abruf(self):
+        """MoneyMoney aendert sich, waehrend Kontor liest (Abruf laeuft): das Gelesene wird verworfen und neu gelesen; aendert es
+        sich jedes Mal, wird nichts uebernommen -- weder Stand noch Buchungen."""
+        import core as C
+        self.login()
+        self.run_and_wait()
+        orig = MockBridge.export_accounts
+        calls = {"n": 0, "always": False}
+        acc = [a for a in MockBridge.state["accounts"] if not a.get("group")][-1]
+
+        def moving(self_):
+            calls["n"] += 1
+            if calls["always"] or calls["n"] == 2:                            # between the reads of a fetch: a bank fetched
+                acc["balance"][0][0] += 1
+            return orig(self_)
+        MockBridge.export_accounts = moving
+        try:
+            led = C.fetch(MockBridge(), self.app.config, date.today())
+            self.assertEqual(calls["n"], 4)                                    # read twice: before and after each
+            self.assertEqual(led.acc_sig, C.account_sig(C.accounts_from_export(orig(None))))
+            calls.update(n=0, always=True)
+            with self.assertRaises(C.MoneyMoneyBusy):
+                C.fetch(MockBridge(), self.app.config, date.today())
+            self.assertEqual(calls["n"], 2 * C.SETTLE_TRIES)
+            k = len(MockBridge.instances)
+            res = C.run_once(self.store, self.app.config, date.today(), False, True, MockBridge, with_report=False, report=False)
+            self.assertEqual(res["status"], "unavailable"); self.assertIn("MoneyMoney", res["text"])
+            self.assertFalse(any(b.written for b in MockBridge.instances[k:]))       # nothing booked on what was read
+            self.assertNotIn("_ledger", res)
+            with self.assertRaises(C.MoneyMoneyBusy):
+                C.refresh_accounts(MockBridge(), self.app.ledger, self.app.config, date.today(), set(list(self.app.ledger.accounts)[:2]))
+            calls.update(n=0, always=False)
+            self.assertTrue(C.refresh_accounts(MockBridge(), self.app.ledger, self.app.config, date.today(), set(list(self.app.ledger.accounts)[:2])).accounts)
+        finally:
+            MockBridge.export_accounts = orig
 
     def test_lesefehler_wird_gemeldet(self):
         """MoneyMoney laeuft, Kontor kann aber nicht lesen (z. B. Berechtigung) -> Hinweis; erfolgreiches Lesen nimmt ihn zurueck."""

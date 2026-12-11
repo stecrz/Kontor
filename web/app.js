@@ -1057,6 +1057,11 @@ async function revalidate() {
   if (!s.signed_in && !loginShown) { SESSION = s; S.csrf = null; showLogin(); }
   else if (!s.signed_in && loginShown && s.touchid && !s.setup_needed) { SESSION = s; tryTouchId(true); }
   else if (s.signed_in && loginShown) { SESSION = s; S.csrf = s.csrf; await enterApp(); }
+  else if (s.signed_in && IS_LOCAL && !demoOn() && S.csrf) lookMM();
+}
+function lookMM() {
+  // back to Kontor at the Mac: new data in MoneyMoney synced now, not after the wait for the fetch there (App.look_now) -- the status follows
+  api('/api/sync/look', {}).then(r => { if (r && r.started) setTimeout(() => pollStatus().catch(() => {}), 2500); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revalidate(); });
 window.addEventListener('focus', revalidate);

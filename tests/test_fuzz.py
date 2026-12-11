@@ -228,6 +228,89 @@ class FuzzTests(unittest.TestCase):
                 self.scenario(seed)
 
 
+class FetchRounds(unittest.TestCase):
+    """A fetch in MoneyMoney while Kontor looks and reads (service: App.capture, core.all_fetched, core.fetch): random accounts,
+    fetched in random order and at random moments, accounts left behind for weeks, deleted ones, MoneyMoney changing while Kontor
+    reads."""
+
+    def test_random_fetches(self):
+        for seed in F.fuzz_seeds("Abruf in MoneyMoney"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.rounds(seed)
+                self.reads(seed)
+
+    def rounds(self, seed: int) -> None:
+        """Through exactly once the last account still waited for is fetched -- never before, whatever the order, however long
+        ago the fetch before was, whoever is left behind (more than a week behind it: not waited for), deleted or kept by hand,
+        whoever read the first accounts (a look or a sync); a fetch of fewer accounts never is."""
+        from datetime import datetime as dt
+        r = random.Random(seed)
+        t0 = dt(2026, 11, 4, 8, 0) + timedelta(minutes=r.randrange(0, 60 * 24 * 30))
+        online = ["on%d" % i for i in range(r.randint(1, 9))]
+        prev = t0 - timedelta(minutes=r.choice((r.randrange(11, 120), r.randrange(120, 60 * 24 * 6), r.randrange(60 * 24 * 8, 60 * 24 * 90))))
+        before = {u: prev - timedelta(seconds=r.randrange(0, 300)) for u in online}                   # the fetch before
+        behind = set(r.sample(online, r.randint(1, len(online) - 1)) if len(online) > 1 and r.random() < 0.4 else [])
+        for u in sorted(behind):                                   # (sorted: the same case in every process)
+            before[u] = prev - timedelta(days=r.randint(8, 400))                                       # a connection dead for weeks
+        manual = {"off%d" % i: t0 - timedelta(days=r.randint(0, 50)) for i in range(r.randint(0, 3))}  # kept by hand: never waited for
+        gone = r.choice(online) if len(online) > 2 and r.random() < 0.2 else None
+        now = dict(before, **manual)
+        if gone:
+            now.pop(gone)
+        waited = [u for u in online if u not in behind and u != gone]
+        if not waited:
+            return
+        order = r.sample(waited, len(waited)) + r.sample(sorted(behind), r.randint(0, len(behind)))
+        if r.random() < 0.3:                                       # a fetch of some accounts only (one by hand): never through
+            order = order[:r.randint(0, len(waited) - 1)]
+        keep = r.choice(waited)                                    # the fetch before as Kontor saw it (after a restart not every
+        seen = {u: t for u, t in before.items() if u == keep or r.random() < 0.8}     # account's: one at least)
+        at = t0
+        for i, u in enumerate(order):
+            at += timedelta(seconds=r.randint(1, 50))              # one fetch of all: well inside ten minutes
+            now[u] = at
+            for m in list(manual):
+                if r.random() < 0.1:
+                    now[m] = at                                    # a booking in a manual account moves its time too
+            fetched = set(order[:i + 1])
+            self.assertEqual(core.all_fetched(now, set(online), seen, 600, 7), set(waited) <= fetched,
+                             "seed %d: after %s of %s (behind %s, gone %s, before %s)" % (seed, sorted(fetched), waited, sorted(behind), gone, prev))
+
+    def reads(self, seed: int) -> None:
+        """MoneyMoney changes at random while Kontor reads: what fetch gives back is always one state -- the accounts after the
+        read as before it --, or nothing at all (MoneyMoneyBusy) when it changed during every read."""
+        r = random.Random(seed)
+        p = r.choice((0.0, 0.2, 0.5, 0.9, 1.0))
+        accounts = F.accounts_raw({})
+        plain = [a for a in accounts if not a.get("group")]
+        txs = F.ga_transactions(TODAY)
+        seen = {"changes": 0}
+
+        class Moving:
+            def export_accounts(self):
+                if r.random() < p:                                 # a bank fetched meanwhile
+                    a = r.choice(plain)
+                    a["balance"][0][0] += r.choice((-1, 1)) * r.randint(1, 10 ** 6) / 100
+                    if a.get("refreshTimestamp") is not None and r.random() < 0.5:
+                        a["refreshTimestamp"] += timedelta(seconds=r.randint(1, 600))
+                    seen["changes"] += 1
+                return copy.deepcopy(accounts)
+
+            def export_transactions(self, from_date, to_date=None, account=None):
+                return [t for t in txs if not account or t["accountUuid"] == account]
+
+            def export_portfolio(self, uuid):
+                return []
+
+        try:
+            led = core.fetch(Moving(), config_for_test(), TODAY, with_portfolio=r.random() < 0.5)
+        except core.MoneyMoneyBusy:
+            self.assertGreaterEqual(seen["changes"], core.SETTLE_TRIES, "seed %d: given up without changes" % seed)
+            return
+        self.assertEqual(led.acc_sig, core.account_sig(core.accounts_from_export(copy.deepcopy(accounts))),
+                         "seed %d: a state read while MoneyMoney changed was used" % seed)
+
+
 class Seeds(unittest.TestCase):
     """Which cases a random test runs: the fixed ones, those found before, and new ones drawn anew every run; one again by its number."""
 

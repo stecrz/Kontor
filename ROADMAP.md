@@ -762,6 +762,13 @@ anhängen – nie löschen.
   „Barvermögen“ (wörtlich nur Bargeld, im Alltag mal mit Wertpapieren; „…vermögen“ neben „Nettovermögen“ verwechselbar) und
   „Liquidität“ (kollidiert mit „Liquides Vermögen“ = Zahlungsmittel + Wertpapiere; Lehrbücher zählen marktgängige Wertpapiere
   teils zur Liquidität ersten Grades). (umgesetzt in 3.18.20)
+- **Abruf in MoneyMoney nicht aus Kontor auslösen** (Nutzer, 2026-12-11): MoneyMoneys Skript-Schnittstelle kennt weder Abrufen
+  noch Entsperren; der einzige Weg wäre Fernbedienung über die Mac-Freigabe „Bedienungshilfen“ – abgelehnt, zu unsicher (damit
+  könnte Kontor jede App bedienen, auch Überweisungen absenden). Codes (SMS-TAN, App-Freigabe wie Trade Republic, Login-TAN wie
+  ERGO) gibt er weiter in MoneyMoney ein, er ruft immer alle Konten ab. Stattdessen gleicht Kontor danach von selbst ab, ohne
+  „Sync“: sofort, sobald jedes abgerufene Konto neu abgerufen ist, sonst 30 s nach dem letzten neuen Stand (statt 45 s – ein
+  weiterer Abgleich danach ist in Ordnung), und sofort beim Wechsel zu Kontor am Mac. Bedingung: kein halber Stand – ändern sich
+  Kontostände oder Abrufzeiten in MoneyMoney während des Lesens, verwirft Kontor das Gelesene und liest neu. (umgesetzt in 3.18.22)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

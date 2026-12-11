@@ -492,12 +492,33 @@ def _base_txs(base: Ledger, accounts: Dict[str, Account], fresh_ids: set, cut: d
     return out
 
 
+SETTLE_TRIES = 3          # reads of MoneyMoney in a row that may find it changed meanwhile (fetch, refresh_accounts) -- then MoneyMoneyBusy
+
+
+class MoneyMoneyBusy(MoneyMoneyError):
+    """MoneyMoney changed each time while Kontor read (a fetch running there): nothing read is used."""
+
+
 def fetch(bridge: Bridge, config: dict, today: date, with_portfolio: bool = False, progress: Optional[Callable[[str], None]] = None,
           base: Optional[Ledger] = None, full: bool = True) -> Ledger:
     """Konten, Umsaetze und ggf. Depotbestaende aus MoneyMoney lesen. progress(schritt) meldet den laufenden Schritt.
     full=False und ein vollstaendiger letzter Stand (base, gleicher Zeitraum): nur die letzten INCREMENT_DAYS Tage lesen und
     mit den aelteren Umsaetzen aus base zusammenfuehren. Aenderungen an aelteren Umsaetzen in MoneyMoney kommen mit dem
-    naechsten vollstaendigen Lesen (siehe App.full_read_due)."""
+    naechsten vollstaendigen Lesen (siehe App.full_read_due).
+    Used only when MoneyMoney did not change meanwhile: its list of accounts (balances, fetch times) after the read is the one
+    before it -- else a fetch running there may have left the balance of before and the transactions of after (or the other way
+    round). Then read again, SETTLE_TRIES times in all; changed every time: MoneyMoneyBusy, nothing read is used."""
+    for n in range(SETTLE_TRIES):
+        ledger = _fetch_once(bridge, config, today, with_portfolio, progress, base, full)
+        if account_sig(accounts_from_export(bridge.export_accounts())) == ledger.acc_sig:
+            return ledger
+        log.info("MoneyMoney changed while Kontor read it (%d of %d) -- %s", n + 1, SETTLE_TRIES,
+                 "reading again" if n + 1 < SETTLE_TRIES else "nothing taken")
+    raise MoneyMoneyBusy(tr("s_moneymoney_ruft_gerade_ab"))
+
+
+def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool, progress: Optional[Callable[[str], None]],
+                base: Optional[Ledger], full: bool) -> Ledger:
     step = progress or (lambda _s: None)
     step("accounts")
     accounts = accounts_from_export(bridge.export_accounts())
@@ -620,9 +641,15 @@ def _read_accounts(bridge: Bridge, since: date, uuids: set) -> Tuple[List[Tx], s
 def refresh_accounts(bridge: Bridge, base: Ledger, config: dict, today: date, uuids: set) -> Ledger:
     """The last state with only some accounts read again (balance, transactions since the start of the period); the others
     stay as read last. Kontor's own bookings kept until the next full read are replaced by what is in MoneyMoney now."""
-    now = accounts_from_export(bridge.export_accounts())
     since = getattr(base, "since", None) or earliest_needed(config, today)
-    fresh, got = _read_accounts(bridge, since, uuids)
+    for n in range(SETTLE_TRIES):                 # as fetch: only a read MoneyMoney did not change meanwhile
+        now = accounts_from_export(bridge.export_accounts())
+        fresh, got = _read_accounts(bridge, since, uuids)
+        if account_sig(accounts_from_export(bridge.export_accounts())) == account_sig(now):
+            break
+        log.info("MoneyMoney changed while Kontor read it (%d of %d)", n + 1, SETTLE_TRIES)
+    else:
+        raise MoneyMoneyBusy(tr("s_moneymoney_ruft_gerade_ab"))
     accs = dict(base.accounts)
     for u in got:
         if u in now:
@@ -642,6 +669,29 @@ def refresh_accounts(bridge: Bridge, base: Ledger, config: dict, today: date, uu
 def account_sig(accounts: Dict[str, Account]) -> tuple:
     """Salden und Abrufzeiten aller Konten -- aendert sich, sobald MoneyMoney neue Daten hat."""
     return tuple(sorted((a.uuid, a.balance, a.refresh.isoformat() if a.refresh else "") for a in accounts.values() if not a.group))
+
+
+def fetched_at(accounts: Dict[str, Account]) -> Dict[str, datetime]:
+    """When MoneyMoney last fetched each account (no groups; an account without a fetch time is left out)."""
+    return {a.uuid: a.refresh for a in accounts.values() if not a.group and a.refresh is not None}
+
+
+def all_fetched(now: Dict[str, datetime], online: set, prev: Dict[str, datetime], window_seconds: int = 600,
+                stale_days: int = 7) -> bool:
+    """Has MoneyMoney fetched every account it fetches in the fetch running now -- is it through? now: when each account was
+    fetched last (fetched_at); online: the accounts MoneyMoney fetches (Ledger.fetch_kind); prev: when each account had been
+    fetched before its latest fetch, as far as known. Through when each of them was fetched at most window_seconds before the
+    latest one -- one fetch of all accounts, on MoneyMoney's own clock (whoever read it first, a look or a sync). Not waited
+    for: an account fetched more than stale_days before the latest one of the fetch before (a dead connection, a closed
+    account) -- however long ago that fetch was. Nothing to go by: no."""
+    known = {u: t for u, t in now.items() if u in online}
+    if not known:
+        return False
+    start = max(known.values()) - timedelta(seconds=window_seconds)
+    earlier = [t if t < start else prev.get(u) for u, t in known.items()]        # the fetch before this one
+    earlier = [t for t in earlier if t is not None and t < start]
+    dead = max(earlier) - timedelta(days=stale_days) if earlier else None
+    return all(t >= start or (dead is not None and t < dead) for t in known.values())
 
 
 def ledger_fp(ledger: Ledger) -> str:
@@ -675,6 +725,8 @@ def unavailable_text(e: Exception) -> Optional[str]:
         return tr("s_moneymoney_ist_gesperrt_bitte_in")
     if isinstance(e, MoneyMoneyNotPermitted):
         return (tr("s_keine_berechtigung_moneymoney_zu_steue"))
+    if isinstance(e, MoneyMoneyBusy):
+        return tr("s_moneymoney_ruft_gerade_ab")
     return None
 
 

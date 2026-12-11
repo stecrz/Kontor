@@ -70,7 +70,7 @@ from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
-from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
+from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
                      immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, role_label
@@ -123,6 +123,17 @@ def said(e: Exception) -> str:
     value no check expected would otherwise show (a limit of "abc" in a query, a date that is none)."""
     text = str(e)
     return tr("s_ungueltige_anfrage") if not text or _PY_WORDS.search(text) else text
+
+
+# Sync after a fetch in MoneyMoney (App.capture): at once when every account it fetches has been fetched anew; else this many
+# seconds after the last new state seen (more after that: a sync again), at the latest SETTLE_MAX after the first one
+SETTLE_SECONDS = 30
+SETTLE_MAX = 180
+ROUND_LOOK = 10                    # while MoneyMoney fetches (new data seen, the sync not run yet): a look this often
+ROUND_STALE_DAYS = 7               # an account fetched that much before the latest one is not waited for (connection dead, account closed)
+ROUND_MAX = 600                    # a fetch in MoneyMoney not through after this long (a code not entered): not waited for any more;
+                                   # ... and how far apart the fetch times of one fetch of all accounts may lie (core.all_fetched)
+LOOK_AGAIN = 5                     # back to Kontor (/api/sync/look): no new look when the last one is younger than this
 PLAN_PARAMS = ("horizon_months", "inflation_percent_pa", "income_increase_percent_pa",
                "expense_increase_percent_pa", "return_percent_pa", "fi_real_return_percent")
 
@@ -832,6 +843,11 @@ class App:
         self._capture_sig: Optional[tuple] = None      # zuletzt gesehener Kontenstand (Konto, Saldo, Abrufzeit)
         self._captured_once = False                     # erster Schnellabgleich seit dem Start erledigt (Lueckenpruefung)
         self._change_since: Optional[float] = None      # seit wann MoneyMoney neue Daten zeigt (Abruf laeuft evtl. noch)
+        self._capture_refresh: Dict[str, datetime] = {}  # ... when MoneyMoney had fetched each account at the state last seen
+        self._round_since: Optional[float] = None        # since when a fetch runs in MoneyMoney (None: none seen; all fetched: sync at once)
+        self._prev_refresh: Dict[str, datetime] = {}     # ... when each account had been fetched before its latest fetch (core.all_fetched)
+        self._capture_lock = threading.Lock()            # one quick look at a time (the scheduler's, the one on coming back to Kontor)
+        self._captured_at = 0.0
         self.retry_reason = ""
         self._assistant = None                          # created with its first use (assistant.py)
         self._assistant_lock = threading.Lock()
@@ -1937,6 +1953,7 @@ class App:
         sig = getattr(ledger, "acc_sig", None)
         if sig is not None:
             self._capture_sig = sig
+            self._note_fetched(fetched_at(ledger.accounts))
             self._change_since = None
             if self.retry_reason == "new data":
                 self.mm_retry_at = None
@@ -1944,6 +1961,17 @@ class App:
     def capture(self) -> None:
         """Schnellabgleich: sobald MoneyMoney offen und entsperrt ist, nur die Kontenliste lesen (unter einer Sekunde) und die
         Staende merken. So reicht auch ein kurzer Blick in MoneyMoney; geaenderte Daten loesen danach den vollen Abgleich aus."""
+        if not self._capture_lock.acquire(blocking=False):      # a look is on its way (the scheduler's or on coming back)
+            return
+        try:
+            self._capture()
+        finally:
+            self._captured_at = time.time()
+            self._capture_lock.release()
+
+    def _capture(self) -> None:
+        if self._round_since is not None and time.time() - self._round_since > ROUND_MAX:
+            self._round_since = None
         self._mm_seen = is_running()
         if self.running or not self._mm_seen:
             return
@@ -1955,7 +1983,7 @@ class App:
                 self.mm_probe = (time.time(), True)
                 if not self._mm_locked_logged:
                     self._mm_locked_logged = True
-                    log.info("MoneyMoney is locked -- checking quietly every 30 s until it is unlocked")
+                    log.info("MoneyMoney is locked -- checking quietly until it is unlocked")
             elif not isinstance(e, MoneyMoneyNotRunning):
                 # MoneyMoney lief, Kontor konnte aber nicht lesen (z. B. Berechtigung) -> sichtbar machen, sonst fehlen Staende
                 msg = str(e)[:200]
@@ -1976,18 +2004,90 @@ class App:
         first = not self._captured_once
         self._captured_once = True
         known = self._capture_sig is not None
+        before, now_at = self._capture_refresh, fetched_at(accs)
         self._capture_sig = sig
+        self._note_fetched(now_at)
         today = date.today()
         self.store.update("state.json", lambda cur: record_snapshot(cur.setdefault("snapshots", {}), accs.values(), today), {})
         if first:
             self._check_gaps(accs)
         if known and (self.config.get("schedule") or {}).get("automatic", True):
-            # neue Daten in MoneyMoney: vollstaendig abgleichen, sobald der Abruf dort fertig ist (Stand 45 s unveraendert,
-            # spaetestens 3 Minuten nach der ersten Aenderung) -- sonst liefe bei jeder einzelnen Bank ein eigener Abgleich
+            # neue Daten in MoneyMoney: vollstaendig abgleichen, sobald der Abruf dort fertig ist -- sofort, wenn jedes Konto, das
+            # MoneyMoney abruft, neu abgerufen ist; sonst SETTLE_SECONDS nach dem letzten neuen Stand (kommt danach noch etwas:
+            # ein weiterer Abgleich), spaetestens SETTLE_MAX nach der ersten Aenderung. Was waehrend des Lesens noch kommt,
+            # verwirft das Lesen selbst (core.fetch: Kontenliste davor und danach gleich)
             now = time.time()
-            self._change_since = self._change_since or now
-            self.mm_retry_at = min(now + 45, self._change_since + 180)
+            if self._change_since is None or now - self._change_since > SETTLE_MAX:      # (one left from a sync that could not run)
+                self._change_since = now
+            online = self._online()
+            if self._round_since is None and any(u in now_at and now_at[u] > t for u, t in before.items() if u in online):
+                self._round_since = now                                  # an account fetched anew: a fetch runs there
+            done = self._round_since is not None and all_fetched(now_at, online, self._prev_refresh, ROUND_MAX, ROUND_STALE_DAYS)
+            if done:
+                self._round_since = None
+            self.mm_retry_at = now if done else min(now + SETTLE_SECONDS, self._change_since + SETTLE_MAX)
             self.retry_reason = "new data"
+
+    def _note_fetched(self, now_at: Dict[str, datetime]) -> None:
+        """The fetch times as read now (a look or a sync): an account fetched anew keeps the time before in _prev_refresh."""
+        for u, t in now_at.items():
+            old = self._capture_refresh.get(u)
+            if old is not None and old != t:
+                self._prev_refresh[u] = old
+        self._capture_refresh = now_at
+
+    def _online(self) -> set:
+        """The accounts MoneyMoney fetches, as the last full read shows them (Datenstand: "online"; your own choice first)."""
+        led = self.ledger
+        if led is None:
+            return set()
+        try:
+            return {u for u, a in led.accounts.items() if not a.group and led.fetch_kind(u, self.config)[0] == "online"}
+        except Exception:  # pragma: no cover - a reference that does not resolve: then nothing is waited for
+            return set()
+
+    def _next_look(self) -> float:
+        """Seconds until the scheduler looks again: 30 while MoneyMoney runs, else 60; while a fetch runs there or new data
+        wait for their sync every ROUND_LOOK s -- and never past the moment that sync is due. At least a second."""
+        wait = 30.0 if self._mm_seen else 60.0
+        if not (self.config.get("schedule") or {}).get("automatic", True):
+            return wait
+        if self._mm_seen and self.mm_probe[1] is not True and (self._change_since is not None or self._round_since is not None):
+            wait = ROUND_LOOK                            # (not while MoneyMoney is locked: then as usual)
+        if self.mm_retry_at is not None:
+            wait = min(wait, self.mm_retry_at - time.time())
+        return max(1.0, wait)
+
+    def _sync_new_data(self, again: bool = True) -> dict:
+        """The sync the schedule or new data in MoneyMoney asks for (as set: test run or booking). MoneyMoney not available (or
+        changing while read), a sync running: again in a minute (again=False: not -- the sync running reads it); coming back to
+        Kontor does not ask again meanwhile (look_now: only for new data)."""
+        self.mm_retry_at = None
+        self._change_since = None
+        res = self.do_run(None, force=False)
+        if res.get("status") == "unavailable" or (again and res.get("status") == "already_running"):
+            self.mm_retry_at = time.time() + 60
+            self.retry_reason = "available again"
+        return res
+
+    def look_now(self) -> bool:
+        """Kontor in front again at the Mac (/api/sync/look): look in MoneyMoney now and, with new data there, sync now --
+        whoever comes back wants to see it; the wait for the fetch to be through is for when nobody looks. In the background (an
+        open dialog in MoneyMoney may keep the look waiting). False: nothing to do (automatic sync off, a sync running)."""
+        if not (self.config.get("schedule") or {}).get("automatic", True) or self.running or not self.store.is_open:
+            return False
+
+        def go() -> None:
+            try:
+                if time.time() - self._captured_at >= LOOK_AGAIN:
+                    self.capture()
+                if self.mm_retry_at is not None and self.retry_reason == "new data" and not self.running:
+                    log.debug("Back to Kontor: sync after new data in MoneyMoney")
+                    self._sync_new_data(again=False)
+            except Exception:  # pragma: no cover - the scheduler's look follows as usual
+                log.exception("Look on coming back")
+        threading.Thread(target=go, name="kontor-look", daemon=True).start()
+        return True
 
     def _check_gaps(self, accs: Dict) -> None:
         """Hat MoneyMoney ein Depot abgerufen, waehrend Kontor nicht lief, koennen Monatsend-Staende dazwischen fehlen
@@ -2079,20 +2179,18 @@ class App:
                         self.last_run_at = time.time()
                         self.mm_retry_at = time.time() + 60
                         self.retry_reason = "available again"
+                        self._change_since = None
                     elif self.moneymoney_gesperrt(max_age=0) is not None and self.moneymoney_gesperrt() is not False:
                         if due:
                             log.debug("Scheduler: run due, but MoneyMoney is locked -- checking every minute")
                         self.last_run_at = time.time()
                         self.mm_retry_at = time.time() + 60
                         self.retry_reason = "available again"
+                        self._change_since = None
                     else:
                         log.debug("Scheduler: run %s", "due" if due else ("after new data in MoneyMoney" if self.retry_reason == "new data"
                                                                          else "catching up (MoneyMoney available again)"))
-                        self.mm_retry_at = None
-                        self._change_since = None
-                        res = self.do_run(None, force=False)
-                        if res.get("status") in ("unavailable", "already_running"):     # z. B. Neuberechnung lief gerade
-                            self.mm_retry_at = time.time() + 60
+                        self._sync_new_data()                    # (unavailable, a sync running: again in a minute)
                 up = self.config.get("updates", {}) or {}
                 every = {"daily": 86400, "weekly": 7 * 86400}.get(up.get("check_mode") or "daily")      # "aus": nie
                 wait = every if every and not (self.update_info or {}).get("error") else 7200                   # offline/Fehler: in 2 h erneut
@@ -2122,7 +2220,7 @@ class App:
                     self.capture()
             except Exception:  # pragma: no cover
                 log.exception("Quick capture")
-            self.stop.wait(30 if self._mm_seen else 60)
+            self.stop.wait(self._next_look())
 
     # -- Daten fuer die Oberflaeche ---------------------------------------
     def plan_all(self) -> dict:
@@ -2787,7 +2885,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/c
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
                        "/api/confirm"))         # Face ID for a change from the iPhone whose passkey opened it (the real Kontor's devices)
 # ... and what it never answers (named, so that a request is never in no list at all)
-DEMO_NEVER = frozenset(("/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
+DEMO_NEVER = frozenset(("/api/sync/look", "/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
@@ -5351,6 +5449,9 @@ def make_handler(app: App):
                                             "categories": app.categories()})
                 finally:
                     app.check_lock.release()
+            if path == "/api/sync/look":
+                # Kontor in front again at the Mac: new data in MoneyMoney synced now, not after the wait for the fetch there
+                return self._json(200, {"started": app.look_now()})
             if path == "/api/sync/gaps":
                 app.store.update("state.json", lambda cur: cur.pop("gaps", None), {})
                 return self._json(200, {"ok": True})
@@ -6520,7 +6621,7 @@ SIGN_IN = ("/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/
 # password, data key), whose code runs (installing updates; where they come from: a setting, see /api/config), setting up
 # the assistant, loading a backup, resetting, deleting Kontor's data -- and what acts on this Mac itself (its windows, its
 # files, Time Machine, the MoneyMoney database).
-MAC_ONLY = frozenset(("/api/password", "/api/remote", "/api/devices/pair", "/api/devices/set", "/api/devices/remove", "/api/update/install", "/api/backup/restore",
+MAC_ONLY = frozenset(("/api/sync/look", "/api/password", "/api/remote", "/api/devices/pair", "/api/devices/set", "/api/devices/remove", "/api/update/install", "/api/backup/restore",
                       "/api/reset", "/api/key/renew", "/api/uninstall", "/api/storage/notice", "/api/mac-app/open", "/api/timemachine-exclusion",
                       "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal", "/api/receipts/open",
                       "/api/assistant/settings", "/api/assistant/check", "/api/assistant/update-all", "/api/assistant/runtime/install",

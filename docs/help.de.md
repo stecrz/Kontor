@@ -161,7 +161,7 @@ Wie du eine Immobilie – Wohnung oder Haus – kaufst und in MoneyMoney buchst:
 <a id="sync"></a>
 ## Synchronisierung
 
-Der Datenstand hat zwei Stufen: **Banken → MoneyMoney** (MoneyMoney ruft bei den Banken ab) und **MoneyMoney → Kontor** (Kontor liest aus MoneyMoney). Beide Zeitpunkte stehen unten links. „Sync“ (als App: ⇧⌘R) liest sofort und aktualisiert alles; automatisch liest Kontor alle 30 Minuten (einstellbar) und sobald MoneyMoney neue Daten hat – jeweils nur, wenn MoneyMoney läuft und entsperrt ist (Kontor startet es nicht selbst). Nach einem Neustart des Macs oder einem Update wartet der Abgleich, bis du dich einmal bei Kontor angemeldet hast.
+Der Datenstand hat zwei Stufen: **Banken → MoneyMoney** (MoneyMoney ruft bei den Banken ab) und **MoneyMoney → Kontor** (Kontor liest aus MoneyMoney). Beide Zeitpunkte stehen unten links. „Sync“ (als App: ⇧⌘R) liest sofort und aktualisiert alles; automatisch liest Kontor alle 30 Minuten (einstellbar) und nach jedem Abruf in MoneyMoney: sofort, sobald alle Konten neu abgerufen sind (sonst 30 Sekunden nach dem letzten neuen Stand) und sobald du zu Kontor wechselst – jeweils nur, wenn MoneyMoney läuft und entsperrt ist (Kontor startet es nicht selbst). Ändern sich währenddessen Kontostände oder Abrufzeiten in MoneyMoney, verwirft Kontor das Gelesene und liest neu. Nach einem Neustart des Macs oder einem Update wartet der Abgleich, bis du dich einmal bei Kontor angemeldet hast.
 
 ![Synchronisierung](img/de/sync.png)
 

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.22 (2026-12-12 00:13)
+- Datenstand: Abgleich sofort, sobald MoneyMoney alle Konten abgerufen hat – sonst nach 30 s statt 45 s
+- Datenstand: Wechsel zu Kontor gleicht neue Stände sofort ab – kein „Sync“ mehr nötig
+- Datenstand: Ändert sich MoneyMoney beim Lesen, liest Kontor neu statt einen halben Stand zu übernehmen
+
 ## 3.18.21 (2026-12-11 23:58)
 - Entwicklung: Fahrplan nennt die Version von „Zahlungsmittel“ (3.18.20)
 
