@@ -14,6 +14,7 @@ Kontor names (pyruntime.py), really loaded from GitHub, and with Kontor's servic
                    own update, with the approval its check asks for -- and runs on; then it loads Kontor's own Python
 
 Usage: python3 tests/mac_python.py build|parts|service|uninstall|update ...   (made-up password, no data; macOS only)"""
+import http.client
 import http.cookiejar
 import json
 import os
@@ -162,7 +163,9 @@ class Client:
                     assert code == 200, (code, r)
                     self.csrf = r["csrf"]
                     return s["instance"]
-            except (OSError, ValueError):
+            except (OSError, ValueError, http.client.HTTPException):
+                # (not up yet -- or the old start ended while it answered: the service replaces itself at once, an answer half
+                # sent is cut off, here the head of /api/session without its body: IncompleteRead, no OSError)
                 pass
             time.sleep(0.5)
         raise SystemExit("the service does not answer as expected (last: %r)\n%s" % (last, log_tail()))
@@ -180,7 +183,7 @@ class Client:
                 st = self.python()
                 if not st["job"] or st["job"]["state"] != "running":
                     return st
-            except (OSError, ValueError, AssertionError):       # (the service is already starting anew)
+            except (OSError, ValueError, AssertionError, http.client.HTTPException):       # (the service is already starting anew)
                 return None
             time.sleep(0.5)
         raise SystemExit("the job does not end\n" + log_tail())

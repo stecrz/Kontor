@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.17 (2026-12-11 23:17)
+- Entwicklung: Mac-Test wartet weiter, wenn der Neustart des Dienstes eine Antwort abschneidet
+
 ## 3.18.16 (2026-12-11 23:11)
 - Kategorisieren: Auffällig – Prozentzahl statt „passt kaum“, auch beim Vorschlag
 - Kategorisieren: Auffällig – Kategorien, Prozente und Knöpfe seitenweit in einer Linie
