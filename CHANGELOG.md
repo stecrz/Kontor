@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.28 (2026-12-12 01:18)
+- Umsätze & Belege: Kontenliste wie in MoneyMoney neben den Umsätzen – Kontostand je Konto, Summe je Gruppe, ein Klick filtert
+- Umsätze & Belege: Saldo nach jeder Buchung, wenn ein Konto gewählt ist (am iPhone unter dem Betrag)
+
 ## 3.18.27 (2026-12-12 01:06)
 - Tests: Prüfungen nach 3.18.25 angepasst (Größenbeobachter der Übersicht, vierter WebKit-Start der Klickpfade)
 

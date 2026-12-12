@@ -399,6 +399,49 @@ def check_transaction_list(t, run):
             t.assertIn(x["id"], [h["id"] for h in found(grouped)], grouped)
         if ref["mandate"]:
             t.assertIn(x["id"], [h["id"] for h in found(ref["mandate"])], ref["mandate"])
+    check_account_list(t, run, rows, rnd)
+
+
+def check_account_list(t, run, rows, rnd):
+    """The account list beside the transactions on this world: an account's own transactions with the balance after each,
+    backwards from today's balance to the cent -- every month's end as the balance sheet has it, none beside a pending one or
+    one Kontor only plans; a depot or a history from balances: none; a group: the transactions of every account below it."""
+    led = run.app.ledger
+    by_balances = set()
+    for ref, src in ((run.app.config.get("balance") or {}).get("history_source") or {}).items():
+        try:
+            if src == "balances":
+                by_balances.add(led.resolve(ref).uuid)
+        except KeyError:
+            pass
+    leaves = [a for a in run.w.accounts if not a["group"]]
+    for a in rnd.sample(leaves, min(5, len(leaves))):
+        uuid, acc = a["uuid"], led.accounts.get(a["uuid"])
+        r = run.call("/api/transactions?limit=100000&account=" + uuid)[1]
+        got = r["transactions"]
+        t.assertEqual([x["id"] for x in got], [x["id"] for x in rows if x["account"] == uuid], a["name"])
+        t.assertEqual(r["balance_column"], acc is not None and not acc.portfolio and uuid not in by_balances, a["name"])
+        if not r["balance_column"]:
+            t.assertTrue(all("balance_after" not in x for x in got))
+            continue
+        shown = [x for x in got if x["balance_after"] is not None]
+        t.assertTrue(all(not x["booked_count"] or x["id"] <= 0 for x in got if x["balance_after"] is None), a["name"])
+        if shown:
+            t.assertEqual(shown[0]["balance_after"], round(acc.balance, 2), a["name"])
+        for p, q in zip(shown, shown[1:]):
+            t.assertEqual(q["balance_after"], round(p["balance_after"] - p["amount"], 2), (a["name"], q["id"]))
+        months = sorted({x["date"][:7] for x in shown})
+        ends = led.month_end_balances(uuid, [(int(m[:4]), int(m[5:])) for m in months])
+        for m in months:
+            t.assertEqual(next(x for x in shown if x["date"][:7] <= m)["balance_after"], ends[m], (a["name"], m))
+        asc = run.call("/api/transactions?limit=100000&sort=date&dir=asc&account=" + uuid)[1]["transactions"]
+        t.assertEqual([(x["id"], x["balance_after"]) for x in asc], [(x["id"], x["balance_after"]) for x in got][::-1], a["name"])
+    groups = [a for a in run.w.accounts if a["group"] and a["uuid"] in led.accounts]
+    for g in rnd.sample(groups, min(3, len(groups))):
+        below = {x.uuid for x in led.descendants(g["uuid"])}
+        r = run.call("/api/transactions?limit=100000&account=" + g["uuid"])[1]
+        t.assertFalse(r["balance_column"])
+        t.assertEqual([x["id"] for x in r["transactions"]], [x["id"] for x in rows if x["account"] in below], g["name"])
 
 
 def tool_calls(w, ds):

@@ -789,7 +789,8 @@ anhängen – nie löschen.
   Kontor können – Kontenliste mit Salden, Umsatzsuche, saubere Darstellung aller Umsätze mit allen Angaben, Buchungen von Hand –,
   unter denselben Sicherheitsregeln. In MoneyMoney bleiben, was Kontor nie tut: Überweisungen und Lastschriften, der Abruf bei den
   Banken, Kategorienbaum und Regeln, Ändern und Löschen von Buchungen. Umsetzung siehe „MoneyMoney ersetzen“. (Teil 1 umgesetzt in
-  3.18.4: Umsätze mit allen Angaben, Suche wie in MoneyMoney, Sortieren, alle Treffer, Summen)
+  3.18.4: Umsätze mit allen Angaben, Suche wie in MoneyMoney, Sortieren, alle Treffer, Summen; Teil 2 in 3.18.28: Kontenliste neben
+  den Umsätzen, Saldo nach jedem Umsatz)
 - **Kategorisieren: Filter übersichtlich** (Nutzer, 2026-12-11): Die Filter standen lose nebeneinander – Bereiche als Haken,
   Zeitraum mit Jahresknöpfen und zwei Datumsfeldern, „ab … €“, die Stufen –, darunter zwei Zeilen Kleingedrucktes: auf den ersten
   Blick unübersichtlich, am Mac wie am iPhone, und mit vielen Bereichen zu breit. Gewünscht: klar strukturiert, für wenige und viele
@@ -987,8 +988,6 @@ Fertig, wenn
 
 ## MoneyMoney ersetzen (Nutzer, 2026-12-11)
 Fertig, wenn er für Ansehen, Suchen und Buchen in Offline-Konten MoneyMoney nicht mehr öffnen muss:
-- Kontenliste wie in MoneyMoney neben den Umsätzen: Bereiche und Konten mit Saldo und Summen, ein Klick zeigt die Umsätze des
-  Kontos; dazu der Saldo nach jedem Umsatz (laufender Kontostand), wenn ein Konto gewählt ist.
 - Buchung von Hand in ein Offline-Konto (Datum, Name, Zweck, Betrag, Kategorie aus MoneyMoney) – nur nach Klick, wie die Auto-Buchungen
   frisch gelesen und geprüft, ohne Kontors Markierung (sie zählt wie eine in MoneyMoney getippte Buchung), protokolliert.
 

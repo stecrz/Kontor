@@ -3806,6 +3806,10 @@ def filter_transactions(app: "App", q: dict):
         months = [m for m in (q.get("cf_months") or "").split(",") if m]
         rows = ((app.store.load_shared("cf-ids.json", {}) or {}).get(str(q.get("cf_area") or "")) or {})
         only = {i for k in (keys if isinstance(keys, list) else []) if isinstance(k, str) for m in months for i in ((rows.get(k) or {}).get(m) or [])}
+    accs = None
+    if q.get("account"):                               # an account, or a group of them (the account list): all accounts below it
+        a = app.ledger.accounts.get(q["account"]) if app.ledger is not None else None
+        accs = {x.uuid for x in app.ledger.descendants(a.uuid)} if a is not None and a.group else {q["account"]}
     out = []
     for t in ums:
         if only is not None and t["id"] not in only:
@@ -3820,7 +3824,7 @@ def filter_transactions(app: "App", q: dict):
             continue                                   # as the categories' counts: booked, with MoneyMoney's own category
         if q.get("year") and not t["date"].startswith(q["year"]):
             continue
-        if q.get("account") and t["account"] != q["account"]:
+        if accs is not None and t["account"] not in accs:
             continue
         if q.get("entity") and t["entity"] != q["entity"]:
             continue
@@ -3847,6 +3851,33 @@ def filter_transactions(app: "App", q: dict):
     if key is not SORTS["date"] or q.get("dir") == "asc":           # (the list comes newest first)
         out.sort(key=key, reverse=q.get("dir") != "asc")
     return out, counts, ums
+
+
+def running_balances(app: "App", uuid: str) -> Optional[Dict[int, float]]:
+    """An account's balance after each of its booked transactions (id -> balance), as MoneyMoney shows it beside them: from
+    today's balance backwards over the bookings, newest first and within a day by id -- as the balance sheet's history from
+    bookings (Ledger.month_end_balances), to the cent. None: no such account, a group, a depot, or an account whose history
+    comes from balances (its bookings do not make up its balance) -- then no balance is shown, never one estimated."""
+    led = app.ledger
+    acc = led.accounts.get(uuid) if led is not None else None
+    if acc is None or acc.group or acc.portfolio:
+        return None
+    for ref, src in (((app.config.get("balance") or {}).get("history_source") or {}).items()):
+        try:
+            if src == "balances" and led.resolve(ref).uuid == uuid:
+                return None
+        except KeyError:
+            continue
+    hit = getattr(app, "_running", None)
+    if hit and hit[0] is led and hit[1] == uuid and hit[2] == acc.balance:
+        return hit[3]
+    out: Dict[int, float] = {}
+    bal = round(acc.balance, 2)
+    for t in sorted(led.transactions(uuid), key=lambda t: (t.booking_date, t.id), reverse=True):
+        out[t.id] = bal
+        bal = round(bal - t.amount, 2)
+    app._running = (led, uuid, acc.balance, out)
+    return out
 
 
 def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
@@ -4744,13 +4775,17 @@ def make_handler(app: App):
             hits, counts, ums = filter_transactions(app, q)
             limit = max(1, min(100000, int(q.get("limit", "500")) if str(q.get("limit", "500")).isdigit() else 500))
             jahre = sorted({t["date"][:4] for t in ums}, reverse=True)
-            out = [dict(t, receipts=counts.get(t["id"], 0)) for t in hits[:limit]]
+            # one account, in the order of time: its balance after each booking (none beside a pending one)
+            run = running_balances(app, str(q.get("account") or "")) \
+                if q.get("account") and SORTS.get(str(q.get("sort") or "date"), SORTS["date"]) is SORTS["date"] else None
+            out = [dict(t, receipts=counts.get(t["id"], 0), **({"balance_after": run.get(t["id"])} if run is not None else {})) for t in hits[:limit]]
             other: Dict[str, float] = {}                 # amounts in another currency: never in the sum in euros (Kontor does not convert)
             for t in hits:
                 if t.get("currency"):
                     other[t["currency"]] = round(other.get(t["currency"], 0.0) + t["amount"], 2)
             return {"transactions": out, "hits": len(hits), "sum": round(sum(t["amount"] for t in hits if not t.get("currency")), 2),
-                    "sum_other": other, "hits_other": sum(1 for t in hits if t.get("currency")), "total": len(ums), "years": jahre}
+                    "sum_other": other, "hits_other": sum(1 for t in hits if t.get("currency")), "total": len(ums), "years": jahre,
+                    "balance_column": run is not None}
 
         # -- POST/PUT ------------------------------------------------------
         def do_POST(self):

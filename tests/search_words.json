@@ -29,7 +29,7 @@
  "planning": ["Planung", "Prognose Vermögen", "Inflation", "Zukunft planen"],
  "properties": ["Immobilien", "Mietobjekt kalkulieren", "Rendite Wohnung", "AfA Immobilie"],
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],
- "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg"],
+ "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz"],
  "rules": ["Buchungsregeln", "Regeln Offline-Konten"],
  "auto-bookings": ["Auto-Buchungen", "Buchungen freigeben", "automatisch buchen", "vollautomatisch"],
  "rules-loans": ["Darlehen", "Kredit", "Zinsen Darlehen buchen", "Tilgung Darlehen buchen"],

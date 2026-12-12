@@ -295,7 +295,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -364,7 +364,7 @@ document.addEventListener('click', e => {
 });
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  umsatzfilter: 'receipts', ums_zeile: 'receipts', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6107,16 +6107,34 @@ function umsTh(key, label, cls = '') {
   const f = S.uf, on = (f.sort || 'date') === key, dir = on ? f.dir : UMS_DIR[key];
   return `<th class="${cls}" ${on ? `aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button class="th-sort${on ? ' on' : ''}" data-sort="${key}" title="${esc(t('ums_sortieren'))}">${label}<span class="chev" aria-hidden="true">${on ? (dir === 'asc' ? '▲' : '▼') : ''}</span></button></th>`;
 }
+// the account list beside the transactions, as MoneyMoney's: its groups and accounts in its order, each with its balance, a group
+// with the total of its accounts (in euros; another currency on its own, never converted) -- the accounts of the chosen area,
+// those in an area only (the list holds no others), hidden ones only while chosen. A click: that account, or all in the group
+function umsAccounts() {
+  const f = S.uf, all = (S.DATA.accounts || []).filter(k => !f.entity || k.path.startsWith(BN(f.entity)));
+  const leaves = all.filter(k => !k.group && k.area && (!k.inactive || k.uuid === f.account));
+  const under = g => leaves.filter(k => k.path.startsWith(g.path + ' / '));
+  const total = ks => { const other = {}; let eur = 0;
+    ks.forEach(k => { const c = (k.currency || 'EUR').toUpperCase(); if (c === 'EUR') eur += k.balance_amount || 0; else other[c] = (other[c] || 0) + (k.balance_amount || 0); });
+    return {eur: Math.round(eur * 100) / 100, other}; };
+  const money = s => [!Object.keys(s.other).length || s.eur ? `<span class="${s.eur < 0 ? 'neg' : ''}">${F(s.eur)} €</span>` : '', ...Object.entries(s.other).map(([c, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(c)} ${F(v)}</span>`)].filter(Boolean).join(' ');
+  const row = (k, kids) => { const on = (f.account || '') === k.uuid, s = kids ? total(kids) : {eur: (k.currency || 'EUR').toUpperCase() === 'EUR' ? k.balance_amount || 0 : 0, other: (k.currency || 'EUR').toUpperCase() === 'EUR' ? {} : {[(k.currency || '').toUpperCase()]: k.balance_amount || 0}};
+    return `<button class="ua-row${kids ? ' grp' : ''}${on ? ' on' : ''}" data-acc="${esc(k.uuid)}" style="--d:${k.depth}" title="${esc(k.path)}" ${on ? 'aria-current="true"' : ''}><span class="ua-name">${esc(k.name)}</span><span class="num ua-sum">${money(s)}</span></button>`; };
+  let h = `<nav class="ums-accounts" data-ex="transactions.accounts" aria-label="${esc(t('ums_konten'))}"><div class="ua-head small muted">${t('ums_konten')}${hq('ums_konten')}</div>`
+    + `<button class="ua-row all${!f.account ? ' on' : ''}" data-acc="" ${!f.account ? 'aria-current="true"' : ''}><span class="ua-name">${esc(t('alle_konten'))}</span><span class="num ua-sum">${money(total(leaves))}</span></button>`;
+  for (const k of all) { if (k.group) { const kids = under(k); if (kids.length) h += row(k, kids); } else if (leaves.includes(k)) h += row(k); }
+  return h + '</nav>';
+}
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 async function vUmsaetze() {
   if (!S.DATA) return noData;
   await loadUms();
   const f = S.uf, st = S.STATUS, konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity))));
   // all filters always in view: what (area, year, account, search), which (direction, receipt, category state, dates), categories
-  let h = `<div class="uf-filters" data-ex="transactions.filters"><div class="toolbar">
+  let h = `<div class="ums-layout">${umsAccounts()}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters"><div class="toolbar">
     <select id="uf-ent"><option value="">${t('alle_bereiche')}</option>${Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join('')}</select>
     <select id="uf-jahr"><option value="">${t('alle_jahre')}</option>${UMS.years.map(y => `<option ${f.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
-    <select id="uf-konto"><option value="">${t('alle_konten')}</option>${konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>
+    <select id="uf-konto"><option value="">${t('alle_konten')}</option>${(S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('')}${konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>
     <input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}" style="min-width:220px">${hq('umsatzfilter')}
   </div><div class="toolbar">
     <div class="seg"><button data-r="" class="${!f.direction ? 'on' : ''}">${t('alle')}</button><button data-r="aus" class="${f.direction === 'aus' ? 'on' : ''}">${t('ausgaben')}</button><button data-r="ein" class="${f.direction === 'ein' ? 'on' : ''}">${t('einnahmen')}</button></div>
@@ -6136,11 +6154,11 @@ async function vUmsaetze() {
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
     ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
   if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
-  h += `<div class="wrap" data-ex="transactions.table"><table class="plain" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${umsTh('date', t('datum'))}${umsTh('account', t('konto_2'), 'ums-acc')}${umsTh('name', t('name'))}<th class="ums-purpose">${t('verwendungszweck')}</th>${umsTh('amount', t('betrag'), 'num')}${umsTh('category', t('kategorie'))}<th class="num">${t('belege')}</th></tr></thead><tbody>`
-    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${FD(u.date)}</td><td class="small ums-acc">${esc(u.account_name)}</td><td class="ums-name">${esc(u.name)}<div class="small muted ums-acc-m">${esc(u.account_name)}</div></td><td class="small muted ums-purpose" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}</td><td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
+  h += `<div class="wrap" data-ex="transactions.table"><table class="plain${f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group ? ' one-acc' : ''}" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${umsTh('date', t('datum'))}${umsTh('account', t('konto_2'), 'ums-acc')}${umsTh('name', t('name'))}<th class="ums-purpose">${t('verwendungszweck')}</th>${umsTh('amount', t('betrag'), 'num')}${UMS.balance_column ? `<th class="num ums-bal" title="${esc(t('ums_saldo_tip'))}">${t('saldo')}</th>` : ''}${umsTh('category', t('kategorie'))}<th class="num">${t('belege')}</th></tr></thead><tbody>`
+    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${FD(u.date)}</td><td class="small ums-acc">${esc(u.account_name)}</td><td class="ums-name">${esc(u.name)}<div class="small muted ums-acc-m">${esc(u.account_name)}</div></td><td class="small muted ums-purpose" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${UMS.balance_column && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>${UMS.balance_column ? `<td class="num small ums-bal${u.balance_after < 0 ? ' neg' : ''}">${u.balance_after == null ? '' : FCur(u.balance_after, u.currency)}</td>` : ''}<td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
     + '</tbody></table></div>';
   if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;
-  return h;
+  return h + '</div></div>';
 }
 function selSum() {          // the selected rows (on the page): in euros, other currencies each in their own
   const sel = UMS.transactions.filter(u => S.sel.has(u.id)), other = {};
@@ -8490,6 +8508,8 @@ function bind(main) {
   $$('.seg button[data-r]', main).forEach(b => b.addEventListener('click', () => { uf.direction = b.dataset.r; route(); }));
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;
     if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
+  $$('.ums-accounts .ua-row', main).forEach(b => b.addEventListener('click', () => { const y = $('.ums-accounts', main).scrollTop;      // (the list keeps its place)
+    uf.account = b.dataset.acc; S.sel.clear(); route().then(() => { const n = $('.ums-accounts'); if (n) n.scrollTop = y; }); }));
   const um = $('#ums-more', main); if (um) um.addEventListener('click', () => { umsLimit += UMS_STEP * 5; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
   const tbl = $('#ums-table', main);
   if (tbl) {

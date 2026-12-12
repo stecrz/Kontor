@@ -3172,6 +3172,47 @@ class AppTests(_AppBase):
         self.assertEqual(len(everything), u["hits"])
         self.assertAlmostEqual(u["sum"], round(sum(x["amount"] for x in everything if not x.get("currency")), 2), places=2)
 
+    def test_account_list_and_running_balance(self):
+        """The account list beside the transactions: one account's (its balance after each booking, to the cent, backwards from
+        today's balance as the balance sheet counts; none beside a pending one, none ordered by another column), a group's (all
+        accounts below it, no balance), a depot's and one whose history comes from balances (no balance, never an estimate)."""
+        self.login(); self.run_and_wait()
+        giro = F.uid("priv.giro")
+        MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 20), -19.99, "Kiosk", "Zeitung", booked=False),
+                                    F.tx("priv.giro", date(2026, 11, 16), 0.01, "Bank", "Rundungsdifferenz")]
+        self.app.do_run(True, False, full=True); self.wait_report()
+        rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]
+        r = rows("account=" + giro)
+        txs = r["transactions"]
+        self.assertTrue(r["balance_column"]); self.assertTrue(txs and all(x["account"] == giro for x in txs))
+        booked = [x for x in txs if x["booked_count"]]
+        self.assertEqual(booked[0]["balance_after"], self.app.ledger.accounts[giro].balance)          # the newest: today's balance
+        for a, b in zip(booked, booked[1:]):
+            self.assertEqual(b["balance_after"], round(a["balance_after"] - a["amount"], 2))          # each: the one after it less its amount
+        self.assertEqual([x["balance_after"] for x in txs if not x["booked_count"]], [None])         # pending: none
+        last_oct = next(x for x in booked if x["date"] <= "2026-10-31")
+        self.assertEqual(last_oct["balance_after"], self.app.ledger.month_end_balances(giro, [(2026, 10)])["2026-10"])      # as the balance sheet
+        asc = rows("account=%s&sort=date&dir=asc" % giro)
+        self.assertTrue(asc["balance_column"])
+        self.assertEqual([(x["id"], x["balance_after"]) for x in asc["transactions"]], [(x["id"], x["balance_after"]) for x in txs][::-1])
+        by_amount = rows("account=%s&sort=amount" % giro)
+        self.assertFalse(by_amount["balance_column"]); self.assertNotIn("balance_after", by_amount["transactions"][0])
+        hit = rows("account=%s&q=rundungsdifferenz" % giro)["transactions"]                       # searched: each its own balance still
+        self.assertEqual([(x["id"], x["balance_after"]) for x in hit], [(x["id"], x["balance_after"]) for x in txs if x["purpose"] == "Rundungsdifferenz"])
+        self.assertEqual(len(hit), 1)
+        # a group: every account below it; no balance (and no account of another group)
+        ids = lambda q: sorted(x["id"] for x in rows(q)["transactions"])
+        grp = rows("account=" + F.uid("priv.liq"))
+        self.assertFalse(grp["balance_column"])
+        self.assertEqual(sorted(x["id"] for x in grp["transactions"]), sorted(ids("account=" + giro) + ids("account=" + F.uid("priv.tr"))))
+        self.assertEqual(ids("account=" + F.uid("priv")), ids("entity=" + next(x["entity"] for x in txs)))
+        # a depot, an unknown account, a history from balances: none
+        self.assertFalse(rows("account=" + F.uid("priv.depot"))["balance_column"])
+        self.assertEqual((rows("account=kaputt")["hits"], rows("account=kaputt")["balance_column"]), (0, False))
+        self.assertFalse(rows("")["balance_column"])
+        self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
+        self.assertFalse(rows("account=" + giro)["balance_column"])
+
     def test_umsaetze_belege_exports(self):
         self.login(); self.run_and_wait()
         code, u = self.call("/api/transactions?year=2026&uncategorized=1&limit=5")
@@ -9865,6 +9906,48 @@ class PageLogicBrowserTest(unittest.TestCase):
                 kv = pg.inner_text("#drawer .kv")
                 tx = next(t for t in app.ledger.txs if t.id == tid)
                 self.assertIn(tx.purpose, kv); self.assertIn(tx.counter_iban[:4] + " " + tx.counter_iban[4:8], kv); self.assertIn("IBAN Gegenpartei", kv)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_account_list_beside_the_transactions(self):
+        """Umsätze & Belege: the account list as in MoneyMoney (groups with their totals, accounts with their balances) where
+        there is room; a click shows one account's transactions with the balance after each (without the account column), a
+        group's all below it; the account menu shows the choice. At the iPhone no list (the menu chooses)."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector(".ums-accounts .ua-row"); quiet(pg)
+                giro, liq = F.uid("priv.giro"), F.uid("priv.liq")
+                self.assertTrue(pg.is_visible(".ums-accounts")); self.assertEqual(pg.get_attribute(".ua-row.on", "data-acc"), "")
+                self.assertIn("12.000,00", pg.inner_text(".ua-row[data-acc='%s']" % giro))
+                self.assertIn("15.000,00", pg.inner_text(".ua-row[data-acc='%s']" % liq))           # the group: its accounts' total
+                self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
+                pg.click(".ua-row[data-acc='%s']" % giro); until(pg, "S.uf.account === %r && document.querySelector('#ums-table th.ums-bal')" % giro); quiet(pg)
+                self.assertEqual(pg.input_value("#uf-konto"), giro); self.assertEqual(pg.get_attribute(".ua-row.on", "data-acc"), giro)
+                self.assertFalse(pg.is_visible("#ums-table th.ums-acc"))                                 # one account: no account column
+                first = pg.evaluate("(() => { const u = UMS.transactions.find(x => x.booked_count); return [u.id, u.balance_after]; })()")
+                self.assertEqual(first[1], app.ledger.accounts[giro].balance)
+                self.assertEqual(pg.inner_text("#ums-table tr[data-id='%d'] td.ums-bal" % first[0]), pg.evaluate("F(%r)" % first[1]))
+                pg.click(".ua-row[data-acc='%s']" % liq); until(pg, "S.uf.account === %r && !document.querySelector('#ums-table th.ums-bal')" % liq); quiet(pg)
+                self.assertEqual(pg.input_value("#uf-konto"), liq); self.assertTrue(pg.is_visible("#ums-table th.ums-acc"))
+                self.assertEqual(set(pg.evaluate("UMS.transactions.map(u => u.account)")), {giro, F.uid("priv.tr")})
+                pg.click(".ua-row.all"); until(pg, "S.uf.account === ''"); quiet(pg)
+                pg.set_viewport_size({"width": 390, "height": 844}); quiet(pg)
+                self.assertFalse(pg.is_visible(".ums-accounts")); self.assertTrue(pg.is_visible("#uf-konto"))
+                pg.select_option("#uf-konto", giro); pg.wait_for_selector("#ums-table .ums-bal-m"); quiet(pg)            # the balance below the amount
+                self.assertTrue(pg.is_visible("#ums-table .ums-bal-m")); self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

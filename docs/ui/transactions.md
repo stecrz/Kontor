@@ -4,8 +4,16 @@ receipts linked to them in Kontor. The filters at the top apply to the list and 
 bar does not – the filter "Bereich" does. Receipts are files in Kontor's receipt folder or links to files elsewhere on the Mac;
 MoneyMoney holds no reference to them. Alpha: still being finished.
 
+## transactions.accounts — Konten
+Beside the list where the window is wide enough (not on the iPhone): MoneyMoney's accounts in its order and outline – the accounts
+of the chosen area that belong to an area (only theirs are in the list), hidden ones only while chosen. Each account with its
+balance as MoneyMoney reports it (a depot: its value; an account in another currency: in it, with its code); a group (bold) with
+the total of its accounts below it, in euros, other currencies each with their own total (never converted); "alle Konten" = the
+total of all accounts shown. A click shows only that account's transactions – with the column Saldo – or, on a group, those of all
+accounts below it; the account menu above shows the choice.
+
 ## transactions.filters — Filter
-First row: Bereich (one area or all), Jahr (booking year; the years that have transactions), Konto (accounts of the chosen area),
+First row: Bereich (one area or all), Jahr (booking year; the years that have transactions), Konto (accounts of the chosen area; a group chosen in the account list stands in it too),
 search (every word must fit: name, the whole purpose, booking text, MoneyMoney's comment, category, account name, the other
 side's IBAN and BIC, mandate reference, creditor ID, end-to-end reference; "text in quotes" = one word; an amount as written –
 "12,50" or "1.234,50" = exactly this amount in or out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the
@@ -30,11 +38,14 @@ currency adds its own sum with its code, never converted.
 One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
 Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
 Checkbox: selection for assigning one category to several at once (the bar above names how many are selected and "Summe" = their
-sum). Datum = booking date. Konto = MoneyMoney account. Name =
+sum). Datum = booking date. Konto = MoneyMoney account (left out while one account is chosen). Name =
 counterparty. Verwendungszweck = purpose (first 140 characters); on a narrow screen the account stands small below the name and the
 purpose is left out (it is in the row's details). Betrag = € with cents, signed as in MoneyMoney (negative =
 outflow, red; positive = inflow, green); an account kept in another currency: in that currency, its code before the amount (e.g.
-"USD" – never converted). Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in
+"USD" – never converted). Saldo (only while one account is chosen and the list is in the order of time) = the account's balance
+after this booking: today's balance less every booked transaction after it (newer, or the same day with a higher id), to the cent –
+as the balance sheet counts an account's history from its bookings; empty beside a pending transaction and one Kontor only plans;
+none for a depot or an account whose history comes from balances (Konten & Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in
 Kontor, waits to be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank
 account, pending, or one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or
 "zugeordnet, wird in MoneyMoney eingetragen". Belege = number of receipts linked (green); "＋" = none yet. A transfer between two
