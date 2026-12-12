@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.33 (2026-12-12 15:09)
+- Entwicklung: Fahrplan – Version der Kopfzeilen im Raster richtiggestellt
+
 ## 3.18.32 (2026-12-12 15:09)
 - Kategorisieren: Anzahl, Betrag und „Umsätze“ jeder Gruppe in Spalten rechts oben – unter Offen und Auffällig
 - Kategorisieren → Auffällig: Knopf und Prozent direkt vor der Kategorie
