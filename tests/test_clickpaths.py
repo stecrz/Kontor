@@ -97,6 +97,7 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, #ums-more, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; more rows; an account of the list
            "#uc-toggle, .ua-split, #main .uf-dir button, #uf-ob, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle); in or out; without receipt
+           "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas
 
@@ -171,6 +172,21 @@ STAYING = r"""(() => {
 })()"""
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
 # years or the days; all amounts or the minimum -- '' when it fits, else what it shows (a filter drawn anew with stale words)
+# Umsätze & Belege, the list's columns: those chosen and of use here (Datum, Name, Betrag always), each at least its least width, the
+# table as wide as its room and nothing to scroll sideways when the least widths fit; amounts never cut
+UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t || !UMSC.geo || document.querySelector('#main .loading') || !t.isConnected) return [];
+  const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
+  const want = umsColsShown().map(c => c.k);
+  if (th.join() !== want.join()) out.push('Spalten ' + th.join(', ') + ' statt ' + want.join(', '));
+  if (!['date', 'name', 'amount'].every(k => th.includes(k))) out.push('ohne Datum, Name oder Betrag: ' + th.join(', '));
+  if (g.keys.join() !== th.join()) return out.concat('Breiten für ' + g.keys.join(', ') + ', gezeigt ' + th.join(', '));
+  hs.forEach((x, i) => { const v = x.getBoundingClientRect().width; if (v < g.mins[i] - 1.5) out.push(th[i] + ' ' + Math.round(v) + ' px breit, weniger als ' + g.mins[i]); });
+  const room = w.clientWidth, least = g.mins.reduce((a, b) => a + b, 0) + UMS_SEL_W;
+  if (least <= room && w.scrollWidth > room + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least);
+  if (least <= room && Math.abs(t.offsetWidth - room) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz');
+  t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
+  return out.slice(0, 4); })()"""
+
 FILTER_SAYS = r"""(k => {
   const d = document.getElementById(k), v = d.querySelector('.fpop-v').textContent.trim();
   if (k === 'kz-f-areas') {
@@ -183,6 +199,12 @@ FILTER_SAYS = r"""(k => {
     const f = d.querySelector('#kz-von').value, e = d.querySelector('#kz-bis').value, y = f.slice(0, 4);
     const ok = !f && !e ? v === t('kz_f_alle_jahre') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
     return ok ? '' : '„' + v + '“ bei ' + f + ' – ' + e;
+  }
+  if (k === 'uf-f-cols') {          // Umsätze & Belege: the columns -- Datum, Name, Betrag ticked and fixed; those ticked kept on this device
+    const bs = [...d.querySelectorAll('input[data-col]')], on = bs.filter(b => b.checked).map(b => b.dataset.col), fixed = bs.filter(b => b.disabled).map(b => b.dataset.col);
+    if (fixed.join() !== 'date,name,amount' || !fixed.every(c => on.includes(c))) return 'fest: ' + fixed.join(', ') + ', angehakt: ' + on.join(', ');
+    const kept = UMS_COLS.filter(c => umsColChosen(c, umsColState())).map(c => c.k);
+    return kept.join() === on.join() ? '' : 'angehakt ' + on.join(', ') + ', gemerkt ' + kept.join(', ');
   }
   if (k === 'uf-f-period') {          // Umsätze & Belege: the same period, from its own fields
     const f = d.querySelector('#uf-von').value, e = d.querySelector('#uf-bis').value, y = f.slice(0, 4);
@@ -588,6 +610,8 @@ class Walk:
             self.problem("ohne Hand: %s" % x)
         for x in r["ragged"][:3]:
             self.problem("Auffällig nicht in einer Linie: %s" % x)
+        for x in self.js(UMS_TABLE):
+            self.problem("Umsätze: %s" % x)
         if self.c.shell:
             self.band()
         # a link into the help that leads where the "?" beside the page's title leads says nothing more (a warning may link on)
@@ -718,6 +742,8 @@ class Walk:
         self.note("Umschalter " + got)
         if self.js("!!document.querySelector('.ua-split[data-cp]')") and self.rnd.random() < 0.7:
             return self.drag_side()
+        if self.js("!!document.querySelector('#ums-table .col-rs[data-cp]')"):
+            return self.drag_column()
         if self.press() and self.settle():
             self.check()
 
@@ -744,6 +770,37 @@ class Walk:
           return ''; })()""")
         if bad:
             self.problem("Kontenliste nach dem Ziehen: " + bad)
+        self.check()
+
+    def drag_column(self):
+        """Umsätze & Belege: a column's edge dragged -- wider or narrower: the column by as much as its neighbours can give (to its
+        right) or it and those before it can give (to its left), none below its least width, the table as wide as before (the
+        rest by check: UMS_TABLE); the widths kept on this device as dragged."""
+        k = self.js("document.querySelector('#ums-table .col-rs[data-cp]').dataset.rs")
+        p = self.js("(() => { const r = document.querySelector('#ums-table .col-rs[data-cp]').getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight - 4 ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()")
+        if not p:
+            self.note("Spaltenrand nicht im Blick, übersprungen")
+            return
+        before = self.js("({px: UMSC.geo.px.slice(), mins: UMSC.geo.mins.slice(), keys: UMSC.geo.keys.slice(), table: document.querySelector('#ums-table').offsetWidth})")
+        dx = self.rnd.choice([-400, -120, -30, -5, 5, 30, 120, 400])
+        self.note("Spalte %s gezogen um %d" % (k, dx))
+        self.note_state()
+        self.pg.mouse.move(p[0], p[1]); self.pg.mouse.down()
+        self.pg.mouse.move(p[0] + dx / 2, p[1], steps=3); self.pg.mouse.move(p[0] + dx, p[1], steps=3); self.pg.mouse.up()
+        self.rest_pointer()
+        if not self.settle():
+            return
+        after = self.js("({px: UMSC.geo.px.slice(), keys: UMSC.geo.keys.slice(), table: document.querySelector('#ums-table').offsetWidth, kept: (() => { try { return JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (e) { return 'kaputt'; } })()})")
+        if after["keys"] != before["keys"]:
+            self.problem("Spalten nach dem Ziehen anders: %s statt %s" % (after["keys"], before["keys"]))
+            return self.check()
+        i, b0, a0, mins = before["keys"].index(k), before["px"], after["px"], before["mins"]
+        room = sum(x - m for x, m in zip(b0[i + 1:], mins[i + 1:])) if dx > 0 else sum(x - m for x, m in zip(b0[:i + 1], mins[:i + 1]))
+        want = min(abs(dx), room) * (1 if dx > 0 else -1)
+        if abs((a0[i] - b0[i]) - want) > 1 or abs(sum(a0) - sum(b0)) > 1 or abs(after["table"] - before["table"]) > 1:
+            self.problem("Spalte %s um %d gezogen: %s → %s (erwartet %+d, Tabelle %d → %d)" % (k, dx, b0, a0, want, before["table"], after["table"]))
+        elif a0 != b0 and (not isinstance(after["kept"], dict) or [after["kept"].get("w", {}).get(c) for c in after["keys"]] != a0):
+            self.problem("Spaltenbreiten nicht gemerkt: %s bei %s" % (after["kept"], a0))
         self.check()
 
     def do_filter(self):
@@ -779,7 +836,7 @@ class Walk:
                 self.note("ab %s €" % (v or "leer"))
                 self.pg.locator("#kz-min").fill(v, timeout=4000); self.pg.keyboard.press("Enter")
             else:
-                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k))
+                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k))
                 if not got:
                     return
                 self.note(got)

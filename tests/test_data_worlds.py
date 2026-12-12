@@ -426,6 +426,27 @@ def check_transaction_list(t, run):
             t.assertIn(x["id"], [h["id"] for h in found(ref["mandate"])], ref["mandate"])
     check_account_list(t, run, rows, rnd)
     check_balance_chart(t, run)
+    check_extra_columns(t, run, rows, rnd)
+
+
+def check_extra_columns(t, run, rows, rnd):
+    """The list's columns chosen beyond its own on this world: some of them, in an order and with a filter at random -- the same
+    rows in the same order as without them, each with what its details give of it (a booking Kontor plans: empty), only those asked."""
+    cols = ["value_date", "booking_text", "counter_iban", "comment"]
+    want = rnd.sample(cols, rnd.randint(1, 4)) + rnd.choice([[], ["name"], ["nonsense"]])
+    q = rnd.choice(["", "&sort=amount&dir=asc", "&direction=out", "&limit=50"])
+    plain = run.call("/api/transactions?limit=100000" + q)[1]["transactions"]
+    got = run.call("/api/transactions?limit=100000%s&extra=%s" % (q, ",".join(want)))[1]["transactions"]
+    t.assertEqual([x["id"] for x in got], [x["id"] for x in plain], (want, q))
+    asked = [c for c in cols if c in want]
+    for x, y in zip(got, plain):
+        t.assertEqual({k: v for k, v in x.items() if k not in asked}, y, x["id"])
+    for x in rnd.sample(got, min(25, len(got))):
+        if x["id"] <= 0:                     # a booking Kontor plans: nothing of MoneyMoney yet
+            t.assertEqual({c: x[c] for c in asked}, {c: (None if c == "value_date" else "") for c in asked}, x)
+            continue
+        det = run.call("/api/transaction?id=%d" % x["id"])[1]
+        t.assertEqual({c: x[c] for c in asked}, {c: det[c] for c in asked}, x["id"])
 
 
 def check_balance_chart(t, run):

@@ -1231,13 +1231,28 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .uc-area { fill:var(--accent); opacity:.1; }
 .uc-dot { fill:var(--head); stroke:var(--accent); stroke-width:2.2; } .uc-dot.neg { stroke:var(--neg); }
 .uc-empty { padding:22px 4px; text-align:center; }
-#ums-table.one-acc .ums-acc, #ums-table.one-acc .ums-acc-m { display:none; }
+/* the list's columns: as wide as umsFit gives them (shares of the room, each at least its least width); a text longer than its
+   column ends in "…" (the row's details show it whole); a heading's right edge is the handle that drags it wider or narrower */
+#ums-table { table-layout:fixed; min-width:0; }
+#ums-table th, #ums-table td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#ums-table td > div { overflow:hidden; text-overflow:ellipsis; }
+#ums-table th .th-sort { max-width:100%; } #ums-table .th-l { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#ums-table th.num .th-l { text-align:right; }
+#ums-table .d-s, #ums-table.ds-date td.c-date .d-l, #ums-table.ds-value_date td.c-value_date .d-l { display:none; }
+#ums-table.ds-date td.c-date .d-s, #ums-table.ds-value_date td.c-value_date .d-s { display:inline; }
+.col-rs { position:absolute; top:0; bottom:0; right:0; width:7px; cursor:col-resize; touch-action:none; z-index:1; }
+.col-rs::after { content:""; position:absolute; top:28%; bottom:28%; right:0; width:1px; background:var(--line-2); transition:background .12s, width .12s, top .12s, bottom .12s; }
+.col-rs:hover::after, .col-rs.drag::after { top:0; bottom:0; width:3px; border-radius:2px; background:var(--accent); }
+html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-select:none !important; -webkit-user-select:none !important; }
+.uf-cols-pop { position:relative; } .uf-cols-pop > summary { padding:3px 9px 3px 10px; font-size:12px; font-weight:500; }
+.uf-cols-pop .fpop-p { left:auto; right:0; min-width:220px; }
+.uf-cols { display:grid; gap:4px; } .uf-cols label.chk { display:flex; gap:7px; align-items:center; font-size:13px; } .uf-cols input:disabled + span { color:var(--muted); }
 .hb-form { grid-template-columns:max-content minmax(0, 1fr); max-width:none; }          /* a booking by hand in the side panel: the fields as wide as it */
 .hb-form input, .hb-form select, .hb-form textarea { width:100%; box-sizing:border-box; min-width:0; } .hb-form textarea { resize:vertical; font:inherit; }          /* one account chosen: its name in every row says nothing (as in MoneyMoney) */
 @media (max-width: 700px) {
   .bk-table .bk-art { display:none; } .bk-art-m { display:block; } .bk-table .v { white-space:nowrap; } .wrap.auto.bk-made { max-height:none; }
-  #ums-table .ums-acc, #ums-table .ums-purpose, #ums-table .ums-bal { display:none; } #ums-table .ums-acc-m, #ums-table .ums-bal-m { display:block; }          /* the balance below the amount */
-  #ums-table th, #ums-table td { padding-left:6px; padding-right:6px; } #ums-table .ums-name { min-width:118px; max-width:150px; overflow-wrap:break-word; }
+  #ums-table .ums-acc-m, #ums-table .ums-bal-m { display:block; }          /* the account below the name, the balance below the amount -- where they have no column */
+  #ums-table th, #ums-table td { padding-left:6px; padding-right:6px; }
 }
 #drawer .cf-tx-why { margin:2px 0 12px; padding-left:18px; font-size:13px; line-height:1.45; }
 #cf-bridge.cf-plot, #cf-wbridge.cf-plot { margin-top:-4px; min-height:0; }          /* the amount axis close under the title (no heading above it) */
@@ -1317,6 +1332,7 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
   .side, .topbar, #banner, #drawer, #assist, #toast, .ctx, .hq, .tip, .cf-tip, .bch-tip, button, .seg, select, input, .tabs, .tabs-row, .toolbar, a.more, .print-off { display:none !important; }
   .shell { display:block; min-height:0; } main { padding:0; }
   #main { zoom:var(--print-zoom, 1); }
+  #ums-table { width:100% !important; table-layout:auto; } #ums-table col { width:auto !important; } #ums-table th, #ums-table td { white-space:normal; overflow-wrap:anywhere; } #ums-table .col-rs { display:none; }          /* printed: the page's width, the texts whole */
   #print-head { display:flex; justify-content:space-between; gap:16px; font-size:10px; color:var(--muted); padding:0 0 8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
   #print-head b { color:var(--fg); font-size:12px; }
   .wrap { max-height:none !important; box-shadow:none; } .card, .cf-card, #bch, .ov-card, .item, .kz-group, tr { break-inside:avoid; }

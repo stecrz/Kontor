@@ -3317,6 +3317,36 @@ class AppTests(_AppBase):
         self.assertEqual(service.balance_curve(self.app, [giro])["points"], curve([giro])["points"])
         self.assertIn("/api/transactions/balance", service.DEMO_GET)
 
+    def test_extra_columns(self):
+        """The list's columns beyond its own (chosen on the page): the value date, booking text, the other side's IBAN and the
+        comment of each row sent, as MoneyMoney exported them and as the row's details give them; only those asked for, unknown
+        names ignored, none for a booking Kontor only plans; the rows and their order as without them."""
+        self.login(); self.run_and_wait()
+        x = F.tx("priv.giro", date(2026, 11, 14), -42.5, "Werkstatt", "Inspektion", counter_iban="DE02120300000000202051",
+                 comment="Rechnung 4711\nbezahlt", booking_text="Lastschrift")
+        x["valueDate"] = "2026-11-16T00:00:00"
+        MockBridge.state["txs"] += [x, F.tx("priv.giro", date(2026, 11, 13), 10.0, "Bank", "Gutschrift")]
+        self.app.do_run(True, False, full=True); self.wait_report()
+        rows = lambda q: self.call("/api/transactions?limit=50&account=%s&%s" % (F.uid("priv.giro"), q))[1]["transactions"]
+        plain, got = rows(""), rows("extra=value_date,booking_text,counter_iban,comment,purpose,secret")
+        self.assertEqual([r["id"] for r in got], [r["id"] for r in plain])                          # the same rows, in the same order
+        for r in got:
+            d = self.call("/api/transaction?id=%d" % r["id"])[1]
+            self.assertEqual({k: r[k] for k in ("value_date", "booking_text", "counter_iban", "comment")},
+                             {k: d[k] for k in ("value_date", "booking_text", "counter_iban", "comment")})
+            self.assertNotIn("secret", r); self.assertEqual(r["purpose"], d["purpose"][:len(r["purpose"])])
+        mine = next(r for r in got if r["name"] == "Werkstatt")
+        self.assertEqual((mine["value_date"], mine["booking_text"], mine["counter_iban"], mine["comment"]),
+                         ("2026-11-16", "Lastschrift", "DE02120300000000202051", "Rechnung 4711\nbezahlt"))
+        other = next(r for r in got if r["name"] == "Bank" and r["purpose"] == "Gutschrift")
+        self.assertEqual((other["booking_text"], other["counter_iban"], other["comment"]), ("", "", ""))
+        self.assertNotIn("value_date", plain[0]); self.assertNotIn("comment", plain[0])              # not asked: not sent
+        one = rows("extra=comment")
+        self.assertEqual(set(one[0]) - set(plain[0]), {"comment"})
+        # a booking Kontor only plans (not in MoneyMoney yet): empty
+        import service
+        self.assertEqual(service.extra_columns(None, ["value_date", "comment"]), {"value_date": None, "comment": ""})
+
     def test_booking_by_hand(self):
         """Buchung von Hand: after the click (the request) into an offline account only, the account read right before; exactly what
         was typed, without Kontor's mark, a category only one MoneyMoney has and takes (by its path); the same form books once --
@@ -10240,6 +10270,107 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    # the table in its room: its width, the wrap's, each column's width and least width, the date's form, what is kept
+    UMS_GEO = """(() => { const t = document.querySelector('#ums-table'), w = t.closest('.wrap'), g = UMSC.geo;
+      const cols = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')].map(th => [th.className.match(/c-(\\w+)/)[1], Math.round(th.getBoundingClientRect().width)]);
+      const d = t.querySelector('tbody td.c-date'), s = d ? [...d.children].find(x => getComputedStyle(x).display !== 'none') : null;
+      return {table: t.offsetWidth, room: w.clientWidth, scroll: w.scrollWidth, cols, keys: g.keys, px: g.px, mins: g.mins, date: s ? s.textContent : '',
+              kept: localStorage.getItem('kontor.umsCols')}; })()"""
+
+    def test_transaction_columns(self):
+        """Umsätze & Belege: the columns fit the room -- narrower when the side panel opens, wider when the window grows, as shares
+        of it; none below its least width, and the table scrolls sideways only when the least widths do not fit. A heading's edge
+        drags a column wider or narrower (its neighbours give way, the table keeps its width; kept on this device, as shares). The
+        date's year in two digits when its column is narrow. "Spalten" chooses which show (Datum, Name, Betrag always), new ones
+        included (their values from the service); "Standard wiederherstellen" brings back columns and widths."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1600, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                geo = lambda: pg.evaluate(self.UMS_GEO)
+                def fits(g, why):
+                    self.assertTrue(all(w >= m - 1 for w, m in zip(g["px"], g["mins"])), why)
+                    if sum(g["mins"]) + 30 <= g["room"]:
+                        self.assertLessEqual(g["table"], g["room"] + 1, why); self.assertLessEqual(g["scroll"], g["room"] + 1, why)
+                    self.assertEqual([k for k, _ in g["cols"]], g["keys"], why)
+                    for (k, w), px in zip(g["cols"], g["px"]):
+                        self.assertLessEqual(abs(w - px), 1, why + ": " + k)
+                g = geo(); fits(g, "breit")
+                self.assertEqual(g["keys"], ["date", "account", "name", "purpose", "amount", "category", "receipts"])
+                self.assertRegex(g["date"], r"^\d\d\.\d\d\.\d{4}$")                                       # room: the long date
+                self.assertIsNone(g["kept"])
+                # the side panel: all narrower, in the same order of width; closed: as before
+                pg.click("#ums-table tbody tr:nth-child(2) td.c-name"); pg.wait_for_selector("#drawer.open"); pg.wait_for_timeout(500); quiet(pg)
+                g2 = geo(); fits(g2, "Seitenfenster")
+                self.assertLess(g2["room"], g["room"]); self.assertTrue(all(a <= b0 for a, b0 in zip(g2["px"], g["px"])), (g, g2))
+                pg.keyboard.press("Escape"); pg.wait_for_timeout(500); quiet(pg)
+                self.assertEqual(geo()["px"], g["px"])
+                # dragged: the name wider, the columns to its right give way; the table as wide as before; kept as shares
+                h = pg.locator("#ums-table .col-rs[data-rs='name']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + 40, y, steps=3); pg.mouse.move(x + 80, y, steps=3); pg.mouse.up(); quiet(pg)
+                g3 = geo(); fits(g3, "gezogen"); i = g3["keys"].index("name")
+                self.assertEqual(g3["px"][i], g["px"][i] + 80); self.assertEqual(sum(g3["px"]), sum(g["px"])); self.assertEqual(g3["px"][:i], g["px"][:i])
+                kept = json.loads(g3["kept"])["w"]; self.assertEqual([kept[k] for k in g3["keys"]], g3["px"])
+                # narrower and wider window: the shares kept (each within a pixel or two of its share), none below its least
+                for width in (1200, 1900):
+                    pg.set_viewport_size({"width": width, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
+                    g4 = geo(); fits(g4, "Fenster %d" % width)
+                    if all(a > m + 2 for a, m in zip(g4["px"], g4["mins"])) and g4["room"] > sum(g3["px"]):
+                        for a, b0 in zip(g4["px"], g3["px"]):
+                            self.assertLessEqual(abs(a / sum(g4["px"]) - b0 / sum(g3["px"])), 0.005)
+                pg.set_viewport_size({"width": 1600, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
+                pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                self.assertEqual(geo()["px"], g3["px"])                                                   # kept after reloading
+                # the date dragged to its least width: the year in two digits; nothing narrower
+                h = pg.locator("#ums-table .col-rs[data-rs='date']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - 100, y, steps=4); pg.mouse.up(); quiet(pg)
+                g5 = geo(); fits(g5, "Datum schmal")
+                self.assertEqual(g5["px"][0], g5["mins"][0]); self.assertRegex(g5["date"], r"^\d\d\.\d\d\.\d\d$")
+                self.assertIn("ds-date", pg.get_attribute("#ums-table", "class"))
+                # the columns chosen: Datum, Name, Betrag fixed; three new ones with what the service has of the rows
+                pg.click("#uf-f-cols summary"); pg.wait_for_selector("#uf-f-cols[open] input[data-col]")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#uf-f-cols input:disabled')].map(i => i.dataset.col)"), ["date", "name", "amount"])
+                for k in ("value_date", "counter_iban", "comment"):
+                    pg.check("#uf-f-cols input[data-col='%s']" % k); until(pg, "!!document.querySelector('#ums-table th.c-%s')" % k); quiet(pg)
+                self.assertTrue(pg.is_visible("#uf-f-cols .fpop-p"))                                       # (it stays open)
+                pg.uncheck("#uf-f-cols input[data-col='purpose']"); until(pg, "!document.querySelector('#ums-table th.c-purpose')"); quiet(pg)
+                g6 = geo(); fits(g6, "Spalten")
+                self.assertEqual(g6["keys"], ["date", "value_date", "account", "name", "counter_iban", "comment", "amount", "category", "receipts"])
+                self.assertEqual(json.loads(g6["kept"])["on"], ["date", "value_date", "account", "name", "counter_iban", "comment", "amount", "balance", "category", "receipts"])      # (the balance: chosen, shown for one account)
+                import service
+                row = pg.evaluate("UMS.transactions[0]")
+                self.assertEqual({k: row[k] for k in ("value_date", "counter_iban", "comment")},
+                                 {k: v for k, v in service.extra_columns(next(t for t in app.ledger.txs if t.id == row["id"]), ["value_date", "counter_iban", "comment"]).items()})
+                self.assertFalse(pg.evaluate("!!document.querySelector('#ums-table td.c-purpose')"))
+                # one account: the account column out (as ever), the balance in -- its least width its widest figure
+                giro = F.uid("priv.giro")
+                pg.keyboard.press("Escape"); pg.click(".ua-row[data-acc='%s']" % giro); until(pg, "S.uf.account === %r && !!document.querySelector('#ums-table th.c-balance')" % giro); quiet(pg)
+                g7 = geo(); fits(g7, "ein Konto"); self.assertNotIn("account", g7["keys"])
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('#ums-table td.c-balance, #ums-table td.c-amount')].every(td => td.scrollWidth <= td.clientWidth + 1)"))      # amounts never cut
+                # back to the standard: the columns and widths as at first
+                pg.click("#uf-f-cols summary"); pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); quiet(pg)
+                pg.click(".ua-row.all"); until(pg, "S.uf.account === ''"); quiet(pg)
+                g8 = geo(); self.assertEqual((g8["keys"], g8["px"]), (g["keys"], g["px"]))
+                # the iPhone: least widths not in the room -- each at its least, the table scrolls; the account below the name
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                g9 = geo(); fits(g9, "iPhone")
+                self.assertEqual(g9["keys"], ["date", "name", "amount", "category", "receipts"])
+                if sum(g9["mins"]) + 30 > g9["room"]:
+                    self.assertEqual(g9["px"], g9["mins"])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_account_list_beside_the_transactions(self):
         """Umsätze & Belege: the account list as in MoneyMoney (groups with their totals, accounts with their balances) where
         there is room; a click shows one account's transactions with the balance after each (without the account column), a
@@ -11307,7 +11438,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # --- Umsätze: date, name with the account below it and the amount in view
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                 self.assertTrue(pg.evaluate(in_view, "#ums-table")); self.assertTrue(pg.evaluate(with_head, "#ums-table"))
-                self.assertEqual(pg.evaluate("[getComputedStyle(document.querySelector('#ums-table td.ums-acc')).display, getComputedStyle(document.querySelector('#ums-table .ums-acc-m')).display]"), ["none", "block"])
+                # (the account no column of its own at the iPhone, unless chosen: below the name)
+                self.assertEqual(pg.evaluate("[!!document.querySelector('#ums-table td.ums-acc'), getComputedStyle(document.querySelector('#ums-table .ums-acc-m')).display]"), [False, "block"])
                 self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.ums-hits .nw'), q = n.querySelector('.hq'); return !!q && n.getClientRects().length === 1; })()"))          # the "?" with the last word
                 # --- Auto-Buchungen: the kind below the account, the amount in view -- in both lists
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".bk-made tbody tr"); quiet(pg)

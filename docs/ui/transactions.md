@@ -72,18 +72,34 @@ list, balances and reports after the next rebuild; changed or deleted only in Mo
 One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
 Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
 Checkbox: selection for assigning one category to several at once (the bar above names how many are selected and "Summe" = their
-sum). Datum = booking date. Konto = MoneyMoney account (left out while one account is chosen). Name =
-counterparty. Verwendungszweck = purpose (first 140 characters); on a narrow screen the account stands small below the name and the
-purpose is left out (it is in the row's details). Betrag = € with cents, signed as in MoneyMoney (negative =
-outflow, red; positive = inflow, green); an account kept in another currency: in that currency, its code before the amount (e.g.
-"USD" – never converted). Saldo (only while one account is chosen and the list is in the order of time) = the account's balance
-after this booking: today's balance less every booked transaction after it (newer, or the same day with a higher id), to the cent –
-as the balance sheet counts an account's history from its bookings; empty beside a pending transaction and one Kontor only plans;
-none for a depot or an account whose history comes from balances (Konten & Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in
-Kontor, waits to be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank
-account, pending, or one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or
-"zugeordnet, wird in MoneyMoney eingetragen". Belege = number of receipts linked (green); "＋" = none yet. A transfer between two
-accounts of the same area may show "ohne" although it needs no category (the filter "ohne Kategorie" leaves it out).
+sum). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
+row's details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow for the year in four
+digits). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
+while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
+Verwendungszweck = purpose (the beginning, as far as the column reaches). Buchungstext = the bank's kind of booking (e.g.
+"Lastschrift"). IBAN Gegenpartei = the other side's IBAN in groups of four. Kommentar = MoneyMoney's comment (read only). Betrag =
+€ with cents, signed as in MoneyMoney (negative = outflow, red; positive = inflow, green); an account kept in another currency: in
+that currency, its code before the amount (e.g. "USD" – never converted); never cut (its column is at least as wide as the widest
+amount shown). Saldo (only while one account is chosen and the list is in the order of time; not chosen, on a narrow screen it
+stands small below the amount) = the account's balance after this booking: today's balance less every booked transaction after it
+(newer, or the same day with a higher id), to the cent – as the balance sheet counts an account's history from its bookings; empty
+beside a pending transaction and one Kontor only plans; none for a depot or an account whose history comes from balances (Konten &
+Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in Kontor, waits to
+be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank account, pending, or
+one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or "zugeordnet, wird in
+MoneyMoney eingetragen". Belege = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of the same
+area may show "ohne" although it needs no category (the filter "ohne Kategorie" leaves it out). Widths: transactions.columns.
+
+## transactions.columns — Spalten
+Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,
+Bereich, Konto, Verwendungszweck, Buchungstext, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account), Kategorie, Belege.
+Not chosen yet: all but Wertstellung, Bereich, Buchungstext, IBAN Gegenpartei and Kommentar; on a narrow screen also without Konto,
+Verwendungszweck and Saldo. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
+its share of the room (as dragged at the right edge of its heading – the columns beside it give way, the table keeps its width –,
+else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in proportion to what
+it has beyond its least width, with more each grows in proportion; the table scrolls sideways only when the least widths of the
+columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Belege its heading,
+else a few characters (a heading may end in "…").
 
 ## transactions.detail — Umsatz (Seitenfenster)
 One transaction. Heading: counterparty. Datum = booking date; Betrag = € signed (red outflow, green inflow; an account in another

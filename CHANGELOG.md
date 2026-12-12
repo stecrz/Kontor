@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.39 (2026-12-12 16:31)
+- Fahrplan: Umsätze & Belege: Spalten anpassbar
+
 ## 3.18.38 (2026-12-12 16:13)
 - KI-Assistent: Schalter „KI-Assistent verwenden“ als eigene Zeile oben, Text fett vor dem Schalter
 - Entwicklung: Nachtlauf prüft den Hauptschalter in jeder Welt

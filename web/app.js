@@ -299,7 +299,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -368,7 +368,7 @@ document.addEventListener('click', e => {
 });
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6101,12 +6101,169 @@ function umsQuery(f = S.uf) {
 // the newest 400 first; "Weitere anzeigen" adds more (another filter or order: 400 again)
 const UMS_STEP = 400; let umsLimit = UMS_STEP, umsKey = '';
 async function loadUms() { const q = umsQuery(), seq = ROUTE_SEQ, key = q.toString(); if (key !== umsKey) { umsKey = key; umsLimit = UMS_STEP; }
-  q.set('limit', String(umsLimit)); const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r; }
+  q.set('limit', String(umsLimit));
+  const more = UMS_COLS.filter(c => c.extra && umsColChosen(c)).map(c => c.k); if (more.length) q.set('extra', more.join(','));          // columns chosen beyond the list's own (not another list: the rows shown stay)
+  const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r; }
 // a column's heading: a click orders the list by it (again: the other way round) -- as in MoneyMoney and Finder
 const UMS_DIR = {date: 'desc', amount: 'asc', name: 'asc', account: 'asc', category: 'asc'};
-function umsTh(key, label, cls = '') {
+function umsTh(key, label) {
   const f = S.uf, on = (f.sort || 'date') === key, dir = on ? f.dir : UMS_DIR[key];
-  return `<th class="${cls}" ${on ? `aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button class="th-sort${on ? ' on' : ''}" data-sort="${key}" title="${esc(t('ums_sortieren'))}">${label}<span class="chev" aria-hidden="true">${on ? (dir === 'asc' ? '▲' : '▼') : ''}</span></button></th>`;
+  return `<button class="th-sort${on ? ' on' : ''}" data-sort="${key}" title="${esc(t('ums_sortieren'))}"><span class="th-l">${label}</span><span class="chev" aria-hidden="true">${on ? (dir === 'asc' ? '▲' : '▼') : ''}</span></button>`;
+}
+// The list's columns. Which show is chosen per device ("Spalten"; Datum, Name and Betrag always -- a row says nothing without them);
+// unchosen, a narrow screen leaves out the account (it stands below the name), the purpose and the balance (below the amount).
+// Each column takes its share of the width (dragged at its heading's edge; kept as shares, so a wider window or the side panel
+// widens or narrows all alike), never less than its least width -- the table scrolls sideways only when the least widths of the
+// columns shown do not fit. A date narrower than its long form: the year with two digits. Amounts are never cut: their least
+// width is that of the widest shown.
+const UMS_COLS = [
+  {k: 'date', l: 'datum', must: 1, min: 'date', w: 112, sort: 'date'},
+  {k: 'value_date', l: 'wertstellung', min: 'date', w: 112, off: 1, extra: 1},
+  {k: 'entity', l: 'bereich', min: 56, w: 110, off: 1},
+  {k: 'account', l: 'konto_2', min: 56, w: 150, sort: 'account', cls: 'ums-acc', narrow: 1},
+  {k: 'name', l: 'name', must: 1, min: 84, minN: 112, w: 190, sort: 'name', cls: 'ums-name'},          // (on a narrow screen the name says most: wider)
+  {k: 'purpose', l: 'verwendungszweck', min: 56, w: 300, cls: 'ums-purpose', narrow: 1},
+  {k: 'booking_text', l: 'buchungstext', min: 56, w: 130, off: 1, extra: 1},
+  {k: 'counter_iban', l: 'iban_gegenseite', min: 84, w: 220, off: 1, extra: 1},
+  {k: 'comment', l: 'kommentar_mm', min: 56, w: 200, off: 1, extra: 1},
+  {k: 'amount', l: 'betrag', must: 1, min: 64, w: 112, sort: 'amount', num: 1},
+  {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', narrow: 1},
+  {k: 'category', l: 'kategorie', min: 64, w: 170, sort: 'category'},
+  {k: 'receipts', l: 'belege', min: 40, w: 60, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
+];
+const UMS_COL = Object.fromEntries(UMS_COLS.map(c => [c.k, c])), UMS_SEL_W = 30;
+const umsNarrow = () => matchMedia('(max-width: 700px)').matches;
+function umsColState() {          // {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged}
+  let s = null; try { s = JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (x) { /* none or unreadable: as standard */ }
+  s = s && typeof s === 'object' ? s : {};
+  return {on: Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null, w: s.w && typeof s.w === 'object' ? s.w : {}};
+}
+function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w} : {})})); } catch (x) { /* storage blocked */ } }
+const umsColChosen = (c, st = umsColState()) => !!c.must || (st.on ? st.on.includes(c.k) : !(c.off || (c.narrow && umsNarrow())));
+const umsOneAcc = f => !!(f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);
+// the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
+const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || UMS.balance_column) && (c.k !== 'account' || !umsOneAcc(f))); };
+const FDs = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // the date with the year in two digits
+const umsDate = d => d ? `<span class="d-l">${FD(d)}</span><span class="d-s">${FDs(d)}</span>` : '';
+function umsCell(c, u, shown) {
+  switch (c.k) {
+    case 'date': return `<td class="small c-date"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${umsDate(u.date)}</td>`;
+    case 'value_date': return `<td class="small c-value_date">${umsDate(u.value_date)}</td>`;
+    case 'entity': return `<td class="small c-entity">${esc(BN(u.entity))}</td>`;
+    case 'account': return `<td class="small ums-acc c-account">${esc(u.account_name)}</td>`;
+    case 'name': return `<td class="ums-name c-name">${esc(u.name)}${shown.has('account') || umsOneAcc(S.uf) ? '' : `<div class="small muted ums-acc-m">${esc(u.account_name)}</div>`}</td>`;
+    case 'purpose': return `<td class="small muted ums-purpose c-purpose">${esc(u.purpose)}</td>`;
+    case 'booking_text': return `<td class="small muted c-booking_text">${esc(u.booking_text)}</td>`;
+    case 'counter_iban': return `<td class="small mono c-counter_iban">${esc(/^[A-Z]{2}\d{2}/.test(u.counter_iban || '') ? IBAN_FMT(u.counter_iban) : u.counter_iban)}</td>`;
+    case 'comment': return `<td class="small muted c-comment">${esc(u.comment)}</td>`;
+    case 'amount': return `<td class="num c-amount ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${UMS.balance_column && !shown.has('balance') && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>`;
+    case 'balance': return `<td class="num small ums-bal c-balance${u.balance_after < 0 ? ' neg' : ''}">${u.balance_after == null ? '' : FCur(u.balance_after, u.currency)}</td>`;
+    case 'category': return `<td class="small c-category" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td>`;
+    default: return `<td class="num c-receipts">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td>`;
+  }
+}
+function umsTable(f) {
+  const cols = umsColsShown(f), shown = new Set(cols.map(c => c.k)), st = umsColState();
+  const head = cols.map((c, i) => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}${i < cols.length - 1 ? `<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span>` : ''}</th>`).join('');
+  return `<div class="wrap" data-ex="transactions.table"><table class="plain${umsOneAcc(f) ? ' one-acc' : ''}" id="ums-table"><colgroup><col style="width:${UMS_SEL_W}px">${cols.map(c => `<col data-c="${c.k}" style="width:${st.w[c.k] || c.w}px">`).join('')}</colgroup><thead><tr><th class="c-sel"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${head}</tr></thead><tbody>`
+    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}"><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${cols.map(c => umsCell(c, u, shown)).join('')}</tr>`).join('')
+    + '</tbody></table></div>';
+}
+// the widths: room enough for all as dragged (or as standard) -- each wider in proportion; less room -- each gives way in proportion
+// to what it has beyond its least width (a wide text column gives more, a date keeps its long form longer; the widths as dragged
+// come back exactly in the room they were dragged in); the least widths of all not in the room: each at its least width, the table
+// wider than the room (it scrolls sideways)
+function umsFitWidths(room, w, mins) {
+  const sum = a => a.reduce((x, y) => x + y, 0), ww = w.map((x, i) => Math.max(x, mins[i])), W = sum(ww), M = sum(mins);
+  const out = W <= room ? ww.map(x => x * room / W) : M < room ? ww.map((x, i) => mins[i] + (x - mins[i]) * (room - M) / (W - M)) : mins.slice();
+  const px = out.map(Math.floor), rest = Math.round(room - sum(px)), slack = px.map((x, i) => x - mins[i]);          // whole pixels; what is left of the room to the one with most beyond its least
+  if (rest > 0 && M < room) px[slack.indexOf(Math.max(...slack))] += rest;
+  return px;
+}
+const UMSC = {ro: null, geo: null};
+const UMS_ZERO = s => String(s).replace(/\d/g, '0');          // (the table's digits are all as wide as a 0)
+function umsPad(tbl) { const td = $('tbody td.c-name', tbl) || $('thead th.c-name', tbl), cs = td ? getComputedStyle(td) : null; return cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 18; }
+// the least widths: what a column needs to say anything -- a date its short form, an amount its widest shown (never cut), the
+// receipts their heading; a text a few words (its heading too may end in "…")
+function umsMins(cols, tbl) {
+  const pad = umsPad(tbl), th = $('thead th', tbl), small = th ? parseFloat(getComputedStyle(th).fontSize) || 12 : 12, td = $('tbody td.c-amount', tbl), base = td ? parseFloat(getComputedStyle(td).fontSize) || 13 : 13;
+  const widest = (key, px) => Math.max(0, ...UMS.transactions.filter(u => u[key] != null).map(u => textW(UMS_ZERO(F(u[key])), px) + (u.currency && u.currency !== 'EUR' ? textW(u.currency, 11) + 18 : 0)));
+  const head = c => Math.min(70, textW(t(c.l), small, 600) + pad + (c.sort ? 14 : 2));
+  return cols.map(c => Math.ceil(Math.max(c.head ? head(c) : 0, c.min === 'date' ? textW(UMS_ZERO(FDs('2026-12-31')), small) + pad + 4
+    : c.k === 'amount' ? Math.max(c.min, widest('amount', base) + pad + 6) : c.k === 'balance' ? Math.max(c.min, widest('balance_after', small) + pad + 6) : c.minN && umsNarrow() ? c.minN : c.min)));
+}
+// the table in its room: as the window, the side panel, the account list or the assistant's panel leave it -- after drawing and on each change
+function umsFit() {
+  const tbl = $('#ums-table'), wrap = tbl && tbl.closest('.wrap'); if (!tbl || !wrap || PRINT.on) return;
+  const cs = $$('col[data-c]', tbl), cols = cs.map(c => UMS_COL[c.dataset.c]), st = umsColState(), room = wrap.clientWidth - UMS_SEL_W;
+  if (!cols.length || room < 20) return;
+  const mins = umsMins(cols, tbl), px = umsFitWidths(room, cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins);
+  umsSetWidths(tbl, cols, px, mins);
+}
+function umsSetWidths(tbl, cols, px, mins) {
+  $$('col[data-c]', tbl).forEach((c, i) => { c.style.width = px[i] + 'px'; });
+  tbl.style.width = (UMS_SEL_W + px.reduce((a, b) => a + b, 0)) + 'px';
+  const th = $('thead th', tbl), small = th ? parseFloat(getComputedStyle(th).fontSize) || 12 : 12;
+  const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), small) + umsPad(tbl) + 4);
+  cols.forEach((c, i) => { if (c.min === 'date') tbl.classList.toggle('ds-' + c.k, px[i] < long); });          // too narrow for the long date: the short one
+  UMSC.geo = {keys: cols.map(c => c.k), px, mins};
+}
+// dragging the edge of a heading: the column wider or narrower, the columns to its right (wider: from the next on) or to its left
+// (narrower: from it backwards) give or take what it takes or gives -- the table keeps its width; none below its least width (so
+// nothing moves once all are at it: the table scrolls sideways). Let go: the widths kept on this device as shares.
+function umsDrag(h, e) {
+  const tbl = $('#ums-table'); if (!tbl || !UMSC.geo) return;
+  e.preventDefault(); e.stopPropagation();
+  const cols = UMSC.geo.keys.map(k => UMS_COL[k]), i = UMSC.geo.keys.indexOf(h.dataset.rs), base = UMSC.geo.px.slice(), mins = UMSC.geo.mins, x0 = e.clientX;
+  if (i < 0) return;
+  let px = base;
+  h.classList.add('drag'); document.documentElement.classList.add('col-dragging');
+  try { h.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer */ }
+  const move = ev => {
+    const dx = Math.round(ev.clientX - x0), nw = base.slice();
+    if (dx > 0) {
+      let need = dx, got = 0;
+      for (let j = i + 1; j < nw.length && need > 0; j++) { const tk = Math.max(0, Math.min(need, nw[j] - mins[j])); nw[j] -= tk; need -= tk; got += tk; }
+      nw[i] += got;
+    } else if (dx < 0) {
+      let need = -dx, got = 0;
+      for (let j = i; j >= 0 && need > 0; j--) { const tk = Math.max(0, Math.min(need, nw[j] - mins[j])); nw[j] -= tk; need -= tk; got += tk; }
+      nw[i + 1] += got;
+    }
+    px = nw; umsSetWidths(tbl, cols, px, mins);
+  };
+  const up = () => {
+    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    h.classList.remove('drag'); document.documentElement.classList.remove('col-dragging');
+    if (px.every((x, j) => x === base[j])) return;
+    const st = umsColState(); cols.forEach((c, j) => { st.w[c.k] = px[j]; });          // the shares as pixels now (the columns not shown keep theirs)
+    umsColSave(st);
+  };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+// "Spalten": which columns show -- the three always shown ticked and fixed; "Standard": the columns and widths as at first
+function umsColsPop() {
+  const st = umsColState();
+  return `<details class="fpop uf-cols-pop" id="uf-f-cols" data-keep="uf-f-cols" data-ex="transactions.columns"${keepOpen('uf-f-cols')}><summary class="small" title="${esc(t('uf_spalten_tip'))}" aria-label="${esc(t('uf_spalten_tip'))}">${t('uf_spalten')}</summary>
+  <div class="fpop-p" role="group" aria-label="${esc(t('uf_spalten_tip'))}"><div class="fpop-h">${t('uf_spalten_tip')}${hq('ums_spalten')}</div><div class="uf-cols">${UMS_COLS.map(c => `<label class="chk"${c.must ? ` title="${esc(t('uf_spalte_immer'))}"` : ''}><input type="checkbox" data-col="${c.k}" ${umsColChosen(c, st) ? 'checked' : ''} ${c.must ? 'disabled' : ''}><span>${t(c.l)}${c.k === 'balance' ? ` <span class="small muted">${t('uf_spalte_ein_konto')}</span>` : ''}</span></label>`).join('')}</div>
+  <button class="ghost small" id="uf-cols-std" ${st.on || Object.keys(st.w).length ? '' : 'disabled'}>${t('uf_spalten_standard')}</button></div></details>`;
+}
+function umsColsBind(main) {
+  $$('#uf-f-cols input[data-col]', main).forEach(b => b.addEventListener('change', () => {
+    const st = umsColState(); st.on = $$('#uf-f-cols input[data-col]', main).filter(x => x.checked).map(x => x.dataset.col); umsColSave(st); route();
+  }));
+  const std = $('#uf-cols-std', main); if (std) std.addEventListener('click', () => {
+    try { LS.del('kontor.umsCols'); } catch (x) { /* storage blocked */ }
+    const st = umsColState(); $$('#uf-f-cols input[data-col]', main).forEach(b => { b.checked = umsColChosen(UMS_COL[b.dataset.col], st); });          // (the boxes say it at once; the table follows)
+    route();
+  });
+  $$('#ums-table .col-rs', main).forEach(h => { h.addEventListener('pointerdown', e => umsDrag(h, e)); h.addEventListener('click', e => e.stopPropagation()); });
+  if (UMSC.ro) { UMSC.ro.disconnect(); UMSC.ro = null; }
+  const wrap = $('#ums-table', main) && $('#ums-table', main).closest('.wrap'); if (!wrap) return;
+  umsFit();
+  let last = wrap.clientWidth;
+  UMSC.ro = new ResizeObserver(onResizeFrame(() => { if (!wrap.isConnected || Math.abs(wrap.clientWidth - last) < 1) return; last = wrap.clientWidth; umsFit(); }));
+  UMSC.ro.observe(wrap);
 }
 // the account list beside the transactions, as MoneyMoney's: its groups and accounts in its order, each with its balance, a group
 // with the total of its accounts (in euros; another currency on its own, never converted) -- the accounts of the chosen area,
@@ -6354,11 +6511,9 @@ async function vUmsaetze() {
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
-    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
+    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${umsColsPop()}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
   if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
-  h += `<div class="wrap" data-ex="transactions.table"><table class="plain${f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group ? ' one-acc' : ''}" id="ums-table"><thead><tr><th style="width:28px"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${umsTh('date', t('datum'))}${umsTh('account', t('konto_2'), 'ums-acc')}${umsTh('name', t('name'))}<th class="ums-purpose">${t('verwendungszweck')}</th>${umsTh('amount', t('betrag'), 'num')}${UMS.balance_column ? `<th class="num ums-bal" title="${esc(t('ums_saldo_tip'))}">${t('saldo')}</th>` : ''}${umsTh('category', t('kategorie'))}<th class="num">${t('belege')}</th></tr></thead><tbody>`
-    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}"><td><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td><td class="small" style="white-space:nowrap"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${FD(u.date)}</td><td class="small ums-acc">${esc(u.account_name)}</td><td class="ums-name">${esc(u.name)}<div class="small muted ums-acc-m">${esc(u.account_name)}</div></td><td class="small muted ums-purpose" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.purpose)}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${UMS.balance_column && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>${UMS.balance_column ? `<td class="num small ums-bal${u.balance_after < 0 ? ' neg' : ''}">${u.balance_after == null ? '' : FCur(u.balance_after, u.currency)}</td>` : ''}<td class="small" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td><td class="num">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td></tr>`).join('')
-    + '</tbody></table></div>';
+  h += umsTable(f);
   if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;
   return h + '</div></div>';
 }
@@ -8745,6 +8900,7 @@ function bind(main) {
   const ub = $('#ums-book', main); if (ub) ub.addEventListener('click', openByHand);
   const um = $('#ums-more', main); if (um) um.addEventListener('click', () => { umsLimit += UMS_STEP * 5; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
   const tbl = $('#ums-table', main);
+  umsColsBind(main);
   if (tbl) {
     $$('tbody tr', tbl).forEach(tr => {
       const id = +tr.dataset.id;

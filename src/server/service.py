@@ -4104,6 +4104,19 @@ def by_hand_entry(body: dict) -> Tuple[Optional[dict], str]:
     return dict(texts, account=acc, date=day, amount=round(float(amount), 2)), ""
 
 
+# the list's columns beyond its own (chosen on the page): read from the transaction as MoneyMoney exported it, read only
+EXTRA_COLUMNS = ("value_date", "booking_text", "counter_iban", "comment")
+
+
+def extra_columns(tx: Optional[Tx], cols: List[str]) -> dict:
+    """The extra columns of one row of the list -- empty for one Kontor only plans (not in MoneyMoney yet). (A fixed table, no
+    attribute by a name from the request.)"""
+    has = tx is not None
+    vals = {"value_date": tx.value_date.isoformat() if has and tx.value_date else None, "booking_text": (tx.booking_text if has else "") or "",
+            "counter_iban": (tx.counter_iban if has else "") or "", "comment": (tx.comment if has else "") or ""}
+    return {c: vals[c] for c in cols if c in vals}
+
+
 def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
     """One transaction of the list (an account in an area) with all MoneyMoney exported of it: the whole purpose, value date,
     booking text, the other side's IBAN and BIC, the SEPA references, MoneyMoney's comment and tick -- read only."""
@@ -5006,6 +5019,12 @@ def make_handler(app: App):
             run = running_balances(app, str(q.get("account") or "")) \
                 if q.get("account") and SORTS.get(str(q.get("sort") or "date"), SORTS["date"]) is SORTS["date"] else None
             out = [dict(t, receipts=counts.get(t["id"], 0), **({"balance_after": run.get(t["id"])} if run is not None else {})) for t in hits[:limit]]
+            more = [c for c in str(q.get("extra") or "").split(",") if c in EXTRA_COLUMNS]
+            if more and out and app.ledger is not None:       # columns chosen beyond the list's own: what MoneyMoney has of the rows sent
+                need = {r["id"] for r in out if r["id"] > 0}       # (a booking Kontor plans: not MoneyMoney's -- as its details)
+                txs = {x.id: x for x in app.ledger.txs if x.id in need}
+                for r in out:
+                    r.update(extra_columns(txs.get(r["id"]), more))
             other: Dict[str, float] = {}                 # amounts in another currency: never in the sum in euros (Kontor does not convert)
             for t in hits:
                 if t.get("currency"):

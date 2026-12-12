@@ -742,7 +742,7 @@ class CatalogTests(unittest.TestCase):
 
     # plain words a table names (SUB_LABEL: the settings' tabs; the bookings' "entfällt") -- a plain word in quotes alone is no
     # use: it is too often something else (a route, a field of the data)
-    TABLE_WORDS = {"allgemein", "zugang", "updates", "entfaellt"}
+    TABLE_WORDS = {"allgemein", "zugang", "updates", "entfaellt", "belege"}          # (belege: a column of the transactions, UMS_COLS)
 
     def _sources(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

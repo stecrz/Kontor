@@ -831,6 +831,18 @@ anhängen – nie löschen.
   Kontostand ist die Summe aller Buchungen); Depots, Konten mit Verlauf aus Kontoständen und Konten in einer anderen Währung als die
   übrigen bleiben draußen und werden genannt – nie geschätzt oder umgerechnet; „Filter aufheben“ lässt Bereich und Konto stehen;
   Breite, Ausblenden und Diagramm an/aus merkt sich jedes Gerät selbst. (umgesetzt in 3.18.36)
+- **Umsätze & Belege: Spalten anpassbar** (Nutzer, 2026-12-12): Die Tabelle soll nur im Notfall seitlich scrollen (etwa am iPhone);
+  am Mac werden stattdessen die Spalten schmaler, wenn die Breite reicht. Jede Spaltenbreite lässt sich ziehen und wird gespeichert
+  (am besten als Verhältnis, damit die Spalten beim Öffnen des Seitenfensters schmaler und bei breiterem Fenster breiter werden);
+  das Datum wird bei schmaler Spalte kürzer (Jahr zweistellig); welche Spalten zu sehen sind, ist einstellbar – auch neue –, mit
+  Pflichtspalten und einer sinnvollen Mindestbreite je Spalte; erst wenn die Mindestbreiten aller gezeigten Spalten nicht passen,
+  scrollt die Tabelle. Umgesetzt: „Spalten“ über der Liste; Pflicht: Datum, Name, Betrag; neu wählbar: Wertstellung, Bereich,
+  Buchungstext, IBAN Gegenpartei, Kommentar. Selbst entschieden (zurückzunehmen auf Wunsch): gezogen wird am rechten Rand der
+  Überschrift, die Spalten rechts davon (bzw. links beim Verkleinern) geben nach, die Tabelle behält ihre Breite; mit weniger Platz
+  gibt jede Spalte im Verhältnis zu dem nach, was sie über ihrer Mindestbreite hat (breite Textspalten zuerst), mit mehr Platz wächst
+  jede im Verhältnis; Beträge nie abgeschnitten (Mindestbreite = breitester gezeigter Betrag); jede Zelle einzeilig mit „…“;
+  am iPhone ohne eigene Wahl ohne Konto, Zweck und Saldo als Spalte (stehen klein darunter), dort scrollt die Tabelle notfalls;
+  Spalten und Breiten merkt sich jedes Gerät selbst, „Standard wiederherstellen“ setzt beides zurück. (umgesetzt in 3.18.38)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
