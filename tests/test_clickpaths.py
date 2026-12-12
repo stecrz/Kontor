@@ -203,6 +203,12 @@ TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b &&
 MARKED = "[...document.querySelectorAll('.as-mark')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })"
 NOT_FOUND = "(() => { const b = document.querySelector('#toast'); return !!b && !b.classList.contains('hidden') && b.textContent === t('ki_ref_nicht_gefunden'); })()"
 DRAWER_READY = "document.querySelector('#drawer').classList.contains('open') && !document.querySelector('#drawer .spin') && !document.querySelector('#drawer').textContent.includes(t('wird_geladen'))"
+# links into the help on the page that lead where the "?" beside its title leads (a warning may link on to its explanation)
+SAME_HELP = r"""(() => {
+  const q = document.querySelector('#page-title .page-hq[data-help]'); if (!q) return [];
+  return [...document.querySelectorAll('#main a[href^="#help/"]')].filter(a => a.getAttribute('href') === '#help/' + q.dataset.help && !a.closest('.warn'))
+    .map(a => location.hash + ' ' + ((a.closest('[data-ex]') || {}).dataset || {}).ex);
+})()"""
 SNAP = r"""(root => {
   const box = document.querySelector(root); if (!box) return null;
   // (seen: also not in a folded <details> -- Chromium keeps its contents' boxes, only checkVisibility() knows: 3.17.80)
@@ -568,6 +574,9 @@ class Walk:
             self.problem("Auffällig nicht in einer Linie: %s" % x)
         if self.c.shell:
             self.band()
+        # a link into the help that leads where the "?" beside the page's title leads says nothing more (a warning may link on)
+        for x in self.js(SAME_HELP):
+            self.problem("Link in die Hilfe wie das „?“ am Seitentitel: %s" % x)
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
         h, plain, self.plain = self.js("location.hash"), self.plain, False
         if not self.stable():

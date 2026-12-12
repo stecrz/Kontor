@@ -802,6 +802,10 @@ anhängen – nie löschen.
 - **Mauszeiger passt zur Aktion** (Nutzer, 2026-12-11): Über dem Seitentitel in der Mac-App stand der Textzeiger, ein Klick dort
   verschiebt aber das Fenster – der Zeiger soll zeigen, was ein Klick tut, nirgends etwas anderes versprechen. Im Streifen, der das
   Fenster verschiebt, daher der Pfeil wie über einer Titelleiste; Regeln für alle Zeiger: `docs/rules/ui.md`, „Bedienung“. (umgesetzt in 3.18.12)
+- **Kein zweiter Weg in denselben Hilfe-Abschnitt** (Nutzer, 2026-12-11): Der Hinweis oben unter Konten & Regeln → Konten fällt weg –
+  sein Link führte wohin schon das „?“ am Seitentitel führt; „gestrichelt = Vorschlag, durchgezogen = deine Wahl“ steht nur noch
+  ganz klein am Ende der Seite (und in der Hilfe). Ebenso auf „Bereiche“ der Link im Hinweis. Regel: `docs/rules/ui.md`, „Hilfe“.
+  (umgesetzt in 3.18.26)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

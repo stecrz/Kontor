@@ -2155,7 +2155,7 @@ function vBereicheEditor() {
   let list = (S.CFG.areas || []).length ? S.CFG.areas : roots.map(r => ({id: r.uuid, name: r.name, accounts: [r.uuid + ' | ' + r.name], main_area: false, kind: guessArt(r.name), share: null}));
   if (list.length && !list.some(b => b.main_area)) { const p = list.find(b => (b.kind || guessArt(b.name)) === 'private') || list[0]; p.main_area = true; }
   if (!(S.CFG.areas || []).length) list = list.map((b, i) => [b, i]).sort((x, y) => (!x[0].main_area - !y[0].main_area) || (((x[0].kind || guessArt(x[0].name)) !== 'private') - ((y[0].kind || guessArt(y[0].name)) !== 'private')) || x[1] - y[1]).map(x => x[0]);
-  let h = `<div data-ex="accounts.areas"><div class="note">${t('bereiche_note', more('areas'), S.KONTEN.length ? '' : `<b>${t('noch_keine_konten_geladen_zuerst')}</b>`)}</div><div class="list" id="bereiche">`;
+  let h = `<div data-ex="accounts.areas"><div class="note">${t('bereiche_note', S.KONTEN.length ? '' : ` <b>${t('noch_keine_konten_geladen_zuerst')}</b>`)}</div><div class="list" id="bereiche">`;
   list.forEach((b, i) => { h += bereichForm(b, i); });
   h += `</div><div class="actions"><button id="add-bereich" class="secondary">${t('bereich_hinzufuegen')}</button><button id="save-bereiche" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts" data-save="areas">${t('speichern_und_weiter_konten')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-b" class="findings"></div></div>`;
   return h;
@@ -2227,8 +2227,7 @@ async function vKontenEditor() {
   const verOf = u => { const k = Object.keys(verlauf).find(x => x.split('|')[0].trim() === u); return k ? verlauf[k] : ''; };
   const bereiche = (S.CFG.areas || []).length ? S.CFG.areas.map(b => [b.id, b.name]) : Object.entries((S.DATA && S.DATA.area_names) || {});
   const neu = leaves.filter(k => !k.confirmed);
-  let h = `<div data-ex="accounts.accounts"><div class="note">${t('konten_note', more('accounts'))}</div>
-  ${neu.length ? `<div class="banner info">${t('0_noch_nicht_bestaetigt_1', nKonten(neu.length), esc(neu.slice(0, 6).map(k => k.name).join(', ')), neu.length > 6 ? ELL : '')}</div>` : ''}
+  let h = `<div data-ex="accounts.accounts">${neu.length ? `<div class="banner info">${t('0_noch_nicht_bestaetigt_1', nKonten(neu.length), esc(neu.slice(0, 6).map(k => k.name).join(', ')), neu.length > 6 ? ELL : '')}</div>` : ''}
   <div class="row tight"><label>${t('nach_aktivitaet_ausblenden_ohne_bestan')} <input type="number" id="k-inaktiv" min="0" value="${cfg.balance.inactive_months ?? 12}" style="width:70px"> ${t('monaten_0', hq('inactive'))}</label><label class="switch"><input type="checkbox" id="k-show-inactive" checked><i></i>${t('ausgeblendete_hier_zeigen')}</label></div>
   <div class="wrap auto" data-ex="accounts.accounts.table"><table class="plain acct-table"><thead><tr><th>${t('konto_2')}</th><th>${t('bereich_0', hq('area'))}</th><th>${t('position_0', hq('position_kurz'))}</th><th>${t('verlauf_0', hq('verlauf_kurz'))}</th><th>${t('art')}${hq('ab_art')}</th><th>${t('anzeige_0', hq('anzeige'))}</th><th class="num">${t('saldo')}</th></tr></thead><tbody>`;
   // Reihenfolge: Bereiche wie unter „Bereiche“ angeordnet, darin die Konten wie in MoneyMoney; ohne Bereich zum Schluss
@@ -2251,7 +2250,7 @@ async function vKontenEditor() {
       <td><select class="k-show" title="${auto ? t('kein_bestand_und_kein_umsatz') + (cfg.balance.inactive_months ?? 12) + t('monaten') : t('mit_bestand_oder_umsatz_in') + (cfg.balance.inactive_months ?? 12) + t('monaten')}"><option value="">${t('nach_aktivitaet')}</option><option value="show" ${vis === 'show' ? 'selected' : ''}>${t('immer_anzeigen')}</option><option value="hide" ${vis === 'hide' ? 'selected' : ''}>${t('ausblenden')}</option></select></td>
       <td class="num ${(k.balance_amount || 0) < 0 ? 'neg' : 'pos'}">${FCur(k.balance_amount, k.currency)}</td></tr>`;
   }
-  h += `</tbody></table></div>${mrgEditor(leaves)}<div class="actions"><button id="save-konten" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts/history" data-save="accounts">${t('speichern_und_weiter_kontostaende_aus')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-k2" class="findings"></div></div>`;
+  h += `</tbody></table></div>${mrgEditor(leaves)}<div class="actions"><button id="save-konten" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts/history" data-save="accounts">${t('speichern_und_weiter_kontostaende_aus')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-k2" class="findings"></div><div class="small muted acct-legend">${t('konten_note')}</div></div>`;
   return h;
 }
 // Konten zusammenfassen (shown as one row in the balance sheet, report.merged_accounts): a line per combination -- its name

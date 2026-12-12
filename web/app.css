@@ -740,7 +740,7 @@ label .hq { vertical-align:-2px; }
 .acct-table .k-vis { display:none; } .acct-table tr.inactive .k-vis { display:inline-block; }
 .acct-table select.k-bereich { width:108px; } .acct-table select.k-rolle { width:204px; } .acct-table select.k-verlauf { width:186px; } .acct-table select.k-show { width:112px; } .acct-table select.ab-sel { width:74px; }          /* position and history: wide enough for the longest entry with "(Vorschlag)" / "(suggested)" */
 .acct-table .k-hist { padding-left:4px; padding-right:4px; } .acct-table .k-art { white-space:nowrap; }
-.acct-table select.proposal { border-style:dashed; }
+.acct-table select.proposal { border-style:dashed; } .acct-legend { margin-top:20px; font-size:11px; }
 
 .acct-table tr.bgroup td { background:var(--group); font-weight:600; font-size:12.5px; padding-top:7px; padding-bottom:7px; color:var(--fg); }
 .b-side { display:flex; flex-direction:column; gap:6px; align-self:flex-start; }

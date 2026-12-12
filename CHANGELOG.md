@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.26 (2026-12-12 01:04)
+- Konten & Regeln: Hinweis oben unter Konten entfernt, Legende gestrichelt/durchgezogen klein am Seitenende
+- Konten & Regeln: auf Bereiche kein doppelter Link in die Hilfe
+- Entwicklung: Nachtlauf meldet Links in die Hilfe, die schon das ? am Seitentitel abdeckt
+
 ## 3.18.25 (2026-12-12 00:41)
 - Übersicht: Grafik nie über ihrer Legende, auch in niedrigen Fenstern und neben dem Assistenten
 - Übersicht: Vermögensaufbau bleibt in seiner Karte

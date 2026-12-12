@@ -50,7 +50,7 @@ Bereich"); within an area the accounts in MoneyMoney's order.
   currency without a currency sign (Kontor never converts) – another currency than the euro with its code before it (e.g. "USD");
   red below 0, green otherwise.
 In the Bereich, Position and Verlauf menus "(Vorschlag)" marks Kontor's proposal (from name, type, group, portfolio); a dashed
-border means the proposal is chosen, a solid border the user's own choice.
+border means the proposal is chosen, a solid border the user's own choice – a small line at the end of the page says so.
 
 ### accounts.accounts.merged — Zusammengefasste Konten
 Below the table: accounts shown as one row in the balance sheet (balance.table.merged), one line per combination – its name

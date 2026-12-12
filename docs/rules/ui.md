@@ -96,6 +96,8 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).
+- Hilfe: Das „?“ am Seitentitel führt in den Abschnitt der Seite (`PAGE_HELP`); kein Link auf der Seite führt noch einmal dorthin –
+  nur eine Warnung darf auf ihre Erklärung verweisen. Der Nachtlauf prüft es auf jeder Seite (`test_clickpaths`, `SAME_HELP`).
 
 ## Browser-Tests
 Neue Browser-Tests warten auf einen Zustand (`until(…)`, `wait_for_function`), nie eine feste Zeit, und vergleichen Maße miteinander,

@@ -7635,6 +7635,13 @@ class BrowserTest(unittest.TestCase):
                     self.assertIn("proposal", pg.get_attribute(sel, "class"))
                     pg.select_option(sel, "other" if vor != "other" else "term_investments"); self.assertNotIn("proposal", pg.get_attribute(sel, "class"))
                     pg.select_option(sel, vor); self.assertIn("proposal", pg.get_attribute(sel, "class"))
+                # kein Hinweis oben (der Link fuehrte wohin das "?" am Titel fuehrt); gestrichelt/durchgezogen klein am Ende der Seite
+                self.assertEqual(pg.get_attribute("#page-title .page-hq", "data-help"), "accounts")
+                self.assertIsNone(pg.query_selector("#main a[href='#help/accounts']"))
+                self.assertIsNone(pg.query_selector("[data-ex='accounts.accounts'] > .note"))
+                self.assertEqual(pg.evaluate("document.querySelector('[data-ex=\"accounts.accounts\"]').lastElementChild.className"), "small muted acct-legend")
+                self.assertEqual(pg.inner_text(".acct-legend"), "Gestrichelt = Vorschlag, durchgezogen = deine Wahl.")
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.acct-legend')).fontSize"), "11px")
                 # Konten nach Bereichen gruppiert, in der Reihenfolge der Bereiche
                 groups = pg.evaluate("[...document.querySelectorAll('.acct-table tr.bgroup td')].map(t => t.textContent)")
                 self.assertEqual(groups[:3], ["Privat", "Alpha GbR", "Beta GbR"])
@@ -9936,6 +9943,10 @@ class PageLogicBrowserTest(unittest.TestCase):
                     try { window.lcPosRole = () => null; await route(); return LC.pos === undefined; } finally { window.lcPosRole = real; await route(); } }"""))
                 # macOS switches to light ("like the system") over something typed in and not saved: the page stays
                 pg.evaluate("location.hash = '#accounts/areas'"); pg.wait_for_selector("#bereiche .item")
+                # no link in the note that leads where the "?" beside the title leads; the note itself stays
+                self.assertEqual(pg.get_attribute("#page-title .page-hq", "data-help"), "areas")
+                self.assertIsNone(pg.query_selector("#main a[href='#help/areas']"))
+                self.assertIn("▲ ▼", pg.inner_text("[data-ex='accounts.areas'] > .note"))
                 # ... each area's tree of accounts (all of MoneyMoney's, scrolling in its box) shows the area's own: its first tick
                 # stands in view -- for a company further down the tree the box scrolled there --, the label at the top of the box
                 seen = pg.evaluate("""[...document.querySelectorAll('#bereiche .b-konten')].map(box => { const c = box.querySelector('.b-k:checked'); if (!c) return null;
