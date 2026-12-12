@@ -11427,6 +11427,7 @@ class CategorizePeriodBrowserTest(unittest.TestCase):
                 badge = lambda: pg.evaluate("(document.querySelector('#nav a[href=\"#categories\"] .nbadge') || {}).textContent || ''")
                 shown = lambda: pg.evaluate("((S.DATA.categories || {}).total || {}).without || 0")
                 tab = lambda: pg.inner_text("#main .tabs button[data-next='#categories']")
+                answered = lambda f, e: until(pg, "!!KZ.open && KZ.open.period.from === '%s' && KZ.open.period.to === '%s' && S.CFG.assign_from === '%s' && S.CFG.assign_to === '%s'" % (f, e, f, e))          # (the button says it at once; the service's answer, the list and the counts follow)
                 # not chosen yet: the running year (of the service), the same number in the sidebar, the tab and the overview's list
                 self.assertEqual(cfg(), (None, ""))
                 self.assertEqual((pg.input_value("#kz-von"), pg.input_value("#kz-bis")), ("%d-01-01" % TODAY.year, "%d-12-31" % TODAY.year))
@@ -11438,23 +11439,23 @@ class CategorizePeriodBrowserTest(unittest.TestCase):
                 self.assertTrue(pg.evaluate("openItems(B()).then(it => it.some(i => i[2] === '#categories' && i[1].startsWith('%d ')))" % n0))
                 # all: more, everywhere at once; kept in the settings
                 pg.click("#kz-seg button[data-y='']")
-                until(pg, "document.querySelector('#kz-seg button[data-y=\"\"]').classList.contains('on')")
+                until(pg, "document.querySelector('#kz-seg button[data-y=\"\"]').classList.contains('on')"); answered("", "")
                 self.assertEqual(cfg(), ("", ""))
                 self.assertEqual(said(), "Alle Jahre"); self.assertTrue(pg.evaluate("document.querySelector('#kz-f-period').open"))          # its button says it; still open
                 n1 = shown()
                 self.assertGreater(n1, n0); self.assertEqual(badge(), str(n1) if n1 < 100 else "99+"); self.assertIn("(%d)" % n1, tab())
                 # the running year and the year before: their buttons fill from and to, both
                 pg.click("#kz-seg button[data-y='%d']" % y)
-                until(pg, "document.querySelector('#kz-seg button[data-y=\"%d\"]').classList.contains('on')" % y)
+                until(pg, "document.querySelector('#kz-seg button[data-y=\"%d\"]').classList.contains('on')" % y); answered("%d-01-01" % y, "%d-12-31" % y)
                 self.assertEqual(cfg(), ("%d-01-01" % y, "%d-12-31" % y)); self.assertEqual(said(), str(y))
                 pg.click("#kz-seg button[data-y='%d']" % (y - 1))
-                until(pg, "document.querySelector('#kz-seg button[data-y=\"%d\"]').classList.contains('on')" % (y - 1))
+                until(pg, "document.querySelector('#kz-seg button[data-y=\"%d\"]').classList.contains('on')" % (y - 1)); answered("%d-01-01" % (y - 1), "%d-12-31" % (y - 1))
                 self.assertEqual(cfg(), ("%d-01-01" % (y - 1), "%d-12-31" % (y - 1)))
                 self.assertEqual((pg.input_value("#kz-von"), pg.input_value("#kz-bis")), ("%d-01-01" % (y - 1), "%d-12-31" % (y - 1)))
                 self.assertEqual(badge(), (str(shown()) if shown() < 100 else "99+") if shown() else "")
                 # a day typed in: taken, the end stays; no button highlighted
                 pg.fill("#kz-von", "%d-03-01" % (y - 1))
-                until(pg, "document.querySelector('#kz-von') && document.querySelector('#kz-von').value === '%d-03-01' && !document.querySelector('#kz-seg button.on')" % (y - 1))
+                until(pg, "document.querySelector('#kz-von') && document.querySelector('#kz-von').value === '%d-03-01' && !document.querySelector('#kz-seg button.on')" % (y - 1)); answered("%d-03-01" % (y - 1), "%d-12-31" % (y - 1))
                 self.assertEqual(cfg(), ("%d-03-01" % (y - 1), "%d-12-31" % (y - 1)))
                 self.assertEqual(said(), "01.03.%d – 31.12.%d" % (y - 1, y - 1))
                 # the first day after the last: refused, nothing changed
@@ -11549,7 +11550,7 @@ class CategorizeFiltersBrowserTest(unittest.TestCase):
                 self.assertEqual(len(one), 1); self.assertEqual(said("areas"), one[0]); self.assertEqual(pg.evaluate("(KZ.open.skipped || []).length"), 2)          # (at first the private ones: nothing saved yet)
                 second = [nm for nm, on in boxes() if not on][0]
                 pg.click("#kz-f-areas label:has-text('%s')" % second)
-                until(pg, "document.querySelector('#kz-f-areas .fpop-v').textContent.includes(%s) && document.querySelector('#kz-f-areas').open" % json.dumps(second))
+                until(pg, "document.querySelector('#kz-f-areas .fpop-v').textContent.includes(%s) && document.querySelector('#kz-f-areas').open && !!KZ.open && (KZ.open.skipped || []).length === 1" % json.dumps(second))          # (the button at once, then the answer)
                 self.assertEqual(sorted(said("areas").split(", ")), sorted(one + [second])); self.assertEqual(len(without()), 1)
                 pg.click("#kz-areas-all")
                 until(pg, "document.querySelector('#kz-f-areas .fpop-v').textContent.trim() === 'Alle Bereiche' && !document.querySelector('#kz-areas-all')")

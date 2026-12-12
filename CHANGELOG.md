@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.34 (2026-12-12 15:16)
+- Entwicklung: Kategorisieren-Tests warten auf die Antwort des Dienstes
+
 ## 3.18.33 (2026-12-12 15:09)
 - Entwicklung: Fahrplan – Version der Kopfzeilen im Raster richtiggestellt
 
