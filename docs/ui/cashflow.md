@@ -220,7 +220,7 @@ sign of its sum over the period. Both sides add up to the same total – shown a
 during the period (with "Weniger Zahlungsmittel" if cash fell) = everything it went to; above it the period and its length ("Nov 25 –
 Okt 26 · 1 Jahr"; little room: only the length). Each band is as wide as its amount; bands of at least 5 % carry their share of the
 total ("12 %"; left out where it would touch the total above the middle). Flows under 3 % stand together as "Übrige (n)". The names carry their amounts in one unit for the whole chart (whole euros while every
-amount is below 100T, else thousands: "17,4T" = 17.400 €; a long name stands on two lines), each beside its own band (a thin
+amount is below 100T, else thousands: "17,4T" = 17.400 €; below 1.000 € always whole, "420" not "0,4T"; a long name stands on two lines), each beside its own band (a thin
 band keeps the room its name needs); ▸ opens an item
 into its parts (categories, accounts), "▾ <Name>" closes them. The bands meet in the middle on purpose: money has no label, so no
 source is tied to a use. Hover: Betrag, Anteil (of the total), Vorperiode (the item's amount on the same side in the comparison

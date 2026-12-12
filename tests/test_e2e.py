@@ -3884,6 +3884,53 @@ class AxisLabelTests(unittest.TestCase):
                     self.assertLessEqual(abs(self.said(lab) - t), abs(t) * 1e-9 + 1e-9, (c, ts, labs))
 
 
+
+class FlowAmountTests(unittest.TestCase):
+    """The amounts beside the total cash flow's bands (cfFlowAmt in web/app.js, run in node): shortened only where it saves room --
+    below 1.000 always whole (420, not 0,4T: longer and less said), from 1.000 on thousands once the chart reaches 100T (1T for
+    1.020, 1,1T for 1.111), whole euros while all are below 100T."""
+
+    def run_js(self, cases):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = open(os.path.join(root, "web", "app.js"), encoding="utf-8").read()
+        fs = src[src.index("// short amounts in charts"):src.index("// ticks of an axis as [tick, largest tick]")]
+        f0 = src[src.index("const fmt0 = "):src.index("const fmt0 = ") + 90].split("\n")[0] + "\n" + src[src.index("const F0 = "):].split("\n")[0]
+        js = ("const LOCALE = 'de-DE', U = {tsd_kurz: 'T', mio_kurz: 'M', mrd_kurz: 'Mrd'}, t = k => U[k];\n" + f0 + "\n"
+              + fs + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+              "\nconsole.log(JSON.stringify(cases.map(([v, big]) => cfFlowAmt(v, big))));")
+        import subprocess
+        got = subprocess.run([node, "-e", js], input=json.dumps(cases), capture_output=True, text=True, timeout=60)
+        self.assertEqual(got.returncode, 0, got.stderr[-600:])
+        return json.loads(got.stdout)
+
+    def test_short_only_where_it_saves_room(self):
+        cases = [(420, 250000), (-420, 250000), (999.4, 250000), (999.6, 250000), (1020, 250000), (1111, 250000), (17400, 250000),
+                 (123456, 250000), (2500000, 2500000), (420, 80000), (17400, 80000), (0.4, 250000), (0, 250000)]
+        self.assertEqual(self.run_js(cases), ["420", "-420", "999", "1T", "1T", "1,1T", "17,4T", "123T", "2,5M", "420", "17.400", "0", "0"])
+
+    def test_any_amount(self):
+        import random
+        rnd = random.Random(11)
+        cases = []
+        for _ in range(4000):
+            big = 10 ** (rnd.random() * 9)
+            cases.append([round(rnd.choice([1, -1]) * big * rnd.random() ** rnd.choice([1, 3, 8]), 2), big])
+        for (v, big), lab in zip(cases, self.run_js(cases)):
+            m = re.match(r"^(-?[\d.,]+)(T|M|Mrd)?$", lab)
+            self.assertTrue(m, (v, big, lab))
+            num = float(m.group(1).replace(".", "").replace(",", "."))
+            if abs(v) < 999.5 or big < 1e5:          # whole euros: exact to the euro (half away from zero; nothing is 0, never -0)
+                whole = __import__("math").floor(abs(v) + 0.5) * (1 if v > 0 else -1) if abs(v) >= 0.5 else 0
+                self.assertEqual((m.group(2), num, lab.startswith("-")), (None, whole, whole < 0), (v, big, lab))
+            else:                                    # shortened: never below 1 of its unit, said within its last digit
+                self.assertGreaterEqual(abs(num), 1, (v, big, lab))
+                said = num * {"T": 1e3, "M": 1e6, "Mrd": 1e9}[m.group(2)]
+                self.assertLessEqual(abs(said - v), {"T": 500 if abs(v) >= 99950 else 50, "M": 5e4, "Mrd": 5e7}[m.group(2)] + 1e-6, (v, big, lab))
+
+
 class BereichOrderTests(unittest.TestCase):
     def test_default_order_main_private_first(self):
         accs = [F.acc("root", "Alle Konten", 0, "Kontengruppe", True),

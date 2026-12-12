@@ -56,6 +56,8 @@ AXES = r"""(() => { const bad = []; let x = 12345;
     if (!ts.length || new Set(labs).size < labs.length || ts.some(v => !isFinite(v))) bad.push(JSON.stringify([min, max, n, least, labs]));
   }
   return bad; })()"""
+# the total cash flow's amounts: shortened only where it saves room -- below 1.000 always whole, never "0,4T" (app.js: cfFlowAmt)
+FLOW_SHORT = r"""[...document.querySelectorAll('#cf-flow .cf-fl-v')].map(e => e.textContent.trim()).filter(s => /^[-−]?0[.,]\d+\s?(T|k)$/.test(s))"""
 AREA_BAR = r"""(() => { const seg = document.querySelector('#bereich-seg:not(.hidden)'); if (!seg) return '';
   const em = parseFloat(getComputedStyle(seg).fontSize), s = seg.getBoundingClientRect();
   for (const b of seg.querySelectorAll('button')) { const cut = b.scrollWidth > b.clientWidth + 1, r = b.getBoundingClientRect();
@@ -881,6 +883,7 @@ class Pages(unittest.TestCase):
                     problems += ["%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, x) for x in pg.evaluate(KEYS)]
                     # the areas' bar: a name shortened for lack of room keeps its first letters (27 areas: 26 times "O…"), the
                     # chosen one is whole and in view
+                    problems += ["%s %s: Gesamtcashflow kürzt einen Betrag unter 1.000: %s" % (view, h, x) for x in pg.evaluate(FLOW_SHORT)]
                     bar = pg.evaluate(AREA_BAR)
                     if bar:
                         problems.append("%s %s: Bereichsleiste: %s" % (view, h, bar))

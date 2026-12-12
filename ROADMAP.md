@@ -818,6 +818,9 @@ anhängen – nie löschen.
   sein Link führte wohin schon das „?“ am Seitentitel führt; „gestrichelt = Vorschlag, durchgezogen = deine Wahl“ steht nur noch
   ganz klein am Ende der Seite (und in der Hilfe). Ebenso auf „Bereiche“ der Link im Hinweis. Regel: `docs/rules/ui.md`, „Hilfe“.
   (umgesetzt in 3.18.26)
+- **Beträge nur abkürzen, wo es Platz spart** (Nutzer, 2026-12-12): Im Gesamtcashflow stand ab 100T Gesamtgröße jeder Betrag in
+  Tausend, auch kleine – „0,4T“ statt 420 ist länger und sagt weniger. Abgekürzt wird nur, wo es Platz spart: unter 1.000 € immer
+  ganz, ab 1.000 in Tausend („1T“ statt 1.020, „1,1T“ statt 1.111). (umgesetzt in 3.18.35)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

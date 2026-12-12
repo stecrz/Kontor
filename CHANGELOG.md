@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.35 (2026-12-12 15:33)
+- Cashflow: Gesamtcashflow kürzt Beträge unter 1.000 € nicht mehr ab (420 statt 0,4T)
+
 ## 3.18.34 (2026-12-12 15:16)
 - Entwicklung: Kategorisieren-Tests warten auf die Antwort des Dienstes
 

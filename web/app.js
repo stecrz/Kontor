@@ -181,6 +181,10 @@ const Fk = (v, ref = v) => {
 // short amounts in charts: one decimal at most (12,4M; 10,8T), none from 100T on -- the exact figure is in the tooltip
 const Fs = (v, tDec) => { const a = Math.abs(v), f = (x, d) => x.toLocaleString(LOCALE, {maximumFractionDigits: d});
   return a >= 1e9 ? f(v / 1e9, 1) + t('mrd_kurz') : a >= 1e6 ? f(v / 1e6, 1) + t('mio_kurz') : a >= 1e4 ? f(v / 1e3, tDec ?? (a < 1e5 ? 1 : 0)) + t('tsd_kurz') : F0(v); };
+// the amounts of the total cash flow: whole euros while all are below 100T (not 17,4T beside 8.660); from then on thousands
+// (millions as they come) -- shortened only where it saves room: below 1.000 always whole (420, not 0,4T); exact in the tooltip
+const cfFlowAmt = (v, big) => { const a = Math.abs(v);
+  return big < 1e5 || a < 999.5 ? F0(v) : a >= 1e6 ? Fs(v) : (v / 1e3).toLocaleString(LOCALE, {maximumFractionDigits: a < 1e5 ? 1 : 0}) + t('tsd_kurz'); };
 // ticks of an axis as [tick, largest tick] (an array of ticks or the arguments of niceTicks)
 const textW = (s, px = 11, weight = 400) => { const c = textW.c || (textW.c = document.createElement('canvas').getContext('2d')); c.font = `${weight} ${px}px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(s).width; };
 const axisTicks = (...a) => { const ts = Array.isArray(a[0]) ? a[0] : niceTicks(...a), r = Math.max(...ts.map(Math.abs)); return ts.map(v => [v, r]); };
@@ -5304,10 +5308,7 @@ function cfDrawFlow() {
   const allKeys = []; { const walk = (e, side, parent) => { const key = keyOf(e, side, parent); if (e.kids && e.kids.length > 1) { allKeys.push(key); e.kids.forEach(k => walk(k, side, key)); } };
     F.src.forEach(e => walk(e, 's', null)); F.use.forEach(e => walk(e, 'u', null)); }
   CF.flowAll = allKeys;          // a click beside the bands: all open -- or, when any is, all closed (a normal pointer there)
-  // amounts in one unit for the whole chart (not 17,4T beside 8.660): whole euros while all are below 100T, thousands from then
-  // on (millions as they come) -- the exact amount is in the tooltip
-  const big = Math.max(0, ...L0.concat(R0).map(e => Math.abs(e.v)));
-  const amt = v => big < 1e5 ? F0(v) : Math.abs(v) >= 1e6 ? Fs(v) : (v / 1e3).toLocaleString(LOCALE, {maximumFractionDigits: Math.abs(v) < 1e5 ? 1 : 0}) + t('tsd_kurz');
+  const big = Math.max(0, ...L0.concat(R0).map(e => Math.abs(e.v))), amt = v => cfFlowAmt(v, big);
   // the names take a fixed share of the width -- opening an item never narrows the bands
   const W = Math.max(300, el.clientWidth), narrow = W < 760;
   const LW = narrow ? Math.max(90, W * 0.3) : Math.min(220, W * 0.24), RW = LW, nodeW = 8, gap = 5, tiny = W < 480, LINE = 13, HEAD = 13;
