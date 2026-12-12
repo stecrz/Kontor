@@ -842,7 +842,7 @@ anhängen – nie löschen.
   gibt jede Spalte im Verhältnis zu dem nach, was sie über ihrer Mindestbreite hat (breite Textspalten zuerst), mit mehr Platz wächst
   jede im Verhältnis; Beträge nie abgeschnitten (Mindestbreite = breitester gezeigter Betrag); jede Zelle einzeilig mit „…“;
   am iPhone ohne eigene Wahl ohne Konto, Zweck und Saldo als Spalte (stehen klein darunter), dort scrollt die Tabelle notfalls;
-  Spalten und Breiten merkt sich jedes Gerät selbst, „Standard wiederherstellen“ setzt beides zurück. (umgesetzt in 3.18.38)
+  Spalten und Breiten merkt sich jedes Gerät selbst, „Standard wiederherstellen“ setzt beides zurück. (umgesetzt in 3.18.39)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

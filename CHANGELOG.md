@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.40 (2026-12-12 16:31)
+- Fahrplan: Umsätze & Belege: Spalten anpassbar
+
 ## 3.18.39 (2026-12-12 16:31)
 - Fahrplan: Umsätze & Belege: Spalten anpassbar
 
