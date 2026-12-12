@@ -7311,6 +7311,14 @@ class Browser(unittest.TestCase):
                 pg.evaluate("route()"); pg.wait_for_selector("#as-enabled", state="attached")
                 self.assertTrue(pg.evaluate("document.querySelector('.as-right[data-r=enter_values]').checked && !document.querySelector('.as-right[data-r=remote]').checked"))
                 self.assertIn("Protokoll der Änderungen", txt)
+                # the main switch a row of its own at the top (a small switch before grey text was overlooked): its text first, bold,
+                # the switch at the row's right end; a click on the text switches too, its "?" lies outside both labels
+                from test_data_worlds import MASTER
+                self.assertEqual(pg.evaluate(MASTER), [])
+                self.assertEqual(pg.evaluate("[document.querySelector('#main [data-ex=\"settings.assistant\"]').firstElementChild.classList.contains('as-master'), document.querySelector('.as-master label[for=as-enabled]').textContent.trim()]"),
+                                 [True, "KI-Assistent verwenden"])
+                pg.click(".as-master label[for=as-enabled]"); until(pg, "asOn() && document.querySelector('#as-enabled').checked && !document.querySelector('#assist-btn').classList.contains('hidden')")
+                pg.click(".as-master label[for=as-enabled]"); until(pg, "!asOn() && !document.querySelector('#as-enabled').checked && document.querySelector('#assist-btn').classList.contains('hidden')")
                 pg.click("label:has(#as-enabled)"); until(pg, "asOn() && !document.querySelector('#assist-btn').classList.contains('hidden')")
                 pg.wait_for_selector(".as-right[data-r=enter_values]"); pg.uncheck(".as-right[data-r=enter_values]")
                 until(pg, "AS.st.settings.rights.enter_values === false")

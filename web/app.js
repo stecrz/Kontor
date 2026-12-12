@@ -10644,7 +10644,10 @@ async function vEinstellungenAssistent() {
     <label for="as-claude-day">${t('ki_claude_tag')}${hq('ki_claude_tag')}</label><label class="chk"><select id="as-claude-day">${[...new Set([5, 10, 20, 50, 100, (st.claude || {}).per_day || 20])].sort((x, y) => x - y).map(n => opt(n, t('ki_claude_tag_n', n), (st.claude || {}).per_day || 20)).join('')}</select></label>` : ''}
     <span class="as-wk-l">${t('ki_vertraut')}${hq('ki_vertraut')}</span><div class="as-trust">${((a.web || {}).sources || []).map(x => `<label class="chk"><input type="checkbox" class="as-trust-src" value="${esc(x.id)}" ${(wt.sources || []).includes(x.id) ? 'checked' : ''}> <span>${esc(x.label)}</span></label>`).join('')}</div>
     <label for="as-websites">${t('ki_websites')}${hq('ki_websites')}</label><input type="text" id="as-websites" value="${esc((wt.hosts || []).join(', '))}" placeholder="${esc(t('ki_websites_ph'))}" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url"></div>` : '';
-  return `<div data-ex="settings.assistant"><div class="row tight">${swCtl('as-enabled', st.enabled, t('ki_verwenden'))}${hq('assistent')}</div>
+  // the page's main switch as a row of its own like the lists below (as in the Mac's settings): text left, switch right -- a
+  // small switch in front of grey text was overlooked; the "?" outside the labels (a tap on it must not switch)
+  return `<div data-ex="settings.assistant"><div class="as-list as-master"><div class="as-item"><span><label for="as-enabled"><b>${t('ki_verwenden')}</b></label>${hq('assistent')}</span>
+    <label class="switch"><input type="checkbox" id="as-enabled" ${st.enabled ? 'checked' : ''} aria-label="${esc(t('ki_verwenden'))}"><i></i></label></div></div>
   <div data-ex="settings.assistant.program"><h2>${t('ki_programm')}${hq('ki_programm')}</h2>
   <div class="as-list"><div class="as-item"><span><b>llama.cpp</b><br><span class="muted small">${rt.installed ? esc(rt.tag || rt.version || '') + (rt.date ? ' · ' + esc(FDT(rt.date)) : '') : t('ki_nicht_installiert')}</span></span>
     <span class="as-act">${rt.newer ? `<span class="pill info">${t('ki_neuer', esc(rt.latest))}</span>` : ''}

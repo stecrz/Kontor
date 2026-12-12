@@ -66,6 +66,29 @@ AREA_BAR = r"""(() => { const seg = document.querySelector('#bereich-seg:not(.hi
     if (b.classList.contains('on') && (cut && r.width < 0.6 * s.width || r.left < s.left - 1 || r.right > s.right + 1)) return 'der gewählte Bereich „' + b.textContent.slice(0, 40) + '“ ist gekürzt oder nicht im Blick (' + Math.round(r.left - s.left) + '..' + Math.round(r.right - s.left) + ' von ' + Math.round(s.width) + ' px)'; }
   return ''; })()"""
 
+# the assistant's main switch (settings): a row of its own, its text whole and first, bold and dark enough to be read as the row's
+# title (not grey), the switch at the row's right end and on the text's line, a click on the text switches it, its "?" outside both
+# labels (a tap on it must not switch) -- on every device, light and dark, in either language
+MASTER = r"""(() => { const row = document.querySelector('#main .as-master .as-item'); if (!row) return [];
+  const bad = [], txt = row.querySelector('label[for="as-enabled"]'), sw = row.querySelector('label.switch'), box = row.closest('.as-list');
+  if (!txt || !sw || txt.control !== document.querySelector('#as-enabled')) return ['Text oder Schalter fehlt'];
+  const shown = el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility());
+  if (!shown(txt) || !shown(sw)) return ['nicht zu sehen'];
+  const r = row.getBoundingClientRect(), a = txt.getBoundingClientRect(), b = sw.querySelector('i').getBoundingClientRect();
+  if (txt.scrollWidth > txt.clientWidth + 1 || a.right > r.right || a.left < r.left) bad.push('Text abgeschnitten');
+  if (a.right > b.left) bad.push('Text nicht vor dem Schalter');
+  if (r.right - b.right > 28) bad.push('Schalter nicht am rechten Rand (' + Math.round(r.right - b.right) + ' px davor)');
+  if (Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 4) bad.push('Schalter nicht auf der Höhe des Texts');
+  const st = getComputedStyle(txt.querySelector('b') || txt);
+  if (parseInt(st.fontWeight, 10) < 600) bad.push('Text nicht fett (' + st.fontWeight + ')');
+  const rgb = c => (c.match(/[\d.]+/g) || []).map(Number), lum = c => { const v = rgb(c).slice(0, 3).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const bg = getComputedStyle(box).backgroundColor, fg = st.color;
+  if ((rgb(bg)[3] ?? 1) === 1 && (rgb(fg)[3] ?? 1) === 1) { const [x, y] = [lum(fg), lum(bg)].sort((p, q) => q - p), k = (x + 0.05) / (y + 0.05);
+    if (k < 7) bad.push('Text zu blass (Kontrast ' + k.toFixed(1) + ')'); }
+  const q = row.querySelector('.hq'); if (!q || q.closest('label')) bad.push('„?“ fehlt oder liegt in einem Label');
+  return bad; })()"""
+
 
 def seeds(name):
     """Random worlds: a few on every run (fewer than the money logic's: each is a whole service), at night as many as fit."""
@@ -937,6 +960,8 @@ class Pages(unittest.TestCase):
                         problems.append("%s %s: %s" % (view, h, e)); continue
                     tab = h[1:].split("/")[0]
                     todo += [s for s in pg.evaluate("tab => [...new Set([...document.querySelectorAll('#main a[href^=\"#' + tab + '/\"]')].map(a => a.getAttribute('href').split('?')[0]))]", tab) if s not in seen]
+                    if h == "#settings":          # (its tabs are buttons, no links: the assistant's page, with its main switch, by name)
+                        todo += [s for s in ["#settings/assistant"] if s not in seen]
                     r = pg.evaluate(CHECKS)
                     problems += ["%s %s: %s" % (view, h, e) for e in errors]
                     if r["overflow"]:
@@ -953,6 +978,7 @@ class Pages(unittest.TestCase):
                     bar = pg.evaluate(AREA_BAR)
                     if bar:
                         problems.append("%s %s: Bereichsleiste: %s" % (view, h, bar))
+                    problems += ["%s %s: Hauptschalter des KI-Assistenten: %s" % (view, h, x) for x in pg.evaluate(MASTER)]
                     if "odd" in w.kinds:            # names with HTML in them are text: nothing of them runs, nothing becomes an element
                         got = pg.evaluate("[window.__xss || 0, document.querySelectorAll('img[src=\"x\"]').length, [...document.querySelectorAll('#main b, #drawer b')].filter(b => b.textContent === 'Konto').length]")
                         if got != [0, 0, 0]:

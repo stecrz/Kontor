@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.38 (2026-12-12 16:13)
+- KI-Assistent: Schalter „KI-Assistent verwenden“ als eigene Zeile oben, Text fett vor dem Schalter
+- Entwicklung: Nachtlauf prüft den Hauptschalter in jeder Welt
+
 ## 3.18.37 (2026-12-12 16:01)
 - KI-Assistent: Modell-Download zeigt einen Fortschritt für Modell und Bildteil zusammen
 - KI-Assistent: Nach Abbruch wird der Bildteil beim Weiterladen nicht erneut geladen
