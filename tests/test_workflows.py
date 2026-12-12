@@ -361,7 +361,9 @@ class Browsers(unittest.TestCase):
         import fixtures as F
         with open(os.path.join(here, "test_clickpaths.py"), encoding="utf-8") as f:
             walks = f.read()
-        self.assertEqual(len(re.findall(r"p\.webkit\.launch\(\)\)?\n\s+except Exception:\n\s+if F\.browser_wanted\(\"webkit\"\):\n\s+raise\b", walks)), 3)
+        launches = walks.count("p.webkit.launch()")          # every start of WebKit in the walks, each one raising when it is wanted
+        self.assertGreaterEqual(launches, 4)
+        self.assertEqual(len(re.findall(r"p\.webkit\.launch\(\)\)?\n\s+except Exception:\n\s+if F\.browser_wanted\(\"webkit\"\):\n\s+raise\b", walks)), launches)
         self.assertNotRegex(walks, r"except Exception:\n\s+pass\s+# Safari")
         old = os.environ.get("KONTOR_BROWSERS")
         try:

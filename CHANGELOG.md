@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.27 (2026-12-12 01:06)
+- Tests: Prüfungen nach 3.18.25 angepasst (Größenbeobachter der Übersicht, vierter WebKit-Start der Klickpfade)
+
 ## 3.18.26 (2026-12-12 01:04)
 - Konten & Regeln: Hinweis oben unter Konten entfernt, Legende gestrichelt/durchgezogen klein am Seitenende
 - Konten & Regeln: auf Bereiche kein doppelter Link in die Hilfe

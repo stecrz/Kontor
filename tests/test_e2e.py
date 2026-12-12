@@ -10198,7 +10198,7 @@ class LockEmptiesTest(unittest.TestCase):
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts: the help, where a tooltip leads": "HELP HELP_AT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
-        "per element of the page, gone with it": "STACK_ORD KEY_SEEN"}.items() for n in names.split()}
+        "per element of the page, gone with it (the overview's grid watched for its width)": "STACK_ORD KEY_SEEN OV_RO"}.items() for n in names.split()}
     # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
     KEEP = {"S": ["csrf", "bye", "tab", "sub", "area", "steuerEnt", "mode", "plan", "real", "realB", "all", "alleB", "proposal", "cfEbene", "planEbene", "cfZeit", "cfVon", "cfBis", "cfPieArt",
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
