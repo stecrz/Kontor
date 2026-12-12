@@ -957,6 +957,78 @@ class Models(_Open):
         self.assertEqual((sorted(os.listdir(folder)), self.ai.begun()), (sorted(["mmproj-F16.gguf", QWEN]), {}))
         self.assertTrue(os.path.isfile(self.ai.models()["qwen3.6-35b-a3b"]["mmproj_path"]))
 
+    def test_one_progress_and_the_part_kept_to_go_on(self):
+        """The picture part comes first, then the model: one progress over both (the page showed the part's gigabyte alone, then
+        the model's gigabytes from the start). Did the model break off, the part stays, named with it: going on loads only the
+        rest of the model -- the part is read and checked, not loaded again; the same after Kontor ended mid-way (nothing on
+        record). A part that is not right is loaded again; deleting what was begun takes the part too."""
+        eyes = "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf"
+        model_url = "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/" + QWEN
+        folder = os.path.dirname(self.ai.model_path("unsloth/Qwen3.6-35B-A3B-GGUF", QWEN))
+        at = os.path.join(folder, "mmproj-F16.gguf")
+        whole = len(self.net.eyes) + len(self.net.model)
+        seen, real = [], self.ai._fetch
+
+        def fetch(url, kind, dest, total, sha256, job):
+            v = self.ai.job_view()
+            seen.append((os.path.basename(dest), v["done"], v["total"]))
+            return real(url, kind, dest, total, sha256, job)
+        self.ai._fetch = fetch
+
+        class Breaks(Resp):
+            def read(self, n=-1):
+                if self._io.tell() >= 300:
+                    raise OSError("connection lost")
+                return self._io.read(min(n, 300 - self._io.tell()))
+        breaking = lambda url, kind, headers=None, timeout=30: Breaks(self.net.model) if url.split("?")[0] == model_url else self.net.open(url, kind, headers, timeout)
+        resolved = lambda: [(u.split("?")[0], h.get("Range")) for u, h in self.net.calls if "/resolve/" in u]
+        L._open = breaking
+        self.ai.download_model("qwen3.6-35b-a3b")
+        j = wait_job(self.ai)
+        self.assertEqual((j["state"], j["done"], j["total"]), ("error", len(self.net.eyes) + 300, whole))
+        self.assertEqual(seen, [("mmproj-F16.gguf", 0, whole), (QWEN, len(self.net.eyes), whole)])          # one total from the start
+        self.assertEqual(sorted(os.listdir(folder)), sorted(["mmproj-F16.gguf", QWEN + ".part"]))           # the part stays ...
+        self.assertEqual(self.ai.begun()["qwen3.6-35b-a3b"]["bytes"], len(self.net.eyes) + 300)             # ... named with the model
+        # going on: only the rest of the model
+        L._open = self.net.open
+        self.net.calls.clear(); seen.clear()
+        self.ai.download_model("qwen3.6-35b-a3b")
+        j = wait_job(self.ai)
+        self.assertEqual((j["state"], j["done"], j["total"]), ("done", whole, whole), self.ai.job)
+        self.assertEqual((resolved(), seen), ([(model_url, "bytes=300-")], [(QWEN, len(self.net.eyes), whole)]))
+        self.assertEqual(self.ai.begun(), {})
+        with open(self.ai.models()["qwen3.6-35b-a3b"]["mmproj_path"], "rb") as f:
+            self.assertEqual(f.read(), self.net.eyes)
+        # Kontor ended in the middle (nothing on record, nothing cleared): the part that is here is checked, not loaded again
+        self.ai.delete_model("qwen3.6-35b-a3b")
+        self.assertFalse(os.path.exists(folder))
+        os.makedirs(folder)
+        with open(at, "wb") as f:
+            f.write(self.net.eyes)
+        self.net.calls.clear()
+        self.ai.download_model("qwen3.6-35b-a3b")
+        self.assertEqual(wait_job(self.ai)["state"], "done", self.ai.job)
+        self.assertEqual(resolved(), [(model_url, None)])
+        # ... unless it is not right (the same size, other bytes): loaded again
+        self.ai.delete_model("qwen3.6-35b-a3b")
+        os.makedirs(folder)
+        with open(at, "wb") as f:
+            f.write(bytes(len(self.net.eyes)))
+        self.net.calls.clear()
+        self.ai.download_model("qwen3.6-35b-a3b")
+        self.assertEqual(wait_job(self.ai)["state"], "done", self.ai.job)
+        self.assertEqual(resolved(), [(eyes, None), (model_url, None)])
+        with open(at, "rb") as f:
+            self.assertEqual(f.read(), self.net.eyes)
+        # broken off, then deleted: the part goes with what was begun, the folder too
+        self.ai.delete_model("qwen3.6-35b-a3b")
+        L._open = breaking
+        self.ai.download_model("qwen3.6-35b-a3b")
+        self.assertEqual(wait_job(self.ai)["state"], "error")
+        self.assertIn("mmproj-F16.gguf", os.listdir(folder))
+        self.ai.delete_model("qwen3.6-35b-a3b")
+        self.assertEqual((os.path.exists(folder), self.ai.begun()), (False, {}))
+
     def test_what_a_broken_part_left_stays_named_whatever_comes(self):
         """Two corners in which the picture part's partial file still lay there for good, named by no download: the model deleted
         while any other model was loading; a second try that ended before it got to the part (the source named no checksum).
@@ -1261,6 +1333,21 @@ class Several(_Open):
         self.assertEqual(self.ai.repo_files(FLASH, projectors=True)[0]["file"], "mmproj-F16.gguf")
         # the projectors and the plain models of a repository: as before
         self.assertEqual([f["file"] for f in self.ai.repo_files("unsloth/Qwen3.6-35B-A3B-GGUF")], ["Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", QWEN])
+
+    def test_one_progress_with_its_picture_part(self):
+        """A model in several files with its picture part: one total over the part and every file, from the start."""
+        self.with_eyes()
+        seen, real = [], self.ai._fetch
+
+        def fetch(url, kind, dest, total, sha256, job):
+            v = self.ai.job_view()
+            seen.append((v["done"], v["total"]))
+            return real(url, kind, dest, total, sha256, job)
+        self.ai._fetch = fetch
+        whole = 4 + sum(map(len, self.parts))
+        v = self.load()
+        self.assertEqual((v["done"], v["total"]), (whole, whole))
+        self.assertEqual(seen, [(0, whole), (4, whole), (4 + len(self.parts[0]), whole), (4 + len(self.parts[0]) + len(self.parts[1]), whole)])
 
     def test_with_its_picture_part(self):
         """A model in several files that reads pictures: its picture part comes first (small), then every file; all of it

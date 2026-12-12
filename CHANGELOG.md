@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.37 (2026-12-12 16:01)
+- KI-Assistent: Modell-Download zeigt einen Fortschritt für Modell und Bildteil zusammen
+- KI-Assistent: Nach Abbruch wird der Bildteil beim Weiterladen nicht erneut geladen
+
 ## 3.18.36 (2026-12-12 15:49)
 - Fahrplan: Umsätze & Belege: Kontenliste, Filter, Kontostand-Diagramm
 

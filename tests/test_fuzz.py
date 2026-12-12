@@ -311,6 +311,148 @@ class FetchRounds(unittest.TestCase):
                          "seed %d: a state read while MoneyMoney changed was used" % seed)
 
 
+class ModelDownloads(unittest.TestCase):
+    """Loading a model of the assistant (llm_local.LocalAI.download_model) that breaks off, is cancelled, goes on after Kontor
+    ended, meets a server that starts over, a model gone at the source or a picture part on the disk that is not right -- at
+    random points, in the picture part or in the model (one file or several). After every try what must always hold:
+
+      * one progress over the whole download: the same total in every view (picture part and model), done never above it,
+      * nothing here whole and right is loaded again: a picture part that is right is read and checked, not fetched,
+      * nothing lies there unnamed: what is on the disk is exactly what the leftovers name (begun); deleting takes all of it,
+      * once through: every file exactly as published, nothing left over."""
+
+    def test_random_downloads(self):
+        for seed in F.fuzz_seeds("Modell-Download"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.downloads(seed)
+
+    def downloads(self, seed: int) -> None:
+        import hashlib
+        import io
+        import json
+        import urllib.error
+        import llm_local as L
+        r = random.Random(seed)
+        blob = lambda tag, n: tag + bytes(r.randrange(256) for _ in range(n))
+        lfs = lambda d: {"oid": hashlib.sha256(d).hexdigest(), "size": len(d)}
+        several = r.random() < 0.4
+        if several:
+            mid, repo, k = "qwen3.8-flash-next", "unsloth/Qwen3.8-Flash-Next-GGUF", r.randint(2, 4)
+            names = ["Qwen3.8-Flash-Next-UD-IQ4_XS-%05d-of-%05d.gguf" % (i, k) for i in range(1, k + 1)]
+            paths = ["UD-IQ4_XS/" + n for n in names]
+            tree = [{"type": "directory", "path": "UD-IQ4_XS", "size": 0}]
+        else:
+            mid, repo = "qwen3.6-35b-a3b", "unsloth/Qwen3.6-35B-A3B-GGUF"
+            names = paths = ["Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"]
+            tree = []
+        data = [blob(b"GGUF", r.randint(1, 2500)) for _ in names]
+        tree += [{"type": "file", "path": p, "size": len(d), "lfs": lfs(d)} for p, d in zip(paths, data)]
+        base = "https://huggingface.co/%s/resolve/main/" % repo
+        files = {base + p: d for p, d in zip(paths, data)}
+        eyes = blob(b"GGUF-eyes", r.randint(1, 900)) if r.random() < 0.8 else None
+        if eyes is not None:
+            tree.append({"type": "file", "path": "mmproj-F16.gguf", "size": len(eyes), "lfs": lfs(eyes)})
+            files[base + "mmproj-F16.gguf"] = eyes
+        whole = sum(map(len, data)) + (len(eyes) if eyes is not None else 0)
+        tmp = tempfile.mkdtemp(prefix="kontor-dl-")
+        new_ai = lambda: L.LocalAI(os.path.join(tmp, "assistant"), tmp, tmp + "-prog")
+        net = {"ai": new_ai(), "calls": [], "views": [], "cut": None, "no_range": False, "gone": False}
+
+        class Resp:
+            def __init__(self, name, body, start):
+                self.io, self.name, self.start = io.BytesIO(body), name, start
+                self.status, self.headers = 206 if start else 200, {}
+
+            def read(self, n=-1):
+                net["views"].append(net["ai"].job_view())
+                cut = net["cut"]
+                at = self.start + self.io.tell()
+                if cut and cut[0] == self.name and at >= cut[1]:
+                    net["cut"] = None
+                    if cut[2] == "break":
+                        raise OSError("connection lost")
+                    net["ai"].cancel_job()                  # cancelled: the download ends before its next piece
+                return self.io.read(min(n, r.randint(1, 300)))
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def answer(url, kind, headers=None, timeout=30):
+            assert L.host_allowed(url, kind), url
+            plain = url.split("?")[0]
+            if plain == "https://huggingface.co/api/models/%s/tree/main" % repo:
+                body = io.BytesIO(json.dumps(tree).encode())
+                return type("Tree", (), {"read": lambda s, n=-1: body.read(n), "status": 200, "headers": {},
+                                         "__enter__": lambda s: s, "__exit__": lambda s, *a: False})()
+            name = plain.rsplit("/", 1)[-1]
+            if plain not in files or (net["gone"] and name != "mmproj-F16.gguf"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            rng = (headers or {}).get("Range")
+            start = int(rng.split("=")[1].rstrip("-")) if rng and not net["no_range"] else 0
+            net["calls"].append((name, start))
+            return Resp(name, files[plain][start:], start)
+
+        place = lambda n: net["ai"].model_path(repo, n)
+        folder = os.path.dirname(place(names[0]))
+        on_disk = lambda: sum(os.path.getsize(os.path.join(folder, x)) for x in os.listdir(folder)) if os.path.isdir(folder) else 0
+        orig = L._open
+        L._open = answer
+        try:
+            tries = r.randint(1, 6)
+            for i in range(tries + 1):
+                last = i == tries                            # the last try: nothing in its way
+                if r.random() < 0.3:
+                    net["ai"] = new_ai()                     # Kontor ended and started again: nothing in memory, the disk as it was
+                at = place("mmproj-F16.gguf")
+                if eyes is not None and os.path.isfile(at) and r.random() < 0.25:
+                    with open(at, "wb") as f:                # the part on the disk not right (the same size or another)
+                        f.write(blob(b"x", len(eyes) - 1 if r.random() < 0.5 else r.randint(0, 900)))
+                part_right = eyes is not None and os.path.isfile(at) and open(at, "rb").read() == eyes
+                net["no_range"] = not last and r.random() < 0.15
+                net["gone"] = not last and r.random() < 0.1
+                hit = r.choice(["mmproj-F16.gguf"] * (eyes is not None) + names)
+                net["cut"] = None if last else (hit, r.randint(0, len(files[base + ("mmproj-F16.gguf" if hit == "mmproj-F16.gguf" else paths[names.index(hit)])])),
+                                                r.choice(("break", "cancel")))
+                net["calls"].clear(); net["views"].clear()
+                net["ai"].download_model(mid)
+                t0 = time.time()
+                while net["ai"].job["state"] == "running" and time.time() - t0 < 20:
+                    time.sleep(0.002)
+                v = net["ai"].job_view()
+                case = "try %d of %d, %s, cut %s, no range %s, gone %s: %s" % (i + 1, tries + 1, "several" if several else "one file", net["cut"], net["no_range"], net["gone"], v)
+                for w in net["views"] + [v]:                 # one progress over all of it
+                    self.assertEqual(w["total"], whole, case)
+                    self.assertTrue(0 <= w["done"] <= whole, case)
+                if part_right:                               # what is here and right is not loaded again
+                    self.assertNotIn("mmproj-F16.gguf", [n for n, _ in net["calls"]], case)
+                if last:
+                    self.assertEqual(v["state"], "done", case)
+                    break
+                self.assertIn(v["state"], ("done", "error", "cancelled"), case)
+                if v["state"] == "done":
+                    break
+                self.assertEqual(on_disk(), (net["ai"].begun().get(mid) or {}).get("bytes", 0), case)     # nothing unnamed
+                if r.random() < 0.15:                        # what was begun deleted: all of it
+                    net["ai"].delete_model(mid)
+                    self.assertEqual((os.path.exists(folder), net["ai"].begun()), (False, {}), case)
+            m = net["ai"].models()[mid]
+            for n, d in zip(names, data):
+                with open(place(n), "rb") as f:
+                    self.assertEqual(f.read(), d)
+            if eyes is not None:
+                with open(m["mmproj_path"], "rb") as f:
+                    self.assertEqual(f.read(), eyes)
+            self.assertEqual((net["ai"].begun(), sorted(os.listdir(folder))), ({}, sorted(names + ["mmproj-F16.gguf"] * (eyes is not None))))
+            net["ai"].delete_model(mid)
+            self.assertFalse(os.path.exists(folder))
+        finally:
+            L._open = orig
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class Seeds(unittest.TestCase):
     """Which cases a random test runs: the fixed ones, those found before, and new ones drawn anew every run; one again by its number."""
 

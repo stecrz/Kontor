@@ -1094,13 +1094,18 @@ class LocalAI:
                     raise ValueError(tr("s_ki_datei_fehlt"))
             elif model_id not in EMBED_IDS:                         # a model that answers: its picture part, where its repository has one
                 part = vision_part([x for x in self.repo_files(repo, True, listed) if SHA_RE.fullmatch(x["sha256"] or "")])     # (one that cannot be checked: the model alone)
+            share = 0                                       # one progress over the whole download: its part, then the model
             if part is not None:
                 at = self.model_path(repo, part["file"])
                 if (part["file"], part["sha256"]) in self._parts(repo) and os.path.isfile(at):
                     part = dict(part)                               # (the same, here already -- of this model or another of its repository)
                 else:
+                    share = part["size"]
+                    job.update(whole=share + f["size"], before=0, done=0)
                     self._begun(model_id, dict(plan, part=part["file"]))      # (what a break leaves of it is named too: shown, gone on with, removed)
-                    part = dict(part, sha256=self._fetch(address(part["file"]), HF, at, part["size"], part["sha256"], job))
+                    if not self._is(at, part, job):                 # here whole from a try that broke off later: read, checked, not loaded again
+                        part = dict(part, sha256=self._fetch(address(part["file"]), HF, at, part["size"], part["sha256"], job))
+            job.update(whole=share + f["size"], before=share, done=0)
             dest = self.model_path(repo, f["file"])
             staged: List[str] = []
             try:
@@ -1112,9 +1117,13 @@ class LocalAI:
                 else:
                     sha = self._fetch(address(f["path"]), HF, dest, f["size"], f["sha256"], job)
             except BaseException:
-                if part and part["file"] not in {f for f, _ in self._parts(repo)}:      # the audio or picture part alone is of no use: it goes again (the model's
-                    try:                                            # own partial file stays, the download goes on from there)
-                        os.remove(self.model_path(repo, part["file"]))
+                left = [self.model_path(repo, n) + end for n in plan["files"] for end in (".part", STAGED, STAGED + ".part")]
+                if not any(os.path.isfile(x) and os.path.getsize(x) for x in left):        # nothing of the model to go on from:
+                    self._drop(*left)                               # (an empty start of it goes too)
+                    if part and part["file"] not in {f for f, _ in self._parts(repo)}:
+                        self._drop(self.model_path(repo, part["file"]))     # its audio or picture part alone is of no use: it goes again (else it
+                    try:                                                    # stays, named with it: shown, gone on with, removed)
+                        os.rmdir(os.path.dirname(dest))             # (nothing else there: no empty folder stays behind)
                     except OSError:
                         pass
                 raise
@@ -1161,7 +1170,8 @@ class LocalAI:
         place = lambda x: self.model_path(repo, x["file"])
         os.makedirs(os.path.dirname(place(parts[0])), exist_ok=True)
         self._no_backup()
-        job.update(done=0, total=0, before=0, whole=f["size"])
+        job.update(done=0, total=0, before=job.get("before", 0) if job.get("whole") else 0)     # (after its picture part: on from there)
+        job.setdefault("whole", f["size"])
         staged, todo = [], []
         for x in parts:
             if self._is(place(x), x, job):
@@ -1219,24 +1229,29 @@ class LocalAI:
             if "part" not in plan:                        # what an earlier try left of its part stays named, however far this one gets
                 plan = dict(plan, part=old["part"])
             elif plan["part"] != old["part"]:             # (the part has another name now: what is left of the old one goes)
-                self._drop(self.model_path(old["repo"], old["part"]) + ".part")
+                at = self.model_path(old["repo"], old["part"])
+                self._drop(*[at + ".part"] + ([at] if old["part"] not in {f for f, _ in self._parts(old["repo"])} else []))
         data = self._load("models.json")
         data["begun"] = dict({k: v for k, v in (data.get("begun") or {}).items() if k in left}, **{model_id: plan})      # (what left nothing is forgotten)
         self._save("models.json", data)
 
-    def begun(self) -> Dict[str, dict]:
+    def begun(self, every: bool = False) -> Dict[str, dict]:
         """Downloads that did not arrive whole and left something on this Mac: id -> {"repo", "files", "bytes", "size"}
-        (bytes: what is there of them, partial or staged -- of its picture or audio part too, "part"; size: the whole model's)."""
-        out = {}
-        for mid, b in (self._load("models.json").get("begun") or {}).items():
+        (bytes: what is there of them, partial or staged -- of its picture or audio part too, "part"; size: the whole model's;
+        every: also those that left nothing but empty files, for delete_model)."""
+        out, data = {}, self._load("models.json")
+        for mid, b in (data.get("begun") or {}).items():
             names = [str(n) for n in b.get("files") or []] if isinstance(b, dict) and isinstance(b.get("files"), list) else []
             if not names or len(names) > MAX_PARTS or not REPO_RE.fullmatch(str(b.get("repo") or "")) or not all(FILE_RE.fullmatch(n) for n in names):
                 continue
             left = [self.model_path(b["repo"], n) + end for n in names for end in (".part", STAGED, STAGED + ".part")]
-            extra = str(b.get("part") or "")               # (only its partial file: the part itself may be another model's too)
+            extra = str(b.get("part") or "")               # (the part itself only where no model on record has it: it may be another's too)
             extra = extra if FILE_RE.fullmatch(extra) else ""
-            size = sum(os.path.getsize(x) for x in left + ([self.model_path(b["repo"], extra) + ".part"] if extra else []) if os.path.isfile(x))
-            if size:
+            if extra:
+                at = self.model_path(b["repo"], extra)
+                left += [at + ".part"] + ([at] if extra not in {f for f, _ in self._parts(b["repo"], data)} else [])
+            size = sum(os.path.getsize(x) for x in left if os.path.isfile(x))
+            if size or (every and any(os.path.isfile(x) for x in left)):
                 out[str(mid)] = dict({"repo": b["repo"], "files": names, "bytes": size, "size": b["size"] if isinstance(b.get("size"), int) else 0},
                                      **({"part": extra} if extra else {}))
         return out
@@ -1256,7 +1271,7 @@ class LocalAI:
             raise ValueError(tr("s_ki_laedt_schon"))        # (not from under a download that is writing them)
         data = self._load("models.json")
         m = (data.get("models") or {}).pop(model_id, None)
-        left = self.begun().get(model_id)
+        left = self.begun(True).get(model_id)
         if (data.get("begun") or {}).pop(model_id, None) is None and not m:
             return
         if m:
@@ -1277,7 +1292,10 @@ class LocalAI:
             path = self.model_path(left["repo"], left["part"])
             if not (job and job.get("state") == "running" and job.get("file") == path):      # (unless a download is writing that very file
                 self._drop(path + ".part")                                                    # right now: another model of its repository)
-            folders.add(os.path.dirname(path))
+            if left["part"] not in {f for f, _ in self._parts(left["repo"], data)} \
+                    and not (job and job.get("state") == "running" and os.path.dirname(str(job.get("file") or "")) == os.path.dirname(path)):
+                self._drop(path)                          # the part itself, kept by a try that broke off (unless a model on record has it,
+            folders.add(os.path.dirname(path))            # or a download in its folder may be using it right now)
         for folder in folders:
             try:
                 os.rmdir(folder)
