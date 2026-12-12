@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.31 (2026-12-12 14:51)
+- Kategorisieren: Filter zeigen die Wahl sofort (Bereiche, Jahr, Zeitraum)
+- Entwicklung: Klickpfade prüfen die Filter direkt nach der Wahl; rote Nachtfälle von 3.18.3 nachgeprüft
+
 ## 3.18.30 (2026-12-12 14:40)
 - Einstellungen: Automatischer Abgleich nennt beides – nach neuen Daten in MoneyMoney und alle N Minuten
 - Einstellungen: Datenstand zeigt den Abstand, der gilt (mindestens 5 Minuten)

@@ -63,6 +63,8 @@ FOUND_CLICKS += [665057054]     # 3.18.9 (nights of 3.18.3): the overview's lege
                                 # left at their content's height after the grid got its height)
 FOUND_CLICKS += [1000006, 1000044]     # 3.18.14 (nights of 3.18.3, WebKit): the same on the monthly cash flow; and a chart was drawn at
                                        # least 130 px high in a smaller room (short window, legend on more lines): OverviewRoomTest
+FOUND_CLICKS += [370254355]     # 3.18.30 (the nights' cases of 3.18.3 run again by hand, under load): a box of the areas ticked, the
+                                # button still named the area before until the service answered and the page was drawn anew
 FOUND_CLICKS += [587775456]     # 3.17.137 (a run by hand, the walk's own mistake of 3.17.131): a cell armed on the cash flow page, a row
                                 # tapped on another page later -- taken for a first tap that shows no numbers
 FOUND_CLICKS += [103983820, 308844772]     # 3.17.131 (a night): on the iPhone the first tap on a cell of the heat map showed no numbers
@@ -742,6 +744,11 @@ class Walk:
                 self.note(got)
                 if not self.press():
                     return
+                # at once, before the service answers and the page is drawn anew: the button already says the choice (a click
+                # path under load, WebKit: the box ticked, the button still naming the area before)
+                said = self.js("k => document.getElementById(k) ? (%s)(k) : ''" % FILTER_SAYS, k)
+                if said:
+                    self.problem("Filter %s: der Knopf zeigt gleich nach der Wahl %s" % (k, said))
             if not self.settle():
                 return
             if not self.until("k => !!document.getElementById(k) && document.getElementById(k).open && !document.querySelector('#main .loading')", 15, k):

@@ -7149,14 +7149,21 @@ function kzPeriod(p) {
   return kzPop('period', 'data-ex="categories.period"', t('kz_zeitraum'), kzPeriodValue(p), 'kz_zeitraum', `<div class="seg" id="kz-seg">${seg}</div>
     <div class="kz-range"><label for="kz-von">${t('kz_von')}</label><input type="date" id="kz-von" value="${esc(from)}" title="${esc(t('kz_von_tip'))}"><label for="kz-bis">${t('kz_bis')}</label><input type="date" id="kz-bis" value="${esc(to)}" title="${esc(t('kz_bis_tip'))}"></div>`);
 }
+// a choice in a filter: its button says it at once, not only once the service has it and the page is drawn anew (a click path
+// under load, WebKit: the box ticked, the button still naming the area before)
+function kzSays(key, value) {
+  const d = $('#kz-f-' + key), v = d && $('.fpop-v', d), s = d && $('summary', d);
+  if (v) v.textContent = value;
+  if (s) s.setAttribute('aria-label', s.title + ': ' + value);
+}
 // which areas count (the others -- a company with countless bookings, say -- stay out of the list and of the count); on the
 // button: all, the one, the two, or how many of how many
+const kzAreasValue = (areas, on) => on.length === areas.length ? t('kz_f_bereiche_alle') : on.length && on.length < 3 ? on.map(BN).join(', ') : tn('kz_f_bereiche_n', areas.length, on.length);
 function kzAreas(off) {
   const ohne = new Set(off.skipped || S.CFG.assign_without || []), areas = Object.keys(S.DATA.areas || {});
   if (areas.length < 2) return '';
   const on = areas.filter(k => !ohne.has(String(k)));
-  const value = on.length === areas.length ? t('kz_f_bereiche_alle') : on.length && on.length < 3 ? on.map(BN).join(', ') : tn('kz_f_bereiche_n', areas.length, on.length);
-  return kzPop('areas', 'data-ex="categories.areas"', t('kz_bereiche'), value, 'kz_bereiche', `<div class="kz-areas">${areas.map(k => `<label class="chk"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}><span>${esc(BN(k))}</span></label>`).join('')}</div>`
+  return kzPop('areas', 'data-ex="categories.areas"', t('kz_bereiche'), kzAreasValue(areas, on), 'kz_bereiche', `<div class="kz-areas">${areas.map(k => `<label class="chk"><input type="checkbox" data-area="${esc(k)}" ${ohne.has(String(k)) ? '' : 'checked'}><span>${esc(BN(k))}</span></label>`).join('')}</div>`
     + (on.length < areas.length ? `<button class="ghost small" id="kz-areas-all" title="${esc(t('kz_f_bereiche_alle_tip'))}">${t('kz_f_bereiche_alle_an')}</button>` : ''));
 }
 // from which amount (this view only): on the button all amounts or "ab … €"
@@ -7217,21 +7224,31 @@ function bindZuordnen(main) {
     try { const r = await api('/api/categories/areas', {without: ohne, wait: true}); S.CFG = r.config; KZ.aus = {}; await loadAll(); route(); } catch (e) { toast(e.message, 5000); route(); }          // (refused: the boxes as saved again)
   };
   const ka = $('.kz-areas', main); if (ka) ka.addEventListener('change', e => {
-    const ohne = $$('input[data-area]', ka).filter(i => !i.checked).map(i => i.dataset.area);
+    const bs = $$('input[data-area]', ka), ohne = bs.filter(i => !i.checked).map(i => i.dataset.area);
     refocus(e.target);
-    if (ohne.length === $$('input[data-area]', ka).length) { toast(t('kz_ein_bereich')); route(); return; }       // at least one stays
+    if (ohne.length === bs.length) { e.target.checked = true; toast(t('kz_ein_bereich')); route(); return; }       // at least one stays
+    kzSays('areas', kzAreasValue(bs.map(i => i.dataset.area), bs.filter(i => i.checked).map(i => i.dataset.area)));
     setAreas(ohne);
   });
-  const kaa = $('#kz-areas-all', main); if (kaa) kaa.addEventListener('click', () => setAreas([]));          // many areas: all at once
+  const kaa = $('#kz-areas-all', main); if (kaa) kaa.addEventListener('click', () => {          // many areas: all at once
+    $$('input[data-area]', main).forEach(i => { i.checked = true; });
+    kzSays('areas', t('kz_f_bereiche_alle')); setAreas([]);
+  });
   // the period: what is booked outside it is left out here and in the counts (saved on each change, kept until the next)
   const setPeriod = async (from, to) => {
     try { const r = await api('/api/categories/areas', {period: {from, to}, wait: true}); S.CFG = r.config; KZ.aus = {}; await loadAll(); route(); } catch (e) { toast(e.message, 5000); route(); }
   };
-  $$('#kz-seg button', main).forEach(b => b.addEventListener('click', () => { refocus(b); const [from, to] = kzYear(b.dataset.y); setPeriod(from, to); }));
   const kf = $('#kz-von', main), kt = $('#kz-bis', main);
+  const said = (from, to) => {          // the fields, the marked year and the button say the choice at once (the list follows)
+    if (kf) kf.value = from;
+    if (kt) kt.value = to;
+    $$('#kz-seg button', main).forEach(x => { const [f, e] = kzYear(x.dataset.y); x.classList.toggle('on', f === from && e === to); });
+    kzSays('period', kzPeriodValue({from, to}));
+  };
+  $$('#kz-seg button', main).forEach(b => b.addEventListener('click', () => { refocus(b); const [from, to] = kzYear(b.dataset.y); said(from, to); setPeriod(from, to); }));
   [kf, kt].forEach(i => i && i.addEventListener('change', () => {
     if ([kf.value, kt.value].some(v => v && !/^\d{4}-\d{2}-\d{2}$/.test(v))) return;
-    setPeriod(kf.value, kt.value);
+    said(kf.value, kt.value); setPeriod(kf.value, kt.value);
   }));
   $$('.kz-toggle', main).forEach(b => b.addEventListener('click', e => { const k = e.target.closest('.kz-group').dataset.key; KZ.expanded[k] = !KZ.expanded[k]; route(); }));
   // the level filter: which suggestions to look at (the least sure ones first, say) -- kept while the page is open

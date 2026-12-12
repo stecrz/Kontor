@@ -11504,6 +11504,44 @@ class CategorizeFiltersBrowserTest(unittest.TestCase):
                 until(pg, "[...document.querySelectorAll('input[data-area]')].filter(b => b.checked).length === 1")
                 self.assertEqual(len(without()), 2)
                 pg.click("#kz-areas-all"); until(pg, "!document.querySelector('#kz-areas-all')")
+                # the service's answer held back: the button says the choice at once -- a box, all of them, a year, a date (a click
+                # path under load, WebKit: the box ticked, the button still naming the area before); the page follows the answer
+                held = []
+                pg.route("**/api/categories/areas", lambda r: held.append(r))
+                def hold():
+                    end = time.time() + 10
+                    while not held and time.time() < end:
+                        pg.wait_for_timeout(30)
+                    self.assertEqual(len(held), 1)
+                def let_go():
+                    held.pop().continue_()
+                label = lambda k: pg.get_attribute("#kz-f-%s > summary" % k, "aria-label")
+                nm = boxes()[0][0]
+                pg.click("#kz-f-areas label:has-text('%s')" % nm); hold()
+                rest = [x for x, on in boxes() if on]
+                self.assertEqual((len(rest), said("areas"), label("areas")), (2, ", ".join(rest), "Bereiche zum Kategorisieren: " + ", ".join(rest)))
+                let_go(); until(pg, "!!KZ.open && (KZ.open.skipped || []).length === 1 && document.querySelector('#kz-f-areas').open")
+                self.assertEqual((said("areas"), without()), (", ".join(rest), [pg.evaluate("Object.keys(S.DATA.areas).find(k => BN(k) === %s)" % json.dumps(nm))]))
+                pg.click("#kz-areas-all"); hold()
+                self.assertEqual((said("areas"), all(on for x, on in boxes())), ("Alle Bereiche", True))
+                let_go(); until(pg, "!document.querySelector('#kz-areas-all') && !!KZ.open && !(KZ.open.skipped || []).length")
+                self.assertEqual(without(), [])
+                pg.keyboard.press("Escape"); pg.click("#kz-f-period > summary"); until(pg, "document.querySelector('#kz-f-period').open")
+                y = str(pg.evaluate("new Date().getFullYear() - 1"))          # (the year before, as the page offers it)
+                pg.click("#kz-seg button[data-y='%s']" % y); hold()
+                got = pg.evaluate("[document.querySelector('#kz-von').value, document.querySelector('#kz-bis').value, [...document.querySelectorAll('#kz-seg button.on')].map(b => b.dataset.y)]")
+                self.assertEqual((said("period"), label("period"), got), (y, "Zeitraum: " + y, [y + "-01-01", y + "-12-31", [y]]))
+                let_go(); until(pg, "!!KZ.open && KZ.open.period.from === '%s-01-01' && document.querySelector('#kz-f-period').open" % y)
+                self.assertEqual(said("period"), y)
+                pg.evaluate("(() => { const i = document.querySelector('#kz-von'); i.value = '%s-03-01'; i.dispatchEvent(new Event('change', {bubbles: true})); })()" % y); hold()
+                self.assertEqual(said("period"), pg.evaluate("FD('%s-03-01') + ' – ' + FD('%s-12-31')" % (y, y)))
+                self.assertEqual(pg.eval_on_selector_all("#kz-seg button.on", "bs => bs.length"), 0)          # (no whole year any more)
+                let_go(); until(pg, "!!KZ.open && KZ.open.period.from === '%s-03-01' && document.querySelector('#kz-f-period').open" % y)
+                self.assertEqual((said("period"), pg.eval_on_selector_all("#kz-seg button.on", "bs => bs.length")), (pg.evaluate("FD('%s-03-01') + ' – ' + FD('%s-12-31')" % (y, y)), 0))
+                pg.unroute("**/api/categories/areas")
+                pg.evaluate("(() => { const f = document.querySelector('#kz-von'), e = document.querySelector('#kz-bis'); f.value = '%d-01-01'; e.value = '%d-12-31'; e.dispatchEvent(new Event('change', {bubbles: true})); })()" % (TODAY.year, TODAY.year))
+                until(pg, "!!KZ.open && KZ.open.period.from === '%d-01-01' && KZ.open.period.to === '%d-12-31'" % (TODAY.year, TODAY.year))
+                self.assertEqual(said("period"), str(TODAY.year))
                 # above the list, a group's table too (its heading stays when scrolled: kept inside the group)
                 pg.keyboard.press("Escape")
                 pg.click(".kz-group .kz-toggle"); pg.wait_for_selector(".kz-tx thead th")
