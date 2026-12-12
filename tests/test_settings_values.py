@@ -208,6 +208,15 @@ class Settings:
             raw = "/export/" in path
             code, body = run.call(path, raw=raw)
             self.t.assertEqual(code, 200, "%s: %s answers %s" % (what, path, body if not raw else body[:200]))
+        # the automatic sync: the interval shown is the one the schedule keeps (at least 5 minutes); off, nothing is due
+        code, st = run.call("/api/status")
+        auto, every = st["service"]["automatic"], st["service"]["interval_minutes"]
+        self.t.assertEqual((every, isinstance(auto, bool)), (app.interval_minutes(), True), "%s: interval shown %r" % (what, every))
+        self.t.assertGreaterEqual(every, 5, what)
+        now = time.time()
+        self.t.assertEqual(app._sync_due(now + every * 60)[0], auto, "%s: due after the interval" % what)
+        if every > 5:
+            self.t.assertFalse(app._sync_due(app.last_run_at + every * 60 - 61)[0], "%s: due before the interval" % what)
         # Kontor started anew on what it saved (a restart reads it back from its encrypted folder)
         anew = App(app.store, run.dir, bridge_factory=self.w.bridge)
         try:

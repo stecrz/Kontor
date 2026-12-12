@@ -2933,6 +2933,45 @@ class AppTests(_AppBase):
         finally:
             MA.is_running = old
 
+    def test_abgleich_im_abstand(self):
+        """Der Abstand unter Einstellungen -> Abgleich gilt neben dem Abgleich nach neuen Daten: faellig N Minuten nach dem letzten
+        Abgleich (jeder zaehlt, auch der nach neuen Daten), mindestens 5 -- die Anzeige nennt den Abstand, der gilt. Eine in
+        MoneyMoney geaenderte Kategorie sieht der Blick alle 30 s nicht; der Abgleich im Abstand holt sie. Aus: nichts."""
+        import service as MA
+        import time as _t
+        self.login()
+        self.run_and_wait()
+        old = MA.is_running; MA.is_running = lambda: True
+        try:
+            z = self.app.config.setdefault("schedule", {}); z.update(automatic=True, interval_minutes=45)
+            now = _t.time(); self.app.last_run_at = now - 44 * 60; self.app.mm_retry_at = None
+            self.assertEqual(self.app._sync_due(now), (False, False))
+            self.assertEqual(self.app._sync_due(now + 61), (True, False))
+            self.app._sync_new_data()                                                 # any sync counts: the interval starts anew
+            self.assertEqual(self.app._sync_due(_t.time() + 44 * 60), (False, False))
+            self.assertEqual(self.app._sync_due(_t.time() + 45 * 60), (True, False))
+            # a category changed in MoneyMoney: no balance moves -- the look sees nothing, the interval's sync reads it
+            self.app.capture()
+            tx = max((t for t in MockBridge.state["txs"] if t["category"] == "Gehalt"), key=lambda t: t["bookingDate"])     # (within the 30 days read)
+            tx["category"], tx["categoryPath"] = "Miete", "Wohnen\\Miete"
+            self.app.capture(); self.assertIsNone(self.app.mm_retry_at)
+            self.app.last_run_at -= 45 * 60
+            due, retry = self.app._sync_due(_t.time()); self.assertEqual((due, retry), (True, False))
+            self.app._sync_new_data(); self.wait_report()
+            self.assertEqual(next(u for u in self.app.umsaetze if u["id"] == tx["id"])["category"], "Wohnen / Miete")
+            # the least interval: 5 minutes, as the settings page takes it -- shown as it applies
+            z["interval_minutes"] = 2
+            self.assertEqual(self.app.interval_minutes(), 5)
+            code, st = self.call("/api/status"); self.assertEqual((code, st["service"]["interval_minutes"], st["service"]["automatic"]), (200, 5, True))
+            self.app.last_run_at = _t.time() - 4 * 60; self.assertFalse(self.app._sync_due(_t.time())[0])
+            self.app.last_run_at = _t.time() - 5 * 60; self.assertTrue(self.app._sync_due(_t.time())[0])
+            # automatic sync off: neither the interval nor new data
+            z["automatic"] = False; self.app.mm_retry_at = _t.time() - 1
+            self.assertEqual(self.app._sync_due(_t.time() + 86400), (False, False))
+            code, st = self.call("/api/status"); self.assertFalse(st["service"]["automatic"])
+        finally:
+            MA.is_running = old
+
     def test_lesen_waehrend_abruf(self):
         """MoneyMoney aendert sich, waehrend Kontor liest (Abruf laeuft): das Gelesene wird verworfen und neu gelesen; aendert es
         sich jedes Mal, wird nichts uebernommen -- weder Stand noch Buchungen."""

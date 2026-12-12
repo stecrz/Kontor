@@ -1753,6 +1753,19 @@ class App:
     def full_read_days(self) -> int:
         return max(1, int((self.config.get("schedule") or {}).get("full_read_days", 30) or 30))
 
+    def interval_minutes(self) -> int:
+        """The automatic sync's interval as it applies: at least 5 minutes (as the settings page takes it)."""
+        return max(5, int((self.config.get("schedule") or {}).get("interval_minutes", 30)))
+
+    def _sync_due(self, now: float) -> Tuple[bool, bool]:
+        """What the schedule asks for now (automatic sync on): due -- the interval since the last sync is up (any sync counts;
+        it brings what the look every 30 s cannot see: a change that moves no balance, the new day for the rules); retry --
+        new data in MoneyMoney waiting, or MoneyMoney available again."""
+        if not (self.config.get("schedule") or {}).get("automatic", True):
+            return False, False
+        due = self.last_run_at is None or now - self.last_run_at >= self.interval_minutes() * 60
+        return due, self.mm_retry_at is not None and now >= self.mm_retry_at
+
     def full_read_due(self, now: Optional[datetime] = None) -> bool:
         """Read all transactions when the last full read is at least N days old (setting, default 30). In between the quick
         read checks every balance and reads everything at once if older transactions changed (core.unexplained_balances)."""
@@ -2244,10 +2257,7 @@ class App:
             try:
                 if self.restart_if_code_changed():
                     return
-                z = self.config.get("schedule", {}) or {}
-                interval = max(5, int(z.get("interval_minutes", 30))) * 60
-                due = z.get("automatic", True) and (self.last_run_at is None or time.time() - self.last_run_at >= interval)
-                retry = z.get("automatic", True) and self.mm_retry_at is not None and time.time() >= self.mm_retry_at
+                due, retry = self._sync_due(time.time())
                 if due or retry:
                     if not is_running():
                         if due:
@@ -2905,7 +2915,7 @@ class App:
             "mac_app": mac_app.state() if loopback and mac_app.supported() else None,       # Kontor's own app on this Mac
             "service": {"started": self.started.strftime("%Y-%m-%d %H:%M"), "running": self.running, "step": self.run_step,
                        "automatic": (self.config.get("schedule") or {}).get("automatic", True),
-                       "interval_minutes": (self.config.get("schedule") or {}).get("interval_minutes", 30)},
+                       "interval_minutes": self.interval_minutes()},
             "moneymoney": {"running": is_running(), "locked": self.moneymoney_gesperrt(max_age=3.0 if frisch else 45.0), "from_cache": self.ledger_from_cache,
                            "as_of": self.ledger_time.strftime("%Y-%m-%d %H:%M") if self.ledger_time else None,
                            "bank_fetch": self.bankabruf(), "gaps": len(st.get("gaps") or []), "problem_text": st.get("sync_problem"), "history": st.get("mm_history_src")},

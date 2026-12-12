@@ -5655,7 +5655,7 @@ async function vSync() {
   const card = (t, v, d) => `<div class="card"><div class="l">${t}</div><div class="v s">${v}</div><div class="d">${d}</div></div>`;
   let h = `<div class="cards">
     ${card(t('banken_moneymoney'), r.newest ? esc(fmtZeit(r.newest)) : '–', t('neuester_bankabruf_in_moneymoney_den'))}
-    ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_alle') + esc(z.interval_minutes) + t('minuten_wenn_moneymoney_laeuft_und') : t('automatischer_abgleich_ist_aus')) + '.')}
+    ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_nach_neuen_daten_alle_0', esc(z.interval_minutes)) : t('automatischer_abgleich_ist_aus')) + '.')}
     ${hasRules() ? card(t('regeln_zuletzt_angewendet'), l ? esc(fmtZeit(l.time)) : '–', `${t('nur_wenn_sich_in_moneymoney')} <a href="#bookings">${t('nav_auto_buchungen')}</a>`) : ''}
   </div>
   <div class="toolbar"><button id="sync-now" ${OFFLINE.mode ? 'disabled' : ''}>${t('jetzt_synchronisieren')}</button><button id="sync-full" class="secondary" ${OFFLINE.mode ? 'disabled' : ''}>${t('alles_neu_lesen')}</button>${hq('sync_knoepfe')}<span class="sp"></span><a class="small" href="#log">${t('protokoll')}</a></div>
@@ -7381,7 +7381,7 @@ async function vEinstellungenMM() {
   const setup = setupNav('connect'), first = setup ? `<h2>${t('verbindung')}${hq('mm_kontor')}</h2>${vVerbindung()}${setup.replace('class="setup-nav', 'class="setup-nav below')}` : ok ? '' : conn;
   return `<div data-ex="settings.moneymoney">` + first + `<div data-ex="settings.moneymoney.sync"><h2>${t('synchronisierung')}</h2>${await vSync()}</div>
   <div data-ex="settings.moneymoney.schedule"><h2>${t('abgleich_h')}</h2><div class="form">
-    <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><span class="e-pre"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_abstand')}</span> <input type="number" id="e-intervall" min="5" value="${esc(z.interval_minutes ?? 30)}" style="width:70px"> ${t('minuten_nur_wenn_moneymoney_laeuft')}</label>
+    <label>${t('automatischer_abgleich_0', hq('abgleich'))}</label><label class="chk"><span class="e-pre"><input type="checkbox" id="e-auto" ${z.automatic !== false ? 'checked' : ''}> ${t('alle_abstand')}</span> <input type="number" id="e-intervall" min="5" value="${esc(z.interval_minutes ?? 30)}" style="width:70px"> ${t('minuten_und_nach_neuen_daten')}</label>
     <label>${t('alles_neu_lesen_0', hq('voll_lesen'))}</label><label class="chk"><span class="e-pre">${t('alle_abstand')}</span> <input type="number" id="e-voll" min="1" value="${esc(z.full_read_days ?? 30)}" style="width:70px"> ${t('tage')}</label>
     <label>${t('umsaetze_lesen_0', hq('months_back'))}</label><label class="chk"><span class="e-pre">${t('die_letzten')}</span> <input type="number" id="e-monate" min="0" value="${esc(b.months_back ?? 0)}" style="width:70px"> ${t('monate_0_alle')}</label>
   </div>${saveBar()}</div>` + (ok && !setup ? conn : '') + '</div>';

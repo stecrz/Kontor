@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.30 (2026-12-12 14:40)
+- Einstellungen: Automatischer Abgleich nennt beides – nach neuen Daten in MoneyMoney und alle N Minuten
+- Einstellungen: Datenstand zeigt den Abstand, der gilt (mindestens 5 Minuten)
+- KI-Assistent: kennt den Abgleich nach neuen Daten, nicht nur den Abstand
+
 ## 3.18.29 (2026-12-12 01:56)
 - Umsätze & Belege: Buchung von Hand – mit ＋ Buchung eine Buchung in ein Offline-Konto von MoneyMoney eintragen, nach Rückfrage, genau einmal
 

@@ -2326,6 +2326,17 @@ class Tools(_Assist):
         # what is open -- the same counts as the overview's list; nothing about folders or keys
         st = self.tool("get_status")
         self.assertEqual((st["moneymoney"]["running"], st["last_sync"]["result"], st["kontor_version"]), (True, "ok", MA.version()))
+        # the automatic sync as it works: after new data in MoneyMoney and at the latest after the interval that applies -- or off
+        want = {"after_new_data_in_moneymoney": True, "at_the_latest_every_minutes": self.app.interval_minutes()}
+        self.assertEqual(st["automatic_sync"], want if (self.app.config.get("schedule") or {}).get("automatic", True) else "off")
+        sched = self.app.config.setdefault("schedule", {}); keep = dict(sched)
+        try:
+            sched.update(automatic=True, interval_minutes=2)
+            self.assertEqual(self.tool("get_status")["automatic_sync"], {"after_new_data_in_moneymoney": True, "at_the_latest_every_minutes": 5})
+            sched["automatic"] = False
+            self.assertEqual(self.tool("get_status")["automatic_sync"], "off")
+        finally:
+            sched.clear(); sched.update(keep)
         year = time.strftime("%Y")
         unc = MA.filter_transactions(self.app, {"year": year, "uncategorized": "1"})[0]
         todo = {x["what"].split(" of ")[0].split(" whose")[0]: x for x in st["open"]}

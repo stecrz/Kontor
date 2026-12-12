@@ -40,14 +40,16 @@ and categories (progress bar). Once connected the section is folded ("MoneyMoney
 ### settings.moneymoney.sync — Datenstand
 Cards (whether MoneyMoney runs: under Verbindung and in the sidebar; while it does not, Kontor works with the last data read): **Banken →
 MoneyMoney** (the newest fetch from the banks in MoneyMoney – started in MoneyMoney, by hand or its schedule), **MoneyMoney →
-Kontor** (when Kontor last read; automatic every N minutes or off), **Regeln zuletzt angewendet** (with booking rules). Buttons:
+Kontor** (when Kontor last read; automatic after new data in MoneyMoney and every N minutes, or off), **Regeln zuletzt angewendet** (with booking rules). Buttons:
 "Jetzt synchronisieren" (reads new transactions, applies the rules, updates every page), "Alles neu lesen" (reads all transactions
 again – needed when something older changed in MoneyMoney). Below: when everything was last read.
 Banners: accounts more than a day behind the newest bank fetch (e.g. a TAN needed); MoneyMoney ran but Kontor could not read.
 
 ### settings.moneymoney.schedule — Abgleich
-- **Automatischer Abgleich**: on/off, every N minutes (default 30; at least 5) – only while MoneyMoney runs and is unlocked; also
-  soon after MoneyMoney has new data.
+- **Automatischer Abgleich**: on/off – only while MoneyMoney runs and is unlocked. On: Kontor looks at MoneyMoney's account list
+  every 30 s and reads soon after a balance or fetch time changed (at once when all accounts are fetched or Kontor comes to the
+  front, else 30 s after the last new state); every N minutes (default 30; at least 5) a sync regardless – it brings what
+  changes no balance (a category changed in MoneyMoney) and the new day for the booking rules. Off: only "Sync" reads.
 - **Alles neu lesen**: every N days (default 30) a complete reading; a normal sync reads the last 30 days and takes older
   transactions from the last complete reading (it reads everything at once when a balance does not fit).
 - **Umsätze lesen**: the last N months (0 = all, recommended) – applies to every page (history, cash flow, planning, tax).

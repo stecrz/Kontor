@@ -3667,7 +3667,7 @@ class Assistant:
                                "moneymoney": {"running": bool(mm.get("running")), "locked": bool(mm.get("locked")), "read_at": mm.get("as_of"), "problem": mm.get("problem_text") or None},
                                "last_sync": {"at": lr.get("time"), "result": lr.get("status"), "trial_run": bool(lr.get("dry_run")), "booked": lr.get("booked_count"),
                                              "warnings": (lr.get("warnings") or [])[:5], "error": lr.get("error") or None} if lr else None,
-                               "automatic_sync_every_minutes": (st.get("service") or {}).get("interval_minutes") if (st.get("service") or {}).get("automatic") else None,
+                               "automatic_sync": {"after_new_data_in_moneymoney": True, "at_the_latest_every_minutes": (st.get("service") or {}).get("interval_minutes")} if (st.get("service") or {}).get("automatic") else "off",
                                "figures_calculated_at": rep_.get("as_of"), "kontor_version": st.get("version"),
                                "update_available": (st.get("update") or {}).get("available") if (st.get("update") or {}).get("newer") else None}
         todo: List[dict] = []
