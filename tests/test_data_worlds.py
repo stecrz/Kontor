@@ -444,6 +444,58 @@ def check_account_list(t, run, rows, rnd):
         t.assertEqual([x["id"] for x in r["transactions"]], [x["id"] for x in rows if x["account"] in below], g["name"])
 
 
+def check_booking_by_hand(t, run):
+    """Buchung von Hand on this world, last (it changes the world): into an offline account exactly what was typed, once -- the same
+    form again gets the first answer and writes nothing -- read again and in the list (with the balance after it, today's balance
+    at the top); a category only by MoneyMoney's path; into an account with a bank, a depot or a group: refused, nothing written."""
+    import random
+    import mm_categories
+    w, app = run.w, run.app
+    led = app.ledger
+    rnd = random.Random(len(w.txs) * 31 + len(w.accounts))
+    key = lambda: "dw%018d" % rnd.randrange(10 ** 18)
+    ok = [u for u, a in led.accounts.items() if not a.group and led.writable(u, app.config)]
+    with w.lock:
+        n0 = len(w.txs)
+    for u in rnd.sample([u for u in led.accounts if u not in ok], min(4, len(led.accounts) - len(ok))):
+        code, r = run.call("/api/transactions/manual", {"key": key(), "account": u, "date": w.today.isoformat(), "name": "Hand", "amount": -1.0})
+        t.assertEqual(code, 403, (led.accounts[u].name, r))
+    with w.lock:
+        t.assertEqual(len(w.txs), n0, "a booking by hand where none may go")
+    if not ok:
+        return
+    u = rnd.choice(ok)
+    since = getattr(led, "since", None) or w.start
+    day = w.today - timedelta(days=rnd.randint(0, max(0, min(400, (w.today - max(since, w.start)).days))))
+    idx = mm_categories.index(app.categories_raw)
+    cats = sorted(p for p, c in idx.items() if mm_categories.assignable(idx, p) is None)
+    cat = rnd.choice(cats) if cats and rnd.random() < 0.7 else ""
+    form = {"key": key(), "account": u, "date": day.isoformat(), "name": "Hand " + D.LONG_WORD[:rnd.randint(1, 40)],
+            "purpose": rnd.choice(["", "Zweck", "Zeile 1\nZeile 2", "ä" * 500]), "amount": round(rnd.choice([-1, 1]) * rnd.uniform(0.01, 99999.99), 2), "category": cat}
+    code, r = run.call("/api/transactions/manual", form)
+    t.assertEqual((code, r.get("ok")), (200, True), r)
+    t.assertEqual(run.call("/api/transactions/manual", form)[1].get("again"), True)
+    t.assertEqual(run.call("/api/transactions/manual", dict(form, amount=round(form["amount"] + 0.01, 2)))[0], 409)      # its key, other figures
+    t.assertEqual(run.call("/api/transactions/manual", dict(form, key=key(), amount=form["amount"] + 0.005))[0], 400)    # more than cents
+    with w.lock:
+        t.assertEqual(len(w.txs), n0 + 1, "booked once")
+        new = dict(w.txs[-1])
+    t.assertEqual((new["accountUuid"], new["amount"], new["name"], new["purpose"], new["categoryPath"]),
+                  (u, form["amount"], form["name"], form["purpose"], idx[cat]["path"] if cat else ""))
+    t.assertNotIn("#kontor", (new["purpose"] + new["name"]).lower())
+    run.wait_report()
+    r = run.call("/api/transactions?limit=100000&account=" + u)[1]
+    row = next((x for x in r["transactions"] if x["id"] == new["id"]), None)
+    t.assertIsNotNone(row, "not in the list after the booking"); t.assertEqual(row["amount"], form["amount"])
+    if r["balance_column"]:
+        shown = [x for x in r["transactions"] if x["balance_after"] is not None]
+        with w.lock:
+            held = round(next(a for a in w.accounts if a["uuid"] == u)["balance"][0][0], 2)
+        t.assertEqual(shown[0]["balance_after"], held, "today's balance at the top")
+        for p, q in zip(shown, shown[1:]):
+            t.assertEqual(q["balance_after"], round(p["balance_after"] - p["amount"], 2))
+
+
 def tool_calls(w, ds):
     """The assistant's reading tools with arguments from this world: every area, account and month the user could name --
     the first and the last, one before the world began, the year's end and start."""
@@ -640,6 +692,7 @@ class Figures(unittest.TestCase):
             ds = check_figures(self, run)
             check_requests(self, run, ds)
             check_assistant(self, run, ds)
+            check_booking_by_hand(self, run)          # last: it changes the world
         finally:
             run.close()
 

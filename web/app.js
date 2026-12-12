@@ -295,7 +295,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -364,7 +364,7 @@ document.addEventListener('click', e => {
 });
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6125,6 +6125,45 @@ function umsAccounts() {
   for (const k of all) { if (k.group) { const kids = under(k); if (kids.length) h += row(k, kids); } else if (leaves.includes(k)) h += row(k); }
   return h + '</nav>';
 }
+// a booking by hand ("＋ Buchung"): into the offline accounts Kontor may book into (Ledger.writable), in MoneyMoney's order -- the
+// form in the side panel, its key made once when it opens (the same form books once, however often it is sent: App.book_by_hand)
+const byHandAccounts = () => (S.DATA && S.DATA.accounts || []).filter(k => !k.group && k.manual);
+function openByHand() {
+  const accs = byHandAccounts(), f = S.uf, key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const areas = [...new Set(accs.map(k => k.area || ''))], pre = accs.some(k => k.uuid === f.account) ? f.account : '', lab = acctLabels(accs);          // (two of the same name: told apart)
+  const opt = k => `<option value="${esc(k.uuid)}" ${k.uuid === pre ? 'selected' : ''}>${esc(lab.get(k.uuid))}</option>`;
+  const d = $('#drawer');
+  d.innerHTML = `${CLOSE_BTN}<h2>${t('hand_titel')}${hq('hand')}</h2><div data-ex="transactions.book"><div class="form hb-form">
+    <label for="hb-acc">${t('konto_2')}</label><select id="hb-acc">${areas.length > 1 ? areas.map(a => `<optgroup label="${esc(a || '–')}">${accs.filter(k => (k.area || '') === a).map(opt).join('')}</optgroup>`).join('') : accs.map(opt).join('')}</select>
+    <label for="hb-date">${t('datum')}</label><input type="date" id="hb-date" value="${new Date().toLocaleDateString('sv')}">
+    <label for="hb-name">${t('name')}</label><input type="text" id="hb-name" maxlength="120" autocomplete="off">
+    <label for="hb-purpose">${t('verwendungszweck')}</label><textarea id="hb-purpose" maxlength="500" rows="2"></textarea>
+    <label for="hb-amount">${t('betrag')}</label><input type="text" id="hb-amount" inputmode="decimal" placeholder="${esc(t('hand_betrag_ph'))}" autocomplete="off">
+    <label for="hb-cat">${t('kategorie')}</label><input type="text" id="hb-cat" list="hb-kats" placeholder="${esc(t('ohne_kategorie_2'))}" autocomplete="off">${katList('hb-kats')}
+  </div><div class="actions" style="margin-top:12px"><button id="hb-ok">${t('hand_buchen')}</button></div><div id="hb-err"></div></div>`;
+  d.classList.add('open'); DRW.key = 'by-hand';
+  $('.close', d).onclick = closeDrawer;
+  const err = m => { $('#hb-err', d).innerHTML = m ? `<div class="error">${esc(m)}</div>` : ''; };
+  $('#hb-ok', d).onclick = async () => {
+    const acc = accs.find(k => k.uuid === $('#hb-acc', d).value), name = $('#hb-name', d).value.trim(), purpose = $('#hb-purpose', d).value.trim();
+    const amount = numIn($('#hb-amount', d).value), day = $('#hb-date', d).value, cat = $('#hb-cat', d).value.trim();
+    if (!acc) return err(t('s_hand_konto'));
+    if (!name && !purpose) return err(t('s_hand_name_oder_zweck'));
+    if (amount == null || Number.isNaN(amount) || Math.abs(amount) < 0.005) return err(t('s_hand_betrag'));
+    if (Number(amount.toFixed(2)) !== amount) return err(t('s_hand_cent'));          // (1,005: shown 1,01, booked 1,00 -- never; exact for any size)
+    if (!day) return err(t('s_hand_datum'));
+    err('');
+    const ok = await choose(esc(t('hand_frage', name || purpose.split('\n')[0] || t('hand_ohne_name'), lab.get(acc.uuid), `${F(amount)} ${acc.currency && acc.currency !== 'EUR' ? esc(acc.currency) : '€'}`, FD(day))), [['ok', t('hand_buchen'), '']]);
+    if (ok !== 'ok') return;
+    const b = $('#hb-ok', d); b.disabled = true;
+    try {
+      const r = await api('/api/transactions/manual', {key, account: acc.uuid, date: day, name, purpose, amount, category: cat ? cat.split(' › ').join(' / ') : ''});
+      if (r.ok) { toast(r.text, 4000); closeDrawer(); afterRebuild(r); return; }
+      err(r.text); if (!r.unknown) b.disabled = false;          // perhaps booked: this form books no more (a new one may, after a look)
+    } catch (e) { err(e.message); b.disabled = false; }
+  };
+  setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
+}
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 async function vUmsaetze() {
   if (!S.DATA) return noData;
@@ -6150,6 +6189,7 @@ async function vUmsaetze() {
     ${f.date_from || f.date_to || f.kats || f.ids || f.cfRows ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}
   </div></div>
   <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '') + (UMS.hits ? ` · ${t('ums_summe', sumLine(UMS.sum, UMS.sum_other))}` : ''), 'ums_zeile')}</span><span class="sp"></span>
+    ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
     ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
@@ -8510,6 +8550,7 @@ function bind(main) {
     if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
   $$('.ums-accounts .ua-row', main).forEach(b => b.addEventListener('click', () => { const y = $('.ums-accounts', main).scrollTop;      // (the list keeps its place)
     uf.account = b.dataset.acc; S.sel.clear(); route().then(() => { const n = $('.ums-accounts'); if (n) n.scrollTop = y; }); }));
+  const ub = $('#ums-book', main); if (ub) ub.addEventListener('click', openByHand);
   const um = $('#ums-more', main); if (um) um.addEventListener('click', () => { umsLimit += UMS_STEP * 5; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
   const tbl = $('#ums-table', main);
   if (tbl) {

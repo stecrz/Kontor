@@ -32,6 +32,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
+import mm_categories                  # noqa: E402
 import service                        # noqa: E402
 from mm_bridge import MoneyMoneyError  # noqa: E402
 from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
@@ -79,6 +80,8 @@ class Sequence:
         self.chosen = {}                            # ... and the categories you chose for them
         self.deleted, self.steps, self.seen_written = set(), [], 0
         self.syncing, self.synced = False, True
+        self.hand_rnd = random.Random("by hand %d" % seed)      # its own: the other edits go as they went before
+        self.hand = []                              # (account, day) of each booking by hand MoneyMoney was asked for
         self.run = Running(self.w)
         self.check_writes(sync=True)
 
@@ -330,12 +333,61 @@ class Sequence:
                 self.t.assertIn(cat, ok, "a category you did not choose: %s (allowed %s)" % (x, sorted(ok)))
             elif x[0] == "add":
                 self.t.assertIn(x[1], offline, "a booking into an account with a bank: %s" % (x,))
+                if (x[1], x[2]) in self.hand:          # one you typed in and clicked (Buchung von Hand): once, any time
+                    self.hand.remove((x[1], x[2]))
+                    continue
                 self.t.assertTrue(sync, "a booking outside a sync: %s" % (x,))
             else:
                 self.t.fail("MoneyMoney was asked to write %s" % (x,))
         with self.w.lock:                          # what MoneyMoney holds now: each category one it may hold
             for x in self.w.txs:
                 self.cats.setdefault(x["id"], set()).add(x.get("categoryPath") or "")
+
+    def by_hand(self):
+        """Buchung von Hand, now and then between the edits: into an offline account it is booked once, exactly as typed (the
+        same form again writes nothing); into one with a bank, a depot, with no amount, a category MoneyMoney lacks or while
+        MoneyMoney is closed: refused with a message, nothing written."""
+        rnd, w, app = self.hand_rnd, self.w, self.run.app
+        with w.lock:
+            accs = [a for a in w.accounts if not a["group"]]
+            n0 = len(w.txs)
+        offline = [a["uuid"] for a in accs if not a.get("iban") and not a.get("portfolio")]
+        acc = rnd.choice(offline if offline and rnd.random() < 0.75 else [a["uuid"] for a in accs])
+        leaves = [p for p, c in mm_categories.index(app.categories_raw).items() if mm_categories.assignable(mm_categories.index(app.categories_raw), p) is None]
+        day = w.today - timedelta(days=rnd.randint(0, 90))
+        body = {"key": "seq%017d" % rnd.randrange(10 ** 17), "account": acc, "date": day.isoformat(),
+                "name": rnd.choice(["Hand", "Bargeld", "", "Ä" * 120, "Kiosk\u2028\u202e"]), "purpose": rnd.choice(["", "Zweck", "Zeile 1\nZeile 2"]),
+                "amount": rnd.choice([-12.34, 0.01, 999.99, -250.0, 0, 0.004, 1.005, -0.125, 664430465.69, -1234567890.12]),
+                "category": rnd.choice(["", "", "Gibt es nicht"] + rnd.sample(leaves, min(2, len(leaves))))}
+        if not body["name"] and not body["purpose"]:
+            body["purpose"] = "Zweck"
+        led = app.ledger
+        cents = body["amount"] in (-12.34, 0.01, 999.99, -250.0, 664430465.69, -1234567890.12)     # whole cents (1,005: refused -- shown 1,01, it would book 1,00)
+        fine = (not self.offline_mm and led is not None and acc in offline and led.writable(acc, app.config) and abs(body["amount"]) >= 0.005 and cents
+                and (not body["category"] or body["category"] in leaves))
+        self.note("by hand %s into %s" % (body["amount"], "an offline account" if acc in offline else "an account with a bank"))
+        self.hand.append((acc, day))
+        code, r = self.run.call("/api/transactions/manual", body)
+        self.t.assertIn(code, (200, 400, 403, 409, 503), r)
+        with w.lock:
+            n1 = len(w.txs)
+            new = dict(w.txs[-1]) if n1 > n0 else None
+        if not (code == 200 and r.get("ok")):
+            self.hand.remove((acc, day))
+            self.t.assertFalse(fine, "refused: %s %s" % (code, r))
+            self.t.assertTrue(r.get("error") or r.get("text"), r)
+            self.t.assertEqual(n1, n0, "written though refused: %s" % r)
+            return
+        self.t.assertTrue(acc in offline and abs(body["amount"]) >= 0.005 and cents, "booked where it may not: %s" % body)
+        self.t.assertEqual(n1, n0 + 1)
+        name = body["name"].replace("\u2028", "").replace("\u202e", "")                # (control and format characters dropped)
+        self.t.assertEqual((new["accountUuid"], new["amount"], new["name"], new["purpose"]), (acc, body["amount"], name, body["purpose"]))
+        code, again = self.run.call("/api/transactions/manual", body)
+        self.t.assertEqual((code, again.get("again"), again.get("ok")), (200, True, True), again)
+        code, other = self.run.call("/api/transactions/manual", dict(body, amount=round(body["amount"] - 1, 2)))     # its key, other figures
+        self.t.assertEqual(code, 409, other)
+        with w.lock:
+            self.t.assertEqual(len(w.txs), n1, "the same form booked twice")
 
     def check(self, sync=False, every_request=False):
         self.check_writes(sync)
@@ -383,6 +435,9 @@ class Sequence:
             try:
                 edit()
                 self.check(sync=edit == self.sync)
+                if self.hand_rnd.random() < 0.15:
+                    self.by_hand()
+                    self.check()
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False

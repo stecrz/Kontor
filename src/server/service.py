@@ -26,6 +26,7 @@ import hmac
 import ipaddress
 import json
 import re
+import unicodedata
 import secrets
 import shutil
 import signal
@@ -68,10 +69,10 @@ import qr
 import webauthn
 from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
-from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotRunning, is_running
+from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
-                     immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, MM_HISTORY_FILE)
+                     immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -806,7 +807,7 @@ class App:
         self.instance = secrets.token_hex(6)              # changes with every (re)start; the page waits for a new one after a restart
         self.last_run_at: Optional[float] = None
         self.last_result: Optional[dict] = None
-        self.running = False
+        self.running, self.by_hand = False, {}          # by_hand: the bookings by hand asked for, by the key of their form: (hash of its figures, the answer) -- each books once (book_by_hand)
         self.run_step: Optional[dict] = None      # what the run is doing now (shown in the interface)
         self.stop = threading.Event()
         self.lock = threading.Lock()
@@ -1948,6 +1949,81 @@ class App:
         finally:
             self.running = False
 
+    def _by_hand_reread(self, bridge, uuid: str) -> None:
+        """After a booking by hand (or an answer MoneyMoney did not give): its account read again, so the list shows what MoneyMoney
+        holds, and the report built anew. A failure here: at the next sync."""
+        t0 = time.time()
+        try:
+            self.set_ledger(refresh_accounts(bridge, self.ledger, self.config, date.today(), {uuid}))
+            self.categories_since(t0)                          # a category you assigned meanwhile: on the new state too
+        except MoneyMoneyError as e:
+            log.info("Booking by hand: account not read again (%s)", type(e).__name__)
+        self.rebuild_report(wait=False, grund="booking by hand")
+
+    def book_by_hand(self, entry: dict, key: str) -> Tuple[int, dict]:
+        """A booking you typed in under Umsätze & Belege, after your click (from an added iPhone with Face ID): the account read
+        fresh from MoneyMoney right before and checked again (write_by_hand: an offline account), one attempt, then read again
+        so the list shows it. The form's key books once: the same form sent again gets the first answer back, also while it
+        is being written -- after an answer MoneyMoney did not give (it may have booked), too. Nothing else is written, nothing
+        existing changed or deleted; no amount, name or text in the log. Returns (status, answer)."""
+        sig = hashlib.sha256(json.dumps(entry, sort_keys=True, default=str).encode()).hexdigest()
+        with self.lock:
+            done = self.by_hand.get(key)
+            if done is not None:                                 # (sig, answer): the same form again -- with other figures it is no longer that form
+                return (200, dict(done[1], again=True)) if done[0] == sig else (409, {"error": tr("s_hand_anders")})
+            if self.running:
+                return 409, {"error": tr("s_ein_abgleich_laeuft_bereits")}
+            if self.ledger is None:
+                return 409, {"error": tr("s_noch_kein_stand_aus_moneymoney")}
+            self.running = True
+            self.by_hand[key] = (sig, {"ok": False, "pending": True, "text": tr("s_hand_laeuft")})
+            base = self.ledger
+            while len(self.by_hand) > 200:
+                self.by_hand.pop(next(iter(self.by_hand)))
+        written = False
+        try:
+            uuid = entry["account"]
+            try:
+                bridge = self.bridge_factory(False)
+                # read right before: MoneyMoney's accounts as they are now (an account gone or with a bank by now is refused) -- with
+                # the bookings read last, for Kontor's marks in an account (Ledger.fetch_kind) -- and its categories
+                led = Ledger(accounts_from_export(bridge.export_accounts()), list(base.txs))
+                cats = mm_categories.with_paths(bridge.export_categories())
+            except MoneyMoneyError as e:
+                self.by_hand.pop(key, None)                    # nothing was written: the same form may be sent again
+                return 503, {"error": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)}
+            try:
+                by_hand_booking(led, entry, cats, self.config)      # refused: nothing is sent
+            except MoneyMoneyError as e:
+                self.by_hand.pop(key, None)
+                return 403, {"error": str(e)}
+            try:
+                written = True                                 # from here on MoneyMoney may have booked it, whatever it answers
+                write_by_hand(bridge, led, entry, cats, self.config)
+            except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted) as e:      # (asked before anything is sent)
+                self.by_hand.pop(key, None)
+                return 503, {"error": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)}
+            except MoneyMoneyError as e:                       # a timeout, an error of its own: perhaps booked -- this form books no more
+                res = {"ok": False, "unknown": True, "text": tr("s_hand_unklar"), "report": "requested"}
+                self.by_hand[key] = (sig, res)
+                log.warning("Booking by hand: no clear answer from MoneyMoney (%s)", type(e).__name__)
+                self._by_hand_reread(bridge, uuid)            # what MoneyMoney holds: in the list, if it booked it after all
+                return 200, res
+            res = {"ok": True, "text": tr("s_hand_gebucht"), "report": "requested"}
+            self.by_hand[key] = (sig, res)
+            self._by_hand_reread(bridge, uuid)
+            return 200, res
+        except Exception as e:  # pragma: no cover - the service keeps running
+            log.exception("Booking by hand failed")
+            if not written:
+                self.by_hand.pop(key, None)
+                return 500, {"error": tr("s_unerwarteter_fehler_s") % e}
+            res = {"ok": False, "unknown": True, "text": tr("s_hand_unklar")}
+            self.by_hand[key] = (sig, res)
+            return 200, res
+        finally:
+            self.running = False
+
     def _baseline(self, ledger: Ledger) -> None:
         """Kontenstand eines vollstaendigen Lesens merken: nur spaetere Aenderungen in MoneyMoney loesen den naechsten Lauf aus."""
         sig = getattr(ledger, "acc_sig", None)
@@ -2891,7 +2967,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/c
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
                        "/api/confirm"))         # Face ID for a change from the iPhone whose passkey opened it (the real Kontor's devices)
 # ... and what it never answers (named, so that a request is never in no list at all)
-DEMO_NEVER = frozenset(("/api/sync/look", "/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
+DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/api/password", "/api/offline/verifier", "/api/log",
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
@@ -3878,6 +3954,46 @@ def running_balances(app: "App", uuid: str) -> Optional[Dict[int, float]]:
         bal = round(bal - t.amount, 2)
     app._running = (led, uuid, acc.balance, out)
     return out
+
+
+BY_HAND_KEY = re.compile(r"[A-Za-z0-9_-]{16,64}")
+BY_HAND_TEXT = {"name": 120, "purpose": 500, "category": 300}
+
+
+def by_hand_entry(body: dict) -> Tuple[Optional[dict], str]:
+    """The form of a booking by hand as sent: (entry, "") or (None, why not) -- an account's id, a day (from 1990 to five years
+    ahead), a name or a purpose (control and format characters dropped, a line break kept in the purpose), an amount in whole cents
+    other than 0 (1,005 is refused: shown 1,01 but booked 1,00 -- what is booked is what was asked about),
+    a category's path or none; the form's key (book_by_hand: each books once). Whether the account takes it is asked later."""
+    acc, key = body.get("account"), body.get("key")
+    if not isinstance(acc, str) or not re.fullmatch(r"[0-9A-Za-z-]{8,64}", acc):
+        return None, tr("s_hand_konto")
+    if not isinstance(key, str) or not BY_HAND_KEY.fullmatch(key):
+        return None, tr("s_hand_ungueltig")
+    try:
+        day = date.fromisoformat(str(body.get("date") or ""))
+    except ValueError:
+        return None, tr("s_hand_datum")
+    if not date(1990, 1, 1) <= day <= date.today() + timedelta(days=5 * 366):
+        return None, tr("s_hand_datum")
+    texts = {}
+    for k, most in BY_HAND_TEXT.items():
+        v = body.get(k)
+        if v is not None and not isinstance(v, str):
+            return None, tr("s_hand_ungueltig")
+        v = re.sub(r"\r\n?", "\n", v or "")
+        v = "".join(c for c in v if (c == "\n" and k == "purpose") or unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp")).strip()
+        if len(v) > most:
+            return None, tr("s_hand_zu_lang")
+        texts[k] = v
+    if not texts["name"] and not texts["purpose"]:
+        return None, tr("s_hand_name_oder_zweck")
+    amount = body.get("amount")
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount != amount or abs(amount) > 1e10 or abs(round(amount, 2)) < 0.005:
+        return None, tr("s_hand_betrag")
+    if round(amount, 2) != amount:                       # (exact: also 1.234.567.890,12 -- amount * 100 is not, from 10^8 on)
+        return None, tr("s_hand_cent")
+    return dict(texts, account=acc, date=day, amount=round(float(amount), 2)), ""
 
 
 def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
@@ -5597,6 +5713,15 @@ def make_handler(app: App):
                     return self._json(400, {"error": tr("s_markierung_ungueltig")})
                 restore_bookings(app, [rules_bkey(acc, tag)])
                 return self._json(200, {"ok": True})
+            if path == "/api/transactions/manual":
+                # "Buchung von Hand" under Umsätze & Belege, after your click: at the Mac or from an added iPhone (Face ID)
+                if not local:
+                    return self._json(403, {"error": tr("s_buchen_nur_von_diesem_mac")})
+                entry, err = by_hand_entry(body)
+                if err:
+                    return self._json(400, {"error": err})
+                code, res = app.book_by_hand(entry, body["key"])
+                return self._json(code, res)
             if path == "/api/bookings/refresh":
                 # "Aktualisieren" under Auto bookings: only the accounts of the rules read again, the approval list planned again
                 res = app.refresh_bookings()

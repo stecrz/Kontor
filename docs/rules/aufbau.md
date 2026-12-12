@@ -12,7 +12,7 @@ devices, webauthn, qr, tls_cert), `update` (updates, update_guard, pyboot, pyrun
 |---|---|
 | `kontor.py` | Kommandozeile (start, open, install, uninstall, password, version – ohne Daten) |
 | `service.py` | Dienst: HTTP-API, statische Dateien, Zeitplan, Bericht im Hintergrund |
-| `core.py` | Lesen aus MoneyMoney (schnell/voll), Einstellungen (`merged_config`, `check_config`), Lauf (`run_once`), Bericht, Pakete |
+| `core.py` | Lesen aus MoneyMoney (schnell/voll), Einstellungen (`merged_config`, `check_config`), Lauf (`run_once`), Bericht, Pakete, Schreiben neuer Buchungen in Offline-Konten (`apply_proposals` aus bestätigten Regeln, `write_by_hand` nach Klick; jede direkt davor geprüft) |
 | `rules.py` | Buchungsregeln – Darlehen, Beteiligung, Kontenspiegel; zustandslos, erkennt Gebuchtes an `#kontor-…` |
 | `model.py` | Konten, Umsätze, `Ledger`, Salden zum Stichtag, Markierungen (`kontor_made`/`own_marks`/`own_booking`: die eine Prüfung, wo Kontors Markierung zählt – nur in Buchungen ohne Gegen-IBAN und Buchungstext, nie im Text einer Zahlung; Cashflow, Steuer, Kategorisieren und Konten fragen dort); `AMOUNT_MAX`: der größte Betrag, den Kontor annimmt – von einer Seite (`service.number_in`), aus einer Saldentabelle (`history_import.parse_number`), in einer Kalkulation (`realestate.pruefe`); der Dienst nimmt und gibt nur strenges JSON, nie NaN oder Infinity (`_body`, `_json`) |
 | `report.py` | Bilanz, Cashflow (feste Positionen für alle Bereiche; Kategorien zählen darin), Planung je Bereich |

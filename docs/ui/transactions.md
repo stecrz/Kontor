@@ -34,6 +34,16 @@ angezeigt)": only the first K matches in the list's order are shown (400 at firs
 – the Excel export contains all N. "Summe X €": the sum of all N matches in euros (pending ones included); an account in another
 currency adds its own sum with its code, never converted.
 
+## transactions.book — Buchung von Hand
+A form in the side window (button "＋ Buchung" above the list; only when MoneyMoney has an offline account – one without a bank
+connection and not a depot –, at the Mac or an added iPhone, not in the demo). Konto = the offline account the booking goes into
+(only such accounts are offered; grouped by area; two of the same name carry their area or group); Datum = booking date (today by default); Name = counterparty; Verwendungszweck =
+purpose (a name or a purpose is needed); Betrag = € to the cent (more decimals are refused), signed as in MoneyMoney (negative = outflow); Kategorie = optional,
+only one MoneyMoney has (not a folder, not its "Unkategorisiert"). After a question naming all of it, Kontor reads the account
+again from MoneyMoney, checks it is still an offline account and adds exactly this one new booking – nothing existing is changed;
+the form books once (sent again: the first answer; with other figures: refused, a new form is needed). Afterwards it counts like a booking typed in MoneyMoney: no Kontor mark, in the
+list, balances and reports after the next rebuild; changed or deleted only in MoneyMoney.
+
 ## transactions.table — Umsätze
 One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
 Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.

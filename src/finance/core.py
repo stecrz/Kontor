@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
-from model import UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
+from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
 import realestate
 import categorize
@@ -1240,6 +1240,40 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
     if unknown and notes is not None:
         notes.append(tr("s_kategorie_fehlt_ohne_gebucht") % ", ".join(sorted(unknown)))
     return done
+
+
+def by_hand_booking(ledger: Ledger, entry: dict, categories: Optional[List[dict]] = None, config: Optional[dict] = None) -> tuple:
+    """A booking you typed in (Umsätze & Belege: "Buchung von Hand") as it goes to MoneyMoney -- (account, day, name, amount,
+    purpose, category) -- or MoneyMoneyError when it is refused (nothing sent): only into an offline account (Ledger.writable on
+    the state read right before), an amount, no Kontor mark in its texts (it would make it one of Kontor's: a booking by hand
+    counts as one typed in MoneyMoney -- yours, categorized like any other), a category only one MoneyMoney has and takes, by
+    its path (its tree is never touched)."""
+    acc = ledger.accounts.get(str(entry.get("account") or ""))
+    if acc is None:
+        raise MoneyMoneyError(tr("s_hand_konto_fehlt"))
+    if acc.group or not ledger.writable(acc.uuid, config):
+        raise MoneyMoneyError(tr("s_verweigert_s_ist_kein_manuell") % acc.path)
+    amount = round(float(entry["amount"]), 2)
+    if amount != amount or abs(amount) < 0.005 or abs(amount) > 1e10:
+        raise MoneyMoneyError(tr("s_verweigert_betrag") % acc.name)
+    name, purpose = str(entry.get("name") or ""), str(entry.get("purpose") or "")
+    if MARK in name.lower() or MARK in purpose.lower():
+        raise MoneyMoneyError(tr("s_hand_markierung"))
+    cat = None
+    if entry.get("category"):                          # one of MoneyMoney's own (not a folder, not its "no category")
+        idx = mm_categories.index(categories or [])
+        if mm_categories.assignable(idx, str(entry["category"])) is not None:
+            raise MoneyMoneyError(tr("s_hand_kategorie_fehlt") % entry["category"])
+        cat = idx[norm_cat(str(entry["category"]))]["path"]
+    return acc.uuid, entry["date"], name, amount, purpose, cat
+
+
+def write_by_hand(bridge: Bridge, ledger: Ledger, entry: dict, categories: Optional[List[dict]] = None,
+                  config: Optional[dict] = None) -> None:
+    """The booking by hand into MoneyMoney, after your click: checked here once more (by_hand_booking), only a new one, one
+    attempt (mm_bridge: never again in another form). Nothing existing is changed or deleted."""
+    bridge.add_transaction(*by_hand_booking(ledger, entry, categories, config))
+    log.info("%s: 1 booking by hand", "BOOKED" if not bridge.dry_run else "DRY RUN")      # no amount, payee or purpose in the log
 
 
 def budgets_from_categories(categories: List[dict]) -> Dict[str, float]:

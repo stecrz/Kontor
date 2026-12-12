@@ -788,9 +788,9 @@ anhängen – nie löschen.
 - **MoneyMoney nur noch Datenquelle und für Überweisungen** (Nutzer, 2026-12-11): Was er heute in MoneyMoney ansieht und tut, soll
   Kontor können – Kontenliste mit Salden, Umsatzsuche, saubere Darstellung aller Umsätze mit allen Angaben, Buchungen von Hand –,
   unter denselben Sicherheitsregeln. In MoneyMoney bleiben, was Kontor nie tut: Überweisungen und Lastschriften, der Abruf bei den
-  Banken, Kategorienbaum und Regeln, Ändern und Löschen von Buchungen. Umsetzung siehe „MoneyMoney ersetzen“. (Teil 1 umgesetzt in
-  3.18.4: Umsätze mit allen Angaben, Suche wie in MoneyMoney, Sortieren, alle Treffer, Summen; Teil 2 in 3.18.28: Kontenliste neben
-  den Umsätzen, Saldo nach jedem Umsatz)
+  Banken, Kategorienbaum und Regeln, Ändern und Löschen von Buchungen. (Teil 1 umgesetzt in 3.18.4:
+  Umsätze mit allen Angaben, Suche wie in MoneyMoney, Sortieren, alle Treffer, Summen; Teil 2 in 3.18.28: Kontenliste neben den
+  Umsätzen, Saldo nach jedem Umsatz; Teil 3 in 3.18.29: Buchung von Hand in ein Offline-Konto, nach Klick und Rückfrage, genau einmal)
 - **Kategorisieren: Filter übersichtlich** (Nutzer, 2026-12-11): Die Filter standen lose nebeneinander – Bereiche als Haken,
   Zeitraum mit Jahresknöpfen und zwei Datumsfeldern, „ab … €“, die Stufen –, darunter zwei Zeilen Kleingedrucktes: auf den ersten
   Blick unübersichtlich, am Mac wie am iPhone, und mit vielen Bereichen zu breit. Gewünscht: klar strukturiert, für wenige und viele
@@ -985,11 +985,6 @@ Fertig, wenn
 - die Planung aus den Ist-Zahlen fortschreibt (je Cashflow-Position, Budgets aus MoneyMoney), Darlehen und Immobilien einbezieht und Ereignisse kennt;
 - jede Zahl ihre Herkunft zeigt (Ist, Plan, Annahme); nichts wird geschätzt, ohne es so zu kennzeichnen;
 - Tests prüfen Fortschreibung, Zinseszins und Grenzen; Hilfe und Bilder aktuell; ohne „Alpha“.
-
-## MoneyMoney ersetzen (Nutzer, 2026-12-11)
-Fertig, wenn er für Ansehen, Suchen und Buchen in Offline-Konten MoneyMoney nicht mehr öffnen muss:
-- Buchung von Hand in ein Offline-Konto (Datum, Name, Zweck, Betrag, Kategorie aus MoneyMoney) – nur nach Klick, wie die Auto-Buchungen
-  frisch gelesen und geprüft, ohne Kontors Markierung (sie zählt wie eine in MoneyMoney getippte Buchung), protokolliert.
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.

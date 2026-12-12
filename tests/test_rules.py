@@ -2061,7 +2061,7 @@ class WritePathTests(unittest.TestCase):
                 n = len(_re.findall(r"\.%s\(" % call, src))
                 if n:
                     found[(name, call)] = n
-        self.assertEqual(found, {("core.py", "add_transaction"): 1,              # apply_proposals
+        self.assertEqual(found, {("core.py", "add_transaction"): 2,              # apply_proposals, write_by_hand (a booking you typed in)
                                  ("mm_categories.py", "set_transaction"): 1,     # the category you assign (write-back on)
                                  ("mm_bridge.py", "_call"): 8})
 

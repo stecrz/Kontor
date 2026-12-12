@@ -3213,6 +3213,119 @@ class AppTests(_AppBase):
         self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
         self.assertFalse(rows("account=" + giro)["balance_column"])
 
+    def test_booking_by_hand(self):
+        """Buchung von Hand: after the click (the request) into an offline account only, the account read right before; exactly what
+        was typed, without Kontor's mark, a category only one MoneyMoney has and takes (by its path); the same form books once --
+        also after an answer MoneyMoney did not give; refused with nothing written: a bank account, no amount, a mark, a folder or
+        MoneyMoney's "no category", an odd form; MoneyMoney not there: nothing written, the form may come again."""
+        import service
+        self.login(); self.run_and_wait()
+        led = self.app.ledger
+        off = next(u for u, a in led.accounts.items() if not a.group and not a.portfolio and led.writable(u, self.app.config))
+        adds = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "add"]
+        n0 = len(adds())
+        form = lambda **k: dict({"key": "k" * 20, "account": off, "date": "2026-11-10", "name": "Handwerker", "purpose": "Reparatur Dach",
+                                 "amount": -250.5, "category": "Wohnen / Miete"}, **k)
+        MockBridge.reads.clear()
+        code, r = self.call("/api/transactions/manual", form())
+        self.assertEqual((code, r["ok"], r.get("report")), (200, True, "requested"), r)
+        self.assertIn(off, MockBridge.reads)                                        # read right before (and after)
+        self.assertEqual(len(adds()), n0 + 1); self.assertEqual(adds()[-1][1:], (off, date(2026, 11, 10), -250.5, "Reparatur Dach"))
+        new = MockBridge.state["txs"][-1]
+        self.assertEqual((new["accountUuid"], new["name"], new["categoryPath"]), (off, "Handwerker", "Wohnen\\Miete"))      # MoneyMoney's path
+        self.assertNotIn("#kontor", new["purpose"].lower())
+        self.wait_report()                                                          # read again, the report rebuilt: in the list
+        row = next(x for x in self.call("/api/transactions?limit=5000&account=" + off)[1]["transactions"] if x["name"] == "Handwerker")
+        self.assertEqual(row["amount"], -250.5); self.assertNotIn("kontor", row)  # no mark: not one of Kontor's bookings
+        code, r = self.call("/api/transactions/manual", form())                     # the same form again (a double click, a retry)
+        self.assertEqual((code, r["ok"], r.get("again")), (200, True, True)); self.assertEqual(len(adds()), n0 + 1)
+        for big in (664430465.69, -1234567890.12, 9999999999.99, 0.29, 1.1):        # to the cent, any size (amount * 100 is not exact from 10^8 on)
+            self.assertEqual(service.by_hand_entry(form(amount=big))[0]["amount"], big)
+        code, r = self.call("/api/transactions/manual", form(amount=-55.0, name="Handwerker korrigiert"))     # its key with other figures: not that form
+        self.assertEqual(code, 409, r); self.assertTrue(r.get("error")); self.assertEqual(len(adds()), n0 + 1)
+        for bad, want in ((dict(key="b" * 20, account=F.uid("priv.giro")), 403), (dict(key="c" * 20, account=F.uid("priv.depot")), 403),
+                          (dict(key="c" * 20, account=F.uid("priv.liq")), 403), (dict(key="d" * 20, amount=0), 400), (dict(key="d" * 20, amount=0.004), 400),
+                          (dict(key="d" * 20, amount="12"), 400), (dict(key="d" * 20, amount=True), 400), (dict(key="d" * 20, amount=2e10), 400),
+                          (dict(key="d" * 20, amount=1.005), 400), (dict(key="d" * 20, amount=-0.125), 400), (dict(key="d" * 20, amount=2.675), 400),
+                          (dict(key="e" * 20, purpose="Miete #kontor-wert-20261101-1"), 403), (dict(key="e" * 20, name="#KONTOR-x"), 403),
+                          (dict(key="f" * 20, category="Wohnen"), 403), (dict(key="f" * 20, category="Gibtsnicht"), 403),
+                          (dict(key="f" * 20, category="Unkategorisiert"), 403), (dict(key="kurz"), 400), (dict(key="g" * 20 + "/"), 400),
+                          (dict(key="h" * 20, date="2026-13-01"), 400), (dict(key="h" * 20, date="1980-01-01"), 400), (dict(key="h" * 20, date="2040-01-01"), 400),
+                          (dict(key="i" * 20, name="", purpose=" \n "), 400), (dict(key="i" * 20, name="x" * 121), 400), (dict(key="i" * 20, purpose=5), 400),
+                          (dict(key="j" * 20, account="../konto"), 400), (dict(key="j" * 20, account=None), 400)):
+            code, r = self.call("/api/transactions/manual", form(**bad))
+            self.assertEqual(code, want, (bad, r)); self.assertTrue(r.get("error"), bad); self.assertEqual(len(adds()), n0 + 1, bad)
+        # what MoneyMoney says right now counts, not what Kontor read last: the account with a bank by now, or gone -- refused, nothing sent
+        # (an account kept by hand by its kind and by Kontor's bookings in it stays one with a bank code: Ledger.fetch_kind)
+        later = next(u for u, a in led.accounts.items() if not a.group and led.writable(u, self.app.config) and "offline" not in a.type.lower()
+                     and u not in led.kontor_marked())
+        held = next(a for a in MockBridge.state["accounts"] if a["uuid"] == later)
+        was, export = copy.deepcopy(held), MockBridge.export_transactions
+
+        def fails(b, from_date, to_date=None, account=None):          # (its own export failing: the account's last read must not count)
+            if account == later:
+                raise mm_bridge.MoneyMoneyError("export failed")
+            return export(b, from_date, to_date, account)
+        MockBridge.export_transactions = fails
+        try:
+            held.update(bankCode="TESTDEFF500", accountNumber="4711", refreshTimestamp=F._dt(date(2026, 11, 4)))
+            code, r = self.call("/api/transactions/manual", form(key="m" * 20, account=later))
+            self.assertEqual(code, 403, r)
+            MockBridge.state["accounts"].remove(held)
+            code, r = self.call("/api/transactions/manual", form(key="m" * 20, account=later))
+            self.assertEqual(code, 403, r); self.assertNotIn("unknown", r); self.assertIn("nicht (mehr)", r["error"])
+        finally:
+            MockBridge.export_transactions = export
+            held.clear(); held.update(was)
+            if held not in MockBridge.state["accounts"]:
+                MockBridge.state["accounts"].append(held)
+        self.assertEqual(len(adds()), n0 + 1)
+        code, r = self.call("/api/transactions/manual", form(key="b" * 20, name="Zweite", category=""))      # refused before: may come again
+        self.assertEqual((code, r["ok"]), (200, True)); self.assertEqual(len(adds()), n0 + 2)
+        self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "")
+        code, r = self.call("/api/transactions/manual", form(key="n" * 20, name="Kiosk\u2028X\u0085\u202e\u00ad\x7f", purpose="Zeile 1\r\nZeile 2\u2029", category=""))
+        self.assertEqual((code, r["ok"]), (200, True), r)                           # control and format characters out, a line break kept in the purpose
+        self.assertEqual((MockBridge.state["txs"][-1]["name"], MockBridge.state["txs"][-1]["purpose"]), ("KioskX", "Zeile 1\nZeile 2"))
+        n0 += 1
+        # MoneyMoney gives no clear answer: perhaps booked -- this form books no more (a new one may, after a look)
+        orig = MockBridge.add_transaction
+
+        def no_answer(b, account_ref, booking_date, payee, amount, purpose="", category=None):
+            b.written.append(("add", account_ref, booking_date, amount, purpose))
+            raise mm_bridge.MoneyMoneyTimeout("timeout")
+        MockBridge.add_transaction = no_answer
+        try:
+            MockBridge.reads.clear()
+            code, r = self.call("/api/transactions/manual", form(key="p" * 20))
+            self.assertEqual((code, r["ok"], r.get("unknown")), (200, False, True))
+            self.assertIn(off, MockBridge.reads)                                    # read again: the list shows it, if MoneyMoney booked it after all
+            code, r = self.call("/api/transactions/manual", form(key="p" * 20))
+            self.assertEqual((r.get("unknown"), r.get("again")), (True, True)); self.assertEqual(len(adds()), n0 + 3)       # asked once only
+        finally:
+            MockBridge.add_transaction = orig
+        # MoneyMoney not there: nothing written, the same form may come again; while a sync runs: not now
+        factory = self.app.bridge_factory
+
+        def away(dry_run=True, timeout=0):
+            raise mm_bridge.MoneyMoneyNotRunning("not running")
+        self.app.bridge_factory = away
+        try:
+            self.assertEqual(self.call("/api/transactions/manual", form(key="q" * 20))[0], 503)
+        finally:
+            self.app.bridge_factory = factory
+        self.app.running = True
+        try:
+            self.assertEqual(self.call("/api/transactions/manual", form(key="q" * 20))[0], 409)
+        finally:
+            self.app.running = False
+        code, r = self.call("/api/transactions/manual", form(key="q" * 20))
+        self.assertEqual((code, r["ok"]), (200, True)); self.assertEqual(len(adds()), n0 + 4)
+        self.assertEqual({w[1] for w in adds()[n0:]}, {off})                        # nothing anywhere else
+        self.assertFalse([w for b in MockBridge.instances for w in b.written if w[0] not in ("add", "set")])
+        # from another device: only with Face ID for exactly this request; never in the demo
+        self.assertTrue(service.remote_change("/api/transactions/manual", form()))
+        self.assertNotIn("/api/transactions/manual", service.CONFIRM_FREE); self.assertIn("/api/transactions/manual", service.DEMO_NEVER)
+
     def test_umsaetze_belege_exports(self):
         self.login(); self.run_and_wait()
         code, u = self.call("/api/transactions?year=2026&uncategorized=1&limit=5")
@@ -9948,6 +10061,55 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.select_option("#uf-konto", giro); pg.wait_for_selector("#ums-table .ums-bal-m"); quiet(pg)            # the balance below the amount
                 self.assertTrue(pg.is_visible("#ums-table .ums-bal-m")); self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_booking_by_hand_form(self):
+        """Umsätze & Belege → "＋ Buchung": the form in the side panel (the offline accounts only, the one chosen in the list first),
+        a missing amount said below it (nothing asked, nothing sent); booked only after "In MoneyMoney buchen" in the question --
+        cancelled there: nothing; the list shows it after the report."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        adds = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "add" and w[4] == "Neue Regenrinne"]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                led = app.ledger
+                off = next(u for u, a in led.accounts.items() if not a.group and not a.portfolio and led.writable(u, app.config))
+                pg.evaluate("S.uf.account = %r; location.hash = '#transactions'" % off); pg.wait_for_selector("#ums-book"); quiet(pg)
+                # two offline accounts of the same name in one area (in two groups): told apart in the menu, so it never books into the wrong one
+                two = pg.evaluate("""() => { const ks = S.DATA.accounts.filter(k => !k.group && k.manual && k.path.startsWith('Alpha GbR / '));
+                    const a = ks.find(k => k.path.includes(' / Anlagen / ')), l = ks.find(k => k.path.includes(' / Verbindlichkeiten / ')); a.name = l.name = 'Kasse'; return [a.uuid, l.uuid]; }""")
+                pg.click("#ums-book"); pg.wait_for_selector("#drawer.open #hb-acc"); quiet(pg)
+                opts = pg.evaluate("[...document.querySelectorAll('#hb-acc option')].map(o => o.value)")
+                self.assertEqual(set(opts), {u for u, a in led.accounts.items() if not a.group and led.writable(u, app.config)})
+                shown = pg.evaluate("ids => ids.map(u => document.querySelector(`#hb-acc option[value='${u}']`).textContent)", two)
+                self.assertNotEqual(shown[0], shown[1]); self.assertTrue(all(x.startswith("Kasse") for x in shown), shown)
+                self.assertEqual(pg.input_value("#hb-acc"), off)
+                pg.fill("#hb-name", "Dachdecker"); pg.fill("#hb-purpose", "Neue Regenrinne"); pg.click("#hb-ok")
+                self.assertIn("Betrag", pg.inner_text("#hb-err")); self.assertFalse(pg.is_visible(".dlg"))       # no amount: said, nothing asked
+                pg.fill("#hb-amount", "1,005"); pg.click("#hb-ok")                         # more than cents: said (it would show 1,01 and book 1,00)
+                self.assertIn("Cent", pg.inner_text("#hb-err")); self.assertFalse(pg.is_visible(".dlg"))
+                pg.fill("#hb-amount", "664.430.465,69"); pg.click("#hb-ok"); pg.wait_for_selector(".dlg")        # to the cent, any size: asked
+                self.assertIn("664.430.465,69", pg.inner_text(".dlg")); pg.click(".dlg button.secondary"); quiet(pg)
+                pg.fill("#hb-amount", "-1.234,56"); pg.fill("#hb-cat", "Wohnen › Miete"); pg.click("#hb-ok"); pg.wait_for_selector(".dlg")
+                self.assertIn("1.234,56", pg.inner_text(".dlg")); self.assertIn("nur in MoneyMoney", pg.inner_text(".dlg"))
+                pg.click(".dlg button.secondary"); quiet(pg)                             # cancelled: nothing
+                self.assertEqual(adds(), [])
+                pg.click("#hb-ok"); pg.wait_for_selector(".dlg"); pg.click(".dlg button[data-v=ok]")
+                until(pg, "!document.querySelector('#drawer.open')"); quiet(pg)
+                self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -1234.56)])
+                self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "Wohnen\\Miete")
+                until(pg, "UMS.transactions.some(u => u.name === 'Dachdecker')")       # the list after the report
                 self.assertEqual(errors, [])
                 b.close()
         finally:

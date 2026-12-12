@@ -30,6 +30,7 @@
  "properties": ["Immobilien", "Mietobjekt kalkulieren", "Rendite Wohnung", "AfA Immobilie"],
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],
  "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz"],
+ "by-hand": ["Buchung von Hand", "Bargeld eintragen", "Auslage eintragen"],
  "rules": ["Buchungsregeln", "Regeln Offline-Konten"],
  "auto-bookings": ["Auto-Buchungen", "Buchungen freigeben", "automatisch buchen", "vollautomatisch"],
  "rules-loans": ["Darlehen", "Kredit", "Zinsen Darlehen buchen", "Tilgung Darlehen buchen"],

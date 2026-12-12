@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.29 (2026-12-12 01:56)
+- Umsätze & Belege: Buchung von Hand – mit ＋ Buchung eine Buchung in ein Offline-Konto von MoneyMoney eintragen, nach Rückfrage, genau einmal
+
 ## 3.18.28 (2026-12-12 01:18)
 - Umsätze & Belege: Kontenliste wie in MoneyMoney neben den Umsätzen – Kontostand je Konto, Summe je Gruppe, ein Klick filtert
 - Umsätze & Belege: Saldo nach jeder Buchung, wenn ein Konto gewählt ist (am iPhone unter dem Betrag)

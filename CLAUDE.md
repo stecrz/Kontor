@@ -116,7 +116,7 @@ einer dort genannten Datei den Abschnitt lesen** (nur ihn, nicht die ganze Datei
 (`test_security`, `test_update_guard`, `test_passkeys`, `test_web`, `test_memory`, `test_privacy`).
 - Öffentliches Repo: keine persönlichen Daten (Namen, Konten, IBANs, Beträge, Pfade). Testdaten frei erfunden
   (`tests/test_privacy.py` prüft, was sich prüfen lässt).
-- MoneyMoney nur über die AppleScript-Schnittstelle. Schreiben nur in Offline-Konten (Regeln) und das Kategoriefeld von Umsätzen, die er in Kontor
+- MoneyMoney nur über die AppleScript-Schnittstelle. Schreiben nur neue Buchungen in Offline-Konten (Regeln; Buchung von Hand nach Klick, `core.write_by_hand`) und das Kategoriefeld von Umsätzen, die er in Kontor
   zuordnet (unter Kategorisieren oder auf der Karte des Assistenten) – sein Klick ist die Freigabe, kein Schalter (`mm_categories.py`: direkt
   vorher neu lesen und prüfen, fremde Kategorien nur nach Rückfrage; von einem hinzugefügten iPhone mit Face ID genau wie am Mac, siehe Zugang vom iPhone; Eingetragenes lässt sich unter Kategorisieren → Eingetragen rückgängig machen, am Mac oder vom hinzugefügten iPhone).
   Nie den Kommentar oder sonst etwas eines Umsatzes (`mm_bridge.jxa` lässt bei setTransaction nur die Kategorie durch); Belege nur in Kontor verknüpft.
