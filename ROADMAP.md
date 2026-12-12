@@ -566,6 +566,17 @@ anhängen – nie löschen.
   dem Tooltip – auch beim Vorschlag die Passgenauigkeit in Prozent, damit beides in eine Spalte passt. Umgesetzt: je Zeile die
   Prozentzahl in der Farbe ihrer Stufe (deine immer unter 10 %, also rot), die Stufe als Wort nur noch im Tooltip; ein Raster für
   alle Karten, Kategorien, Prozente und Knöpfe seitenweit in einer Linie. (umgesetzt in 3.18.16)
+- **Kategorisieren: die Kopfzeile jeder Gruppe im Raster** (Nutzer, 2026-12-12): Anzahl, Betrag und „Umsätze“ standen je nach
+  Länge von Name und Konten an anderer Stelle. Gewünscht: rasterausgerichtet, Anzahl, Betrag und „Umsätze“ rechts oben – unter Offen
+  und Auffällig. Umgesetzt: links Name, Konten und IBAN, rechts Zeitraum (nur Offen), Anzahl, Summe und „Umsätze“ je in einer
+  Spalte für alle Gruppen, „Umsätze“ am rechten Rand; im schmalen Fenster die Konten unter dem Namen, am iPhone Name, Anzahl und
+  Summe in der ersten Zeile, „Umsätze“ darunter rechts. (umgesetzt in 3.18.31)
+- **Auffällig: Knopf und Prozent vor der Kategorie** (Nutzer, 2026-12-12): Bei langen Kategorien war der Abstand zwischen einer
+  kurzen Kategorie und Knopf und Prozentzahl dahinter sehr breit. Gewünscht: den Knopf nach links vor die Kategorie oder die
+  Verbindung anders klarer. Umgesetzt: Bezeichnung | Knopf | Prozent | Kategorie – die Prozente bleiben eine Spalte (3.18.16),
+  die Kategorie beginnt direkt dahinter; „Andere …“ hinter Kontors Vorschlag statt neben „Übernehmen“ (dort ließe es in der Zeile
+  „Deine Kategorie“ eine Lücke), weiter in derselben Zeile; das Feld „Andere Kategorie“ unter den Knöpfen. Löst 3.18.7 („Andere …“
+  neben „Übernehmen“) ab. (umgesetzt in 3.18.31)
 - **„sehr wahrscheinlich“ statt „sicher“** (Nutzer, 2026-11-28): Die oberste Stufe der Vorschläge hieß „sicher“ – irreführend, auch ein
   solcher Vorschlag kann falsch sein; es ist Kontors Einschätzung, die man nicht überbewerten soll. Umgesetzt: Stufen „sehr
   wahrscheinlich“ (ab 80 %), „wahrscheinlich“ (ab 60 %), „unsicher“; der Tooltip sagt „stimmt nach Kontors Erfahrung zu etwa P %“, der

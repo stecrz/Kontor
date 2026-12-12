@@ -8172,7 +8172,7 @@ class BrowserTest(unittest.TestCase):
 
 
 class DoubtsBrowserTest(unittest.TestCase):
-    """Kategorisieren → Auffällig in the browser: two lines, each category named once with its choice beside it (also on the
+    """Kategorisieren → Auffällig in the browser: two lines, each category named once with its choice before it (also on the
     iPhone, nothing cut) -- keeping yours takes a group out, taking Kontor's replaces MoneyMoney's category only after the question,
     "Andere …" opens a third line with a field (made-up shops)."""
 
@@ -8217,11 +8217,13 @@ class DoubtsBrowserTest(unittest.TestCase):
                     tips: [...g.querySelectorAll('.kd-p')].map(p => p.dataset.tip.split('\\n')[0]),
                     keep_in: r[0].contains(g.querySelector('.kd-keep')), take_in: r[1].contains(g.querySelector('.kd-take')),
                     aligned: Math.abs(keep.left - take.left) < 1 && Math.abs(keep.width - take.width) < 1, below: keep.bottom <= take.top,
-                    buttons: new Set(all('.kd-keep, .kd-take')).size, pcts: new Set(right('.kd-p')).size, cards: new Set(right('.kd-group')).size,
+                    buttons: new Set(all('.kd-keep, .kd-take')).size, pcts: new Set(right('.kd-p')).size, cats: new Set(all('.kd-cat, .kd-prop')).size, cards: new Set(right('.kd-group')).size,
+                    before: [...document.querySelectorAll('.kd-row:not(.kd-other-row)')].map(x => [x.querySelector(':scope > button'), x.querySelector('.kd-p'), x.querySelector('.kd-c > b')].map(box))
+                      .map(([b, p, c]) => b.right < p.left && p.right < c.left && c.left - b.right < 120),
                     cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp b, .kd-p')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
                 self.assertEqual(len(lay["lines"]), 2)
-                self.assertTrue(lay["lines"][0].startswith("Deine Kategorie Wohnen › Miete"), lay["lines"])
-                self.assertTrue(lay["lines"][1].startswith("Kontors Vorschlag Lebensmittel"), lay["lines"])
+                self.assertTrue(re.match(r"Deine Kategorie Behalten \d+ % Wohnen › Miete", lay["lines"][0]), lay["lines"])
+                self.assertTrue(re.match(r"Kontors Vorschlag Übernehmen \d+ % Lebensmittel", lay["lines"][1]), lay["lines"])
                 self.assertEqual(lay["text"].count("Wohnen › Miete"), 1, lay["text"])          # not twice (above and in its button)
                 self.assertEqual(lay["text"].count("Lebensmittel"), 1, lay["text"])
                 self.assertNotIn("passt kaum", lay["text"])                         # (the same on every line: said nothing)
@@ -8231,18 +8233,19 @@ class DoubtsBrowserTest(unittest.TestCase):
                 self.assertTrue(lay["tips"][0].startswith("Für diese Kategorie spricht") and lay["tips"][1].startswith("Wahrscheinlich – stimmt"), lay["tips"])
                 self.assertTrue(lay["keep_in"] and lay["take_in"] and lay["below"])
                 self.assertTrue(lay["aligned"], lay)                                 # one column: as wide as the wider, one under the other
-                self.assertEqual((lay["buttons"], lay["pcts"], lay["cards"]), (1, 1, 1), lay)          # ... down the page: one grid for all groups, cards as wide as the page
+                self.assertEqual((lay["buttons"], lay["pcts"], lay["cats"], lay["cards"]), (1, 1, 1, 1), lay)          # ... down the page: one grid for all groups, cards as wide as the page
+                self.assertEqual(lay["before"], [True] * 4, lay)                    # choice and percentage right before the category: no gap after a long one
                 self.assertEqual(lay["cut"], [])
                 self.assertFalse(pg.is_visible(".kd-group .kd-kat"))                # another one: only on a click, a third line
                 pg.click(".kd-group .kd-other"); self.assertTrue(pg.is_visible(".kd-group .kd-kat"))
                 self.assertEqual(pg.get_attribute(".kd-group .kd-other", "aria-expanded"), "true")
                 self.assertEqual(pg.evaluate("document.querySelector('.kd-group').querySelectorAll('.kd-row:not([hidden])').length"), 3)
-                # on the iPhone: the label above, the category beside its choice -- within the screen, nothing cut
+                # on the iPhone: the label above, the category after its choice -- within the screen, nothing cut
                 pg.set_viewport_size({"width": 390, "height": 844})
                 until(pg, "document.querySelector('.kd-group .kd-keep').getBoundingClientRect().right <= innerWidth")
                 narrow = pg.evaluate("""(() => { const g = document.querySelector('.kd-group'), box = el => el.getBoundingClientRect();
                   return {wide: document.documentElement.scrollWidth > innerWidth + 1, out: [...g.querySelectorAll('.kd-cmp button, .kd-cmp input')].filter(b => box(b).right > box(g).right + 1).map(b => b.textContent || b.placeholder),
-                    beside: box(g.querySelector('.kd-cat')).top < box(g.querySelector('.kd-keep')).bottom && box(g.querySelector('.kd-cat')).right <= box(g.querySelector('.kd-keep')).left,
+                    beside: box(g.querySelector('.kd-cat')).top < box(g.querySelector('.kd-keep')).bottom && box(g.querySelector('.kd-keep')).right <= box(g.querySelector('.kd-cat')).left,
                     cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp .tag')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
                 self.assertEqual(narrow, {"wide": False, "out": [], "beside": True, "cut": []})
                 pg.set_viewport_size({"width": 1440, "height": 900})
@@ -8259,6 +8262,67 @@ class DoubtsBrowserTest(unittest.TestCase):
                 b.close()
         finally:
             app.assistant_stop()
+            srv.shutdown()
+            MockBridge.extra_cats = []
+
+
+class GroupHeadBrowserTest(unittest.TestCase):
+    """Kategorisieren → Offen and Auffällig in the browser: each group's head line in columns down the page -- count, sum and
+    "Umsätze" at the right, in the name's line, one right edge each for all groups, "Umsätze" at the card's edge; on the iPhone
+    "Umsätze" under the sum; at every width nothing wider than the window, nothing cut (made-up names of different lengths)."""
+
+    def test_head_lines_in_columns(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        reset_mock(); patch_today()
+        txs = MockBridge.state["txs"]
+        for i, a in enumerate((-4.0, -5.0, -3.2)):                                       # Offen: names, accounts, counts and sums of different lengths
+            txs.append(F.tx("priv.giro", date(2026, 4, 1 + i), a, "Kiosk", "Zeitung"))
+        txs.append(F.tx("priv.giro", date(2026, 4, 5), -617.28, "Stadtwerke Musterstadt Energieversorgung GmbH", "Abschlag"))
+        txs.append(F.tx("priv.tr", date(2026, 5, 5), -617.28, "Stadtwerke Musterstadt Energieversorgung GmbH", "Abschlag"))
+        txs.append(F.tx("priv.giro", date(2026, 4, 28), 98765.43, "Gehalt Beispiel AG", "Gehalt"))
+        for shop, odd in (("Bäckerei Sonnenkorn", -6.5), ("Metzgerei Eiche", -61.5)):     # Auffällig: two groups, sums of different widths
+            for i in range(8):
+                txs.append(F.tx("priv.giro", date(2026, 3, 1) + timedelta(days=i), -4.0 - i, shop, "Einkauf", "Lebensmittel"))
+            txs.append(F.tx("priv.giro", date(2026, 3, 20), odd, shop, "Einkauf", "Wohnen\\Miete"))
+        MockBridge.extra_cats = [("Lebensmittel", 0, False, {})]
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        heads = """(() => { const box = el => el.getBoundingClientRect(), hs = [...document.querySelectorAll('.kz-head')];
+          const edges = q => new Set(hs.map(h => Math.round(box(h.querySelector(q)).right))).size;
+          const inLine = (h, q) => { const n = box(h.querySelector('.kz-hname')), e = box(h.querySelector(q)); return e.top < n.top + 12 && e.bottom > n.top; };
+          return {n: hs.length, count: edges('.kz-count'), sum: edges('.kz-sum'), toggle: edges(':scope > button'),
+            edge: hs.every(h => Math.abs(box(h.querySelector(':scope > button')).right - box(h).right) <= 1),
+            sum_line: hs.every(h => inLine(h, '.kz-sum') && inLine(h, '.kz-count')), toggle_line: hs.every(h => inLine(h, ':scope > button')),
+            toggle_below: hs.every(h => box(h.querySelector(':scope > button')).top >= box(h.querySelector('.kz-sum')).bottom - 1),
+            wide: document.documentElement.scrollWidth > innerWidth + 1,
+            cut: hs.flatMap(h => [...h.querySelectorAll('.kz-count, .kz-sum, button, .kz-dates')]).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)}; })()"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                for route, sel, least in (("#categories", ".kz-group", 3), ("#categories/doubts", ".kd-group", 2)):
+                    pg.goto("http://127.0.0.1:%d/%s" % (port, route)); pg.wait_for_selector(sel)
+                    for width in (1440, 900, 390):
+                        pg.set_viewport_size({"width": width, "height": 900}); pg.wait_for_timeout(300)
+                        h = pg.evaluate(heads)
+                        self.assertGreaterEqual(h["n"], least, (route, width, h))
+                        self.assertEqual((h["count"], h["sum"], h["toggle"]), (1, 1, 1), (route, width, h))     # one column each, down the page
+                        self.assertTrue(h["edge"] and h["sum_line"], (route, width, h))                         # "Umsätze" at the card's edge; count and sum in the name's line
+                        self.assertTrue(h["toggle_below"] if width < 700 else h["toggle_line"], (route, width, h))
+                        self.assertEqual((h["wide"], h["cut"]), (False, []), (route, width, h))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
             srv.shutdown()
             MockBridge.extra_cats = []
 

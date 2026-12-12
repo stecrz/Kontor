@@ -339,12 +339,15 @@ LAYOUT = r"""(() => {
     if (cs(el).cursor !== 'pointer' && !(cs(el).cursor === 'auto' && el.matches('a[href]'))) out.hand.push(desc(el) + ' „' + words(el) + '“ (' + cs(el).cursor + ')');
   }
   out.hand = [...new Set(out.hand)];
-  // 7. Kategorisieren → Auffällig: the choices one under the other down the page (one left edge), the percentages beside the
-  // categories in one column (one right edge) where they stand in a column of their own (Mac; on the iPhone after the name)
+  // 7. Kategorisieren → Auffällig: the choices one under the other down the page (one left edge), the percentages in one column
+  // (one right edge), then the categories (one left edge)
   const edge = (q, side) => { const xs = [...document.querySelectorAll(q)].filter(shown).map(el => Math.round(el.getBoundingClientRect()[side]));
     if (xs.length > 1 && Math.max(...xs) - Math.min(...xs) > 1) out.ragged.push(q + ': ' + [...new Set(xs)].join(', ') + ' px'); };
   edge('.kd-list .kd-row > button:not(.kd-other)', 'left');
-  if ([...document.querySelectorAll('.kd-list .kd-c')].some(c => cs(c).display === 'contents')) edge('.kd-list .kd-p', 'right');
+  edge('.kd-list .kd-p', 'right');
+  edge('.kd-list .kd-row:not(.kd-other-row) > .kd-c', 'left');          // ... the categories after their choices and percentages in one column
+  // 8. Kategorisieren (Offen, Auffällig): each group's head line -- count, sum and "Umsätze" each in one column down the page
+  for (const q of ['.kz-head .kz-count', '.kz-head .kz-sum', '.kz-head > button']) edge(q, 'right');
   return out;
 })()"""
 
@@ -1750,6 +1753,25 @@ class CheckerTest(unittest.TestCase):
             b.close()
         self.assertEqual(len(ragged), 2, ragged)
         self.assertIn("button", ragged[0]); self.assertIn(".kd-p", ragged[1])
+        self.assertEqual(lined, [])
+
+    def test_finds_head_columns_out_of_line(self):
+        """Kategorisieren: the head lines of two groups each in a line of its own (count and sum right after names of different
+        lengths) are found; heads in one grid for the list are not."""
+        sync_playwright = TT._playwright()
+        head = '<div class="kz-head" style="display:{1};gap:12px"><b class="kz-hname">{0}</b><span class="kz-count">3×</span><span class="kz-sum">-4,20 €</span><button>Umsätze</button></div>'
+        page = ('<html><body style="margin:0;font:14px sans-serif"><div id="own">' + head.format("Kiosk", "flex") + head.format("Stadtwerke Musterstadt", "flex") + '</div>'
+                '<div id="one" style="display:grid;grid-template-columns:minmax(0, 1fr) max-content max-content max-content">'
+                + head.format("Kiosk", "contents") + head.format("Stadtwerke Musterstadt", "contents") + '</div></body></html>')
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1100, "height": 600})
+            pg.set_content(page)
+            ragged = pg.evaluate(LAYOUT)["ragged"]
+            pg.evaluate("document.getElementById('own').remove()")
+            lined = pg.evaluate(LAYOUT)["ragged"]
+            b.close()
+        self.assertEqual(len(ragged), 3, ragged)
+        self.assertIn(".kz-count", ragged[0]); self.assertIn(".kz-sum", ragged[1]); self.assertIn("button", ragged[2])
         self.assertEqual(lined, [])
 
     def test_a_cell_beyond_its_scrolled_edge_is_not_free(self):

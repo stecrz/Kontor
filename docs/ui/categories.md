@@ -75,7 +75,10 @@ down and at most 99 % while anything is open. The bar's length is that share. Ev
 Not shown when the filters leave no transaction.
 
 ### categories.open.group — Gegenpartei (eine Gruppe)
-One counterparty. Bold: its name (or the start of the purpose). Grey: the accounts its transactions are in, and its IBAN. Tag "N×":
+One counterparty. Its head line: on the left the name, in bold (or the start of the purpose), and in grey the accounts its
+transactions are in and its IBAN; at the right, each in a column down the page (one right edge for all groups): the dates, the tag,
+the sum and "Umsätze ▾" (in a narrower window the accounts under the name; on the iPhone the name, tag and sum in the first line, the
+accounts, IBAN and dates below with "Umsätze ▾" beside them). Tag "N×":
 number of its open transactions; "n / N×" when only n of them are selected for assigning. Amount in € (green positive, red
 negative): the sum of all its open transactions (all years matching the filters, inflows minus outflows) – not a monthly or yearly
 value. Dates: first and last booking date of these transactions. A group of one transaction shows its purpose and MoneyMoney's
@@ -131,15 +134,16 @@ a word of the transaction, a transfer category with a counter-booking, too littl
 and Kontor's suggestion, the surest doubt first, at most 300.
 
 ### categories.doubts.group — Auffällige Gegenpartei
-Bold the counterparty, grey accounts and IBAN, "N×" its doubted transactions with this category, their sum (signed). Below, two
-lines, each category named once, how likely it is and its choice beside it (for all N); one grid for all groups, so categories,
-percentages and buttons stand in one line down the page (on the iPhone the label above, the percentage after the name).
+The head line as in categories.open.group, without dates: bold the counterparty, grey accounts and IBAN; at the right, in columns
+down the page, "N×" its doubted transactions with this category, their sum (signed) and "Umsätze ▾". Below, two lines, each
+category named once, its choice (for all N) and how likely it is before it; one grid for all groups, so labels, buttons,
+percentages and categories stand in one column each down the page (on the iPhone the label above).
 "Deine Kategorie" – the category they have, in bold, its percentage in a red tag: what everything comparable gives it, under 10 %
 (tooltip says so; "unter 1 %" below half a percent) – "Behalten" changes nothing in MoneyMoney and keeps them out of this list
 while they keep this category (stored in categories.json: doubt_ok). "Kontors Vorschlag" – in bold, its percentage in the tag of
 its level (green from 80 %, yellow from 60 %; tooltip: level, percentage and reasons, counted without these transactions; "über
 99 %" above 99.5) – "Übernehmen" writes it into MoneyMoney, replacing the user's category only after the question every
-replacement asks; "Andere …" beside it opens a third line, "Andere Kategorie", with a field for a category from MoneyMoney and
+replacement asks; "Andere …" after Kontor's suggestion opens a third line, "Andere Kategorie", with a field for a category from MoneyMoney and
 "Eintragen" (same question). "Umsätze ▾": date, account, purpose, amount.
 
 ## categories.rules — Regeln für MoneyMoney

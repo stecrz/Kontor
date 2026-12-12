@@ -1113,19 +1113,22 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 .kz-areas { display:flex; flex-direction:column; gap:7px; max-height:min(50vh, 286px); overflow:auto; margin:0 -4px; padding:2px 4px; } .kz-areas label.chk { gap:8px; align-items:flex-start; } .kz-areas label.chk input { margin-top:2px; flex:none; }          /* many areas: the list scrolls */
 .kz-kat { flex:0 1 480px; min-width:min(300px, 100%); }          /* the category with its whole path; on the iPhone as wide as the row */
 .tag.kz-lv { font-weight:600; text-decoration:none; } .tag.kz-lv.high { background:var(--ok-bg); color:var(--ok-fg); } .tag.kz-lv.medium { background:var(--warn-bg); color:var(--warn-fg); } .tag.kz-lv.low { background:var(--err-bg); color:var(--err-fg); }          /* how sure a suggestion is: green, yellow, red -- and its word */
-/* Auffällig: label | category | how likely | its choice | "Andere …" -- one grid for all groups (each card, its contents and its
-   lines take the list's columns: subgrid), so categories, percentages and buttons stand in one line down the page; nothing cut (a
-   long category wraps). The head line and the transactions span the card without widening its columns (contain). */
-.kd-list { display:grid; grid-template-columns:max-content minmax(10em, max-content) max-content max-content max-content minmax(0, 1fr); column-gap:12px; }          /* (the last column: the rest of the width -- the cards as wide as the page) */
+/* Auffällig: label | choice | percentage | category -- one grid for all groups (each card, its contents and its lines take the list's
+   columns: subgrid), so labels, buttons, percentages and categories stand in one line down the page; the choice and its percentage
+   before the category (a long category left a wide gap to them behind it); nothing cut (a long category wraps). The head line
+   (.kz-head) and the transactions span the card without widening its columns (contain). */
+.kd-list { display:grid; grid-template-columns:max-content max-content max-content minmax(0, 1fr) max-content max-content max-content; column-gap:12px; }          /* label | choice | percentage | category (the rest of the width -- the cards as wide as the page) | the head line's count, sum and "Umsätze" */
 .kd-list > .item, .kd-list .grow, .kd-cmp, .kd-row { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; align-items:center; min-width:0; row-gap:0; }
-.kd-list .grow > .row, .kd-list .kz-tx-wrap { grid-column:1 / -1; contain:inline-size; } .kd-row[hidden] { display:none; }
-.kd-cmp { row-gap:6px; margin:8px 0 2px; } .kd-c { display:contents; } .kd-c > b { grid-column:2; min-width:0; overflow-wrap:anywhere; }
-.kd-l { grid-column:1; } .kd-p { grid-column:3; justify-self:end; margin-left:0; white-space:nowrap; } .kd-row > button { grid-column:4; white-space:nowrap; } .kd-row > .kd-other { grid-column:5; }
-.kd-kat { grid-column:2 / 4; min-width:0; width:100%; }
-@media (max-width:700px) {          /* the label above, the category and its percentage beside its choice */
-  .kd-list { grid-template-columns:minmax(0, 1fr) max-content max-content; } .kd-cmp { row-gap:2px; } .kd-row + .kd-row { margin-top:6px; }
-  .kd-l { grid-column:1 / -1; } .kd-c { display:block; grid-column:1; min-width:0; overflow-wrap:anywhere; } .kd-row > button { grid-column:2; } .kd-row > .kd-other { grid-column:3; }
-  .kd-kat { grid-column:1 / -1; }          /* (the field the whole width, "Eintragen" under the other choices) */
+.kd-list .kz-tx-wrap { grid-column:1 / -1; contain:inline-size; } .kd-row[hidden] { display:none; }
+.kd-list .kz-who { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; grid-column:1 / -4; min-width:0; contain:inline-size; } .kd-list .kz-hname { min-width:min(220px, 100%); }          /* (who: name and accounts side by side over the comparison's columns) */
+.kd-cmp { row-gap:6px; margin:8px 0 2px; } .kd-row:not(.kd-other-row) { align-items:baseline; } .kd-l { grid-column:1; } .kd-row > button { grid-column:2; white-space:nowrap; }          /* (a wrapping category: its choice by its first line) */
+.kd-p { grid-column:3; justify-self:end; margin-left:0; white-space:nowrap; }
+.kd-c { grid-column:4 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; min-width:0; } .kd-c > b { min-width:0; overflow-wrap:anywhere; } .kd-c > .kd-other { padding-left:0; white-space:nowrap; }          /* ("Andere …" after Kontor's suggestion: another category instead) */
+.kd-other-row .kd-c { grid-column:2 / -1; align-items:center; flex-wrap:nowrap; } .kd-kat { flex:0 1 420px; min-width:0; } .kd-change { flex:none; }          /* (the field where the buttons stand, "Eintragen" behind it) */
+@media (max-width:700px) {          /* the label above, the choice and percentage before the category */
+  .kd-list { grid-template-columns:max-content max-content minmax(0, 1fr) max-content max-content; } .kd-cmp { row-gap:2px; } .kd-row + .kd-row { margin-top:6px; }
+  .kd-l { grid-column:1 / -1; } .kd-row > button { grid-column:1; } .kd-p { grid-column:2; } .kd-c { grid-column:3 / -1; } .kd-other-row .kd-c { grid-column:1 / -1; }
+  .kd-list .kz-who { display:contents; } .kd-list .kz-hname { min-width:0; }
 }
 .kz-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:1px; background:var(--faint); }
 .kz-dot.high { background:var(--pos); } .kz-dot.medium { background:#e6a100; } .kz-dot.low { background:var(--neg); }
@@ -1135,7 +1138,25 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 .kz-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; } .kz-status .kz-prog { margin:0; flex:1 1 auto; min-width:0; }          /* how far, and what to take at once: the list's own line */
 .kz-prog { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:4px; } .kz-prog .kz-txt { min-width:0; }
 /* a group: its sum green or red as every amount; in its rows the gap alone sets the parts apart (a tag's own margin and the button's padding made the left edges jump where a row wraps) */
-.kz-group { isolation:isolate; } .kz-group .num.neg { color:var(--neg); } .kz-group .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; } .kz-group .kz-toggle { padding-left:0; }
+.kz-group, .kd-group { isolation:isolate; } :is(.kz-group, .kd-group) .num.neg { color:var(--neg); } :is(.kz-group, .kd-group) .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; }
+/* a group's head line (Offen and Auffällig): name, accounts and IBAN on the left; dates, count, sum and "Umsätze" at the right, each
+   in a column down the page -- the card, its contents and its head take the list's columns (subgrid), counted from the end (the same
+   rules for both lists); the lines below and the transactions span the card without widening its columns (contain) */
+.kz-list { display:grid; grid-template-columns:fit-content(18em) minmax(0, 1fr) max-content max-content max-content max-content; column-gap:12px; }          /* name | accounts | dates | count | sum | Umsätze */
+.kz-list > .item, .kz-list .grow, .kz-head { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; min-width:0; row-gap:0; }
+.kz-list .grow > :not(.kz-head) { grid-column:1 / -1; contain:inline-size; }
+.kz-head { align-items:baseline; row-gap:2px; margin:4px 0; } .kz-list .kz-tx-wrap { margin-top:0; } .kz-who, .kz-meta { display:contents; }
+.kz-hname { grid-column:1; min-width:0; overflow-wrap:anywhere; } .kz-acc { grid-column:2; min-width:0; overflow-wrap:anywhere; } .kz-dates { grid-column:3; white-space:nowrap; }
+.kz-head .kz-count { grid-column:-4 / -3; justify-self:end; margin-left:0; white-space:nowrap; } .kz-sum { grid-column:-3 / -2; justify-self:end; font-weight:600; white-space:nowrap; }
+.kz-head > button { grid-column:-2 / -1; justify-self:end; white-space:nowrap; padding-right:0; }          /* (its words flush with the card's right edge) */
+@media (max-width:1100px) {          /* a narrower window: accounts and IBAN under the name (beside it they wrapped word by word) */
+  .kz-list { grid-template-columns:minmax(0, 1fr) max-content max-content max-content max-content; } .kz-acc { grid-column:1; grid-row:2; } .kz-dates { grid-column:2; grid-row:1; }
+}
+@media (max-width:700px) {          /* iPhone: name, count and sum in the first line; accounts, IBAN and dates below, "Umsätze" beside them */
+  .kz-list { grid-template-columns:minmax(0, 1fr) max-content max-content; }
+  .kz-hname { grid-column:1 / -3; grid-row:1; } .kz-head .kz-count { grid-column:-3 / -2; grid-row:1; } .kz-sum { grid-column:-2 / -1; grid-row:1; }
+  .kz-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; grid-column:1 / -3; grid-row:2; min-width:0; } .kz-head > button { grid-column:-3 / -1; grid-row:2; }
+}
 .note .nw, .ums-hits .nw { white-space:nowrap; }          /* a text's "?" stays with its last word (hqEnd) */
 .kz-lvs-w { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; } .kz-lvs-w .seg { min-width:0; } .kz-lvs .kz-n { font-size:10.5px; flex:none; } @media (max-width:700px) { .kz-lvs button { padding-left:5px; padding-right:5px; } .kz-lvs .kz-dot { margin-right:3px; } }          /* the levels and their "?" stay in one line */
 .kz-lvs button { display:inline-flex; align-items:baseline; gap:3px; min-width:0; white-space:nowrap; } .kz-lvs button.on { flex-shrink:0; } .kz-lvs .nw { min-width:1.7em; overflow:hidden; text-overflow:ellipsis; }          /* too little room (iPhone, many counts; 3.18.1: the last reached under the "?"): the others as dot and count (app.js: kzLevelsFit), the chosen one whole -- still too little: shorter with "…" */

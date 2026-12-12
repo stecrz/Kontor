@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.32 (2026-12-12 15:09)
+- Kategorisieren: Anzahl, Betrag und „Umsätze“ jeder Gruppe in Spalten rechts oben – unter Offen und Auffällig
+- Kategorisieren → Auffällig: Knopf und Prozent direkt vor der Kategorie
+
 ## 3.18.31 (2026-12-12 14:51)
 - Kategorisieren: Filter zeigen die Wahl sofort (Bereiche, Jahr, Zeitraum)
 - Entwicklung: Klickpfade prüfen die Filter direkt nach der Wahl; rote Nachtfälle von 3.18.3 nachgeprüft
