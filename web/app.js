@@ -299,7 +299,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -368,7 +368,7 @@ document.addEventListener('click', e => {
 });
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6111,9 +6111,10 @@ function umsTh(key, label, cls = '') {
 // the account list beside the transactions, as MoneyMoney's: its groups and accounts in its order, each with its balance, a group
 // with the total of its accounts (in euros; another currency on its own, never converted) -- the accounts of the chosen area,
 // those in an area only (the list holds no others), hidden ones only while chosen. A click: that account, or all in the group
+const umsLeaves = (f = S.uf) => (S.DATA.accounts || []).filter(k => (!f.entity || k.path.startsWith(BN(f.entity))) && !k.group && k.area && (!k.inactive || k.uuid === f.account));
 function umsAccounts() {
   const f = S.uf, all = (S.DATA.accounts || []).filter(k => !f.entity || k.path.startsWith(BN(f.entity)));
-  const leaves = all.filter(k => !k.group && k.area && (!k.inactive || k.uuid === f.account));
+  const leaves = umsLeaves(f);
   const under = g => leaves.filter(k => k.path.startsWith(g.path + ' / '));
   const total = ks => { const other = {}; let eur = 0;
     ks.forEach(k => { const c = (k.currency || 'EUR').toUpperCase(); if (c === 'EUR') eur += k.balance_amount || 0; else other[c] = (other[c] || 0) + (k.balance_amount || 0); });
@@ -6121,7 +6122,7 @@ function umsAccounts() {
   const money = s => [!Object.keys(s.other).length || s.eur ? `<span class="${s.eur < 0 ? 'neg' : ''}">${F(s.eur)} €</span>` : '', ...Object.entries(s.other).map(([c, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(c)} ${F(v)}</span>`)].filter(Boolean).join(' ');
   const row = (k, kids) => { const on = (f.account || '') === k.uuid, s = kids ? total(kids) : {eur: (k.currency || 'EUR').toUpperCase() === 'EUR' ? k.balance_amount || 0 : 0, other: (k.currency || 'EUR').toUpperCase() === 'EUR' ? {} : {[(k.currency || '').toUpperCase()]: k.balance_amount || 0}};
     return `<button class="ua-row${kids ? ' grp' : ''}${on ? ' on' : ''}" data-acc="${esc(k.uuid)}" style="--d:${k.depth}" title="${esc(k.path)}" ${on ? 'aria-current="true"' : ''}><span class="ua-name">${esc(k.name)}</span><span class="num ua-sum">${money(s)}</span></button>`; };
-  let h = `<nav class="ums-accounts" data-ex="transactions.accounts" aria-label="${esc(t('ums_konten'))}"><div class="ua-head small muted">${t('ums_konten')}${hq('ums_konten')}</div>`
+  let h = `<nav class="ums-accounts" id="ua-nav" data-ex="transactions.accounts" aria-label="${esc(t('ums_konten'))}"><div class="ua-head small muted">${t('ums_konten')}${hq('ums_konten')}</div>`
     + `<button class="ua-row all${!f.account ? ' on' : ''}" data-acc="" ${!f.account ? 'aria-current="true"' : ''}><span class="ua-name">${esc(t('alle_konten'))}</span><span class="num ua-sum">${money(total(leaves))}</span></button>`;
   for (const k of all) { if (k.group) { const kids = under(k); if (kids.length) h += row(k, kids); } else if (leaves.includes(k)) h += row(k); }
   return h + '</nav>';
@@ -6166,29 +6167,189 @@ function openByHand() {
   setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
 }
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
+// the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge),
+// shown again by a click or a drag there -- kept on this device (each window has its own width)
+const UA = {min: 170, max: 560, def: 250, snap: 110};
+function uaGet() {
+  let v = null; try { v = JSON.parse(LS.get('kontor.umsSide') || 'null'); } catch (e) { v = null; }
+  return {w: v && Number.isFinite(+v.w) ? Math.max(UA.min, Math.min(UA.max, Math.round(+v.w))) : UA.def, hidden: !!(v && v.hidden === true)};
+}
+const uaSet = v => { try { LS.set('kontor.umsSide', JSON.stringify({w: v.w, hidden: !!v.hidden})); } catch (e) { /* storage blocked: this view only */ } };
+const uaSplit = s => `<div class="ua-split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="ua-nav" aria-valuemin="0" aria-valuemax="${UA.max}" aria-valuenow="${s.hidden ? 0 : s.w}" aria-label="${esc(t('ua_breite'))}" title="${esc(t(s.hidden ? 'ua_tip_zu' : 'ua_tip'))}"><i class="ua-grip" aria-hidden="true"></i></div>`;
+function uaBind(sp) {
+  const lay = sp.closest('.ums-layout'); let s = uaGet(), drag = null, shownAt = 0;
+  const max = () => Math.max(UA.min, Math.min(UA.max, Math.round(lay.clientWidth * 0.5)));
+  const show = (w, hidden, soft) => {
+    if (soft) { lay.classList.add('ua-anim'); clearTimeout(lay._uat); lay._uat = setTimeout(() => lay.classList.remove('ua-anim'), 300); }
+    lay.classList.toggle('ua-hidden', hidden); if (!hidden) lay.style.setProperty('--ua-w', w + 'px');
+    sp.setAttribute('aria-valuenow', hidden ? 0 : w); sp.title = t(hidden ? 'ua_tip_zu' : 'ua_tip');
+  };
+  const keep = (w, hidden) => { s = {w, hidden}; uaSet(s); if (!hidden) shownAt = Date.now(); };
+  const toggle = () => { const hidden = !lay.classList.contains('ua-hidden'), w = Math.min(s.w, max()); show(w, hidden, true); keep(s.w, hidden); };
+  sp.addEventListener('pointerdown', e => {
+    if (e.button) return; e.preventDefault();
+    drag = {id: e.pointerId, x: e.clientX, w: lay.classList.contains('ua-hidden') ? 0 : Math.min(s.w, max()), moved: false, to: null};
+    try { sp.setPointerCapture(e.pointerId); } catch (x) {}
+    sp.classList.add('drag'); document.documentElement.classList.add('ua-dragging');
+  });
+  sp.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x; if (Math.abs(dx) > 3) drag.moved = true; if (!drag.moved) return;
+    const raw = drag.w + dx;          // dragged past the narrowest width: hidden at once, as a sidebar of the Mac; back out: shown
+    drag.to = raw < UA.snap ? {w: s.w, hidden: true} : {w: Math.max(UA.min, Math.min(max(), Math.round(raw))), hidden: false};
+    show(drag.to.w, drag.to.hidden);
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
+    sp.classList.remove('drag'); document.documentElement.classList.remove('ua-dragging');
+    if (d.moved && d.to) keep(d.to.w, d.to.hidden);
+    else if (!d.moved && e.type === 'pointerup' && lay.classList.contains('ua-hidden')) toggle();          // a click on the edge of the hidden list
+  };
+  sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
+  sp.addEventListener('dblclick', () => { if (Date.now() - shownAt > 600) toggle(); });          // (not the click that just showed it)
+  sp.addEventListener('keydown', e => {
+    const hidden = lay.classList.contains('ua-hidden'), st = e.shiftKey ? 60 : 20;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); return; }
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    if (e.key === 'ArrowLeft' && !hidden && s.w - st < UA.min) { toggle(); return; }
+    if (hidden) { if (e.key === 'ArrowRight') toggle(); return; }
+    const w = Math.max(UA.min, Math.min(max(), s.w + (e.key === 'ArrowRight' ? st : -st))); show(w, false); keep(w, false);
+  });
+}
+
+// the chart above the transactions: the balance at the end of each day of the accounts chosen in the list (one, a group's, all of
+// the area) over the period chosen, as MoneyMoney's -- worked out by the service from the bookings (balance_curve); shown unless
+// folded away (kept on this device)
+const UC = {key: '', ref: null, data: null, geo: null, ro: null};
+const ucOn = () => { try { return LS.get('kontor.umsChart') !== 'off'; } catch (e) { return true; } };
+function umsScope(f = S.uf) {
+  const leaves = umsLeaves(f), acc = (S.DATA.accounts || []).find(k => k.uuid === f.account);
+  return !acc ? leaves : !acc.group ? [acc] : leaves.filter(k => k.path.startsWith(acc.path + ' / '));
+}
+const ufRange = f => f.year && !f.date_from && !f.date_to ? kzYear(f.year) : [f.date_from || '', f.date_to || ''];
+async function loadUmsChart() {
+  if (!ucOn() || !S.DATA) return;
+  const ids = umsScope().map(k => k.uuid), [from, to] = ufRange(S.uf), key = [ids.join(','), from, to].join('|');
+  if (UC.key === key && UC.ref === S.DATA && UC.data) return;
+  const seq = ROUTE_SEQ;
+  try {
+    const r = await api('/api/transactions/balance?' + new URLSearchParams({accounts: ids.join(','), from, to}).toString());
+    if (seq === ROUTE_SEQ) Object.assign(UC, {key, ref: S.DATA, data: r});
+  } catch (e) { if (seq === ROUTE_SEQ) Object.assign(UC, {key: '', data: null}); }
+}
+const UC_WHY = {depot: 'uc_why_depot', balances: 'uc_why_staende', currency: 'uc_why_waehrung'};
+function ucBlock() {
+  const on = ucOn(), r = UC.data;
+  const out = on && r && r.left_out && r.left_out.length ? r.left_out.map(x => { const why = t(UC_WHY[x.why] || 'uc_why_depot'); return esc(x.name) + (x.name.toLowerCase().includes(why.toLowerCase()) ? '' : ` (${esc(why)})`); }).join(', ') : '';
+  const empty = on && r && !r.start ? `<div class="uc-empty small muted">${t(r.counted ? 'uc_leer_zeitraum' : 'uc_leer')}</div>` : '';
+  return `<div class="ums-chart${on ? '' : ' off'}" data-ex="transactions.chart"><div class="uc-head"><button class="uc-tog" id="uc-toggle" aria-expanded="${on}" aria-controls="uc-plot" title="${esc(t(on ? 'uc_ausblenden' : 'uc_einblenden'))}"><span class="uc-disc" aria-hidden="true"></span>${t('uc_titel')}</button>${hq('ums_verlauf')}${out ? `<span class="small muted uc-out">${t('uc_ohne', out)}</span>` : ''}</div>`
+    + (on ? `<div class="uc-plot" id="uc-plot">${empty || `<svg class="uc-svg" id="uc-svg" role="img" aria-label="${esc(t('uc_titel'))}"></svg>`}</div>` : '') + '</div>';
+}
+const ucDay = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
+const ucIso = d => new Date(d * 864e5).toISOString().slice(0, 10);
+function ucAt(r, d) {          // the balance at the end of day d: that of the last day with bookings up to it, else the one before the start
+  const p = r.points; let lo = 0, hi = p.length - 1, v = r.opening;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (ucDay(p[m][0]) <= d) { v = p[m][1]; lo = m + 1; } else hi = m - 1; }
+  return v;
+}
+function ucDraw() {
+  const box = $('#uc-plot'), svg = $('#uc-svg'), r = UC.data; if (!box || !svg || !r || !r.start) { UC.geo = null; return; }
+  const W = Math.max(240, Math.floor(svg.getBoundingClientRect().width)), H = W < 600 ? 124 : 156, cur = r.currency ? ' ' + r.currency : ' €';
+  const d0 = ucDay(r.start), d1 = ucDay(r.end) + 1, span = Math.max(1, d1 - d0), vals = [r.opening].concat(r.points.map(p => p[1]));
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (lo > 0 && lo < hi * 0.4) lo = 0; if (hi < 0 && hi > lo * 0.4) hi = 0;          // near 0: from 0 (else the change looks larger than it is)
+  if (hi - lo < 0.005) { const pad = Math.max(1, Math.abs(hi) * 0.05); lo -= pad; hi += pad; }
+  const ticks = niceTicks(lo, hi, 3, 3); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  const ref = Math.max(...ticks.map(Math.abs)), P = {l: Math.ceil(Math.max(...ticks.map(v => textW(Fk(v, ref))))) + 12, r: 8, t: 8, b: 20};
+  const x = d => P.l + (d - d0) * (W - P.l - P.r) / span, y = v => P.t + (hi - v) * (H - P.t - P.b) / (hi - lo), f = v => v.toFixed(1);
+  let g = '';
+  for (const tk of ticks) g += `<line class="bch-grid${Math.abs(tk) < 1e-9 ? ' zero' : ''}" x1="${P.l}" x2="${W - P.r}" y1="${f(y(tk))}" y2="${f(y(tk))}"/><text class="bch-y" x="${P.l - 6}" y="${f(y(tk) + 4)}">${Fk(tk, ref)}</text>`;
+  // the axis of days: days, months or years -- as fine as there is room for (a label every 56 px at least)
+  const ppd = (W - P.l - P.r) / span, room = 56, dt = d => new Date(d * 864e5);
+  const unit = [1, 2, 7, 14].find(k => k * ppd >= room) ? ['d', [1, 2, 7, 14].find(k => k * ppd >= room)]
+    : [1, 2, 3, 6].find(k => k * 30.4 * ppd >= room) ? ['m', [1, 2, 3, 6].find(k => k * 30.4 * ppd >= room)] : ['y', [1, 2, 5, 10, 20].find(k => k * 365 * ppd >= room) || 50];
+  for (let d = d0; d < d1; d++) {
+    const D = dt(d), day = D.getUTCDate(), mo = D.getUTCMonth(), yr = D.getUTCFullYear(), xi = x(d);
+    if (unit[0] !== 'y' && mo === 0 && day === 1 && xi > P.l + 1) g += `<line class="bch-year" x1="${f(xi)}" x2="${f(xi)}" y1="${P.t}" y2="${H - P.b}"/>`;
+    const lab = unit[0] === 'd' ? (d - d0) % unit[1] === 0 : unit[0] === 'm' ? day === 1 && mo % unit[1] === 0 : day === 1 && mo === 0 && yr % unit[1] === 0;
+    if (!lab || xi < P.l + 14 || xi > W - P.r - 14) continue;
+    const txt = unit[0] === 'd' ? (LANG === 'en' ? `${day}/${mo + 1}` : `${day}.${mo + 1}.`) : unit[0] === 'm' ? (mo === 0 ? String(yr) : MONATE[mo]) : String(yr);
+    g += `<text class="bch-x" x="${f(xi)}" y="${H - 5}">${txt}</text>`;
+  }
+  // the line: level until the next day with bookings, there a step to that day's closing balance; red below 0
+  let line = `M${f(x(d0))} ${f(y(r.opening))}`;
+  for (const [d, v] of r.points) line += `H${f(x(ucDay(d)))}V${f(y(v))}`;
+  line += `H${f(x(d1))}`;
+  const y0 = Math.max(P.t, Math.min(H - P.b, y(0))), cw = W - P.l - P.r;
+  g += `<clipPath id="uc-up"><rect x="${P.l}" y="${P.t}" width="${cw}" height="${f(Math.max(0, y0 - P.t))}"/></clipPath><clipPath id="uc-dn"><rect x="${P.l}" y="${f(y0)}" width="${cw}" height="${f(Math.max(0, H - P.b - y0))}"/></clipPath>`
+    + `<path class="uc-area" d="${line}V${f(y0)}H${f(x(d0))}Z"/><path class="uc-line" clip-path="url(#uc-up)" d="${line}"/><path class="uc-line neg" clip-path="url(#uc-dn)" d="${line}"/>`
+    + `<g class="uc-hover"></g><rect class="bch-hit" x="${P.l}" y="0" width="${cw}" height="${H - P.b}"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  svg.setAttribute('aria-label', t('uc_aria', FD(r.start), FD(r.end), F(r.opening) + cur, F(vals[vals.length - 1]) + cur));
+  UC.geo = {W, H, P, x, y, d0, d1, span, cur};
+}
+function ucHover(e) {
+  const svg = $('#uc-svg'), G = UC.geo, r = UC.data, hv = svg && $('.uc-hover', svg); if (!G || !hv) return;
+  if (!e) { hv.innerHTML = ''; return; }
+  const rc = svg.getBoundingClientRect(), px = (e.clientX - rc.left) * G.W / rc.width;
+  if (px < G.P.l || px > G.W - G.P.r) { hv.innerHTML = ''; return; }
+  const d = Math.max(G.d0, Math.min(G.d1 - 1, Math.floor(G.d0 + (px - G.P.l) * G.span / (G.W - G.P.l - G.P.r)))), v = ucAt(r, d);
+  const xi = G.x(d + 0.5), right = xi > G.W * 0.62, txt = FD(ucIso(d)) + ': ' + F(v) + G.cur;
+  hv.innerHTML = `<line class="bch-cross" x1="${xi.toFixed(1)}" x2="${xi.toFixed(1)}" y1="${G.P.t}" y2="${G.H - G.P.b}"/><circle class="uc-dot${v < 0 ? ' neg' : ''}" cx="${xi.toFixed(1)}" cy="${G.y(v).toFixed(1)}" r="3.5"/>`
+    + `<text class="h-lab" x="${(right ? xi - 7 : xi + 7).toFixed(1)}" y="${G.P.t + 11}" text-anchor="${right ? 'end' : 'start'}">${esc(txt)}</text>`;
+}
+function ucBind(main) {
+  const tg = $('#uc-toggle', main);
+  if (tg) tg.addEventListener('click', () => { const on = !ucOn(); try { LS.set('kontor.umsChart', on ? 'on' : 'off'); } catch (x) { /* storage blocked */ } route(); });
+  if (UC.ro) { UC.ro.disconnect(); UC.ro = null; }
+  const box = $('#uc-plot', main), svg = $('#uc-svg', main); if (!box || !svg) return;
+  ucDraw();
+  svg.addEventListener('pointermove', ucHover); svg.addEventListener('pointerdown', ucHover); svg.addEventListener('pointerleave', () => ucHover(null));
+  let last = box.clientWidth;          // another width (the list beside it dragged, the window, the assistant's panel): drawn anew
+  UC.ro = new ResizeObserver(onResizeFrame(() => { if (PRINT.on || !box.isConnected || Math.abs(box.clientWidth - last) < 2) return; last = box.clientWidth; ucDraw(); }));
+  UC.ro.observe(box);
+}
+
+// the filters as under Kategorisieren, in two rows that stay as they are whatever they hold: area and account (menus), period and
+// categories (pop-up buttons showing what they hold); below in or out, "ohne Beleg" and the search. What is set stands out,
+// "Filter aufheben" clears it all but area and account
+const fpop = (id, ex, name, value, help, body, set = false) => `<details class="fpop${set ? ' set' : ''}" id="${id}" data-keep="${id}" ${ex}${keepOpen(id)}><summary title="${esc(name)}" aria-label="${esc(name + ': ' + value)}"><span class="fpop-v">${esc(value)}</span></summary>
+  <div class="fpop-p" role="group" aria-label="${esc(name)}"><div class="fpop-h">${esc(name)}${hq(help)}</div>${body}</div></details>`;
+const ufSet = f => !!(f.date_from || f.date_to || f.year || f.kats || f.ids || f.cfRows || f.uncategorized_flag || f.ohne_beleg || f.direction || f.q || f.est || f.counted);
+function ufKatValue(f) {
+  const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? CP(f.kats[0]) : tn('uf_n_kats', n);
+  return f.uncategorized_flag ? (kats ? kats + ' · ' + t('ohne_kategorie_2') : t('uf_nur_ohne_kat')) : kats || t('uf_alle_kats_k');
+}
+function ufBar(f) {
+  const konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity)))), [from, to] = ufRange(f);
+  const yOn = y => { const [a, b] = kzYear(y); return from === a && to === b; };
+  const period = fpop('uf-f-period', 'data-ex="transactions.period"', t('kz_zeitraum'), kzPeriodValue({from, to}), 'ums_zeitraum',
+    `<div class="uf-years">${[''].concat(UMS.years || []).map(y => `<button data-y="${y}" class="${yOn(y) ? 'on' : ''}" aria-pressed="${yOn(y)}">${y || t('alle')}</button>`).join('')}</div>
+    <div class="kz-range"><label for="uf-von">${t('kz_von')}</label><input type="date" id="uf-von" value="${esc(from)}"><label for="uf-bis">${t('kz_bis')}</label><input type="date" id="uf-bis" value="${esc(to)}"></div>`, !!(from || to));
+  const kats = fpop('uf-f-kats', 'data-ex="transactions.categories"', t('kategorien'), ufKatValue(f), 'ums_kategorien',
+    `<input type="text" id="uf-kat-add" list="uf-kats" placeholder="${t('uf_kategorie_hinzu')}" autocomplete="off"><datalist id="uf-kats">${(S.KATS || []).filter(k => !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>
+    <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('uf_nur_ohne_kat')}</label>`, !!(f.kats || f.uncategorized_flag));
+  const menu = (id, all, opts, val, name) => `<label class="fsel${val ? ' set' : ''}"><select id="${id}" aria-label="${esc(name)}" title="${esc(name)}"><option value="">${all}</option>${opts}</select></label>`;
+  return `<div class="toolbar uf-fb">${menu('uf-ent', t('alle_bereiche'), Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join(''), f.entity, t('bereich'))}
+    ${menu('uf-konto', t('uf_alle_konten'), (S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('') + konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join(''), f.account, t('konto_2'))}
+    ${period}${kats}</div>
+  <div class="toolbar uf-fb uf-fb2"><div class="seg uf-dir" role="group" aria-label="${esc(t('uf_richtung'))}"><button data-r="" class="${!f.direction ? 'on' : ''}" aria-pressed="${!f.direction}">${t('alle')}</button><button data-r="aus" class="${f.direction === 'aus' ? 'on' : ''}" aria-pressed="${f.direction === 'aus'}">${t('ausgaben')}</button><button data-r="ein" class="${f.direction === 'ein' ? 'on' : ''}" aria-pressed="${f.direction === 'ein'}">${t('einnahmen')}</button></div>
+    <button id="uf-ob" class="uf-tog${f.ohne_beleg ? ' on' : ''}" aria-pressed="${!!f.ohne_beleg}" title="${esc(t('uf_ohne_beleg_tip'))}">${t('ohne_beleg_2')}</button>
+    <span class="uf-search"><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}">${hq('umsatzfilter')}</span>
+    ${ufSet(f) ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}</div>`;
+}
 async function vUmsaetze() {
   if (!S.DATA) return noData;
-  await loadUms();
-  const f = S.uf, st = S.STATUS, konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity))));
-  // all filters always in view: what (area, year, account, search), which (direction, receipt, category state, dates), categories
-  let h = `<div class="ums-layout">${umsAccounts()}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters"><div class="toolbar">
-    <select id="uf-ent"><option value="">${t('alle_bereiche')}</option>${Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join('')}</select>
-    <select id="uf-jahr"><option value="">${t('alle_jahre')}</option>${UMS.years.map(y => `<option ${f.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
-    <select id="uf-konto"><option value="">${t('alle_konten')}</option>${(S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('')}${konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>
-    <input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}" style="min-width:220px">${hq('umsatzfilter')}
-  </div><div class="toolbar">
-    <div class="seg"><button data-r="" class="${!f.direction ? 'on' : ''}">${t('alle')}</button><button data-r="aus" class="${f.direction === 'aus' ? 'on' : ''}">${t('ausgaben')}</button><button data-r="ein" class="${f.direction === 'ein' ? 'on' : ''}">${t('einnahmen')}</button></div>
-    <span class="uf-pair"><label class="switch"><input type="checkbox" id="uf-ob" ${f.ohne_beleg ? 'checked' : ''}><i></i>${t('ohne_beleg_2')}</label>
-    <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('ohne_kategorie_2')}</label></span>
-    <span class="uf-pair"><label class="small">${t('cf_von')} <input type="date" id="uf-von" value="${esc(f.date_from)}"></label><label class="small">${t('cf_bis')} <input type="date" id="uf-bis" value="${esc(f.date_to)}"></label></span>
-  </div>
-  <div class="toolbar uf-ext">${f.ids || f.cfRows ? `<span class="chip">${esc(f.title || '')}<button class="icon ghost" data-ids-x="1" aria-label="${esc(t('entfernen'))}">✕</button></span>` : ''}
-    <span class="small muted">${t('kategorien')}</span>${f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}<button class="icon ghost" data-kat-all="1" aria-label="${esc(t('entfernen'))}">✕</button></span>`
-      : (f.kats || []).map((k, i) => `<span class="chip">${esc(CP(k))}<button class="icon ghost" data-kat-x="${i}" aria-label="${esc(t('entfernen'))}">✕</button></span>`).join('')}
-    <input type="text" id="uf-kat-add" list="uf-kats" placeholder="${t('uf_kategorie_hinzu')}" style="min-width:230px"><datalist id="uf-kats">${(S.KATS || []).filter(k => !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>
-    ${f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : ''}${f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : ''}
-    ${f.date_from || f.date_to || f.kats || f.ids || f.cfRows ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}
-  </div></div>
+  await Promise.all([loadUms(), loadUmsChart()]);
+  const f = S.uf, st = S.STATUS, side = uaGet();
+  // what came with a figure clicked elsewhere, and the categories chosen: named below the bar, each taken off by its ✕
+  const ext = (f.ids || f.cfRows ? `<span class="chip">${esc(f.title || '')}<button class="icon ghost" data-ids-x="1" aria-label="${esc(t('entfernen'))}">✕</button></span>` : '')
+    + (f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}<button class="icon ghost" data-kat-all="1" aria-label="${esc(t('entfernen'))}">✕</button></span>`
+      : (f.kats || []).map((k, i) => `<span class="chip">${esc(CP(k))}<button class="icon ghost" data-kat-x="${i}" aria-label="${esc(t('entfernen'))}">✕</button></span>`).join(''))
+    + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '') + (f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : '');
+  let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
+  ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
   <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '') + (UMS.hits ? ` · ${t('ums_summe', sumLine(UMS.sum, UMS.sum_other))}` : ''), 'ums_zeile')}</span><span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
@@ -7140,8 +7301,7 @@ function kzProgress(off) {
 // a filter as a pop-up button: what it holds on the button, its choices in a panel beneath with their name and "?" -- open while the
 // page is drawn anew (a box ticked, a year chosen: data-keep), one at a time, closed by a click elsewhere or Esc (app.css: .fpop);
 // ex: its place for the assistant, the whole attribute written out (the test finds it)
-const kzPop = (key, ex, name, value, help, body) => `<details class="fpop" id="kz-f-${key}" data-keep="kz-f-${key}" ${ex}${keepOpen('kz-f-' + key)}><summary title="${esc(name)}" aria-label="${esc(name + ': ' + value)}"><span class="fpop-v">${esc(value)}</span></summary>
-  <div class="fpop-p" role="group" aria-label="${esc(name)}"><div class="fpop-h">${esc(name)}${hq(help)}</div>${body}</div></details>`;
+const kzPop = (key, ex, name, value, help, body) => fpop('kz-f-' + key, ex, name, value, help, body);
 // the period under Kategorisieren: the running year, the year before (1 January to 31 December each -- from and to always filled,
 // the user's choice), or all; [from, to] as ISO days, '' open. On its button: the year, all years, or the days
 const kzYear = y => y ? [y + '-01-01', y + '-12-31'] : ['', ''];
@@ -8079,7 +8239,7 @@ async function route() {
   if (S.tab !== tab && location.hash && demoOn()) history.replaceState(null, '', '#overview');
   const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key;
   if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again
-  if (qs && S.tab === 'transactions') { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (p.get('year')) S.uf.year = p.get('year'); if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(null, '', '#transactions'); }
+  if (qs && S.tab === 'transactions') { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(null, '', '#transactions'); }
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (S.tab === 'log' ? 'settings' : S.tab)));          // the log: reached from the settings (and the help)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? t('immobilie') : TITLES[S.tab])}</span>`;
@@ -8563,13 +8723,19 @@ function bind(main) {
   const uf = S.uf;
   const bindF = (id, key, prop = 'value') => { const el = $(id, main); if (el) el.addEventListener('change', e => { uf[key] = e.target[prop]; S.sel.clear(); route(); }); };
   $$('[data-ids-x]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, title: '', date_from: '', date_to: ''}); S.sel.clear(); route(); }));
-  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: uf.title ? false : uf.uncategorized_flag, direction: uf.title || uf.rChart ? '' : uf.direction, rChart: false}); S.sel.clear(); route(); });
-  for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { uf[key] = el.value; uf.title = ''; S.sel.clear(); route(); }); }
+  // "Filter aufheben": every filter but area and account (what the list beside it chose)
+  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, direction: '', q: '', rChart: false}); S.sel.clear(); route(); });
+  // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
+  for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; S.sel.clear(); route(); }); }
+  $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; S.sel.clear(); route(); }));
   const ka = $('#uf-kat-add', main); if (ka) ka.addEventListener('change', () => { const v = ka.value.trim(); if (!v) return;
     const k = v.split(' › ').join(' / '); uf.kats = [...new Set([...(uf.katsLabel ? [] : uf.kats || []), k])]; Object.assign(uf, {title: '', est: false, katsLabel: '', mitOhne: false}); S.sel.clear(); route(); });
   $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false, counted: false}, uf.rChart ? {direction: '', rChart: false} : {}); S.sel.clear(); route(); }));
   $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; uf.counted = false; S.sel.clear(); route(); }));
-  bindF('#uf-ent', 'entity'); bindF('#uf-jahr', 'year'); bindF('#uf-konto', 'account'); bindF('#uf-ob', 'ohne_beleg', 'checked'); bindF('#uf-ok', 'uncategorized_flag', 'checked');
+  bindF('#uf-ent', 'entity'); bindF('#uf-konto', 'account'); bindF('#uf-ok', 'uncategorized_flag', 'checked');
+  const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { uf.ohne_beleg = !uf.ohne_beleg; S.sel.clear(); route(); });
+  const usp = $('.ua-split', main); if (usp) uaBind(usp);
+  ucBind(main);
   const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
   $$('.seg button[data-r]', main).forEach(b => b.addEventListener('click', () => { uf.direction = b.dataset.r; route(); }));
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;
@@ -8594,7 +8760,7 @@ function bind(main) {
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });
   const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(); if (!kat) return toast(t('kategorie_waehlen')); if (!confirm(t(S.sel.size === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', S.sel.size, kat))) return; try { const r = await assignCats([...S.sel], kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
-  const be = $('#bl-export', main); if (be) be.addEventListener('click', async () => { const jahr = prompt(t('jahr_leer_alle'), uf.year || new Date().getFullYear()); if (jahr === null) return; try { const r = await belegeApi('/api/receipts/export', {year: jahr, entity: uf.entity}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } });
+  const be = $('#bl-export', main); if (be) be.addEventListener('click', async () => { const [pf, pt] = ufRange(uf), jahr = prompt(t('jahr_leer_alle'), kzPeriodValue({from: pf, to: pt}).match(/^\d{4}$/) ? pf.slice(0, 4) : new Date().getFullYear()); if (jahr === null) return; try { const r = await belegeApi('/api/receipts/export', {year: jahr, entity: uf.entity}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } });
 
   // Buchungsregeln: every change marks the page unsaved and updates target/actual/difference (debounced); ⌘S saves
   const rp = $('.rules-page', main);
@@ -9923,8 +10089,9 @@ async function asUi(ev) {
     } else if (ev.action === 'transactions') {
       const f = ev.filter || {};
       const kats = Array.isArray(f.categories) && f.categories.length ? f.categories.filter(c => typeof c === 'string').slice(0, 40) : null;
-      Object.assign(S.uf, {entity: f.entity || '', year: f.year || '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, uncategorized_flag: !!f.uncategorized, direction: {out: 'aus', in: 'ein'}[f.direction] || '',
-        kats, date_from: f.from || '', date_to: f.to || '', title: '', est: false, counted: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
+      const yr = /^\d{4}$/.test(String(f.year || '')) ? kzYear(String(f.year)) : ['', ''];          // a year: its days (the period of the page)
+      Object.assign(S.uf, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, uncategorized_flag: !!f.uncategorized, direction: {out: 'aus', in: 'ein'}[f.direction] || '',
+        kats, date_from: [String(f.from || ''), yr[0]].filter(Boolean).sort().pop() || '', date_to: [String(f.to || ''), yr[1]].filter(Boolean).sort()[0] || '', title: '', est: false, counted: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
       S.sel.clear();
       if (S.tab === 'transactions') await route(); else go('#transactions');
     }

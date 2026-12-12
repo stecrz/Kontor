@@ -96,6 +96,7 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, #ums-more, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; more rows; an account of the list
+           "#uc-toggle, .ua-split, #main .uf-dir button, #uf-ob, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle); in or out; without receipt
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas
 
@@ -182,6 +183,16 @@ FILTER_SAYS = r"""(k => {
     const f = d.querySelector('#kz-von').value, e = d.querySelector('#kz-bis').value, y = f.slice(0, 4);
     const ok = !f && !e ? v === t('kz_f_alle_jahre') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
     return ok ? '' : '„' + v + '“ bei ' + f + ' – ' + e;
+  }
+  if (k === 'uf-f-period') {          // Umsätze & Belege: the same period, from its own fields
+    const f = d.querySelector('#uf-von').value, e = d.querySelector('#uf-bis').value, y = f.slice(0, 4);
+    const ok = !f && !e ? v === t('kz_f_alle_jahre') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
+    return ok ? '' : '„' + v + '“ bei ' + f + ' – ' + e;
+  }
+  if (k === 'uf-f-kats') {          // ... the categories: all, the one, how many -- "ohne Kategorie" named when only those count
+    const only = d.querySelector('#uf-ok').checked, ks = S.uf.kats || [], n = ks.length, lc = s => s.toLowerCase();
+    const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? v.startsWith(CP(ks[0])) : v.includes(String(n)));
+    return ok ? '' : '„' + v + '“ bei ' + (only ? 'nur ohne, ' : '') + n + ' Kategorien';
   }
   const m = +d.querySelector('#kz-min').value;
   return (m > 0 ? v.includes(m % 1 ? F(m) : F0(m)) : v === t('kz_f_alle_betraege')) ? '' : '„' + v + '“ bei ' + m;
@@ -705,8 +716,35 @@ class Walk:
         if not got:
             return self.do_page()
         self.note("Umschalter " + got)
+        if self.js("!!document.querySelector('.ua-split[data-cp]')") and self.rnd.random() < 0.7:
+            return self.drag_side()
         if self.press() and self.settle():
             self.check()
+
+    def drag_side(self):
+        """Umsätze & Belege: the edge of the account list dragged -- wider, narrower, or to the left (hidden), or out again: it is
+        hidden exactly when dragged past its narrowest, else as wide as dragged within its bounds, and the device keeps it so."""
+        p = self.js("(() => { const r = document.querySelector('.ua-split').getBoundingClientRect(), a = Math.max(r.top, 64), b = Math.min(r.bottom, innerHeight - 8); return b > a ? [r.left + r.width / 2, (a + b) / 2] : null; })()")
+        if not p:
+            self.note("Rand nicht im Blick, übersprungen")
+            return
+        dx = self.rnd.choice([-500, -150, -60, 60, 150, 400])
+        self.note("gezogen um %d" % dx)
+        self.note_state()
+        self.pg.mouse.move(p[0], p[1]); self.pg.mouse.down()
+        self.pg.mouse.move(p[0] + dx / 2, p[1], steps=3); self.pg.mouse.move(p[0] + dx, p[1], steps=3); self.pg.mouse.up()
+        self.rest_pointer()
+        if not self.settle():
+            return
+        bad = self.js("""(() => { const lay = document.querySelector('.ums-layout'), nav = document.querySelector('.ums-accounts'); if (!lay) return '';
+          let s = null; try { s = JSON.parse(LS.get('kontor.umsSide') || 'null'); } catch (e) {}
+          const hid = lay.classList.contains('ua-hidden'), w = nav.getBoundingClientRect().width;
+          if (!s || !!s.hidden !== hid) return 'gemerkt ' + JSON.stringify(s) + ', gezeigt ' + (hid ? 'ausgeblendet' : 'eingeblendet');
+          if (!hid && (w < UA.min - 1 || w > UA.max + 1 || Math.abs(w - Math.min(s.w, lay.clientWidth * 0.5)) > 2)) return 'Breite ' + Math.round(w) + ' bei ' + s.w;
+          return ''; })()""")
+        if bad:
+            self.problem("Kontenliste nach dem Ziehen: " + bad)
+        self.check()
 
     def do_filter(self):
         """A filter as a pop-up button (Kategorisieren: areas, period, minimum amount): opened -- it alone, its panel inside the
@@ -741,7 +779,7 @@ class Walk:
                 self.note("ab %s €" % (v or "leer"))
                 self.pg.locator("#kz-min").fill(v, timeout=4000); self.pg.keyboard.press("Enter")
             else:
-                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k))
+                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k))
                 if not got:
                     return
                 self.note(got)

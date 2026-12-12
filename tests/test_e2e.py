@@ -3252,6 +3252,71 @@ class AppTests(_AppBase):
         self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
         self.assertFalse(rows("account=" + giro)["balance_column"])
 
+    def test_balance_chart(self):
+        """The chart above the transactions (/api/transactions/balance): one account's balance at the end of each day with bookings
+        -- the column Saldo's last of that day, today's balance at the end, a pending one not counted --; with only the last months
+        read from their first day on, with everything read from the account's first booking (before it no account); a group or
+        several: their sum each day, to the cent; a period: only its days, the balance before it the day before's; depots,
+        histories from balances and another currency left out and named, never estimated; odd ids ignored, no accounts: nothing."""
+        import service
+        self.login(); self.run_and_wait()
+        giro, tr, depot = F.uid("priv.giro"), F.uid("priv.tr"), F.uid("priv.depot")
+        MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 20), -19.99, "Kiosk", "Zeitung", booked=False),
+                                    F.tx("priv.giro", date(2026, 11, 16), 0.01, "Bank", "Rundungsdifferenz"),
+                                    F.tx("priv.tr", date(2026, 11, 16), 250.0, "Bank", "Zinsen")]
+        self.app.do_run(True, False, full=True); self.wait_report()
+        led = self.app.ledger
+        curve = lambda ids, frm="", to="": self.call("/api/transactions/balance?" + urllib.parse.urlencode({"accounts": ",".join(ids), "from": frm, "to": to}))[1]
+        closing = {}
+        for x in self.call("/api/transactions?limit=5000&account=" + giro)[1]["transactions"]:          # newest first
+            if x["balance_after"] is not None and x["date"] not in closing:
+                closing[x["date"]] = x["balance_after"]
+        r = curve([giro])
+        window = core.earliest_needed(self.app.config, TODAY)          # (the tests read 24 months: the chart starts with them)
+        self.assertEqual((r["counted"], r["left_out"], r["currency"], r["start"]), (1, [], "", window.isoformat()))
+        self.assertEqual(dict(r["points"]), {d: v for d, v in closing.items() if d >= r["start"]})
+        self.assertEqual(r["points"][-1], ["2026-11-16", led.accounts[giro].balance])          # today's balance; the pending one of the 20th not in it
+        self.assertEqual((r["end"], r["opening"]), ("2026-11-16", led.balance_at(giro, window - timedelta(days=1))))
+        # a group (and the same accounts named one by one): their sum each day, to the cent
+        both = curve([tr, giro])
+        self.assertEqual(curve([F.uid("priv.liq")])["points"], [])          # (a group's own id: no account)
+        days = sorted({x.booking_date for u in (giro, tr) for x in led.transactions(u) if x.booking_date >= window})
+        self.assertEqual([p[0] for p in both["points"]], [d.isoformat() for d in days])
+        for d, v in both["points"]:
+            self.assertEqual(v, round(led.balance_at(giro, date.fromisoformat(d)) + led.balance_at(tr, date.fromisoformat(d)), 2), d)
+        self.assertEqual(both["points"][-1][1], round(led.accounts[giro].balance + led.accounts[tr].balance, 2))
+        # a period: its days only; before it the day before's
+        p = curve([giro, tr], "2026-03-10", "2026-06-30")
+        self.assertEqual((p["start"], p["end"]), ("2026-03-10", "2026-06-30"))
+        self.assertEqual(p["opening"], round(led.balance_at(giro, date(2026, 3, 9)) + led.balance_at(tr, date(2026, 3, 9)), 2))
+        self.assertEqual(p["points"], [x for x in both["points"] if "2026-03-10" <= x[0] <= "2026-06-30"])
+        self.assertEqual(curve([giro], "2027-01-01")["start"], None)          # after today, no booking: no days
+        self.assertEqual(curve([giro], "2026-05-01", "2026-04-01")["points"], [])
+        self.assertEqual(curve([giro], "kaputt", "auch")["start"], r["start"])          # an odd day: as none
+        # left out, named: a depot, a history from balances, another currency (never converted); odd ids, a group's id: ignored
+        self.assertEqual(curve([depot, giro, "../x", "kaputt", F.uid("priv")])["left_out"], [{"uuid": depot, "name": "Depot", "why": "depot"}])
+        self.assertEqual(curve([depot])["counted"], 0); self.assertEqual(curve([depot])["points"], [])
+        self.assertEqual(curve([]), {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "left_out": []})
+        led.accounts[tr].currency = "USD"
+        mixed = curve([giro, tr])
+        self.assertEqual((mixed["currency"], mixed["left_out"], mixed["points"]), ("", [{"uuid": tr, "name": "Broker Giro", "why": "currency"}], r["points"]))
+        usd = curve([tr])
+        self.assertEqual((usd["currency"], usd["points"][-1][1]), ("USD", led.accounts[tr].balance))          # alone: in its own currency
+        led.accounts[tr].currency = "EUR"
+        self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
+        self.assertEqual(curve([giro, tr])["left_out"], [{"uuid": giro, "name": "Hausbank Giro", "why": "balances"}])
+        self.app.config["balance"]["history_source"].pop(giro + " | Hausbank Giro")
+        # everything read: an account from its first booking on (before it there was none), so the sum too
+        self.app.config["balance"]["months_back"] = 0
+        first = {u: min(x.booking_date for x in led.transactions(u)) for u in (giro, tr)}
+        full = curve([giro, tr])
+        self.assertEqual((full["start"], full["opening"]), (min(first.values()).isoformat(), 0.0))
+        for d, v in full["points"]:
+            day = date.fromisoformat(d)
+            self.assertEqual(v, round(sum(led.balance_at(u, day) for u in (giro, tr) if day >= first[u]), 2), d)
+        self.assertEqual(service.balance_curve(self.app, [giro])["points"], curve([giro])["points"])
+        self.assertIn("/api/transactions/balance", service.DEMO_GET)
+
     def test_booking_by_hand(self):
         """Buchung von Hand: after the click (the request) into an offline account only, the account read right before; exactly what
         was typed, without Kontor's mark, a category only one MoneyMoney has and takes (by its path); the same form books once --
@@ -6879,14 +6944,14 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#page-title", position={"x": 4, "y": 4}); pg.wait_for_timeout(100); self.assertFalse(pg.evaluate("$('#drawer').classList.contains('open')"))
                 pg.click(F_ + " tr.det[data-kat] td:nth-child(2)"); pg.wait_for_selector("#drawer.open #cftx-page", timeout=2000)   # closed beside it, the figure at once: open (3.17.80)
                 self.assertEqual(pg.evaluate("S.tab"), "cashflow"); self.assertTrue(pg.query_selector_all("#drawer tbody tr"))
-                pg.click("#cftx-page"); pg.wait_for_selector("#uf-von")                                  # ... and from there the page, to correct
+                pg.click("#cftx-page"); pg.wait_for_selector("#uf-von", state="attached")               # ... and from there the page, to correct (the period: in its pop-up button)
                 self.assertEqual(pg.evaluate("S.uf.kats"), [kat]); self.assertEqual(pg.evaluate("S.tab"), "transactions")
                 # unclear bookings (by their ids) open the same side panel
                 pg.click("#nav a[href='#cashflow']"); pg.wait_for_selector(F_ + " tr.det")
                 pg.evaluate("""api('/api/transactions?limit=2').then(r => cfOpenTx({ids: r.transactions.map(u => u.id), months: [r.transactions[1].date.slice(0, 7), r.transactions[0].date.slice(0, 7)].sort(), title: 'unclear'}))""")
                 pg.wait_for_selector("#drawer.open #cftx-page"); self.assertEqual(pg.evaluate("S.tab"), "cashflow")
                 self.assertEqual(len(pg.query_selector_all("#drawer tbody tr")), 2); pg.click("#drawer .close")
-                pg.click("#nav a[href='#transactions']"); pg.wait_for_selector("#uf-von")
+                pg.click("#nav a[href='#transactions']"); pg.wait_for_selector("#uf-von", state="attached")
                 pg.evaluate("Object.assign(S.uf, {kats: null, date_from: '', date_to: '', title: '', est: false, ext: false})")
                 pg.click("#nav a[href='#cashflow']"); pg.wait_for_selector(F_ + " tr.det")
                 pg.click("#cf-ebene button[data-e='2']"); pg.wait_for_timeout(200)
@@ -7378,7 +7443,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#cf-heat .cf-heat-c[data-hr='%s'][data-hm='%s']" % (pg.evaluate("document.querySelector('#cf-heat .cf-heat-c[data-hr]').dataset.hr"), cell[2]))
                 pg.wait_for_selector("#drawer.open #cftx-page")
                 self.assertTrue(pg.query_selector_all("#drawer tbody tr"))
-                pg.click("#cftx-page"); pg.wait_for_selector("#uf-von")                                                   # the filter is there to change: dates and categories
+                pg.click("#cftx-page"); pg.wait_for_selector("#uf-von", state="attached")                                 # the filter is there to change: dates and categories
                 self.assertEqual(pg.input_value("#uf-von"), cell[2] + "-01"); self.assertTrue(pg.input_value("#uf-bis").startswith(cell[2] + "-"))
                 self.assertEqual(len(pg.query_selector_all(".uf-ext .chip")), len(cell[1]))
                 rows = pg.evaluate("UMS.transactions.map(u => [u.date, u.category])")
@@ -7387,7 +7452,8 @@ class BrowserTest(unittest.TestCase):
                 for dat, kat in rows:
                     self.assertTrue(dat.startswith(cell[2]), dat)
                     self.assertTrue(any(norm(kat) == norm(c) or norm(kat).startswith(norm(c) + " / ") for c in cell[1]), kat)
-                pg.fill("#uf-von", cell[2][:4] + "-01-01"); pg.dispatch_event("#uf-von", "change"); pg.wait_for_timeout(400)      # by hand: a longer period
+                self.assertIn("set", pg.get_attribute("#uf-f-period", "class"))                                       # the period set: its button stands out
+                pg.click("#uf-f-period summary"); pg.fill("#uf-von", cell[2][:4] + "-01-01"); pg.dispatch_event("#uf-von", "change"); pg.wait_for_timeout(400); pg.keyboard.press("Escape")      # by hand: a longer period
                 self.assertGreaterEqual(pg.evaluate("UMS.hits"), len(rows))
                 if len(cell[1]) > 1:
                     pg.click(".uf-ext .chip [data-kat-x]"); pg.wait_for_timeout(400)             # a category taken off
@@ -7398,15 +7464,15 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#nav a[href='#cashflow']"); pg.wait_for_selector("#cf-heat .cf-heat-n.tot")
                 pg.click("#cf-heat .cf-heat-sep ~ .cf-heat-c[data-hr] >> nth=11"); pg.wait_for_selector("#drawer.open #cftx-page")
                 self.assertTrue(all(v.startswith("-") for v in pg.eval_on_selector_all("#drawer tbody td.num", "e => e.map(x => x.textContent.trim())")))     # outgoing only
-                pg.click("#cftx-page"); pg.wait_for_selector("#uf-von")
+                pg.click("#cftx-page"); pg.wait_for_selector("#uf-von", state="attached")
                 self.assertEqual(len(pg.query_selector_all(".uf-ext .chip")), 1); self.assertIn("Ausgaben gesamt", pg.inner_text(".uf-ext .chip"))
                 self.assertTrue(all(a < 0 for a in pg.evaluate("UMS.transactions.map(u => u.amount)")))
                 pg.click("[data-kat-all]"); pg.wait_for_timeout(300); self.assertIsNone(pg.query_selector(".uf-ext .chip"))
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
                 self.assertIsNone(pg.query_selector("#uf-ext"))                                       # every filter always in view
-                pg.wait_for_selector("#uf-kat-add")                                                   # set by hand: a category of MoneyMoney
+                pg.click("#uf-f-kats summary"); pg.wait_for_selector("#uf-kat-add")                  # set by hand: a category of MoneyMoney (in its pop-up button)
                 kat = pg.evaluate("document.querySelector('#uf-kats option').value")
-                pg.fill("#uf-kat-add", kat); pg.dispatch_event("#uf-kat-add", "change"); pg.wait_for_selector(".uf-ext .chip")
+                pg.fill("#uf-kat-add", kat); pg.dispatch_event("#uf-kat-add", "change"); pg.wait_for_selector(".uf-ext .chip"); pg.keyboard.press("Escape")
                 self.assertTrue(all(norm(k2) == norm(kat) or norm(k2).startswith(norm(kat) + " / ") for k2 in pg.evaluate("UMS.transactions.map(u => u.category)")))
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
                 self.assertIsNone(pg.query_selector(".uf-ext .chip")); self.assertEqual(pg.input_value("#uf-von"), "")

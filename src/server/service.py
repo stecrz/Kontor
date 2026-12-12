@@ -73,7 +73,7 @@ from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPe
 from core import shape as shape_config
 from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
                      immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
-from model import AMOUNT_MAX, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
+from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
@@ -2961,7 +2961,7 @@ DEMO_PREFIX = "kontor-demo-"           # its data folder: a temporary folder of 
 # tests/test_security.py makes sure every request of the service is in one of them). Reading its own data, the pages, the
 # assistant's questions; never anything about this Mac, its files, programs, network, updates, access or the real Kontor.
 DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs",
-                      "/api/transactions", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
+                      "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/file", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
@@ -3939,6 +3939,108 @@ def filter_transactions(app: "App", q: dict):
     return out, counts, ums
 
 
+def from_balances(app: "App", uuid: str) -> bool:
+    """Is this account's history taken from balances (Konten & Regeln) -- its bookings do not make up its balance?"""
+    led = app.ledger
+    for ref, src in (((app.config.get("balance") or {}).get("history_source") or {}).items()):
+        try:
+            if src == "balances" and led.resolve(ref).uuid == uuid:
+                return True
+        except KeyError:
+            continue
+    return False
+
+
+CURVE_ACCOUNTS = 2000          # accounts one chart may name (more: refused, the page never asks for so many)
+
+
+def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", today: Optional[date] = None) -> dict:
+    """The balance of these accounts at the end of each day, as MoneyMoney's chart above the transactions: from today's balance
+    backwards over the booked transactions, as the column Saldo and the balance sheet count it (running_balances,
+    Ledger.month_end_balances), to the cent. Several accounts: their sum. With every transaction read (balance.months_back 0)
+    an account counts from its first booking on -- before it there was no such account, as in the balance sheet; with only the
+    last months read, the chart starts with them. Left out, never estimated: groups (their accounts count), depots and accounts
+    whose history comes from balances (no balance for each day), accounts in another currency than the chart's (never
+    converted: euros, or the one currency all of them share). frm/to: the days shown (ISO, '' open); never past today unless a
+    booking is. Answer: {start, end, opening (the balance at the end of the day before start), points [[day, balance at its
+    end], ...] for each day with a booking, currency ('' = euros), counted (accounts in the sum), left_out [{uuid, name, why}]}."""
+    led = app.ledger
+    today = today or date.today()
+    out: Dict[str, Any] = {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "left_out": []}
+    if led is None:
+        return out
+    accs: List[Account] = []
+    seen = set()
+    for u in uuids[:CURVE_ACCOUNTS]:
+        a = led.accounts.get(u)
+        if a is None or a.group or u in seen:
+            continue
+        seen.add(u)
+        why = "depot" if a.portfolio else "balances" if from_balances(app, u) else ""
+        if why:
+            out["left_out"].append({"uuid": u, "name": a.name, "why": why})
+        else:
+            accs.append(a)
+    unit_of = lambda a: (a.currency or "EUR").upper()
+    units = {unit_of(a) for a in accs}
+    unit = units.pop() if len(units) == 1 else "EUR"
+    out["left_out"] += [{"uuid": a.uuid, "name": a.name, "why": "currency"} for a in accs if unit_of(a) != unit]
+    accs = [a for a in accs if unit_of(a) == unit]
+    out["currency"] = "" if unit == "EUR" else unit
+    out["counted"] = len(accs)
+    if not accs:
+        return out
+    try:
+        lo = date.fromisoformat(frm) if frm else None
+        hi = date.fromisoformat(to) if to else None
+    except ValueError:
+        lo = hi = None
+    full = int(((app.config.get("balance") or {}).get("months_back", 0) or 0)) <= 0
+    # each account: its balance at the end of each day with bookings, before the first of them, and from when it counts
+    ends: Dict[str, Dict[date, float]] = {}
+    before: Dict[str, float] = {}
+    begins: Dict[str, Optional[date]] = {}
+    by_day: Dict[date, List[str]] = {}
+    for a in accs:
+        day_sum: Dict[date, float] = {}
+        for t in led.transactions(a.uuid):
+            day_sum[t.booking_date] = day_sum.get(t.booking_date, 0.0) + t.amount
+        bal, e = round(a.balance, 2), {}
+        for d in sorted(day_sum, reverse=True):
+            e[d] = bal
+            bal = round(bal - day_sum[d], 2)
+            by_day.setdefault(d, []).append(a.uuid)
+        ends[a.uuid], before[a.uuid] = e, bal
+        begins[a.uuid] = min(e) if e and full else None          # (an account without bookings: its balance, all along)
+    days = sorted(by_day)
+    first = min((b for b in begins.values() if b), default=None)
+    start = max([d for d in (lo, first, None if full else earliest_needed(app.config, today)) if d], default=None) \
+        or (days[0] if days else today)
+    end = max(today, days[-1]) if days else today
+    if hi is not None:
+        end = min(end, hi)
+    if start > end:
+        return out
+
+    def at_end_of(u: str, d: date) -> float:          # one account's balance at the end of day d (0 before it counts)
+        if begins[u] is not None and d < begins[u]:
+            return 0.0
+        e = ends[u]
+        past = [x for x in e if x <= d]
+        return e[max(past)] if past else before[u]
+    now = {u: at_end_of(u, start - timedelta(days=1)) for u in ends}
+    total = round(sum(now.values()), 2)
+    out.update(start=start.isoformat(), end=end.isoformat(), opening=total)
+    for d in days:
+        if d < start or d > end:
+            continue
+        for u in by_day[d]:
+            total = round(total - now[u] + ends[u][d], 2)
+            now[u] = ends[u][d]
+        out["points"].append([d.isoformat(), total])
+    return out
+
+
 def running_balances(app: "App", uuid: str) -> Optional[Dict[int, float]]:
     """An account's balance after each of its booked transactions (id -> balance), as MoneyMoney shows it beside them: from
     today's balance backwards over the bookings, newest first and within a day by id -- as the balance sheet's history from
@@ -3948,12 +4050,8 @@ def running_balances(app: "App", uuid: str) -> Optional[Dict[int, float]]:
     acc = led.accounts.get(uuid) if led is not None else None
     if acc is None or acc.group or acc.portfolio:
         return None
-    for ref, src in (((app.config.get("balance") or {}).get("history_source") or {}).items()):
-        try:
-            if src == "balances" and led.resolve(ref).uuid == uuid:
-                return None
-        except KeyError:
-            continue
+    if from_balances(app, uuid):
+        return None
     hit = getattr(app, "_running", None)
     if hit and hit[0] is led and hit[1] == uuid and hit[2] == acc.balance:
         return hit[3]
@@ -4688,6 +4786,9 @@ def make_handler(app: App):
                 return self._json(200, {"rows": [l.rstrip("\n") for l in lines[-n:]]})
             if path == "/api/transactions":
                 return self._json(200, self._umsaetze(q))
+            if path == "/api/transactions/balance":          # the chart above the transactions: these accounts' balance each day
+                ids = [u for u in str(q.get("accounts") or "").split(",") if re.fullmatch(r"[0-9A-Za-z-]{1,64}", u)]
+                return self._json(200, balance_curve(app, ids, str(q.get("from") or ""), str(q.get("to") or "")))
             if path == "/api/transaction":                   # one transaction with everything MoneyMoney gave of it (its side panel)
                 got = transaction_details(app, str(q.get("id") or ""))
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_umsatz_weg")})

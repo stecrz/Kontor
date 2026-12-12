@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.36 (2026-12-12 15:49)
+- Fahrplan: Umsätze & Belege: Kontenliste, Filter, Kontostand-Diagramm
+
 ## 3.18.35 (2026-12-12 15:33)
 - Cashflow: Gesamtcashflow kürzt Beträge unter 1.000 € nicht mehr ab (420 statt 0,4T)
 

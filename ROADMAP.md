@@ -821,6 +821,16 @@ anhängen – nie löschen.
 - **Beträge nur abkürzen, wo es Platz spart** (Nutzer, 2026-12-12): Im Gesamtcashflow stand ab 100T Gesamtgröße jeder Betrag in
   Tausend, auch kleine – „0,4T“ statt 420 ist länger und sagt weniger. Abgekürzt wird nur, wo es Platz spart: unter 1.000 € immer
   ganz, ab 1.000 in Tausend („1T“ statt 1.020, „1,1T“ statt 1.111). (umgesetzt in 3.18.35)
+- **Umsätze & Belege: Kontenliste, Filter, Kontostand-Diagramm** (Nutzer, 2026-12-12): Die Kontenliste links soll sich mit der
+  Maus breiter und schmaler ziehen und ausblenden lassen (damit Namen ganz lesbar werden), möglichst weich und ohne viele Knöpfe;
+  die Filter überarbeitet, gut aussehend und leicht verständlich, angelehnt an Kategorisieren (besonders Jahr/Zeitraum); dazu ein
+  Diagramm der taggenauen Kontostände wie in MoneyMoney, standardmäßig sichtbar, ausblendbar. Umgesetzt: der rechte Rand der Liste
+  ist der Griff (ganz nach links gezogen: ausgeblendet; Klick holt sie zurück, Doppelklick oder Enter blendet aus und ein); zwei
+  feste Filterzeilen mit Zeitraum und Kategorien als Auswahlknöpfe wie unter Kategorisieren; Diagramm über der Liste. Selbst
+  entschieden (zurückzunehmen auf Wunsch): das Diagramm folgt Bereich, Konto und Zeitraum, nicht Suche, Kategorien und Richtung (ein
+  Kontostand ist die Summe aller Buchungen); Depots, Konten mit Verlauf aus Kontoständen und Konten in einer anderen Währung als die
+  übrigen bleiben draußen und werden genannt – nie geschätzt oder umgerechnet; „Filter aufheben“ lässt Bereich und Konto stehen;
+  Breite, Ausblenden und Diagramm an/aus merkt sich jedes Gerät selbst. (umgesetzt in 3.18.36)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

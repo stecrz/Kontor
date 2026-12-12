@@ -10,23 +10,47 @@ of the chosen area that belong to an area (only theirs are in the list), hidden 
 balance as MoneyMoney reports it (a depot: its value; an account in another currency: in it, with its code); a group (bold) with
 the total of its accounts below it, in euros, other currencies each with their own total (never converted); "alle Konten" = the
 total of all accounts shown. A click shows only that account's transactions – with the column Saldo – or, on a group, those of all
-accounts below it; the account menu above shows the choice.
+accounts below it; the account menu above shows the choice. Its right edge can be dragged wider or narrower (170 px up to half the
+page) or, dragged far to the left, hides the list; a click on the edge brings it back, a double click (or Enter) hides or shows it.
+Width and whether it is hidden are kept on this device.
 
 ## transactions.filters — Filter
-First row: Bereich (one area or all), Jahr (booking year; the years that have transactions), Konto (accounts of the chosen area; a group chosen in the account list stands in it too),
-search (every word must fit: name, the whole purpose, booking text, MoneyMoney's comment, category, account name, the other
-side's IBAN and BIC, mandate reference, creditor ID, end-to-end reference; "text in quotes" = one word; an amount as written –
-"12,50" or "1.234,50" = exactly this amount in or out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the
-sign, a plain number like "75" = that amount or the number in the text). Second row: Alle /
-Ausgaben (amount below 0) / Einnahmen (0 or more); "ohne Beleg" (no receipt linked); "ohne Kategorie" (needs a category and has
-none – transfers between own accounts and accounts that need no category are left out); von/bis = booking date range, both days
-included. Third row: chosen categories as chips (each with its subcategories); opened from a chart they are set already, a chip
-"<label> – alle N Kategorien" stands for all categories of a cash flow total ("· ohne Kategorie" = transactions without a category
-in that direction count too); a chip "Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked
-elsewhere (a cash flow figure, unclear transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the
-figure clicked also counted transactions without a category that Kontor estimated into it; this list leaves those out, so its sum
-can differ from that figure. "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten &
-Regeln → Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter aufheben".
+All filters work together; what is set stands out (tinted). First row: Bereich (one area or all), Konto (accounts of the chosen
+area; a group chosen in the account list stands in it too), Zeitraum and Kategorien (pop-up buttons, below). Second row: Alle /
+Ausgaben (amount below 0) / Einnahmen (0 or more); "Ohne Beleg" (no receipt linked); search (every word must fit: name, the whole
+purpose, booking text, MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
+ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
+out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
+number in the text); "Filter aufheben" clears every filter but Bereich and Konto. Below, only when there is any: chosen categories
+as chips (each with its subcategories); opened from a chart they are set already, a chip "<label> – alle N Kategorien" stands for
+all categories of a cash flow total ("· ohne Kategorie" = transactions without a category in that direction count too); a chip
+"Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked elsewhere (a cash flow figure, unclear
+transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the figure clicked also counted
+transactions without a category that Kontor estimated into it; this list leaves those out, so its sum can differ from that
+figure. "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten & Regeln →
+Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter aufheben".
+
+## transactions.period — Zeitraum
+The booking dates shown, both days included; the button names them ("2025", "01.03.2025 – 30.06.2025", "Ab …", "Bis …", "Alle Jahre").
+A year (the years that have transactions) sets 1 January to 31 December of it; von/bis set any range. Applies to the list, its
+sum, the Excel export and the chart.
+
+## transactions.categories — Kategorien
+The categories chosen (each with its subcategories), typed or picked from MoneyMoney's categories; the button names one, or how
+many. "Nur ohne Kategorie": only transactions that need a category and have none – transfers between own accounts and accounts
+that need no category are left out; together with categories: those or none.
+
+## transactions.chart — Kontostand
+The balance at the end of every day of the period, of the accounts the list shows by area and account (the chosen account, a group's
+accounts, or all of the area) – the search, the categories, in/out and "Ohne Beleg" do not change it. Counted as the column Saldo:
+today's balance less every booked transaction after the day, to the cent; pending ones do not count. The line stays level until
+the next day with bookings and steps there to that day's closing balance; below 0 it is red. From the start of the period, or the
+first day Kontor has the accounts' history (the earliest needed for the balance sheet, or the first booking when the whole history
+is read), to its end, or today (later booked days included). Hover or touch: the date and the balance that evening. "ohne …":
+accounts left out, never estimated – a depot (its value is no sum of bookings), an account whose history comes from balances
+(Konten & Regeln), and an account in another currency than the rest (several currencies are never added; alone, an account in
+another currency is shown in it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading hides
+or shows the chart; kept on this device.
 
 ## transactions.hits — Treffer
 "N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. "(neueste K

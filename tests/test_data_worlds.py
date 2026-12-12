@@ -402,6 +402,72 @@ def check_transaction_list(t, run):
         if ref["mandate"]:
             t.assertIn(x["id"], [h["id"] for h in found(ref["mandate"])], ref["mandate"])
     check_account_list(t, run, rows, rnd)
+    check_balance_chart(t, run)
+
+
+def check_balance_chart(t, run):
+    """The chart above the transactions on this world (/api/transactions/balance): the balance at the end of each day with
+    bookings -- of one account the column Saldo's last of that day, today's balance at the end; of a group or any accounts the
+    sum, each day to the cent against the ledger's own way back (Ledger.balance_at), an account counting from its first booking
+    when everything was read; depots, histories from balances and other currencies left out (named), never estimated; a
+    period: only its days, the balance before it as the day before's."""
+    import random
+    led, cfg = run.app.ledger, run.app.config
+    rnd = random.Random(len(run.w.accounts) * 7919 + len(run.w.txs))          # (its own: the checks before keep their draws)
+    full = int(((cfg.get("balance") or {}).get("months_back", 0) or 0)) <= 0
+    by_balances = set()
+    for ref, src in ((cfg.get("balance") or {}).get("history_source") or {}).items():
+        try:
+            if src == "balances":
+                by_balances.add(led.resolve(ref).uuid)
+        except KeyError:
+            pass
+    curve = lambda ids, frm="", to="": run.call("/api/transactions/balance?" + urllib.parse.urlencode({"accounts": ",".join(ids), "from": frm, "to": to}))[1]
+    first = {u: min((x.booking_date for x in led.transactions(u)), default=None) for u in led.accounts}
+    ref = lambda u, d: 0.0 if full and first[u] and d < first[u] else led.balance_at(u, d)
+    leaves = [u for u, a in led.accounts.items() if not a.group]
+    for u in rnd.sample(leaves, min(5, len(leaves))):
+        acc, r = led.accounts[u], curve([u])
+        col = run.call("/api/transactions?limit=100000&account=" + u)[1]
+        if not col["balance_column"]:
+            t.assertEqual((r["counted"], [x["why"] for x in r["left_out"]], r["points"]), (0, ["depot" if acc.portfolio else "balances"], []), acc.name)
+            continue
+        t.assertEqual((r["counted"], r["left_out"], r["currency"]), (1, [], "" if (acc.currency or "EUR").upper() == "EUR" else acc.currency.upper()), acc.name)
+        closing = {}
+        for x in col["transactions"]:          # newest first: a day's first row with a balance is its closing balance
+            if x.get("balance_after") is not None and x["date"] not in closing:
+                closing[x["date"]] = x["balance_after"]
+        t.assertEqual(dict(r["points"]), {d: v for d, v in closing.items() if r["start"] <= d <= r["end"]}, acc.name)
+        if r["points"] and r["end"] >= max(closing):
+            t.assertEqual(r["points"][-1][1], round(acc.balance, 2), acc.name)
+    groups = [u for u, a in led.accounts.items() if a.group]
+    picks = [[x.uuid for x in led.descendants(g)] for g in rnd.sample(groups, min(2, len(groups)))]
+    picks += [rnd.sample(leaves, min(len(leaves), rnd.randint(2, 6))) for _ in range(2)]
+    for ids in picks:
+        days = sorted({x.booking_date for u in ids for x in led.transactions(u)})
+        periods = [("", "")]
+        if days:
+            a, b = sorted(rnd.sample(days, 2)) if len(days) > 1 else (days[0], days[0])
+            periods.append(((a - timedelta(days=rnd.randint(0, 40))).isoformat(), (b + timedelta(days=rnd.randint(0, 40))).isoformat()))
+        for frm, to in periods:
+            r = curve(ids, frm, to)
+            out = {x["uuid"]: x["why"] for x in r["left_out"]}
+            for u, why in out.items():
+                a = led.accounts[u]
+                t.assertEqual(why, "depot" if a.portfolio else "balances" if u in by_balances else "currency", a.name)
+                if why == "currency":
+                    t.assertNotEqual((a.currency or "EUR").upper(), r["currency"] or "EUR", a.name)
+            counted = [u for u in ids if u not in out]
+            t.assertEqual(r["counted"], len(counted), ids)
+            if not r["start"]:
+                continue
+            s, e = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+            t.assertTrue((not frm or r["start"] >= frm) and (not to or r["end"] <= to) and s <= e, (frm, to, r["start"], r["end"]))
+            t.assertEqual(r["opening"], round(sum(ref(u, s - timedelta(days=1)) for u in counted), 2), (ids, frm, to))
+            want = sorted({x.booking_date for u in counted for x in led.transactions(u) if s <= x.booking_date <= e})
+            t.assertEqual([p[0] for p in r["points"]], [d.isoformat() for d in want], (ids, frm, to))
+            for d, v in rnd.sample(r["points"], min(40, len(r["points"]))):
+                t.assertEqual(v, round(sum(ref(u, date.fromisoformat(d)) for u in counted), 2), (ids, d))
 
 
 def check_account_list(t, run, rows, rnd):
