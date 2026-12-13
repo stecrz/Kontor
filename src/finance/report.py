@@ -1540,6 +1540,15 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             kat_zu_konto[norm_cat(cat_name)] = ledger.resolve(ref).uuid
         except KeyError:
             pass
+    obj_konto: Dict[str, str] = {}                    # a property's category -> the account that holds its value (this area's)
+    for im in config.get("real_estate") or []:
+        if isinstance(im, dict) and im.get("category") and im.get("property_account") and str(im.get("area") or "") == str(area_id):
+            try:
+                u = ledger.resolve(im["property_account"]).uuid
+            except KeyError:
+                continue
+            if u in root_leaves:
+                obj_konto[norm_cat(str(im["category"]))] = u
     emp_zu_konto: Dict[str, str] = {}                 # recipient -> the account saving goes into ("extern": none in MoneyMoney)
     unsure: Dict[str, float] = {}                     # category -> amount between your areas counted as contribution/withdrawal
     for key, ref in ((kf.get("recipient_to_account") or {}).get(str(area_id)) or {}).items():
@@ -1565,11 +1574,23 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     in_root = [t for t in ledger.txs if t.account_uuid in flows and t.booked and first <= t.booking_date <= last]
 
     def takes(u: Optional[str]) -> bool:
-        """An account money can go into without a booking of its own there: one kept by its balances (a depot, an asset whose
-        balances you enter). Any other account changes by its bookings only -- saving sent there by a choice of yours (made
-        while it was kept by balances, or through the interface) would be a transfer that arrives nowhere: a rest in the
-        check. It counts as "without target account" instead, until you name one that takes it."""
-        return u in depots or (u in root_leaves and verlauf.get(u) == "balances" and roles.get(u) in ASSET_LIKE)
+        """An account a payment can belong to without a booking of its own there: an asset -- a depot, one whose balances you
+        enter, or one kept by its bookings (a property, a participation: the payment is what you paid for it, its bookings
+        say what it is worth; the difference is its change in value, paid_into). A bank account or a loan changes by its
+        bookings only: saving sent there would be a transfer that arrives nowhere -- "without target account" instead."""
+        return u in depots or (u in root_leaves and roles.get(u) in ASSET_LIKE)
+
+    def paid_into(target: str, mk: str, t: Tx) -> None:
+        """A payment counted as an investment in the asset `target` that has no booking of its own there: out of the asset's
+        change in value -- a depot's or a balance-kept asset's as their balances are read (inbound, mapped_in), an asset kept
+        by its bookings here: its bookings say its worth, less what was paid for it (a purchase cost never raised it)."""
+        if target in depots:
+            inbound[target][mk] += -t.amount
+        elif verlauf.get(target) == "balances":
+            mapped_in[target][mk] += -t.amount          # an asset kept by balances: paid in, not a correction of its balance
+        else:
+            name = nm(ledger.accounts[target])
+            R.add("valuation", name, name, mk, t.amount, account=target, kind="account", nw=True)
 
     R = Rows()
     warnings: List[str] = []
@@ -2226,10 +2247,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             if target:
                 kind = roles.get(target) if roles.get(target) in INVEST_GROUPS else "other"
                 R.add("investing", row=nm(ledger.accounts[target]), mk=mk, amount=t.amount, account=target, kind="account", nw=False, **_grp(INVEST_GROUPS, kind))
-                if target in depots:
-                    inbound[target][mk] += -t.amount
-                elif verlauf.get(target) == "balances" and roles.get(target) in ASSET_LIKE:
-                    mapped_in[target][mk] += -t.amount
+                paid_into(target, mk, t)
                 continue
             if how == "external" and cat0:               # a transfer to no account in MoneyMoney: the money leaves the net worth
                 R.add("investing", row=cat0 + " → extern", mk=mk, amount=t.amount, kind="category", nw=True, lbl=("cf_anlage_extern", cat0),
@@ -2280,6 +2298,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             key = party_key(t)
             parts = cat.split(" / ")
             c_to = next((kat_zu_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in kat_zu_konto), None)
+            if not c_to and purchase_kind(cat):           # a property's purchase below its own category: its account, by itself
+                c_to = next((obj_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in obj_konto), None)
             e_to = emp_zu_konto.get(key)
             # the costs of a purchase (notary, land transfer tax) go into no depot: without your choice they leave the net worth
             # Kontor sees, as "no account in MoneyMoney" (3.17.85; before, the area's only depot took them as paid in)
@@ -2302,11 +2322,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 zeile = "%s → %s" % (cat, nm(ledger.accounts[target]))      # (by its path where another account of the area has its name)
             R.add("investing", row=zeile, mk=mk, amount=t.amount, account=target, kind="category", nw=how == "external",
                   **({"lbl": lbl} if lbl else {}), **_saving_grp(kind, company))
-            if target in depots:
-                inbound[target][mk] += -t.amount
-            elif target and verlauf.get(target) == "balances" and roles.get(target) in ASSET_LIKE:
-                mapped_in[target][mk] += -t.amount      # an asset kept by balances: paid in, not a correction of its balance
-            elif not target and how != "external":
+            if target:
+                paid_into(target, mk, t)
+            elif how != "external":
                 no_target[mk] += t.amount
             note_recipient(t, key, cat, target, how, auto)
         elif pos == "repayment" and t.amount > 0 and t.id not in undone:
@@ -2529,7 +2547,10 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
     ckey = (getattr(ledger, "_kat_sig", None), str(bereich.get("id") or ""), back <= 0, tuple(a.uuid for a in leaves), json.dumps(roles, sort_keys=True),
             json.dumps(config.get("cashflow") or {}, sort_keys=True, default=str), tuple(months[0]) if months else None,
             tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, learned_sig, tuple(sorted(objekte.items())), props,
-            json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors")], sort_keys=True, default=str))
+            json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors"),
+                        # (a property's account takes its purchase: classify, obj_konto)
+                        [[im.get("category"), im.get("property_account"), im.get("area")] for im in config.get("real_estate") or [] if isinstance(im, dict)]],
+                       sort_keys=True, default=str))
     cache = ledger.__dict__.setdefault("_classify_cache", {})
     if ckey in cache:
         R, inbound, warn_c = copy.deepcopy(cache[ckey])        # Bereich unveraendert (z. B. Verlauf eines anderen Bereichs geaendert)
@@ -2681,9 +2702,10 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
         except KeyError:
             pass
 
-    # accounts saving can go into without a booking there (Cashflow-Positionen: the account per recipient): kept by balances
+    # accounts saving can go into without a booking there (Cashflow-Positionen: the account per recipient): the area's assets --
+    # kept by balances, or by their bookings (a property, a participation: what was paid for it; classify, takes)
     anlage_ziele = [a.uuid for a in sorted(leaves, key=lambda x: order.get(x.uuid, 10**9))
-                    if quelle.get(a.uuid) == "balances" and roles.get(a.uuid) in ASSET_LIKE]
+                    if roles.get(a.uuid) in ASSET_LIKE and (quelle.get(a.uuid) == "balances" or not a.portfolio)]
     warnings = list(rule_warnings or []) + warn_h + warn_c
     if foreign:
         warnings.append(tr("s_fremdwaehrung", ", ".join("%s (%s)" % (a.name, a.currency) for a in foreign)))

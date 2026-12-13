@@ -1055,7 +1055,8 @@ Fertig, wenn
   je Jahr aufklappbar; Immobilien behalten Kalkulation, Jahrestabelle, Soll/Ist und Dokumente;
 - jede Zahl aus den Zeilen des Cashflows entsteht und auf den Cent damit übereinstimmt (Test); Unbekanntes heißt „unbekannt“;
 - eine Beteiligung ihren Ast in MoneyMoney und ihre Darlehen kennt (wie die Immobilie Vermietungskategorie und Darlehenskonten);
-- „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt;
+- „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
+  Kategorie einer Immobilie: seit 3.18.51; Beteiligung noch über die Wahl des Kontos);
 - die empfohlenen Kategorien je Anlage denselben Ast zeigen; Hilfe, `docs/ui`, Tests mit Fällen im Nachtlauf.
 
 ## Als Nächstes (Cashflow und Kategorien)

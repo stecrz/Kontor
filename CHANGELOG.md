@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.53 (2026-12-13 17:47)
+- Cashflow: Kaufpreis und Kaufnebenkosten zählen zur Immobilie bzw. Beteiligung – nicht mehr „Anlage ohne Zielkonto“
+- Cashflow: Kauf unter der Kategorie einer Immobilie läuft von selbst auf ihr Konto; ihr Wert bleibt, was das Konto zeigt
+- Cashflow-Positionen: Konten von Immobilien und Beteiligungen als Zielkonto je Empfänger wählbar
+
 ## 3.18.52 (2026-12-13 17:36)
 - Umsätze & Belege: Alle-auswählen-Feld bleibt an, zweiter Klick wählt alle ab, „–“ bei Teilauswahl
 

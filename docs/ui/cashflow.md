@@ -72,8 +72,8 @@ value shows only the prices; without a category, or with a transfer's, Kontor re
 purchase or sale with an ISIN, a fixed deposit -- never fees, dividends or contracts of their own) and counts it in the account's row -- an estimate, listed and changed under
 Konten & Regeln → Cashflow-Positionen → Zielkonto je Empfänger; a transfer that says nothing stands under Unklar until a target is
 chosen there. The price and the purchase
-costs of a property count here too, also from a category below the property's own (never as the property's costs; a price without
-a counter-booking in the property's account goes into no depot: "Anlage ohne Zielkonto"). Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose
+costs of a property count here too, also from a category below its own (never as its costs): paid for the property once its
+account is named there, else a price without counter-booking: "Anlage ohne Zielkonto". Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose
 another account for a recipient; "… → kein Konto in MoneyMoney" = money that leaves the wealth Kontor sees). A kind's row is the sum
 of its rows. Plan columns: saving by category and loans granted planned like positions; transfers into or out of accounts,
 contributions and withdrawals not planned (0).
@@ -135,7 +135,10 @@ Geldanlagen, Tilgung, Darlehensaufnahme).
 Changes of net worth without a payment: prices of portfolios (change of the depot's value minus what was paid in), balance
 corrections of accounts kept by balances ("<Konto> / Korrektur Kontostand"), bookings of non-bank accounts without a category (with a category for income or an expense they count in its position and
 the account's other side stands under Investitionen/Finanzierung: "<Konto> / Rückzahlung", "<Konto> / Tilgung", "<Konto> / Aufnahme" for a bill booked as owed, or the asset's row), the value of a
-participation beyond the money paid in, "Anfangssaldo <Konto>" (an account starting with a balance), "Anlage ohne Zielkonto" (saving
+participation beyond the money paid in, an asset kept by its bookings less what was paid for it by a category (price and
+purchase costs under Investitionen, in the row of a property whose account is named at it or of a participation that is the
+category's target account: its bookings alone say its worth, so purchase costs lower this row instead of raising the value),
+"Anfangssaldo <Konto>" (an account starting with a balance), "Anlage ohne Zielkonto" (saving
 whose account is unknown – it offsets the rise of the depot it went into; link "Ziel festlegen"), "Darlehen ohne Konto" (a loan
 taken up or repaid by category: its debt is in none of the user's accounts, so the net worth Kontor sees moves by that amount). One row per account; a depot
 with no balance known before some month has a second row "<Depot> (vor <Monat> kein Stand)", e.g. "vor Nov 26": up to that month its first known

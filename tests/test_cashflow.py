@@ -1101,10 +1101,10 @@ class Positions(Reconciles):
         self.assertEqual(r["Sparen / ETF"]["amounts"].get("2026-02", 0.0), 0.0)
 
     def test_target_account_counts_below_too(self):
-        """The account set for a saving category counts for the categories below it -- an account that takes money without a
-        booking of its own (kept by its balances). One kept by its bookings takes nothing (a choice from before its history
-        was changed, or made through the interface): the payment stands "without target account", as with none -- its row
-        said a transfer that arrived nowhere, and the check kept a rest of the whole amount."""
+        """The account set for a saving category counts for the categories below it -- an asset: one kept by its balances,
+        and (since 3.18.51) one kept by its bookings too: the payment is what was paid for it, its bookings say its worth, the
+        difference is its change in value (before, it stood "without target account"). A bank account takes nothing without
+        a booking of its own: "without target account" -- its row said a transfer that arrived nowhere."""
         roles = {k: v[2] for k, v in ACCOUNTS.items()}
         txs = [(1, "giro", date(2026, 1, 5), 3000.0, {"cat": "Gehalt"}), (2, "giro", date(2026, 2, 5), -400.0, {"cat": "Sparen\\Bausparvertrag"})]
         cfg = {"cashflow": {"category_to_account": {"Sparen": "Auto"}}}
@@ -1112,15 +1112,26 @@ class Positions(Reconciles):
         self.assertAddsUp(data)
         z = rows(data["Privat"])["Sparen / Bausparvertrag"]
         self.assertEqual((z["account"], z["nw"]), ("auto", False))
-        data = build(txs, cfg)                                                  # "Auto" kept by its bookings: nothing arrives there
+        data = build(txs, cfg)                                                  # "Auto" kept by its bookings: paid for it, nothing booked there
         self.assertAddsUp(data)
         r = rows(data["Privat"])
-        self.assertEqual((r["Sparen / Bausparvertrag"]["account"], r["Sparen / Bausparvertrag"]["nw"]), (None, False))
-        self.assertEqual(r["Anlage ohne Zielkonto"]["amounts"]["2026-02"], -400.0)
-        self.assertEqual(data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "")          # open: "please choose"
-        # ... chosen for the recipient: open as well -- not the area's only depot in its place (you said where it went)
+        self.assertEqual((r["Sparen / Bausparvertrag"]["account"], r["Sparen / Bausparvertrag"]["nw"]), ("auto", False))
+        self.assertNotIn("Anlage ohne Zielkonto", r)
+        val = rows(data["Privat"], "valuation")["Auto"]                         # ... so its value fell by what was paid: out of its change in value
+        self.assertEqual((val["amounts"]["2026-02"], val["account"], val["nw"]), (-400.0, "auto", True))
+        self.assertEqual(data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "category")
+        data = build(txs + [(3, "auto", date(2026, 2, 20), 450.0, {"purpose": "Wert"})], cfg)      # its worth booked there: only the difference is a change in value
+        self.assertAddsUp(data)
+        self.assertEqual(rows(data["Privat"], "valuation")["Auto"]["amounts"]["2026-02"], 50.0)
+        # ... chosen for the recipient: the asset as well; a bank account takes nothing -- open, not the area's only depot in
+        # its place (you said where it went)
         who = report.party_key(next(t for t in make_ledger(txs).txs if t.id == 2))
-        for name in ("Auto", "Tagesgeld"):
+        data = build(txs, {"cashflow": {"recipient_to_account": {"g-Privat": {who: "Auto"}}}})
+        self.assertAddsUp(data)
+        r = rows(data["Privat"])
+        self.assertEqual((r["Sparen / Bausparvertrag → Auto"]["account"], rows(data["Privat"], "valuation")["Auto"]["amounts"]["2026-02"]), ("auto", -400.0))
+        self.assertEqual(data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "recipient")
+        for name in ("Tagesgeld",):
             data = build(txs, {"cashflow": {"recipient_to_account": {"g-Privat": {who: name}}}})
             self.assertAddsUp(data)
             r = rows(data["Privat"])
@@ -1313,6 +1324,55 @@ class Positions(Reconciles):
         self.assertEqual([report.purchase_kind(c) for c in ("Sparen & Anlegen / Kaufnebenkosten", "Parkweg / Kaufpreis", "Immobilie / Kauf", "Kaufpreisdarlehen / Zinsen",
                                                             "Kaufpreisdarlehen", "Einkauf", "Wertpapiere / Kauf", "Beteiligungen / Erwerb")],
                          ["costs", "price", "price", "", "", "", "", "price"])
+
+    def test_a_purchase_belongs_to_what_was_bought(self):
+        """Price and purchase costs paid for an asset kept by its bookings count as an investment in it (3.18.51; before: "without
+        target account"): a property's -- from a category below its own, by itself, once its account is named -- and a
+        participation's by the account chosen for its category. What its account says stays its worth: the costs never raised
+        it, so they stand against its change in value; the same whether the price has its counter-booking there or not."""
+        from unittest import mock
+        more = {"haus": ("Haus Parkweg", "Privat", "real_estate", None, "offline"), "bet": ("Beteiligung Extern AG", "Privat", "participations", None, "offline")}
+        im = {"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": "Vermietung\\Parkweg", "property_account": "Haus Parkweg"}
+        txs = [(1, "giro", date(2025, 1, 10), 500000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2025, 2, 1), -100000.0, {"cat": "Vermietung\\Parkweg\\Kaufpreis"}), (3, "haus", date(2025, 2, 1), 100000.0, {}),
+               (4, "giro", date(2025, 2, 3), -14000.0, {"cat": "Vermietung\\Parkweg\\Kaufnebenkosten"}),
+               (5, "giro", date(2025, 3, 5), -300.0, {"cat": "Vermietung\\Parkweg\\Kosten"}),
+               (6, "giro", date(2025, 4, 1), -200000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufpreis"}),
+               (7, "giro", date(2025, 4, 2), -3000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufnebenkosten"}),
+               (8, "bet", date(2025, 4, 20), 210000.0, {"purpose": "Wert"})]
+        cfg = {"real_estate": [im], "cashflow": {"category_to_account": {"Beteiligungen\\Extern AG": "Beteiligung Extern AG"}}}
+        with mock.patch.dict(ACCOUNTS, more):
+            data = build(txs, cfg)
+            self.assertAddsUp(data)
+            p, val = rows(data["Privat"], "investing"), rows(data["Privat"], "valuation")
+            costs = p["Vermietung / Parkweg / Kaufnebenkosten"]
+            self.assertEqual((costs["amounts"]["2025-02"], costs["account"], costs["group"], costs["nw"]), (-14000.0, "haus", "Immobilien", False))
+            self.assertEqual(sum(z["amounts"]["2025-02"] for z in p.values() if z.get("account") == "haus"), -114000.0)
+            self.assertEqual(val["Haus Parkweg"]["amounts"]["2025-02"], -14000.0)          # its account says 100.000: 14.000 paid beyond its worth
+            for cat, amount in (("Kaufpreis", -200000.0), ("Kaufnebenkosten", -3000.0)):
+                z = p["Beteiligungen / Extern AG / " + cat]
+                self.assertEqual((z["amounts"]["2025-04"], z["account"], z["group"], z["nw"]), (amount, "bet", "Beteiligungen", False), cat)
+            self.assertEqual(val["Beteiligung Extern AG"]["amounts"]["2025-04"], 7000.0)   # worth 210.000, paid 203.000
+            self.assertFalse([z for z in list(p) + list(val) if "ohne Zielkonto" in z or "extern" in z])
+            self.assertEqual(rows(data["Privat"])["Parkweg · Kosten"]["amounts"]["2025-03"], -300.0)      # what it costs to run: as before
+            # the price without a counter-booking of its own: the same rows, the same change in value (its worth booked later)
+            late = [e for e in txs if e[0] != 3] + [(3, "haus", date(2025, 2, 20), 100000.0, {"purpose": "Wert"})]
+            data = build(late, cfg)
+            self.assertAddsUp(data)
+            p = rows(data["Privat"], "investing")
+            self.assertEqual(sum(z["amounts"]["2025-02"] for z in p.values() if z.get("account") == "haus"), -114000.0)
+            self.assertEqual(rows(data["Privat"], "valuation")["Haus Parkweg"]["amounts"]["2025-02"], -14000.0)
+            # the property's account not named, or the property another area's: as before -- its costs leave the net worth
+            for other in (dict(im, property_account=None), dict(im, area="g-Kinder")):
+                data = build(txs, dict(cfg, real_estate=[other]))
+                self.assertAddsUp(data)
+                z = rows(data["Privat"], "investing")["Vermietung / Parkweg / Kaufnebenkosten → extern"]
+                self.assertEqual((z["amounts"]["2025-02"], z["account"], z["nw"]), (-14000.0, None, True))
+            # a category that is no purchase never goes into the property's account by itself
+            data = build(txs + [(9, "giro", date(2025, 5, 2), -500.0, {"cat": "Vermietung\\Parkweg\\Rücklage"})],
+                         dict(cfg, cashflow=dict(cfg["cashflow"], positions={"Vermietung / Parkweg / Rücklage": "saving"})))
+            self.assertAddsUp(data)
+            self.assertNotEqual(rows(data["Privat"], "investing")["Vermietung / Parkweg / Rücklage"]["account"], "haus")
 
     def test_buying_a_property_is_no_cost_of_it(self):
         """Price and purchase costs booked below the property's own category: an investment, not its costs -- the price finds
@@ -2855,7 +2915,8 @@ class SavingByRecipient(Reconciles):
         self.assertEqual((an[self.TWO]["how"], an[self.TWO]["proposal"]), ("", "depot2"))           # proposals by the bank of the IBAN
         self.assertEqual(an[self.ONE]["proposal"], "depot")
         self.assertEqual((an[self.ONE]["count"], an[self.ONE]["sum"], an[self.ONE]["categories"]), (1, -300.0, ["Sparen / ETF"]))
-        self.assertEqual(ds["cashflow"]["saving_targets"], ["depot", "depot2"])
+        # (what can be chosen: the area's assets -- since 3.18.51 those kept by their bookings too, a payment is what was paid for them)
+        self.assertEqual(ds["cashflow"]["saving_targets"], ["auto", "stake", "depot", "depot2"])
 
     def test_the_account_you_chose_takes_it(self):
         area, _, _ = self.data(self.txs())
@@ -3313,18 +3374,29 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
 
     def test_random_months_add_up(self):
         cfg = {"companies": [{"area": "Muster GbR", "participation": "Beteiligung an Muster GbR"}],
-               "cashflow": {"positions": {"Privatentnahme": "ignore"}}}
+               "cashflow": {"positions": {"Privatentnahme": "ignore"}, "category_to_account": {"Anschaffungen\\Oldtimer": "Auto"}}}
         for seed in F.fuzz_seeds("Cashflow"):
             txs, today, how = self.world(random.Random(seed), seed)
+            base = txs
             # what an investment pays out, in a category below the investment's own (from the seed, not the world's chance:
             # the fixed worlds stay as they were) -- investment income, never a sale of the investment ("Beteiligung", "Depot")
             paid = [("Beteiligungen\\Muster GmbH\\Ausschüttung", "Depot\\Dividenden", "Beteiligung Muster\\Gewinnanteil",
                      "Beteiligungen\\Muster GmbH\\Sonderausschüttung")[seed % 4], round(100 + seed % 9000 + (seed % 97) / 100, 2)]
             first = min(e[2] for e in txs) if txs else today
             txs = txs + [(max([e[0] for e in txs] or [0]) + 1, "giro", first, paid[1], {"cat": paid[0], "name": "Muster GmbH"})]
+            # ... and what was paid for an asset kept by its bookings (price or purchase costs, the account chosen for the branch):
+            # an investment in it, out of its change in value -- the month still adds up, nothing stands "without target account"
+            bought = ["Anschaffungen\\Oldtimer\\" + ("Kaufpreis", "Kaufnebenkosten")[seed % 2], -round(500 + seed % 70000 + (seed % 89) / 100, 2)]
+            txs = txs + [(max(e[0] for e in txs) + 1, "giro", first, bought[1], {"cat": bought[0], "name": "Verkäufer"})]
             with self.subTest(seed=seed), F.case(seed):
                 data = build(txs, cfg, today=today)
                 self.assertAddsUp(data, allow=("ue_unterwegs", "ue_ignoriert"))
+                got = rows(data["Privat"], "investing").get(bought[0].replace("\\", " / "))
+                self.assertTrue(got, "seed %d: %s" % (seed, bought[0]))
+                self.assertEqual((got["account"], got["nw"], round(sum(got["amounts"].values()), 2)), ("auto", False, bought[1]), "seed %d" % seed)
+                if seed % 4 == 0:                    # (a second world without it: the asset's change in value is lower by exactly the payment)
+                    value = lambda d: round(sum(sum(z["amounts"].values()) for z in rows(d["Privat"], "valuation").values() if z.get("account") == "auto"), 2)
+                    self.assertAlmostEqual(value(data) - value(build(base, cfg, today=today)), bought[1], 2, "seed %d" % seed)
                 got = rows(data["Privat"]).get("Kapitalerträge")
                 self.assertTrue(got, "seed %d: %s" % (seed, paid[0]))
                 self.assertAlmostEqual(round(sum(got["amounts"].values()), 2), paid[1], 2, "seed %d: %s" % (seed, paid[0]))
