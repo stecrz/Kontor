@@ -10417,6 +10417,54 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_recommended_categories_use_the_width(self):
+        """Konten & Regeln → Cashflow-Positionen, "Empfohlene Kategorien": the table as wide as its rows need, up to the whole card --
+        long names of your categories on one line where the window has room for them (it stopped at 780 px, they ran over three
+        lines); a section's words no wider than a readable line; narrower windows and the iPhone: inside the card, nothing beside it."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        geo = """() => { const t = document.querySelector('.kb-table'), card = document.querySelector('details.kb'), cs = getComputedStyle(card),
+            room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), lines = el => { const r = document.createRange(); r.selectNodeContents(el);
+              return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
+            const rows = [...t.querySelectorAll('tbody tr:not(.kb-sec)')].filter(r => r.cells[2] && r.cells[2].textContent.trim());
+            return {table: t.getBoundingClientRect().width, room, over: card.scrollWidth - card.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
+                    yours: rows.map(r => lines(r.cells[2])), longest: Math.max(...rows.map(r => r.cells[2].textContent.length)),
+                    secs: [...t.querySelectorAll('tr.kb-sec .kb-h')].map(e => e.getBoundingClientRect().width), ch: (() => { const h = t.querySelector('tr.kb-sec .kb-h'), s = document.createElement('span');
+                      s.style.cssText = 'position:absolute; white-space:nowrap; visibility:hidden'; s.textContent = '0'.repeat(100); h.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w / 100; })()}; }"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 860}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_selector(".kp-table tr[data-p]"); quiet(pg)
+                pg.evaluate("document.querySelector('details.kb').open = true"); pg.wait_for_selector(".kb-table tbody tr")
+                # your categories with long names, three per row (two named, "und 1 weitere"): each on one line
+                pg.evaluate("""kbRefresh((window.KB0 = window.KB0 || KB_EFF.slice()).flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: r.path + ' / Posten ' + i}))))""")
+                g = pg.evaluate(geo)
+                self.assertGreater(g["longest"], 70, g)                                                      # (long enough to have run over three lines before)
+                self.assertGreater(g["table"], 780, g); self.assertLessEqual(g["table"], g["room"] + 0.5, g)
+                self.assertEqual(set(g["yours"]), {1}, g)
+                self.assertTrue(g["secs"] and all(w <= 100 * g["ch"] + 1 for w in g["secs"]), g)            # a section's words: a readable line
+                self.assertLessEqual(g["over"], 0, g); self.assertLessEqual(g["page"], 0, g)
+                # longer still: a name on a second line only once the table fills the card
+                pg.evaluate("""kbRefresh((window.KB0 = window.KB0 || KB_EFF.slice()).flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: 'Privat / ' + r.path + ' / Sammelposten ' + i}))))""")
+                g = pg.evaluate(geo)
+                self.assertTrue(set(g["yours"]) == {1} or g["table"] >= g["room"] - 1, g); self.assertLessEqual(g["over"], 0, g)
+                # narrower: inside the card, nothing beside it (your names wrap only now)
+                for vp in ({"width": 900, "height": 820}, {"width": 390, "height": 844}):
+                    pg.set_viewport_size(vp); pg.wait_for_timeout(300)
+                    g = pg.evaluate(geo)
+                    self.assertLessEqual(g["table"], g["room"] + 0.5, (vp, g)); self.assertLessEqual(g["over"], 0, (vp, g)); self.assertLessEqual(g["page"], 0, (vp, g))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_account_list_beside_the_transactions(self):
         """Umsätze & Belege: the account list as in MoneyMoney (groups with their totals, accounts with their balances) where
         there is room; a click shows one account's transactions with the balance after each (without the account column), a

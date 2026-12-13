@@ -7284,7 +7284,7 @@ function kbRefresh(eff) {
     if (only && only !== side) continue;
     const mine = ps.flatMap(p => at.get(p) || []), have = mine.length > 0, cat = ps.length > 0;
     if (g !== grp) { grp = g; const how = kt(`kb_how_${g}`);
-      rows += `<tr class="kb-sec"><td colspan="3"><b>${esc(t(g))}</b>${how ? ` <span class="small muted">${esc(how)}</span>` : ''}</td></tr>`; }
+      rows += `<tr class="kb-sec"><td colspan="3"><div class="kb-h"><b>${esc(t(g))}</b>${how ? ` <span class="small muted">${esc(how)}</span>` : ''}</div></td></tr>`; }
     const names = mine.slice(0, 2).map(CP).join(', ') + (mine.length > 2 ? ' ' + t('kb_und_n', mine.length - 2) : '');
     const sub = kt(`kb_${k}_sub`), tip = kt(`kb_${KB_SAME_TIP.includes(k) ? 'more' : k}_tip`) + (have || !cat ? '' : ' ' + t('kb_anlegen'));
     rows += `<tr class="${have ? 'kb-ok' : cat ? '' : 'kb-par'}"><td class="kb-mark">${!cat ? '' : have ? '✓' : '○'}</td>`

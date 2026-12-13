@@ -195,6 +195,21 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
   return out.slice(0, 4); })()"""
 
+# Konten & Regeln → "Empfohlene Kategorien", open: as wide as its rows need, up to the whole card -- your categories' names run onto
+# a second line only once it fills the card (it stopped at 780 px, they ran over three lines), never beside the card; a section's
+# words a readable line (100 characters)
+KB_TABLE = r"""(() => { const t = document.querySelector('details.kb[open] .kb-table'); if (!t || !t.getClientRects().length) return [];
+  const card = t.closest('details.kb'), cs = getComputedStyle(card), room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), w = t.getBoundingClientRect().width, out = [];
+  if (w > room + 0.5 || card.scrollWidth > card.clientWidth + 1) out.push('breiter als die Karte: ' + Math.round(w) + ' px bei ' + Math.round(room) + ' px');
+  const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
+  const two = [...t.querySelectorAll('tbody tr:not(.kb-sec)')].filter(r => r.cells[2] && lines(r.cells[2]) > 1);
+  if (two.length && w < room - 1) out.push('umbrochen bei freiem Platz (' + Math.round(w) + ' von ' + Math.round(room) + ' px): ' + two[0].cells[2].textContent.trim().slice(0, 60));
+  const h = t.querySelector('tr.kb-sec .kb-h');
+  if (h) { const s = document.createElement('span'); s.style.cssText = 'position:absolute; white-space:nowrap; visibility:hidden'; s.textContent = '0'.repeat(100); h.appendChild(s);
+    const ch100 = s.getBoundingClientRect().width; s.remove();
+    t.querySelectorAll('tr.kb-sec .kb-h').forEach(e => { if (e.getBoundingClientRect().width > ch100 + 1) out.push('Abschnittstext breiter als 100 Zeichen: ' + Math.round(e.getBoundingClientRect().width) + ' px'); }); }
+  return out.slice(0, 3); })()"""
+
 FILTER_SAYS = r"""(k => {
   const d = document.getElementById(k), v = (d.querySelector('.fpop-v') || d.querySelector('summary')).textContent.trim();          // ("Spalten" names itself, no value)
   if (k === 'kz-f-areas') {
@@ -631,6 +646,8 @@ class Walk:
             got = self.js(UMS_TABLE)
         for x in got:
             self.problem("Umsätze: %s" % x)
+        for x in self.js(KB_TABLE):
+            self.problem("Empfohlene Kategorien: %s" % x)
         if self.c.shell:
             self.band()
         # a link into the help that leads where the "?" beside the page's title leads says nothing more (a warning may link on)

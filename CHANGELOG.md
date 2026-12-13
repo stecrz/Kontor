@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.47 (2026-12-13 16:27)
+- Konten & Regeln: Empfohlene Kategorien nutzen die volle Breite – deine Kategorien ohne Zeilenumbruch
+
 ## 3.18.46 (2026-12-13 16:19)
 - Filter-Menüs: erscheinen sofort an der richtigen Stelle, ohne kurzes Aufblitzen darunter
 - Entwicklung: Test und Nachtlauf prüfen die Lage direkt nach dem Öffnen
