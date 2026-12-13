@@ -1131,16 +1131,16 @@ Fertig, wenn
 
 ## Investitionen (Nutzer, 2026-12-13)
 Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben Rechnung: was hineinging, was zurückkam, was sie wert ist.
+Die Seite und die Rechnung gibt es (`investments.py`; Jahre als Spalten statt aufklappbar – alles auf einen Blick).
 
 Fertig, wenn
-- die Seite „Investitionen“ (bisher „Immobilien“) jede Immobilie und jede Beteiligung zeigt: Kaufpreis, Kaufnebenkosten, davon per
-  Darlehen, eigenes Geld; Erträge, laufende Kosten, Zinsen, Tilgung; Wert heute, Restschuld, Ergebnis, Vervielfachung, Rendite p. a.;
-  je Jahr aufklappbar; Immobilien behalten Kalkulation, Jahrestabelle, Soll/Ist und Dokumente;
-- jede Zahl aus den Zeilen des Cashflows entsteht und auf den Cent damit übereinstimmt (Test); Unbekanntes heißt „unbekannt“;
-- eine Beteiligung ihren Ast in MoneyMoney und ihre Darlehen kennt (wie die Immobilie Vermietungskategorie und Darlehenskonten);
+- eine Beteiligung ihre Darlehen kennt wie die Immobilie ihre Darlehenskonten (heute nur: ein Darlehen, das direkt an den
+  Verkäufer ausgezahlt wurde, und Zins-/Tilgungs-Kategorien unter ihrem Ast);
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
-  Kategorie einer Immobilie: seit 3.18.51; Beteiligung noch über die Wahl des Kontos);
-- die empfohlenen Kategorien je Anlage denselben Ast zeigen; Hilfe, `docs/ui`, Tests mit Fällen im Nachtlauf.
+  Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
+- die empfohlenen Kategorien je Anlage denselben Ast zeigen (erst, wenn der Umbau der Karte in einem anderen Chat veröffentlicht
+  ist – Wunsch des Nutzers: nicht gleichzeitig daran bauen);
+- weitere Arten von Anlagen (gewährte Darlehen, Festgeld, Sachwerte) dieselbe Rechnung bekommen, sobald der Nutzer sie braucht.
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.

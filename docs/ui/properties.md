@@ -1,9 +1,50 @@
-# properties — Immobilien
+# properties — Investitionen
+The page Investitionen: every investment (each property, each participation) with its account -- what was paid for it, what it
+cost and brought, its worth and debt, the result -- and, per property, calculations. The accounts hold booked figures (taken
+from the cash flow's rows and the balance sheet), the calculations the user's assumptions.
 Calculations of real-estate objects: per object any number of scenarios (one active) built only from the user's inputs – a
 projection, not figures from MoneyMoney – and, against MoneyMoney, a plan-vs-actual comparison. Rows are calendar years from the
 month of transfer (the first may be partial: "(n Mon.)"). Simplified: tax per partner = share × result × tax rate (no
 progression, no loss offset), depreciation linear. Amounts are signed from the object's view: income positive, costs and payments
 negative; remaining debt and value positive. Alpha: still being finished.
+
+## properties.investments — Alle Investitionen
+One row per investment, whole €: every property set up below and every account with the position Beteiligungen that holds a
+value or was ever paid for (Art: Immobilie or Beteiligung; Bereich: the area whose cash flow its payments are from). The name
+opens its account (a property's tab Ergebnis). Eingezahlt = the user's own money that went in: all of the investment's payments
+netted per month, the months below zero (shown negative; "unbekannt" when the purchase is not in the data). Zurück = the months above zero (income, withdrawals, a sale -- after
+costs, interest and repayment). Wert = the balance of its account now; Restschuld = the debt of its loans now (negative);
+Eigenkapital = Wert − Restschuld. Ergebnis = Eigenkapital + Zurück − Eingezahlt (green above zero). Vervielfachung = (Zurück +
+Eigenkapital) ÷ Eingezahlt, e.g. "1,06×". Rendite p. a. = the money-weighted yearly return (internal rate of return) of the
+monthly payments with the Eigenkapital as the last one; "–" under a full year or without money both in and back. "unbekannt" =
+the data do not say it (see properties.result); "–" = nothing. Summe: the columns' sums, "unbekannt" where a part is unknown.
+
+## properties.result — Ergebnis einer Investition
+The account of one investment by calendar year (first column Gesamt = all years; years from its first payment on), whole €, money
+out negative. Every payment row is taken from the rows of the area's cash flow, so it agrees with it to the cent:
+- Kaufpreis und Einlagen: paid for it -- transfers into its account, a purchase category whose target it is, contributions to a
+  company of the user's own; plus what a loan paid to the seller directly ("direkt, nicht über dein Konto": booked on the loan
+  and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out).
+- Kaufnebenkosten: categories named as purchase costs (notary, land transfer tax …) below its branch or into its account.
+- Darlehen ausgezahlt: drawdowns of its loans (only shown if any). Verkauf und Entnahmen: money back out of its account.
+- Erträge: rent of the property / distributions and other income in categories below its branch. Laufende Kosten: expenses
+  there. Zinsen, Tilgung: of its loans (the loan accounts linked at the property, or categories below its branch).
+- A row with several sources lists them indented (the cash flow row or the category).
+- Eigenes Geld: the sum of all payment rows -- the user's own money in (−) or back (+).
+- Wert, Restschuld (negative), Eigenkapital = Wert − Restschuld: from the balance sheet, per year at the year's end (the current
+  year: now). A loan without an account (only categories): what was taken up less what was repaid, if the drawdown is booked.
+- Ergebnis: Gesamt = Eigenkapital + Eigenes Geld (= change in value − purchase costs + income − costs − interest); per year =
+  change of the Eigenkapital in the year + that year's Eigenes Geld (the years add up to Gesamt).
+- Vervielfachung and Rendite p. a.: as in properties.investments.
+Notes below when something is "unbekannt" (never estimated): the purchase is not in the data -- no payment for it, or its
+account already held a value before the month of the first payment (bought earlier, topped up later): no Ergebnis,
+Vervielfachung, Rendite --, no account that shows its value, or repayments by category with the loan in no
+account. "Noch nichts zu zeigen": no payment and no value yet.
+
+## properties.belongs — Was zur Beteiligung zählt
+On a participation's page: the MoneyMoney categories that count for it -- those whose target account (Konten & Regeln →
+Cashflow-Positionen, Zielkonto) is its account, with all their subcategories -- or the hint that none is assigned yet; link to
+that table. A company of the user's own needs none (its contributions and withdrawals are transfers between the areas).
 
 ## properties.list — Objekte
 One card per object. Top line: its area, tag "in Planung" = its active scenario feeds the area's planning. Bold: the name. From
@@ -17,7 +58,7 @@ The object's settings, no figures: Name; Bereich (whose balance sheet and planni
 MoneyMoney category, e.g. Vermietung \ Objekt – used for Soll/Ist, the planning and the AfA under Steuer; empty: "… (automatisch)" names the category under a rental context Kontor linked by a word of the name; without any, rent and property costs without a category count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
 offline account that carries its value in the balance sheet); "In Planung übernehmen" (on: rent, costs, interest, repayment,
 remaining debt, value and distributions of the active scenario are planned for the area); Notizen. Tabs below: Kalkulation,
-Jahrestabelle, Soll/Ist, Dokumente (N = documents linked).
+Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Dokumente (N = documents linked).
 
 ## properties.calc — Kalkulation
 Scenario menu ("(aktiv)" = the active one: it counts for planning, the AfA under Steuer and the list). Left the inputs, right the

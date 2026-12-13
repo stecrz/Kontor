@@ -491,6 +491,11 @@ With planning you plan the future: a forecast for wealth and liquidity. It conti
 - The projected balance sheet per position and account is in the plan columns under Balance sheet (with “Plan”) and in the Excel export. The plan applies per area.
 - If an area's settings cannot be calculated with for once, the figures show Kontor's default; a red line at the top says so and names what cannot be read (under the notes of the overview too) – balance sheet and cash flow stay. Your settings still stand there as saved, your own monthly values under the red line: correct or delete there what is not right. Deleting always works; any other change Kontor takes again only once the entry named is in order. “Reset plan” (under Parameters) clears everything.
 
+<a id="investments"></a>
+## Investments
+
+Every investment – each property and each equity stake – with the same account: what you paid in, what came back and what it is worth today.
+
 <a id="properties"></a>
 ## Real estate
 

@@ -15,6 +15,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 from model import Ledger, accounts_from_export, tx_from_export   # noqa: E402
 import core                                                         # noqa: E402
 import report                                                       # noqa: E402
+import investments                                                  # noqa: E402
 import fixtures as F                                                # noqa: E402
 import test_worlds as W                                             # noqa: E402  (the module: pytest would run its cases here again)
 
@@ -1124,7 +1125,7 @@ class Positions(Reconciles):
 
     def test_target_account_counts_below_too(self):
         """The account set for a saving category counts for the categories below it -- an asset: one kept by its balances,
-        and (since 3.18.51) one kept by its bookings too: the payment is what was paid for it, its bookings say its worth, the
+        and (since 3.18.53) one kept by its bookings too: the payment is what was paid for it, its bookings say its worth, the
         difference is its change in value (before, it stood "without target account"). A bank account takes nothing without
         a booking of its own: "without target account" -- its row said a transfer that arrived nowhere."""
         roles = {k: v[2] for k, v in ACCOUNTS.items()}
@@ -1363,7 +1364,7 @@ class Positions(Reconciles):
                          ["costs", "price", "price", "", "", "", "", "price"])
 
     def test_a_purchase_belongs_to_what_was_bought(self):
-        """Price and purchase costs paid for an asset kept by its bookings count as an investment in it (3.18.51; before: "without
+        """Price and purchase costs paid for an asset kept by its bookings count as an investment in it (3.18.53; before: "without
         target account"): a property's -- from a category below its own, by itself, once its account is named -- and a
         participation's by the account chosen for its category. What its account says stays its worth: the costs never raised
         it, so they stand against its change in value; the same whether the price has its counter-booking there or not."""
@@ -2835,6 +2836,183 @@ class MovesAreRecognised(unittest.TestCase):
                 self.assertEqual(report.said_move(report.fold_text(text)), want, text)
 
 
+def invest(txs, cfg=None, today=TODAY):
+    """The investment accounts of a world (investments.build) by name, and the datasets by area id they were taken from."""
+    led = make_ledger(txs)
+    roles = {k: v[2] for k, v in ACCOUNTS.items()}
+    config = core.merged_config(dict({"balance": {"roles": roles}}, **(cfg or {})))
+    areas = core.bereiche_for(led, config)
+    dss = {str(b["id"]): report.build_dataset(led, config, {}, today, b, roles) for b in areas}
+    return {i["name"]: i for i in investments.build(led, config, dss, areas, roles)}, dss
+
+
+class Investments(Reconciles):
+    """The account of each investment (investments.py; the page Investitionen): what was paid for it, what it cost and brought,
+    its worth and debt, the result -- the same for a property and a participation, every payment from the rows of the cash
+    flow. All names and amounts are made up."""
+    MORE = {"haus": ("Haus Parkweg", "Privat", "real_estate", None, "offline"), "hdarl": ("Darlehen Parkweg", "Privat", "liabilities", "DE16", "bank"),
+            "bet": ("Beteiligung Extern AG", "Privat", "participations", None, "offline")}
+    CFG = {"real_estate": [{"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": "Vermietung\\Parkweg", "property_account": "Haus Parkweg",
+                            "loan_accounts": {"Bank": "Darlehen Parkweg"}}],
+           "cashflow": {"category_to_account": {"Beteiligungen\\Extern AG": "Beteiligung Extern AG"}}}
+    TXS = [(1, "giro", date(2025, 1, 10), 500000.0, {"cat": "Gehalt"}),
+           # the property: 100.000 of your own, 300.000 paid by the bank to the seller (booked on loan and property), purchase costs
+           (2, "giro", date(2025, 2, 1), -100000.0, {"cat": "Vermietung\\Parkweg\\Kaufpreis"}), (6, "haus", date(2025, 2, 1), 100000.0, {}),
+           (3, "giro", date(2025, 2, 3), -14000.0, {"cat": "Vermietung\\Parkweg\\Kaufnebenkosten"}),
+           (4, "hdarl", date(2025, 2, 1), -300000.0, {"cat": "Umbuchung"}), (5, "haus", date(2025, 2, 1), 300000.0, {"cat": "Umbuchung"}),
+           (7, "giro", date(2025, 3, 1), 1500.0, {"cat": "Vermietung\\Parkweg\\Miete"}), (8, "giro", date(2025, 3, 5), -300.0, {"cat": "Vermietung\\Parkweg\\Kosten"}),
+           (9, "giro", date(2025, 3, 30), -1200.0, {"iban": "DE16", "cat": "Umbuchung"}), (10, "hdarl", date(2025, 3, 30), 1200.0, {"iban": "DE11"}),
+           (11, "hdarl", date(2025, 3, 30), -800.0, {"purpose": "Zinsen"}), (16, "haus", date(2026, 1, 1), 20000.0, {"purpose": "Wertanpassung"}),
+           # the participation: price and costs by category, a loan kept by categories alone, a distribution, what it costs
+           (12, "giro", date(2025, 4, 1), -200000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufpreis"}),
+           (13, "giro", date(2025, 4, 2), -3000.0, {"cat": "Beteiligungen\\Extern AG\\Kaufnebenkosten"}), (14, "bet", date(2025, 4, 1), 210000.0, {"purpose": "Wert"}),
+           (20, "giro", date(2025, 4, 1), 50000.0, {"cat": "Beteiligungen\\Extern AG\\Darlehensauszahlung"}),
+           (15, "giro", date(2026, 5, 2), 12000.0, {"cat": "Beteiligungen\\Extern AG\\Ausschüttung"}),
+           (17, "giro", date(2026, 2, 2), -450.0, {"cat": "Beteiligungen\\Extern AG\\Kosten"}),
+           (18, "giro", date(2026, 3, 2), -900.0, {"cat": "Beteiligungen\\Extern AG\\Zinsen"}), (19, "giro", date(2026, 3, 2), -2000.0, {"cat": "Beteiligungen\\Extern AG\\Tilgung"})]
+
+    def assertAccount(self, inv, msg=""):
+        W.check_account(self, inv, msg)          # (what holds for every account: lines, years, own money, result)
+
+    def test_a_property_and_a_participation_have_the_same_account(self):
+        from unittest import mock
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            self.assertAddsUp(build(self.TXS, self.CFG))
+            inv, dss = invest(self.TXS, self.CFG)
+        self.assertEqual(list(inv), ["Parkweg", "Beteiligung Extern AG"])
+        p, b = inv["Parkweg"], inv["Beteiligung Extern AG"]
+        self.assertAccount(p); self.assertAccount(b)
+        total = lambda i: {k: i["lines"][k]["total"] for k in investments.CASH if i["lines"][k]["parts"]}
+        # the loan the bank paid to the seller: the price paid with it and the loan paid out -- your own money is what you paid
+        self.assertEqual(total(p), {"price": -400000.0, "purchase_costs": -14000.0, "drawdown": 300000.0, "income": 1500.0, "costs": -300.0,
+                                    "interest": -800.0, "repayment": -400.0})
+        self.assertEqual([(x["name"], x["total"], x.get("direct", False)) for x in p["lines"]["price"]["parts"]],
+                         [("Darlehen Parkweg", -300000.0, True), ("Haus Parkweg", -100000.0, False)])
+        self.assertEqual((p["kind"], p["account"], p["property"], p["loans"], p["categories"]), ("property", "haus", "p1", ["hdarl"], ["Vermietung / Parkweg"]))
+        self.assertEqual((p["own"]["total"], p["paid_in"], p["returned"], p["paid_for"], p["by_loan"]), (-114000.0, 114000.0, 0.0, 400000.0, 300000.0))
+        self.assertEqual((p["value"], p["debt"], p["equity"], p["unknown"]), (420000.0, 299600.0, 120400.0, []))
+        # the result: 20.000 more worth, less 14.000 purchase costs, plus 1.500 rent, less 300 costs and 800 interest
+        self.assertEqual((p["result"], p["multiple"], p["first"]), (6400.0, 1.06, "2025-02"))
+        self.assertEqual(p["results"], {"2025": -13600.0, "2026": 20000.0})
+        self.assertEqual(p["years"]["2025"], {"value": 400000.0, "debt": 299600.0, "equity": 100400.0})
+        self.assertGreater(p["irr"], 0)
+        self.assertEqual(total(b), {"price": -200000.0, "purchase_costs": -3000.0, "drawdown": 50000.0, "income": 12000.0, "costs": -450.0,
+                                    "interest": -900.0, "repayment": -2000.0})
+        self.assertEqual((b["kind"], b["account"], b["categories"], b["debt_by_category"]), ("participation", "bet", ["Beteiligungen / Extern AG"], True))
+        # its loan stands in no account: taken up less repaid, by its categories
+        self.assertEqual((b["value"], b["debt"], b["equity"], b["result"], b["multiple"]), (210000.0, 48000.0, 162000.0, 17650.0, 1.11))
+        self.assertEqual((b["paid_in"], b["returned"], b["years"]["2025"]["debt"]), (156350.0, 12000.0, 50000.0))
+        # every payment is a row of the cash flow: the same amounts, to the cent
+        ds = dss["g-Privat"]
+        r = rows(ds)
+        for i, key, names in ((p, "income", ["Parkweg · Miete"]), (p, "costs", ["Parkweg · Kosten"]), (p, "interest", ["Darlehen Parkweg / Zinsen"]),
+                              (p, "repayment", ["Darlehen Parkweg / Tilgung"]), (p, "purchase_costs", ["Vermietung / Parkweg / Kaufnebenkosten"]),
+                              (b, "price", ["Beteiligungen / Extern AG / Kaufpreis"]), (b, "income", ["Kapitalerträge"]), (b, "costs", ["Sonstige Ausgaben"]),
+                              (b, "drawdown", ["Darlehensaufnahme"]), (b, "repayment", ["Tilgung"]), (b, "interest", ["Zinsen"])):
+            self.assertAlmostEqual(i["lines"][key]["total"], sum(sum(r[n]["amounts"].values()) for n in names), 2, key)
+        self.assertEqual(ds["cashflow"]["noncash"], [{"month": "2025-02", "from": "hdarl", "to": "haus", "amount": 300000.0}])
+
+    def test_what_the_bookings_do_not_say_is_unknown(self):
+        from unittest import mock
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            # no account named for the property: its worth is unknown -- what its category says is still its own (the price
+            # that went into an account by a counter-booking is that account's row: not its own until the account is named)
+            cfg = dict(self.CFG, real_estate=[dict(self.CFG["real_estate"][0], property_account=None)])
+            p = invest(self.TXS, cfg)[0]["Parkweg"]
+            self.assertAccount(p)
+            self.assertEqual((p["value"], p["equity"], p["result"], p["unknown"]), (None, None, None, ["value"]))
+            self.assertEqual((p["lines"]["purchase_costs"]["total"], p["lines"]["price"]["total"], p["lines"]["income"]["total"]), (-14000.0, 0, 1500.0))
+            p = invest([e for e in self.TXS if e[0] != 6], cfg)[0]["Parkweg"]          # ... without a counter-booking: by its category
+            self.assertAccount(p)
+            self.assertEqual((p["lines"]["price"]["total"], p["paid_for"], p["unknown"]), (-100000.0, 100000.0, ["value"]))
+            # worth, but nothing paid for it in the data (bought before they begin): no result, no return
+            old = [e for e in self.TXS if e[0] not in (12, 13, 20)]
+            b = invest(old, self.CFG)[0]["Beteiligung Extern AG"]
+            self.assertAccount(b)
+            self.assertEqual((b["value"], b["paid_for"], b["result"], b["irr"]), (210000.0, 0.0, None, None))
+            self.assertIn("purchase", b["unknown"])
+            self.assertEqual(b["lines"]["income"]["total"], 12000.0)                  # (what it brought since is still there)
+            # repaid by a category, the loan itself nowhere (no account, no drawdown booked): its debt is unknown
+            b = invest([e for e in self.TXS if e[0] != 20], self.CFG)[0]["Beteiligung Extern AG"]
+            self.assertAccount(b)
+            self.assertEqual((b["debt"], b["equity"], b["result"], b["unknown"]), (None, None, None, ["debt"]))
+            # an account that holds nothing and was never paid for is no investment; one of another area is not this property's
+            inv = invest(self.TXS, self.CFG)[0]
+            self.assertNotIn("Beteiligung an Muster GbR", inv)
+            far = dict(self.CFG, real_estate=[dict(self.CFG["real_estate"][0], area="g-Kinder")])
+            p = invest(self.TXS, far)[0]["Parkweg"]
+            self.assertEqual((p["account"], p["area"], p["value"], p["own"]["total"]), (None, "g-Kinder", None, 0.0))
+
+    def test_worth_before_its_first_payment_leaves_the_purchase_unknown(self):
+        """Held before and topped up later: the worth it already had was paid for with money the data do not show -- no result
+        is drawn from the later payment alone (it would count that worth as a gain). Worth booked in the month of the payment
+        or after it: the purchase is in the data."""
+        from unittest import mock
+
+        def worth_on(day):
+            return [(14, "bet", day, e[3], e[4]) if e[0] == 14 else e for e in self.TXS]
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            b = invest(worth_on(date(2025, 2, 1)), self.CFG)[0]["Beteiligung Extern AG"]      # two months before the payment
+            self.assertAccount(b)
+            self.assertEqual((b["paid_for"], b["value"], b["equity"]), (200000.0, 210000.0, 162000.0))
+            self.assertEqual((b["result"], b["multiple"], b["irr"], b["unknown"]), (None, None, None, ["purchase"]))
+            self.assertTrue(all(v is None for v in b["results"].values()))
+            for day in (date(2025, 4, 1), date(2025, 4, 30), date(2025, 6, 1)):
+                b = invest(worth_on(day), self.CFG)[0]["Beteiligung Extern AG"]
+                self.assertAccount(b)
+                self.assertEqual((b["unknown"], b["result"]), ([], 162000.0 - 200000.0 - 3000.0 + 50000.0 + 12000.0 - 450.0 - 900.0 - 2000.0), day)
+            # the same for a property: its account held a worth before the price was paid
+            p = invest([(21, "haus", date(2025, 1, 15), 5000.0, {"purpose": "Wert"})] + self.TXS, self.CFG)[0]["Parkweg"]
+            self.assertAccount(p)
+            self.assertEqual((p["paid_for"], p["result"], p["unknown"]), (400000.0, None, ["purchase"]))
+            # money back from it before anything was paid for it: it was there before
+            sooner = [(22, "giro", date(2025, 2, 10), 700.0, {"cat": "Beteiligungen\\Extern AG\\Ausschüttung"})] + self.TXS
+            b = invest(sooner, self.CFG)[0]["Beteiligung Extern AG"]
+            self.assertAccount(b)
+            self.assertEqual((b["lines"]["income"]["total"], b["result"], b["unknown"]), (12700.0, None, ["purchase"]))
+            # ... what the purchase cost before its price was paid (the notary, say) is no sign of that
+            costs = [(23, "giro", date(2025, 2, 10), -900.0, {"cat": "Beteiligungen\\Extern AG\\Kaufnebenkosten"})] + self.TXS
+            b = invest(costs, self.CFG)[0]["Beteiligung Extern AG"]
+            self.assertAccount(b)
+            self.assertEqual((b["lines"]["purchase_costs"]["total"], b["unknown"]), (-3900.0, []))
+            # payments, but none for the purchase and no worth: what it brought is no result either
+            only = [e for e in self.TXS if e[0] not in (12, 13, 14, 19, 20)]
+            b = invest(only, self.CFG)[0]["Beteiligung Extern AG"]
+            self.assertAccount(b)
+            self.assertEqual((b["lines"]["income"]["total"], b["paid_for"], b["result"]), (12000.0, 0.0, None))
+            self.assertIn("purchase", b["unknown"])
+
+    def test_a_company_of_your_own(self):
+        """A share in a company Kontor keeps (its area): what you paid in is the price, what you took out came back -- the rows
+        "Einlage/Entnahme" of the cash flow; its worth is what the participation's account says."""
+        cfg = {"companies": [{"area": "Muster GbR", "participation": "Beteiligung an Muster GbR"}]}
+        txs = [(1, "giro", date(2025, 1, 5), 90000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2025, 2, 3), -50000.0, {"iban": "DE21"}), (3, "kk", date(2025, 2, 3), 50000.0, {"iban": "DE11"}),
+               (4, "stake", date(2025, 2, 3), 50000.0, {"purpose": "Einlage"}),
+               (5, "kk", date(2026, 3, 2), -8000.0, {"iban": "DE11"}), (6, "giro", date(2026, 3, 2), 8000.0, {"iban": "DE21"}),
+               (7, "stake", date(2026, 3, 2), -8000.0, {"purpose": "Entnahme"}), (8, "stake", date(2026, 4, 1), 10000.0, {"purpose": "Wert"})]
+        data = build(txs, cfg)
+        self.assertAddsUp(data)
+        inv, dss = invest(txs, cfg)
+        s = inv["Beteiligung an Muster GbR"]
+        self.assertAccount(s)
+        self.assertEqual((s["lines"]["price"]["total"], s["lines"]["proceeds"]["total"], s["own"]["total"]), (-50000.0, 8000.0, -42000.0))
+        self.assertEqual((s["value"], s["debt"], s["result"], s["multiple"]), (52000.0, 0.0, 10000.0, 1.2))
+        self.assertTrue(s["company"])
+        r = rows(dss["g-Privat"], "investing")
+        self.assertAlmostEqual(sum(sum(z["amounts"].values()) for z in r.values() if z.get("account") == "stake"), -42000.0, 2)
+
+    def test_the_return_per_year(self):
+        self.assertEqual(investments.irr([-1000.0] + [0.0] * 11 + [1100.0]), 10.0)
+        self.assertEqual(investments.irr([0.0, 0.0, -1000.0] + [0.0] * 23 + [1210.0]), 10.0)          # (from the first payment on)
+        self.assertEqual(investments.irr([-1000.0] + [10.0] * 11 + [1010.0]), 12.68)                 # 1 % a month
+        self.assertEqual(investments.irr([-1000.0] + [0.0] * 11 + [900.0]), -10.0)
+        self.assertIsNone(investments.irr([-1000.0] + [0.0] * 10 + [1100.0]))                        # under a full year: not put on a year
+        self.assertIsNone(investments.irr([-1000.0] + [0.0] * 11 + [-5.0]))                          # nothing came back
+        self.assertIsNone(investments.irr([1000.0] + [0.0] * 12))                                    # nothing went in
+        self.assertIsNone(investments.irr([]))
+
+
 class SavingByRecipient(Reconciles):
     """Saving that arrives as a booking on none of your accounts (a depot kept by balances): the account per recipient you
     chose, else the category's, else the only depot -- without one it never counts as a depot's gain but stands openly as
@@ -2997,7 +3175,7 @@ class SavingByRecipient(Reconciles):
         self.assertEqual((an[self.TWO]["how"], an[self.TWO]["proposal"]), ("", "depot2"))           # proposals by the bank of the IBAN
         self.assertEqual(an[self.ONE]["proposal"], "depot")
         self.assertEqual((an[self.ONE]["count"], an[self.ONE]["sum"], an[self.ONE]["categories"]), (1, -300.0, ["Sparen / ETF"]))
-        # (what can be chosen: the area's assets -- since 3.18.51 those kept by their bookings too, a payment is what was paid for them)
+        # (what can be chosen: the area's assets -- since 3.18.53 those kept by their bookings too, a payment is what was paid for them)
         self.assertEqual(ds["cashflow"]["saving_targets"], ["auto", "stake", "depot", "depot2"])
         self.assertEqual([(a["open"], a["open_categories"]) for a in ds["cashflow"]["saving_recipients"]], [(1, ["Sparen"]), (1, ["Sparen / ETF"])])
 
@@ -3597,7 +3775,8 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
 
     def test_random_months_add_up(self):
         cfg = {"companies": [{"area": "Muster GbR", "participation": "Beteiligung an Muster GbR"}],
-               "cashflow": {"positions": {"Privatentnahme": "ignore"}, "category_to_account": {"Anschaffungen\\Oldtimer": "Auto"}}}
+               "cashflow": {"positions": {"Privatentnahme": "ignore"},
+                            "category_to_account": {"Anschaffungen\\Oldtimer": "Auto", "Beteiligungen\\Muster GmbH": "Beteiligung an Muster GbR"}}}
         for seed in F.fuzz_seeds("Cashflow"):
             txs, today, how = self.world(random.Random(seed), seed)
             base = txs
@@ -3612,8 +3791,22 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
             bought = ["Anschaffungen\\Oldtimer\\" + ("Kaufpreis", "Kaufnebenkosten")[seed % 2], -round(500 + seed % 70000 + (seed % 89) / 100, 2)]
             txs = txs + [(max(e[0] for e in txs) + 1, "giro", first, bought[1], {"cat": bought[0], "name": "Verkäufer"})]
             with self.subTest(seed=seed), F.case(seed):
-                data = build(txs, cfg, today=today)
+                inv, dss = invest(txs, cfg, today)
+                data = {ds["area"]["name"]: ds for ds in dss.values()}
                 self.assertAddsUp(data, allow=("ue_unterwegs", "ue_ignoriert"))
+                # every investment's account (investments.py) of the world as it is: each line the sum of its parts and years,
+                # your own money the sum of the lines, the result the equity plus your own money -- and its payments are
+                # the cash flow's: what went into the participation's account, what a category of its branch paid out
+                for name, i in inv.items():
+                    Investments.assertAccount(self, i, "seed %d (%s): %s" % (seed, how, name))
+                stake = inv.get("Beteiligung an Muster GbR")
+                if paid[0].startswith("Beteiligungen\\Muster GmbH"):
+                    self.assertTrue(stake, "seed %d" % seed)
+                    self.assertAlmostEqual(stake["lines"]["income"]["total"], paid[1], 2, "seed %d" % seed)
+                if stake:
+                    into = sum(sum(z["amounts"].values()) for z in rows(data["Privat"], "investing").values() if z.get("account") == "stake")
+                    own = sum(x["total"] for k in ("price", "purchase_costs", "proceeds") for x in stake["lines"][k]["parts"] if not x.get("direct"))
+                    self.assertAlmostEqual(own, into, 2, "seed %d (%s)" % (seed, how))
                 got = rows(data["Privat"], "investing").get(bought[0].replace("\\", " / "))
                 self.assertTrue(got, "seed %d: %s" % (seed, bought[0]))
                 self.assertEqual((got["account"], got["nw"], round(sum(got["amounts"].values()), 2)), ("auto", False, bought[1]), "seed %d" % seed)

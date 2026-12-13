@@ -291,6 +291,7 @@ const H = {
   immo_planung: t('uebernimmt_miete_kosten_zinsen_tilgung'),
   immo_kategorie: t('vermietungskategorie_des_objekts_in_mo'),
   immo_objektkonto: t('das_offline_konto_das_den'),
+  inv_rechnung: t('h_inv_rechnung'),
   immo_darlehen_konten: t('zuordnung_der_darlehen_der_kalkulation'),
   documents: t('verknuepfungen_zu_dateien_auf_dem'),
   offline: t('als_app_auf_dem_iphone'),
@@ -302,7 +303,7 @@ const H = {
   umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {inv_rechnung: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -320,7 +321,7 @@ const HELP_AT = {als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_ab
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
-const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'properties', tax: 'tax',
+const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'investments', tax: 'tax',
   transactions: 'receipts', categories: 'categories', 'categories/doubts': 'categories-doubts', 'categories/rules': 'categories-rules', 'categories/written': 'categories-write-back', 'categories/conflicts': 'categories-conflicts', bookings: 'auto-bookings',
   setup: 'setup', accounts: 'accounts', 'accounts/areas': 'areas', 'accounts/history': 'balances', 'accounts/positions': 'categories-positions', 'accounts/rules': 'rules',
   'accounts/tax': 'tax', settings: '', 'settings/moneymoney': 'sync', 'settings/access': 'iphone', 'settings/receipts': 'receipts', 'settings/updates': 'updates',
@@ -5925,14 +5926,66 @@ function vSteuer() {
   return h;
 }
 
+// ---------------------------------------------------------------- Investitionen
+// Every investment's account (investments.py): what was paid for it, what it cost and brought, its worth and debt, the result --
+// the same table for a property (its tab "Ergebnis") and an equity stake (a page of its own: #properties/account:<uuid>).
+const invList = () => (S.DATA && S.DATA.investments) || [];
+const invHref = inv => '#properties/' + (inv.kind === 'property' ? inv.property : inv.id);
+// the payments, in the order of the account: [line, text, shown even when empty]
+const INV_LINES = [['price', 'inv_kaufpreis', 1], ['purchase_costs', 'inv_nebenkosten', 1], ['drawdown', 'inv_darlehen', 0], ['proceeds', 'inv_verkauf', 0],
+  ['income', 'inv_ertraege', 1], ['costs', 'inv_kosten', 1], ['interest', 'zinsen', 0], ['repayment', 'tilgung', 0]];
+const INV_UNKNOWN = {purchase: () => t('inv_u_purchase'), value: () => t('inv_u_value'), debt: () => t('inv_u_debt')};          // what is not known, and why
+const invNeg = v => (v == null ? null : -v);
+// a figure: what is not known says so (never a guess), nothing is a dash; `gain`: above zero green
+const invNum = (v, gain) => `<td class="num${v == null ? ' muted' : v < -0.005 ? ' neg' : gain && v > 0.005 ? ' pos' : ''}">${v == null ? esc(t('unbekannt')) : Math.abs(v) < 0.005 ? '–' : F0(v)}</td>`;
+const invTimes = v => (v == null ? '–' : FN(v) + '×'), invRate = v => (v == null ? '–' : FN(v, 1) + PCT);
+// all investments side by side, their sums below (a sum only where every part of it is known)
+function vInvestments() {
+  const L = invList(); if (!L.length) return '';
+  const sum = f => (L.some(x => f(x) == null) ? null : L.reduce((s, x) => s + f(x), 0));
+  const paid = x => (x.unknown.includes('purchase') ? null : x.paid_in);          // the purchase is not in the data: what went in is not known
+  const th = (k, tip) => `<th class="num"${tip ? ` title="${esc(t(tip))}"` : ''}>${t(k)}</th>`;
+  const cells = (paid, back, value, debt, equity, result) => invNum(invNeg(paid)) + invNum(back) + invNum(value) + invNum(invNeg(debt)) + invNum(equity) + invNum(result, true);
+  return `<div class="wrap auto" data-ex="properties.investments"><table class="plain inv-list"><thead><tr><th>${t('inv_anlage')}</th><th class="inv-n">${t('art')}</th><th class="inv-n">${t('bereich')}</th>${th('inv_eingezahlt', 'inv_eingezahlt_tip')}${th('inv_zurueck', 'inv_zurueck_tip')}${th('wert')}${th('restschuld')}${th('inv_eigenkapital')}${th('ergebnis', 'inv_ergebnis_tip')}${th('inv_faktor', 'inv_faktor_tip')}${th('inv_rendite', 'inv_rendite_tip')}</tr></thead><tbody>`
+    + L.map(x => `<tr><td><a href="${esc(invHref(x))}">${esc(x.name)}</a></td><td class="inv-n">${t(x.kind === 'property' ? 'immobilie' : 'inv_beteiligung')}</td><td class="inv-n">${esc(BN(x.area) || '–')}</td>${cells(paid(x), x.returned, x.value, x.debt, x.equity, x.result)}<td class="num">${invTimes(x.multiple)}</td><td class="num">${invRate(x.irr)}</td></tr>`).join('')
+    + (L.length > 1 ? `<tr class="sub"><td>${t('summe_label')}</td><td class="inv-n"></td><td class="inv-n"></td>${cells(sum(paid), sum(x => x.returned), sum(x => x.value), sum(x => x.debt), sum(x => x.equity), sum(x => x.result))}<td></td><td></td></tr>` : '')
+    + '</tbody></table></div>';
+}
+// one investment's account: the payments by year (a line's parts below it where it has several), your own money as their sum,
+// worth, debt and equity at each year's end, the result; below, what is unknown and why
+function invAccount(inv) {
+  if (!inv) return `<div class="note">${t('inv_keine_rechnung')}</div>`;
+  const all = Object.keys(inv.years).sort(), ys = inv.first ? all.filter(y => y >= inv.first.slice(0, 4)) : all.slice(-1);
+  const line = (label, total, per, cls, gain) => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${invNum(total, gain)}${ys.map(y => invNum(per(y), gain)).join('')}</tr>`;
+  let h = `<div class="wrap auto" data-ex="properties.result"><table class="plain inv-table"><thead><tr><th>${hq('inv_rechnung')}</th><th class="num">${t('inv_gesamt')}</th>${ys.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>`;
+  for (const [key, text, always] of INV_LINES) {
+    const l = inv.lines[key]; if (!always && !l.parts.length) continue;
+    h += line(t(text), l.total, y => l.years[y] || 0);
+    if (l.parts.length > 1 || l.parts.some(p => p.direct)) for (const p of l.parts) h += line(esc(CP(p.name)) + (p.direct ? ` <span class="muted">· ${t('inv_direkt')}</span>` : ''), p.total, y => p.years[y] || 0, 'ind1 small');
+  }
+  h += line(t('inv_eigenes_geld'), inv.own.total, y => inv.own.years[y] || 0, 'sub');
+  h += line(t('wert'), inv.value, y => inv.years[y].value) + line(t('restschuld'), invNeg(inv.debt), y => invNeg(inv.years[y].debt)) + line(t('inv_eigenkapital'), inv.equity, y => inv.years[y].equity, 'sub');
+  h += line(t('ergebnis'), inv.result, y => inv.results[y], 'sub', true);
+  const one = (text, v) => `<tr><td>${t(text)}</td><td class="num">${v}</td>${ys.length ? `<td colspan="${ys.length}"></td>` : ''}</tr>`;
+  h += one('inv_faktor', invTimes(inv.multiple)) + one('inv_rendite', invRate(inv.irr)) + '</tbody></table></div>';
+  return h + inv.unknown.map(k => `<div class="note">${INV_UNKNOWN[k]()}</div>`).join('');
+}
+// an equity stake's page: its account, and what belongs to it (set under Konten & Regeln → Cashflow-Positionen)
+function vInvestment(id) {
+  const inv = invList().find(x => x.id === id); if (!inv) return `<div class="banner err">${t('inv_nicht_gefunden')}</div>`;
+  return `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(inv.name)}</h2><span class="tag">${esc(BN(inv.area) || '')}</span></div>
+    ${inv.categories.length || !inv.company ? `<div class="note" data-ex="properties.belongs">${inv.categories.length ? t('inv_kategorien', esc(inv.categories.map(CP).join(', '))) : t('inv_ohne_kategorie')} <a href="#accounts/positions">${t('cashflow_positionen')}</a></div>` : ''}` + invAccount(inv);
+}
+
 // ---------------------------------------------------------------- Immobilien
 const IM = {edit: null, res: null, tab: 'calc', kalk: null, timer: null};
 const immoOf = id => (S.CFG.real_estate || []).find(x => String(x.id) === String(id));
 const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x.id) === String(id));
 function vImmobilien(id) {
-  if (id) return vImmobilie(id);
-  const list = S.CFG.real_estate || [];
-  let h = `<div class="toolbar"><span class="sp"></span><button id="im-new" class="small" title="${esc(t('immo_neu_tip'))}">${t('neues_objekt')}</button></div>`;
+  if (id) return id.startsWith('account:') ? vInvestment(id) : vImmobilie(id);
+  const list = S.CFG.real_estate || [], inv = vInvestments();
+  // all investments with their accounts first; below, the properties with their calculations (and the way to a new one)
+  let h = inv + `<div class="toolbar">${inv ? `<h2 style="margin:0">${t('immobilien')}</h2>` : ''}<span class="sp"></span><button id="im-new" class="small" title="${esc(t('immo_neu_tip'))}">${t('neues_objekt')}</button></div>`;
   if (!list.length) return h + `<div class="card" data-ex="properties.list"><div class="v s">${t('noch_keine_immobilie')}</div><div class="d">${t('lege_ein_objekt_an_und')}${more('setup-property')}</div></div>`;
   h += '<div class="cards k3" data-ex="properties.list">' + list.map(im => { const d = immoData(im.id) || {}; const K = d.figures || {}; const j1 = (d.years || []).find(j => j.months === 12) || (d.years || [])[0];
     return `<div class="card clickable" data-im="${esc(im.id)}" tabindex="0" style="cursor:pointer"><div class="l">${esc(BN(im.area) || im.area || '–')}${im.in_planning ? `<span class="tag">${t('in_planung')}</span>` : ''}</div><div class="v s">${esc(im.name)}</div>
@@ -5958,10 +6011,11 @@ function vImmobilie(id) {
     <label>${t('in_planung_uebernehmen_0', hq('immo_planung'))}</label><label class="switch"><input type="checkbox" id="im-plan" ${im.in_planning ? 'checked' : ''}><i></i></label>
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div class="actions"><button id="im-save-meta" class="small">${t('objekt_speichern')}</button></div></div>
-  <div class="tabs">${[['calc', t('kalkulation')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  <div class="tabs">${[['calc', t('kalkulation')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
   else if (IM.tab === 'sollist') h += vImmoSollIst(d);
+  else if (IM.tab === 'result') h += invAccount(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)));
   else h += vImmoDokumente(im);
   return h;
 }
@@ -6086,6 +6140,7 @@ async function immoCalc() {
   catch (e) { const el = $('#im-err'); if (el) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 function bindImmo(main) {
+  $$('.inv-list a', main).forEach(a => a.addEventListener('click', () => { IM.tab = 'result'; }));          // from the list of investments: to its account
   $$('.card[data-im]', main).forEach(c => { c.addEventListener('click', () => { go('#properties/' + c.dataset.im); });
     c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); go('#properties/' + c.dataset.im); } }); });
   const nw = $('#im-new', main); if (nw) nw.addEventListener('click', async () => { const name = prompt(t('name_des_objekts')); if (!name) return; const b = S.area || ((S.CFG.areas || [])[0] || {}).id || ''; try { const r = await api('/api/properties', {action: 'create', name, area: b}); S.CFG = await api('/api/config'); go('#properties/' + r.property.id); } catch (e) { toast(e.message, 5000); } });
@@ -8560,7 +8615,7 @@ function bindHilfe(main) {
 }
 
 // ---------------------------------------------------------------- Steuerung
-const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('immobilien'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
+const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 async function route() {
   if (DIRTY.on && location.hash !== DIRTY.hash) {
     if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
@@ -8578,7 +8633,7 @@ async function route() {
   if (qs && S.tab === 'transactions') { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(null, '', '#transactions'); }
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (S.tab === 'log' ? 'settings' : S.tab)));          // the log: reached from the settings (and the help)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
-  $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? t('immobilie') : TITLES[S.tab])}</span>`;
+  $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? t(S.sub.startsWith('account:') ? 'inv_beteiligung' : 'immobilie') : TITLES[S.tab])}</span>`;
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   $('#bereich-seg').classList.toggle('hidden', !(S.DATA && Object.keys(S.DATA.areas || {}).length > 1 && ['overview', 'balance', 'cashflow', 'planning'].includes(S.tab)));

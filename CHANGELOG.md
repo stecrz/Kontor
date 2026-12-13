@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.70 (2026-12-13 21:02)
+- Investitionen: Seite (bisher Immobilien) zeigt jede Immobilie und Beteiligung mit derselben Rechnung – eingezahlt, zurück, Wert, Restschuld, Ergebnis, Vervielfachung, Rendite p. a.
+- Investitionen: Rechnung je Anlage nach Jahren (Kaufpreis, Nebenkosten, Erträge, Kosten, Zinsen, Tilgung); bei Immobilien als Reiter „Ergebnis“
+- Investitionen: steht der Kauf nicht in den Daten, heißt das Ergebnis „unbekannt“
+
 ## 3.18.69 (2026-12-13 20:45)
 - Cashflow-Positionen: „Umschichtungen ohne Gegenbuchung“ statt „Zielkonto je Empfänger“ – nur Offenes sichtbar, Zugeordnetes eingeklappt
 - Cashflow-Positionen: „Kein Konto in MoneyMoney“ für eine ganze Kategorie wählbar

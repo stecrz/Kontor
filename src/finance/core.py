@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
 from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
+import investments
 import realestate
 import categorize
 from report import COST_WORDS, POS, PROPERTY_CONTEXT, ROLES, account_roles, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, purchase_kind, deposit_category, transfer_check
@@ -1980,6 +1981,11 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         elif r:
             entry["error"] = r["error"]
         immobilien.append(entry)
+    try:                                             # every investment's account, from the cash flows just built
+        anlagen = investments.build(ledger, config, datasets, bereiche, roles)
+    except Exception:  # pragma: no cover
+        log.exception("Investments failed")
+        anlagen = []
     for bid, ds in datasets.items():
         if "error" not in ds:
             log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s)", str(bid)[:8],
@@ -2016,6 +2022,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
                           lambda: build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, immo_res))))[1],
         "depots": portfolio_summary(ledger, bereiche),
         "real_estate": immobilien,
+        "investments": anlagen,
         "budgets": budgets,
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "_katstats_cache", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),

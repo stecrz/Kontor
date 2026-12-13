@@ -1765,6 +1765,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 continue
             openings.append((u, fm, op))
     pairs: List[Tuple[date, date, float, str, str]] = []
+    noncash: List[dict] = []                              # moved between two accounts that are no bank accounts: no payment, no row
     seen_pair: Set[int] = set()
     paired: Set[int] = set()
     # A contribution or withdrawal between two of your areas that you also booked against a manual account of this area (your
@@ -2165,6 +2166,10 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             continue
         if role != "cash":
             if o is not None or t.id in part_done:
+                if o is not None and t.amount > 0 and roles.get(o.account_uuid) not in ("cash", "ignore"):
+                    # e.g. a loan the bank paid to the seller, booked on the loan and on the property: no money of yours moved,
+                    # so the cash flow shows nothing -- kept for the investment's account (investments.py: paid by the loan)
+                    noncash.append({"month": mk, "from": o.account_uuid, "to": t.account_uuid, "amount": t.amount})
                 continue                                 # the other side (or the bank account) shows the transfer
             own_row(t, acc, role, mk)
             continue
@@ -2424,6 +2429,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     if unclear:
         warnings.append(trn("s_n_umbuchungen_unklar", unclear))
     R.pairs = pairs
+    R.noncash = noncash
     R.paired = paired
     R.reasons = {"ignored": dict(ignored), "ignored_ids": dict(ignored_ids)}
     R.mapped_in = {u: dict(v) for u, v in mapped_in.items()}
@@ -2746,7 +2752,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                    "liquid_net_worth": liquid_nw, "positions": {r: role_label(r) for r in pos_sums}, "outside": ausserhalb},
         "cashflow": {"sections": sektionen, "reconciliation": ueberleitung, "saving_recipients": list(getattr(R, "saving_recipients", None) or []),
                          "uncertain": dict(getattr(R, "uncertain", None) or {}),
-                         "saving_targets": anlage_ziele, "cf_ids": cf_ids},
+                         "saving_targets": anlage_ziele, "noncash": list(getattr(R, "noncash", None) or []), "cf_ids": cf_ids},
         "loan_config": loans_cfg,
         "accounts_inactive": sorted(inactive),
         "accounts_inactive_auto": sorted(inactive_auto),

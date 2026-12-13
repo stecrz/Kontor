@@ -10728,6 +10728,119 @@ class PageLogicBrowserTest(unittest.TestCase):
             pg.fill("#login-pw2", "sehr-geheimes-passwort")
         pg.click("#login-btn"); wait_shell(pg)
 
+    def test_investments_each_with_its_account(self):
+        """Investitionen: every property and every equity stake in one table, each with its account -- the payments from the
+        cash flow (the same figures, to the cent), worth and debt from the balance sheet, "unbekannt" where the data do not
+        say it; a property's account is its tab Ergebnis, a stake's a page of its own; on the iPhone kind and area give way
+        to the figures. All names and amounts are made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg",
+                               "property_account": F.uid("ga.immo") + " | Immobilie Parkweg",
+                               "loan_accounts": {"Verkäufer": F.uid("ga.vd") + " | Verkäuferdarlehen"}}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties"); self._sign_in(pg, True)
+                pg.wait_for_selector(".inv-list")
+                ds = store.load("dataset.json")
+                inv = {i["name"]: i for i in ds["investments"]}
+                self.assertEqual(list(inv)[0], "Parkweg")                                  # properties first, then the stakes
+                park = inv["Parkweg"]
+                self.assertEqual((park["kind"], park["area"], park["account"], park["loans"]), ("property", F.uid("ga"), F.uid("ga.immo"), [F.uid("ga.vd")]))
+                # its payments are the cash flow's: the rent of the property's row, the interest and repayment of its loan
+                rows = {z["row"]: z for sec in ds["areas"][F.uid("ga")]["cashflow"]["sections"] for z in sec["rows"]}
+                self.assertGreater(park["lines"]["income"]["total"], 0)
+                self.assertAlmostEqual(park["lines"]["income"]["total"], sum(rows["Parkweg · Miete"]["amounts"].values()), 2)
+                self.assertAlmostEqual(park["lines"]["costs"]["total"], sum(rows["Parkweg · Kosten"]["amounts"].values()), 2)
+                for key, kind in (("interest", "interest"), ("repayment", "repayment")):
+                    self.assertAlmostEqual(park["lines"][key]["total"], sum(sum(z["amounts"].values()) for z in rows.values()
+                                                                             if z.get("account") == F.uid("ga.vd") and z.get("kind") == kind), 2, key)
+                self.assertAlmostEqual(park["own"]["total"], sum(park["lines"][k]["total"] for k in park["lines"]), 2)
+                self.assertEqual((park["value"], park["debt"], park["equity"]), (1500000.0, 1200000.0, 300000.0))
+                self.assertEqual((park["result"], park["unknown"]), (None, ["purchase"]))      # bought before the data begin: no result
+                self.assertEqual(pg.inner_text("#page-title .pt"), "Investitionen")
+                self.assertEqual(pg.inner_text("#nav a[href='#properties'] span"), "Investitionen")
+                head = pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].map(th => th.innerText.trim())")
+                self.assertEqual(head, ["Anlage", "Art", "Bereich", "Eingezahlt", "Zurück", "Wert", "Restschuld", "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
+                table = pg.evaluate("[...document.querySelectorAll('.inv-list tbody tr')].map(tr => [...tr.cells].map(td => td.innerText.trim()))")
+                self.assertEqual(table[0][:3] + table[0][5:9], ["Parkweg", "Immobilie", "Alpha GbR", "1.500.000", "-1.200.000", "300.000", "unbekannt"])
+                self.assertEqual([r[0] for r in table], ["Parkweg", "Beteiligung an Alpha GbR", "Beteiligung an Beta GbR", "Summe"])
+                self.assertEqual(table[1][1:3], ["Beteiligung", "Privat"])
+                self.assertEqual(table[-1][8], "unbekannt")                               # a sum with an unknown part is unknown
+                self.assertEqual((table[0][3], table[-1][3]), ("unbekannt", "unbekannt"))   # no payment for the purchase in the data: what went in is not known
+                whole = lambda v: pg.evaluate("v => F0(v)", v)
+                for row, i in zip(table, ds["investments"]):                              # ... each row: what its account says
+                    self.assertEqual(row[3], "unbekannt" if "purchase" in i["unknown"] else whole(-i["paid_in"]) if i["paid_in"] else "–", i["name"])
+                    self.assertEqual(row[8], "unbekannt" if i["result"] is None else whole(i["result"]) if round(i["result"]) else "–", i["name"])
+                self.assertTrue(all(pg.evaluate("[...document.querySelectorAll('.inv-list thead th[title]')].map(th => th.title.length > 20)")))
+                # a known result as it is written: times with two places, the return with one, a gain green, a loss red
+                self.assertEqual(pg.evaluate("[invTimes(1.2), invTimes(null), invRate(7.34), invRate(null)]"), ["1,20×", "–", "7,3 %", "–"])
+                self.assertEqual(pg.evaluate("[invNum(1234.4, true), invNum(-1234.4, true), invNum(1234.4), invNum(0), invNum(null)].map(h => { const d = document.createElement('table'); d.innerHTML = '<tr>' + h + '</tr>'; const c = d.querySelector('td'); return [c.className, c.innerText || c.textContent]; })"),
+                                 [["num pos", "1.234"], ["num neg", "-1.234"], ["num", "1.234"], ["num", "–"], ["num muted", "unbekannt"]])
+                self.assertTrue(pg.query_selector("#im-new"))                             # the properties and the way to a new one: below
+                # the property's account: its tab "Ergebnis" -- the same figures, year by year; what is unknown says why
+                pg.click(".inv-list a >> text=Parkweg"); pg.wait_for_selector(".inv-table")
+                self.assertEqual(pg.evaluate("location.hash"), "#properties/o1")
+                self.assertEqual(pg.inner_text(".tabs button.on"), "Ergebnis")
+                acc = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.inv-table tbody tr')].map(tr => [tr.cells[0].innerText.trim(), [...tr.cells].slice(1).map(td => td.innerText.trim())]))")
+                # (a line of loans or of a sale only where there is one: nothing was paid on this loan, so no interest row)
+                self.assertEqual(list(acc), ["Kaufpreis und Einlagen", "Kaufnebenkosten", "Erträge", "Laufende Kosten", "Eigenes Geld", "Wert", "Restschuld",
+                                             "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
+                self.assertEqual(acc["Erträge"][0], whole(park["lines"]["income"]["total"]))
+                self.assertEqual(acc["Eigenes Geld"][0], whole(park["own"]["total"]))
+                self.assertEqual((acc["Wert"][0], acc["Restschuld"][0], acc["Eigenkapital"][0], acc["Ergebnis"][0]), ("1.500.000", "-1.200.000", "300.000", "unbekannt"))
+                years = pg.evaluate("[...document.querySelectorAll('.inv-table thead th')].map(th => th.innerText.trim())")
+                self.assertEqual(years[1], "Gesamt"); self.assertEqual(years[2:], sorted(years[2:])); self.assertTrue(years[2:])
+                self.assertEqual(sum(float(x.replace(".", "").replace("–", "0")) for x in acc["Erträge"][1:]), float(acc["Erträge"][0].replace(".", "")))
+                self.assertIn("Kaufpreis unbekannt", pg.inner_text("#main"))
+                self.assertTrue(pg.query_selector(".inv-table .hq"))                      # its "?" leads to the help's section
+                self.assertEqual(pg.get_attribute(".inv-table .hq", "data-help"), "investments")
+                pg.click(".toolbar a[href='#properties']"); pg.wait_for_selector(".inv-list")
+                # a stake's account: a page of its own (a company of your own needs no category: no hint)
+                pg.click(".inv-list a >> text=Beteiligung an Alpha GbR"); pg.wait_for_selector(".inv-table")
+                self.assertTrue(pg.evaluate("location.hash").startswith("#properties/account:"))
+                self.assertEqual(pg.inner_text("#page-title .pt"), "Beteiligung")
+                self.assertIn("Beteiligung an Alpha GbR", pg.inner_text("#main .toolbar"))
+                self.assertFalse(pg.query_selector("[data-ex='properties.belongs']"))
+                stake = inv["Beteiligung an Alpha GbR"]
+                acc = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.inv-table tbody tr')].map(tr => [tr.cells[0].innerText.trim(), [...tr.cells].slice(1).map(td => td.innerText.trim())]))")
+                self.assertEqual(acc["Kaufpreis und Einlagen"][0], whole(stake["lines"]["price"]["total"]))
+                self.assertEqual(acc["Wert"][0], whole(stake["value"]))
+                pg.reload(); pg.wait_for_selector(".inv-table")                           # its address opens it again
+                self.assertIn("Beteiligung an Alpha GbR", pg.inner_text("#main .toolbar"))
+                pg.goto(url + "#properties/account:nothing"); pg.wait_for_selector("#main .banner.err")
+                self.assertIn("Anlage nicht gefunden", pg.inner_text("#main"))
+                # English, and the iPhone: kind and area give way to the figures
+                pg.goto(url + "#properties"); pg.wait_for_selector(".inv-list")
+                pg.evaluate("api('/api/language', {language: 'en'}).then(() => localStorage.setItem('kontor.lang', 'en'))"); pg.reload(); pg.wait_for_selector(".inv-list")
+                head = pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].map(th => th.innerText.trim())")
+                self.assertEqual(head[:5] + head[8:], ["Investment", "Type", "Area", "Paid in", "Returned", "Result", "Multiple", "Return p.a."])
+                self.assertIn("Equity stake", pg.inner_text(".inv-list")); self.assertIn("unknown", pg.inner_text(".inv-list"))
+                pg.evaluate("api('/api/language', {language: 'de'}).then(() => localStorage.setItem('kontor.lang', 'de'))")
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector(".inv-list")
+                self.assertEqual(pg.inner_text("#page-title .pt"), "Investitionen")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.inv-list .inv-n')].filter(el => getComputedStyle(el).display !== 'none').length"), 0)
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)       # the page itself never scrolls sideways
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_transactions_list_as_in_moneymoney(self):
         """Umsätze & Belege: a column's heading orders the list (again: the other way round, aria-sort says how), "weitere anzeigen"
         shows more rows where the page shows only the first, the sum of the matches and of a selection, a row's details show what

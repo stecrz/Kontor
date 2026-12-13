@@ -13,7 +13,7 @@ Die Startseite: die wichtigsten Grafiken auf einen Blick – ohne Tabellen und o
 - **Vermögensstruktur**: der letzte abgeschlossene Monat – links das Vermögen als Kacheln, rechts, was dafür steht: Nettovermögen und Schulden im selben Maßstab; je Kachel Betrag und Veränderung zum Vorjahr (nur wo der Stand vor einem Jahr bekannt ist). Keine Bilanzsumme: bei einer Gesellschaft fehlt, was auf keinem Konto steht (Ware, offene Rechnungen, Rückstellungen).
 - **Monatlicher Cashflow**: die letzten zwölf abgeschlossenen Monate – Einnahmen und andere Zuflüsse nach oben, Ausgaben und Abflüsse nach unten; der gestrichelte Strich zeigt die Veränderung der Zahlungsmittel.
 - **Vermögensbrücke**: woher die Veränderung des Nettovermögens in diesen zwölf Monaten kam.
-- **Vermögensaufbau**: je Baustein – Beteiligungen, Immobilien (nach ihren Darlehen, wenn sie unter Immobilien verknüpft sind), Liquidität & Anlagen, übrige Schulden – der Wert und die Veränderung in zwölf Monaten, aufgeteilt in Geldfluss (Einlagen, Käufe, Sparen, Tilgung) und Wertänderung. Ist für ein Konto zu Beginn kein Stand bekannt, steht „unbekannt“.
+- **Vermögensaufbau**: je Baustein – Beteiligungen, Immobilien (nach ihren Darlehen, wenn sie unter Investitionen verknüpft sind), Liquidität & Anlagen, übrige Schulden – der Wert und die Veränderung in zwölf Monaten, aufgeteilt in Geldfluss (Einlagen, Käufe, Sparen, Tilgung) und Wertänderung. Ist für ein Konto zu Beginn kein Stand bekannt, steht „unbekannt“.
 
 Ein Klick auf eine Grafik öffnet ihre Stelle in Bilanz oder Cashflow. Rechts unten steht unter **Offen**, was zu tun ist (z. B. Umsätze ohne Kategorie, Konten ohne bestätigte Zuordnung, ein verfügbares Update) – ein Klick auf einen Punkt öffnet die Seite, auf der er sich erledigen lässt. Ist nichts offen, fehlt der Kasten, und der Vermögensaufbau nimmt seinen Platz.
 
@@ -158,7 +158,7 @@ Wie du eine Immobilie – Wohnung oder Haus – kaufst und in MoneyMoney buchst:
 - **Kaufnebenkosten** (Grunderwerbsteuer, Notar, Grundbuch, Makler): entweder als Gegenbuchung ins Konto der Immobilie – dann gehören sie zu ihrem Wert – oder unter einer Kategorie wie „Sparen & Anlegen › Kaufnebenkosten“: Kontor zählt sie als Investition, nicht als Kosten, und ohne [Zielkonto](#positions-recipients) als Geld, das das Vermögen verlässt. Das gilt auch unter der Kategorie der Immobilie selbst: „Vermietung › Parkweg › Kaufpreis“ und „… › Kaufnebenkosten“ erkennt Kontor am Namen als Kauf, nicht als Kosten des Objekts, und rechnet beides von selbst der Immobilie zu, sobald bei ihr das Konto für ihren Wert gewählt ist – als Investition in sie; der Wert bleibt, was ihr Konto zeigt (Nebenkosten erhöhen ihn nicht, sie stehen als Wertänderung dagegen) – im Cashflow, im Soll/Ist der Immobilie und in der Steuerübersicht (Anschaffungskosten sind keine Werbungskosten, sie laufen über die AfA).
 - **Mietkaution**: Eine Kaution, die du vom Mieter bekommst, ist keine Miete, sondern Geld, das du schuldest. Am saubersten ein Offline-Konto „Kaution ‹Mieter›“ mit der Position **Verbindlichkeiten** und zum Eingang die Gegenbuchung dort (minus) – im Cashflow eine Aufnahme, bei der Rückgabe eine Tilgung, in der Bilanz steht die Schuld. Legst du sie auf ein eigenes Kautionskonto bei der Bank an, ist das eine gewöhnliche Umbuchung. Ohne Konto geht auch eine Kategorie mit „Kaution“ im Namen (etwa „Vermietung › Parkweg › Kaution“): Kontor zählt sie als Aufnahme und Tilgung, nicht als Miete – auch im Soll/Ist und in der Steuerübersicht. Zahlst du selbst als Mieter eine Kaution, zählt „Mietkaution“ unter Sparen & Anlegen (du bekommst sie zurück); als Konto: Position Forderungen.
 - **Miete und Kosten**: je vermietetem Objekt eine Kategorie unter **Vermietung**, etwa „Vermietung › Parkweg › Miete“ und „… › Hausgeld“ ([Empfohlene Kategorien](#categories-tree)); dasselbe Muster liest die [Steuer](#tax). Selbst bewohnt: die Kategorie „Wohnen“.
-- **Rendite und Plan**: unter [Immobilien](#properties) je Objekt eine Kalkulation; verknüpft mit dem Konto der Immobilie, den Darlehenskonten und der Vermietungskategorie vergleicht sie Soll und Ist. In der Planung geht es vom tatsächlichen Stand weiter: Restschuld und Wert beginnen bei dem, was die Konten zeigen – eine Sondertilgung, die die Kalkulation nicht kennt, senkt also die geplanten Zinsen (bei jährlicher Abrechnung ab dem nächsten Januar) –, Rate, Zinssatz und Wertentwicklung kommen aus der Kalkulation. Unter Konten & Regeln → Steuer ordnest du jedes Darlehen seinem Objekt zu (Schuldzinsen).
+- **Rendite und Plan**: unter [Investitionen](#properties) je Objekt eine Kalkulation; verknüpft mit dem Konto der Immobilie, den Darlehenskonten und der Vermietungskategorie vergleicht sie Soll und Ist. In der Planung geht es vom tatsächlichen Stand weiter: Restschuld und Wert beginnen bei dem, was die Konten zeigen – eine Sondertilgung, die die Kalkulation nicht kennt, senkt also die geplanten Zinsen (bei jährlicher Abrechnung ab dem nächsten Januar) –, Rate, Zinssatz und Wertentwicklung kommen aus der Kalkulation. Unter Konten & Regeln → Steuer ordnest du jedes Darlehen seinem Objekt zu (Schuldzinsen).
 
 <a id="sync"></a>
 ## Synchronisierung
@@ -404,7 +404,7 @@ Der Cashflow hat eine feste Gliederung; deine Kategorien aus MoneyMoney zählen 
 - **Automatisch** – wie die Kategorie darüber, sonst Kontors Vorschlag nach dem Namen (etwa „Einkommen › Rückzahlung Finanzamt“ → Erstattungen, „Sparen“ → Sparen & Anlegen).
 - Eine gewählte Position gilt auch für alle Kategorien darunter, solange sie keine eigene haben.
 - **Sparen & Anlegen** zählt nicht als Ausgabe; unter **Zielkonto** wählst du daneben das Konto, in das das Geld fließt (nur bei dieser Position und nur nötig, wo dort „fehlt – bitte wählen“ steht; genauer je Empfänger, siehe unten). **Umbuchung** – Geld zwischen deinen Konten oder Bereichen, weder Einnahme noch Ausgabe – sucht die Gegenbuchung. **Einlagen & Entnahmen** – Geld von und an Mitgesellschafter außerhalb deiner Bereiche – zählt in der Firma zur Finanzierung, privat zu den Beteiligungen. **Nicht berücksichtigen** nimmt die Kategorie ganz heraus: Ihr Betrag zählt in keiner Zeile und steht als Abweichung im Abgleich mit der Bilanz (mit diesem Grund) – nur für Ausnahmen wie eine Fehlbuchung, die sich später aufhebt.
-- Kategorien einer Immobilie (Immobilien → Vermietungskategorie) haben im Cashflow eigene Zeilen „Miete“ und „Kosten“. Auf der Kategorie der Immobilie selbst entscheidet das Vorzeichen jeder Buchung, eine Unterkategorie zählt nach ihrer Summe – so mindert eine Erstattung unter „Kosten“ die Kosten, statt als Miete zu zählen.
+- Kategorien einer Immobilie (Investitionen → Objekt → Vermietungskategorie) haben im Cashflow eigene Zeilen „Miete“ und „Kosten“. Auf der Kategorie der Immobilie selbst entscheidet das Vorzeichen jeder Buchung, eine Unterkategorie zählt nach ihrer Summe – so mindert eine Erstattung unter „Kosten“ die Kosten, statt als Miete zu zählen.
 
 **gemischt?** neben einer Kategorie: Einzelne Zahlungen darin sind viel größer als die übrigen (mindestens 5.000 € und das Zehnfache der üblichen) – etwa Kaufpreis und Darlehensauszahlung in der Kategorie einer Immobilie neben der Miete. Im Cashflow zählt alles einer Kategorie in ihrer Position; der Kauf zählte so als Kosten, die Auszahlung als Miete. Ein Klick auf den Hinweis zeigt die Zahlungen; gehören sie nicht dazu, gib ihnen in MoneyMoney eine eigene Kategorie (etwa unter Sparen & Anlegen bzw. Darlehen). Gehören sie dazu (eine große Reparatur), klick **Passt so** – dann meldet Kontor sie nicht mehr. Geprüft wird, was als Einnahme oder Ausgabe zählt, in Bereichen, die du nicht kategorisierst, nur die Kategorien einer Immobilie; auch die Übersicht nennt sie unter Offen.
 
@@ -435,7 +435,7 @@ Die Planung plant jede Position und die Kategorien darin; ein Budget aus MoneyMo
 | Kaution – vom Mieter erhalten (am besten als eigenes Konto, siehe [Immobilie einrichten](#setup-property)) oder als Mieter gezahlt | erhalten: Aufnahme und Tilgung; gezahlt: Sparen & Anlegen – nie Miete oder Wohnen |
 | Firma: Umsatzerlöse, Wareneinkauf, Personal, Raumkosten, Betriebskosten, Umsatzsteuer | jeweils die gleichnamige (Raumkosten: Wohnen) |
 | Firma: Gesellschafter › Einlagen, Ausschüttungen – Mitgesellschafter außerhalb deiner Bereiche | Einlagen & Entnahmen |
-| Immobilie ‹Name› – je vermietete Immobilie; Unterkategorien wie Miete und Kosten nach Wunsch, empfohlen bei Erstattungen (Hausgeld-, Nebenkostenabrechnung) | die Zeilen der Immobilie (Immobilien → Vermietungskategorie): Miete zu den Einnahmen, Kosten zu den Ausgaben |
+| Immobilie ‹Name› – je vermietete Immobilie; Unterkategorien wie Miete und Kosten nach Wunsch, empfohlen bei Erstattungen (Hausgeld-, Nebenkostenabrechnung) | die Zeilen der Immobilie (Investitionen → Objekt → Vermietungskategorie): Miete zu den Einnahmen, Kosten zu den Ausgaben |
 | Kauf einer Anlage – Immobilie, Firmenanteile … – samt Nebenkosten (Notar, Grunderwerbsteuer, Makler); als Unterkategorie der Immobilie die Position selbst wählen | Sparen & Anlegen, Zielkonto: das Konto der Immobilie bzw. Beteiligung |
 | Umbuchung | Umbuchung – zwischen deinen Konten und Bereichen, auch Einlagen und Entnahmen |
 
@@ -504,10 +504,36 @@ Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidit
 - Die fortgeschriebene Bilanz je Position und Konto steht in den Planspalten unter Bilanz (mit „Plan“) und im Excel-Export. Der Plan gilt je Bereich.
 - Lässt sich mit den Einstellungen eines Bereichs einmal nicht rechnen, zeigen die Zahlen Kontors Standard; eine rote Zeile oben sagt das und nennt, was sich nicht lesen lässt (auch unter den Hinweisen der Übersicht) – Bilanz und Cashflow bleiben. Deine Einstellungen stehen weiter da wie gespeichert, deine eigenen Monatswerte unter der roten Zeile: Berichtige oder lösche dort, was nicht stimmt. Löschen geht immer; eine andere Änderung nimmt Kontor erst wieder an, wenn der genannte Eintrag in Ordnung ist. „Plan zurücksetzen“ (unter Parameter) räumt alles ab.
 
+<a id="investments"></a>
+## Investitionen
+
+Jede Anlage – jede Immobilie und jede Beteiligung – mit derselben Rechnung: was du hineingezahlt hast, was zurückkam und was sie heute wert ist. Oben stehen alle nebeneinander; ein Klick auf den Namen öffnet die Rechnung nach Jahren (bei einer Immobilie der Reiter **Ergebnis**).
+
+| Zeile | Was sie zeigt |
+|---|---|
+| Kaufpreis und Einlagen | was für die Anlage gezahlt wurde – auch der Teil, den die Bank direkt an den Verkäufer gezahlt hat (er steht zugleich unter „Darlehen ausgezahlt“) |
+| Kaufnebenkosten | Notar, Grunderwerbsteuer, Grundbuch, Makler |
+| Verkauf und Entnahmen | was aus der Anlage zurückkam |
+| Erträge, Laufende Kosten | Miete bzw. Ausschüttungen; was die Anlage laufend kostet |
+| Zinsen, Tilgung | ihrer Darlehen |
+| **Eigenes Geld** | die Summe aller Zahlungen: unterm Strich von dir hinein (−) oder zu dir zurück (+) |
+| Wert, Restschuld, **Eigenkapital** | aus der Bilanz: das Konto der Anlage und ihre Darlehen, je Jahr zum Jahresende; Wert − Restschuld ist, was dir davon gehört |
+| **Ergebnis** | dieser Anteil + eigenes Geld: was die Anlage bis heute gebracht hat – Wertzuwachs plus Erträge, abzüglich Nebenkosten, Kosten und Zinsen |
+| Vervielfachung | (Zurückgeflossenes + heutiger Anteil) ÷ Eingezahltes |
+| Rendite p. a. | jährliche Rendite auf dein eigenes Geld nach dem Zeitpunkt jeder Zahlung (interner Zinsfuß); erst ab einem vollen Jahr |
+
+Jede Zahlung ist eine Zeile des [Cashflows](#cash-flow) – die Rechnung stimmt damit auf den Cent überein. Zur Anlage zählt:
+
+- **Immobilie**: was unter ihrer Vermietungskategorie gebucht ist, was in ihr Konto (Wert) floss und was ihre Darlehenskonten zeigen – alles am Objekt gewählt.
+- **Beteiligung**: jedes Konto mit der Position Beteiligungen. Wähle es unter Konten & Regeln → [Cashflow-Positionen](#positions-recipients) als Zielkonto ihrer Kategorie (etwa „Beteiligungen › Muster AG“ mit Sparen & Anlegen): Dann zählen alle Unterkategorien dazu – Kaufpreis, Kaufnebenkosten, Ausschüttung, Kosten, Zinsen, Tilgung. Bei einer eigenen Gesellschaft kommen Einlagen und Entnahmen von selbst.
+- Ein Darlehen, das die Bank direkt an den Verkäufer gezahlt hat (auf Darlehens- und Anlagekonto gebucht, siehe [Immobilie einrichten](#setup-property)), gehört von selbst zur Anlage.
+
+**unbekannt** steht, wo die Daten es nicht sagen – Kontor schätzt nichts: kein Ergebnis, wenn der Kauf nicht in den Daten steht – keine Zahlung dafür, oder die Anlage hatte schon vor der ersten Zahlung einen Wert (früher gekauft, später aufgestockt); kein Wert ohne Konto der Anlage; keine Restschuld, wenn die Tilgung nur über eine Kategorie läuft und das Darlehen in keinem Konto steht.
+
 <a id="properties"></a>
 ## Immobilien
 
-Ein Mietobjekt (Wohnung, Haus) kalkulieren und seine Rendite sehen: je Objekt beliebig viele Kalkulationen (Szenarien), eine davon aktiv. Eingaben:
+Unter Investitionen je Mietobjekt (Wohnung, Haus) auch die Vorausrechnung: ein Objekt kalkulieren und seine Rendite sehen: je Objekt beliebig viele Kalkulationen (Szenarien), eine davon aktiv. Eingaben:
 
 - Kaufpreis und Übergang; Nebenkosten (Grunderwerbsteuer, Notar, Grundbuch, Makler; sofort abziehbare Posten getrennt); Gebäudeanteil und AfA-Satz oder Restnutzungsdauer.
 - Nettokaltmiete und Umlage, Leerstand, Mietanpassung (Indexmiete nach VPI mit Weitergabefaktor und Schwelle, fester Satz oder keine); nicht umlagefähige Kosten und Rücklage (mit VPI oder festem Satz).

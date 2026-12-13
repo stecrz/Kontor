@@ -3193,7 +3193,7 @@ class Assistant:
         ds = self._ds()
         props, names = ds.get("real_estate") or [], ds.get("area_names") or {}
         if not props:
-            return {"properties": [], "note": "no property has been calculated yet (page %s)" % tr("immobilien")}
+            return {"properties": [], "note": "no property has been calculated yet (page %s)" % tr("investitionen")}
         want = str(a.get("property") or "").strip().lower()
         hits = [p_ for p_ in props if want in str(p_.get("name") or "").lower()] if want else props
         if not hits:
@@ -3228,7 +3228,7 @@ class Assistant:
                     e["calculated_vs_actual"] = (p_.get("target_actual") or [])[-6:]
             out.append(e)
         return {"properties": out, "note": "the user's own calculation on the page %s (assumptions, not booked figures); yields and ratios as fractions (0.045 = 4.5 %%); %s"
-                % (tr("immobilien"), "year=YYYY gives any single year" if one else "name one property for its years and for calculated against actual")}
+                % (tr("investitionen"), "year=YYYY gives any single year" if one else "name one property for its years and for calculated against actual")}
 
     def t_get_categories(self, a: dict, ctx: dict) -> Any:
         """MoneyMoney's categories as Kontor counts them: where each stands in the cash flow, its budget, how much ran through it."""

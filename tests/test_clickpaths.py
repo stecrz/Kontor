@@ -1054,13 +1054,14 @@ class Walk:
         self.check()
 
     def do_open(self):
-        """Something that opens: a figure, a row, a card, a field -- clicked, or focused and Enter. A side window that opens is
-        looked at, closed (Esc, its ✕ or a click beside it) and, now and then, opened again: it shows what it showed."""
+        """Something that opens: a figure, a row, a card, a field, an investment in the list of all (its account: a page of its
+        own) -- clicked, or focused and Enter. A side window that opens is looked at, closed (Esc, its ✕ or a click beside it)
+        and, now and then, opened again: it shows what it showed."""
         if self.tab() not in SHOWING:
             return self.do_page()
         if self.c.selects and self.tab() == "transactions" and self.rnd.random() < 0.35 and self.select():
             return
-        got = self.pick("""[...document.querySelectorAll('#main td, #main th, #main .nm, #main .ov-card, #main .kpi, #main .cf-heat-c, #main .cf-heat-n, #main .cf-br-row, #main a.ka-tx, #main [tabindex="0"], #main .card[data-im]')]
+        got = self.pick("""[...document.querySelectorAll('#main td, #main th, #main .nm, #main .ov-card, #main .kpi, #main .cf-heat-c, #main .cf-heat-n, #main .cf-br-row, #main a.ka-tx, #main .inv-list a, #main [tabindex="0"], #main .card[data-im]')]
             .filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()) && getComputedStyle(el).cursor === 'pointer' && !el.querySelector('input, select, textarea, button') && !el.closest('input, select, textarea, button, label, .bk-rej, [data-cmd-s]'))""")
         if not got:
             return self.do_toggle()

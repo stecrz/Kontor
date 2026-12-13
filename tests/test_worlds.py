@@ -47,6 +47,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 from model import Ledger, accounts_from_export, tx_from_export   # noqa: E402
 import core                                                         # noqa: E402
 import report                                                       # noqa: E402
+import investments                                                  # noqa: E402
 import fixtures as F                                                # noqa: E402
 
 TODAY = date(2026, 6, 20)
@@ -633,15 +634,48 @@ class World:
         s = self.settings()
         return core.merged_config(s), dict(s["balance"]["roles"])
 
-    def datasets(self):
+    def datasets(self, with_investments=False):
+        """The datasets by area name -- with_investments: and every investment's account taken from them (investments.py)."""
         led = self.ledger()
         config, roles = self.config()
-        return {b["name"]: report.build_dataset(led, config, {}, self.today, b, dict(roles)) for b in core.bereiche_for(led, config)}
+        areas = core.bereiche_for(led, config)
+        data = {b["name"]: report.build_dataset(led, config, {}, self.today, b, dict(roles)) for b in areas}
+        if with_investments:
+            return data, investments.build(led, config, {str(b["id"]): data[b["name"]] for b in areas}, areas, dict(roles))
+        return data
 
     def describe(self):
         areas = ", ".join("%s (%s)" % (a, ", ".join(self.notes[a])) if self.notes.get(a) else a for a in self.areas)
         return "%s..%s, %d bookings; %s; owners %s" % (self.start, self.today, len(self.txs), areas,
                                                       {c: {o: round(s, 4) for o, s in v.items()} for c, v in self.owners.items()})
+
+
+def check_account(case, inv, msg=""):
+    """What holds for every investment's account (investments.py): each line is the sum of its parts and of its years, your own
+    money the sum of the lines, what went in and came back its two halves, the result the equity plus your own money -- and
+    the years' results add up to it. What is unknown has no result; a result needs the purchase in the data."""
+    for key in investments.CASH:
+        line = inv["lines"][key]
+        case.assertAlmostEqual(sum(p["total"] for p in line["parts"]), line["total"], 2, "%s %s" % (msg, key))
+        case.assertAlmostEqual(sum(line["years"].values()), line["total"], 2, "%s %s" % (msg, key))
+        for p in line["parts"]:
+            case.assertAlmostEqual(sum(p["years"].values()), p["total"], 2, "%s %s %s" % (msg, key, p["name"]))
+    case.assertAlmostEqual(sum(inv["lines"][k]["total"] for k in investments.CASH), inv["own"]["total"], 2, msg)
+    case.assertAlmostEqual(sum(inv["own"]["years"].values()), inv["own"]["total"], 2, msg)
+    case.assertAlmostEqual(inv["returned"] - inv["paid_in"], inv["own"]["total"], 2, msg)
+    if inv["unknown"]:
+        case.assertEqual((inv["result"], inv["multiple"], inv["irr"]), (None, None, None), msg)
+        return
+    case.assertAlmostEqual(inv["equity"], inv["value"] - inv["debt"], 2, msg)
+    case.assertAlmostEqual(inv["result"], inv["equity"] + inv["own"]["total"], 2, msg)
+    # a result only where the purchase is in the data: something was paid for it, and no year before that shows a worth
+    paid = sorted(y for p in inv["lines"]["price"]["parts"] for y, a in p["years"].items() if a)
+    case.assertTrue(paid, msg)
+    for y, at in inv["years"].items():
+        if y < paid[0]:
+            case.assertFalse(at["value"], "%s: worth in %s, before the first payment for it" % (msg, y))
+    if all(v is not None for v in inv["results"].values()):
+        case.assertAlmostEqual(sum(inv["results"].values()), inv["result"], 2, msg)
 
 
 def section_total(ds, *names):
@@ -868,7 +902,20 @@ class RandomWorlds(unittest.TestCase):
         for seed in F.fuzz_seeds("Welten"):
             with self.subTest(seed=seed), F.case(seed):
                 w = World(seed)
-                self.check(w, w.datasets(), "seed %d (%s)" % (seed, w.describe()))
+                data, inv = w.datasets(True)
+                self.check(w, data, "seed %d (%s)" % (seed, w.describe()))
+                # every participation of the world has its account, and each holds: its payments are the rows of its
+                # account in its area's cash flow, its worth what its account says (investments.py)
+                for i in inv:
+                    at = "seed %d (%s): %s" % (seed, w.describe(), i["name"])
+                    check_account(self, i, at)
+                    ds = next(d for d in data.values() if str(d["area"]["id"]) == i["area"])
+                    into = sum(sum(z["amounts"].values()) for sec in ds["cashflow"]["sections"] if sec["name"] == "investing" for z in sec["rows"]
+                               if z.get("account") == i["account"])
+                    own = sum(x["total"] for k in ("price", "purchase_costs", "proceeds") for x in i["lines"][k]["parts"] if not x.get("direct"))
+                    self.assertAlmostEqual(own, into, 2, at)
+                    worth = next(r["amounts"][max(r["amounts"])] for r in ds["balance"]["rows"] if r["id"] == i["account"])
+                    self.assertAlmostEqual(i["value"], worth, 2, at)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
