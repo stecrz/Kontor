@@ -411,6 +411,49 @@ def category_tree(categories: Optional[List[dict]]) -> set:
     return {(str(c.get("uuid") or ""), norm_cat(str(c.get("path") or c.get("name") or ""))) for c in categories or []}
 
 
+def category_moves(old: Optional[List[dict]], new: Optional[List[dict]]) -> Dict[str, str]:
+    """Categories renamed or moved in MoneyMoney, by their id: old canonical path -> where it is now (nothing without ids)."""
+    was = {str(c.get("uuid")): norm_cat(str(c.get("path") or c.get("name") or "")) for c in old or [] if c.get("uuid")}
+    now = {str(c.get("uuid")): norm_cat(str(c.get("path") or c.get("name") or "")) for c in new or [] if c.get("uuid")}
+    twice = {p for p, n in Counter(was.values()).items() if n > 1}   # two had one path (read before Kontor kept " / " in a name
+    return {p: now[u] for u, p in was.items() if u in now and now[u] != p and p and p not in twice}      # one): neither is guessed
+
+
+def follow_plan(plan: dict, moves: Dict[str, str]) -> bool:
+    """Your planning per category (a position's categories, plan.json) follows a category renamed or moved in MoneyMoney (moves:
+    core.category_moves), as the cash flow's positions do (_follow_keys). True when something changed."""
+    changed = False
+    areas = plan.get("areas") if isinstance(plan, dict) else None
+    for area in areas.values() if isinstance(areas, dict) else ():
+        rows = area.get("rows") if isinstance(area, dict) else None
+        for row in rows.values() if isinstance(rows, dict) else ():
+            cats = row.get("categories") if isinstance(row, dict) else None
+            if isinstance(cats, dict):
+                now = _follow_keys(cats, moves)
+                if now is not None:
+                    cats.clear()
+                    cats.update(now)
+                    changed = True
+    return changed
+
+
+def _follow_keys(d: dict, moves: Dict[str, str]) -> Optional[dict]:
+    """A dict keyed by category paths with the moved ones under their new path (moves: old canonical path -> new), each at its
+    place -- as the cash flow's positions: what moved there wins over what stood under that path before (two names swapped:
+    each goes with its category). None: none moved. Keys starting with "_" are notes, never paths."""
+    key = lambda k: "" if str(k).startswith("_") else norm_cat(str(k))
+    follow = {moves[key(k)]: v for k, v in d.items() if key(k) in moves}
+    if not follow:
+        return None
+    out = {}
+    for k, v in d.items():
+        if key(k) in moves:
+            out[moves[key(k)]] = follow[moves[key(k)]]
+        elif key(k) not in follow:
+            out[k] = v
+    return out
+
+
 def follow_categories(config: dict, old: Optional[List[dict]], new: Optional[List[dict]]) -> Optional[dict]:
     """A category renamed, moved or deleted in MoneyMoney: what you set for it in Kontor follows (cash flow position, target
     account, a property's category) or goes with it. Returns the changed settings, or None when nothing changed. Only with both
@@ -419,7 +462,7 @@ def follow_categories(config: dict, old: Optional[List[dict]], new: Optional[Lis
     now = {str(c.get("uuid")): norm_cat(str(c.get("path") or c.get("name") or "")) for c in new or [] if c.get("uuid")}
     if not was or not now:
         return None
-    moved = {p: now[u] for u, p in was.items() if u in now and now[u] != p and p}
+    moved = category_moves(old, new)
     vanished = {p for u, p in was.items() if u not in now and p}
     # deleted: its entry goes -- unless a new category has its name (deleted and made again); one renamed into the name wins.
     # Most of them gone at once (another database, or a big tidy-up): nothing is dropped -- renamed ones still follow (by id).
@@ -449,6 +492,10 @@ def follow_categories(config: dict, old: Optional[List[dict]], new: Optional[Lis
         if p and p in moved:
             im["category"] = moved[p].replace(" / ", "\\")
             changed = True
+    tax = cfg.get("tax")
+    now = _follow_keys(tax["positions"], moved) if isinstance(tax, dict) and isinstance(tax.get("positions"), dict) else None
+    if now is not None:                                  # your tax positions (a category or a whole folder)
+        tax["positions"], changed = now, True
     return cfg if changed else None
 
 
@@ -1262,9 +1309,9 @@ def by_hand_booking(ledger: Ledger, entry: dict, categories: Optional[List[dict]
     cat = None
     if entry.get("category"):                          # one of MoneyMoney's own (not a folder, not its "no category")
         idx = mm_categories.index(categories or [])
-        if mm_categories.assignable(idx, str(entry["category"])) is not None:
+        if mm_categories.assignable(idx, mm_categories.resolve(idx, str(entry["category"]))) is not None:
             raise MoneyMoneyError(tr("s_hand_kategorie_fehlt") % entry["category"])
-        cat = idx[norm_cat(str(entry["category"]))]["path"]
+        cat = idx[norm_cat(mm_categories.resolve(idx, str(entry["category"])))]["mm_path"]       # as MoneyMoney writes it
     return acc.uuid, entry["date"], name, amount, purpose, cat
 
 

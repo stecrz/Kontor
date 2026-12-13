@@ -6995,9 +6995,13 @@ function loanForm(l, i) {
     + f(t('kategorie_zinsen'), 'h_l_kz', `<select class="f-kz">${catOptions(b.category_interest)}</select>`, 'zo')
     + `</div>`, !!l.review, loanRest(l));
 }
+// a category's name as Kontor reads it from MoneyMoney (mm_bridge.as_read): a slash with a space or a name's edge on both sides, and
+// "\u203a", as look-alikes -- a rule set before (its name as MoneyMoney writes it) still finds its category, and takes it over at the next save
+const mmEdge = c => c === undefined || c === '\\' || /\s/.test(c);
+const mmRead = s => String(s || '').replace(/\//g, (m, i, all) => mmEdge(all[i - 1]) && mmEdge(all[i + 1]) ? '\u2215' : m).replace(/\u203a/g, '\u02c3');
 function catOptions(selected) {
-  const leaves = S.KATS.filter(k => !k.group);
-  return `<option value="">${t('keine_2')}</option>` + leaves.map(k => `<option value="${esc(k.name)}" ${k.name === selected ? 'selected' : ''}>${esc(CP(k.path))}</option>`).join('') + (selected && !leaves.some(k => k.name === selected) ? `<option value="${esc(selected)}" selected>${t('0_nicht_in_moneymoney', esc(selected))}</option>` : '');
+  const leaves = S.KATS.filter(k => !k.group), is = k => k.name === selected || k.name === mmRead(selected);
+  return `<option value="">${t('keine_2')}</option>` + leaves.map(k => `<option value="${esc(k.name)}" ${is(k) ? 'selected' : ''}>${esc(CP(k.path))}</option>`).join('') + (selected && !leaves.some(is) ? `<option value="${esc(selected)}" selected>${t('0_nicht_in_moneymoney', esc(selected))}</option>` : '');
 }
 // one interest rate as typed: "2026-01-01: 3,3", "01.01.2026: 3,3" (also without the colon, with %) or a rate alone ("3,3": from
 // the start) -- anything else is not read (saving stops with a message instead of booking another rate)

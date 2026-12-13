@@ -50,6 +50,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
+from mm_bridge import as_read          # noqa: E402
 import history_import                 # noqa: E402
 import receipt_text                   # noqa: E402
 import service                        # noqa: E402
@@ -209,7 +210,7 @@ class Attack:
             return b
         self.w.bridge = bridge
         self.cats = {x["id"]: {x.get("categoryPath") or ""} for x in self.w.txs}
-        self.none = {categorize.norm_cat(n) for n, _i, _g, extra in self.w.cats if extra.get("default")}
+        self.none = {categorize.norm_cat(as_read(n)) for n, _i, _g, extra in self.w.cats if extra.get("default")}
         self.seen_written = 0
         self.remote = [False]
         self._loop, self._tls = service.auth.is_loopback, service.tls_connection
@@ -361,16 +362,18 @@ class Attack:
         new, self.seen_written = written[self.seen_written:], len(written)
         offline = {a["uuid"] for a in self.w.accounts if not a["group"] and not a.get("iban") and not a.get("portfolio")}
         paths = self.w.category_paths()
-        there = {categorize.norm_cat(p) for p in paths.values()} | self.none | {""}
+        mm = lambda p: categorize.norm_cat(as_read(p))          # MoneyMoney's way ("A\\B"), its names as Kontor reads them
+        there = {mm(p) for p in paths.values()} | self.none | {""}
         for x in new:
             if x[0] == "set":
-                cat = categorize.norm_cat(paths.get(x[2] or "", x[2] or ""))
-                self.t.assertTrue(cat in there or cat in {categorize.norm_cat(c) for c in self.cats.get(int(x[1]), ())},
+                cat = mm(paths.get(x[2] or "", x[2] or ""))
+                self.t.assertTrue(cat in there or cat in {mm(c) for c in self.cats.get(int(x[1]), ())},
                                   "a category MoneyMoney does not have: %s" % (x,))
             elif x[0] == "add":
                 self.t.assertIn(x[1], offline, "a booking into an account with a bank: %s" % (x,))
             else:
                 self.t.fail("MoneyMoney was asked to write %s" % (x,))
+        self.t.assertEqual(self.w.not_in_mm, [], "sent to MoneyMoney as a category it has no such (only its own id, name or path go there)")
 
     # -- building requests ------------------------------------------------------------------------------------------------
     def headers(self, cookie=True, csrf=True, host=None, origin=None, length=None, body=b"", ctype="application/json", more=()):

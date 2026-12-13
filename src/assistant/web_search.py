@@ -570,10 +570,10 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
             name(t.get("category"), own=False)
             codes(t.get("purpose"))
             amount(t.get("amount"))
-    for c in categories or []:                           # MoneyMoney's categories: each level and the whole path
-        path = str(c.get("path") or c.get("name") or "") if isinstance(c, dict) else str(c or "")
-        name(path, own=False)
-        for part in re.split(r"\s*[/›]\s*", path):
+    for c in categories or []:                           # MoneyMoney's categories: each level and the whole path -- and each part of
+        path = str(c.get("path") or c.get("name") or "") if isinstance(c, dict) else str(c or "")      # a name with " / " or "›" in it
+        name(path, own=False)                                                                           # (read as look-alikes: mm_bridge.as_read)
+        for part in re.split(r"\s*[/›\\\u2215\u02c3]\s*", path):
             name(part, own=False)
     cfg = config if isinstance(config, dict) else {}
     dicts = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []

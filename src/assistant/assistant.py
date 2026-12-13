@@ -3318,7 +3318,8 @@ class Assistant:
                                           else "several groups have that name -- give the group id"))
                 continue
             g = hits[0]
-            path = norm_cat(str(it.get("category") or ""))
+            # (written MoneyMoney's way -- " / " within a name as it is there --: the one category Kontor holds, for card, apply and undo)
+            path = norm_cat(self.hooks.get("category_resolve", str)(str(it.get("category") or "")))
             why = self.hooks["category_problem"](path) if path else "lacking"
             if why:
                 near = [p for p in self.hooks["category_paths"]() if path and path.split(" / ")[-1].lower() in p.lower()][:6] if names else []

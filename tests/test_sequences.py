@@ -32,6 +32,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
+from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
 import service                        # noqa: E402
 from mm_bridge import MoneyMoneyError  # noqa: E402
@@ -76,7 +77,7 @@ class Sequence:
             return b
         self.w.bridge = bridge
         self.cats = {x["id"]: {x.get("categoryPath") or ""} for x in self.w.txs}      # what each transaction had in MoneyMoney
-        self.none = {categorize.norm_cat(n) for n, _i, _g, extra in self.w.cats if extra.get("default")}   # MoneyMoney's "no category"
+        self.none = {categorize.norm_cat(as_read(n)) for n, _i, _g, extra in self.w.cats if extra.get("default")}   # MoneyMoney's "no category"
         self.mine = set()                           # transactions you assigned, took back or solved
         self.chosen = {}                            # ... and the categories you chose for them
         self.deleted, self.steps, self.seen_written = set(), [], 0
@@ -104,7 +105,8 @@ class Sequence:
 
     # -- the edits ---------------------------------------------------------------------------------------------------------
     def leaf_categories(self):
-        return [p for p in self.w.category_paths().values() if not any(q.startswith(p + "\\") for q in self.w.category_paths().values())]
+        """The categories one can choose, as the pages offer them: their names as Kontor reads them (mm_bridge.as_read)."""
+        return [as_read(p) for p in self.w.category_paths().values() if not any(q.startswith(p + "\\") for q in self.w.category_paths().values())]
 
     def some_ids(self):
         txs = [x["id"] for x in self.w.txs]
@@ -142,7 +144,7 @@ class Sequence:
             for i in ids:
                 if isinstance(i, int) and not isinstance(i, bool):
                     self.mine.add(i)
-                    self.chosen.setdefault(i, set()).add(categorize.norm_cat(str(cat or "")))
+                    self.chosen.setdefault(i, set()).add(str(cat or ""))        # (as typed: compared in check_writes)
 
     def undo(self):
         code, r = self.call("/api/categories/written")
@@ -319,8 +321,10 @@ class Sequence:
             self.save_config(cfg)
 
     # -- what must hold after every step ---------------------------------------------------------------------------------
-    def plain(self, cat):
-        c = categorize.norm_cat(str(cat or ""))
+    def plain(self, cat, mm=True):
+        """A category to compare: as MoneyMoney has it (its names read as Kontor reads them, mm_bridge.as_read) -- or, mm=False,
+        as you chose it on Kontor's pages."""
+        c = categorize.norm_cat(as_read(str(cat or "")) if mm else str(cat or ""))
         return "" if c in self.none else c
 
     def check_writes(self, sync):
@@ -334,7 +338,8 @@ class Sequence:
             if x[0] == "set":
                 tid, cat = int(x[1]), self.plain(paths.get(x[2] or "", x[2] or ""))
                 self.t.assertIn(tid, self.mine, "a category on a transaction you did not assign: %s" % (x,))
-                ok = {self.plain(c) for c in self.cats.get(tid, set())} | {self.plain(c) for c in self.chosen.get(tid, set())}
+                # (one you chose: as the pages write it -- or, typed with MoneyMoney's backslashes, as MoneyMoney writes it: mm_categories.resolve)
+                ok = {self.plain(c) for c in self.cats.get(tid, set())} | {self.plain(c, mm="\\" in c) for c in self.chosen.get(tid, set())}
                 self.t.assertIn(cat, ok, "a category you did not choose: %s (allowed %s)" % (x, sorted(ok)))
             elif x[0] == "add":
                 self.t.assertIn(x[1], offline, "a booking into an account with a bank: %s" % (x,))
@@ -344,6 +349,7 @@ class Sequence:
                 self.t.assertTrue(sync, "a booking outside a sync: %s" % (x,))
             else:
                 self.t.fail("MoneyMoney was asked to write %s" % (x,))
+        self.t.assertEqual(self.w.not_in_mm, [], "sent to MoneyMoney as a category it has no such (only its own id, name or path go there)")
         with self.w.lock:                          # what MoneyMoney holds now: each category one it may hold
             for x in self.w.txs:
                 self.cats.setdefault(x["id"], set()).add(x.get("categoryPath") or "")
@@ -536,6 +542,30 @@ class Found(unittest.TestCase):
         found = service.check_config(app.ledger, app.categories_raw, cfg)
         if not any(b["id"] == "nur-wurzel" and b["leaves"] for b in service.bereiche_for(app.ledger, cfg)):
             self.assertIn(("warning", "Nur die Wurzel"), [(f["severity"], "Nur die Wurzel") for f in found if "Nur die Wurzel" in f["text"]])
+
+
+class TypedAsMoneyMoneyWrites(unittest.TestCase):
+    """A category chosen as MoneyMoney writes it -- its path with backslashes, a name with " / " or "\u203a" in it -- is the one
+    category Kontor holds: written by its id, and the check of the sequences counts it as yours (it took the levels apart once)."""
+
+    def test_a_path_of_a_name_with_kontors_marks(self):
+        for seed in range(40):                           # the first random world with MoneyMoney's odd names (data_worlds.ODD_CATEGORIES)
+            seq = Sequence(self, seed)
+            try:
+                paths = sorted(p for p in seq.w.category_paths().values() if p.startswith("Auto / Verkehr\\"))
+                if not paths:
+                    continue
+                self.assertEqual(len(paths), 3, paths)
+                free = [x["id"] for x in seq.w.txs if not x.get("categoryPath")]
+                for tid, cat in zip(free, paths):
+                    seq.remember([tid], cat)
+                    code, r = seq.call("/api/categories/assign", {"ids": [tid], "category": cat, "wait": True})
+                    self.assertEqual((code, r["mm"]["written"]), (200, 1), (cat, r))
+                seq.check_writes(sync=False)
+                return
+            finally:
+                seq.close()
+        self.fail("no world with MoneyMoney's odd names")
 
 
 class Months(unittest.TestCase):

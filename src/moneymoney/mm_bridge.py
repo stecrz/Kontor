@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import plistlib
+import re
 import subprocess
 import time
 from datetime import date, datetime, timezone
@@ -88,6 +89,38 @@ def local_datetime(value: Any) -> Optional[datetime]:
             value = value.replace(tzinfo=timezone.utc)
         return value.astimezone()
     return None
+
+
+
+# -- Namen ------------------------------------------------------------------
+# Kontor separates the levels of a category path with " / " and shows them with "\u203a" (model.norm_cat); MoneyMoney allows both
+# within a name ("Steuern / Abgaben", any name). Read from MoneyMoney, such a character in a name becomes a look-alike that is no
+# separator -- a slash with a space or a name's edge on both sides U+2215, U+203A as U+02C3 --, so the category stays one, as
+# there. A category's name and path as MoneyMoney writes them stay with it ("mm_name", "mm_path"): what Kontor sends to MoneyMoney
+# is always that text (mm_categories.booking_category, index), never one turned back. Only here: everything else in Kontor sees
+# the names as read.
+_IN_NAME = re.compile(r"(?<![^\s\\])/(?![^\s\\])|\u203a")
+_READ = {"/": "\u2215", "\u203a": "\u02c3"}
+
+
+def as_read(text: Any) -> Any:
+    """A name or path ("A\\B") from MoneyMoney as Kontor holds it: a separator of Kontor's within a name as its look-alike."""
+    return _IN_NAME.sub(lambda m: _READ[m.group()], text) if isinstance(text, str) else text
+
+
+def read_names(rows: Any, keys, keep: bool = False) -> Any:
+    """The names in MoneyMoney's export (keys of each row: a category's name and path, a transaction's category) as Kontor
+    holds them (as_read); keep: MoneyMoney's own text stays beside it ("mm_" + key) where it differs. Every way that reads
+    from MoneyMoney, the stand-ins of the tests too, goes through here."""
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, dict):
+            for k in keys:
+                if isinstance(r.get(k), str):
+                    read = as_read(r[k])
+                    if keep and read != r[k]:
+                        r["mm_" + k] = r[k]
+                    r[k] = read
+    return rows
 
 
 class Bridge:
@@ -166,7 +199,7 @@ class Bridge:
             raise
         except MoneyMoneyError:
             raw = self._plist(self._call("exportCategories", {"as": "plist"}))
-        return raw if isinstance(raw, list) else []
+        return read_names(raw, ("name", "path"), keep=True) if isinstance(raw, list) else []
 
     def export_transactions(self, from_date: date, to_date: Optional[date] = None,
                             account: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -180,7 +213,7 @@ class Bridge:
             raw = raw.get("transactions", [])
         if not isinstance(raw, list):
             raise MoneyMoneyError(tr("s_umsatzexport_hat_unerwartetes_format"))
-        return raw
+        return read_names(raw, ("category", "categoryPath"))
 
     def export_portfolio(self, account: str) -> List[Dict[str, Any]]:
         raw = self._plist(self._call("exportPortfolio", {"fromAccount": account, "as": "plist"}))

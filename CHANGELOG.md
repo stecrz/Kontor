@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.57 (2026-12-13 18:31)
+- Kategorien: Namen mit „ / “ oder „›“ bleiben eine Kategorie wie in MoneyMoney
+- Kategorien: Einstellungen, Steuer- und Planwerte ziehen beim ersten Abgleich mit
+
 ## 3.18.56 (2026-12-13 18:18)
 - Entwicklung: Versionsangabe im Fahrplan berichtigt
 

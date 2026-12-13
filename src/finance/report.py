@@ -40,6 +40,7 @@ from model import Account, Ledger, Tx, add_months, month_end, month_key, months_
 from model import MARK, kontor_made, marks_in, own_booking, own_marks
 from model import cents as to_cent, part as exact_part      # (named apart: apply_plan has a loop variable `part`)
 from i18n import tr, trn
+from mm_bridge import as_read
 
 ROLES = ["cash", "securities", "term_investments", "real_estate", "participations", "tangibles", "receivables", "other", "liabilities",
          "contingent", "ignore"]
@@ -1411,7 +1412,8 @@ def transfer_check(config: dict) -> Callable[[str], bool]:
     without one: a transfer category (settings: cashflow.transfer_categories) -- by its path, one above it or its name."""
     mine = my_positions(config)
     names = {fold_text(f(c)) for c in ((config.get("cashflow") or {}).get("transfer_categories") or ["Umbuchung"]) if c
-             for f in (norm_cat, legacy_cat)}                # "Finanzen/Intern" written by hand: also as two levels
+             for f in (norm_cat, legacy_cat, lambda x: norm_cat(as_read(x)))}   # "Finanzen/Intern" written by hand: also as two levels;
+    # a name with " / " as MoneyMoney writes it ("Konten / Intern"): also as the one name Kontor reads (mm_bridge.as_read)
     memo: Dict[str, bool] = {}
 
     def check(path: str) -> bool:

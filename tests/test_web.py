@@ -2816,6 +2816,14 @@ class Privacy(unittest.TestCase):
             self.assertTrue(W.privacy_problem(q, idx), q)
         for q in ("Privat versichert", "Girokonto Gebühren", "Holding Struktur", "Lebensmittel Inflation", "Verwaltung Kosten"):     # words for kinds of things
             self.assertEqual(W.privacy_problem(q, idx), "", q)
+        # a category whose name holds " / " or "›" (read as look-alikes, mm_bridge.as_read): each part of it still blocks, as the levels do
+        from mm_bridge import as_read, read_names
+        cats = __import__("mm_categories").with_paths(read_names([{"name": "Familie", "indentation": 0, "group": True},
+                                                                  {"name": "Kinder / Juna \u203a Segelclub Brisbee", "indentation": 1}], ("name", "path"), keep=True))
+        self.assertEqual(cats[1]["path"], as_read("Familie\\Kinder / Juna \u203a Segelclub Brisbee"))
+        idx2 = W.own_index(None, {}, {}, [], cats)
+        for q in ("Juna Kinderarzt Termin", "Segelclub Brisbee Mitgliedschaft", "Familie Kinder"):
+            self.assertTrue(W.privacy_problem(q, idx2), q)
         # the rules alone (MoneyMoney not read since the start) already block their names
         self.assertTrue(W.privacy_problem("Birkenhof", W.own_index(None, cfg, {}, [], [])))
         # MoneyMoney not read since the start: Kontor's saved figures and transactions count

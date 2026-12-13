@@ -654,3 +654,259 @@ class SlashInNames(unittest.TestCase):
         import tax
         m = {"Versicherung › Haftpflicht": "Sonderausgaben"}
         self.assertEqual(tax._position_for("Versicherung / Haftpflicht", m), "Sonderausgaben")
+
+
+class SeparatorsInNames(unittest.TestCase):
+    """Kontor's own marks between levels -- " / " and "›" -- within a category's name in MoneyMoney, whatever the names: one
+    category at its level under its name, as there (mm_bridge.as_read); what goes back to MoneyMoney carries the names as they
+    are there; settings, rules and Kontor's entries made before follow (made-up categories)."""
+
+    RAW = [{"uuid": "u1", "name": "Ausgaben", "indentation": 0, "group": True},
+           {"uuid": "u2", "name": "Steuern / Abgaben / Bußgelder", "indentation": 1, "group": True},
+           {"uuid": "u3", "name": "Grundsteuer", "indentation": 2},
+           {"uuid": "u4", "name": "Zinsen / Gebühren", "indentation": 2},
+           {"uuid": "u5", "name": "Haus › Garten", "indentation": 0, "group": True},
+           {"uuid": "u6", "name": "Strom/Gas", "indentation": 1},
+           {"uuid": "u7", "name": "Mobilität", "indentation": 0}]
+    GRUND = "Ausgaben\\Steuern / Abgaben / Bußgelder\\Grundsteuer"                       # as MoneyMoney writes it
+    KEY = "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder / Grundsteuer"                # as Kontor holds it
+
+    def bridge(self, raw=None):
+        import copy
+        import plistlib
+        from datetime import datetime
+        import mm_bridge
+        b = mm_bridge.Bridge(True)
+        txs = [{"id": 1, "accountUuid": "giro", "bookingDate": datetime(2026, 3, 2, 12), "amount": -120.0, "currency": "EUR", "name": "Stadt",
+                "category": "Grundsteuer", "categoryPath": self.GRUND},
+               {"id": 2, "accountUuid": "giro", "bookingDate": datetime(2026, 3, 3, 12), "amount": -4.5, "currency": "EUR", "name": "Bank",
+                "category": "Zinsen / Gebühren", "categoryPath": "Ausgaben\\Steuern / Abgaben / Bußgelder\\Zinsen / Gebühren"},
+               {"id": 3, "accountUuid": "giro", "bookingDate": datetime(2026, 3, 4, 12), "amount": -60.0, "currency": "EUR", "name": "Werke",
+                "category": "Strom/Gas", "categoryPath": "Haus › Garten\\Strom/Gas"}]
+        answers = {"exportCategories": copy.deepcopy(raw or self.RAW), "exportTransactions": {"transactions": txs}}
+        b._call = lambda method, args: plistlib.dumps(answers[method]).decode()
+        return b
+
+    def test_read_as_one_category_at_its_level(self):
+        import mm_bridge
+        import mm_categories
+        from model import norm_cat, tx_from_export
+        cats = mm_categories.with_paths(self.bridge().export_categories())
+        for c, raw in zip(cats, self.RAW):
+            parts = norm_cat(c["path"]).split(" / ")
+            self.assertEqual((len(parts), parts[-1]), (raw["indentation"] + 1, c["name"]), c)
+            self.assertEqual(mm_categories.mm_text(c, "name"), raw["name"])                  # MoneyMoney's own text stays with it
+            self.assertEqual(mm_bridge.as_read(raw["name"]), c["name"])
+        idx = mm_categories.index(cats)
+        self.assertEqual(norm_cat(cats[2]["path"]), self.KEY)
+        self.assertEqual((idx[self.KEY]["mm_path"], idx["Mobilität"]["mm_path"]), (self.GRUND, "Mobilität"))
+        self.assertNotIn("Ausgaben / Steuern", idx)                                          # no level that is not there
+        txs = tx_from_export(self.bridge().export_transactions(date(2026, 1, 1)))
+        self.assertEqual([norm_cat(t.category_path) for t in txs],
+                         [self.KEY, "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder / Zinsen ∕ Gebühren", "Haus ˃ Garten / Strom/Gas"])
+        self.assertTrue(all(mm_categories.assignable(idx, norm_cat(t.category_path)) is None for t in txs))
+        self.assertEqual(mm_categories.assignable(idx, "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder"), "folder")
+
+    def test_sent_back_as_in_moneymoney(self):
+        """What goes to MoneyMoney is always its own text -- a rule's booking, a booking by hand, an assignment --, never one
+        turned back from how Kontor reads it: also a name that holds a look-alike itself goes exactly as it is there."""
+        import core
+        import mm_bridge
+        import mm_categories
+        from model import tx_from_export
+        raw = self.RAW + [{"uuid": "", "name": "Teilen \u2215 Herrschen", "indentation": 0}, {"uuid": "", "name": "/ Rand /", "indentation": 0}]
+        b = self.bridge(raw)
+        cats = mm_categories.with_paths(b.export_categories())
+        for setting in (self.KEY, self.GRUND, "Ausgaben \u203a Steuern / Abgaben / Bußgelder \u203a Grundsteuer", "Grundsteuer"):
+            b.add_transaction("acc", date(2026, 3, 1), "Stadt", -120.0, category=mm_categories.booking_category(cats, setting))
+        for setting in ("Teilen \u2215 Herrschen", "/ Rand /", "\u2215 Rand \u2215", "Zinsen / Gebühren", "Zinsen \u2215 Gebühren", "u6"):
+            b.add_transaction("acc", date(2026, 3, 1), "Bank", -4.5, category=mm_categories.booking_category(cats, setting))
+        self.assertEqual([w["args"]["category"] for w in b.written],
+                         [self.GRUND, self.GRUND, self.GRUND, "Grundsteuer", "Teilen \u2215 Herrschen", "/ Rand /", "/ Rand /",
+                          "Zinsen / Gebühren", "Zinsen / Gebühren", "u6"])
+        # a booking by hand (typed as the page shows the path, or as MoneyMoney writes it): its path as MoneyMoney writes it
+        acc = {"bar": Account(uuid="bar", name="Bargeld", type="Bargeld", group=False, indentation=0, balance=0.0, currency="EUR", iban="")}
+        led = Ledger(acc, [])
+        for typed in (self.KEY.replace(" / ", " \u203a "), self.GRUND, "Ausgaben \u203a Steuern / Abgaben / Bußgelder \u203a Grundsteuer"):
+            got = core.by_hand_booking(led, {"account": "bar", "date": "2026-03-01", "amount": -1, "name": "x", "category": typed}, cats)
+            self.assertEqual(got[-1], self.GRUND, typed)
+        # an assignment (Kategorisieren): by the category's id -- without one, its path as MoneyMoney writes it
+        idx = mm_categories.index(cats)
+        for c in cats:
+            idx[__import__("model").norm_cat(c["path"])]["uuid"] = ""
+        txs = tx_from_export(self.bridge(raw).export_transactions(date(2026, 1, 1)))
+        b2 = self.bridge(raw)
+        res = mm_categories.write(b2, Ledger({"giro": Account(uuid="giro", name="Giro", type="Giro", group=False, indentation=0, balance=0.0,
+                                                               currency="EUR", iban="DE11")}, txs),
+                                  [{"id": 3, "new": "Ausgaben / Steuern \u2215 Abgaben \u2215 Bußgelder / Zinsen \u2215 Gebühren", "old": "Haus \u02c3 Garten / Strom/Gas",
+                                    "overwrite": True}], idx, {})
+        self.assertEqual(([w["id"] for w in res["written"]], [w["args"]["categoryTo"] for w in b2.written]),
+                         ([3], ["Ausgaben\\Steuern / Abgaben / Bußgelder\\Zinsen / Gebühren"]))
+        for s in ("A / B", "A  /  B", "Strom/Gas", "/ x", "x /", "/", "/x", "x/", "A › B", "A›B", "A / / B", "", "Ausgaben\\Miete", "a\u00a0/\tb"):
+            self.assertEqual(mm_bridge.as_read(mm_bridge.as_read(s)), mm_bridge.as_read(s), s)       # read twice: the same
+        self.assertEqual([mm_bridge.as_read(s) for s in ("Strom/Gas", "/x", "x/", "A\\/B")], ["Strom/Gas", "/x", "x/", "A\\/B"])   # no level: as ever
+
+    def test_a_slash_at_a_names_edge(self):
+        """A slash at a name's start or end (with a space to the other side) would make a level of its own between Kontor's
+        marks: read as its look-alike, too -- one category at its level."""
+        import mm_categories
+        from model import norm_cat
+        raw = [{"uuid": "a", "name": "Haus /", "indentation": 0, "group": True}, {"uuid": "b", "name": "/ Strom", "indentation": 1},
+               {"uuid": "c", "name": "/", "indentation": 1}, {"uuid": "d", "name": "Gas/", "indentation": 1}]
+        cats = mm_categories.with_paths(self.bridge(raw).export_categories())
+        for c, r in zip(cats, raw):
+            parts = norm_cat(c["path"]).split(" / ")
+            self.assertEqual((len(parts), parts[-1]), (r["indentation"] + 1, c["name"]), c)
+            self.assertEqual(norm_cat(norm_cat(c["path"])), norm_cat(c["path"]))
+        self.assertEqual([c.get("mm_path", c["path"]) for c in cats], ["Haus /", "Haus /\\/ Strom", "Haus /\\/", "Haus /\\Gas/"])
+
+    def test_typed_as_moneymoney_writes_it(self):
+        """A category typed (or written by the assistant) in MoneyMoney's writing -- " / " within a name as it is there -- is the one
+        category Kontor holds; never one of two that would both fit, never a path that is not there."""
+        import mm_categories
+        idx = mm_categories.index(mm_categories.with_paths(self.bridge().export_categories()))
+        for typed in (self.KEY, self.GRUND, "Ausgaben \u203a Steuern / Abgaben / Bußgelder \u203a Grundsteuer",
+                      "Ausgaben / Steuern / Abgaben / Bußgelder / Grundsteuer"):
+            self.assertEqual(mm_categories.assignable(idx, mm_categories.resolve(idx, typed)), None, typed)
+            self.assertEqual(__import__("model").norm_cat(mm_categories.resolve(idx, typed)), self.KEY, typed)
+        for typed in ("Ausgaben / Steuern / Abgaben", "Steuern / Grundsteuer", "Gebühren", ""):
+            self.assertEqual(mm_categories.resolve(idx, typed), typed)
+        two = [{"uuid": "a", "name": "A", "indentation": 0, "group": True}, {"uuid": "b", "name": "B / C", "indentation": 1, "group": True},
+               {"uuid": "c", "name": "D", "indentation": 2}, {"uuid": "d", "name": "B › C", "indentation": 1, "group": True},
+               {"uuid": "e", "name": "D", "indentation": 2}]
+        idx2 = mm_categories.index(mm_categories.with_paths(self.bridge(two).export_categories()))
+        self.assertEqual(mm_categories.assignable(idx2, mm_categories.resolve(idx2, "A / B / C / D")), "lacking")     # two fit: neither
+        self.assertEqual(mm_categories.resolve(idx2, "A\\B / C\\D"), "A / B \u2215 C / D")                    # MoneyMoney's own: that one
+
+    def test_two_with_one_path_before_are_not_guessed(self):
+        """A version before read "B / C" (one name) and "B\\C" (two levels) as one path: what was set for it follows neither."""
+        import copy
+        import core
+        import mm_categories
+        raw = [{"uuid": "a", "name": "A", "indentation": 0, "group": True}, {"uuid": "b", "name": "B / C", "indentation": 1},
+               {"uuid": "c", "name": "B", "indentation": 1, "group": True}, {"uuid": "d", "name": "C", "indentation": 2},
+               {"uuid": "e", "name": "E / F", "indentation": 1}]
+        old = mm_categories.with_paths(copy.deepcopy(raw))
+        new = mm_categories.with_paths(self.bridge(raw).export_categories())
+        self.assertEqual(core.category_moves(old, new), {"A / E / F": "A / E \u2215 F"})
+        got = core.follow_categories({"cashflow": {"positions": {"A / B / C": "X", "A / E / F": "Y"}}}, old, new)
+        self.assertEqual(got["cashflow"]["positions"], {"A / B / C": "X", "A / E \u2215 F": "Y"})
+
+    def test_tree_on_the_positions_page(self):
+        import core
+        import mm_categories
+        from model import tx_from_export
+        cats = mm_categories.with_paths(self.bridge().export_categories())
+        acc = {"giro": Account(uuid="giro", name="Giro", type="Giro", group=False, indentation=0, balance=0.0, currency="EUR", iban="DE11")}
+        config = core.merged_config({"areas": [{"id": "p", "name": "Privat", "kind": "private", "accounts": ["Giro"]}]})
+        rows = {r["path"]: r for r in core.positions_overview(Ledger(acc, tx_from_export(self.bridge().export_transactions(date(2026, 1, 1)))),
+                                                              config, cats, date(2026, 6, 30))["categories"]}
+        self.assertEqual({p: (r["depth"], r["name"]) for p, r in rows.items()},
+                         {"Ausgaben": (0, "Ausgaben"), "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder": (1, "Steuern ∕ Abgaben ∕ Bußgelder"),
+                          self.KEY: (2, "Grundsteuer"), "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder / Zinsen ∕ Gebühren": (2, "Zinsen ∕ Gebühren"),
+                          "Haus ˃ Garten": (0, "Haus ˃ Garten"), "Haus ˃ Garten / Strom/Gas": (1, "Strom/Gas")})
+        self.assertEqual(list(rows)[:4], ["Ausgaben", "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder", self.KEY,
+                                          "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder / Zinsen ∕ Gebühren"])     # MoneyMoney's order
+
+    def test_what_was_set_before_follows(self):
+        """Kept by a version before: the categories as it read them (every " / " a level). The first read after the update
+        differs from them -- all transactions are read again -- and what you set follows, by the category's id."""
+        import copy
+        import core
+        import mm_categories
+        from model import norm_cat
+        old = mm_categories.with_paths(copy.deepcopy(self.RAW))                              # (names as MoneyMoney has them)
+        new = mm_categories.with_paths(self.bridge().export_categories())
+        self.assertNotEqual(core.category_tree(old), core.category_tree(new))
+        was = "Ausgaben / Steuern / Abgaben / Bußgelder / Grundsteuer"
+        self.assertEqual(norm_cat(old[2]["path"]), was)
+        cfg = {"cashflow": {"positions": {was: "Steuern", "Haus / Garten / Strom/Gas": "Wohnen", "Mobilität": "Mobilität"},
+                            "category_to_account": {"Ausgaben / Steuern / Abgaben / Bußgelder": "acc-1"}},
+               "real_estate": [{"name": "Haus", "category": "Ausgaben\\Steuern / Abgaben / Bußgelder"}]}
+        got = core.follow_categories(cfg, old, new)
+        self.assertEqual(got["cashflow"]["positions"], {self.KEY: "Steuern", "Haus ˃ Garten / Strom/Gas": "Wohnen", "Mobilität": "Mobilität"})
+        self.assertEqual(got["cashflow"]["category_to_account"], {"Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder": "acc-1"})
+        self.assertEqual(norm_cat(got["real_estate"][0]["category"]), "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder")
+        # what Kontor entered in MoneyMoney (to take back) and sent without an answer: still its own, under the name read now
+        st = {mm_categories.LOG_KEY: {"1": {"new": was, "old": "", "t": ["giro"]}, "9": {"new": "Mobilität", "old": was}},
+              mm_categories.TRIED_KEY: {"2": {"new": "Haus / Garten / Strom/Gas", "old": "", "t": None}}}
+        self.assertTrue(mm_categories.follow_log(st, core.category_moves(old, new)))
+        self.assertEqual(st[mm_categories.LOG_KEY], {"1": {"new": self.KEY, "old": "", "t": ["giro"]}, "9": {"new": "Mobilität", "old": self.KEY}})
+        self.assertEqual(st[mm_categories.TRIED_KEY]["2"]["new"], "Haus ˃ Garten / Strom/Gas")
+        self.assertFalse(mm_categories.follow_log(st, core.category_moves(new, copy.deepcopy(new))))     # nothing moved: nothing changes
+        # your tax positions (a category or a whole folder; your order kept) and your planning per category follow as well
+        tax = {"tax": {"positions": {"_note": 1, "Ausgaben\\Steuern / Abgaben / Bußgelder": "Werbungskosten", "Mobilität": "Fahrten",
+                                     was: "Grundsteuer"}}}
+        got = core.follow_categories(tax, old, new)
+        self.assertEqual(list(got["tax"]["positions"].items()), [("_note", 1), ("Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder", "Werbungskosten"),
+                                                                 ("Mobilität", "Fahrten"), (self.KEY, "Grundsteuer")])
+        plan = {"areas": {"p": {"rows": {"Steuern": {"categories": {was: {"amounts": {"2026-07": 120}}, "Mobilität": {"method": "flat"}}},
+                                         "Wohnen": {"categories": {"Haus / Garten / Strom/Gas": {"amounts": {"2026-07": 1}},
+                                                                   "Haus ˃ Garten / Strom/Gas": {"amounts": {"2026-07": 2}}}},
+                                         "Fest": {"amounts": {"2026-07": 5}}}}, "q": "x"}}
+        self.assertTrue(core.follow_plan(plan, core.category_moves(old, new)))
+        rows = plan["areas"]["p"]["rows"]
+        self.assertEqual(rows["Steuern"]["categories"], {self.KEY: {"amounts": {"2026-07": 120}}, "Mobilität": {"method": "flat"}})
+        self.assertEqual(rows["Wohnen"]["categories"], {"Haus ˃ Garten / Strom/Gas": {"amounts": {"2026-07": 1}}})   # the category's own wins
+        # two names swapped in MoneyMoney: each setting goes with its category (by its id), as the cash flow's positions do
+        a = [{"uuid": "m", "name": "Miete", "indentation": 0}, {"uuid": "n", "name": "Nebenkosten", "indentation": 0}, {"uuid": "o", "name": "Strom", "indentation": 0}]
+        b = [dict(a[0], name="Nebenkosten"), dict(a[1], name="Miete"), a[2]]
+        a, b = mm_categories.with_paths(a), mm_categories.with_paths(b)
+        cfg = {"cashflow": {"positions": {"Miete": "Wohnen", "Nebenkosten": "Nebenkosten"}},
+               "tax": {"positions": {"Miete": "Werbungskosten", "_x": 1, "Nebenkosten": "Umlagen", "Strom": "Strom"}}}
+        got = core.follow_categories(cfg, a, b)
+        self.assertEqual(got["cashflow"]["positions"], {"Nebenkosten": "Wohnen", "Miete": "Nebenkosten"})
+        self.assertEqual(list(got["tax"]["positions"].items()), [("Nebenkosten", "Werbungskosten"), ("_x", 1), ("Miete", "Umlagen"), ("Strom", "Strom")])
+        plan2 = {"areas": {"p": {"rows": {"Wohnen": {"categories": {"Miete": {"amounts": {"2026-07": 900}}, "Nebenkosten": {"amounts": {"2026-07": 200}}}}}}}}
+        self.assertTrue(core.follow_plan(plan2, core.category_moves(a, b)))
+        self.assertEqual(plan2["areas"]["p"]["rows"]["Wohnen"]["categories"], {"Nebenkosten": {"amounts": {"2026-07": 900}}, "Miete": {"amounts": {"2026-07": 200}}})
+        for bad in (None, [], {"areas": []}, {"areas": {"p": []}}, {"areas": {"p": {"rows": []}}}, {"areas": {"p": {"rows": {"r": {"categories": []}}}}}):
+            self.assertFalse(core.follow_plan(bad, {"Miete": "Nebenkosten"}), bad)
+        for bad in ({mm_categories.LOG_KEY: []}, {mm_categories.LOG_KEY: {"1": None, "2": [], "3": {"new": 5}}}, []):
+            self.assertFalse(mm_categories.follow_log(bad, {"Miete": "Nebenkosten"}), bad)
+        self.assertFalse(core.follow_plan(plan, core.category_moves(new, copy.deepcopy(new))))
+        self.assertFalse(core.follow_plan({"areas": {"p": None, "q": {"rows": {"r": None}}}}, {"a": "b"}))
+
+    def test_rules_set_before(self):
+        """A rule's category set before (its name or path as MoneyMoney writes it) still books into that category -- and goes
+        to MoneyMoney as it is there; never a category that is not there."""
+        import mm_bridge
+        import mm_categories
+        cats = mm_categories.with_paths(self.bridge().export_categories())
+        old = mm_categories.with_paths(__import__("copy").deepcopy(self.RAW))                # (as a version before kept them)
+        for setting, want in (("Zinsen / Gebühren", "Zinsen / Gebühren"), ("Zinsen ∕ Gebühren", "Zinsen / Gebühren"),
+                              ("Grundsteuer", "Grundsteuer"), ("u3", "u3"), (self.GRUND, self.GRUND), (self.KEY, self.GRUND),
+                              ("Ausgaben › Steuern / Abgaben / Bußgelder › Grundsteuer", self.GRUND),
+                              ("Ausgaben / Steuern / Abgaben", None), ("Steuern / Grundsteuer", None), ("Gebühren", None), ("", None)):
+            self.assertEqual(mm_categories.booking_category(cats, setting), want, setting)
+            self.assertEqual(mm_categories.booking_category(old, setting), want, setting)
+        self.assertEqual(mm_bridge.as_read(mm_categories.booking_category(cats, "Zinsen / Gebühren")), "Zinsen ∕ Gebühren")
+
+    def test_names_recognised_as_before(self):
+        """Proposals by the words of a category, and transfer categories by their names, read as before."""
+        import report
+        from model import legacy_cat
+        self.assertEqual(legacy_cat(self.KEY), legacy_cat("Ausgaben / Steuern / Abgaben / Bußgelder / Grundsteuer"))
+        self.assertEqual(report.recognised_position(self.KEY, False), report.recognised_position("Ausgaben / Steuern / Abgaben / Bußgelder / Grundsteuer", False))
+        for setting in ("Konten / Intern", "Konten ∕ Intern"):
+            check = report.transfer_check({"cashflow": {"transfer_categories": [setting]}})
+            self.assertTrue(check("Finanzen\\Konten ∕ Intern"), setting)
+            self.assertFalse(check("Finanzen\\Konten"), setting)
+
+    def test_the_page_reads_names_the_same(self):
+        """web/app.js reads a rule's category set before as mm_bridge.as_read does (mmRead): the same for any name."""
+        import json
+        import shutil
+        import subprocess
+        import mm_bridge
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        src = open(program.path("app.js") if os.path.exists(program.path("app.js")) else os.path.join(program.ROOT, "web", "app.js"), encoding="utf-8").read()
+        line = "\n".join(ln for ln in src.splitlines() if ln.startswith(("const mmRead = ", "const mmEdge = ")))
+        names = ["A / B", "A  /  B", "Strom/Gas", "/ x", "x /", "/", "/x", "x/", "//", "/ /", "A › B", "A›B", "A / / B", "", "a\t/\tb",
+                 "a\u00a0/\u00a0b", "Ausgaben\\Steuern / Abgaben\\Grundsteuer", "Haus /\\/ Strom", "A\\/B", "Teilen \u2215 Herrschen"]
+        got = subprocess.run([node, "-e", line + "\nconsole.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(mmRead)))"],
+                             input=json.dumps(names), capture_output=True, text=True, timeout=60)
+        self.assertEqual(got.returncode, 0, got.stderr[-400:])
+        self.assertEqual(json.loads(got.stdout), [mm_bridge.as_read(n) for n in names])

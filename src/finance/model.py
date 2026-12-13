@@ -29,14 +29,16 @@ _CAT_SPLIT = re.compile(r"\s*\\\s*|\s+/\s+|\s*\u203a\s*")
 @lru_cache(maxsize=4096)
 def norm_cat(path: str) -> str:
     """Kategoriepfad vereinheitlichen: 'A\\B' (MoneyMoney), 'A / B' (Kontors Schluessel) und 'A › B' (wie Kontor ihn zeigt)
-    werden zu 'A / B' (Teile getrimmt). Ein Schraegstrich ohne Leerzeichen gehoert zum Namen ('Strom/Gas')."""
+    werden zu 'A / B' (Teile getrimmt). Ein Schraegstrich ohne Leerzeichen gehoert zum Namen ('Strom/Gas'); mit Leerzeichen oder
+    ein '›' im Namen einer Kategorie in MoneyMoney kommt nie hier an -- mm_bridge.as_read liest sie als Zeichen, die nicht trennen."""
     parts = [p.strip() for p in _CAT_SPLIT.split(str(path or ""))]
     return " / ".join(p for p in parts if p)
 
 
 def legacy_cat(path: str) -> str:
-    """A category path read with every slash as a level (also one within a name): for matching names written by hand."""
-    parts = [p.strip() for p in re.split(r"[\\/\u203a]", str(path or ""))]
+    """A category path read with every slash as a level (also one within a name, read as its look-alike: mm_bridge.as_read): for
+    matching names written by hand."""
+    parts = [p.strip() for p in re.split(r"[\\/\u203a\u2215\u02c3]", str(path or ""))]
     return " / ".join(p for p in parts if p)
 
 

@@ -318,7 +318,7 @@ Fährst du über eine Säule oder einen Balken, stehen die genauen Beträge da; 
 <a id="categories"></a>
 ## Kategorisieren
 
-**MoneyMoney ist die einzige Wahrheit.** Kontor hat keine eigenen Kategorien: Es zeigt die aus MoneyMoney und hilft, die Lücken zu füllen. Unterkategorien stehen mit „›“ hinter der übergeordneten (Wohnen › Miete); ein „/“ gehört zum Namen.
+**MoneyMoney ist die einzige Wahrheit.** Kontor hat keine eigenen Kategorien: Es zeigt die aus MoneyMoney und hilft, die Lücken zu füllen. Unterkategorien stehen mit „›“ hinter der übergeordneten (Wohnen › Miete); ein „/“ oder „›“ im Namen gehört zum Namen, auch mit Leerzeichen („Steuern / Abgaben“ bleibt eine Kategorie wie in MoneyMoney).
 
 | In MoneyMoney | In Kontor |
 |---|---|

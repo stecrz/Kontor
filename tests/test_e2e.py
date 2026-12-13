@@ -111,11 +111,12 @@ class MockBridge:
 
     def export_categories(self):
         out = [dict({"name": n, "indentation": i, "group": g, "uuid": F.uid("cat:" + n)}, **x) for n, i, g, x in self.CATS + MockBridge.extra_cats]
-        return copy.deepcopy(out)
+        return mm_bridge.read_names(copy.deepcopy(out), ("name", "path"), keep=True)       # (read as mm_bridge.Bridge reads them)
 
     def export_transactions(self, from_date, to_date=None, account=None):
         MockBridge.reads.append(account)
-        return [t for t in self.txs if mm_bridge.local_date(t["bookingDate"]) >= from_date and (not account or t["accountUuid"] == account)]
+        return mm_bridge.read_names([dict(t) for t in self.txs if mm_bridge.local_date(t["bookingDate"]) >= from_date and (not account or t["accountUuid"] == account)],
+                                    ("category", "categoryPath"))
 
     def export_portfolio(self, account):
         if account == F.uid("priv.depot"):
@@ -141,7 +142,7 @@ class MockBridge:
             if t["id"] == tx_id:
                 if category is not None:
                     import mm_categories
-                    paths = {c["uuid"]: c["path"] for c in mm_categories.with_paths(self.export_categories())}
+                    paths = {c["uuid"]: mm_categories.mm_text(c, "path") for c in mm_categories.with_paths(self.export_categories())}
                     path = paths.get(category, category)
                     t["category"] = path.split("\\")[-1]; t["categoryPath"] = path
 
@@ -4330,6 +4331,68 @@ class SecurityHttpTests(_AppBase):
         self.assertTrue(any("Fonds" in k for k in mapped()) and not any("ETF" in k for k in mapped()), mapped())
         self.assertIn("Fonds", names(self.app.categories_raw)); self.assertIn("Fonds", names(self.app.store.load("state.json")["categories_raw"]))
         self.assertFalse(self.app.take_categories(copy.deepcopy(renamed)))     # (and once followed: unchanged)
+
+    def test_a_name_with_kontors_marks_between_levels_is_one_category_and_what_was_set_follows(self):
+        """MoneyMoney's names may hold " / " or "\u203a" -- Kontor's marks between levels. Read as Kontor reads them now (one
+        category, mm_bridge.as_read), the first read after a version that took them for levels differs from the tree kept: what
+        you set for the category (a position, the account saving goes into) and what Kontor entered there (Eingetragen, to take
+        back) follow it by its id -- as for any category renamed in MoneyMoney."""
+        import mm_bridge
+        import mm_categories
+        from model import norm_cat
+        self.login(); self.run_and_wait()
+        c = next(c for c in self.app.categories_raw if c.get("name") == "ETF")
+        before = [dict(x, name="Fonds / ETF") if x is c else dict(x) for x in self.app.categories_raw]       # as a version before kept it
+        for x in before:
+            x.pop("path", None)
+        before = mm_categories.with_paths(before)
+        was = norm_cat(next(x["path"] for x in before if x["uuid"] == c["uuid"]))
+        self.assertTrue(was.endswith(" / Fonds / ETF"), was)                                                # (two levels then)
+        self.app.categories_raw = before
+        cfg = copy.deepcopy(self.app.config)
+        cfg.setdefault("cashflow", {}).setdefault("positions", {})[was] = "saving"
+        cfg["cashflow"].setdefault("category_to_account", {})[was] = "Depot"
+        cfg.setdefault("tax", {}).setdefault("positions", {})[was] = "Kapitalvermögen"
+        self.app.save_config(cfg)
+        self.app.store.update("state.json", lambda st: st.setdefault(mm_categories.LOG_KEY, {}).__setitem__("77", {"new": was, "old": "", "t": None}), {})
+        self.app.store.save("plan.json", {"areas": {"privat": {"rows": {"Sparen": {"categories": {was: {"amounts": {"2026-12": -250.0}}}}}}}})
+        now_read = [dict(x) for x in before]
+        for x in now_read:
+            x.pop("path", None)
+        now_read = mm_categories.with_paths(mm_bridge.read_names(now_read, ("name", "path"), keep=True))     # as the bridge reads it now
+        real = self.app.store.save                       # a save that fails (the disk full): the change is not taken -- the next read follows it
+
+        def broken(name, obj):
+            if name == "plan.json":
+                raise OSError("disk full (a test)")
+            return real(name, obj)
+        self.app.store.save = broken
+        try:
+            with self.assertRaises(OSError):
+                self.app.take_categories(copy.deepcopy(now_read))
+        finally:
+            self.app.store.save = real
+        self.assertIs(self.app.categories_raw, before)
+        self.assertTrue(self.app.take_categories(now_read))
+        now = was[:-len(" / Fonds / ETF")] + " / Fonds \u2215 ETF"
+        kf = self.app.config["cashflow"]
+        self.assertEqual((kf["positions"].get(now), kf["category_to_account"].get(now)), ("saving", "Depot"))
+        self.assertNotIn(was, kf["positions"]); self.assertNotIn(was, kf["category_to_account"])
+        self.assertEqual(self.app.store.load("state.json")[mm_categories.LOG_KEY]["77"]["new"], now)
+        self.assertIn(now, self.app.categories_now().values())
+        self.assertEqual(self.app.config["tax"]["positions"].get(now), "Kapitalvermögen")                  # your tax position and your
+        self.assertEqual(self.app.plan_for("privat")["rows"]["Sparen"]["categories"], {now: {"amounts": {"2026-12": -250.0}}})  # planning
+        self.assertFalse(self.app.take_categories(copy.deepcopy(now_read)))                                  # once followed: unchanged
+        # typed as MoneyMoney writes it (" / " within the name): the one category -- written by its id, nothing else
+        tid = next(t.id for t in self.app.ledger.txs if t.id > 0 and not categorize.mm_of(t))
+        MockBridge.instances.clear()
+        for n, typed in enumerate((was, was.replace(" / Fonds / ETF", "\u203aFonds / ETF"))):
+            code, r = self.call("/api/categories/assign", {"ids": [tid], "category": typed, "wait": True})
+            self.assertEqual((code, r["count"], r["mm"]["error"], r["mm"]["waiting"]), (200, 1, 0, 0), (typed, r))
+            self.assertEqual(r["mm"]["written"], 1 - n)          # (the stand-in shows it under its own name after: not Kontor's to overwrite)
+        self.assertEqual({w[2] for b in MockBridge.instances for w in b.written if w[0] == "set"}, {c["uuid"]})
+        code, r = self.call("/api/categories/assign", {"ids": [tid], "category": was.replace(" / Fonds / ETF", " / Fonds"), "wait": True})
+        self.assertEqual(code, 400)                                                                          # no such category: refused
 
     def test_what_is_saved_while_tailscale_or_a_check_takes_its_time_stays(self):
         """Two requests took the settings, then waited -- for Tailscale to fetch a certificate (up to minutes), for the check of

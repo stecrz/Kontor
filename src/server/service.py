@@ -71,8 +71,8 @@ from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
-from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
-                     immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
+                     follow_plan, immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -240,7 +240,8 @@ def assign_categories(app: "App", ids: List[int], pfad: str, modus: str = "auto"
         raise ValueError(tr("s_keine_umsaetze_angegeben"))
     if len(ids) > 2000:                                  # the page sends larger selections in parts
         raise ValueError(tr("s_hoechstens_2000"))
-    if pfad:
+    if pfad:                                             # (as typed or written in MoneyMoney's way: the category Kontor holds)
+        pfad = mm_categories.resolve(mm_categories.index(app.categories_raw), pfad)
         why = mm_categories.assignable(mm_categories.index(app.categories_raw), pfad)
         if why:
             raise ValueError(tr({"lacking": "s_kategorie_in_mm_anlegen", "folder": "s_kategorie_ist_ordner"}.get(why, "s_kategorie_standard"), pfad))
@@ -1104,6 +1105,7 @@ class App:
                     "unfile_receipt": lambda did: assistant_unfile_receipt(self, did),
                     "categories": lambda: positions_overview(self.ledger, self.config, self.categories_raw, date.today()) if self.ledger is not None else {},
                     "uncategorized": lambda year, area: open_category_items(self, year, area) if self.ledger is not None else {},
+                    "category_resolve": lambda path: mm_categories.resolve(mm_categories.index(self.categories_raw), path),
                     "category_problem": lambda path: mm_categories.assignable(mm_categories.index(self.categories_raw), path),
                     "category_paths": lambda: sorted(p for p, c in mm_categories.index(self.categories_raw).items()
                                                      if mm_categories.assignable(mm_categories.index(self.categories_raw), p) is None),
@@ -1225,7 +1227,23 @@ class App:
                 self.save_config(cfg)
                 log.info("Categories changed in MoneyMoney: settings followed")
             self.categories_raw = cats
-        self.store.update("state.json", lambda st: st.__setitem__("categories_raw", cats), {})
+        moves = category_moves(old, cats)
+
+        def keep(st: dict) -> None:
+            st["categories_raw"] = cats
+            if mm_categories.follow_log(st, moves):          # what Kontor entered: still its own under the new name
+                log.info("Categories changed in MoneyMoney: Kontor's entries followed")
+        try:
+            if moves:
+                with ENTRY_LOCK:                         # (as the pages save planning: read, changed and saved in one go)
+                    plan = self.plan_all()
+                    if follow_plan(plan, moves):
+                        self.store.save("plan.json", plan)
+                        log.info("Categories changed in MoneyMoney: planning followed")
+            self.store.update("state.json", keep, {})
+        except Exception:
+            self.categories_raw = old                    # not all saved: the next read sees the change again and follows the rest
+            raise                                        # (what did follow is not moved twice: its old name is gone)
         return bool(old)
 
     def set_ledger(self, ledger: Ledger, reuse: bool = False) -> None:

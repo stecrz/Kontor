@@ -50,6 +50,11 @@ import uuid as _uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
+import program
+
+assert program.SOURCES, "src/ holds the program's parts"          # (on the path now: what the stand-ins take from it)
+from mm_bridge import read_names  # noqa: E402
+
 KINDS = ("long", "large", "empty", "full", "fx", "edge")
 MORE = ("swing", "rest", "many", "nocat", "allcat", "odd", "old")
 # the worlds of every run: name -> (kinds, today)
@@ -74,7 +79,8 @@ EDGE_DAYS = [date(2026, 12, 31), date(2027, 1, 1), date(2028, 2, 29), date(2027,
 ODD_ACCOUNT = '<b>Konto</b> & "Söhne" \'GmbH\''
 ODD_PAYEE = '<img src=x onerror="window.__xss=1"> & Co. KG'
 ODD_PURPOSE = "Rechnung\nzweite Zeile\tmit Tab  und  doppelten  Leerzeichen <script>window.__xss=2</script> ' \" %s {0} %d 100 % 🏦"
-ODD_CATEGORIES = [("Auto / Verkehr", 0, True, {}), ("Tanken & Laden <Strom>", 1, False, {}), ("\"Sonstiges\" 'privat' 🏠", 0, False, {}),
+ODD_CATEGORIES = [("Auto / Verkehr", 0, True, {}), ("Tanken & Laden <Strom>", 1, False, {}), ("Maut \u203a Vignette / F\u00e4hre", 1, False, {}),
+                  ("/ Wartung /", 1, False, {}), ("\"Sonstiges\" 'privat' 🏠", 0, False, {}),
                   ("__proto__", 0, True, {}), ("constructor", 1, False, {}), ("hasOwnProperty", 0, False, {})]
 ODD_KEYS = ("__proto__", "constructor", "toString", "hasOwnProperty", "valueOf")       # what every object in JavaScript has: as names
 ODD_UNICODE = ("Cafe\u0301 Me\u0301tro", "Caf\u00e9 M\u00e9tro",                         # one name twice: with a combining accent and without
@@ -181,6 +187,7 @@ class World:
         self.opening: Dict[str, float] = {}     # key -> balance before its first booking
         self.opened: Dict[str, date] = {}       # key -> its first day (where later than the world's)
         self.txs: List[dict] = []
+        self.not_in_mm: List[str] = []          # categories Kontor sent that MoneyMoney does not have so (Bridge._known): must stay empty
         self.portfolios: Dict[str, List[dict]] = {}
         self.areas: List[tuple] = []            # (key, name, kind, share)
         self.companies: List[tuple] = []        # (area key, participation key)
@@ -510,8 +517,9 @@ class World:
         if "nocat" not in self.kinds:
             self.cats += ODD_CATEGORIES
         for n, m in enumerate(self.month_starts()):
-            self.tx(a1, self.on(m, 11), -45.67, ODD_PAYEE, ODD_PURPOSE, "Auto / Verkehr\\Tanken & Laden <Strom>")
-            self.tx(a2, self.on(m, 12), -1.0, "O'Neil & Söhne \"Handel\"", "x", ODD_CATEGORIES[2][0])
+            # (Kontor's own marks between levels within names, " / " and "\u203a", also at a name's edge: one category each, as in MoneyMoney)
+            self.tx(a1, self.on(m, 11), -45.67, ODD_PAYEE, ODD_PURPOSE, "Auto / Verkehr\\" + ODD_CATEGORIES[1 + n % 3][0])
+            self.tx(a2, self.on(m, 12), -1.0, "O'Neil & Söhne \"Handel\"", "x", ODD_CATEGORIES[4][0])
             self.tx(a1, self.on(m, 13), -9.99, ODD_PAYEE, "", "")
         a3 = self.account("priv.odd3", ODD_KEYS[0], "Girokonto", 0.0)              # an account named as what every object has
         a4 = self.account("priv.odd4", ODD_UNICODE[0], "Kreditkarte", 0.0, bank=False)
@@ -703,13 +711,23 @@ class Bridge:
         with self.world.lock:
             return copy.deepcopy(self.world.accounts)
 
+    # the names as mm_bridge.Bridge reads them (" / " or "\u203a" within a name: its look-alike, MoneyMoney's own beside it: read_names);
+    # what Kontor sends must be MoneyMoney's own text (an id, a name or a path there) -- anything else is noted (World.not_in_mm)
     def export_categories(self) -> List[dict]:
-        return self.world.categories()
+        return read_names(self.world.categories(), ("name", "path"), keep=True)
+
+    def _known(self, category: str) -> str:
+        w = self.world
+        paths = w.category_paths()
+        if category and category not in set(paths) | set(paths.values()) | {n for n, _, _, _ in w.cats}:
+            w.not_in_mm.append(category)
+        return paths.get(category, category)
 
     def export_transactions(self, from_date: date, to_date: Optional[date] = None, account: Optional[str] = None) -> List[dict]:
         with self.world.lock:
-            return [copy.deepcopy(x) for x in self.world.txs if local_day(x["bookingDate"]) >= from_date
-                    and (to_date is None or local_day(x["bookingDate"]) <= to_date) and (not account or x["accountUuid"] == account)]
+            return read_names([copy.deepcopy(x) for x in self.world.txs if local_day(x["bookingDate"]) >= from_date
+                               and (to_date is None or local_day(x["bookingDate"]) <= to_date) and (not account or x["accountUuid"] == account)],
+                              ("category", "categoryPath"))
 
     def export_portfolio(self, account: str) -> List[dict]:
         return copy.deepcopy(next((v for k, v in self.world.portfolios.items() if uid(k) == account), []))
@@ -723,7 +741,7 @@ class Bridge:
             acc = next((a for a in w.accounts if a["uuid"] == account_ref and not a["group"]), None)
             if acc is None or acc.get("iban") or acc.get("portfolio"):
                 raise ValueError("only offline accounts")
-            path = w.category_paths().get(category or "", category or "")
+            path = self._known(category or "")
             w._id += 1
             w.txs.append({"id": w._id, "accountUuid": account_ref, "bookingDate": stamp(booking_date), "valueDate": stamp(booking_date),
                           "amount": round(float(amount), 2), "currency": acc["currency"], "name": payee, "purpose": purpose,
@@ -739,5 +757,5 @@ class Bridge:
         with w.lock:
             for x in w.txs:
                 if x["id"] == int(tx_id) and category is not None:
-                    path = w.category_paths().get(category, category)
+                    path = self._known(category)
                     x["category"], x["categoryPath"] = path.split("\\")[-1], path

@@ -5420,6 +5420,27 @@ class Categories(_Assist):
         self.assertEqual({categorize.mm_of(t) for t in self.app.ledger.txs if t.id in self.ids}, {""})
         self.assertEqual(self.a.changes()[0]["state"], "undone")
 
+    def test_a_name_with_kontors_marks_written_as_moneymoney_does(self):
+        """A category whose name holds " / " (one category in MoneyMoney; Kontor reads it with a look-alike, mm_bridge.as_read): the
+        model writes the plain slash -- the card names the one category Kontor holds, writes it by its id, and takes it back."""
+        T.MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten / Balkon", 1, False, {})]
+        self.app.do_run(True, False, full=True)
+        self.app.rebuild_report(wait=True)
+        g = self.group()
+        n0 = len(self.sets())
+        r = self.a.ask({"question": 'call assign_categories {"groups": [{"group": "%s", "category": "Haushalt / Garten / Balkon"}]}' % g["group"]})
+        evs = events(self.a, r["job"], until="batch")
+        card, batch = next(e for e in evs if e["type"] == "entry"), next(e for e in evs if e["type"] == "batch")
+        self.assertEqual((card["kind"], card["category"]), ("category", "Haushalt / Garten \u2215 Balkon"))
+        self.a.confirm(r["job"], batch["id"], True, None, True)
+        self.assertEqual([e["state"] for e in events(self.a, r["job"]) if e["type"] == "entry_state"], ["done"])
+        self.assertEqual({w[2] for w in self.sets()[n0:]}, {T.F.uid("cat:Garten / Balkon")})
+        self.assertEqual({categorize.mm_of(t) for t in self.app.ledger.txs if t.id in self.ids}, {"Haushalt / Garten \u2215 Balkon"})
+        n1 = len(self.sets())
+        self.a.take_back(card["id"], True)                                           # taken back as any other
+        self.assertEqual({w[2] for w in self.sets()[n1:]}, {T.F.uid("cat:Unkategorisiert")})
+        self.assertEqual(self.a.changes()[0]["state"], "undone")
+
     def test_many_category_names_leave_room_for_the_groups(self):
         """Nightly 3.17.162: 300 long category names beside the groups -- the names take at most two fifths of the room (the rest
         said, with where to find them), the result is never cut; every name can still be proposed."""

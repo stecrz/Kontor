@@ -356,12 +356,33 @@ def check_requests(t, run, ds):
     for c in r.get("categories") or []:
         if str(c.get("path") or "").replace("\\", " / ") in fx_paths:
             t.assertFalse(c.get("sum_12m"), "a category of another currency summed in euros: %s" % c)
+    check_category_tree(t, run, r.get("categories") or [])
     check_transaction_list(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):
         code, r = run.call(path, body)
         t.assertIn(code, (200, 202), "%s: %s" % (path, r))
+
+
+def check_category_tree(t, run, mine):
+    """Kontor's categories as MoneyMoney's tree, whatever their names hold (" / " or "\u203a" within a name, Kontor's marks between
+    levels: one category at its level, under its name -- read as mm_bridge.as_read reads it): the list, and the positions page
+    (Konten & Regeln -> Cashflow-Positionen), each at the level MoneyMoney gives it."""
+    from mm_bridge import as_read
+    from model import norm_cat
+    t.assertEqual([(c.get("name"), c.get("depth")) for c in mine], [(as_read(c["name"]), c["indentation"]) for c in run.w.categories()],
+                  "the categories are not MoneyMoney's tree")
+    depth = {}
+    for c in mine:
+        parts = norm_cat(str(c.get("path") or "")).split(" / ")
+        t.assertEqual((len(parts), parts[-1]), (c["depth"] + 1, str(c["name"]).strip()), "a category at another level than in MoneyMoney: %s" % c)
+        depth[norm_cat(c["path"])] = c["depth"]
+    code, r = run.call("/api/categories/positions")
+    for p in r.get("categories") or []:
+        if p["path"] in depth:
+            t.assertEqual((p["depth"], p["name"]), (depth[p["path"]], p["path"].split(" / ")[-1]), "positions: a category at another level: %s" % p["path"])
+    t.assertEqual(run.w.not_in_mm, [], "sent to MoneyMoney as a category it has no such (only its own id, name or path go there)")
 
 
 def _de(x):

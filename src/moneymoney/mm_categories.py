@@ -17,7 +17,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from mm_bridge import MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, local_date
+from mm_bridge import MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, MoneyMoneyTimeout, as_read, local_date
 from model import Ledger, norm_cat
 
 log = logging.getLogger("kontor.mmcat")
@@ -30,27 +30,60 @@ TRIED_MAX = 2000
 
 
 def with_paths(categories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """MoneyMoney liefert die Kategorien als flache Liste mit Einrueckung (ohne Pfad): Pfad 'A\\B\\C' daraus bilden."""
+    """MoneyMoney liefert die Kategorien als flache Liste mit Einrueckung (ohne Pfad): Pfad 'A\\B\\C' daraus bilden -- und
+    daneben MoneyMoneys eigenen ("mm_path", wo ein Name anders geschrieben ist als Kontor ihn liest: mm_bridge.read_names)."""
     stack: List[str] = []
+    mm: List[str] = []
     for c in categories or []:
         name = str(c.get("name") or "")
         if not c.get("path"):
             ind = int(c.get("indentation") or 0)
-            stack = stack[:ind]
+            stack, mm = stack[:ind], mm[:ind]
             c["path"] = "\\".join(stack + [name])
+            own = "\\".join(mm + [str(c.get("mm_name") or name)])
+            if own != c["path"]:
+                c["mm_path"] = own
         stack = str(c["path"]).split("\\")
+        mm = str(c.get("mm_path") or c["path"]).split("\\")
     return categories
 
 
+def mm_text(c: Dict[str, Any], key: str) -> str:
+    """A category's name or path as MoneyMoney writes it (what Kontor sends there; held beside the one Kontor reads)."""
+    return str(c.get("mm_" + key) or c.get(key) or "")
+
+
 def index(categories: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """Normierter Pfad ('A / B') -> {uuid, path, group, default} der Kategorien in MoneyMoney."""
+    """Normierter Pfad ('A / B') -> {uuid, path, mm_path, group, default} der Kategorien in MoneyMoney (mm_path: wie MoneyMoney
+    ihn schreibt -- das geht dorthin)."""
     out: Dict[str, Dict[str, Any]] = {}
     for c in categories or []:
         p = norm_cat(str(c.get("path") or c.get("name") or ""))
         if p:
             out[p] = {"uuid": str(c.get("uuid") or ""), "path": str(c.get("path") or c.get("name") or ""),
-                      "group": bool(c.get("group")), "default": bool(c.get("default"))}
+                      "mm_path": mm_text(c, "path") or mm_text(c, "name"), "group": bool(c.get("group")), "default": bool(c.get("default"))}
     return out
+
+
+def _levels(path: str) -> str:
+    """A path with every look-alike of mm_bridge.as_read read as the separator it stands for: how a path in MoneyMoney's own
+    writing compares (a name with " / " is several levels here)."""
+    return norm_cat(str(path).replace("\u2215", "/").replace("\u02c3", "\u203a"))
+
+
+def resolve(idx: Dict[str, Dict[str, Any]], path: str) -> str:
+    """A category you typed (or the assistant wrote) as Kontor holds it: as it is when Kontor holds one so (its own writing comes
+    first, as the pages show it); else read as MoneyMoney writes it ('A\\B'); else the one category whose path, written MoneyMoney's
+    way, is this ("Ausgaben \u203a Steuern / Abgaben \u203a Grundsteuer" for the name "Steuern / Abgaben") -- never one of two that
+    would both fit so; else as it is (refused as lacking where it is checked)."""
+    if not path or norm_cat(path) in idx:
+        return path
+    read = norm_cat(as_read(path))                       # MoneyMoney's 'A\\B' (the levels by backslash, the names as there)
+    if read in idx:
+        return read
+    want = _levels(path)
+    hits = [p for p in idx if _levels(p) == want]
+    return hits[0] if len(hits) == 1 else path
 
 
 def assignable(idx: Dict[str, Dict[str, Any]], path: str) -> Optional[str]:
@@ -68,17 +101,23 @@ def assignable(idx: Dict[str, Dict[str, Any]], path: str) -> Optional[str]:
 def booking_category(categories: Optional[List[Dict[str, Any]]], name: str) -> Optional[str]:
     """The category of a booking Kontor makes (a rule's setting), as it goes to MoneyMoney -- None: MoneyMoney has none such, the
     booking goes without one (its category tree is never touched). The check of the settings and the writing both ask here, so
-    they see the same: a category's id or its name alone go as they are (a name as the pages write it); a path only if exactly
-    that path is in MoneyMoney, and then written its way ('A\\B' -- also given as 'A / B' or 'A › B'). Never a path that is not
-    there because its last part happens to be a category's name."""
+    they see the same: a category's id goes as it is; a name alone or a path only if exactly that one is in MoneyMoney (also
+    given as 'A / B' or 'A \u203a B', or in MoneyMoney's own writing: resolve), and then always written MoneyMoney's way ('A\\B',
+    a name as there: mm_text). Never a path that is not there because its last part happens to be a category's name."""
     name = str(name or "").strip()
     cats = [c for c in categories or [] if isinstance(c, dict)]
     if not name:
         return None
-    if any(name in (str(c.get("uuid") or ""), str(c.get("name") or "")) for c in cats):
+    if any(name == str(c.get("uuid") or "") for c in cats):
         return name
-    want = norm_cat(name)
-    return next((str(c["path"]) for c in cats if c.get("path") and norm_cat(str(c["path"])) == want), None)
+    read = as_read(name)                 # set before Kontor read " / " within a name as its look-alike (mm_bridge.as_read): still that one
+    # (also against a list read before Kontor read names so: stored by an older version)
+    hit = next((c for c in cats if read in (str(c.get("name") or ""), as_read(mm_text(c, "name")))), None)
+    if hit is not None:
+        return mm_text(hit, "name")
+    idx = index(cats)
+    c = idx.get(norm_cat(resolve(idx, name)))
+    return c["mm_path"] if c is not None else None
 
 
 def _mm_cat(raw: Dict[str, Any]) -> str:
@@ -170,7 +209,7 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
                 if (only_own and (not mine or cur != mine)) or (only_empty and cur) or (cur and cur != mine and not (it.get("overwrite") and cur == norm_cat(it.get("old") or ""))):
                     res["foreign"].append({"id": t.id, "mm": cur}); continue
                 try:
-                    bridge.set_transaction(t.id, category=idx[neu]["uuid"] or idx[neu]["path"])
+                    bridge.set_transaction(t.id, category=idx[neu]["uuid"] or idx[neu]["mm_path"])
                 except MoneyMoneyError as e:
                     # no answer in time: MoneyMoney may have carried it out all the same. Never tried again -- read once more: if it
                     # shows the category now, it is written and logged like any other (to be seen under Eingetragen, to take back)
@@ -287,6 +326,21 @@ def apply_to_ledger(ledger: Ledger, idx: Dict[str, Dict[str, Any]], written: Lis
             t.category_path = raw
             t.category = raw.split("\\")[-1]
         ledger._cat_rev = getattr(ledger, "_cat_rev", 0) + 1
+
+
+def follow_log(state: dict, moves: Dict[str, str]) -> bool:
+    """A category renamed or moved in MoneyMoney (moves: old canonical path -> new, by its id, core.category_moves): what Kontor
+    entered there, and what it sent without an answer, names it as it is called now -- still Kontor's own to take back or
+    overwrite (the same category), not a foreign one. True when something changed."""
+    changed = False
+    for key in (LOG_KEY, TRIED_KEY):
+        entries = state.get(key) if isinstance(state, dict) else None
+        for e in entries.values() if isinstance(entries, dict) else ():
+            for f in ("new", "old"):
+                p = norm_cat(str(e.get(f) or "")) if isinstance(e, dict) else ""
+                if p in moves:
+                    e[f], changed = moves[p], True
+    return changed
 
 
 def forget(state: dict, ids) -> None:
