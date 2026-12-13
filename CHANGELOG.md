@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.62 (2026-12-13 19:17)
+- Entwicklung: Fahrplan – Version des Menü-Eintrags berichtigt, Prüfung als App vom Home-Bildschirm ergänzt
+
 ## 3.18.61 (2026-12-13 19:15)
 - iPhone: Menü – Tipp daneben schließt es nur, Seite dahinter gesperrt
 - iPhone: Menü – Scrollen bewegt nur das Menü, nie die Seite

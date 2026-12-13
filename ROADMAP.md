@@ -891,7 +891,7 @@ anhängen – nie löschen.
   ausblendet.“): Ist das Menü links über der Seite offen (☰ am iPhone, auch als App vom Home-Bildschirm, und bei schmalem Fenster), ist
   die Seite daneben abgedunkelt und nimmt nichts an: ein Tipp dorthin schließt nur das Menü, nichts auf der Seite ändert sich; Scrollen
   bewegt nur das Menü, nie die Seite – auch dort, falls es einmal nicht ganz auf den Bildschirm passt. Vorher dunkelte nur ein Schatten
-  ab, Tipps gingen auf die Seite durch. (umgesetzt in 3.18.60)
+  ab, Tipps gingen auf die Seite durch. (umgesetzt in 3.18.61)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -962,7 +962,7 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   5 Minuten), Antwortzeit, Kosten je Frage.
 - Menü über der Seite am iPhone (Safari und App vom Home-Bildschirm): Wischen im Menü und daneben bewegt nur das Menü, die Seite
   bleibt stehen, ein Tipp daneben schließt nur – getestet mit Chromium (Wischen nachgestellt) und WebKit (ohne Wischen: Playwright kann
-  es dort nicht).
+  es dort nicht). Als App vom Home-Bildschirm zudem: die Seitenleiste reicht bis unten, Sync und Sperren liegen über dem Home-Balken.
 - Monatsfelder in Safari und der Mac-App (Verlauf „Monat ergänzen“, geplante Ereignisse): dort sind sie Textfelder – die Seite
   prüft JJJJ-MM und meldet sonst; ob die Meldung gut zu sehen ist und die Vorbelegung stimmt.
 - MoneyMoney: wonach „from date“ beim Lesen der letzten Tage filtert (Buchungs- oder Wertstellungsdatum) – ein Umsatz mit Buchung
