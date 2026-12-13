@@ -830,7 +830,7 @@ anhängen – nie löschen.
   entschieden (zurückzunehmen auf Wunsch): das Diagramm folgt Bereich, Konto und Zeitraum, nicht Suche, Kategorien und Richtung (ein
   Kontostand ist die Summe aller Buchungen); Depots, Konten mit Verlauf aus Kontoständen und Konten in einer anderen Währung als die
   übrigen bleiben draußen und werden genannt – nie geschätzt oder umgerechnet; „Filter aufheben“ lässt Bereich und Konto stehen;
-  Breite, Ausblenden und Diagramm an/aus merkt sich jedes Gerät selbst. (umgesetzt in 3.18.36; Depots und Verlauf aus Kontoständen: überholt in 3.18.51)
+  Breite, Ausblenden und Diagramm an/aus merkt sich jedes Gerät selbst. (umgesetzt in 3.18.36; Depots und Verlauf aus Kontoständen: überholt in 3.18.55)
 - **Umsätze & Belege: Spalten anpassbar** (Nutzer, 2026-12-12): Die Tabelle soll nur im Notfall seitlich scrollen (etwa am iPhone);
   am Mac werden stattdessen die Spalten schmaler, wenn die Breite reicht. Jede Spaltenbreite lässt sich ziehen und wird gespeichert
   (am besten als Verhältnis, damit die Spalten beim Öffnen des Seitenfensters schmaler und bei breiterem Fenster breiter werden);
@@ -876,7 +876,7 @@ anhängen – nie löschen.
   Kontoständen folgt seinen Buchungen, verschoben um die Abweichung seines Monatsendes. Selbst entschieden (zurückzunehmen auf Wunsch):
   ist ein Depotstand nicht für den ganzen Zeitraum bekannt, bleibt das Depot neben anderen Konten draußen („Stand erst ab …“) statt die
   Summe zu verfälschen; allein beginnt das Diagramm nach dem ersten bekannten Stand. Dazu bricht die Trefferzahl nicht mehr mitten im
-  Satz um. (umgesetzt in 3.18.51)
+  Satz um. (umgesetzt in 3.18.55)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

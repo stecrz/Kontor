@@ -454,7 +454,7 @@ def check_balance_chart(t, run):
     bookings -- of one account the column Saldo's last of that day, today's balance at the end; of a group or any accounts the
     sum, each day to the cent against the ledger's own way back (Ledger.balance_at), an account counting from its first booking
     when everything was read; other currencies left out (named), never estimated; a period: only its days, the balance before
-    it as the day before's. A depot or a history from balances (3.18.51): on any day the balance sheet's month ends -- a depot
+    it as the day before's. A depot or a history from balances (3.18.55): on any day the balance sheet's month ends -- a depot
     its last known one (today's from today on; before the first, MoneyMoney's opening if its record starts there, else unknown:
     then left out beside others, named with that month), another account its bookings moved by what its month's end adds."""
     import copy

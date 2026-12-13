@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.56 (2026-12-13 18:18)
+- Entwicklung: Versionsangabe im Fahrplan berichtigt
+
 ## 3.18.55 (2026-12-13 18:13)
 - Umsätze & Belege: Depots im Kontostand-Diagramm (Stand je Monatsende wie in der Bilanz)
 - Umsätze & Belege: Konten mit Verlauf aus Kontoständen im Diagramm

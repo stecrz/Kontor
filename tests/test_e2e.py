@@ -3268,7 +3268,7 @@ class AppTests(_AppBase):
         -- the column Saldo's last of that day, today's balance at the end, a pending one not counted --; with only the last months
         read from their first day on, with everything read from the account's first booking (before it no account); a group or
         several: their sum each day, to the cent; a period: only its days, the balance before it the day before's; another currency
-        left out and named, never estimated; odd ids ignored, no accounts: nothing. A depot (3.18.51): each known month's end as in
+        left out and named, never estimated; odd ids ignored, no accounts: nothing. A depot (3.18.55): each known month's end as in
         the balance sheet, the last one until the next, today's at the end; unknown before its first one -- beside other accounts
         left out and named with that month, alone from the day after it; known before (MoneyMoney's opening): counted all along.
         A history from balances: the bookings, moved within each month by what its entered balance adds -- every month's end the
