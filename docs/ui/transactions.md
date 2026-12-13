@@ -86,18 +86,18 @@ beside a pending transaction and one Kontor only plans; none for a depot or an a
 Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in Kontor, waits to
 be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank account, pending, or
 one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or "zugeordnet, wird in
-MoneyMoney eingetragen". Belege = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of the same
+MoneyMoney eingetragen". Beleg = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of the same
 area may show "ohne" although it needs no category (the filter "ohne Kategorie" leaves it out). Widths: transactions.columns.
 
 ## transactions.columns — Spalten
 Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,
-Bereich, Konto, Verwendungszweck, Buchungstext, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account), Kategorie, Belege.
+Bereich, Konto, Verwendungszweck, Buchungstext, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account), Kategorie, Beleg.
 Not chosen yet: all but Wertstellung, Bereich, Buchungstext, IBAN Gegenpartei and Kommentar; on a narrow screen also without Konto,
 Verwendungszweck and Saldo. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
 its share of the room (as dragged at the right edge of its heading – the columns beside it give way, the table keeps its width –,
 else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in proportion to what
 it has beyond its least width, with more each grows in proportion; the table scrolls sideways only when the least widths of the
-columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Belege its heading,
+columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Beleg its heading,
 else a few characters (a heading may end in "…").
 
 ## transactions.detail — Umsatz (Seitenfenster)

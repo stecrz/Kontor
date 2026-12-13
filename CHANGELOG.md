@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.54 (2026-12-13 17:57)
+- Umsätze & Belege: „Betrag“ in der Kopfzeile auf einer Linie mit den anderen
+- Umsätze & Belege: Spalte „Beleg“ statt „Belege“, schmaler
+
 ## 3.18.53 (2026-12-13 17:47)
 - Cashflow: Kaufpreis und Kaufnebenkosten zählen zur Immobilie bzw. Beteiligung – nicht mehr „Anlage ohne Zielkonto“
 - Cashflow: Kauf unter der Kategorie einer Immobilie läuft von selbst auf ihr Konto; ihr Wert bleibt, was das Konto zeigt

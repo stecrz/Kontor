@@ -6181,7 +6181,7 @@ const UMS_COLS = [
   {k: 'amount', l: 'betrag', must: 1, min: 64, w: 112, sort: 'amount', num: 1},
   {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', narrow: 1},
   {k: 'category', l: 'kategorie', min: 64, w: 170, sort: 'category'},
-  {k: 'receipts', l: 'belege', min: 40, w: 60, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
+  {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
 ];
 const UMS_COL = Object.fromEntries(UMS_COLS.map(c => [c.k, c])), UMS_SEL_W = 30;
 // the heading's checkbox says the selection, as in macOS: on when every row shown is chosen, "–" when some are, off when none --

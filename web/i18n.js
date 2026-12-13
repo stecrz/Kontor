@@ -1749,6 +1749,7 @@ const I18N = {
 "auswahl_aufheben":["Auswahl aufheben", "Clear selection"],
 "verwendungszweck":["Verwendungszweck", "Purpose"],
 "belege":["Belege", "Receipts"],
+"beleg":["Beleg", "Receipt"],
 "aus_moneymoney_2":["aus MoneyMoney", "From MoneyMoney"],
 "ohne":["ohne", "none"],
 "beleg_hinzufuegen":["Beleg hinzufügen", "Add receipt"],

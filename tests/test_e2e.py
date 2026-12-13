@@ -10298,8 +10298,10 @@ class PageLogicBrowserTest(unittest.TestCase):
       const cols = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')].map(th => [th.className.match(/c-(\\w+)/)[1], Math.round(th.getBoundingClientRect().width)]);
       const d = t.querySelector('tbody td.c-date'), s = d ? [...d.children].find(x => getComputedStyle(x).display !== 'none') : null;
       const sel = Math.max(0, ...[...t.querySelectorAll('.c-sel')].slice(0, 20).map(c => c.scrollWidth - c.clientWidth));          // the checkboxes whole, no "…" beside them
+      const tops = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')].map(th => { const r = document.createRange(); r.selectNodeContents(th.querySelector('.th-l') || th); return r.getClientRects()[0].top; });
+      const line = Math.max(...tops) - Math.min(...tops);          // the headings' words on one line (Betrag sat 2 px lower: its arrow before it)
       return {table: t.offsetWidth, room: w.clientWidth, scroll: w.scrollWidth, cols, keys: g.keys, px: g.px, mins: g.mins, date: s ? s.textContent : '',
-              kept: localStorage.getItem('kontor.umsCols'), sel}; })()"""
+              kept: localStorage.getItem('kontor.umsCols'), sel, line}; })()"""
 
     def test_transaction_columns(self):
         """Umsätze & Belege: the columns fit the room -- narrower when the side panel opens, wider when the window grows, as shares
@@ -10327,10 +10329,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                         self.assertLessEqual(g["table"], g["room"] + 1, why); self.assertLessEqual(g["scroll"], g["room"] + 1, why)
                     self.assertEqual([k for k, _ in g["cols"]], g["keys"], why)
                     self.assertEqual(g["sel"], 0, why + ": Haken abgeschnitten")
+                    self.assertLess(g["line"], 0.6, why + ": Spaltennamen nicht auf einer Linie")
                     for (k, w), px in zip(g["cols"], g["px"]):
                         self.assertLessEqual(abs(w - px), 1, why + ": " + k)
                 g = geo(); fits(g, "breit")
                 self.assertEqual(g["keys"], ["date", "account", "name", "purpose", "amount", "category", "receipts"])
+                self.assertEqual(pg.inner_text("#ums-table th.c-receipts").strip(), "Beleg")                # the singular: a narrower column
+                pg.click("#ums-table [data-sort=amount]"); quiet(pg); fits(geo(), "nach Betrag sortiert")          # its arrow before the word: still on the line
+                pg.click("#ums-table [data-sort=date]"); quiet(pg)
                 self.assertRegex(g["date"], r"^\d\d\.\d\d\.\d{4}$")                                       # room: the long date
                 self.assertIsNone(g["kept"])
                 # the side panel: all narrower, in the same order of width; closed: as before

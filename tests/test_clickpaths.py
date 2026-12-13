@@ -182,7 +182,7 @@ STAYING = r"""(() => {
 # years or the days; all amounts or the minimum -- '' when it fits, else what it shows (a filter drawn anew with stale words)
 # Umsätze & Belege, the list's columns: those chosen and of use here (Datum, Name, Betrag always), each at least its least width, the
 # table as wide as its room and nothing to scroll sideways when the least widths fit; amounts and the checkboxes never cut; the heading's
-# checkbox on when all rows are chosen, "–" when some
+# checkbox on when all rows are chosen, "–" when some; the headings' words on one line (also a number's, its arrow before it)
 UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t || !UMSC.geo || document.querySelector('#main .loading') || !t.isConnected) return [];
   const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
   const want = umsColsShown().map(c => c.k), hl = document.querySelector('.ums-hits');
@@ -195,6 +195,8 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   if (least <= room && w.scrollWidth > room + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least);
   if (least <= room && Math.abs(t.offsetWidth - room) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz');
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
+  const tops = hs.map(x => { const r = document.createRange(); r.selectNodeContents(x.querySelector('.th-l') || x); const q = r.getClientRects()[0]; return q ? q.top : null; }), tv = tops.filter(v => v !== null);
+  if (tv.length && Math.max(...tv) - Math.min(...tv) > 0.6) out.push('Spaltennamen nicht auf einer Linie: ' + th.map((k, i) => k + ' ' + Math.round(tops[i] * 10) / 10).join(', '));
   const sa = t.querySelector('#sel-all'), rs = [...t.querySelectorAll('tbody input.sel')], on = rs.filter(x => x.checked).length;          // the heading's checkbox says the selection
   if (sa && rs.length && (sa.checked !== (on === rs.length) || sa.indeterminate !== (on > 0 && on < rs.length))) out.push('Alle-Feld ' + (sa.indeterminate ? '–' : sa.checked ? 'an' : 'aus') + ' bei ' + on + ' von ' + rs.length + ' gewählt');
   t.querySelectorAll('thead th.c-sel, tbody tr:nth-child(-n+30) td.c-sel').forEach((c, i) => { if (c.scrollWidth > c.clientWidth) out.push('Haken abgeschnitten (Zeile ' + i + '): ' + c.scrollWidth + ' px in ' + c.clientWidth + ' px'); });
