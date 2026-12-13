@@ -892,6 +892,16 @@ anhängen – nie löschen.
   die Seite daneben abgedunkelt und nimmt nichts an: ein Tipp dorthin schließt nur das Menü, nichts auf der Seite ändert sich; Scrollen
   bewegt nur das Menü, nie die Seite – auch dort, falls es einmal nicht ganz auf den Bildschirm passt. Vorher dunkelte nur ein Schatten
   ab, Tipps gingen auf die Seite durch. (umgesetzt in 3.18.61)
+- **Kontenspiegel: Zahlungen mit dem Tag der Gutschrift** (Nutzer, 2026-12-13): Überweist er an eine Gesellschaft und kommt das
+  Geld erst Tage später an (über ein Monatsende etwa), soll sein Vermögen dadurch nicht sinken – ohne Sonderregel für Monatsenden
+  und ohne Geldtransitkonto; dass eine Spiegelbuchung noch aussteht, will er unter Auto-Buchungen sehen. Umgesetzt: Steht hinter
+  der Buchung eine Überweisung zwischen den Bankkonten der beiden Bereiche (gleicher Betrag, Gegen-IBAN nennt das andere Konto,
+  höchstens 5 Tage), spiegelt Kontor sie mit dem Tag der Gutschrift auf der anderen Seite; bis dahin wartet sie (Hinweis),
+  längstens 5 Tage nach der Überweisung, dann am Tag des Originals. Von Hand auf beiden Seiten gebuchte Enden einer solchen
+  Überweisung sind ein Paar. Verworfen: Toleranz von ein paar Tagen ohne Beleg (ein falsches Paar ließe eine Buchung unbemerkt
+  weg); Kontor bucht beide Kapitalkonten selbst aus der Überweisung (Kontor würde selbst entscheiden, was eine Zahlung ist);
+  Spiegelbuchung sofort und „Geld unterwegs“ nachträglich im Wert der Beteiligung (vor der Gutschrift nicht zu erkennen – der
+  Monatswert wäre erst zu niedrig gebucht und müsste korrigiert werden). (umgesetzt in 3.18.63)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.64 (2026-12-13 19:45)
+- Kontenspiegel: Zahlung zwischen Bereichen mit dem Tag der Gutschrift gespiegelt – kein Vermögensloch am Monatsende
+- Kontenspiegel: wartet bis zu 5 Tage auf die Gutschrift (Hinweis unter Auto-Buchungen)
+- Kontenspiegel: von Hand gebuchte Enden einer Überweisung als Paar erkannt
+
 ## 3.18.63 (2026-12-13 19:27)
 - Umsätze & Belege: Zeile des geöffneten Umsatzes ganz markiert, sofort beim Öffnen
 

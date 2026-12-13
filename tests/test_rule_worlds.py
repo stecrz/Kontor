@@ -2,7 +2,11 @@
 odd share (0.5 %, a third, 74.9 %, all of it); per company either Kontor's participation rule (daily or at month end, from a
 day, from the start or only from now on) or an account mirror between your stake and your capital account in the company;
 loans with a seller -- interest on the balance at the start of the year or on the remaining debt each month, one rate or a
-change during the year, booked at month end or with the payment -- all against a simulated MoneyMoney.
+change during the year, booked at month end or with the payment -- all against a simulated MoneyMoney. Between the steps, with
+a mirror: contributions and withdrawals paid by bank between your Giro and the company's account, the credit up to five days
+after the debit (over a month end now and then), there at once, later or never, booked by hand against your stake, the capital
+account or both (the company's side also before the money came) -- the mirrored booking on the day the money came in, nothing
+mirrored while it waits, both ends a pair.
 
 A share of the worlds as before (1 Nov 2025 to 4 Nov 2026, CLASSIC); the others run on any day from 2023 to 2027 (often the
 1st, a month's last day, 31 Dec, 1 Jan) over six weeks to four years. Their loans open in the first weeks or anywhere in the
@@ -325,7 +329,95 @@ class RuleWorlds(test_fuzz.FuzzTests):
         self.store.save("config.json", self.cfg)
         self.store.save("state.json", {})
         self.frozen = {t["id"]: copy.deepcopy(t) for t in self.txs()}
+        self.payments, self.later = [], []
         return rnd
+
+    # -- payments between you and a company with a mirror (drawn apart from the world's steps: a seed keeps its steps) -------
+    PAID = (1500.0, 2750.25, 10000.0, 99.0, 4321.0, 0.07)          # no other step books these amounts
+
+    def bank(self, key, day, amount, counter, text):
+        """A booking of a bank account whose counter IBAN is that of another account of the world."""
+        t = self.add(key, day, amount, text)
+        t["accountNumber"] = self.w.accounts[F.uid(counter)]["iban"]
+        self.frozen[t["id"]] = copy.deepcopy(t)
+        return t
+
+    def payment(self, pr):
+        """A contribution (or withdrawal) between your Giro and a company with a mirror: out on one day, in up to five days
+        later; booked by hand against the stake or the capital account on the day its bank account moved -- the side the money
+        left ("now", "later": the credit comes in a later step, "never"), the side it came into ("credit"), or both. What Kontor
+        must mirror, on which day, is noted for payments_right."""
+        ms = [cs for cs in self.w.co.values() if cs["kind"] == "mirror"]
+        if not ms:
+            return
+        if self.later and pr.random() < 0.5:
+            self.later.pop(pr.randrange(len(self.later)))()
+            return
+        pool = [x for x in self.PAID if x not in {p["amount"] for p in self.payments}]
+        if not pool:
+            return
+        cs, x, inward, gap = pr.choice(ms), pr.choice(pool), pr.random() < 0.6, pr.choice([0, 1, 1, 2, 3, 5])
+        d = self.ago(pr.randint(gap, 25))
+        then = min(d + timedelta(days=gap), self.today)
+        giro = self.w.k("p%d.giro" % cs["holder"])
+        src, dst = (giro, cs["kk"]) if inward else (cs["kk"], giro)
+        left, came = (cs["stake"], cs["kap"]) if inward else (cs["kap"], cs["stake"])      # the side the money left, came into
+        own = {cs["stake"]: x if inward else -x, cs["kap"]: -x if inward else x}            # your claim grows, the debt to you
+        how = pr.choice(["now", "now", "later", "never", "credit", "both", "both later"])
+        recent = (self.today - d).days <= rules.MIRROR_WAIT_DAYS
+        if how == "never" and recent:
+            how = "later"                                   # it still waits: it comes after all
+        if how == "both later" and not recent:
+            how = "both"                                    # (both booked, nothing there after the waiting: two to check)
+        self.bank(src, d, -x, dst, "Einlage" if inward else "Entnahme")
+        credit = lambda: self.bank(dst, then, x, src, "Einlage" if inward else "Entnahme")
+        p = dict(amount=x, cs=cs, how=how, out=d, came=then, expect=[], none=[])
+        if how in ("now", "credit", "both"):
+            credit()
+        if how in ("later", "both later"):
+            def comes():
+                credit(); p["arrived"] = True
+            self.later.append(comes)
+        if how in ("now", "later", "never", "both", "both later"):
+            t = self.add(left, d, own[left], "von Hand")
+            waits = how == "later" and (self.today - d).days <= rules.MIRROR_WAIT_DAYS
+            days = {then} if how == "now" or waits else {d} if how == "never" else {d, then}
+            p["waits"] = t["id"] if waits else None
+            (p["none"] if how.startswith("both") else p["expect"]).append((t["id"], F.uid(came), days))
+        if how in ("credit", "both", "both later"):             # both later: the company's side booked before the money came
+            t = self.add(came, then, own[came], "von Hand")
+            (p["none"] if how.startswith("both") else p["expect"]).append((t["id"], F.uid(left), {d}))
+            if how == "both later":
+                p["held"] = t["id"]
+        self.payments.append(p)
+
+    def waiting_right(self, where):
+        """While its credit is not there (and five days have not passed): nothing mirrored."""
+        marks = {m for t in self.txs() for m in marks_in(t.get("purpose"))}
+        for p in self.payments:
+            for oid in (p.get("waits"), p.get("held")):
+                if oid and not p.get("arrived"):
+                    self.assertNotIn(rules.MIRROR_TAG + str(oid), marks, "%s: %s mirrored before its credit came in" % (where, p["amount"]))
+
+    def arrive_all(self):
+        while self.later:
+            self.later.pop()()
+
+    def payments_right(self, where):
+        """Every payment mirrored on the day its money came into the other side's account (on the original's day where it
+        never came; either, where it came only after the five days), both ends booked by hand a pair -- nothing mirrored."""
+        marks = {m: t for t in self.txs() for m in marks_in(t.get("purpose"))}
+        for p in self.payments:
+            if p["cs"]["mirror_from"] != "all":
+                continue
+            at = "%s: payment %s (%s, out %s, in %s)" % (where, p["amount"], p["how"], p["out"], p["came"])
+            for oid, acct, days in p["expect"]:
+                t = marks.get(rules.MIRROR_TAG + str(oid))
+                self.assertIsNotNone(t, at + " not mirrored")
+                self.assertEqual(t["accountUuid"], acct, at)
+                self.assertIn(mm_bridge.local_date(t["bookingDate"]), days, at)
+            for oid, _, _ in p["none"]:
+                self.assertNotIn(rules.MIRROR_TAG + str(oid), marks, at + " mirrored, though booked on both sides")
 
     def settle(self, rnd, where):
         self.cfg["dry_run"] = True
@@ -424,6 +516,7 @@ class RuleWorlds(test_fuzz.FuzzTests):
 
     def clean(self, seed):
         rnd = self.setup_world(seed)
+        pr = random.Random("payments %d" % seed)
         w, where = self.w, "seed %d clean (%s)" % (seed, self.w.describe())
         for i in range(rnd.randint(3, 10)):
             act = rnd.choice(["sync", "auto", "approve", "approve", "pay", "mirror", "loanpay"])
@@ -452,14 +545,22 @@ class RuleWorlds(test_fuzz.FuzzTests):
                     t["accountNumber"], t["name"] = cs["lender"], "Verkäufer"
                     self.frozen[t["id"]] = copy.deepcopy(t)
             self.check(at)
+            self.waiting_right(at)
+            if pr.random() < 0.4:
+                self.payment(pr)
+                self.check(at + " payment"); self.waiting_right(at + " payment")
+        self.arrive_all()
         led = self.settle(rnd, where)
         self.participations_right(led, where)
         self.mirrors_complete(where, ())
+        self.payments_right(where)
+        self.assertFalse([x for x in self.end["warnings"] if "Spiegelbuchung" in x or "gespiegelte" in x], where)
         self.loans_exact(led, where)
         self.assertFalse([w for w in self.end["warnings"] if "passen nicht mehr" in w], where)      # no interest on a changed debt
 
     def changed(self, seed):
         rnd = self.setup_world(seed)
+        pr = random.Random("payments changed %d" % seed)
         w, where = self.w, "seed %d changed (%s)" % (seed, self.w.describe())
         touched = set()
         for i in range(rnd.randint(8, 18)):
@@ -517,6 +618,10 @@ class RuleWorlds(test_fuzz.FuzzTests):
                         again.update({k: t[k] for k in ("bookingDate", "valueDate", "name", "accountNumber", "category", "categoryPath")})
                         self.frozen[again["id"]] = copy.deepcopy(again)
             self.check(at)
+            if pr.random() < 0.3:
+                self.payment(pr)
+                self.check(at + " payment")
+        self.arrive_all()
         led = self.settle(rnd, where)
         self.participations_right(led, where)
         self.mirrors_complete(where, touched)

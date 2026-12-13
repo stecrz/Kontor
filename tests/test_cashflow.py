@@ -287,6 +287,28 @@ class CashflowCases(Reconciles):
         self.assertEqual((p["Einlage/Entnahme Muster GbR"]["amounts"]["2026-02"], p["Einlage/Entnahme Muster GbR"]["nw"]), (-700.0, True))
         self.assertEqual(g["Einlagen/Entnahmen Gesellschafter"]["amounts"]["2026-02"], 700.0)
 
+    def test_contribution_over_a_month_end_each_side_on_its_bank_day(self):
+        """As the account mirror books a payment: each capital account on the day its own bank account moved -- paid in, your
+        capital account on 30.01. (your Giro), the company's on 02.02. (its account); taken out, the other way round. Every
+        month end of both areas adds up without money in transit (what is on its way is in neither company), the payment is a
+        contribution or withdrawal against the capital account in its month, and no net worth changes."""
+        base = [(1, "giro", date(2026, 1, 5), 30000.0, {"cat": "Gehalt"})]
+        for amt in (4000.0, -4000.0):
+            first, then = (date(2026, 1, 30), date(2026, 2, 2)) if amt > 0 else (date(2026, 2, 2), date(2026, 1, 30))
+            txs = base + [(60, "giro", first, -amt, {"iban": "DE21"}), (61, "stake", first, amt, {"purpose": "Einlage"}),
+                          (62, "kk", then, amt, {"iban": "DE11"}), (63, "kap", then, -amt, {"purpose": "gespiegelt"})]
+            data = build(txs)
+            self.assertAddsUp(data)
+            p, g = rows(data["Privat"]), rows(data["Muster GbR"])
+            mk = lambda d: "%04d-%02d" % (d.year, d.month)
+            z, k = p["Einlage/Entnahme Muster GbR / Beteiligung an Muster GbR"], g["Einlage/Entnahme Privat / Kapitalkonto"]
+            self.assertEqual((z["amounts"][mk(first)], z["nw"], k["amounts"][mk(then)], k["nw"]), (-amt, False, amt, False), amt)
+            self.assertNotIn("Kapitalkonto", g); self.assertNotIn("Beteiligung an Muster GbR", p)        # no change in value
+            for ds in data.values():
+                self.assertFalse([r for r in ds["balance"]["rows"] if r["id"] == "transit"], (amt, ds["area"]["name"]))
+            nw = data["Muster GbR"]["balance"]["net_worth"]                 # its money and the debt to you, on one day
+            self.assertTrue(nw and all(abs(v or 0.0) < 0.005 for v in nw.values()), (amt, nw))
+
     def test_without_participation_a_contribution_leaves_the_net_worth(self):
         data = build([(1, "giro", date(2026, 1, 5), 30000.0, {"cat": "Gehalt"}),
                       (2, "giro", date(2026, 2, 10), -10000.0, {"iban": "DE21"}),

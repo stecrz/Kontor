@@ -15,7 +15,8 @@ waiting); Datum = the booking date it gets (for loans editable); Konto = the off
 Art (on a narrow screen: small below the area, not a column of its own): "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
 reversed sign); "Zinsen" = one month's interest on the loan account (negative for a debt: it grows; positive for a receivable);
 "Wertanpassung" = participation account: the difference between its target (share × the company's net worth) and its balance on
-that day; "Kontenspiegel" = a booking of the source account copied with reversed sign. Betrag = € with cents, green positive, red
+that day; "Kontenspiegel" = a booking of the source account copied with reversed sign (a payment between two areas: dated on
+the day its money came into the other side's bank account). Betrag = € with cents, green positive, red
 negative; struck through when "entfällt". Last column: pencil (change) and ✕ (do not book – moves it to "Nicht gebucht").
 Leaving out or changing a booking moves every later balance of that account, so Kontor recalculates the list at once (nothing is
 booked by that) and books exactly the amounts shown; if MoneyMoney changed meanwhile, it books nothing and shows the new ones.
@@ -39,7 +40,10 @@ for an unticked booking before it (it is computed from the balance before), come
 Warnings of the last check, one per banner, in words with their own figures: e.g. no matching loan payment for 35 days or since a
 date, a repayment of Kontor's whose payment is gone, interest booked twice or not matching the debt or rate any more (with the right
 amounts per month), a company's value unknown (foreign currency), a balance after booking other than expected, MoneyMoney changed
-meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed. Also, beginning with
+meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed, a mirrored booking that
+waits for the other end of its transfer ("wartet, bis die Überweisung auch auf dem anderen Bankkonto steht … bis <day> …": a payment
+between two areas, mirrored on the day its money comes into the other bank account; nothing by that day: on the original's day –
+a booking by hand that may be its counterpart waits with it). Also, beginning with
 "Kategorisieren:", category assignments that waited for this sync and were not entered: the transaction under that number is
 another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
 (named) – dropped, to be assigned again. These stay through every further sync until the user has opened Kategorisieren (which
