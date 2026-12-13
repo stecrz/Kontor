@@ -62,7 +62,8 @@ from test_passkeys import RP, ORIGIN, SoftKey, cbor, der  # noqa: E402
 from test_settings_values import NothingOut, page_fields  # noqa: E402
 from test_tables import SHARED, SHEET, book  # noqa: E402
 
-FOUND = []                              # cases a night found -- once fixed, their number goes here
+FOUND = [353494437, 448713637, 512862266]          # cases a night found -- once fixed, their number goes here; 3.18.42: a whole request
+# with a harmless line more or HTTP/1.2 did as asked (taken for an attack that changed files), a file half written copied
 OWN = ("/api/session",)                 # what answers without a session
 SIGN_IN = frozenset(service.SIGN_IN)
 # Python's own words in an error a page could show (Kontor says it in its own; an id that is no number gets "Ungültige Umsätze")
@@ -493,7 +494,9 @@ class Attack:
                               "%s: %r" % (what, r))
         if kind == "header!" or kind == "absolute":
             self.t.assertGreaterEqual(r.code, 400, "%s: not refused: %r" % (what, r))
-        if kind in ("header", "header!", "method", "version", "binary", "http09", "early", "smuggle", "absolute"):
+        # refused: nothing changed (answered, it was whole and right -- a harmless line more, HTTP/1.2 taken for 1.1 -- and did
+        # what it asked: a plan saved, a report rebuilt, an export noted; a night, 3.18.40)
+        if kind in ("header", "header!", "method", "version", "binary", "http09", "early", "smuggle", "absolute") and (r.code is None or r.code >= 400):
             self.unchanged(before, what)
 
     def forged(self):
@@ -846,7 +849,8 @@ class Attack:
         all; whoever writes in the data folder could as well delete it. Not among them.)"""
         kept = tempfile.mkdtemp(prefix="kontor-kept-")
         shutil.rmtree(kept)
-        shutil.copytree(self.run.dir, kept)
+        self.quiet()                                 # (nothing half written kept: a file on its way is only its .tmp -- gone by its rename)
+        shutil.copytree(self.run.dir, kept, ignore=shutil.ignore_patterns("*.tmp"))
         try:
             # an iPhone's list with "Nur mit Face ID" on: damaged, it stays closed (devices.py) -- never set aside as a file like
             # any other, then gone (found by the review of 3.18.14: the password alone would have done from elsewhere)

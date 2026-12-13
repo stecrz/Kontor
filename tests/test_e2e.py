@@ -3375,6 +3375,9 @@ class AppTests(_AppBase):
         self.assertEqual((code, r["ok"], r.get("again")), (200, True, True)); self.assertEqual(len(adds()), n0 + 1)
         for big in (664430465.69, -1234567890.12, 9999999999.99, 0.29, 1.1):        # to the cent, any size (amount * 100 is not exact from 10^8 on)
             self.assertEqual(service.by_hand_entry(form(amount=big))[0]["amount"], big)
+        deep = " / ".join(["Aufwendungen für Grundstücke und grundstücksgleiche Rechte"] * 7)          # a deep path of MoneyMoney (390 letters and more: a night, 3.18.40)
+        self.assertEqual(service.by_hand_entry(form(category=deep))[0]["category"], deep)
+        self.assertEqual(service.by_hand_entry(form(category="x" * 2001))[1], service.tr("s_hand_zu_lang"))
         code, r = self.call("/api/transactions/manual", form(amount=-55.0, name="Handwerker korrigiert"))     # its key with other figures: not that form
         self.assertEqual(code, 409, r); self.assertTrue(r.get("error")); self.assertEqual(len(adds()), n0 + 1)
         for bad, want in ((dict(key="b" * 20, account=F.uid("priv.giro")), 403), (dict(key="c" * 20, account=F.uid("priv.depot")), 403),

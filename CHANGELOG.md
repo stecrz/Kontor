@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.42 (2026-12-13 14:02)
+- Buchung von Hand: auch in Kategorien mit sehr langem Pfad
+- Entwicklung: Nachtlauf – Angriffe und Bearbeitungsfolgen ohne Fehlalarme
+
 ## 3.18.41 (2026-12-13 13:43)
 - Entwicklung: Nachtlauf mit eigenem Job für das Laden der Modelle
 - Sperren: Kontostandsverlauf und Spaltenbreiten der Umsätze werden mit geleert

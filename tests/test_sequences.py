@@ -37,8 +37,9 @@ import service                        # noqa: E402
 from mm_bridge import MoneyMoneyError  # noqa: E402
 from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
 
-FOUND = [444030935, 780602242]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
-# 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself
+FOUND = [444030935, 780602242, 503440098, 899213934]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+# 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
+# without accounts stopped the booking by hand, a category with a long path was refused as too long
 ANSWERS = (200, 202, 400, 404, 409)     # a result or a rejection with a message -- never a service error
 # names as nobody would choose them -- and some that look like something else
 ODD_NAMES = ["", " ", "\t\n", "<b>x</b>", "<script>alert(1)</script>", "a" * 400, "Privat", "Privat", "{0}", "%s", "x / y", "x\\y",
@@ -352,6 +353,8 @@ class Sequence:
             accs = [a for a in w.accounts if not a["group"]]
             n0 = len(w.txs)
         offline = [a["uuid"] for a in accs if not a.get("iban") and not a.get("portfolio")]
+        if not accs:                               # (a world without accounts by now -- none to book into, none to refuse)
+            return
         acc = rnd.choice(offline if offline and rnd.random() < 0.75 else [a["uuid"] for a in accs])
         leaves = [p for p, c in mm_categories.index(app.categories_raw).items() if mm_categories.assignable(mm_categories.index(app.categories_raw), p) is None]
         day = w.today - timedelta(days=rnd.randint(0, 90))

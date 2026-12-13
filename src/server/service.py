@@ -4065,7 +4065,7 @@ def running_balances(app: "App", uuid: str) -> Optional[Dict[int, float]]:
 
 
 BY_HAND_KEY = re.compile(r"[A-Za-z0-9_-]{16,64}")
-BY_HAND_TEXT = {"name": 120, "purpose": 500, "category": 300}
+BY_HAND_TEXT = {"name": 120, "purpose": 500, "category": 2000}          # (a category: MoneyMoney's whole path, deep trees too -- it must be one there)
 
 
 def by_hand_entry(body: dict) -> Tuple[Optional[dict], str]:
