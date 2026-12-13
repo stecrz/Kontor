@@ -7345,12 +7345,21 @@ async function vPositionen() {
   // withdrawals, not under the "other" shown here -- named, so that a later choice changing the figures is no surprise
   const npath = x => String(x || '').split(/ › |\\| \/ /).map(p => p.trim()).filter(Boolean).join(' / '), UNS = {};
   for (const b of Object.values((S.DATA && S.DATA.areas) || {})) for (const [c, v] of Object.entries(((b || {}).cashflow || {}).uncertain || {})) UNS[npath(c)] = Math.max(UNS[npath(c)] || 0, Math.abs(v));
+  // the accounts saving can go into: what the report lists for the areas (an asset of the area); without a report, by the role.
+  // An account chosen for a category that takes nothing where the category is paid from (another area's, a bank account chosen
+  // once) leaves its payments open below: marked here, where it is chosen (the category that rules a payment: the nearest with
+  // an account of its own)
+  const CFS = Object.values((S.DATA && S.DATA.areas) || {}).map(b => (b || {}).cashflow).filter(Boolean), targets = new Set(CFS.flatMap(c => c.saving_targets || []));
+  const cand = k => targets.size ? targets.has(k.uuid) : takesMoney(k), ruled = new Set(d.categories.filter(r => r.account).map(r => r.path));
+  const ruling = c => { const p = c.split(' / '); for (let i = p.length; i > 0; i--) { const q = p.slice(0, i).join(' / '); if (ruled.has(q)) return q; } return ''; };
+  const dead = (path, id) => !!id && CFS.some(c => !(c.saving_targets || []).includes(id) && (c.saving_recipients || []).some(a => (a.open_categories || []).some(x => ruling(x) === path)));
   d.categories.forEach((r, i) => {
     const parent = (d.categories[i + 1] || {}).depth > r.depth, own = r.own || '', uns = !own ? UNS[npath(r.path)] : null;
     h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}</td>
       <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n ${r.sum_12m < 0 ? 'neg' : ''}">${r.count_all ? `<a href="#" class="kp-tx" data-tx="12m">${F0(r.sum_12m)}</a>` : ''}</td><td class="kp-arrow" aria-hidden="true">→</td>
       <td><div class="kp-pz"><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}>${r.property_name ? objOpts(own) : opts(own, r.company)}</select>
-      ${(() => { const at = autoTarget(r.path); return `<select class="kp-konto${at.miss && !r.account ? ' kp-miss' : ''}" aria-label="${esc(t('zielkonto') + ', ' + r.name)}">${acctOptions(r.account, k => !k.group && (k.depot || k.role === 'term_investments' || k.role === 'cash' || k.role === 'participations' || k.role === 'real_estate')).replace(t('waehlen'), () => esc(at.text))}</select>`; })()}</div></td></tr>`;
+      ${(() => { const at = autoTarget(r.path), ext = r.account === 'external', mine = ext ? '' : acctId(r.account), gone = dead(r.path, mine);
+        return `<select class="kp-konto${(at.miss && !r.account) || gone ? ' kp-miss' : ''}"${gone ? ` title="${esc(t('anl_nicht_im_bereich'))}"` : ''} aria-label="${esc(t('zielkonto') + ', ' + r.name)}">${acctOptions(ext ? '' : r.account, k => cand(k) || k.uuid === mine).replace(t('waehlen'), () => esc(r.account ? t('automatisch') : at.text))}<option value="external"${ext ? ' selected' : ''}>${t('anl_extern')}</option></select>`; })()}</div></td></tr>`;
   });
   return h + '</tbody></table></div>' + vAnlageEmpfaenger() + '</div>';
 }
@@ -7418,43 +7427,63 @@ function kbRefresh(eff) {
     kbRefresh();
   }));
 }
+// an account money can go into without a counter-booking there: an asset (a depot, a pension plan, a participation, a
+// property ...) -- never a bank account, where money arrives as a booking (report.py: takes)
+const ASSET_LIKE = ['securities', 'term_investments', 'real_estate', 'participations', 'tangibles', 'other'];
+const takesMoney = k => !k.group && (k.depot || ASSET_LIKE.includes(k.role)), acctId = v => (v || '').split('|')[0].trim();
 // the target account a saving category gets by itself (from the recipients in the cash flow): not needed (transfers to your
-// own accounts), found, or missing -- shown in its menu, so it is clear whether to choose
+// own accounts), found, or missing (a payment of it, or of a category below it, went nobody knows where -- also beside
+// others of its recipient that have a target) -- shown in its menu, so it is clear whether to choose
 function autoTarget(path) {
   const lab = acctLabels(S.KONTEN || []), nm = u => lab.get(u) || (S.KONTEN.find(k => k.uuid === u) || {}).name || u;
-  const recs = Object.values((S.DATA || {}).areas || {}).flatMap(d => ((d.cashflow || {}).saving_recipients || [])
-    .filter(a => a.categories.some(c => c === path || c.startsWith(path + ' / '))));
+  const under = c => c === path || c.startsWith(path + ' / ');
+  const recs = Object.values((S.DATA || {}).areas || {}).flatMap(d => ((d.cashflow || {}).saving_recipients || []).filter(a => a.categories.some(under)));
   if (!recs.length) return {text: t('ziel_nicht_noetig'), miss: false};
-  if (recs.some(a => !a.target && a.how !== 'external' && a.how !== 'mixed')) return {text: t('ziel_fehlt'), miss: true};
-  const ts = [...new Set(recs.map(a => a.target).filter(Boolean))];
-  return {text: ts.length === 1 ? t('automatisch_doppel', nm(ts[0])) : t('automatisch'), miss: false};
+  if (recs.some(a => (a.open_categories || []).some(under))) return {text: t('ziel_fehlt'), miss: true};
+  const ts = [...new Set(recs.map(a => a.how === 'external' ? 'external' : a.target).filter(Boolean))];
+  return {text: ts.length === 1 ? t('automatisch_doppel', ts[0] === 'external' ? t('anl_extern') : nm(ts[0])) : t('automatisch'), miss: false};
 }
-// Zielkonto je Empfänger: saving that arrives as a booking on none of your accounts (a depot kept by its balances, an account
-// outside MoneyMoney) -- per area the account per recipient; Kontor proposes one where it is clear, it counts once chosen
+// Umschichtungen ohne Gegenbuchung: money that leaves an account and arrives as a booking on none of yours (a depot kept by
+// its balances, a pension plan, a transfer whose counterpart is missing) -- per area and recipient the account it went into.
+// Only what is open stands there to see (Kontor does not know where it went, or the account chosen takes nothing); what has
+// its account -- found by Kontor or chosen -- is folded away under "Zugeordnet (n)", where it can be changed. Kontor
+// proposes an account where it is clear; it counts once chosen.
 function vAnlageEmpfaenger() {
   const areas = Object.entries((S.DATA || {}).areas || {}).filter(([, d]) => !d.error && ((d.cashflow || {}).saving_recipients || []).length);
   if (!areas.length) return '';
   const cfg = ((S.CFG || {}).cashflow || {}).recipient_to_account || {}, lab = acctLabels(S.KONTEN || []);
   const nm = u => lab.get(u) || (S.KONTEN.find(k => k.uuid === u) || {}).name || u;
-  const open = areas.reduce((n, [id, d]) => n + d.cashflow.saving_recipients.filter(a => a.how === '' && !(cfg[id] || {})[a.key]).length, 0);
-  let h = `<div data-ex="accounts.positions.recipients"><h2 class="kp-h">${t('anl_titel')} ${hq('anl_empfaenger')}${open ? ` <span class="pill warn">${esc(tn('anl_n_offen', open))}</span>` : ''}</h2>`;
+  // open: a payment went nobody knows where (also beside others of the recipient that have a target), or your choice does not
+  // count (an account of the area that takes nothing: no target; one of another area or deleted: Kontor's choice in its
+  // place -- either way yours to choose again). Right after saving the report still holds the choice before (chosen): until
+  // the new one is there, what you chose counts as chosen -- not as lost -- and what you gave back to Kontor by its own choice.
+  const cur = own => own === 'external' ? own : acctId(own), known = id => (S.KONTEN || []).some(k => k.uuid === id);
+  const fresh = (a, own) => a.chosen == null || a.chosen === cur(own) || (!!own && own !== 'external' && !known(acctId(own)));
+  const lost = (a, own) => !!own && own !== 'external' && fresh(a, own) && a.how !== 'recipient';
+  const isOpen = (a, own) => fresh(a, own) ? (a.open == null ? a.how === '' : a.open > 0) || lost(a, own) : !own && !a.auto_target && !['external', 'mixed'].includes(a.auto_how);
+  const head = `<thead><tr><th>${t('empfaenger')}</th><th class="kp-n">${t('kategorie')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('summe_label')}</th><th class="kp-arrow"></th><th>${t('zielkonto')}</th></tr></thead>`;
+  const table = rows => `<div class="wrap auto kp-wrap"><table class="plain kp-table ka-table">${head}<tbody>${rows.join('')}</tbody></table></div>`;
+  const n = areas.reduce((c, [id, d]) => c + d.cashflow.saving_recipients.filter(a => isOpen(a, (cfg[id] || {})[a.key] || '')).length, 0);
+  let h = `<div data-ex="accounts.positions.recipients"><h2 class="kp-h">${t('anl_titel')} ${hq('anl_empfaenger')}${n ? ` <span class="pill warn">${esc(tn('anl_n_offen', n))}</span>` : ''}</h2>`;
   for (const [id, d] of areas) {
-    const KF = d.cashflow, mine = cfg[id] || {};
+    const KF = d.cashflow, mine = cfg[id] || {}, todo = [], done = [];
     if (areas.length > 1) h += `<h3 class="kp-h3">${esc(BN(id))}</h3>`;
-    h += `<div class="wrap auto kp-wrap"><table class="plain kp-table ka-table"><thead><tr><th>${t('empfaenger')}</th><th class="kp-n">${t('kategorie')}</th><th class="num kp-n">${t('umsaetze_2')}</th><th class="num kp-n">${t('summe_label')}</th><th class="kp-arrow"></th><th>${t('zielkonto')}</th></tr></thead><tbody>`;
     for (const a of KF.saving_recipients) {
-      const own = mine[a.key] || '', ownId = own === 'external' ? '' : own.split('|')[0].trim();
+      const own = mine[a.key] || '', ownId = own === 'external' ? '' : acctId(own), open = isOpen(a, own);
       const ziele = new Set([...(KF.saving_targets || []), ownId].filter(Boolean));
       const auto = a.auto_how === 'mixed' ? t('anl_nach_kategorie') : a.auto_how === 'external' ? t('anl_extern') : a.auto_target ? nm(a.auto_target) : null;   // (purchase costs: no account)
-      const opts = acctOptions(ownId, k => ziele.has(k.uuid)).replace(t('waehlen'), () => esc(auto ? t('automatisch_doppel', auto) : t('bitte_waehlen')))
+      const opts = acctOptions(ownId, k => ziele.has(k.uuid)).replace(t('waehlen'), () => esc(auto && !(fresh(a, own) && a.open > 0) ? t('automatisch_doppel', auto) : t('bitte_waehlen')))
         + `<option value="external" ${own === 'external' ? 'selected' : ''}>${t('anl_extern')}</option>`;
       const prop = a.proposal && !own ? ` <button class="small secondary ka-take" data-v="${esc(a.proposal)}">${esc(t('vorschlag_0', nm(a.proposal)))}</button>` : '';
-      const stale = own && own !== 'external' && a.how !== 'recipient' && S.KONTEN.some(k => k.uuid === ownId);   // in another area now: Kontor's choice applies
-      h += `<tr data-area="${esc(id)}" data-key="${esc(a.key)}" data-init="${esc(own)}" class="${a.how === '' || (own && own !== 'external' && a.how !== 'recipient') ? 'ka-open' : ''}"${stale ? ` title="${esc(t('anl_nicht_im_bereich'))}"` : ''}><td>${esc(a.name)}${a.iban ? `<div class="small muted">${esc(a.iban)}</div>` : ''}</td>
-        <td class="small kp-n">${[...a.categories.map(k => esc(CP(k))), ...(a.estimated ? [esc(t('cf_geschaetzt'))] : [])].join(', ')}</td><td class="num small kp-n"><a href="#" class="ka-tx" data-ids="${(a.ids || []).join(',')}">${a.count}</a></td><td class="num small kp-n ${a.sum < 0 ? 'neg' : ''}"><a href="#" class="ka-tx" data-ids="${(a.ids || []).join(',')}">${F0(a.sum)}</a></td>
-        <td class="kp-arrow" aria-hidden="true">→</td><td><select class="ka-ziel">${opts}</select>${prop}</td></tr>`;
+      const stale = lost(a, own) && known(ownId);   // (in another area now, or one that takes nothing; a deleted one has no entry to show)
+      const cats = [...a.categories.map(k => esc(CP(k))), ...(a.estimated ? [esc(t('cf_geschaetzt'))] : [])].join(', ');      // (at the iPhone under the name: its column is hidden there)
+      (open ? todo : done).push(`<tr data-area="${esc(id)}" data-key="${esc(a.key)}" data-init="${esc(own)}" class="${open ? 'ka-open' : ''}"${stale ? ` title="${esc(t('anl_nicht_im_bereich'))}"` : ''}><td>${esc(a.name)}${a.iban ? `<div class="small muted">${esc(a.iban)}</div>` : ''}${cats ? `<div class="small muted ka-cat">${cats}</div>` : ''}</td>
+        <td class="small kp-n">${cats}</td><td class="num small kp-n"><a href="#" class="ka-tx" data-ids="${(a.ids || []).join(',')}">${a.count}</a></td><td class="num small kp-n ${a.sum < 0 ? 'neg' : ''}"><a href="#" class="ka-tx" data-ids="${(a.ids || []).join(',')}">${F0(a.sum)}</a></td>
+        <td class="kp-arrow" aria-hidden="true">→</td><td><select class="ka-ziel" aria-label="${esc(t('zielkonto') + ', ' + a.name)}">${opts}</select>${prop}</td></tr>`);
     }
-    h += '</tbody></table></div>';
+    const keep = 'ka-done-' + id;
+    h += (todo.length ? table(todo) : '')
+      + (done.length ? `<details class="calc ka-done" data-keep="${esc(keep)}"${keepOpen(keep)}><summary title="${esc(t('anl_zugeordnet_tip'))}">${t('zugeordnet')} (${done.length})</summary>${table(done)}</details>` : '');
   }
   return h + '</div>';
 }
@@ -7489,7 +7518,7 @@ function bindPositionen(main) {
   // a choice of yours on it passes down to them
   const parents = new Set(rows.map(r => r.dataset.p.split(' / ')).filter(p => p.length > 1).flatMap(p => p.slice(1).map((_, i) => p.slice(0, i + 1).join(' / '))));
   const save = $('#kp-save', main);
-  const acc = v => (v || '').split('|')[0].trim();               // an account by its id (a renamed account is no change)
+  const acc = acctId;                                            // an account by its id (a renamed account is no change)
   const upd = () => {
     rows.forEach(r => {
       const sel = $('.kp-pos', r); if (!sel) return;

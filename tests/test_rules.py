@@ -828,7 +828,7 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(en[k][0].isupper(), k)
         self.assertEqual({en[k].split(": ", 1)[1][0] for k in ("speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus")}, {"A", "H"})          # after the colon: as the step is called
         # "…" stands close in English -- where it is not a word left out ("from … €", "“remember …”"); "%" too
-        spaced = {"kz_sicher_tip", "alle_zeilen_tip_n", "woher_die_monatsstaende_kommen_umsaetz", "zielkonto_tip", "anl_tip", "h_ki_gedaechtnis"}
+        spaced = {"kz_sicher_tip", "alle_zeilen_tip_n", "woher_die_monatsstaende_kommen_umsaetz", "zielkonto_tip", "h_ki_gedaechtnis"}     # ("anl_tip" quoted “automatic: …” before it was rewritten)
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"[  ]…", v)), sorted(spaced))
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"(\d|\}|%[sd])[  ]%", v)), [])
         self.assertEqual((cat["hilfe_durchsuchen"][0][-2:], en["hilfe_durchsuchen"][-2:]), (" …", "p…"))

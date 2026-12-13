@@ -1159,6 +1159,21 @@ class Positions(Reconciles):
             r = rows(data["Privat"])
             self.assertEqual((r["Sparen / Bausparvertrag"]["account"], r["Anlage ohne Zielkonto"]["amounts"]["2026-02"]), (None, -400.0), name)
             self.assertEqual((data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "Depot" in rows(data["Privat"], "valuation")), ("", False), name)
+        # what the list below the categories says of it: with its account nothing is open; a bank account chosen for the
+        # category leaves the payment open -- "please choose" --, as one chosen for the recipient does
+        data = build(txs, cfg)
+        self.assertEqual([(a["how"], a["target"], a["open"]) for a in data["Privat"]["cashflow"]["saving_recipients"]], [("category", "auto", 0)])
+        data = build(txs, {"cashflow": {"category_to_account": {"Sparen": "Tagesgeld"}}})      # a bank account: nothing arrives there
+        self.assertAddsUp(data)
+        r = rows(data["Privat"])
+        self.assertEqual((r["Sparen / Bausparvertrag"]["account"], r["Sparen / Bausparvertrag"]["nw"]), (None, False))
+        self.assertEqual(r["Anlage ohne Zielkonto"]["amounts"]["2026-02"], -400.0)
+        self.assertEqual([(a["how"], a["open"], a["open_categories"]) for a in data["Privat"]["cashflow"]["saving_recipients"]],
+                         [("", 1, ["Sparen / Bausparvertrag"])])
+        data = build(txs, {"cashflow": {"recipient_to_account": {"g-Privat": {who: "Auto"}}}})
+        r = rows(data["Privat"])
+        self.assertEqual((r["Sparen / Bausparvertrag → Auto"]["nw"], "Anlage ohne Zielkonto" in r, "Depot" in rows(data["Privat"], "valuation")), (False, False, False))
+        self.assertEqual((data["Privat"]["cashflow"]["saving_recipients"][0]["how"], data["Privat"]["cashflow"]["saving_recipients"][0]["open"]), ("recipient", 0))
 
     def test_learned_from_transfers_is_no_estimate(self):
         import categorize as C
@@ -2518,6 +2533,51 @@ class PlanRules(PlanAddsUp):
         self.assertEqual(tr(*rows(plan_ds(immo=nameless))["Immobilie · Miete"]["lbl"]), "Immobilie · Miete")
 
 
+class PlanSavingTargets(PlanAddsUp):
+    """The plan of a saving category by where its money goes (any asset as target, "no account" for a category)."""
+    PLAN = {"inflation_percent_pa": 0}
+
+    def txs(self):
+        t = [(1, "giro", date(2025, 1, 5), 200000.0, {"cat": "Gehalt"}), (2, "stake", date(2025, 1, 6), 10000.0, {"purpose": "Stand"})]
+        months = [(2025, k) for k in range(2, 13)] + [(2026, k) for k in range(1, 7)]
+        return t + [(10 + i, "giro", date(y, m, 3), -500.0, {"cat": "Vorsorge\\Rente", "name": "Muster Leben AG"}) for i, (y, m) in enumerate(months)]
+
+    WAYS = (("depot", {}), ("stake", {"category_to_account": {"Vorsorge": "Beteiligung an Muster GbR"}}), ("external", {"category_to_account": {"Vorsorge": "external"}}))
+
+    def test_the_category_keeps_its_plan_rule_and_budget_wherever_its_money_goes(self):
+        """The row of a saving category is the key of its plan rule and of its MoneyMoney budget: it keeps its name whether
+        the money goes into the area's depot, into the account chosen for the category or -- chosen for the category -- into
+        no account in MoneyMoney (named "… → extern" at first, the rule and the budget no longer found it)."""
+        rule = dict(self.PLAN, rows={"investing/Vorsorge / Rente": {"method": "fix", "amount": -800, "increase_percent_pa": 0}})
+        budgets = [{"path": "Vorsorge\\Rente", "budget": {"amount": 650, "period": "monthly"}}]
+        for name, cf in self.WAYS:
+            cfg = {"cashflow": dict({"positions": {"Vorsorge": "saving"}}, **cf)}
+            ds = plan_ds(rule, txs=self.txs(), cfg=cfg)
+            self.assertPlanAddsUp(ds)
+            inv, pm = rows(ds, "investing"), ds["plan_months"]
+            self.assertEqual({n: (z["plan"]["amounts"][pm[0]], z["plan"]["rule"].get("method"), z["nw"]) for n, z in inv.items()},
+                             {"Vorsorge / Rente": (-800.0, "fix", name == "external")}, name)
+            ds = plan_ds(dict(self.PLAN, expense_increase_percent_pa=0, defaults=report.PLAN_MODELS["budget"]), budgets, txs=self.txs(), cfg=cfg)
+            self.assertPlanAddsUp(ds)
+            z = rows(ds, "investing")["Vorsorge / Rente"]
+            self.assertEqual((z["plan"]["amounts"][pm[0]], z["plan"].get("budget"), z["plan"]["rule"].get("method")), (-650.0, -650.0, "budget"), name)
+
+    def test_what_is_planned_into_an_account_raises_it_and_what_leaves_lowers_the_net_worth(self):
+        """Planned saving is a reallocation where its account is known: the plan carries the target on by what is paid in
+        (at cost -- an asset kept by its bookings as one kept by its balances; in the months booked its value is what its
+        account shows), the net worth stays. With no account in MoneyMoney the money leaves: the net worth falls by it."""
+        for name, cf in self.WAYS:
+            ds = plan_ds(self.PLAN, txs=self.txs(), cfg={"cashflow": dict({"positions": {"Vorsorge": "saving"}}, **cf)})
+            self.assertPlanAddsUp(ds)
+            pm, last, proj = ds["plan_months"], ds["actual_until"], ds["balance"]["projection"]
+            self.assertEqual([rows(ds, "investing")["Vorsorge / Rente"]["plan"]["amounts"][m] for m in pm[:3]], [-500.0] * 3, name)
+            stake = next(x for x in proj["rows"] if x.get("id") == "stake")["amounts"]
+            self.assertEqual(next(x for x in ds["balance"]["rows"] if x.get("id") == "stake")["amounts"][last], 10000.0, name)      # booked: what its account shows
+            self.assertEqual([stake[m] for m in pm[:3]], [10500.0, 11000.0, 11500.0] if name == "stake" else [10000.0] * 3, name)
+            nw = ds["balance"]["net_worth"][last]
+            self.assertEqual([round(proj["net_worth"][m] - nw, 2) for m in pm[:3]], [-500.0, -1000.0, -1500.0] if name == "external" else [0.0] * 3, name)
+
+
 class StatementGroups(Reconciles):
     def test_loan_taken_up_repaid_and_interest(self):
         """Financing by kind: a loan paid out is "taken up" (its own row, never a negative repayment), repayment and interest
@@ -2939,6 +2999,7 @@ class SavingByRecipient(Reconciles):
         self.assertEqual((an[self.ONE]["count"], an[self.ONE]["sum"], an[self.ONE]["categories"]), (1, -300.0, ["Sparen / ETF"]))
         # (what can be chosen: the area's assets -- since 3.18.51 those kept by their bookings too, a payment is what was paid for them)
         self.assertEqual(ds["cashflow"]["saving_targets"], ["auto", "stake", "depot", "depot2"])
+        self.assertEqual([(a["open"], a["open_categories"]) for a in ds["cashflow"]["saving_recipients"]], [(1, ["Sparen"]), (1, ["Sparen / ETF"])])
 
     def test_the_account_you_chose_takes_it(self):
         area, _, _ = self.data(self.txs())
@@ -3015,6 +3076,146 @@ class SavingByRecipient(Reconciles):
         self.assertAddsUp(data)
         self.assertEqual(rows(data["Privat"])["Anlage ohne Zielkonto"]["amounts"]["2026-03"], -500.0)
         self.assertEqual(data["Privat"]["cashflow"]["saving_recipients"][0]["how"], "")
+
+    def test_a_participation_kept_by_its_bookings_takes_the_purchase(self):
+        """The case that showed it: a company share bought, its account an offline account kept by its bookings --
+        like a pension plan whose statements are booked by hand. Only accounts kept by their balances could be a target: the
+        category's account chosen above left the payment open below, with "some depot" to choose from. Now any asset of the
+        area takes it: the payment is an investment into the account (its group), set against its change in value -- booked
+        there later (the share at its worth), only what goes beyond the price is a gain; until then the value stands short by
+        the price. Every month adds up, nothing is open."""
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        txs = [(1, "giro", date(2026, 1, 5), 90000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2026, 2, 3), -50000.0, {"cat": "Beteiligungen\\Erwerb", "name": "Verkäuferin"}),
+               (3, "stake", date(2026, 4, 10), 52000.0, {"purpose": "Anteil laut Vertrag"})]
+        pos = {"Beteiligungen": "saving"}
+        _, _, ds = self.data(txs, {"cashflow": {"positions": pos}})                  # nothing chosen: open, never into a depot by itself
+        self.assertAddsUp({"Privat": ds})
+        self.assertEqual([(a["how"], a["target"], a["open"], a["open_categories"]) for a in ds["cashflow"]["saving_recipients"]],
+                         [("", None, 1, ["Beteiligungen / Erwerb"])])
+        self.assertEqual(nz(rows(ds)["Anlage ohne Zielkonto"]), {"2026-02": -50000.0})
+        self.assertIn("stake", ds["cashflow"]["saving_targets"])                     # ... and its account is there to choose
+        for where in ({"category_to_account": {"Beteiligungen": "Beteiligung an Muster GbR"}},
+                      {"recipient_to_account": {"g-Privat": {"verkäuferin": "Beteiligung an Muster GbR"}}}):
+            area, _, ds = self.data(txs, {"cashflow": dict({"positions": pos}, **where)})
+            self.assertEqual(area, "g-Privat")
+            self.assertAddsUp({"Privat": ds})
+            inv = [z for z in rows(ds, "investing").values() if z["row"].startswith("Beteiligungen / Erwerb")]
+            self.assertEqual([(z["account"], z["nw"], z["group"], nz(z)) for z in inv], [("stake", False, "Beteiligungen", {"2026-02": -50000.0})], where)
+            val = rows(ds, "valuation")
+            self.assertEqual((nz(val["Beteiligung an Muster GbR"]), val["Beteiligung an Muster GbR"]["nw"]), ({"2026-02": -50000.0, "2026-04": 52000.0}, True), where)
+            self.assertNotIn("Anlage ohne Zielkonto", val); self.assertNotIn("Depot", val)
+            self.assertEqual([(a["target"], a["open"], a["open_categories"]) for a in ds["cashflow"]["saving_recipients"]], [("stake", 0, [])], where)
+        # a sale back: the same the other way round (money in under the category)
+        txs.append((4, "giro", date(2026, 5, 5), 20000.0, {"cat": "Beteiligungen\\Erwerb", "name": "Verkäuferin"}))
+        _, _, ds = self.data(txs, {"cashflow": {"positions": pos, "category_to_account": {"Beteiligungen": "Beteiligung an Muster GbR"}}})
+        self.assertAddsUp({"Privat": ds})
+        self.assertEqual(nz(rows(ds, "valuation")["Beteiligung an Muster GbR"]), {"2026-02": -50000.0, "2026-04": 52000.0, "2026-05": 20000.0})
+
+    def test_a_counter_booking_found_is_a_transfer_not_paid_in_twice(self):
+        """With the target set and the counter-booking in the asset's account within the days a transfer pairs: the two are a
+        transfer as any other -- the account's row under investing, nothing set against its change in value a second time, no
+        recipient in the list. Booked later than that, the payment is set against it (the test above)."""
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        txs = [(1, "giro", date(2026, 1, 5), 90000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2026, 2, 3), -50000.0, {"cat": "Beteiligungen\\Erwerb", "name": "Verkäuferin"}),
+               (3, "stake", date(2026, 2, 4), 50000.0, {"purpose": "Anteil laut Vertrag"})]
+        for cf in ({}, {"category_to_account": {"Beteiligungen": "Beteiligung an Muster GbR"}}, {"category_to_account": {"Beteiligungen": "external"}}):
+            _, _, ds = self.data(txs, {"cashflow": dict({"positions": {"Beteiligungen": "saving"}}, **cf)})
+            self.assertAddsUp({"Privat": ds})
+            inv = rows(ds, "investing")
+            self.assertEqual([(n, z["account"], z["nw"], nz(z)) for n, z in inv.items()], [("Beteiligung an Muster GbR", "stake", False, {"2026-02": -50000.0})], cf)
+            self.assertEqual({n: nz(z) for n, z in rows(ds, "valuation").items() if nz(z)}, {}, cf)
+            self.assertEqual(ds["cashflow"]["saving_recipients"], [], cf)
+
+    def test_a_transfer_without_its_counterpart_into_an_asset_kept_by_bookings(self):
+        """... and the same for a transfer whose counterpart is missing: chosen for the recipient, an asset kept by its
+        bookings takes it (the account's row under investing, its change in value set against it); a bank account chosen
+        leaves it open -- money arrives there as a booking."""
+        txs = [(1, "giro", date(2026, 1, 5), 9000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2026, 2, 3), -2000.0, {"name": "Autohaus", "cat": "Umbuchung"})]
+        area, ds = self.unseen(txs)
+        rec = ds["cashflow"]["saving_recipients"]
+        self.assertEqual([(a["how"], a["open"], a["open_categories"]) for a in rec], [("", 1, ["Umbuchung"])])
+        _, ds = self.unseen(txs, {"cashflow": {"recipient_to_account": {area: {rec[0]["key"]: "Auto"}}}})
+        self.assertAddsUp({"Privat": ds})
+        inv, val = rows(ds, "investing"), rows(ds, "valuation")
+        self.assertEqual((inv["Auto"]["account"], inv["Auto"]["nw"], inv["Auto"]["amounts"]["2026-02"]), ("auto", False, -2000.0))
+        self.assertEqual((val["Auto"]["amounts"]["2026-02"], val["Auto"]["nw"]), (-2000.0, True))
+        self.assertFalse(rows(ds, "unclear"))
+        self.assertEqual([(a["how"], a["target"], a["open"]) for a in ds["cashflow"]["saving_recipients"]], [("recipient", "auto", 0)])
+        _, ds = self.unseen(txs, {"cashflow": {"recipient_to_account": {area: {rec[0]["key"]: "Tagesgeld"}}}})
+        self.assertAddsUp({"Privat": ds})
+        self.assertEqual([(a["how"], a["target"], a["open"]) for a in ds["cashflow"]["saving_recipients"]], [("", None, 1)])
+        self.assertTrue(rows(ds, "unclear"))
+
+    def test_no_account_in_moneymoney_for_a_whole_category(self):
+        """"Kein Konto in MoneyMoney" for a category (before only per recipient -- a pension paid to an insurer went
+        into the area's only depot by itself until each recipient was set): its payments and those of the categories below
+        leave the net worth Kontor sees, no depot takes them, nothing is open. A category below with an account of its own
+        keeps it, and a recipient's own choice comes first."""
+        del ACCOUNTS["depot2"]                                        # one depot: it takes saving by itself
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        txs = [(1, "giro", date(2026, 1, 5), 9000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2026, 3, 3), -200.0, {"cat": "Vorsorge\\Rente", "name": "Muster Leben AG"}),
+               (3, "giro", date(2026, 3, 4), -50.0, {"cat": "Vorsorge", "name": "Muster Kasse"}),
+               (4, "giro", date(2026, 3, 5), -300.0, {"cat": "Vorsorge\\ETF", "name": "Broker Eins", "iban": self.ONE})]
+
+        def data(cf):
+            led = make_ledger(txs)
+            config = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "cashflow": dict({"positions": {"Vorsorge": "saving"}}, **cf)})
+            b = next(x for x in core.bereiche_for(led, config) if x["name"] == "Privat")
+            return report.build_dataset(led, config, {}, TODAY, b, {k: v[2] for k, v in ACCOUNTS.items()})
+        ds = data({})
+        self.assertEqual({a["name"]: (a["how"], a["target"]) for a in ds["cashflow"]["saving_recipients"]},
+                         {n: ("depot", "depot") for n in ("Muster Leben AG", "Muster Kasse", "Broker Eins")})          # as before: the only depot
+        ds = data({"category_to_account": {"Vorsorge": "external", "Vorsorge\\ETF": "Depot"}})
+        self.assertAddsUp({"Privat": ds})
+        r = rows(ds, "investing")
+        self.assertEqual([(n, r[n]["account"], r[n]["nw"], nz(r[n])) for n in sorted(r)],
+                         [("Vorsorge", None, True, {"2026-03": -50.0}), ("Vorsorge / ETF", "depot", False, {"2026-03": -300.0}),
+                          ("Vorsorge / Rente", None, True, {"2026-03": -200.0})])
+        # (the category's own choice: its row keeps its name -- the key of its plan rule and budget, PlanRules -- and only its
+        #  label says where the money goes; " → extern" in the name is what a recipient's choice sends elsewhere)
+        self.assertEqual((r["Vorsorge"]["lbl"], r["Vorsorge / Rente"]["lbl"]), (["cf_anlage_extern", "Vorsorge"], ["cf_anlage_extern", "Vorsorge / Rente"]))
+        one = data({"category_to_account": {"Vorsorge\\ETF": "Depot"}, "recipient_to_account": {"g-Privat": {"muster kasse": "external"}}})
+        self.assertAddsUp({"Privat": one})
+        self.assertEqual(sorted(rows(one, "investing")), ["Vorsorge / ETF", "Vorsorge / Rente", "Vorsorge → extern"])   # a recipient's "no account": a row of its own
+        one = data({"category_to_account": {"Vorsorge": "external"}, "recipient_to_account": {"g-Privat": {"muster kasse": "external"}}})
+        self.assertEqual(sorted(rows(one, "investing")), ["Vorsorge", "Vorsorge / ETF", "Vorsorge / Rente"])            # ... the same as the category's: its row
+        self.assertNotIn("Anlage ohne Zielkonto", rows(ds))
+        self.assertEqual({a["name"]: (a["how"], a["target"], a["auto_how"], a["open"]) for a in ds["cashflow"]["saving_recipients"]},
+                         {"Muster Leben AG": ("external", None, "external", 0), "Muster Kasse": ("external", None, "external", 0), "Broker Eins": ("category", "depot", "category", 0)})
+        ds = data({"category_to_account": {"Vorsorge": "external"}, "recipient_to_account": {"g-Privat": {"muster leben ag": "Depot"}}})
+        self.assertAddsUp({"Privat": ds})
+        r = rows(ds, "investing")
+        self.assertEqual((r["Vorsorge / Rente → Depot"]["account"], r["Vorsorge / Rente → Depot"]["nw"]), ("depot", False))
+        self.assertEqual({a["name"]: a["how"] for a in ds["cashflow"]["saving_recipients"]}, {"Muster Leben AG": "recipient", "Muster Kasse": "external", "Broker Eins": "external"})
+        # the setting: saved, checked without a finding, kept by a package (no account to look up) and in the diagnosis
+        led = make_ledger(txs)
+        cfg = core.save_positions(core.merged_config({}), {"accounts": {"Vorsorge": "external", "Vorsorge\\ETF": "Depot"}}, led)
+        self.assertEqual(cfg["cashflow"]["category_to_account"], {"Vorsorge": "external", "Vorsorge / ETF": "Depot"})
+        found = core.check_config(led, [], cfg)
+        self.assertEqual([f["severity"] for f in found if "Vorsorge" in f["text"]], ["ok"])          # the account of the category below; "external" is no account to find
+        pkg = core.export_package(cfg, ledger=led)
+        self.assertEqual(pkg["config"]["cashflow"]["category_to_account"]["Vorsorge"], "external")
+        merged, _, _ = core.import_package(core.merged_config({}), pkg, led)
+        self.assertEqual(merged["cashflow"]["category_to_account"]["Vorsorge"], "external")
+        self.assertEqual(core.save_positions(cfg, {"accounts": {"Vorsorge": ""}}, led)["cashflow"]["category_to_account"], {"Vorsorge / ETF": "Depot"})
+        with self.assertRaises(KeyError):
+            core.save_positions(cfg, {"accounts": {"Vorsorge": "Extern"}}, led)       # only the word itself; anything else is an account to find
+
+    def test_open_beside_what_has_its_account_is_still_open(self):
+        """One recipient under two categories, one with its account, one without: the row reads "by category" -- and still
+        counts as open (before, it was listed as settled and its category not marked; only the cash flow's "without target
+        account" said so). The category that lacks the account is named, the other is not."""
+        txs = self.txs() + [(4, "giro", date(2026, 5, 4), -200.0, {"cat": "Altersvorsorge", "name": "Broker Zwei AG", "iban": self.TWO})]
+        _, _, ds = self.data(txs, {"cashflow": {"positions": {"Sparen": "saving", "Altersvorsorge": "saving"}, "category_to_account": {"Sparen": "Depot"}}})
+        self.assertAddsUp({"Privat": ds})
+        an = {a["key"]: a for a in ds["cashflow"]["saving_recipients"]}
+        self.assertEqual((an[self.TWO]["how"], an[self.TWO]["count"], an[self.TWO]["open"], an[self.TWO]["open_categories"]), ("mixed", 2, 1, ["Altersvorsorge"]))
+        self.assertEqual((an[self.ONE]["how"], an[self.ONE]["open"], an[self.ONE]["open_categories"]), ("category", 0, []))
+        self.assertEqual(rows(ds)["Anlage ohne Zielkonto"]["amounts"]["2026-05"], -200.0)
 
     def test_saving_settings(self):
         led = make_ledger(self.txs())
@@ -3434,6 +3635,64 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                 out = round(sum(p["Einlage/Entnahme Kinder"]["amounts"].values()), 2) if "Einlage/Entnahme Kinder" in p else 0.0
                 inn = round(sum(k["Einlage/Entnahme Privat"]["amounts"].values()), 2) if "Einlage/Entnahme Privat" in k else 0.0
                 self.assertAlmostEqual(out, -inn, 2, "seed %d (%s)" % (seed, how))
+                self.saving_goes_somewhere(txs, today, seed, how, cfg)
+
+    # where a world's saving goes, by its number: nothing set (the area's only depot takes it), an asset kept by its bookings,
+    # the participation (Kontor's value adjustments beside it), the depot, a bank account (takes nothing), no account in MoneyMoney
+    TARGETS = ["", "Auto", "Beteiligung an Muster GbR", "Depot", "Tagesgeld", "external"]
+
+    def saving_goes_somewhere(self, txs, today, seed, how, cfg):
+        """The same world once more, its food counted as saving (any category can be one) and sent where its number says
+        (TARGETS) -- set for the category or, every other time, for its recipient (who also sends the transfers nobody booked
+        on the other side): both checks still add up; saving that has its account is never "without target account" and
+        never open, saving sent to a bank account is both; no row of the list says more open than it has."""
+        where, by_recipient = self.TARGETS[seed % 6], (seed // 6) % 2 == 1
+        led = make_ledger(txs)
+        food = [t for t in led.txs if t.category_path == "Lebensmittel" and t.booked]
+        key = report.party_key(food[0]) if food else ""
+        by_recipient = by_recipient and bool(where) and bool(key)
+        cf = dict(cfg["cashflow"], positions=dict(cfg["cashflow"]["positions"], Lebensmittel="saving"))
+        if where:
+            # (beside what the world has set already: the account of its purchase)
+            cf.update({"recipient_to_account": {"g-Privat": {key: where}}} if by_recipient else {"category_to_account": dict(cf.get("category_to_account") or {}, Lebensmittel=where)})
+        data = build(txs, dict(cfg, cashflow=cf), today=today)
+        msg = "seed %d (%s): saving to %r%s" % (seed, how, where, " by recipient" if by_recipient else "")
+        self.assertAddsUp(data, allow=("ue_unterwegs", "ue_ignoriert"))
+        ds = data["Privat"]
+        recs = ds["cashflow"]["saving_recipients"]
+        for a in recs:
+            self.assertTrue(0 <= a["open"] <= a["count"] and set(a["open_categories"]) <= set(a["categories"]), "%s: %s" % (msg, a))
+            if a["how"] != "mixed":                          # one answer for all of the recipient's payments: all open, or none
+                self.assertEqual(a["open"], a["count"] if a["how"] == "" else 0, "%s: %s" % (msg, a))
+        food_rows = [z for z in rows(ds, "investing").values() if z["row"] == "Lebensmittel" or z["row"].startswith("Lebensmittel → ")]
+        lost = round(sum(v for z in food_rows if not z["account"] and not z["nw"] for v in z["amounts"].values()), 2)
+        stands = round(sum(rows(ds).get("Anlage ohne Zielkonto", {"amounts": {}})["amounts"].values()), 2)
+        self.assertAlmostEqual(lost, stands, 2, msg)         # what has no account stands there openly, to the cent -- nothing else does
+        open_food = [a for a in recs if "Lebensmittel" in a["open_categories"]]
+        with_food = [a for a in recs if "Lebensmittel" in a["categories"]]
+        if where == "Tagesgeld":                             # a bank account takes nothing: open, as with none where there were two depots
+            self.assertEqual(len(open_food), len(with_food), msg)
+            self.assertTrue(all(not z["account"] for z in food_rows), msg)
+        else:
+            self.assertEqual((open_food, stands), ([], 0.0), msg)
+            want = None if where == "external" else {"": "depot", "Auto": "auto", "Depot": "depot"}.get(where, "stake")
+            self.assertTrue(all(z["account"] == want and z["nw"] == (where == "external") for z in food_rows), "%s: %s" % (msg, [(z["row"], z["account"], z["nw"]) for z in food_rows]))
+        if by_recipient:                                     # his transfers without a counterpart follow the same choice
+            mine = [a for a in recs if a["key"] == key]
+            self.assertEqual([a["how"] for a in mine], [{"Tagesgeld": "", "external": "external"}.get(where, "recipient")] * len(mine), msg)
+        # the report says which choice per recipient it counted (the list tells by it what was saved after the report)
+        ids = {"Auto": "auto", "Beteiligung an Muster GbR": "stake", "Depot": "depot", "Tagesgeld": "tg", "external": "external"}
+        self.assertEqual([a for a in recs if a["chosen"] != (ids[where] if by_recipient and a["key"] == key else "")], [], msg)
+        # the category's row keeps its name wherever its money goes -- also with "no account in MoneyMoney" set for the category
+        # (a recipient's own "no account" has a row of its own): its plan rule finds it, and the plan adds up
+        if where == "external":
+            self.assertEqual({z["row"] for z in food_rows if z["nw"]} - {"Lebensmittel → extern" if by_recipient else "Lebensmittel"}, set(), msg)
+        config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **dict(cfg, cashflow=cf)))
+        report.apply_plan(ds, {"horizon_months": 12, "inflation_percent_pa": 0, "rows": {"investing/Lebensmittel": {"method": "fix", "amount": -77, "increase_percent_pa": 0}}}, config)
+        self.assertPlanAddsUp(ds)
+        own = rows(ds, "investing").get("Lebensmittel")
+        if own and not by_recipient:
+            self.assertEqual((own["plan"]["rule"].get("method"), own["plan"]["amounts"][ds["plan_months"][0]]), ("fix", -77.0), msg)
 
     def test_shares_never_to_refunds(self):
         """A position's amount shared among its categories: by their last months in its direction; none in it lately -- equal

@@ -852,6 +852,27 @@ anhängen – nie löschen.
   jede im Verhältnis; Beträge nie abgeschnitten (Mindestbreite = breitester gezeigter Betrag); jede Zelle einzeilig mit „…“;
   am iPhone ohne eigene Wahl ohne Konto, Zweck und Saldo als Spalte (stehen klein darunter), dort scrollt die Tabelle notfalls;
   Spalten und Breiten merkt sich jedes Gerät selbst, „Standard wiederherstellen“ setzt beides zurück. (umgesetzt in 3.18.39)
+- **Umschichtungen ohne Gegenbuchung statt „Zielkonto je Empfänger“** (Nutzer, 2026-12-13): Der Abschnitt war ihm „völlig
+  unverständlich“ – etwa 100 Zeilen, vorwiegend ausgeführte Sparpläne (als Empfänger steht der Name der Aktie), längst automatisch
+  seinem Depot zugeordnet; zur Wahl standen nur Depots, auch für eine Abbuchung eines Zahlungsdienstes und für den Kauf eines
+  Unternehmensanteils („Quatsch“); und was er oben bei der Kategorie schon als Zielkonto gewählt hatte (Rentenversicherung),
+  stand unten trotzdem noch einmal zur Wahl. Er will verstehen können, was zu tun ist, und dass es fehlerfrei ist. Umgesetzt:
+  (1) Zu sehen ist nur noch, was offen ist; alles mit Zielkonto – von Kontor gefunden oder gewählt – liegt eingeklappt unter
+  „Zugeordnet (n)“. (2) Zielkonto kann jedes Anlagekonto des Bereichs sein (Depot, Rentenversicherung, Beteiligung, Immobilie …),
+  auch ein nach Buchungen geführtes – bisher nahm nur ein Konto mit reinen Kontoständen Geld auf, die Wahl bei der Kategorie
+  blieb sonst wirkungslos und die Zeile unten offen; nie ein Bankkonto (dort kommt Geld als Buchung an). Bei einem nach Buchungen
+  geführten Konto wird die Zahlung gegen dessen Wertänderung gestellt: Was dort dafür gebucht wird, ist nur über die Zahlung
+  hinaus ein Gewinn. (3) „Kein Konto in MoneyMoney“ lässt sich für eine ganze Kategorie wählen, nicht mehr nur je Empfänger.
+  (4) Ein Empfänger mit Zahlungen unter mehreren Kategorien, von denen eine kein Zielkonto hat, gilt als offen (stand als
+  zugeordnet da). Selbst entschieden (zurückzunehmen auf Wunsch): der neue Name; die Empfänger bleiben einzeln (nicht nach
+  Zielkonto zusammengefasst), weil die Wahl je Empfänger gilt; ohne gewähltes Zielkonto nimmt weiterhin das einzige Depot des
+  Bereichs das Geld einer Spar-Kategorie auf; die Zeile einer Kategorie behält im Cashflow ihren Namen, auch mit „Kein Konto in
+  MoneyMoney“ (Planregel und Budget hängen daran); im Plan erhöht eine geplante Zahlung den Wert ihres Zielkontos um das
+  Gezahlte (zu Anschaffungskosten, wie bei Konten mit Kontoständen) – im Ist bleibt der Wert, was das Konto zeigt (siehe
+  „Investitionen: jede Anlage mit eigener Rechnung“). Zielkonten, die bisher wählbar, aber wirkungslos waren (Beteiligung,
+  Immobilie, Festanlage bei der Kategorie), gelten damit jetzt. (umgesetzt in 3.18.69 – im Changelog unter
+  „Umschichtungen ohne Gegenbuchung“; dass ein nach Buchungen geführtes Anlagekonto Zielkonto sein kann, kam zeitgleich mit
+  3.18.53 – dieselbe Rechnung, hier zusammengeführt)
 - **Investitionen: jede Anlage mit eigener Rechnung** (Nutzer, 2026-12-13 – er führte je Immobilie und für einen Firmenkauf alle
   Zahlungen in einer Kategorie und fragte, wie es richtig ist: „Jede Investition muss man sauber sehen: Was hat man reingezahlt, was
   an Nebenkosten, was kriegt man raus?“; Immobilie und Firmenkauf dürfen sich dabei nicht groß unterscheiden): Die Seite

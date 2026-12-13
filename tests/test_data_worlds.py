@@ -322,6 +322,52 @@ def get_requests(w, ds):
     return out
 
 
+def check_saving_targets(t, run, ds):
+    """Money that arrives as a booking on none of your accounts (Cashflow-Positionen, "Umschichtungen ohne Gegenbuchung"), in
+    every world: the accounts to choose from are the area's assets -- never a bank account or a loan, where money arrives as a
+    booking --, each recipient says how many of his payments went nobody knows where (never more than he has, their categories
+    among his), whoever has an account has one of those to choose from, and "no account in MoneyMoney" can be set for a
+    whole category: the category's payments are then open nowhere, and taking it back leaves the settings as they were."""
+    code, r = run.call("/api/accounts")
+    t.assertEqual(code, 200, r)
+    kind = {a["uuid"]: a for a in r["accounts"]}
+    asset = lambda u: u in kind and not kind[u].get("group") and (kind[u].get("depot") or kind[u].get("role") in ("securities", "term_investments", "real_estate", "participations", "tangibles", "other"))
+    saving = set()
+    for area, d in (ds.get("areas") or {}).items():
+        cf = d.get("cashflow") or {}
+        for u in cf.get("saving_targets") or []:
+            t.assertTrue(asset(u), "%s: an account to choose that takes no money: %s" % (area, kind.get(u)))
+        for a in cf.get("saving_recipients") or []:
+            t.assertTrue(0 <= a["open"] <= a["count"] and set(a["open_categories"]) <= set(a["categories"]), "%s: %s" % (area, a))
+            if a["how"] != "mixed":
+                t.assertEqual(a["open"], a["count"] if a["how"] == "" else 0, "%s: %s" % (area, a))
+            if a["target"]:
+                t.assertIn(a["target"], cf.get("saving_targets") or [], "%s: %s" % (area, a))
+            t.assertTrue(a["chosen"] in ("", "external") or a["chosen"] in kind, "%s: the choice the report counted is no account: %s" % (area, a))
+            saving.update(a["categories"])
+    code, r = run.call("/api/categories/positions")
+    t.assertEqual(code, 200, r)
+    mine = sorted(c["path"] for c in r["categories"] if c["path"] in saving and (c["own"] or c["proposal"]) == "saving")[:1]
+    listed = lambda: {area: (d.get("cashflow") or {}).get("saving_recipients") or [] for area, d in (run.app.dataset().get("areas") or {}).items()}
+    rests = lambda: {(area, mk) for area, d in (run.app.dataset().get("areas") or {}).items()
+                     for mk, u in ((d.get("cashflow") or {}).get("reconciliation") or {}).items() if any(g[0] == "ue_rest" for g in u["reasons"] + u["reasons_cash"])}
+    before, rest0 = listed(), rests()
+    for path in mine:                                    # one saving category of the world: no account in MoneyMoney, and back
+        was = next(c["account"] for c in r["categories"] if c["path"] == path)
+        code, got = run.call("/api/categories/positions", {"accounts": {path: "external"}})
+        t.assertEqual(code, 200, got)
+        run.app.rebuild_report(wait=True, grund="test")
+        under = lambda c: c == path or c.startswith(path + " / ")
+        for area, recs in listed().items():
+            for a in recs:
+                t.assertFalse([c for c in a["open_categories"] if under(c)], "%s: open though %r has no account in MoneyMoney: %s" % (area, path, a))
+        t.assertLessEqual(rests(), rest0, "a rest in the check with %r set to no account" % path)
+        code, got = run.call("/api/categories/positions", {"accounts": {path: was}})
+        t.assertEqual(code, 200, got)
+        run.app.rebuild_report(wait=True, grund="test")
+        t.assertEqual(listed(), before, "taking it back for %r left the list changed" % path)
+
+
 def check_requests(t, run, ds):
     for path in get_requests(run.w, ds):
         raw = "/export/" in path or "/package/" in path
@@ -358,6 +404,7 @@ def check_requests(t, run, ds):
             t.assertFalse(c.get("sum_12m"), "a category of another currency summed in euros: %s" % c)
     check_category_tree(t, run, r.get("categories") or [])
     check_transaction_list(t, run)
+    check_saving_targets(t, run, ds)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):

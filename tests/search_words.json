@@ -25,7 +25,7 @@
  "categories-conflicts": ["Konflikt Kategorie MoneyMoney", "anders kategorisiert"],
  "categories-positions": ["Cashflow-Positionen", "Kategorie Position zuordnen"],
  "categories-tree": ["empfohlene Kategorien", "Kategorienbaum", "welche Kategorien anlegen"],
- "positions-recipients": ["Zielkonto je Empfänger", "Empfänger Zielkonto"],
+ "positions-recipients": ["Umschichtungen ohne Gegenbuchung", "Zielkonto je Empfänger", "Empfänger Zielkonto"],
  "planning": ["Planung", "Prognose Vermögen", "Inflation", "Zukunft planen"],
  "properties": ["Immobilien", "Mietobjekt kalkulieren", "Rendite Wohnung", "AfA Immobilie"],
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],

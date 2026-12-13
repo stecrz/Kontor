@@ -69,8 +69,8 @@ net worth, it is what the assets yield; planned like income), Sparen & Anlegen (
 is unknown; a company's: "Anlagevermögen & Geldanlagen"). Buying securities into a depot (which has balances only, no bookings) and
 selling them back belongs here by a category with the position Sparen & Anlegen: the purchase −, the sale +, the depot's change in
 value shows only the prices; without a category, or with a transfer's, Kontor recognises it by what the booking says (a securities trade, a savings plan, a
-purchase or sale with an ISIN, a fixed deposit -- never fees, dividends or contracts of their own) and counts it in the account's row -- an estimate, listed and changed under
-Konten & Regeln → Cashflow-Positionen → Zielkonto je Empfänger; a transfer that says nothing stands under Unklar until a target is
+purchase or sale with an ISIN, a fixed deposit -- never fees, dividends or contracts of their own) and counts it in the account's row -- an estimate, listed under
+Konten & Regeln → Cashflow-Positionen → Umschichtungen ohne Gegenbuchung; a transfer that says nothing stands under Unklar until a target is
 chosen there. The price and the purchase
 costs of a property count here too, also from a category below its own (never as its costs): paid for the property once its
 account is named there, else a price without counter-booking: "Anlage ohne Zielkonto". Under each kind its accounts – or, for saving by a MoneyMoney category, the category ("… → <Konto>" when the user chose

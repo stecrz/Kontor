@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.69 (2026-12-13 20:45)
+- Cashflow-Positionen: „Umschichtungen ohne Gegenbuchung“ statt „Zielkonto je Empfänger“ – nur Offenes sichtbar, Zugeordnetes eingeklappt
+- Cashflow-Positionen: „Kein Konto in MoneyMoney“ für eine ganze Kategorie wählbar
+- Cashflow-Positionen: Zielkonto der Kategorie nur noch aus Anlagekonten (kein Bankkonto); eines, das nichts aufnimmt, ist markiert
+- Cashflow-Positionen: Empfänger mit teils fehlendem Zielkonto gilt als offen
+
 ## 3.18.68 (2026-12-13 20:31)
 - Kategorisieren: Betragsfilter mit Ausgaben/Einnahmen und von–bis statt nur Mindestbetrag
 - Umsätze & Belege: Betragsfilter von–bis, Ausgaben/Einnahmen darin statt eigenem Umschalter

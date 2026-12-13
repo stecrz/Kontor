@@ -1163,7 +1163,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         if v not in POS and v != "transfer":
             add("error", tr("s_kapitalfluss_zuordnung_s_s_unbekannt") % (k, v))
     for k, v in (kfc.get("category_to_account") or {}).items():
-        if not k.startswith("_"):
+        if not k.startswith("_") and v != "external":        # "external": no account in MoneyMoney, for the whole category
             ref(tr("s_kapitalfluss_depot_fuer_s") % k, v, group_ok=False)
     # the account per recipient: gone, or no longer in that area -- Kontor's choice applies again (a note only)
     area_accs = {str(b["id"]): {a.uuid for a in b["leaves"]} for b in bereiche_for(ledger, config)} if ledger is not None else {}
@@ -1698,7 +1698,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
 
 def save_positions(config: dict, body: dict, ledger: Optional[Ledger]) -> dict:
     """The settings with your positions (Kategorien -> Cashflow-Positionen): {path: position | "transfer" | "" (Kontor's
-    proposal)}, the account saving of a category goes into {path: account}. Only the categories sent change. "confirmed": true
+    proposal)}, the account saving of a category goes into {path: account | "external" (none in MoneyMoney)}. Only the
+    categories sent change. "confirmed": true
     marks the positions as taken over as they stand -- Kontor's proposals included (the setup's step is done then)."""
     cfg = copy.deepcopy(config)
     kf = cfg.setdefault("cashflow", {})
@@ -1723,7 +1724,7 @@ def save_positions(config: dict, body: dict, ledger: Optional[Ledger]) -> dict:
             continue
         acc.pop(p, None)
         if v:
-            if ledger is not None:
+            if v != "external" and ledger is not None:
                 ledger.resolve(str(v))          # KeyError: unknown account
             acc[p] = str(v)
     kf["positions"], kf["category_to_account"] = pos, acc
@@ -2373,7 +2374,7 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
                 m[f] = fn("account_mirrors." + f, m[f])
     kf = cfg.setdefault("cashflow", {})
     if kf.get("category_to_account"):
-        kf["category_to_account"] = {k: (fn("cashflow.category_to_account", v) if not k.startswith("_") else v)
+        kf["category_to_account"] = {k: (fn("cashflow.category_to_account", v) if not k.startswith("_") and v != "external" else v)
                                     for k, v in kf["category_to_account"].items()}
     st = cfg.setdefault("tax", {})
     if st.get("property_loans"):

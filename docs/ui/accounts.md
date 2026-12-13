@@ -153,7 +153,12 @@ under "Tilgung" counts as a loan taken up; "Nicht
   berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice of the
   user also counts for the categories below without their own.
 - **Zielkonto** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (the money arrives on own accounts,
-  Kontor sees the counter-booking), "automatisch: <Konto>" (found), "fehlt – bitte wählen" (marked; choose one).
+  Kontor sees the counter-booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
+  purchase), "fehlt – bitte wählen" (marked: a payment of the category, or of one below it, went nobody knows where), an asset
+  account chosen (any asset of the user: a portfolio, a pension plan, a participation, a property – never a bank account or a
+  loan), or "Kein Konto in MoneyMoney" (the category's money leaves the wealth Kontor sees). A choice also counts for the
+  categories below; with a choice made, the first entry reads just "automatisch". An account chosen is marked where it takes
+  nothing (it does not belong to the area the category is paid from, or is a bank account): its payments are open below.
 
 ### accounts.positions.mixed — gemischt?
 Orange tag "gemischt?" after a category's name (with the button "Passt so"): payments of this category that stand out from its other
@@ -168,21 +173,25 @@ categorise (Kategorisieren) only a property's categories are checked. Hover: how
 lists them. "Passt so" confirms they belong there – they are not reported again (new large payments are). The overview's "Offen"
 names such categories too. A hint only: no figure changes by it.
 
-### accounts.positions.recipients — Zielkonto je Empfänger
-Shown when payments under "Sparen & Anlegen" arrive on none of the user's accounts (e.g. a portfolio or pension kept only by its
-balances) -- and for bookings without a category of their own that Kontor recognised as such a move (a securities trade, a savings
-plan, a fixed deposit: Kategorie "ohne Kategorie, geschätzt" or the transfer category; Zielkonto "automatisch: <Konto>" = the
-account without bookings of that kind -- a depot for a trade, a fixed-investment account for a fixed deposit -- at the bank the
-booking names (its own bank without a counter IBAN), else the one its words name, else the only one of its kind; "Kein Konto in
-MoneyMoney" for such a row counts the booking as income or an expense again) and for transfers
-whose counter-booking is missing ("Bitte wählen": until chosen they stand under Unklar in the cash flow). Per area (heading with its name when there are several) one table; a pill "N ohne Zielkonto" counts open rows.
-- **Empfänger** (with IBAN), **Kategorie** (the saving categories of these payments).
-- **Umsätze**: number of payments; **Summe**: their total in whole euros (outflows negative) – both over all months of the area's cash
+### accounts.positions.recipients — Umschichtungen ohne Gegenbuchung
+Money arriving as a booking on none of the user's accounts, by recipient: payments under "Sparen & Anlegen", bookings
+without a category that Kontor recognised as such a move (a securities trade, a savings plan, a fixed deposit: Kategorie "ohne
+Kategorie, geschätzt" or the transfer category) and transfers without their counter-booking (until chosen: under Unklar in the
+cash flow). Per area (its name above when several): the open rows -- where the money went is unknown, or the
+account chosen takes none -- and, folded, "Zugeordnet (N)": rows with a target (found by Kontor or chosen). The
+pill "N offen" counts open rows of all areas. A recipient paid under several categories is open once one of them has
+no target.
+- **Empfänger** (with IBAN; the booking's name -- a security's for a bank's savings plan), **Kategorie** (at the
+  iPhone under the name).
+- **Umsätze**: their number; **Summe**: their total in whole euros (outflows negative) over all months of the area's cash
   flow; a click lists them.
-- **Zielkonto**: "automatisch: <Konto>" (Kontor's choice: the category's target account, else the area's only portfolio -- for the
-  costs of a purchase, a category with Kaufnebenkosten or Grunderwerbsteuer in its name: "automatisch: Kein Konto in MoneyMoney"), "je nach
-  Kategorie", "Bitte wählen" (no target known; row marked), an own account, or "Kein Konto in MoneyMoney" (the money leaves the
-  wealth Kontor sees). "Vorschlag: <Konto>" is a proposal that counts only once taken and saved.
+- **Zielkonto**: "Bitte wählen" (no target known), "automatisch: <Konto>" (Kontor's choice: the category's
+  account, else the area's only portfolio; for an estimated move the account without bookings of that kind -- a depot for a
+  trade, a fixed-investment account for a fixed deposit -- at the bank the booking names (its own bank without a counter IBAN),
+  else the one its words name, else the only one of its kind; "automatisch: Kein Konto in MoneyMoney" where the category is set
+  so, or for the costs of a purchase), "je nach Kategorie", an asset account of the area, or "Kein Konto in MoneyMoney" (the
+  money leaves the wealth Kontor sees; an estimated row counts as income or an expense again). "Vorschlag: <Konto>" counts only
+  once taken and saved.
 Without a target the net worth is still right; the payment then shows in the cash flow as value change "Anlage ohne Zielkonto"
 instead of being split into payment and gain. A target takes the money when it is an asset: a depot, an asset whose balances are
 entered, or one kept by its bookings (a property, a participation -- the payment is what was paid for it: an investment in it,

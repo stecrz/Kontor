@@ -1542,8 +1542,11 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     areas = areas or {}
     is_transfer = transfer_check(config)
     cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS)]
-    kat_zu_konto: Dict[str, str] = {}                 # investment category -> the account it goes into
+    kat_zu_konto: Dict[str, str] = {}                 # investment category -> the account it goes into ("external": none in MoneyMoney)
     for cat_name, ref in (kf.get("category_to_account") or {}).items():
+        if ref == "external":
+            kat_zu_konto[norm_cat(cat_name)] = ref
+            continue
         try:
             kat_zu_konto[norm_cat(cat_name)] = ledger.resolve(ref).uuid
         except KeyError:
@@ -1586,6 +1589,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         enter, or one kept by its bookings (a property, a participation: the payment is what you paid for it, its bookings
         say what it is worth; the difference is its change in value, paid_into). A bank account or a loan changes by its
         bookings only: saving sent there would be a transfer that arrives nowhere -- "without target account" instead."""
+        if u not in ledger.accounts:                # an account that is gone from MoneyMoney takes nothing
+            return False
         return u in depots or (u in root_leaves and roles.get(u) in ASSET_LIKE)
 
     def paid_into(target: str, mk: str, t: Tx) -> None:
@@ -1973,8 +1978,16 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         if sv is None:
             sv = savings[key] = {"key": key, "name": (t.name or t.purpose or t.booking_text)[:80], "iban": (t.counter_iban or "").replace(" ", "").upper()[:34],
                                  "count": 0, "sum": 0.0, "date_from": t.booking_date.isoformat(), "date_to": t.booking_date.isoformat(),
-                                 "categories": [], "target": target, "how": how, "auto_target": auto[0], "auto_how": auto[1], "ids": []}
+                                 "categories": [], "target": target, "how": how, "auto_target": auto[0], "auto_how": auto[1], "ids": [],
+                                 "open": 0, "open_categories": [],
+                                 # your choice for him as this report counted it ("": none, or an account that is gone) -- the
+                                 # list tells by it that a choice just saved is not in the report yet
+                                 "chosen": emp_zu_konto.get(key, "")}
         sv["count"] += 1
+        if not target and how == "":               # where it went is not known: open (also beside bookings that have a target)
+            sv["open"] += 1
+            if cat and cat not in sv["open_categories"]:
+                sv["open_categories"].append(cat)
         if len(sv["ids"]) < 500:                   # the bookings behind it (a click shows them)
             sv["ids"].append(t.id)
         sv["sum"] = round(sv["sum"] + t.amount, 2)
@@ -2299,10 +2312,11 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             ignored[mk] += t.amount
             ignored_ids[mk].append(t.id)
         elif pos == "saving":
-            # where it went: your choice for the recipient, else the category's account, else -- where no account is set for
-            # the category -- the area's only depot (an account of another area does not count here). "extern": an account not
-            # in MoneyMoney -- the money leaves the net worth. Without a known account the money goes out of the cash flow and
-            # stands as "without target account" among the changes in value, where it takes out what a depot rose by it.
+            # where it went: your choice for the recipient, else the category's account (or "no account in MoneyMoney" set
+            # for the category), else -- where nothing is set for the category -- the area's only depot (an account of another
+            # area does not count here). "extern": an account not in MoneyMoney -- the money leaves the net worth. Without a
+            # known account the money goes out of the cash flow and stands as "without target account" among the changes in
+            # value, where it takes out what a depot rose by it.
             key = party_key(t)
             parts = cat.split(" / ")
             c_to = next((kat_zu_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in kat_zu_konto), None)
@@ -2315,17 +2329,18 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # asset's account it is found as any transfer, without one it stands as "without target account" until you name it.
             buy = purchase_kind(cat)
             costs = buy == "costs"
-            auto = (c_to, "category") if takes(c_to) else (None, "external") if costs and not c_to \
+            auto = (c_to, "category") if takes(c_to) else (None, "external") if c_to == "external" or (costs and not c_to) \
                 else (None, "") if buy == "price" and not c_to \
                 else (depots[0], "depot") if len(depots) == 1 and not c_to else (None, "")
             # (an account you chose that takes nothing: no target -- not Kontor's own choice in its place)
             target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if takes(e_to) else (None, "") if e_to in root_leaves else auto
             kind = roles.get(target, "saving_group") if target else "saving_group"          # the kind of the account it goes into, else "saving"
             # one row per category -- what your choice per recipient sends elsewhere has a row of its own (its account, its
-            # effect on the net worth); the category's row keeps its name (the key of your planning)
+            # effect on the net worth); the category's row keeps its name (the key of your planning and of its budget) --
+            # also where "no account in MoneyMoney" is your choice for the category itself: only its label says so then
             zeile, lbl = cat, None
             if how == "external":
-                zeile, lbl = cat + " → extern", ("cf_anlage_extern", cat)
+                zeile, lbl = (cat if c_to == "external" else cat + " → extern"), ("cf_anlage_extern", cat)
             elif how == "recipient" and target != auto[0]:
                 zeile = "%s → %s" % (cat, nm(ledger.accounts[target]))      # (by its path where another account of the area has its name)
             R.add("investing", row=zeile, mk=mk, amount=t.amount, account=target, kind="category", nw=how == "external",
@@ -2714,6 +2729,10 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
     # kept by balances, or by their bookings (a property, a participation: what was paid for it; classify, takes)
     anlage_ziele = [a.uuid for a in sorted(leaves, key=lambda x: order.get(x.uuid, 10**9))
                     if roles.get(a.uuid) in ASSET_LIKE and (quelle.get(a.uuid) == "balances" or not a.portfolio)]
+    # ... and any depot valued by its balances, whatever its position: it takes saving by itself (takes). A category's
+    # account is chosen from the same list; MoneyMoney's order stays
+    anlage_ziele = [a.uuid for a in sorted(leaves, key=lambda x: order.get(x.uuid, 10**9))
+                    if a.uuid in anlage_ziele or (a.portfolio and quelle.get(a.uuid) == "balances")]
     warnings = list(rule_warnings or []) + warn_h + warn_c
     if foreign:
         warnings.append(tr("s_fremdwaehrung", ", ".join("%s (%s)" % (a.name, a.currency) for a in foreign)))

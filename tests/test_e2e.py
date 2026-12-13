@@ -7870,6 +7870,14 @@ class BrowserTest(unittest.TestCase):
                 # a count opens its payments in the side panel
                 pg.click(".kp-table tr[data-p='Umbuchung'] a.kp-tx >> nth=0"); pg.wait_for_selector("#drawer.open tbody tr")
                 self.assertTrue(pg.inner_text("#drawer h2").startswith("Umbuchung")); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+                # Umschichtungen ohne Gegenbuchung: what has its account is folded away under "Zugeordnet (n)", not among the open rows;
+                # the mark at the heading counts the open rows of all areas (which rows are open: TargetAccountsBrowserTest)
+                self.assertEqual(pg.evaluate("""(() => { const box = document.querySelector('[data-ex="accounts.positions.recipients"]'), row = box.querySelector("tr[data-key='broker']"),
+                      d = row.closest('details.ka-done'), open = [...box.querySelectorAll('tr.ka-open')], pill = box.querySelector('h2 .pill');
+                    return [box.querySelector('h2').firstChild.textContent.trim(), !!d && d.open, d ? d.querySelector('summary').textContent.trim() : '', row.classList.contains('ka-open'),
+                            (pill ? pill.textContent.trim() : '') === (open.length ? open.length + ' offen' : '')]; })()"""),
+                                 ["Umschichtungen ohne Gegenbuchung", False, "Zugeordnet (1)", False, True])
+                pg.click("details.ka-done:has(tr[data-key='broker']) > summary")
                 pg.click(".ka-table tr[data-key='broker'] a.ka-tx >> nth=0"); pg.wait_for_selector("#drawer.open tbody tr")
                 pg.evaluate("$('#drawer').insertAdjacentHTML('beforeend', '<textarea id=\"h-csv\" class=\"hidden\">1</textarea>'); window._cf = window.confirm; window.confirm = () => false")
                 pg.mouse.click(pg.evaluate("innerWidth") - 8, pg.evaluate("innerHeight") - 8); pg.wait_for_timeout(300)   # unsaved entries: asked first (here: kept)
@@ -8761,6 +8769,149 @@ class GroupHeadBrowserTest(unittest.TestCase):
                         self.assertTrue(h["edge"] and h["sum_line"], (route, width, h))                         # "Umsätze" at the card's edge; count and sum in the name's line
                         self.assertTrue(h["toggle_below"] if width < 700 else h["toggle_line"], (route, width, h))
                         self.assertEqual((h["wide"], h["cut"]), (False, []), (route, width, h))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
+            MockBridge.extra_cats = []
+
+
+class TargetAccountsBrowserTest(unittest.TestCase):
+    """Cashflow-Positionen in the browser: money that arrives as a booking on none of your accounts ("Umschichtungen ohne
+    Gegenbuchung"). Only what is open stands there to see -- what has its account is folded away under "Zugeordnet (n)"; an
+    account can be any asset of the area (a participation kept by its bookings, not only "some depot"), never a bank account;
+    "Kein Konto in MoneyMoney" can be set for a whole category above; and once chosen and saved, a row is open no longer.
+    All names and amounts are made up."""
+
+    def test_only_what_is_open_and_any_asset_takes_it(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["cashflow"]["positions"] = {"Vorsorge": "saving", "Beteiligungen": "saving"}
+        store = new_store(d); store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        txs = MockBridge.state["txs"]
+        for m in (2, 3, 4):                                                               # a pension paid to an insurer: no account in MoneyMoney
+            txs.append(F.tx("priv.giro", date(2026, m, 3), -200.0, "Muster Leben AG", "Beitrag", "Vorsorge\\Rente"))
+        txs.append(F.tx("priv.giro", date(2026, 3, 10), -5000.0, "Verkäuferin Beispiel", "Anteil", "Beteiligungen\\Erwerb"))     # a share bought
+        txs.append(F.tx("priv.giro", date(2026, 4, 7), -120.0, "Zahlungsdienst Beispiel", "Aufladung", "Umbuchung"))           # a transfer nobody booked on the other side
+        MockBridge.extra_cats = [("Vorsorge", 0, True, {}), ("Rente", 1, False, {}), ("Beteiligungen", 0, True, {}), ("Erwerb", 1, False, {})]
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        priv = lambda: app.dataset()["areas"][F.uid("priv")]["cashflow"]
+        rests = lambda: sorted(mk for mk, u in priv()["reconciliation"].items() if any(g[0] == "ue_rest" for g in u["reasons"] + u["reasons_cash"]))
+        # (per area a heading, its open rows, its folded ones; the mark counts all areas -- the company's loan payments are open too)
+        mine = "details.ka-done[data-keep='ka-done-%s']" % F.uid("priv")
+        state = """(() => { const box = document.querySelector('[data-ex="accounts.positions.recipients"]'), d = box.querySelector("%s");
+          const names = (q, own) => [...box.querySelectorAll(q)].filter(r => (r.dataset.area === '%s') === own).map(r => r.cells[0].firstChild.textContent.trim()).sort();
+          return {pill: (box.querySelector('h2 .pill') || {textContent: ''}).textContent.trim(), open: names('tr.ka-open', true), others: names('tr.ka-open', false),
+                  done: names('details.ka-done tr[data-key]', true), folded: d ? !d.open : null, summary: d ? d.querySelector('summary').textContent.trim() : '',
+                  areas: [...box.querySelectorAll('h3')].map(h => h.textContent.trim()),
+                  tables: [...box.querySelectorAll('table')].filter(t => t.querySelector('tr[data-area="%s"]')).length}; })()""" % (mine, F.uid("priv"), F.uid("priv"))
+        opts = """q => [...document.querySelector(q).options].map(o => o.textContent.trim())"""
+        choose = """([q, name]) => { const s = document.querySelector(q), o = [...s.options].find(o => o.textContent.trim().startsWith(name)); s.value = o.value;
+          s.dispatchEvent(new Event('change', {bubbles: true})); return o.value; }"""
+        cat_sel = lambda path: '.kp-table tr[data-p="%s"] .kp-konto' % path
+        row_sel = lambda name: "[data-ex='accounts.positions.recipients'] tr[data-key='%s'] select.ka-ziel" % name
+
+        def save(pg, check):
+            self.assertFalse(pg.is_disabled("#kp-save")); pg.click("#kp-save")
+            stored(pg, check); quiet(pg); pg.wait_for_selector(".kp-table")
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.goto("http://127.0.0.1:%d/#accounts/positions" % port); pg.wait_for_selector("[data-ex='accounts.positions.recipients']")
+                rest0 = rests()                                                           # (the report is read once signed in)
+                # open: the share (a purchase never goes into a depot by itself) and the transfer; the pension went into the only depot by itself
+                st = pg.evaluate(state)
+                self.assertEqual((st["pill"], st["open"], st["folded"], st["summary"]), ("3 offen", ["Verkäuferin Beispiel", "Zahlungsdienst Beispiel"], True, "Zugeordnet (2)"))
+                self.assertEqual((st["done"], st["others"], st["areas"], st["tables"]), (["Broker", "Muster Leben AG"], ["Verkäufer"], ["Privat", "Alpha GbR"], 2))
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('tr.ka-open .ka-cat')).display"), "none")       # the category has its column here
+                # the accounts to choose from: the area's assets -- the participations and the property too --, never a bank account or a loan
+                for q in (cat_sel("Beteiligungen"), row_sel("verkäuferin beispiel")):
+                    names = pg.evaluate(opts, q)
+                    self.assertTrue(all(any(n.startswith(w) for n in names) for w in ("Depot", "Beteiligung an Alpha GbR", "Beteiligung an Beta GbR", "Immobilie Lindenstraße", "Kein Konto in MoneyMoney")), (q, names))
+                    self.assertFalse([n for n in names if "Giro" in n or "Darlehen" in n], (q, names))
+                self.assertEqual(pg.evaluate(opts, row_sel("verkäuferin beispiel"))[0], "Bitte wählen")
+                self.assertEqual(pg.evaluate(opts, row_sel("muster leben ag"))[0], "automatisch: Depot")
+                # the category says so too: its account is missing (the one below it has the payments), the pension's was found
+                self.assertEqual((pg.evaluate(opts, cat_sel("Beteiligungen / Erwerb"))[0], pg.evaluate("q => document.querySelector(q).classList.contains('kp-miss')", cat_sel("Beteiligungen / Erwerb"))),
+                                 ("fehlt – bitte wählen", True))
+                self.assertEqual(pg.evaluate(opts, cat_sel("Vorsorge / Rente"))[0], "automatisch: Depot")
+                self.assertTrue(pg.is_disabled("#kp-save"))
+                # the pension has no account in MoneyMoney: set once for the whole category -- nothing to do per recipient
+                self.assertEqual(pg.evaluate(choose, [cat_sel("Vorsorge"), "Kein Konto in MoneyMoney"]), "external")
+                save(pg, lambda: (app.config["cashflow"].get("category_to_account") or {}).get("Vorsorge") == "external")
+                until(pg, "document.querySelector(%r) && document.querySelector(%r).value === 'external'" % (cat_sel("Vorsorge"), cat_sel("Vorsorge")))
+                self.assertEqual(pg.evaluate(opts, row_sel("muster leben ag"))[0], "automatisch: Kein Konto in MoneyMoney")
+                self.assertEqual(pg.evaluate(opts, cat_sel("Vorsorge / Rente"))[0], "automatisch: Kein Konto in MoneyMoney")
+                rec = {a["name"]: a for a in priv()["saving_recipients"]}
+                self.assertEqual((rec["Muster Leben AG"]["how"], rec["Muster Leben AG"]["target"]), ("external", None))
+                # the share goes into the participation -- an offline account kept by its bookings: chosen for the category, the row below is open no longer
+                self.assertTrue(pg.evaluate(choose, [cat_sel("Beteiligungen"), "Beteiligung an Alpha GbR"]).startswith(F.uid("priv.bet.ga")))
+                save(pg, lambda: F.uid("priv.bet.ga") in str((app.config["cashflow"].get("category_to_account") or {}).get("Beteiligungen")))
+                until(pg, "(%s).pill === '2 offen'" % state)
+                st = pg.evaluate(state)
+                self.assertEqual((st["open"], st["done"], st["summary"]), (["Zahlungsdienst Beispiel"], ["Broker", "Muster Leben AG", "Verkäuferin Beispiel"], "Zugeordnet (3)"))
+                rec = {a["name"]: a for a in priv()["saving_recipients"]}
+                self.assertEqual((rec["Verkäuferin Beispiel"]["how"], rec["Verkäuferin Beispiel"]["target"], rec["Verkäuferin Beispiel"]["open"]), ("category", F.uid("priv.bet.ga"), 0))
+                self.assertEqual(rests(), rest0)                                          # every month adds up as before
+                # the transfer: chosen for its recipient, here "no account in MoneyMoney" -- nothing is open any more, no mark, no table of open rows
+                pg.select_option(row_sel("zahlungsdienst beispiel"), "external")
+                save(pg, lambda: (app.config["cashflow"].get("recipient_to_account") or {}).get(F.uid("priv"), {}).get("zahlungsdienst beispiel") == "external")
+                until(pg, "(%s).summary === 'Zugeordnet (4)'" % state)
+                st = pg.evaluate(state)
+                self.assertEqual((st["pill"], st["open"], st["folded"], st["tables"], st["others"]), ("1 offen", [], True, 1, ["Verkäufer"]))        # (the company's stays)
+                self.assertEqual(rests(), rest0)
+                # folded away, opened by a click or from the keyboard, and it stays open while the page is drawn again
+                pg.focus(mine + " > summary"); pg.keyboard.press("Enter")
+                until(pg, "document.querySelector(%r).open" % mine)
+                self.assertTrue(pg.get_attribute(mine + " > summary", "title"))
+                pg.select_option(row_sel("zahlungsdienst beispiel"), ""); pg.select_option(row_sel("zahlungsdienst beispiel"), "external")
+                pg.evaluate("route()"); pg.wait_for_selector(mine + "[open]")
+                # a choice just saved is not in the report yet (the report says which choice it counted): it stands as chosen, not as
+                # "takes no money here"; counted and found to take nothing, it is open again and says why; an account that is
+                # gone is open without that; given back to Kontor, the row follows Kontor's choice until the report is there
+                seen = pg.evaluate("""([area, stake]) => { const cfg0 = JSON.stringify(S.CFG), rec = S.DATA.areas[area].cashflow.saving_recipients.find(a => a.key === 'broker'), r0 = Object.assign({}, rec), out = {};
+                    const row = () => { const d = document.createElement('div'); d.innerHTML = vAnlageEmpfaenger(); const tr = d.querySelector(`tr[data-area="${area}"][data-key="broker"]`);
+                      return [tr.classList.contains('ka-open'), tr.title === t('anl_nicht_im_bereich'), !!tr.closest('details')]; };
+                    const set = v => { const c = S.CFG.cashflow; c.recipient_to_account = Object.assign({}, c.recipient_to_account, {[area]: Object.assign({}, (c.recipient_to_account || {})[area], {broker: v})}); };
+                    try { out.chosen = [rec.chosen, row()];
+                      set(stake); out.saved = row();
+                      rec.chosen = stake; out.lost = row();
+                      rec.how = 'recipient'; rec.target = stake; out.counts = row();
+                      Object.assign(rec, r0); set('no-such-account'); out.gone = row();
+                      set(''); rec.chosen = stake; out.back = row(); }
+                    finally { S.CFG = JSON.parse(cfg0); Object.assign(rec, r0); }
+                    return out; }""", [F.uid("priv"), F.uid("priv.bet.ga")])
+                self.assertEqual(seen, {"chosen": ["", [False, False, True]], "saved": [False, False, True], "lost": [True, True, False], "counts": [False, False, True],
+                                        "gone": [True, False, False], "back": [False, False, True]})
+                # the category's account: one that takes nothing where the category is paid from (a bank account chosen once, another
+                # area's account) leaves its payments open below -- marked where it is chosen, with the reason; an asset of the area
+                # is not marked, whatever else is open under the category (a recipient's own choice)
+                marks = pg.evaluate("""async ([area, giro, stake]) => { const a0 = api, rec = S.DATA.areas[area].cashflow.saving_recipients.find(a => a.name === 'Verkäuferin Beispiel'), r0 = Object.assign({}, rec);
+                    rec.open_categories = ['Beteiligungen / Erwerb'];
+                    const draw = async acct => { api = async (path, body) => { const r = await a0(path, body); if (path !== '/api/categories/positions' || body) return r;
+                        r.categories = r.categories.map(c => c.path === 'Beteiligungen' ? Object.assign({}, c, {account: acct}) : c); return r; };
+                      try { const d = document.createElement('div'); d.innerHTML = await vPositionen(); const k = d.querySelector('tr[data-p="Beteiligungen"] .kp-konto'), v = d.querySelector('tr[data-p="Vorsorge"] .kp-konto');
+                        return [k.classList.contains('kp-miss'), k.title === t('anl_nicht_im_bereich'), acctId(k.value) === acct, v.classList.contains('kp-miss') || !!v.title]; }
+                      finally { api = a0; } };
+                    try { return {bank: await draw(giro), asset: await draw(stake)}; } finally { Object.assign(rec, r0); } }""", [F.uid("priv"), F.uid("priv.giro"), F.uid("priv.bet.ga")])
+                self.assertEqual(marks, {"bank": [True, True, True, False], "asset": [False, False, True, False]})
+                # the iPhone: nothing wider than the window, the category under the name (its column is hidden there)
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)
+                self.assertFalse(pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
+                self.assertEqual(pg.evaluate("q => [...document.querySelectorAll(q + ' .ka-cat')].map(e => [getComputedStyle(e).display, e.textContent.trim()]).filter(x => x[1] === 'Umbuchung')", mine),
+                                 [["block", "Umbuchung"]])
                 self.assertEqual(errors, [])
                 b.close()
         finally:
