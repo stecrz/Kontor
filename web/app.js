@@ -6184,6 +6184,10 @@ const UMS_COLS = [
   {k: 'receipts', l: 'belege', min: 40, w: 60, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
 ];
 const UMS_COL = Object.fromEntries(UMS_COLS.map(c => [c.k, c])), UMS_SEL_W = 30;
+// the heading's checkbox says the selection, as in macOS: on when every row shown is chosen, "–" when some are, off when none --
+// clicked when on: none chosen again (it was drawn off every time, so a second click chose all once more)
+function selAllSays(tbl) { const a = $('#sel-all', tbl); if (!a) return; const n = UMS.transactions.filter(u => S.sel.has(u.id)).length, all = UMS.transactions.length;
+  a.checked = n > 0 && n === all; a.indeterminate = n > 0 && n < all; }
 const umsNarrow = () => matchMedia('(max-width: 700px)').matches;
 function umsColState() {          // {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged}
   let s = null; try { s = JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (x) { /* none or unreadable: as standard */ }
@@ -8964,13 +8968,14 @@ function bind(main) {
     $$('tbody tr', tbl).forEach(tr => {
       const id = +tr.dataset.id;
       tr.addEventListener('click', e => { if (e.target.closest('input,button,a')) return; openDrawer(id); });
-      $('.sel', tr).addEventListener('change', e => { if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) return route();
+      $('.sel', tr).addEventListener('change', e => { if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) return route(); selAllSays(tbl);
         const ss = $('#sel-sum', main), bn = ss && ss.closest('.banner'); if (ss) ss.textContent = t('ums_summe', selSum()); if (bn && bn.firstChild && bn.firstChild.nodeType === 3) bn.firstChild.textContent = bn.firstChild.textContent.replace(/^\d+/, S.sel.size); });
       const ab = $('.add-beleg', tr); if (ab) ab.addEventListener('click', () => pickFiles(id, false));
       tr.addEventListener('dragover', e => { e.preventDefault(); tr.classList.add('sel'); }); tr.addEventListener('dragleave', () => tr.classList.toggle('sel', S.sel.has(id)));
       tr.addEventListener('drop', async e => { e.preventDefault(); tr.classList.toggle('sel', S.sel.has(id)); await uploadFiles(id, e.dataTransfer.files); });
     });
     $('#sel-all', tbl).addEventListener('change', e => { S.sel.clear(); if (e.target.checked) UMS.transactions.forEach(u => S.sel.add(u.id)); route(); });
+    selAllSays(tbl);
   }
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });
   const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(); if (!kat) return toast(t('kategorie_waehlen')); if (!confirm(t(S.sel.size === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', S.sel.size, kat))) return; try { const r = await assignCats([...S.sel], kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });

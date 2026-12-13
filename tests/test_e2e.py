@@ -10272,6 +10272,15 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#ums-table tbody tr:nth-child(2) input.sel"); quiet(pg)
                 two = pg.evaluate("UMS.transactions.filter(u => S.sel.has(u.id)).reduce((a, u) => a + u.amount, 0)")
                 self.assertEqual(pg.inner_text("#sel-sum"), pg.evaluate("t('ums_summe', F(%r) + ' €')" % two))
+                # the heading's checkbox: "–" with some chosen; clicked: all, and it stays on; one taken out: "–"; clicked again: all,
+                # then off and none (it was drawn off after each click: all could not be taken out by it)
+                says = lambda: pg.evaluate("(a => [a.checked, a.indeterminate, S.sel.size, UMS.transactions.length])(document.querySelector('#sel-all'))")
+                self.assertEqual(says()[:3], [False, True, 2])
+                pg.click("#sel-all"); quiet(pg); g = says(); self.assertEqual(g[:2], [True, False]); self.assertEqual(g[2], g[3])
+                pg.click("#ums-table tbody tr:nth-child(3) input.sel"); quiet(pg); g = says(); self.assertEqual(g[:2], [False, True]); self.assertEqual(g[2], g[3] - 1)
+                pg.click("#sel-all"); quiet(pg); self.assertEqual(says()[:2], [True, False])
+                pg.click("#sel-all"); quiet(pg); self.assertEqual(says()[:3], [False, False, 0])
+                self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody input.sel:checked').length"), 0)
                 # the details: the whole purpose and the other side's IBAN in groups of four
                 tid = next(t.id for t in app.ledger.txs if t.counter_iban and len(t.purpose) > 0 and t.booked)
                 pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ids: [%d], title: 'T'}); S.sel.clear(); route()" % tid); pg.wait_for_selector("#ums-table tbody tr[data-id='%d']" % tid); quiet(pg)

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.52 (2026-12-13 17:36)
+- Umsätze & Belege: Alle-auswählen-Feld bleibt an, zweiter Klick wählt alle ab, „–“ bei Teilauswahl
+
 ## 3.18.51 (2026-12-13 17:29)
 - Umsätze & Belege: Auswahl-Haken ohne „…“ daneben
 
