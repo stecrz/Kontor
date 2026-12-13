@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.48 (2026-12-13 16:51)
+- Cashflow-Positionen: Ausschüttung, Dividende oder Gewinnanteil unter dem Ast einer Beteiligung oder eines Depots zählt als Kapitalertrag (bisher Vorschlag „Sparen & Anlegen“)
+- Entwicklung: Fahrplan um die Seite „Investitionen“ ergänzt; Regel „fachlich nach Standard“
+
 ## 3.18.47 (2026-12-13 16:27)
 - Konten & Regeln: Empfohlene Kategorien nutzen die volle Breite – deine Kategorien ohne Zeilenumbruch
 

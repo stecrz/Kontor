@@ -25,6 +25,9 @@ Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach d
   will nichts zweimal sagen müssen) –, jede neue Regel und jeder geänderte Ablauf (`CLAUDE.md`, Skills, Hooks, Tests), jedes
   geänderte Verhalten (siehe „Was wo gepflegt wird“). Vor jeder Version fragen: Würde ein neuer Chat mit nur diesem Repo richtig
   weiterarbeiten? Das Repo ist öffentlich: nie etwas Persönliches (siehe Sicherheit).
+- **Fachlich nach Standard**: Rechnungslegung, Steuer, Bewertung und Kennzahlen so, wie man es professionell macht – herleiten, bei
+  Bedarf recherchieren. Eine beiläufige Bemerkung des Nutzers ist kein Auftrag, davon abzuweichen: den Standard umsetzen und den
+  Unterschied in einem Satz nennen. Antworten an ihn kurz.
 - Regeln (hier, `docs/rules/`, Skills) ohne Herkunft und Datum – nur der Grund, wo er etwas erklärt; wer was wann entschieden hat,
   steht in `ROADMAP.md` („Entschieden“).
 - `ROADMAP.md`: was offen ist und wann es fertig ist. Erledigte Punkte dort streichen (das Erledigte steht im `CHANGELOG.md`),

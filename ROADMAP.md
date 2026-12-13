@@ -843,6 +843,28 @@ anhängen – nie löschen.
   jede im Verhältnis; Beträge nie abgeschnitten (Mindestbreite = breitester gezeigter Betrag); jede Zelle einzeilig mit „…“;
   am iPhone ohne eigene Wahl ohne Konto, Zweck und Saldo als Spalte (stehen klein darunter), dort scrollt die Tabelle notfalls;
   Spalten und Breiten merkt sich jedes Gerät selbst, „Standard wiederherstellen“ setzt beides zurück. (umgesetzt in 3.18.39)
+- **Investitionen: jede Anlage mit eigener Rechnung** (Nutzer, 2026-12-13 – er führte je Immobilie und für einen Firmenkauf alle
+  Zahlungen in einer Kategorie und fragte, wie es richtig ist: „Jede Investition muss man sauber sehen: Was hat man reingezahlt, was
+  an Nebenkosten, was kriegt man raus?“; Immobilie und Firmenkauf dürfen sich dabei nicht groß unterscheiden): Die Seite
+  „Immobilien“ wird „Investitionen“ und zeigt jede Anlage – Immobilien und Beteiligungen – mit derselben Rechnung: Kaufpreis,
+  Kaufnebenkosten, davon per Darlehen, eigenes Geld; Erträge (Miete bzw. Ausschüttungen), laufende Kosten, Zinsen, Tilgung; Wert
+  heute, Restschuld, Ergebnis, Vervielfachung, Rendite p. a. (interner Zinsfuß aus den datierten Zahlungen – der übliche Maßstab,
+  wo der Anleger Zeitpunkt und Höhe der Zahlungen selbst bestimmt). Sie entsteht aus denselben Zeilen wie der Cashflow; jede Zahl
+  stimmt damit überein. In MoneyMoney je Anlage ein Ast mit einer Kategorie je Zeile der Rechnung (Miete bzw. Ausschüttung, Kosten,
+  Zinsen, Tilgung, Kaufpreis, Kaufnebenkosten – Zinsen und Tilgung nur ohne Darlehenskonto); das überholt die Empfehlung aus
+  3.17.74 (Kauf und Darlehen nicht unter der Immobilie) – Kontor erkennt beide Wege. Der Cashflow bleibt, wie er ist: Kauf und
+  Nebenkosten unter Investitionen, Darlehen unter Finanzierung, Miete und Kosten einer selbst gehaltenen Immobilie im Überschuss,
+  Ausschüttungen unter Investitionen (DRS 21). Der Unterschied ist nicht „Immobilie gegen Firma“, sondern „selbst betrieben gegen
+  über eine Gesellschaft gehalten“: Das Geschäft einer Gesellschaft steht in ihrem Bereich im Überschuss, beim Nutzer kommt nur die
+  Ausschüttung an (eine Immobilie in einer GbR verhält sich wie die Firma). Abgelehnt: Miete privat unter Investitionen – privat und
+  GbR rechneten den Überschuss dann verschieden. Das Zielkonto einer Kauf-Kategorie sagt nur, zu welcher Anlage die Zahlung gehört;
+  ihr Wert bleibt, was ihr Konto zeigt, der Unterschied zum Gezahlten ist eine Wertänderung (Kaufnebenkosten zählen zum Einstand,
+  nicht zum Wert). (Erkennung einer Ausschüttung unter dem Ast einer Beteiligung umgesetzt in 3.18.48; die Seite: „Investitionen“ unten)
+- **Fachlich nach Standard, wenig Text** (Nutzer, 2026-12-13 – „Ich will nicht einmal googeln und herausfinden, eigentlich macht man
+  es anders, und dann machst du irgendwas nur anders, nur weil ich einmal irgendwas dazu gesagt habe. Wir wollen es professionell
+  aufziehen.“): Rechnungslegung, Steuer, Bewertung und Kennzahlen löst Kontor so, wie man es professionell macht – selbst herleiten,
+  bei Bedarf recherchieren. Eine beiläufige Bemerkung von ihm ist kein Auftrag, davon abzuweichen: den Standard umsetzen und den
+  Unterschied in einem Satz nennen. Antworten kurz. (umgesetzt in 3.18.48: `CLAUDE.md`, Arbeitsweise)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -1021,6 +1043,18 @@ Fertig, wenn
 - die Planung aus den Ist-Zahlen fortschreibt (je Cashflow-Position, Budgets aus MoneyMoney), Darlehen und Immobilien einbezieht und Ereignisse kennt;
 - jede Zahl ihre Herkunft zeigt (Ist, Plan, Annahme); nichts wird geschätzt, ohne es so zu kennzeichnen;
 - Tests prüfen Fortschreibung, Zinseszins und Grenzen; Hilfe und Bilder aktuell; ohne „Alpha“.
+
+## Investitionen (Nutzer, 2026-12-13)
+Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben Rechnung: was hineinging, was zurückkam, was sie wert ist.
+
+Fertig, wenn
+- die Seite „Investitionen“ (bisher „Immobilien“) jede Immobilie und jede Beteiligung zeigt: Kaufpreis, Kaufnebenkosten, davon per
+  Darlehen, eigenes Geld; Erträge, laufende Kosten, Zinsen, Tilgung; Wert heute, Restschuld, Ergebnis, Vervielfachung, Rendite p. a.;
+  je Jahr aufklappbar; Immobilien behalten Kalkulation, Jahrestabelle, Soll/Ist und Dokumente;
+- jede Zahl aus den Zeilen des Cashflows entsteht und auf den Cent damit übereinstimmt (Test); Unbekanntes heißt „unbekannt“;
+- eine Beteiligung ihren Ast in MoneyMoney und ihre Darlehen kennt (wie die Immobilie Vermietungskategorie und Darlehenskonten);
+- „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt;
+- die empfohlenen Kategorien je Anlage denselben Ast zeigen; Hilfe, `docs/ui`, Tests mit Fällen im Nachtlauf.
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.

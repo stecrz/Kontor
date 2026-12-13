@@ -949,6 +949,27 @@ class Positions(Reconciles):
         for (path, inc, firm), want in cases.items():
             self.assertEqual(R.propose_position(path, inc, firm), want, (path, inc, firm))
 
+    def test_what_an_investment_pays_out_stands_below_it(self):
+        """A category below an investment's own, named as what it pays out ("Beteiligungen / Muster GmbH / Ausschüttung", "Depot
+        / Dividenden"): investment income. Until 3.18.47 the path's "Beteiligung" or "Depot" made it saving -- a distribution
+        counted as money taken out of the investment. Only as the end of a word, and where the name says nothing else first."""
+        import report as R
+        cases = {("Beteiligungen / Muster GmbH / Ausschüttung", True, False): "capital_income",
+                 ("Beteiligungen / Muster GmbH / Ausschüttungen 2026", True, False): "capital_income",
+                 ("Beteiligungen / Muster GmbH / Dividende", True, True): "capital_income",
+                 ("Beteiligung Muster / Gewinnanteil", True, False): "capital_income",
+                 ("Beteiligungen / Muster GmbH / Sonderausschüttung", True, False): "capital_income",
+                 ("Depot / Dividenden", True, False): "capital_income", ("Sparen / Gewinnauszahlung", True, False): "capital_income",
+                 ("Beteiligungen / Muster GmbH / Ausschüttung", False, True): "partners",            # paid out by a company: equity
+                 # the purchase and the investment itself stay saving; a name that says something else first, too
+                 ("Beteiligungen / Muster GmbH / Kaufpreis", False, False): "saving", ("Beteiligungen / Muster GmbH", False, False): "saving",
+                 ("Beteiligungen / Muster GmbH / Kaufnebenkosten", False, False): "saving",
+                 ("Sparen / Dividendenaktien", False, False): "saving", ("Depot / Dividenden-ETF", False, False): "saving",
+                 ("Depot / Ausschüttungsgebühr", False, False): "administration",
+                 ("Beteiligungen / Muster GmbH / Zinsen", False, False): "loan_interest", ("Beteiligungen / Muster GmbH / Tilgung", False, False): "repayment"}
+        for (path, inc, firm), want in cases.items():
+            self.assertEqual(R.propose_position(path, inc, firm), want, (path, inc, firm))
+
     def test_a_distribution_is_investment_income_from_any_company(self):
         # (user, 2026-11-24) the same booking whether the company is yours or not: investment income -- by category or purpose.
         # Your own company's value falls by it at the same time: the rule for your participation books that against it, a change
@@ -3295,9 +3316,18 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                "cashflow": {"positions": {"Privatentnahme": "ignore"}}}
         for seed in F.fuzz_seeds("Cashflow"):
             txs, today, how = self.world(random.Random(seed), seed)
+            # what an investment pays out, in a category below the investment's own (from the seed, not the world's chance:
+            # the fixed worlds stay as they were) -- investment income, never a sale of the investment ("Beteiligung", "Depot")
+            paid = [("Beteiligungen\\Muster GmbH\\Ausschüttung", "Depot\\Dividenden", "Beteiligung Muster\\Gewinnanteil",
+                     "Beteiligungen\\Muster GmbH\\Sonderausschüttung")[seed % 4], round(100 + seed % 9000 + (seed % 97) / 100, 2)]
+            first = min(e[2] for e in txs) if txs else today
+            txs = txs + [(max([e[0] for e in txs] or [0]) + 1, "giro", first, paid[1], {"cat": paid[0], "name": "Muster GmbH"})]
             with self.subTest(seed=seed), F.case(seed):
                 data = build(txs, cfg, today=today)
                 self.assertAddsUp(data, allow=("ue_unterwegs", "ue_ignoriert"))
+                got = rows(data["Privat"]).get("Kapitalerträge")
+                self.assertTrue(got, "seed %d: %s" % (seed, paid[0]))
+                self.assertAlmostEqual(round(sum(got["amounts"].values()), 2), paid[1], 2, "seed %d: %s" % (seed, paid[0]))
                 # income and expenses never pair with anything: their rows are exactly their bookings
                 p, k = rows(data["Privat"]), rows(data["Kinder"])
                 for cat, pos in (("Gehalt", "Arbeitseinkommen"), ("Lebensmittel", "Lebenshaltung"), ("Wohnen\\Miete", "Wohnen")):

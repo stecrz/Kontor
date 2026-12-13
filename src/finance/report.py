@@ -1072,6 +1072,11 @@ PURCHASE_PRICE = ("kaufpreis", "hauskauf", "wohnungskauf", "immobilienkauf", "gr
 PURCHASE_NAMES = ("kauf", "ankauf", "erwerb")
 PURCHASE_OF = ("immobil", "vermiet", "objekt", "grundstueck", "eigentumswohnung", "beteiligung", "firmenanteil", "geschaeftsanteil")
 PURCHASE_NOT = ("zins", "tilgung", "darlehen", "kredit", "finanzierung", "annuit", "hypothek")
+# what an investment pays out, named by the category itself below the investment's own ("Beteiligungen / Muster GmbH /
+# Ausschüttung", "Depot / Dividenden"): investment income -- the path's "Beteiligung" or "Depot" names the purchase (saving), and
+# proposed that for the distribution too. Only as the end of a word ("Sonderausschüttung", "Dividenden 2026" -- "Dividendenaktien"
+# is a purchase, "Ausschüttungsgebühr" a fee) and where the name itself says nothing else first
+PAID_OUT = re.compile(r"(ausschuettung(en)?|dividenden?|gewinnanteile?|gewinnauszahlung(en)?)(?![a-z])")
 
 
 def deposit_category(path: str) -> bool:
@@ -1315,12 +1320,20 @@ def recognised_position(path: str, income: bool, company: bool = False) -> Optio
         return "repayment" if income or any(_has(words, low) for words, _, _ in POSITION_CONTEXT) else "saving"
     if participation_income(low):
         return "capital_income" if income else "partners"
-    for text in texts:
+    def first(text: str) -> Optional[str]:
         for words, pin, pout, start in POSITION_FIRST:
             if pin != "capital_income" and any(w in text for w in FIRST_NOT):
                 continue
             if _has(words, text, start):
                 return pin if income else pout
+        return None
+    own = list(dict.fromkeys((name_l, name)))
+    if not any(first(n) for n in own) and any(PAID_OUT.search(n) for n in own):
+        return "capital_income" if income else "partners"
+    for text in texts:
+        pos = first(text)
+        if pos:
+            return pos
     for text in dict.fromkeys((low_l, low)):
         for words, pin, pout in POSITION_CONTEXT:
             if _has(words, text):
