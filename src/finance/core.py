@@ -1815,6 +1815,46 @@ def record_snapshot(snaps: dict, accounts, today: date) -> bool:
     return changed
 
 
+DEPOT_DAYS_MAX = 20000          # days kept per portfolio (more than 50 years of daily fetches)
+
+
+def record_days(days: dict, accounts, today: date) -> bool:
+    """A portfolio's value on the day MoneyMoney last fetched it (that day, as record_snapshot takes its month; the latest
+    fetch of a day counts), for the chart of daily balances -- MoneyMoney's interface gives only the current value, a
+    portfolio has no transactions to work it out from. days: uuid -> {YYYY-MM-DD: value}. Returns True if something changed."""
+    changed = False
+    for a in accounts:
+        if a.group or not a.portfolio:
+            continue
+        d = a.refresh.date() if a.refresh is not None and a.refresh.year >= 2005 and a.refresh.date() <= today else today
+        row = days.get(a.uuid)
+        if not isinstance(row, dict):
+            row = days[a.uuid] = {}
+        if row.get(d.isoformat()) != a.balance:
+            row[d.isoformat()] = a.balance
+            changed = True
+        if len(row) > DEPOT_DAYS_MAX:
+            for k in sorted(row)[:-DEPOT_DAYS_MAX]:
+                row.pop(k, None)
+    return changed
+
+
+def days_of(state: dict) -> dict:
+    """state["depot_days"], a dict (as record_days takes it) -- made anew if what is there is none."""
+    if not isinstance(state.get("depot_days"), dict):
+        state["depot_days"] = {}
+    return state["depot_days"]
+
+
+def merge_days(state: dict, days: dict) -> None:
+    cur = days_of(state)
+    for u, row in (days if isinstance(days, dict) else {}).items():
+        if isinstance(row, dict):
+            if not isinstance(cur.get(u), dict):
+                cur[u] = {}
+            cur[u].update(row)
+
+
 def merge_snapshots(state: dict, snaps: dict) -> None:
     cur = state.setdefault("snapshots", {})
     for mk, row in (snaps or {}).items():
@@ -1885,6 +1925,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     if kat.get("_sig_of") is not kat.get("rules"):          # the learned patterns (cash flow estimates; "_..." is not stored)
         kat["_sig"], kat["_sig_of"] = categorize.digest({"rules": kat.get("rules") or []})["rules"], kat.get("rules")
     record_snapshot(state.setdefault("snapshots", {}), ledger.accounts.values(), today)
+    record_days(days_of(state), ledger.accounts.values(), today)
     record_holdings(state, getattr(ledger, "portfolios", None) or {}, today)
     # aus MoneyMoney uebernommene Kontostand-Verlaeufe (verschluesselt abgelegt, nur im Speicher in den Zustand gelegt)
     mmh = store.load_shared(MM_HISTORY_FILE, {}) or {}
@@ -2282,6 +2323,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
             cur["history_source"] = [{k: v for k, v in x.items() if k != "bookings"} for x in (cur.get("history_source") or [])[-100:]]     # at most 100
             if state.get("snapshots"):
                 merge_snapshots(cur, state["snapshots"])     # Schnellabgleich waehrend des Laufs bleibt erhalten
+            if state.get("depot_days"):
+                merge_days(cur, state["depot_days"])
             merge_holdings(cur, state)
             if state.get("categories_raw"):
                 cur["categories_raw"] = state["categories_raw"]

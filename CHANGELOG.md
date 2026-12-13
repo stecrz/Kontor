@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.67 (2026-12-13 20:09)
+- Umsätze & Belege: Depots im Kontostand-Diagramm taggenau
+- Kontostände: Depotstände je Tag aus MoneyMoneys Datenbank (einmal neu einlesen)
+
 ## 3.18.66 (2026-12-13 19:56)
 - Umsätze & Belege: Beleg für mehrere ausgewählte Umsätze – einmal abgelegt, mit jedem verknüpft
 - Umsätze & Belege: Kategorie im Seitenfenster bei jedem Umsatz änderbar, wie bei der Auswahl

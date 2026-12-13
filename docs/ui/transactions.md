@@ -49,9 +49,10 @@ today's balance less every booked transaction after the day, to the cent; pendin
 the next day with bookings and steps there to that day's closing balance; below 0 it is red. From the start of the period, or the
 first day Kontor has the accounts' history (the earliest needed for the balance sheet, or the first booking when the whole history
 is read), to its end, or today (later booked days included). A depot (and an account whose history comes from balances, Konten &
-Regeln): every month's end is the balance sheet's figure for it, to the cent – a depot steps only at the end of each month with a
-known value (yours, MoneyMoney's history, Kontor's monthly record) and today, in between the last one stands; another such account
-follows its bookings, moved by what its entered balances add. Hover or touch: the date and the balance that evening. "ohne …":
+Regeln): every month's end is the balance sheet's figure for it, to the cent – a depot steps on each day with a known value
+(MoneyMoney's database over Kontor's own record at each fetch), at the end of each month with a known value (yours, MoneyMoney's
+history, Kontor's monthly record) and today; in between the last one stands. Another such account follows its bookings, moved by
+what its entered balances add. Hover or touch: the date and the balance that evening. "ohne …":
 accounts left out, never estimated – an account in another currency than the rest (several currencies are never added; alone, an
 account in another currency is shown in it), and beside other accounts a depot whose value is unknown for part of the days
 ("Stand erst ab …": its first known month; alone, the chart starts after it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading hides

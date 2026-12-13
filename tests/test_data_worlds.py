@@ -485,7 +485,7 @@ def check_balance_chart(t, run):
     full = int(((cfg.get("balance") or {}).get("months_back", 0) or 0)) <= 0
     today = run.w.today
     cur = "%04d-%02d" % (today.year, today.month)
-    srcs, mmh = {}, {}
+    srcs, mmh, own = {}, {}, {}
 
     def read_settings():
         srcs.clear()
@@ -497,6 +497,8 @@ def check_balance_chart(t, run):
                 pass
         mmh.clear()
         mmh.update(run.app.store.load_shared(core.MM_HISTORY_FILE, {}) or {})
+        own.clear()
+        own.update((run.app.store.load_shared("state.json", {}) or {}).get("depot_days") or {})
         hists.clear()
     from_bal = lambda u: srcs.get(u, "balances" if led.accounts[u].portfolio else "transactions") == "balances"
     hists = {}
@@ -512,12 +514,16 @@ def check_balance_chart(t, run):
             return 0.0 if full and first[u] and d < first[u] else led.balance_at(u, d)
         h = hist(u)
         am = h["amounts"]
-        if a.portfolio:
+        if a.portfolio:          # the latest value known by d: a day's (MoneyMoney's over Kontor's record), a month's end as in the balance sheet
             if d >= today:
                 return round(a.balance, 2)
-            ks = [k for k in h["anchor"] if k < cur and me(k) <= d and am.get(k) is not None]
+            known = {}
+            for row in (own.get(u) or {}, (mmh.get("days") or {}).get(u) or {}):
+                known.update({date.fromisoformat(k): v for k, v in row.items() if date.fromisoformat(k) < today})
+            known.update({me(k): am[k] for k in h["anchor"] if k < cur and am.get(k) is not None})
+            ks = [x for x in known if x <= d]
             if ks:
-                return am[max(ks)]
+                return round(known[max(ks)], 2)
             op, mm = (mmh.get("opening") or {}).get(u), [k for k, v in ((mmh.get("accounts") or {}).get(u) or {}).items() if v is not None]
             return op if op is not None and mm and h["anchor"][0] >= min(mm) else None
         mk = max("%04d-%02d" % (d.year, d.month), min(am))
@@ -548,11 +554,13 @@ def check_balance_chart(t, run):
             t.assertIn(x["why"], ("currency", "from"), a.name)
             if x["why"] == "currency":
                 t.assertNotEqual((a.currency or "EUR").upper(), r["currency"] or "EUR", a.name)
-            else:          # a depot unknown before its first known month: named with it
+            else:          # a depot unknown before its first known day: named with its month
                 t.assertTrue(a.portfolio and from_bal(u), a.name)
-                t.assertEqual(x["from"], hist(u)["anchor"][0], a.name)
+                days = list(own.get(u) or {}) + list((mmh.get("days") or {}).get(u) or {})
+                first = min([x2 for x2 in days if x2 < today.isoformat()] + [me(hist(u)["anchor"][0]).isoformat() if hist(u)["anchor"][0] < cur else today.isoformat()])
+                t.assertEqual(x["from"], first[:7], a.name)
                 if r["start"]:
-                    t.assertGreaterEqual(me(x["from"]), date.fromisoformat(r["start"]), a.name)
+                    t.assertGreaterEqual(first, r["start"], a.name)
         counted = [u for u in dict.fromkeys(ids) if u not in out and not led.accounts[u].group]
         t.assertEqual(r["counted"], len(counted), ids)
         return counted
@@ -609,7 +617,8 @@ def check_balance_chart(t, run):
     booked = [u for u in leaves if not led.accounts[u].portfolio and not from_bal(u) and led.transactions(u)]
     if not depots and not booked:
         return
-    keep = (copy.deepcopy((run.app.store.load_shared("state.json", {}) or {}).get("history") or {}), copy.deepcopy(dict(mmh)), copy.deepcopy(cfg.get("balance")))
+    was = run.app.store.load_shared("state.json", {}) or {}
+    keep = (copy.deepcopy(was.get("history") or {}), copy.deepcopy(dict(mmh)), copy.deepcopy(cfg.get("balance")), copy.deepcopy(was.get("depot_days") or {}))
     months = sorted("%04d-%02d" % (y, m + 1) for y, m in (divmod(today.year * 12 + today.month - 1 - n, 12) for n in range(1, 20)))          # the last 19 months
     entered = {u: {k: round(led.accounts[u].balance * (0.6 + rnd.random() * 0.5), 2) for k in rnd.sample(months, 3)} for u in depots[:2]}
     switched = rnd.sample(booked, min(1, len(booked)))
@@ -618,23 +627,33 @@ def check_balance_chart(t, run):
         entered[u] = {k: round(led.balance_at(u, me(k)) + rnd.choice((-1, 1)) * rnd.randint(1, 500000) / 100, 2)}
         cfg.setdefault("balance", {}).setdefault("history_source", {})["%s | %s" % (u, led.accounts[u].name)] = "balances"
 
+    # a value per day of a depot: Kontor's own record on some days, MoneyMoney's on others (some days both: MoneyMoney's counts)
+    day = lambda: today - timedelta(days=rnd.randint(1, 560))
+    recorded = {u: {day().isoformat(): round(led.accounts[u].balance * (0.6 + rnd.random() * 0.5), 2) for _ in range(rnd.randint(0, 8))} for u in depots[:2]}
+
     def put(st):
         st.setdefault("history", {}).update(copy.deepcopy(entered))
+        for u, row in recorded.items():
+            st.setdefault("depot_days", {}).setdefault(u, {}).update(row)
     try:
         run.app.store.update("state.json", put, {})
         if depots and rnd.random() < 0.5:
             first = min(entered[depots[0]])
-            run.app.store.save(core.MM_HISTORY_FILE, {"accounts": {depots[0]: {first: entered[depots[0]][first]}}, "opening": {depots[0]: 0.0}})
+            mine = {k: v for k, v in recorded[depots[0]].items() if k[:7] >= first}
+            mm_days = {**{k: round(v * 1.01, 2) for k, v in list(mine.items())[:2]}, **{day().isoformat(): round(led.accounts[depots[0]].balance * 0.9, 2) for _ in range(3)}}
+            run.app.store.save(core.MM_HISTORY_FILE, {"accounts": {depots[0]: {first: entered[depots[0]][first]}}, "opening": {depots[0]: 0.0},
+                                                      "days": {depots[0]: {k: v for k, v in mm_days.items() if k[:7] >= first}}})
         read_settings()
         sweep(depots[:2] + switched)
     finally:
         def restore(st):          # only what was entered here, as it was
-            h = st.setdefault("history", {})
-            for u in entered:
-                if u in keep[0]:
-                    h[u] = keep[0][u]
-                else:
-                    h.pop(u, None)
+            for key, was_there, which in (("history", keep[0], entered), ("depot_days", keep[3], recorded)):
+                h = st.setdefault(key, {})
+                for u in which:
+                    if u in was_there:
+                        h[u] = was_there[u]
+                    else:
+                        h.pop(u, None)
         run.app.store.update("state.json", restore, {})
         run.app.store.save(core.MM_HISTORY_FILE, keep[1])
         if keep[2] is None:

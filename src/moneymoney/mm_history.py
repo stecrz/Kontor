@@ -15,7 +15,9 @@ Datenbank (SQLCipher, verschluesselt mit dem MoneyMoney-Passwort). Der Weg ist b
 * Waehrenddessen keine Netzverbindung von Kontor (Update-Pruefung ruht); protokolliert werden nur Zaehlerstaende.
 * Gelesen werden nur die Tabellen accounts (Kennzeichen zum Zuordnen: IBAN, Kontonummer, BLZ, Name, Depot ja/nein),
   balance_chart und portfolio_chart (Zeitpunkt und Betrag); Zugangsdaten und Umsaetze werden nicht angesehen. Uebernommen
-  werden nur Monatsend-Staende eindeutig zugeordneter Konten, und nur, wenn die juengsten Werte zum aktuellen Saldo passen.
+  werden nur Monatsend-Staende eindeutig zugeordneter Konten, bei Depots dazu der Stand am Ende jedes Tages mit einem Punkt
+  (fuer das taggenaue Diagramm -- ein Depot hat keine Umsaetze, aus denen er sich ergaebe), und nur, wenn die juengsten Werte
+  zum aktuellen Saldo passen.
 """
 from __future__ import annotations
 
@@ -447,7 +449,9 @@ def _portfolios(db: "MemDB", plain: List[str], keys: List[int], info: Callable[[
     """Depots aus portfolio_chart: je Wertpapier Punkte (Zeitpunkt, Betrag), unabhaengig voneinander erfasst. Gedeutet als
     Wert des Wertpapiers (Depotwert = Summe der letzten Werte der gehaltenen Wertpapiere; ein nicht mehr gehaltenes zaehlt nach
     seinem letzten Punkt nicht mehr) oder als Veraenderung (Depotwert = Summe aller Veraenderungen). Es gilt die Deutung, die
-    den aktuellen Depotwert ergibt. Liefert je Depot {"werte": {JJJJ-MM: Wert}, "anfang": 0.0, "art": ...} bzw. {"fehler": ...}."""
+    den aktuellen Depotwert ergibt. Liefert je Depot {"amounts": {JJJJ-MM: Wert}, "days": {JJJJ-MM-TT: Wert am Ende des Tages, je
+    Tag mit einem Punkt vor heute -- dieselbe Regel, das Monatsende ist der letzte davon}, "opening": 0.0, "kind", "securities"}
+    bzw. {"error": ...}."""
     out: Dict[int, Dict] = {}
     kind = _time_kind(db, "portfolio_chart", today) if "portfolio_chart" in plain else None
     if not kind or not keys:
@@ -586,6 +590,28 @@ def _portfolios(db: "MemDB", plain: List[str], keys: List[int], info: Callable[[
                     parts[sk][mk] = round(upto[-1], 2)
             werte[mk] = round(total, 2)
             y, m = nxt.year, nxt.month
+        # the value at the end of each day with a point before today, by the same rule (the month's end: the last of them)
+        ser = {sk: ([d for d, _v in r], [v for _d, v in r]) for sk, r in per.items()}
+        run_sum = {}
+        for sk, (_ds, vs) in ser.items():
+            acc, run_sum[sk] = 0.0, []
+            for v in vs:
+                acc += v
+                run_sum[sk].append(acc)
+        tage: Dict[str, float] = {}
+        for d in dates:
+            if d >= today:
+                break
+            nxt, total = d + timedelta(days=1), 0.0
+            for sk, (ds, vs) in ser.items():
+                j = bisect.bisect_right(ds, d) - 1
+                if j < 0:
+                    continue
+                if art == "delta":
+                    total += run_sum[sk][j]
+                elif sk in now or (gone[sk] or ds[-1]) >= nxt:
+                    total += vs[j]
+            tage[d.isoformat()] = round(total, 2)
         # the securities themselves (with a total entry: all other series; present while held, recently updated, or until the
         # next update of the portfolio after their last point -- the same rule as above)
         if total_key is not None:
@@ -608,7 +634,7 @@ def _portfolios(db: "MemDB", plain: List[str], keys: List[int], info: Callable[[
                   sum(1 for sk in recs[k] if sk in names), sum(1 for sk in recs[k] if names.get(sk, ("", ""))[1]), sum(1 for sk in recs[k] if names.get(sk, ("", ""))[0]))
         log.debug("Portfolio %d: read as %s; series (points, first, last, held or gone): %s", k, art, "; ".join(
             "%d, %s, %s, %s" % (len(r), r[0][0], r[-1][0], "held" if sk in now else gone.get(sk) or "-") for sk, r in sorted(recs[k].items(), key=lambda x: x[1][0][0])))
-        out[k] = {"amounts": werte, "opening": 0.0, "kind": "level" if art == "total" else art, "securities": wp}
+        out[k] = {"amounts": werte, "days": tage, "opening": 0.0, "kind": "level" if art == "total" else art, "securities": wp}
     return out
 
 
@@ -666,6 +692,24 @@ def _month_ends(daily: Dict[date, float], kind: str, when: str, scale: float, sa
     return out
 
 
+def _day_ends(daily: Dict[date, float], kind: str, when: str, scale: float, saldo: float, today: date) -> Dict[str, float]:
+    """Saldo am Ende jedes Tages mit einem Punkt vor heute, wie _month_ends: delta -- aktueller Saldo minus alle spaeteren
+    Veraenderungen; level -- der Punkt (bei when "start" der Stand am Ende des Vortags)."""
+    out: Dict[str, float] = {}
+    if kind == "level":
+        for d in sorted(daily):
+            day = d - timedelta(days=1) if when == "start" else d
+            if day < today:
+                out[day.isoformat()] = round(daily[d] * scale, 2)
+        return out
+    after = sum(daily.values()) * scale
+    for d in sorted(daily):
+        after -= daily[d] * scale
+        if d < today:
+            out[d.isoformat()] = round(saldo - after, 2)
+    return out
+
+
 def find_history(db: "MemDB", accounts: Dict[str, Dict], today: date, balance_at: Optional[BalanceAt] = None,
                  since: Optional[date] = None) -> Optional[Dict]:
     """Kontostand-Verlauf aus MoneyMoneys Tabellen balance_chart und portfolio_chart.
@@ -673,8 +717,8 @@ def find_history(db: "MemDB", accounts: Dict[str, Dict], today: date, balance_at
     Saldo am Ende des Tages laut den Umsaetzen in Kontor (None fuer Depots), verlaesslich ab since.
     Deutung und Massstab werden an diesen Salden geeicht; ein Konto mit Umsaetzen wird nur uebernommen, wenn mindestens 70 %
     seiner Tage passen. Depots (ohne Umsaetze) nur, wenn ihre Punkte zum aktuellen Wert passen (Summe der Veraenderungen
-    bzw. juengster Stand). Liefert {"table_name", "columns", "accounts": {uuid: {JJJJ-MM: Saldo am Monatsende}}, "opening",
-    "securities", "hits", "verified"} oder None."""
+    bzw. juengster Stand). Liefert {"table_name", "columns", "accounts": {uuid: {JJJJ-MM: Saldo am Monatsende}}, "days": {uuid
+    eines Depots: {JJJJ-MM-TT: Stand am Ende des Tages}}, "opening", "securities", "hits", "verified"} oder None."""
     plain, virtual = table_names(db)
     if "accounts" not in plain or "balance_chart" not in plain:
         log.info("MoneyMoney database: %d tables (%d virtual skipped), no accounts/balance_chart", len(plain), len(virtual))
@@ -746,12 +790,15 @@ def find_history(db: "MemDB", accounts: Dict[str, Dict], today: date, balance_at
     konten: Dict[str, Dict[str, float]] = {}
     anfang: Dict[str, float] = {}                       # Stand vor dem ersten uebernommenen Monat (vor der ersten Veraenderung)
     wertpapiere: Dict[str, List[Dict]] = {}             # portfolio -> its securities with month-end values
+    tage: Dict[str, Dict[str, float]] = {}              # portfolio -> its balance at the end of each day with a point
     for k in series:
         if k in matched and ok.get(k):
             bal = info(k).get("balance_amount") or 0.0
             vals = _month_ends(days[k][use[k]], use[k], mode[1], scale, bal, today)
             if vals:
                 konten[matched[k][0]] = vals
+                if info(k).get("depot"):
+                    tage[matched[k][0]] = _day_ends(days[k][use[k]], use[k], mode[1], scale, bal, today)
                 if use[k] == "delta":
                     anfang[matched[k][0]] = round(bal - sum(days[k]["delta"].values()) * scale, 2)
     for k, r in depots.items():
@@ -759,14 +806,16 @@ def find_history(db: "MemDB", accounts: Dict[str, Dict], today: date, balance_at
             log.info("MoneyMoney database: portfolio (%s) not taken over: %s", matched[k][1], r["error"])
         elif r["amounts"]:
             konten[matched[k][0]], anfang[matched[k][0]] = r["amounts"], r["opening"]
+            if r.get("days"):
+                tage[matched[k][0]] = r["days"]
             if r.get("securities"):
                 wertpapiere[matched[k][0]] = r["securities"]
     log.info("MoneyMoney database: %d of %d portfolios from portfolio_chart", sum(1 for r in depots.values() if "amounts" in r), len(depots))
     if not konten:
         return None
     tabellen = sorted({series[k][0] for k in series if k in matched and ok.get(k)} | ({"portfolio_chart"} if any("amounts" in r for r in depots.values()) else set()))
-    return {"table_name": "+".join(tabellen), "columns": ["account_key", "timestamp", "balance"], "accounts": konten, "opening": anfang, "securities": wertpapiere,
-            "hits": hits, "verified": len(with_tx)}
+    return {"table_name": "+".join(tabellen), "columns": ["account_key", "timestamp", "balance"], "accounts": konten, "days": tage, "opening": anfang,
+            "securities": wertpapiere, "hits": hits, "verified": len(with_tx)}
 
 
 def run(buf: bytearray, accounts: Dict[str, Dict], today: date, keys_fn: Optional[Callable[[bytes], List[bytearray]]] = None,

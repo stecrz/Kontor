@@ -71,7 +71,7 @@ from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
-from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
+from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
@@ -1286,7 +1286,8 @@ class App:
 
     def historie_einlesen(self, buf: bytearray) -> None:
         """Hintergrund: Kontostand-Verlauf aller Konten aus der hochgeladenen MoneyMoney-Datenbank uebernehmen.
-        Der Puffer wird in jedem Fall ueberschrieben; gespeichert werden nur Monatsend-Staende (verschluesselt)."""
+        Der Puffer wird in jedem Fall ueberschrieben; gespeichert werden nur Monatsend-Staende, bei Depots dazu der Stand je Tag
+        (verschluesselt)."""
         def step(t: str) -> None:
             self.mmh["step"] = t
         res: dict
@@ -1309,15 +1310,15 @@ class App:
                 monate = sorted({mk for v in konten.values() for mk in v})
                 now = datetime.now().strftime("%Y-%m-%d %H:%M")
                 self.store.save(MM_HISTORY_FILE, {"as_of": now, "accounts": konten, "opening": found.get("opening") or {},
-                                                  "securities": found.get("securities") or {}})   # replaces the previous state
+                                                  "securities": found.get("securities") or {}, "days": found.get("days") or {}})   # replaces the previous state
                 meta = {"time": now, "accounts": len(konten), "amounts": sum(len(v) for v in konten.values()),
                         "depots": sum(1 for u in konten if u in ledger.accounts and ledger.accounts[u].portfolio),
                         "date_from": monate[0] if monate else None, "date_to": monate[-1] if monate else None}
                 self.store.update("state.json", lambda cur: cur.__setitem__("mm_history_src", meta), {})
                 if os.path.exists(aufbau):
                     os.remove(aufbau)
-                log.info("Balances imported from MoneyMoney (%s): %d accounts, %d monthly values (check %d/%d)",
-                         fmt, meta["accounts"], meta["amounts"], found["hits"], found["verified"])
+                log.info("Balances imported from MoneyMoney (%s): %d accounts, %d monthly values, %d daily values of portfolios (check %d/%d)",
+                         fmt, meta["accounts"], meta["amounts"], sum(len(v) for v in (found.get("days") or {}).values()), found["hits"], found["verified"])
                 self.request_rebuild("balances from MoneyMoney")
                 res = dict(meta, ok=True)
         except mm_history.HistorieError as e:
@@ -1356,7 +1357,8 @@ class App:
                 log.exception("Report from last data failed")
                 return False, tr("s_bericht_fehlgeschlagen_s") % e
             # nur die Monats-Schnappschuesse zurueckschreiben -- Verlauf-Eingaben, die waehrend des Baus kamen, bleiben erhalten
-            self.store.update("state.json", lambda cur: (merge_snapshots(cur, st.get("snapshots") or {}), merge_holdings(cur, st)), {})
+            self.store.update("state.json", lambda cur: (merge_snapshots(cur, st.get("snapshots") or {}), merge_days(cur, st.get("depot_days") or {}),
+                                                         merge_holdings(cur, st)), {})
         log.info("Report rebuilt from last data (%.1f s)", time.time() - t0)
         return True, None
 
@@ -2117,7 +2119,8 @@ class App:
         self._capture_sig = sig
         self._note_fetched(now_at)
         today = date.today()
-        self.store.update("state.json", lambda cur: record_snapshot(cur.setdefault("snapshots", {}), accs.values(), today), {})
+        self.store.update("state.json", lambda cur: (record_snapshot(cur.setdefault("snapshots", {}), accs.values(), today),
+                                                     record_days(days_of(cur), accs.values(), today)), {})
         if first:
             self._check_gaps(accs)
         if known and (self.config.get("schedule") or {}).get("automatic", True):
@@ -3989,10 +3992,11 @@ def history_source(app: "App", acc: Account) -> str:
 
 def _curve_from_balances(app: "App", a: Account, today: date, st: dict, mmh: dict):
     """One account whose history comes from balances, for balance_curve: (its balance at the end of each day it changes, the one
-    before the first of them, the last day of the month from which on it is known -- None: all along). Every month's end is the
-    balance sheet's (account_balance_series), to the cent. A depot: its known month-end values (yours, MoneyMoney's, Kontor's
-    record), each until the next, today's at the end -- before the first the one before MoneyMoney's record, else unknown.
-    Another account: the balance from its bookings, moved within each month by what the month's end in the balance sheet adds."""
+    before the first of them, the day from which on it is known -- None: all along). Every month's end is the balance sheet's
+    (account_balance_series), to the cent. A depot: its value at the end of each day known (MoneyMoney's database, else Kontor's
+    daily record) and its known month-end values (yours, MoneyMoney's, Kontor's record), each until the next, today's at the end
+    -- before the first the one before MoneyMoney's record, else unknown. Another account: the balance from its bookings, moved
+    within each month by what the month's end in the balance sheet adds."""
     led, u, cur = app.ledger, a.uuid, month_key(today)
     hist = dict((st.get("history") or {}).get(u) or {})
     snaps = st.get("snapshots") or {}
@@ -4001,7 +4005,14 @@ def _curve_from_balances(app: "App", a: Account, today: date, st: dict, mmh: dic
     months = account_months(led, a, today, keys)
     h, _, anchors = account_balance_series(led, a, months, "balances", snaps, hist, today, app.config, mmv, mm_start)
     if a.portfolio:
-        ends = {month_end(int(k[:4]), int(k[5:7])): round(h[k], 2) for k in anchors if k < cur and h.get(k) is not None}
+        ends = {}
+        for got in (st.get("depot_days"), mmh.get("days")):          # (MoneyMoney's after Kontor's)
+            row = got.get(u) if isinstance(got, dict) else None
+            for k, v in (row if isinstance(row, dict) else {}).items():
+                d = day_in(k)
+                if d is not None and d < today and isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+                    ends[d] = round(float(v), 2)
+        ends.update({month_end(int(k[:4]), int(k[5:7])): round(h[k], 2) for k in anchors if k < cur and h.get(k) is not None})
         ends[today] = round(a.balance, 2)
         first = anchors[0]
         pre = depot_before(first, mmv, mm_start)
@@ -4043,7 +4054,8 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
     Ledger.month_end_balances), to the cent. Several accounts: their sum. With every transaction read (balance.months_back 0)
     an account counts from its first booking on -- before it there was no such account, as in the balance sheet; with only the
     last months read, the chart starts with them. Depots and accounts whose history comes from balances: every month's end as
-    in the balance sheet (_curve_from_balances) -- a depot changes only there (and today). Left out, never estimated: groups
+    in the balance sheet (_curve_from_balances) -- a depot changes on each day with a known value (MoneyMoney's database,
+    Kontor's daily record), at each known month's end and today. Left out, never estimated: groups
     (their accounts count), accounts in another currency than the chart's (never converted: euros, or the one currency all of
     them share), and with other accounts a depot whose value is unknown for part of the days (alone: the chart starts with its
     first known value). frm/to: the days shown (ISO, '' open); never past today unless a booking is. Answer: {start, end,
@@ -6086,7 +6098,7 @@ def make_handler(app: App):
                 st = app.store.load("state.json", {}) or {}
                 sich = {"kontor_backup": 1, "version": version(), "created": datetime.now().strftime("%Y-%m-%d %H:%M"),
                         "config": app.config, "plan": app.plan_all(), "categories": categorize.load(app.store),
-                        "history": st.get("history") or {}, "snapshots": st.get("snapshots") or {},
+                        "history": st.get("history") or {}, "snapshots": st.get("snapshots") or {}, "depot_days": st.get("depot_days") or {},
                         "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {}}
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
@@ -6939,9 +6951,27 @@ def _receipts_form(d: Any) -> bool:
     return True
 
 
+def _per_day_of(v: Any) -> bool:
+    """{account: {day (YYYY-MM-DD): balance}} -- a portfolio's value per day (Kontor's record, MoneyMoney's database)."""
+    return isinstance(v, dict) and all(isinstance(u, str) and isinstance(row, dict) and all(
+        isinstance(k, str) and day_in(k) is not None and _is_num(x) for k, x in row.items()) for u, row in v.items())
+
+
+def day_in(k: Any) -> Optional[date]:
+    """A day as saved (YYYY-MM-DD, a real day), else None."""
+    if not isinstance(k, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", k):          # (not a week such as 2026-W01-1)
+        return None
+    try:
+        return date.fromisoformat(k)
+    except ValueError:
+        return None
+
+
 def _mm_history_form(d: Any) -> bool:
     """mm-history.json: the balances and securities read from MoneyMoney's database."""
-    if not isinstance(d, dict) or not _opt(d.get("as_of"), str) or not all(_opt(d.get(k), dict) for k in ("accounts", "opening", "securities")):
+    if not isinstance(d, dict) or not _opt(d.get("as_of"), str) or not all(_opt(d.get(k), dict) for k in ("accounts", "opening", "securities", "days")):
+        return False
+    if d.get("days") is not None and not _per_day_of(d["days"]):
         return False
     if not all(isinstance(k, str) and _per_month(v) for k, v in (d.get("accounts") or {}).items()):
         return False
@@ -6982,6 +7012,9 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
         for k, x in v.items()))
     if snaps:
         out["snapshots"] = snaps
+    days = part("depot_days", "s_teil_verlauf", _per_day_of)
+    if days:
+        out["depot_days"] = days
     rec = part("receipts", "s_teil_belegindex", _receipts_form)
     if rec:                                              # (an id twice -- a file changed by hand: each entry gets its own, see receipts.own_ids)
         out["receipts"] = {"entry_list": own_ids(list(rec.get("entry_list") or []))}
@@ -7031,10 +7064,10 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
                 app._conflicts_n = None
             names.append(tr("s_teil_kategorien"))
         was = app.store.load("state.json", {}) or {}
-        kept = {k: copy.deepcopy(was[k]) for k in ("history", "snapshots", DAMAGED_KEY) if k in was}
+        kept = {k: copy.deepcopy(was[k]) for k in ("history", "snapshots", "depot_days", DAMAGED_KEY) if k in was}
 
         def state_back(st: dict) -> None:
-            for k in ("history", "snapshots", DAMAGED_KEY):
+            for k in ("history", "snapshots", "depot_days", DAMAGED_KEY):
                 st.pop(k, None)
             st.update(copy.deepcopy(kept))
 
@@ -7043,6 +7076,10 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
                 st["history"] = parts["history"]
             if "snapshots" in parts:
                 st["snapshots"] = {**parts["snapshots"], **(st.get("snapshots") or {})}
+            if "depot_days" in parts:          # day by day, what is recorded here wins (as with the months)
+                here = {u: row for u, row in days_of(st).items() if isinstance(row, dict)}
+                st["depot_days"] = {u: {**row, **here.get(u, {})} for u, row in parts["depot_days"].items()}
+                st["depot_days"].update({u: row for u, row in here.items() if u not in parts["depot_days"]})
             st.pop(DAMAGED_KEY, None)                    # a file set aside as damaged: the backup is what was advised
         back.append(lambda: app.store.update("state.json", state_back, {}))
         app.store.update("state.json", merge, {})

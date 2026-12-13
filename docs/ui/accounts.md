@@ -68,7 +68,8 @@ for its month; Kontor never estimates – a month without a known value is "unbe
 ### accounts.history.moneymoney — Aus MoneyMoney übernehmen
 Three steps, only directly at the Mac (elsewhere a note says so): quit MoneyMoney (green dot when it is quit), show the file
 MoneyMoney.sqlite in Finder, drop it here and type MoneyMoney's password in a macOS window. Kontor decrypts only in memory, checks
-the values against today's balances and keeps only month-end balances per account (encrypted). A banner "Übernommen am …" names
+the values against today's balances and keeps only month-end balances per account, for portfolios also the value at the end of
+each day with a point (for the chart above the transactions; encrypted). A banner "Übernommen am …" names
 when, how many accounts and the months covered; reading again replaces those values. Nothing in MoneyMoney changes.
 
 ### accounts.history.securities — Namen der Wertpapiere
@@ -78,8 +79,8 @@ unfolded); "Nachgeschlagen: X gefunden, Y ohne Treffer (zuletzt …)". "Alle Nam
 Kontor uses (the user's own, else MoneyMoney's, else the looked-up one; hover the ISIN: the name in MoneyMoney). Names are kept in Kontor only.
 
 ### accounts.history.depots — Depots: Wertverlauf
-MoneyMoney gives only a portfolio's current value, not its history; Kontor records the value at every read for the month-end
-("seit …" in the note: the first month Kontor recorded). Table, one row per portfolio:
+MoneyMoney gives only a portfolio's current value, not its history; Kontor records the value at every read, for the month-end
+and for the day of the fetch ("seit …" in the note: the first month Kontor recorded). Table, one row per portfolio:
 - **Depot** (its groups below), **Bereich**.
 - **Bekannt ab**: the first month with a known value (month and year, e.g. "Okt 24"), from any source; "(aus MoneyMoney)" = there
   are values from MoneyMoney's database, "(N eingetragen)" = N months entered or imported by the user; "–": none known – before

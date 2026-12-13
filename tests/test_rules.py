@@ -1204,6 +1204,70 @@ class PortfolioHistoryTests(unittest.TestCase):
         wp = {w["isin"]: w["name"] for w in r["securities"]}
         self.assertEqual(wp, {"IE00B4L5Y983": "", "US0378331005": "Beispiel Fonds Welt"})
 
+    def test_value_per_day_from_the_balance_chart(self):
+        # a portfolio whose history MoneyMoney keeps in balance_chart: its value at the end of each day with a point, before
+        # today only; a level read at the start of a day is the day before's end, a change is the current value minus all later
+        import mm_history as H
+        from datetime import date as D
+        pts = {D(2026, 9, 3): 100.0, D(2026, 9, 30): 120.0, D(2026, 10, 1): 130.0, D(2026, 11, 8): 140.0, D(2026, 11, 9): 150.0}
+        self.assertEqual(H._day_ends(pts, "level", "end", 1.0, 150.0, D(2026, 11, 8)),
+                         {"2026-09-03": 100.0, "2026-09-30": 120.0, "2026-10-01": 130.0})
+        self.assertEqual(H._day_ends(pts, "level", "start", 0.01, 1.5, D(2026, 11, 8)),
+                         {"2026-09-02": 1.0, "2026-09-29": 1.2, "2026-09-30": 1.3, "2026-11-07": 1.4})
+        ch = {D(2026, 9, 3): 10.0, D(2026, 9, 30): -2.5, D(2026, 10, 15): 4.0, D(2026, 11, 9): 1.0}           # (one in the future)
+        self.assertEqual(H._day_ends(ch, "delta", "end", 1.0, 500.0, D(2026, 11, 8)),
+                         {"2026-09-03": 497.5, "2026-09-30": 495.0, "2026-10-15": 499.0})
+
+    def test_value_per_day_matches_the_month_ends(self):
+        # every month's end is the last day's value of that month, whatever the reading (level at the end or the start of a
+        # day, change) and the scale -- the chart above the transactions and the balance sheet never disagree
+        import random
+        import mm_history as H
+        from datetime import date as D, timedelta as TD
+        rnd = random.Random(20261213)
+        for case in range(400):
+            today = D(2026, 11, 4) + TD(days=rnd.randint(-40, 40))
+            pts = {}
+            for _ in range(rnd.randint(1, 30)):
+                pts[D(2025, 1, 1) + TD(days=rnd.randint(0, 720))] = round(rnd.uniform(-5000, 90000), 2)
+            kind, when, scale = rnd.choice(["level", "delta"]), rnd.choice(["end", "start"]), rnd.choice([1.0, 0.01])
+            saldo = round(rnd.uniform(0, 90000), 2)
+            days, months = H._day_ends(pts, kind, when, scale, saldo, today), H._month_ends(pts, kind, when, scale, saldo, today)
+            self.assertTrue(all(D.fromisoformat(k) < today for k in days), case)
+            last, cur = {}, "%04d-%02d" % (today.year, today.month)
+            for k in sorted(days):
+                if k[:7] < cur:          # (this month has no month's end yet)
+                    last[k[:7]] = days[k]
+            self.assertEqual({k: v for k, v in months.items() if k in last}, last, case)
+
+    def test_kontor_records_the_value_of_the_fetch_day(self):
+        # Kontor's own record: a portfolio's value on the day MoneyMoney fetched it (today if that is unknown, too old or
+        # later than today), the latest of a day counts, never an account with transactions, at most DEPOT_DAYS_MAX days
+        import core
+        from datetime import datetime as DT
+        from model import Account
+        today = date(2026, 11, 4)
+        dep = lambda u, v, when: Account(u, "Depot", "portfolio", False, 0, v, "EUR", portfolio=True, refresh=when)
+        giro = Account("g", "Giro", "Girokonto", False, 0, 50.0, "EUR", refresh=DT(2026, 11, 3, 9))
+        days = {}
+        self.assertTrue(core.record_days(days, [dep("a", 100.0, DT(2026, 11, 2, 18)), dep("b", 200.0, None), dep("c", 300.0, DT(2001, 1, 1)),
+                                                dep("d", 400.0, DT(2026, 11, 5, 8)), giro], today))
+        self.assertEqual(days, {"a": {"2026-11-02": 100.0}, "b": {"2026-11-04": 200.0}, "c": {"2026-11-04": 300.0}, "d": {"2026-11-04": 400.0}})
+        self.assertFalse(core.record_days(days, [dep("a", 100.0, DT(2026, 11, 2, 21))], today))
+        self.assertTrue(core.record_days(days, [dep("a", 101.5, DT(2026, 11, 2, 22))], today))
+        self.assertEqual(days["a"], {"2026-11-02": 101.5})
+        days = {"a": {(date(1970, 1, 1) + timedelta(days=i)).isoformat(): 1.0 for i in range(core.DEPOT_DAYS_MAX)}}
+        core.record_days(days, [dep("a", 7.0, DT(2026, 11, 3, 9))], today)
+        self.assertEqual(len(days["a"]), core.DEPOT_DAYS_MAX)
+        self.assertNotIn("1970-01-01", days["a"]); self.assertIn("1970-01-02", days["a"]); self.assertEqual(days["a"]["2026-11-03"], 7.0)
+        # a damaged store (none, or a row that is none) is made anew, not a failed fetch; merging keeps what is there
+        st = {"depot_days": ["kaputt"]}
+        core.record_days(core.days_of(st), [dep("a", 5.0, None)], today)
+        self.assertEqual(st["depot_days"], {"a": {"2026-11-04": 5.0}})
+        st = {"depot_days": {"a": 5, "b": {"2026-10-01": 1.0}}}
+        core.merge_days(st, {"a": {"2026-10-02": 2.0}, "b": {"2026-10-03": 3.0}, "c": "kaputt"})
+        self.assertEqual(st["depot_days"], {"a": {"2026-10-02": 2.0}, "b": {"2026-10-01": 1.0, "2026-10-03": 3.0}})
+
 
 class SecurityNameTests(unittest.TestCase):
     """Names of securities by ISIN (OpenFIGI, only on request) and how they are shown (made-up values)."""

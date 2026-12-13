@@ -2598,6 +2598,9 @@ class AppTests(_AppBase):
             st = self.store.load("state.json")
             mk = [k for k, v in st["snapshots"].items() if F.uid("priv.depot") in v and k <= "2026-10"]
             self.assertTrue(mk, st["snapshots"].keys())                     # Depot im Monat des Abrufs (Ortszeit 30./31.10.)
+            days = st["depot_days"][F.uid("priv.depot")]                    # ... and on the day of the fetch (3.18.67), only portfolios
+            self.assertTrue([k for k in days if k in ("2026-10-30", "2026-10-31") and days[k] == depot["balance"][0][0]], days)
+            self.assertEqual(set(st["depot_days"]), {a["uuid"] for a in MockBridge.state["accounts"] if a.get("portfolio")})
             gaps = st.get("gaps") or []
             self.assertEqual(len(gaps), 1); self.assertEqual(gaps[0]["account"], F.uid("priv.depot")); self.assertEqual(gaps[0]["months"][0], "2026-09")
             code, r = self.call("/api/sync"); self.assertEqual(len(r["gaps"]), 1)
@@ -2717,6 +2720,16 @@ class AppTests(_AppBase):
                     return code, st["result"]
         return code, res
 
+    def check_days(self, days, months):
+        """A portfolio's daily values from MoneyMoney's database: real days before today, more of them than months, and each
+        month's end in the balance sheet is the last day of that month with a value."""
+        self.assertTrue(days and all(date.fromisoformat(k) < TODAY for k in days), sorted(days)[-3:])
+        self.assertGreater(len(days), len(months))
+        for mk, v in months.items():
+            last = max(k for k in days if k[:7] == mk) if any(k[:7] == mk for k in days) else None
+            if last is not None:
+                self.assertEqual(days[last], v, mk)
+
     def test_kontostaende_aus_moneymoney(self):
         """Verlauf aller Konten aus der hochgeladenen (verschluesselten) Datenbank: nur im Speicher, Passwort nie in Kontor,
         geprueft am aktuellen Saldo, Monatsende uebernommen, verschluesselt gespeichert; MoneyMoney muss beendet sein."""
@@ -2764,6 +2777,10 @@ class AppTests(_AppBase):
             self.assertGreater(dep["2024-05"] - dep["2024-06"], 3000)          # verkauftes Wertpapier zaehlt nicht mehr im Monat seines letzten Werts
             self.assertEqual(self.store.load(MM_HISTORY_FILE)["opening"][F.uid("priv.depot")], 0.0)   # vor der ersten Aufzeichnung: leer
             self.assertNotIn("2026-11", dep)                                            # laufender Monat kommt aus dem aktuellen Saldo
+            # the portfolio's value at the end of each day with a point (3.18.67): before today only, each month's end the last of them
+            tage = self.store.load(MM_HISTORY_FILE)["days"]
+            self.assertEqual(list(tage), [F.uid("priv.depot")])                        # only portfolios: the others have their bookings
+            self.check_days(tage[F.uid("priv.depot")], dep)
             with open(self.store.path(MM_HISTORY_FILE), "rb") as f:
                 self.assertNotIn(b"70000", f.read())                                    # verschluesselt abgelegt
             self.assertEqual(self.store.load("state.json")["mm_history_src"]["accounts"], n)
@@ -2788,9 +2805,19 @@ class AppTests(_AppBase):
                 code, r = self._mm_upload(self._mm_db(depot=variant)); self.assertTrue(r["ok"], r); self.assertEqual(r["depots"], 1)
                 gd = self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")]
                 self.assertEqual(gd["2025-06"], 70000.27, variant); self.assertGreater(gd["2024-06"] - gd["2024-07"], 3000)
+                self.check_days(self.store.load(MM_HISTORY_FILE)["days"][F.uid("priv.depot")], gd)
             # Depot als Wertveraenderung je Wertpapier ebenso
             code, r = self._mm_upload(self._mm_db(depot="delta")); self.assertTrue(r["ok"], r); self.assertEqual(r["depots"], 1)
             self.assertEqual(self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")]["2025-06"], 70000.27)
+            self.check_days(self.store.load(MM_HISTORY_FILE)["days"][F.uid("priv.depot")], self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")])
+            # ... and the chart above the transactions follows them day by day (MoneyMoney's opening before the first)
+            got = self.call("/api/transactions/balance?accounts=" + F.uid("priv.depot"))[1]
+            d = self.store.load(MM_HISTORY_FILE)["days"][F.uid("priv.depot")]
+            self.assertEqual((got["counted"], got["left_out"]), (1, []))
+            for day, v in got["points"]:
+                if day < TODAY.isoformat():
+                    self.assertEqual(v, d[day] if day in d else self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")][day[:7]], day)
+            self.assertTrue(set(x for x in d if x >= got["start"]) <= {x for x, _ in got["points"]})
             # ohne Verlaufstabelle: nichts uebernommen, nur der Aufbau (Namen, keine Inhalte) als Hinweis
             code, r = self._mm_upload(self._mm_db(mit_verlauf=False)); self.assertFalse(r["ok"]); self.assertIn("nicht sicher erkannt", r["text"])
             txt = open(aufbau, encoding="utf-8").read()
@@ -3358,7 +3385,22 @@ class AppTests(_AppBase):
         self.assertEqual((both["left_out"], both["counted"], both["opening"]), ([], 2, round(led.balance_at(giro, date.fromisoformat(both["start"]) - timedelta(days=1)), 2)))
         self.assertEqual(at(both, "2026-08-30"), led.balance_at(giro, date(2026, 8, 30)))
         self.assertEqual(at(both, "2026-08-31"), round(led.balance_at(giro, date(2026, 8, 31)) + 80000, 2))
+        # ... and its value per day (3.18.67): MoneyMoney's over Kontor's own record, each until the next day known; a month's end
+        # stays the balance sheet's; a day not before today never counts (today: the current value)
+        self.app.store.save(MM_HISTORY_FILE, {"accounts": {depot: {"2026-08": 80000.0}}, "opening": {depot: 0.0},
+                                              "days": {depot: {"2026-08-12": 79000.0, "2026-08-31": 80000.0, "2026-09-03": 81000.0, "2026-11-04": 1.0, "kaputt": 5}}})
+        self.app.store.update("state.json", lambda st: st.setdefault("depot_days", {}).update({depot: {"2026-08-12": 1.0, "2026-09-10": 81500.25, "2026-10-20": 83000.0}}), {})
+        days = curve([depot, giro])
+        self.assertEqual((days["left_out"], days["counted"]), ([], 2))
+        g = lambda d: led.balance_at(giro, date.fromisoformat(d))
+        for d, dep in (("2026-08-11", 0.0), ("2026-08-12", 79000.0), ("2026-08-30", 79000.0), ("2026-08-31", 80000.0), ("2026-09-02", 80000.0),
+                       ("2026-09-03", 81000.0), ("2026-09-10", 81500.25), ("2026-09-30", 82000.5), ("2026-10-19", 82000.5), ("2026-10-20", 83000.0),
+                       ("2026-10-31", 83000.0 if "2026-10" not in h["anchor"] else h["amounts"]["2026-10"]), ("2026-11-04", led.accounts[depot].balance)):
+            self.assertEqual(at(days, d), round(g(d) + dep, 2), d)
+        alone = curve([depot])
+        self.assertEqual([x for x, _ in alone["points"] if x < "2026-11-01"], ["2026-08-12", "2026-08-31", "2026-09-03", "2026-09-10", "2026-09-30", "2026-10-20"])
         self.app.store.save(MM_HISTORY_FILE, {})
+        self.app.store.update("state.json", lambda st: st.pop("depot_days", None), {})
         self.call("/api/history", {"account": depot, "amounts": {}, "delete": True, "wait": True})
         # the giro's history from balances, June's end entered 500 above its bookings: up to June the bookings + 500, from July
         # on the bookings alone (the step on 1 July) -- every month's end the balance sheet's
@@ -6373,6 +6415,7 @@ class FeatureTests(_AppBase):
         P = F.uid("priv")
         self.call("/api/plan", {"area": P, "row": "income/Arbeitseinkommen", "method": "fix", "amount": "7000", "increase": "2"})
         # nur verschluesselt (eigenes Passwort, mind. 8 Zeichen); Inhalt nicht lesbar
+        self.store.update("state.json", lambda st: st.setdefault("depot_days", {}).setdefault(F.uid("priv.depot"), {}).update({"2026-10-30": 84000.5}), {})
         self.assertEqual(self.call("/api/backup", {"password": "kurz"})[0], 400)
         code, sich = self.call("/api/backup", {"password": "sicherung-123"})
         self.assertEqual(code, 200); self.assertEqual(sich["kontor_backup_encrypted"], 1)
@@ -6382,6 +6425,7 @@ class FeatureTests(_AppBase):
         self.assertEqual(inner["kontor_backup"], 1); self.assertIn("plan", inner); self.assertIn("categories", inner)
         self.assertEqual(inner["plan"]["areas"][P]["rows"]["income/Arbeitseinkommen"]["method"], "fix")
         self.assertNotIn("auth", inner)
+        self.assertEqual(inner["depot_days"][F.uid("priv.depot")]["2026-10-30"], 84000.5)          # a portfolio's daily record (3.18.67)
         # Zuruecksetzen: nur lokal, nur mit Passwort; danach Einrichtung noetig, Passwort bleibt (ohne with_password)
         self.assertEqual(self.call("/api/reset", {"password": "falsch"})[0], 401)
         code, r = self.call("/api/reset", {"password": "sehr-geheimes-passwort"})
@@ -6400,6 +6444,15 @@ class FeatureTests(_AppBase):
         code, r = self.call("/api/backup/restore", {"backup": sich, "password": "sicherung-123"})
         self.assertEqual(code, 200); self.assertIn("Planung", r["parts"]); self.assertIn("Einstellungen", r["parts"])
         self.assertEqual(self.store.load("plan.json")["areas"][P]["rows"]["income/Arbeitseinkommen"]["method"], "fix")
+        self.assertEqual(self.store.load("state.json")["depot_days"][F.uid("priv.depot")]["2026-10-30"], 84000.5)
+        # once more, with days recorded here meanwhile: day by day what is recorded here wins, a portfolio only here stays
+        self.store.update("state.json", lambda st: st["depot_days"].update({F.uid("priv.depot"): {"2026-10-30": 84100.0, "2026-11-02": 84200.0},
+                                                                            "nur-hier": {"2026-09-01": 3.0}}), {})
+        self.assertEqual(self.call("/api/backup/restore", {"backup": sich, "password": "sicherung-123"})[0], 200)
+        self.assertEqual(self.store.load("state.json")["depot_days"], dict(inner["depot_days"], **{
+            F.uid("priv.depot"): dict(inner["depot_days"][F.uid("priv.depot")], **{"2026-10-30": 84100.0, "2026-11-02": 84200.0}),
+            "nur-hier": {"2026-09-01": 3.0}}))
+        self.assertIn("2026-11-04", inner["depot_days"][F.uid("priv.depot")])          # (the backup's other days come in)
         self.assertEqual(self.call("/api/backup/restore", {"backup": {"x": 1}})[0], 400)
         # a backup is a file (one without a password is read too, and a password proves nothing): it never decides alone whose
         # code runs here, who gets in and how, or whether it writes into MoneyMoney without asking. Everything else of it is
@@ -6529,7 +6582,10 @@ class FeatureTests(_AppBase):
         changed["history"] = {F.uid("priv.giro"): {"2026-01": 5.0}}
         for part, bad, label in (("snapshots", {"2026-01": 5}, "Verlauf"), ("receipts", {"entry_list": [1]}, "Belegindex"), ("plan", {"areas": {P: 5}}, "Planung"),
                                  ("categories", {"version": 3, "rules": [{"iban": ["x"]}]}, "Kategorien"), ("history", {"u": {"2026-01": "x"}}, "Verlauf"),
-                                 ("mm_history_src", {"accounts": {"u": 5}}, "MoneyMoney"), ("memory", {"notes": 5}, "Gedächtnis")):
+                                 ("mm_history_src", {"accounts": {"u": 5}}, "MoneyMoney"), ("memory", {"notes": 5}, "Gedächtnis"),
+                                 ("depot_days", {"u": {"2026-02-30": 5.0}}, "Verlauf"), ("depot_days", {"u": {"2026-02-01": "5"}}, "Verlauf"),
+                                 ("depot_days", {"u": {"2026-W44-5": 5.0}}, "Verlauf"),
+                                 ("mm_history_src", {"as_of": "x", "accounts": {}, "days": {"u": {"2026-1-1": 5.0}}}, "MoneyMoney")):
             code, r = self.call("/api/backup/restore", {"backup": dict(changed, **{part: bad})})
             self.assertEqual(code, 400, part); self.assertIn(label, r["error"]); self.assertIn("nichts wurde geändert", r["error"])
             self.assertEqual(snap(), before, part)

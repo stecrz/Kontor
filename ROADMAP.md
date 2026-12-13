@@ -869,7 +869,9 @@ anhängen – nie löschen.
   bei Bedarf recherchieren. Eine beiläufige Bemerkung von ihm ist kein Auftrag, davon abzuweichen: den Standard umsetzen und den
   Unterschied in einem Satz nennen. Antworten kurz. (umgesetzt in 3.18.48: `CLAUDE.md`, Arbeitsweise)
 - **Umsätze & Belege: keine Summe in der Trefferzeile** (Nutzer, 2026-12-13): Die Summe hinter „N Treffer von M Umsätzen“ hat
-  dort keinen Sinn und brach vor dem „€“ um – sie fällt weg. Die Summe ausgewählter Zeilen über der Liste bleibt. (umgesetzt in 3.18.50)
+  dort keinen Sinn und brach vor dem „€“ um – sie fällt weg. Die Summe ausgewählter Zeilen über der Liste bleibt. (umgesetzt in 3.18.50) Bestätigt (Nutzer, 2026-12-13 – „in der Auswahl
+  passt es, dass die Summe angezeigt wird“): in der Trefferzeile galt sie für alle Treffer, nicht für die gezeigten; richtig ist sie
+  nur für eine Auswahl, wo sie mit der Anzahl schon steht.
 - **Umsätze & Belege: Depots im Kontostand-Diagramm** (Nutzer, 2026-12-13 – „die Depotdaten habe ich doch in MoneyMoney und in
   Kontor, da gibt's halt keine Umsätze dazu, aber im Diagramm kann das doch trotzdem angezeigt werden“): nimmt die Entscheidung aus
   3.18.36 zurück, Depots und Konten mit Verlauf aus Kontoständen wegzulassen. Kontor hat für Depots keine Tageswerte – MoneyMoney gibt
@@ -912,6 +914,12 @@ anhängen – nie löschen.
   über der Auswahl (ein Klick weniger, nichts doppelt), das Seitenfenster der Auswahl ist nur für den Beleg; die Datei liegt im
   Unterordner des frühesten ausgewählten Umsatzes und trägt seinen Namen; ein Umsatz, der die Datei schon hat, bekommt keinen
   zweiten Verweis; geplante Buchungen (noch nicht in MoneyMoney) bekommen keine Kategorie, wohl aber Belege. (umgesetzt in 3.18.66)
+- **Depotstände je Tag** (Nutzer, 2026-12-13 – „dass wir alle Daten haben … es hat keinen Nachteil für die Monatsdarstellung, weil du
+  weiterhin den Monatswert hast, und du hast trotzdem die taggenauen Werte für das tagesbasierte Umsatzdiagramm“): Aus MoneyMoneys
+  Datenbank übernimmt Kontor bei Depots zusätzlich den Stand am Ende jedes Tages mit einem Punkt (dieselbe Regel wie fürs
+  Monatsende, das der letzte davon ist), und Kontor zeichnet selbst bei jedem Abruf den Stand des Tages auf – sonst wäre alles nach
+  dem Einlesen wieder nur monatlich. Das Diagramm über den Umsätzen zeigt Depots damit taggenau; die Monatsenden bleiben die der
+  Bilanz. Wer vorher eingelesen hat, liest einmal neu ein. (umgesetzt in 3.18.67)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
