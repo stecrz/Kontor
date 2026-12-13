@@ -901,7 +901,7 @@ anhängen – nie löschen.
   Überweisung sind ein Paar. Verworfen: Toleranz von ein paar Tagen ohne Beleg (ein falsches Paar ließe eine Buchung unbemerkt
   weg); Kontor bucht beide Kapitalkonten selbst aus der Überweisung (Kontor würde selbst entscheiden, was eine Zahlung ist);
   Spiegelbuchung sofort und „Geld unterwegs“ nachträglich im Wert der Beteiligung (vor der Gutschrift nicht zu erkennen – der
-  Monatswert wäre erst zu niedrig gebucht und müsste korrigiert werden). (umgesetzt in 3.18.63)
+  Monatswert wäre erst zu niedrig gebucht und müsste korrigiert werden). (umgesetzt in 3.18.64)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

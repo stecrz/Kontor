@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.65 (2026-12-13 19:45)
+- Fahrplan: Version beim Kontenspiegel-Eintrag berichtigt
+
 ## 3.18.64 (2026-12-13 19:45)
 - Kontenspiegel: Zahlung zwischen Bereichen mit dem Tag der Gutschrift gespiegelt – kein Vermögensloch am Monatsende
 - Kontenspiegel: wartet bis zu 5 Tage auf die Gutschrift (Hinweis unter Auto-Buchungen)
