@@ -7065,6 +7065,97 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_thoughts_fold_while_they_stream_in(self):
+        """The box of thoughts unfolds and folds with every click while the thoughts still stream in (the panel drawn anew many
+        times a second) -- also a press held a moment, released after the next words came, in Chrome and in the Safari engine;
+        meanwhile its line and spinner stay the same elements and a text selected in the question stays selected."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asthink-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(50)
+            self.fail("not reached: " + js)
+        box = "document.querySelector('#as-body .as-msg:last-child .as-think')"
+        part = "(d => AS.msgs[+d.dataset.m].parts[+d.dataset.p])(%s)" % box
+        try:
+            with sync_playwright() as p:
+                engines = 0
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        continue
+                    engines += 1
+                    pg = b.new_page(viewport={"width": 1440, "height": 900})
+                    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); T.wait_shell(pg); pg.wait_for_timeout(300)
+                    pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    # a long conversation before: the panel follows the answer's end, scrolled down
+                    pg.evaluate("AS.msgs = [{role: 'user', text: 'vorher'}, {role: 'assistant', state: 'done', parts: [{k: 'text', text: Array.from({length: 40}, (_, k) => 'Absatz ' + k).join('\\n\\n')}]}]; asMsgs(true)")
+                    pg.fill("#as-in", "muse 60"); pg.keyboard.press("Enter")
+                    until(pg, "!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')")
+                    pg.evaluate("window._sm = %s.querySelector('summary'); window._sp = window._sm.querySelector('.spin')" % box)
+                    self.assertGreater(pg.evaluate("document.querySelector('#as-body').scrollTop"), 200)
+                    # unfolded with the pointer resting on its line: the line stays under it while the box below grows (following
+                    # the end moved it away -- the next click, to fold it again, landed beside it)
+                    x, y = pg.evaluate("(r => [r.left + 40, r.top + r.height / 2])(window._sm.getBoundingClientRect())")
+                    pg.mouse.move(x, y); pg.mouse.down(); pg.wait_for_timeout(60); pg.mouse.up()
+                    self.assertTrue(pg.evaluate(box + ".open"), engine)
+                    tops = []
+                    for _ in range(8):
+                        pg.wait_for_timeout(120); tops.append(pg.evaluate("Math.round(window._sm.getBoundingClientRect().top + window._sm.offsetHeight / 2)"))
+                    self.assertEqual(set(tops), {round(y)}, (engine, tops, y))
+                    self.assertGreater(pg.evaluate("%s.querySelector(':scope > div').clientHeight" % box), 60, engine)          # (it did grow meanwhile)
+                    grew = 0
+                    for k in range(8):
+                        was = pg.evaluate(box + ".open")
+                        n0 = pg.evaluate("%s.text.length" % part)
+                        x, y = pg.evaluate("(r => [r.left + 40, r.top + r.height / 2])(%s.querySelector('summary').getBoundingClientRect())" % box)
+                        pg.mouse.move(x, y); pg.mouse.down(); pg.wait_for_timeout(150 if k % 2 else 60); pg.mouse.up()
+                        grew += pg.evaluate("%s.text.length" % part) > n0
+                        self.assertEqual(pg.evaluate(box + ".open"), not was, (engine, k))
+                        self.assertEqual(bool(pg.evaluate(part + ".open")), not was, (engine, k))
+                        self.assertTrue(pg.evaluate(box + ".classList.contains('now')"), (engine, k))          # still thinking: the test means something
+                    self.assertGreaterEqual(grew, 6, engine)          # new words came during the presses
+                    # the line and its spinner: the same elements all the while (a spinner drawn anew would start over)
+                    self.assertTrue(pg.evaluate("window._sm === %s.querySelector('summary') && window._sp === window._sm.querySelector('.spin') && window._sp.isConnected" % box), engine)
+                    # a text selected in the question stays selected while the thoughts go on
+                    pg.evaluate("(() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('#as-body .as-msg.me .as-b')].pop()); getSelection().removeAllRanges(); getSelection().addRange(r); })()")
+                    n0 = pg.evaluate("%s.text.length" % part); until(pg, "%s.text.length > %d + 40" % (part, n0))
+                    self.assertEqual(pg.evaluate("getSelection().toString()"), "muse 60", engine)
+                    # stopped: the box still folds and unfolds
+                    pg.click("#as-go"); until(pg, "!AS.busy")
+                    was = pg.evaluate(box + ".open"); pg.click("#as-body .as-msg:last-child .as-think summary")
+                    self.assertEqual(pg.evaluate(box + ".open"), not was, engine)
+                    self.assertEqual(errors, [], engine)
+                    pg.evaluate("asNew()"); b.close()
+                self.assertGreaterEqual(engines, 1)
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_load_chart_only_while_on_screen(self):
         """Einstellungen -> KI-Assistent, the chart "Auslastung": shown while the model runs (the page follows when it starts or ends
         by itself), measured every two seconds only while it is in view and the window seen -- gone with the page or the stopped

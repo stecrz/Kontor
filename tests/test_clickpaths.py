@@ -486,7 +486,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Dialoge": 0, "⌘S": 0}
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0}
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
         pg.on("pageerror", lambda e: self.errors.append("Skriptfehler: %s" % e))
@@ -701,7 +701,7 @@ class Walk:
 
     # -- the steps ---------------------------------------------------------------------------------------------------------
     def walk(self, n):
-        acts = [("page", 6), ("toggle", 5), ("open", 5), ("ref", 3), ("dialog", 2), ("scroll", 2), ("save", 1), ("panel", 1), ("filter", 1)]
+        acts = [("page", 6), ("toggle", 5), ("open", 5), ("ref", 3), ("dialog", 2), ("scroll", 2), ("save", 1), ("panel", 1), ("filter", 1), ("think", 1)]
         for _ in range(n):
             name = self.rnd.choices([a for a, w in acts], weights=[w for a, w in acts])[0]
             self.n += 1
@@ -1195,6 +1195,45 @@ class Walk:
         else:
             self.js("asShow(!AS.open)")
         self.pg.wait_for_timeout(250)
+        if self.settle():
+            self.check()
+
+    def do_think(self):
+        """A question whose thoughts stream in for a few seconds (the panel drawn anew many times a second): its box of thoughts
+        unfolds and folds with every click meanwhile -- a press held a moment too, released after the next words came. (A reference
+        waiting before the question: none asked, it stays for later.)"""
+        if self.ref or not self.js("typeof asOn === 'function' && asOn() && !!(AS.st || {}).ready && !AS.busy"):
+            return self.do_panel()
+        if not self.js("AS.open"):
+            self.js("asShow(true)"); self.pg.wait_for_timeout(250)
+        secs = self.rnd.choice((2, 3, 4))
+        self.note("Frage mit %d s Gedanken, dabei auf- und zuklappen" % secs)
+        self.pg.fill("#as-in", "muse %d" % secs); self.pg.keyboard.press("Enter")
+        box = "document.querySelector('#as-body .as-msg:last-child .as-think')"
+        if not self.until("!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')", 8):
+            self.problem("keine Gedanken, während der Assistent nachdenkt")
+            self.until("!AS.busy", secs + 10)
+            return
+        for _ in range(self.rnd.choice((2, 3, 4))):
+            if not self.js("!!document.querySelector('#as-body .as-think.now')"):
+                break                                                          # thought to its end meanwhile
+            was = self.js(box + ".open")
+            x, y = self.js("(s => { s.scrollIntoView({block: 'nearest'}); const r = s.getBoundingClientRect(); return [r.left + Math.min(40, r.width / 2), r.top + r.height / 2]; })(%s.querySelector('summary'))" % box)
+            hold = self.rnd.choice((30, 120, 220))
+            if self.mobile:
+                self.pg.touchscreen.tap(x, y)
+            else:
+                self.pg.mouse.move(x, y); self.pg.mouse.down(); self.pg.wait_for_timeout(hold); self.pg.mouse.up()
+            if self.js(box + ".open") == was:
+                moved = self.js("y => Math.round(%s.querySelector('summary').getBoundingClientRect().top + 9 - y)" % box, y)
+                self.problem("die Gedanken klappen beim Klick nicht %s, während sie einströmen%s (die Zeile steht danach %d px %s)" % (
+                    "zu" if was else "auf", "" if self.mobile else ", %d ms gedrückt" % hold, abs(moved), "tiefer" if moved >= 0 else "höher"))
+                break
+            self.count["Gedanken auf-/zugeklappt"] += 1
+        if not self.until("!AS.busy", secs + 15):
+            self.problem("die Antwort kommt nicht"); self.js("asStop()")
+        elif self.js("asText(AS.msgs[AS.msgs.length - 1])") != "Fertig.":
+            self.problem("die Antwort nach den Gedanken fehlt: %s" % self.js("asText(AS.msgs[AS.msgs.length - 1])")[:80])
         if self.settle():
             self.check()
 

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.49 (2026-12-13 17:03)
+- KI-Assistent: Gedanken klappen beim Nachdenken mit jedem Klick auf und zu
+- KI-Assistent: Zeile „Denkt nach …“ bleibt beim Aufklappen unter dem Mauszeiger
+
 ## 3.18.48 (2026-12-13 16:51)
 - Cashflow-Positionen: Ausschüttung, Dividende oder Gewinnanteil unter dem Ast einer Beteiligung oder eines Depots zählt als Kapitalertrag (bisher Vorschlag „Sparen & Anlegen“)
 - Entwicklung: Fahrplan um die Seite „Investitionen“ ergänzt; Regel „fachlich nach Standard“

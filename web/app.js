@@ -1464,7 +1464,31 @@ function runStep(st) {
 }
 // a spinner drawn anew -- the chat or the status line redrawn many times a second -- turns on from where the one before stood,
 // instead of starting over: else it looks stuck while work goes on
-const spinKeep = root => { if (!root) return; const d = -(performance.now() % 800) + 'ms'; $$('.spin', root).forEach(s => { s.style.animationDelay = d; }); };
+const spinKeep = root => { if (!root) return; const d = -(performance.now() % 800) + 'ms'; $$('.spin', root).forEach(s => { if (!s.style.animationDelay) s.style.animationDelay = d; }); };          // (one kept from before turns on as it was)
+// a part of the page drawn anew in place: only what changed is changed -- an element that stays (the line under the pointer, a
+// spinner, the focus, a selected text, a box unfolded or scrolled) stays the same element. Drawn anew many times a second (the
+// assistant's answer streaming in), replacing everything swallowed a click whose press and release fell on either side of a redraw.
+// Children matched by their place (a list that grows at its end: all before it stays); the result is always the html given.
+function morph(root, html) {
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  morphKids(root, tpl.content);
+}
+function morphKids(a, b) {
+  const xs = [...a.childNodes], ys = [...b.childNodes];
+  ys.forEach((y, i) => {
+    const x = xs[i];
+    if (!x) a.appendChild(y);
+    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) a.replaceChild(y, x);
+    else if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
+    else if (!x.isEqualNode(y)) {
+      for (const {name} of [...x.attributes]) if (!y.hasAttribute(name) && !(name === 'style' && x.classList.contains('spin'))) x.removeAttribute(name);          // (a spinner's own start: spinKeep)
+      for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
+      if (x.type === 'checkbox' || x.type === 'radio') x.checked = y.checked;          // ticked as drawn (the attribute alone does not change a box clicked before)
+      morphKids(x, y);
+    }
+  });
+  for (let i = xs.length - 1; i >= ys.length; i--) xs[i].remove();
+}
 function statusMini() {
   const st = S.STATUS; if (!st) return;
   const mm = mmState(st), m = st.moneymoney || {}, b = st.report || {}, l = st.last_run, ba = m.bank_fetch;
@@ -10054,8 +10078,15 @@ async function asOpenLoad() {
   catch (e) { /* the list stays as it was */ }
   finally { AS.open_busy = false; }
 }
+// the thoughts' line under the pointer (or tapped a moment ago) stays where it is while the answer streams in: following the answer's
+// end moved it away between two clicks -- the second one, to fold it again, landed beside it
+function asHeld(b) {
+  const tp = AS.tapped && performance.now() < AS.tapped.until ? $(`.as-think[data-m="${AS.tapped.m}"][data-p="${AS.tapped.p}"] > summary`, b) : null;
+  return tp || $('.as-think > summary:hover', b);
+}
 function asMsgs(bottom) {
   const b = $('#as-body'); if (!b) return;
+  const held = !bottom && !AS.list && AS.msgs.length ? asHeld(b) : null, top = held && held.getBoundingClientRect().top;
   const near = bottom || b.scrollHeight - b.scrollTop - b.clientHeight < 80, a = AS.st || {};
   AS.cw = Math.max(240, b.clientWidth - 32);          // charts drawn to the width there is (1 unit = 1 px: their text as on the pages)
   if (AS.list) { b.innerHTML = asHistDraw(); if (bottom) b.scrollTop = 0; asGo(); return; }
@@ -10068,10 +10099,11 @@ function asMsgs(bottom) {
     // an unfolded box of thoughts keeps where it was scrolled while the answer streams in (drawn anew with every word) -- read to its
     // end, it follows the new text
     const kept = new Map($$('.as-think[open] > div', b).map(x => [x.parentElement.dataset.m + '/' + x.parentElement.dataset.p, {top: x.scrollTop, end: x.scrollHeight - x.scrollTop - x.clientHeight < 12}]));
-    b.innerHTML = AS.msgs.map(asMsg).join(''); spinKeep(b); asChKeep();
+    morph(b, AS.msgs.map(asMsg).join('')); spinKeep(b); asChKeep();          // in place: a click on the thoughts' line while they stream in is not lost
     $$('.as-think[open] > div', b).forEach(x => { const k = kept.get(x.parentElement.dataset.m + '/' + x.parentElement.dataset.p); if (k) x.scrollTop = k.end ? x.scrollHeight : k.top; });
   }
-  if (near) b.scrollTop = b.scrollHeight;
+  if (held && held.isConnected) b.scrollTop += held.getBoundingClientRect().top - top;
+  else if (near) b.scrollTop = b.scrollHeight;
   asGo();
 }
 function asGo() { const go = $('#as-go'); if (go) { go.classList.toggle('stop', AS.busy); go.title = t(AS.busy ? 'ki_stopp' : REC.on || REC.busy || REC.starting ? 'ki_diktat_senden' : 'ki_senden'); go.setAttribute('aria-label', go.title); go.textContent = AS.busy ? '■' : '↑'; } }
@@ -10770,11 +10802,12 @@ $('#assist').addEventListener('click', e => {
   asChGo(h.c, h.i, h.s);
 });
 // thoughts folded or unfolded at once on the click -- also while the answer still streams in: the entry is drawn anew with every
-// word, so the browser's own toggle (it comes a moment later) would land on an entry no longer there
+// word, so the browser's own toggle (it comes a moment later) would be undone by a redraw from the state before
 $('#assist').addEventListener('click', e => {
   const sm = e.target.closest && e.target.closest('details.as-think > summary'); if (!sm) return;
   const d = sm.parentElement, p = ((AS.msgs[+d.dataset.m] || {}).parts || [])[+d.dataset.p]; if (!p) return;
   e.preventDefault(); p.open = !d.open; d.open = p.open;
+  AS.tapped = {m: d.dataset.m, p: d.dataset.p, until: performance.now() + 2000};          // (a tap leaves no pointer resting on it: held a moment -- asHeld)
 });
 $('#assist').addEventListener('toggle', e => {
   const d = e.target; if (!d.classList) return;
