@@ -830,7 +830,7 @@ anhängen – nie löschen.
   entschieden (zurückzunehmen auf Wunsch): das Diagramm folgt Bereich, Konto und Zeitraum, nicht Suche, Kategorien und Richtung (ein
   Kontostand ist die Summe aller Buchungen); Depots, Konten mit Verlauf aus Kontoständen und Konten in einer anderen Währung als die
   übrigen bleiben draußen und werden genannt – nie geschätzt oder umgerechnet; „Filter aufheben“ lässt Bereich und Konto stehen;
-  Breite, Ausblenden und Diagramm an/aus merkt sich jedes Gerät selbst. (umgesetzt in 3.18.36)
+  Breite, Ausblenden und Diagramm an/aus merkt sich jedes Gerät selbst. (umgesetzt in 3.18.36; Depots und Verlauf aus Kontoständen: überholt in 3.18.51)
 - **Umsätze & Belege: Spalten anpassbar** (Nutzer, 2026-12-12): Die Tabelle soll nur im Notfall seitlich scrollen (etwa am iPhone);
   am Mac werden stattdessen die Spalten schmaler, wenn die Breite reicht. Jede Spaltenbreite lässt sich ziehen und wird gespeichert
   (am besten als Verhältnis, damit die Spalten beim Öffnen des Seitenfensters schmaler und bei breiterem Fenster breiter werden);
@@ -866,7 +866,17 @@ anhängen – nie löschen.
   bei Bedarf recherchieren. Eine beiläufige Bemerkung von ihm ist kein Auftrag, davon abzuweichen: den Standard umsetzen und den
   Unterschied in einem Satz nennen. Antworten kurz. (umgesetzt in 3.18.48: `CLAUDE.md`, Arbeitsweise)
 - **Umsätze & Belege: keine Summe in der Trefferzeile** (Nutzer, 2026-12-13): Die Summe hinter „N Treffer von M Umsätzen“ hat
-  dort keinen Sinn und brach vor dem „€“ um – sie fällt weg. Die Summe ausgewählter Zeilen über der Liste bleibt. (umgesetzt in 3.18.49)
+  dort keinen Sinn und brach vor dem „€“ um – sie fällt weg. Die Summe ausgewählter Zeilen über der Liste bleibt. (umgesetzt in 3.18.50)
+- **Umsätze & Belege: Depots im Kontostand-Diagramm** (Nutzer, 2026-12-13 – „die Depotdaten habe ich doch in MoneyMoney und in
+  Kontor, da gibt's halt keine Umsätze dazu, aber im Diagramm kann das doch trotzdem angezeigt werden“): nimmt die Entscheidung aus
+  3.18.36 zurück, Depots und Konten mit Verlauf aus Kontoständen wegzulassen. Kontor hat für Depots keine Tageswerte – MoneyMoney gibt
+  über seine Schnittstelle nur den heutigen Stand heraus, gespeichert sind Monatsendstände (eigene, aus MoneyMoneys Datenbank, Kontors
+  monatliche Aufzeichnung). Umgesetzt: jedes Monatsende wie in der Bilanz, auf den Cent; ein Depot springt nur am Monatsende mit
+  bekanntem Stand und heute, dazwischen gilt der letzte (keine Linie dazwischen – das wäre geschätzt); ein anderes Konto mit Verlauf aus
+  Kontoständen folgt seinen Buchungen, verschoben um die Abweichung seines Monatsendes. Selbst entschieden (zurückzunehmen auf Wunsch):
+  ist ein Depotstand nicht für den ganzen Zeitraum bekannt, bleibt das Depot neben anderen Konten draußen („Stand erst ab …“) statt die
+  Summe zu verfälschen; allein beginnt das Diagramm nach dem ersten bekannten Stand. Dazu bricht die Trefferzahl nicht mehr mitten im
+  Satz um. (umgesetzt in 3.18.51)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

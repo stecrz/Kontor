@@ -275,6 +275,13 @@ def depot_holdings(acc: Account, werte: Dict[str, Optional[float]], mkeys: List[
     return out
 
 
+def depot_before(first_known: str, mm_raw: Optional[Dict[str, Any]], mm_start: Optional[float]) -> Optional[float]:
+    """A depot's value before its first known balance (month key first_known): the one before MoneyMoney's first record (from its
+    database, mostly 0), if the known balances start with that record -- else None: unknown, never estimated."""
+    mm_keys = [k for k, v in (mm_raw or {}).items() if v is not None]
+    return mm_start if mm_start is not None and mm_keys and first_known >= min(mm_keys) else None
+
+
 def account_balance_series(ledger: Ledger, acc: Account, months: List[Tuple[int, int]], src: str, snapshots: Dict[str, Dict[str, float]],
                            manual_raw: Dict[str, Any], today: date, config: Optional[dict] = None, mm_raw: Optional[Dict[str, Any]] = None,
                            mm_start: Optional[float] = None):
@@ -341,8 +348,7 @@ def account_balance_series(ledger: Ledger, acc: Account, months: List[Tuple[int,
             known[k] = v[acc.uuid]
     known[cur_key] = acc.balance
     first_known = min(known)
-    mm_keys = [k for k, v in (mm_raw or {}).items() if v is not None]
-    before = mm_start if mm_start is not None and mm_keys and first_known >= min(mm_keys) else None   # Stand vor der Aufzeichnung
+    before = depot_before(first_known, mm_raw, mm_start)          # Stand vor der Aufzeichnung
     # Keine Schaetzung: vor dem ersten bekannten Stand steht (gekennzeichnet) dieser erste Wert
     for k in mkeys:
         if k == cur_key:

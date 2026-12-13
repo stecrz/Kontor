@@ -453,65 +453,173 @@ def check_balance_chart(t, run):
     """The chart above the transactions on this world (/api/transactions/balance): the balance at the end of each day with
     bookings -- of one account the column Saldo's last of that day, today's balance at the end; of a group or any accounts the
     sum, each day to the cent against the ledger's own way back (Ledger.balance_at), an account counting from its first booking
-    when everything was read; depots, histories from balances and other currencies left out (named), never estimated; a
-    period: only its days, the balance before it as the day before's."""
+    when everything was read; other currencies left out (named), never estimated; a period: only its days, the balance before
+    it as the day before's. A depot or a history from balances (3.18.51): on any day the balance sheet's month ends -- a depot
+    its last known one (today's from today on; before the first, MoneyMoney's opening if its record starts there, else unknown:
+    then left out beside others, named with that month), another account its bookings moved by what its month's end adds."""
+    import copy
     import random
     led, cfg = run.app.ledger, run.app.config
     rnd = random.Random(len(run.w.accounts) * 7919 + len(run.w.txs))          # (its own: the checks before keep their draws)
     full = int(((cfg.get("balance") or {}).get("months_back", 0) or 0)) <= 0
-    by_balances = set()
-    for ref, src in ((cfg.get("balance") or {}).get("history_source") or {}).items():
-        try:
-            if src == "balances":
-                by_balances.add(led.resolve(ref).uuid)
-        except KeyError:
-            pass
+    today = run.w.today
+    cur = "%04d-%02d" % (today.year, today.month)
+    srcs, mmh = {}, {}
+
+    def read_settings():
+        srcs.clear()
+        for ref, src in ((cfg.get("balance") or {}).get("history_source") or {}).items():
+            try:
+                if src in ("transactions", "balances"):
+                    srcs[led.resolve(ref).uuid] = src
+            except KeyError:
+                pass
+        mmh.clear()
+        mmh.update(run.app.store.load_shared(core.MM_HISTORY_FILE, {}) or {})
+        hists.clear()
+    from_bal = lambda u: srcs.get(u, "balances" if led.accounts[u].portfolio else "transactions") == "balances"
+    hists = {}
+    read_settings()
+    hist = lambda u: hists.get(u) or hists.setdefault(u, run.call("/api/history?account=" + u)[1])
+    me = lambda mk: (date(int(mk[:4]), int(mk[5:7]), 1) + timedelta(days=31)).replace(day=1) - timedelta(days=1)
     curve = lambda ids, frm="", to="": run.call("/api/transactions/balance?" + urllib.parse.urlencode({"accounts": ",".join(ids), "from": frm, "to": to}))[1]
     first = {u: min((x.booking_date for x in led.transactions(u)), default=None) for u in led.accounts}
-    ref = lambda u, d: 0.0 if full and first[u] and d < first[u] else led.balance_at(u, d)
+
+    def ref(u, d):          # the balance at the end of day d as the chart must have it; None: unknown
+        a = led.accounts[u]
+        if not from_bal(u):
+            return 0.0 if full and first[u] and d < first[u] else led.balance_at(u, d)
+        h = hist(u)
+        am = h["amounts"]
+        if a.portfolio:
+            if d >= today:
+                return round(a.balance, 2)
+            ks = [k for k in h["anchor"] if k < cur and me(k) <= d and am.get(k) is not None]
+            if ks:
+                return am[max(ks)]
+            op, mm = (mmh.get("opening") or {}).get(u), [k for k, v in ((mmh.get("accounts") or {}).get(u) or {}).items() if v is not None]
+            return op if op is not None and mm and h["anchor"][0] >= min(mm) else None
+        mk = max("%04d-%02d" % (d.year, d.month), min(am))
+        return round(led.balance_at(u, d) + (0.0 if mk >= cur else round(am[mk] - led.balance_at(u, me(mk)), 2)), 2)
+
+    def at_every_day(r, counted, what):          # on sampled days, every point's and every month's end: the sum of ref
+        s, e = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+        at = lambda d: next((v for x, v in reversed(r["points"]) if x <= d.isoformat()), r["opening"])
+        want = lambda d: [ref(u, d) for u in counted]
+        o = want(s - timedelta(days=1))
+        t.assertNotIn(None, o, (what, "opening"))
+        t.assertEqual(r["opening"], round(sum(o), 2), (what, "opening"))
+        span = (e - s).days
+        days = {s + timedelta(days=rnd.randint(0, span)) for _ in range(30)} | {date.fromisoformat(x) for x, _ in rnd.sample(r["points"], min(30, len(r["points"])))}
+        m = date(s.year, s.month, 1)
+        while m <= e and len(days) < 120:
+            days.add(me("%04d-%02d" % (m.year, m.month)))
+            m = (m + timedelta(days=31)).replace(day=1)
+        for d in sorted(x for x in days if s <= x <= e):
+            w = want(d)
+            t.assertNotIn(None, w, (what, d))
+            t.assertEqual(at(d), round(sum(w), 2), (what, d))
+
+    def left_out_right(r, ids):
+        out = {x["uuid"]: x for x in r["left_out"]}
+        for u, x in out.items():
+            a = led.accounts[u]
+            t.assertIn(x["why"], ("currency", "from"), a.name)
+            if x["why"] == "currency":
+                t.assertNotEqual((a.currency or "EUR").upper(), r["currency"] or "EUR", a.name)
+            else:          # a depot unknown before its first known month: named with it
+                t.assertTrue(a.portfolio and from_bal(u), a.name)
+                t.assertEqual(x["from"], hist(u)["anchor"][0], a.name)
+                if r["start"]:
+                    t.assertGreaterEqual(me(x["from"]), date.fromisoformat(r["start"]), a.name)
+        counted = [u for u in dict.fromkeys(ids) if u not in out and not led.accounts[u].group]
+        t.assertEqual(r["counted"], len(counted), ids)
+        return counted
+
     leaves = [u for u, a in led.accounts.items() if not a.group]
-    for u in rnd.sample(leaves, min(5, len(leaves))):
-        acc, r = led.accounts[u], curve([u])
-        col = run.call("/api/transactions?limit=100000&account=" + u)[1]
-        if not col["balance_column"]:
-            t.assertEqual((r["counted"], [x["why"] for x in r["left_out"]], r["points"]), (0, ["depot" if acc.portfolio else "balances"], []), acc.name)
-            continue
-        t.assertEqual((r["counted"], r["left_out"], r["currency"]), (1, [], "" if (acc.currency or "EUR").upper() == "EUR" else acc.currency.upper()), acc.name)
-        closing = {}
-        for x in col["transactions"]:          # newest first: a day's first row with a balance is its closing balance
-            if x.get("balance_after") is not None and x["date"] not in closing:
-                closing[x["date"]] = x["balance_after"]
-        t.assertEqual(dict(r["points"]), {d: v for d, v in closing.items() if r["start"] <= d <= r["end"]}, acc.name)
-        if r["points"] and r["end"] >= max(closing):
-            t.assertEqual(r["points"][-1][1], round(acc.balance, 2), acc.name)
     groups = [u for u, a in led.accounts.items() if a.group]
-    picks = [[x.uuid for x in led.descendants(g)] for g in rnd.sample(groups, min(2, len(groups)))]
-    picks += [rnd.sample(leaves, min(len(leaves), rnd.randint(2, 6))) for _ in range(2)]
-    for ids in picks:
-        days = sorted({x.booking_date for u in ids for x in led.transactions(u)})
-        periods = [("", "")]
-        if days:
-            a, b = sorted(rnd.sample(days, 2)) if len(days) > 1 else (days[0], days[0])
-            periods.append(((a - timedelta(days=rnd.randint(0, 40))).isoformat(), (b + timedelta(days=rnd.randint(0, 40))).isoformat()))
-        for frm, to in periods:
-            r = curve(ids, frm, to)
-            out = {x["uuid"]: x["why"] for x in r["left_out"]}
-            for u, why in out.items():
-                a = led.accounts[u]
-                t.assertEqual(why, "depot" if a.portfolio else "balances" if u in by_balances else "currency", a.name)
-                if why == "currency":
-                    t.assertNotEqual((a.currency or "EUR").upper(), r["currency"] or "EUR", a.name)
-            counted = [u for u in ids if u not in out]
-            t.assertEqual(r["counted"], len(counted), ids)
-            if not r["start"]:
+
+    def sweep(singles):
+        for u in singles:
+            acc, r = led.accounts[u], curve([u])
+            col = run.call("/api/transactions?limit=100000&account=" + u)[1]
+            if not col["balance_column"]:          # a depot or a history from balances: the balance sheet's month ends
+                counted = left_out_right(r, [u])
+                if counted and r["start"]:
+                    at_every_day(r, counted, acc.name)
                 continue
-            s, e = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
-            t.assertTrue((not frm or r["start"] >= frm) and (not to or r["end"] <= to) and s <= e, (frm, to, r["start"], r["end"]))
-            t.assertEqual(r["opening"], round(sum(ref(u, s - timedelta(days=1)) for u in counted), 2), (ids, frm, to))
-            want = sorted({x.booking_date for u in counted for x in led.transactions(u) if s <= x.booking_date <= e})
-            t.assertEqual([p[0] for p in r["points"]], [d.isoformat() for d in want], (ids, frm, to))
-            for d, v in rnd.sample(r["points"], min(40, len(r["points"]))):
-                t.assertEqual(v, round(sum(ref(u, date.fromisoformat(d)) for u in counted), 2), (ids, d))
+            t.assertEqual((r["counted"], r["left_out"], r["currency"]), (1, [], "" if (acc.currency or "EUR").upper() == "EUR" else acc.currency.upper()), acc.name)
+            closing = {}
+            for x in col["transactions"]:          # newest first: a day's first row with a balance is its closing balance
+                if x.get("balance_after") is not None and x["date"] not in closing:
+                    closing[x["date"]] = x["balance_after"]
+            t.assertEqual(dict(r["points"]), {d: v for d, v in closing.items() if r["start"] <= d <= r["end"]}, acc.name)
+            if r["points"] and r["end"] >= max(closing):
+                t.assertEqual(r["points"][-1][1], round(acc.balance, 2), acc.name)
+        picks = [[x.uuid for x in led.descendants(g)] for g in rnd.sample(groups, min(2, len(groups)))]
+        picks += [rnd.sample(leaves, min(len(leaves), rnd.randint(2, 6))) for _ in range(2)]
+        for ids in picks:
+            days = sorted({x.booking_date for u in ids for x in led.transactions(u)})
+            periods = [("", "")]
+            if days:
+                a, b = sorted(rnd.sample(days, 2)) if len(days) > 1 else (days[0], days[0])
+                periods.append(((a - timedelta(days=rnd.randint(0, 40))).isoformat(), (b + timedelta(days=rnd.randint(0, 40))).isoformat()))
+            for frm, to in periods:
+                r = curve(ids, frm, to)
+                counted = left_out_right(r, ids)
+                if not r["start"]:
+                    continue
+                s, e = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+                t.assertTrue((not frm or r["start"] >= frm) and (not to or r["end"] <= to) and s <= e, (frm, to, r["start"], r["end"]))
+                at_every_day(r, counted, (ids, frm, to))
+                plain = [u for u in counted if not from_bal(u)]
+                want = sorted({x.booking_date for u in plain for x in led.transactions(u) if s <= x.booking_date <= e})
+                got = [p[0] for p in r["points"]]
+                if len(plain) == len(counted):          # only accounts from bookings: a point on each day with bookings, no other
+                    t.assertEqual(got, [d.isoformat() for d in want], (ids, frm, to))
+                else:
+                    t.assertFalse({d.isoformat() for d in want} - set(got), (ids, frm, to))
+                for d, v in rnd.sample(r["points"], min(40, len(r["points"]))):
+                    t.assertEqual(v, round(sum(ref(u, date.fromisoformat(d)) for u in counted), 2), (ids, d))
+    sweep(rnd.sample(leaves, min(5, len(leaves))))
+    # balances entered (Konten & Regeln): month ends of a depot or two (MoneyMoney's opening before them in half of the worlds),
+    # an account from bookings switched to its history from balances with a month's end moved -- the same checks once more
+    depots = [u for u in leaves if led.accounts[u].portfolio and from_bal(u)]
+    booked = [u for u in leaves if not led.accounts[u].portfolio and not from_bal(u) and led.transactions(u)]
+    if not depots and not booked:
+        return
+    keep = (copy.deepcopy((run.app.store.load_shared("state.json", {}) or {}).get("history") or {}), copy.deepcopy(dict(mmh)), copy.deepcopy(cfg.get("balance")))
+    months = sorted("%04d-%02d" % (y, m + 1) for y, m in (divmod(today.year * 12 + today.month - 1 - n, 12) for n in range(1, 20)))          # the last 19 months
+    entered = {u: {k: round(led.accounts[u].balance * (0.6 + rnd.random() * 0.5), 2) for k in rnd.sample(months, 3)} for u in depots[:2]}
+    switched = rnd.sample(booked, min(1, len(booked)))
+    for u in switched:
+        k = rnd.choice(months)
+        entered[u] = {k: round(led.balance_at(u, me(k)) + rnd.choice((-1, 1)) * rnd.randint(1, 500000) / 100, 2)}
+        cfg.setdefault("balance", {}).setdefault("history_source", {})["%s | %s" % (u, led.accounts[u].name)] = "balances"
+
+    def put(st):
+        st.setdefault("history", {}).update(copy.deepcopy(entered))
+    try:
+        run.app.store.update("state.json", put, {})
+        if depots and rnd.random() < 0.5:
+            first = min(entered[depots[0]])
+            run.app.store.save(core.MM_HISTORY_FILE, {"accounts": {depots[0]: {first: entered[depots[0]][first]}}, "opening": {depots[0]: 0.0}})
+        read_settings()
+        sweep(depots[:2] + switched)
+    finally:
+        def restore(st):          # only what was entered here, as it was
+            h = st.setdefault("history", {})
+            for u in entered:
+                if u in keep[0]:
+                    h[u] = keep[0][u]
+                else:
+                    h.pop(u, None)
+        run.app.store.update("state.json", restore, {})
+        run.app.store.save(core.MM_HISTORY_FILE, keep[1])
+        if keep[2] is None:
+            cfg.pop("balance", None)
+        else:
+            cfg["balance"] = keep[2]
 
 
 def check_account_list(t, run, rows, rnd):

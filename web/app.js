@@ -6379,6 +6379,15 @@ function openByHand() {
   };
   setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
 }
+// "N Treffer von M Umsätzen" without a break inside; a break only beside "(neueste K angezeigt)" -- the buttons beside it stay in one
+// row as long as the count fits; the "?" with the last word
+function umsHits() {
+  const [a, b] = tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), '\u0001').split('\u0001');
+  const hint = UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '';
+  const parts = [[a, true], [hint, false], [b, true]].filter(([x]) => x.trim());
+  const h = parts.map(([x, keep], i) => { const body = i === parts.length - 1 ? hqEnd(x, 'ums_zeile') : esc(x.trim()); return (/^\s/.test(x) ? ' ' : '') + (keep && hint ? `<span class="uh-k">${body}</span>` : body); }).join('');
+  return hint ? h : `<span class="uh-k">${h}</span>`;
+}
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 // the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge),
 // shown again by a click or a drag there -- kept on this device (each window has its own width)
@@ -6432,8 +6441,8 @@ function uaBind(sp) {
 }
 
 // the chart above the transactions: the balance at the end of each day of the accounts chosen in the list (one, a group's, all of
-// the area) over the period chosen, as MoneyMoney's -- worked out by the service from the bookings (balance_curve); shown unless
-// folded away (kept on this device)
+// the area) over the period chosen, as MoneyMoney's -- worked out by the service from the bookings, depots and histories from
+// balances from the balance sheet's month ends (balance_curve); shown unless folded away (kept on this device)
 const UC = {key: '', ref: null, data: null, geo: null, ro: null};
 const ucOn = () => { try { return LS.get('kontor.umsChart') !== 'off'; } catch (e) { return true; } };
 function umsScope(f = S.uf) {
@@ -6451,10 +6460,10 @@ async function loadUmsChart() {
     if (seq === ROUTE_SEQ) Object.assign(UC, {key, ref: S.DATA, data: r});
   } catch (e) { if (seq === ROUTE_SEQ) Object.assign(UC, {key: '', data: null}); }
 }
-const UC_WHY = {depot: 'uc_why_depot', balances: 'uc_why_staende', currency: 'uc_why_waehrung'};
+const ucWhy = x => x.why === 'from' && x.from ? t('uc_why_ab', ML(x.from)) : t('uc_why_waehrung');          // a depot known only from a month on, another currency
 function ucBlock() {
   const on = ucOn(), r = UC.data;
-  const out = on && r && r.left_out && r.left_out.length ? r.left_out.map(x => { const why = t(UC_WHY[x.why] || 'uc_why_depot'); return esc(x.name) + (x.name.toLowerCase().includes(why.toLowerCase()) ? '' : ` (${esc(why)})`); }).join(', ') : '';
+  const out = on && r && r.left_out && r.left_out.length ? r.left_out.map(x => `${esc(x.name)} (${esc(ucWhy(x))})`).join(', ') : '';
   const empty = on && r && !r.start ? `<div class="uc-empty small muted">${t(r.counted ? 'uc_leer_zeitraum' : 'uc_leer')}</div>` : '';
   return `<div class="ums-chart${on ? '' : ' off'}" data-ex="transactions.chart"><div class="uc-head"><button class="uc-tog" id="uc-toggle" aria-expanded="${on}" aria-controls="uc-plot" title="${esc(t(on ? 'uc_ausblenden' : 'uc_einblenden'))}"><span class="uc-disc" aria-hidden="true"></span>${t('uc_titel')}</button>${hq('ums_verlauf')}${out ? `<span class="small muted uc-out">${t('uc_ohne', out)}</span>` : ''}</div>`
     + (on ? `<div class="uc-plot" id="uc-plot">${empty || `<svg class="uc-svg" id="uc-svg" role="img" aria-label="${esc(t('uc_titel'))}"></svg>`}</div>` : '') + '</div>';
@@ -6568,7 +6577,7 @@ async function vUmsaetze() {
     + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '') + (f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : '');
   let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
   ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
-  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : ''), 'ums_zeile')}</span><span class="sp"></span>
+  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span><span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>

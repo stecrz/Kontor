@@ -46,10 +46,13 @@ accounts, or all of the area) – the search, the categories, in/out and "Ohne B
 today's balance less every booked transaction after the day, to the cent; pending ones do not count. The line stays level until
 the next day with bookings and steps there to that day's closing balance; below 0 it is red. From the start of the period, or the
 first day Kontor has the accounts' history (the earliest needed for the balance sheet, or the first booking when the whole history
-is read), to its end, or today (later booked days included). Hover or touch: the date and the balance that evening. "ohne …":
-accounts left out, never estimated – a depot (its value is no sum of bookings), an account whose history comes from balances
-(Konten & Regeln), and an account in another currency than the rest (several currencies are never added; alone, an account in
-another currency is shown in it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading hides
+is read), to its end, or today (later booked days included). A depot (and an account whose history comes from balances, Konten &
+Regeln): every month's end is the balance sheet's figure for it, to the cent – a depot steps only at the end of each month with a
+known value (yours, MoneyMoney's history, Kontor's monthly record) and today, in between the last one stands; another such account
+follows its bookings, moved by what its entered balances add. Hover or touch: the date and the balance that evening. "ohne …":
+accounts left out, never estimated – an account in another currency than the rest (several currencies are never added; alone, an
+account in another currency is shown in it), and beside other accounts a depot whose value is unknown for part of the days
+("Stand erst ab …": its first known month; alone, the chart starts after it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading hides
 or shows the chart; kept on this device.
 
 ## transactions.hits — Treffer

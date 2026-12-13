@@ -74,10 +74,10 @@ from core import shape as shape_config
 from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, merge_snapshots, record_snapshot,
                      immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
-from report import ROLES, account_balance_series, account_months, account_roles, apply_plan, merged_accounts, role_label
+from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
-from model import own_marks
+from model import month_end, month_key, own_marks
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
 from excel import Sheet, workbook
@@ -3956,16 +3956,82 @@ def from_balances(app: "App", uuid: str) -> bool:
 CURVE_ACCOUNTS = 2000          # accounts one chart may name (more: refused, the page never asks for so many)
 
 
+def history_source(app: "App", acc: Account) -> str:
+    """Where an account's history comes from, as the balance sheet takes it (report.verlauf_quelle): "balances" (Konten & Regeln;
+    a depot unless set otherwise) or "transactions"."""
+    led = app.ledger
+    for ref, src in (((app.config.get("balance") or {}).get("history_source") or {}).items()):
+        try:
+            if src in ("transactions", "balances") and led.resolve(ref).uuid == acc.uuid:
+                return src
+        except KeyError:
+            continue
+    return "balances" if acc.portfolio else "transactions"
+
+
+def _curve_from_balances(app: "App", a: Account, today: date, st: dict, mmh: dict):
+    """One account whose history comes from balances, for balance_curve: (its balance at the end of each day it changes, the one
+    before the first of them, the last day of the month from which on it is known -- None: all along). Every month's end is the
+    balance sheet's (account_balance_series), to the cent. A depot: its known month-end values (yours, MoneyMoney's, Kontor's
+    record), each until the next, today's at the end -- before the first the one before MoneyMoney's record, else unknown.
+    Another account: the balance from its bookings, moved within each month by what the month's end in the balance sheet adds."""
+    led, u, cur = app.ledger, a.uuid, month_key(today)
+    hist = dict((st.get("history") or {}).get(u) or {})
+    snaps = st.get("snapshots") or {}
+    mmv, mm_start = dict((mmh.get("accounts") or {}).get(u) or {}), (mmh.get("opening") or {}).get(u)
+    keys = list(hist) + list(mmv) + ([k for k, v in snaps.items() if u in v] if a.portfolio else [])
+    months = account_months(led, a, today, keys)
+    h, _, anchors = account_balance_series(led, a, months, "balances", snaps, hist, today, app.config, mmv, mm_start)
+    if a.portfolio:
+        ends = {month_end(int(k[:4]), int(k[5:7])): round(h[k], 2) for k in anchors if k < cur and h.get(k) is not None}
+        ends[today] = round(a.balance, 2)
+        first = anchors[0]
+        pre = depot_before(first, mmv, mm_start)
+        if pre is not None:
+            return ends, round(pre, 2), None
+        return ends, ends[min(ends)], min(ends)
+    day_sum: Dict[date, float] = {}
+    for t in led.transactions(u):
+        day_sum[t.booking_date] = day_sum.get(t.booking_date, 0.0) + t.amount
+    bal, own = round(a.balance, 2), {}
+    for d in sorted(day_sum, reverse=True):
+        own[d] = bal
+        bal = round(bal - day_sum[d], 2)
+    days = sorted(own)
+
+    def by_bookings(d: date) -> float:
+        i = bisect.bisect_right(days, d)
+        return own[days[i - 1]] if i else bal
+
+    def shift(mk: str) -> float:          # what the balance sheet's month end adds to the bookings' (0 from this month on)
+        mk = max(mk, "%04d-%02d" % months[0])
+        if mk >= cur or h.get(mk) is None:
+            return 0.0
+        return round(h[mk] - by_bookings(month_end(int(mk[:4]), int(mk[5:7]))), 2)
+    ends = {d: round(own[d] + shift(month_key(d)), 2) for d in days}
+    prev = shift("%04d-%02d" % months[0])
+    for (y, m) in months[1:]:
+        now = shift("%04d-%02d" % (y, m))
+        if abs(now - prev) >= 0.005:
+            d = date(y, m, 1)
+            ends[d] = round(by_bookings(d) + now, 2)
+        prev = now
+    return ends, round(bal + shift("%04d-%02d" % months[0]), 2), None
+
+
 def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", today: Optional[date] = None) -> dict:
     """The balance of these accounts at the end of each day, as MoneyMoney's chart above the transactions: from today's balance
     backwards over the booked transactions, as the column Saldo and the balance sheet count it (running_balances,
     Ledger.month_end_balances), to the cent. Several accounts: their sum. With every transaction read (balance.months_back 0)
     an account counts from its first booking on -- before it there was no such account, as in the balance sheet; with only the
-    last months read, the chart starts with them. Left out, never estimated: groups (their accounts count), depots and accounts
-    whose history comes from balances (no balance for each day), accounts in another currency than the chart's (never
-    converted: euros, or the one currency all of them share). frm/to: the days shown (ISO, '' open); never past today unless a
-    booking is. Answer: {start, end, opening (the balance at the end of the day before start), points [[day, balance at its
-    end], ...] for each day with a booking, currency ('' = euros), counted (accounts in the sum), left_out [{uuid, name, why}]}."""
+    last months read, the chart starts with them. Depots and accounts whose history comes from balances: every month's end as
+    in the balance sheet (_curve_from_balances) -- a depot changes only there (and today). Left out, never estimated: groups
+    (their accounts count), accounts in another currency than the chart's (never converted: euros, or the one currency all of
+    them share), and with other accounts a depot whose value is unknown for part of the days (alone: the chart starts with its
+    first known value). frm/to: the days shown (ISO, '' open); never past today unless a booking is. Answer: {start, end,
+    opening (the balance at the end of the day before start), points [[day, balance at its end], ...] for each day it changes,
+    currency ('' = euros), counted (accounts in the sum), left_out [{uuid, name, why, from (why "from": the month from which on
+    it is known)}]}."""
     led = app.ledger
     today = today or date.today()
     out: Dict[str, Any] = {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "left_out": []}
@@ -3978,18 +4044,13 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
         if a is None or a.group or u in seen:
             continue
         seen.add(u)
-        why = "depot" if a.portfolio else "balances" if from_balances(app, u) else ""
-        if why:
-            out["left_out"].append({"uuid": u, "name": a.name, "why": why})
-        else:
-            accs.append(a)
+        accs.append(a)
     unit_of = lambda a: (a.currency or "EUR").upper()
     units = {unit_of(a) for a in accs}
     unit = units.pop() if len(units) == 1 else "EUR"
     out["left_out"] += [{"uuid": a.uuid, "name": a.name, "why": "currency"} for a in accs if unit_of(a) != unit]
     accs = [a for a in accs if unit_of(a) == unit]
     out["currency"] = "" if unit == "EUR" else unit
-    out["counted"] = len(accs)
     if not accs:
         return out
     try:
@@ -3998,12 +4059,22 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
     except ValueError:
         lo = hi = None
     full = int(((app.config.get("balance") or {}).get("months_back", 0) or 0)) <= 0
-    # each account: its balance at the end of each day with bookings, before the first of them, and from when it counts
+    # each account: its balance at the end of each day it changes, before the first of them, from when it counts (0 before),
+    # and from when it is known (a depot without a balance before that day)
     ends: Dict[str, Dict[date, float]] = {}
     before: Dict[str, float] = {}
     begins: Dict[str, Optional[date]] = {}
-    by_day: Dict[date, List[str]] = {}
+    known: Dict[str, date] = {}
+    st = mmh = None
     for a in accs:
+        if history_source(app, a) == "balances":
+            if st is None:
+                st, mmh = app.store.load_shared("state.json", {}) or {}, app.store.load_shared(MM_HISTORY_FILE, {}) or {}
+            ends[a.uuid], before[a.uuid], k = _curve_from_balances(app, a, today, st, mmh)
+            begins[a.uuid] = None
+            if k is not None:
+                known[a.uuid] = k
+            continue
         day_sum: Dict[date, float] = {}
         for t in led.transactions(a.uuid):
             day_sum[t.booking_date] = day_sum.get(t.booking_date, 0.0) + t.amount
@@ -4011,17 +4082,35 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
         for d in sorted(day_sum, reverse=True):
             e[d] = bal
             bal = round(bal - day_sum[d], 2)
-            by_day.setdefault(d, []).append(a.uuid)
         ends[a.uuid], before[a.uuid] = e, bal
         begins[a.uuid] = min(e) if e and full else None          # (an account without bookings: its balance, all along)
-    days = sorted(by_day)
+    all_days = sorted({d for e in ends.values() for d in e})
     first = min((b for b in begins.values() if b), default=None)
     start = max([d for d in (lo, first, None if full else earliest_needed(app.config, today)) if d], default=None) \
-        or (days[0] if days else today)
+        or (all_days[0] if all_days else today)
+    alone = bool(known) and len(known) == len(ends)
+    if alone:          # only depots known from some day on: from the day after the last of those days (its end known, as each day's)
+        start = max([start] + [k + timedelta(days=1) for k in known.values()])
+    leave = lambda u: out["left_out"].append({"uuid": u, "name": led.accounts[u].name, "why": "from", "from": month_key(known[u])})
+    for u, k in known.items():
+        if k >= start:          # with other accounts: left out, named with the month from which on it is known
+            leave(u)
+            for x in (ends, before, begins):
+                x.pop(u)
+    out["counted"] = len(ends)
+    by_day: Dict[date, List[str]] = {}
+    for u, e in ends.items():
+        for d in e:
+            by_day.setdefault(d, []).append(u)
+    days = sorted(by_day)
     end = max(today, days[-1]) if days else today
     if hi is not None:
         end = min(end, hi)
     if start > end:
+        if alone:          # no day of the period after the first known value: named, as with other accounts
+            for u in known:
+                leave(u)
+            out["counted"] = 0
         return out
 
     def at_end_of(u: str, d: date) -> float:          # one account's balance at the end of day d (0 before it counts)

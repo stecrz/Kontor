@@ -3267,9 +3267,14 @@ class AppTests(_AppBase):
         """The chart above the transactions (/api/transactions/balance): one account's balance at the end of each day with bookings
         -- the column Saldo's last of that day, today's balance at the end, a pending one not counted --; with only the last months
         read from their first day on, with everything read from the account's first booking (before it no account); a group or
-        several: their sum each day, to the cent; a period: only its days, the balance before it the day before's; depots,
-        histories from balances and another currency left out and named, never estimated; odd ids ignored, no accounts: nothing."""
+        several: their sum each day, to the cent; a period: only its days, the balance before it the day before's; another currency
+        left out and named, never estimated; odd ids ignored, no accounts: nothing. A depot (3.18.51): each known month's end as in
+        the balance sheet, the last one until the next, today's at the end; unknown before its first one -- beside other accounts
+        left out and named with that month, alone from the day after it; known before (MoneyMoney's opening): counted all along.
+        A history from balances: the bookings, moved within each month by what its entered balance adds -- every month's end the
+        balance sheet's."""
         import service
+        from core import MM_HISTORY_FILE
         self.login(); self.run_and_wait()
         giro, tr, depot = F.uid("priv.giro"), F.uid("priv.tr"), F.uid("priv.depot")
         MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 20), -19.99, "Kiosk", "Zeitung", booked=False),
@@ -3304,9 +3309,10 @@ class AppTests(_AppBase):
         self.assertEqual(curve([giro], "2027-01-01")["start"], None)          # after today, no booking: no days
         self.assertEqual(curve([giro], "2026-05-01", "2026-04-01")["points"], [])
         self.assertEqual(curve([giro], "kaputt", "auch")["start"], r["start"])          # an odd day: as none
-        # left out, named: a depot, a history from balances, another currency (never converted); odd ids, a group's id: ignored
-        self.assertEqual(curve([depot, giro, "../x", "kaputt", F.uid("priv")])["left_out"], [{"uuid": depot, "name": "Depot", "why": "depot"}])
-        self.assertEqual(curve([depot])["counted"], 0); self.assertEqual(curve([depot])["points"], [])
+        # left out, named: a depot known only today (beside other accounts, and alone: no day after it), another currency (never
+        # converted); odd ids, a group's id: ignored
+        self.assertEqual(curve([depot, giro, "../x", "kaputt", F.uid("priv")])["left_out"], [{"uuid": depot, "name": "Depot", "why": "from", "from": "2026-11"}])
+        self.assertEqual((curve([depot])["counted"], curve([depot])["points"], curve([depot])["left_out"]), (0, [], [{"uuid": depot, "name": "Depot", "why": "from", "from": "2026-11"}]))
         self.assertEqual(curve([]), {"start": None, "end": None, "opening": 0.0, "points": [], "currency": "", "counted": 0, "left_out": []})
         led.accounts[tr].currency = "USD"
         mixed = curve([giro, tr])
@@ -3314,9 +3320,6 @@ class AppTests(_AppBase):
         usd = curve([tr])
         self.assertEqual((usd["currency"], usd["points"][-1][1]), ("USD", led.accounts[tr].balance))          # alone: in its own currency
         led.accounts[tr].currency = "EUR"
-        self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
-        self.assertEqual(curve([giro, tr])["left_out"], [{"uuid": giro, "name": "Hausbank Giro", "why": "balances"}])
-        self.app.config["balance"]["history_source"].pop(giro + " | Hausbank Giro")
         # everything read: an account from its first booking on (before it there was none), so the sum too
         self.app.config["balance"]["months_back"] = 0
         first = {u: min(x.booking_date for x in led.transactions(u)) for u in (giro, tr)}
@@ -3327,6 +3330,51 @@ class AppTests(_AppBase):
             self.assertEqual(v, round(sum(led.balance_at(u, day) for u in (giro, tr) if day >= first[u]), 2), d)
         self.assertEqual(service.balance_curve(self.app, [giro])["points"], curve([giro])["points"])
         self.assertIn("/api/transactions/balance", service.DEMO_GET)
+        self.app.config["balance"]["months_back"] = 24
+        at = lambda r, d: next((v for x, v in reversed(r["points"]) if x <= d), r["opening"])          # the chart's balance at the end of day d
+        me = lambda mk: (date(int(mk[:4]), int(mk[5:7]), 1) + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+        # a depot with balances of yours for August and September: alone from 1 September (August's end known), each known
+        # month's end and today's -- in between the last one; beside the giro from the start: left out, named with August
+        self.call("/api/history", {"account": depot, "amounts": {"2026-08": 80000, "2026-09": "82000.5"}, "wait": True})
+        h = self.call("/api/history?account=" + depot)[1]
+        known = [k for k in h["anchor"] if k < "2026-11"]
+        self.assertEqual(known[:2], ["2026-08", "2026-09"])          # (nothing known before August)
+        alone = curve([depot])
+        self.assertEqual((alone["start"], alone["opening"], alone["counted"], alone["left_out"]), ("2026-09-01", 80000.0, 1, []))
+        self.assertEqual(alone["points"], [[me(k).isoformat(), h["amounts"][k]] for k in known[1:]] + [[TODAY.isoformat(), led.accounts[depot].balance]])
+        self.assertEqual(at(alone, "2026-09-29"), 80000.0); self.assertEqual(at(alone, "2026-10-15"), h["amounts"]["2026-10"])
+        self.assertEqual(curve([depot, giro])["left_out"], [{"uuid": depot, "name": "Depot", "why": "from", "from": "2026-08"}])
+        self.assertEqual(curve([depot], "2026-08-15", "2026-08-31")["left_out"][0]["why"], "from")          # no day after August's end in it
+        # ... a period from September: with the giro, each day the sum
+        p = curve([depot, giro], "2026-09-01")
+        self.assertEqual((p["left_out"], p["counted"], p["opening"]), ([], 2, round(led.balance_at(giro, date(2026, 8, 31)) + 80000, 2)))
+        for d, v in p["points"]:
+            dep = 80000 if d < "2026-09-30" else 82000.5 if d < "2026-10-31" else h["amounts"]["2026-10"] if d < TODAY.isoformat() else led.accounts[depot].balance
+            self.assertEqual(v, round(led.balance_at(giro, date.fromisoformat(d)) + dep, 2), d)
+        # MoneyMoney's history known from its first record (0 before it): beside the giro all along, 0 before August
+        self.app.store.save(MM_HISTORY_FILE, {"accounts": {depot: {"2026-08": 80000.0}}, "opening": {depot: 0.0}})
+        both = curve([depot, giro])
+        self.assertEqual((both["left_out"], both["counted"], both["opening"]), ([], 2, round(led.balance_at(giro, date.fromisoformat(both["start"]) - timedelta(days=1)), 2)))
+        self.assertEqual(at(both, "2026-08-30"), led.balance_at(giro, date(2026, 8, 30)))
+        self.assertEqual(at(both, "2026-08-31"), round(led.balance_at(giro, date(2026, 8, 31)) + 80000, 2))
+        self.app.store.save(MM_HISTORY_FILE, {})
+        self.call("/api/history", {"account": depot, "amounts": {}, "delete": True, "wait": True})
+        # the giro's history from balances, June's end entered 500 above its bookings: up to June the bookings + 500, from July
+        # on the bookings alone (the step on 1 July) -- every month's end the balance sheet's
+        june = round(led.balance_at(giro, date(2026, 6, 30)) + 500, 2)
+        self.call("/api/history", {"account": giro, "amounts": {"2026-06": june}, "source": "balances", "wait": True})
+        h = self.call("/api/history?account=" + giro)[1]
+        b = curve([giro, tr])
+        self.assertEqual((b["left_out"], b["counted"]), ([], 2))
+        for mk in [k for k in h["amounts"] if b["start"][:7] <= k < "2026-11"]:
+            self.assertEqual(round(at(b, me(mk).isoformat()) - led.balance_at(tr, me(mk)), 2), h["amounts"][mk], mk)
+        self.assertEqual(h["amounts"]["2026-06"], june)
+        for d, v in b["points"]:
+            day = date.fromisoformat(d)
+            self.assertEqual(v, round(led.balance_at(giro, day) + led.balance_at(tr, day) + (500 if d < "2026-07-01" else 0), 2), d)
+        self.assertIn("2026-07-01", [x for x, _ in b["points"]])
+        self.assertEqual(b["opening"], round(led.balance_at(giro, date.fromisoformat(b["start"]) - timedelta(days=1)) + 500 + led.balance_at(tr, date.fromisoformat(b["start"]) - timedelta(days=1)), 2))
+        self.call("/api/history", {"account": giro, "amounts": {}, "delete": True, "source": "transactions", "wait": True})
 
     def test_extra_columns(self):
         """The list's columns beyond its own (chosen on the page): the value date, booking text, the other side's IBAN and the
@@ -10261,7 +10309,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 got = amounts(); self.assertEqual(got, sorted(got)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "ascending")
                 pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.dir === 'desc' && S.uf.sort === 'amount'"); quiet(pg)
                 got = amounts(); self.assertEqual(got, sorted(got, reverse=True)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "descending")
-                self.assertNotIn("Summe", pg.inner_text(".ums-hits"))          # no sum of the matches (3.18.49: of no use there)
+                self.assertNotIn("Summe", pg.inner_text(".ums-hits"))          # no sum of the matches (3.18.50: of no use there)
                 # the first page only: more on a click (the order kept)
                 pg.evaluate("umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
@@ -11455,7 +11503,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(dep().get("2026"), 41000.5)
                 # --- Umsätze: the count without a manual, the search field's hint whole
                 hits = pg.inner_text(".ums-hits")
-                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")          # without the hits' sum (3.18.49)
+                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")          # without the hits' sum (3.18.50)
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
                 self.assertEqual(pg.inner_text(".uf-filters .seg button"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
                 # --- Planung: the three forms explain themselves in their "?", an account is named without the area chosen above
@@ -11714,7 +11762,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertIn("Oct ’26", main); self.assertIsNone(re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d\d\b", main)); self.assertIsNone(re.search(r"\d %", main))
                 # --- Umsätze: all found, then one; the sidebar's entries each on one line
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions\s*\?$")          # without the hits' sum (3.18.49)
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions\s*\?$")          # without the hits' sum (3.18.50)
                 pg.fill("#uf-q", '"38.000,00"'); until(pg, "UMS.hits === 1 && /^1 of /.test(document.querySelector('.ums-hits').textContent)")          # in quotes: the words of a text (3.18.4: with decimals alone, the amount)
                 self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions\s*\?$")
                 hs = pg.evaluate("[...document.querySelectorAll('#nav a')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))")

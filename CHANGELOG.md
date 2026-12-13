@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.55 (2026-12-13 18:13)
+- Umsätze & Belege: Depots im Kontostand-Diagramm (Stand je Monatsende wie in der Bilanz)
+- Umsätze & Belege: Konten mit Verlauf aus Kontoständen im Diagramm
+- Umsätze & Belege: Trefferzahl ohne Zeilenumbruch
+
 ## 3.18.54 (2026-12-13 17:57)
 - Umsätze & Belege: „Betrag“ in der Kopfzeile auf einer Linie mit den anderen
 - Umsätze & Belege: Spalte „Beleg“ statt „Belege“, schmaler
