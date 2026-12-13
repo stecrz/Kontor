@@ -18,11 +18,14 @@ refused the booking it led to); an area whose accounts were only MoneyMoney's ro
 Every run: a few short fixed sequences (KONTOR_SEQ_SEEDS, default 3; 14 steps); at night (nightly.yml) 20 fixed ones and
 new ones until the time is up, 60 steps each (KONTOR_SEQ_STEPS). A failure names its case ("seed …"; KONTOR_FUZZ_SEED=<number> runs it again) and
 the steps up to it."""
+import base64
 import copy
 import json
 import os
 import random
+import shutil
 import sys
+import tempfile
 import unittest
 from datetime import date, timedelta
 
@@ -84,11 +87,15 @@ class Sequence:
         self.syncing, self.synced = False, True
         self.hand_rnd = random.Random("by hand %d" % seed)      # its own: the other edits go as they went before
         self.hand = []                              # (account, day) of each booking by hand MoneyMoney was asked for
+        self.receipt_rnd = random.Random("receipts %d" % seed)  # its own as well: receipts for one transaction or a selection
+        self.outside = None                         # a folder outside the receipts folder (files linked at the Mac)
         self.run = Running(self.w)
         self.check_writes(sync=True)
 
     def close(self):
         self.run.close()
+        if self.outside:
+            shutil.rmtree(self.outside, ignore_errors=True)
 
     # -- the service, as the pages ask it --------------------------------------------------------------------------------
     def call(self, path, body=None):
@@ -402,6 +409,108 @@ class Sequence:
         with w.lock:
             self.t.assertEqual(len(w.txs), n1, "the same form booked twice")
 
+    # -- receipts: a file for one transaction or for a selection (stored once, linked to each), linked at the Mac or out of the
+    # receipts folder, taken off again (with the file or without) --------------------------------------------------------------
+    RECEIPT_BYTES = [b"%PDF-1.4 Rechnung A", b"%PDF-1.4 Rechnung B", b"\x89PNG\r\n\x1a\n Quittung"]
+
+    def receipts(self):
+        rnd = self.receipt_rnd
+        listed = [t["id"] for t in (self.call("/api/transactions?limit=100000")[1].get("transactions") or [])]
+        before = self.receipt_entries()
+        kind = rnd.choice(["upload", "upload", "upload", "folder", "outside", "remove", "remove"])
+        if kind == "remove":
+            if not before:
+                return
+            e = rnd.choice(before)
+            delete = rnd.random() < 0.6
+            self.note("receipt %s off %s%s" % (e["id"][:6], e.get("tx_id"), " with its file" if delete else ""))
+            code, r = self.call("/api/receipts/remove", {"id": e["id"], "delete_file": delete})
+            self.t.assertTrue(code == 200 and r.get("ok"), r)
+            after = self.receipt_entries()
+            self.t.assertEqual(len(after), len(before) - 1)
+            full = self.receipt_file(e)
+            if delete and not e.get("external") and not any(self.receipt_file(x) == full for x in after):
+                self.t.assertFalse(os.path.exists(full), "the file of the last link stays: %s" % e["path"])
+            else:                                       # still linked to another, kept, or outside the folder: never deleted
+                self.t.assertTrue(os.path.exists(full), "a file still linked, kept or outside was deleted: %s" % e["path"])
+            return
+        n = 1 if rnd.random() < 0.3 or len(listed) < 2 else rnd.randint(2, min(6, len(listed)))
+        ids = rnd.sample(listed, min(n, len(listed))) if listed else []
+        odd = rnd.random() < 0.12
+        if odd:
+            ids = ids + [rnd.choice([10 ** 12, -987654, "x", None, 1.5])]          # one Kontor does not hold, or no id at all
+        if rnd.random() < 0.1 and ids:
+            ids = ids + ids[:1]                                                      # the same twice: linked once
+        body = {"tx_ids": ids} if len(ids) != 1 or rnd.random() < 0.5 else {"tx_id": ids[0]}
+        if kind == "upload":
+            data = rnd.choice(self.RECEIPT_BYTES)
+            path, body = "/api/receipts/upload", dict(body, file_name=rnd.choice(["Rechnung.pdf", "r.pdf", "Quittung.png"]) if data[:4] == b"%PDF" else "Quittung.png",
+                                                      content=base64.b64encode(data).decode(), create_folder=True)
+        elif kind == "folder":
+            rel = "eigen/%s.pdf" % rnd.choice(["a", "b", "c"])
+            full = os.path.join(self.run.dir, "Belege", rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            if not os.path.exists(full):
+                with open(full, "wb") as f:
+                    f.write(b"%PDF-1.4 " + rel.encode())
+            path, body = "/api/receipts/link", dict(body, path=rel)
+            if "tx_id" in body:                                                      # one transaction: the old way links again (as before)
+                body = {"tx_ids": [body["tx_id"]], "path": rel}
+        else:
+            if self.outside is None:
+                self.outside = tempfile.mkdtemp(prefix="kontor-outside-")
+            full = os.path.join(self.outside, "%s.pdf" % rnd.choice(["Vertrag", "Police"]))
+            if not os.path.exists(full):
+                with open(full, "wb") as f:
+                    f.write(b"%PDF-1.4 " + os.path.basename(full).encode())
+            path, body = "/api/receipts/link", {"tx_ids": body.get("tx_ids") or [body.get("tx_id")], "path": full, "external": True}
+        self.note("receipt %s for %s" % (kind, json.dumps(ids, default=str)[:80]))
+        code, r = self.call(path, body)
+        after = self.receipt_entries()
+        sent = body.get("tx_ids") if "tx_ids" in body else [body.get("tx_id")]
+        known = all(isinstance(i, int) and not isinstance(i, bool) and i in listed for i in sent)
+        if not known or not sent:
+            self.t.assertEqual(code, 400, r)
+            self.t.assertEqual(after, before, "a refused receipt changed the index")
+            return
+        self.t.assertEqual(code, 200, r)
+        got = r.get("entries") or [r["entry"]]
+        self.t.assertEqual([e["tx_id"] for e in got], list(dict.fromkeys(sent)))              # one entry each, in the order sent
+        files = {self.receipt_file(e) for e in got}
+        self.t.assertEqual(len(files), 1, "one file for all of them: %s" % files)
+        self.t.assertTrue(os.path.isfile(files.pop()))
+        new = [e for e in after if e["id"] not in {x["id"] for x in before}]
+        self.t.assertEqual(len(new), len([e for e in got if e.get("same") != "had"]), "a transaction linked to the file already got a second link")
+
+    def receipt_entries(self):
+        code, r = self.call("/api/receipts")
+        self.t.assertEqual(code, 200, r)
+        return sorted(r.get("entry_list") or [], key=lambda e: e["id"])
+
+    def receipt_file(self, e):
+        return os.path.normpath(e["path"] if e.get("external") else os.path.join(self.run.dir, "Belege", e["path"]))
+
+    def check_receipts(self):
+        """Every receipt Kontor keeps: its file is there (one in the receipts folder in it), a transaction links one file at most
+        once through a selection, and the list of transactions counts them as the index does."""
+        entries = self.receipt_entries()
+        folder = os.path.realpath(os.path.join(self.run.dir, "Belege"))
+        for e in entries:
+            full = self.receipt_file(e)
+            self.t.assertTrue(os.path.isfile(full), "a linked file is gone: %s" % e["path"])
+            if not e.get("external"):
+                self.t.assertTrue(os.path.realpath(full).startswith(folder + os.sep), e["path"])
+        pairs = [(e.get("tx_id"), self.receipt_file(e)) for e in entries]
+        self.t.assertEqual(len(pairs), len(set(pairs)), "one file linked twice to a transaction")
+        counts = {}
+        for e in entries:
+            if e.get("tx_id") is not None:
+                counts[e["tx_id"]] = counts.get(e["tx_id"], 0) + 1
+        listed = {t["id"]: t.get("receipts", 0) for t in (self.call("/api/transactions?limit=100000")[1].get("transactions") or [])}
+        for tid, n in counts.items():
+            if tid in listed:
+                self.t.assertEqual(listed[tid] or 0, n, "receipts of %s" % tid)
+
     def check(self, sync=False, every_request=False):
         self.check_writes(sync)
         run, app = self.run, self.run.app
@@ -451,6 +560,9 @@ class Sequence:
                 if self.hand_rnd.random() < 0.15:
                     self.by_hand()
                     self.check()
+                if self.receipt_rnd.random() < 0.2:
+                    self.receipts()
+                    self.check_receipts()
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False

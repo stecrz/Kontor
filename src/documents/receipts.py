@@ -230,25 +230,32 @@ class Belege:
         full = self.full_path(e)
         return full if self.allowed(e) and os.path.isfile(full) else None
 
-    def link_existing(self, tx: Optional[dict], rel_path: str, note: str = "") -> dict:
+    def _existing(self, rel_path: str) -> str:
+        """The full path of a file the user put into the receipts folder himself -- refused unless it really lies in it."""
         full = os.path.normpath(os.path.join(self.folder, rel_path))
         if not full.startswith(os.path.normpath(self.folder) + os.sep) or not self.inside(full) or not os.path.isfile(full):
             raise ValueError(tr("s_datei_liegt_nicht_im_belegordner"))
+        return full
+
+    def link_existing(self, tx: Optional[dict], rel_path: str, note: str = "") -> dict:
+        full = self._existing(rel_path)
         return self._link(tx, self._rel(full), os.path.getsize(full), note, os.path.basename(rel_path), os.path.basename(rel_path))
 
     def _rel(self, full: str) -> str:
         return os.path.relpath(full, os.path.normpath(self.folder)).replace("\\", "/")
 
-    def _link(self, tx: Optional[dict], rel: str, size: int, note: str, original: str, name: str, made: str = "") -> dict:
+    def _link(self, tx: Optional[dict], rel: str, size: int, note: str, original: str, name: str, made: str = "", save: bool = True) -> dict:
         """A new entry for a file in the receipts folder (`rel`, checked by the caller); the file itself is not touched.
-        made: the id in the file's name, where Kontor stored it for another entry (see deletable)."""
+        made: the id in the file's name, where Kontor stored it for another entry (see deletable). save: False -- the caller
+        saves the index once, after all its entries."""
         entry = {"id": self._new_id(), "tx_id": (tx or {}).get("id"), "account": (tx or {}).get("account"), "entity": (tx or {}).get("entity"),
                  "date": (tx or {}).get("date") or date.today().isoformat(), "amount": (tx or {}).get("amount"),
                  "name": (tx or {}).get("name") or name, "path": rel,
                  "size_bytes": size, "added": datetime.now().strftime("%Y-%m-%d %H:%M"), "note": note, "original": original,
                  **({"made": made} if made else {})}
         self.entries().append(entry)
-        self._save()
+        if save:
+            self._save()
         return entry
 
     def _maker(self, full: str) -> str:
@@ -301,8 +308,8 @@ class Belege:
             return any(full.startswith(_canon(os.path.join(lib, c)) + os.sep) for c in ("Mobile Documents", "CloudStorage"))
         return True
 
-    def link_external(self, tx: Optional[dict], abs_path: str, note: str = "") -> dict:
-        """A link to a file outside the receipts folder (in iCloud Drive, say). The file stays where it is."""
+    def _external(self, abs_path: str) -> tuple:
+        """(full path, file_status) of a file outside the receipts folder that may be linked -- refused otherwise."""
         full = os.path.normpath(os.path.expanduser(abs_path))
         if not os.path.isabs(full):
             raise ValueError(tr("s_bitte_einen_vollstaendigen_pfad_angebe"))
@@ -311,14 +318,67 @@ class Belege:
         st = file_status(full)
         if st == "lacking":
             raise ValueError(tr("s_datei_nicht_gefunden_s") % full)
+        return full, st
+
+    def _link_external(self, tx: Optional[dict], full: str, st: str, note: str, save: bool = True) -> dict:
         entry = {"id": self._new_id(), "tx_id": (tx or {}).get("id"), "account": (tx or {}).get("account"), "entity": (tx or {}).get("entity"),
                  "date": (tx or {}).get("date") or date.today().isoformat(), "amount": (tx or {}).get("amount"),
                  "name": (tx or {}).get("name") or os.path.basename(full), "path": full, "external": True,
                  "size_bytes": os.path.getsize(full) if st == "ok" else 0, "added": datetime.now().strftime("%Y-%m-%d %H:%M"),
                  "note": note, "original": os.path.basename(full)}
         self.entries().append(entry)
-        self._save()
+        if save:
+            self._save()
         return entry
+
+    def link_external(self, tx: Optional[dict], abs_path: str, note: str = "") -> dict:
+        """A link to a file outside the receipts folder (in iCloud Drive, say). The file stays where it is."""
+        full, st = self._external(abs_path)
+        return self._link_external(tx, full, st, note)
+
+    # -- one file for several transactions ---------------------------------
+    def _had(self, tx: Optional[dict], full: str) -> Optional[dict]:
+        """The entry of this transaction that links exactly this file already (None: none) -- also one linked the other way (a
+        file of the receipts folder chosen as a file on the Mac)."""
+        return next((e for e in self.entries() if e.get("tx_id") == (tx or {}).get("id") and self.full_path(e) == full), None)
+
+    def add_bytes_to(self, txs: List[dict], filename: str, data: bytes, note: str = "") -> List[dict]:
+        """One file for several transactions (one invoice for several payments): stored once -- or, with the bytes of a receipt
+        Kontor stored already, that one -- and linked to each of them; one linked to it already gets nothing new ("had").
+        The file is checked and read once, the index saved once."""
+        if not txs:
+            raise ValueError(tr("s_keine_umsaetze_angegeben"))
+        first = self.add_bytes(txs[0], filename, data, note)
+        full = self.full_path(first)
+        rel, made, stem = self._rel(full), self._maker(full), os.path.splitext(filename)[0]
+        out = [first]
+        for tx in txs[1:]:
+            had = self._had(tx, full)
+            out.append(dict(had, same="had") if had else dict(self._link(tx, rel, len(data), note, filename, stem, made=made, save=False), same="linked"))
+        self._save()
+        return out
+
+    def link_many(self, txs: List[dict], path: str, external: bool, note: str = "") -> List[dict]:
+        """A file linked to several transactions at once: one of the receipts folder (path relative to it) or, external, one
+        elsewhere on the Mac (a full path) -- checked once, one entry each; one linked to it already gets nothing new."""
+        if not txs:
+            raise ValueError(tr("s_keine_umsaetze_angegeben"))
+        if external:
+            full, st = self._external(path)
+        else:
+            full = self._existing(path)
+        rel, size, name = self._rel(full), os.path.getsize(full) if not external or st == "ok" else 0, os.path.basename(full)
+        out = []
+        for tx in txs:
+            had = self._had(tx, full)
+            if had:
+                out.append(dict(had, same="had"))
+            elif external:
+                out.append(self._link_external(tx, full, st, note, save=False))
+            else:
+                out.append(self._link(tx, rel, size, note, name, name, save=False))
+        self._save()
+        return out
 
     def full_path(self, entry: dict) -> str:
         if entry.get("external"):
@@ -332,7 +392,7 @@ class Belege:
         if e is None:
             return False
         self.index["entry_list"] = [x for x in self.entries() if x is not e]
-        shared = any(self.full_path(x) == self.full_path(e) and bool(x.get("external")) == bool(e.get("external")) for x in self.entries())
+        shared = any(self.full_path(x) == self.full_path(e) for x in self.entries())    # (also linked the other way: a file of the folder chosen as one on the Mac)
         if delete_file and not shared and self.deletable(e):
             try:
                 os.remove(self.full_path(e))

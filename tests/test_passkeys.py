@@ -1068,6 +1068,9 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(self.confirmed(p, key, "/api/run", {"dry_run": False})[0][0], 403)          # booking from an iPhone: only what was approved
         self.assertEqual(self.confirmed(p, key, "/api/run", {"dry_run": False, "approval": {}})[0][0], 202)
         self.assertEqual(runs, [True, False])
+        # a file on the Mac linked to a selection of transactions: only at the Mac, also with Face ID (before any transaction is looked up)
+        (code, r), _h, _b = self.confirmed(p, key, "/api/receipts/link", {"tx_ids": [1, 2], "path": "/tmp/Rechnung.pdf", "external": True})
+        self.assertEqual((code, r.get("error")), (403, self.MA.tr("s_nur_von_diesem_mac_aus")))
         # settings: the iPhone saves what it may -- who gets in, the receipts folder and where updates come from stay
         cfg = copy.deepcopy(self.app.config)
         cfg["ui"]["remote_read_only"] = True; cfg["ui"]["lock_minutes"] = 999

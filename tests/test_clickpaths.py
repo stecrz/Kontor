@@ -491,6 +491,9 @@ class Case:
         low = random.Random("height %d" % seed)
         if not fixed and self.device == "mac" and seed not in FOUND_CLICKS and low.random() < 0.25:
             self.size = (self.size[0], low.choice(LOW_HEIGHTS))
+        # Umsätze & Belege: now and then at night a few rows chosen and the side window of the selection ("Beleg hinzufügen …"),
+        # drawn from the number alone as above
+        self.selects = not fixed and seed not in FOUND_CLICKS and random.Random("selection %d" % seed).random() < 0.5
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
@@ -1049,6 +1052,8 @@ class Walk:
         looked at, closed (Esc, its ✕ or a click beside it) and, now and then, opened again: it shows what it showed."""
         if self.tab() not in SHOWING:
             return self.do_page()
+        if self.c.selects and self.tab() == "transactions" and self.rnd.random() < 0.35 and self.select():
+            return
         got = self.pick("""[...document.querySelectorAll('#main td, #main th, #main .nm, #main .ov-card, #main .kpi, #main .cf-heat-c, #main .cf-heat-n, #main .cf-br-row, #main a.ka-tx, #main [tabindex="0"], #main .card[data-im]')]
             .filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()) && getComputedStyle(el).cursor === 'pointer' && !el.querySelector('input, select, textarea, button') && !el.closest('input, select, textarea, button, label, .bk-rej, [data-cmd-s]'))""")
         if not got:
@@ -1070,6 +1075,35 @@ class Walk:
             self.note("→ " + self.js("location.hash"))
         if self.settle():
             self.check()
+
+    def select(self):
+        """Umsätze & Belege: a few rows chosen by their checkboxes, then "Beleg hinzufügen …" above them -- the side window of
+        the selection lists each of them (up to 100) and is looked at, closed and opened again as any other. False: no rows."""
+        n = min(12, self.js("document.querySelectorAll('#ums-table tbody input.sel').length") or 0)
+        if not n:
+            return False
+        rows = self.rnd.sample(range(n), self.rnd.randint(1, min(3, n)))
+        for i in rows:
+            loc = self.pg.locator("#ums-table tbody input.sel").nth(i)
+            loc.tap(timeout=4000) if self.mobile else loc.click(timeout=4000)
+            self.settle()
+        self.note("%d Zeile(n) gewählt" % len(rows))
+        if not self.js("!!document.querySelector('#bulk-beleg') && S.sel.size > 0"):
+            self.problem("über der Auswahl fehlt „Beleg hinzufügen …“")
+            return True
+        self.js("() => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); document.querySelector('#bulk-beleg').dataset.cp = '1'; }")
+        self.note("Beleg hinzufügen …")
+        if not self.press("click"):
+            return True
+        if not self.until(DRAWER_READY + " && !!document.querySelector('#drawer [data-ex=\"transactions.selection\"]')", 4):
+            self.problem("das Seitenfenster der Auswahl öffnet nicht")
+            return True
+        self.settle()
+        got = self.js("[document.querySelectorAll('#drawer .dr-tx tbody tr').length, UMS.transactions.filter(u => S.sel.has(u.id)).length]")
+        if got[0] != min(got[1], 100):
+            self.problem("das Seitenfenster der Auswahl zeigt %d von %d gewählten Umsätzen" % tuple(got))
+        self.drawer("#bulk-beleg")
+        return True
 
     def drawer(self, path, how_opened="click"):
         """The side window: inside the window, readable; a folded part opened; closed by Esc, its ✕ or a click beside it -- then

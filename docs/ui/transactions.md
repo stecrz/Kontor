@@ -75,8 +75,8 @@ list, balances and reports after the next rebuild; changed or deleted only in Mo
 ## transactions.table — Umsätze
 One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
 Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
-Checkbox: selection for assigning one category to several at once (the bar above names how many are selected and "Summe" = their
-sum). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
+Checkbox: selection – the bar above: how many, "Summe" = their sum, one category for all (not for one Kontor only plans), "Beleg
+hinzufügen …" (transactions.selection). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
 row's details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow for the year in four
 digits). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
 while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
@@ -116,4 +116,14 @@ from ("aus MoneyMoney", or assigned in Kontor and waiting to be written); Status
 ticked in MoneyMoney; ID = MoneyMoney's id of the transaction. "Belege (N)": N receipts linked; each with its file name, tag "Mac"
 = a link to a file outside the receipt folder (the file stays where it is), its size in KB (files in the folder) or "iCloud, nicht
 geladen" / "fehlt" (linked file not on the Mac / not found), and the user's note below it. Below: ways to add a file (upload up to
-60 MB, a file already in the receipt folder, or a link to a file on the Mac).
+60 MB, a file already in the receipt folder, or a link to a file on the Mac). The field with "In MoneyMoney eintragen" sets or changes the category in MoneyMoney –
+for every transaction in MoneyMoney, with a category or without, as for a selection (not for one Kontor only plans); a category
+MoneyMoney shows that Kontor did not set is replaced only after a question.
+
+## transactions.selection — Beleg für mehrere Umsätze (Seitenfenster)
+The transactions selected on the page (checkboxes), earliest first: their number · Summe = their sum (as in the bar above the
+table); each with booking date, counterparty, purpose, amount and – green – the number of receipts it has already (the first 100
+listed, the rest named). Below: the same ways to add a receipt as for one transaction (upload up to 60 MB, a file already in the
+receipt folder, a link to a file on the Mac) – for all of them at once: an uploaded file is stored once in the receipt folder
+(named after the earliest of them, in its subfolder) and linked to each; a transaction it is linked to already gets no second link.
+Removing it from one transaction leaves the file for the others ("delete the file too" only takes it with the last link).

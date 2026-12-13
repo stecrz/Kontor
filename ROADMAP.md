@@ -902,6 +902,16 @@ anhängen – nie löschen.
   weg); Kontor bucht beide Kapitalkonten selbst aus der Überweisung (Kontor würde selbst entscheiden, was eine Zahlung ist);
   Spiegelbuchung sofort und „Geld unterwegs“ nachträglich im Wert der Beteiligung (vor der Gutschrift nicht zu erkennen – der
   Monatswert wäre erst zu niedrig gebucht und müsste korrigiert werden). (umgesetzt in 3.18.64)
+- **Umsätze & Belege: Auswahl und einzelner Umsatz gleich** (Nutzer, 2026-12-13): Mit mehreren ausgewählten Umsätzen soll mehr gehen
+  als die Kategorie – vor allem ein Beleg für alle (eine Rechnung für mehrere Zahlungen): hochgeladen nur einmal abgelegt und mehrfach
+  verknüpft, als Verknüpfung (Datei auf dem Mac) mehrfach verwiesen. Umgekehrt soll das Seitenfenster eines Umsatzes die Kategorie
+  ändern können wie die Auswahl – auch bei einem, der schon eine hat (es bot das Feld nur bei Umsätzen auf Liquiditätskonten an, die
+  Auswahl bei allen). Umgesetzt: „Beleg hinzufügen …“ über der Auswahl öffnet ihr Seitenfenster mit denselben Wegen wie beim
+  einzelnen Umsatz (Datei ziehen, wählen, Foto, Datei aus dem Belegordner, Datei auf dem Mac); das Kategoriefeld im Seitenfenster
+  gilt für jeden Umsatz aus MoneyMoney. Selbst entschieden (zurückzunehmen auf Wunsch): die Kategorie bleibt direkt in der Leiste
+  über der Auswahl (ein Klick weniger, nichts doppelt), das Seitenfenster der Auswahl ist nur für den Beleg; die Datei liegt im
+  Unterordner des frühesten ausgewählten Umsatzes und trägt seinen Namen; ein Umsatz, der die Datei schon hat, bekommt keinen
+  zweiten Verweis; geplante Buchungen (noch nicht in MoneyMoney) bekommen keine Kategorie, wohl aber Belege. (umgesetzt in 3.18.66)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

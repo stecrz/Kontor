@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.66 (2026-12-13 19:56)
+- Umsätze & Belege: Beleg für mehrere ausgewählte Umsätze – einmal abgelegt, mit jedem verknüpft
+- Umsätze & Belege: Kategorie im Seitenfenster bei jedem Umsatz änderbar, wie bei der Auswahl
+- Entwicklung: Belege für eine Auswahl in Bearbeitungsfolgen und Klickpfaden des Nachtlaufs
+
 ## 3.18.65 (2026-12-13 19:45)
 - Fahrplan: Version beim Kontenspiegel-Eintrag berichtigt
 

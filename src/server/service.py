@@ -6258,23 +6258,45 @@ def make_handler(app: App):
             def tx_of(body):
                 return receipt_tx(app, body.get("tx_id"), ums)
 
+            def txs_of(body):
+                """tx_ids: one file for several transactions (a selection on the page) -- each must be one Kontor holds, else
+                nothing is linked; None: one transaction (tx_id) as before."""
+                if body.get("tx_ids") is None:
+                    return None
+                ids = id_list(body.get("tx_ids"))
+                if not ids:
+                    raise ValueError(tr("s_keine_umsaetze_angegeben"))
+                if len(ids) > 2000:
+                    raise ValueError(tr("s_hoechstens_2000"))
+                return [receipt_tx(app, i, ums) for i in ids]
+
             if path == "/api/receipts/upload":
                 try:
                     data = base64.b64decode(str(body.get("content") or ""), validate=True)
                 except Exception:
                     raise ValueError(tr("s_dateiinhalt_unlesbar"))
-                e = bl.add_bytes(tx_of(body), str(body.get("file_name") or "Beleg"), data, str(body.get("note") or ""))
+                txs = txs_of(body)
+                if txs is None:
+                    e = bl.add_bytes(tx_of(body), str(body.get("file_name") or "Beleg"), data, str(body.get("note") or ""))
+                    got = [e]
+                else:
+                    got = bl.add_bytes_to(txs, str(body.get("file_name") or "Beleg"), data, str(body.get("note") or ""))
                 # linked in Kontor only -- a receipt's path is never written into MoneyMoney (decided 22.11.2026)
-                log.info("Receipt %s (%d KB)", "linked to the same file in the folder" if e.get("same") else "stored", len(data) // 1024)
-                return self._json(200, {"ok": True, "entry": e})
+                log.info("Receipt %s (%d KB)%s", "linked to the same file in the folder" if got[0].get("same") else "stored", len(data) // 1024,
+                         ", linked to %d transactions" % len(got) if len(got) > 1 else "")
+                return self._json(200, {"ok": True, "entry": got[0], **({"entries": got} if txs is not None else {})})
             if path == "/api/receipts/link":
                 if body.get("external") and not local:            # a file outside the receipts folder: only chosen at the Mac
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                txs, where, note = txs_of(body), str(body.get("path") or ""), str(body.get("note") or "")
+                if txs is not None:
+                    got = [dict(e, status=file_status(e["path"])) if e.get("external") else e for e in bl.link_many(txs, where, bool(body.get("external")), note)]
+                    return self._json(200, {"ok": True, "entry": got[0], "entries": got})
                 if body.get("external"):
-                    e = dict(bl.link_external(tx_of(body), str(body.get("path") or ""), str(body.get("note") or "")))
+                    e = dict(bl.link_external(tx_of(body), where, note))
                     e["status"] = file_status(e["path"])
                 else:
-                    e = bl.link_existing(tx_of(body), str(body.get("path") or ""), str(body.get("note") or ""))
+                    e = bl.link_existing(tx_of(body), where, note)
                 return self._json(200, {"ok": True, "entry": e})
             if path == "/api/receipts/remove":
                 ok = bl.remove(str(body.get("id") or ""), bool(body.get("delete_file")))

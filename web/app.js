@@ -6589,7 +6589,7 @@ async function vUmsaetze() {
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
     ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${umsColsPop()}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
-  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
+  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
   h += umsTable(f);
   if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;
   return h + '</div></div>';
@@ -6622,26 +6622,57 @@ async function openDrawer(txId) {
   const d = $('#drawer');
   d.innerHTML = `${CLOSE_BTN}<h2>${esc(u.name)}</h2><div data-ex="transactions.detail">
     <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div class="pre">${esc(u.purpose) || '–'}</div>${txDetails(more)}<div>${t('kategorie')}</div><div>${u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`}${u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : ''}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
-    ${u.needs !== false ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
+    ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
     <h3>${t('belege_n', mine.length)}</h3>
     ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
-    <div class="drop" id="dr-drop" style="margin-top:12px">${t('datei_hierher_ziehen')}<br><button id="dr-pick" class="small" style="margin-top:8px">${t('datei_waehlen')}</button> <button id="dr-cam" class="small secondary" style="margin-top:8px">${t('foto_aufnehmen')}</button><div class="small muted" style="margin-top:6px">${t('pdf_bilder_e_mails_office')}</div></div>
-    ${free.length ? `<h3>${t('vorhandene_datei_aus_dem_belegordner')}</h3><div class="row tight"><select id="dr-free" style="max-width:300px">${free.map(x => `<option value="${esc(x.path)}">${esc(x.path)}</option>`).join('')}</select><button id="dr-link" class="small secondary">${t('zuordnen')}</button></div>` : ''}
-    <h3>${t('datei_auf_dem_mac_verknuepfen', hq('documents'))}</h3><div class="row tight"><input type="text" id="dr-ext" placeholder="${t('pfad_z_b_library_mobile')}" style="flex:1;min-width:220px">${st.local ? `<button id="dr-ext-pick" class="small secondary">${t('datei_waehlen_2')}</button>` : ''}<button id="dr-ext-link" class="small secondary">${t('verknuepfen')}</button></div><div class="small muted">${t('die_datei_bleibt_wo_sie')}</div></div>`;
+    ${attachHTML(free)}</div>`;
   d.classList.add('open');
   $('.close', d).onclick = closeDrawer;
-  $('#dr-pick', d).onclick = () => pickFiles(txId, false);
-  $('#dr-cam', d).onclick = () => pickFiles(txId, true);
-  const dz = $('#dr-drop', d);
-  dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
-  dz.ondrop = async e => { e.preventDefault(); dz.classList.remove('over'); await uploadFiles(txId, e.dataTransfer.files); };
-  const lk = $('#dr-link', d); if (lk) lk.onclick = async () => { try { await api('/api/receipts/link', {tx_id: txId, path: $('#dr-free', d).value}); toast(t('zugeordnet')); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
+  attachBind(d, txId, u.name);
   $$('.bl-del', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const del = ent && ent.external ? false : confirm(t('zuordnung_entfernen_datei_auch_loesche')); try { await api('/api/receipts/remove', {id, delete_file: del}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
-  const ep = $('#dr-ext-pick', d); if (ep) ep.onclick = async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('beleg_fuer') + u.name}); if (r.ok) $('#dr-ext', d).value = r.path; else toast(r.text); } catch (er) { toast(er.message, 5000); } };
-  const el = $('#dr-ext-link', d); if (el) el.onclick = async () => { const pfad = $('#dr-ext', d).value.trim(); if (!pfad) return toast(t('pfad_fehlt')); try { await api('/api/receipts/link', {tx_id: txId, path: pfad, external: true}); toast(t('verknuepft')); await refreshUms(txId); } catch (er) { toast(er.message, 6000); } };
   $$('.bl-note', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const n = prompt(t('notiz_zum_beleg'), ent.note || ''); if (n === null) return; try { await api('/api/receipts/update', {id, note: n}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   $$('.bl-show', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); try { await api('/api/receipts/open', {path: ent.path}); } catch (er) { toast(er.message, 4000); } });
-  const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
+  const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat, {wait: true}); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
+}
+// What a receipt goes to: one transaction (its id) or a selection (their ids -- one file for all: stored once, linked to each)
+const txTarget = to => Array.isArray(to) ? {tx_ids: to} : {tx_id: to};
+async function refreshTo(to) { if (!Array.isArray(to)) return refreshUms(to); await route(); await openSelDrawer(); }
+const linkedMsg = (to, r, one, name) => Array.isArray(to) ? tn('beleg_mit_n', (r.entries || []).length, name) : one;          // (a toast is text)
+// the ways to give a receipt, in the side panel of a transaction and of a selection: a file dropped, chosen or photographed, one of
+// the receipts folder, one on the Mac linked
+function attachHTML(free, many) {
+  const st = S.STATUS;
+  return `<div class="drop" id="dr-drop" style="margin-top:12px">${t('datei_hierher_ziehen')}<br><button id="dr-pick" class="small" style="margin-top:8px">${t('datei_waehlen')}</button> <button id="dr-cam" class="small secondary" style="margin-top:8px">${t('foto_aufnehmen')}</button><div class="small muted" style="margin-top:6px">${t(many ? 'pdf_bilder_mehrere' : 'pdf_bilder_e_mails_office')}</div></div>
+    ${free.length ? `<h3>${t('vorhandene_datei_aus_dem_belegordner')}</h3><div class="row tight"><select id="dr-free" style="max-width:300px">${free.map(x => `<option value="${esc(x.path)}">${esc(x.path)}</option>`).join('')}</select><button id="dr-link" class="small secondary">${t('zuordnen')}</button></div>` : ''}
+    <h3>${t('datei_auf_dem_mac_verknuepfen', hq('documents'))}</h3><div class="row tight"><input type="text" id="dr-ext" placeholder="${t('pfad_z_b_library_mobile')}" style="flex:1;min-width:220px">${st.local ? `<button id="dr-ext-pick" class="small secondary">${t('datei_waehlen_2')}</button>` : ''}<button id="dr-ext-link" class="small secondary">${t('verknuepfen')}</button></div><div class="small muted">${t('die_datei_bleibt_wo_sie')}</div>`;
+}
+function attachBind(d, to, name) {
+  $('#dr-pick', d).onclick = () => pickFiles(to, false);
+  $('#dr-cam', d).onclick = () => pickFiles(to, true);
+  const dz = $('#dr-drop', d);
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
+  dz.ondrop = async e => { e.preventDefault(); dz.classList.remove('over'); await uploadFiles(to, e.dataTransfer.files); };
+  const lk = $('#dr-link', d); if (lk) lk.onclick = async () => { const pfad = $('#dr-free', d).value; try { const r = await api('/api/receipts/link', Object.assign(txTarget(to), {path: pfad})); toast(linkedMsg(to, r, t('zugeordnet'), pfad.split('/').pop())); await refreshTo(to); } catch (e) { toast(e.message, 5000); } };
+  const ep = $('#dr-ext-pick', d); if (ep) ep.onclick = async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('beleg_fuer') + name}); if (r.ok) $('#dr-ext', d).value = r.path; else toast(r.text); } catch (er) { toast(er.message, 5000); } };
+  const el = $('#dr-ext-link', d); if (el) el.onclick = async () => { const pfad = $('#dr-ext', d).value.trim(); if (!pfad) return toast(t('pfad_fehlt')); try { const r = await api('/api/receipts/link', Object.assign(txTarget(to), {path: pfad, external: true})); toast(linkedMsg(to, r, t('verknuepft'), pfad.split('/').pop())); await refreshTo(to); } catch (er) { toast(er.message, 6000); } };
+}
+// The side panel of the selection on „Umsätze & Belege“: one receipt for all of them (one invoice for several payments) -- the same
+// ways as for one transaction; the file is stored once and linked to each. The selected rows on the page, earliest first.
+const SEL_LIST = 100;
+async function openSelDrawer() {
+  const rows = UMS.transactions.filter(u => S.sel.has(u.id)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id), ids = rows.map(u => u.id);
+  if (!ids.length) return closeDrawer();
+  const bl = await api('/api/receipts?files=1'), free = bl.files.filter(x => !x.linked), d = $('#drawer');
+  DRW.key = 'sel';
+  d.innerHTML = `${CLOSE_BTN}<h2>${tn('beleg_fuer_n', ids.length)}</h2><div data-ex="transactions.selection">
+    <div class="note">${tn('cf_tx_n', ids.length, selSum())}</div>
+    <div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
+    + rows.slice(0, SEL_LIST).map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}${u.receipts ? ` <span class="pill ok" title="${esc(tn('n_belege', u.receipts))}">${u.receipts}</span>` : ''}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('')
+    + `</tbody></table></div>${rows.length > SEL_LIST ? `<div class="muted small">${esc(t('cf_tx_teil', F0(SEL_LIST), F0(rows.length)))}</div>` : ''}
+    ${attachHTML(free, true)}</div>`;
+  d.classList.add('open');
+  $('.close', d).onclick = closeDrawer;
+  attachBind(d, ids, tn('n_umsaetze', ids.length));
 }
 function closeDrawer() { $('#drawer').classList.remove('open'); DRW.key = null; }
 // which drawer is open; a click on the row that opened it closes it (the click outside closes it first -- it must not reopen)
@@ -6781,23 +6812,23 @@ async function belegeApi(path, body) {
   }
 }
 async function refreshUms(txId) { await route(); if (txId != null) await openDrawer(txId); }
-function pickFiles(txId, camera) {
+function pickFiles(to, camera) {
   const inp = $('#file-input'); inp.value = '';
   if (camera) { inp.setAttribute('accept', 'image/*'); inp.setAttribute('capture', 'environment'); } else { inp.setAttribute('accept', '.pdf,.png,.jpg,.jpeg,.heic,.gif,.txt,.csv,.xlsx,.docx,.eml,.msg,.zip'); inp.removeAttribute('capture'); }
-  inp.onchange = async () => { await uploadFiles(txId, inp.files); };
+  inp.onchange = async () => { await uploadFiles(to, inp.files); };
   inp.click();
 }
-async function uploadFiles(txId, files) {
+async function uploadFiles(to, files) {          // to: a transaction's id, or the ids of a selection (each file stored once, linked to all)
   for (const f of files) {
     if (f.size > 60 * 1024 * 1024) { toast(f.name + t('zu_gross_max_60_mb'), 5000); continue; }
     toast(t('lade') + f.name + ELL, 60000);
     try {
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
-      const r = await belegeApi('/api/receipts/upload', {tx_id: txId, file_name: f.name, content: b64});
-      toast(t(r.entry && r.entry.same ? 'datei_schon_da' : 'datei_abgelegt', f.name));
+      const r = await belegeApi('/api/receipts/upload', Object.assign(txTarget(to), {file_name: f.name, content: b64}));
+      toast(linkedMsg(to, r, t(r.entry && r.entry.same ? 'datei_schon_da' : 'datei_abgelegt', f.name), f.name));
     } catch (e) { toast(t('fehler_3') + e.message, 6000); }
   }
-  await refreshUms(txId);
+  await refreshTo(to);
 }
 
 // ---------------------------------------------------------------- Regeln
@@ -9007,7 +9038,9 @@ function bind(main) {
     selAllSays(tbl);
   }
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });
-  const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(); if (!kat) return toast(t('kategorie_waehlen')); if (!confirm(t(S.sel.size === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', S.sel.size, kat))) return; try { const r = await assignCats([...S.sel], kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
+  const bb = $('#bulk-beleg', main); if (bb) bb.addEventListener('click', () => { if (!drawerAgain('sel')) openSelDrawer().catch(e => toast(e.message, 5000)); });          // (a second click closes it, as on a row)
+  const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(), ids = [...S.sel].filter(i => i > 0); if (!kat) return toast(t('kategorie_waehlen')); if (!ids.length) return toast(t('kategorie_nur_mm'), 5000);          // (a booking Kontor plans: not in MoneyMoney yet)
+    if (!confirm(t(ids.length === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', ids.length, kat))) return; try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
   const be = $('#bl-export', main); if (be) be.addEventListener('click', async () => { const [pf, pt] = ufRange(uf), jahr = prompt(t('jahr_leer_alle'), kzPeriodValue({from: pf, to: pt}).match(/^\d{4}$/) ? pf.slice(0, 4) : new Date().getFullYear()); if (jahr === null) return; try { const r = await belegeApi('/api/receipts/export', {year: jahr, entity: uf.entity}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } });
 

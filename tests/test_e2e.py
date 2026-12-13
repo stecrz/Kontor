@@ -6093,6 +6093,87 @@ class FeatureTests(_AppBase):
         self.assertEqual((code, [(v["name"], v["uuid"], v["count"], v["certain"]) for v in r["preview"]]),
                          (200, [("Depot", F.uid("priv.depot"), 1, True), ("Hausbank Giro", F.uid("priv.giro"), 1, True)]))
 
+    def test_receipt_for_several_transactions(self):
+        """One receipt for a selection (one invoice for several payments): uploaded, the file is stored once and linked to each;
+        one linked to it already gets no second link; out of the receipts folder or linked at the Mac the same; one id Kontor
+        does not hold (or none at all) and nothing is linked; taken off one, the file stays for the others."""
+        self.login(); self.run_and_wait()
+        code, u = self.call("/api/transactions?entity=" + F.uid("priv") + "&limit=50")
+        a, b, c = [x for x in u["transactions"] if x["id"] > 0][:3]
+        b64 = base64.b64encode(b"%PDF-1.4 Sammelrechnung").decode()
+        files = lambda: sorted(os.path.join(r, n) for r, _d, ns in os.walk(self.belege) for n in ns)
+        # one of them Kontor does not hold, or no id: refused, nothing stored or linked
+        for bad in ([a["id"], 10 ** 12], [a["id"], "x"], [], "5", [a["id"], None]):
+            code, r = self.call("/api/receipts/upload", {"tx_ids": bad, "file_name": "r.pdf", "content": b64, "create_folder": True})
+            self.assertEqual(code, 400, (bad, r))
+        self.assertEqual(self.call("/api/receipts")[1]["entry_list"], [])
+        self.assertEqual(self.call("/api/receipts/upload", {"tx_ids": list(range(1, 2002)), "file_name": "r.pdf", "content": b64})[0], 400)
+        # a was given the invoice before; now a, b and c (b twice): one file, one entry each, a keeps its one
+        code, r = self.call("/api/receipts/upload", {"tx_id": a["id"], "file_name": "r.pdf", "content": b64, "create_folder": True})
+        self.assertEqual(code, 200, r); first = r["entry"]
+        code, r = self.call("/api/receipts/upload", {"tx_ids": [b["id"], a["id"], b["id"], c["id"]], "file_name": "Sammel.pdf", "content": b64})
+        self.assertEqual(code, 200, r)
+        self.assertEqual([e["tx_id"] for e in r["entries"]], [b["id"], a["id"], c["id"]])
+        self.assertEqual([e.get("same") for e in r["entries"]], ["linked", "had", "linked"])
+        self.assertEqual({e["path"] for e in r["entries"]}, {first["path"]}); self.assertEqual(len(files()), 1)
+        self.assertEqual(r["entries"][1]["id"], first["id"])
+        code, r = self.call("/api/receipts/upload", {"tx_ids": [a["id"], b["id"], c["id"]], "file_name": "r.pdf", "content": b64})
+        self.assertEqual([e.get("same") for e in r["entries"]], ["had", "had", "had"]); self.assertEqual(len(files()), 1)    # all have it: nothing new
+        counts = {x["id"]: x["receipts"] for x in self.call("/api/transactions?entity=" + F.uid("priv") + "&limit=50")[1]["transactions"]}
+        self.assertEqual([counts[a["id"]], counts[b["id"]], counts[c["id"]]], [1, 1, 1])
+        # new bytes for all three: stored once, under the first transaction's name
+        code, r = self.call("/api/receipts/upload", {"tx_ids": [c["id"], a["id"], b["id"]], "file_name": "Neu.pdf", "content": base64.b64encode(b"%PDF-1.4 neu").decode()})
+        self.assertEqual(code, 200, r); self.assertEqual(len(files()), 2)
+        self.assertEqual([e.get("same") for e in r["entries"]], [None, "linked", "linked"])
+        self.assertTrue(os.path.basename(r["entries"][0]["path"]).startswith(c["date"]))
+        neu = r["entries"]
+        # taken off two of them with the file: it stays for the third; with the last link it goes
+        for e in neu[:2]:
+            self.assertTrue(self.call("/api/receipts/remove", {"id": e["id"], "delete_file": True})[1]["ok"])
+            self.assertTrue(os.path.isfile(os.path.join(self.belege, neu[2]["path"])))
+        self.call("/api/receipts/remove", {"id": neu[2]["id"], "delete_file": True})
+        self.assertFalse(os.path.exists(os.path.join(self.belege, neu[2]["path"]))); self.assertEqual(len(files()), 1)
+        # a file of the receipts folder for all of them -- and a way out of the folder refused, nothing linked
+        os.makedirs(os.path.join(self.belege, "2026"), exist_ok=True)
+        with open(os.path.join(self.belege, "2026", "Vertrag.pdf"), "wb") as f:
+            f.write(b"%PDF-1.4 Vertrag")
+        before = len(self.call("/api/receipts")[1]["entry_list"])
+        self.assertEqual(self.call("/api/receipts/link", {"tx_ids": [a["id"], b["id"]], "path": "../../etc/passwd"})[0], 400)
+        self.assertEqual(self.call("/api/receipts/link", {"tx_ids": [a["id"], 10 ** 12], "path": "2026/Vertrag.pdf"})[0], 400)
+        self.assertEqual(len(self.call("/api/receipts")[1]["entry_list"]), before)
+        code, r = self.call("/api/receipts/link", {"tx_ids": [a["id"], b["id"]], "path": "2026/Vertrag.pdf"})
+        self.assertEqual(code, 200, r); self.assertEqual({e["path"] for e in r["entries"]}, {"2026/Vertrag.pdf"})
+        code, r = self.call("/api/receipts/link", {"tx_ids": [a["id"], b["id"], c["id"]], "path": "2026/Vertrag.pdf"})
+        self.assertEqual([e.get("same") for e in r["entries"]], ["had", "had", None])
+        # a file on the Mac for all of them (only at the Mac): linked, never copied
+        other = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, other, True)
+        ext = os.path.join(other, "Police.pdf")
+        with open(ext, "wb") as f:
+            f.write(b"%PDF-1.4 Police")
+        code, r = self.call("/api/receipts/link", {"tx_ids": [a["id"], c["id"]], "path": ext, "external": True})
+        self.assertEqual(code, 200, r)
+        self.assertTrue(all(e["external"] and e["status"] == "ok" and e["path"] == ext for e in r["entries"]))
+        self.assertEqual(self.call("/api/receipts/link", {"tx_ids": [a["id"], c["id"]], "path": os.path.join(self.dir, "x.pdf"), "external": True})[0], 400)
+        self.assertEqual(len(files()), 2)                                   # (the folder: the invoice and the contract)
+        self.assertEqual(open(ext, "rb").read(), b"%PDF-1.4 Police")
+        # a file of the receipts folder chosen as a file on the Mac (the folder outside the data folder, as on the Mac): who has it
+        # already gets no second link, and taken off one of them "with the file", it stays while the others link it
+        import receipts
+        top = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, top, True)
+        bl = receipts.Belege(F.new_store(os.path.join(top, "Daten")), {"receipts": {"folder": os.path.join(top, "Belege")}})
+        tx = lambda i: {"id": i, "date": "2026-03-0%d" % i, "amount": -10.0, "name": "Shop", "account": "k", "entity": "e", "entity_name": "Privat"}
+        os.makedirs(os.path.join(top, "Belege", "2026")); vertrag = os.path.join(top, "Belege", "2026", "Vertrag.pdf")
+        with open(vertrag, "wb") as f:
+            f.write(b"%PDF-1.4 Vertrag")
+        self.assertEqual([e.get("same") for e in bl.link_many([tx(1), tx(2)], "2026/Vertrag.pdf", False)], [None, None])
+        got = bl.link_many([tx(1), tx(3)], vertrag, True)
+        self.assertEqual([(e.get("same"), bool(e.get("external"))) for e in got], [("had", False), (None, True)])
+        mine = [e for e in bl.entries() if e["tx_id"] == 1]
+        self.assertTrue(bl.remove(mine[0]["id"], delete_file=True)); self.assertTrue(os.path.isfile(vertrag))      # 2 and 3 still link it
+        for e in list(bl.entries()):          # 2 (the folder's link: 3 still links it), then 3 (a link from outside never deletes)
+            bl.remove(e["id"], delete_file=True)
+        self.assertEqual(bl.entries(), []); self.assertTrue(os.path.isfile(vertrag))
+
     def test_external_receipt_link(self):
         self.login(); self.run_and_wait()
         code, u = self.call("/api/transactions?q=supermarkt&entity=" + F.uid("priv")); tx = u["transactions"][0]
@@ -9992,6 +10073,60 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual(pg.evaluate(toast), "")
         errors = self._page(check, errors_expected=True)
         self.assertEqual(len(errors), 2, errors); self.assertIn("Der Mac antwortet nicht", errors[0])
+
+    def test_receipt_for_a_selection(self):
+        """Umsätze & Belege: "Beleg hinzufügen …" above a selection opens its side panel -- the selected transactions, earliest
+        first, and the same ways to add a receipt as for one; a file chosen there is stored once and linked to each. A second
+        click on the button closes it. The side panel of one transaction sets or changes the category of every transaction in
+        MoneyMoney (as the selection does), also one that has one already and one that needs none."""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+            rows = pg.locator("#ums-table tbody tr")
+            ids = []
+            for i in (4, 1, 2):
+                rows.nth(i).locator("input.sel").check(); ids.append(int(rows.nth(i).get_attribute("data-id"))); pg.wait_for_timeout(150)
+            pg.wait_for_selector("#bulk-beleg"); pg.click("#bulk-beleg"); pg.wait_for_selector("#drawer.open [data-ex='transactions.selection']")
+            self.assertEqual(pg.inner_text("#drawer h2"), "Beleg für 3 Umsätze")
+            dates = pg.evaluate("[...document.querySelectorAll('#drawer .dr-tx tr td:first-child')].map(td => td.textContent)")
+            self.assertEqual(len(dates), 3)
+            self.assertEqual(dates, sorted(dates, key=lambda d: d.split(".")[::-1]))
+            for sel in ("#dr-drop", "#dr-pick", "#dr-cam", "#dr-ext", "#dr-ext-link"):
+                self.assertTrue(pg.is_visible(sel), sel)
+            path = os.path.join(tempfile.mkdtemp(), "Sammelrechnung.pdf")
+            with open(path, "wb") as f:
+                f.write(b"%PDF-1.4 sammel")
+            with pg.expect_file_chooser() as fc:
+                pg.click("#dr-pick")
+            fc.value.set_files(path)
+            until(pg, "document.querySelector('#toast').textContent === 'Sammelrechnung.pdf mit 3 Umsätzen verknüpft'", 20)
+            until(pg, "document.querySelectorAll('#drawer .dr-tx .pill.ok').length === 3", 20)
+            entries = (store.load("receipts.json") or {}).get("entry_list") or app.store.load("receipts.json")["entry_list"]
+            self.assertEqual(sorted(e["tx_id"] for e in entries), sorted(ids))
+            self.assertEqual(len({e["path"] for e in entries}), 1)
+            folder = (store.load("config.json") or {})["receipts"]["folder"]
+            self.assertEqual(len([n for _r, _d, ns in os.walk(folder) for n in ns]), 1)
+            pg.click("#bulk-beleg"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+            pg.click("#bulk-beleg"); pg.wait_for_selector("#drawer.open [data-ex='transactions.selection']")
+            pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+            # one transaction: the category field for one with a category, for one that needs none -- never for one Kontor plans
+            got = pg.evaluate("""(async () => { const out = [];
+                for (const u of [UMS.transactions.find(x => x.id > 0 && x.category && x.needs), UMS.transactions.find(x => x.id > 0 && x.needs === false), UMS.transactions.find(x => x.id <= 0)]) {
+                  if (!u) { out.push(null); continue; } await openDrawer(u.id); out.push(!!document.querySelector('#drawer #dr-kat')); closeDrawer(); }
+                return out; })()""")
+            self.assertEqual(got[:2], [True, True])
+            self.assertIn(got[2], (False, None))
+            # only bookings Kontor plans chosen: no category for them (not in MoneyMoney yet) -- said, nothing asked or written
+            planned = pg.evaluate("UMS.transactions.filter(u => u.id <= 0).map(u => u.id)")
+            if planned:
+                pg.evaluate("ids => { S.sel.clear(); S.sel.add(ids[0]); return route(); }", planned)
+                pg.wait_for_selector("#bulk-cat"); pg.fill("#bulk-cat", "Lebensmittel"); del dialogs[:]
+                pg.click("#bulk-cat-btn")
+                until(pg, "document.querySelector('#toast').textContent === t('kategorie_nur_mm')")
+                self.assertEqual(dialogs, [])
+
+        def confirmed_folder(cfg):
+            cfg.setdefault("receipts", {})["folder_confirmed"] = True       # (the page's questions go unanswered here: "no")
+        self._page(check, change=confirmed_folder)
 
     def test_single_places(self):
         def check(pg, app, store, dialogs):
