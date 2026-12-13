@@ -866,6 +866,16 @@ class Walk:
             self.problem("Filter: nicht genau einer offen (%s)" % (k or "keiner"))
             return
         self.check()
+        # now and then the page moves under the open panel -- something above its button drawn late (the chart over the
+        # transactions on a slow machine, CI 3.18.44): a box of some height comes in above its row; the checks below must hold
+        # then as well (it is put at its button again), and after the box is gone
+        shift = self.rnd.random() < 0.25 and self.js("""([k, h]) => { const d = document.getElementById(k), row = d.parentElement; if (!row || !row.parentElement) return false;
+            const x = document.createElement('div'); x.id = 'cp-shift'; x.style.height = h + 'px'; row.parentElement.insertBefore(x, row); return true; }""",
+                                                       [k, self.rnd.choice([30, 120, 260, 520])])
+        if shift:                            # (waited for: at its button again -- the checks below say what does not hold)
+            self.note("Seite verschiebt sich unter dem Feld")
+            self.until("""k => { const d = document.getElementById(k), p = d && d.querySelector('.fpop-p'); if (!p) return true; const r = p.getBoundingClientRect(), s = d.querySelector('summary').getBoundingClientRect();
+                return Math.abs((r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom) - 6) <= 1.5 && (r.bottom <= innerHeight + 0.5 || p.scrollHeight > p.clientHeight + 1); }""", 3, k)
         out = self.js("k => { const r = document.querySelector('#' + k + ' .fpop-p').getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5 ? [r.left, r.right, innerWidth].map(Math.round) : null; }", k)
         if out:
             self.problem("Filter %s: das Feld reicht über das Fenster %s" % (k, out))
@@ -882,6 +892,8 @@ class Walk:
             return bad; }""", k)
         for x in out or []:
             self.problem("Filter %s: %s" % (k, x))
+        if shift:                            # the box gone again: the page as it was (the panel follows back, checked by the next step)
+            self.js("() => { const x = document.getElementById('cp-shift'); if (x) x.remove(); }")
         if self.rnd.random() < 0.6:          # a choice in it: the page is drawn anew, the filter stays open and says what holds
             if k == "kz-f-amount":
                 v = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000"])

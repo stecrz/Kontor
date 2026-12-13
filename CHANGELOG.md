@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.45 (2026-12-13 15:59)
+- Umsätze: Spalten- und Filterfelder bleiben im Fenster, wenn sich die Seite darunter noch aufbaut
+
 ## 3.18.44 (2026-12-13 15:22)
 - Umsätze: Filterknöpfe zeigen die Wahl sofort
 - Umsätze: Spalten-Menü am iPhone im Fenster und über der Tabelle

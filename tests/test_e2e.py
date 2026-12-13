@@ -10383,15 +10383,27 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # ... the columns' panel there: across the row, inside the window, over the table (the sticky first header cell, the
                 # tick for all, stood above it); where the window is too low for it, it scrolls inside
                 pg.click("#uf-f-cols summary"); pg.wait_for_selector("#uf-f-cols[open] .fpop-p")
-                pane = pg.evaluate("""() => { const p = document.querySelector('#uf-f-cols .fpop-p'), r = p.getBoundingClientRect(), miss = [];
+                pane_js = """() => { const p = document.querySelector('#uf-f-cols .fpop-p'), r = p.getBoundingClientRect(), miss = [];
                     for (let y = r.top + 4; y < Math.min(r.bottom, innerHeight) - 4; y += 16) for (let x = r.left + 4; x < r.right - 4; x += 24) {
                         const e = document.elementFromPoint(x, y); if (!e || !p.contains(e)) miss.push([Math.round(x), Math.round(y), e && (e.id || e.className)]); }
                     const sr = document.querySelector('#uf-f-cols summary').getBoundingClientRect();
-                    return {top: r.top, gap: r.top >= sr.bottom ? r.top - sr.bottom : sr.top - r.bottom, bar: document.querySelector('.topbar').getBoundingClientRect().bottom, left: r.left, right: r.right, bottom: r.bottom, inner: innerWidth, high: innerHeight, scrolls: p.scrollHeight > p.clientHeight + 1, miss: miss.slice(0, 5)}; }""")
-                self.assertGreaterEqual(pane["left"], 0, pane); self.assertLessEqual(pane["right"], pane["inner"], pane)
-                self.assertEqual(pane["miss"], [], {k: v for k, v in pane.items() if k != "miss"})
-                self.assertGreaterEqual(pane["top"], pane["bar"], pane); self.assertAlmostEqual(pane["gap"], 6, delta=1.5, msg=pane)     # at its button, below the bar
-                self.assertTrue(pane["bottom"] <= pane["high"] or pane["scrolls"], pane)
+                    return {top: r.top, gap: r.top >= sr.bottom ? r.top - sr.bottom : sr.top - r.bottom, bar: document.querySelector('.topbar').getBoundingClientRect().bottom, left: r.left, right: r.right, bottom: r.bottom, inner: innerWidth, high: innerHeight, scrolls: p.scrollHeight > p.clientHeight + 1, miss: miss.slice(0, 5)}; }"""
+
+                def pane_fits():
+                    pane = pg.evaluate(pane_js)
+                    self.assertGreaterEqual(pane["left"], 0, pane); self.assertLessEqual(pane["right"], pane["inner"], pane)
+                    self.assertEqual(pane["miss"], [], {k: v for k, v in pane.items() if k != "miss"})
+                    self.assertGreaterEqual(pane["top"], pane["bar"], pane); self.assertAlmostEqual(pane["gap"], 6, delta=1.5, msg=pane)     # at its button, below the bar
+                    self.assertTrue(pane["bottom"] <= pane["high"] or pane["scrolls"], pane)
+                pane_fits()
+                # ... and the page moving under it -- the chart above drawn late on a slow machine (CI, 3.18.44), gone, back --:
+                # at its button again, inside the window
+                for shown in ("none", ""):
+                    pg.evaluate("v => { document.querySelector('.ums-chart').style.display = v; }", shown)
+                    until(pg, """(() => { const d = document.querySelector('#uf-f-cols'), p = d.querySelector('.fpop-p'), r = p.getBoundingClientRect(), s = d.querySelector('summary').getBoundingClientRect();
+                        const gap = r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom; return Math.abs(gap - 6) <= 1.5 && r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom - 0.5
+                            && (r.bottom <= innerHeight + 0.5 || p.scrollHeight > p.clientHeight + 1); })()""", 5)
+                    pane_fits()
                 self.assertEqual(errors, [])
                 b.close()
         finally:

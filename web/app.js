@@ -5686,7 +5686,16 @@ const KEEP_OPEN = new Set();
 const keepOpen = k => KEEP_OPEN.has(k) ? ' open' : '';
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-keep]')) { if (d.open) KEEP_OPEN.add(d.dataset.keep); else KEEP_OPEN.delete(d.dataset.keep); } }, true);
 // a pop-up button (details.fpop): one open at a time; a click elsewhere closes it, Esc too (back on its button)
-document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) { $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); fpopPlace(d); } }, true);
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) { $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); fpopPlace(d); fpopWatch(d); } else if (d.matches && d.matches('details.fpop') && FPOP_RO && !$('details.fpop[open]')) FPOP_RO.disconnect(); }, true);
+// the page moving under an open panel -- something above its button drawn late (the chart over the transactions on a slow
+// machine), its own content growing -- puts it at its button again: it went with the row out of the window (CI, 3.18.44). Watched:
+// the panel and the boxes around its button up to the page (one of them changes its size whenever something above moves)
+const FPOP_RO = typeof ResizeObserver === 'function' ? new ResizeObserver(onResizeFrame(() => $$('details.fpop[open]').forEach(fpopPlace))) : null;
+function fpopWatch(d) {
+  if (!FPOP_RO) return;
+  FPOP_RO.disconnect(); const p = $('.fpop-p', d); if (p) FPOP_RO.observe(p);
+  for (let a = d.parentElement; a && a !== document.body; a = a.parentElement) FPOP_RO.observe(a);
+}
 // its panel inside the window, as a popover on the Mac: below its button, or above it where there is more room there (never under
 // the bar on top); taller than the room: it scrolls in itself -- it never makes the page longer (closed by a click elsewhere, the
 // page would jump back under that click and it would miss: the menu beside the page in a low window, a night, 3.18.40). A panel
