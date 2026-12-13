@@ -1703,7 +1703,7 @@ const I18N = {
 "ums_saldo_tip":["Kontostand nach dieser Buchung – rückwärts vom heutigen Stand gerechnet", "Balance after this booking – worked out backwards from today's balance"],
 "ua_breite":["Breite der Kontenliste", "Width of the account list"],
 "ua_tip":["Ziehen ändert die Breite, ganz nach links blendet die Kontenliste aus – Doppelklick ebenso", "Drag to change the width, all the way left hides the account list – a double-click too"],
-"ua_tip_zu":["Kontenliste einblenden: klicken oder nach rechts ziehen", "Show the account list: click or drag to the right"],
+"ua_einblenden":["Kontenliste einblenden", "Show the account list"],
 "uf_spalten":["Spalten", "Columns"],
 "uf_spalten_tip":["Angezeigte Spalten", "Columns shown"],
 "uf_spalten_standard":["Standard wiederherstellen", "Restore default"],

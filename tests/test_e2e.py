@@ -10635,6 +10635,78 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_account_list_hidden_and_shown(self):
+        """Umsätze & Belege, the account list: by default wide enough for a long name with a six-figure balance (a width only once
+        dragged: 250 kept before 3.18.57 was the default then); hidden by a double click or Enter on its edge it leaves no edge --
+        the list starts where the page's title starts -- and a button left of the area menu shows it again (the keyboard's place goes
+        along); in a narrow window no button. "Filter aufheben" also while an account is chosen: it clears the account, not the area."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        side = "JSON.parse(LS.get('kontor.umsSide') || 'null')"
+        vis = "(sel => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; })"
+        geo = """(() => { const L = s => document.querySelector(s).getBoundingClientRect().left;
+            return {lay: L('.ums-layout'), body: L('.ums-body'), wrap: L('#ums-table'), h1: L('.topbar h1'), btn: L('#ua-show'), ent: L('#uf-ent')}; })()"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector(".ums-accounts .ua-row"); quiet(pg)
+                self.assertEqual(round(pg.evaluate("document.querySelector('.ums-accounts').getBoundingClientRect().width")), 290)    # the default
+                self.assertFalse(pg.evaluate(vis + "('#ua-show')"))
+                # a long name with a six-figure balance, as deep as the list goes: neither cut
+                cut = pg.evaluate("""async () => { const k = S.DATA.accounts.filter(x => !x.group && x.area).sort((a, b) => b.depth - a.depth)[0];
+                    Object.assign(k, {name: 'Trade Republic Depot', balance_amount: -123456.78, currency: 'EUR'}); await route();
+                    const r = document.querySelector(`.ua-row[data-acc="${k.uuid}"]`), n = r.querySelector('.ua-name'), m = r.querySelector('.ua-sum');
+                    return [k.depth, n.scrollWidth > n.clientWidth, m.textContent, m.getBoundingClientRect().right <= r.getBoundingClientRect().right + 0.5]; }""")
+                self.assertGreaterEqual(cut[0], 2); self.assertFalse(cut[1], cut); self.assertIn("123.456,78", cut[2]); self.assertTrue(cut[3], cut)
+                # hidden by a double click on the edge: no edge, the list below the title, the button left of the area menu
+                pg.dblclick(".ua-split"); until(pg, "!document.querySelector('.ums-layout.ua-anim')"); pg.wait_for_timeout(100)
+                self.assertEqual(pg.evaluate(side), {"w": None, "hidden": True})                            # (the width: never dragged)
+                self.assertFalse(pg.evaluate(vis + "('.ua-split')")); self.assertFalse(pg.evaluate(vis + "('.ums-accounts')"))
+                self.assertTrue(pg.evaluate(vis + "('#ua-show')")); self.assertEqual(pg.get_attribute("#ua-show", "aria-label"), "Kontenliste einblenden")
+                g = pg.evaluate(geo)
+                for k in ("body", "wrap", "h1", "btn"):
+                    self.assertAlmostEqual(g[k], g["lay"], delta=1, msg=(k, g))
+                self.assertLess(g["btn"], g["ent"])
+                pg.click("#ua-show"); until(pg, "!document.querySelector('.ums-layout.ua-hidden') && !document.querySelector('.ums-layout.ua-anim')")
+                self.assertTrue(pg.evaluate(vis + "('.ums-accounts')")); self.assertFalse(pg.evaluate(vis + "('#ua-show')"))
+                self.assertEqual(pg.evaluate(side), {"w": None, "hidden": False})
+                # by the keyboard: Enter on the edge hides it, the place moves to the button; Enter there shows it, back to the edge
+                pg.focus(".ua-split"); pg.keyboard.press("Enter"); until(pg, "document.querySelector('.ums-layout.ua-hidden')")
+                self.assertEqual(pg.evaluate("document.activeElement.id"), "ua-show")
+                pg.keyboard.press("Enter"); until(pg, "!document.querySelector('.ums-layout.ua-hidden')")
+                self.assertTrue(pg.evaluate("document.activeElement.classList.contains('ua-split')"))
+                # a width dragged is kept, also hidden and shown again; one of 250 kept before stands for the old default
+                pg.focus(".ua-split"); pg.keyboard.press("ArrowRight"); self.assertEqual(pg.evaluate(side), {"w": 310, "hidden": False})
+                pg.dblclick(".ua-split"); pg.wait_for_timeout(350); pg.click("#ua-show"); pg.wait_for_timeout(350)
+                self.assertEqual(pg.evaluate(side), {"w": 310, "hidden": False}); self.assertEqual(round(pg.evaluate("document.querySelector('.ums-accounts').getBoundingClientRect().width")), 310)
+                pg.evaluate("LS.set('kontor.umsSide', JSON.stringify({w: 250, hidden: false})); route()"); quiet(pg)
+                self.assertEqual(round(pg.evaluate("document.querySelector('.ums-accounts').getBoundingClientRect().width")), 290)
+                # "Filter aufheben": while an account is chosen -- it clears the account, the area stays
+                self.assertIsNone(pg.query_selector("#uf-chip-x"))
+                area = pg.evaluate("Object.keys(S.DATA.areas)[0]"); pg.select_option("#uf-ent", area); quiet(pg)
+                self.assertIsNone(pg.query_selector("#uf-chip-x"))                                              # (an area alone: no filter)
+                acc = pg.get_attribute(".ums-accounts .ua-row:not(.all):not(.grp)", "data-acc")
+                pg.click(".ua-row[data-acc='%s']" % acc); until(pg, "S.uf.account === %r && document.querySelector('#uf-chip-x')" % acc); quiet(pg)
+                pg.dblclick(".ua-split"); pg.wait_for_timeout(350)
+                self.assertTrue(pg.is_visible("#uf-chip-x"))                                                   # also with the list hidden
+                pg.click("#uf-chip-x"); until(pg, "S.uf.account === '' && !document.querySelector('#uf-chip-x')"); quiet(pg)
+                self.assertEqual(pg.evaluate("S.uf.entity"), area); self.assertEqual(pg.input_value("#uf-konto"), "")
+                # a narrow window: no list and no button, whatever the device keeps
+                pg.set_viewport_size({"width": 1100, "height": 820}); quiet(pg)
+                self.assertTrue(pg.evaluate("!!document.querySelector('.ums-layout.ua-hidden')"))
+                self.assertFalse(pg.evaluate(vis + "('#ua-show')")); self.assertFalse(pg.evaluate(vis + "('.ums-accounts')"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_booking_by_hand_form(self):
         """Umsätze & Belege → "＋ Buchung": the form in the side panel (the offline accounts only, the one chosen in the list first),
         a missing amount said below it (nothing asked, nothing sent); booked only after "In MoneyMoney buchen" in the question --

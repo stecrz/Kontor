@@ -1181,25 +1181,27 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 /* the account list beside the transactions (as MoneyMoney's): only where there is room for it beside the table -- narrower, the
    account menu above the list chooses (app.js: umsAccounts) */
 .ums-layout { display:grid; grid-template-columns:min(var(--ua-w, 250px), 50%) 17px minmax(0, 1fr); align-items:start; }          /* (a narrower window: at most half) */
-.ums-layout.ua-hidden { grid-template-columns:0px 17px minmax(0, 1fr); }
-.ums-layout.ua-anim { transition:grid-template-columns .24s ease; } .ums-body { min-width:0; }
+.ums-layout.ua-hidden { grid-template-columns:0px 0px minmax(0, 1fr); }          /* hidden: no edge, the page's width for the list (the title's left edge) */
+.ums-layout.ua-anim { transition:grid-template-columns .24s ease; } .ums-body { grid-column:3; min-width:0; }
 .ums-accounts { position:sticky; top:64px; max-height:calc(100vh - 80px); overflow:auto; padding:2px 0 8px; min-width:0; }
 .ums-layout.ua-hidden .ums-accounts { visibility:hidden; transition:visibility 0s .24s; }
-/* its edge (a split view's divider): drag for the width, to the left to hide the list; hidden, a slim rail with a grip shows it again */
+/* its edge (a split view's divider): drag for the width, to the left to hide the list (while dragged on: back out shows it) */
 .ua-split { position:relative; align-self:stretch; cursor:col-resize; touch-action:none; outline:none; }
 .ua-split::before { content:""; position:absolute; top:0; bottom:0; left:8px; width:1px; background:var(--line); transition:background .12s, left .12s, width .12s; }
 .ua-split:hover::before, .ua-split.drag::before, .ua-split:focus-visible::before { left:7px; width:3px; border-radius:2px; background:var(--accent); }
-.ua-grip { position:sticky; top:calc(50vh - 16px); display:block; width:5px; height:32px; margin-left:6px; border-radius:3px; background:var(--line-2); opacity:0; transition:opacity .12s; pointer-events:none; }
-.ums-layout.ua-hidden .ua-grip { opacity:1; } .ums-layout.ua-hidden .ua-split { cursor:e-resize; } .ums-layout.ua-hidden .ua-split:hover .ua-grip { background:var(--accent); }
+.ums-layout.ua-hidden .ua-split:not(.drag) { visibility:hidden; } .ums-layout.ua-hidden .ua-split.drag::before { left:0; }
 html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select:none !important; -webkit-user-select:none !important; }
 @media (prefers-reduced-motion: reduce) { .ums-layout.ua-anim { transition:none; } }
+/* hidden: a button left of the area menu shows it again (as the sidebar button of a Mac app's toolbar) */
+.ua-show { display:none; align-items:center; justify-content:center; width:30px; height:30px; box-sizing:border-box; padding:0; border:1px solid var(--line-2); border-radius:var(--radius-s); background:var(--head); color:var(--muted); box-shadow:none; }
+.ums-layout.ua-hidden .ua-show { display:inline-flex; } .ua-show:hover { border-color:var(--faint); color:var(--fg); filter:none; }
 .ua-head { display:flex; align-items:center; gap:4px; padding:4px 6px 6px; }
 .ua-row { all:unset; box-sizing:border-box; display:flex; gap:8px; align-items:baseline; width:100%; padding:3px 6px 3px calc(6px + var(--d, 0) * 12px); border-radius:6px; font-size:12.5px; cursor:pointer; }
 .ua-row .ua-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ua-row .ua-sum { flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; } .ua-row .ua-sum .neg { color:var(--neg); }
 .ua-row.grp, .ua-row.all { font-weight:600; } .ua-row:hover { background:var(--line); }
 .ua-row.on { background:var(--accent-soft); color:var(--accent-fg); } .ua-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-@media (max-width: 1279px) { .ums-layout { display:block; } .ums-accounts, .ua-split { display:none; } }
+@media (max-width: 1279px) { .ums-layout { display:block; } .ums-accounts, .ua-split, .ums-layout.ua-hidden .ua-show { display:none; } }
 /* the filters in one bar (as under Kategorisieren): menus and pop-up buttons alike, what is set tinted; the search takes the room left */
 .uf-fb { gap:8px; margin:0 0 8px; } .uf-fb > * { flex:none; } .uf-fb > #uf-chip-x { margin-left:auto; }
 .fsel { position:relative; display:inline-flex; min-width:0; max-width:220px; }

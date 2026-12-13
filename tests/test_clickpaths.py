@@ -104,7 +104,7 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, #ums-more, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; more rows; an account of the list
-           "#uc-toggle, .ua-split, #main .uf-dir button, #uf-ob, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle); in or out; without receipt
+           "#uc-toggle, .ua-split, #ua-show, #main .uf-dir button, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; in or out; without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas
@@ -178,6 +178,20 @@ STAYING = r"""(() => {
   for (let a = e; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return true; }
   return false;
 })()"""
+# Umsätze & Belege, the account list beside the transactions: hidden as the device keeps it; hidden, no edge before the list (it starts
+# where the page's title starts), the button left of the area menu instead -- only then and only where the list can be shown (a wide
+# window); "Filter aufheben" exactly while a filter is set, the account chosen too (3.18.57)
+UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!lay || lay.classList.contains('ua-anim') || document.querySelector('.ua-split.drag') || document.querySelector('#main .loading')) return [];
+  const out = [], vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden', hid = lay.classList.contains('ua-hidden');
+  const wide = getComputedStyle(lay).display === 'grid', btn = document.querySelector('#ua-show'), sp = document.querySelector('.ua-split');
+  let s = null; try { s = JSON.parse(LS.get('kontor.umsSide') || 'null'); } catch (e) {}
+  if (s && !!s.hidden !== hid) out.push('gemerkt ' + (s.hidden ? 'ausgeblendet' : 'eingeblendet') + ', gezeigt ' + (hid ? 'ausgeblendet' : 'eingeblendet'));
+  if (vis(btn) !== (wide && hid)) out.push('Knopf „Kontenliste einblenden“ ' + (vis(btn) ? 'sichtbar' : 'fehlt') + (wide ? '' : ' (schmales Fenster)') + ' bei ' + (hid ? 'ausgeblendeter' : 'eingeblendeter') + ' Liste');
+  if (wide && hid) { const dx = document.querySelector('.ums-body').getBoundingClientRect().left - lay.getBoundingClientRect().left;
+    if (Math.abs(dx) > 1) out.push('ausgeblendet: Liste ' + Math.round(dx) + ' px neben dem Seitenrand'); if (vis(sp)) out.push('ausgeblendet: Rand noch sichtbar'); }
+  if (wide && !hid && !vis(document.querySelector('.ums-accounts'))) out.push('eingeblendet, aber ohne Kontenliste');
+  if (S.DATA && typeof ufSet === 'function' && ufSet(S.uf) !== !!document.querySelector('#uf-chip-x')) out.push('„Filter aufheben“ ' + (ufSet(S.uf) ? 'fehlt' : 'ohne Filter') + (S.uf.account ? ' (Konto gewählt)' : ''));
+  return out; })()"""
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
 # years or the days; all amounts or the minimum -- '' when it fits, else what it shows (a filter drawn anew with stale words)
 # Umsätze & Belege, the list's columns: those chosen and of use here (Datum, Name, Betrag always), each at least its least width, the
@@ -654,6 +668,12 @@ class Walk:
             got = self.js(UMS_TABLE)
         for x in got:
             self.problem("Umsätze: %s" % x)
+        got = self.js(UMS_SIDE)
+        if got:          # sliding in or out just now: looked at once more
+            self.pg.wait_for_timeout(400)
+            got = self.js(UMS_SIDE)
+        for x in got:
+            self.problem("Kontenliste: %s" % x)
         for x in self.js(KB_TABLE):
             self.problem("Empfohlene Kategorien: %s" % x)
         if self.c.shell:
@@ -792,8 +812,9 @@ class Walk:
             self.check()
 
     def drag_side(self):
-        """Umsätze & Belege: the edge of the account list dragged -- wider, narrower, or to the left (hidden), or out again: it is
-        hidden exactly when dragged past its narrowest, else as wide as dragged within its bounds, and the device keeps it so."""
+        """Umsätze & Belege: the edge of the account list dragged -- wider, narrower, or to the left (hidden; shown again by its
+        button, #ua-show, and then without an edge: UMS_SIDE): it is hidden exactly when dragged past its narrowest, else as wide
+        as dragged within its bounds (never dragged: the default), and the device keeps it so."""
         p = self.js("(() => { const r = document.querySelector('.ua-split').getBoundingClientRect(), a = Math.max(r.top, 64), b = Math.min(r.bottom, innerHeight - 8); return b > a ? [r.left + r.width / 2, (a + b) / 2] : null; })()")
         if not p:
             self.note("Rand nicht im Blick, übersprungen")
@@ -810,7 +831,8 @@ class Walk:
           let s = null; try { s = JSON.parse(LS.get('kontor.umsSide') || 'null'); } catch (e) {}
           const hid = lay.classList.contains('ua-hidden'), w = nav.getBoundingClientRect().width;
           if (!s || !!s.hidden !== hid) return 'gemerkt ' + JSON.stringify(s) + ', gezeigt ' + (hid ? 'ausgeblendet' : 'eingeblendet');
-          if (!hid && (w < UA.min - 1 || w > UA.max + 1 || Math.abs(w - Math.min(s.w, lay.clientWidth * 0.5)) > 2)) return 'Breite ' + Math.round(w) + ' bei ' + s.w;
+          const want = s.w == null ? UA.def : s.w;          // (a width only once dragged: else the default)
+          if (!hid && (w < UA.min - 1 || w > UA.max + 1 || Math.abs(w - Math.min(want, lay.clientWidth * 0.5)) > 2)) return 'Breite ' + Math.round(w) + ' bei ' + want;
           return ''; })()""")
         if bad:
             self.problem("Kontenliste nach dem Ziehen: " + bad)

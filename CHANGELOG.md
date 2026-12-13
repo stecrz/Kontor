@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.58 (2026-12-13 18:41)
+- Umsätze & Belege: Kontenliste standardmäßig breiter
+- Umsätze & Belege: ausgeblendete Kontenliste ohne Rand, Knopf zum Einblenden links neben dem Bereich
+- Umsätze & Belege: „Filter aufheben“ auch bei gewähltem Konto
+
 ## 3.18.57 (2026-12-13 18:31)
 - Kategorien: Namen mit „ / “ oder „›“ bleiben eine Kategorie wie in MoneyMoney
 - Kategorien: Einstellungen, Steuer- und Planwerte ziehen beim ersten Abgleich mit

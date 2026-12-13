@@ -6389,28 +6389,36 @@ function umsHits() {
   return hint ? h : `<span class="uh-k">${h}</span>`;
 }
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
-// the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge),
-// shown again by a click or a drag there -- kept on this device (each window has its own width)
-const UA = {min: 170, max: 560, def: 250, snap: 110};
+// the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge);
+// hidden, it leaves no edge: a button left of the area menu shows it again -- kept on this device (each window has its own width;
+// a width only once dragged: else the default, also when it changes. 250 kept before 3.18.57 was the default then, not a drag)
+const UA = {min: 170, max: 560, def: 290, snap: 110};
 function uaGet() {
   let v = null; try { v = JSON.parse(LS.get('kontor.umsSide') || 'null'); } catch (e) { v = null; }
-  return {w: v && Number.isFinite(+v.w) ? Math.max(UA.min, Math.min(UA.max, Math.round(+v.w))) : UA.def, hidden: !!(v && v.hidden === true)};
+  const own = !!v && typeof v.w === 'number' && Number.isFinite(v.w) && v.w !== 250;
+  return {w: own ? Math.max(UA.min, Math.min(UA.max, Math.round(v.w))) : UA.def, own, hidden: !!(v && v.hidden === true)};
 }
-const uaSet = v => { try { LS.set('kontor.umsSide', JSON.stringify({w: v.w, hidden: !!v.hidden})); } catch (e) { /* storage blocked: this view only */ } };
-const uaSplit = s => `<div class="ua-split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="ua-nav" aria-valuemin="0" aria-valuemax="${UA.max}" aria-valuenow="${s.hidden ? 0 : s.w}" aria-label="${esc(t('ua_breite'))}" title="${esc(t(s.hidden ? 'ua_tip_zu' : 'ua_tip'))}"><i class="ua-grip" aria-hidden="true"></i></div>`;
+const uaSet = v => { try { LS.set('kontor.umsSide', JSON.stringify({w: v.own ? v.w : null, hidden: !!v.hidden})); } catch (e) { /* storage blocked: this view only */ } };
+const uaSplit = s => `<div class="ua-split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="ua-nav" aria-valuemin="0" aria-valuemax="${UA.max}" aria-valuenow="${s.hidden ? 0 : s.w}" aria-label="${esc(t('ua_breite'))}" title="${esc(t('ua_tip'))}"></div>`;
+const UA_ICON = '<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><rect x=".65" y=".65" width="16.7" height="12.7" rx="2.6"/><path d="M6.3 .65v12.7M2.6 3.7h1.7M2.6 5.9h1.7M2.6 8.1h1.7"/></svg>';
+const uaShowBtn = () => `<button class="ua-show" id="ua-show" aria-controls="ua-nav" aria-expanded="false" aria-label="${esc(t('ua_einblenden'))}" title="${esc(t('ua_einblenden'))}">${UA_ICON}</button>`;
 function uaBind(sp) {
-  const lay = sp.closest('.ums-layout'); let s = uaGet(), drag = null, shownAt = 0;
+  const lay = sp.closest('.ums-layout'), btn = $('#ua-show', lay); let s = uaGet(), drag = null;
   const max = () => Math.max(UA.min, Math.min(UA.max, Math.round(lay.clientWidth * 0.5)));
   const show = (w, hidden, soft) => {
     if (soft) { lay.classList.add('ua-anim'); clearTimeout(lay._uat); lay._uat = setTimeout(() => lay.classList.remove('ua-anim'), 300); }
     lay.classList.toggle('ua-hidden', hidden); if (!hidden) lay.style.setProperty('--ua-w', w + 'px');
-    sp.setAttribute('aria-valuenow', hidden ? 0 : w); sp.title = t(hidden ? 'ua_tip_zu' : 'ua_tip');
+    sp.setAttribute('aria-valuenow', hidden ? 0 : w); if (btn) btn.setAttribute('aria-expanded', !hidden);
   };
-  const keep = (w, hidden) => { s = {w, hidden}; uaSet(s); if (!hidden) shownAt = Date.now(); };
-  const toggle = () => { const hidden = !lay.classList.contains('ua-hidden'), w = Math.min(s.w, max()); show(w, hidden, true); keep(s.w, hidden); };
+  const keep = (w, hidden, own = s.own) => { s = {w, hidden, own}; uaSet(s); };
+  // hidden or shown (the edge's double click or keys, the button): the keyboard's place goes along -- to the button, back to the edge
+  const toggle = () => { const hidden = !lay.classList.contains('ua-hidden'), had = document.activeElement;
+    show(Math.min(s.w, max()), hidden, true); keep(s.w, hidden);
+    if (hidden && had === sp && btn) btn.focus(); else if (!hidden && had === btn) sp.focus(); };
+  if (btn) btn.addEventListener('click', toggle);
   sp.addEventListener('pointerdown', e => {
-    if (e.button) return; e.preventDefault();
-    drag = {id: e.pointerId, x: e.clientX, w: lay.classList.contains('ua-hidden') ? 0 : Math.min(s.w, max()), moved: false, to: null};
+    if (e.button || lay.classList.contains('ua-hidden')) return; e.preventDefault();
+    drag = {id: e.pointerId, x: e.clientX, w: Math.min(s.w, max()), moved: false, to: null};
     try { sp.setPointerCapture(e.pointerId); } catch (x) {}
     sp.classList.add('drag'); document.documentElement.classList.add('ua-dragging');
   });
@@ -6418,25 +6426,24 @@ function uaBind(sp) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x; if (Math.abs(dx) > 3) drag.moved = true; if (!drag.moved) return;
     const raw = drag.w + dx;          // dragged past the narrowest width: hidden at once, as a sidebar of the Mac; back out: shown
-    drag.to = raw < UA.snap ? {w: s.w, hidden: true} : {w: Math.max(UA.min, Math.min(max(), Math.round(raw))), hidden: false};
+    drag.to = raw < UA.snap ? {w: s.w, hidden: true, own: s.own} : {w: Math.max(UA.min, Math.min(max(), Math.round(raw))), hidden: false, own: true};
     show(drag.to.w, drag.to.hidden);
   });
   const end = e => {
     if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
     sp.classList.remove('drag'); document.documentElement.classList.remove('ua-dragging');
-    if (d.moved && d.to) keep(d.to.w, d.to.hidden);
-    else if (!d.moved && e.type === 'pointerup' && lay.classList.contains('ua-hidden')) toggle();          // a click on the edge of the hidden list
+    if (d.moved && d.to) keep(d.to.w, d.to.hidden, d.to.own);
   };
   sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
-  sp.addEventListener('dblclick', () => { if (Date.now() - shownAt > 600) toggle(); });          // (not the click that just showed it)
+  sp.addEventListener('dblclick', () => { if (!lay.classList.contains('ua-hidden')) toggle(); });
   sp.addEventListener('keydown', e => {
-    const hidden = lay.classList.contains('ua-hidden'), st = e.shiftKey ? 60 : 20;
+    if (lay.classList.contains('ua-hidden')) return;
+    const st = e.shiftKey ? 60 : 20;
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); return; }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    if (e.key === 'ArrowLeft' && !hidden && s.w - st < UA.min) { toggle(); return; }
-    if (hidden) { if (e.key === 'ArrowRight') toggle(); return; }
-    const w = Math.max(UA.min, Math.min(max(), s.w + (e.key === 'ArrowRight' ? st : -st))); show(w, false); keep(w, false);
+    if (e.key === 'ArrowLeft' && s.w - st < UA.min) { toggle(); return; }
+    const w = Math.max(UA.min, Math.min(max(), s.w + (e.key === 'ArrowRight' ? st : -st))); show(w, false); keep(w, false, true);
   });
 }
 
@@ -6535,10 +6542,10 @@ function ucBind(main) {
 
 // the filters as under Kategorisieren, in two rows that stay as they are whatever they hold: area and account (menus), period and
 // categories (pop-up buttons showing what they hold); below in or out, "ohne Beleg" and the search. What is set stands out,
-// "Filter aufheben" clears it all but area and account
+// "Filter aufheben" clears it all but the area (the account chosen too)
 const fpop = (id, ex, name, value, help, body, set = false) => `<details class="fpop${set ? ' set' : ''}" id="${id}" data-keep="${id}" ${ex}${keepOpen(id)}><summary title="${esc(name)}" aria-label="${esc(name + ': ' + value)}"><span class="fpop-v">${esc(value)}</span></summary>
   <div class="fpop-p" role="group" aria-label="${esc(name)}"><div class="fpop-h">${esc(name)}${hq(help)}</div>${body}</div></details>`;
-const ufSet = f => !!(f.date_from || f.date_to || f.year || f.kats || f.ids || f.cfRows || f.uncategorized_flag || f.ohne_beleg || f.direction || f.q || f.est || f.counted);
+const ufSet = f => !!(f.account || f.date_from || f.date_to || f.year || f.kats || f.ids || f.cfRows || f.uncategorized_flag || f.ohne_beleg || f.direction || f.q || f.est || f.counted);
 // the fields, the marked year and the button say the choice at once (the list follows), as under Kategorisieren
 const ufPeriodSays = f => { const [from, to] = ufRange(f), von = $('#uf-von'), bis = $('#uf-bis');
   if (von) von.value = from; if (bis) bis.value = to;
@@ -6558,7 +6565,7 @@ function ufBar(f) {
     `<input type="text" id="uf-kat-add" list="uf-kats" placeholder="${t('uf_kategorie_hinzu')}" autocomplete="off"><datalist id="uf-kats">${(S.KATS || []).filter(k => !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>
     <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('uf_nur_ohne_kat')}</label>`, !!(f.kats || f.uncategorized_flag));
   const menu = (id, all, opts, val, name) => `<label class="fsel${val ? ' set' : ''}"><select id="${id}" aria-label="${esc(name)}" title="${esc(name)}"><option value="">${all}</option>${opts}</select></label>`;
-  return `<div class="toolbar uf-fb">${menu('uf-ent', t('alle_bereiche'), Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join(''), f.entity, t('bereich'))}
+  return `<div class="toolbar uf-fb">${uaShowBtn()}${menu('uf-ent', t('alle_bereiche'), Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join(''), f.entity, t('bereich'))}
     ${menu('uf-konto', t('uf_alle_konten'), (S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('') + konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join(''), f.account, t('konto_2'))}
     ${period}${kats}</div>
   <div class="toolbar uf-fb uf-fb2"><div class="seg uf-dir" role="group" aria-label="${esc(t('uf_richtung'))}"><button data-r="" class="${!f.direction ? 'on' : ''}" aria-pressed="${!f.direction}">${t('alle')}</button><button data-r="aus" class="${f.direction === 'aus' ? 'on' : ''}" aria-pressed="${f.direction === 'aus'}">${t('ausgaben')}</button><button data-r="ein" class="${f.direction === 'ein' ? 'on' : ''}" aria-pressed="${f.direction === 'ein'}">${t('einnahmen')}</button></div>
@@ -8953,8 +8960,8 @@ function bind(main) {
   const uf = S.uf;
   const bindF = (id, key, prop = 'value') => { const el = $(id, main); if (el) el.addEventListener('change', e => { uf[key] = e.target[prop]; S.sel.clear(); route(); }); };
   $$('[data-ids-x]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, title: '', date_from: '', date_to: ''}); S.sel.clear(); route(); }));
-  // "Filter aufheben": every filter but area and account (what the list beside it chose)
-  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, direction: '', q: '', rChart: false}); S.sel.clear(); route(); });
+  // "Filter aufheben": every filter but the area -- the account chosen (in the list beside it or the menu) too
+  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, direction: '', q: '', rChart: false}); S.sel.clear(); route(); });
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
   $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
