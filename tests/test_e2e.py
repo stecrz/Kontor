@@ -1313,6 +1313,10 @@ class MergedAccountsTests(unittest.TestCase):
              "amounts": {"2024-01": 100.1, "2024-02": 50.2, "2024-03": 60.35, "2024-05": None}, "plan": {"2024-06": 70.15}},
             {"id": "m:g2:securities", "name": "Gemischt", "role": "securities", "members": ["c", "e"], "amounts": {"2024-01": 0.3}, "plan": {}}])
         self.assertEqual(report.merged_accounts({}, [{"id": "g", "members": ["a", "b"]}]), [])
+        # the parts of one in two positions: in the order of the balance sheet, not as the accounts were added to it
+        area = {"balance": {"rows": [row("x1", "cash", {}), row("x2", "cash", {}), row("y1", "participations", {}), row("y2", "participations", {})]}}
+        got = report.merged_accounts(area, [{"id": "g", "name": "", "members": ["y2", "x2", "y1", "x1"]}])
+        self.assertEqual([(m["id"], m["members"]) for m in got], [("m:g:cash", ["x1", "x2"]), ("m:g:participations", ["y1", "y2"])])
 
     def test_name(self):
         import service as MS
@@ -11043,6 +11047,17 @@ class PageLogicBrowserTest(unittest.TestCase):
                         const gap = r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom; return Math.abs(gap - 6) <= 1.5 && r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom - 0.5
                             && (r.bottom <= innerHeight + 0.5 || p.scrollHeight > p.clientHeight + 1); })()""", 5)
                     pane_fits()
+                # ... a box of 520 px put in above its row: the page scrolls along, its button stays where it was on the screen (the
+                # page at its end: as far as it goes -- in the window still), the panel at it; gone again: the page as before (it went
+                # below the window with its button, a night, 3.18.48)
+                at = pg.evaluate("[document.querySelector('#uf-f-cols summary').getBoundingClientRect().top, document.scrollingElement.scrollTop]")
+                pg.evaluate("() => { const row = document.querySelector('#uf-f-cols').parentElement, x = document.createElement('div'); x.id = 'cp-shift'; x.style.height = '520px'; row.parentElement.insertBefore(x, row); }")
+                until(pg, """(s => { const sc = document.scrollingElement; return Math.abs(s.top - %f) <= 1.5 || (sc.scrollTop > %f && sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1 && s.bottom <= innerHeight); })(
+                    document.querySelector('#uf-f-cols summary').getBoundingClientRect())""" % (at[0], at[1]), 5)
+                self.assertTrue(pg.evaluate("document.querySelector('#uf-f-cols').open")); pane_fits()
+                pg.evaluate("document.getElementById('cp-shift').remove()")
+                until(pg, "Math.abs(document.querySelector('#uf-f-cols summary').getBoundingClientRect().top - %f) <= 1.5 && Math.abs(document.scrollingElement.scrollTop - %f) <= 1" % tuple(at), 5)
+                pane_fits()
                 # ... placed the moment it opens, before the toggle event (a task later): no look in between finds it unplaced
                 pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#uf-f-cols[open]')")
                 now = pg.evaluate("""async () => { const d = document.querySelector('#uf-f-cols'), p = d.querySelector('.fpop-p'); let toggled = false;

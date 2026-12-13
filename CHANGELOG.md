@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.74 (2026-12-13 22:18)
+- Filter: verschiebt sich die Seite unter einem offenen Feld, scrollt sie mit – Knopf und Feld bleiben im Blick
+- Bilanz: zusammengefasste Konten in zwei Positionen in der Reihenfolge der Bilanz
+
 ## 3.18.73 (2026-12-13 21:54)
 - Entwicklung: Seitentest liest die Wahl Ausgaben/Einnahmen dort, wo sie seit dem Betragsfilter steht
 

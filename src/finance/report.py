@@ -394,7 +394,7 @@ def merged_accounts(area: dict, groups: List[dict]) -> List[dict]:
     """Accounts you combined (Konten & Regeln -> Konten: balance.merged; groups as core.merged_groups gives them) as one row of
     the balance sheet -- for the display only: every figure stays reckoned per account, nothing is left out or counted twice.
     Of each combination the accounts of this area that stand in one position (in two positions: each part its own row; an
-    account alone: none), in the order of the balance sheet. Per month the sum of what is known (unknown where none of them is
+    account alone: none), in the order of the balance sheet (the parts of one in two positions too). Per month the sum of what is known (unknown where none of them is
     known); "plan": the same of the projection (apply_plan has run). The id: "m:<id>", with ":<position>" where it is split."""
     bal = area.get("balance") or {}
     rows = [r for r in bal.get("rows") or [] if not r.get("group") and not r.get("transit")]
@@ -413,7 +413,7 @@ def merged_accounts(area: dict, groups: List[dict]) -> List[dict]:
         for u in g.get("members") or []:
             if u in at and u not in taken:
                 by_role.setdefault(rows[at[u]]["role"], []).append(u)
-        for role, us in by_role.items():
+        for role, us in sorted(by_role.items(), key=lambda x: min(at[u] for u in x[1])):
             if len(us) < 2:
                 continue
             us.sort(key=lambda u: at[u])

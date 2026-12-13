@@ -5714,7 +5714,16 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.matches && 
 // the page moving under an open panel -- something above its button drawn late (the chart over the transactions on a slow
 // machine), its own content growing -- puts it at its button again: it went with the row out of the window (CI, 3.18.44). Watched:
 // the panel and the boxes around its button up to the page (one of them changes its size whenever something above moves)
-const FPOP_RO = typeof ResizeObserver === 'function' ? new ResizeObserver(onResizeFrame(() => $$('details.fpop[open]').forEach(fpopPlace))) : null;
+const FPOP_RO = typeof ResizeObserver === 'function' ? new ResizeObserver(onResizeFrame(() => $$('details.fpop[open]').forEach(d => { fpopHold(d); fpopPlace(d); }))) : null;
+// ... and the page scrolls by as much as it moved: its button and the panel stay where they were on the screen (a box of 520 px
+// put in above it pushed the button below the window, and the panel with it -- a night, 3.18.48). Where it stood: when it was
+// placed, or the page last scrolled (a scroll of yours is not undone)
+const FPOP_AT = new WeakMap();
+function fpopHold(d) {
+  const sm = $('summary', d), was = FPOP_AT.get(d); if (!sm || was == null) return;
+  const dy = sm.getBoundingClientRect().top - was; if (Math.abs(dy) >= 1) scrollParentY(d).scrollTop += dy;
+}
+document.addEventListener('scroll', () => $$('details.fpop[open]').forEach(d => { const sm = $('summary', d); if (sm) FPOP_AT.set(d, sm.getBoundingClientRect().top); }), {capture: true, passive: true});
 function fpopWatch(d) {
   if (!FPOP_RO) return;
   FPOP_RO.disconnect(); const p = $('.fpop-p', d); if (p) FPOP_RO.observe(p);
@@ -5729,6 +5738,7 @@ function fpopPlace(d) {
   const p = $('.fpop-p', d), sm = $('summary', d); if (!p || !sm) return;
   d.classList.remove('up'); p.style.maxHeight = p.style.top = p.style.bottom = '';
   const s = sm.getBoundingClientRect(), bar = $('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+  FPOP_AT.set(d, s.top);
   const below = innerHeight - s.bottom - 14, above = s.top - top - 14, h = p.offsetHeight, o = p.offsetParent, up = h > below && above > below;
   if (h > below) p.style.maxHeight = Math.max(120, Math.floor(Math.max(above, below))) + 'px';
   if (!o || o === d) { d.classList.toggle('up', up); return; }

@@ -963,13 +963,21 @@ class Walk:
         # now and then the page moves under the open panel -- something above its button drawn late (the chart over the
         # transactions on a slow machine, CI 3.18.44): a box of some height comes in above its row; the checks below must hold
         # then as well (it is put at its button again), and after the box is gone
+        # (where its button stood: the page scrolls along, the button stays there -- or the page is at its end; a night, 3.18.48)
         shift = self.rnd.random() < 0.25 and self.js("""([k, h]) => { const d = document.getElementById(k), row = d.parentElement; if (!row || !row.parentElement) return false;
-            const x = document.createElement('div'); x.id = 'cp-shift'; x.style.height = h + 'px'; row.parentElement.insertBefore(x, row); return true; }""",
+            const y = d.querySelector('summary').getBoundingClientRect().top;
+            const x = document.createElement('div'); x.id = 'cp-shift'; x.style.height = h + 'px'; row.parentElement.insertBefore(x, row); return {y}; }""",
                                                        [k, self.rnd.choice([30, 120, 260, 520])])
         if shift:                            # (waited for: at its button again -- the checks below say what does not hold)
             self.note("Seite verschiebt sich unter dem Feld")
-            self.until("""k => { const d = document.getElementById(k), p = d && d.querySelector('.fpop-p'); if (!p) return true; const r = p.getBoundingClientRect(), s = d.querySelector('summary').getBoundingClientRect();
-                return Math.abs((r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom) - 6) <= 1.5 && (r.bottom <= innerHeight + 0.5 || p.scrollHeight > p.clientHeight + 1); }""", 3, k)
+            held = """([k, y]) => { const d = document.getElementById(k); if (!d || !d.open) return null; const s = d.querySelector('summary').getBoundingClientRect(), sc = scrollParentY(d);
+                return Math.abs(s.top - y) <= 1.5 || sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1 ? null : Math.round(s.top - y); }"""
+            self.until("""([k, y]) => { const d = document.getElementById(k), p = d && d.querySelector('.fpop-p'); if (!p) return true; const r = p.getBoundingClientRect(), s = d.querySelector('summary').getBoundingClientRect();
+                return Math.abs((r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom) - 6) <= 1.5 && (r.bottom <= innerHeight + 0.5 || p.scrollHeight > p.clientHeight + 1)
+                    && (%s)([k, y]) === null; }""" % held, 3, [k, shift["y"]])
+            moved = self.js(held, [k, shift["y"]])
+            if moved:
+                self.problem("Filter %s: die Seite hat sich verschoben, sein Knopf mit ihr um %d px" % (k, moved))
         out = self.js("k => { const r = document.querySelector('#' + k + ' .fpop-p').getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5 ? [r.left, r.right, innerWidth].map(Math.round) : null; }", k)
         if out:
             self.problem("Filter %s: das Feld reicht über das Fenster %s" % (k, out))

@@ -22,6 +22,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -258,7 +259,7 @@ def check_merged(t, w, area, at):
     want, taken = [], set()
     for g in core.shape(w.config(""))["balance"]["merged"]:           # (as saved: an account in the first line only)
         us = [u for u in dict.fromkeys(r.split(" | ")[0] for r in g["accounts"]) if u in at_row and u not in taken]
-        roles = sorted({rows[at_row[u]]["role"] for u in us})
+        roles = sorted({rows[at_row[u]]["role"] for u in us}, key=lambda role: min(at_row[u] for u in us if rows[at_row[u]]["role"] == role))          # (as the balance sheet: not by name)
         for role in roles:
             mine = sorted((u for u in us if rows[at_row[u]]["role"] == role), key=at_row.get)
             if len(mine) > 1:
@@ -1239,6 +1240,15 @@ class Pages(unittest.TestCase):
                 if "odd" in w.kinds and any(x["purpose"] == D.ODD_PURPOSE for x in w.txs):
                     pg.evaluate("location.hash = '#transactions'"); settle(pg, timeout=40)
                     pg.fill("#uf-q", "zweite Zeile")
+                    # the search is taken a moment after the typing (350 ms): until the table shows only what it found (the first row
+                    # clicked before -- a booking without that text -- opened the wrong side panel, a night, 3.18.48)
+                    end = time.time() + 40
+                    while not pg.evaluate("""(() => { const ids = [...document.querySelectorAll('#ums-table tbody tr[data-id]')].map(r => +r.dataset.id);
+                            return S.uf.q === 'zweite Zeile' && ids.length > 0 && ids.every(id => ((UMS.transactions.find(u => u.id === id) || {}).purpose || '').includes('zweite Zeile')); })()"""):
+                        if time.time() > end:
+                            problems.append("%s #transactions: die Suche nach „zweite Zeile“ zeigt nicht nur ihre Buchungen" % view)
+                            break
+                        pg.wait_for_timeout(100)
                     settle(pg, timeout=40)
                     # (where the purpose has no column -- the iPhone's standard, 3.18.39: in the DOM no longer, not only hidden --
                     # it is read in the booking's side panel)
