@@ -5686,7 +5686,23 @@ const KEEP_OPEN = new Set();
 const keepOpen = k => KEEP_OPEN.has(k) ? ' open' : '';
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-keep]')) { if (d.open) KEEP_OPEN.add(d.dataset.keep); else KEEP_OPEN.delete(d.dataset.keep); } }, true);
 // a pop-up button (details.fpop): one open at a time; a click elsewhere closes it, Esc too (back on its button)
-document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); }, true);
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) { $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); fpopPlace(d); } }, true);
+// its panel inside the window, as a popover on the Mac: below its button, or above it where there is more room there (never under
+// the bar on top); taller than the room: it scrolls in itself -- it never makes the page longer (closed by a click elsewhere, the
+// page would jump back under that click and it would miss: the menu beside the page in a low window, a night, 3.18.40). A panel
+// that stands against a wider row (the iPhone: "Spalten" across the toolbar) is put at its button itself -- "above" against that
+// row went above the whole row, under the bar on top
+function fpopPlace(d) {
+  const p = $('.fpop-p', d), sm = $('summary', d); if (!p || !sm) return;
+  d.classList.remove('up'); p.style.maxHeight = p.style.top = p.style.bottom = '';
+  const s = sm.getBoundingClientRect(), bar = $('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+  const below = innerHeight - s.bottom - 14, above = s.top - top - 14, h = p.offsetHeight, o = p.offsetParent, up = h > below && above > below;
+  if (h > below) p.style.maxHeight = Math.max(120, Math.floor(Math.max(above, below))) + 'px';
+  if (!o || o === d) { d.classList.toggle('up', up); return; }
+  p.style.bottom = 'auto';
+  p.style.top = Math.round((up ? s.top - 6 - p.offsetHeight : s.bottom + 6) - (o.getBoundingClientRect().top + o.clientTop)) + 'px';
+}
+window.addEventListener('resize', () => $$('details.fpop[open]').forEach(fpopPlace));
 document.addEventListener('pointerdown', e => $$('details.fpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }), true);
 document.addEventListener('keydown', e => {
   const d = e.key === 'Escape' && !$('.dlg-back, #ctx') ? $('details.fpop[open]') : null; if (!d) return;
@@ -6474,6 +6490,11 @@ function ucBind(main) {
 const fpop = (id, ex, name, value, help, body, set = false) => `<details class="fpop${set ? ' set' : ''}" id="${id}" data-keep="${id}" ${ex}${keepOpen(id)}><summary title="${esc(name)}" aria-label="${esc(name + ': ' + value)}"><span class="fpop-v">${esc(value)}</span></summary>
   <div class="fpop-p" role="group" aria-label="${esc(name)}"><div class="fpop-h">${esc(name)}${hq(help)}</div>${body}</div></details>`;
 const ufSet = f => !!(f.date_from || f.date_to || f.year || f.kats || f.ids || f.cfRows || f.uncategorized_flag || f.ohne_beleg || f.direction || f.q || f.est || f.counted);
+// the fields, the marked year and the button say the choice at once (the list follows), as under Kategorisieren
+const ufPeriodSays = f => { const [from, to] = ufRange(f), von = $('#uf-von'), bis = $('#uf-bis');
+  if (von) von.value = from; if (bis) bis.value = to;
+  $$('.uf-years button[data-y]').forEach(x => { const [a, b] = kzYear(x.dataset.y), on = a === from && b === to; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  fpopSays('uf-f-period', kzPeriodValue({from, to})); };
 function ufKatValue(f) {
   const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? CP(f.kats[0]) : tn('uf_n_kats', n);
   return f.uncategorized_flag ? (kats ? kats + ' · ' + t('ohne_kategorie_2') : t('uf_nur_ohne_kat')) : kats || t('uf_alle_kats_k');
@@ -6507,7 +6528,7 @@ async function vUmsaetze() {
     + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '') + (f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : '');
   let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
   ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
-  <div class="toolbar"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '') + (UMS.hits ? ` · ${t('ums_summe', sumLine(UMS.sum, UMS.sum_other))}` : ''), 'ums_zeile')}</span><span class="sp"></span>
+  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '') + (UMS.hits ? ` · ${t('ums_summe', sumLine(UMS.sum, UMS.sum_other))}` : ''), 'ums_zeile')}</span><span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
@@ -7475,11 +7496,12 @@ function kzPeriod(p) {
 }
 // a choice in a filter: its button says it at once, not only once the service has it and the page is drawn anew (a click path
 // under load, WebKit: the box ticked, the button still naming the area before)
-function kzSays(key, value) {
-  const d = $('#kz-f-' + key), v = d && $('.fpop-v', d), s = d && $('summary', d);
+function fpopSays(id, value) {
+  const d = document.getElementById(id), v = d && $('.fpop-v', d), s = d && $('summary', d);
   if (v) v.textContent = value;
   if (s) s.setAttribute('aria-label', s.title + ': ' + value);
 }
+const kzSays = (key, value) => fpopSays('kz-f-' + key, value);
 // which areas count (the others -- a company with countless bookings, say -- stay out of the list and of the count); on the
 // button: all, the one, the two, or how many of how many
 const kzAreasValue = (areas, on) => on.length === areas.length ? t('kz_f_bereiche_alle') : on.length && on.length < 3 ? on.map(BN).join(', ') : tn('kz_f_bereiche_n', areas.length, on.length);
@@ -8881,13 +8903,14 @@ function bind(main) {
   // "Filter aufheben": every filter but area and account (what the list beside it chose)
   const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, direction: '', q: '', rChart: false}); S.sel.clear(); route(); });
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
-  for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; S.sel.clear(); route(); }); }
-  $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; S.sel.clear(); route(); }));
+  for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
+  $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
   const ka = $('#uf-kat-add', main); if (ka) ka.addEventListener('change', () => { const v = ka.value.trim(); if (!v) return;
-    const k = v.split(' › ').join(' / '); uf.kats = [...new Set([...(uf.katsLabel ? [] : uf.kats || []), k])]; Object.assign(uf, {title: '', est: false, katsLabel: '', mitOhne: false}); S.sel.clear(); route(); });
+    const k = v.split(' › ').join(' / '); uf.kats = [...new Set([...(uf.katsLabel ? [] : uf.kats || []), k])]; Object.assign(uf, {title: '', est: false, katsLabel: '', mitOhne: false}); fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); });
   $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false, counted: false}, uf.rChart ? {direction: '', rChart: false} : {}); S.sel.clear(); route(); }));
   $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; uf.counted = false; S.sel.clear(); route(); }));
-  bindF('#uf-ent', 'entity'); bindF('#uf-konto', 'account'); bindF('#uf-ok', 'uncategorized_flag', 'checked');
+  bindF('#uf-ent', 'entity'); bindF('#uf-konto', 'account');
+  { const ok = $('#uf-ok', main); if (ok) ok.addEventListener('change', () => { uf.uncategorized_flag = ok.checked; fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); }); }          // (its button says it at once, as under Kategorisieren)
   const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { uf.ohne_beleg = !uf.ohne_beleg; S.sel.clear(); route(); });
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   ucBind(main);

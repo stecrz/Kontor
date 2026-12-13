@@ -10380,6 +10380,18 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(g9["keys"], ["date", "name", "amount", "category", "receipts"])
                 if sum(g9["mins"]) + 30 > g9["room"]:
                     self.assertEqual(g9["px"], g9["mins"])
+                # ... the columns' panel there: across the row, inside the window, over the table (the sticky first header cell, the
+                # tick for all, stood above it); where the window is too low for it, it scrolls inside
+                pg.click("#uf-f-cols summary"); pg.wait_for_selector("#uf-f-cols[open] .fpop-p")
+                pane = pg.evaluate("""() => { const p = document.querySelector('#uf-f-cols .fpop-p'), r = p.getBoundingClientRect(), miss = [];
+                    for (let y = r.top + 4; y < Math.min(r.bottom, innerHeight) - 4; y += 16) for (let x = r.left + 4; x < r.right - 4; x += 24) {
+                        const e = document.elementFromPoint(x, y); if (!e || !p.contains(e)) miss.push([Math.round(x), Math.round(y), e && (e.id || e.className)]); }
+                    const sr = document.querySelector('#uf-f-cols summary').getBoundingClientRect();
+                    return {top: r.top, gap: r.top >= sr.bottom ? r.top - sr.bottom : sr.top - r.bottom, bar: document.querySelector('.topbar').getBoundingClientRect().bottom, left: r.left, right: r.right, bottom: r.bottom, inner: innerWidth, high: innerHeight, scrolls: p.scrollHeight > p.clientHeight + 1, miss: miss.slice(0, 5)}; }""")
+                self.assertGreaterEqual(pane["left"], 0, pane); self.assertLessEqual(pane["right"], pane["inner"], pane)
+                self.assertEqual(pane["miss"], [], {k: v for k, v in pane.items() if k != "miss"})
+                self.assertGreaterEqual(pane["top"], pane["bar"], pane); self.assertAlmostEqual(pane["gap"], 6, delta=1.5, msg=pane)     # at its button, below the bar
+                self.assertTrue(pane["bottom"] <= pane["high"] or pane["scrolls"], pane)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

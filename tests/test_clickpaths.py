@@ -83,6 +83,14 @@ FOUND_CLICKS += [238293706, 595238799]     # 3.18.1 (a night, iPhone, WebKit and
                                            # Kategorisieren ("Unsicher (1)") reached under its "?" -- since 3.17.187 no level broke its line
 FOUND_CLICKS += [307863949]     # 3.18.1 (a night, Mac): back to a column's reference, then a right click before it was marked -- the
                                 # mark's scroll a moment later closed the menu (a click of yours meanwhile now leaves the page as it is)
+FOUND_CLICKS += [3529668, 542798390, 143682062, 463835532]     # 3.18.44 (a night, the transactions of 3.18.36-39): a filter's button said
+                                # the choice only once the list came (categories, period); the columns' panel beyond the iPhone's edge,
+                                # "Spalten" without a value; a filter's panel longer than a low window -- closed by a click elsewhere,
+                                # the page jumped back under it and the click missed
+FOUND_CLICKS += [698758319, 181361988, 301284737, 264111750, 950949023]     # 3.18.44 (that night, the walk's own): a menu entry 0.05 px
+                                # past the edge of the sidebar's scrolling list taken for covered; a column's edge held to the dragged one
+                                # alone; widths measured while a side window slid; the table fitting its room a frame later; a row
+                                # referred to, then another account chosen in the list beside it
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -188,7 +196,7 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   return out.slice(0, 4); })()"""
 
 FILTER_SAYS = r"""(k => {
-  const d = document.getElementById(k), v = d.querySelector('.fpop-v').textContent.trim();
+  const d = document.getElementById(k), v = (d.querySelector('.fpop-v') || d.querySelector('summary')).textContent.trim();          // ("Spalten" names itself, no value)
   if (k === 'kz-f-areas') {
     const bs = [...d.querySelectorAll('input[data-area]')], on = bs.filter(b => b.checked), nm = b => b.closest('label').textContent.trim();
     const ok = on.length === bs.length ? v === t('kz_f_bereiche_alle') : on.length === 1 ? v === nm(on[0]) : on.length === 2 ? on.every(b => v.includes(nm(b)))
@@ -337,6 +345,12 @@ LAYOUT = r"""(() => {
   const one = (box, e) => box.matches('input[type="checkbox"], input[type="radio"]') && [...(box.labels || [])].some(l => l.contains(e))
     && !e.matches('a, button, input, select, textarea, summary, [role="button"], [tabindex="0"]');
   const own = (el, top) => one(top, el) || one(el, top);
+  // the box a control scrolls or is cut in (its nearest such ancestor): a point at its edge, within a pixel, is clipped away --
+  // the browser rounds the edge it clips at to whole pixels, the edge it lays out at not (a night, 3.18.40: in the Mac app at a
+  // height of 620 px the sidebar's menu scrolls, an entry's middle lay 0.05 px past its edge -- "under" the foot below it)
+  const box = el => { for (let a = el.parentElement; a && a !== document.body && a !== de; a = a.parentElement) {
+    const s = cs(a); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+    const b = a.getBoundingClientRect(), l = b.left + a.clientLeft, t = b.top + a.clientTop; return [l, t, l + a.clientWidth, t + a.clientHeight]; } return null; };
   const cand = new Map(leaves);
   for (const el of document.querySelectorAll('button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]')) if (!cand.has(el)) cand.set(el, null);
   const seen = new Set();
@@ -346,9 +360,10 @@ LAYOUT = r"""(() => {
     if (r.width < 4 || r.height < 4) continue;
     const y = r.top + r.height / 2, pts = [[r.left + r.width / 2, y]];
     if (r.width > 24) pts.push([r.left + 3, y], [r.right - 3, y]);
-    const L = layer(el);
+    const L = layer(el), bx = box(el);
     for (const [x, yy] of pts) {
       if (x < 0 || yy < 0 || x >= vw || yy >= vh) continue;
+      if (bx && (x < bx[0] + 1 || x > bx[2] - 1 || yy < bx[1] + 1 || yy > bx[3] - 1)) continue;          // at or past its box's edge: clipped away here
       const st = document.elementsFromPoint(x, yy), i = st.findIndex(e => e === el || el.contains(e));
       if (i <= 0) continue;                                                        // on top, or clipped away here
       const top = st.slice(0, i).find(e => !el.contains(e) && layer(e) === L && paints(e) && !own(el, e));
@@ -610,7 +625,11 @@ class Walk:
             self.problem("ohne Hand: %s" % x)
         for x in r["ragged"][:3]:
             self.problem("Auffällig nicht in einer Linie: %s" % x)
-        for x in self.js(UMS_TABLE):
+        got = self.js(UMS_TABLE)
+        if got:          # its room changing just now (a side window sliding in or out): the table follows in the next frame -- looked at once more (a night, 3.18.40)
+            self.pg.wait_for_timeout(400)
+            got = self.js(UMS_TABLE)
+        for x in got:
             self.problem("Umsätze: %s" % x)
         if self.c.shell:
             self.band()
@@ -781,6 +800,24 @@ class Walk:
         if not p:
             self.note("Spaltenrand nicht im Blick, übersprungen")
             return
+        # the table's room at rest first: a side window closed by the step before slides out for a fifth of a second, the page widens
+        # with it -- begun just now, not every engine lists it among the animations (a night, 3.18.40: measured mid-way, WebKit)
+        # (and a side window the step before opened: it comes once its details are read)
+        room, same, end = None, 0, time.time() + 4
+        while same < 4 and time.time() < end:
+            now = self.js("(() => { const t = document.querySelector('#ums-table'), d = document.querySelector('#drawer'); return t ? [t.closest('.wrap').clientWidth, t.offsetWidth, d.className, Math.round(d.getBoundingClientRect().left)] : null; })()")
+            same, room = (same + 1 if now == room else 0), now
+            self.pg.wait_for_timeout(80)
+        if not room:
+            return
+        p = self.js("(() => { const r = document.querySelector('#ums-table .col-rs[data-cp]').getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight - 4 ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()")
+        if not p:
+            self.note("Spaltenrand nicht im Blick, übersprungen")
+            return
+        # ... and the edge free where it is grabbed: a window too narrow for page and side window -- it lies over the page
+        if not self.js("([x, y]) => { const e = document.elementFromPoint(x, y), h = document.querySelector('#ums-table .col-rs[data-cp]'); return !!e && !!h && (e === h || h.contains(e)); }", p):
+            self.note("Spaltenrand verdeckt, übersprungen")
+            return
         before = self.js("({px: UMSC.geo.px.slice(), mins: UMSC.geo.mins.slice(), keys: UMSC.geo.keys.slice(), table: document.querySelector('#ums-table').offsetWidth})")
         dx = self.rnd.choice([-400, -120, -30, -5, 5, 30, 120, 400])
         self.note("Spalte %s gezogen um %d" % (k, dx))
@@ -797,7 +834,9 @@ class Walk:
         i, b0, a0, mins = before["keys"].index(k), before["px"], after["px"], before["mins"]
         room = sum(x - m for x, m in zip(b0[i + 1:], mins[i + 1:])) if dx > 0 else sum(x - m for x, m in zip(b0[:i + 1], mins[:i + 1]))
         want = min(abs(dx), room) * (1 if dx > 0 else -1)
-        if abs((a0[i] - b0[i]) - want) > 1 or abs(sum(a0) - sum(b0)) > 1 or abs(after["table"] - before["table"]) > 1:
+        # the edge moves as dragged, as far as the least widths let it: the columns up to it together (narrower: the dragged one, at
+        # its least width those before it -- umsDrag; a night, 3.18.40, held the dragged one alone to it)
+        if abs((sum(a0[:i + 1]) - sum(b0[:i + 1])) - want) > 1 or abs(sum(a0) - sum(b0)) > 1 or abs(after["table"] - before["table"]) > 1:
             self.problem("Spalte %s um %d gezogen: %s → %s (erwartet %+d, Tabelle %d → %d)" % (k, dx, b0, a0, want, before["table"], after["table"]))
         elif a0 != b0 and (not isinstance(after["kept"], dict) or [after["kept"].get("w", {}).get(c) for c in after["keys"]] != a0):
             self.problem("Spaltenbreiten nicht gemerkt: %s bei %s" % (after["kept"], a0))
@@ -830,6 +869,19 @@ class Walk:
         out = self.js("k => { const r = document.querySelector('#' + k + ' .fpop-p').getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5 ? [r.left, r.right, innerWidth].map(Math.round) : null; }", k)
         if out:
             self.problem("Filter %s: das Feld reicht über das Fenster %s" % (k, out))
+        # ... and up and down: under the bar on top, above the window's lower edge (taller: it scrolls inside), at its button, nothing
+        # over it (the sticky first header cell of a table stood above the columns' panel at the iPhone; "above" against the whole
+        # toolbar went under the bar on top, 3.18.44)
+        out = self.js("""k => { const d = document.getElementById(k), p = d.querySelector('.fpop-p'), r = p.getBoundingClientRect(), s = d.querySelector('summary').getBoundingClientRect(),
+            bar = document.querySelector('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0, bad = [];
+            if (r.top < top - 0.5) bad.push('oben unter der Leiste ' + Math.round(r.top) + ' < ' + Math.round(top));
+            if (r.bottom > innerHeight + 0.5) bad.push('unten aus dem Fenster ' + Math.round(r.bottom) + ' > ' + innerHeight);
+            const gap = r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom; if (Math.abs(gap - 6) > 1.5) bad.push('nicht an seinem Knopf (Abstand ' + Math.round(gap) + ')');
+            for (let y = Math.max(r.top, top) + 3; y < Math.min(r.bottom, innerHeight) - 3; y += 18) for (let x = Math.max(r.left, 0) + 3; x < Math.min(r.right, innerWidth) - 3; x += 26) {
+                const e = document.elementFromPoint(x, y); if (e && !p.contains(e) && !e.closest('#toast, #drawer, #assist, .side, #find-bar, .as-pop, #ctx, .dlg-back, #cf-mpick, [id$="-tip"], [role="tooltip"]')) { bad.push('verdeckt bei ' + Math.round(x) + ',' + Math.round(y) + ' von ' + (e.id || e.className || e.tagName)); return bad; } }
+            return bad; }""", k)
+        for x in out or []:
+            self.problem("Filter %s: %s" % (k, x))
         if self.rnd.random() < 0.6:          # a choice in it: the page is drawn anew, the filter stays open and says what holds
             if k == "kz-f-amount":
                 v = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000"])
@@ -1053,7 +1105,7 @@ class Walk:
                 self.problem("der Bezug steht nicht vor der Frage")
                 return
             self.count["Bezüge"] += 1
-            self.ref = self.js("(() => { const r = AS.refs[AS.refs.length - 1]; return {i: AS.refs.length - 1, route: (r.go || {}).route || '', label: r.label, mark: !!((r.go || {}).mark || {}).text}; })()")
+            self.ref = self.js("(() => { const r = AS.refs[AS.refs.length - 1]; return {i: AS.refs.length - 1, route: (r.go || {}).route || '', label: r.label, mark: !!((r.go || {}).mark || {}).text, uf: JSON.stringify(S.uf || null)}; })()")
             self.settle()
         self.check()
 
@@ -1082,6 +1134,10 @@ class Walk:
             elif self.ref.get("stale") and self.js(NOT_FOUND):
                 # the rules were saved since: other bookings, the row or figure may be gone -- then Kontor says so, and marks nothing
                 self.note("die Stelle gibt es nach den geänderten Regeln nicht mehr – gemeldet")
+            elif self.ref["route"].startswith("#transactions") and self.js("JSON.stringify(S.uf || null)") != self.ref.get("uf") and self.js(NOT_FOUND):
+                # the list's filters changed since (another account in the list beside it, say): the row is not in it -- said so, as
+                # for a row gone (a reference keeps where it points, not the filters; a night, 3.18.40)
+                self.note("die Zeile steht nach den geänderten Filtern nicht in der Liste – gemeldet")
             else:
                 self.problem("der Bezug „%s“ markiert dort nichts im Blick" % self.ref["label"][:40])
         if self.settle():

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.44 (2026-12-13 15:22)
+- Umsätze: Filterknöpfe zeigen die Wahl sofort
+- Umsätze: Spalten-Menü am iPhone im Fenster und über der Tabelle
+- Filter-Menüs: öffnen nach oben bzw. scrollen, wenn unten kein Platz ist
+- Entwicklung: Nachtlauf – Klickpfade ohne Fehlalarme, offene Filter-Menüs geprüft
+
 ## 3.18.43 (2026-12-13 14:55)
 - Steuer: Ergebnis folgt der gespeicherten AfA auch, wenn kurz zuvor neu berechnet wurde
 

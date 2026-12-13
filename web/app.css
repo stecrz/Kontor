@@ -154,7 +154,7 @@ main { flex:1; min-width:0; padding:0 24px calc(20px + env(safe-area-inset-botto
 #main > :last-child { margin-bottom:0; }
 /* title | areas | assistant: the areas centred where there is room; else they move towards the free side, then their names get
    shorter ("…") -- the title keeps its full width (it is short on the pages with areas) */
-.topbar { display:grid; grid-template-columns:minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); align-items:center; gap:12px; padding:14px 0 10px; position:sticky; top:0; background:var(--bg); z-index:5; }
+.topbar { display:grid; grid-template-columns:minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); align-items:center; gap:12px; padding:14px 0 10px; position:sticky; top:0; background:var(--bg); z-index:6; }
 .topbar h1 { grid-column:1; white-space:nowrap; min-width:0; display:flex; align-items:center; } .topbar #bereich-seg { grid-column:2; justify-self:center; }
 .topbar h1 .pt { min-width:0; overflow:hidden; text-overflow:ellipsis; } .topbar h1 :is(.alpha-tag, .page-hq) { flex:none; }          /* only the title's text gets shorter ("…"), the Alpha mark and the "?" stay whole */
 .topbar h1 { font-size:22px; margin:0; font-weight:700; letter-spacing:-.02em; }
@@ -463,7 +463,8 @@ td.flash-hit { animation:cellhit 3.3s ease-out; } @keyframes cellhit { 0%, 45% {
 .fpop[open] > summary::after { transform:translateY(1px) rotate(-135deg); }
 .fpop > summary:hover { border-color:var(--faint); } .fpop[open] > summary, .fpop > summary:focus-visible { outline:3px solid var(--accent-soft); border-color:var(--accent); }
 .fpop-v { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.fpop-p { position:absolute; top:calc(100% + 6px); left:0; z-index:4; width:max-content; min-width:230px; max-width:min(340px, calc(100vw - 24px)); display:flex; flex-direction:column; gap:10px; padding:10px 12px 12px; background:var(--head); border:1px solid var(--line-2); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.22); }
+.fpop-p { position:absolute; top:calc(100% + 6px); left:0; z-index:5; width:max-content; min-width:230px; max-width:min(340px, calc(100vw - 24px)); display:flex; flex-direction:column; gap:10px; padding:10px 12px 12px; background:var(--head); border:1px solid var(--line-2); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.22); }          /* (above a table's sticky first header cell, 4; under the bar on top, 6) */
+.fpop.up > .fpop-p { top:auto; bottom:calc(100% + 6px); } .fpop-p[style*="max-height"] { overflow-y:auto; overscroll-behavior:contain; }          /* above its button where there is more room; taller than the room: it scrolls (fpopPlace) */
 .fpop-h { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--muted); }
 @media (max-width:700px) { .kz-scope { position:relative; flex-basis:100%; } .kz-scope .fpop { position:static; } .kz-scope .fpop > summary { max-width:100%; } .kz-scope .fpop-p { left:0; right:0; width:auto; min-width:0; max-width:none; } }
 #kp-next { margin-left:auto; }          /* the setup's way on: at the right also when it wraps onto a line of its own (iPhone) */
@@ -1216,6 +1217,7 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 @media (max-width:700px) {
   .uf-filters { display:flex; flex-direction:column; } .uf-fb2 { order:-1; } .uf-fb { position:relative; } .uf-search { order:-1; flex-basis:100% !important; max-width:none; }
   .uf-fb .fpop { position:static; } .uf-fb .fpop > summary { max-width:100%; } .uf-fb .fpop-p { left:0; right:0; width:auto; min-width:0; max-width:none; }
+  .ums-tools { position:relative; } .ums-tools .uf-cols-pop { position:static; } .ums-tools .uf-cols-pop .fpop-p { left:0; right:0; width:auto; min-width:0; max-width:none; }          /* "Spalten" wherever the row wraps it: its panel across the row, inside the window */
   .fsel { max-width:calc(50% - 4px); }
 }
 /* the balance at the end of each day above the list (as MoneyMoney's): a line that steps on days with bookings, red below 0 */
