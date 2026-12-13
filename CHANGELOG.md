@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.75 (2026-12-13 23:18)
+- Umsätze & Belege: Betragsfilter mit Vorzeichen – Ausgaben/Einnahmen setzen nur die Grenze auf 0
+- Kategorisieren: Betragsfilter ebenso mit Vorzeichen
+- Umsätze & Belege: Betrag und „Ohne Beleg“ in der oberen Filterzeile
+
 ## 3.18.74 (2026-12-13 22:18)
 - Filter: verschiebt sich die Seite unter einem offenen Feld, scrollt sie mit – Knopf und Feld bleiben im Blick
 - Bilanz: zusammengefasste Konten in zwei Positionen in der Reihenfolge der Bilanz

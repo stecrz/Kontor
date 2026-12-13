@@ -829,7 +829,16 @@ anhängen – nie löschen.
   mit unterer und oberer Grenze und dem Umschalter darin – wenig Platz, mehr Filter. Sein Vorschlag, Einnahmen als „Minimum 0“ und
   Ausgaben als „Maximum unter 0“ (Grenzen mit Vorzeichen) abzubilden, ist anders gelöst: die Richtung als eigener Umschalter, die
   Grenzen ohne Vorzeichen (beide eingeschlossen, leer: ohne Grenze, verkehrt herum: getauscht) – „Ausgaben ab 100 €“ hieße sonst
-  „bis −100“, und Umschalter und Felder überschrieben sich gegenseitig. (umgesetzt in 3.18.68)
+  „bis −100“, und Umschalter und Felder überschrieben sich gegenseitig. (umgesetzt in 3.18.68; abgelöst, siehe nächster Punkt)
+- **Betragsfilter mit Vorzeichen; Betrag und „Ohne Beleg“ in die obere Zeile** (Nutzer, 2026-12-13): Der Betragsfilter soll auch
+  negative Zahlen nehmen; „Ausgaben“ und „Einnahmen“ setzen nur die obere bzw. untere Grenze auf 0 – sein ursprünglicher Vorschlag,
+  jetzt ausdrücklich entschieden. Umgesetzt auf beiden Seiten (derselbe Filter): Grenzen mit Vorzeichen, beide eingeschlossen;
+  „Alle“ leert beide; liegt der Bereich ganz auf der anderen Seite von 0, spiegeln „Ausgaben“/„Einnahmen“ ihn (Einnahmen 50–200 →
+  −200 bis −50), damit Umschalter und Felder sich nicht widersprechen; markiert ist die Seite von 0, auf der die Grenzen liegen; der
+  Knopf nennt einen Bereich auf einer Seite ohne Vorzeichen („Ausgaben ab 100 €“ = bis −100). Ausgaben schließen 0,00 jetzt ein.
+  „Nur Beträge ab N in beide Richtungen“ (früher der Mindestbetrag unter Kategorisieren) ist damit nicht mehr einstellbar.
+  Unter Umsätze & Belege stehen Betrag und „Ohne Beleg“ in der Zeile der übrigen Filter, die Suche darunter; was bei schmalem
+  Fenster nicht passt, steht neben der Suche (zwei Zeilen statt drei). (umgesetzt in 3.18.75)
 - **Mauszeiger passt zur Aktion** (Nutzer, 2026-12-11): Über dem Seitentitel in der Mac-App stand der Textzeiger, ein Klick dort
   verschiebt aber das Fenster – der Zeiger soll zeigen, was ein Klick tut, nirgends etwas anderes versprechen. Im Streifen, der das
   Fenster verschiebt, daher der Pfeil wie über einer Titelleiste; Regeln für alle Zeiger: `docs/rules/ui.md`, „Bedienung“. (umgesetzt in 3.18.12)

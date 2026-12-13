@@ -262,13 +262,21 @@ FILTER_SAYS = r"""(k => {
     const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? v.startsWith(CP(ks[0])) : v.includes(String(n)));
     return ok ? '' : '„' + v + '“ bei ' + (only ? 'nur ohne, ' : '') + n + ' Kategorien';
   }
-  // the amount (both pages): expenses or income and from .. to, each named on its button -- nothing: all amounts
-  const p = k.slice(0, 2), lo = Math.abs(parseFloat(d.querySelector('#' + p + '-min').value)), hi = Math.abs(parseFloat(d.querySelector('#' + p + '-max').value));
-  const on = d.querySelector('.amt-dir button.on'), dir = on ? on.dataset.dir : '', fmt = x => x % 1 ? F(x) : F0(x);
-  const want = [lo > 0 ? fmt(lo) : '', isFinite(hi) ? fmt(hi) + ' €' : '', {aus: t('ausgaben'), ein: t('einnahmen')}[dir] || ''].filter(Boolean);
+  // the amount (both pages): from .. to with the sign, on its button -- all on one side of 0: expenses or income and the amounts
+  // without their sign (the limit at 0 not named), else the limits as they are; nothing: all amounts. The side marked is the one
+  // the limits keep to ("Alle": both)
+  const p = k.slice(0, 2), lo = parseFloat(d.querySelector('#' + p + '-min').value), hi = parseFloat(d.querySelector('#' + p + '-max').value);
+  const on = d.querySelector('.amt-dir button.on'), dir = on ? on.dataset.dir : null, fmt = x => x % 1 ? F(x) : F0(x);
   if (isFinite(lo) && isFinite(hi) && lo > hi) return 'Felder nicht getauscht: ' + lo + ' > ' + hi;
-  const ok = want.length ? want.every(w => v.toLowerCase().includes(w.toLowerCase())) : v === t('kz_f_alle_betraege');
-  return ok ? '' : '„' + v + '“ bei ' + [dir || 'alle', lo, hi].join(' ');
+  const aus = isFinite(hi) && hi <= 0, ein = isFinite(lo) && lo >= 0, side = aus && !ein ? 'aus' : ein && !aus ? 'ein' : '';
+  if (dir !== side) return 'markiert ' + dir + ' statt ' + side + ' bei ' + lo + ' – ' + hi;
+  const want = side === 'aus' ? [t('ausgaben'), hi < 0 ? fmt(-hi) : '', isFinite(lo) ? fmt(-lo) + ' €' : '']
+    : side === 'ein' ? [t('einnahmen'), lo > 0 ? fmt(lo) : '', isFinite(hi) ? fmt(hi) + ' €' : '']
+    : [isFinite(lo) ? fmt(lo) : '', isFinite(hi) ? fmt(hi) + ' €' : ''];
+  const no = side ? [t(side === 'aus' ? 'einnahmen' : 'ausgaben'), '-'] : [t('ausgaben'), t('einnahmen')];
+  const lc = x => x.toLowerCase(), w = want.filter(Boolean);
+  const ok = w.length ? w.every(x => lc(v).includes(lc(x))) && !no.some(x => lc(v).includes(lc(x))) : v === t('kz_f_alle_betraege');
+  return ok ? '' : '„' + v + '“ bei ' + [side || 'beide', lo, hi].join(' ');
 })"""
 # a point on the marked shape of a chart, from its box's top left (the middle of a ring's part lies in the ring's hole, that of
 # a bar under its label): where a user clicks it; null: none found. A whole pixel whose neighbours one pixel away hit the shape
@@ -1010,7 +1018,7 @@ class Walk:
             self.check()
         if self.rnd.random() < 0.6:          # a choice in it: the page is drawn anew, the filter stays open and says what holds
             if k in ("kz-f-amount", "uf-f-amount") and self.rnd.random() < 0.65:          # the amount: from or to typed (else expenses, income or all)
-                v, end = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000", "-20", "12.34"]), self.rnd.choice(["min", "max"])
+                v, end = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000", "-20", "12.34", "-1500", "-0.5", "-0"]), self.rnd.choice(["min", "max"])
                 self.note("%s %s €" % ("von" if end == "min" else "bis", v or "leer"))
                 self.pg.locator("#%s-%s" % (k[:2], end)).fill(v, timeout=4000); self.pg.keyboard.press("Enter")
             else:

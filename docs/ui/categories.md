@@ -47,9 +47,9 @@ tab, the sidebar's number, the overview's open points); the cash flow estimates 
 (while not all are ticked) ticks every area.
 
 ### categories.amount — Betrag
-A pop-up button, as under Umsätze & Belege: Alle / Ausgaben (amount below 0) / Einnahmen (0 or more), and the amount without its
-sign von … bis (both included; empty: no limit; the wrong way round: swapped). On it: "Alle Beträge", "Ausgaben", "Ab N €",
-"Bis N €", "Einnahmen N – M €" … Only transactions that fit are listed and counted in the progress line and the levels; this view
+A pop-up button, as under Umsätze & Belege: the amount with its sign von … bis (expenses below 0; both included; empty: no limit;
+the wrong way round: swapped); Ausgaben sets bis to 0, Einnahmen von to 0, Alle clears both. On it: "Alle Beträge", "Ausgaben",
+"Ausgaben ab N €", "Einnahmen N – M €", "Ab -N €" … Only transactions that fit are listed and counted in the progress line and the levels; this view
 only – not saved, not in the sidebar's number or the tab's count.
 
 ### categories.period — Zeitraum

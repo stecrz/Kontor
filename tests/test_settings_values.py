@@ -279,7 +279,7 @@ class Found(unittest.TestCase):
                     self.assertEqual(code, 200, r)                      # saved -- the value of the wrong kind as its default
                     self.assertTrue(kept(self.svc.app.config), self.svc.app.config)
                     self.svc.app.rebuild_report(wait=True, grund="test")
-                    for path in ("/api/categories/unassigned?min=0", "/api/dataset", "/api/categories"):
+                    for path in ("/api/categories/unassigned?min=", "/api/dataset", "/api/categories"):
                         code, r = self.svc.call(path)
                         self.assertEqual(code, 200, "%s: %s" % (path, r))
                 finally:

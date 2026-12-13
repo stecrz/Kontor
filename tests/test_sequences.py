@@ -542,7 +542,7 @@ class Sequence:
                     self.t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (key, now))
         paths = get_requests(self.w, ds)
         for path in paths if every_request else ["/api/status", "/api/dataset", "/api/config", "/api/categories/written",
-                                                 "/api/categories/unassigned?min=0"] + self.rnd.sample(paths, min(5, len(paths))):
+                                                 "/api/categories/unassigned?min="] + self.rnd.sample(paths, min(5, len(paths))):
             raw = "/export/" in path or "/package/" in path
             code, body = run.call(path, raw=raw)
             self.t.assertEqual(code, 200, "%s: %s" % (path, body if not raw else body[:300]))

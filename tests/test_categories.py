@@ -177,8 +177,9 @@ class Progress(unittest.TestCase):
 
     def test_filters_apply_to_both_sides(self):
         L = ledger([(1, "Shop", "", -100.0, "Haushalt", ""), (2, "Shop", "", -5.0, "", ""), (3, "Shop", "", -40.0, "", "")])
-        off = C.open_items(C.empty(), L, {}, min_betrag=10)
+        off = C.open_items(C.empty(), L, {}, max_betrag=-10)                    # expenses of 10 and more (the amount with its sign)
         self.assertEqual((off["assigned"], off["open"], off["assigned_sum"], off["open_sum"]), (1, 1, 100.0, 40.0))
+        self.assertEqual(C.open_items(C.empty(), L, {}, min_betrag=10)["open"], 0)   # from 10: income only -- none here
         off = C.open_items(C.empty(), L, {}, period=(date(2026, 1, 3), None))   # booked on the 2nd, 3rd, 4th: the first left out
         self.assertEqual((off["assigned"], off["open"]), (0, 2))
         off = C.open_items(C.empty(), L, {}, period=(None, date(2026, 1, 3)))   # up to the 3rd, the day included: the last left out
@@ -193,31 +194,47 @@ class Progress(unittest.TestCase):
         self.assertEqual((off["assigned"], off["open"], off["assigned_sum"], off["open_sum"]), (0, 0, 0, 0))
 
     def test_amount_filter(self):
-        """Expenses or income, the amount without its sign from .. to: both limits included to the cent, empty or not a number --
-        no limit, the wrong way round swapped; the list and the progress follow alike."""
+        """The amount with its sign from .. to (expenses below 0): both limits included to the cent, empty or not a number -- no
+        limit, the wrong way round swapped; expenses: up to 0, income: from 0; the direction (the assistant, the overview) strict
+        below 0 / 0 and more; the list and the progress follow alike."""
         b = C.amount_bound
-        self.assertEqual([b(""), b(None), b("abc"), b("nan"), b("inf"), b("  ")], [None] * 6)
-        self.assertEqual([b("0"), b("50"), b("-50"), b("99,5"), b(12.25)], [0.0, 50.0, 50.0, 99.5, 12.25])
+        self.assertEqual([b(""), b(None), b("abc"), b("nan"), b("inf"), b("-inf"), b("  ")], [None] * 7)
+        self.assertEqual([b("0"), b("-0"), b("50"), b("-50"), b("99,5"), b("-99,5"), b(12.25), b(-12.25)], [0.0, 0.0, 50.0, -50.0, 99.5, -99.5, 12.25, -12.25])
+        self.assertEqual(str(b("-0")), "0.0")
         f = C.amount_fits
         self.assertTrue(f(-50.0) and f(0.0) and f(12.0))                                        # nothing set: all
         self.assertEqual([f(a, direction="out") for a in (-0.01, 0.0, 5.0)], [True, False, False])   # expenses: below 0
         self.assertEqual([f(a, direction="in") for a in (-0.01, 0.0, 5.0)], [False, True, True])     # income: 0 and more
-        self.assertEqual([f(a, 10.0, 20.0) for a in (-9.99, -10.0, 15.0, -20.0, 20.01)], [False, True, True, True, False])
-        self.assertEqual([f(a, 20.0, 10.0) for a in (-9.99, -10.0, 20.0, 20.01)], [False, True, True, False])   # swapped
-        self.assertEqual([f(a, None, 0.0) for a in (0.0, -0.01)], [True, False])                # up to 0: only zero
-        self.assertTrue(f(0.1 + 0.2, 0.3, 0.3))                                                  # to the cent, not to the last bit
-        self.assertFalse(f(-15.0, 10.0, 20.0, "in"))
+        self.assertEqual([f(a, None, 0.0) for a in (-500.0, -0.01, 0.0, 0.01)], [True, True, True, False])   # up to 0: expenses (and 0)
+        self.assertEqual([f(a, 0.0) for a in (-0.01, 0.0, 0.01, 9e9)], [False, True, True, True])            # from 0: income
+        self.assertEqual([f(a, 10.0, 20.0) for a in (-15.0, 9.99, 10.0, 15.0, 20.0, 20.01)], [False, False, True, True, True, False])
+        self.assertEqual([f(a, -20.0, -10.0) for a in (-20.01, -20.0, -15.0, -10.0, -9.99, 15.0)], [False, True, True, True, False, False])
+        self.assertEqual([f(a, -10.0, -20.0) for a in (-20.01, -20.0, -10.0, -9.99)], [False, True, True, False])   # swapped
+        self.assertEqual([f(a, -100.0, 50.0) for a in (-100.01, -100.0, 0.0, 50.0, 50.01)], [False, True, True, True, False])   # across 0
+        self.assertEqual([f(a, -100.0) for a in (-100.01, -100.0, 0.0, 1e9)], [False, True, True, True])     # from -100: income too
+        self.assertEqual([f(a, None, 200.0) for a in (-1e9, 200.0, 200.01)], [True, True, False])            # up to 200: expenses too
+        self.assertEqual([f(a, 0.0, 0.0) for a in (-0.01, 0.0, 0.01)], [False, True, False])                 # 0 .. 0: only zero
+        self.assertTrue(f(0.1 + 0.2, 0.3, 0.3) and f(-(0.1 + 0.2), -0.3, -0.3))                  # to the cent, not to the last bit
+        self.assertFalse(f(-15.0, -20.0, -10.0, "in"))
+        self.assertFalse(f(0.0, None, 0.0, "out"))                                               # the direction stays strict
         L = ledger([(1, "Shop", "", -100.0, "Haushalt", ""), (2, "Shop", "", -5.0, "", ""), (3, "Shop", "", -40.0, "", ""),
                     (4, "Kunde", "", 300.0, "", ""), (5, "Kunde", "", 40.0, "Umsatz", "")])
         off = C.open_items(C.empty(), L, {}, max_betrag=50)
-        self.assertEqual((off["assigned"], off["open"], off["assigned_sum"], off["open_sum"]), (1, 2, 40.0, 45.0))
+        self.assertEqual((off["assigned"], off["open"], off["assigned_sum"], off["open_sum"]), (2, 2, 140.0, 45.0))
+        off = C.open_items(C.empty(), L, {}, min_betrag=0)                                       # income
+        self.assertEqual((off["assigned"], off["open"], [g["ids"] for g in off["groups"]]), (1, 1, [[4]]))
         off = C.open_items(C.empty(), L, {}, direction="in")
         self.assertEqual((off["assigned"], off["open"], [g["ids"] for g in off["groups"]]), (1, 1, [[4]]))
-        off = C.open_items(C.empty(), L, {}, min_betrag=40, max_betrag=100, direction="out")
+        off = C.open_items(C.empty(), L, {}, max_betrag=0)                                       # expenses
+        self.assertEqual((off["assigned"], off["open"], off["assigned_sum"], off["open_sum"]), (1, 2, 100.0, 45.0))
+        off = C.open_items(C.empty(), L, {}, min_betrag=-100, max_betrag=-40)
         self.assertEqual((off["assigned"], off["open"], off["assigned_sum"], off["open_sum"]), (1, 1, 100.0, 40.0))
-        off = C.open_items(C.empty(), L, {}, min_betrag=300, max_betrag=5)                      # the wrong way round: 5 .. 300
-        self.assertEqual((off["assigned"], off["open"]), (2, 3))
-        self.assertEqual(C.open_items(C.empty(), L, {}, max_betrag=0)["open"], 0)
+        off = C.open_items(C.empty(), L, {}, min_betrag=-5, max_betrag=-300)                    # the wrong way round: -300 .. -5
+        self.assertEqual((off["assigned"], off["open"]), (1, 2))
+        off = C.open_items(C.empty(), L, {}, min_betrag=-40, max_betrag=300)                    # across 0
+        self.assertEqual((off["assigned"], off["open"]), (1, 3))
+        self.assertEqual(C.open_items(C.empty(), L, {}, min_betrag=0, max_betrag=0)["open"], 0)
+        self.assertEqual(C.open_items(C.empty(), L, {})["open"], 3)                             # nothing set: all
 
     def test_another_currency_counts_but_adds_no_amount(self):
         L = ledger([(1, "Shop", "", -100.0, "", "")])

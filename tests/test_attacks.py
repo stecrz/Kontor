@@ -890,7 +890,7 @@ class Attack:
             elif k == 3:
                 jobs.append(("POST", "/api/report/rebuild", {"wait": self.rnd.choice([True, False])}))
             elif k == 4:
-                jobs.append(("GET", self.rnd.choice(["/api/dataset", "/api/status", "/api/transactions", "/api/categories/unassigned?min=0"]), None))
+                jobs.append(("GET", self.rnd.choice(["/api/dataset", "/api/status", "/api/transactions", "/api/categories/unassigned?min="]), None))
             elif k == 5:
                 p = self.rnd.choice([p for p in POSTS if p not in ACTS and p not in SIGN_IN])
                 jobs.append(("POST", p, self.body_for(p)))
@@ -980,7 +980,7 @@ class Attack:
                 self.t.assertNotEqual(res.get("status"), "crash", what)
                 self.run.wait_report()
                 for path in ["/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/receipts?files=1",
-                             "/api/transactions", "/api/categories/unassigned?min=0", "/api/assistant/status", "/api/assistant/memory", "/api/log"]:
+                             "/api/transactions", "/api/categories/unassigned?min=", "/api/assistant/status", "/api/assistant/memory", "/api/log"]:
                     r = self.send("GET", path)
                     self.answered(r, "%s: GET %s" % (what, path))
             else:

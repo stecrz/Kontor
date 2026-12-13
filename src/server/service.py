@@ -185,7 +185,7 @@ def transfer_category(app: "App") -> Tuple[Optional[str], Callable[[str], bool]]
                              if not c.get("group") and not c.get("default")) if p and is_transfer(p)), None), is_transfer
 
 
-def open_category_items(app: "App", year: Optional[int], area: Optional[str], minimum: float = 0.0, limit: int = 300, level: Optional[str] = None,
+def open_category_items(app: "App", year: Optional[int], area: Optional[str], minimum: Optional[float] = None, limit: int = 300, level: Optional[str] = None,
                         maximum: Optional[float] = None, direction: str = "") -> dict:
     """The bank bookings without a category, grouped by counterparty, each with Kontor's suggestion and how sure it is (the
     page Kategorisieren; by meaning too where the assistant's embeddings of transactions may be used)."""
@@ -3922,7 +3922,7 @@ SORTS = {"date": lambda t: (t["date"], t["id"]), "amount": lambda t: (t["amount"
 
 
 def filter_transactions(app: "App", q: dict):
-    """The transactions page's filter (entity, year, account, search, amount -- direction, min, max --, receipts, categories from a chart, ids,
+    """The transactions page's filter (entity, year, account, search, amount -- min, max with their sign, direction --, receipts, categories from a chart, ids,
     counted: only what the categories' counts count -- booked, MoneyMoney's own category):
     the matching transactions in their order, the receipt counts and all transactions -- for the list and its Excel export."""
     ums = app.umsatzliste()
@@ -3978,7 +3978,7 @@ def filter_transactions(app: "App", q: dict):
             continue
         if q.get("with_receipt") == "1" and not counts.get(t["id"]):
             continue
-        if (lo or hi is not None or way) and not categorize.amount_fits(t["amount"], lo, hi, way):
+        if (lo is not None or hi is not None or way) and not categorize.amount_fits(t["amount"], lo, hi, way):
             continue
         if q.get("from") and t["date"] < q["from"]:
             continue
@@ -5101,7 +5101,7 @@ def make_handler(app: App):
                     return self._json(200, {"open": 0, "groups": [], "groups_total": 0, "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
                 kat = categorize.load(app.store)
                 areas = bereiche_for(app.ledger, app.config)
-                res = open_category_items(app, int(q["year"]) if q.get("year") else None, q.get("area") or None, categorize.amount_bound(q.get("min")) or 0.0,
+                res = open_category_items(app, int(q["year"]) if q.get("year") else None, q.get("area") or None, categorize.amount_bound(q.get("min")),
                                           max(1, min(5000, int(q.get("limit") or 300))), q.get("level") or None, categorize.amount_bound(q.get("max")),
                                           q.get("direction") if q.get("direction") in ("in", "out") else "")
                 res["skipped"] = sorted(assign_skipped(app.config, areas))

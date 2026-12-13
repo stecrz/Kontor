@@ -307,7 +307,7 @@ def get_requests(w, ds):
     out = ["/api/status", "/api/status?fresh=1", "/api/dataset", "/api/config", "/api/accounts", "/api/categories",
            "/api/sync", "/api/runs", "/api/log", "/api/receipts?files=1", "/api/assistant/status", "/api/assistant/chats",
            "/api/assistant/changes", "/api/help", "/api/categories/proposals", "/api/categories/written", "/api/categories/positions",
-           "/api/categories/unassigned?min=0", "/api/categories/unassigned?year=%s&min=0" % year, "/api/offline/verifier", "/api/timemachine", "/api/python",
+           "/api/categories/unassigned?min=", "/api/categories/unassigned?year=%s&min=" % year, "/api/offline/verifier", "/api/timemachine", "/api/python",
            "/api/transactions", "/api/transactions?limit=5000", "/api/transactions?q=" + urllib.parse.quote(D.LONG_WORD[:20]),
            "/api/transactions?q=" + urllib.parse.quote("99.999.999,99"), "/api/package/export"]
     for key in ds.get("areas") or {}:
@@ -394,7 +394,7 @@ def check_requests(t, run, ds):
     by_name = {}
     for a in run.w.accounts:
         by_name.setdefault(a["name"], set()).add(a["currency"])
-    code, r = run.call("/api/categories/unassigned?year=%d&min=0" % run.w.today.year)
+    code, r = run.call("/api/categories/unassigned?year=%d&min=" % run.w.today.year)
     for g in r.get("groups") or []:
         for x in g["transactions"]:
             t.assertEqual(by_name.get(x["account"], {"EUR"}), {g.get("currency", "EUR")}, "a group mixes currencies: %s" % g["name"])
@@ -500,25 +500,26 @@ def check_transaction_list(t, run):
 
 
 def check_amount_filter(t, run, rows, rnd):
-    """The amount filter on this world (Umsätze & Belege, Kategorisieren): expenses (below 0) or income (0 and more), the amount
-    without its sign from .. to, both included to the cent, sent as a page or by hand sends it (a sign, a comma, the wrong way
-    round: swapped; not a number: no limit) -- exactly the rows of the whole list that fit, in its order, their sum; under
-    Kategorisieren exactly the open transactions that fit, the progress counting the same."""
-    mags = sorted({round(abs(x["amount"]), 2) for x in rows}) or [0.0]
+    """The amount filter on this world (Umsätze & Belege, Kategorisieren): the amount with its sign from .. to, both included to the
+    cent (expenses: up to 0, income: from 0), sent as a page or by hand sends it (a comma, -0, the wrong way round: swapped; not a
+    number: no limit), with or without the strict direction (expenses below 0, income 0 and more: the assistant, the overview) --
+    exactly the rows of the whole list that fit, in its order, their sum; under Kategorisieren exactly the open transactions that
+    fit, the progress counting the same."""
+    vals = sorted({round(x["amount"], 2) for x in rows}) or [0.0]
     cents = lambda v: int(round(v * 100))
     amount = {x["id"]: x["amount"] for x in rows}
-    base = run.call("/api/categories/unassigned?min=0&limit=5000")[1]
+    base = run.call("/api/categories/unassigned?limit=5000")[1]
     complete = len(base.get("groups") or []) == base.get("groups_total", 0) and not base.get("hint")
-    for _ in range(5):
-        way = rnd.choice(["", "out", "in"])
-        lo = rnd.choice([None, None, 0.0, rnd.choice(mags), round(rnd.choice(mags) - 0.01, 2)])
-        hi = rnd.choice([None, None, 0.0, rnd.choice(mags), round(rnd.choice(mags) + 0.01, 2)])
-        sent = lambda v: rnd.choice(["%.2f" % v, ("%.2f" % v).replace(".", ","), "-%.2f" % v, repr(v)])
-        q = {"direction": way, "min": "" if lo is None else sent(abs(lo)), "max": rnd.choice(["", "abc"]) if hi is None else sent(abs(hi))}
-        a, b = (None if lo is None else abs(lo)), (None if hi is None else abs(hi))
+    for _ in range(6):
+        way = rnd.choice(["", "", "out", "in"])
+        pick = lambda d: rnd.choice([None, None, 0.0, rnd.choice(vals), -rnd.choice(vals), round(rnd.choice(vals) + d, 2)])
+        lo, hi = pick(-0.01), pick(0.01)
+        sent = lambda v: rnd.choice(["%.2f" % v, ("%.2f" % v).replace(".", ","), repr(v)] + (["-0"] if v == 0 else []))
+        q = {"direction": way, "min": "" if lo is None else sent(lo), "max": rnd.choice(["", "abc"]) if hi is None else sent(hi)}
+        a, b = lo, hi
         if a is not None and b is not None and a > b:
             a, b = b, a
-        fits = lambda v: (way != "out" or v < 0) and (way != "in" or v >= 0) and (a is None or cents(abs(v)) >= cents(a)) and (b is None or cents(abs(v)) <= cents(b))
+        fits = lambda v: (way != "out" or v < 0) and (way != "in" or v >= 0) and (a is None or cents(v) >= cents(a)) and (b is None or cents(v) <= cents(b))
         want = [x for x in rows if fits(x["amount"])]
         r = run.call("/api/transactions?limit=100000&" + urllib.parse.urlencode(q))[1]
         t.assertEqual([x["id"] for x in r["transactions"]], [x["id"] for x in want], q)

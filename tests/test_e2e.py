@@ -3648,18 +3648,19 @@ class AppTests(_AppBase):
         code, lst = self.call("/api/transactions?" + urllib.parse.urlencode({"cf_rows": "5", "cf_area": area, "cf_months": m}))
         self.assertEqual((code, lst["hits"]), (200, 0))                                       # not a list: nothing (no error)
         # transactions: as filtered on the page -- every match (not only the first shown), nothing else
-        for flt in ({"direction": "out"}, {"direction": "in", "limit": "1"}, {"q": "zzz-nichts"}, {"direction": "out", "min": "20", "max": "500"},
-                    {"min": "500", "max": "20"}, {"direction": "in", "max": "5000"}, {"min": "abc", "max": ""}):
+        for flt in ({"direction": "out"}, {"direction": "in", "limit": "1"}, {"q": "zzz-nichts"}, {"direction": "out", "min": "-500", "max": "-20"},
+                    {"min": "-20", "max": "-500"}, {"min": "1", "max": "100000"}, {"direction": "in", "max": "5000"}, {"max": "0"}, {"min": "0"},
+                    {"min": "-100", "max": "5000"}, {"min": "abc", "max": ""}):
             code, lst = self.call("/api/transactions?" + urllib.parse.urlencode(flt))
             rows = MS.export_sheets(self.app, "transactions", None, "months", None, flt)[0].rows
             self.assertEqual(len(rows), lst["hits"], flt)
             if flt.get("direction") == "out": self.assertTrue(rows and all(r[4] < 0 for r in rows))
             if flt.get("direction") == "in": self.assertTrue(all(r[4] >= 0 for r in rows))
-            if flt.get("max"):                      # the amount without its sign, both limits included (the wrong way round: swapped)
-                lo, hi = sorted(float(flt[k]) for k in ("min", "max") if flt.get(k)) if flt.get("min") else (0.0, float(flt["max"]))
-                self.assertTrue(rows and all(lo <= abs(r[4]) <= hi for r in rows), flt)
+            if flt.get("max") or flt.get("min") not in (None, "abc"):          # the amount with its sign, both limits included (the wrong way round: swapped)
+                lo, hi = sorted(float(flt[k]) for k in ("min", "max")) if flt.get("min") and flt.get("max") else (float(flt.get("min") or "-inf"), float(flt.get("max") or "inf"))
+                self.assertTrue(rows and all(lo <= r[4] <= hi for r in rows), flt)
                 every = self.call("/api/transactions?limit=100000" + ("&direction=" + flt["direction"] if flt.get("direction") else ""))[1]["transactions"]
-                self.assertEqual(lst["hits"], len([u for u in every if lo <= abs(u["amount"]) <= hi]), flt)
+                self.assertEqual(lst["hits"], len([u for u in every if lo <= u["amount"] <= hi]), flt)
         self.assertEqual(self.call("/api/transactions?min=abc&max=")[1]["hits"], lst["total"])          # not a number: no limit
         self.assertEqual(len(MS.export_sheets(self.app, "transactions", None, "months", None, {})[0].rows), lst["total"])
         for was in ("cashflow", "planning"):
@@ -7781,34 +7782,65 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(all(norm(k2) == norm(kat) or norm(k2).startswith(norm(kat) + " / ") for k2 in pg.evaluate("UMS.transactions.map(u => u.category)")))
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
                 self.assertIsNone(pg.query_selector(".uf-ext .chip")); self.assertEqual(pg.input_value("#uf-von"), "")
-                # the amount, in the second row where the switch between expenses and income stood: Ausgaben, then from .. to (an
-                # upper limit below the lower one: swapped) -- its button says it and stands out, the list and its sum follow,
+                # the amount and "Ohne Beleg" in the first row (the search alone below): the amount with its sign -- Ausgaben sets
+                # the upper limit to 0, from .. to typed (an upper limit below the lower one: swapped), Einnahmen mirrors a range
+                # all below 0, a range across 0 marks "Alle" -- its button says it and stands out, the list and its sum follow,
                 # "Filter aufheben" clears it
                 said = lambda: pg.inner_text("#uf-f-amount .fpop-v").strip()
+                marked = lambda: pg.eval_on_selector_all("#uf-f-amount .amt-dir button", "e => e.filter(b => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.dir)")
                 self.assertEqual((said(), "set" in pg.get_attribute("#uf-f-amount", "class")), ("Alle Beträge", False))
-                self.assertIsNone(pg.query_selector(".uf-fb2 > .seg"))
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.uf-fb')].map(r => [...r.children].map(c => c.id || c.className).slice(-4))"),
+                                 [["uf-f-kats", "uf-f-amount", "uf-ob", "uf-search"]])          # one bar, the search last
+                self.assertIsNone(pg.query_selector(".uf-fb > .seg"))
+                # wide: all filters in the first line, the search below; narrow: what does not fit beside the search -- two lines
+                # either way; an open panel at the end of the line inside the window
+                lines = """(() => { const tops = [...document.querySelector('.uf-fb').children].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().top)), at = x => Math.round(document.querySelector(x).getBoundingClientRect().top);
+                    return [new Set(tops).size, at('#uf-f-amount') === at('#uf-f-period'), at('#uf-ob') === at('#uf-f-period'), at('#uf-ob') === at('#uf-q')]; })()"""
+                pg.set_viewport_size({"width": 1600, "height": 900}); until(pg, "innerWidth === 1600"); pg.wait_for_timeout(200)
+                self.assertEqual(pg.evaluate(lines), [2, True, True, False])
+                pg.click("#uf-f-amount summary"); until(pg, "document.querySelector('#uf-f-amount').open")
+                pg.set_viewport_size({"width": 1300, "height": 900}); until(pg, "innerWidth === 1300"); pg.wait_for_timeout(200)
+                self.assertEqual(pg.evaluate(lines)[0], 2); self.assertTrue(pg.evaluate(lines)[3])
+                for w in (1300, 1600):          # the amount's panel, opened at the end of the first line: inside the window
+                    pg.set_viewport_size({"width": w, "height": 900}); until(pg, "innerWidth === %d" % w); pg.wait_for_timeout(200)
+                    pg.evaluate("document.querySelector('#uf-f-amount').open = false"); pg.click("#uf-f-amount summary"); until(pg, "document.querySelector('#uf-f-amount').open")
+                    self.assertTrue(pg.evaluate("(() => { const r = document.querySelector('#uf-f-amount .fpop-p').getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth && document.documentElement.scrollWidth <= innerWidth; })()"), w)
+                pg.evaluate("document.querySelector('#uf-f-amount').open = false")
+                pg.set_viewport_size({"width": 1440, "height": 900}); until(pg, "innerWidth === 1440"); pg.wait_for_timeout(300)
                 old = lambda: pg.evaluate("UMS.old = true"); fresh = " && !UMS.old && !document.querySelector('#main .loading')"          # (the list: the service's answer to it)
-                pg.click("#uf-f-amount summary"); old(); pg.click("#uf-f-amount .amt-dir button[data-dir='aus']")
-                until(pg, "S.uf.direction === 'aus' && document.querySelector('#uf-f-amount').open" + fresh)
-                self.assertTrue(pg.evaluate("UMS.transactions.length > 3 && UMS.transactions.every(u => u.amount < 0)"))
-                self.assertEqual((said(), "set" in pg.get_attribute("#uf-f-amount", "class")), ("Ausgaben", True))
+                pg.click("#uf-f-amount summary"); self.assertEqual(marked(), [""])
+                self.assertEqual((pg.get_attribute("#uf-min", "placeholder"), pg.get_attribute("#uf-max", "placeholder"), pg.get_attribute("#uf-min", "min")), ("−∞", "∞", None))
+                old(); pg.click("#uf-f-amount .amt-dir button[data-dir='aus']")
+                until(pg, "S.uf.max === '0' && S.uf.min === '' && document.querySelector('#uf-f-amount').open" + fresh)
+                self.assertTrue(pg.evaluate("UMS.transactions.length > 3 && UMS.transactions.every(u => u.amount <= 0)"))
+                self.assertEqual((said(), "set" in pg.get_attribute("#uf-f-amount", "class"), pg.input_value("#uf-min"), pg.input_value("#uf-max"), marked()), ("Ausgaben", True, "", "0", ["aus"]))
                 every = pg.evaluate("""(() => { const q = umsQuery(Object.assign({}, S.uf, {min: '', max: ''})); q.set('limit', '100000');          // the page's filters (area, account ...) without the limits
                     return api('/api/transactions?' + q).then(r => r.transactions.map(u => [u.amount, u.currency || ''])); })()""")
-                self.assertTrue(every and all(a < 0 for a, c in every))
-                mags = sorted(abs(a) for a, c in every)
+                self.assertTrue(any(a < 0 for a, c in every) and any(a > 0 for a, c in every))
+                mags = sorted(abs(a) for a, c in every if a < 0)
                 lo, hi = mags[len(mags) // 4], mags[3 * len(mags) // 4]
-                old(); pg.fill("#uf-min", "%.2f" % hi); pg.keyboard.press("Enter")
-                until(pg, ("+S.uf.min === %r && document.querySelector('#uf-f-amount').open" % hi) + fresh)
-                old(); pg.fill("#uf-max", "%.2f" % lo); pg.keyboard.press("Enter")
-                until(pg, ("+S.uf.min === %r && +S.uf.max === %r" % (lo, hi)) + fresh)
-                self.assertEqual((float(pg.input_value("#uf-min")), float(pg.input_value("#uf-max"))), (lo, hi))
-                fit = [(a, c) for a, c in every if round(lo * 100) <= round(abs(a) * 100) <= round(hi * 100)]
+                fmt = pg.evaluate("[%r, %r].map(x => x %% 1 ? F(x) : F0(x))" % (lo, hi))
+                old(); pg.fill("#uf-min", "%.2f" % -lo); pg.keyboard.press("Enter")
+                until(pg, ("+S.uf.min === %r && S.uf.max === '0' && document.querySelector('#uf-f-amount').open" % -lo) + fresh)
+                self.assertEqual((said(), marked()), ("Ausgaben bis %s €" % fmt[0], ["aus"]))
+                old(); pg.fill("#uf-max", "%.2f" % -hi); pg.keyboard.press("Enter")          # -hi below -lo: swapped
+                until(pg, ("+S.uf.min === %r && +S.uf.max === %r" % (-hi, -lo)) + fresh)
+                self.assertEqual((float(pg.input_value("#uf-min")), float(pg.input_value("#uf-max"))), (-hi, -lo))
+                fit = [(a, c) for a, c in every if round(-hi * 100) <= round(a * 100) <= round(-lo * 100)]
                 self.assertEqual(pg.evaluate("UMS.hits"), len(fit))
                 self.assertAlmostEqual(pg.evaluate("UMS.sum"), sum(a for a, c in fit if not c), 2)
-                fmt = pg.evaluate("[%r, %r].map(x => x %% 1 ? F(x) : F0(x))" % (lo, hi))
-                self.assertEqual(said(), "Ausgaben %s – %s €" % tuple(fmt))
+                self.assertEqual((said(), marked()), ("Ausgaben %s – %s €" % tuple(fmt), ["aus"]))
+                old(); pg.click("#uf-f-amount .amt-dir button[data-dir='ein']")          # the range all below 0: mirrored
+                until(pg, ("+S.uf.min === %r && +S.uf.max === %r" % (lo, hi)) + fresh)
+                fit = [(a, c) for a, c in every if round(lo * 100) <= round(a * 100) <= round(hi * 100)]
+                self.assertEqual((pg.evaluate("UMS.hits"), said(), marked()), (len(fit), "Einnahmen %s – %s €" % tuple(fmt), ["ein"]))
+                old(); pg.fill("#uf-min", "-100"); pg.keyboard.press("Enter")          # across 0: both sides
+                until(pg, ("S.uf.min === '-100' && +S.uf.max === %r" % hi) + fresh)
+                fit = [(a, c) for a, c in every if -10000 <= round(a * 100) <= round(hi * 100)]
+                self.assertEqual((pg.evaluate("UMS.hits"), said(), marked()), (len(fit), "-100 – %s €" % fmt[1], [""]))
+                self.assertTrue(pg.evaluate("UMS.transactions.some(u => u.amount < 0) && UMS.transactions.every(u => u.amount >= -100)"))
                 pg.keyboard.press("Escape"); pg.click("#uf-chip-x")
-                until(pg, "!S.uf.direction && S.uf.min === '' && S.uf.max === '' && document.querySelector('#uf-f-amount .fpop-v').textContent.trim() === 'Alle Beträge'")
+                until(pg, "S.uf.min === '' && S.uf.max === '' && document.querySelector('#uf-f-amount .fpop-v').textContent.trim() === 'Alle Beträge'")
                 pg.click("#nav a[href='#cashflow']"); pg.wait_for_selector("#cf-pie .cf-pie-sl")
                 # where a category counts is a setting: its own page under Verwaltung, linked from here (the old address leads there)
                 pg.click("#main a[href='#accounts/positions']"); pg.wait_for_selector(".kp-table tr[data-p]")
@@ -12597,28 +12629,40 @@ class CategorizeFiltersBrowserTest(unittest.TestCase):
                 pg.focus("#kz-f-amount > summary"); pg.keyboard.press("Enter"); until(pg, "document.querySelector('#kz-f-amount').open")
                 pg.click("#page-title .pt"); until(pg, "!document.querySelector('#kz-f-amount').open")
                 self.assertEqual(opened(), [])
-                # the minimum amount: its button says it, the list follows, the panel stays open; empty again: all amounts
-                # (the button says a choice at once, the list follows with the service's answer: a fresh KZ.open)
+                # the amount with its sign: a lower limit -- its button says it (from 500: income only), the list follows, the
+                # panel stays open (the button says a choice at once, the list follows with the service's answer: a fresh KZ.open)
                 old = lambda: pg.evaluate("KZ.open.old = true"); fresh = " && KZ.open && !KZ.open.old && !document.querySelector('#main .loading')"
+                said_is = lambda v: " && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === %r" % v
+                marked = lambda: pg.eval_on_selector_all("#kz-f-amount .amt-dir button[aria-pressed='true']", "e => e.map(b => b.dataset.dir)")
                 pg.click("#kz-f-amount > summary"); old(); pg.fill("#kz-min", "500"); pg.keyboard.press("Enter")
-                until(pg, "KZ.min === '500' && !!document.querySelector('#kz-f-amount') && document.querySelector('#kz-f-amount').open && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Ab 500 €'" + fresh)
-                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => Math.abs(u.amount) >= 500))"))
-                # an upper limit below it: the two swapped (100 to 500, both included); then income only -- named on the button
+                until(pg, "KZ.min === '500' && !!document.querySelector('#kz-f-amount') && document.querySelector('#kz-f-amount').open" + said_is("Einnahmen ab 500 €") + fresh)
+                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= 500))"))
+                self.assertEqual(marked(), ["ein"])
+                # an upper limit below it: the two swapped (100 to 500, both included); Ausgaben mirrors it (-500 to -100), Einnahmen back
                 old(); pg.fill("#kz-max", "100"); pg.keyboard.press("Enter")
-                until(pg, "KZ.min === '100' && KZ.max === '500' && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === '100 – 500 €'" + fresh)
+                until(pg, "KZ.min === '100' && KZ.max === '500'" + said_is("Einnahmen 100 – 500 €") + fresh)
                 self.assertEqual((pg.input_value("#kz-min"), pg.input_value("#kz-max")), ("100", "500"))
-                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => Math.abs(u.amount) >= 100 && Math.abs(u.amount) <= 500))"))
-                old(); pg.click("#kz-f-amount .amt-dir button[data-dir='ein']")
-                until(pg, "KZ.dir === 'ein' && document.querySelector('#kz-f-amount').open && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Einnahmen 100 – 500 €'" + fresh)
-                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= 0))"))
-                self.assertEqual(pg.get_attribute("#kz-f-amount .amt-dir button[data-dir='ein']", "aria-pressed"), "true")
+                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= 100 && u.amount <= 500))"))
                 old(); pg.click("#kz-f-amount .amt-dir button[data-dir='aus']")
-                until(pg, "KZ.dir === 'aus' && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Ausgaben 100 – 500 €'" + fresh)
-                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount < 0 && u.amount >= -500 && u.amount <= -100))"))
-                old(); pg.click("#kz-f-amount .amt-dir button[data-dir='']"); until(pg, "KZ.dir === ''" + fresh)
-                old(); pg.fill("#kz-max", ""); pg.keyboard.press("Enter"); until(pg, "KZ.max === '' && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Ab 100 €'" + fresh)
+                until(pg, "KZ.min === '-500' && KZ.max === '-100' && document.querySelector('#kz-f-amount').open" + said_is("Ausgaben 100 – 500 €") + fresh)
+                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= -500 && u.amount <= -100))"))
+                self.assertEqual((marked(), pg.input_value("#kz-min"), pg.input_value("#kz-max")), (["aus"], "-500", "-100"))
+                old(); pg.click("#kz-f-amount .amt-dir button[data-dir='ein']")
+                until(pg, "KZ.min === '100' && KZ.max === '500'" + said_is("Einnahmen 100 – 500 €") + fresh)
+                old(); pg.click("#kz-f-amount .amt-dir button[data-dir='']")          # Alle: no limit
+                until(pg, "KZ.min === '' && KZ.max === ''" + said_is("Alle Beträge") + fresh)
+                self.assertEqual(marked(), [""])
+                # typed below 0: from -100 -- both sides (Alle marked); up to -20 as well: expenses only
+                old(); pg.fill("#kz-min", "-100"); pg.keyboard.press("Enter")
+                until(pg, "KZ.min === '-100' && KZ.max === ''" + said_is("Ab -100 €") + fresh)
+                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= -100))"))
+                self.assertEqual(marked(), [""])
+                old(); pg.fill("#kz-max", "-20"); pg.keyboard.press("Enter")
+                until(pg, "KZ.min === '-100' && KZ.max === '-20'" + said_is("Ausgaben 20 – 100 €") + fresh)
+                self.assertTrue(pg.evaluate("KZ.open.groups.every(g => g.transactions.every(u => u.amount >= -100 && u.amount <= -20))"))
+                old(); pg.fill("#kz-max", ""); pg.keyboard.press("Enter"); until(pg, "KZ.max === ''" + said_is("Ab -100 €") + fresh)
                 old(); pg.fill("#kz-min", ""); pg.keyboard.press("Enter")
-                until(pg, "KZ.min === '' && document.querySelector('#kz-f-amount .fpop-v').textContent.trim() === 'Alle Beträge'" + fresh)
+                until(pg, "KZ.min === ''" + said_is("Alle Beträge") + fresh)
                 # the areas: each box saved at once, the panel open, its button saying what holds -- the two names, all, or one
                 pg.click("#kz-f-areas > summary"); until(pg, "document.querySelector('#kz-f-areas').open")
                 boxes = lambda: pg.eval_on_selector_all("input[data-area]", "bs => bs.map(b => [b.closest('label').textContent.trim(), b.checked])")

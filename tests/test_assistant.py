@@ -7802,11 +7802,13 @@ class Browser(unittest.TestCase):
                 self.assertEqual(app.assistant.page["route"], "#balance")
                 ask(pg, 'call show_transactions {"text": "Miete", "area": "Privat"}')
                 until(pg, "location.hash === '#transactions' && S.uf.q === 'Miete'")
-                # expenses only, one category, without receipt: the list is the one the page's own filters give
+                # expenses only (the amount up to 0, as the page's "Ausgaben"), one category, without receipt: the list is the one
+                # the page's own filters give
                 ask(pg, 'call show_transactions {"category": "Lebensmittel", "direction": "out", "receipt": "without", "year": "2026"}')
-                until(pg, "S.uf.q === '' && S.uf.direction === 'aus' && S.uf.ohne_beleg && (S.uf.kats || []).join() === 'Lebensmittel'")
-                want = MA.filter_transactions(app, {"year": "2026", "direction": "out", "without_receipt": "1", "categories": json.dumps(["Lebensmittel"])})[0]
-                self.assertTrue(want and all(t["amount"] < 0 and t["category"] == "Lebensmittel" for t in want))
+                until(pg, "S.uf.q === '' && S.uf.max === '0' && S.uf.min === '' && S.uf.ohne_beleg && (S.uf.kats || []).join() === 'Lebensmittel'")
+                self.assertEqual(pg.inner_text("#uf-f-amount .fpop-v").strip(), "Ausgaben")
+                want = MA.filter_transactions(app, {"year": "2026", "max": "0", "without_receipt": "1", "categories": json.dumps(["Lebensmittel"])})[0]
+                self.assertTrue(want and all(t["amount"] <= 0 and t["category"] == "Lebensmittel" for t in want))
                 until(pg, "document.querySelectorAll('#main tr[data-id]').length === %d" % min(len(want), 200))
                 # marking: a row inside a closed group (the table opens), one figure of it, a card, a button; what is not there is said
                 ask(pg, 'call open_page {"page": "cashflow", "area": "Privat", "detail": 0}')
