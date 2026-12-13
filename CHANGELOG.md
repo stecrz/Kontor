@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.73 (2026-12-13 21:54)
+- Entwicklung: Seitentest liest die Wahl Ausgaben/Einnahmen dort, wo sie seit dem Betragsfilter steht
+
 ## 3.18.72 (2026-12-13 21:28)
 - Zugang: Ändern vom iPhone nur noch je Gerät (Haken „Ändern“), kein Schalter für alle
 - Zugang: neues iPhone darf nur ansehen, bis es den Haken bekommt

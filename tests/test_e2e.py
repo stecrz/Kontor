@@ -12151,7 +12151,8 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 hits = pg.inner_text(".ums-hits")
                 self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")          # without the hits' sum (3.18.50)
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
-                self.assertEqual(pg.inner_text(".uf-filters .seg button"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
+                # (the choice of expenses or income stands in the amount filter's panel, shut here: its text as written, not as seen)
+                self.assertEqual(pg.evaluate("document.querySelector('.uf-filters .seg button').textContent.trim()"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
                 # --- Planung: the three forms explain themselves in their "?", an account is named without the area chosen above
                 pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".pl-acc"); quiet(pg)
                 got = pg.evaluate("""(() => { const hs = [...document.querySelectorAll('#main h2')].filter(h => h.nextElementSibling && h.nextElementSibling.matches('[data-ex^="planning."]'));
