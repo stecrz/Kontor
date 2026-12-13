@@ -10404,6 +10404,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                         const gap = r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom; return Math.abs(gap - 6) <= 1.5 && r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom - 0.5
                             && (r.bottom <= innerHeight + 0.5 || p.scrollHeight > p.clientHeight + 1); })()""", 5)
                     pane_fits()
+                # ... placed the moment it opens, before the toggle event (a task later): no look in between finds it unplaced
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#uf-f-cols[open]')")
+                now = pg.evaluate("""async () => { const d = document.querySelector('#uf-f-cols'), p = d.querySelector('.fpop-p'); let toggled = false;
+                    p.style.cssText = ''; d.classList.remove('up'); d.addEventListener('toggle', () => { toggled = true; }, {once: true});
+                    d.querySelector('summary').click(); await null; const r = p.getBoundingClientRect();
+                    return {open: d.open, toggled, top: r.top, bottom: r.bottom, high: innerHeight, scrolls: p.scrollHeight > p.clientHeight + 1}; }""")
+                self.assertTrue(now["open"] and not now["toggled"], now)
+                self.assertTrue(now["bottom"] <= now["high"] or now["scrolls"], now); self.assertGreaterEqual(now["top"], pg.evaluate("document.querySelector('.topbar').getBoundingClientRect().bottom"), now)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

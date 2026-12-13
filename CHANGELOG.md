@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.46 (2026-12-13 16:19)
+- Filter-Menüs: erscheinen sofort an der richtigen Stelle, ohne kurzes Aufblitzen darunter
+- Entwicklung: Test und Nachtlauf prüfen die Lage direkt nach dem Öffnen
+
 ## 3.18.45 (2026-12-13 15:59)
 - Umsätze: Spalten- und Filterfelder bleiben im Fenster, wenn sich die Seite darunter noch aufbaut
 

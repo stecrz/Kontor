@@ -894,6 +894,18 @@ class Walk:
             self.problem("Filter %s: %s" % (k, x))
         if shift:                            # the box gone again: the page as it was (the panel follows back, checked by the next step)
             self.js("() => { const x = document.getElementById('cp-shift'); if (x) x.remove(); }")
+        # now and then shut and opened again: inside the window the moment it opens, before the toggle event (a task later; a look
+        # in between found it below the window unplaced, a test at the iPhone, 3.18.44)
+        if self.rnd.random() < 0.3:
+            out = self.js("""async k => { const d = document.getElementById(k), p = d.querySelector('.fpop-p'), bar = document.querySelector('.topbar'), bad = [];
+                d.open = false; p.style.cssText = ''; d.classList.remove('up'); d.querySelector('summary').click(); await null;
+                const r = p.getBoundingClientRect(), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+                if (!d.open) bad.push('nicht offen'); if (r.top < top - 0.5) bad.push('oben unter der Leiste ' + Math.round(r.top) + ' < ' + Math.round(top));
+                if (r.bottom > innerHeight + 0.5 && p.scrollHeight <= p.clientHeight + 1) bad.push('unten aus dem Fenster ' + Math.round(r.bottom) + ' > ' + innerHeight);
+                return bad; }""", k)
+            for x in out or []:
+                self.problem("Filter %s gleich beim Öffnen: %s" % (k, x))
+            self.check()
         if self.rnd.random() < 0.6:          # a choice in it: the page is drawn anew, the filter stays open and says what holds
             if k == "kz-f-amount":
                 v = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000"])

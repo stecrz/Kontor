@@ -5712,6 +5712,9 @@ function fpopPlace(d) {
   p.style.top = Math.round((up ? s.top - 6 - p.offsetHeight : s.bottom + 6) - (o.getBoundingClientRect().top + o.clientTop)) + 'px';
 }
 window.addEventListener('resize', () => $$('details.fpop[open]').forEach(fpopPlace));
+// ... placed the moment it opens: the toggle event comes a task later -- a frame where it stood below the window unplaced, and a
+// look in between saw it there (a test at the iPhone, 3.18.44); the toggle still places one drawn anew already open (keepOpen)
+new MutationObserver(rs => rs.forEach(r => { const d = r.target; if (d.open && d.matches('details.fpop')) fpopPlace(d); })).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ['open']});
 document.addEventListener('pointerdown', e => $$('details.fpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }), true);
 document.addEventListener('keydown', e => {
   const d = e.key === 'Escape' && !$('.dlg-back, #ctx') ? $('details.fpop[open]') : null; if (!d) return;
