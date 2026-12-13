@@ -261,6 +261,16 @@ anhängen – nie löschen.
   Assistenten, Sicherung laden/Zurücksetzen, Passwort. Mac schläft: die Offline-Kopie am iPhone zum Lesen; Änderungen erst, wenn
   der Mac erreichbar ist (MoneyMoney läuft dort). Eine eigene iPhone-App mit iCloud-Abgleich wäre die Alternative – großer Aufwand.
   (umgesetzt in 3.17.10)
+- **Zugang vom iPhone: Ändern nur je Gerät** (Nutzer, 2026-12-13 – „Grundsätzlich ist es immer verboten, Änderungen zu machen,
+  und erst wenn ich ein Gerät hinzufüge und die Ändern-Checkbox aktiviere, soll eine Änderung damit möglich sein“; die Einstellungen
+  zu Tailscale fand er doppelt und wirr): Der Schalter für alle („Änderungen vom iPhone: Nur ansehen / Mit Face ID ändern“) entfällt,
+  ebenso der Haken im Dialog „Gerät hinzufügen“ – es entscheidet allein der Haken „Ändern“ in der Geräteliste am Mac; ein neues iPhone
+  darf nur ansehen; jede Änderung weiter mit Face ID; mit dem Passwort angemeldet nie. Selbst entschieden: Beim Update werden die
+  Rechte so übernommen, wie sie galten – stand der alte Schalter auf „Nur ansehen“, gehen alle Haken einmal aus (nie mehr Rechte
+  durch ein Update; den Haken setzt er einmal neu). Reihenfolge der Seite: Stand, Geräte, Anmeldung unterwegs und Offline-Ansicht,
+  „Absichern“ zuletzt. Dazu am iPhone im Browser: Sync und Sperren unten in der Seitenleiste lagen hinter Safaris Leiste – die Leiste
+  ist jetzt so hoch wie der sichtbare Bereich, mit Abstand zum Home-Balken und im Querformat zur Kamera (auch als App vom
+  Home-Bildschirm). (umgesetzt in 3.18.72)
 - **Darlehen überzahlt** (Nutzer, 2026-11-23): Steht ein Darlehen über null hinaus auf der anderen Seite, rechnet Kontor auf die
   Überzahlung keine Zinsen (Buchungsregeln und Planung) und nennt es in einem Hinweis. (umgesetzt in 3.17.8)
 - **GitHub ist das einzige Gedächtnis** (Nutzer, 2026-11-23): Was künftige Chats wissen müssen – Entscheidungen, Regeln, Abläufe,

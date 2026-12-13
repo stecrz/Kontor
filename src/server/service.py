@@ -904,6 +904,7 @@ class App:
             threading.Thread(target=self._load_ledger_cache, name="kontor-cache", daemon=True).start()
             access.write_start(self.data_dir, self.config)
             log.info("Data opened after sign-in (%s) -- schedule and auto bookings go on", how)
+        self.adopt_device_rights()                       # (outside the lock: it may save the settings)
 
     def _aside_damaged(self) -> List[dict]:
         """At a sign-in: the other files of the store that will never open with this key, set aside -- not those that look after
@@ -981,7 +982,10 @@ class App:
     def sign_in(self, password: str) -> bool:
         """Kontor's password: opens the data key (the store is locked) or checks it against the key in use."""
         if self.store.is_open:
-            return self.check_password(password)
+            ok = self.check_password(password)
+            if ok:
+                self.adopt_device_rights()               # (at each sign-in until done: a list that did not read before may now)
+            return ok
         got = access.unlock_password(self.data_dir, password)
         if got is None:
             return False
@@ -995,7 +999,10 @@ class App:
         data); tid: the sign-in page's request (its window closes when the page switches, touchid_switch)."""
         reason = tr(auth.TOUCHID_REASON_DEMO if demo else auth.TOUCHID_REASON)
         if self.store.is_open:
-            return auth.touchid_verify(reason, tid=tid)
+            ok = auth.touchid_verify(reason, tid=tid)
+            if ok:
+                self.adopt_device_rights()
+            return ok
         got = access.unlock_touchid(self.data_dir, reason, tid=tid)
         if got is None:
             return False
@@ -1500,8 +1507,25 @@ class App:
 
     # -- Zugriff von anderen Geraeten (iPhone ueber Tailscale) --------------
     def remote_readonly(self) -> bool:
-        """Von unterwegs nur ansehen (Standard): Aenderungen nur am Mac."""
+        """The old switch for all devices ("Änderungen vom iPhone", default: only look) -- it holds only until it was carried
+        over into each device's tick (adopt_device_rights); then it is gone from the settings."""
         return bool((self.config.get("ui") or {}).get("remote_read_only", True))
+
+    def adopt_device_rights(self) -> None:
+        """Once after the update to rights per device (devices.adopt, at each sign-in until done): with the old switch at "Nur
+        ansehen" every device's tick goes off -- nothing widens --, then the switch is dropped from the settings. Not now (the
+        list does not read or cannot be saved): the old switch keeps holding (remote_changes)."""
+        if self.DEMO or not self.store.is_open or self.devices is None:
+            return
+        try:
+            done = self.devices.adopt(self.remote_readonly())
+            with RULES_LOCK:                             # (settings a page saves meanwhile: read, changed and saved in one go)
+                if done and "remote_read_only" in (self.config.get("ui") or {}):
+                    cfg = copy.deepcopy(self.config)
+                    cfg["ui"].pop("remote_read_only", None)
+                    self.save_config(cfg)
+        except (devices_mod.NotWritable, StoreError, OSError) as e:
+            log.warning("Rights of the devices not carried over yet (%s) -- the old switch holds", type(e).__name__)
 
     def passkey_site(self) -> Optional[Tuple[str, str]]:
         """(rpId, origin) for passkeys: the Mac's name in the Tailscale network and Kontor's https address there -- only while
@@ -1643,8 +1667,16 @@ class App:
         return bool(self.devices is not None and self.store.is_open and self.devices.passkey_only())
 
     def remote_changes(self) -> bool:
-        """Changes from an added iPhone (each with Face ID) -- the setting "Änderungen vom iPhone" (ui.remote_read_only off)."""
-        return not self.remote_readonly()
+        """Whether an added iPhone's own tick decides about its changes (each with Face ID): so once the old switch for all
+        devices was carried over (adopt_device_rights) or while no device is added -- before, the old switch still holds."""
+        devs = self.devices
+        return not self.remote_readonly() or (devs is not None and self.store.is_open and devs.per_device())
+
+    def devices_changing(self) -> int:
+        """How many added iPhones may change things now (each change with Face ID) -- for Einstellungen -> Zugang."""
+        if self.devices is None or not self.remote_changes():
+            return 0
+        return sum(1 for d in self.devices.all() if d.get("changes") is True)
 
     def offline_copy(self) -> bool:
         """Darf das iPhone die zuletzt geladenen Daten fuer die Offline-Ansicht behalten?"""
@@ -1684,7 +1716,7 @@ class App:
         return {"active": bind != "127.0.0.1", "address": bind, "port": port, "tls": tls, "valid_until": exp,
                 "url": ("https://%s:%d/" % (host, port)) if tls else ("http://%s:%d/" % (bind, port)) if bind != "127.0.0.1" else None,
                 "listening": bool(self.remote_listening), "error": self.remote_error,
-                "read_only": self.remote_readonly(), "offline_copy": self.offline_copy(), "tailscale": ts,
+                "read_only": not self.devices_changing(), "changing": self.devices_changing(), "offline_copy": self.offline_copy(), "tailscale": ts,
                 "passkeys": self.passkey_site() is not None, "passkey_only": self.passkey_only(),
                 "devices": len(self.devices.all()) if self.devices is not None else 0}
 
@@ -5026,12 +5058,13 @@ def make_handler(app: App):
             if path == "/api/devices":                            # the iPhones added (their passkeys), the link to add one -- only at the Mac
                 if not self._at_mac(s) or app.devices is None:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                app.adopt_device_rights()                        # (not done at the sign-in: before any tick is shown)
                 site = app.passkey_site()
                 return self._json(200, {"devices": [{"id": d["id"], "name": d["name"], "added": d.get("added"), "used": d.get("used"),
                                                      "changes": d.get("changes") is True, "current": bool(site) and d.get("rp") == site[0]}
                                                     for d in app.devices.all()],
                                         "pairing": self._pairing(), "passkeys": site is not None, "passkey_only": app.devices.passkey_only(),
-                                        "read_only": app.remote_readonly(), "damaged": app.devices.damaged()})
+                                        "per_device": app.remote_changes(), "damaged": app.devices.damaged()})
             if path == "/api/remote":
                 if q.get("fresh"):
                     app.tailscale(fresh=True)
@@ -5376,8 +5409,8 @@ def make_handler(app: App):
             return home_app.devices.get(did)
 
         def _device_may_change(self, s: Optional[dict]) -> bool:
-            """An added iPhone that may change things: "Änderungen vom iPhone" on (all devices) and its own flag (each device,
-            set at the Mac) -- every change then still with Face ID (_confirmed)."""
+            """An added iPhone that may change things: its own tick (each device, set at the Mac; remote_changes: until the old
+            switch for all devices was carried over, that one too) -- every change then still with Face ID (_confirmed)."""
             dev = self._device_session(s)
             return dev is not None and home_app.remote_changes() and dev.get("changes") is True
 
@@ -5396,8 +5429,8 @@ def make_handler(app: App):
             return self._is_local(s) or self._device_session(s) is not None
 
         def _remote_check(self, path: str, body: dict, s: dict) -> bool:
-            """A request from another device, before anything is done: what stays at the Mac is refused; a change only with
-            "Änderungen vom iPhone" on, from an added iPhone that may change things, confirmed with Face ID for exactly this
+            """A request from another device, before anything is done: what stays at the Mac is refused; a change only from an
+            added iPhone ticked "Ändern" at the Mac (remote_changes: the old switch, until carried over), confirmed with Face ID for exactly this
             request (_confirmed). The demo the same (its assistant uses the real model and internet): a session of it opened
             with an iPhone's passkey follows that iPhone, one opened with the password only looks. True when refused (answered)."""
             if path in MAC_ONLY:
@@ -5556,7 +5589,6 @@ def make_handler(app: App):
             link = app.devices.pairing_take(token)
             if link is None:
                 return self._json(403, {"error": tr("s_pk_link_ungueltig")})
-            first = link.get("first") is True and not app.devices.all()
             try:                                             # may it change things: as ticked on the card at the Mac (for this device only)
                 dev = app.devices.add(bind["name"], reg["cred_id"], reg["x"], reg["y"], webauthn.b64u_decode(bind["user"]), rp_id, reg["count"],
                                       changes=link["changes"], be=bool(reg["flags"] & webauthn.BE))
@@ -5564,11 +5596,6 @@ def make_handler(app: App):
                 return self._json(409, {"error": str(e)})
             except ValueError:
                 return self._json(409, {"error": tr("s_pk_zu_viele")})
-            if first and link["changes"] is True and app.remote_readonly():
-                cfg = copy.deepcopy(app.config)              # the very first iPhone, added with the tick set at the Mac: changes from the iPhone on
-                cfg.setdefault("ui", {})["remote_read_only"] = False
-                app.save_config(cfg)
-                log.info("First device added with changes allowed: changes from the iPhone on (as ticked at the Mac)")
             app.sessions.clear_fails(remote)
             log.info("Device %s added from %s", dev["id"], remote)
             s = app.sessions.create(remote, "passkey", device=dev["id"])
@@ -5616,13 +5643,13 @@ def make_handler(app: App):
                 app.devices.pairing_cancel()
                 return self._json(200, {"ok": True})
             if act == "changes":
-                return self._json(200, {"ok": app.devices.pairing_set(body.get("changes") is not False)})
+                return self._json(200, {"ok": app.devices.pairing_set(body.get("changes") is True)})
             if act != "new":
                 raise ValueError(tr("s_unbekannte_aktion"))
             if app.passkey_site() is None or not app.remote_info().get("url"):
                 return self._json(409, {"error": tr("s_pk_https_noetig")})
-            # the first iPhone, ticked: "Änderungen vom iPhone" goes on once it is added with the tick (never here, see _pair_finish)
-            app.devices.pairing_new(body.get("changes") is not False, by=str(s.get("sid") or ""), first=not app.devices.all())
+            app.adopt_device_rights()                        # (the old switch carried over before a device is added under the new rule)
+            app.devices.pairing_new(body.get("changes") is True, by=str(s.get("sid") or ""))      # not ticked: only look
             log.info("Link to add a device made (valid 10 minutes, while this session lasts)")
             return self._json(200, self._pairing())
 
@@ -5696,11 +5723,11 @@ def make_handler(app: App):
                 return self._json(200, {"deleted": a.delete_chats(str(body.get("id") or ""), body.get("all") is True, older_days=days)})
             if path == "/api/assistant/undo":
                 if not remote_ok:
-                    return self._json(403, {"error": tr("s_von_unterwegs_nur_ansehen")})
+                    return self._json(403, {"error": tr("s_as_recht_iphone")})
                 return self._json(200, {"ok": True, "note": a.take_back(str(body.get("id") or ""), local)})
             if path in ("/api/assistant/memory/undo", "/api/assistant/memory/offer"):      # a note under an answer: taken back or brought back / kept after the click
                 if not remote_ok:
-                    return self._json(403, {"error": tr("s_von_unterwegs_nur_ansehen")})
+                    return self._json(403, {"error": tr("s_as_recht_iphone")})
                 return self._json(200, a.memory_undo(body.get("id")) if path.endswith("/undo") else a.memory_offer(body.get("id"), body.get("ok") is True))
             if path == "/api/assistant/memory":                  # notes added, changed, pinned, deleted -- by the user, in the settings
                 if not remote_ok:
@@ -6219,7 +6246,7 @@ def make_handler(app: App):
             change: Dict[str, Any] = {}
             neustart = False
             if aktion == "settings":
-                change = {k: bool(body[k]) for k in ("remote_read_only", "offline_copy") if k in body}
+                change = {k: bool(body[k]) for k in ("offline_copy",) if k in body}          # (who may change: each device, /api/devices/set)
                 if isinstance(body.get("passkey_only"), bool) and app.devices is not None:
                     # switched on only while an iPhone is added (what is on stays on without one); switched off: always
                     if body["passkey_only"] and not app.devices.passkey_only() and not app.devices.all():

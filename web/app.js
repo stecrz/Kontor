@@ -225,7 +225,6 @@ const H = {
   bilanz_tabelle: t('klick_auf_eine_position_klappt'),
   abgleich: t('datenstand_in_zwei_stufen_banken'),
   fern: t('fern_tip'),
-  fern_was: t('fern_was_tip'),
   geraete: t('h_geraete'),
   pk_nur: t('h_pk_nur'),
   timemachine: t('timemachine_tip'),
@@ -316,7 +315,7 @@ const HELP_AT = {inv_rechnung: 'investments', als_app: 'app', farben: 'setup', b
   h_l_name: 'rules-loans', h_l_aktiv: 'rules-loans', h_l_art: 'rules-loans', h_l_text: 'rules-loans', h_l_excl: 'rules-loans', h_l_zinstag: 'rules-loans', h_l_ab: 'rules-loans',
   h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors',
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
-  rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', fern_was: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
+  rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components',
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
@@ -863,7 +862,7 @@ const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: cop
 // password, a row ticked in a list (a selection: gone with the list, like a filter) or a field that only says how a button is to
 // act and has nothing to lose (the name of a package, a repository to look up, "the password too").
 const TYPED = new Map(), AT_ONCE = '.toolbar, .seg, .tabs, .switch, .lang-pick, .bch, .lc, .cf-charts, .legend, [data-find], input.sel, #sel-all, '
-  + '#pk-name, #as-repo, #rs-pw-reset, #un-prog, #pair-changes, #hi-gaps';          // TYPED: field -> what it held when it was last saved (null: not yet)
+  + '#pk-name, #as-repo, #rs-pw-reset, #un-prog, #hi-gaps';          // TYPED: field -> what it held when it was last saved (null: not yet)
 for (const ev of ['input', 'change']) document.addEventListener(ev, e => { const el = e.target; if (el && el.closest && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.closest('#main, #drawer') && !TYPED.has(el)) TYPED.set(el, null); }, true);
 const fieldNow = el => el.type === 'checkbox' || el.type === 'radio' ? String(el.checked) : el.tagName === 'SELECT' ? String(el.selectedIndex) : el.value;
 const fieldDrawn = el => el.type === 'checkbox' || el.type === 'radio' ? String(el.defaultChecked) : el.tagName === 'SELECT' ? String(Math.max(0, [...el.options].findIndex(o => o.defaultSelected))) : el.defaultValue;
@@ -8042,7 +8041,7 @@ async function vEinstellungenZugang() {
       <div class="row tight"><button class="secondary small" id="fz-copy" data-url="${esc(r.url)}">${t('link_kopieren')}</button>${lokal ? `<button class="danger small" id="fz-aus">${t('zugriff_ausschalten')}</button>` : ''}</div>
       <div class="kv" style="margin-top:12px"><div>${t('wer')}</div><div>${t(r.passkey_only ? 'fern_wer_pk' : 'fern_wer', esc(ts.account || '?'))}${(ts.devices || []).length ? `<div class="small muted">${t('geraete_im_tailnet')}: ${ts.devices.map(g => esc(g.name) + (g.os ? ' (' + esc(g.os) + ')' : '') + (g.online ? '' : ' · ' + t('offline_klein'))).join(', ')}</div>` : ''}</div>
         <div>${t('wo')}</div><div>${t('fern_wo')}</div>
-        <div>${t('was')}</div><div>${r.read_only ? t('fern_was_lesen') : t('fern_was_bearbeiten')}</div>
+        <div>${t('was')}</div><div>${r.changing ? t('fern_was_bearbeiten') : t('fern_was_lesen')}</div>
         <div>${t('verschluesselung')}</div><div>${r.tls ? t('fern_tls', r.valid_until ? FD(r.valid_until) : '?') : t('fern_ohne_tls')}</div></div>`;
     if (lokal) h += `<div id="dev-area" data-ex="settings.access.devices"><h3>${t('pk_geraete')} ${hq('geraete')}</h3><div class="note"><span class="spin"></span> ${t('wird_geladen')}</div></div>`;
   } else {
@@ -8055,12 +8054,12 @@ async function vEinstellungenZugang() {
         <li>${t('fern_schritt_oeffnen')}</li>
       </ol><div id="fz-msg" class="findings"></div>`;
   }
-  if (ts.connected && ts.ip) h += vTsHarden(ts, r);
+  // who may change: each device on its own (its tick under Geräte), nothing for all
   h += `<div class="form" style="margin-top:14px">
-    <label>${t('aenderungen_vom_iphone')} ${hq('fern_was')}</label><label class="chk"><select id="fz-modus" ${lokal ? '' : 'disabled'}><option value="read" ${!r || r.read_only ? 'selected' : ''}>${t('nur_ansehen')}</option><option value="bearbeiten" ${r && !r.read_only ? 'selected' : ''}>${t('mit_face_id_aendern')}</option></select></label>
     <label>${t('pk_anmeldung')} ${hq('pk_nur')}</label><div><label class="chk"><input type="checkbox" id="fz-pkonly" ${r && r.passkey_only ? 'checked' : ''} ${lokal && r && (r.devices || r.passkey_only) ? '' : 'disabled'}> ${t('pk_nur_faceid')}</label>${r && r.passkey_only && !r.devices ? `<div class="small muted" id="fz-pkonly-note">${t('pk_nur_ohne_geraet')}</div>` : ''}</div>
     <label>${t('offline_ansicht_0', hq('offline'))}</label><label class="chk"><input type="checkbox" id="fz-offline" ${!r || r.offline_copy ? 'checked' : ''} ${lokal ? '' : 'disabled'}> ${t('offline_kopie_erlauben')}</label>
   </div>`;
+  if (ts.connected && ts.ip) h += vTsHarden(ts, r);
   if (!IS_LOCAL) h += `<div class="kv" style="margin-top:12px"><div>${t('auf_diesem_geraet')}</div><div id="sw-state">${navigator.serviceWorker && navigator.serviceWorker.controller ? t('aktiv_die_zuletzt_geladenen_daten') : (location.protocol === 'https:' || location.hostname === '127.0.0.1' ? t('wird_beim_naechsten_laden_aktiv') : t('nicht_moeglich_ueber_http_tailscale'))}</div></div>
     <div class="actions"><button id="sw-clear" class="secondary">${t('gespeicherte_daten_auf_diesem_geraet')}</button></div>`;      // on the Mac nothing to say: the offline view is only for the iPhone
   return h + '</div></div>';
@@ -8101,7 +8100,6 @@ function bindZugang(main) {
   const acc = $('#fz-acl-check', main); if (acc) acc.addEventListener('click', () => aclCheck(true));
   const ac = $('#fz-acl-copy', main); if (ac) ac.addEventListener('click', async () => { const txt = $('#fz-acl', main).textContent; try { await navigator.clipboard.writeText(txt); toast(t('regel_kopiert'), 4000); } catch (e) { prompt(t('regel_kopieren'), txt); } });
   const cp = $('#fz-copy', main); if (cp) cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(cp.dataset.url); toast(t('link_kopiert_iphone'), 5000); } catch (e) { prompt(t('link'), cp.dataset.url); } });
-  const md = $('#fz-modus', main); if (md) md.addEventListener('change', () => act('settings', {remote_read_only: md.value === 'read'}));
   const po = $('#fz-pkonly', main); if (po) po.addEventListener('change', () => act('settings', {passkey_only: po.checked}));
   devLoad(main);
   const of = $('#fz-offline', main); if (of) of.addEventListener('change', () => act('settings', {offline_copy: of.checked}));
@@ -8132,7 +8130,6 @@ function devHtml(d) {
   if (p.active) {
     h += `<div class="pair-card"><div class="qr" role="img" aria-label="${esc(t('pk_qr_label'))}"><svg viewBox="0 0 ${+p.qr.size} ${+p.qr.size}" shape-rendering="crispEdges"><path d="${esc(p.qr.path)}"/></svg></div>
       <div class="grow"><b>${t('pk_scannen')}</b><div class="small muted">${t('pk_scannen_text', Math.max(1, Math.ceil(p.seconds / 60)))}</div>
-      <label class="chk"><input type="checkbox" id="pair-changes" ${p.changes ? 'checked' : ''}> ${t('pk_aenderungen_erlauben')}</label>
       <div class="row tight"><button class="secondary small" id="pair-copy" data-url="${esc(p.url)}">${t('link_kopieren')}</button><button class="secondary small" id="pair-cancel">${t('abbrechen')}</button></div></div></div>`;
   } else h += `<div class="actions"><button id="dev-add" ${d.passkeys ? '' : `disabled title="${esc(t('pk_https_noetig'))}"`}>${t('pk_geraet_hinzufuegen')}</button></div>`;
   return h;
@@ -8141,11 +8138,10 @@ function devBind(main, d) {
   const area = $('#dev-area', main);
   const add = $('#dev-add', area); if (add) add.addEventListener('click', async () => {
     add.disabled = true;
-    // changes from the iPhone: on for the first device; else as they are now (you decided before)
-    try { await api('/api/devices/pair', {action: 'new', changes: (d.devices || []).length ? !d.read_only : true}); } catch (e) { toast(e.message, 6000); }
+    // a new iPhone only looks: it may change things once ticked "Ändern" in the list
+    try { await api('/api/devices/pair', {action: 'new'}); } catch (e) { toast(e.message, 6000); }
     devLoad(main);
   });
-  const ch = $('#pair-changes', area); if (ch) ch.addEventListener('change', () => api('/api/devices/pair', {action: 'changes', changes: ch.checked}).catch(e => toast(e.message, 5000)));
   const cc = $('#pair-cancel', area); if (cc) cc.addEventListener('click', async () => { try { await api('/api/devices/pair', {action: 'cancel'}); } catch (e) {} devLoad(main); });
   const cp = $('#pair-copy', area); if (cp) cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(cp.dataset.url); toast(t('link_kopiert_iphone'), 5000); } catch (e) { prompt(t('link'), cp.dataset.url); } });
   $$('.dev-ch', area).forEach(c => c.addEventListener('change', async () => {

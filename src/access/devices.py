@@ -3,8 +3,9 @@ challenges a sign-in or a change from an iPhone is signed over.
 
 devices.json, encrypted in Kontor's data folder like every file there: per device a random id, the name typed at pairing,
 the passkey's credential id and public key (the private key never leaves the iPhone), a random user handle (nothing
-personal), the host name it belongs to (rpId), whether it may change things (with Face ID; chosen on the card at the Mac,
-changed there), its flag BE at registration, its sign count, when it was added and last used -- and "Nur mit Face ID". Never in
+personal), the host name it belongs to (rpId), whether it may change things (with Face ID; ticked at the Mac -- each device on its
+own, nothing else switches it: "per_device"), its flag BE at registration, its sign count, when it was added and last used -- and
+"Nur mit Face ID". Never in
 a backup, a package or the log; reset and uninstall remove it. A damaged file is set aside (never deleted), Kontor goes on
 with no devices and "Nur mit Face ID" on (fail closed: no password session from elsewhere comes of it), the page names it.
 
@@ -154,10 +155,50 @@ class Devices:
                 raise ValueError("too many devices")
             if any(d.get("cred") == dev["cred"] for d in devs):
                 raise ValueError("passkey already added")
+            if not devs:
+                doc["per_device"] = True                 # nothing to carry over from the switch for all devices (adopt)
             doc["devices"] = devs + [dev]
             doc.pop("damaged", None)                     # a device added again: the note on the damaged list is done
         self._update(put)
         return dev
+
+    def per_device(self) -> bool:
+        """Whether each device's own tick alone decides: true once the old switch for all devices ("Änderungen vom iPhone")
+        was carried over into the ticks (adopt), or while no device is added -- before that the old switch still holds. A list
+        that does not read (right now, or damaged and not written anew) or locked data: false -- closed, never open."""
+        if not self.store.is_open or self._closed is not None:
+            return False
+        return self._per_device(self._doc())
+
+    @staticmethod
+    def _per_device(doc: dict) -> bool:
+        """per_device from one read of the list (a second read that failed must not decide anything; no file yet: no device)."""
+        if doc.get("unread"):
+            return False
+        return doc.get("per_device") is True or not any(isinstance(d, dict) and _ID.fullmatch(str(d.get("id") or "")) for d in doc.get("devices") or [])
+
+    def adopt(self, only_look: bool) -> bool:
+        """Once, after the update to rights per device: with the old switch at "Nur ansehen" (only_look) every tick goes off --
+        what a device may do never widens by the update; then the mark that the ticks alone decide. In one write: the ticks and the
+        mark together or neither. True when it is so now (also: nothing to carry over); False while the list does not read.
+        NotWritable when it cannot be saved."""
+        doc = self._doc()
+        if not self.store.is_open or doc.get("unread") or self._closed is not None:
+            return False
+        if self._per_device(doc):                        # (from this one read)
+            return True
+
+        def carry(cur: dict) -> None:
+            if cur.get("per_device") is True:
+                return
+            if only_look:
+                for d in cur.get("devices") or []:
+                    if isinstance(d, dict):
+                        d["changes"] = False
+            cur["per_device"] = True
+        self._update(carry)
+        log.info("Rights of the devices now per device%s", " (all only look, as the switch for all was)" if only_look else "")
+        return True
 
     def set_changes(self, did: str, changes: bool) -> bool:
         """Whether this device may change things (with Face ID) -- only at the Mac."""
@@ -236,13 +277,12 @@ class Devices:
             self.store.delete(DEVICES_FILE)
 
     # -- the pairing link (made at the Mac) -------------------------------------------------------------------------------
-    def pairing_new(self, changes: bool, by: str = "", first: bool = False) -> str:
-        """A new link (the one before is no longer valid). changes: whether this iPhone may change things (with Face ID);
-        by: the Mac's session that made it -- the link holds only while it lasts (see service); first: made while no device
-        was added (the first one, added with the tick, switches "Änderungen vom iPhone" on)."""
+    def pairing_new(self, changes: bool = False, by: str = "") -> str:
+        """A new link (the one before is no longer valid). changes: whether this iPhone may change things (with Face ID; not
+        said: only look); by: the Mac's session that made it -- the link holds only while it lasts (see service)."""
         token = secrets.token_urlsafe(32)
         with self._lock:
-            self._pair = {"token": token, "until": self.clock() + PAIR_SECONDS, "changes": bool(changes), "by": str(by or ""), "first": bool(first)}
+            self._pair = {"token": token, "until": self.clock() + PAIR_SECONDS, "changes": changes is True, "by": str(by or "")}
         return token
 
     def pairing_state(self, with_token: bool = False) -> Optional[dict]:
@@ -260,7 +300,7 @@ class Devices:
         with self._lock:
             if self._pair is None or self.clock() >= self._pair["until"]:
                 return False
-            self._pair["changes"] = bool(changes)
+            self._pair["changes"] = changes is True
             return True
 
     def pairing_cancel(self) -> None:

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.72 (2026-12-13 21:28)
+- Zugang: Ändern vom iPhone nur noch je Gerät (Haken „Ändern“), kein Schalter für alle
+- Zugang: neues iPhone darf nur ansehen, bis es den Haken bekommt
+- Zugang: Seite neu geordnet – Stand, Geräte, Anmeldung und Offline-Ansicht, Absichern zuletzt
+- Seitenleiste: Sync und Sperren am iPhone nicht mehr hinter Safaris Leiste oder dem Home-Balken
+
 ## 3.18.71 (2026-12-13 21:09)
 - Entwicklung: Browser-Test des Assistenten wartet, bis das Fenster hereingeglitten ist (Safari-Engine: Klick ging daneben)
 

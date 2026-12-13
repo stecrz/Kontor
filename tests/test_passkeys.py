@@ -692,6 +692,51 @@ class DevicesStore(unittest.TestCase):
         st.broken = None
         self.assertFalse(d.passkey_only())
 
+    def test_rights_per_device_from_one_read_and_closed_while_it_fails(self):
+        """The mark that each device's tick alone decides (per_device) and its carrying over (adopt): from one read of the
+        list; a read that fails is closed -- never "no device, so per device" (the old switch "Nur ansehen" would no longer
+        stop a ticked device), never "done" without the mark written (the old switch would be dropped, the ticks not carried)."""
+        import storage
+        st = FakeStore()
+        d = D.Devices(st)
+        self.assertTrue(d.per_device())                                                # no file yet: no device
+        k = SoftKey()
+        d.add("x", k.cred, k.x, k.y, b"u" * 16, RP, 0, changes=True)
+        self.assertIs(st.files["devices.json"]["per_device"], True)                    # the first one: nothing to carry over
+        st.files["devices.json"].pop("per_device")                                     # as written before the update
+        self.assertFalse(d.per_device())
+        st.broken = storage.StoreError("openssl not there")
+        self.assertFalse(d.per_device())                                               # not readable right now: closed
+        self.assertFalse(d.adopt(True))
+        st.broken = None
+        real, reads = st.load_shared, []
+
+        def fails_at(nth):
+            def load(name, default=None):
+                reads.append(name)
+                if len(reads) == nth:
+                    raise storage.StoreError("openssl not there")
+                return real(name, default)
+            return load
+        for nth in (1, 2, 3):                                                          # whichever read fails: no "done" without the mark
+            del reads[:]
+            st.load_shared = fails_at(nth)
+            try:
+                done = d.adopt(False)
+            except D.NotWritable:
+                done = False
+            st.load_shared = real
+            self.assertEqual(done, st.files["devices.json"].get("per_device") is True, nth)
+            if done:
+                break
+        self.assertTrue(d.per_device()); self.assertEqual([x["changes"] for x in d.all()], [True])     # "Mit Face ID ändern": the tick stays
+        st.files["devices.json"].pop("per_device")
+        self.assertTrue(d.adopt(True)); self.assertEqual([x["changes"] for x in d.all()], [False])     # "Nur ansehen": off
+        d.set_changes(d.all()[0]["id"], True)
+        self.assertTrue(d.adopt(True)); self.assertEqual([x["changes"] for x in d.all()], [True])      # once: a tick set afterwards stays
+        d.store.is_open = False
+        self.assertFalse(d.per_device()); self.assertFalse(d.adopt(True))
+
     def test_not_writable_and_not_readable_right_now(self):
         import storage
         st = FakeStore()
@@ -934,10 +979,11 @@ class OverHttp(unittest.TestCase):
         return code, r, client
 
     def test_adding_an_iphone(self):
-        self.assertFalse(self.app.remote_changes())                                   # a new Kontor: only look from elsewhere
+        self.assertEqual(self.app.devices_changing(), 0)                              # a new Kontor: only look from elsewhere
+        self.assertTrue(self.app.remote_changes())                                    # ... decided per device: no switch for all
         self.assertEqual(self.at_mac("/api/devices")[1]["devices"], [])
         token = self.link()
-        self.assertFalse(self.app.remote_changes())                                   # the link alone switches nothing
+        self.assertEqual(self.app.devices_changing(), 0)                              # the link alone switches nothing
         st = self.at_mac("/api/devices")[1]
         self.assertTrue(st["pairing"]["active"]); self.assertIn("#pair=" + token, st["pairing"]["url"])
         self.assertTrue(st["pairing"]["url"].startswith("https://%s:%d/" % (RP, PORT)))
@@ -967,7 +1013,9 @@ class OverHttp(unittest.TestCase):
         body = {"token": token, "id": W.b64u(key.cred), "client_data": W.b64u(cdj), "attestation": W.b64u(att)}
         code, r = self.on_phone(p, "/api/pair/finish", body)
         self.assertEqual(code, 200, r)
-        self.assertTrue(self.app.remote_changes())                                    # the first iPhone added, ticked on the card at the Mac
+        self.assertEqual(self.app.devices_changing(), 1)                              # the first iPhone added, ticked at the Mac (the API's "changes")
+        self.assertNotIn("remote_read_only", self.app.config["ui"])                     # nothing for all devices is set
+        self.assertTrue(self.app.devices.per_device())
         self.assertEqual(self.on_phone(p, "/api/pair/finish", body)[0], 400)           # the link and its challenge: used up
         self.assertEqual(self.on_phone(self.phone(), "/api/pair/begin", {"token": token, "name": "x", "password": "sehr-geheimes-passwort"})[0], 403)
         devs = self.at_mac("/api/devices")[1]["devices"]
@@ -1078,7 +1126,8 @@ class OverHttp(unittest.TestCase):
         (code, r), _h, _b = self.confirmed(p, key, "/api/config", {"config": cfg}, method="PUT")
         self.assertEqual(code, 200, r)
         self.assertEqual(self.app.config["schedule"]["interval_minutes"], 47)
-        self.assertFalse(self.app.config["ui"]["remote_read_only"]); self.assertNotEqual(self.app.config["ui"].get("lock_minutes"), 999)
+        self.assertIsNone(self.app.config["ui"].get("remote_read_only")); self.assertNotEqual(self.app.config["ui"].get("lock_minutes"), 999)      # (the old switch: never set from there)
+        self.assertTrue(self.app.remote_changes())
         for change in ({"receipts": dict(cfg.get("receipts") or {}, folder="/")}, {"updates": {"repo": "someone/else"}},
                        {"ui": dict(cfg["ui"], port=9999)}):
             c2 = dict(copy.deepcopy(self.app.config), **change)
@@ -1145,9 +1194,9 @@ class OverHttp(unittest.TestCase):
 
     def test_only_look_and_the_demo(self):
         p, key = self.pair(changes=False)
-        self.assertFalse(self.app.remote_changes())
+        self.assertEqual(self.app.devices_changing(), 0)                              # added without the tick: it only looks
         st = self.on_phone(p, "/api/status")[1]
-        self.assertEqual((st["read_only"], st["read_only_why"]), (True, "setting"))
+        self.assertEqual((st["read_only"], st["read_only_why"]), (True, "device"))
         self.assertEqual(self.on_phone(p, "/api/confirm", {"method": "POST", "path": "/api/plan", "body": "0" * 64})[0], 403)
         self.assertEqual(self.on_phone(p, "/api/plan", {"area": self.area()})[1].get("read_only"), True)
         # the demo from the iPhone with Face ID: a session of the demo that follows this iPhone (it only looks), never its devices
@@ -1451,8 +1500,8 @@ class OverHttp(unittest.TestCase):
             cdj, ad, sig = key.get(W.b64u_decode(c["challenge"]))
             hdr = ".".join(W.b64u(x) for x in (key.cred, cdj, ad, sig))
             self.assertEqual(self.on_phone(p, "/api/assistant/confirm", raw, headers={"X-Kontor-Confirm": hdr})[1].get("confirm"), "needed")
-            self.at_mac("/api/remote", {"action": "settings", "remote_read_only": True})          # changes from the iPhone off: the demo too
-            self.assertEqual(self.on_phone(d, "/api/status")[1]["read_only_why"], "setting")
+            self.at_mac("/api/devices/set", {"id": self.app.devices.by_credential(key.cred)["id"], "changes": False})      # its tick off at the Mac: the demo too
+            self.assertEqual(self.on_phone(d, "/api/status")[1]["read_only_why"], "device")
             self.assertEqual(self.on_phone(d, "/api/assistant/confirm", card)[1].get("read_only"), True)
         finally:
             self.app.demo_box.end()
@@ -1509,37 +1558,57 @@ class OverHttp(unittest.TestCase):
         self.assertEqual((code, r.get("error")), (409, self.MA.tr("s_pk_liste_nicht_speicherbar")))
 
     def test_the_first_iphone_switches_changes_on_only_once_added_with_the_tick(self):
-        token = self.link(changes=True)
-        self.at_mac("/api/devices/pair", {"action": "cancel"})                         # cancelled: nothing switched
-        self.assertFalse(self.app.remote_changes())
+        """(Named after the switch for all devices, gone: the first iPhone switches nothing for all -- a link cancelled, run
+        out or added with its tick, only that device's own tick counts.)"""
         self.link(changes=True)
-        self.app.devices._pair["until"] = 0                                            # ran out: nothing switched
+        self.at_mac("/api/devices/pair", {"action": "cancel"})                         # cancelled: nothing added, nothing switched
+        self.link(changes=True)
+        self.app.devices._pair["until"] = 0                                            # ran out: the same
         self.assertIsNone(self.app.devices.pairing_state())
-        self.assertFalse(self.app.remote_changes())
+        self.assertEqual((self.app.devices.all(), self.app.devices_changing()), ([], 0))
+        self.assertNotIn("remote_read_only", self.app.config["ui"])
+        p, key = self.pair(changes=True)                                               # the first, ticked: this one may, nothing else is set
+        self.assertEqual(self.app.devices_changing(), 1); self.assertNotIn("remote_read_only", self.app.config["ui"])
+        self.pair(changes=False, name="Zweites")
+        self.assertEqual(self.app.devices_changing(), 1)
+
+    def test_a_new_iphone_only_looks_until_ticked(self):
+        self.assertEqual(self.at_mac("/api/devices/pair", {"action": "new"})[1]["changes"], False)        # not said: only look
+        self.assertEqual(self.at_mac("/api/devices/pair", {"action": "new", "changes": "ja"})[1]["changes"], False)   # only a true yes
         token = self.link(changes=True)
         self.at_mac("/api/devices/pair", {"action": "changes", "changes": False})      # the tick taken away before it was added
         key, p = SoftKey(), self.phone()
         code, opt = self.on_phone(p, "/api/pair/begin", {"token": token, "name": "x", "password": "sehr-geheimes-passwort"})
         cdj, att = key.create(W.b64u_decode(opt["challenge"]))
-        self.assertEqual(self.on_phone(p, "/api/pair/finish", {"token": token, "id": W.b64u(key.cred), "client_data": W.b64u(cdj), "attestation": W.b64u(att)})[0], 200)
-        self.assertFalse(self.app.remote_changes())
-        self.pair(changes=True, name="Zweites")                                        # not the first any more: switches nothing
-        self.assertFalse(self.app.remote_changes())
+        code, r = self.on_phone(p, "/api/pair/finish", {"token": token, "id": W.b64u(key.cred), "client_data": W.b64u(cdj), "attestation": W.b64u(att)})
+        self.assertEqual(code, 200); p.csrf = r["csrf"]
+        self.assertEqual(self.app.devices_changing(), 0)
+        self.assertEqual(self.on_phone(p, "/api/status")[1]["read_only_why"], "device")
+        self.assertEqual(self.on_phone(p, "/api/confirm", {"method": "POST", "path": "/api/language", "body": "0" * 64})[0], 403)
+        # ticked at the Mac: this iPhone changes things -- each change with Face ID; nothing for all devices is set by it
+        did = self.app.devices.by_credential(key.cred)["id"]
+        self.assertTrue(self.at_mac("/api/devices/set", {"id": did, "changes": True})[1]["ok"])
+        self.assertEqual(self.on_phone(p, "/api/language", {"language": "de"})[1].get("confirm"), "needed")
+        self.assertEqual(self.confirmed(p, key, "/api/language", {"language": "de"})[0][0], 200)
+        self.assertNotIn("remote_read_only", self.app.config["ui"])
+        self.pair(changes=False, name="Zweites")                                       # another one: only looks, the first stays
+        self.assertEqual(self.app.devices_changing(), 1)
 
     def test_one_flag_per_device_and_pairing_never_switches_all(self):
-        p, key = self.pair()                                                           # the first: ticked -- changes from the iPhone on
+        p, key = self.pair()                                                           # the first: ticked
         self.assertTrue(self.app.remote_changes())
         token = self.link(changes=True)
-        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "remote_read_only": True})[0], 200)       # meanwhile: only look
+        code, r = self.at_mac("/api/remote", {"action": "settings", "remote_read_only": True})       # the old switch for all: no setting any more
+        self.assertEqual(code, 200); self.assertNotIn("remote_read_only", self.app.config["ui"]); self.assertFalse(r["info"]["read_only"])
         key2, p2 = SoftKey(), self.phone()
         code, opt = self.on_phone(p2, "/api/pair/begin", {"token": token, "name": "Zweites", "password": "sehr-geheimes-passwort"})
         cdj, att = key2.create(W.b64u_decode(opt["challenge"]))
         code, r = self.on_phone(p2, "/api/pair/finish", {"token": token, "id": W.b64u(key2.cred), "client_data": W.b64u(cdj), "attestation": W.b64u(att)})
         self.assertEqual(code, 200); p2.csrf = r["csrf"]
-        self.assertFalse(self.app.remote_changes())                                    # completing a pairing switches nothing for all
-        self.assertEqual(self.at_mac("/api/remote", {"action": "settings", "remote_read_only": False})[0], 200)
+        self.assertTrue(self.app.remote_changes())
         devs = {d["name"]: d for d in self.at_mac("/api/devices")[1]["devices"]}
         self.assertEqual((devs["Testgerät"]["changes"], devs["Zweites"]["changes"]), (True, True))
+        self.assertEqual(self.app.devices_changing(), 2)
         self.assertEqual(self.at_mac("/api/devices/set", {"id": devs["Zweites"]["id"], "changes": False})[1]["ok"], True)
         self.assertEqual(self.on_phone(p2, "/api/status")[1]["read_only_why"], "device")
         code, r = self.on_phone(p2, "/api/confirm", {"method": "POST", "path": "/api/language", "body": "0" * 64})
@@ -1547,6 +1616,62 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(self.on_phone(p2, "/api/language", {"language": "de"})[0], 403)
         self.assertEqual(self.confirmed(p, key, "/api/language", {"language": "de"})[0][0], 200)          # the other one may
         self.assertEqual(self.on_phone(p, "/api/devices/set", {"id": devs["Zweites"]["id"], "changes": True})[1].get("mac_only"), True)
+        self.assertEqual(self.at_mac("/api/remote")[1]["changing"], 1)
+
+    def test_the_old_switch_carried_over_never_widens(self):
+        """After the update to rights per device: with the old "Änderungen vom iPhone" at "Nur ansehen" every tick goes off
+        once (what a device may do never widens); at "Mit Face ID ändern" the ticks stay. Ticks and mark in one write; the
+        list not saveable: the old switch keeps holding."""
+        import storage
+        for only_look in (True, None, False):                                          # (None: never set -- the factory's "only look")
+            with self.subTest(only_look=only_look):
+                self.app.devices.forget()
+                p, key = self.pair(changes=True)
+                p2, key2 = self.pair(changes=False, name="Zweites")
+                self.app.devices._update(lambda doc: doc.pop("per_device", None))      # as written before the update
+                cfg = copy.deepcopy(self.app.config)
+                if only_look is None:
+                    cfg["ui"].pop("remote_read_only", None)
+                else:
+                    cfg["ui"]["remote_read_only"] = only_look
+                self.app.save_config(cfg)
+                self.assertFalse(self.app.devices.per_device())
+                self.assertEqual(self.app.remote_changes(), only_look is False)        # until carried over: the old switch holds
+                if only_look is not False:
+                    self.assertEqual(self.on_phone(p, "/api/status")[1]["read_only_why"], "setting")
+                    self.assertEqual(self.on_phone(p, "/api/confirm", {"method": "POST", "path": "/api/language", "body": "0" * 64})[0], 403)
+                # not saveable right now: nothing carried over, the old switch still holds
+                st, orig = self.app.store, self.app.store.update
+                st.update = lambda name, fn, default=None: (_ for _ in ()).throw(storage.StoreError("disk full")) if name == "devices.json" else orig(name, fn, default)
+                try:
+                    self.app.adopt_device_rights()
+                finally:
+                    st.update = orig
+                self.assertFalse(self.app.devices.per_device()); self.assertEqual(self.app.remote_changes(), only_look is False)
+                self.assertEqual("remote_read_only" in self.app.config["ui"], only_look is not None)
+                if only_look is not False:                                             # one read that fails: still closed, not "no device"
+                    real = st.load_shared
+                    st.load_shared = lambda name, default=None: (_ for _ in ()).throw(storage.StoreError("x")) if name == "devices.json" else real(name, default)
+                    try:
+                        self.assertFalse(self.app.remote_changes())
+                    finally:
+                        st.load_shared = real
+                    self.assertEqual(self.on_phone(p, "/api/confirm", {"method": "POST", "path": "/api/language", "body": "0" * 64})[0], 403)
+                if only_look is None:                                                  # a sign-in (the data open already) carries it over ...
+                    self.assertTrue(self.app.sign_in("sehr-geheimes-passwort"))
+                else:
+                    self.at_mac("/api/devices")                                        # ... and the Mac's page
+                self.assertTrue(self.app.devices.per_device()); self.assertTrue(self.app.remote_changes())
+                self.assertNotIn("remote_read_only", self.app.config["ui"])
+                self.assertEqual(sorted((d["name"], d["changes"]) for d in self.app.devices.all()),
+                                 [("Testgerät", only_look is False), ("Zweites", False)])
+                self.assertEqual(self.app.devices_changing(), 1 if only_look is False else 0)
+                self.app.adopt_device_rights()                                         # once: a tick set afterwards stays
+                self.app.devices.set_changes(self.app.devices.by_credential(key.cred)["id"], True)
+                self.app.adopt_device_rights()
+                self.assertEqual(self.app.devices_changing(), 1)
+                st = self.on_phone(p, "/api/status")[1]
+                self.assertEqual((st["read_only"], st["confirm"]), (False, True))
 
     def test_the_link_ends_with_the_macs_session(self):
         token = self.link()
@@ -2014,7 +2139,7 @@ class BrowserFaceId(unittest.TestCase):
                 url = mac.get_attribute("#pair-copy", "data-url")
                 self.assertIn("#pair=", url)
                 token = url.split("#pair=")[1]
-                self.assertTrue(mac.is_checked("#pair-changes"))                         # the first iPhone: changes allowed
+                self.assertIsNone(mac.query_selector("#pair-changes, #fz-modus"))          # who may change: only the tick in the list, nothing for all
                 mac.close()
                 remote[0] = True
                 ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
@@ -2030,8 +2155,11 @@ class BrowserFaceId(unittest.TestCase):
                 self.assertNotIn("pair=", phone.url)                                      # the link is out of the address at once
                 phone.fill("#pair-name", "Testgerät"); phone.fill("#pair-pw", "sehr-geheimes-passwort"); phone.click("#pair-btn")
                 phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
-                self.assertEqual([x["name"] for x in app.devices.all()], ["Testgerät"])
-                self.assertTrue(app.remote_changes())
+                self.assertEqual([(x["name"], x["changes"]) for x in app.devices.all()], [("Testgerät", False)])      # a new iPhone only looks ...
+                phone.wait_for_function("() => S.STATUS && S.STATUS.read_only === true && S.STATUS.read_only_why === 'device'")
+                app.devices.set_changes(app.devices.all()[0]["id"], True)                 # ... until ticked "Ändern" at the Mac
+                phone.reload(); phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                self.assertTrue(app.remote_changes()); self.assertEqual(app.devices_changing(), 1)
                 phone.wait_for_function("() => S.STATUS && S.STATUS.confirm === true")
                 # a change: Face ID (the virtual authenticator) for exactly this request, then it is taken
                 import categorize

@@ -636,6 +636,74 @@ class Attack:
                 self.relogin()
         self.alive(what)
 
+    def device_rights(self):
+        """Who may change from an iPhone: each device's own tick alone. A list written as before the update (no mark, ticks of
+        every kind, the old switch for all at any value) is carried over once without widening anything -- what a device may do
+        is the same before and after; the list not saveable meanwhile: nothing changes and the old switch keeps holding. The
+        old switch is no setting any more: whatever the Mac's page sends, it does not come back."""
+        app, rnd = self.run.app, self.rnd
+        devs = app.devices
+        if devs is None or devs._closed is not None or not devs.readable():
+            self.note("device rights: list closed")
+            return
+        keep, had = copy.deepcopy(devs._doc()), "devices.json" in app.store.files()
+        keep_ui = copy.deepcopy(app.config.get("ui") or {})
+        n, marker, legacy = rnd.randint(0, 4), rnd.choice([True, None, "true", False]), rnd.choice([True, False, None])
+        doc = {"devices": [{"id": "d%016x" % rnd.getrandbits(64), "name": "Gerät %d" % i, "cred": W.b64u(os.urandom(16)), "x": "0" * 64, "y": "0" * 64,
+                            "user": W.b64u(os.urandom(16)), "rp": RP, "changes": rnd.choice([True, True, False, "ja", 1, None]), "be": False,
+                            "count": 0, "added": "2026-01-01 10:00", "used": None} for i in range(n)]}
+        if marker is not None:
+            doc["per_device"] = marker
+        self.note("device rights: %d device(s), mark %r, old switch %r" % (n, marker, legacy))
+        try:
+            app.store.save("devices.json", doc)
+            cfg = copy.deepcopy(app.config)
+            if legacy is None:
+                cfg["ui"].pop("remote_read_only", None)
+            else:
+                cfg["ui"]["remote_read_only"] = legacy
+            app.save_config(cfg)
+            gate = marker is True or not n or legacy is False
+            ticked = {d["id"] for d in doc["devices"] if d["changes"] is True}
+            may = ticked if gate else set()
+            what = "device rights (%d, %r, %r)" % (n, marker, legacy)
+            self.t.assertEqual((app.remote_changes(), app.devices_changing()), (gate, len(may)), what)
+            if rnd.random() < 0.4:                   # not saveable right now: nothing carried over, nothing widened
+                st, orig = app.store, app.store.update
+                st.update = lambda name, fn, default=None: (_ for _ in ()).throw(storage.StoreError("disk full")) if name == "devices.json" else orig(name, fn, default)
+                try:
+                    app.adopt_device_rights()
+                finally:
+                    st.update = orig
+                self.t.assertEqual((app.remote_changes(), app.devices_changing()), (gate, len(may)), what + ", not saveable")
+            if rnd.random() < 0.5:
+                r = self.send("GET", "/api/devices")             # the Mac's page carries it over
+                self.answered(r, what + ": GET /api/devices")
+                if r.code != 200:
+                    app.adopt_device_rights()
+            else:
+                app.adopt_device_rights()
+            now = {d["id"] for d in app.devices.all() if d.get("changes") is True}
+            self.t.assertEqual(now, may, what + ": carried over, the rights changed")
+            self.t.assertTrue(app.devices.per_device() and app.remote_changes(), what)
+            self.t.assertNotIn("remote_read_only", app.config["ui"], what)
+            r = self.send("POST", "/api/remote", {"action": "settings", "remote_read_only": rnd.choice([True, False]), "offline_copy": app.offline_copy()})
+            self.answered(r, what + ": the old switch sent")
+            self.t.assertNotIn("remote_read_only", app.config["ui"], what + ": the old switch came back")
+            self.t.assertEqual({d["id"] for d in app.devices.all() if d.get("changes") is True}, may, what + ": the old switch changed a device")
+        finally:
+            if had:
+                app.store.save("devices.json", keep)
+            else:
+                app.store.delete("devices.json")
+            cfg = copy.deepcopy(app.config)
+            cfg["ui"] = dict(cfg.get("ui") or {})
+            cfg["ui"].pop("remote_read_only", None)
+            if "remote_read_only" in keep_ui:
+                cfg["ui"]["remote_read_only"] = keep_ui["remote_read_only"]
+            app.save_config(cfg)
+        self.alive("device rights")
+
     def demo(self):
         """The demo: its own made-up world, never the real data; what it never answers stays refused."""
         code, r = self.run.call("/api/login", {"password": PASSWORD, "demo": True})
@@ -1095,7 +1163,7 @@ class Attack:
 
     def play(self, n):
         attacks = [(self.junk, 4), (self.forged, 6), (self.hostile_body, 6), (self.raw_body, 2), (self.hostile_query, 3), (self.other_device, 3),
-                   (self.demo, 1), (self.uploads, 3), (self.slow, 1), (self.side_by_side, 1), (self.damage, 1), (self.parsers, 2)]
+                   (self.device_rights, 1), (self.demo, 1), (self.uploads, 3), (self.slow, 1), (self.side_by_side, 1), (self.damage, 1), (self.parsers, 2)]
         for _ in range(n):
             attack = self.rnd.choices([a for a, _w in attacks], [w for _a, w in attacks])[0]
             try:

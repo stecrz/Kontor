@@ -2497,12 +2497,13 @@ class AppTests(_AppBase):
         try:
             self.assertEqual(self.call("/api/remote")[1]["local"], False)
             code, r = self.call("/api/plan", {"area": F.uid("priv"), "row": "income/Arbeitseinkommen", "method": "fix", "amount": "1"})
-            self.assertEqual(code, 403); self.assertIn("nur ansehen", r["error"])
+            self.assertEqual(code, 403); self.assertIn("nur ansehen", r["error"].lower())
             self.assertEqual(self.call("/api/remote", {"action": "disable"})[0], 403)
         finally:
             MA.auth.is_loopback = orig
         code, r = self.call("/api/remote", {"action": "settings", "remote_read_only": False, "offline_copy": False})
-        self.assertTrue(r["ok"]); self.assertFalse(r["info"]["read_only"])
+        self.assertTrue(r["ok"]); self.assertTrue(r["info"]["read_only"])           # the old switch for all is no setting: no iPhone added, none may change
+        self.assertNotIn("remote_read_only", self.app.config["ui"])
         MA.auth.is_loopback = lambda remote: False
         try:
             # changes allowed -- but this session was signed in with the password, not from an added iPhone: still only looking
@@ -10101,10 +10102,10 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertIn("GitHub-Adresse", pg.inner_text("#toast"))
             self.assertEqual((store.load("config.json")["updates"].get("repo") or "stecrz/Kontor", dialogs), ("stecrz/Kontor", []))
             # a switch of the iPhone's access that fails is nothing "unsaved": the next page comes without a question
-            pg.evaluate("location.hash = '#settings/access'"); pg.wait_for_selector("#fz-modus:not([disabled])")
+            pg.evaluate("location.hash = '#settings/access'"); pg.wait_for_selector("#fz-offline:not([disabled])")
             pg.evaluate("""(() => { const a0 = api; window.__api0 = a0;
                 api = async (p, b, ...r) => { if (p === '/api/remote' && b) throw new Error('geht gerade nicht'); return a0(p, b, ...r); }; })()""")
-            pg.select_option("#fz-modus", "bearbeiten"); until(pg, "document.body.innerText.includes('geht gerade nicht')")
+            pg.click("#fz-offline"); until(pg, "document.body.innerText.includes('geht gerade nicht')")
             pg.evaluate("void (api = window.__api0)")
             pg.fill("#pw-neu", "nur getippt")                                                    # (the password has its own button: never saved by itself)
             pg.click("#main .tabs button[data-next='#settings/receipts']"); pg.wait_for_selector("#e-bl-ordner")
@@ -10176,7 +10177,7 @@ class PageFlowsBrowserTest(unittest.TestCase):
             pg.wait_for_timeout(400)
             self.assertEqual(pg.evaluate("window.__n"), 2)
             pg.evaluate("void (api = window.__api0)")
-            pg.click("#fz-recheck"); pg.wait_for_selector("#fz-modus")   # an answer: the page is whole
+            pg.click("#fz-recheck"); pg.wait_for_selector("#fz-offline")   # an answer: the page is whole
             self.assertIsNone(pg.query_selector("#main .banner.err #fz-recheck"))
             # signed out meanwhile (401 -- the sign-in page stands in front): asked once, nothing kept, the page not drawn anew
             # for it; the page after the sign-in asks again
@@ -10185,7 +10186,7 @@ class PageFlowsBrowserTest(unittest.TestCase):
                 route(); })()""")
             until(pg, "window.__n === 1 && !S.remoteLoading"); pg.wait_for_timeout(400)
             self.assertEqual(pg.evaluate("[window.__n, S.remoteCache]"), [1, None])
-            pg.evaluate("void (api = window.__api0)"); pg.evaluate("void route()"); pg.wait_for_selector("#fz-modus")
+            pg.evaluate("void (api = window.__api0)"); pg.evaluate("void route()"); pg.wait_for_selector("#fz-offline")
         self._page(check)
 
     def test_a_rule_keeps_what_its_form_does_not_show(self):
