@@ -1407,6 +1407,17 @@ class AppTests(_AppBase):
         self.wait_report()
         self.assertTrue(self.app.dataset().get("areas"))
 
+    def test_each_report_its_own_as_of(self):
+        """Two reports built one right after the other differ in as_of: the page draws anew only when it differs from the report it
+        holds (to the second, a field saved within the second of the report before stayed unshown)."""
+        self.login()
+        seen = []
+        for _ in range(3):
+            self.assertEqual(self.app.rebuild_report(wait=True)[0], True)
+            code, st = self.call("/api/status"); self.assertEqual(code, 200); self.assertFalse(st["report"]["running"])
+            seen.append(st["report"]["as_of"])
+        self.assertEqual(len(set(seen)), 3, seen)
+
     def test_approval_list_recalculated(self):
         """The approval list for your selection, from the last state read (nothing written); dropping one plans the rest again."""
         self.login()

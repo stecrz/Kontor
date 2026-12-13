@@ -166,6 +166,7 @@ class Sequence:
 
     def sync(self):
         self.note("sync")
+        before = self.run.app.bericht_status().get("as_of")
         self.syncing = True
         try:
             res = self.run.app.do_run(False, True)
@@ -177,6 +178,9 @@ class Sequence:
             self.t.assertNotEqual(res.get("status"), "error", "sync: %s" % res)
         self.synced = res.get("status") not in ("error", "unavailable")
         self.run.app.rebuild_report(wait=True)
+        # each report its own as_of: the page draws anew only when it differs from the one it holds (to the second, a report built
+        # within the second of the one before stayed unshown)
+        self.t.assertNotEqual(self.run.app.bericht_status().get("as_of"), before, "a report built anew with the as_of of the one before")
 
     def moneymoney(self):
         """You, in MoneyMoney: a category of your own, a new booking, one deleted, an account renamed -- or it is not running."""

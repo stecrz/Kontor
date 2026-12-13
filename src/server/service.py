@@ -1359,7 +1359,9 @@ class App:
                 log.error("Report rebuild failed: %s", e, exc_info=True)
                 ok, err = False, str(e)[:300]
             with self.rebuild_cv:
-                self.bericht = {"as_of": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "duration": round(time.time() - t0, 1),
+                # (to the microsecond: the page draws anew when as_of differs from the report it holds -- two builds within one
+                # second, e.g. a field saved right after the report before it, read as the same and the second was never shown)
+                self.bericht = {"as_of": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f"), "duration": round(time.time() - t0, 1),
                                 "error": None if ok else err, "reason": ", ".join(reasons)}
                 self.rebuild_cv.notify_all()
 

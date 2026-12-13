@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.43 (2026-12-13 14:55)
+- Steuer: Ergebnis folgt der gespeicherten AfA auch, wenn kurz zuvor neu berechnet wurde
+
 ## 3.18.42 (2026-12-13 14:02)
 - Buchung von Hand: auch in Kategorien mit sehr langem Pfad
 - Entwicklung: Nachtlauf – Angriffe und Bearbeitungsfolgen ohne Fehlalarme
