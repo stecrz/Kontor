@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.76 (2026-12-14 00:38)
+- Entwicklung: Test der Umsatzliste liest die Zeilen vor dem Klick
+
 ## 3.18.75 (2026-12-13 23:18)
 - Umsätze & Belege: Betragsfilter mit Vorzeichen – Ausgaben/Einnahmen setzen nur die Grenze auf 0
 - Kategorisieren: Betragsfilter ebenso mit Vorzeichen
