@@ -887,6 +887,11 @@ anhängen – nie löschen.
   ohne Text, der die Liste wieder einblendet (er gehört zur Wahl von Bereich und Konto). „Filter aufheben“ erscheint, sobald ein
   Konto gewählt ist, und hebt es mit auf, den Bereich nicht. Ersetzt aus 3.18.36 „Klick holt sie zurück“ und „‚Filter aufheben‘
   lässt Bereich und Konto stehen“. (umgesetzt in 3.18.58)
+- **Menü über der Seite sperrt sie** (Nutzer, 2026-12-13 – „Die Hauptseite ist sozusagen gesperrt, bis man die Menüleiste wieder
+  ausblendet.“): Ist das Menü links über der Seite offen (☰ am iPhone, auch als App vom Home-Bildschirm, und bei schmalem Fenster), ist
+  die Seite daneben abgedunkelt und nimmt nichts an: ein Tipp dorthin schließt nur das Menü, nichts auf der Seite ändert sich; Scrollen
+  bewegt nur das Menü, nie die Seite – auch dort, falls es einmal nicht ganz auf den Bildschirm passt. Vorher dunkelte nur ein Schatten
+  ab, Tipps gingen auf die Seite durch. (umgesetzt in 3.18.60)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -955,6 +960,9 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
 - Internet: Abschirmung des Abrufs und Antworten der Quellen mit echtem Netz; einmal echt jede amtliche Quelle; Claude als Stufe 4 mit
   echtem Schlüssel aus der mit dem Abo verknüpften Console-Organisation – Grenzen (Antwort höchstens 8.192 Token, 5 Websuchen,
   5 Minuten), Antwortzeit, Kosten je Frage.
+- Menü über der Seite am iPhone (Safari und App vom Home-Bildschirm): Wischen im Menü und daneben bewegt nur das Menü, die Seite
+  bleibt stehen, ein Tipp daneben schließt nur – getestet mit Chromium (Wischen nachgestellt) und WebKit (ohne Wischen: Playwright kann
+  es dort nicht).
 - Monatsfelder in Safari und der Mac-App (Verlauf „Monat ergänzen“, geplante Ereignisse): dort sind sie Textfelder – die Seite
   prüft JJJJ-MM und meldet sonst; ob die Meldung gut zu sehen ist und die Vorbelegung stimmt.
 - MoneyMoney: wonach „from date“ beim Lesen der letzten Tage filtert (Buchungs- oder Wertstellungsdatum) – ein Umsatz mit Buchung

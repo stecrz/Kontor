@@ -915,7 +915,7 @@ async function lockConvBack() {
 // screen and out of reach of Tab and VoiceOver: the page (hidden) and its side panel (hidden too -- it stands beside the page).
 function lockScreen() {
   if (!WIPE.locked) { WIPE.locked = true; OFFKEY = null; lockWipe(); }
-  $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden');
+  $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); sideOpen(false);          // (the menu with it: nothing shut behind the sign-in)
   const d = $('#drawer'); d.classList.remove('open'); d.classList.add('hidden');
 }
 // ⌘L while the service did not answer: this window is locked all the same and does not open by itself again -- the lock at the
@@ -8483,7 +8483,7 @@ async function route() {
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   $('#bereich-seg').classList.toggle('hidden', !(S.DATA && Object.keys(S.DATA.areas || {}).length > 1 && ['overview', 'balance', 'cashflow', 'planning'].includes(S.tab)));
-  $('.side').classList.remove('open');
+  sideOpen(false);
   if (S.tab !== 'transactions') closeDrawer();
   if (S.tab !== 'assistant') AS.prev = location.hash || '#overview';
   asLayout();
@@ -11273,13 +11273,26 @@ document.addEventListener('click', e => {
     S.vonJahr = y === +box.dataset.max - (MONTH_YEARS - 1) ? null : y; S.toEarlier = +st.dataset.d < 0; route(); }      // an earlier year: start with it
 });
 document.addEventListener('change', e => { const id = e.target.id; if (id === 'planan') { S.plan = e.target.checked; route(); } else if (id === 'realan') { S.real = e.target.checked; route(); } else if (id === 'kaufkraft-an') { S.realB = e.target.checked; route(); } else if (id === 'alle-zeilen') { if (S.tab === 'balance') S.alleB = e.target.checked; else S.all = e.target.checked; route(); } });
-$('#menu-btn').addEventListener('click', () => $('.side').classList.toggle('open'));
-// the menu over the page (a narrow window, the iPhone): an entry closes it -- also the page already open (no new address, no new
-// page drawn); Esc closes it like any menu
-$('#nav').addEventListener('click', e => { if (e.target.closest('a[href]')) $('.side').classList.remove('open'); });
+// the menu over the page (a narrow window, the iPhone): the page behind it dimmed and shut until it closes -- a tap there only
+// closes it (nothing on the page changes), scrolling moves the menu, never the page (app.css: .side-scrim, html.side-open)
+function sideOpen(on) {
+  const s = $('.side'); on = on === undefined ? !s.classList.contains('open') : !!on;
+  s.classList.toggle('open', on); document.documentElement.classList.toggle('side-open', on);
+  $('#menu-btn').setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+$('#menu-btn').addEventListener('click', () => sideOpen());
+{ const sc = $('#side-scrim');
+  sc.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); sideOpen(false); });          // the click ends here: the page under it gets none
+  const roll = dy => { const n = $('#nav'); (n.scrollHeight > n.clientHeight + 1 ? n : $('.side')).scrollTop += dy; };          // the entries, else the menu as a whole
+  sc.addEventListener('wheel', e => { e.preventDefault(); roll(e.deltaY); }, {passive: false});
+  let ty = null;
+  sc.addEventListener('touchstart', e => { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }, {passive: true});
+  sc.addEventListener('touchmove', e => { e.preventDefault(); if (ty === null || e.touches.length !== 1) return; const y = e.touches[0].clientY; roll(ty - y); ty = y; }, {passive: false}); }
+// an entry closes it -- also the page already open (no new address, no new page drawn); Esc closes it like any menu
+$('#nav').addEventListener('click', e => { if (e.target.closest('a[href]')) sideOpen(false); });
 $('#nav').addEventListener('click', e => { const d = e.target.closest('.nbadge[data-go]'); if (!d) return;          // the dot beside "Einstellungen": to its tab
-  e.preventDefault(); e.stopPropagation(); $('.side').classList.remove('open'); go(d.dataset.go); }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.side').classList.contains('open') && !$('#drawer').classList.contains('open') && !$('.dlg-back, #ctx')) { e.preventDefault(); $('.side').classList.remove('open'); $('#menu-btn').focus(); } });
+  e.preventDefault(); e.stopPropagation(); sideOpen(false); go(d.dataset.go); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.side').classList.contains('open') && !$('#drawer').classList.contains('open') && !$('.dlg-back, #ctx')) { e.preventDefault(); sideOpen(false); $('#menu-btn').focus(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (REC.on || REC.starting)) { e.stopPropagation(); asMicStop(false); } }, true);          // a recording first: thrown away
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#drawer').classList.contains('open') && !(drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen')))) closeDrawer(); });
 // Klick neben das Seitenfenster schliesst es (bei ungespeicherten Eingaben erst nach Rueckfrage)

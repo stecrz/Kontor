@@ -747,8 +747,8 @@ class Walk:
     def tidy(self):
         """What a user closes before going on: on the iPhone the menu and the assistant over the page; a side window left open
         (a step that ended inside it) with Esc."""
-        if self.mobile and self.js("document.querySelector('.side').classList.contains('open')"):
-            self.pg.locator("#menu-btn").tap(timeout=4000)
+        if self.mobile and self.js("document.querySelector('.side').classList.contains('open')"):          # a tap beside it (the page behind it is shut)
+            self.pg.locator("#side-scrim").tap(position={"x": self.js("innerWidth") - 12, "y": self.js("innerHeight") // 2}, timeout=4000)
         if self.mobile and self.js("document.querySelector('#assist').classList.contains('open') && S.tab !== 'assistant'"):
             self.pg.locator("#assist .as-close").first.tap(timeout=4000)
         if self.js("document.querySelector('#drawer').classList.contains('open')"):
@@ -781,6 +781,9 @@ class Walk:
                         self.problem("Esc schließt das Menü nicht")
                     self.note("Menü, Esc")
                     return
+                if self.rnd.random() < 0.3:          # beside it: the page behind it is shut
+                    self.beside_menu()
+                    return
             got = self.pick("[...document.querySelectorAll('#nav a[href^=\"#\"]')].filter(a => a.getClientRects().length && (!a.checkVisibility || a.checkVisibility()) && !a.closest('.hidden'))")
             if not got:
                 return
@@ -796,6 +799,41 @@ class Walk:
         elif not self.until("location.hash.split('?')[0] === %s || S.tab === %s.slice(1).split('/')[0]" % (json.dumps(what), json.dumps(what)), 6):
             self.problem("Seite %s nicht erreicht (steht auf %s)" % (what, self.js("location.hash")))
         if self.settle():
+            self.check()
+
+    def beside_menu(self):
+        """The menu open on the iPhone: the page beside it dimmed and shut -- scrolling there moves the menu, never the page; a tap
+        there only closes the menu, nothing on the page changes (also where a control lies under it)."""
+        self.note("Menü, daneben")
+        sig = "JSON.stringify([location.hash, S.tab, Math.round(scrollY), !!document.querySelector('#drawer.open, .dlg-back, #ctx, #assist.open'), document.querySelectorAll('#main .on, #main [open], #main :checked, #main [aria-pressed=\"true\"]').length])"
+        before = self.js(sig)
+        p = self.js("""f => { const x0 = Math.ceil(document.querySelector('.side').getBoundingClientRect().right) + 6;
+            for (let i = 0; i + 1 < f.length; i += 2) { const x = x0 + f[i] * Math.max(1, innerWidth - x0 - 6), y = 6 + f[i + 1] * (innerHeight - 12), e = document.elementFromPoint(x, y);
+              if (e && e.id === 'side-scrim') return [x, y]; } return null; }""", [self.rnd.random() for _ in range(40)])
+        if not p:
+            self.problem("neben dem Menü ist die Seite nicht abgedeckt")
+            return
+        menu = "(() => { const t = [document.querySelector('#nav'), document.querySelector('.side')]; return t.map(e => Math.round(e.scrollTop)).concat([t.some(e => e.scrollTop + e.clientHeight < e.scrollHeight - 1), t.some(e => e.scrollTop > 0)]); })()"
+        if self.c.engine == "webkit":          # (Playwright has no wheel for WebKit as an iPhone: the page at least shut)
+            if self.js("getComputedStyle(document.documentElement).overflowY") != "hidden":
+                self.problem("die Seite hinter dem Menü ist nicht gesperrt")
+        else:
+            m0 = self.js(menu)
+            dy = 160 if m0[2] or not m0[3] else -160
+            self.pg.mouse.move(p[0], p[1]); self.pg.mouse.wheel(0, dy); self.pg.wait_for_timeout(150)
+            m1 = self.js(menu)
+            if json.loads(self.js(sig))[2] != json.loads(before)[2]:
+                self.problem("die Seite hinter dem Menü scrollt")
+            if (m0[2] or m0[3]) and m1[:2] == m0[:2]:
+                self.problem("Scrollen neben dem Menü bewegt das Menü nicht")
+        self.pg.touchscreen.tap(p[0], p[1])
+        if not self.until("!document.querySelector('.side').classList.contains('open')", 2):
+            self.problem("ein Tap neben das Menü schließt es nicht")
+            return
+        if self.settle():
+            after = self.js(sig)
+            if after != before:
+                self.problem("ein Tap neben das Menü ändert die Seite: %s → %s" % (before, after))
             self.check()
 
     def do_toggle(self):
@@ -1491,6 +1529,40 @@ class FoundTest(_Kontor, unittest.TestCase):
                 self.sign_in(pg, base, c)
                 pg.tap("#menu-btn"); T.until(pg, slid)
                 pg.keyboard.press("Escape"); T.until(pg, "!" + side)                          # Esc closes the menu
+                # the menu open: the page beside it dimmed and shut -- a tap there only closes the menu (a control under it does nothing),
+                # scrolling there moves the menu, never the page
+                self.assertEqual(pg.evaluate("[getComputedStyle(document.querySelector('#side-scrim')).pointerEvents, document.documentElement.classList.contains('side-open')]"), ["none", False])
+                TT.settle(pg); pg.evaluate("scrollTo(0, 200)"); y0 = pg.evaluate("scrollY"); self.assertGreater(y0, 0)
+                pg.tap("#menu-btn"); T.until(pg, slid)
+                self.assertEqual(pg.evaluate("scrollY"), y0)                                  # opened: the page keeps its place
+                self.assertEqual(pg.evaluate("document.querySelector('#menu-btn').getAttribute('aria-expanded')"), "true")
+                bx = pg.evaluate("(() => { const r = document.querySelector('#assist-btn').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, document.querySelector('.side').getBoundingClientRect().right]; })()")
+                self.assertGreater(bx[0], bx[2])                                               # the assistant's button lies beside the menu ...
+                self.assertEqual(pg.evaluate("(p => document.elementFromPoint(p[0], p[1]).id)(%s)" % json.dumps(bx[:2])), "side-scrim")          # ... under the dimmed page
+                pg.mouse.move(330, 600); pg.mouse.wheel(0, 400); pg.wait_for_timeout(200)
+                self.assertEqual(pg.evaluate("scrollY"), y0)                                  # the page stays where it was
+                cdp = pg.context.new_cdp_session(pg)
+                for kind, y in (("touchStart", 600), ("touchMove", 560), ("touchMove", 480), ("touchEnd", None)):
+                    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if y is None else [{"x": 330, "y": y}]})
+                pg.wait_for_timeout(200)
+                self.assertEqual(pg.evaluate("scrollY"), y0)
+                T.until(pg, slid)                                                              # a swipe is no tap: still open
+                pg.touchscreen.tap(bx[0], bx[1]); T.until(pg, "!" + side)                     # a tap on the button: only the menu closes
+                pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate("[!!document.querySelector('#assist.open') || document.body.classList.contains('as-page'), scrollY, document.documentElement.classList.contains('side-open'), document.querySelector('#menu-btn').getAttribute('aria-expanded')]"), [False, y0, False, "false"])
+                self.assertEqual(pg.evaluate("(p => document.elementFromPoint(p[0], p[1]).closest('#assist-btn') ? 1 : 0)(%s)" % json.dumps(bx[:2])), 1)          # closed: the page takes taps again
+                pg.set_viewport_size({"width": 390, "height": 300})                           # the menu taller than the window: it scrolls, the page not
+                pg.tap("#menu-btn"); T.until(pg, slid)
+                roll = "(() => { const n = document.querySelector('#nav'), s = document.querySelector('.side'); return [n.scrollHeight > n.clientHeight + 1 || s.scrollHeight > s.clientHeight + 1, n.scrollTop + s.scrollTop, scrollY]; })()"
+                r0 = pg.evaluate(roll); self.assertTrue(r0[0], r0)
+                pg.mouse.move(360, 150); pg.mouse.wheel(0, 120); pg.wait_for_timeout(200)
+                r1 = pg.evaluate(roll); self.assertGreater(r1[1], r0[1]); self.assertEqual(r1[2], r0[2])          # the wheel beside it: the menu
+                for kind, y in (("touchStart", 200), ("touchMove", 170), ("touchMove", 120), ("touchEnd", None)):
+                    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if y is None else [{"x": 360, "y": y}]})
+                pg.wait_for_timeout(200)
+                r2 = pg.evaluate(roll); self.assertGreater(r2[1], r1[1]); self.assertEqual(r2[2], r0[2])          # a swipe beside it: the menu
+                pg.keyboard.press("Escape"); T.until(pg, "!" + side)
+                pg.set_viewport_size(TT.DEVICES["iphone"]["viewport"]); pg.evaluate("scrollTo(0, 0)")
                 pg.tap("#menu-btn"); T.until(pg, slid)
                 pg.tap("#nav a[href='%s']" % pg.evaluate("location.hash || '#overview'")); T.until(pg, "!" + side)          # the page already open
                 pg.tap("#menu-btn"); T.until(pg, slid); pg.tap("#nav a[href='#assistant']")

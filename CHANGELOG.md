@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.61 (2026-12-13 19:15)
+- iPhone: Menü – Tipp daneben schließt es nur, Seite dahinter gesperrt
+- iPhone: Menü – Scrollen bewegt nur das Menü, nie die Seite
+
 ## 3.18.60 (2026-12-13 19:03)
 - Erscheinungsbild: Seitentitel in jedem Farbschema gleich groß
 
