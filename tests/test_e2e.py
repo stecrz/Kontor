@@ -10288,8 +10288,9 @@ class PageLogicBrowserTest(unittest.TestCase):
     UMS_GEO = """(() => { const t = document.querySelector('#ums-table'), w = t.closest('.wrap'), g = UMSC.geo;
       const cols = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')].map(th => [th.className.match(/c-(\\w+)/)[1], Math.round(th.getBoundingClientRect().width)]);
       const d = t.querySelector('tbody td.c-date'), s = d ? [...d.children].find(x => getComputedStyle(x).display !== 'none') : null;
+      const sel = Math.max(0, ...[...t.querySelectorAll('.c-sel')].slice(0, 20).map(c => c.scrollWidth - c.clientWidth));          // the checkboxes whole, no "…" beside them
       return {table: t.offsetWidth, room: w.clientWidth, scroll: w.scrollWidth, cols, keys: g.keys, px: g.px, mins: g.mins, date: s ? s.textContent : '',
-              kept: localStorage.getItem('kontor.umsCols')}; })()"""
+              kept: localStorage.getItem('kontor.umsCols'), sel}; })()"""
 
     def test_transaction_columns(self):
         """Umsätze & Belege: the columns fit the room -- narrower when the side panel opens, wider when the window grows, as shares
@@ -10316,6 +10317,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                     if sum(g["mins"]) + 30 <= g["room"]:
                         self.assertLessEqual(g["table"], g["room"] + 1, why); self.assertLessEqual(g["scroll"], g["room"] + 1, why)
                     self.assertEqual([k for k, _ in g["cols"]], g["keys"], why)
+                    self.assertEqual(g["sel"], 0, why + ": Haken abgeschnitten")
                     for (k, w), px in zip(g["cols"], g["px"]):
                         self.assertLessEqual(abs(w - px), 1, why + ": " + k)
                 g = geo(); fits(g, "breit")

@@ -181,7 +181,7 @@ STAYING = r"""(() => {
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
 # years or the days; all amounts or the minimum -- '' when it fits, else what it shows (a filter drawn anew with stale words)
 # Umsätze & Belege, the list's columns: those chosen and of use here (Datum, Name, Betrag always), each at least its least width, the
-# table as wide as its room and nothing to scroll sideways when the least widths fit; amounts never cut
+# table as wide as its room and nothing to scroll sideways when the least widths fit; amounts and the checkboxes never cut
 UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t || !UMSC.geo || document.querySelector('#main .loading') || !t.isConnected) return [];
   const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
   const want = umsColsShown().map(c => c.k), hl = document.querySelector('.ums-hits');
@@ -194,6 +194,7 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   if (least <= room && w.scrollWidth > room + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least);
   if (least <= room && Math.abs(t.offsetWidth - room) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz');
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
+  t.querySelectorAll('thead th.c-sel, tbody tr:nth-child(-n+30) td.c-sel').forEach((c, i) => { if (c.scrollWidth > c.clientWidth) out.push('Haken abgeschnitten (Zeile ' + i + '): ' + c.scrollWidth + ' px in ' + c.clientWidth + ' px'); });
   return out.slice(0, 4); })()"""
 
 # Konten & Regeln → "Empfohlene Kategorien", open: as wide as its rows need, up to the whole card -- your categories' names run onto

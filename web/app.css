@@ -1240,6 +1240,7 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 #ums-table td > div { overflow:hidden; text-overflow:ellipsis; }
 #ums-table th .th-sort { max-width:100%; } #ums-table .th-l { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 #ums-table th.num .th-l { text-align:right; }
+#ums-table .c-sel { padding-left:0; padding-right:0; text-align:center; text-overflow:clip; } #ums-table .c-sel input { margin-left:0; margin-right:0; }          /* the box whole in its narrow column (UMS_SEL_W): with the cells' room beside it, it ran over -- cut, with "…" after it */
 #ums-table .d-s, #ums-table.ds-date td.c-date .d-l, #ums-table.ds-value_date td.c-value_date .d-l { display:none; }
 #ums-table.ds-date td.c-date .d-s, #ums-table.ds-value_date td.c-value_date .d-s { display:inline; }
 .col-rs { position:absolute; top:0; bottom:0; right:0; width:7px; cursor:col-resize; touch-action:none; z-index:1; }

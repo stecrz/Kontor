@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.51 (2026-12-13 17:29)
+- Umsätze & Belege: Auswahl-Haken ohne „…“ daneben
+
 ## 3.18.50 (2026-12-13 17:15)
 - Umsätze & Belege: Summe aus der Trefferzeile entfernt
 
