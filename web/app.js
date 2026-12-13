@@ -851,9 +851,9 @@ const WIPE_KEEP = {
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
-  BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro']};
+  BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, FIND, REFSEL, QK, CTX});
+const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was

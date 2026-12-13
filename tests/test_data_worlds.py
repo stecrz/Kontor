@@ -1010,7 +1010,12 @@ class Pages(unittest.TestCase):
                     pg.evaluate("location.hash = '#transactions'"); settle(pg, timeout=40)
                     pg.fill("#uf-q", "zweite Zeile")
                     settle(pg, timeout=40)
-                    if not pg.evaluate("t => document.querySelector('#main').textContent.replace(/\\s+/g, ' ').includes(t)", "' \" %s {0} %d 100 % 🏦"):
+                    # (where the purpose has no column -- the iPhone's standard, 3.18.39: in the DOM no longer, not only hidden --
+                    # it is read in the booking's side panel)
+                    where = "#main"
+                    if not pg.query_selector("#ums-table td.c-purpose") and pg.query_selector("#ums-table tbody tr[data-id] td.c-name"):
+                        pg.click("#ums-table tbody tr[data-id] td.c-name"); pg.wait_for_selector("#drawer.open .kv"); where = "#drawer"
+                    if not pg.evaluate("([s, t]) => document.querySelector(s).textContent.replace(/\\s+/g, ' ').includes(t)", [where, "' \" %s {0} %d 100 % 🏦"]):
                         problems.append("%s #transactions: der Buchungstext mit „{0}“ und „%%s“ steht nicht da, wie er ist" % view)
                 reached |= seen
                 ctx.close()

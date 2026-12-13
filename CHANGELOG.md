@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.41 (2026-12-13 13:43)
+- Entwicklung: Nachtlauf mit eigenem Job für das Laden der Modelle
+- Sperren: Kontostandsverlauf und Spaltenbreiten der Umsätze werden mit geleert
+
 ## 3.18.40 (2026-12-12 16:31)
 - Fahrplan: Umsätze & Belege: Spalten anpassbar
 

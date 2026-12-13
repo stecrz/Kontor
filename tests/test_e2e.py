@@ -10796,7 +10796,7 @@ class LockEmptiesTest(unittest.TestCase):
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
                   "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
-            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"]}
+            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"]}
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
         if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);
         if (d > 5) return '…'; if (v instanceof Node) return 'node';

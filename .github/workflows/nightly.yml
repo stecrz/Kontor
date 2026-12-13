@@ -38,11 +38,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: "Buchungsregeln 1 · feste + neue Fälle", tests: "tests/test_fuzz.py -k 'not random_fetches'", fixed: "1000"}
-          - {name: "Buchungsregeln 2 · neue Fälle", tests: "tests/test_fuzz.py -k 'not random_fetches'", fixed: "0"}
-          - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k 'not random_fetches'", fixed: "0"}
-          - {name: "Buchungsregeln 4 · neue Fälle", tests: "tests/test_fuzz.py -k 'not random_fetches'", fixed: "0"}
+          - {name: "Buchungsregeln 1 · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "1000"}
+          - {name: "Buchungsregeln 2 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
+          - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
+          - {name: "Buchungsregeln 4 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Abruf in MoneyMoney (Konten in zufälliger Reihenfolge, Änderung während des Lesens) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_fetches", fixed: "1000", minutes: "30"}
+          - {name: "Modell laden (Abbruch, Fortsetzen, Quelle weg, Bildteil) · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_downloads", fixed: "1000", minutes: "30"}
           - {name: "Cashflow · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_months", fixed: "1000"}
           - {name: "Planung · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_plans", fixed: "1000"}
           - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations", fixed: "1000"}
