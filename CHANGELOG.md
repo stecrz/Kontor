@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.59 (2026-12-13 18:51)
+- Entwicklung: Version der Kontenliste im Fahrplan berichtigt
+
 ## 3.18.58 (2026-12-13 18:41)
 - Umsätze & Belege: Kontenliste standardmäßig breiter
 - Umsätze & Belege: ausgeblendete Kontenliste ohne Rand, Knopf zum Einblenden links neben dem Bereich

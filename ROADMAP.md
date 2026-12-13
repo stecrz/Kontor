@@ -883,7 +883,7 @@ anhängen – nie löschen.
   Tabelle aus der Flucht unter dem Seitentitel schob – stattdessen erscheint dann links neben der Bereichsauswahl ein kleiner Knopf
   ohne Text, der die Liste wieder einblendet (er gehört zur Wahl von Bereich und Konto). „Filter aufheben“ erscheint, sobald ein
   Konto gewählt ist, und hebt es mit auf, den Bereich nicht. Ersetzt aus 3.18.36 „Klick holt sie zurück“ und „‚Filter aufheben‘
-  lässt Bereich und Konto stehen“. (umgesetzt in 3.18.57)
+  lässt Bereich und Konto stehen“. (umgesetzt in 3.18.58)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

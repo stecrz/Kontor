@@ -180,7 +180,7 @@ STAYING = r"""(() => {
 })()"""
 # Umsätze & Belege, the account list beside the transactions: hidden as the device keeps it; hidden, no edge before the list (it starts
 # where the page's title starts), the button left of the area menu instead -- only then and only where the list can be shown (a wide
-# window); "Filter aufheben" exactly while a filter is set, the account chosen too (3.18.57)
+# window); "Filter aufheben" exactly while a filter is set, the account chosen too (3.18.58)
 UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!lay || lay.classList.contains('ua-anim') || document.querySelector('.ua-split.drag') || document.querySelector('#main .loading')) return [];
   const out = [], vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden', hid = lay.classList.contains('ua-hidden');
   const wide = getComputedStyle(lay).display === 'grid', btn = document.querySelector('#ua-show'), sp = document.querySelector('.ua-split');

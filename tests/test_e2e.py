@@ -10637,7 +10637,7 @@ class PageLogicBrowserTest(unittest.TestCase):
 
     def test_account_list_hidden_and_shown(self):
         """Umsätze & Belege, the account list: by default wide enough for a long name with a six-figure balance (a width only once
-        dragged: 250 kept before 3.18.57 was the default then); hidden by a double click or Enter on its edge it leaves no edge --
+        dragged: 250 kept before 3.18.58 was the default then); hidden by a double click or Enter on its edge it leaves no edge --
         the list starts where the page's title starts -- and a button left of the area menu shows it again (the keyboard's place goes
         along); in a narrow window no button. "Filter aufheben" also while an account is chosen: it clears the account, not the area."""
         try:

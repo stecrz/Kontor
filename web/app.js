@@ -6391,7 +6391,7 @@ function umsHits() {
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 // the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge);
 // hidden, it leaves no edge: a button left of the area menu shows it again -- kept on this device (each window has its own width;
-// a width only once dragged: else the default, also when it changes. 250 kept before 3.18.57 was the default then, not a drag)
+// a width only once dragged: else the default, also when it changes. 250 kept before 3.18.58 was the default then, not a drag)
 const UA = {min: 170, max: 560, def: 290, snap: 110};
 function uaGet() {
   let v = null; try { v = JSON.parse(LS.get('kontor.umsSide') || 'null'); } catch (e) { v = null; }
