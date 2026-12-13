@@ -668,6 +668,9 @@ anhängen – nie löschen.
   zuerst hatte (3.17.148), gefiel ihm – in Onyx wieder so (Flanell behält die gerade); Abschnittstitel der Seitenleiste in Champagner.
   (3) Die Linie zwischen Seitenleiste und Hauptbereich war in Onyx dunkel zu hell und biss sich mit dem Hintergrund: jetzt
   schwächer und an beiden Enden auslaufend. Die Farben von Onyx gefallen ihm, bleiben. (umgesetzt in 3.17.154)
+  Danach (Nutzer, 2026-12-13): Der Seitentitel ist in jedem Schema gleich groß – Neutral hatte 22 px, die Schemata 24 px (am iPhone
+  19 statt 24 px); ihm gefiel Neutrals Größe eher, die der Schemata war noch in Ordnung. Daher dazwischen, näher an Neutral: 22,5 px
+  am Mac, 19,5 px am iPhone. (umgesetzt in 3.18.60)
 - **Nachtlauf: Rot nicht nach Neufund und Rückschritt trennen: abgelehnt** (Nutzer, 2026-11-28): Der Nachtlauf bleibt rot, sobald
   irgendein Fall fehlschlägt – ob ein früher behobener wieder kaputt ist oder ein neuer Zufallsfall etwas findet. Grund: Die Tests
   sollen Fehler finden, alt oder neu spielt keine Rolle; eine getrennte Farbe hat keinen Mehrwert (nur falls sie ganz einfach

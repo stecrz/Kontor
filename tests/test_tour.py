@@ -527,6 +527,7 @@ class ColourSchemes(unittest.TestCase):
         self.assertIn(":root[data-palette] body::before { content:\"\"; position:fixed; inset:0; z-index:-1; pointer-events:none;\n  background:var(--grain), radial-gradient(", self.css)
         self.assertIn(":root[data-palette] :is(.topbar, .help-top) { background:transparent;", self.css)              # nothing of its own at rest
         self.assertEqual([x for x in self.css.splitlines() if ".topbar" in x and "saturate" in x], [])                   # tinted the light behind it (the user)
+        self.assertEqual([x for x in self.css.splitlines() if "data-palette" in x and re.search(r"\.topbar h1[^{]*\{[^}]*font-size", x)], [])   # the title: one size in every scheme
 
     def test_chosen_in_the_settings(self):
         js = open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8").read()
@@ -756,6 +757,30 @@ class PageTourTest(unittest.TestCase):
                          if any(pal != "neutral" and ("neutral" not in v or q < v["neutral"] * 0.9) for pal, q in v.items())]
                 self.assertEqual(worse, [], "\n".join(worse))
                 self.assertEqual(errors, [])
+            finally:
+                b.close()
+
+    def test_title_one_size(self):
+        """The page's title has one size in every scheme, on the Mac and on the iPhone (the user: neutral's was smaller than the
+        schemes' -- between the two, nearer neutral's)."""
+        size = "() => getComputedStyle(document.querySelector('.topbar h1')).fontSize"
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                ctx = b.new_context(**DEVICES["mac"]); pg = ctx.new_page()
+                pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", PASSWORD)
+                pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                pg.evaluate("location.hash = '#overview'"); settle(pg)
+                for width, want in ((1440, "22.5px"), (390, "19.5px")):
+                    pg.set_viewport_size({"width": width, "height": 844}); settle(pg)
+                    seen = {}
+                    for theme in ("dark", "light"):
+                        for pal in pg.evaluate("PALETTES"):
+                            pg.evaluate("([t, p]) => { localStorage.setItem('kontor.theme', t); localStorage.setItem('kontor.palette', p); applyTheme(t); }", [theme, pal])
+                            seen["%s %s" % (pal, theme)] = pg.evaluate(size)
+                    self.assertEqual({k: v for k, v in seen.items() if v != want}, {}, width)
             finally:
                 b.close()
 

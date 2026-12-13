@@ -157,7 +157,7 @@ main { flex:1; min-width:0; padding:0 24px calc(20px + env(safe-area-inset-botto
 .topbar { display:grid; grid-template-columns:minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); align-items:center; gap:12px; padding:14px 0 10px; position:sticky; top:0; background:var(--bg); z-index:6; }
 .topbar h1 { grid-column:1; white-space:nowrap; min-width:0; display:flex; align-items:center; } .topbar #bereich-seg { grid-column:2; justify-self:center; }
 .topbar h1 .pt { min-width:0; overflow:hidden; text-overflow:ellipsis; } .topbar h1 :is(.alpha-tag, .page-hq) { flex:none; }          /* only the title's text gets shorter ("…"), the Alpha mark and the "?" stay whole */
-.topbar h1 { font-size:22px; margin:0; font-weight:700; letter-spacing:-.02em; }
+.topbar h1 { font-size:22.5px; margin:0; font-weight:700; letter-spacing:-.02em; }          /* one size in every scheme (the schemes no longer set their own) */
 .topbar h1 .page-hq { margin-left:9px; top:-2px; }          /* centred on the title's letters, a little apart */
 /* Kontor's own Mac app: no title bar -- the page as in the browser, the window buttons small in the top left corner where
    macOS puts them; room for them above Kontor's name in the sidebar and, in a narrow window, above the title row (--lb from the
@@ -544,7 +544,7 @@ tr.clickable td { cursor:pointer; }
   .wrap { max-height:none; }
 
   th:first-child, td:first-child { max-width:190px; }
-  .topbar h1 { font-size:19px; }
+  .topbar h1 { font-size:19.5px; }
 }
 
 /* the assistant: a panel at the right beside every page (as the side panel; the page makes room, a narrow window: over it) -- or the page "#assistant" */
@@ -1434,7 +1434,7 @@ input[type=month] { border:1px solid var(--line-2); border-radius:var(--radius-s
 :root[data-palette] .side nav a.on { background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, var(--side-solid)), color-mix(in srgb, var(--accent) 6%, var(--side-solid)));
   box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent); }
 :root[data-palette] .side nav a.on svg { color:var(--accent-fg); }
-:root[data-palette] .topbar h1 { font-size:24px; letter-spacing:-.025em; }
+:root[data-palette] .topbar h1 { letter-spacing:-.025em; }
 :root[data-palette] .ov-v { font-size:21px; font-weight:700; }
 :root:is([data-palette="brass"], [data-palette="forest"], [data-palette="bordeaux"], [data-palette="onyx"], [data-palette="flannel"]) :is(.topbar h1, h2, h3, .ov-head b, .lc-title) { font-weight:600; letter-spacing:-.005em; }          /* old money: quiet, not loud */
 :root:is([data-palette="brass"], [data-palette="forest"], [data-palette="bordeaux"], [data-palette="onyx"], [data-palette="flannel"]) .card h3 { letter-spacing:.09em; }
