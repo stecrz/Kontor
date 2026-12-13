@@ -10399,6 +10399,25 @@ class PageLogicBrowserTest(unittest.TestCase):
                 kv = pg.inner_text("#drawer .kv")
                 tx = next(t for t in app.ledger.txs if t.id == tid)
                 self.assertIn(tx.purpose, kv); self.assertIn(tx.counter_iban[:4] + " " + tx.counter_iban[4:8], kv); self.assertIn("IBAN Gegenpartei", kv)
+                # the side panel is about the whole booking: its row marked (a frame drawn by all its cells) from the moment it
+                # opens, not the cell clicked; a button in the panel changes nothing of it; the page drawn anew behind it (a receipt
+                # linked): the same row again; another row clicked: only that one; closed: none
+                marked = "[...document.querySelectorAll('.dr-src')].map(e => e.tagName + ':' + (e.dataset.id || ''))"
+                self.assertEqual(pg.evaluate(marked), ["TR:%d" % tid])
+                for c, n in (("td:first-child", 3), ("td.ums-name", 2), ("td:last-child", 3)):          # (its ends: closed by a side line)
+                    self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#ums-table tr.dr-src > %s')).boxShadow.split('inset').length - 1" % c), n, c)
+                pg.click("#dr-ext-link"); until(pg, "document.querySelector('#toast') && document.querySelector('#toast').textContent.includes(t('pfad_fehlt'))")
+                self.assertEqual(pg.evaluate(marked), ["TR:%d" % tid])
+                pg.evaluate("window.__old = document.querySelector('#ums-table tr.dr-src'); refreshUms(%d)" % tid); until(pg, "!document.contains(window.__old) && document.querySelector('#drawer.open .kv')"); quiet(pg)
+                self.assertEqual(pg.evaluate(marked), ["TR:%d" % tid])
+                pg.evaluate("Object.assign(S.uf, {ids: null, title: ''}); closeDrawer(); route()"); pg.wait_for_selector("#ums-table tbody tr:nth-child(2)"); quiet(pg)
+                self.assertEqual(pg.evaluate(marked), [])
+                pg.click("#ums-table tbody tr:nth-child(1) td.c-amount"); pg.wait_for_selector("#drawer.open .kv"); quiet(pg)
+                first = pg.evaluate("document.querySelector('#ums-table tbody tr:nth-child(1)').dataset.id")
+                self.assertEqual(pg.evaluate(marked), ["TR:" + first])
+                pg.click("#ums-table tbody tr:nth-child(2) td.c-date"); until(pg, "document.querySelector('#drawer.open') && document.querySelector('#ums-table tbody tr:nth-child(2)').classList.contains('dr-src')"); quiet(pg)
+                self.assertEqual(pg.evaluate(marked), ["TR:" + pg.evaluate("document.querySelector('#ums-table tbody tr:nth-child(2)').dataset.id")])
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.dr-src')")
                 self.assertEqual(errors, [])
                 b.close()
         finally:

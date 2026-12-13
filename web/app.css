@@ -522,6 +522,10 @@ main { transition:margin-right .22s ease; }
 .drawer td { overflow-wrap:anywhere; } .drawer .dr-wrap { overflow-x:hidden; }
 /* the figure the panel shows: marked while it is open */
 .dr-src { outline:2px solid var(--accent); outline-offset:-2px; border-radius:4px; }
+/* a whole row (a booking): a frame around all its cells -- drawn by the cells (an outline on a row is not drawn everywhere) */
+tr.dr-src { outline:0; } tr.dr-src > td { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+tr.dr-src > td:first-child { box-shadow:inset 2px 0 0 var(--accent), inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); border-radius:4px 0 0 4px; }
+tr.dr-src > td:last-child { box-shadow:inset -2px 0 0 var(--accent), inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); border-radius:0 4px 4px 0; }
 .drawer .close { position:absolute; top:12px; right:14px; }
 .drop { border:2px dashed var(--line-2); border-radius:12px; padding:18px; text-align:center; color:var(--muted); font-size:13px; transition:all .15s; }
 .drop.over { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-fg); }

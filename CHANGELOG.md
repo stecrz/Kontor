@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.63 (2026-12-13 19:27)
+- Umsätze & Belege: Zeile des geöffneten Umsatzes ganz markiert, sofort beim Öffnen
+
 ## 3.18.62 (2026-12-13 19:17)
 - Entwicklung: Fahrplan – Version des Menü-Eintrags berichtigt, Prüfung als App vom Home-Bildschirm ergänzt
 

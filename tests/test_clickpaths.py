@@ -1076,6 +1076,7 @@ class Walk:
         opened again: it shows what it showed when it was closed."""
         self.count["Seitenfenster"] += 1
         self.check()
+        self.drawer_mark(path)
         if self.rnd.random() < 0.4 and self.pick("[...document.querySelectorAll('#drawer details > summary')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))"):
             self.note("aufgeklappt")
             if self.press():
@@ -1132,6 +1133,18 @@ class Walk:
         self.check()
         self.pg.keyboard.press("Escape")
         self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
+
+    def drawer_mark(self, path):
+        """What the side window shows is marked on the page, and only that: opened from a row that stands for one thing (a
+        booking, data-dr-row), the whole row with a frame of all its cells -- never the cell clicked."""
+        bad = self.js("""p => { const el = document.querySelector(p), row = el && el.closest('tr[data-dr-row]'), m = [...document.querySelectorAll('.dr-src')];
+            if (m.length > 1) return 'mehrere: ' + m.map(e => e.tagName + '.' + e.className).join(', ');
+            if (!row) return '';
+            if (m[0] !== row) return m.length ? 'markiert ist ' + m[0].tagName + '.' + m[0].className + ', nicht die Zeile' : 'nichts markiert';
+            const td = row.querySelector('td.c-name, td:nth-child(2)');
+            return td && !getComputedStyle(td).boxShadow.includes('inset') ? 'ohne Rahmen' : ''; }""", path)
+        if bad:
+            self.problem("die Zeile des Seitenfensters ist nicht markiert (%s)" % bad)
 
     def do_dialog(self):
         """A question of Kontor's own (a short or a long one, two or three answers; or the password asked again): inside the

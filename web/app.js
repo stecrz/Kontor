@@ -6222,7 +6222,7 @@ function umsTable(f) {
   const cols = umsColsShown(f), shown = new Set(cols.map(c => c.k)), st = umsColState();
   const head = cols.map((c, i) => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}${i < cols.length - 1 ? `<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span>` : ''}</th>`).join('');
   return `<div class="wrap" data-ex="transactions.table"><table class="plain${umsOneAcc(f) ? ' one-acc' : ''}" id="ums-table"><colgroup><col style="width:${UMS_SEL_W}px">${cols.map(c => `<col data-c="${c.k}" style="width:${st.w[c.k] || c.w}px">`).join('')}</colgroup><thead><tr><th class="c-sel"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${head}</tr></thead><tbody>`
-    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}"><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${cols.map(c => umsCell(c, u, shown)).join('')}</tr>`).join('')
+    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}" data-dr-row><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${cols.map(c => umsCell(c, u, shown)).join('')}</tr>`).join('')
     + '</tbody></table></div>';
 }
 // the widths: room enough for all as dragged (or as standard) -- each wider in proportion; less room -- each gives way in proportion
@@ -6647,10 +6647,11 @@ function closeDrawer() { $('#drawer').classList.remove('open'); DRW.key = null; 
 // which drawer is open; a click on the row that opened it closes it (the click outside closes it first -- it must not reopen)
 const DRW = {key: null, closed: null, src: null, shown: null, key2: null};
 // The side panel stands beside the page, like an inspector on the Mac: the page makes room for it whenever it is open (a window too
-// narrow for both: it lies over the page -- CSS). The figure behind it is marked while it is open and stays in view.
+// narrow for both: it lies over the page -- CSS). The figure behind it is marked while it is open and stays in view; a row that
+// stands for one thing (data-dr-row: a booking) is marked whole, whichever of its cells was clicked -- the panel is about all of it.
 document.addEventListener('click', e => {
   if (!e.target.closest || e.target.closest('#drawer')) return;
-  DRW.src = e.target.closest('#main') ? (e.target.closest('td, th, .cf-hit, [data-cftip], .cf-br-row, .item, tr') || e.target) : null;
+  DRW.src = e.target.closest('#main') ? (e.target.closest('tr[data-dr-row]') || e.target.closest('td, th, .cf-hit, [data-cftip], .cf-br-row, .item, tr') || e.target) : null;
 }, true);
 function drawerReveal() {
   const d = $('#drawer'), open = !!(d && d.classList.contains('open'));
@@ -6663,7 +6664,7 @@ function drawerReveal() {
   mark(src);
   // the narrower page (a chart drawn anew): the same figure, found again by its marks, in view
   setTimeout(() => { const el = document.contains(src) ? src : srcFind(DRW.key2); if (!el || !$('#drawer').classList.contains('open')) return;
-    DRW.shown = el; mark(el); el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'}); }, 320);
+    if (DRW.src === src) DRW.src = el; DRW.shown = el; mark(el); el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'}); }, 320);
 }
 // a figure by what marks it (the nearest element with an id, its tag and data marks) -- to find it again after a redraw
 function srcKey(el) {
@@ -6673,6 +6674,13 @@ function srcKey(el) {
   return {host: host.id, sel, n: all.indexOf(el)};
 }
 function srcFind(k) { if (!k) return null; const h = document.getElementById(k.host); return h ? h.querySelectorAll(k.sel)[Math.max(0, k.n)] || null : null; }
+// the page drawn anew behind the open panel (a receipt linked, a sync): the same figure marked again where it stands now -- by its
+// marks, not its place (a row moved by the new list); no longer in it: nothing marked
+function drawerKeep() {
+  if (!$('#drawer').classList.contains('open') || !DRW.src || document.contains(DRW.src) || DRW.shown !== DRW.src) return;
+  const el = srcFind(DRW.key2); if (!el || el instanceof SVGElement) return;
+  $$('.dr-src').forEach(x => x.classList.remove('dr-src')); DRW.src = DRW.shown = el; el.classList.add('dr-src');
+}
 // a click on the panel's empty background closes it (text, tables and controls stay as they are; the pointer stays an arrow)
 document.addEventListener('click', e => { const d = e.target && e.target.id === 'drawer' ? e.target : null; if (!d || !d.classList.contains('open')) return;
   if (drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;          // unsaved entries: asked first, as beside it
@@ -8516,6 +8524,7 @@ async function route() {
     const y1 = sameTab ? y0 : (SCROLL.pos[key] || 0);   // eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
     bind(main);
+    drawerKeep();
     tabsInView(main);
     guardDirty(main);
     vbPoll(); mmhPoll();
