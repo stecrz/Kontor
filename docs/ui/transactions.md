@@ -17,8 +17,8 @@ it is hidden are kept on this device.
 
 ## transactions.filters — Filter
 All filters work together; what is set stands out (tinted). First row: Bereich (one area or all), Konto (accounts of the chosen
-area; a group chosen in the account list stands in it too), Zeitraum and Kategorien (pop-up buttons, below). Second row: Alle /
-Ausgaben (amount below 0) / Einnahmen (0 or more); "Ohne Beleg" (no receipt linked); search (every word must fit: name, the whole
+area; a group chosen in the account list stands in it too), Zeitraum and Kategorien (pop-up buttons, below). Second row: Betrag
+(pop-up button, below); "Ohne Beleg" (no receipt linked); search (every word must fit: name, the whole
 purpose, booking text, MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
 ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
 out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
@@ -36,6 +36,11 @@ Cashflow-Positionen – as counted there, without pending transactions; it goes 
 The booking dates shown, both days included; the button names them ("2025", "01.03.2025 – 30.06.2025", "Ab …", "Bis …", "Alle Jahre").
 A year (the years that have transactions) sets 1 January to 31 December of it; von/bis set any range. Applies to the list, its
 sum, the Excel export and the chart.
+
+## transactions.amount — Betrag
+Alle / Ausgaben (amount below 0) / Einnahmen (0 or more), and the amount without its sign von … bis (both included; empty: no
+limit; the wrong way round: swapped). The button names it: "Alle Beträge", "Ausgaben", "Ab 500 €", "Bis 1.000 €",
+"Einnahmen 50 – 200 €" … Applies to the list and the Excel export, not to the chart.
 
 ## transactions.categories — Kategorien
 The categories chosen (each with its subcategories), typed or picked from MoneyMoney's categories; the button names one, or how

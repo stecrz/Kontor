@@ -1144,7 +1144,7 @@ table.kb-table { width:auto; min-width:0; } table.kb-table tr:hover td { backgro
 .kz-dot.high { background:var(--pos); } .kz-dot.medium { background:#e6a100; } .kz-dot.low { background:var(--neg); }
 .fpop-p #kz-seg { display:flex; } .fpop-p #kz-seg button { flex:1; }          /* the period: its years as wide as the panel, from and to below */
 .kz-range { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:6px 10px; align-items:center; } .kz-range label { font-size:12.5px; color:var(--muted); } .kz-range input[type=date] { width:100%; min-width:0; }
-#kz-min { width:110px; } #kz-areas-all { align-self:flex-start; margin:-4px 0 -2px -8px; }
+#kz-areas-all { align-self:flex-start; margin:-4px 0 -2px -8px; }
 .kz-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; } .kz-status .kz-prog { margin:0; flex:1 1 auto; min-width:0; }          /* how far, and what to take at once: the list's own line */
 .kz-prog { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:4px; } .kz-prog .kz-txt { min-width:0; }
 /* a group: its sum green or red as every amount; in its rows the gap alone sets the parts apart (a tag's own margin and the button's padding made the left edges jump where a row wraps) */
@@ -1225,6 +1225,9 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .uf-years button { background:transparent; color:var(--muted); font-weight:500; padding:4px 8px; border-radius:7px; font-size:12.5px; box-shadow:none; }
 .uf-years button.on { background:var(--head); color:var(--fg); box-shadow:0 1px 3px rgba(0,0,0,.12); font-weight:600; } .uf-years button:hover { filter:none; color:var(--fg); }
 .fpop-p #uf-kat-add { width:100%; min-width:0; box-sizing:border-box; }
+/* the amount filter (both pages): expenses or income as wide as the panel, from and to on one line below */
+.fpop-p .seg.amt-dir { display:flex; height:auto; align-items:center; } .fpop-p .seg.amt-dir button { flex:1; padding-top:4px; padding-bottom:4px; }
+.amt-range { display:grid; grid-template-columns:auto minmax(0, 1fr) auto minmax(0, 1fr) auto; gap:6px 8px; align-items:center; } .amt-range label { font-size:12.5px; color:var(--muted); } .amt-range input { width:100%; min-width:64px; box-sizing:border-box; }
 .uf-ext { gap:6px 8px; margin:0 0 8px; }
 @media (max-width:700px) {
   .uf-filters { display:flex; flex-direction:column; } .uf-fb2 { order:-1; } .uf-fb { position:relative; } .uf-search { order:-1; flex-basis:100% !important; max-width:none; }

@@ -80,8 +80,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Tastatur: klickbare Tabellenzellen macht `keyCells` (app.js) von selbst erreichbar – je Tabelle ein Halt für Tab, Pfeiltasten
   zwischen den Zellen, Enter/Leertaste wie der Klick; alles andere Klickbare ist ein Knopf oder Link oder bekommt `tabindex="0"` und
   Enter. `test_tour` (`KEYS`) prüft jede Seite. Nie „öffnet die Tastatur“ schreiben: der Nutzer las es als Bildschirmtastatur.
-- Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Mindestbetrag): Auswahlknopf `details.fpop`
-  (`kzPop` in app.js) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben
+- Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
+  Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
+  `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben
   oder Esc schließt (Esc zurück auf den Knopf), beim Neuzeichnen bleibt es offen (`data-keep`); das Feld liegt über der Seite, unter
   der Leiste oben (darunter Liegendes mit eigenen stehenbleibenden Teilen: `isolation:isolate`); in `test_clickpaths` eine Ebene
   (`LAYER`, `FREE`) mit eigenem Schritt (`do_filter`).

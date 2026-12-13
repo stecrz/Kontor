@@ -855,6 +855,26 @@ def transfers(ledger: Ledger, area_of: Optional[Dict[str, str]] = None) -> set:
     return ids
 
 
+def amount_bound(v: Any) -> Optional[float]:
+    """A limit of the amount filter as a page sends it: the amount without its sign; None -- empty or not a number (no limit)."""
+    try:
+        x = abs(float(str(v).replace(",", ".")))
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) and str(v).strip() else None
+
+
+def amount_fits(amount: float, low: Optional[float] = None, high: Optional[float] = None, direction: str = "") -> bool:
+    """The amount filter (Kategorisieren, Umsätze & Belege): direction out -- expenses (below 0), in -- income (0 and above);
+    low, high -- the amount without its sign from .. to, both included, to the cent (None: no limit; the wrong way round: swapped)."""
+    if (direction == "out" and amount >= 0) or (direction == "in" and amount < 0):
+        return False
+    if low is not None and high is not None and low > high:
+        low, high = high, low
+    c = int(round(abs(amount) * 100))
+    return (low is None or c >= int(round(low * 100))) and (high is None or c <= int(round(high * 100)))
+
+
 def in_period(day: date, period: Optional[Tuple[Optional[date], Optional[date]]]) -> bool:
     """A booking day in your period under Kategorisieren (from, to; both included, None: open)."""
     start, end = period or (None, None)
@@ -864,14 +884,16 @@ def in_period(day: date, period: Optional[Tuple[Optional[date], Optional[date]]]
 def open_items(d: dict, ledger: Ledger, bereich_of: Dict[str, str], jahr: Optional[int] = None, bereich: Optional[str] = None,
                min_betrag: float = 0.0, limit: int = 400, banks: Optional[set] = None, hidden: Optional[set] = None,
                period: Optional[Tuple[Optional[date], Optional[date]]] = None, hints: Optional[Hints] = None,
-               meaning: Optional[Meaning] = None, level: Optional[str] = None) -> Dict[str, Any]:
+               meaning: Optional[Meaning] = None, level: Optional[str] = None, max_betrag: Optional[float] = None,
+               direction: str = "") -> Dict[str, Any]:
     """Transactions without a category (in MoneyMoney, nothing waiting), grouped by counterparty, each with Kontor's suggestion
     and how sure it is (Hints; with meaning: also by the embeddings the assistant made). banks: the accounts a category matters
     for (bank accounts); None: all. Transfers between your accounts are left out, and so are the areas you do not categorise
     (hidden: their ids) and what was booked outside the period you chose (period: from, to) -- the cash flow estimates their
     positions. assigned / assigned_sum / open_sum: the progress under the same filters -- how many have a category (MoneyMoney's
     or waiting) and the absolute sums in euros of those with and without one. levels: groups per level of their suggestion (all
-    of them); level: only the groups of that level are listed (up to limit)."""
+    of them); level: only the groups of that level are listed (up to limit). min_betrag, max_betrag, direction: the amount
+    filter (amount_fits)."""
     groups: Dict[str, dict] = {}
     total = 0
     # the progress: of the transactions these filters show, how many have a category (MoneyMoney's or waiting -- the cash flow
@@ -892,7 +914,7 @@ def open_items(d: dict, ledger: Ledger, bereich_of: Dict[str, str], jahr: Option
             continue
         if hidden and str(bereich_of.get(t.account_uuid)) in hidden:
             continue
-        if min_betrag and abs(t.amount) < min_betrag:
+        if (min_betrag or max_betrag is not None or direction) and not amount_fits(t.amount, min_betrag or None, max_betrag, direction):
             continue
         cur = ((ledger.accounts[t.account_uuid].currency if t.account_uuid in ledger.accounts else "") or "EUR").upper()
         cents = int(round(abs(t.amount) * 100)) if cur == "EUR" else 0

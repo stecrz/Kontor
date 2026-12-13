@@ -448,6 +448,41 @@ def check_transaction_list(t, run):
     check_account_list(t, run, rows, rnd)
     check_balance_chart(t, run)
     check_extra_columns(t, run, rows, rnd)
+    check_amount_filter(t, run, rows, rnd)
+
+
+def check_amount_filter(t, run, rows, rnd):
+    """The amount filter on this world (Umsätze & Belege, Kategorisieren): expenses (below 0) or income (0 and more), the amount
+    without its sign from .. to, both included to the cent, sent as a page or by hand sends it (a sign, a comma, the wrong way
+    round: swapped; not a number: no limit) -- exactly the rows of the whole list that fit, in its order, their sum; under
+    Kategorisieren exactly the open transactions that fit, the progress counting the same."""
+    mags = sorted({round(abs(x["amount"]), 2) for x in rows}) or [0.0]
+    cents = lambda v: int(round(v * 100))
+    amount = {x["id"]: x["amount"] for x in rows}
+    base = run.call("/api/categories/unassigned?min=0&limit=5000")[1]
+    complete = len(base.get("groups") or []) == base.get("groups_total", 0) and not base.get("hint")
+    for _ in range(5):
+        way = rnd.choice(["", "out", "in"])
+        lo = rnd.choice([None, None, 0.0, rnd.choice(mags), round(rnd.choice(mags) - 0.01, 2)])
+        hi = rnd.choice([None, None, 0.0, rnd.choice(mags), round(rnd.choice(mags) + 0.01, 2)])
+        sent = lambda v: rnd.choice(["%.2f" % v, ("%.2f" % v).replace(".", ","), "-%.2f" % v, repr(v)])
+        q = {"direction": way, "min": "" if lo is None else sent(abs(lo)), "max": rnd.choice(["", "abc"]) if hi is None else sent(abs(hi))}
+        a, b = (None if lo is None else abs(lo)), (None if hi is None else abs(hi))
+        if a is not None and b is not None and a > b:
+            a, b = b, a
+        fits = lambda v: (way != "out" or v < 0) and (way != "in" or v >= 0) and (a is None or cents(abs(v)) >= cents(a)) and (b is None or cents(abs(v)) <= cents(b))
+        want = [x for x in rows if fits(x["amount"])]
+        r = run.call("/api/transactions?limit=100000&" + urllib.parse.urlencode(q))[1]
+        t.assertEqual([x["id"] for x in r["transactions"]], [x["id"] for x in want], q)
+        t.assertEqual(r["hits"], len(want), q)
+        t.assertAlmostEqual(r["sum"], round(sum(x["amount"] for x in want if not x.get("currency")), 2), 2, q)
+        if not complete:
+            continue
+        got = run.call("/api/categories/unassigned?limit=5000&" + urllib.parse.urlencode(q))[1]
+        ids = sorted(i for g in got["groups"] for i in g["ids"])
+        t.assertEqual(ids, sorted(i for g in base["groups"] for i in g["ids"] if fits(amount[i])), q)
+        t.assertEqual(got["open"], len(ids), q)
+        t.assertTrue(all(fits(x["amount"]) for g in got["groups"] for x in g["transactions"]), q)
 
 
 def check_extra_columns(t, run, rows, rnd):

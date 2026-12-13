@@ -185,7 +185,8 @@ def transfer_category(app: "App") -> Tuple[Optional[str], Callable[[str], bool]]
                              if not c.get("group") and not c.get("default")) if p and is_transfer(p)), None), is_transfer
 
 
-def open_category_items(app: "App", year: Optional[int], area: Optional[str], minimum: float = 0.0, limit: int = 300, level: Optional[str] = None) -> dict:
+def open_category_items(app: "App", year: Optional[int], area: Optional[str], minimum: float = 0.0, limit: int = 300, level: Optional[str] = None,
+                        maximum: Optional[float] = None, direction: str = "") -> dict:
     """The bank bookings without a category, grouped by counterparty, each with Kontor's suggestion and how sure it is (the
     page Kategorisieren; by meaning too where the assistant's embeddings of transactions may be used)."""
     # in the areas and the period you chose there -- a year asked for (the assistant) instead of that period; `period` in the
@@ -196,7 +197,7 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
     roles = account_roles(app.ledger, app.config)
     period = (date(year, 1, 1), date(year, 12, 31)) if year and 1 <= year <= 9999 else assign_period(app.config)
     res = categorize.open_items(kat, app.ledger, bereich_of, None, area, minimum, limit, bank_accounts(roles), assign_skipped(app.config, areas),
-                                period, app.category_hints(kat, bereich_of, roles), app.tx_meaning(), level)
+                                period, app.category_hints(kat, bereich_of, roles), app.tx_meaning(), level, maximum, direction)
     res["period"] = {"from": period[0].isoformat() if period[0] else "", "to": period[1].isoformat() if period[1] else ""}
     return res
 
@@ -3889,7 +3890,7 @@ SORTS = {"date": lambda t: (t["date"], t["id"]), "amount": lambda t: (t["amount"
 
 
 def filter_transactions(app: "App", q: dict):
-    """The transactions page's filter (entity, year, account, search, direction, receipts, categories from a chart, ids,
+    """The transactions page's filter (entity, year, account, search, amount -- direction, min, max --, receipts, categories from a chart, ids,
     counted: only what the categories' counts count -- booked, MoneyMoney's own category):
     the matching transactions in their order, the receipt counts and all transactions -- for the list and its Excel export."""
     ums = app.umsatzliste()
@@ -3915,6 +3916,8 @@ def filter_transactions(app: "App", q: dict):
         months = [m for m in (q.get("cf_months") or "").split(",") if m]
         rows = ((app.store.load_shared("cf-ids.json", {}) or {}).get(str(q.get("cf_area") or "")) or {})
         only = {i for k in (keys if isinstance(keys, list) else []) if isinstance(k, str) for m in months for i in ((rows.get(k) or {}).get(m) or [])}
+    lo, hi = categorize.amount_bound(q.get("min")), categorize.amount_bound(q.get("max"))
+    way = q.get("direction") if q.get("direction") in ("in", "out") else ""
     accs = None
     if q.get("account"):                               # an account, or a group of them (the account list): all accounts below it
         a = app.ledger.accounts.get(q["account"]) if app.ledger is not None else None
@@ -3943,9 +3946,7 @@ def filter_transactions(app: "App", q: dict):
             continue
         if q.get("with_receipt") == "1" and not counts.get(t["id"]):
             continue
-        if q.get("direction") == "out" and t["amount"] >= 0:
-            continue
-        if q.get("direction") == "in" and t["amount"] < 0:
+        if (lo or hi is not None or way) and not categorize.amount_fits(t["amount"], lo, hi, way):
             continue
         if q.get("from") and t["date"] < q["from"]:
             continue
@@ -5067,8 +5068,9 @@ def make_handler(app: App):
                     return self._json(200, {"open": 0, "groups": [], "groups_total": 0, "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
                 kat = categorize.load(app.store)
                 areas = bereiche_for(app.ledger, app.config)
-                res = open_category_items(app, int(q["year"]) if q.get("year") else None, q.get("area") or None, float(q.get("min") or 0),
-                                          max(1, min(5000, int(q.get("limit") or 300))), q.get("level") or None)
+                res = open_category_items(app, int(q["year"]) if q.get("year") else None, q.get("area") or None, categorize.amount_bound(q.get("min")) or 0.0,
+                                          max(1, min(5000, int(q.get("limit") or 300))), q.get("level") or None, categorize.amount_bound(q.get("max")),
+                                          q.get("direction") if q.get("direction") in ("in", "out") else "")
                 res["skipped"] = sorted(assign_skipped(app.config, areas))
                 res["period_chosen"] = app.config.get("assign_from") is not None         # else the running year (not chosen yet)
                 if getattr(app.ledger, "_paired", None) is None:

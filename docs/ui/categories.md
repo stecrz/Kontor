@@ -16,7 +16,7 @@ them: no counterparty account, no booking text – a mark in the text of a bank 
 of the same area (counter IBAN of an own account in the same area, or paired with a counter-booking by the cash flow). Payments
 between two of the user's areas do appear (a contribution, withdrawal, salary or rent needs a category).
 Filters above the list, in one bar: three pop-up buttons, each showing what it holds – the areas (categories.areas; saved), the
-period (categories.period; saved), the minimum amount (categories.amount; this view only) –, then the level filter
+period (categories.period; saved), the amount (categories.amount; this view only) –, then the level filter
 (categories.levels). Below them one line: the progress (categories.progress) and, at its right, the button that takes the likely
 suggestions at once. How many transactions are open under these filters: M − N of the progress line. A blue banner counts assignments made
 from another device that wait to be written at the next sync at the Mac (they already count in Kontor; entered only while the
@@ -46,10 +46,11 @@ tab, the sidebar's number, the overview's open points); the cash flow estimates 
 (assign_without: the areas not ticked) at each change; at first the private ones. At least one stays ticked. "Alle auswählen"
 (while not all are ticked) ticks every area.
 
-### categories.amount — Mindestbetrag
-A pop-up button. On it: "Alle Beträge", or "Ab N €" when a minimum is set. Only transactions whose absolute amount (sign ignored) is
-at least this are listed and counted in the progress line and the levels; this view only – not saved, not in the sidebar's number
-or the tab's count.
+### categories.amount — Betrag
+A pop-up button, as under Umsätze & Belege: Alle / Ausgaben (amount below 0) / Einnahmen (0 or more), and the amount without its
+sign von … bis (both included; empty: no limit; the wrong way round: swapped). On it: "Alle Beträge", "Ausgaben", "Ab N €",
+"Bis N €", "Einnahmen N – M €" … Only transactions that fit are listed and counted in the progress line and the levels; this view
+only – not saved, not in the sidebar's number or the tab's count.
 
 ### categories.period — Zeitraum
 A pop-up button. On it: the year when the period is 1 January – 31 December of one year, "Alle Jahre" when both days are empty,

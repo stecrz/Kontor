@@ -104,10 +104,11 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, #ums-more, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; more rows; an account of the list
-           "#uc-toggle, .ua-split, #ua-show, #main .uf-dir button, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; in or out; without receipt; "Filter aufheben"
+           "#uc-toggle, .ua-split, #ua-show, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
-           "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all")          # Kategorisieren: a level; in an open filter a year, an area, all areas
+           "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all, "          # Kategorisieren: a level; in an open filter a year, an area, all areas
+           "#main .fpop-p .amt-dir button")          # both: in the open amount filter all, expenses or income
 
 # Kontor's own Mac app around the page (mac_app.swift; as in test_e2e): the menu's words and entries go to it, it says where its
 # window buttons are and how high the strip that moves the window is -- and its menu answers the keys with ⌘, as the app's menu
@@ -261,8 +262,13 @@ FILTER_SAYS = r"""(k => {
     const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? v.startsWith(CP(ks[0])) : v.includes(String(n)));
     return ok ? '' : '„' + v + '“ bei ' + (only ? 'nur ohne, ' : '') + n + ' Kategorien';
   }
-  const m = +d.querySelector('#kz-min').value;
-  return (m > 0 ? v.includes(m % 1 ? F(m) : F0(m)) : v === t('kz_f_alle_betraege')) ? '' : '„' + v + '“ bei ' + m;
+  // the amount (both pages): expenses or income and from .. to, each named on its button -- nothing: all amounts
+  const p = k.slice(0, 2), lo = Math.abs(parseFloat(d.querySelector('#' + p + '-min').value)), hi = Math.abs(parseFloat(d.querySelector('#' + p + '-max').value));
+  const on = d.querySelector('.amt-dir button.on'), dir = on ? on.dataset.dir : '', fmt = x => x % 1 ? F(x) : F0(x);
+  const want = [lo > 0 ? fmt(lo) : '', isFinite(hi) ? fmt(hi) + ' €' : '', {aus: t('ausgaben'), ein: t('einnahmen')}[dir] || ''].filter(Boolean);
+  if (isFinite(lo) && isFinite(hi) && lo > hi) return 'Felder nicht getauscht: ' + lo + ' > ' + hi;
+  const ok = want.length ? want.every(w => v.toLowerCase().includes(w.toLowerCase())) : v === t('kz_f_alle_betraege');
+  return ok ? '' : '„' + v + '“ bei ' + [dir || 'alle', lo, hi].join(' ');
 })"""
 # a point on the marked shape of a chart, from its box's top left (the middle of a ring's part lies in the ring's hole, that of
 # a bar under its label): where a user clicks it; null: none found. A whole pixel whose neighbours one pixel away hit the shape
@@ -995,12 +1001,12 @@ class Walk:
                 self.problem("Filter %s gleich beim Öffnen: %s" % (k, x))
             self.check()
         if self.rnd.random() < 0.6:          # a choice in it: the page is drawn anew, the filter stays open and says what holds
-            if k == "kz-f-amount":
-                v = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000"])
-                self.note("ab %s €" % (v or "leer"))
-                self.pg.locator("#kz-min").fill(v, timeout=4000); self.pg.keyboard.press("Enter")
+            if k in ("kz-f-amount", "uf-f-amount") and self.rnd.random() < 0.65:          # the amount: from or to typed (else expenses, income or all)
+                v, end = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000", "-20", "12.34"]), self.rnd.choice(["min", "max"])
+                self.note("%s %s €" % ("von" if end == "min" else "bis", v or "leer"))
+                self.pg.locator("#%s-%s" % (k[:2], end)).fill(v, timeout=4000); self.pg.keyboard.press("Enter")
             else:
-                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k))
+                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std, #%s .fpop-p .amt-dir button')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k, k))
                 if not got:
                     return
                 self.note(got)

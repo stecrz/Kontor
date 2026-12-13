@@ -814,6 +814,12 @@ anhängen – nie löschen.
   auswählen“); daneben die Stufen; darunter eine Zeile mit Balken und „Wahrscheinliche übernehmen“. Selbst entschieden
   (zurückzunehmen auf Wunsch): die Zeile „N Umsätze ohne Kategorie in MoneyMoney, nach Gegenpartei“ und ihr „?“ entfallen – die Zahl
   steht im Reiter und im Balken (M − N), was in der Liste fehlt, in der Hilfe; keine neuen Filter. (umgesetzt in 3.18.11)
+- **Betragsfilter von–bis, mit Ausgaben/Einnahmen** (Nutzer, 2026-12-13): Unter Kategorisieren gab es nur einen Mindestbetrag,
+  unter Umsätze & Belege nur den Umschalter Alle/Ausgaben/Einnahmen. Gewünscht: ein aufklappbarer Betragsfilter auf beiden Seiten,
+  mit unterer und oberer Grenze und dem Umschalter darin – wenig Platz, mehr Filter. Sein Vorschlag, Einnahmen als „Minimum 0“ und
+  Ausgaben als „Maximum unter 0“ (Grenzen mit Vorzeichen) abzubilden, ist anders gelöst: die Richtung als eigener Umschalter, die
+  Grenzen ohne Vorzeichen (beide eingeschlossen, leer: ohne Grenze, verkehrt herum: getauscht) – „Ausgaben ab 100 €“ hieße sonst
+  „bis −100“, und Umschalter und Felder überschrieben sich gegenseitig. (umgesetzt in 3.18.68)
 - **Mauszeiger passt zur Aktion** (Nutzer, 2026-12-11): Über dem Seitentitel in der Mac-App stand der Textzeiger, ein Klick dort
   verschiebt aber das Fenster – der Zeiger soll zeigen, was ein Klick tut, nirgends etwas anderes versprechen. Im Streifen, der das
   Fenster verschiebt, daher der Pfeil wie über einer Titelleiste; Regeln für alle Zeiger: `docs/rules/ui.md`, „Bedienung“. (umgesetzt in 3.18.12)

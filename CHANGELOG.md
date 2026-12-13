@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.68 (2026-12-13 20:31)
+- Kategorisieren: Betragsfilter mit Ausgaben/Einnahmen und von–bis statt nur Mindestbetrag
+- Umsätze & Belege: Betragsfilter von–bis, Ausgaben/Einnahmen darin statt eigenem Umschalter
+
 ## 3.18.67 (2026-12-13 20:09)
 - Umsätze & Belege: Depots im Kontostand-Diagramm taggenau
 - Kontostände: Depotstände je Tag aus MoneyMoneys Datenbank (einmal neu einlesen)
