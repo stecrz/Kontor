@@ -10261,7 +10261,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 got = amounts(); self.assertEqual(got, sorted(got)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "ascending")
                 pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.dir === 'desc' && S.uf.sort === 'amount'"); quiet(pg)
                 got = amounts(); self.assertEqual(got, sorted(got, reverse=True)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "descending")
-                self.assertIn("Summe", pg.inner_text(".ums-hits"))
+                self.assertNotIn("Summe", pg.inner_text(".ums-hits"))          # no sum of the matches (3.18.49: of no use there)
                 # the first page only: more on a click (the order kept)
                 pg.evaluate("umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
@@ -11438,7 +11438,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(dep().get("2026"), 41000.5)
                 # --- Umsätze: the count without a manual, the search field's hint whole
                 hits = pg.inner_text(".ums-hits")
-                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen( · Summe [^?]+)?\s*\?$")          # with the hits' sum (3.18.4)
+                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")          # without the hits' sum (3.18.49)
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
                 self.assertEqual(pg.inner_text(".uf-filters .seg button"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
                 # --- Planung: the three forms explain themselves in their "?", an account is named without the area chosen above
@@ -11697,9 +11697,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertIn("Oct ’26", main); self.assertIsNone(re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d\d\b", main)); self.assertIsNone(re.search(r"\d %", main))
                 # --- Umsätze: all found, then one; the sidebar's entries each on one line
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions( · Total [^?]+)?\s*\?$")          # with the hits' sum (3.18.4)
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions\s*\?$")          # without the hits' sum (3.18.49)
                 pg.fill("#uf-q", '"38.000,00"'); until(pg, "UMS.hits === 1 && /^1 of /.test(document.querySelector('.ums-hits').textContent)")          # in quotes: the words of a text (3.18.4: with decimals alone, the amount)
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions( · Total [^?]+)?\s*\?$")
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions\s*\?$")
                 hs = pg.evaluate("[...document.querySelectorAll('#nav a')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))")
                 self.assertEqual(len(set(hs)), 1, hs); self.assertEqual(pg.inner_text("#nav a[href='#transactions'] span"), "Transactions")
                 self.assertEqual(pg.evaluate("document.querySelector('#page-title .pt').textContent"), "Transactions & receipts")

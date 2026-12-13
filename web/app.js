@@ -6564,7 +6564,7 @@ async function vUmsaetze() {
     + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '') + (f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : '');
   let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
   ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
-  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '') + (UMS.hits ? ` · ${t('ums_summe', sumLine(UMS.sum, UMS.sum_other))}` : ''), 'ums_zeile')}</span><span class="sp"></span>
+  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${hqEnd(tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : ''), 'ums_zeile')}</span><span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>

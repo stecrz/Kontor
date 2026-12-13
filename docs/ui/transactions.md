@@ -55,8 +55,7 @@ or shows the chart; kept on this device.
 ## transactions.hits — Treffer
 "N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. "(neueste K
 angezeigt)": only the first K matches in the list's order are shown (400 at first; "N weitere anzeigen" below the table shows more)
-– the Excel export contains all N. "Summe X €": the sum of all N matches in euros (pending ones included); an account in another
-currency adds its own sum with its code, never converted.
+– the Excel export contains all N. No sum of the matches here (a selection's sum stands in the bar above the list).
 
 ## transactions.book — Buchung von Hand
 A form in the side window (button "＋ Buchung" above the list; only when MoneyMoney has an offline account – one without a bank

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.50 (2026-12-13 17:15)
+- Umsätze & Belege: Summe aus der Trefferzeile entfernt
+
 ## 3.18.49 (2026-12-13 17:03)
 - KI-Assistent: Gedanken klappen beim Nachdenken mit jedem Klick auf und zu
 - KI-Assistent: Zeile „Denkt nach …“ bleibt beim Aufklappen unter dem Mauszeiger

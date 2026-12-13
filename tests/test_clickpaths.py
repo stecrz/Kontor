@@ -184,7 +184,8 @@ STAYING = r"""(() => {
 # table as wide as its room and nothing to scroll sideways when the least widths fit; amounts never cut
 UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t || !UMSC.geo || document.querySelector('#main .loading') || !t.isConnected) return [];
   const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
-  const want = umsColsShown().map(c => c.k);
+  const want = umsColsShown().map(c => c.k), hl = document.querySelector('.ums-hits');
+  if (hl && /€|\bEUR\b/.test(hl.textContent)) out.push('Trefferzeile mit Summe: ' + hl.textContent.trim().slice(0, 80));          // no sum of the matches there (3.18.49)
   if (th.join() !== want.join()) out.push('Spalten ' + th.join(', ') + ' statt ' + want.join(', '));
   if (!['date', 'name', 'amount'].every(k => th.includes(k))) out.push('ohne Datum, Name oder Betrag: ' + th.join(', '));
   if (g.keys.join() !== th.join()) return out.concat('Breiten für ' + g.keys.join(', ') + ', gezeigt ' + th.join(', '));

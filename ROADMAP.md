@@ -865,6 +865,8 @@ anhängen – nie löschen.
   aufziehen.“): Rechnungslegung, Steuer, Bewertung und Kennzahlen löst Kontor so, wie man es professionell macht – selbst herleiten,
   bei Bedarf recherchieren. Eine beiläufige Bemerkung von ihm ist kein Auftrag, davon abzuweichen: den Standard umsetzen und den
   Unterschied in einem Satz nennen. Antworten kurz. (umgesetzt in 3.18.48: `CLAUDE.md`, Arbeitsweise)
+- **Umsätze & Belege: keine Summe in der Trefferzeile** (Nutzer, 2026-12-13): Die Summe hinter „N Treffer von M Umsätzen“ hat
+  dort keinen Sinn und brach vor dem „€“ um – sie fällt weg. Die Summe ausgewählter Zeilen über der Liste bleibt. (umgesetzt in 3.18.49)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
