@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.71 (2026-12-13 21:09)
+- Entwicklung: Browser-Test des Assistenten wartet, bis das Fenster hereingeglitten ist (Safari-Engine: Klick ging daneben)
+
 ## 3.18.70 (2026-12-13 21:02)
 - Investitionen: Seite (bisher Immobilien) zeigt jede Immobilie und Beteiligung mit derselben Rechnung – eingezahlt, zurück, Wert, Restschuld, Ergebnis, Vervielfachung, Rendite p. a.
 - Investitionen: Rechnung je Anlage nach Jahren (Kaufpreis, Nebenkosten, Erträge, Kosten, Zinsen, Tilgung); bei Immobilien als Reiter „Ergebnis“

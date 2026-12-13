@@ -7130,6 +7130,9 @@ class Browser(unittest.TestCase):
                         pg.fill("#login-pw2", "sehr-geheimes-passwort")
                     pg.click("#login-btn"); T.wait_shell(pg); pg.wait_for_timeout(300)
                     pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    # the panel has slid in (0.22 s; the Safari engine begins it a frame or more later) before a place in it is
+                    # measured and pressed: the first press went where the line had been on its way -- beside the window
+                    until(pg, "(r => Math.abs(r.right - innerWidth) < 0.5 && r.width > 300)(document.querySelector('#assist').getBoundingClientRect())")
                     # a long conversation before: the panel follows the answer's end, scrolled down
                     pg.evaluate("AS.msgs = [{role: 'user', text: 'vorher'}, {role: 'assistant', state: 'done', parts: [{k: 'text', text: Array.from({length: 40}, (_, k) => 'Absatz ' + k).join('\\n\\n')}]}]; asMsgs(true)")
                     pg.fill("#as-in", "muse 60"); pg.keyboard.press("Enter")
