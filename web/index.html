@@ -77,7 +77,13 @@
   <main>
     <header class="topbar">
       <button id="menu-btn" class="icon" aria-expanded="false" aria-label="Menü" data-i18n-aria="aria_menu">☰</button>
-      <h1 id="page-title">Übersicht</h1>
+      <div class="tb-title">
+        <div id="hist" class="hist hidden" role="group" aria-label="Zurück und vorwärts" data-i18n-aria="nav_verlauf">
+          <button type="button" id="hist-back" class="icon" disabled aria-label="Zurück" data-i18n-aria="nav_zurueck"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <button type="button" id="hist-fwd" class="icon" disabled aria-label="Vorwärts" data-i18n-aria="nav_vorwaerts"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+        </div>
+        <h1 id="page-title">Übersicht</h1>
+      </div>
       <div id="bereich-seg" class="seg hidden"></div>
       <button id="assist-btn" class="icon hidden" aria-label="KI-Assistent" data-i18n-aria="ki_assistent"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 1.5l1.3 3.6a2 2 0 0 0 1.2 1.2L13.1 7.6 9.5 8.9a2 2 0 0 0-1.2 1.2L7 13.7 5.7 10.1a2 2 0 0 0-1.2-1.2L.9 7.6l3.6-1.3a2 2 0 0 0 1.2-1.2zM12.8 10.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></svg></button>
     </header>

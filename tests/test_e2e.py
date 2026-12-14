@@ -9899,7 +9899,7 @@ class MacAppBrowserTest(unittest.TestCase):
                 labels = pg3.evaluate("(window.__shell.find(m => m.labels) || {}).labels")
                 self.assertEqual(set(labels), {"about", "settings", "hide", "hideOthers", "showAll", "quit", "file", "close", "print", "edit", "undo", "redo",
                                                "cut", "copy", "paste", "selectAll", "view", "reload", "actualSize", "zoomIn", "zoomOut", "fullScreen",
-                                               "window", "minimize", "zoom", "help", "kontorHelp", "ok", "cancel", "find"})
+                                               "window", "minimize", "zoom", "help", "kontorHelp", "ok", "cancel", "find", "go"})
                 self.assertTrue(all(v and not v.startswith("mac_") for v in labels.values()), labels)
                 self.assertEqual((labels["quit"], labels["cancel"]), ("Kontor beenden", "Abbrechen"))
                 self.assertEqual(pg3.evaluate("window.__shell.filter(m => m.theme).map(m => m.theme)"), ["dark"])
@@ -10111,6 +10111,173 @@ class KeysFindBrowserTest(unittest.TestCase):
             srv.shutdown(); srv.server_close()
             app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
+
+
+class BackForwardBrowserTest(unittest.TestCase):
+    """Back and forward (NAV): in the Mac app the arrows before the title and ⌘[ ⌘] through its menu "Gehe zu" -- nothing in the
+    browser's history (a swipe must not leave the page); a step gone back to stands where it was left (scrolled as far, its
+    sections open), "Umsätze & Belege" with that step's own filter; a new step after going back drops what came after it. In a
+    browser tab the arrows are the browser's own: its history, the same places. Safari's web app answers the keys itself.
+    Leaving a page not saved and cancelling keeps what was typed and the steps as they were (a browser tab: its history too);
+    two clicks on ‹ go two steps; a step left before it was drawn keeps its place."""
+
+    def test_back_and_forward(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-nav-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        shell = """window.__shell = []; window.webkit = {messageHandlers: {kontor: {postMessage: m => { window.__shell.push(m);
+            return Promise.resolve(m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}}; window.kontorMenus = Object.freeze(['file', 'find', 'view', 'go']);
+          document.addEventListener('keydown', e => { if (!e.metaKey || e.altKey || e.ctrlKey) return;          // (the app's menu answers its keys)
+            const k = (e.key || '').toLowerCase(), c = ((window.__shell.filter(m => m.commands).pop() || {}).commands || []).find(x => x.key === k && !!x.shift === e.shiftKey);
+            if (c) { e.preventDefault(); if (c.on) kontorCmd(c.id); } }, true);"""
+        webapp = "Object.defineProperty(navigator, 'standalone', {get: () => true});"
+        folds = "[...document.querySelectorAll('#main details[data-keep]')].filter(x => x.open).map(x => x.dataset.keep)"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                for mode in ("app", "browser", "webapp"):
+                    pg = b.new_page(viewport={"width": 1360, "height": 640}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    if mode != "browser":
+                        pg.add_init_script(shell if mode == "app" else webapp)
+                    pg.goto("http://127.0.0.1:%d/" % port)
+                    pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); wait_shell(pg)
+                    drawn = lambda i, cond="true": until(pg, "NAV.i === %d && NAV.shown === NAV.list[NAV.i] && !document.querySelector('#main .loading') && (%s)" % (i, cond))
+                    until(pg, "NAV.i >= 0 && NAV.shown === NAV.list[NAV.i]")
+                    self.assertEqual(pg.is_visible("#hist-back"), mode != "browser", mode)          # (a browser has its own arrows)
+
+                    def step(dirn):
+                        if mode == "app":
+                            pg.click("#hist-fwd" if dirn > 0 else "#hist-back")
+                        elif mode == "webapp":
+                            pg.keyboard.press("Meta+BracketRight" if dirn > 0 else "Meta+BracketLeft")
+                        elif dirn > 0:
+                            pg.go_forward()
+                        else:
+                            pg.go_back()
+                    # Cashflow-Positionen, scrolled down to the reallocations, one of them opened: its bookings, then the page of them
+                    i0 = pg.evaluate("NAV.i") + 1
+                    pg.evaluate("go('#accounts/positions')"); drawn(i0, "!!document.querySelector('#main .ka-tx') && !!document.querySelector('#main details[data-keep^=\"ka-done\"]')")
+                    pg.evaluate("document.querySelector('#main details[data-keep^=\"ka-done\"]').open = true"); until(pg, folds + ".length === 1")
+                    pg.evaluate("document.querySelector('#main .ka-tx').scrollIntoView({block: 'center'})")
+                    y = pg.evaluate("Math.round(pageY())"); self.assertGreater(y, 100)
+                    n0 = pg.evaluate("history.length")
+                    pg.click("#main .ka-tx"); pg.wait_for_selector("#tx-page"); pg.click("#tx-page")
+                    drawn(i0 + 1, "location.hash === '#transactions' && !!(S.uf.ids || []).length")
+                    ids = pg.evaluate("S.uf.ids")
+                    # another filter, a step of its own
+                    pg.evaluate("go('#transactions?uncategorized=1')"); drawn(i0 + 2, "location.hash === '#transactions' && S.uf.uncategorized_flag === true")
+                    self.assertTrue(pg.evaluate("navCan(-1) && !navCan(1)"))
+                    if mode != "browser":
+                        self.assertFalse(pg.is_enabled("#hist-fwd")); self.assertTrue(pg.is_enabled("#hist-back"))
+                    # back: the transactions with the filter they had, then the positions where they were left
+                    step(-1); drawn(i0 + 1, "location.hash === '#transactions' && S.uf.uncategorized_flag === false")
+                    self.assertEqual(pg.evaluate("S.uf.ids"), ids)
+                    step(-1); drawn(i0, "location.hash === '#accounts/positions' && !!document.querySelector('#main .ka-tx')")
+                    quiet(pg)
+                    self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, mode)
+                    self.assertEqual(len(pg.evaluate(folds)), 1, mode)                          # the section opened: open again
+                    if mode == "app":
+                        self.assertEqual(pg.evaluate("history.length"), n0)                    # nothing in the browser's history
+                        cm = {c["id"]: c for c in pg.evaluate("window.__shell.filter(m => m.commands).pop().commands")}
+                        self.assertEqual([(cm[k]["menu"], cm[k]["key"]) for k in ("back", "forward", "page1")], [("go", "["), ("go", "]"), ("go", "1")])
+                        self.assertTrue(cm["back"]["on"] and cm["forward"]["on"])
+                        self.assertEqual(pg.evaluate("(window.__shell.find(m => m.labels) || {}).labels.go"), "Gehe zu")
+                    # forward twice: the other filter again
+                    step(1); drawn(i0 + 1, "location.hash === '#transactions' && S.uf.uncategorized_flag === false")
+                    self.assertEqual(pg.evaluate("S.uf.ids"), ids)
+                    step(1); drawn(i0 + 2, "location.hash === '#transactions' && S.uf.uncategorized_flag === true")
+                    # back, then somewhere new: what came after is gone
+                    step(-1); drawn(i0 + 1, "location.hash === '#transactions' && S.uf.uncategorized_flag === false")
+                    pg.evaluate("go('#overview')"); drawn(i0 + 2, "S.tab === 'overview' && !navCan(1)")
+                    if mode != "browser":
+                        self.assertFalse(pg.is_enabled("#hist-fwd"))
+                    else:          # the keys stay the browser's
+                        self.assertFalse(pg.evaluate("""(() => { const e = new KeyboardEvent('keydown', {key: '[', code: 'BracketLeft', metaKey: true, bubbles: true, cancelable: true});
+                            document.dispatchEvent(e); return e.defaultPrevented; })()"""))
+                    self.assertTrue(pg.get_attribute("#hist-back", "title").startswith("Zurück"))
+                    # two pages scrolled, each where it was left -- in a browser tab too (its own scrolling would move the page
+                    # left to where the one gone to stood, before Kontor notes where it was)
+                    k = i0 + 2
+                    def scroll_to(want):
+                        quiet(pg)
+                        y = pg.evaluate("(w => { const sc = pageScroller(); pageTo(Math.min(w, sc.scrollHeight - sc.clientHeight - 5)); return Math.round(pageY()); })(%d)" % want)
+                        self.assertGreater(y, 100, mode); return y
+                    def place(y):
+                        quiet(pg); self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, mode)
+                    pg.evaluate("go('#balance')"); drawn(k + 1, "S.tab === 'balance'"); yb = scroll_to(400)
+                    pg.evaluate("go('#accounts/positions')"); drawn(k + 2, "!!document.querySelector('#main .ka-tx')"); yp = scroll_to(150)
+                    self.assertGreater(abs(yb - yp), 50, mode)
+                    step(-1); drawn(k + 1, "S.tab === 'balance'"); place(yb)
+                    step(1); drawn(k + 2, "S.tab === 'accounts'"); place(yp)
+                    step(-1); drawn(k + 1, "S.tab === 'balance'"); place(yb)
+                    # a page not saved (the areas), left and cancelled: what was typed stays, the steps as they were -- in a
+                    # browser tab its history too: the step before is still one back
+                    pg.evaluate("go('#accounts/areas')"); drawn(k + 2, "S.tab === 'accounts' && S.sub === 'areas'")
+                    field = pg.evaluate("""(() => { const f = [...document.querySelectorAll('#main input[type="text"], #main input:not([type])')]
+                        .find(x => !x.disabled && !x.readOnly && !x.closest('.toolbar, .ab-sel')); if (!f) return ''; f.dataset.navTry = '1'; return f.value; })()""")
+                    pg.fill("#main [data-nav-try]", field + " neu"); until(pg, "DIRTY.on")
+                    n1, id1 = pg.evaluate("history.length"), pg.evaluate("NAV.list[NAV.i].id")
+                    for leave in ("back", "link"):
+                        asked = []; pg.once("dialog", lambda dl: (asked.append(dl.message), dl.dismiss()))
+                        if leave == "link":
+                            pg.evaluate("go('#overview')")
+                        else:
+                            step(-1)
+                        for _ in range(200):
+                            if asked:
+                                break
+                            pg.wait_for_timeout(25)
+                        self.assertEqual(len(asked), 1, (mode, leave))
+                        until(pg, "location.hash === '#accounts/areas' && !NAV.undo && (!history.state || history.state.kontorNav === NAV.list[NAV.i].id)")
+                        quiet(pg)
+                        self.assertEqual(pg.evaluate("[NAV.i, NAV.list[NAV.i].id, DIRTY.on, document.querySelector('#main [data-nav-try]').value]"), [k + 2, id1, True, field + " neu"], (mode, leave))
+                        if mode != "browser":
+                            self.assertEqual(pg.evaluate("history.length"), n1, (mode, leave))
+                    pg.once("dialog", lambda dl: dl.accept())
+                    step(-1); drawn(k + 1, "S.tab === 'balance'"); place(yb)
+                    if mode == "browser":
+                        self.assertEqual(pg.evaluate("history.state.kontorNav === NAV.list[NAV.i].id"), True)
+                    if mode == "app":
+                        # two clicks on ‹ before the first is drawn: two steps back, each place kept
+                        step(1); drawn(k + 2, "S.sub === 'areas'")
+                        pg.evaluate("navStep(-1); navStep(-1)"); drawn(k, "S.tab === 'overview'")
+                        step(1); drawn(k + 1, "S.tab === 'balance'"); place(yb)
+                        # going on and back again before the page is drawn: the step left keeps its own place (the page in
+                        # view was still the one before it)
+                        pg.evaluate("go('#accounts/positions')"); drawn(k + 2, "!!document.querySelector('#main .ka-tx')"); yp = scroll_to(150)
+                        step(-1); drawn(k + 1, "S.tab === 'balance'"); place(yb)
+                        r0 = pg.evaluate("ROUTE_SEQ")
+                        pg.evaluate("addEventListener('hashchange', () => navStep(-1), {once: true}); navStep(1)")
+                        drawn(k + 1, "S.tab === 'balance' && !NAV.to && ROUTE_SEQ >= %d" % (r0 + 2)); place(yb)
+                        self.assertLessEqual(abs(pg.evaluate("Math.round(NAV.list[%d].y)" % (k + 2)) - yp), 2)
+                        step(1); drawn(k + 2, "!!document.querySelector('#main .ka-tx')"); place(yp)
+                    # locked: the steps go (they hold filters)
+                    pg.evaluate("lockWipe()"); self.assertEqual(pg.evaluate("[NAV.list.length, NAV.i, NAV.n > 0]"), [0, -1, True])          # (ids stay unique)
+                    pg.close()
+                # a Mac app built before "Gehe zu" (it names no menus): back, forward and the pages under "Darstellung", as before
+                pg = b.new_page(viewport={"width": 1360, "height": 640}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.add_init_script(shell.replace("window.kontorMenus = Object.freeze(['file', 'find', 'view', 'go']);", ""))
+                pg.goto("http://127.0.0.1:%d/" % port); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                until(pg, "window.__shell.filter(m => m.commands).pop().commands.some(c => c.id === 'page9')")
+                cm = {c["id"]: c for c in pg.evaluate("window.__shell.filter(m => m.commands).pop().commands")}
+                self.assertEqual({cm[k]["menu"] for k in ("back", "forward", "page1", "page9")}, {"view"})
+                pg.close()
+                b.close()
+            self.assertEqual(errors, [])
+        finally:
+            srv.shutdown()
 
 
 class PageFlowsBrowserTest(unittest.TestCase):
@@ -11918,7 +12085,8 @@ class LockEmptiesTest(unittest.TestCase):
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
                   "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
-            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"]}
+            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
+            "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
     SER = """const ser = (v, d = 0) => { if (v === null || v === undefined) return String(v); const tp = typeof v; if (tp === 'function') return 'fn';
         if (tp !== 'object') return tp === 'string' ? JSON.stringify(v) : String(v);
         if (d > 5) return '…'; if (v instanceof Node) return 'node';

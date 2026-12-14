@@ -117,8 +117,13 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
 # Kontor's own Mac app around the page (mac_app.swift; as in test_e2e): the menu's words and entries go to it, it says where its
 # window buttons are and how high the strip that moves the window is -- and its menu answers the keys with ⌘, as the app's menu
 # does (kontorCmd: the page leaves them to it)
+# Back and forward: where each step stood when its address changed -- noted before Kontor's own listener runs (registered first),
+# read as the walk sees the page, not from Kontor's record of it (do_back checks against this)
+PLACES = """window.__places = {}; addEventListener('hashchange', () => { try { const c = NAV.list[NAV.i];
+    if (c && NAV.shown === c) window.__places[c.id] = Math.round(pageY()); } catch (e) { /* (before Kontor is loaded) */ } });"""
 SHELL = """window.webkit = {messageHandlers: {kontor: {postMessage: m => { if (m.commands) window.__menu = m.commands;
     return Promise.resolve(m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};
+  window.kontorMenus = Object.freeze(['file', 'find', 'view', 'go']);          // (the menus it takes the page's commands into)
   document.addEventListener('keydown', e => { if (!e.metaKey || e.altKey || e.ctrlKey) return;
     const k = (e.key || '').toLowerCase(), c = (window.__menu || []).find(x => x.key === k && !!x.shift === e.shiftKey);
     if (c) { e.preventDefault(); if (c.on) kontorCmd(c.id); } }, true);"""
@@ -522,13 +527,17 @@ class Case:
         # Umsätze & Belege: now and then at night a few rows chosen and the side window of the selection ("Beleg hinzufügen …"),
         # drawn from the number alone as above
         self.selects = not fixed and seed not in FOUND_CLICKS and random.Random("selection %d" % seed).random() < 0.5
+        # back and forward (NAV: the Mac app's arrows and keys, a browser's own history): now and then at night a step of its own
+        # between the others, drawn from the number and the step alone as above (Walk.walk, do_back)
+        self.backs = not fixed and seed not in FOUND_CLICKS and random.Random("back %d" % seed).random() < 0.5
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
         view = "%s %s%s, %s, %s" % ("Mac" if self.device == "mac" else "iPhone", "dunkel" if self.theme == "dark" else "hell",
                                     " %d×%d" % self.size if self.device == "mac" else "", "WebKit" if self.engine == "webkit" else "Chromium",
                                     "englisch" if self.lang == "en" else "deutsch")
-        return "Fall %d (%s; %s%s%s)" % (self.seed, world, view, "; Mac-App" if self.shell else "", "; Assistent an" if self.assistant else "")
+        return "Fall %d (%s; %s%s%s%s)" % (self.seed, world, view, "; Mac-App" if self.shell else "", "; Assistent an" if self.assistant else "",
+                                           "; zurück/vor" if self.backs else "")
 
 
 class Walk:
@@ -539,7 +548,9 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0}
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
+                      "zurück/vor": 0}
+        self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
         pg.on("pageerror", lambda e: self.errors.append("Skriptfehler: %s" % e))
@@ -718,7 +729,8 @@ class Walk:
             self.last_hash = h
             return
         key, snap = self.view(), self.js(SNAP, "#main")
-        if h != self.last_hash and key in self.snaps and snap is not None:
+        stepped, self.stepped = self.stepped, False
+        if h != self.last_hash and key in self.snaps and snap is not None and not stepped:
             self.count["Zustände verglichen"] += 1
             was = self.snaps[key]
             # where it stands: only when it was opened from the menu or a tab (a figure or a card leads to its place on purpose),
@@ -774,6 +786,16 @@ class Walk:
                 self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if len(self.problems) >= 8:
                 break
+            if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
+                self.n += 1
+                self.log.append("%d." % self.n); self.cur = len(self.log) - 1
+                try:
+                    self.tidy()
+                    self.do_back(random.Random("way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
 
     def tidy(self):
         """What a user closes before going on: on the iPhone the menu and the assistant over the page; a side window left open
@@ -1082,6 +1104,65 @@ class Walk:
                 self.problem("ein Klick daneben schließt den Filter %s nicht" % k)
         if self.settle():
             self.check()
+
+    def do_back(self, rnd):
+        """Back (now and then forward): in the Mac app its arrow before the title or its key (the menu's), in a browser its own
+        history -- the step before stands where it was left: its address, scrolled as far as the walk saw it last (unless the
+        page is shorter now than that place), its folded sections open as they were; the Mac app adds nothing to the browser's
+        history. Where it was left: PLACES noted it when its address changed, the walk itself before its own step back or forward
+        (a browser tab may have scrolled already when its address changes) -- not Kontor's own record, which would check itself.
+        Every draw from rnd, the step's own (a question asked on the way too): the case's stay as they were."""
+        rnd0, self.rnd = self.rnd, rnd
+        try:
+            self._back(rnd)
+        finally:
+            self.rnd = rnd0
+
+    def _back(self, rnd):
+        d = 1 if rnd.random() < 0.3 and self.js("navCan(1)") else -1
+        to = self.js("d => { const s = NAV.list[NAV.i + d]; return s ? {id: s.id, h: s.h, y: s.y, open: s.open || []} : null; }", d)
+        if not to:
+            self.note("zurück/vor: kein Schritt")
+            return
+        self.note_state()
+        n0, asked = self.js("history.length"), len(self.log)
+        want = self.js("id => (window.__places || {})[id]", to["id"])
+        here = self.js("() => { const c = NAV.list[NAV.i]; return c && NAV.shown === c ? {id: c.id, y: Math.round(pageY())} : null; }")
+        if self.c.shell and rnd.random() < 0.5:
+            self.note(("vor" if d > 0 else "zurück") + " (Pfeil)")
+            if not self.js("""sel => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); const b = document.querySelector(sel);
+                if (!b || !b.getClientRects().length || b.disabled) return false; b.dataset.cp = '1'; return true; }""", "#hist-fwd" if d > 0 else "#hist-back"):
+                self.problem("Mac-App: der Pfeil %s fehlt oder ist aus" % ("vor" if d > 0 else "zurück"))
+                return
+            if not self.press():
+                return
+        elif self.c.shell:
+            self.note(("vor" if d > 0 else "zurück") + " (⌘%s)" % ("]" if d > 0 else "["))
+            self.pg.keyboard.press("Meta+BracketRight" if d > 0 else "Meta+BracketLeft")
+        else:
+            self.note(("vor" if d > 0 else "zurück") + " (Browser)")
+            self.js("d => history.go(d)", d)
+        self.count["zurück/vor"] += 1
+        if not self.until("location.hash.split('?')[0] === %s || (%s === '#overview' && !location.hash)" % (json.dumps(to["h"]), json.dumps(to["h"])), 6):
+            if not any("Rückfrage" in line and "nein" in line for line in self.log[asked - 1:]):          # (a question answered no: it stays)
+                self.problem("zurück/vor: %s nicht erreicht (steht auf %s)" % (to["h"], self.js("location.hash")))
+            return
+        if here:          # (left by this step: where it stood before it)
+            self.js("([id, y]) => { (window.__places = window.__places || {})[id] = y; }", [here["id"], here["y"]])
+        if not self.settle():
+            return
+        self.stepped = True
+        if self.c.shell and self.js("history.length") != n0:
+            self.problem("Mac-App: zurück/vor legt Einträge im Verlauf des Browsers an")
+        if self.stable():
+            got = self.js("""to => { const sc = pageScroller(), end = Math.max(0, sc.scrollHeight - sc.clientHeight);
+                const shut = to.open.filter(k => { const d = document.querySelector('#main details[data-keep="' + CSS.escape(k) + '"]'); return d && !d.open; });
+                return {y: Math.round(pageY()), end: Math.round(end), shut}; }""", to)
+            if want is not None and abs(got["y"] - min(want, got["end"])) > 2:
+                self.problem("zurück/vor: %s steht auf %d statt %d (Seite bis %d)" % (to["h"], got["y"], want, got["end"]))
+            if got["shut"]:
+                self.problem("zurück/vor: %s – zugeklappt, was offen war: %s" % (to["h"], ", ".join(got["shut"][:4])))
+        self.check()
 
     def do_scroll(self):
         """Scrolled down the page (and a wide table sideways): what comes into view is checked too."""
@@ -1554,6 +1635,8 @@ class ClickPathTest(_Kontor, unittest.TestCase):
             ctx.add_init_script("try { localStorage.setItem('kontor.theme', %s); localStorage.setItem('kontor.lang', %s); } catch (e) {}" % (json.dumps(c.theme), json.dumps(c.lang)))
             if c.shell:
                 ctx.add_init_script(SHELL)
+            if c.backs:
+                ctx.add_init_script(PLACES)
             try:
                 if c.kind != "demo":          # the browser's clock on the world's day (the demo lives today)
                     ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))

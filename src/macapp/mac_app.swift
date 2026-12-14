@@ -463,10 +463,13 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         replyHandler(true, nil)
     }
 
+    // the menus that take the page's commands (the page reads them before its first script: Shell.bridge, kontorMenus)
+    static let menus = ["file", "find", "view", "go"]
+
     // a command as the page describes it -- only what a menu entry needs, checked: a short name, one key, a known menu
     static func parseCommand(_ c: [String: Any]) -> [String: Any]? {
         guard let id = c["id"] as? String, id.range(of: "^[A-Za-z0-9_]{1,32}$", options: .regularExpression) != nil,
-              let menu = c["menu"] as? String, ["file", "find", "view"].contains(menu),
+              let menu = c["menu"] as? String, Shell.menus.contains(menu),
               let key = c["key"] as? String, key.count == 1, let title = c["title"] as? String, !title.isEmpty, title.count <= 80 else { return nil }
         return ["id": id, "menu": menu, "key": key.lowercased(), "title": title, "shift": c["shift"] as? Bool == true, "on": c["on"] as? Bool == true]
     }
@@ -531,7 +534,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
                 return i
             }
         }
-        let fileCmds = commandItems("file"), viewCmds = commandItems("view"), findCmds = commandItems("find")
+        let fileCmds = commandItems("file"), viewCmds = commandItems("view"), findCmds = commandItems("find"), goCmds = commandItems("go")
         var findItem: [NSMenuItem] = []
         if !findCmds.isEmpty {
             let f = NSMenu(title: label("find") ?? "")
@@ -556,6 +559,12 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
                           item("zoomIn", #selector(zoomIn(_:)), "+", mine: true),
                           item("zoomOut", #selector(zoomOut(_:)), "-", mine: true), line(),
                           item("fullScreen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
+        // "Gehe zu", as in the Finder: back and forward (⌘[ ⌘] -- macOS shows the keys of this keyboard), then the pages
+        if !goCmds.isEmpty {
+            let steps = goCmds.filter { ["back", "forward"].contains($0.representedObject as? String ?? "") }
+            let pages = goCmds.filter { !steps.contains($0) }
+            _ = menu("go", steps + (steps.isEmpty || pages.isEmpty ? [] : [line()]) + pages)
+        }
         let win = menu("window", [item("minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), item("zoom", #selector(NSWindow.performZoom(_:)))])
         let help = menu("help", [item("kontorHelp", #selector(openHelp(_:)), "?", mine: true)])
         NSApp.mainMenu = bar
@@ -617,6 +626,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
       window.print = () => { window.dispatchEvent(new Event('beforeprint')); k.postMessage({print: 1}).catch(() => {}).then(() => window.dispatchEvent(new Event('afterprint'))); };
       navigator.setAppBadge = n => k.postMessage({badge: Number(n) || 0}).then(() => undefined);
       navigator.clearAppBadge = () => k.postMessage({badge: 0}).then(() => undefined);
+      window.kontorMenus = Object.freeze('\(Shell.menus.joined(separator: ","))'.split(','));
     })();
     """
 

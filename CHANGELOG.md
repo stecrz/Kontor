@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.93 (2026-12-14 17:17)
+- Navigation: Zurück und Vorwärts – Pfeile vor dem Seitentitel in der App, ⌘[ ⌘], Menü „Gehe zu“
+- Navigation: zurück an dieselbe Stelle – Scroll-Position, offene Abschnitte, Filter unter Umsätze & Belege
+- Mac-App: kein Symbol mehr unter den Fensterknöpfen
+
 ## 3.18.92 (2026-12-14 16:51)
 - Cashflow-Positionen: Zielkonto erklärt – „automatisch“ kann bleiben, nur „fehlt“ braucht eine Wahl
 - Hilfe: Zielkonto kurz gesagt, mit Rechenbeispiel und Weg bei mehreren Depots

@@ -1000,6 +1000,17 @@ anhängen – nie löschen.
   Gegenbetrag steht (und umgekehrt). Abgelehnt: (B) im Cashflow eine Seite mit „Umbuchung“ und einen gleich hohen Gegenbetrag ohne
   Kategorie von selbst paaren – das kann zu falschen Ergebnissen führen (ein zufällig gleicher Betrag ließe eine echte Einnahme oder
   Ausgabe unbemerkt verschwinden), „Unklar“ bleibt sichtbar; umsetzen nur, wenn es so sicher wäre wie „Unklar“. (A umgesetzt in 3.18.87)
+- **Zurück und vorwärts** (Nutzer, 2026-12-14): Wer etwa aus Konten & Regeln → Cashflow-Positionen → Umschichtungen ohne
+  Gegenbuchung die Umsätze öffnet, landet unter Umsätze & Belege und kam nicht schnell dorthin zurück, wo er gearbeitet hatte.
+  Gewünscht: Vor/Zurück, auf jeden Fall in der Menüleiste der Mac-App, dazu Pfeile oben links – vorgeschlagen rechts neben den
+  Fensterknöpfen; das Symbol unter den Fensterknöpfen sah ohnehin nicht gut aus (es oder die Versionsnummer dürfen weg); wichtig
+  ist die richtige Stelle der vorigen Seite. Im Browser genügen dessen Pfeile. Selbst entschieden (zurückzunehmen auf Wunsch): die
+  Pfeile ‹ › vor dem Seitentitel – in der Mac-App in der Zeile der Fensterknöpfe, an der Stelle, an der Finder, Safari und die
+  Systemeinstellungen sie neben einer Seitenleiste haben –, nur in der App (Mac-App, Web-App), nicht im Browser-Tab; ein Menü
+  „Gehe zu“ mit Zurück ⌘[ und Vorwärts ⌘] und den Seiten ⌘1–⌘9 (vorher unter Darstellung), wie im Finder; das Symbol unter den
+  Fensterknöpfen entfällt in der Mac-App, die Versionsnummer bleibt. Zurück steht jede Seite, wie sie verlassen wurde: so weit
+  gescrollt, dieselben Abschnitte aufgeklappt, Umsätze & Belege mit dem Filter dieses Schritts; die App legt dafür nichts im Verlauf
+  des Browsers an (Wischen mit zwei Fingern blättert weiter nicht zurück, 3.13.19). (umgesetzt in 3.18.93)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

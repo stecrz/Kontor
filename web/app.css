@@ -156,7 +156,14 @@ main { flex:1; min-width:0; padding:0 24px calc(20px + env(safe-area-inset-botto
 /* title | areas | assistant: the areas centred where there is room; else they move towards the free side, then their names get
    shorter ("…") -- the title keeps its full width (it is short on the pages with areas) */
 .topbar { display:grid; grid-template-columns:minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); align-items:center; gap:12px; padding:14px 0 10px; position:sticky; top:0; background:var(--bg); z-index:6; }
-.topbar h1 { grid-column:1; white-space:nowrap; min-width:0; display:flex; align-items:center; } .topbar #bereich-seg { grid-column:2; justify-self:center; }
+.topbar .tb-title { grid-column:1; display:flex; align-items:center; gap:10px; min-width:0; } .topbar #bereich-seg { grid-column:2; justify-self:center; }
+.topbar h1 { white-space:nowrap; min-width:0; display:flex; align-items:center; }
+/* back and forward (app.js: NAV) -- only in an app of its own: a browser has its own arrows. Before the title, as in the Finder and
+   the System Settings: in the Mac app in the row of the window buttons */
+.hist { display:flex; gap:2px; flex:none; } .hist.hidden { display:none; }
+.hist button { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; border-radius:7px; color:var(--fg); }
+.hist button:hover:not(:disabled) { background:var(--group); filter:none; } .hist button:disabled { color:var(--muted); opacity:.45; cursor:default; }
+body.mac-chrome .side .brand img { display:none; }          /* the Mac app: no second icon right below the window buttons (the Dock shows it) */
 .topbar h1 .pt { min-width:0; overflow:hidden; text-overflow:ellipsis; } .topbar h1 :is(.alpha-tag, .page-hq) { flex:none; }          /* only the title's text gets shorter ("…"), the Alpha mark and the "?" stay whole */
 .topbar h1 { font-size:22.5px; margin:0; font-weight:700; letter-spacing:-.02em; }          /* one size in every scheme (the schemes no longer set their own) */
 .topbar h1 .page-hq { margin-left:9px; top:-2px; }          /* centred on the title's letters, a little apart */
@@ -550,7 +557,7 @@ tr.clickable td { cursor:pointer; }
   html.side-open { overflow:hidden; }          /* ... and it does not scroll: scrolling moves the menu (not the body as well: at 100 % high, the page would be cut to the window and lose its place) */
   .side, .side nav { overscroll-behavior:contain; } .side { overflow-y:auto; }          /* the menu taller than the window: it scrolls as a whole, never the page behind it */
   #menu-btn { display:inline-block; }
-  .topbar { grid-template-columns:auto minmax(0, 1fr) auto; } #menu-btn { grid-column:1; } .topbar h1 { grid-column:2; } #assist-btn { grid-column:3; }
+  .topbar { grid-template-columns:auto minmax(0, 1fr) auto; } #menu-btn { grid-column:1; } .topbar .tb-title { grid-column:2; gap:6px; } #assist-btn { grid-column:3; }
   .topbar #bereich-seg { grid-column:1 / -1; grid-row:2; justify-self:center; }          /* the areas: a row of their own, centred */
   main { padding:0 12px calc(16px + env(safe-area-inset-bottom)); }
   .form { grid-template-columns:1fr; }

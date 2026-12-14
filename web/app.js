@@ -34,13 +34,14 @@ const SHELL_MENU = {about: 'mac_m_ueber', settings: 'mac_m_einstellungen', hide:
   quit: 'mac_m_beenden', file: 'mac_m_ablage', close: 'mac_m_schliessen', print: 'mac_m_drucken', edit: 'bearbeiten', undo: 'mac_m_widerrufen',
   redo: 'mac_m_wiederholen', cut: 'mac_m_ausschneiden', copy: 'kopieren', paste: 'mac_m_einsetzen', selectAll: 'mac_m_alles', view: 'mac_m_darstellung',
   reload: 'mac_m_neu_laden', actualSize: 'mac_m_original', zoomIn: 'mac_m_groesser', zoomOut: 'mac_m_kleiner', fullScreen: 'mac_m_vollbild', window: 'mac_m_fenster',
-  minimize: 'mac_m_dock', zoom: 'mac_m_zoomen', help: 'hilfe', kontorHelp: 'mac_m_kontor_hilfe', ok: 'mac_ok', cancel: 'abbrechen', find: 'mac_m_suchen_menu'};
+  minimize: 'mac_m_dock', zoom: 'mac_m_zoomen', help: 'hilfe', kontorHelp: 'mac_m_kontor_hilfe', ok: 'mac_ok', cancel: 'abbrechen', find: 'mac_m_suchen_menu', go: 'mac_m_gehe_zu'};
 shellPost({labels: Object.fromEntries(Object.entries(SHELL_MENU).map(([k, v]) => [k, t(v)]))});
 // its window has no title bar of its own: the page as in the browser, the window buttons small in the top left corner (above
 // Kontor's name), and the strip at the top moves the window -- the app says how high it is and where the buttons are (tb, tl,
 // ly, lb: right end, middle, bottom; this page's px, 0 in full screen), the page tells it where it has something to click in
 // that strip (those spots stay clicks)
-const CHROME = {tb: 0, tl: 0, ly: 0, lb: 0, sent: '', holes: [], band: false};
+const CHROME = {tb: 0, tl: 0, ly: 0, lb: 0, sent: '', holes: [], band: false,
+  go: (() => { try { return Array.isArray(window.kontorMenus) && window.kontorMenus.includes('go'); } catch (e) { return false; } })()};          // go: the app has the menu "Gehe zu" (cmds; an app built before it: none)
 const CHROME_CLICK = 'button, a[href], input, select, textarea, label, summary, [role=button], [tabindex]:not([tabindex="-1"]), .seg, .hq';
 function chromeApply(c) {
   if (!c || typeof c !== 'object') return;
@@ -349,9 +350,9 @@ const ICON = {
   compose: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>',
   history: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>'};
-// In the web app (Safari: "Add to Dock", iPhone: Home Screen) there is no back and forward -- the menu leads everywhere: a page
-// replaces the one before in the history, so a two-finger swipe has nothing to go back to. In a browser tab each page stays
-// an entry (back works as usual).
+// In the web app (Safari: "Add to Dock", iPhone: Home Screen) and the Mac app a page replaces the one before in the browser's
+// history, so a two-finger swipe has nothing to go back to -- back and forward are Kontor's own there (NAV, below). In a browser
+// tab each page stays an entry (back works as usual).
 const APP_MODE = SHELL || (() => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } })();
 // Kontor as an app of its own: Safari makes it itself ("Add to Dock" on the Mac, "Add to Home Screen" on the iPhone) -- no page
 // can do that for it, so the way is shown; Chrome and Edge offer it to the page (beforeinstallprompt), then a button does it
@@ -366,6 +367,77 @@ document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || a.target) return;
   e.preventDefault(); if (a.getAttribute('href') !== location.hash) go(a.getAttribute('href'));
 });
+// Back and forward: every page shown is a step, and a step gone back or forward to stands where it was left -- scrolled as far, the
+// same sections open, "Umsätze & Belege" with its filter and as many rows. A browser tab keeps the steps in its own history (its
+// arrows and keys; each entry carries its step's id), the app in a list of its own (‹ › before the title, ⌘[ ⌘], the Mac app's
+// menu "Gehe zu"): no step there in the browser's history. route() asks navArrive which step its address is. The list holds
+// filters (search words): emptied with the lock (wipeParts, but the counter -- an id is never given twice in one page's life).
+const NAV = {list: [], i: -1, n: 0, to: null, back: null, shown: null, at: null, undo: null, run: Math.random().toString(36).slice(2, 8)};
+// (a browser tab: the place is Kontor's to set -- the browser's own would scroll the page left to the entry gone to, before
+// route() can note where it stood)
+if (!APP_MODE) try { history.scrollRestoration = 'manual'; } catch (e) { /* (older browsers: theirs) */ }
+const NAV_MAX = 100;
+const navState = () => { const c = NAV.list[NAV.i]; return c ? {kontorNav: c.id} : null; };
+const navCan = d => !!NAV.list[NAV.i + d];
+function navStep(d) {
+  const at = NAV.to ? NAV.list.indexOf(NAV.to) : NAV.i;          // (clicked again before the step is drawn: on from there)
+  const s = NAV.list[at + d]; if (!s) return;
+  if (!APP_MODE) { history.go(d); return; }          // (a browser tab: its own history holds the same steps)
+  NAV.to = s;
+  if (location.hash === s.h) route(); else go(s.h);
+}
+// the step leaves: where it stands, for the way back to it
+function navLeave(c, y) {
+  c.y = y; c.open = [...KEEP_OPEN];
+  if (c.h === '#transactions') { c.uf = copyOf(S.uf); c.lim = umsLimit; c.key = umsKey; }
+}
+// the step route() draws (h: its address as route keeps it; fresh: a link with a filter -- a new step, also to the same page):
+// one gone back or forward to -- returned, to stand where it was left --, the same again (drawn anew; still being drawn after a
+// step back: as that), or a new one after the current (what came after it goes, as in a browser). A step left before it was
+// drawn keeps where it stood (the page in view was still the one before it).
+function navArrive(h, y, fresh) {
+  const cur = NAV.list[NAV.i], at = navAt(h);
+  NAV.to = null;
+  if (cur && (at === NAV.i || (at < 0 && cur.h === h && !fresh))) { navMark(); return NAV.back === cur && NAV.shown !== cur ? cur : null; }
+  if (cur && NAV.shown === cur) navLeave(cur, y);
+  if (at >= 0) { NAV.i = at; return NAV.list[at]; }
+  NAV.list.splice(NAV.i + 1); NAV.list.push({id: NAV.run + '.' + (++NAV.n), h});
+  if (NAV.list.length > NAV_MAX) NAV.list.shift();
+  NAV.i = NAV.list.length - 1; navMark();
+  return null;
+}
+// which step the address is: the app's the one it was sent to, a browser tab's by the id its history entry carries (-1: none)
+function navAt(h) {
+  if (APP_MODE) return NAV.to && NAV.to.h === h ? NAV.list.indexOf(NAV.to) : -1;
+  const id = history.state ? history.state.kontorNav : null;
+  return id ? NAV.list.findIndex(s => s.id === id) : -1;
+}
+// leaving a page not saved is cancelled: a browser tab goes back in its history to the entry it came from (rewritten, that
+// entry would be lost and the tab's history and the steps no longer the same) -- the hashchange that follows draws nothing
+// (undo); an entry of no step known: rewritten, as before
+function navStay(back) {
+  const at = navAt(location.hash), id = (history.state || {}).kontorNav;
+  const d = at >= 0 ? NAV.i - at : !id ? -1 : 0;
+  if (APP_MODE || !d || !NAV.list[NAV.i]) { history.replaceState(navState(), '', back); return; }
+  NAV.undo = {h: back, from: location.hash}; history.go(d);
+}
+function navMark() { if (!APP_MODE && (history.state || {}).kontorNav !== (navState() || {}).kontorNav) try { history.replaceState(navState(), ''); } catch (e) { /* too often (Safari): the step without its id */ } }
+function navShow() {
+  const box = $('#hist'); if (!box) return;
+  box.classList.toggle('hidden', !APP_MODE);
+  $('#hist-back').disabled = !navCan(-1); $('#hist-fwd').disabled = !navCan(1);
+}
+// two steps of one address (two filters of "Umsätze & Belege"): the browser goes between them without a hashchange, only with
+// popstate -- then route() here (at: the address drawn last; another address: its hashchange calls route). Back where it was
+// (navStay, or the entry of the step drawn): nothing to draw -- the page keeps what was typed.
+window.addEventListener('popstate', () => {
+  if (APP_MODE) return;
+  const same = (history.state || {}).kontorNav === (NAV.list[NAV.i] || {}).id;
+  if (NAV.undo && NAV.undo.from === location.hash) NAV.undo = null;          // (no hashchange follows)
+  if (!same && NAV.at !== null && location.hash === NAV.at) route();
+});
+$('#hist-back').addEventListener('click', () => navStep(-1));
+$('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   ums_export: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
@@ -873,9 +945,9 @@ const WIPE_KEEP = {
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
-  BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro']};
+  BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX});
+const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1162,7 +1234,7 @@ $('#lock-btn').addEventListener('click', lockNow);
 // any browser (in the Mac app its own menu entry: it also brings back an error page) -- syncing with MoneyMoney is ⇧⌘R.
 function cmds() {
   const inside = !!S.csrf && $('#login').classList.contains('hidden'), save = $('#main [data-cmd-s]');
-  const nav = $$('#nav a[href^="#"]').filter(a => !a.classList.contains('hidden') && !a.closest('.hidden') && a.id !== 'nav-assist').slice(0, 9);
+  const nav = $$('#nav a[href^="#"]').filter(a => !a.classList.contains('hidden') && !a.closest('.hidden') && a.id !== 'nav-assist').slice(0, 9), goMenu = !SHELL || CHROME.go ? 'go' : 'view';
   return [
     {id: 'sync', menu: 'file', key: 'r', shift: true, where: 'app', t: t('mac_m_sync'), on: inside && !OFFLINE.mode && !SYNC.busy, run: () => syncNow(false, true)},
     {id: 'save', menu: 'file', key: 's', where: 'all', t: t('mac_m_sichern'), on: !!save && !save.disabled, run: () => { const b = $('#main [data-cmd-s]'); if (b && !b.disabled) b.click(); }},
@@ -1171,7 +1243,11 @@ function cmds() {
     {id: 'findNext', menu: 'find', key: 'g', where: 'shell', t: t('find_weiter'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(1)},
     {id: 'findPrev', menu: 'find', key: 'g', shift: true, where: 'shell', t: t('find_zurueck'), on: FIND.open && FIND.hits.length > 0, run: () => findStep(-1)},
     {id: 'assistant', menu: 'view', key: 'k', where: 'all', t: t('ki_assistent'), on: inside && asOn() && S.tab !== 'assistant', run: () => asShow(!AS.open)},
-    ...nav.map((a, i) => ({id: 'page' + (i + 1), menu: 'view', key: String(i + 1), where: 'app', t: (a.querySelector('span') || a).textContent.trim(),
+    // back and forward: the app's own (a browser has its arrows and these keys) -- in the Mac app's menu "Gehe zu", with the pages
+    // (a Mac app built before that menu: under "Darstellung" as before -- until it is opened anew)
+    {id: 'back', menu: goMenu, key: '[', where: 'app', t: t('nav_zurueck'), on: inside && navCan(-1), run: () => navStep(-1)},
+    {id: 'forward', menu: goMenu, key: ']', where: 'app', t: t('nav_vorwaerts'), on: inside && navCan(1), run: () => navStep(1)},
+    ...nav.map((a, i) => ({id: 'page' + (i + 1), menu: goMenu, key: String(i + 1), where: 'app', t: (a.querySelector('span') || a).textContent.trim(),
       href: a.getAttribute('href'), on: inside, run: () => go(a.getAttribute('href'))}))];
 }
 const keyLive = c => c.where === 'all' || (c.where === 'app' && APP_MODE) || SHELL;
@@ -1204,6 +1280,7 @@ function keysShow() {
   const tip = (el, base, id) => { if (el) el.title = base + hint(id); };
   tip($('#lock-btn'), t('sperren_tip'), 'lock');
   tip($('#assist-btn'), t('ki_tip'), 'assistant');
+  tip($('#hist-back'), t('nav_zurueck_tip'), ''); tip($('#hist-fwd'), t('nav_vorwaerts_tip'), '');          // (the key not named: macOS sets it by the keyboard -- the menu "Gehe zu" shows it)
   $$('#nav a[href^="#"]').forEach(a => { const c = list.find(x => x.href === a.getAttribute('href')); a.title = c && keyShown(c) ? `${c.t} (${keyText(c)})` : ''; });
   $$('#main [data-cmd-s]').forEach(b => { if (b.dataset.tip == null) b.dataset.tip = b.title || b.textContent.trim(); b.title = b.dataset.tip + hint('save'); });
   $$('[data-find]').forEach(f => { f.title = f.placeholder + hint('find'); });
@@ -8756,15 +8833,16 @@ function bindHilfe(main) {
   qi.addEventListener('keydown', e => {
     if (e.key === 'Enter' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g')) { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
   });
-  if (S.sub) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden')) { qi.value = ''; search(''); } setTimeout(() => h.scrollIntoView({block: 'start'}), 30); } }
+  if (S.sub && !NAV.back) { const h = $(`#hl-${CSS.escape(S.sub)}`, body); if (h) { if (h.classList.contains('hidden')) { qi.value = ''; search(''); } setTimeout(() => h.scrollIntoView({block: 'start'}), 30); } }
 }
 
 // ---------------------------------------------------------------- Steuerung
 const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 async function route() {
+  { const u = NAV.undo; NAV.undo = null; if (u && location.hash === u.h && navAt(u.h) === NAV.i) return; }          // (navStay: back where it was)
   if (DIRTY.on && location.hash !== DIRTY.hash) {
     if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
-    else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { history.replaceState(null, '', DIRTY.hash || '#overview'); return; }
+    else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { NAV.to = null; navStay(DIRTY.hash || '#overview'); return; }          // (the step stays: back or forward not taken)
     DIRTY.on = false;
   }
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
@@ -8772,10 +8850,21 @@ async function route() {
   freePlace();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
-  if (S.tab !== tab && location.hash && demoOn()) history.replaceState(null, '', '#overview');
-  const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key;
-  if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again
-  if (qs && S.tab === 'transactions') { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(null, '', '#transactions'); }
+  const demoOff = S.tab !== tab && !!location.hash && demoOn(), toTx = !!qs && S.tab === 'transactions';
+  // the step (back and forward, NAV): before a link's filter changes the transactions' -- the step left keeps its own
+  const back = navArrive(demoOff ? '#overview' : toTx ? '#transactions' : location.hash || '#overview', y0, toTx);
+  NAV.back = back; const step = NAV.list[NAV.i];
+  if (demoOff) history.replaceState(navState(), '', '#overview');
+  const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key && !back;
+  if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again -- or gone back to, as they were
+  if (back) (back.open || []).forEach(k => KEEP_OPEN.add(k));
+  if (back && back.uf && S.tab === 'transactions') {          // ... with the filter it had, and as many rows (the place lies in them)
+    if (JSON.stringify(back.uf) !== JSON.stringify(S.uf)) S.sel.clear();
+    for (const k of Object.keys(S.uf)) delete S.uf[k];
+    Object.assign(S.uf, copyOf(back.uf)); umsKey = back.key; umsLimit = back.lim;
+  }
+  if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
+  NAV.at = location.hash; navShow();
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (S.tab === 'log' ? 'settings' : S.tab)));          // the log: reached from the settings (and the help)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? t(S.sub.startsWith('account:') ? 'inv_beteiligung' : 'immobilie') : TITLES[S.tab])}</span>`;
@@ -8808,11 +8897,12 @@ async function route() {
     else if (S.tab === 'assistant') h = vAssistent();
     clearTimeout(slow);
     if (ROUTE_SEQ !== myRoute) return;          // inzwischen woanders hin geklickt
+    NAV.shown = step;
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
     mainSet(sameTab ? `<div>${h}</div>` : `<div class="fade">${h}</div>`);          // the same page again (a row opened): in place, no fade-in (it moves it)
     SCROLL.key = key; SCROLL.keepX = keepX;
-    const y1 = sameTab ? y0 : (SCROLL.pos[key] || 0);   // eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
+    const y1 = back && back.y != null ? back.y : sameTab ? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
     bind(main);
     drawerKeep();
@@ -8824,7 +8914,8 @@ async function route() {
     if (S.tab === 'overview') bindOverview(main);
     // led to a place of its own -- a card's chart, a section of the help, the help's first hit of the words still searched --
     // and not to where the page was left
-    const led = ovArrive(main) || (S.tab === 'help' && (!!S.sub || !!HELP.q));
+    if (back) S.ovGo = null;          // (gone back or forward to: where the step stood, not a place of its own)
+    const led = !back && (ovArrive(main) || (S.tab === 'help' && (!!S.sub || !!HELP.q)));
     if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); }
     if (S.tab === 'accounts' && S.sub === 'positions') bindPositionen(main);
     if (S.tab === 'settings' && S.sub === 'access') bindZugang(main);
@@ -8835,7 +8926,7 @@ async function route() {
     // that keeps what is in view in place (scroll anchoring) moves the page along with it: the same page again stays where it
     // was, another page stands where it was left (unless it was led to a place of its own, or put the cursor into one of its
     // fields while it was drawn -- the browser brought that field into view)
-    const own = led || main.contains(document.activeElement);
+    const own = !back && (led || main.contains(document.activeElement));          // (gone back or forward to: where the step stood, always)
     if ((sameTab || !own) && pageY() !== y1) pageTo(y1);
     if (!sameTab && !own) holdPlace(y1);
   } catch (e) { clearTimeout(slow); if (ROUTE_SEQ === myRoute && e.message !== t('nicht_angemeldet')) mainSet(`<div class="banner err">${esc(e.message)} <button class="small secondary" id="route-retry">${t('erneut_versuchen')}</button></div>`); const rb = $('#route-retry', main); if (rb) rb.addEventListener('click', () => route()); }
