@@ -11495,9 +11495,16 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertIn("1.234,56", pg.inner_text(".dlg")); self.assertIn("nur in MoneyMoney", pg.inner_text(".dlg"))
                 pg.click(".dlg button.secondary"); quiet(pg)                             # cancelled: nothing
                 self.assertEqual(adds(), [])
+                # the service's answer itself waited for (the panel closing alone once came without a booking on GitHub, 3.18.88 --
+                # what closed it is then said in the message)
+                pg.evaluate("""() => { const a0 = api; api = async (u, ...r) => { const x = await a0(u, ...r).catch(e => { if (u === '/api/transactions/manual') window.__hb = {error: e.message}; throw e; });
+                    if (u === '/api/transactions/manual') window.__hb = x; return x; }; }""")
                 pg.click("#hb-ok"); pg.wait_for_selector(".dlg"); pg.click(".dlg button[data-v=ok]")
-                until(pg, "!document.querySelector('#drawer.open')"); quiet(pg)
-                self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -1234.56)])
+                until(pg, "window.__hb !== undefined || !document.querySelector('#drawer.open')"); quiet(pg)
+                said = pg.evaluate("JSON.stringify({answer: window.__hb, tab: S.tab, hash: location.hash, open: !!document.querySelector('#drawer.open'), err: (document.querySelector('#hb-err') || {}).textContent})")
+                self.assertTrue(pg.evaluate("!!(window.__hb && window.__hb.ok)"), said)
+                until(pg, "!document.querySelector('#drawer.open')")
+                self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -1234.56)], said)
                 self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "Wohnen\\Miete")
                 until(pg, "UMS.transactions.some(u => u.name === 'Dachdecker')")       # the list after the report
                 self.assertEqual(errors, [])

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.90 (2026-12-14 16:24)
+- Entwicklung: Test der Buchung von Hand wartet auf die Antwort des Dienstes
+
 ## 3.18.89 (2026-12-14 16:07)
 - Cashflow-Positionen: Tooltip „Zielkonto“ kürzer und klarer – wann nötig, was ohne passiert, mehrere Depots
 
