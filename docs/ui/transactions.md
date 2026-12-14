@@ -148,7 +148,7 @@ other than the row's, in its currency if there is one (else the amount left empt
 demo, not for a booking of Kontor's own rules; no other offline account: not offered. Nothing of the transaction itself changes.
 
 ## transactions.selection — Beleg für mehrere Umsätze (Seitenfenster)
-The transactions selected on the page (checkboxes), earliest first: their number · Summe = their sum (as in the bar above the
+The transactions selected on the page (checkboxes, ⌘- or ⇧-click on rows; while it is open it follows each change), earliest first: their number · Summe = their sum (as in the bar above the
 table); each with booking date, counterparty, purpose, amount and – green – the number of receipts it has already (the first 100
 listed, the rest named). Below: the same ways to add a receipt as for one transaction (upload up to 60 MB, a file already in the
 receipt folder, a link to a file on the Mac) – for all of them at once: an uploaded file is stored once in the receipt folder

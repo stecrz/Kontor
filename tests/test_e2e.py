@@ -11670,6 +11670,75 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_transactions_chosen_with_cmd_and_shift(self):
+        """Several transactions at once, as in Finder: a click in the checkbox's column beside the box ticks it; ⌘-click a row --
+        chosen, again: out; with a row shown in the side panel and none chosen yet, that one too, and the panel shows the
+        selection from then on (its count); ⇧-click -- every row from the one clicked or ticked last to it, also rows not loaded
+        yet; ⇧ on a chosen row takes the span out; ⇧ with Enter on a cell as the ⇧-click. No text marked by a ⇧-click."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-rows tr[data-id]"); quiet(pg)
+                row = lambda i: "#ums-rows tr[data-i='%d']" % i
+                rid = lambda i: pg.evaluate("i => UV.rows.get(i).id", i)
+                chosen = lambda: sorted(pg.evaluate("[...S.sel]"))
+                # the checkbox's column beside the box: as the box (on, off); the heading's column: as its box
+                beside = {"x": 3, "y": 3}
+                pg.click(row(0) + " td.c-sel", position=beside); until(pg, "S.sel.size === 1"); quiet(pg)
+                self.assertEqual(chosen(), [rid(0)]); self.assertTrue(pg.is_checked(row(0) + " input.sel"))
+                pg.click(row(0) + " td.c-sel", position=beside); until(pg, "S.sel.size === 0"); quiet(pg)          # (the bar above gone again)
+                pg.click("#ums-table thead th.c-sel", position={"x": 4, "y": 15}); until(pg, "S.sel.size === UMS.hits && S.sel.size > 15"); quiet(pg)
+                pg.click("#bulk-clear"); until(pg, "S.sel.size === 0"); quiet(pg)
+                # a row shown in the side panel, then ⌘-click another: both, the panel the selection's
+                pg.click(row(2) + " td.c-name"); pg.wait_for_selector("#drawer.open [data-ex='transactions.detail']"); quiet(pg)
+                pg.click(row(5) + " td.c-name", modifiers=["Meta"]); until(pg, "S.sel.size === 2 && DRW.key === 'sel'"); quiet(pg)
+                self.assertEqual(chosen(), sorted([rid(2), rid(5)]))
+                self.assertTrue(pg.is_visible("#drawer.open [data-ex='transactions.selection']")); self.assertIn("2", pg.inner_text("#drawer h2"))
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#ums-rows tr.sel')].map(r => +r.dataset.i)"), [2, 5])
+                # ⌘ once more on the same: out again (the panel follows: one left)
+                pg.click(row(5) + " td.c-date", modifiers=["Meta"]); until(pg, "S.sel.size === 1"); quiet(pg)
+                self.assertEqual(chosen(), [rid(2)]); self.assertIn("1", pg.inner_text("#drawer h2"))
+                # ⇧ from the one clicked last (row 5) to row 9: 5 .. 9 chosen beside row 2, no text marked
+                pg.click(row(9) + " td.c-purpose", modifiers=["Shift"]); until(pg, "S.sel.size === 6"); quiet(pg)
+                self.assertEqual(chosen(), sorted([rid(2)] + [rid(i) for i in range(5, 10)]))
+                self.assertEqual(pg.evaluate("getSelection().toString()"), "")
+                self.assertIn("6", pg.inner_text("#drawer h2"))
+                self.assertEqual(pg.inner_text("#sel-sum"), pg.evaluate("t('ums_summe', selSum())"))
+                # ⇧ on a chosen row (7), from row 9: 7 .. 9 out
+                pg.click(row(7) + " input.sel", modifiers=["Shift"]); until(pg, "S.sel.size === 3"); quiet(pg)
+                self.assertEqual(chosen(), sorted([rid(2), rid(5), rid(6)])); self.assertFalse(pg.is_checked(row(7) + " input.sel"))
+                # ⇧ with Enter on a cell of row 12: from row 7 (clicked last) to 12 chosen
+                self.assertIsNotNone(pg.get_attribute(row(12) + " td.c-name", "data-kc")); pg.focus(row(12) + " td.c-name")
+                pg.keyboard.press("Shift+Enter"); until(pg, "S.sel.size === 9"); quiet(pg)
+                self.assertEqual(chosen(), sorted([rid(2), rid(5), rid(6)] + [rid(i) for i in range(7, 13)]))
+                # ⌘ right on a box: ticked as chosen (the browser puts a box clicked so back -- not over the choice)
+                pg.click(row(14) + " input.sel", modifiers=["Meta"]); until(pg, "S.sel.size === 10"); quiet(pg)
+                self.assertTrue(pg.is_checked(row(14) + " input.sel")); self.assertIn("10", pg.inner_text("#drawer h2"))
+                # rows not loaded yet (parts of 5): ⇧ to the list's end from row 0 -- every match, as the service's list has them
+                pg.click("#bulk-clear"); until(pg, "S.sel.size === 0"); pg.keyboard.press("Escape"); quiet(pg)
+                pg.evaluate("UMS_PART = 5; route()"); until(pg, "!document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                pg.click(row(0) + " input.sel"); until(pg, "S.sel.size === 1"); quiet(pg)
+                lst = "document.querySelector('#ums-table').closest('.wrap')"
+                pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(%s)" % lst); until(pg, "UV.last === UMS.hits - 1 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                self.assertLess(pg.evaluate("UV.rows.size"), pg.evaluate("UMS.hits"))          # (not all loaded)
+                n = pg.evaluate("UMS.hits - 1")
+                pg.click(row(n) + " td.c-name", modifiers=["Shift"]); until(pg, "S.sel.size === UMS.hits"); quiet(pg)
+                every = pg.evaluate("api('/api/transactions?' + UV.key + '&limit=100000').then(r => r.transactions.map(u => u.id))")
+                self.assertEqual(chosen(), sorted(every))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_transactions_list_as_in_moneymoney(self):
         """Umsätze & Belege: a column's heading orders the list (again: the other way round, aria-sort says how), the list draws
         only the rows in view and loads them in parts as it is scrolled (the rows at their place, in the list's order, each as tall

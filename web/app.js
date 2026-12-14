@@ -1014,7 +1014,7 @@ function lockWipe() {
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
   UMS = copyOf(WIPE.fresh.UMS); umsForget(); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
-  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: '', ids: []});
+  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); SELA.id = null; for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: '', ids: []});
 }
 // ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)
 async function lockConvBack() {
@@ -6685,6 +6685,47 @@ function umsAllIds() { return UMSALL.key === umsMatchKey() ? UMSALL.ids : UMS.hi
 function selAllSays(tbl) { const a = $('#sel-all', tbl); if (!a) return; const all = umsAllIds();
   const every = !!(all && all.length && S.sel.size === all.length && all.every(i => S.sel.has(i)));
   a.checked = every; a.indeterminate = !every && S.sel.size > 0; }
+// Several rows at once, as in Finder: ⌘-click (Ctrl on other computers) chooses a row or takes it out again -- the first one with
+// nothing chosen yet also chooses the row shown in the side panel ("this one and that one"); ⇧-click: every row from the one
+// clicked or ticked last (or the one in the side panel) to this one, also those not loaded yet -- chosen, or all taken out when
+// this one was chosen. The side panel open: it shows the selection from then on (as "Beleg hinzufügen …" does).
+const cmdOf = e => e.metaKey || (e.ctrlKey && !/Mac/.test(navigator.platform));          // (on the Mac, Ctrl-click is the right click)
+const SELA = {id: null};          // the row a ⇧-click goes from
+// a row's place in the list shown (null: not in it as far as loaded)
+function umsAt(id) { const tr = $(`#ums-rows tr[data-id="${id}"]`); if (tr) return +tr.dataset.i; for (const [i, u] of UV.rows) if (u.id === id) return i; return null; }
+// the ids of the rows a .. b of the list shown: those loaded, the others from the service's same list (no longer the bookings'
+// list -- read anew meanwhile: null)
+async function umsIdsAt(a, b) {
+  const ids = []; let lo = -1, hi = -1;
+  for (let i = a; i <= b; i++) { const u = UV.rows.get(i); ids.push(u ? u.id : null); if (!u) { if (lo < 0) lo = i; hi = i; } }
+  if (lo < 0) return ids;
+  const list = UV.list, r = await umsAsk(new URLSearchParams(UV.key), lo, hi - lo + 1, list);
+  if (r.list !== list || UV.list !== list) return null;
+  r.transactions.forEach((u, k) => { if (ids[lo - a + k] === null) ids[lo - a + k] = u.id; SELAMT.set(u.id, [u.amount, u.currency || '', u.date]); });
+  return ids.every(x => x !== null) ? ids : null;
+}
+async function umsPick(id, range) {
+  const dr = $('#drawer'), open = dr.classList.contains('open'), was = S.sel.size;
+  if (open && drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
+  const inPanel = open && /^tx:/.test(DRW.key || '') ? +DRW.key.slice(3) : null, on = !S.sel.has(id);
+  const from = range ? (SELA.id !== null ? SELA.id : inPanel) : null, a = from !== null ? umsAt(from) : null, b = umsAt(id);
+  let ids = [id];
+  if (a !== null && b !== null && a !== b) ids = (await umsIdsAt(Math.min(a, b), Math.max(a, b))) || [id];          // (the list read anew meanwhile: this row alone)
+  else if (!range && !was && inPanel !== null && inPanel !== id) ids = [inPanel, id];
+  ids.forEach(i => { if (on || i === inPanel && !range) S.sel.add(i); else S.sel.delete(i); });
+  SELA.id = id;
+  selChanged(was, open);
+}
+// the selection changed by a click in the list: the rows drawn, the heading's checkbox, the count and sum in the bar -- the page
+// drawn anew only when the bar comes, goes or says one; the side panel open (panel): it shows the selection
+function selChanged(was, panel) {
+  const tbl = $('#ums-table');
+  if (tbl) $$('#ums-rows tr[data-id]', tbl).forEach(tr => { const on = S.sel.has(+tr.dataset.id), b = $('input.sel', tr); tr.classList.toggle('sel', on); if (b) b.checked = on; });
+  if (panel && $('#drawer').classList.contains('open')) openSelDrawer().catch(e => toast(e.message, 5000));
+  if (!tbl || !was || S.sel.size <= 1) return route();
+  selAllSays(tbl);
+  const ss = $('#sel-sum'), bn = ss && ss.closest('.banner'); if (ss) ss.textContent = t('ums_summe', selSum()); if (bn && bn.firstChild && bn.firstChild.nodeType === 3) bn.firstChild.textContent = bn.firstChild.textContent.replace(/^\d[\d.,]*/, F0(S.sel.size));          // (in thousands: 100.000)
+}
 // every match chosen: their ids (with amount, currency and date) from the service -- the filter as the page holds it
 async function selAllMatches() {
   const key = umsMatchKey(), q = new URLSearchParams(key); q.set('select', '1');
@@ -7209,7 +7250,7 @@ async function openDrawer(txId) {
     <h3>${t('belege_n', mine.length)}</h3>
     ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
     ${attachHTML(free)}</div>`;
-  d.classList.add('open');
+  d.classList.add('open'); DRW.key = 'tx:' + txId; SEL_DR.seq++;          // (a selection's panel asked for just before: this one stays)
   $('.close', d).onclick = closeDrawer;
   attachBind(d, txId, u.name);
   $$('.bl-del', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const del = ent && ent.external ? false : confirm(t('zuordnung_entfernen_datei_auch_loesche')); try { await api('/api/receipts/remove', {id, delete_file: del}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
@@ -7241,12 +7282,14 @@ function attachBind(d, to, name) {
 }
 // The side panel of the selection on „Umsätze & Belege“: one receipt for all of them (one invoice for several payments) -- the same
 // ways as for one transaction; the file is stored once and linked to each. The selected rows on the page, earliest first.
-const SEL_LIST = 100;
+const SEL_LIST = 100, SEL_DR = {seq: 0};
 async function openSelDrawer() {
   const day = id => (SELAMT.get(id) || [])[2] || '', early = (a, b) => day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : a - b;
+  if (!S.sel.size) return closeDrawer();
+  const seq = ++SEL_DR.seq, bl = await api('/api/receipts?files=1'), free = bl.files.filter(x => !x.linked), d = $('#drawer');
+  if (seq !== SEL_DR.seq) return;          // (asked again meanwhile -- a row more chosen: that one draws)
   const ids = [...S.sel].sort(early), rows = UMS.transactions.filter(u => S.sel.has(u.id)).sort((a, b) => early(a.id, b.id));          // (all chosen; those on the page listed)
   if (!ids.length) return closeDrawer();
-  const bl = await api('/api/receipts?files=1'), free = bl.files.filter(x => !x.linked), d = $('#drawer');
   DRW.key = 'sel';
   d.innerHTML = `${CLOSE_BTN}<h2>${tn('beleg_fuer_n', ids.length)}</h2><div data-ex="transactions.selection">
     <div class="note">${tn('cf_tx_n', ids.length, selSum())}</div>
@@ -7362,7 +7405,7 @@ function keyCells() {
 }
 document.addEventListener('keydown', e => {
   const c = e.target; if (!(c instanceof HTMLElement) || !c.hasAttribute('data-kc') || e.altKey || e.metaKey || e.ctrlKey) return;
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c.click(); return; }
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (e.shiftKey) c.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: true})); else c.click(); return; }          // (⇧: a range of rows)
   const seen = x => x.getClientRects().length > 0, inRow = tr => [...tr.querySelectorAll('[data-kc]')].filter(seen);
   const tr = c.parentElement, row = inRow(tr), i = row.indexOf(c), mid = (r => r.left + r.width / 2)(c.getBoundingClientRect());
   let to = null;
@@ -9755,16 +9798,20 @@ function bind(main) {
     // the rows come and go as the list is scrolled (umsVirt): what they do, once for all of them
     const rows = $('#ums-rows', tbl), rowOf = e => e.target instanceof Element ? e.target.closest('tr[data-id]') : null;
     rows.addEventListener('click', e => { const tr = rowOf(e); if (!tr) return; const id = +tr.dataset.id;
-      if (e.target.closest('.add-beleg')) return pickFiles(id, false); if (!e.target.closest('input,button,a')) openDrawer(id); });
-    rows.addEventListener('change', e => { const tr = rowOf(e); if (!tr || !e.target.matches('input.sel')) return; const id = +tr.dataset.id;
-      if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) return route(); selAllSays(tbl);
-      const ss = $('#sel-sum', main), bn = ss && ss.closest('.banner'); if (ss) ss.textContent = t('ums_summe', selSum()); if (bn && bn.firstChild && bn.firstChild.nodeType === 3) bn.firstChild.textContent = bn.firstChild.textContent.replace(/^\d[\d.,]*/, F0(S.sel.size)); });          // (in thousands: 100.000)
+      if (e.target.closest('.add-beleg')) return pickFiles(id, false);
+      if ((e.shiftKey || cmdOf(e)) && !e.target.closest('button,a')) { e.preventDefault(); const sh = e.shiftKey; return setTimeout(() => umsPick(id, sh)); }          // several at once (a box clicked so: not ticked by itself -- the browser puts it back only after the click, so the selection after that)
+      const box = !e.target.matches('input.sel') && e.target.closest('td.c-sel') && $('input.sel', tr); if (box) return box.click();          // the checkbox's column: as its box, wherever in it
+      if (!e.target.closest('input,button,a')) { SELA.id = id; openDrawer(id); } });
+    rows.addEventListener('mousedown', e => { if (e.shiftKey && rowOf(e)) e.preventDefault(); });          // (⇧-click: no text marked)
+    rows.addEventListener('change', e => { const tr = rowOf(e); if (!tr || !e.target.matches('input.sel')) return; const id = +tr.dataset.id, was = S.sel.size;
+      if (e.target.checked) S.sel.add(id); else S.sel.delete(id); SELA.id = id; selChanged(was, false); });
     rows.addEventListener('dragover', e => { const tr = rowOf(e); if (!tr) return; e.preventDefault(); tr.classList.add('sel'); });
     rows.addEventListener('dragleave', e => { const tr = rowOf(e); if (tr) tr.classList.toggle('sel', S.sel.has(+tr.dataset.id)); });
     rows.addEventListener('drop', async e => { const tr = rowOf(e); if (!tr) return; e.preventDefault(); tr.classList.toggle('sel', S.sel.has(+tr.dataset.id)); await uploadFiles(+tr.dataset.id, e.dataTransfer.files); });
     // the list in its own frame: where it stood (drawn anew, the frame is new); then the rows in view
     const wr = tbl.closest('.wrap'); if (wr && UV.y) wr.scrollTop = UV.y;
     umsVirt();
+    const hs = $('thead th.c-sel', tbl); if (hs) hs.addEventListener('click', e => { if (e.target === hs) $('#sel-all', tbl).click(); });          // (its column: as the box)
     $('#sel-all', tbl).addEventListener('change', async e => { if (!e.target.checked) { S.sel.clear(); return route(); }          // all matches, not only the rows on the page
       e.target.disabled = true; try { await selAllMatches(); } catch (er) { toast(er.message, 5000); } route(); });
     selAllSays(tbl);
@@ -12079,6 +12126,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#drawer
 document.addEventListener('pointerdown', e => {
   const dr = $('#drawer'); if (!dr.classList.contains('open')) { DRW.closed = null; return; }
   if (dr.contains(e.target) || e.target.closest('#toast, .dlg-back')) return;
+  if ((e.shiftKey || cmdOf(e)) && e.target.closest('#ums-rows tr[data-id]') && !e.target.closest('.add-beleg')) return;          // several rows chosen: it shows them (umsPick)
   if (drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
   const key = DRW.key; closeDrawer(); DRW.closed = key ? {key, t: Date.now()} : null;
 });

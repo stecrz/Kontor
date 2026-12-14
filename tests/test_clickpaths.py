@@ -109,7 +109,7 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#ums-table .th-sort, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; an account of the list (its rows as scrolled: do_scroll)
            "#uc-toggle, .ua-split, #ua-show, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
-           "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row, none
+           "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #ums-rows tr:nth-child(-n+6) td.c-sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row (its box, or its column beside it), none
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all, "          # Kategorisieren: a level; in an open filter a year, an area, all areas
            "#main .fpop-p .amt-dir button")          # both: in the open amount filter all, expenses or income
@@ -638,8 +638,9 @@ class Walk:
         i = self.rnd.randrange(n)
         return self.js("i => { const el = (%s)[i]; el.dataset.cp = '1'; return (el.id ? '#' + el.id : el.tagName.toLowerCase()) + ' „' + (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ').slice(0, 30) + '“'; }" % code, i)
 
-    def press(self, how="click", button="left"):
-        """Acts on the marked element: a click (a tap on the iPhone), a right click, or the focus and Enter."""
+    def press(self, how="click", button="left", mods=None):
+        """Acts on the marked element: a click (a tap on the iPhone), a right click, or the focus and Enter; mods: keys held
+        with the click (["Meta"], ["Shift"])."""
         loc = self.pg.locator("[data-cp='1']").first
         # in view first, as a user scrolls to it (else the click scrolls the page itself -- the page is then left elsewhere than
         # the state noted last); what the page shows now is its state when it is left
@@ -671,7 +672,7 @@ class Walk:
             elif self.mobile:
                 loc.tap(timeout=4000, **at)
             else:
-                loc.click(timeout=4000, **at)
+                loc.click(timeout=4000, modifiers=mods or [], **at)
             return True
         except Exception as e:
             msg = str(e).split("\n")
@@ -923,8 +924,44 @@ class Walk:
             return self.drag_side()
         if self.js("!!document.querySelector('#ums-table .col-rs[data-cp]')"):
             return self.drag_column()
+        if not self.mobile and self.js("!!document.querySelector('#ums-rows [data-cp]')") and self.rnd.random() < 0.6:
+            return self.pick_rows()
         if self.press() and self.settle():
             self.check()
+
+    def pick_rows(self):
+        """Umsätze & Belege: a row clicked with ⌘ or ⇧ (as in Finder) -- it chosen when it was not, else taken out; ⇧: every row
+        loaded from the one clicked or ticked last (or the one in the side panel) to it the same; the side panel open: it shows
+        the selection (its count in the heading), none chosen: closed."""
+        mod = self.rnd.choice(["Meta", "Shift"])
+        before = self.js("""(() => { const id = +document.querySelector('#ums-rows [data-cp]').closest('tr').dataset.id, dr = document.querySelector('#drawer');
+            const inPanel = dr.classList.contains('open') && /^tx:/.test(DRW.key || '') ? +DRW.key.slice(3) : null, from = SELA.id !== null ? SELA.id : inPanel;
+            return {id, on: !S.sel.has(id), at: umsAt(id), from: from === null ? null : umsAt(from), open: dr.classList.contains('open'), n: S.sel.size, inPanel}; })()""")
+        self.note("Zeile mit %s: %s" % ({"Meta": "⌘", "Shift": "⇧"}[mod], before["id"]))
+        if not self.press(mods=[mod]):
+            return
+        end = time.time() + 6          # (the selection comes after the click -- the rows not loaded asked for first)
+        while time.time() < end and self.js("([id, on]) => S.sel.has(id) !== on", [before["id"], before["on"]]):
+            self.pg.wait_for_timeout(100)
+        if not self.settle():
+            return
+        boxes = self.js("[...document.querySelectorAll('#ums-rows tr[data-id]')].filter(r => { const b = r.querySelector('input.sel'); return b && b.checked !== S.sel.has(+r.dataset.id); }).map(r => +r.dataset.id)")
+        if boxes:
+            self.problem("Umsätze mit %s: Haken anders als die Auswahl: %s" % (mod, boxes[:5]))
+        span = [before["id"]]
+        if mod == "Shift" and before["from"] is not None and before["at"] is not None:
+            a, b = sorted([before["from"], before["at"]])
+            span = self.js("([a, b]) => { const out = []; for (let i = a; i <= b; i++) { const u = UV.rows.get(i); if (u) out.push(u.id); } return out; }", [a, b])
+        wrong = self.js("([ids, on]) => ids.filter(i => S.sel.has(i) !== on)", [span, before["on"]])
+        if wrong:
+            self.problem("Umsätze mit %s: %d Zeilen nicht %s: %s" % (mod, len(wrong), "gewählt" if before["on"] else "herausgenommen", wrong[:5]))
+        if mod == "Meta" and before["n"] == 0 and before["inPanel"] not in (None, before["id"]) and not self.js("id => S.sel.has(id)", before["inPanel"]):
+            self.problem("Umsätze mit ⌘: der Umsatz im Seitenfenster nicht mitgewählt")
+        if before["open"]:
+            got = self.js("[document.querySelector('#drawer').classList.contains('open'), DRW.key, S.sel.size]")
+            if got[2] and got[:2] != [True, "sel"]:
+                self.problem("Umsätze mit %s: Seitenfenster zeigt nicht die Auswahl: %s" % (mod, got))
+        self.check()
 
     def drag_side(self):
         """Umsätze & Belege: the edge of the account list dragged -- wider, narrower, or to the left (hidden; shown again by its

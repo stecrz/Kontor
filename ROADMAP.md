@@ -1102,6 +1102,12 @@ anhängen – nie löschen.
   Umsätze. (umgesetzt in 3.18.101: die Begrenzung leistet schon die Liste aus 3.18.96 – keine Seiten darüber, sie hätte die Liste über
   alle Treffer wieder zerteilt; Verwendungszweck, Umsatzart und Kommentar nicht mehr grau; braucht der Dienst länger, bleibt
   dieselbe Seite gedimmt mit dem Hinweis darüber stehen statt schwarz)
+- **Umsätze & Belege: mehrere Umsätze mit ⌘ und ⇧ wählen** (Nutzer, 2026-12-14): wie üblich – ⌘-Klick auf eine Zeile beginnt die
+  Mehrfachauswahl (die Zeile und jede weitere angeklickte bekommen den Haken, ein zweiter nimmt sie heraus; auch der Umsatz, der
+  gerade im Seitenfenster steht), ⇧-Klick wählt alle von der zuletzt gewählten bis zur angeklickten. Ist das Seitenfenster offen,
+  zeigt es dann alle gewählten wie „Beleg hinzufügen …“. Ein Klick irgendwo in die Haken-Spalte setzt den Haken, auch knapp
+  daneben. (umgesetzt in 3.18.106: wie im Finder – ⇧ auf einer gewählten Zeile nimmt die Spanne heraus, auch noch nicht geladene
+  Zeilen zählen mit; ⇧ mit Enter auf einer Zelle wie der ⇧-Klick; die Kopfzeile der Haken-Spalte wie ihr Haken)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
