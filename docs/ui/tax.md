@@ -38,8 +38,8 @@ The figures follow an AfA typed in as soon as its field is left.
 Every category with booked transactions in the year, grouped. For the private entity "Steuerpositionen": the position the user
 assigned to the category (Konten & Regeln → Steuer), else one guessed from the name (e.g. Gehalt → Anlage N, Dividenden → Anlage
 KAP, Spenden → Sonderausgaben, Handwerker → § 35a, Wohnen → nicht abziehbar); rental categories always "Anlage V (Vermietung)" –
-except a property's price, purchase costs and deposit, which stand in a group of their own, "Vermietung: Kauf und Kaution (weder
-Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
+except a property's price, building work that raises its value, purchase costs and deposit, which stand in a group of their own,
+"Vermietung: Kauf, Modernisierung und Kaution (weder Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
 the rest "ohne Zuordnung". For a company "Oberkategorien": grouped by top-level category (the rental categories under the rental
 category's own name). Group rows: position name and its sum.
 Indented rows below: category (A › B; for a company without the top category its group row names), Betrag = its sum in the year, Umsätze = number of transactions. Groups alphabetical, categories by

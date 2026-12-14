@@ -2016,6 +2016,7 @@ class AppTests(_AppBase):
         self.assertEqual(MA.assistant_assign_categories(self.app, [g], "Haushalt / Pflanzen", True)["skipped"], 1)
         self.assertIn(str(g), categorize.load(self.store)["conflicts"])
         # the count: nothing read yet (just signed in) -- none known, nothing kept; read -- counted
+        self.wait_report()                               # a report still being built would read MoneyMoney anew without a state
         led = self.app.ledger; self.app._conflicts_n = None; self.app.ledger = None
         try:
             self.assertEqual(self.call("/api/status")[1]["category_conflicts"], 0)
@@ -11679,7 +11680,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.inner_text(".tabs button.on"), "Ergebnis")
                 acc = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.inv-table tbody tr')].map(tr => [tr.cells[0].innerText.trim(), [...tr.cells].slice(1).map(td => td.innerText.trim())]))")
                 # (a line of loans or of a sale only where there is one: nothing was paid on this loan, so no interest row)
-                self.assertEqual(list(acc), ["Kaufpreis und Einlagen", "Kaufnebenkosten", "Erträge", "Laufende Kosten", "Eigenes Geld", "Wert", "Restschuld",
+                self.assertEqual(list(acc), ["Kauf, Modernisierung, Einlagen", "Kaufnebenkosten", "Erträge", "Laufende Kosten", "Eigenes Geld", "Wert", "Restschuld",
                                              "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
                 self.assertEqual(acc["Erträge"][0], whole(park["lines"]["income"]["total"]))
                 self.assertEqual(acc["Eigenes Geld"][0], whole(park["own"]["total"]))
@@ -11699,7 +11700,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertFalse(pg.query_selector("[data-ex='properties.belongs']"))
                 stake = inv["Beteiligung an Alpha GbR"]
                 acc = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.inv-table tbody tr')].map(tr => [tr.cells[0].innerText.trim(), [...tr.cells].slice(1).map(td => td.innerText.trim())]))")
-                self.assertEqual(acc["Kaufpreis und Einlagen"][0], whole(stake["lines"]["price"]["total"]))
+                self.assertEqual(acc["Kauf, Modernisierung, Einlagen"][0], whole(stake["lines"]["price"]["total"]))
                 self.assertEqual(acc["Wert"][0], whole(stake["value"]))
                 pg.reload(); pg.wait_for_selector(".inv-table")                           # its address opens it again
                 self.assertIn("Beteiligung an Alpha GbR", pg.inner_text("#main .toolbar"))
@@ -13053,9 +13054,10 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
-        "Kontor's own texts: the help, where a tooltip leads": "HELP HELP_AT",
+        "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
+        "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
         "per element of the page, gone with it (the overview's grid watched for its width)": "STACK_ORD KEY_SEEN OV_RO"}.items() for n in names.split()}
     # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
@@ -13203,7 +13205,7 @@ class LockEmptiesTest(unittest.TestCase):
                     for key in sorted(set(base[n]) | set(after[n])):
                         if key not in self.KEEP.get(n, []) and base[n].get(key) != after[n].get(key):
                             left.append("%s%s: %s" % (n, "." + key if key else "", str(after[n].get(key))[:90]))
-                self.assertEqual(left, [], "left in the page after the lock -- emptied by lockWipe (wipeParts), or named in NO_DATA with the reason")
+                self.maxDiff = None; self.assertEqual(left, [], "left in the page after the lock -- emptied by lockWipe (wipeParts), or named in NO_DATA with the reason")
                 self.assertEqual(pg.evaluate("[document.querySelector('#banner').textContent, document.querySelectorAll('.as-pop').length, window.__badge, AS.gen > %d, OFFKEY]" % gen), ["", 0, "cleared", True, None])
                 body = pg.evaluate("document.body.innerHTML")
                 for word in ("Musterbank", "Alpha GbR", "Beteiligung", "geheim", "12.345"):
@@ -13556,7 +13558,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # --- Steuer, the private area: only a loan's interest there -- no rental table, no AfA, the area named once
                 pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
                 names = pg.eval_on_selector_all("#st-ent option", "os => os.map(o => o.textContent)")
-                self.assertEqual(names[:2], ["Privat", "Alpha GbR (Anteil 40 %)"])
+                self.assertEqual(names[:2], ["Privat", "Alpha GbR (vermögensverwaltend, Anteil 40 %)"])       # (its legal form: Bereiche)
                 loose = pg.evaluate("Object.keys(S.DATA.tax.entities.find(e => e.uuid === S.steuerEnt).years[S.steuerJahr].properties_list)")
                 self.assertEqual(loose, ["(Darlehen ohne Objekt)"])              # (what the report gives: the loan's interest, no object)
                 main = pg.inner_text("#main")

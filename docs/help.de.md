@@ -544,7 +544,7 @@ Jedes Konto und jede Kategorie zählt nur in einer Investition – in der, die s
 
 | Zeile | Was sie zeigt |
 |---|---|
-| Kaufpreis und Einlagen | was für die Anlage gezahlt wurde – auch der Teil, den die Bank direkt an den Verkäufer gezahlt hat (er steht zugleich unter „Darlehen ausgezahlt“) |
+| Kauf, Modernisierung, Einlagen | was für die Anlage gezahlt wurde: Kaufpreis, Einlagen, Modernisierung, Anbau oder Umbau – auch der Teil, den die Bank direkt an den Verkäufer gezahlt hat (er steht zugleich unter „Darlehen ausgezahlt“) |
 | Kaufnebenkosten | Notar, Grunderwerbsteuer, Grundbuch, Makler |
 | Verkauf und Entnahmen | was aus der Anlage zurückkam |
 | Erträge, Laufende Kosten | Miete bzw. Ausschüttungen; was die Anlage laufend kostet |

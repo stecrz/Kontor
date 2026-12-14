@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.117 (2026-12-14 22:44)
+- Entwicklung: fix ci – Sperr-Test, Bereichsname, Zeile Kauf/Modernisierung, Konflikt-Test
+
 ## 3.18.116 (2026-12-14 22:37)
 - KI-Assistent: Bezug auf einen Umsatz nennt das Datum nur einmal
 
