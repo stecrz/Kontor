@@ -53,6 +53,7 @@ jobs:
           - {name: "Kalkulationsdarlehen · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_calculations", fixed: "1000"}
           - {name: "Immobilienkalkulation (AfA, Darlehen, Verkauf, Rendite) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_property_calculations", fixed: "1000", minutes: "60"}
           - {name: "Rechtsformen und Steuern · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_taxes", fixed: "1000"}
+          - {name: "Positionen nach Rechtsform · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_forms_and_choices", fixed: "1000"}
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}

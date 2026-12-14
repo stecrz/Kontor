@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.119 (2026-12-14 22:57)
+- Entwicklung: Nachtlauf prüft die Positionen je Rechtsform mit Zufallsfällen
+
 ## 3.18.118 (2026-12-14 22:53)
 - Umsätze & Belege: am selben Tag stehen vorgemerkte Umsätze über den gebuchten
 
