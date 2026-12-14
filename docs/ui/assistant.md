@@ -72,7 +72,8 @@ user's own or a pinned one; a note from the answer when it was not clear whether
 dir das"), "Vergessen: …", "Wieder gemerkt: …", "Nicht gemerkt". "Aus deinen Notizen: …" = the notes the answer rests on (hover: the day noted).
 
 ## assistant.steps — Gedanken und Kennzahlen
-"Gedanken" (folded; "Denkt nach …" while running) holds what the model weighed and the steps it took, e.g. "Liest die Bilanz ·
+"Liest ein … 42 %" while running: how far the model has read what it was given for the next step (the question, the conversation,
+what it looked up) before its first word -- shown where there is much to read. "Gedanken" (folded; "Denkt nach …" while running) holds what the model weighed and the steps it took, e.g. "Liest die Bilanz ·
 Privat"; without thoughts the steps stand as one quiet line. The thoughts are in English, kept short (the model reasons best in it, with
 fewer tokens; each token of thought takes as long as one of the answer); the answer is in Kontor's language. Under the answer, in this order: when it was ready ("heute
 14:32", "gestern 09:10", older with the date), how long it took (from sending the

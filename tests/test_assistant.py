@@ -2086,7 +2086,9 @@ class Tools(_Assist):
 
     def test_question_and_answer(self):
         evs = self.ask("Hallo Kontor")
-        self.assertEqual([e["type"] for e in evs if e["type"] != "delta"], ["status", "status", "done"])
+        kinds = [e["type"] for e in evs if e["type"] != "delta"]
+        self.assertEqual([k for k in kinds if k != "reading"], ["status", "status", "done"])
+        self.assertEqual(kinds[2:-1], ["reading"] * (len(kinds) - 3))          # how far it has read: after "thinking", before the answer
         self.assertEqual(text_of(evs), "Antwort: Hallo Kontor")
         self.assertEqual(evs[-1]["tps"], 42.0)
         self.assertEqual([m["role"] for m in self.a.conv["messages"]], ["user", "assistant"])
@@ -3876,6 +3878,17 @@ class Chats(_Assist):
         names = {t["function"]["name"] for t in req.get("tools") or []}
         self.assertTrue(names)
         self.assertFalse(names & {"show_chart", "open_page", "mark_on_page", "show_transactions", "enter_balances", "set_plan_values", "assign_categories"}, names)
+        # short: only the tools that tell what a place is, a system text of its own -- every token is read before the first word
+        # (the conversation's whole set took a 27B model on a MacBook a minute and more for two sentences)
+        self.assertLessEqual(names, set(A.QUICK_TOOLS))
+        whole = json.loads(json.dumps(self.a._specs(self.a.settings())))
+        chat_size = len(json.dumps(whole)) + len(self.a._system(self.a.settings(), {}))
+        self.assertLess(len(json.dumps(req.get("tools"))) + len(req["messages"][0]["content"]), chat_size * 0.45)
+        for rule in ("Never present a guess as a fact", "[Reference ...]", "Antworte immer auf Deutsch"):
+            self.assertIn(rule, req["messages"][0]["content"])
+        for other in ("Keep your thoughts lean", "show_chart", "Remembering is Kontor's job"):          # rules for what it does not do
+            self.assertNotIn(other, req["messages"][0]["content"])
+        self.assertTrue(req.get("return_progress"))                                 # how far it has read: on the page
         self.assertLessEqual(req["max_tokens"], A.QUICK_TOKENS)
         self.assertEqual(req.get("reasoning_effort"), "none")                       # without thinking ("fast")
         self.assertEqual((self.a.conv["id"], len(self.a.conv["turns"]), len(self.a.chats())), (cid, turns, chats))
@@ -3890,6 +3903,28 @@ class Chats(_Assist):
         # the conversation goes on as before
         self.ask("Weiter", conversation=cid)
         self.assertEqual(len(self.a.chat(cid)["turns"]), turns + 2)
+
+    def test_how_far_it_has_read(self):
+        """Before its first word the model reads all it is given -- with a large model on a MacBook minutes, "Thinking ..." alone said
+        nothing of how far it was: llama.cpp's progress (return_progress) comes to the page as a percentage, rising to 100 -- only
+        where there is much to read (READ_SHOWN), and from what it did not hold yet (cache: from the request before)."""
+        evs = self.ask("Hallo", effort="fast")
+        read = [e["pct"] for e in evs if e["type"] == "reading"]
+        self.assertTrue(read, [e["type"] for e in evs])
+        self.assertEqual((read[-1], read, len(set(read))), (100, sorted(read), len(read)))          # rising, each once
+        self.assertLess(max(i for i, e in enumerate(evs) if e["type"] == "reading"), min(i for i, e in enumerate(evs) if e["type"] == "delta"))
+        # the same question once more in a new conversation: what it held from the request before is not read again -- too little to show
+        self.a.reset()
+        self.assertEqual([e for e in self.ask("Hallo", effort="fast") if e["type"] == "reading"], [])
+        # what llama.cpp says, taken as it comes: nothing for nothing, a broken piece or too little; within 0..100; the same not twice
+        job = A.Job()
+        for bad in (None, "x", {}, {"total": "viel"}, {"total": 400, "cache": 0, "processed": 200}, {"total": 9000, "cache": 8800, "processed": 9000}):
+            self.assertEqual(A._reading(job, bad, -1), -1, bad)
+        self.assertEqual(A._reading(job, {"total": 3000, "cache": 1000, "processed": 1000}, -1), 0)
+        self.assertEqual(A._reading(job, {"total": 3000, "cache": 1000, "processed": 1000}, 0), 0)
+        self.assertEqual(A._reading(job, {"total": 3000, "cache": 1000, "processed": 2000}, 0), 50)
+        self.assertEqual(A._reading(job, {"total": 3000, "cache": 1000, "processed": 5000}, 50), 100)
+        self.assertEqual([e["pct"] for e in job.events if e["type"] == "reading"], [0, 50, 100])
 
     def test_setting_delete_reset_and_never_in_the_log_or_backup(self):
         logs = []
@@ -8083,6 +8118,17 @@ class Browser(unittest.TestCase):
                 self.assertIn("Zeile: " + row, quick); self.assertIn("Erkläre in ein, zwei Sätzen", quick)
                 self.assertEqual(pg.evaluate("AS.msgs.length"), 2); self.assertEqual(app.assistant.conv["id"], cid)
                 self.assertEqual(len(app.assistant.conv["turns"]), 2)
+                # a model that reads slowly: the box says how far it has read before the first word (not only "Thinking ...")
+                slow = os.path.join(os.path.dirname(app.assistant.ai.runtime()["path"]), "read-slow")
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.as-pop') && !QK.job")
+                with open(slow, "w"):
+                    pass
+                try:
+                    menu(pg, "#ref-cell"); pg.click("#ctx button:has-text('Kurz erklären')")
+                    until(pg, "/^Liest ein … \\d+ %$/.test((document.querySelector('.as-pop .as-run') || {}).textContent || '')", 10)
+                    pg.wait_for_selector(".as-pop .as-pop-b .as-t"); until(pg, "!QK.job", 30)
+                finally:
+                    os.remove(slow)
                 pg.click(".as-pop .as-pop-chat"); until(pg, "!document.querySelector('.as-pop') && AS.refs.length === 1")
                 self.assertIn("Kurzerklärung des Assistenten (nicht vom Nutzer, kann falsch sein): Antwort:", pg.evaluate("AS.refs[0].text"))
                 menu(pg, "#ref-cell"); pg.click("#ctx button:has-text('Kurz erklären')"); pg.wait_for_selector(".as-pop")

@@ -35,6 +35,11 @@ first of each, and a made-up "Erfunden" that is in none; record: to names.json):
 (files beside it: notice-says -> answers with that file's text, whatever it is; notice-slow -> takes a minute (the next question, a stop or a deletion ends it), saying so with notice-slowing;
 notice-fails -> the server answers with an error)
 
+Asked with return_progress (as Kontor asks): before its answer, how far it has read the request, as llama.cpp says it (pieces
+with prompt_progress: total, cache, processed) -- the request in tokens (a token for three characters, the tools first, as the
+template has them), cache: what the request before had in common with it from its start. With read-slow beside it: from its start
+(nothing kept), in four steps a second apart (so that a page sees it).
+
 Started with --embedding (the model for finding by meaning): /v1/embeddings only. Each text's embedding (1024 numbers) is made
 of its words -- a word counts by its first five letters, a few words count as the same (SAME: Ferien and Urlaub, Auto and
 Wagen ...) and three times as much; the instruction before a question and the end mark after every text are left out. So texts
@@ -122,6 +127,10 @@ def arg(name, default=None):
 
 # what llama.cpp's help says about --host (b12648, as GitHub's Mac printed it: over several lines)
 SOCK_SAID = HELP.split("--host HOST", 1)[1].split("(env: LLAMA_ARG_HOST)")[0].strip()
+
+
+class State:
+    prompt = ""                 # the request before, as read (what the next has in common with it from its start: its cache)
 
 
 def main():
@@ -353,6 +362,18 @@ def main():
             fin_reason = "stop"
             try:
                 self._send(delta({"role": "assistant", "content": None}))
+                if body.get("return_progress") and noticed is None:          # how far it has read (llama.cpp: return_progress)
+                    prompt = json.dumps(body.get("tools") or [], ensure_ascii=False) + json.dumps(body.get("messages") or [], ensure_ascii=False)
+                    before, State.prompt = State.prompt, prompt
+                    common = next((i for i, (a, b) in enumerate(zip(before, prompt)) if a != b), min(len(before), len(prompt)))
+                    slow = os.path.exists(os.path.join(here, "read-slow"))
+                    total, cache = len(prompt) // 3, 0 if slow else common // 3
+                    for k in range(5):
+                        piece = delta({"role": "assistant", "content": None})
+                        piece["prompt_progress"] = {"total": total, "cache": cache, "processed": cache + (total - cache) * k // 4, "time_ms": 250 * k}
+                        self._send(piece)
+                        if slow and k < 4:
+                            time.sleep(1)
                 names = {t["function"]["name"] for t in body.get("tools") or []}
                 if noticed is not None:
                     if os.path.exists(os.path.join(here, "notice-slow")):

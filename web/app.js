@@ -10570,7 +10570,7 @@ function asMsg(m, i) {
     else if (p.k === 'think' || p.k === 'tool') {          // thoughts and the steps between them: one entry (the first of a run draws it)
       if (j && (parts[j - 1].k === 'think' || parts[j - 1].k === 'tool')) return;
       let e = j; while (e < parts.length && (parts[e].k === 'think' || parts[e].k === 'tool')) e++;
-      h += asSteps(parts.slice(j, e), i, j, m.state === 'run' && e === parts.length);
+      h += asSteps(parts.slice(j, e), i, j, m.state === 'run' && e === parts.length, m);
     }
     else if (p.k === 'entry') h += asEntry(p, (m.parts || []).some(x => x.k === 'batch' && x.state === 'ask' && (x.ids || []).includes(p.id)));
     else if (p.k === 'batch') h += asBatch(p, m);
@@ -10583,7 +10583,7 @@ function asMsg(m, i) {
   });
   // while it runs: the thoughts' own line says "Thinking …" (and opens), the answer's text shows itself growing -- no second line then
   const end = parts[parts.length - 1], busy = end && (end.k === 'text' || ((end.k === 'think' || end.k === 'tool') && (() => { let b = parts.length; while (b && (parts[b - 1].k === 'think' || parts[b - 1].k === 'tool')) b--; return parts.slice(b).some(p => p.k === 'think'); })()));
-  if (m.state === 'run' && !(m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask') && (m.status === 'loading' || !busy)) h += `<div class="as-run"><span class="spin"></span>${t(m.status === 'loading' ? 'ki_laedt_modell' : 'ki_denkt')}</div>`;          // the card of changes waiting for the click: nothing is being thought
+  if (m.state === 'run' && !(m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask') && (m.status === 'loading' || !busy)) h += `<div class="as-run"><span class="spin"></span>${asBusy(m)}</div>`;          // the card of changes waiting for the click: nothing is being thought
   else if (m.state === 'stopped') h += `<div class="as-meta">${t('ki_gestoppt')}</div>`;
   else if (m.meta && m.meta.seconds != null) {
     const mm = m.meta, bits = [mm.at ? fmtZeit(mm.at) : '', asDur(Math.max(0, +mm.seconds || 0)), mm.cut ? t('ki_abgeschnitten') : '', mm.thought != null ? tn('ki_nachgedacht', mm.thought, asN(mm.thought)) : '',
@@ -10595,12 +10595,15 @@ function asMsg(m, i) {
 // Thoughts and the steps between them (what was read, opened, proposed) as one entry: folded, its line names how many steps there
 // were -- and while it is the newest thing of an answer, "Thinking …" with the step under way (becomes "Thoughts" once done).
 // Steps without thoughts: one line.
-function asSteps(run, i, j, now) {
+// what a running answer is at: the model starting, reading what it was given (how far, before its first word -- with a slow model
+// that takes minutes), thinking or writing
+const asBusy = m => m.status === 'loading' ? t('ki_laedt_modell') : m.read != null && m.read < 100 ? t('ki_liest', m.read) : t('ki_denkt');
+function asSteps(run, i, j, now, m) {
   const tools = run.filter(p => p.k === 'tool'), last = run[run.length - 1];
   const step = p => `<div class="as-tool ${esc(p.kind || '')}">${esc(p.label || '')}</div>`;
   if (!run.some(p => p.k === 'think')) return `<div class="as-tool ${esc((tools[tools.length - 1] || {}).kind || '')}" data-ex="assistant.steps">${tools.map(p => esc(p.label || '')).join(' · ')}</div>`;
   const sub = now && last.k === 'tool' ? esc(last.label || '') : tools.length ? esc(tn('ki_schritte', tools.length, tools.length)) : '';
-  return `<details class="as-think${now ? ' now' : ''}" data-ex="assistant.steps" data-m="${i}" data-p="${j}"${run[0].open ? ' open' : ''}><summary>${now ? `<span class="spin"></span>${t('ki_denkt')}` : t('ki_gedanken')}${sub ? `<span class="as-think-s"> · ${sub}</span>` : ''}</summary>`
+  return `<details class="as-think${now ? ' now' : ''}" data-ex="assistant.steps" data-m="${i}" data-p="${j}"${run[0].open ? ' open' : ''}><summary>${now ? `<span class="spin"></span>${m ? asBusy(m) : t('ki_denkt')}` : t('ki_gedanken')}${sub ? `<span class="as-think-s"> · ${sub}</span>` : ''}</summary>`
     + `<div>${run.map(p => p.k === 'tool' ? step(p) : `<p>${esc(p.text).replace(/\n/g, '<br>')}</p>`).join('')}</div></details>`;
 }
 function asHead() {
@@ -11075,6 +11078,7 @@ function asEvent(m, ev, job) {
   if (ev.type === 'status') m.status = ev.state;
   else if (ev.type === 'delta') { if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
   else if (ev.type === 'think') { if (last && last.k === 'think') last.text += ev.text; else m.parts.push({k: 'think', text: ev.text || ''}); }
+  else if (ev.type === 'reading') m.read = ev.pct;          // how far the model has read the request before its first word
   else if (ev.type === 'tool') m.parts.push({k: 'tool', label: ev.label, kind: ev.kind});
   else if (ev.type === 'ui') asUi(ev);
   else if (ev.type === 'entry') m.parts.push(Object.assign({}, ev, {k: 'entry'}));
@@ -11536,6 +11540,7 @@ async function asQuick(ref, x, y) {
         if (ev.type === 'delta') text += ev.text || '';
         else if (ev.type === 'reset') text = '';
         else if (ev.type === 'status' && ev.state === 'loading' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(t('ki_laedt_modell'))}</div>`);
+        else if (ev.type === 'reading' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(ev.pct < 100 ? t('ki_liest', ev.pct) : t('ki_denkt'))}</div>`);
         else if (ev.type === 'error') throw new Error(ev.text || '');
         else if (ev.type === 'done') cut = !!ev.cut;
       }

@@ -698,7 +698,7 @@ Ein Sprachmodell, das nur auf deinem Mac läuft: Du schreibst in normaler Sprach
 
 **Wo**: Das ✦ oben rechts auf jeder Seite (oder ⌘K) öffnet ihn als Fenster neben der Seite – die Seite rückt zur Seite, Tabellen und Grafiken bleiben sichtbar und bedienbar; bei schmalem Fenster und am iPhone liegt er darüber. „KI-Assistent“ im Menü zeigt dieselbe Unterhaltung als ganze Seite; der Doppelpfeil wechselt zwischen beidem. Enter sendet, Umschalt+Enter beginnt eine neue Zeile. **■** (oder Esc im Eingabefeld) stoppt die Antwort sofort. Oben im Fenster stehen **Verläufe**, **Neue Unterhaltung** und der **Denkaufwand** für die nächsten Fragen (je Gerät gemerkt):
 
-- „Schnell“ antwortet sofort.
+- „Schnell“ denkt nicht nach. Lesen muss das Modell trotzdem: Vor jeder Antwort und nach jedem Nachschlagen liest es alles ein, was es dafür bekommt (Frage, bisherige Unterhaltung, Gelesenes) – „Liest ein … 42 %“ zeigt, wie weit es ist. Mit einem großen Modell auf einem MacBook dauert das bei einer langen Unterhaltung eine Minute und mehr; ein schnelles Modell (Einstellungen → KI-Assistent) liest um ein Vielfaches schneller.
 - „Ausgewogen“ denkt mittel lang, und das Modell weiß vorher, wie viel: Kennt es eigene Denkstufen (wie Qwen3.8), nimmt es seine mittlere – ohne Grenze, die mittendrin abschneidet; sonst nennt Kontor ihm vor der Frage eine Grenze von 4.000 Token je Schritt (1 Token ≈ ¾ Wort), auf die es sein Nachdenken einteilt.
 - „Gründlich“ denkt so lange, wie es braucht – besser bei Rechnungen, Vergleichen und Ursachen, aber langsamer.
 

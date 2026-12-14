@@ -238,6 +238,15 @@ anhängen – nie löschen.
   Schritt, steht aber vorher in der Frage (etwa 2.500 Wörter – knapp darunter), damit es sein Nachdenken darauf einteilt; die
   Grenze fängt nur noch ab, was es trotzdem überzieht. Bleibt bei allen Stufen: die Grenze, wo der Kontext nicht mehr reicht
   (sonst würde die Antwort abgeschnitten). (umgesetzt am 2026-11-28, im Changelog „KI-Assistent: Ausgewogen ohne Abschneiden“)
+- **Assistent: „Schnell“ und „Kurz erklären“ wirklich schneller, Fortschritt sichtbar** (Nutzer, 2026-12-14): Auch bei „Schnell“
+  stand minutenlang „Denkt nach …“ (Beispiel: 3 Min. 28 s, 0 Token nachgedacht, 1 Abfrage, 7 Token/s), ohne zu zeigen, wie weit er
+  ist. Befund: Das Nachdenken war es nicht – vor jedem ersten Wort liest das Modell alles ein, was es bekommt (Systemtext,
+  Werkzeuge, Unterhaltung, Nachgelesenes; bei 64k Kontext rund 12.000 Token), beim 27B-Modell auf einem MacBook grob 100 Token/s;
+  dazu schreibt es nur 7 Token/s. „Kurz erklären“ bekam denselben Umfang, aber mit anderen Werkzeugen – llama.cpp konnte nichts
+  wiederverwenden. Daher: Kontor fragt den Fortschritt beim Einlesen ab und zeigt „Liest ein … 42 %“ (im Chat und im Kasten);
+  „Kurz erklären“ bekommt einen eigenen kurzen Systemtext und nur die drei Werkzeuge, die sagen, was eine Stelle ist (rund ein
+  Viertel des Umfangs). Der größte Hebel bleibt das Modell: Qwen3.6 35B-A3B liest und schreibt um ein Vielfaches schneller –
+  wählt der Nutzer selbst (Kontor wechselt nie von selbst). (umgesetzt in 3.18.114)
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.
@@ -1249,7 +1258,7 @@ Fertig, wenn
   `git show 7e7729a:tests/mac_sandbox_probe.py`);
 - **hängendes Modell früher erkennen:** Qwen3.6 35B-A3B kann in llama.cpp nach mehreren Fragen hängen bleiben (dort #22450, keine
   Abhilfe bekannt); Kontor gibt eine Anfrage ohne Antwort erst nach 15 Minuten auf. Offen: über den Fortschritt, den llama.cpp
-  meldet, früher erkennen und das Modell von selbst neu starten;
+  meldet (Kontor fragt ihn ab und zeigt ihn beim Einlesen), früher erkennen und das Modell von selbst neu starten;
 - am iPhone ein Bezug ohne Rechtsklick geht (langes Drücken öffnet dort schon Zeilen);
 - die Suchfelder der Hilfe- und der Umsatzseite auch nach Bedeutung suchen (heute nur im Assistenten);
 - am Mac mit echten Modellen geprüft (siehe „Am echten Gerät prüfen“).

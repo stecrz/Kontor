@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.114 (2026-12-14 22:04)
+- KI-Assistent: zeigt beim Einlesen, wie weit er ist („Liest ein … 42 %“)
+- KI-Assistent: „Kurz erklären“ liest nur noch rund ein Viertel ein – deutlich schneller
+- Entwicklung: Klickpfade im Nachtlauf mit „Kurz erklären“
+
 ## 3.18.113 (2026-12-14 21:49)
 - Umsätze & Belege: Spalte „Beleg“ so schmal wie ihre Überschrift
 

@@ -574,7 +574,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "zurück/vor": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
@@ -1503,10 +1503,11 @@ class Walk:
         if self.js("document.activeElement && document.activeElement.closest('#ctx') === null"):
             self.problem("das Menü des Rechtsklicks hat nicht den Fokus")
         chat = [i for i in items if i in ("Im Chat fragen", "Ask in the chat")]
+        quick = [i for i in items if i in ("Kurz erklären", "Explain briefly")]
         copy = items and ("kopieren" in items[0] or items[0].lower().startswith("copy"))
         row = [i for i in items if i in ("Details", "Auswählen", "Select", "Nicht mehr auswählen", "Deselect")]          # (a row of Umsätze & Belege)
         rid = self.js("(() => { const r = (document.querySelector('[data-cp]') || document.body).closest('#ums-table tbody tr[data-id]'); return r ? +r.dataset.id : null; })()")
-        how = self.rnd.choice((["chat", "chat"] if chat else []) + ["Esc"] + (["Enter"] if copy else []) + (["row"] if row and rid is not None else []))
+        how = self.rnd.choice((["chat", "chat"] if chat else []) + (["quick"] if quick else []) + ["Esc"] + (["Enter"] if copy else []) + (["row"] if row and rid is not None else []))
         self.note(how)
         if how == "row":
             pick, was = self.rnd.choice(row), self.js("i => S.sel.has(i)", rid)
@@ -1517,6 +1518,22 @@ class Walk:
             elif pick != "Details" and not self.until("([i, w]) => S.sel.has(i) !== w", 3, [rid, was]):
                 self.problem("„%s“ im Menü der Zeile ändert die Auswahl nicht" % pick)
             self.settle()
+        elif how == "quick":
+            # "Kurz erklären": a small box at the pointer -- "Liest ein … %" or "Denkt nach …" while it runs, then the answer;
+            # inside the window, over nothing it hides by mistake (check), and Esc closes it and ends the answer
+            self.pg.locator("#ctx button", has_text=quick[0]).click(timeout=4000)
+            if not self.until("!!document.querySelector('.as-pop')", 3):
+                self.problem("„Kurz erklären“ öffnet keinen Kasten")
+                return self.check()
+            if not self.until("!!document.querySelector('.as-pop .as-pop-b .as-t, .as-pop .as-pop-b .banner, .as-pop .as-pop-b .muted') && !QK.job", 30):
+                self.problem("„Kurz erklären“ antwortet nicht: %s" % self.js("(document.querySelector('.as-pop .as-pop-b') || {}).textContent || ''")[:80])
+            elif self.js("!!document.querySelector('.as-pop .as-pop-b .banner')"):
+                self.problem("„Kurz erklären“ meldet einen Fehler: %s" % self.js("document.querySelector('.as-pop .as-pop-b').textContent")[:120])
+            self.count["Kurzerklärungen"] += 1
+            self.check()
+            self.pg.keyboard.press("Escape")
+            if not self.until("!document.querySelector('.as-pop') && !QK.job", 3):
+                self.problem("Esc schließt den Kasten der Kurzerklärung nicht")
         elif how == "Esc":
             self.pg.keyboard.press("Escape")
             if not self.until("!document.querySelector('#ctx')", 2):
