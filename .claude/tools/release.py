@@ -28,8 +28,9 @@ a slow machine. One test file per run, up to four side by side (KONTOR_CHECK_JOB
 background and are kept per state of the files: a call waits at most ~9 minutes; still running -> "läuft noch", the same command
 again waits on -- also when main moved meanwhile: the check runs to its end, then the work goes onto the newer main. On a newer
 main the same own change is not checked from scratch: the code checks, the test for personal data and of the rest what the newer
-versions touch as well, and the tests of own files that name a part they changed (since_green, named_parts); all again when a
-file both changed or what picks the checks changed. A red run does not stop the others: all failures at once.
+versions touch as well (a file both changed and merged by Git among them), and the tests of own files that name a part they
+changed (since_green, named_parts); all again when the own lines differ (a conflict resolved otherwise than keeping both) or what
+picks the checks changed. A red run does not stop the others: all failures at once.
 
 A conflict while rebasing: the files are named, the rebase stays open -- resolve (keep both sides), `git add`,
 `git rebase --continue`, run the same command again. However a call ends between writing the version and the push's answer
@@ -67,6 +68,8 @@ SENDING = os.path.join(GIT_DIR, "kontor-sending")                # the version t
 PY = os.path.expanduser("~/kontor-venv/bin/python") if os.path.exists(os.path.expanduser("~/kontor-venv/bin/python")) else sys.executable
 PY39 = os.path.expanduser("~/py39/bin/python")
 OWN = ("VERSION", "CHANGELOG.md")                                   # written by this script only
+ROADMAP = "ROADMAP.md"
+NUMBER_LATER = "umgesetzt in dieser Version"                       # in ROADMAP.md: the number set by send() -- no version of its own for it
 CALC = tuple("src/finance/%s.py" % m for m in ("rules", "model", "report", "core", "realestate", "tax", "investments")) + ("tests/test_fuzz.py",)   # money logic: more random cases
 STARTER = ("kontor.py", "src/update/pyboot.py", "tests/test_python.py")       # what Apple's Python 3.9 runs
 HELP_SEARCH = ("docs/help.de.md", "docs/help.en.md", "tests/search_words.json", "tests/test_findable.py")  # the help page's search: in a browser
@@ -154,29 +157,55 @@ def blobs(rev, files):
     return found
 
 
+def own_lines(base, tree, path, new_blob):
+    """The lines the own change takes out of `path` and puts in (`git diff -U0`, without where they stand and without the lines
+    around them): the same after a rebase in which Git merged the file without a conflict -- only main's lines are new there.
+    A binary file: its blob."""
+    d = subprocess.run(["git", "-C", ROOT, "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", base, tree, "--", path],
+                       capture_output=True, timeout=120).stdout                      # (bytes: a file in another encoding too)
+    if re.search(rb"^Binary files ", d, re.M):
+        return "bin:" + new_blob
+    lines = d.splitlines()
+    first = next((i for i, x in enumerate(lines) if x.startswith(b"@@")), len(lines))       # the file's header before it
+    keep = [x for x in lines[first:] if x[:1] in (b"+", b"-")]
+    return hashlib.sha1(b"\n".join(keep)).hexdigest()[:16]
+
+
 def own_state(files, tree, base):
     """The own change exactly: per changed file its blob on the main below the work and in the checked state ("" where it does
-    not exist). The checked state is that main with these files as they are here -- nothing else differs."""
+    not exist), and its own lines (own_lines). The checked state is that main with these files as they are here -- nothing
+    else differs."""
     old, new = blobs(base, files), blobs(tree, files)
-    return {f: [old.get(f, ""), new.get(f, "")] for f in files}
+    return {f: [old.get(f, ""), new.get(f, ""), own_lines(base, tree, f, new.get(f, ""))] for f in files}
 
 
 def since_green(own, extra, main):
-    """The files main changed since the last green check -- if that check had the same own change (every own file the same on
-    main then and now, and the same here) and the same --tests: the state checked then was that main with the own files, the
-    state now is this main with the same own files, so only those files differ. None: check everything (nothing green yet,
-    the own change differs -- a conflict resolved, a file both changed --, or what picks the checks changed on main)."""
+    """The files main changed since the last green check -- if that check had the same own change and the same --tests: every
+    own file the same on main then and now and the same here, or one main changed too that Git merged without a conflict (the
+    same own lines in it, own_lines: only main's lines are new). The state checked then was that main with the own change, the
+    state now is this main with the same own change: only main's files differ -- the shared ones among them, whose tests run
+    again by the same rule (a file both changed once meant all again -- but three of four overtakings share one: ROADMAP.md,
+    web/app.js, the page tests -- and nearly every overtaking began the whole check anew). None: check everything
+    (nothing green yet, the own change differs -- a conflict resolved otherwise than keeping both, changed further --, or what
+    picks the checks changed on main)."""
     try:
         with open(GREEN, encoding="utf-8") as f:
             green = json.load(f)
     except (OSError, ValueError):
         return None
-    if green.get("extra") != extra or green.get("own") != own or not green.get("main"):
+    was = green.get("own")
+    if green.get("extra") != extra or not isinstance(was, dict) or set(was) != set(own) or not green.get("main"):
         return None
     if git("merge-base", "--is-ancestor", green["main"], main).returncode != 0:
         return None
     delta = [f for f in git("diff", "-z", "--no-renames", "--name-only", green["main"], main).stdout.split("\0") if f]   # (renamed: the old name too)
-    return None if any(f in FULL_AGAIN for f in delta) else delta
+    if any(f in FULL_AGAIN for f in delta):
+        return None
+    for f, now in own.items():
+        then = was[f]
+        if then != now and not (f in delta and len(then) == 3 and then[2] == now[2]):
+            return None
+    return delta
 
 
 def named_parts(files, delta):
@@ -571,10 +600,32 @@ def changelog(version, points):
         f.write(text)
 
 
-def back_to_wip():
+def number_roadmap(version, back=False):
+    """ROADMAP.md: NUMBER_LATER -> "umgesetzt in <version>" (back: the other way, for a version that did not get out -- its
+    number is new, no line on main can name it). Before, a chat learnt the number only from the push and brought it in with
+    a version of its own ("roadmap: ... came in X"): one in twenty versions, each a run on GitHub and an overtaking for the
+    others. -> whether the file changed."""
+    path = os.path.join(ROOT, ROADMAP)
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return False
+    done = "umgesetzt in " + version
+    new = re.sub(re.escape(done) + r"(?!\d)", NUMBER_LATER, text) if back else text.replace(NUMBER_LATER, done)
+    if new == text:
+        return False
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(new)
+    return True
+
+
+def back_to_wip(version=""):
     """The version commit -- or the own work with VERSION and changelog already written -- back to plain own work (both files
-    as on the main below it)."""
+    as on the main below it, the roadmap's number for `version` back to NUMBER_LATER)."""
     git("checkout", "HEAD~1", "--", *OWN, check=True)
+    if version and number_roadmap(version, back=True):
+        git("add", ROADMAP, check=True)
     git("commit", "--amend", "-q", "--no-verify", "-m", "wip", check=True)
 
 
@@ -611,10 +662,11 @@ def leftover():
                      "(von Hand gemacht?) – es ersetzt ihn nicht ungefragt. VERSION und CHANGELOG.md schreibt nur dieses Skript: "
                      "`git checkout HEAD~1 -- VERSION CHANGELOG.md && git commit --amend -m wip` (deine übrigen Änderungen darin "
                      "bleiben), dann denselben Befehl erneut – die Punkte als Argumente." % out("log", "-1", "--format=%s")[:80], 4)
-            back_to_wip()
+            back_to_wip(m.group(1))
             say("Ein liegen gebliebener Versions-Commit (%s, nie veröffentlicht) ist zurückgenommen – deine Arbeit darin ist unverändert." % m.group(1))
     elif sending and out("status", "--porcelain", "--", *OWN):
         git("checkout", "HEAD", "--", *OWN, check=True)
+        number_roadmap(sending, back=True)
         say("VERSION und Changelog eines abgebrochenen Laufs (%s, nie veröffentlicht) sind zurückgenommen – deine Arbeit ist unverändert." % sending)
     forget(SENDING)
 
@@ -631,11 +683,12 @@ def send(version, subject, points, by, seen, stale):
         with open(os.path.join(ROOT, "VERSION"), "w", encoding="utf-8") as f:
             f.write(version + "\n")
         changelog(version, points)
+        numbered = number_roadmap(version)
         wrong = written_right()
         if wrong:
             stop("Prüfung fehlgeschlagen mit VERSION %s und ihrem Changelog-Abschnitt:\n%s\n(alles: %s)\nNicht veröffentlicht. "
                  "Beheben, dann denselben Befehl erneut." % (version, wrong, LOG), 1)
-        git("add", *OWN, check=True)
+        git("add", *(OWN + ((ROADMAP,) if numbered else ())), check=True)
         body = [by] + (["Ohne neuen Fall im Nachtlauf: " + WHY["night"]] if WHY["night"] else []) + ["Test entfernt: " + w for w in WHY["gone"]]
         git("commit", "--amend", "-q", "--no-verify", "-m", "%s: %s" % (version, subject), "-m", "\n".join(body), check=True)
         try:
@@ -664,7 +717,7 @@ def send(version, subject, points, by, seen, stale):
         return r.stderr.strip()[-600:] or "abgelehnt"
     finally:
         if not is_out:
-            back_to_wip()
+            back_to_wip(version)
         forget(SENDING)
 
 

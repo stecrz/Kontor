@@ -9,14 +9,20 @@ entstand, holen, daraufsetzen (`rebase`), prüfen, Nummer aus dem frisch geholte
 daraufgesetzt, wieder geprüft, nächste Nummer. `VERSION` und `CHANGELOG.md` werden nie zusammengeführt – sie entstehen neu.
 
 Nach dem Daraufsetzen wird nicht alles neu geprüft: War dieselbe eigene Änderung auf einem älteren `main` grün
-(`.git/kontor-checks/green.json`: jener `main`, je eigene Datei ihr Stand dort und hier, `--tests`), unterscheidet sich der neue
-Stand vom geprüften nur in den Dateien der neuen Versionen (umbenannte mit altem und neuem Namen). Dann laufen die Code-Checks,
+(`.git/kontor-checks/green.json`: jener `main`, je eigene Datei ihr Stand dort und hier und ihre eigenen Zeilen, `--tests`),
+unterscheidet sich der neue Stand vom geprüften nur in den Dateien der neuen Versionen (umbenannte mit altem und neuem Namen) –
+auch eine Datei, die beide geändert haben und die Git ohne Konflikt zusammengeführt hat: ihre eigenen Zeilen sind dieselben
+(`own_lines`: was die eigene Änderung herausnimmt und hineinsetzt, ohne Lage und Umgebung), neu sind darin nur die Zeilen von
+`main`; sie zählt zu den Dateien der neuen Versionen. Dann laufen die Code-Checks,
 `test_privacy` und von den übrigen die, die auch diese Dateien berühren (`tests/affected.py` für beide; ebenso 400 Zufallsfälle,
 Starter, Hilfesuche, `--tests`), dazu alle Tests jeder eigenen Datei, die einen Teil des Programms nennt, den die neuen Versionen
 geändert, umbenannt oder entfernt haben (`named_parts`: was die eigene Änderung davon nutzt, kann weg sein) – der Rest bleibt grün
 nach derselben Regel, nach der die Tests überhaupt gewählt werden; GitHub prüft nach dem Push ohnehin alles. Alles neu,
-wenn eine Datei beide geändert haben (auch ohne Konflikt zusammengeführt), ein Konflikt gelöst wurde oder sich auf `main` geändert hat,
-was die Prüfungen wählt (`FULL_AGAIN`: `tests/affected.py`, `tests/conftest.py`, `release.py`). Rückt `main` weiter, während die
+wenn die eigenen Zeilen anders sind als bei der grünen Prüfung (ein Konflikt anders gelöst als mit beiden Seiten wörtlich, weiter
+geändert) oder sich auf `main` geändert hat, was die Prüfungen wählt (`FULL_AGAIN`: `tests/affected.py`, `tests/conftest.py`,
+`release.py`). Anlass der gemeinsamen Dateien: drei von vier Überholungen teilen eine Datei (meist `ROADMAP.md`, `web/app.js`,
+`tests/test_e2e.py`) – „alles neu“ für jede davon begann fast jede Überholung von vorn, während die nächste Version kam (im Mittel
+alle 23 min eine). Rückt `main` weiter, während die
 Prüfung noch läuft (Ausgang 5, derselbe Befehl erneut), läuft sie zu Ende, statt neu zu beginnen; erst dann setzt das Skript auf und
 prüft nach. Was zusammengeführt wird und wie gesperrt wird, ändert das nicht. Anlass: fünf fremde Versionen in einer Stunde
 starteten eine 45-minütige Prüfung fünfmal von vorn.

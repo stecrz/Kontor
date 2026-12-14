@@ -17,7 +17,7 @@ lokal, nichts nach außen; die KI schlägt nur vor, ausgeführt wird erst nach d
 bestätigte Regel). Ausführlich mit Leitlinien, Entscheidungen, Reihenfolge und Offenem: oben in `ROADMAP.md`. Vom Nutzer
 entschiedene Änderungen an den Regeln unten stehen dort unter „Entschieden“; sie gelten, sobald umgesetzt, und kommen dann hierher.
 Ziel, Leitlinien, „Entschieden“ und „Offen“ ändert nur der Nutzer (oder ein Chat auf seinen Wunsch); bei Konflikten immer erhalten.
-Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach der Umsetzung „(umgesetzt in X.Y.Z)“ anhängen. `GoalTests` in `tests/test_rules.py` hält nur das Gerüst fest – die vier Überschriften und die Kernsätze von Ziel und Leitlinien –, nicht jeden Eintrag: erhalten bleibt er nur, wenn niemand ihn löscht.
+Entschiedenes nie löschen – auch Abgelehntes, immer mit dem Grund –, nach der Umsetzung „(umgesetzt in dieser Version)“ anhängen (die Nummer setzt `release.py` beim Veröffentlichen – keine eigene Version dafür). `GoalTests` in `tests/test_rules.py` hält nur das Gerüst fest – die vier Überschriften und die Kernsätze von Ziel und Leitlinien –, nicht jeden Eintrag: erhalten bleibt er nur, wenn niemand ihn löscht.
 
 ## Arbeitsweise
 - **GitHub ist das einzige Gedächtnis**: Jeder künftige Chat kennt nur, was im Repo steht. Deshalb kommt mit derselben Version

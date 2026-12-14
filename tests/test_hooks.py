@@ -1545,6 +1545,51 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(code, 0, out); self.assertIn("1.0.3 veröffentlicht", out)
         self.assertEqual((self.main_file("app.py"), self.main_file("VERSION")), ("A = 1\nB = 3", "1.0.3")); self.assertNotIn("von Hand", self.main_file("CHANGELOG.md"))
 
+    def test_the_roadmap_gets_the_number_that_went_out(self):
+        # "(umgesetzt in dieser Version)" in ROADMAP.md: the script sets the number it publishes -- before, a chat learnt it from
+        # the push and brought it in with a version of its own ("roadmap: ... came in X", one in twenty versions, each a run on
+        # GitHub and an overtaking for the others). A version that does not get out takes its number back -- also one killed
+        # outright or killed before its commit -- and the next try sets its own; a line of another chat with that number stays
+        later, top, old = "umgesetzt in dieser Version", "# Fahrplan\n\n", "- Alt (umgesetzt in 1.0.0)\n"
+        self.write(self.a, {"ROADMAP.md": top + old + "- Eins (%s)\n" % later})
+        code, out = self.release(self.a, "one", "Entwicklung: eins", "--by", "Claude X: l")
+        self.assertEqual(code, 0, out); self.assertIn("1.0.1 veröffentlicht", out)
+        self.assertEqual(self.main_file("ROADMAP.md"), (top + old + "- Eins (umgesetzt in 1.0.1)").strip())
+        self.assertEqual(self.state(self.a)[2], "")
+        # killed outright while it pushes: its commit lies there with 1.0.2 -- and another chat publishes 1.0.2 meanwhile
+        self.write(self.a, {"ROADMAP.md": top + old + "- Eins (umgesetzt in 1.0.1)\n- Zwei (%s)\n" % later,
+                            ".githooks/pre-push": "#!/bin/sh\nkill -KILL $(ps -o ppid= -p $PPID)\nsleep 1\nexit 1\n"})
+        code, out = self.release(self.a, "two", "Entwicklung: zwei")
+        self.assertEqual(code, -9, out); self.assertIn("- Zwei (umgesetzt in 1.0.2)", self.git(self.a, "show", "HEAD:ROADMAP.md"))
+        self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.b, {"ROADMAP.md": top + "- Drei (%s)\n" % later + old + "- Eins (umgesetzt in 1.0.1)\n"})
+        self.assertEqual(self.release(self.b, "three", "Entwicklung: drei", "--by", "Claude Y: l")[0], 0)
+        self.git(self.a, "checkout", "origin/main", "--", ".githooks/pre-push")
+        code, out = self.release(self.a, "two", "Entwicklung: zwei")
+        self.assertEqual(code, 0, out); self.assertIn("(1.0.2, nie veröffentlicht) ist zurückgenommen", out); self.assertIn("1.0.3 veröffentlicht", out)
+        self.assertEqual(self.main_file("ROADMAP.md"), (top + "- Drei (umgesetzt in 1.0.2)\n" + old + "- Eins (umgesetzt in 1.0.1)\n"
+                                                        "- Zwei (umgesetzt in 1.0.3)").strip())
+        # killed before its commit, while the tests that read the new VERSION run: VERSION, changelog and the roadmap's number
+        # written, nothing committed -- taken back by the next call, then the number that goes out
+        mark = os.path.join(self.dir, "mark")
+        self.write(self.a, {"ROADMAP.md": self.main_file("ROADMAP.md") + "\n- Vier (%s)\n" % later,
+                            "tests/test_rules.py": "import os\nimport signal\nimport unittest\n\nimport app\n\n\ndef test_ok():\n    assert app.A == 1\n\n\n"
+                            "class HighlightsTests(unittest.TestCase):\n    def test_overview(self):\n        with open(os.path.join(os.path.dirname(__file__), '..', 'VERSION')) as f:\n"
+                            "            version = f.read().strip()\n        if version == '1.0.4' and not os.path.exists(%r):\n"
+                            "            open(%r, 'w').close()\n            os.kill(os.getppid(), signal.SIGKILL)\n" % (mark, mark)})
+        code, out = self.release(self.a, "four", "Entwicklung: vier")
+        self.assertEqual(code, -9, out); self.assertTrue(os.path.exists(mark))
+        with open(os.path.join(self.a, "ROADMAP.md"), encoding="utf-8") as f:
+            self.assertIn("- Vier (umgesetzt in 1.0.4)", f.read())
+        self.write(self.b, {"other.txt": "y\n"})
+        self.assertEqual(self.release(self.b, "other", "Entwicklung: y")[0], 0)
+        code, out = self.release(self.a, "four", "Entwicklung: vier")
+        self.assertEqual(code, 0, out); self.assertIn("abgebrochenen Laufs (1.0.4, nie veröffentlicht) sind zurückgenommen", out)
+        self.assertIn("1.0.5 veröffentlicht", out)
+        roadmap = self.main_file("ROADMAP.md")
+        self.assertIn("- Vier (umgesetzt in 1.0.5)", roadmap); self.assertIn("- Drei (umgesetzt in 1.0.2)", roadmap); self.assertNotIn(later, roadmap)
+        self.assertEqual(self.state(self.a)[2], "")
+
     def test_tests_named_as_in_a_shell_and_a_checkout_that_is_a_worktree(self):
         # --tests "… -k 'a or b'": the value was split at every blank ("file or directory not found: or") -- it is split as a shell does
         self.write(self.a, {"app.py": "A = 1\nB = 2\n"})
@@ -1633,17 +1678,36 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(self.runs(runs), ["both"])                           # test_app: green before, the newer version does not touch it
         self.assertIn("nur nachgeprüft", out); self.assertIn("nicht berührt: test_app", out)
         self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 5\n\n\n\n\nZ = 0", "C = 2"))
-        # a file both changed (merged by Git without a conflict): the own change is not the one that was green -- all again
+        # a file both changed, merged by Git without a conflict (the own lines in it the same, only main's are new): it counts as
+        # one of the newer versions' files -- its tests again, the rest stays green. Three of four overtakings share a file
+        # (ROADMAP.md, web/app.js, the page tests); "all again" for each of them began nearly every overtaking from scratch
         self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
-        self.write(self.a, {"app.py": "A = 1\nB = 6\n\n\n\n\nZ = 0\n"})
+        self.write(self.a, {"app.py": "A = 1\nB = 6\n\n\n\n\nZ = 0\n", "other.py": "C = 3\n"})
         self.assertEqual(self.release(self.a, "--check", env=env)[0], 0)
         self.write(self.b, {"app.py": "A = 1\nB = 5\n\n\n\n\nZ = 9\n"})
         self.assertEqual(self.release(self.b, "z nine", "Entwicklung: z", env=env)[0], 0)
         self.runs(runs)
         code, out = self.release(self.a, "b six", "Bilanz: B sechs", env=env)
-        self.assertEqual(code, 0, out); self.assertIn("1.0.5 veröffentlicht", out); self.assertNotIn("nur nachgeprüft", out)
-        self.assertEqual(self.runs(runs), ["app", "both"])
-        self.assertEqual(self.main_file("app.py"), "A = 1\nB = 6\n\n\n\n\nZ = 9")
+        self.assertEqual(code, 0, out); self.assertIn("1.0.5 veröffentlicht", out); self.assertIn("nur nachgeprüft", out)
+        self.assertEqual(self.runs(runs), ["app", "both"]); self.assertIn("nicht berührt: test_other", out)
+        self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 6\n\n\n\n\nZ = 9", "C = 3"))
+        # a conflict in a file both changed, resolved by changing the own lines (both meant, one line each): not the own change
+        # that was green -- all again
+        self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
+        self.write(self.a, {"app.py": "A = 1\nB = 7\n\n\n\n\nZ = 9\n", "other.py": "C = 4\n"})
+        self.assertEqual(self.release(self.a, "--check", env=env)[0], 0)
+        self.write(self.b, {"app.py": "A = 1\nB = 8\n\n\n\n\nZ = 9\n"})
+        self.assertEqual(self.release(self.b, "b eight", "Entwicklung: acht", env=env)[0], 0)
+        code, out = self.release(self.a, "b seven", "Bilanz: B sieben", env=env)
+        self.assertEqual(code, 3, out); self.assertIn("app.py", out)
+        self.write(self.a, {"app.py": "A = 1\nB = 8\nB7 = 7\n\n\n\n\nZ = 9\n"})
+        self.git(self.a, "add", "app.py")
+        subprocess.run(["git", "rebase", "--continue"], cwd=self.a, env=dict(ENV, GIT_EDITOR="true"), check=True, capture_output=True)
+        self.runs(runs)
+        code, out = self.release(self.a, "b seven", "Bilanz: B sieben", env=env)
+        self.assertEqual(code, 0, out); self.assertNotIn("nur nachgeprüft", out)
+        self.assertEqual(self.runs(runs), ["app", "both", "other"])
+        self.assertEqual(self.main_file("app.py"), "A = 1\nB = 8\nB7 = 7\n\n\n\n\nZ = 9")
         # what picks the checks changed on main (tests/affected.py): all again, too
         self.git(self.b, "pull", "-q", "--rebase", "origin", "main")
         self.write(self.a, {"app.py": "A = 1\nB = 7\n\n\n\n\nZ = 9\n"})

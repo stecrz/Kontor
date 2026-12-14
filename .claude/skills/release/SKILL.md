@@ -11,7 +11,8 @@ description: Jede Änderung an Kontor abschließen – mitpflegen, mit .claude/t
    (`CLAUDE.md`): Texte und Tooltips de + en, `docs/ui` + `data-ex`, deutsche Hilfe nur im betroffenen Abschnitt und nur, wenn sich
    Bedienung oder Verhalten ändert (neuer Abschnitt: im Englischen gleich Überschrift, Anker und ein Satz). **Nicht** in kleinen
    Versionen: englische Hilfe, README, Bilder, `HIGHLIGHTS.md` – das macht der große Sprung (Skill `major`). Erledigtes aus
-   `ROADMAP.md` streichen. Oberfläche geändert: Skill `ui-check`. Neue Tests für die Änderung gehören dazu, auch Fälle im
+   `ROADMAP.md` streichen; an Entschiedenes „(umgesetzt in dieser Version)“ – die Nummer setzt `release.py` beim Veröffentlichen
+   (auch nach einem Überholen die richtige), nie eine eigene Version nur für die Nummer. Oberfläche geändert: Skill `ui-check`. Neue Tests für die Änderung gehören dazu, auch Fälle im
    Nachtlauf; kein Test wird gelöscht (`CLAUDE.md`, Prüfen – `release.py` prüft beides).
 2. **Unabhängig prüfen** nur bei neuen Wegen nach außen, Schreiben nach MoneyMoney, Zugang oder Daten: Agent `reviewer` mit dem
    Diff und den geänderten Funktionen im Auftrag; Befunde beheben oder begründet verwerfen.

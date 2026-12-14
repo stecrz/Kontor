@@ -1108,8 +1108,24 @@ anhängen – nie löschen.
   zeigt es dann alle gewählten wie „Beleg hinzufügen …“. Ein Klick irgendwo in die Haken-Spalte setzt den Haken, auch knapp
   daneben. (umgesetzt in 3.18.106: wie im Finder – ⇧ auf einer gewählten Zeile nimmt die Spanne heraus, auch noch nicht geladene
   Zeilen zählen mit; ⇧ mit Enter auf einer Zelle wie der ⇧-Klick; die Kopfzeile der Haken-Spalte wie ihr Haken)
+- **Parallele Chats schneller** (Nutzer, 2026-12-14: „dauert alles super lange … danach wird ewig gewartet und andere können
+  nicht pushen?“; sein Vorschlag: konfliktfrei daraufgesetzt gleich veröffentlichen, Rotes auf GitHub behebt der nächste Chat):
+  Nach dem Push wartet kein Chat, und keiner sperrt einen anderen. Die Zeit ging in die Neuprüfung nach dem Überholen – drei von
+  vier Überholungen teilen eine Datei (meist `ROADMAP.md`, `web/app.js`, `tests/test_e2e.py`), jede davon hieß „alles neu“, während
+  im Mittel alle 23 min die nächste Version kam –, in Versionen nur für die Nummer im Fahrplan (jede zwanzigste) und in GitHubs
+  Warteschlange hinter dem Nachtlauf (siehe Offen). Umgesetzt: eine Datei, die beide geändert haben und die Git ohne Konflikt
+  zusammenführt, zählt wie eine der neuen Versionen – nur ihre Tests noch einmal, alles neu nur, wenn die eigenen Zeilen anders
+  sind; die Nummer im Fahrplan setzt `release.py` (Platzhalter „dieser Version“ nach „umgesetzt in“). Abgewandelt: gar keine
+  Nachprüfung nach konfliktfreiem Daraufsetzen – Git erkennt nur Textkonflikte, keine logischen (eine Funktion umbenannt, die
+  eigene Änderung ruft den alten Namen); die Nachprüfung der gemeinsamen Dateien kostet Minuten, ein roter `main` Stunden, solange
+  GitHubs Läufe hinter dem Nachtlauf warten. (umgesetzt in 3.18.107)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Nachtlauf belegt GitHubs Rechner tagsüber** (2026-12-14): GitHub startet ihn 13–15 h zu spät, also nachmittags, und er
+  belegt mit seinen Jobs alle 20 Rechner, die GitHub einem öffentlichen Repo gleichzeitig gibt, rund 4 h – so lange warten die
+  Tests jeder Version (am 14.12. acht Versionen über 2 h); Rotes kommt Stunden später an, weitere Versionen bauen darauf.
+  Empfehlung: höchstens 12 Jobs gleichzeitig (`max-parallel`), dafür je Zufallsjob 140 statt 170 min – rund 18 % weniger neue
+  Zufallsfälle, Dauer knapp 5 statt rund 4 h (Grenze 5 h); die Tests jeder Version starten sofort. Sonst: hinnehmen.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.

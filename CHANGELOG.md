@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.107 (2026-12-14 20:40)
+- Entwicklung: nach dem Überholen nur die Tests gemeinsam geänderter Dateien neu prüfen, nicht alles
+- Entwicklung: die Versionsnummer im Fahrplan setzt release.py – keine eigene Version mehr dafür
+
 ## 3.18.106 (2026-12-14 20:23)
 - Umsätze & Belege: mehrere Umsätze mit ⌘- oder ⇧-Klick wählen; ein offenes Seitenfenster zeigt dann die Auswahl
 - Umsätze & Belege: Klick irgendwo in die Haken-Spalte setzt den Haken
