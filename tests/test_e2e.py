@@ -1995,6 +1995,158 @@ class AppTests(_AppBase):
         return ({t.name: t.id for t in self.app.ledger.txs if t.name in names}, {t["id"]: t for t in MockBridge.state["txs"]},
                 lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "set" and w[2] is not None])
 
+    def test_changes_wait_while_moneymoney_is_closed(self):
+        """MoneyMoney closed: what you assign waits in Kontor (counts at once, "ausstehend" under Eingetragen) and is written
+        in the background once MoneyMoney runs -- each only over what MoneyMoney showed when you assigned (changed there by hand
+        meanwhile: a conflict, nothing written). A second change for the same transaction before it is written: asked first
+        (MoneyMoney shows X, Y is planned), the newest counts once you say so. Withdrawn while it waits: nothing in MoneyMoney;
+        taken back while MoneyMoney is closed: waits the same way (user, 2026-12-14)."""
+        import mm_bridge
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 10, 21), -81.0, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 10, 22), -82.0, "Saegewerk Nord", "Säge")])
+        a, b, c = tid["Eisenkrause"], tid["Zangenmeier"], tid["Saegewerk Nord"]
+        real_read = MockBridge.export_transactions
+
+        def closed(on):
+            MockBridge.export_transactions = (lambda self, *x, **k: (_ for _ in ()).throw(mm_bridge.MoneyMoneyNotRunning("not running"))) if on else real_read
+            self.app.mm_ready = (lambda: False) if on else (lambda: True)
+        assign = lambda ids, cat, **more: self.call("/api/categories/assign", dict({"ids": ids, "category": cat, "background": True}, **more))[1]["mm"]
+        written = lambda: self.call("/api/categories/written")[1]
+        pending = lambda: [(x["id"], x["old"], x["new"], x["back"]) for x in written()["items"] if x["pending"]]
+        open_ids = lambda: {i for g in self.call("/api/categories/unassigned")[1]["groups"] for i in g["ids"]}
+        try:
+            closed(True)
+            n = len(sets())
+            m = assign([a, b, c], "Haushalt / Werkzeug")
+            self.assertEqual((m["later"], m["written"], m["queued"], m["mm_running"], m["pending"]), (3, 0, True, False, []))
+            self.assertTrue(self.app.writing_done(30))
+            self.assertEqual(len(sets()), n)                                       # nothing reached MoneyMoney
+            self.assertFalse({a, b, c} & open_ids())                                 # ... and counts in Kontor at once
+            self.assertEqual(sorted(pending()), sorted((i, "", "Haushalt / Werkzeug", False) for i in (a, b, c)))
+            self.assertEqual((written()["pending"], written()["mm_running"]), (3, False))
+            self.assertGreater(self.app._write_retry, 0)                             # looked at again: written once MoneyMoney runs
+            # the same once more: nothing to ask; another one: asked first -- what MoneyMoney shows and what is planned
+            self.assertEqual((assign([a], "Haushalt / Werkzeug")["pending"], assign([a], "Haushalt / Werkzeug")["later"]), ([], 1))
+            m = assign([a], "Haushalt / Garten")
+            self.assertEqual((m["pending"], m["later"]), ([{"id": a, "mm": "", "k": "Haushalt / Werkzeug"}], 0))
+            self.assertEqual(categorize.load(self.store)["assignment"][str(a)]["k"], "Haushalt / Werkzeug")     # unchanged until you say so
+            m = assign([a], "Haushalt / Garten", replace=True)
+            self.assertEqual((m["pending"], m["later"]), ([], 1))
+            z = categorize.load(self.store)["assignment"][str(a)]
+            self.assertEqual((z["k"], categorize.expected(z)), ("Haushalt / Garten", ""))   # the newest counts, over what MoneyMoney showed at first
+            # withdrawn while it waits: nothing goes to MoneyMoney for it
+            r = self.call("/api/categories/undo", {"ids": [], "withdraw": [c], "background": True})[1]
+            self.assertEqual((r["withdrawn"], r["queued"], r["error"]), (1, 0, 0))
+            self.assertEqual(sorted(i for i, *_ in pending()), sorted([a, b]))
+            self.assertIn(c, open_ids())
+            self.assertEqual(self.call("/api/categories/undo", {"ids": [], "withdraw": [c]})[1]["error"], 1)          # (nothing waits any more)
+            # meanwhile by hand in MoneyMoney: b gets another category -- Kontor's must not go over it
+            raw[b].update(categoryPath="Haushalt\\Garten", category="Haushalt\\Garten")
+            closed(False)
+            self.app.write_waiting(); self.assertTrue(self.app.writing_done(30))
+            self.assertEqual(sets()[n:], [("set", a, F.uid("cat:Garten"))])
+            self.assertEqual((pending(), categorize.load(self.store)["assignment"]), ([], {}))
+            k = self.call("/api/categories/conflicts")[1]["items"]
+            self.assertEqual([(x["id"], x["mm"], x["mine"]) for x in k], [(b, "Haushalt / Garten", "Haushalt / Werkzeug")])
+            self.assertEqual([(x["id"], x["old"], x["new"], x["undo"]) for x in written()["items"]], [(a, "", "Haushalt / Garten", True)])
+            # taken back while MoneyMoney is closed: waits too, then set back -- only while it still shows Kontor's
+            closed(True)
+            r = self.call("/api/categories/undo", {"ids": [a], "background": True})[1]
+            self.assertEqual((r["queued"], r["undone"], r["mm_running"]), (1, 0, False))
+            self.assertTrue(self.app.writing_done(30))
+            self.assertEqual(pending(), [(a, "Haushalt / Garten", "", True)])                # back to none (MoneyMoney's default category)
+            self.assertEqual([(x["id"], x["waits"], x["undo"]) for x in written()["items"] if not x["pending"]], [(a, True, False)])
+            # a second change for it before that is written: asked first too
+            self.assertEqual(assign([a], "Haushalt / Werkzeug")["pending"], [{"id": a, "mm": "Haushalt / Garten", "k": ""}])
+            closed(False)
+            n = len(sets())
+            self.app.write_waiting(); self.assertTrue(self.app.writing_done(30))
+            self.assertEqual(sets()[n:], [("set", a, F.uid("cat:Unkategorisiert"))])
+            self.assertEqual((pending(), [x["id"] for x in written()["items"]]), ([], []))
+        finally:
+            closed(False)
+
+    def test_while_moneymoney_is_being_written(self):
+        """What you do while the background writes into MoneyMoney (each case found by the independent review): withdrawing the
+        change being written -- not withdrawn, said so (it is in MoneyMoney a moment later, to be taken back from there); a newer
+        decision while the one before (here: a taking back) is written -- the newest goes over what that one put there, no
+        conflict; the assistant's card taken back over a newer change of yours that waits -- it stays, nothing set back. And
+        Kontor's own entry from before your decision is no excuse: set back to it by hand afterwards, it is a conflict."""
+        import service as MA
+        import mm_categories
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 10, 21), -81.0, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 10, 22), -82.0, "Saegewerk Nord", "Säge")])
+        a, b, c = tid["Eisenkrause"], tid["Zangenmeier"], tid["Saegewerk Nord"]
+        inside, go, real_set, real_read = threading.Event(), threading.Event(), MockBridge.set_transaction, MockBridge.export_transactions
+        log = lambda: (self.store.load_shared("state.json", {}) or {}).get(mm_categories.LOG_KEY) or {}
+        conflicts = lambda: [(x["id"], x["mm"], x["mine"]) for x in self.call("/api/categories/conflicts")[1]["items"]]
+
+        def slow_set(bridge, tx_id, category=None):          # MoneyMoney takes its time with this one
+            inside.set(); go.wait(10)
+            return real_set(bridge, tx_id, category)
+
+        def closed(on):
+            MockBridge.export_transactions = (lambda self, *x, **k: (_ for _ in ()).throw(mm_bridge.MoneyMoneyNotRunning("not running"))) if on else real_read
+            self.app.mm_ready = (lambda: False) if on else (lambda: True)
+
+        def writing(start):
+            inside.clear(); go.clear()
+            MockBridge.set_transaction = slow_set
+            start()
+            self.assertTrue(inside.wait(10))
+        try:
+            self.app.mm_ready = lambda: True
+            # withdrawn while it is being written: not withdrawn -- in MoneyMoney and Kontor's log a moment later
+            writing(lambda: self.call("/api/categories/assign", {"ids": [a], "category": "Haushalt / Werkzeug", "background": True}))
+            r = self.call("/api/categories/undo", {"ids": [], "withdraw": [a], "background": True})[1]
+            self.assertEqual((r["withdrawn"], r["busy"]), (0, 1))
+            r = self.call("/api/categories/assign", {"ids": [a], "category": "", "background": True})[1]
+            self.assertEqual(r["mm"]["busy"], 1)                                     # (nor by taking the assignment back)
+            go.set(); self.assertTrue(self.app.writing_done(10))
+            MockBridge.set_transaction = real_set
+            self.assertEqual((raw[a]["categoryPath"], log()[str(a)]["new"]), ("Haushalt\\Werkzeug", "Haushalt / Werkzeug"))
+            self.assertEqual(categorize.load(self.store)["assignment"], {})
+            # a newer decision while the taking back is written: asked, then the newest goes in -- over what the taking back put there
+            writing(lambda: self.call("/api/categories/undo", {"ids": [a], "background": True}))
+            m = self.call("/api/categories/assign", {"ids": [a], "category": "Haushalt / Garten", "background": True})[1]["mm"]
+            self.assertEqual(m["pending"], [{"id": a, "mm": "Haushalt / Werkzeug", "k": ""}])
+            self.call("/api/categories/assign", {"ids": [a], "category": "Haushalt / Garten", "background": True, "replace": True})
+            go.set(); self.assertTrue(self.app.writing_done(10))
+            MockBridge.set_transaction = real_set
+            self.app.write_waiting(); self.assertTrue(self.app.writing_done(10))
+            self.assertEqual((raw[a]["categoryPath"], conflicts(), categorize.load(self.store)["assignment"]), ("Haushalt\\Garten", [], {}))
+            # the card taken back over a newer change of yours that waits: yours stays, MoneyMoney keeps the card's until yours goes in
+            self.assertEqual(MA.assistant_assign_categories(self.app, [b], "Haushalt / Werkzeug", True)["written"], 1)
+            closed(True)
+            self.assertEqual(self.call("/api/categories/assign", {"ids": [b], "category": "Haushalt / Garten", "background": True})[1]["mm"]["later"], 1)
+            self.assertTrue(self.app.writing_done(10))
+            closed(False)
+            with self.assertRaises(ValueError):
+                MA.unassign_categories(self.app, [b], "Haushalt / Werkzeug", True)
+            self.assertEqual(raw[b]["categoryPath"], "Haushalt\\Werkzeug")
+            self.app.write_waiting(); self.assertTrue(self.app.writing_done(10))
+            self.assertEqual((raw[b]["categoryPath"], conflicts()), ("Haushalt\\Garten", []))
+            # Kontor's own entry from before your decision: set back to it by hand after you decided, it is MoneyMoney's -- a conflict
+            self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Werkzeug", "wait": True})
+            raw[c].update(categoryPath="Haushalt\\Garten", category="Haushalt\\Garten")
+            self.app.do_run(True, False, full=True)
+            closed(True)
+            m = self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Werkzeug", "mode": "overwrite",
+                                                     "confirmed": {str(c): "Haushalt / Garten"}, "background": True})[1]["mm"]
+            self.assertTrue(self.app.writing_done(10)); self.assertEqual(m["later"], 1)
+            m = self.call("/api/categories/assign", {"ids": [c], "category": "Haushalt / Garten", "background": True, "replace": True})[1]["mm"]
+            raw[c].update(categoryPath="Haushalt\\Werkzeug", category="Haushalt\\Werkzeug")      # by hand, after deciding: Kontor's old one
+            closed(False); n = len(sets())
+            self.app.write_waiting(); self.assertTrue(self.app.writing_done(10))
+            self.assertEqual((len(sets()), raw[c]["categoryPath"]), (n, "Haushalt\\Werkzeug"))
+            self.assertEqual(conflicts(), [(c, "Haushalt / Werkzeug", "Haushalt / Garten")])
+        finally:
+            go.set()
+            MockBridge.set_transaction = real_set
+            closed(False)
+
     def test_kontor_holds_what_moneymoney_shows_after_assigning(self):
         """After you assign a category Kontor holds what MoneyMoney shows -- also where nothing was written: the same category
         was there already, or another one that stays. (Before: listed as open again, for up to 30 days -- older transactions are
@@ -2098,6 +2250,7 @@ class AppTests(_AppBase):
         self.assertEqual((mm["later"], mm["error"]), (4, 1))                          # no such transaction: nothing waits for it
         kat = categorize.load(self.store)["assignment"]
         self.assertEqual(sorted(kat), sorted(str(i) for i in (a, b, c, d)))
+        self.assertTrue(kat[str(a)].pop("time"))                                     # when you assigned it (shown under Eingetragen)
         self.assertEqual(kat[str(a)], {"k": "Haushalt / Werkzeug", "p": 1, "t": [F.uid("priv.giro"), "2026-10-20", -8000, "Eisenkrause"], "u": F.uid("cat:Werkzeug")})
         self.assertEqual(self.call("/api/categories/unassigned")[1]["waiting"], 4)
         # meanwhile in MoneyMoney: under a's number another transaction, under d's another one with a category; b is gone
@@ -2315,16 +2468,17 @@ class AppTests(_AppBase):
                 MockBridge.set_transaction, MockBridge.export_transactions = real_set, real_read
                 silent["read"] = False
         tried = lambda: self.store.load("state.json").get("mm_category_tried") or {}
-        entered = lambda: [(x["id"], x["old"], x["new"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"]]
+        entered = lambda: [(x["id"], x["old"], x["new"], x["undo"]) for x in self.call("/api/categories/written")[1]["items"] if not x["pending"]]
+        pending = lambda: [x["id"] for x in self.call("/api/categories/written")[1]["items"] if x["pending"]]     # still waits ("ausstehend")
         held = lambda i: categorize.mm_of(next(t for t in self.app.ledger.txs if t.id == i))
         sig = lambda day, cents, name: [F.uid("priv.giro"), day, cents, name]
         # assigning
         r = hanging("/api/categories/assign", {"ids": [a], "category": "Haushalt / Werkzeug"})
         self.assertEqual((r["mm"]["written"], r["mm"]["later"], raw[a]["categoryPath"]), (0, 1, "Haushalt\\Werkzeug"))
-        self.assertEqual((tried(), entered()), ({str(a): {"new": "Haushalt / Werkzeug", "old": "", "t": sig("2026-10-20", -8000, "Eisenkrause")}}, []))
+        self.assertEqual((tried(), entered(), pending()), ({str(a): {"new": "Haushalt / Werkzeug", "old": "", "t": sig("2026-10-20", -8000, "Eisenkrause")}}, [], [a]))
         n = len(sets())
         self.app.do_run(True, False, full=True)
-        self.assertEqual((len(sets()), tried(), categorize.load(self.store)["assignment"]), (n, {}, {}))       # nothing sent again
+        self.assertEqual((len(sets()), tried(), categorize.load(self.store)["assignment"], pending()), (n, {}, {}, []))       # nothing sent again
         self.assertEqual((entered(), held(a)), ([(a, "", "Haushalt / Werkzeug", True)], "Haushalt / Werkzeug"))
         # taking back, with an answer to the read: taken back (MoneyMoney's "Unkategorisiert" reads back as none)
         MockBridge.set_transaction = no_answer
@@ -8776,8 +8930,9 @@ class BrowserTest(unittest.TestCase):
 
 class DoubtsBrowserTest(unittest.TestCase):
     """Kategorisieren → Auffällig in the browser: two lines, each category named once with its choice before it (also on the
-    iPhone, nothing cut) -- keeping yours takes a group out, taking Kontor's replaces MoneyMoney's category only after the question,
-    "Andere …" opens a third line with a field (made-up shops)."""
+    iPhone, nothing cut) -- keeping yours takes a group out, taking Kontor's replaces MoneyMoney's category without a question
+    (the tab is there for it) in the background, the row fading out at once; "Andere …" opens a third line with a field (made-up
+    shops)."""
 
     def test_fine_as_is_and_change_after_asking(self):
         try:
@@ -8859,15 +9014,95 @@ class DoubtsBrowserTest(unittest.TestCase):
                 self.assertIn("Auffällig (1)", pg.inner_text("#main .tabs"))
                 self.assertEqual(pg.evaluate("document.querySelector('.kd-group').dataset.mark"), "1")       # the rest stays as it was: not drawn anew
                 self.assertFalse([w for x in MockBridge.instances for w in x.written if w[0] == "set"])
-                pg.click(".kd-group .kd-take")                                    # Kontor's: MoneyMoney has a category, asked first
-                pg.wait_for_selector(".dlg button[data-v='overwrite']")
-                self.assertFalse([w for x in MockBridge.instances for w in x.written if w[0] == "set"])
-                pg.click(".dlg button[data-v='overwrite']")
+                pg.click(".kd-group .kd-take")                                    # Kontor's: no question here -- the row fades out at once
+                self.assertTrue(pg.evaluate("!!document.querySelector('.kd-group.row-going')"))
                 until(pg, "!document.querySelector('.kd-group')")
+                self.assertFalse(pg.query_selector(".dlg"))
+                self.assertTrue(app.writing_done(30))                            # written in the background, over exactly the category shown
                 self.assertTrue(any(w[0] == "set" and w[2] == F.uid("cat:Lebensmittel") for x in MockBridge.instances for w in x.written))
+                self.assertFalse(categorize.load(store)["assignment"])
+                # Eingetragen: no count on its tab (no task to do) -- what Kontor entered, nothing pending
+                pg.goto("http://127.0.0.1:%d/#categories/written" % port); pg.wait_for_selector(".kw-table")
+                self.assertNotIn("Eingetragen (", pg.inner_text("#main .tabs"))
+                self.assertEqual((len(pg.query_selector_all(".kw-table tbody tr")), len(pg.query_selector_all(".kw-pend"))), (1, 0))
                 self.assertEqual(errors, [])
                 b.close()
         finally:
+            app.assistant_stop()
+            srv.shutdown()
+            MockBridge.extra_cats = []
+
+
+class PendingBrowserTest(unittest.TestCase):
+    """MoneyMoney closed, in the browser: an assignment waits ("… sobald MoneyMoney läuft"), Kategorisieren -> Eingetragen shows it
+    as "ausstehend" above what Kontor entered (no count on the tab); a second change for it asks first -- what MoneyMoney shows,
+    what is planned --, the newest counts once you say so; "Rückgängig" on such a row withdraws it, nothing reaches MoneyMoney
+    (made-up shops)."""
+
+    def test_waits_shows_asks_and_withdraws(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        reset_mock(); patch_today()
+        MockBridge.state["txs"].append(F.tx("priv.giro", date(2026, 3, 20), -6.5, "Gärtnerei Lindenblatt", "Setzlinge"))
+        MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        tid = next(t.id for t in app.ledger.txs if t.name == "Gärtnerei Lindenblatt")
+        real_read = MockBridge.export_transactions
+        sets = lambda: [w for x in MockBridge.instances for w in x.written if w[0] == "set"]
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                asked = []; pg.on("dialog", lambda dlg: (asked.append(dlg.message), dlg.accept()))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                MockBridge.export_transactions = lambda self, *a, **k: (_ for _ in ()).throw(mm_bridge.MoneyMoneyNotRunning("not running"))
+                app.mm_ready = lambda: False                                   # MoneyMoney closed from here on
+                # assigned with MoneyMoney closed: it waits, said so
+                msg = pg.evaluate("async id => assignMsg(await assignCats([id], 'Haushalt / Werkzeug'))", tid)
+                self.assertEqual(msg, "1 wird eingetragen, sobald MoneyMoney läuft")
+                self.assertTrue(app.writing_done(30)); self.assertEqual(sets(), [])
+                pg.goto("http://127.0.0.1:%d/#categories/written" % port); pg.wait_for_selector(".kw-pend")
+                self.assertNotIn("Eingetragen (", pg.inner_text("#main .tabs"))
+                self.assertIn("1 ausstehend – MoneyMoney läuft nicht", pg.inner_text("#main .toolbar"))
+                self.assertEqual(pg.inner_text(".kw-pend .kw-tag .tag"), "ausstehend")
+                self.assertIn("Haushalt › Werkzeug", pg.inner_text(".kw-pend"))
+                # on the iPhone: what it is and the tag under the name -- within the screen
+                pg.set_viewport_size({"width": 390, "height": 844})
+                until(pg, "getComputedStyle(document.querySelector('.kw-pend .kw-m')).display === 'block'")
+                self.assertTrue(pg.evaluate("""(() => { const r = document.querySelector('.kw-pend .kw-m .tag').getBoundingClientRect();
+                  return r.width > 0 && r.right <= innerWidth && document.querySelector('.kw-wrap').scrollWidth <= document.querySelector('.kw-wrap').clientWidth + 1; })()"""))
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                # a second change before it is written: asked first, with what MoneyMoney shows and what is planned
+                pg.evaluate("id => { window.kzPend = assignCats([id], 'Haushalt / Garten'); }", tid)        # (not awaited: it asks first)
+                pg.wait_for_selector(".dlg button[data-v='replace']")
+                q = pg.inner_text(".dlg .dlg-t")
+                self.assertIn("schon eine Änderung vorgesehen", q); self.assertIn("ohne Kategorie", q); self.assertIn("„Haushalt › Werkzeug“", q)
+                pg.click(".dlg button[data-v='replace']")
+                self.assertEqual(pg.evaluate("window.kzPend.then(x => x.mm.later)"), 1)
+                self.assertEqual(categorize.load(store)["assignment"][str(tid)]["k"], "Haushalt / Garten")
+                # withdrawn: nothing reaches MoneyMoney, also once it runs again
+                pg.goto("http://127.0.0.1:%d/#categories" % port); pg.goto("http://127.0.0.1:%d/#categories/written" % port)
+                pg.wait_for_selector(".kw-pend")
+                pg.check(".kw-pend .kw-sel"); pg.click("#kw-undo")
+                until(pg, "!document.querySelector('.kw-pend')")
+                self.assertTrue(asked and "verwerfen" in asked[-1], asked)
+                self.assertNotIn(str(tid), categorize.load(store)["assignment"])
+                MockBridge.export_transactions = real_read; app.mm_ready = lambda: True
+                app.write_waiting(); self.assertTrue(app.writing_done(30))
+                self.assertEqual(sets(), [])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            MockBridge.export_transactions = real_read
             app.assistant_stop()
             srv.shutdown()
             MockBridge.extra_cats = []

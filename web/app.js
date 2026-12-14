@@ -1686,6 +1686,7 @@ async function pollStatus(all) {
     await loadAll();
     const dr = $('#drawer');
     if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
+    else if (S.tab === 'categories' && S.sub === 'doubts' && !all) kzTabsAgain($('#main'));
     else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) route();
     toastQuiet(t('auswertung_aktualisiert'));
   }
@@ -7587,16 +7588,27 @@ async function saveConfig(cfg, findingsEl, trotzdem, extra, quiet, then) {
 
 // ---------------------------------------------------------------- Kategorien
 const subTabs = (base, items) => `<div class="tabs">${items.map(([k, l]) => `<button data-next="#${base}${k ? '/' + k : ''}" class="${S.sub === k ? 'on' : ''}" title="${esc(t(`page_${base}${k ? '_' + k : ''}`))}">${l}</button>`).join('')}</div>`;
+// (Eingetragen without a count: what Kontor entered is no task to do)
+function kzTabs(offen) {
+  const nc = KZ.conflicts ?? (S.STATUS || {}).category_conflicts;
+  const nr = KZ.rules ?? (KZ.open || {}).rule_proposals, nd = KZ.doubts ?? (KZ.open || {}).doubts;
+  return subTabs('categories', [['', t('kz_tab_offen') + (offen ? ` (${offen})` : '')], ...(nc || S.sub === 'conflicts' ? [['conflicts', t('kz_tab_konflikte') + (nc ? ` (${nc})` : '')]] : []), ['doubts', t('kz_tab_auffaellig') + (nd ? ` (${nd})` : '')], ['rules', t('regeln_fuer_moneymoney') + (nr ? ` (${nr})` : '')], ['written', t('kz_tab_eingetragen')]]);
+}
+// Auffällig while you work through it: figures anew in the background (what you entered), the list stays as it is -- only the
+// tabs follow (a conflict that came of it: Konflikte appears)
+function kzTabsAgain(main) {
+  const old = $('.tabs-row .tabs', main); if (!old) return;
+  KZ.conflicts = (S.STATUS || {}).category_conflicts;
+  old.outerHTML = kzTabs(((S.DATA && S.DATA.categories || {}).total || {}).without);
+  $$('.tabs-row [data-next]', main).forEach(b => b.addEventListener('click', () => { go(b.dataset.next); }));
+}
 async function vKategorien() {
   // Zuordnen -- tabs: Offen (what has no category in MoneyMoney yet) · Konflikte (only while there are: yours waited, MoneyMoney got
   // another meanwhile) · Auffällig · Regeln für MoneyMoney (proposals) · Eingetragen (what Kontor entered in MoneyMoney, to take
   // back). Where a category counts in the cash flow is a setting: Cashflow-Positionen.
   const offen = ((S.DATA && S.DATA.categories || {}).total || {}).without;
   const body = S.sub === 'rules' ? await vRegelVorschlaege() : S.sub === 'written' ? await vEingetragen() : S.sub === 'doubts' ? await vAuffaellig() : S.sub === 'conflicts' ? await vKonflikte() : await vZuordnen();
-  const nc = KZ.conflicts ?? (S.STATUS || {}).category_conflicts;
-  const nr = KZ.rules ?? (KZ.open || {}).rule_proposals, nd = KZ.doubts ?? (KZ.open || {}).doubts;
-  const tabs = subTabs('categories', [['', t('kz_tab_offen') + (offen ? ` (${offen})` : '')], ...(nc || S.sub === 'conflicts' ? [['conflicts', t('kz_tab_konflikte') + (nc ? ` (${nc})` : '')]] : []), ['doubts', t('kz_tab_auffaellig') + (nd ? ` (${nd})` : '')], ['rules', t('regeln_fuer_moneymoney') + (nr ? ` (${nr})` : '')], ['written', t('kz_tab_eingetragen') + (KZ.written ? ` (${KZ.written})` : '')]]);
-  return `<div class="tabs-row">${tabs}<a class="small tabs-aside" href="#accounts/positions" title="${esc(t('kz_zu_positionen_tip'))}">${t('cashflow_positionen')}</a></div>` + body;
+  return `<div class="tabs-row">${kzTabs(offen)}<a class="small tabs-aside" href="#accounts/positions" title="${esc(t('kz_zu_positionen_tip'))}">${t('cashflow_positionen')}</a></div>` + body;
 }
 // Auffällig: categories that make no sense to Kontor -- leaving the transaction out, Kontor would suggest another at least 60 %
 // likely and gives the one it has under 10 %. Per counterparty and category two lines, each category named once with how likely
@@ -7635,17 +7647,26 @@ async function vAuffaellig() {
 function bindAuffaellig(main) {
   const grp = e => { const box = e.target.closest('.kd-group'); return [box, KZ.d.groups.find(x => x.key === box.dataset.key)]; };
   $$('.kd-toggle', main).forEach(b => b.addEventListener('click', e => { const [, g] = grp(e); KZ.expanded['d|' + g.key] = !KZ.expanded['d|' + g.key]; route(); }));
-  // Kontor's suggestion or another category: MoneyMoney's is replaced only after asking (assignCats asks, as everywhere it has one)
-  const enter = async (g, kat) => {
+  // Kontor's suggestion or another category: this tab is there to replace the category it shows -- no question (only where a change
+  // of yours still waits for one of them); replaced only over exactly that category (MoneyMoney shows another one by then: a
+  // conflict under Konflikte). Written in the background: the row fades out at once, you go on; said only what is not as usual.
+  const enter = async (box, g, kat) => {
     if (!kat) return toast(t('kategorie_fehlt'));
-    try { const r = await assignCats(g.ids, kat); toast(assignMsg(r), 7000); KZ.doubts = null; await loadAll(); route(); } catch (er) { toast(er.message, 6000); }
+    const gone = rowDone(box);
+    try {
+      const r = await assignCats(g.ids, kat, {mode: 'overwrite', confirmed: Object.fromEntries(g.ids.map(i => [i, g.category]))}), m = r.mm;
+      await gone;
+      if (m.kept || m.planned || m.error || m.waiting || m.mac_only || m.unreachable || !m.queued || !m.running) toast(assignMsg(r), 7000);
+      if (m.planned || m.kept) { KZ.doubts = null; return route(); }            // (the row: as it was)
+      kdDone(main, g);
+    } catch (er) { toast(er.message, 6000); await gone; KZ.doubts = null; route(); }
   };
-  $$('.kd-take', main).forEach(b => b.addEventListener('click', e => { const [, g] = grp(e); enter(g, g.proposal); }));
+  $$('.kd-take', main).forEach(b => b.addEventListener('click', e => { const [box, g] = grp(e); enter(box, g, g.proposal); }));
   $$('.kd-other', main).forEach(b => b.addEventListener('click', e => {
     const [box] = grp(e), row = $('.kd-other-row', box), on = row.hidden;
     row.hidden = !on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) $('.kd-kat', row).focus();
   }));
-  const other = e => { const [box, g] = grp(e); enter(g, $('.kd-kat', box).value.trim()); };
+  const other = e => { const [box, g] = grp(e); enter(box, g, $('.kd-kat', box).value.trim()); };
   $$('.kd-change', main).forEach(b => b.addEventListener('click', other));
   $$('.kd-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') other(e); }));
   // yours is right: not doubted again while it keeps it -- the row fades out at once, the page stays as it is
@@ -7676,8 +7697,8 @@ function kdDone(main, g) {
   const note = $('.note[data-ex="categories.doubts"]', main); if (note) note.innerHTML = tn('kz_auffaellig_note', d.count, hq('kz_auffaellig'));
 }
 // Konflikte: your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now, set by
-// hand there meanwhile. Neither wins by itself: keep MoneyMoney's, or enter yours -- read fresh just before, written only over
-// exactly the category shown. At the Mac or on an added iPhone.
+// hand there meanwhile. Neither wins by itself: keep MoneyMoney's, or enter yours -- in the background (it waits under
+// Eingetragen, "ausstehend"), read fresh just before, written only over exactly the category shown. At the Mac or on an added iPhone.
 async function vKonflikte() {
   const seq = ROUTE_SEQ, r = await api('/api/categories/conflicts'); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
   KZ.c = r; KZ.conflicts = r.total;
@@ -7711,10 +7732,11 @@ function bindKonflikte(main) {
     // replaced only over exactly the category this list showed (shows MoneyMoney another one by now, it stays -- and is shown again)
     const shown = Object.fromEntries(KZ.c.items.filter(x => KZ.csel.has(x.id)).map(x => [x.id, x.mm]));
     try {
-      const r = await api('/api/categories/conflicts', {ids, take, confirmed: shown}); KZ.csel = new Set();
+      const r = await api('/api/categories/conflicts', {ids, take, confirmed: shown, background: true}); KZ.csel = new Set();
       const p = [];
       if (r.kept) p.push(tn('kz_konflikt_behalten', r.kept, r.kept));
       if (r.written) p.push(t('0_in_moneymoney_gesetzt', r.written));
+      if (r.queued) p.push(tn((S.STATUS || {}).moneymoney && !S.STATUS.moneymoney.running ? 'kz_sobald_mm_laeuft' : 'kz_wird_eingetragen', r.queued));
       if (r.changed) p.push(tn('kz_konflikt_geaendert', r.changed, r.changed));
       if (r.open) p.push(tn('n_mm_nicht_erreichbar', r.open));
       if (r.error) p.push(tn('kz_rueckgaengig_fehler', r.error, r.error));
@@ -7727,35 +7749,69 @@ function bindKonflikte(main) {
   upd();
 }
 // Eingetragen: what Kontor entered in MoneyMoney (newest first); taken back -- one or many -- MoneyMoney gets the category it had
-// before. At the Mac or from an added iPhone (Face ID), only where MoneyMoney still shows Kontor's category.
+// before. At the Mac or from an added iPhone (Face ID), only where MoneyMoney still shows Kontor's category. Above them what still
+// waits to be written ("ausstehend": MoneyMoney not running, or being written right now) -- withdrawn with the same button,
+// nothing changes in MoneyMoney then.
 async function vEingetragen() {
   const seq = ROUTE_SEQ, r = await api('/api/categories/written'); if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig)
   KZ.w = r; KZ.written = r.total;
-  KZ.wsel = new Set([...(KZ.wsel || [])].filter(i => r.items.some(x => x.id === i && x.undo)));
+  const can = x => x.pending || x.undo;
+  KZ.wsel = new Set([...(KZ.wsel || [])].filter(i => r.items.some(x => x.id === i && can(x))));
   let h = `<div class="note">${t('kz_eingetragen_note', hq('kz_eingetragen'))}</div>`;
   if (!r.items.length) return h + `<div class="card" data-ex="categories.written"><div class="v s">${t('kz_eingetragen_leer')}</div></div>`;
-  const can = r.items.filter(x => x.undo).length, cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
-  h += `<div class="toolbar"><span class="small muted">${tn('kz_eingetragen_n', r.total, r.total)}</span><span class="sp"></span><button id="kw-undo" class="secondary" disabled ${r.local ? '' : t('disabled_title_mac_oder_iphone')}>${t('kz_rueckgaengig')}</button></div>`;
-  h += `<div class="wrap auto kw-wrap" data-ex="categories.written"><table class="plain small kw-table"><thead><tr><th><input type="checkbox" id="kw-all" aria-label="${t('alle_2')}" ${can && r.local ? '' : 'disabled'}></th><th>${t('kz_eingetragen_am')}</th><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th>${t('kz_vorher')}</th><th>${t('kz_eingetragen_col')}</th><th></th></tr></thead><tbody>`
-    + r.items.map(x => `<tr class="${x.undo ? '' : 'off'}" data-id="${x.id}"><td><input type="checkbox" class="kw-sel" data-id="${x.id}" ${x.undo && r.local ? '' : 'disabled'} ${KZ.wsel.has(x.id) ? 'checked' : ''}></td>`
-      + `<td style="white-space:nowrap">${esc(FDT(x.time || ''))}</td><td style="white-space:nowrap">${x.date ? FD(x.date) : '–'}</td><td>${esc(x.account || '–')}</td><td>${esc(x.name || '–')}</td>`
-      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${x.amount == null ? '–' : F(x.amount)}</td><td>${cat(x.old)}</td><td>${cat(x.new)}</td>`
-      + `<td>${x.undo ? '' : `<span class="tag tipped" tabindex="0" data-tip="${esc(t(x.date ? 'kz_geaendert_tip' : 'kz_nicht_gelesen_tip'))}">${t(x.date ? 'kz_geaendert' : 'kz_nicht_gelesen')}</span>`}</td></tr>`).join('')
+  const n = r.items.filter(can).length, cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
+  const tag = x => x.pending ? `<span class="tag warn tipped" tabindex="0" data-ex="categories.written.pending" data-tip="${esc(t(x.back ? 'kz_ausstehend_zurueck_tip' : 'kz_ausstehend_tip'))}">${t('kz_ausstehend')}</span>`
+    : x.undo ? '' : x.waits ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kz_wartet_tip'))}">${t('kz_wartet')}</span>`
+    : `<span class="tag tipped" tabindex="0" data-tip="${esc(t(x.date ? 'kz_geaendert_tip' : 'kz_nicht_gelesen_tip'))}">${t(x.date ? 'kz_geaendert' : 'kz_nicht_gelesen')}</span>`;
+  const count = tn('kz_eingetragen_n', r.total) + (r.pending ? ' · ' + tn('kz_ausstehend_n', r.pending) + (r.mm_running ? '' : ' – ' + t('kz_mm_laeuft_nicht')) : '');
+  h += `<div class="toolbar"><span class="small muted">${count}</span><span class="sp"></span><button id="kw-undo" class="secondary" disabled ${r.local ? '' : t('disabled_title_mac_oder_iphone')}>${t('kz_rueckgaengig')}</button></div>`;
+  // (on the iPhone date, account, both categories and the tag stand under the name, as under Konflikte: the table stays within the screen)
+  h += `<div class="wrap auto kw-wrap" data-ex="categories.written"><table class="plain small kw-table"><thead><tr><th><input type="checkbox" id="kw-all" aria-label="${t('alle_2')}" ${n && r.local ? '' : 'disabled'}></th><th class="kw-x">${t('kz_eingetragen_am')}</th><th class="kw-x">${t('datum')}</th><th class="kw-x">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kw-x">${t('kz_vorher')}</th><th class="kw-x">${t('kz_eingetragen_col')}</th><th class="kw-x"></th></tr></thead><tbody>`
+    + r.items.map(x => `<tr class="${x.pending ? 'kw-pend' : x.undo ? '' : 'off'}" data-id="${x.id}"><td><input type="checkbox" class="kw-sel" data-id="${x.id}" data-pending="${x.pending ? 1 : ''}" ${can(x) && r.local ? '' : 'disabled'} ${can(x) && KZ.wsel.has(x.id) ? 'checked' : ''}></td>`
+      + `<td class="kw-x" style="white-space:nowrap">${esc(FDT(x.time || ''))}</td><td class="kw-x" style="white-space:nowrap">${x.date ? FD(x.date) : '–'}</td><td class="kw-x">${esc(x.account || '–')}</td><td>${esc(x.name || '–')}`
+      + `<div class="kw-m small muted">${x.date ? FD(x.date) : '–'} · ${esc(x.account || '–')}</div><div class="kw-m small">${t('kz_vorher')}: ${cat(x.old)}</div><div class="kw-m small">${t('kz_eingetragen_col')}: <b>${cat(x.new)}</b> ${tag(x)}</div></td>`
+      + `<td class="num ${x.amount < 0 ? 'neg' : 'pos'}">${x.amount == null ? '–' : F(x.amount)}</td><td class="kw-x">${cat(x.old)}</td><td class="kw-x">${cat(x.new)}</td><td class="kw-x kw-tag">${tag(x)}</td></tr>`).join('')
     + '</tbody></table></div>';
   return h;
 }
+// while something waits and MoneyMoney runs: written in the background in a moment -- the list follows (looked at again now and
+// then while the page is open, drawn anew only when what waits changed)
+function kwWatch(r, wait = 4000) {
+  clearTimeout(KZ.wt);
+  if (!r.pending || !r.mm_running) return;
+  const was = r.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join();
+  KZ.wt = setTimeout(async () => {
+    if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r || document.hidden) return;
+    let n; try { n = await api('/api/categories/written'); } catch (e) { return; }
+    if (S.tab !== 'categories' || S.sub !== 'written' || KZ.w !== r) return;
+    if (n.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join() !== was) return route();
+    kwWatch(r, Math.min(30000, wait * 2));
+  }, wait);
+}
 function bindEingetragen(main) {
   const btn = $('#kw-undo', main); if (!btn) return;
+  kwWatch(KZ.w);
+  const sel = cb => [...KZ.wsel].filter(i => cb(KZ.w.items.some(x => x.id === i && x.pending)));
   const upd = () => { const n = KZ.wsel.size; btn.disabled = !n || !KZ.w.local; btn.textContent = n ? tn('kz_rueckgaengig_n', n, n) : t('kz_rueckgaengig');
     const all = $('#kw-all', main), m = $$('.kw-sel:not(:disabled)', main).length; if (all) { all.checked = n > 0 && n === m; all.indeterminate = n > 0 && n < m; } };
   $$('.kw-sel', main).forEach(cb => cb.addEventListener('change', () => { const i = +cb.dataset.id; if (cb.checked) KZ.wsel.add(i); else KZ.wsel.delete(i); upd(); }));
   const all = $('#kw-all', main); if (all) all.addEventListener('change', () => { $$('.kw-sel:not(:disabled)', main).forEach(cb => { cb.checked = all.checked; const i = +cb.dataset.id; if (all.checked) KZ.wsel.add(i); else KZ.wsel.delete(i); }); upd(); });
   btn.addEventListener('click', async () => {
-    const ids = [...KZ.wsel]; if (!ids.length || !confirm(tn('kz_rueckgaengig_frage', ids.length, ids.length))) return;
+    // entered: set back in MoneyMoney (in the background, as any change of yours); still waiting: withdrawn, MoneyMoney unchanged
+    const ids = sel(p => !p), back = sel(p => p); if (!ids.length && !back.length) return;
+    const q = [ids.length ? tn('kz_rueckgaengig_frage', ids.length, ids.length) : '', back.length ? tn('kz_verwerfen_frage', back.length) : ''].filter(Boolean).join(' ');
+    if (!confirm(q)) return;
     btn.classList.add('busy'); btn.disabled = true;
     try {
-      const r = await api('/api/categories/undo', {ids, wait: true}); KZ.wsel = new Set();
-      toast(tn('kz_rueckgaengig_ok', r.undone, r.undone) + (r.changed ? ' · ' + tn('kz_rueckgaengig_geaendert', r.changed, r.changed) : '') + (r.error ? ' · ' + tn('kz_rueckgaengig_fehler', r.error, r.error) : ''), 7000);
+      const r = await api('/api/categories/undo', {ids, withdraw: back, background: true}); KZ.wsel = new Set();
+      const p = [];
+      if (r.withdrawn) p.push(tn('kz_verworfen', r.withdrawn));
+      if (r.busy) p.push(tn('kz_gerade_eingetragen', r.busy));
+      if (r.queued) p.push(tn(r.mm_running ? 'kz_wird_zurueckgesetzt' : 'kz_zuruecksetzen_sobald', r.queued));
+      if (r.undone) p.push(tn('kz_rueckgaengig_ok', r.undone, r.undone));
+      if (r.changed) p.push(tn('kz_rueckgaengig_geaendert', r.changed, r.changed));
+      if (r.error) p.push(tn('kz_rueckgaengig_fehler', r.error, r.error));
+      toast(p.join(' · ') || t('nichts_eingetragen'), 7000);
       await loadAll(); route();
     } catch (e) { toast(e.message, 7000); btn.classList.remove('busy'); upd(); }
   });
@@ -8021,37 +8077,44 @@ function bindPositionen(main) {
 // ---------------------------------------------------------------- Zuordnen: Kategorien kommen aus MoneyMoney, Kontor trägt dort ein
 const KZ = {area: '', min: '', max: '', level: '', expanded: {}, aus: {}, open: null, rules: null, written: null, w: null, wsel: new Set(), conflicts: null, c: null, csel: new Set()};
 async function assignCats(ids, kat, extra = {}) {
-  // Kontor trägt die Kategorie in MoneyMoney ein (vorher geprüft), in Teilen zu höchstens 2000 Umsätzen. Steht dort schon eine
-  // andere (nicht von Kontor gesetzte): nachfragen, ob sie ersetzt werden soll – sonst bleibt sie (MoneyMoney ist maßgeblich).
+  // Kontor merkt sich die Kategorie (sie zählt sofort) und trägt sie im Hintergrund in MoneyMoney ein, sobald es gefragt werden
+  // kann – vorher frisch gelesen, nur über das, was dort stand, als du zugeordnet hast. In Teilen zu höchstens 2000 Umsätzen.
+  // Gefragt wird: wartet für einen Umsatz schon eine Änderung von dir (was in MoneyMoney steht, was vorgesehen ist – ersetzen?),
+  // und steht dort eine andere Kategorie, die nicht von Kontor ist (ersetzen? – sonst bleibt sie, MoneyMoney ist maßgeblich).
   const KEYS = ['written', 'later', 'error', 'waiting', 'mac_only', 'unreachable'];
-  const mm = Object.fromEntries(KEYS.map(k => [k, 0])), f = [];
+  const mm = Object.fromEntries(KEYS.map(k => [k, 0])), f = [], p = [];
+  const send = async (part, more = {}) => {
+    const r = await api('/api/categories/assign', Object.assign({ids: part, category: kat, background: true}, extra, more)), m = r.mm || {};
+    for (const k of KEYS) mm[k] += m[k] || 0;
+    mm.running = m.mm_running; mm.queued = mm.queued || m.queued;
+    return r;
+  };
+  const parts = (xs, fn) => xs.reduce((q, _, i) => i % 2000 ? q : q.then(() => fn(xs.slice(i, i + 2000))), Promise.resolve());
   let r = {count: 0};
-  for (let i = 0; i < ids.length; i += 2000) {
-    r = await api('/api/categories/assign', Object.assign({ids: ids.slice(i, i + 2000), category: kat}, extra));
-    for (const k of KEYS) mm[k] += (r.mm || {})[k] || 0;
-    f.push(...((r.mm || {}).foreign || []));
+  await parts(ids, async part => { r = await send(part); f.push(...((r.mm || {}).foreign || [])); p.push(...((r.mm || {}).pending || [])); });
+  const cat = x => x ? t('ref_zitat', esc(CP(x))) : t('ohne_kategorie_2');
+  if (p.length) {
+    // the newest of yours counts -- once you said so; else the one that waits stays
+    const v = await choose(tn('kz_vorgesehen_frage', p.length, cat(p[0].mm), cat(p[0].k), esc(CP(kat))), [['replace', t('kz_vorgesehen_ersetzen')]]);
+    if (v) await parts(p.map(x => x.id), async part => { const r2 = await send(part, {replace: true}); f.push(...((r2.mm || {}).foreign || [])); mm.error += ((r2.mm || {}).pending || []).length; });
+    else mm.planned = p.length;
   }
   if (f.length) {
     const bsp = [...new Set(f.map(x => x.mm))].slice(0, 3).map(x => t('ref_zitat', esc(x))).join(', ');
     const v = await choose(tn('mm_fremd_frage', f.length, bsp, esc(kat)), [['overwrite', t('in_moneymoney_ueberschreiben')]]);
-    if (v) {
-      // ersetzt wird nur, was die Frage gezeigt hat (steht dort inzwischen etwas anderes, bleibt es)
-      for (let i = 0; i < f.length; i += 2000) {
-        const part = f.slice(i, i + 2000);
-        const r2 = (await api('/api/categories/assign', {ids: part.map(x => x.id), category: kat, mode: v, confirmed: Object.fromEntries(part.map(x => [x.id, x.mm]))})).mm || {};
-        for (const k of KEYS) mm[k] += r2[k] || 0;
-        mm.error += (r2.foreign || []).length;
-      }
-    } else mm.kept = f.length;
+    // ersetzt wird nur, was die Frage gezeigt hat (steht dort inzwischen etwas anderes, bleibt es)
+    if (v) await parts(f, async part => { const r2 = (await send(part.map(x => x.id), {mode: v, confirmed: Object.fromEntries(part.map(x => [x.id, x.mm]))})).mm || {}; mm.error += (r2.foreign || []).length + (r2.pending || []).length; });
+    else mm.kept = f.length;
   }
   return Object.assign({}, r, {count: ids.length, mm});
 }
 function assignMsg(r) {
-  // Rückmeldung: in MoneyMoney eingetragen · beim nächsten Abgleich am Mac · behalten · abweichend
+  // Rückmeldung: in MoneyMoney eingetragen · wird eingetragen (gleich, sobald MoneyMoney läuft, beim nächsten Abgleich am Mac) · behalten · abweichend
   const m = r.mm || {}, p = [];
   if (m.written) p.push(t('0_in_moneymoney_gesetzt', m.written));
-  if (m.later) p.push(t('0_beim_naechsten_abgleich', m.later));
+  if (m.later) p.push(m.queued ? tn(m.running ? 'kz_wird_eingetragen' : 'kz_sobald_mm_laeuft', m.later) : t('0_beim_naechsten_abgleich', m.later));
   if (m.kept) p.push(tn('0_moneymoney_behalten', m.kept));
+  if (m.planned) p.push(tn('kz_vorgesehen_bleibt', m.planned));
   if (m.mac_only) p.push(tn('n_nur_am_mac_aendern', m.mac_only));
   if (m.unreachable) p.push(tn('n_mm_nicht_erreichbar', m.unreachable));
   if (m.error) p.push(t('0_in_moneymoney_abweichend', m.error));
@@ -8252,9 +8315,9 @@ function bindZuordnen(main) {
     const items = vorschlagIds(KZ.open), by = {};
     for (const [i, k] of items) (by[k] = by[k] || []).push(i);
     if (!items.length || !confirm(tn('alle_vorschlaege_frage', items.length))) return;
-    const sum = {written: 0, later: 0, error: 0, kept: 0, mac_only: 0, unreachable: 0, waiting: 0};
+    const sum = {written: 0, later: 0, error: 0, kept: 0, planned: 0, mac_only: 0, unreachable: 0, waiting: 0};
     let err = '';          // one category failed (gone in MoneyMoney meanwhile): said with what the others came to, not replaced by it
-    try { for (const [k, ids] of Object.entries(by)) { const r = (await assignCats(ids, k)).mm || {}; for (const x in sum) sum[x] += r[x] || 0; } }
+    try { for (const [k, ids] of Object.entries(by)) { const r = (await assignCats(ids, k)).mm || {}; for (const x in sum) sum[x] += r[x] || 0; sum.queued = sum.queued || r.queued; sum.running = r.running; } }
     catch (e) { err = e.message; }
     KZ.aus = {}; toast((err ? err + ' · ' : '') + assignMsg({mm: sum}), err ? 9000 : 6000); await loadAll(); route();
   });

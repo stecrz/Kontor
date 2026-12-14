@@ -590,6 +590,25 @@ anhängen – nie löschen.
   die Kategorie beginnt direkt dahinter; „Andere …“ hinter Kontors Vorschlag statt neben „Übernehmen“ (dort ließe es in der Zeile
   „Deine Kategorie“ eine Lücke), weiter in derselben Zeile; das Feld „Andere Kategorie“ unter den Knöpfen. Löst 3.18.7 („Andere …“
   neben „Übernehmen“) ab. (umgesetzt in 3.18.32)
+- **Auffällig: zusammengefasst nur, was gleich ist; „Behalten“ blendet aus** (Nutzer, 2026-12-14): Ein Kino und eine Gastronomie,
+  die über denselben Zahlungsdienst abrechnen (gleiche IBAN), standen in einer Gruppe; nach „Behalten“ verschwand die Zeile
+  schlagartig. Gewünscht: nur zusammenfassen, wenn wirklich alles gleich ist; die Zeile über etwa eine halbe Sekunde ausblenden, erst
+  rund 400 ms später rückt die darunter nach. Umgesetzt: eine Gruppe nur bei gleicher IBAN und gleichem Namen (wie Kontor Namen
+  vergleicht; ohne Namen der Anfang des Zwecks), dazu Kategorie, Vorschlag und Währung – nie die IBAN allein; 0,5 s Ausblenden,
+  0,4 s Nachrücken (bei „Bewegung reduzieren“ sofort), die übrige Seite wird nicht neu gezeichnet. (umgesetzt in 3.18.85)
+- **Übertragung nach MoneyMoney: Warteschlange, im Hintergrund, nie über Geändertes** (Nutzer, 2026-12-14): „Übernehmen“ unter
+  Auffällig ging nur bei laufendem MoneyMoney und dauerte dann lange. Gewünscht, allgemein für alles, was nach MoneyMoney übertragen
+  wird: auch bei geschlossenem MoneyMoney – dann später übertragen; mehrere Änderungen desselben Datensatzes vor der Übertragung:
+  es zählt die neueste, vorher die Rückfrage „in MoneyMoney steht X, vorgesehen ist Y – wirklich überschreiben?“; hat sich in
+  MoneyMoney inzwischen etwas geändert, wird nichts überschrieben – vor jeder Änderung prüfen, ob MoneyMoney noch dem Stand
+  entspricht, den Kontor sich gemerkt hat, sonst Konfliktlösung; im Hintergrund schreiben, die Zeile sofort mit sanftem Ausblenden
+  weg, die Auswertung im Hintergrund, flüssig weiterarbeiten; unter Auffällig keine Rückfrage zum Ersetzen (dafür ist der Reiter
+  da), außer es kam zu einem Konflikt; was noch aussteht, unter „Eingetragen“ als „ausstehend“ sehen (kein eigener Reiter); die
+  Zahl am Reiter „Eingetragen“ hat keinen Mehrwert – weg. Umgesetzt für Kategorien (Zuordnen, Auffällig, Konflikte, Rückgängig):
+  Jede Änderung wartet in Kontor mit dem, was MoneyMoney beim Entscheiden zeigte, zählt sofort, und ein Schreiber im Hintergrund
+  trägt sie ein, sobald MoneyMoney gefragt werden kann (danach alle 2 Minuten, solange es läuft, und bei jedem Abgleich) – nur über
+  genau diesen Stand oder Kontors eigenen Eintrag, sonst ein Konflikt; Ausstehendes lässt sich unter „Eingetragen“ verwerfen. Die
+  Karte des Assistenten schreibt weiter vor ihrer Antwort. Für die Buchung von Hand noch offen (siehe Als Nächstes). (umgesetzt in 3.18.99)
 - **„sehr wahrscheinlich“ statt „sicher“** (Nutzer, 2026-11-28): Die oberste Stufe der Vorschläge hieß „sicher“ – irreführend, auch ein
   solcher Vorschlag kann falsch sein; es ist Kontors Einschätzung, die man nicht überbewerten soll. Umgesetzt: Stufen „sehr
   wahrscheinlich“ (ab 80 %), „wahrscheinlich“ (ab 60 %), „unsicher“; der Tooltip sagt „stimmt nach Kontors Erfahrung zu etwa P %“, der
@@ -1242,6 +1261,10 @@ Fertig, wenn
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.
+- Buchung von Hand bei geschlossenem MoneyMoney wie die Kategorien in die Warteschlange (Entschieden: „Übertragung nach
+  MoneyMoney“, 2026-12-14). Fertig, wenn: sie wartet statt abgelehnt zu werden, unter Eingetragen bzw. am Konto als „ausstehend“
+  steht, sich verwerfen lässt und genau einmal gebucht wird, sobald MoneyMoney läuft – nicht, wenn dort inzwischen dieselbe Buchung
+  steht.
 
 ## Demo (Wunsch des Nutzers, 2026-11-22; umgesetzt in 3.16.87 und 3.16.96)
 - Später: Assistent mit vorbereiteten Beispielfragen in der Demo; Firmenwert der UG aus EBITDA, sobald es die gibt.

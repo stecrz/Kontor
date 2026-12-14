@@ -79,19 +79,42 @@ def mm_of(t: Tx) -> str:
 
 
 def waiting(z: Optional[dict]) -> bool:
-    """An assignment you made in Kontor that waits to be written into MoneyMoney (at the next sync at the Mac)."""
+    """An assignment you made in Kontor that waits to be written into MoneyMoney (in the background as soon as MoneyMoney can be
+    asked, else at the next sync)."""
     return bool(z and z.get("k") and z.get("p"))
 
 
+def expected(z: Optional[dict]) -> str:
+    """What MoneyMoney showed when you assigned (canonical; '' none -- also for one kept by an older version: those were only
+    for transactions without a category). Yours is written only while MoneyMoney still shows it (entered by Kontor for a
+    decision of yours before this one, it is that: App._flush_pending), anything else is a conflict for you to solve, never
+    overwritten."""
+    return norm_cat(str((z or {}).get("o") or ""))
+
+
+def target(z: Optional[dict]) -> str:
+    """Where an assignment that waits goes (canonical) -- '' where it takes Kontor's entry back to none (MoneyMoney's default
+    category)."""
+    k = norm_cat(str((z or {}).get("k") or ""))
+    return "" if k in STANDARD else k
+
+
+def pending(z: Optional[dict], t: Optional[Tx]) -> bool:
+    """An assignment of yours that waits and counts: MoneyMoney (as Kontor read it) still shows what it showed when you
+    assigned, and not yet yours. Shows it another one by now -- set by hand there --, MoneyMoney's counts and the next write
+    makes it a conflict."""
+    return t is not None and waiting(z) and mm_of(t) == expected(z) and mm_of(t) != target(z)
+
+
 def effective(d: dict, t: Tx) -> Tuple[str, str]:
-    """(path, source): MoneyMoney's category ("moneymoney"); without one an assignment of yours that waits to be written
-    ("waiting"); otherwise ''."""
+    """(path, source): an assignment of yours that waits to be written and counts (pending) -- "waiting" (taking Kontor's entry
+    back to none: ''); else MoneyMoney's category ("moneymoney"); otherwise ''."""
+    z = d["assignment"].get(str(t.id))
+    if pending(z, t):
+        return (z["k"], "waiting") if target(z) else ("", "")
     mm = mm_of(t)
     if mm:
         return mm, "moneymoney"
-    z = d["assignment"].get(str(t.id))
-    if waiting(z):
-        return z["k"], "waiting"
     return "", ""
 
 
@@ -147,13 +170,17 @@ def open_conflicts(d: dict, ledger) -> Dict[str, dict]:
 def follow_renamed(d: dict, now_at: Dict[str, str]) -> bool:
     """A category renamed or moved in MoneyMoney while an assignment of yours waits or a conflict is open: both hold its id
     ("u") and follow it -- to where that very category is now (now_at: id -> canonical path), also when another one took its
-    old name meanwhile. Without the id, or with the category gone: the path stays as it is. True when something changed."""
+    old name meanwhile; so does the category MoneyMoney showed when you assigned ("ou" for "o"). Without the id, or with the
+    category gone: the path stays as it is. True when something changed."""
     changed = False
     for z in list((d.get("assignment") or {}).values()) + list((d.get("conflicts") or {}).values()):
-        now = now_at.get(z.get("u") or "") if isinstance(z, dict) else None
-        if now and z.get("k") and norm_cat(z["k"]) != now:
-            z["k"] = now
-            changed = True
+        if not isinstance(z, dict):
+            continue
+        for key, idk in (("k", "u"), ("o", "ou")):
+            now = now_at.get(z.get(idk) or "")
+            if now and z.get(key) and norm_cat(z[key]) != now:
+                z[key] = now
+                changed = True
     return changed
 
 
@@ -165,13 +192,18 @@ def tx_sig(t: Tx) -> list:
 
 
 def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = False, by_id: Optional[Dict[int, Tx]] = None,
-                cat_id: str = "") -> int:
-    """Your assignment, to be written into MoneyMoney ('' takes back what still waits). only_empty ("e"): from the assistant's
-    card -- written, also later, only where MoneyMoney shows no category at all. by_id (the transactions Kontor holds, by their
-    number): only these are set waiting, each with what it looks like ("t", tx_sig) -- it is entered later only while it still
-    is that transaction. cat_id ("u"): the category's id in MoneyMoney, so the assignment follows a category renamed or moved
-    there meanwhile. Returns how many were set (or taken back)."""
+                cat_id: str = "", expect: Optional[Dict[int, str]] = None, expect_ids: Optional[Dict[str, str]] = None,
+                undo: bool = False) -> int:
+    """Your assignment, to be written into MoneyMoney ('' takes back what still waits) -- the newest decision for a transaction
+    replaces one that still waits. only_empty ("e"): from the assistant's card -- written, also later, only where MoneyMoney
+    shows no category at all. by_id (the transactions Kontor holds, by their number): only these are set waiting, each with what
+    it looks like ("t", tx_sig) -- it is entered later only while it still is that transaction. cat_id ("u"): the category's id
+    in MoneyMoney, so the assignment follows a category renamed or moved there meanwhile. expect ("o"): transaction -> what
+    MoneyMoney showed when you assigned (none: not kept) -- written only while it still shows that (expected); expect_ids
+    ("ou"): that category's id by its path, to follow it as well. undo: it takes Kontor's entry back. "time": when you assigned.
+    Returns how many were set (or taken back)."""
     path = norm_cat(path)
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
     n = 0
     for tid in tx_ids:
         if path and by_id is not None and tid not in by_id:         # no transaction Kontor holds: nothing to wait for
@@ -179,13 +211,20 @@ def set_waiting(d: dict, tx_ids: Iterable[int], path: str, only_empty: bool = Fa
         if not only_empty:                                          # a new decision of yours ends a conflict about it (not the card's)
             d.setdefault("conflicts", {}).pop(str(tid), None)
         if path:
-            z: Dict[str, Any] = {"k": path, "p": 1}
+            z: Dict[str, Any] = {"k": path, "p": 1, "time": now}
             if only_empty:
                 z["e"] = 1
+            if undo:
+                z["undo"] = 1
             if by_id is not None:
                 z["t"] = tx_sig(by_id[tid])
             if cat_id:
                 z["u"] = cat_id
+            o = norm_cat((expect or {}).get(tid) or "")
+            if o:
+                z["o"] = o
+                if (expect_ids or {}).get(o):
+                    z["ou"] = expect_ids[o]
             d["assignment"][str(tid)] = z
         else:
             d["assignment"].pop(str(tid), None)
@@ -1572,11 +1611,11 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
     chosen: Dict[Tuple[str, str], List[Tx]] = defaultdict(list)            # (counterparty, category) -> your transactions
     for tid, w in (written or {}).items():
         t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
-        if t is not None and mm_of(t) and mm_of(t) == norm_cat(w.get("new") or ""):
+        if t is not None and mm_of(t) and mm_of(t) == norm_cat(w.get("new") or "") and not pending(d["assignment"].get(tid), t):
             chosen[(_party(t), mm_of(t))].append(t)
     for tid, z in d["assignment"].items():
         t = by_id.get(int(tid)) if str(tid).lstrip("-").isdigit() else None
-        if t is not None and waiting(z) and not mm_of(t):
+        if t is not None and pending(z, t) and not z.get("undo") and target(z):        # (taking back is no choice of a category)
             chosen[(_party(t), z["k"])].append(t)
     by_party: Dict[str, List[Tx]] = defaultdict(list)
     by_iban: Dict[str, List[Tx]] = defaultdict(list)

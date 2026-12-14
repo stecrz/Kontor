@@ -1,11 +1,13 @@
 # categories — Kategorisieren
 Fills the gaps in the user's MoneyMoney categories: the categories are MoneyMoney's (Kontor has none of its own); what the user
-assigns here Kontor writes into MoneyMoney's category field, after his click only. Four tabs, each with a count: "Offen (N)" =
+assigns here Kontor writes into MoneyMoney's category field, after his click only – in the background, as soon as MoneyMoney can
+be asked (it counts in Kontor at once; MoneyMoney closed: it waits and is written once it runs, see categories.written). Tabs:
+"Offen (N)" =
 booked bank-account transactions still needing a category (as of the last report: no category in MoneyMoney – its default
 "Unkategorisiert" counts as none – and no assignment waiting; transfers between accounts of the same area and areas left out of
 categorising not counted); "Auffällig (N)" = groups of transactions whose category makes no sense to Kontor (see categories.doubts);
-"Regeln für MoneyMoney (N)" = number of rule proposals; "Eingetragen (N)" = number of categories Kontor
-has written into MoneyMoney (its log). The link "Cashflow-Positionen" leads to where each category counts in the cash flow – nothing
+"Regeln für MoneyMoney (N)" = number of rule proposals; "Konflikte (N)" only while there are; "Eingetragen" without a count
+(what Kontor wrote and what still waits – no task). The link "Cashflow-Positionen" leads to where each category counts in the cash flow – nothing
 on this page changes a figure except through the category written into MoneyMoney.
 
 ## categories.open — Offen
@@ -138,8 +140,9 @@ has the category. Not doubted: a category Kontor gives some chance (30 % for B w
 a word of the transaction, a transfer category with a counter-booking, too little to compare. A group holds only what is alike:
 the same counterparty IBAN and the same name (as Kontor compares names: case, digits and signs aside; without a name the start of
 the purpose), category, Kontor's suggestion and currency – never by the IBAN alone (a payment service books for many shops under
-one IBAN). The surest doubt first, at most 300. A group dealt with ("Behalten") fades out and the rows below move up; the
-counts in tab and note follow without the page being drawn anew.
+one IBAN). The surest doubt first, at most 300. A group dealt with ("Behalten", "Übernehmen", "Eintragen") fades out at once and
+the rows below move up; the counts in tab and note follow without the page being drawn anew (the figures are rebuilt in the
+background; the list stays, only the tabs follow – a conflict that came of it shows "Konflikte").
 
 ### categories.doubts.group — Auffällige Gegenpartei
 The head line as in categories.open.group, without dates: bold the counterparty, grey accounts and IBAN; at the right, in columns
@@ -150,9 +153,12 @@ percentages and categories stand in one column each down the page (on the iPhone
 (tooltip says so; "unter 1 %" below half a percent) – "Behalten" changes nothing in MoneyMoney and keeps them out of this list
 while they keep this category (stored in categories.json: doubt_ok). "Kontors Vorschlag" – in bold, its percentage in the tag of
 its level (green from 80 %, yellow from 60 %; tooltip: level, percentage and reasons, counted without these transactions; "über
-99 %" above 99.5) – "Übernehmen" writes it into MoneyMoney, replacing the user's category only after the question every
-replacement asks; "Andere …" after Kontor's suggestion opens a third line, "Andere Kategorie", with a field for a category from MoneyMoney and
-"Eintragen" (same question). "Umsätze ▾": date, account, purpose, amount.
+99 %" above 99.5) – "Übernehmen" replaces the user's category in MoneyMoney with it, without a question (this tab is there for
+it), in the background and only over exactly the category shown (MoneyMoney shows another one by then: a conflict, nothing
+written); asked only where a change of the user's still waits for one of them (categories.written); "Andere …" after Kontor's
+suggestion opens a third line, "Andere Kategorie", with a field for a category from MoneyMoney and "Eintragen" (the same). A
+message only where something is not as usual (MoneyMoney not running: "… sobald MoneyMoney läuft"). "Umsätze ▾": date, account,
+purpose, amount.
 
 ## categories.rules — Regeln für MoneyMoney
 Proposed rules for MoneyMoney (Kontor cannot create rules there), sorted by how many still-open transactions they would catch, at
@@ -165,21 +171,34 @@ transaction of another category, the category exists in MoneyMoney, and MoneyMon
 (then a rule evidently exists). "Erledigt" removes a proposal for good. The card "Keine Vorschläge": nothing qualifies yet.
 
 ## categories.conflicts — Konflikte
-Transactions you assigned in Kontor while MoneyMoney could not be reached (locked, not running) and that you then categorised differently in MoneyMoney itself, before Kontor's next sync could enter yours. Newest first (at most
+Transactions you assigned in Kontor while MoneyMoney could not be reached (locked, not running) and that you then categorised differently in MoneyMoney itself, before Kontor could enter yours: before each write Kontor reads MoneyMoney fresh and writes only over what it showed when you assigned (or what Kontor itself entered since). Newest first (at most
 2,000 rows; "N Konflikte" = all). Columns: checkbox, Datum (booking date), Konto, Name (counterparty, purpose below), Betrag (€,
 signed), In MoneyMoney (the category MoneyMoney shows, as last read; "ohne Kategorie" if none now), Deine Zuordnung (the category you
-assigned in Kontor). "MoneyMoney behalten" drops your assignment; "Meine eintragen" writes yours into MoneyMoney – read fresh right
-before, only over exactly the category shown; changed there once more, the row stays with the new one. A conflict ends by itself
+assigned in Kontor). "MoneyMoney behalten" drops your assignment; "Meine eintragen" writes yours into MoneyMoney in the background
+(until then under Eingetragen, "ausstehend") – read fresh right before, only over exactly the category shown; changed there once
+more, the row comes back with the new one. A conflict ends by itself
 when MoneyMoney shows your category, when the transaction is no longer read, or when you assign it anew (the assistant's card
 does not: a transaction in conflict is not open for it). The tab shows only while
 there are conflicts; the overview names them under Offen. Assignments from the assistant's card never become a conflict: MoneyMoney's
 category counts.
 
 ## categories.written — Eingetragen
-Every category Kontor wrote into MoneyMoney, newest first (at most 2,000 rows; "N Einträge" = all). Columns: checkbox (only for
-rows that can be taken back, at the Mac or on an added iPhone), "Eingetragen am" (date and time Kontor wrote it), Datum (booking date of the
+Every category Kontor wrote into MoneyMoney, newest first, and above them what still waits to be written (at most 2,000 rows;
+"N Einträge" = Kontor's log; "· M ausstehend" = what waits, "– MoneyMoney läuft nicht" while it is closed). Columns: checkbox (only for
+rows that can be taken back or withdrawn, at the Mac or on an added iPhone), "Eingetragen am" (date and time Kontor wrote it; for a
+waiting one when the user decided), Datum (booking date of the
 transaction; "–" if it is outside what Kontor reads), Konto, Name (counterparty), Betrag (€, signed), Vorher (the category before
 Kontor's – "ohne Kategorie" if none), Eingetragen (the category Kontor wrote). A pale row with a tag cannot be taken back: "in
 MoneyMoney geändert" = MoneyMoney now shows another category (it stays), or another transaction stands under that number by
 now (Kontor entered the category for a transaction with this account, day, amount and name only); "nicht im Abgleich" = the
-transaction is outside what Kontor reads. Taking back gives MoneyMoney the category from before (none: "Unkategorisiert").
+transaction is outside what Kontor reads; "Änderung ausstehend" = a newer change of the user's waits for it (the row above) –
+only that one can be undone. Taking back gives MoneyMoney the category from before (none: "Unkategorisiert") – it waits like any
+change and is written in the background, only while MoneyMoney still shows Kontor's category.
+
+### categories.written.pending — ausstehend
+A change of the user's that is not in MoneyMoney yet: MoneyMoney was closed or locked, or it is being written right now (the list
+follows by itself while the page is open). Vorher = what MoneyMoney showed when the user decided – written only while it still
+shows that (or what Kontor itself entered since), else a conflict; Eingetragen = what goes in ("ohne Kategorie" for a taking back
+to none). It already counts in Kontor's figures. Several changes for one transaction before it is written: the newest counts, after
+the question that names what MoneyMoney shows and what is planned. "Rückgängig" on such a row withdraws it – nothing changes in
+MoneyMoney. Kept in categories.json (assignment, with "o"/"ou" = the category MoneyMoney showed and its id, "time", "undo").

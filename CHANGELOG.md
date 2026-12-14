@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.99 (2026-12-14 18:42)
+- Kategorisieren: Übertragung nach MoneyMoney im Hintergrund, wartet bei geschlossenem MoneyMoney
+- Kategorisieren: Rückfrage bei schon vorgesehener Änderung; nie über in MoneyMoney Geändertes (Konflikt)
+- Auffällig: Übernehmen ohne Rückfrage, Zeile blendet sofort aus
+- Eingetragen: ausstehende Änderungen sichtbar und verwerfbar, auch am iPhone; keine Zahl am Reiter
+
 ## 3.18.98 (2026-12-14 18:27)
 - Oberfläche: Seitentitel füllt wieder die ganze Zeile neben Zurück/Vorwärts
 

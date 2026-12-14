@@ -5528,7 +5528,10 @@ class Categories(_Assist):
         orig = self.app.mm_write_allowed
         self.app.mm_write_allowed = lambda local: False
         try:
-            self.call("/api/categories/assign", {"ids": self.ids[:1], "category": "Haushalt / Werkzeug", "wait": True})
+            # (the card's still waits for it: the page asks first -- MoneyMoney shows none, the card's is planned -- then replaces it)
+            r = self.call("/api/categories/assign", {"ids": self.ids[:1], "category": "Haushalt / Werkzeug", "wait": True})[1]
+            self.assertEqual((r["mm"]["pending"], r["mm"]["later"]), ([{"id": self.ids[0], "mm": "", "k": "Haushalt / Garten"}], 0))
+            self.call("/api/categories/assign", {"ids": self.ids[:1], "category": "Haushalt / Werkzeug", "wait": True, "replace": True})
         finally:
             self.app.mm_write_allowed = orig
         self.a.take_back(card["id"], False)                                          # the other one still waits with the card's: dropped

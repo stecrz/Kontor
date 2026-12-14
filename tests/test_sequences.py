@@ -88,6 +88,8 @@ class Sequence:
         self.hand_rnd = random.Random("by hand %d" % seed)      # its own: the other edits go as they went before
         self.hand = []                              # (account, day) of each booking by hand MoneyMoney was asked for
         self.receipt_rnd = random.Random("receipts %d" % seed)  # its own as well: receipts for one transaction or a selection
+        self.queue_rnd = random.Random("queue %d" % seed)       # its own as well: in the background as the pages, the question for
+        #                                                          a change that waits, withdrawing one, MoneyMoney asked by the writer
         self.outside = None                         # a folder outside the receipts folder (files linked at the Mac)
         self.run = Running(self.w)
         self.check_writes(sync=True)
@@ -135,16 +137,44 @@ class Sequence:
         body = {"ids": ids, "category": cat, "wait": True}
         if self.rnd.random() < 0.15:
             body["mode"] = self.rnd.choice(["overwrite", "empty", "x", None])
-        self.note("assign %s → %r" % (str(ids)[:60], cat[:40]))
+        back = self.queue_rnd.random() < 0.5                  # as the pages: written in the background, the answer at once
+        if back:
+            body["background"] = self.queue_rnd.choice([True, True, "yes", 1])     # (only true itself counts)
+        self.note("assign %s → %r%s" % (str(ids)[:60], cat[:40], " (background)" if back else ""))
         self.remember(ids, cat)
         code, r = self.call("/api/categories/assign", body)
+        pend = ((r.get("mm") or {}).get("pending") or []) if code == 200 else []
+        if pend and self.queue_rnd.random() < 0.6:            # a change of yours waits for some already: the question -- replace it
+            self.note("replace %d" % len(pend))
+            code2, r2 = self.call("/api/categories/assign", dict(body, ids=[x["id"] for x in pend], replace=True))
+            self.t.assertEqual(((r2.get("mm") or {}).get("pending") if code2 == 200 else []), [], "asked again after replacing")
+        self.done_writing()
         foreign = ((r.get("mm") or {}).get("foreign") or []) if code == 200 else []
         if foreign and self.rnd.random() < 0.6:   # the question: yes, overwrite what MoneyMoney showed
             conf = {str(f["id"]): f["mm"] for f in foreign}
             if self.rnd.random() < 0.15:
                 conf = {k: "Etwas\\Anderes" for k in conf}          # ... answered on a stale page: MoneyMoney shows another one
             self.note("overwrite %d" % len(conf))
-            self.call("/api/categories/assign", {"ids": [f["id"] for f in foreign], "category": cat, "mode": "overwrite", "confirmed": conf, "wait": True})
+            self.call("/api/categories/assign", {"ids": [f["id"] for f in foreign], "category": cat, "mode": "overwrite", "confirmed": conf, "wait": True,
+                                                 "background": back})
+            self.done_writing()
+
+    def done_writing(self):
+        """The writing in the background has ended (it never stops, nor writes twice)."""
+        self.t.assertTrue(self.run.app.writing_done(60), "the background writing did not end")
+
+    def write_queue(self):
+        """MoneyMoney asked for what waits (the writer, or the scheduler once MoneyMoney runs again): with MoneyMoney running and
+        answering, nothing is left waiting -- written, the same there already, a conflict, or dropped with a note; Eingetragen
+        shows exactly what waits as "ausstehend"."""
+        self.note("write what waits")
+        res = self.run.app.flush_pending_categories()
+        waits = {k for k, z in categorize.load(self.run.app.store)["assignment"].items() if categorize.waiting(z)}
+        if not self.offline_mm and not res["open"]:
+            self.t.assertEqual(waits, set(), "left waiting with MoneyMoney running: %s" % res)
+        code, r = self.call("/api/categories/written")
+        self.t.assertEqual({str(x["id"]) for x in r["items"] if x.get("pending")}, waits, "Eingetragen: not what waits")
+        self.t.assertEqual(r["pending"], len(waits))
 
     def remember(self, ids, cat):
         if isinstance(ids, list):
@@ -155,14 +185,21 @@ class Sequence:
 
     def undo(self):
         code, r = self.call("/api/categories/written")
-        items = r.get("items") or []
+        items = [x for x in r.get("items") or [] if not x.get("pending")]
+        pend = [x["id"] for x in r.get("items") or [] if x.get("pending")]
         if items and self.rnd.random() < 0.85:
             ids = [x["id"] for x in self.rnd.sample(items, self.rnd.randint(1, min(5, len(items))))]
         else:
             ids = copy.deepcopy(self.rnd.choice(ODD_IDS))
-        self.note("undo %s" % str(ids)[:60])
+        body = {"ids": ids, "wait": True}
+        if pend and self.queue_rnd.random() < 0.4:           # what still waits ("ausstehend"): withdrawn, nothing in MoneyMoney
+            body["withdraw"] = self.queue_rnd.sample(pend, self.queue_rnd.randint(1, min(3, len(pend))))
+        if self.queue_rnd.random() < 0.5:
+            body["background"] = True
+        self.note("undo %s%s" % (str(ids)[:60], " withdraw %s" % body["withdraw"] if body.get("withdraw") else ""))
         self.remember(ids, "")
-        self.call("/api/categories/undo", {"ids": ids, "wait": True})
+        self.call("/api/categories/undo", body)
+        self.done_writing()
 
     def conflicts(self):
         code, r = self.call("/api/categories/conflicts")
@@ -171,7 +208,8 @@ class Sequence:
         take = self.rnd.choice(["mm", "mine", "mine", "x", None])
         self.note("conflicts %s %r" % (str(ids)[:40], take))
         self.remember(ids, "")
-        self.call("/api/categories/conflicts", {"ids": ids, "take": take})
+        self.call("/api/categories/conflicts", {"ids": ids, "take": take, "background": self.queue_rnd.random() < 0.5})
+        self.done_writing()
 
     def sync(self):
         self.note("sync")
@@ -563,6 +601,9 @@ class Sequence:
                 if self.receipt_rnd.random() < 0.2:
                     self.receipts()
                     self.check_receipts()
+                if self.queue_rnd.random() < 0.15:
+                    self.write_queue()
+                    self.check()
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False

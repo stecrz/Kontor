@@ -3,6 +3,9 @@
 Geschrieben wird nur das Kategoriefeld einzelner Umsaetze (setTransaction, per Kategorie-UUID) -- keine Betraege,
 Daten, Loeschungen, keine Kategorien oder Regeln. Vor jedem Schreiben liest Kontor den Umsatz frisch aus MoneyMoney und
 schreibt nur, wenn er noch so aussieht wie in Kontor (gleiches Konto, Datum, Betrag, Name) und
+  - (eine Zuordnung, die in Kontor wartete: "expect") noch genau die Kategorie zeigt, die er bei deiner Zuordnung zeigte (bzw.
+    die Kontor fuer deine vorige Entscheidung seitdem eingetragen hat) -- alles andere ist inzwischen in MoneyMoney geaendert:
+    nie ueberschrieben, oder
   - noch keine Kategorie hat, oder
   - die Kategorie traegt, die Kontor selbst zuletzt geschrieben hat -- fuer genau diesen Umsatz (das Protokoll merkt sich Konto,
     Datum, Betrag und Name: unter derselben Nummer kann spaeter ein anderer stehen), oder
@@ -136,7 +139,9 @@ def _fresh(bridge, account: str, txs) -> Dict[int, Dict[str, Any]]:
 def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Dict[str, Any]],
           own: Dict[str, Dict[str, Any]], allow_default: bool = False, only_own: bool = False, only_empty: bool = False,
           log_written=None) -> Dict[str, Any]:
-    """items: [{id, new, old (what MoneyMoney showed, canonical), overwrite}].
+    """items: [{id, new, old (what MoneyMoney showed, canonical), overwrite, expect}] -- expect (an assignment that waited in
+    Kontor): written only where MoneyMoney shows exactly this category (canonical, '' none) -- anything else is foreign
+    (changed in MoneyMoney since you assigned; Kontor's own entry from before your decision too).
     Returns {written: [{id, old, new, t (the transaction, categorize.tx_sig)}], waiting: [id] (the category is not in
     MoneyMoney), foreign: [{id, mm}] (another category there, not confirmed), equal: [id], error: [{id, reason}], open: [id] (they
     keep waiting: MoneyMoney stopped answering -- abort: why --, or their account could not be read on its own), tried: [{id,
@@ -206,7 +211,11 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
                 if cur == neu:
                     res["equal"].append(t.id); continue
                 mine = own_category(own, t)
-                if (only_own and (not mine or cur != mine)) or (only_empty and cur) or (cur and cur != mine and not (it.get("overwrite") and cur == norm_cat(it.get("old") or ""))):
+                if it.get("expect") is not None:
+                    other = cur != norm_cat(it["expect"])
+                else:
+                    other = bool(cur and cur != mine and not (it.get("overwrite") and cur == norm_cat(it.get("old") or "")))
+                if (only_own and (not mine or cur != mine)) or (only_empty and cur) or other:
                     res["foreign"].append({"id": t.id, "mm": cur}); continue
                 try:
                     bridge.set_transaction(t.id, category=idx[neu]["uuid"] or idx[neu]["mm_path"])

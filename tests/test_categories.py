@@ -51,9 +51,11 @@ class Truth(unittest.TestCase):
         d = C.empty()
         self.assertEqual(sorted(d), ["assignment", "conflicts", "learned_at", "rules", "version"])
         self.assertEqual(C.set_waiting(d, [1, 2, 99], "Garten", by_id=by_id, cat_id="u-g"), 2)           # 99: no such transaction
+        self.assertTrue(all(z.pop("time") for z in d["assignment"].values()))         # when you assigned (shown under Eingetragen)
         self.assertEqual(d["assignment"], {"1": {"k": "Garten", "p": 1, "t": ["giro", "2026-01-02", -500, "Shop"], "u": "u-g"},
                                            "2": {"k": "Garten", "p": 1, "t": ["giro", "2026-01-03", -605, "Laden"], "u": "u-g"}})
         self.assertEqual(C.set_waiting(d, [2], "Haushalt", only_empty=True, by_id=by_id), 1)
+        self.assertTrue(d["assignment"]["2"].pop("time"))
         self.assertEqual(d["assignment"]["2"], {"k": "Haushalt", "p": 1, "e": 1, "t": ["giro", "2026-01-03", -605, "Laden"]})
         t = by_id[1]
         same = C.tx_sig(t)
@@ -63,6 +65,41 @@ class Truth(unittest.TestCase):
         self.assertEqual(C.tx_sig(Tx(**dict(t.__dict__, purpose="anderer Text", category_path="Garten"))), same)       # (what MoneyMoney or you may change)
         self.assertEqual(C.set_waiting(d, [1, 99], ""), 2)                # taking back what waits needs no transaction
         self.assertEqual(list(d["assignment"]), ["2"])
+
+    def test_what_waits_counts_only_over_what_moneymoney_showed(self):
+        """A change that waits for MoneyMoney counts in Kontor at once -- as long as MoneyMoney (as last read) still shows what it
+        showed when you decided, or already shows yours. Shows it another category by then (set by hand there), MoneyMoney's
+        counts (the conflict is the writer's to note). Taken back to none: counts as none; the category you replaced, followed
+        by its id like yours."""
+        L = ledger([(1, "Shop", "", -5.0, "Lebensmittel", ""), (2, "Laden", "", -6.05, "", ""), (3, "Kiosk", "", -2.0, "", "")])
+        by_id = {t.id: t for t in L.txs}
+        d = C.empty()
+        C.set_waiting(d, [1], "Restaurant", by_id=by_id, cat_id="u-r", expect={1: "Lebensmittel"}, expect_ids={"Lebensmittel": "u-l"})
+        C.set_waiting(d, [2], "Garten", by_id=by_id, expect={2: ""})
+        z1, z2 = d["assignment"]["1"], d["assignment"]["2"]
+        self.assertEqual((C.expected(z1), z1["ou"], C.target(z1), C.expected(z2), C.target(z2)), ("Lebensmittel", "u-l", "Restaurant", "", "Garten"))
+        self.assertEqual((C.effective(d, by_id[1]), C.effective(d, by_id[2])), (("Restaurant", "waiting"), ("Garten", "waiting")))
+        self.assertTrue(C.pending(z1, by_id[1]) and C.pending(z2, by_id[2]))
+        self.assertFalse(C.pending(None, by_id[3]) or C.pending({"k": "X", "p": 1}, None))            # (nothing waits / no transaction)
+        # MoneyMoney shows another one by now: MoneyMoney's counts, nothing of yours
+        other = Tx(**dict(by_id[1].__dict__, category_path="Haushalt"))
+        self.assertFalse(C.pending(z1, other)); self.assertEqual(C.effective(d, other)[0], "Haushalt")
+        # ... or yours already (set there by hand, or written): nothing waits to be written
+        mine = Tx(**dict(by_id[2].__dict__, category_path="Garten"))
+        self.assertFalse(C.pending(z2, mine)); self.assertEqual(C.effective(d, mine)[0], "Garten")
+        # taken back to none (MoneyMoney's default): counts as none while it waits
+        C.STANDARD = {"Unkategorisiert"}
+        try:
+            C.set_waiting(d, [1], "Unkategorisiert", by_id=by_id, expect={1: "Lebensmittel"}, undo=True)
+            z1 = d["assignment"]["1"]
+            self.assertEqual((C.target(z1), z1["undo"], C.effective(d, by_id[1])), ("", 1, ("", "")))
+        finally:
+            C.STANDARD = set()
+        # renamed in MoneyMoney while it waits: both followed by their ids
+        C.set_waiting(d, [1], "Restaurant", by_id=by_id, cat_id="u-r", expect={1: "Lebensmittel"}, expect_ids={"Lebensmittel": "u-l"})
+        self.assertTrue(C.follow_renamed(d, {"u-r": "Essen / Restaurant", "u-l": "Essen / Lebensmittel"}))
+        z1 = d["assignment"]["1"]
+        self.assertEqual((z1["k"], C.expected(z1)), ("Essen / Restaurant", "Essen / Lebensmittel"))
 
     def test_only_bank_accounts_and_never_kontors_own_bookings(self):
         L = ledger([(1, "Bank", "Zinsen · #kontor-zins-2026-01", -50.0, "", ""), (2, "Shop", "", -6.0, "", "")])
