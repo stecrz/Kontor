@@ -1737,8 +1737,8 @@ class Positions(Reconciles):
         self.assertEqual(g["Zinsen"]["amounts"]["2026-02"], -300.0)                                      # financing stays financing
 
     def test_a_property_without_its_category_is_linked_by_its_name(self):
-        """A property set up in Kontor without a category: the one MoneyMoney category named by a word of its name links it --
-        recognised as if you had chosen it; two that both fit, or none: nothing guessed."""
+        """A property set up in Kontor without a category: the one MoneyMoney category named by a word of its name is proposed --
+        shown to take over, never counted until you do (a name says too little); two that both fit, or none: no proposal."""
         txs = [(1, "kk", date(2026, 1, 3), 9500.0, {"cat": "Vermietung\\Parkweg\\Mieteinnahmen"}),
                (2, "kk", date(2026, 2, 3), 9500.0, {"cat": "Vermietung\\Parkweg\\Mieteinnahmen"}),
                (3, "kk", date(2026, 2, 4), -800.0, {"cat": "Vermietung\\Parkweg\\Hausgeld"}),
@@ -1746,7 +1746,14 @@ class Positions(Reconciles):
         led = make_ledger(txs)
         cfg = {"real_estate": [{"id": "i1", "name": "Wohnung Parkweg 12", "area": "g-Muster GbR"}]}
         self.assertEqual(core.auto_property_categories(cfg, led), {"i1": "Vermietung / Parkweg"})
-        g = rows(datasets(led, core.with_property_categories(cfg, led))["Muster GbR"])
+        proposed = core.with_property_categories(cfg, led)
+        self.assertEqual(proposed["real_estate"][0]["category_suggested"], "Vermietung\\Parkweg")
+        self.assertNotIn("category", proposed["real_estate"][0])                           # a proposal, not your choice
+        g = rows(datasets(led, proposed)["Muster GbR"])
+        self.assertFalse([r for r in g if r.startswith("Wohnung Parkweg 12")])               # ... so not counted as the property's
+        self.assertEqual(round(sum(g[r]["amounts"].get("2026-02", 0.0) for r in g), 2), 9500.0 - 800.0)   # everything still counts once
+        taken = {"real_estate": [dict(cfg["real_estate"][0], category=proposed["real_estate"][0]["category_suggested"])]}
+        g = rows(datasets(led, taken)["Muster GbR"])                                        # taken over: its rows
         self.assertEqual((g["Wohnung Parkweg 12 · Miete"]["amounts"]["2026-02"], g["Wohnung Parkweg 12 · Kosten"]["amounts"]["2026-02"]), (9500.0, -800.0))
         own = {"real_estate": [dict(cfg["real_estate"][0], category="Vermietung")]}
         self.assertEqual(core.auto_property_categories(own, led), {})                         # yours counts
@@ -1762,6 +1769,37 @@ class Positions(Reconciles):
         both = {"real_estate": [{"id": "i1", "name": "Parkweg 14"}, {"id": "i2", "name": "Parkweg 12"}]}
         self.assertEqual(core.auto_property_categories(both, nr), {"i2": "Vermietung / Parkweg 12"})
         self.assertEqual(core.auto_property_categories(both, make_ledger([(1, "kk", date(2026, 2, 3), 900.0, {"cat": "Vermietung\\Parkweg"})])), {})
+
+    def test_the_positions_page_names_the_investment_of_a_branch(self):
+        """Konten & Regeln → Cashflow-Positionen (and the card of recommended categories): a category is the branch of an
+        investment only if you linked it -- a property's category and its further ones, an investment's own categories, a category
+        whose target account is a stake --, each named by the investment that counts it (the first that names it: properties
+        before yours); below a branch every row names it, its side by its bookings, a purchase by its name. A name alone links
+        nothing. All names and amounts made up."""
+        txs = [(1, "kk", date(2026, 1, 3), 900.0, {"cat": "Vermietung\\Parkweg\\Miete"}),
+               (2, "kk", date(2026, 1, 4), -120.0, {"cat": "Vermietung\\Parkweg\\Hausgeld"}),
+               (3, "giro", date(2026, 1, 5), -5000.0, {"cat": "Beteiligungen\\Solarpark\\Kaufpreis"}),
+               (4, "giro", date(2026, 1, 6), -250.0, {"cat": "Beteiligungen\\Solarpark\\Kaufnebenkosten"}),
+               (5, "giro", date(2026, 1, 7), 80.0, {"cat": "Beteiligungen\\Solarpark\\Ausschüttung"}),
+               (6, "giro", date(2026, 1, 8), -60.0, {"cat": "Garage Parkweg"}),
+               (7, "giro", date(2026, 1, 9), -40.0, {"cat": "Wohnen"})]
+        led = make_ledger(txs)
+        pos = lambda cfg: {r["path"]: r for r in core.positions_overview(led, core.merged_config(cfg), [], TODAY)["categories"]}
+        r = pos({"real_estate": [{"id": "i1", "name": "Parkweg", "area": "g-Muster GbR"}]})
+        self.assertFalse([p for p, x in r.items() if x["investment"] or x["investment_root"]])        # nothing linked: no branch
+        cfg = {"real_estate": [{"id": "i1", "name": "Parkweg", "area": "g-Muster GbR", "category": "Vermietung\\Parkweg",
+                                "categories": ["Garage Parkweg"]}],
+               "investments": [{"id": "iv1", "name": "Solarpark", "kind": "energy", "categories": ["Beteiligungen\\Solarpark", "Garage Parkweg"]}]}
+        r = pos(cfg)
+        self.assertEqual({p: (x["investment"], x["investment_root"]) for p, x in r.items() if x["investment"]},
+                         {"Vermietung / Parkweg": ("Parkweg", True), "Vermietung / Parkweg / Miete": ("Parkweg", False),
+                          "Vermietung / Parkweg / Hausgeld": ("Parkweg", False), "Garage Parkweg": ("Parkweg", True),
+                          "Beteiligungen / Solarpark": ("Solarpark", True), "Beteiligungen / Solarpark / Kaufpreis": ("Solarpark", False),
+                          "Beteiligungen / Solarpark / Kaufnebenkosten": ("Solarpark", False), "Beteiligungen / Solarpark / Ausschüttung": ("Solarpark", False)})
+        self.assertEqual({p: (r[p]["side"], r[p]["buy"]) for p in r if p.startswith("Beteiligungen / Solarpark /")},
+                         {"Beteiligungen / Solarpark / Kaufpreis": ("out", "price"), "Beteiligungen / Solarpark / Kaufnebenkosten": ("out", "costs"),
+                          "Beteiligungen / Solarpark / Ausschüttung": ("in", "")})
+        self.assertEqual((r["Vermietung / Parkweg"]["side"], r["Wohnen"]["investment"]), ("in", None))   # a folder: by what is below it
 
     def test_rent_without_a_category_counts_for_the_only_property(self):
         cfg = {"real_estate": [{"id": "i1", "name": "Altbau", "area": "g-Muster GbR"}]}

@@ -980,6 +980,23 @@ anhängen – nie löschen.
   GbR rechneten den Überschuss dann verschieden. Das Zielkonto einer Kauf-Kategorie sagt nur, zu welcher Anlage die Zahlung gehört;
   ihr Wert bleibt, was ihr Konto zeigt, der Unterschied zum Gezahlten ist eine Wertänderung (Kaufnebenkosten zählen zum Einstand,
   nicht zum Wert). (Erkennung einer Ausschüttung unter dem Ast einer Beteiligung umgesetzt in 3.18.48; die Seite: „Investitionen“ unten)
+- **Anlagen selbst verknüpfen, Bedarf je empfohlener Kategorie** (Nutzer, 2026-12-14 – er las in der Karte „Je vermietete
+  Immobilie eine Kategorie“ und fragte, ob Zinsen, Tilgung, Kauf, Nebenkosten, Miete und Kosten dann nicht getrennt werden; dazu:
+  „Die Erkennung allein am Wort ‚Immobilie‘ finde ich nicht optimal, ggf. will man nicht, dass alles, was ‚Immobilie‘ genannt
+  ist, auch als solche bearbeitet wird. Oder etwas wird ‚Wohnung‘ genannt. Man sollte das selbst verknüpfen können, etwa unter
+  Investitionen“; und: „Aus den empfohlenen Kategorien muss klar werden, was Mindestanforderung ist, und vor allem was
+  empfohlenes Minimum ist, auch wenn zum Teil weniger geht“): (1) Was zu einer Anlage zählt, legt nur der Nutzer fest – bei einer
+  Immobilie ihre Kategorie (ihr Ast) auf ihrer Seite, bei jeder anderen Investition ihre Kategorien auf ihrer Seite (seit
+  3.18.102 „woraus sie besteht“; Kategorien mit ihrem Konto als Zielkonto zählen dazu). Die Kategorie mit einem Wort aus dem Namen ist nur noch ein Vorschlag mit
+  „Übernehmen“ – auf der Seite der Immobilie und unter der Liste der Investitionen –, sie zählt vorher nicht (bis dahin zählte sie
+  von selbst). Geschätzt bleibt nur, was gar keine Kategorie hat (Miete ohne Kategorie zur Immobilie des Verwendungszwecks, sonst
+  zur einzigen des Bereichs, sichtbar als „geschätzt“), und der Vorschlag der Cashflow-Position am Namen (wie für jede Kategorie,
+  unter Cashflow-Positionen änderbar). (2) Die Karte „Empfohlene Kategorien“ zeigt je Anlage den Ast aus der Entscheidung vom
+  2026-12-13 (Erträge, Kosten, Kaufpreis, Kaufnebenkosten, Zinsen, Tilgung darunter – Gruppe „Immobilien & Beteiligungen“ statt
+  „Vermietung“) und je Zeile den **Bedarf**: „nötig“ = Mindestanforderung, sobald es vorkommt (ohne die Kategorie zählt Geld an
+  falscher Stelle: Sparen & Anlegen, Tilgung und Zinsen ohne Darlehenskonto, Gesellschafter, Umbuchung, der Ast einer Anlage, ihr
+  Kaufpreis und ihre Kaufnebenkosten), „empfohlen“ = empfohlenes Minimum (weniger geht, Kontor schätzt dann oder fasst zusammen);
+  grau nach „›“ weiter nur Beispiele. (umgesetzt in 3.18.121)
 - **Fachlich nach Standard, wenig Text** (Nutzer, 2026-12-13 – „Ich will nicht einmal googeln und herausfinden, eigentlich macht man
   es anders, und dann machst du irgendwas nur anders, nur weil ich einmal irgendwas dazu gesagt habe. Wir wollen es professionell
   aufziehen.“): Rechnungslegung, Steuer, Bewertung und Kennzahlen löst Kontor so, wie man es professionell macht – selbst herleiten,
@@ -1379,8 +1396,6 @@ Fertig, wenn
   Ordnerstruktur: Objekt, Kauf/Finanzierung, Hausverwaltung/WEG, Mietverhältnis, Finanzen);
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
-- die empfohlenen Kategorien je Anlage denselben Ast zeigen (erst, wenn der Umbau der Karte in einem anderen Chat veröffentlicht
-  ist – Wunsch des Nutzers: nicht gleichzeitig daran bauen);
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.

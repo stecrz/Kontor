@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.121 (2026-12-14 23:18)
+- Investitionen: Vorschlag der Kategorie einer Immobilie am Namen zählt erst nach „Übernehmen“ – auf ihrer Seite und unter der Liste
+- Empfohlene Kategorien: Spalte „Bedarf“ – nötig oder empfohlen
+- Empfohlene Kategorien: je Anlage ein Ast mit Erträgen, Kosten, Kaufpreis, Kaufnebenkosten, Zinsen, Tilgung
+
 ## 3.18.120 (2026-12-14 22:58)
 - Fahrplan: was die drei Denkstufen des Assistenten heißen
 

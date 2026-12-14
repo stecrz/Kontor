@@ -910,7 +910,7 @@ class CatalogTests(unittest.TestCase):
         # Mac, the receipt folder, interest on debt, dictating; RAM for the Mac's memory where the assistant's memory stands too
         other = re.compile(r"\b[Ss]hield|\b[Ss]ealed|\bat the Mac\b|receipts folder|[Dd]ebt interest|for dictation\b|\borganiz|\brecogniz")
         self.assertEqual(sorted(k for k, v in cat.items() if other.search(v[1])), [])
-        self.assertEqual((cat["role_eventual"][1], cat["x_schuldzinsen"][1], cat["kb_g_property"][1], cat["vp_abgeschirmt"][1]), ("Guarantees & sureties", "Interest on debt %s", "Rental", "sandboxed"))
+        self.assertEqual((cat["role_eventual"][1], cat["x_schuldzinsen"][1], cat["kb_g_inv"][1], cat["vp_abgeschirmt"][1]), ("Guarantees & sureties", "Interest on debt %s", "Real estate & equity stakes", "sandboxed"))
         self.assertEqual((cat["ki_gedaechtnis"][1], cat["ki_last_ram"][1]), ("Memory", "RAM"))
         for k in ("ki_platz", "ki_ab_ram", "ki_braucht_mac", "ki_zu_gross_tip", "ki_knapp_tip", "h_ki_kontext", "h_ki_leerlauf"):
             self.assertIn("RAM", cat[k][1], k); self.assertNotIn("emory", cat[k][1], k)

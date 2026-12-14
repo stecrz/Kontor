@@ -1674,10 +1674,12 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     count: Counter = Counter()
     in_firm: Counter = Counter()                          # bookings in a company's accounts (its names for the positions)
     year: Dict[str, float] = defaultdict(float)
+    ever: Dict[str, float] = defaultdict(float)         # all its bookings: which side a category below an investment is on
     for t in ledger.txs:
         p = norm_cat(t.category_path)
         if t.booked and p and p not in categorize.STANDARD and t.account_uuid in keep:
             count[p] += 1
+            ever[p] += t.amount
             if t.account_uuid in firm:
                 in_firm[p] += 1
             if since <= t.booking_date <= today and not foreign_currency(ledger.accounts[t.account_uuid]):
@@ -1717,6 +1719,23 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     names_only = dict(config, cashflow=dict(kf, positions={}))
     by_name = transfer_check(names_only)                 # a transfer category by its name (Kontor's "proposal")
     konto = {norm_cat(k): v for k, v in (kf.get("category_to_account") or {}).items()}
+    # the branches of your investments, named as investments.build counts them (the first that names one): a property's category
+    # and its further ones, then the categories of an investment you set up, then a category whose target account is an equity stake
+    roles_all = account_roles(ledger, config)
+    anlagen: Dict[str, str] = {}
+    for c, ref in konto.items():
+        try:
+            a = ledger.resolve(str(ref)) if ref and ref != "external" else None
+        except KeyError:
+            a = None
+        if a is not None and roles_all.get(a.uuid) == "participations":
+            anlagen[c] = a.name
+    named = [(im, [im.get("category")] + list(im.get("categories") or [])) for im in config.get("real_estate") or [] if isinstance(im, dict)] \
+        + [(iv, list(iv.get("categories") or [])) for iv in config.get("investments") or [] if isinstance(iv, dict)]
+    for x, cats in reversed(named):                      # (backwards: the first that names one keeps it)
+        for c in cats:
+            if isinstance(c, str) and norm_cat(c):
+                anlagen[norm_cat(c)] = str(x.get("name") or "")
     mine = my_positions(config)
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     mixed = {m["path"]: m for m in mixed_categories(ledger, config, bereiche, bank_accounts(account_roles(ledger, config)),
@@ -1726,6 +1745,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         sub = [q for q in count if q == p or q.startswith(p + " / ")]
         hits = [c for c in objekte if p == c or p.startswith(c + " / ")]
         obj = objekte[max(hits, key=len)] if hits else None
+        inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
         also: List[str] = []
         if count.get(p):
             prop, also = (proposals(p) + [""])[0], proposals(p)[1:]
@@ -1735,6 +1755,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
                     "count_all": sum(count[q] for q in sub), "sum_12m": round(sum(year.get(q, 0.0) for q in sub), 2),
                     "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, bool(hits))), "forms": forms_of(sub),
+                    "buy": purchase_kind(p, bool(hits)), "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
+                    "side": "in" if sum(ever.get(q, 0.0) for q in (sub if not count.get(p) else [p])) > 0 else "out",
                     "own": mine.get(p), "account": konto.get(p) or "", "property_name": obj,
                     "company": 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)})
         if p in mixed:                  # payments that stand out from the rest (a purchase beside the rent?): a hint
@@ -1919,12 +1941,13 @@ def merge_holdings(state: dict, built: dict) -> None:
         state.setdefault("sec_names", {}).update(built["sec_names"])
 
 
-# a property's category when you set none: the one MoneyMoney category under a rental context (Vermietung, Immobilien, Objekt,
-# Miete) that a word of its name names ("Vermietung \\ Parkweg" for "Parkweg 12"; a house
-# number, where both have one, must agree) -- so a property set up in Kontor and one categorised in MoneyMoney are recognised alike
+# a proposal for a property without a category of yours: the one MoneyMoney category under a rental context (Vermietung,
+# Immobilien, Objekt, Miete) that a word of its name names ("Vermietung \\ Parkweg" for "Parkweg 12"; a house number, where both
+# have one, must agree). Only a proposal: a name says too little (not everything called "Immobilie" is one of your investments)
+# -- it counts once you take it over on the property's page or under Investitionen
 def auto_property_categories(config: dict, ledger: Optional[Ledger]) -> Dict[str, str]:
-    """property id -> the category Kontor links it to by itself (only properties without one of yours; a category that would
-    fit several properties links none)."""
+    """property id -> the category Kontor proposes for it (only properties without one of yours; a category that would fit
+    several properties is proposed for none)."""
     from report import fold_text, property_marks, marks_fit
     if ledger is None:
         return {}
@@ -1953,12 +1976,13 @@ def auto_property_categories(config: dict, ledger: Optional[Ledger]) -> Dict[str
 
 
 def with_property_categories(config: dict, ledger: Optional[Ledger]) -> dict:
-    """The settings as the figures use them: each property without a category of yours with the one Kontor found (marked)."""
+    """The settings as the figures use them, with each property without a category of yours carrying Kontor's proposal for
+    one ("category_suggested") -- shown to take over, never counted: only the category you chose links a property."""
     auto = auto_property_categories(config, ledger)
     if not auto:
         return config
     cfg = dict(config)
-    cfg["real_estate"] = [dict(im, category=auto[str(im.get("id"))].replace(" / ", "\\"), category_auto=True)
+    cfg["real_estate"] = [dict(im, category_suggested=auto[str(im.get("id"))].replace(" / ", "\\"))
                           if isinstance(im, dict) and str(im.get("id")) in auto else im for im in config.get("real_estate") or []]
     return cfg
 
@@ -2015,7 +2039,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     for im in config.get("real_estate") or []:
         r = immo_res.get(str(im.get("id")))
         entry = {"id": im.get("id"), "name": im.get("name"), "area": im.get("area"), "in_planning": bool(im.get("in_planning")),
-                 "category": im.get("category"), "category_auto": bool(im.get("category_auto")), "property_account": im.get("property_account"), "loan_accounts": im.get("loan_accounts") or {},
+                 "category": im.get("category"), "category_suggested": im.get("category_suggested") or "", "property_account": im.get("property_account"), "loan_accounts": im.get("loan_accounts") or {},
                  "calcs": [{"id": k.get("id"), "name": k.get("name"), "active": bool(k.get("active")), "created": k.get("created")} for k in im.get("calcs") or []],
                  "documents": im.get("documents") or [], "notes": im.get("notes") or ""}
         if r and "error" not in r:

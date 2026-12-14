@@ -71,9 +71,18 @@ account. "Noch nichts zu zeigen": no payment and no value yet.
 The card shown when there is no investment yet: "Neue Investition" (top right) sets one up -- a property with its calculation,
 or any other kind; participation accounts appear by themselves.
 
+## properties.unlinked — Nicht verknüpfte Immobilien
+Under the list of investments, one line per property without a category of the user's (neither its own nor a further one):
+"<Name>: keine Kategorie verknüpft." -- none of its payments counts as its own until one is linked. With Kontor's suggestion (the
+one category under a rental context that a word of the property's name names): "Vorschlag: <Kategorie>" and **Übernehmen** (sets
+it as the property's category); without one, a link to the property's page. A suggestion never counts by itself.
+
 ## properties.object — Objektangaben
-The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Vermietungskategorie (its
-MoneyMoney category, e.g. Vermietung \ Objekt – used for Soll/Ist, the planning and the AfA under Steuer; empty: "… (automatisch)" names the category under a rental context Kontor linked by a word of the name; without any, rent and property costs without a category count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
+The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Kategorie (its
+branch in MoneyMoney, e.g. Vermietung \ Objekt -- everything below it counts as the property's: its account, Soll/Ist, the
+planning and the AfA under Steuer; empty: nothing linked -- a row "Vorschlag" names the category under a rental context that a
+word of the name names, with **Übernehmen**; it never counts before. Without any, rent and property costs without a category
+count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
 offline account that carries its value in the balance sheet); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
 belongs to it, as properties.parts); "In Planung übernehmen" (on: rent, costs, interest, repayment,
 remaining debt, value and distributions of the active scenario are planned for the area); Notizen -- each saved at once. Tabs below: Kalkulation,

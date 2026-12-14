@@ -8422,23 +8422,32 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Auslagen", kb); self.assertNotIn("Sonstige Einnahmen", kb)
                 pg.click(".kb-side button[data-side='p']"); self.assertIn("Lebenshaltung", pg.inner_text(".kb-table"))   # rows of the companies too
                 # every category to create is a row of its own (✓/○): Darlehen only their parent, Tilgung and Zinsen indented below it
-                # (two positions, two categories); the grey names after "›" only examples. Vermietung (rent and costs of each rented
-                # property) right after the expenses, with no purchase of its own: buying is as with any investment (Sparen & Anlegen)
+                # (two positions, two categories); the grey names after "›" only examples. Each investment one branch right after the
+                # expenses ("Immobilien & Beteiligungen"), a category per line of its account below it -- a property and a company alike.
+                # The column "Bedarf": nötig (the minimum, once it occurs) or empfohlen (the recommended minimum); a parent only: nothing
                 kr = pg.evaluate("""[...document.querySelectorAll('.kb-table tbody tr')].map(r => ({sec: r.classList.contains('kb-sec'),
                     mark: r.cells[0].textContent.trim(), name: r.cells.length > 1 ? r.cells[1].childNodes[0].textContent.trim() : r.textContent.trim(),
-                    below: !!r.querySelector('td.kb-below'), mine: r.cells.length > 2 ? r.cells[2].textContent.trim() : ''}))""")
+                    below: !!r.querySelector('td.kb-below'), need: r.cells.length > 3 ? r.cells[2].textContent.trim() : '', mine: r.cells.length > 3 ? r.cells[3].textContent.trim() : ''}))""")
                 at = next(i for i, r in enumerate(kr) if r["name"] == "Darlehen" and not r["sec"])
-                self.assertEqual((kr[at]["mark"], kr[at]["below"], kr[at]["mine"]), ("", False, ""))
-                self.assertEqual([(r["name"], r["below"], r["mark"] in "✓○" and r["mark"] != "") for r in kr[at + 1:at + 3]], [("Tilgung", True, True), ("Zinsen", True, True)])
+                self.assertEqual((kr[at]["mark"], kr[at]["below"], kr[at]["mine"], kr[at]["need"]), ("", False, "", ""))
+                self.assertEqual([(r["name"], r["below"], r["mark"] in "✓○" and r["mark"] != "", r["need"]) for r in kr[at + 1:at + 3]], [("Tilgung", True, True, "nötig"), ("Zinsen", True, True, "nötig")])
                 secs = [r["name"] for r in kr if r["sec"]]
-                self.assertLess(secs.index(next(x for x in secs if x.startswith("Ausgaben"))), secs.index(next(x for x in secs if x.startswith("Vermietung"))))
-                self.assertLess(secs.index(next(x for x in secs if x.startswith("Vermietung"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
-                im = next(i for i, r in enumerate(kr) if r["name"] == "Immobilie ‹Name›")
-                self.assertEqual((kr[im]["below"], kr[im + 1]["sec"]), (False, True)); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
+                self.assertLess(secs.index(next(x for x in secs if x.startswith("Ausgaben"))), secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))))
+                self.assertLess(secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
+                im = next(i for i, r in enumerate(kr) if r["name"] == "‹Name der Anlage›")
+                self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 7]],
+                                 [("‹Name der Anlage›", False, "nötig"), ("Erträge", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kaufpreis", True, "nötig"),
+                                  ("Kaufnebenkosten", True, "nötig"), ("Zinsen", True, "nötig"), ("Tilgung", True, "nötig")])
+                self.assertTrue(kr[im + 7]["sec"]); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
+                need = {r["name"]: r["need"] for r in kr if not r["sec"]}
+                self.assertEqual((need["Gehalt"], need["Wohnen"], need["Sparen & Anlegen"], need["Umbuchung"], need["Kapitalerträge"]), ("empfohlen", "empfohlen", "nötig", "nötig", "empfohlen"))
+                self.assertTrue(all(r["need"] in ("nötig", "empfohlen") for r in kr if not r["sec"] and r["mark"]))   # every category: one of the two
+                self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-help"), "categories-tree")
+                self.assertIn("Mindestanforderung", pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-tip"))
                 self.assertIn("Immobilie", pg.evaluate("[...document.querySelectorAll('.kb-table tr')].find(r => r.cells[1] && r.cells[1].childNodes[0].textContent.trim() === 'Sparen & Anlegen').querySelector('.hq').dataset.tip"))   # its purchase there
                 self.assertTrue(all(r["mark"] for r in kr if not r["sec"] and r["name"] != "Darlehen"))    # every other row: a category
                 self.assertNotIn("keine für", pg.inner_text(".kb-table"))
-                self.assertEqual(pg.get_attribute(".kb-table thead .hq", "data-help"), "categories-tree")
+                self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(2) .hq", "data-help"), "categories-tree")
                 self.assertIn("erkennt Kontor am Konto", pg.inner_text("#kb-body")); self.assertEqual(pg.locator(".kb-table .tag").count(), 0)   # the rule; one tree, no tags
                 pg.select_option('.kp-table tr[data-p="Umbuchung"] .kp-pos', "living")          # (saved at once)
                 until(pg, "document.querySelectorAll('.kb-table tr.kb-ok').length === %d" % (n0 - 1)); kb = pg.inner_text(".kb-table"); self.assertIn("keine", kb); self.assertNotIn("fehlt", kb); self.assertNotIn("bei Bedarf", kb)
@@ -11940,6 +11949,54 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_investments_are_linked_by_hand(self):
+        """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
+        "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of
+        its own (Weitere Kategorien) is linked. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        rows = lambda: {z["row"] for sec in store.load("dataset.json")["areas"][F.uid("ga")]["cashflow"]["sections"] for z in sec["rows"]}
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
+                self.assertEqual(pg.inner_text("[data-ex='properties.unlinked']").strip(), "Parkweg: keine Kategorie verknüpft. Vorschlag: Vermietung › Parkweg Übernehmen")
+                self.assertFalse([r for r in rows() if r.startswith("Parkweg ·")])          # the suggestion counts for nothing yet
+                self.assertFalse(app.config["real_estate"][0].get("category"))
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("[data-ex='properties.unlinked'] button[data-take]")
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)   # the iPhone: the note inside the page
+                pg.set_viewport_size({"width": 1400, "height": 900})
+                pg.goto(url + "#properties/o1"); pg.wait_for_selector("#im-take")             # the property's page: the same suggestion
+                self.assertEqual(pg.get_attribute("#im-kat", "value"), ""); self.assertEqual(pg.get_attribute("#im-take", "data-cat"), "Vermietung\\Parkweg")
+                pg.goto(url + "#properties"); pg.wait_for_selector("button[data-take]")
+                pg.click("button[data-take='o1']")
+                until(pg, "!document.querySelector('[data-ex=\"properties.unlinked\"]')", seconds=20)
+                self.assertEqual(app.config["real_estate"][0]["category"], "Vermietung\\Parkweg")   # yours now -- its rows
+                self.assertIn("Parkweg · Miete", rows())
+                # linked by a further category of its own alone: not listed; without any: listed, with the way to its page
+                self.assertEqual(pg.evaluate("""(() => { const re = S.CFG.real_estate; S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg', categories: ['Wohnen']}]);
+                    const a = invUnlinked(); S.CFG.real_estate = re.concat([{id: 'o2', name: 'Feldweg'}]); const b = invUnlinked(); S.CFG.real_estate = re; return [a, b.includes('Feldweg: keine Kategorie verknüpft.'), b.includes('href="#properties/o2"')]; })()"""), ["", True, True])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_transactions_list_as_in_moneymoney(self):
         """Umsätze & Belege: a column's heading orders the list (again: the other way round, aria-sort says how), the list draws
         only the rows in view and loads them in parts as it is scrolled (the rows at their place, in the list's order, each as tall
@@ -12353,11 +12410,11 @@ class PageLogicBrowserTest(unittest.TestCase):
         geo = """() => { const t = document.querySelector('.kb-table'), card = document.querySelector('details.kb'), cs = getComputedStyle(card),
             room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), lines = el => { const r = document.createRange(); r.selectNodeContents(el);
               return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
-            const rows = [...t.querySelectorAll('tbody tr.kb-ok')], names = rows.flatMap(r => [...r.cells[2].children]);
+            const rows = [...t.querySelectorAll('tbody tr.kb-ok')], names = rows.flatMap(r => [...r.cells[3].children]);          // (Bei dir: after Bedarf)
             return {table: t.getBoundingClientRect().width, room, over: card.scrollWidth - card.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
                     yours: names.map(lines), longest: Math.max(...names.map(e => e.textContent.length)),
-                    shown: rows.map(r => [...r.cells[2].children].map(e => e.textContent)), stacked: rows.every(r => [...r.cells[2].children].every((e, i, a) => !i || e.getBoundingClientRect().top >= a[i - 1].getBoundingClientRect().bottom - 0.5)),
-                    more: rows.some(r => /weitere|more/.test(r.cells[2].textContent)),
+                    shown: rows.map(r => [...r.cells[3].children].map(e => e.textContent)), stacked: rows.every(r => [...r.cells[3].children].every((e, i, a) => !i || e.getBoundingClientRect().top >= a[i - 1].getBoundingClientRect().bottom - 0.5)),
+                    more: rows.some(r => /weitere|more/.test(r.cells[3].textContent)),
                     secs: [...t.querySelectorAll('tr.kb-sec .kb-h')].map(e => e.getBoundingClientRect().width), ch: (() => { const h = t.querySelector('tr.kb-sec .kb-h'), s = document.createElement('span');
                       s.style.cssText = 'position:absolute; white-space:nowrap; visibility:hidden'; s.textContent = '0'.repeat(100); h.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w / 100; })()}; }"""
         try:

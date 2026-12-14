@@ -125,24 +125,36 @@ which is what the setup's needed step "Cashflow-Positionen" waits for; it recalc
 ### accounts.positions.needs — Empfohlene Kategorien
 A folded card (also during setup), for information only – no count or score, since not every row applies to everyone (no
 business: no Umsatzerlöse). The recommended category tree for MoneyMoney – one category per position –, grouped like the position menu (Einnahmen, Ausgaben,
-"Vermietung", Investitionen, Finanzierung, Sonstiges), each group with one line on how it is best set up.
+"Immobilien & Beteiligungen", Investitionen, Finanzierung, Sonstiges), each group with one line on how it is best set up.
 A first line gives the rule: one tree for every kind of area (private, sole trader, GbR, GmbH …) – the account decides the
 area, the category only the purpose; a name meaning different things by side (receiving or paying a salary) needs two. A
 switch **Privat | Geschäftlich** shows one side at a time (remembered; at first Geschäftlich only for someone with companies
-alone): rows for both (Kapitalerträge, Versicherungen, Steuern, Auslagen, Darlehen, Umbuchung, Vermietung …) on each side, private-only
+alone): rows for both (Kapitalerträge, Versicherungen, Steuern, Auslagen, Darlehen, Umbuchung, Immobilien & Beteiligungen …) on each side, private-only
 rows (Gehalt, Sonstige Einnahmen › Verkäufe, Lebenshaltung, Gesundheit, Freizeit, Unterhalt …) and business-only rows (Umsatzerlöse, Wareneinkauf, Personal,
 Betriebskosten, Umsatzsteuer, Gesellschafter) only on theirs, each side with its own names ("Wohnen" / "Raumkosten", "Sparen &
 Anlegen" / "Investitionen") and tips; "Bei dir" names the user's categories of that side (a category counts as business when
 most of its bookings are in a company's accounts).
-"Vermietung" (every rented property, by its own linked category) right after Ausgaben: its rent and costs run through the
-user's own accounts and count under Einnahmen and Ausgaben (own rows per property, by the sign of each booking; a subcategory by
-its total). Buying and financing it is as with any investment (company shares alike): purchase with costs under Sparen &
-Anlegen, loan under Darlehen. Investitionen and Finanzierung: best every investment and loan as an account in MoneyMoney. Darlehen: a parent row without a mark, Tilgung and Zinsen
-indented below it (two positions, two categories; only for loans without an account).
-Column **Empfohlen in MoneyMoney** (tooltip): every row with ✓ or ○ is one category to create when needed; indented rows are
-subcategories counting in another position; grey names after "›" are only examples of finer subcategories, never required.
+The rows and columns: accounts.positions.needs.rows.
+
+### accounts.positions.needs.rows — Zeilen und Spalten der Empfehlungen
+"Immobilien & Beteiligungen" right after Ausgaben: per investment (a rented property, an equity stake) one branch, linked on
+its page under Investitionen, row "‹Name der Anlage›"; indented below it one category per line of its account: Erträge (rent,
+distributions), Kosten, Kaufpreis, Kaufnebenkosten, Zinsen and Tilgung (only for a loan without an account). Rent and costs count
+under Einnahmen and Ausgaben (own rows per property; without subcategories by the sign of each booking, a subcategory by its
+total), the purchase under Investitionen, a loan under Finanzierung -- the same for a property and a company bought.
+Investitionen and Finanzierung: best every investment and loan as an account in MoneyMoney. Darlehen: a parent row without a
+mark, Tilgung and Zinsen indented below it (two positions, two categories; only for loans without an account).
+Column **Empfohlen in MoneyMoney** (tooltip): every row with ✓ or ○ is one category to create; indented rows are subcategories
+counting in another position; grey names after "›" are only examples of finer subcategories, never required.
+Column **Bedarf** (tooltip): "nötig" (bold) = the minimum once it occurs for the user -- without the category money counts in
+the wrong place (a purchase as an expense, a repayment as a cost, a transfer as income); the row's "?" says when: Sparen &
+Anlegen, Tilgung and Zinsen of a loan without an account, Gesellschafter, Umbuchung, the branch of an investment, its Kaufpreis
+and Kaufnebenkosten, its Zinsen and Tilgung. "empfohlen" (grey) = the recommended minimum: less works, Kontor then estimates the
+position from name and purpose or puts things together (a property without subcategories: rent and costs by the sign).
 Column **Bei dir**: ✓ = at least one of the user's categories counts there (all of them named, one below the other); ○ with "keine" = none of
-the user's categories counts there – neutral, no warning. It follows the table below live.
+the user's categories counts there – neutral, no warning. For an investment's rows: its linked branch, and below it each
+category by its position (Zinsen, Tilgung), its name (Kaufpreis, Kaufnebenkosten) or the side of its bookings (Erträge,
+Kosten). It follows the table below live.
 
 ### accounts.positions.table — Kategorien und Positionen
 One row per category, indented under its parent (parents in bold).

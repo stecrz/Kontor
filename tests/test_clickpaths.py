@@ -266,10 +266,10 @@ KB_TABLE = r"""(() => { const t = document.querySelector('details.kb[open] .kb-t
   const card = t.closest('details.kb'), cs = getComputedStyle(card), room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), w = t.getBoundingClientRect().width, out = [];
   if (w > room + 0.5 || card.scrollWidth > card.clientWidth + 1) out.push('breiter als die Karte: ' + Math.round(w) + ' px bei ' + Math.round(room) + ' px');
   const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
-  const ok = [...t.querySelectorAll('tbody tr.kb-ok')], names = ok.flatMap(r => [...r.cells[2].children]), two = names.filter(e => lines(e) > 1);
+  const ok = [...t.querySelectorAll('tbody tr.kb-ok')], names = ok.flatMap(r => [...r.cells[3].children]), two = names.filter(e => lines(e) > 1);          // (Bei dir: after Bedarf)
   if (two.length && w < room - 1) out.push('umbrochen bei freiem Platz (' + Math.round(w) + ' von ' + Math.round(room) + ' px): ' + two[0].textContent.trim().slice(0, 60));
-  ok.forEach(r => { const ns = [...r.cells[2].children], tx = ns.map(e => e.textContent);
-    if (!ns.length || r.cells[2].textContent !== tx.join('') || new Set(tx).size < tx.length || /weitere|more/.test(r.cells[2].textContent)) out.push('nicht jede Kategorie einzeln: ' + r.cells[2].textContent.slice(0, 60));
+  ok.forEach(r => { const ns = [...r.cells[3].children], tx = ns.map(e => e.textContent);
+    if (!ns.length || r.cells[3].textContent !== tx.join('') || new Set(tx).size < tx.length || /weitere|more/.test(r.cells[3].textContent)) out.push('nicht jede Kategorie einzeln: ' + r.cells[3].textContent.slice(0, 60));
     else if (ns.some((e, i) => i && e.getBoundingClientRect().top < ns[i - 1].getBoundingClientRect().bottom - 0.5)) out.push('Kategorien nebeneinander: ' + tx.slice(0, 2).join(', ').slice(0, 60)); });
   const h = t.querySelector('tr.kb-sec .kb-h');
   if (h) { const s = document.createElement('span'); s.style.cssText = 'position:absolute; white-space:nowrap; visibility:hidden'; s.textContent = '0'.repeat(100); h.appendChild(s);

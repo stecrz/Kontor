@@ -383,6 +383,59 @@ def check_saving_targets(t, run, ds):
         t.assertEqual(listed(), before, "taking it back for %r left the list changed" % path)
 
 
+def check_investment_links(t, run):
+    """Investitionen: what counts for an investment is only what was linked -- a property's category (a suggestion by a word of
+    its name never counts), an equity stake's categories by their target account. The positions page names the investment of
+    every category below such a branch and of no other (also one of an investment you set up, a property's further one); a property
+    unlinked no longer counts its category, and linked again the figures are as before; a category whose target account is a
+    stake counts for it, taken away the list is as before."""
+    from model import norm_cat
+    code, r = run.call("/api/categories/positions")
+    t.assertEqual(code, 200, r)
+    rows = {c["path"]: c for c in r["categories"]}
+    roots = {p for p, c in rows.items() if c.get("investment_root")}
+    for p, c in rows.items():
+        t.assertIn(c.get("side"), ("in", "out"), p)
+        t.assertIn(c.get("buy"), ("price", "costs", "improvement", ""), p)
+        t.assertEqual(bool(c.get("investment")), any(p == q or p.startswith(q + " / ") for q in roots), "an investment without its branch: %s" % c)
+    cfg = run.app.config
+    for x in (cfg.get("real_estate") or []) + (cfg.get("investments") or []):     # what you linked, each a branch named by its investment
+        for cat in [norm_cat(str(c or "")) for c in [x.get("category")] + list(x.get("categories") or [])]:
+            if cat in rows:
+                t.assertTrue(rows[cat]["investment_root"], "a category of an investment is no branch on the positions page: %s" % cat)
+    cash = lambda: {a: [(z["row"], z.get("property_name"), z["amounts"]) for sec in (d.get("cashflow") or {}).get("sections") or [] for z in sec.get("rows") or []]
+                    for a, d in (run.app.dataset().get("areas") or {}).items()}
+    one = next((im for im in cfg.get("real_estate") or [] if im.get("category")), None)
+    if one:                                              # unlinked: none of its rows; linked again: as before
+        before = cash()
+        code, got = run.call("/api/properties", {"action": "update", "id": one["id"], "category": "", "wait": True})
+        t.assertEqual(code, 200, got)
+        cat = norm_cat(str(one["category"]))             # (its rows may stay: rent without a category is estimated for it)
+        x = next(x for x in run.app.dataset().get("investments") or [] if x.get("property") == one["id"])
+        t.assertNotIn(cat, x["categories"], "a property without a category still counts what it had")
+        code, r2 = run.call("/api/categories/positions")
+        t.assertFalse([c for c in r2["categories"] if c["path"] == cat and c.get("investment_root")], "its old category is still its branch")
+        im = next(x for x in run.app.dataset().get("real_estate") or [] if x["id"] == one["id"])
+        t.assertFalse(im.get("category"), "a suggestion counted as the property's category: %s" % im)
+        code, got = run.call("/api/properties", {"action": "update", "id": one["id"], "category": one["category"], "wait": True})
+        t.assertEqual(code, 200, got)
+        t.assertEqual(cash(), before, "the property linked again: other figures than before")
+    invs = lambda: [(x["id"], sorted(x["categories"]), x["lines"]) for x in run.app.dataset().get("investments") or []]
+    stake = next((x for x in run.app.dataset().get("investments") or [] if x["id"].startswith("account:")), None)   # (a participation by itself)
+    free = sorted(p for p, c in rows.items() if c["count"] and not c.get("investment") and not c.get("account"))
+    if stake and free:                                   # a category with the stake as its target account, then taken away
+        before, cat = invs(), free[len(free) // 2]
+        code, got = run.call("/api/categories/positions", {"accounts": {cat: stake["account"]}, "wait": True})
+        t.assertEqual(code, 200, got)
+        now = next(x for x in run.app.dataset().get("investments") or [] if x["id"] == stake["id"])
+        t.assertIn(cat, now["categories"], "a category added to a stake does not count for it")
+        code, r2 = run.call("/api/categories/positions")
+        t.assertEqual(next(c for c in r2["categories"] if c["path"] == cat).get("investment"), now["name"], "the positions page does not name the stake")
+        code, got = run.call("/api/categories/positions", {"accounts": {cat: ""}, "wait": True})
+        t.assertEqual(code, 200, got)
+        t.assertEqual(invs(), before, "a category taken away from a stake: the investments not as before")
+
+
 def check_requests(t, run, ds):
     for path in get_requests(run.w, ds):
         raw = "/export/" in path or "/package/" in path
@@ -421,6 +474,7 @@ def check_requests(t, run, ds):
     check_transaction_list(t, run)
     check_saving_targets(t, run, ds)
     check_doubt_groups(t, run)
+    check_investment_links(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):

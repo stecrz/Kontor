@@ -235,7 +235,7 @@ const H = {
   port: t('port_tip'),
   update_quelle: t('update_quelle_tip'),
   einrichtung_knoepfe: t('einrichtung_knoepfe_tip'),
-  position_kat: t('position_kat_tip'), kb_empfohlen: t('kb_empfohlen_tip'),
+  position_kat: t('position_kat_tip'), kb_empfohlen: t('kb_empfohlen_tip'), kb_stufe: t('kb_stufe_tip'),
   cf_operativ: t('cf_operativ_tip'), cf_invest: t('cf_invest_tip'), cf_finanz: t('cf_finanz_tip'), cf_bruecke: t('cf_bruecke_tip'), cf_verm_bruecke: t('cf_verm_bruecke_tip'), cf_je_monat_t: t('cf_je_monat_tip'), cf_herkunft_verwendung: t('cf_herkunft_verwendung_tip'),
   cf_ausgaben_kuchen: t('cf_ausgaben_kuchen_tip'), cf_heatmap: t('cf_heatmap_tip'),
   cf_unklar: t('cf_unklar_tip'), cf_wert: t('cf_wert_tip'), cf_fcf: t('cf_fcf_tip'), cf_bank: t('cf_bank_tip'), cf_umsch: t('cf_umschichtungen_tip'), cf_nv: t('cf_nv_tip'), cf_abgleich_bank: t('cf_abgleich_bank_tip'),
@@ -313,7 +313,7 @@ const H = {
 const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
-  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
+  kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
   cf_bank: 'cash-flow', cf_umsch: 'cash-flow', cf_fcf: 'cash-flow', cf_nv: 'cash-flow', cf_abgleich_bank: 'cash-flow', cf_abgleich_nv: 'cash-flow', cf_bruecke: 'cash-flow-bridge', cf_verm_bruecke: 'cash-flow-wealth', cf_je_monat_t: 'cash-flow-months', cf_herkunft_verwendung: 'cash-flow-total',
   cf_ausgaben_kuchen: 'cash-flow-ring', cf_heatmap: 'cash-flow-heatmap',
@@ -6127,6 +6127,13 @@ function vSteuer() {
 // (what the report holds -- less a property or investment of yours deleted since: the report is drawn anew in the background)
 const invList = () => ((S.DATA && S.DATA.investments) || []).filter(x => x.kind === 'property' ? !!immoOf(x.property)
   : !x.investment || (S.CFG.investments || []).some(y => String(y.id) === String(x.investment)));
+const catText = p => CP(String(p || '').split('\\').join(' / '));          // a category as MoneyMoney stores it ("A\\B") or as Kontor ("A / B")
+// the properties no category of yours links (neither theirs nor a further one): none of their payments counts as theirs -- each with Kontor's proposal to take over
+// (a word of its name in a category), else the way to its page
+function invUnlinked() {
+  return (S.CFG.real_estate || []).filter(im => !im.category && !(im.categories || []).length).map(im => { const s = (immoData(im.id) || {}).category_suggested;
+    return `<div class="note inv-loose">${esc(t('inv_nicht_verknuepft', im.name))} ${s ? `${esc(t('inv_vorschlag_0', catText(s)))} <button type="button" class="small" data-take="${esc(im.id)}" data-cat="${esc(s)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(s)) + ', ' + im.name)}">${t('uebernehmen')}</button>` : `<a href="#properties/${esc(im.id)}">${t('inv_verknuepfen')}</a>`}</div>`; }).join('');
+}
 const invHref = inv => '#properties/' + (inv.kind === 'property' ? inv.property : inv.id);
 // the payments, in the order of the account: [line, text, shown even when empty]
 const INV_LINES = [['price', 'inv_kaufpreis', 1], ['purchase_costs', 'inv_nebenkosten', 1], ['drawdown', 'inv_darlehen', 0], ['proceeds', 'inv_verkauf', 0],
@@ -6230,12 +6237,13 @@ const immoOf = id => (S.CFG.real_estate || []).find(x => String(x.id) === String
 const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x.id) === String(id));
 function vImmobilien(id) {
   if (id) return /^(account|investment):/.test(id) ? vInvestment(id) : vImmobilie(id);
-  const inv = vInvestments();
+  const inv = vInvestments(), loose = invUnlinked();          // (a property no category links: Kontor's proposal to take over)
   const h = `<div class="toolbar"><span class="sp"></span><button id="im-new" class="small" aria-haspopup="menu" title="${esc(t('inv_neu_tip'))}">${t('inv_neu')}</button></div>`;
   // the participations you hid: each shown again with its ↺
   const hid = (S.CFG.investments_hidden || []).map(ref => { const k = S.KONTEN.find(x => x.uuid === refUid(ref)), n = k ? k.name : refName(ref) || ref;
     return `<span class="chip">${esc(n)}<button class="icon ghost iv-show" data-ref="${esc(ref)}" aria-label="${esc(t('inv_einblenden', n))}" title="${esc(t('inv_einblenden', n))}">↺</button></span>`; }).join('');
   return h + (inv || `<div class="card" data-ex="properties.list"><div class="v s">${t('inv_noch_keine')}</div><div class="d">${t('inv_noch_keine_d')}${more('setup-property')}</div></div>`)
+    + (loose ? `<div data-ex="properties.unlinked">${loose}</div>` : '')
     + (hid ? `<div class="inv-hidden" data-ex="properties.hidden">${t('inv_ausgeblendet')} ${hid}</div>` : '');
 }
 function vImmobilie(id) {
@@ -6250,7 +6258,8 @@ function vImmobilie(id) {
   <div class="card" style="margin-bottom:12px" data-ex="properties.object"><div class="immo-form">
     <label>${t('name')}</label><input type="text" id="im-name" value="${esc(im.name)}">
     <label>${t('bereich_0', hq('area'))}</label><select id="im-bereich">${Object.entries((S.DATA && S.DATA.area_names) || {}).map(([bid, n]) => `<option value="${esc(bid)}" ${im.area === bid ? 'selected' : ''}>${esc(n)}</option>`).join('') || (S.CFG.areas || []).map(b => `<option value="${esc(b.id)}" ${im.area === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
-    <label>${t('vermietungskategorie_0', hq('immo_kategorie'))}</label><input type="text" id="im-kat" list="im-kats" value="${esc(im.category || '')}" placeholder="${esc(!im.category && d.category_auto && d.category ? t('automatisch_0', d.category) : t('vermietung_objekt'))}"><datalist id="im-kats">${kats.map(c => `<option value="${esc(c.raw)}">`).join('')}</datalist>
+    <label>${t('vermietungskategorie_0', hq('immo_kategorie'))}</label><input type="text" id="im-kat" list="im-kats" value="${esc(im.category || '')}" placeholder="${esc(t('vermietung_objekt'))}"><datalist id="im-kats">${kats.map(c => `<option value="${esc(c.raw)}">`).join('')}</datalist>
+    ${!im.category && d.category_suggested ? `<label>${t('vorschlag')}</label><div class="im-sug">${esc(catText(d.category_suggested))} <button type="button" class="small" id="im-take" data-cat="${esc(d.category_suggested)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(d.category_suggested)))}">${t('uebernehmen')}</button></div>` : ''}
     <label>${t('objektkonto_wert_0', hq('immo_objektkonto'))}</label><select id="im-konto">${acctOptions(im.property_account, x => !x.group)}</select>
     <label>${t('in_planung_uebernehmen_0', hq('immo_planung'))}</label><label class="switch"><input type="checkbox" id="im-plan" ${im.in_planning ? 'checked' : ''}><i></i></label>
     ${invParts({accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []}, im.area, 'property:' + im.id, im.id, invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}
@@ -6426,6 +6435,9 @@ function bindImmo(main) {
   $$('.iv-show', main).forEach(b => b.addEventListener('click', async () => {
     try { await api('/api/investments', {action: 'show', account: b.dataset.ref, wait: true}); await loadAll(); route(); } catch (e) { toast(e.message, 5000); }
   }));
+  // a proposal taken over: the property's category, as if typed into its field (the report anew, then the page)
+  const take = async (pid, cat, b) => { b.disabled = true; try { await api('/api/properties', {action: 'update', id: pid, category: cat, wait: true}); S.CFG = await api('/api/config'); toast(t('gespeichert')); await loadAll(); route(); } catch (e) { b.disabled = false; toast(e.message, 5000); } };
+  $$('button[data-take]', main).forEach(b => b.addEventListener('click', () => take(b.dataset.take, b.dataset.cat, b)));
   const id = decodeURIComponent((location.hash.split('/')[1] || '').split('?')[0]); if (!id) return;
   if (/^(account|investment):/.test(id)) {          // an investment's page
     const mine = id.startsWith('investment:') ? (S.CFG.investments || []).find(x => 'investment:' + x.id === id) : null, inv = invList().find(x => x.id === id);
@@ -6443,6 +6455,7 @@ function bindImmo(main) {
     return;
   }
   const im = immoOf(id); if (!im) return;
+  const tk = $('#im-take', main); if (tk) tk.addEventListener('click', () => take(id, tk.dataset.cat, tk));
   $$('.tabs button[data-t]', main).forEach(b => b.addEventListener('click', () => { IM.tab = b.dataset.t; route(); }));
   const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   // its fields: saved with every change (leaving a field, a switch, a choice)
@@ -8073,7 +8086,7 @@ async function vPositionen() {
   d.categories.forEach((r, i) => {
     const parent = (d.categories[i + 1] || {}).depth > r.depth, own = r.own || '', uns = !own ? UNS[npath(r.path)] : null;
     const ok = kpOk(r.forms), unfit = !!own && !!ok && !r.property_name && !ok.has(own) && !['transfer', 'ignore'].includes(own);
-    h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
+    h += `<tr data-p="${esc(r.path)}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
       <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n ${r.sum_12m < 0 ? 'neg' : ''}">${r.count_all ? `<a href="#" class="kp-tx" data-tx="12m">${F0(r.sum_12m)}</a>` : ''}</td><td class="kp-arrow" aria-hidden="true">→</td>
       <td><div class="kp-pz"><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}>${r.property_name ? objOpts(own) : opts(own, r.company, ok)}</select>
       ${(() => { const at = autoTarget(r.path), ext = r.account === 'external', mine = ext ? '' : acctId(r.account), gone = dead(r.path, mine);
@@ -8085,26 +8098,42 @@ async function vPositionen() {
 // positions' menu, each group with how it is best set up; one tree for all areas; per row which of yours count there (or "keine"
 // -- not every row applies to everyone: no business, no revenue; all of them, one below the other) -- updated as you change a position below
 // [key (texts kb_<key>, kb_<key>_sub, kb_<key>_tip; a company's: kb_<key>_g …), group, positions, side ('p' private only,
-// 'f' business only, '' both), 1 = a subcategory of the row above]. Every row with positions is a category to create (✓/○); a
-// row without is only their parent (Darlehen: repayment and interest are two positions, so two categories); the grey names after
-// "›" are examples of finer subcategories, never needed. A rented property: always by its own category (Vermietung, after the
-// expenses: its rent and costs run through your own accounts and count there, in rows of their own per property). Buying and
-// financing it is as with any investment (a company's shares alike): Sparen & Anlegen, Darlehen -- no row of its own.
+// 'f' business only, '' both), 1 = a subcategory of the row above, need: 'n' needed (the minimum: without it money counts in the
+// wrong place, once you have it at all -- the row's tip says when), 'e' the recommended minimum (less works: Kontor estimates or
+// puts things together)]. Every row with positions is a category to create (✓/○); a row without is only their parent (Darlehen:
+// repayment and interest are two positions, so two categories); the grey names after "›" are examples of finer subcategories,
+// never needed. Each investment (a rented property, an equity stake) one branch, linked on its page under Investitionen, with a
+// category per line of its account below it -- the same for a property and a company bought (rent and costs count in the
+// surplus, the purchase under investing, a loan without an account of its own under financing).
 // One side at a time (Privat | Geschäftlich, remembered), each with its own names and tips and the categories of yours on that side
-const KB_TREE = [['work_income', 'einnahmen', ['work_income'], 'p'], ['revenue', 'einnahmen', ['revenue'], 'f'],
-  ['benefits', 'einnahmen', ['benefits'], ''],
-  ['gifts_in', 'einnahmen', ['gifts_in'], 'p'], ['refunds', 'einnahmen', ['refunds'], ''], ['other_income', 'einnahmen', ['other_income'], 'p'],
-  ['goods', 'ausgaben', ['goods'], 'f'], ['staff', 'ausgaben', ['staff'], 'f'], ['housing', 'ausgaben', ['housing'], ''],
-  ['operations', 'ausgaben', ['operations'], 'f'], ['living', 'ausgaben', ['living'], 'p'], ['mobility', 'ausgaben', ['mobility'], ''],
-  ['insurance', 'ausgaben', ['insurance'], ''], ['health', 'ausgaben', ['health'], 'p'],
-  ['education', 'ausgaben', ['education'], ''], ['leisure', 'ausgaben', ['leisure'], 'p'],
-  ['administration', 'ausgaben', ['administration'], ''],
-  ['taxes', 'ausgaben', ['taxes'], ''], ['vat', 'ausgaben', ['vat'], 'f'], ['donations', 'ausgaben', ['donations'], 'p'],
-  ['advances', 'ausgaben', ['advances'], ''],
-  ['property', 'kb_g_property', ['property', 'rental', 'property_costs'], ''],
-  ['saving', 'sek_investitionen', ['saving'], ''], ['capital_income', 'sek_investitionen', ['capital_income'], ''],
-  ['loans', 'finanzierung', [], ''], ['repayment', 'finanzierung', ['repayment'], '', 1], ['loan_interest', 'finanzierung', ['loan_interest'], '', 1],
-  ['partners', 'finanzierung', ['partners'], 'f'], ['transfer', 'sonstiges', ['transfer'], '']];
+const KB_TREE = [['work_income', 'einnahmen', ['work_income'], 'p', 0, 'e'], ['revenue', 'einnahmen', ['revenue'], 'f', 0, 'e'],
+  ['benefits', 'einnahmen', ['benefits'], '', 0, 'e'],
+  ['gifts_in', 'einnahmen', ['gifts_in'], 'p', 0, 'e'], ['refunds', 'einnahmen', ['refunds'], '', 0, 'e'], ['other_income', 'einnahmen', ['other_income'], 'p', 0, 'e'],
+  ['goods', 'ausgaben', ['goods'], 'f', 0, 'e'], ['staff', 'ausgaben', ['staff'], 'f', 0, 'e'], ['housing', 'ausgaben', ['housing'], '', 0, 'e'],
+  ['operations', 'ausgaben', ['operations'], 'f', 0, 'e'], ['living', 'ausgaben', ['living'], 'p', 0, 'e'], ['mobility', 'ausgaben', ['mobility'], '', 0, 'e'],
+  ['insurance', 'ausgaben', ['insurance'], '', 0, 'e'], ['health', 'ausgaben', ['health'], 'p', 0, 'e'],
+  ['education', 'ausgaben', ['education'], '', 0, 'e'], ['leisure', 'ausgaben', ['leisure'], 'p', 0, 'e'],
+  ['administration', 'ausgaben', ['administration'], '', 0, 'e'],
+  ['taxes', 'ausgaben', ['taxes'], '', 0, 'e'], ['vat', 'ausgaben', ['vat'], 'f', 0, 'e'], ['donations', 'ausgaben', ['donations'], 'p', 0, 'e'],
+  ['advances', 'ausgaben', ['advances'], '', 0, 'e'],
+  ['inv', 'kb_g_inv', ['inv'], '', 0, 'n'], ['inv_income', 'kb_g_inv', ['inv_income'], '', 1, 'e'], ['inv_costs', 'kb_g_inv', ['inv_costs'], '', 1, 'e'],
+  ['inv_price', 'kb_g_inv', ['inv_price'], '', 1, 'n'], ['inv_buy_costs', 'kb_g_inv', ['inv_buy_costs'], '', 1, 'n'],
+  ['inv_interest', 'kb_g_inv', ['inv_interest'], '', 1, 'n'], ['inv_repayment', 'kb_g_inv', ['inv_repayment'], '', 1, 'n'],
+  ['saving', 'sek_investitionen', ['saving'], '', 0, 'n'], ['capital_income', 'sek_investitionen', ['capital_income'], '', 0, 'e'],
+  ['loans', 'finanzierung', [], ''], ['repayment', 'finanzierung', ['repayment'], '', 1, 'n'], ['loan_interest', 'finanzierung', ['loan_interest'], '', 1, 'n'],
+  ['partners', 'finanzierung', ['partners'], 'f', 0, 'n'], ['transfer', 'sonstiges', ['transfer'], '', 0, 'n']];
+// which row of an investment's branch a category of yours stands for: the branch itself, or a line of its account (by its
+// position, its name -- Kaufpreis, Kaufnebenkosten -- or which side its bookings are on); null: no investment's
+function kbInv(r) {
+  if (!r.inv) return null;
+  if (r.root) return 'inv';
+  if (r.eff === 'repayment') return 'inv_repayment';
+  if (r.eff === 'loan_interest') return 'inv_interest';
+  if (r.buy === 'costs') return 'inv_buy_costs';
+  if (r.buy === 'price' || r.buy === 'improvement' || r.eff === 'saving') return 'inv_price';      // (building work that raises its value: invested like the price)
+  if (['partners', 'ignore', 'transfer'].includes(r.eff)) return r.eff;
+  return r.side === 'in' ? 'inv_income' : 'inv_costs';
+}
 const KB_SAME_TIP = ['mobility', 'insurance', 'health', 'leisure', 'taxes'];      // one reason for these (kb_more_tip)
 let KB_KINDS = ['private'];
 function kbCard() {                                          // folded by default, also during setup (only looked up when wanted)
@@ -8121,25 +8150,26 @@ function kbRefresh(eff) {
   if (eff) KB_EFF = eff; else eff = KB_EFF;
   const side = kbSide(), at = new Map();
   for (const r of eff) { if (!!r.firma !== (side === 'f')) continue;
-    const k = r.obj ? (['saving', 'repayment', 'loan_interest', 'partners', 'ignore'].includes(r.eff) ? r.eff : 'property') : r.eff;
+    const k = kbInv(r) || r.eff;
     if (k) { if (!at.has(k)) at.set(k, []); at.get(k).push(r.path); } }
   // one tree for every kind of area (private, sole trader, GbR, GmbH …), shown one side at a time: on the business side a
   // company's name and tip (kb_<key>_g) where there is one -- the account decides the area
   const kt = key => side === 'f' && I18N[key + '_g'] ? t(key + '_g') : I18N[key] ? t(key) : '';
   let grp = '', rows = '';
-  for (const [k, g, ps, only, below] of KB_TREE) {
+  for (const [k, g, ps, only, below, need] of KB_TREE) {
     if (only && only !== side) continue;
     const mine = ps.flatMap(p => at.get(p) || []), have = mine.length > 0, cat = ps.length > 0;
     if (g !== grp) { grp = g; const how = kt(`kb_how_${g}`);
-      rows += `<tr class="kb-sec"><td colspan="3"><div class="kb-h"><b>${esc(t(g))}</b>${how ? ` <span class="small muted">${esc(how)}</span>` : ''}</div></td></tr>`; }
+      rows += `<tr class="kb-sec"><td colspan="4"><div class="kb-h"><b>${esc(t(g))}</b>${how ? ` <span class="small muted">${esc(how)}</span>` : ''}</div></td></tr>`; }
     const names = mine.map(p => `<div>${esc(CP(p))}</div>`).join('');                     // every one of yours, one below the other
     const sub = kt(`kb_${k}_sub`), tip = kt(`kb_${KB_SAME_TIP.includes(k) ? 'more' : k}_tip`) + (have || !cat ? '' : ' ' + t('kb_anlegen'));
     rows += `<tr class="${have ? 'kb-ok' : cat ? '' : 'kb-par'}"><td class="kb-mark">${!cat ? '' : have ? '✓' : '○'}</td>`
       + `<td${below ? ' class="kb-below"' : ''}>${esc(kt(`kb_${k}`))}${sub ? ` <span class="muted">› ${esc(sub)}</span>` : ''}<span class="hq" tabindex="0" data-tip="${esc(tip)}">?</span></td>`
+      + `<td class="kb-need${need === 'n' ? ' kb-n' : ''}">${need ? esc(t(need === 'n' ? 'kb_noetig' : 'kb_empfohlen_stufe')) : ''}</td>`
       + `<td${have ? ' class="kb-mine"' : ''}>${!cat ? '' : have ? names : esc(t('kb_keine'))}</td></tr>`;
   }
   const seg = [['p', t('kb_privat')], ['f', t('kb_geschaeftlich')]].map(([v, l]) => `<button type="button" data-side="${v}" class="${side === v ? 'on' : ''}" aria-pressed="${side === v}">${esc(l)}</button>`).join('');
-  body.innerHTML = `<p class="small kb-rule">${esc(t('kb_regel'))}${more('categories-tree')}</p><div class="seg small kb-side" role="group" aria-label="${esc(t('kb_seite'))}">${seg}</div><table class="plain kb-table"><thead><tr><th></th><th>${t('kb_empfohlen')} ${hq('kb_empfohlen')}</th><th>${t('kb_bei_dir')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  body.innerHTML = `<p class="small kb-rule">${esc(t('kb_regel'))}${more('categories-tree')}</p><div class="seg small kb-side" role="group" aria-label="${esc(t('kb_seite'))}">${seg}</div><table class="plain kb-table" data-ex="accounts.positions.needs.rows"><thead><tr><th></th><th>${t('kb_empfohlen')} ${hq('kb_empfohlen')}</th><th>${t('kb_stufe')}${hq('kb_stufe')}</th><th>${t('kb_bei_dir')}</th></tr></thead><tbody>${rows}</tbody></table>`;
   $$('.kb-side button', body).forEach(b => b.addEventListener('click', () => {
     try { localStorage.setItem('kontor.kbSide', b.dataset.side); } catch (e) { /* storage blocked: this view only */ }
     kbRefresh();
@@ -8269,7 +8299,9 @@ function bindPositionen(main) {
       const k = $('.kp-konto', r); k.classList.toggle('hidden', eff !== 'saving');      // counts for the categories below it too
       r._eff = eff;
     });
-    kbRefresh(rows.filter(r => +r.dataset.own).map(r => ({path: r.dataset.p, eff: r._eff, obj: ($('.kp-pos', r) || {dataset: {}}).dataset.obj, firma: !!r.dataset.firma})));
+    // (an investment's branch counts even as a folder only: its categories are below it)
+    kbRefresh(rows.filter(r => +r.dataset.own || r.dataset.root).map(r => ({path: r.dataset.p, eff: r._eff, obj: ($('.kp-pos', r) || {dataset: {}}).dataset.obj, firma: !!r.dataset.firma,
+      inv: r.dataset.inv, root: !!r.dataset.root, buy: r.dataset.buyk, side: r.dataset.side})));
     const dirty = rows.some(r => own(r) !== r.dataset.init || ($('.kp-konto', r) && acc($('.kp-konto', r).value) !== acc(r.dataset.konto))) || kaDirty().length > 0;
     save.disabled = !dirty; DIRTY.on = dirty;
   };
