@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.128 (2026-12-15 00:56)
+- Entwicklung: Bei geänderter Seite laufen die Seiten-Tests auch vor dem Push im Browser (Chromium; rot unter Last noch einmal allein, erst dann rot); lange Testdateien nach gemessener Zeit je Test aufgeteilt, mit einer Zeittabelle im Repo für den ersten Lauf eines frischen Klons (--zeiten) – eine Prüfung für eine Änderung an der Seite jetzt gut 8 min mit Seiten-Tests, vorher über 10 min ohne
+- Entwicklung: Zwei Update-Tests ohne Abruf von GitHub und ohne die Dateien von ESLint (144 statt 75 s); zwei Stellen in test_ui warten auf den Zustand statt auf eine feste Zeit
+
 ## 3.18.127 (2026-12-15 00:45)
 - KI-Assistent: Fettes und Kursives auch in den Gedanken
 - KI-Assistent: Compact-Modelle – Vor- und Nachteil klarer beschrieben

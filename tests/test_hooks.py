@@ -1776,6 +1776,95 @@ class ReleaseScript(unittest.TestCase):
         code, out = self.release(self.a, "--check", env={"KONTOR_CHECK_JOBS": "1"})   # one at a time: the file in one run
         self.assertEqual(code, 1, out); self.assertIn("Prüfung fehlgeschlagen: test_long\n", out)
 
+    def test_a_long_file_is_split_by_the_times_of_its_tests(self):
+        # test_update_guard's class Program, ten of the file's eleven minutes in five tests, was one run while three cores were
+        # idle -- and a chat's fresh clone knew no times at all, so its first check ran the file whole. The times measured in the
+        # repository say it is long and which tests are: those apart, the longest alone; each test's time kept (pytest's report),
+        # and --zeiten writes this clone's over the repository's
+        seed = os.path.join(self.a, ".claude", "tools", "test_times.json")
+        self.write(self.a, {"tests/test_long.py": (
+            "import time\nimport unittest\n\nimport app\n\n\nclass Program(unittest.TestCase):\n    def test_slow(self):\n        time.sleep(0.3)\n"
+            + "".join("\n    def test_%s(self):\n        assert app.A == 1\n" % c for c in "abcd")
+            + "\n\nclass Other(unittest.TestCase):\n    def test_x(self):\n        assert app.B < 9\n"),
+            ".claude/tools/test_times.json": json.dumps({"runs": {"test_long": 400}, "tests": {
+                "tests/test_long.py::Program::test_slow": 300, "tests/test_long.py::Program::test_a": 2}})})
+        code, out = self.release(self.a, "--check", env={"KONTOR_CHECK_JOBS": "2"})
+        self.assertEqual(code, 0, out); self.assertIn("2 Läufe nebeneinander", out)
+        with open(os.path.join(self.a, ".git", "kontor-release.log"), encoding="utf-8") as f:
+            started = [x for x in f.read().splitlines() if x.startswith("$ ") and "pytest" in x and "test_long" in x]
+        self.assertEqual(len(started), 2, started)
+        alone = [x for x in started if "Program::test_slow" in x]
+        self.assertEqual(len(alone), 1, started)
+        self.assertNotIn("Program::test_a", alone[0]); self.assertNotIn("::Other", alone[0])            # the slow one alone
+        rest = [x for x in started if x not in alone][0]
+        for c in "abcd":
+            self.assertIn("tests/test_long.py::Program::test_%s" % c, rest)
+        self.assertIn("tests/test_long.py::Other", rest)                                                  # a class that fits: whole
+        own = json.load(open(os.path.join(self.a, ".git", "kontor-checks", "took-tests.json"), encoding="utf-8"))
+        self.assertLess(own["tests"]["tests/test_long.py::Program::test_slow"], 5)                         # as it took here
+        self.assertEqual(self.release(self.a, "--zeiten")[0], 0)
+        written = json.load(open(seed, encoding="utf-8"))
+        self.assertIn("test_long", written["runs"]); self.assertLess(written["runs"]["test_long"], 400)
+        self.assertNotIn("tests/test_long.py::Program::test_slow", written["tests"])                       # this clone's: under a second
+        self.assertEqual(written["tests"]["tests/test_long.py::Program::test_a"], 2)                       # not measured here: kept
+        # without a measurement in the repository and in this clone: the file in one run, as before
+        os.remove(seed); shutil.rmtree(os.path.join(self.a, ".git", "kontor-checks"))
+        self.write(self.a, {"app.py": "A = 1\nB = 3\n"})
+        code, out = self.release(self.a, "--check", env={"KONTOR_CHECK_JOBS": "2"})
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.a, ".git", "kontor-release.log"), encoding="utf-8") as f:
+            last = [x for x in f.read().splitlines() if x.startswith("$ ") and "pytest" in x and "test_long" in x][-1]
+        self.assertRegex(last, r" tests/test_long\.py --junitxml=")
+
+    def test_the_page_tests_run_here_when_the_page_changed(self):
+        # 18 of 25 red runs on GitHub were the page tests, before only there: with a changed page (web/) they run here too, in a
+        # browser, a class each and a big one in parts of PAGE_PART (no core waits on one long run); red under load, once more
+        # alone -- green then is said, red again is red. Without a browser here, or with no page changed: as before, said
+        runs = os.path.join(self.dir, "runs")
+        note = "    def test_%s(self):\n        note('%s')\n"
+        page = ("import os\nimport unittest\n\nimport app\n\n\ndef note(name):\n    with open(os.environ['KONTOR_RUNS'], 'a') as f:\n"
+                "        f.write(name + '\\n')\n\n\nclass Big(unittest.TestCase):\n" + "".join(note % (i, "big%d" % i) for i in range(7))
+                + "    def test_7(self):\n        assert app.B < 9\n        note('big7')\n\n\nclass Small(unittest.TestCase):\n"
+                "    def test_once(self):                       # red the first time only, as under load\n"
+                "        flag = os.environ['KONTOR_RUNS'] + '.busy'\n        if os.environ.get('KONTOR_BUSY') and not os.path.exists(flag):\n"
+                "            open(flag, 'w').close()\n            raise AssertionError('busy')\n        note('small')\n")
+        self.write(self.a, {"tests/test_e2e.py": page, "web/app.js": "let A = 1;\n", "node_modules/.bin/eslint": "#!/bin/sh\nexit 0\n"})
+        os.chmod(os.path.join(self.a, "node_modules", ".bin", "eslint"), 0o755)                       # (a stand-in: ESLint is not what is held here)
+        with open(os.path.join(self.a, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+            f.write("node_modules/\n")
+        env = {"KONTOR_RUNS": runs, "KONTOR_PAGE_BROWSER": "1", "KONTOR_CHECK_JOBS": "2"}
+        everything = sorted(["big%d" % i for i in range(8)] + ["small"])
+        code, out = self.release(self.a, "--check", env=env)
+        self.assertEqual(code, 0, out); self.assertIn("Seiten-Tests im Browser hier (Chromium, 3 Läufe)", out)
+        self.assertNotIn("unter Last", out); self.assertEqual(self.runs(runs), everything)              # each once
+        with open(os.path.join(self.a, ".git", "kontor-release.log"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("tests/test_e2e.py::Big::test_0", log); self.assertIn("tests/test_e2e.py::Big::test_6", log)
+        took = json.load(open(os.path.join(self.a, ".git", "kontor-checks", "took.json"), encoding="utf-8"))
+        self.assertLessEqual({"Seiten Big 1/2", "Seiten Big 2/2", "Seiten Small"}, set(took))          # the longest first next time
+        # red under load, green alone: green, and said
+        self.write(self.a, {"web/app.js": "let A = 2;\n"})
+        code, out = self.release(self.a, "--check", env=dict(env, KONTOR_BUSY="1"))
+        self.assertEqual(code, 0, out); self.assertIn("unter Last rot, allein grün: Seiten Small", out)
+        self.assertEqual(self.runs(runs), everything)
+        # red alone too: red, with its name and its failure
+        self.write(self.a, {"web/app.js": "let A = 3;\n", "app.py": "A = 1\nB = 9\n"})
+        code, out = self.release(self.a, "--check", env=env)
+        self.assertEqual(code, 1, out); self.assertIn("Prüfung fehlgeschlagen: Seiten Big 2/2", out); self.assertIn("test_7", out)
+        self.assertEqual(self.runs(runs).count("big6"), 2)                                              # its part once more, alone
+        # no browser here: the file as before, in one run without one -- said, with how to get one
+        self.write(self.a, {"web/app.js": "let A = 4;\n", "app.py": "A = 1\nB = 2\n"})
+        code, out = self.release(self.a, "--check", env=dict(env, KONTOR_PAGE_BROWSER="0"))
+        self.assertEqual(code, 0, out); self.assertIn("Chromium startet hier nicht", out); self.assertNotIn("Seiten-Tests im Browser hier", out)
+        self.assertEqual(self.runs(runs), everything)
+        # published, then a change that leaves the page as it is: no browser for them here
+        self.assertEqual(self.release(self.a, "pages", "Entwicklung: Seiten", "--by", "Claude X: l", env=env)[0], 0)
+        self.runs(runs)
+        self.write(self.a, {"app.py": "A = 1\nB = 3\n"})
+        code, out = self.release(self.a, "--check", env=env)
+        self.assertEqual(code, 0, out); self.assertIn("Seiten-Tests im Browser: auf GitHub", out); self.assertNotIn("Chromium startet", out)
+        self.assertEqual(self.runs(runs), everything)
+
     def test_a_running_check_runs_to_its_end_when_main_moves(self):
         # main moved while the check still ran (exit 5, called again): the work went onto the newer main at once and the check
         # began anew -- now it runs to its end, then only what the newer versions touch is checked again

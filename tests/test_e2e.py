@@ -791,6 +791,9 @@ class CoreTests(unittest.TestCase):
             if url.endswith("/main/CHANGELOG.md"):
                 return "# Änderungen\n\n## 9.9.9 (2026-01-02)\n- Neu A\n- Neu B\n\n## 9.9.8\n- Neu C\n\n## 1.0.0\n- installiert\n".encode()
             raise AssertionError(url)
+        # as a program folder that is no git clone (the archive): this test's checkout is one -- it fetched main from GitHub into
+        # it while the check ran, and read the whole of it twice (37 s); the clone's way is test_update_guard's (a clone of its own)
+        self.addCleanup(setattr, updates, "_clone", updates._clone); updates._clone = lambda repo: None
         old = updates._get; updates._get = fake_get
         try:
             info = updates.check("stecrz/Kontor")
@@ -867,7 +870,9 @@ class CoreTests(unittest.TestCase):
         Sicherung; was die vorige Version brachte und die neue nicht mehr hat, wird entfernt (nur das, nie andere Dateien)."""
         src = os.path.join(os.path.dirname(__file__), "..")
         prog = os.path.join(self.dir, "prog")
-        shutil.copytree(src, prog, ignore=shutil.ignore_patterns("tests", "__pycache__", ".git", ".old"))
+        # (as GitHub's archive holds it: never node_modules -- ESLint's 1200 files here, read by every review of an install: 4 of them took
+        # 115 of the 345 seconds of this file)
+        shutil.copytree(src, prog, ignore=shutil.ignore_patterns("tests", "__pycache__", ".git", ".old", "node_modules", ".pytest_cache"))
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
             for root, dirs, files in os.walk(prog):
@@ -8833,7 +8838,8 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#drawer .close"); pg.wait_for_timeout(300)
                 # a click on a net worth value: aligned as by the month heading, and the net worth dot blinks once
                 k = pg.evaluate("Array.from(document.querySelectorAll('#main .bil-tbl tr.total td')).findIndex((td, n) => n > 0 && (() => { const r = td.getBoundingClientRect(), w = document.querySelector('#main .wrap').getBoundingClientRect(); return r.left > w.left + 300 && r.right < w.right - 20; })())")
-                pg.evaluate("k => document.querySelectorAll('#main .bil-tbl tr.total td')[k].click()", k); pg.wait_for_timeout(150)
+                pg.evaluate("k => document.querySelectorAll('#main .bil-tbl tr.total td')[k].click()", k)
+                until(pg, "!!document.querySelector('#bch-hover .bch-dot.blink')")      # (150 ms fixed were too short beside three other runs)
                 self.assertTrue(pg.query_selector("#bch-hover .bch-dot.blink")); self.assertTrue(pg.evaluate("""k => { const td = document.querySelectorAll('#main .bil-tbl tr.total td')[k], key = td.closest('table').querySelector('thead tr').children[k].dataset.key,
                     i = BCH.d.months.indexOf(key), G = BCH.geo, sr = document.querySelector('#bch-svg').getBoundingClientRect(), r = td.getBoundingClientRect();
                     return Math.abs(sr.left + G.x(i) - (r.left + r.width / 2)) <= 2 || BCH.i0 === 0 || BCH.i1 === BCH.d.months.length - 1; }""", k))
@@ -8939,7 +8945,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#h-save")
                 until(pg, "document.querySelector(\"tr[data-uuid='%s'] .k-verlauf\").value === 'balances' && document.querySelector('#hq-pending').textContent === ''" % F.uid("priv.giro"))   # nach Speichern zieht die Tabelle mit
                 pg.keyboard.press("Escape"); pg.wait_for_selector("#drawer:not(.open)")
-                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.giro")); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='balances']", timeout=10000)   # bleibt beim erneuten Oeffnen
+                pg.click("tr[data-uuid='%s'] .k-hist" % F.uid("priv.giro")); pg.wait_for_selector("#drawer.open .hq-q.on[data-q='balances']", timeout=30000)   # bleibt beim erneuten Oeffnen (10 s waren neben drei anderen Läufen zu knapp: der Verlauf wird gerechnet)
                 # Kontostaende: eigener Wert 2026-03 wirkt sofort auf die Monate davor (Vorschau ohne Neubau)
                 self.assertFalse(pg.is_disabled("#drawer input[data-mk='2026-03']"))
                 before = pg.get_attribute("#drawer input[data-mk='2026-01']", "placeholder")

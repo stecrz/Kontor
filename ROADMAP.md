@@ -1202,6 +1202,16 @@ anhängen – nie löschen.
   Tests jeder Version warteten so lange (am 14.12. zehn Versionen über 2 h). Jetzt höchstens 11 Jobs gleichzeitig (`max-parallel`),
   9 bleiben für die Tests einer Version. Vorgeschlagen war dazu 140 statt 170 min je Zufallsjob, damit er unter 5 h bleibt – abgelehnt:
   nichts am Umfang kürzen, kein Minutenlimit; dass er länger dauert (rund 6 h), ist ihm recht. (umgesetzt in 3.18.112)
+- **Seiten-Tests auch vor dem Push** (Nutzer, 2026-12-14, zur Empfehlung aus „Parallele Chats schneller“): 18 von 25 roten Läufen
+  auf GitHub waren die Browser-Tests der Seiten, die nur dort liefen – jeder kostete einen weiteren Chat eine „fix ci“-Version. Bei
+  geänderter Seite laufen sie jetzt auch in `release.py` (Chromium; die Safari-Engine weiter nur auf GitHub) – nur, wenn dadurch nichts
+  kaputtgeht: rot unter Last noch einmal allein, erst dann rot; ohne Chromium wie bisher. Seine Frage, ob sie in den Nachtlauf
+  können: sie laufen schon bei jedem Push auf GitHub, also früher; in die Nacht verlegt fiele ein Fehler Stunden später auf, nach
+  weiteren Versionen darauf. Sein Wunsch: schneller, ohne Testfälle zu verlieren – gemessen, dann: die Klasse `Program` von
+  `test_update_guard` (10 der 11 min) lief als ein Lauf und bestimmte jede Prüfung, die sie berührt – jetzt nach gemessener Zeit je
+  Test aufgeteilt, mit einer Zeittabelle im Repo für den ersten Lauf eines frischen Klons; zwei Update-Tests lasen nebenbei 1.200
+  Dateien von ESLint bzw. holten `main` von GitHub (144 s, jetzt 75 s). Fixe Wartezeiten in den Browser-Tests (285) bleiben: sie
+  kosten nebeneinander kaum Wandzeit, ein Umbau brächte Wackler auf GitHub. (umgesetzt in 3.18.128)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

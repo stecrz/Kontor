@@ -23,8 +23,10 @@ with the same patterns before anything is committed), 400 random cases when mone
 when it changed, the help page's search in a browser when the help or its search words changed, and what --tests names (with
 a browser, e.g. the change's new page test: --tests "tests/test_e2e.py -k drawer" -- the value is split as a shell splits
 it: --tests "tests/test_e2e.py -k 'drawer or sheet'"); once VERSION and the changelog are written, the tests that read them.
-The page tests in a browser run on GitHub for every push (Chrome and Safari's engine) -- here they take long and are flaky on
-a slow machine. One test file per run, up to four side by side (KONTOR_CHECK_JOBS), the longest first. The checks run in the
+The page changed (web/): its tests in a browser here too, in Chromium (page_runs; Safari's engine on GitHub only), red under
+load once more alone; without Chromium here, as before on GitHub only (said). One test file per run, up to four side by side
+(KONTOR_CHECK_JOBS), the longest first; a long one in runs of about the same time (file_runs, split) -- by the times measured in
+this clone, else in the repository (.claude/tools/test_times.json; `--zeiten` writes this clone's there). The checks run in the
 background and are kept per state of the files: a call waits at most ~9 minutes; still running -> "läuft noch", the same command
 again waits on -- also when main moved meanwhile: the check runs to its end, then the work goes onto the newer main. On a newer
 main the same own change is not checked from scratch: the code checks, the test for personal data and of the rest what the newer
@@ -88,7 +90,86 @@ FULL_AGAIN = ("tests/affected.py", "tests/conftest.py", ".claude/tools/release.p
 JOBS = int(os.environ["KONTOR_CHECK_JOBS"]) if os.environ.get("KONTOR_CHECK_JOBS", "").isdigit() else 0
 JOBS = max(1, JOBS or min(4, os.cpu_count() or 1))                  # test runs side by side
 TOOK = os.path.join(STATE, "took.json")                             # seconds per test run: the longest start first
+TOOK_TESTS = os.path.join(STATE, "took-tests.json")                 # seconds per test (pytest's report of each run): how a long file is split
+MEASURED = os.path.join(ROOT, ".claude", "tools", "test_times.json")  # both, measured once, in the repository: every chat starts in a fresh clone
 LONG_FILE = 150                                                     # a test file that took longer: its classes in several runs
+PAGES = "tests/test_e2e.py"                                         # the page tests: in a browser here too when the page changed (page_runs)
+PAGE_PART = 6                                                       # tests per run of a big class of them: no run holds the others up ...
+PAGE_SECONDS = 30                                                   # ... once their times are known: runs of about this many seconds
+HINT = {}                                                           # seconds of a run as the sum of its tests' (file_runs, page_runs)
+
+
+def times():
+    """{"runs": seconds per test run, "tests": per test without a browser, "pages": per page test in one}: this clone's own over
+    the measurement in the repository (MEASURED, `--zeiten`) -- a chat starts in a fresh clone, and its first check was the one
+    that waited: nothing known, test_update_guard in one run, 10 of its 11 minutes one class while three cores were idle."""
+    def load(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    seed, own, tests = load(MEASURED), load(TOOK), load(TOOK_TESTS)
+    return {"runs": dict(seed.get("runs") or {}, **own), "tests": dict(seed.get("tests") or {}, **(tests.get("tests") or {})),
+            "pages": dict(seed.get("pages") or {}, **(tests.get("pages") or {}))}
+
+
+def save_times():
+    """--zeiten: what this clone measured, into the repository (MEASURED) over what is there -- each test file's time, and each test
+    of a second and more -- for the next version to bring. Whole seconds: a measurement on a busy machine, for the order and the
+    split only; outdated, it costs waiting, never a test."""
+    known = times()
+    out = {"runs": {k: round(v) for k, v in known["runs"].items() if re.fullmatch(r"test_\w+", k)},
+           "tests": {k: round(v) for k, v in known["tests"].items() if v >= 1}, "pages": {k: round(v) for k, v in known["pages"].items() if v >= 1}}
+    with open(MEASURED, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1, sort_keys=True, ensure_ascii=False)
+        f.write("\n")
+    print("Zeiten in %s: %d Testdateien, %d Tests, %d Seiten-Tests – kommt mit der nächsten Version mit." % (
+        os.path.relpath(MEASURED, ROOT), len(out["runs"]), len(out["tests"]), len(out["pages"])))
+    return 0
+
+
+def junit_times(path):
+    """{test id as pytest names it: seconds} from pytest's report of one run (--junitxml), the tests of 0.1 s and more."""
+    import xml.etree.ElementTree as ET
+    try:
+        cases = list(ET.parse(path).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return {}
+    out = {}
+    for case in cases:
+        parts, rest = case.get("classname", "").split("."), []
+        while parts and not os.path.isfile(os.path.join(ROOT, *parts[:-1], parts[-1] + ".py")):   # tests.test_x.Class: the file, then the class
+            rest.insert(0, parts.pop())
+        secs = float(case.get("time") or 0)
+        if parts and secs >= 0.1:
+            out["::".join(["/".join(parts) + ".py"] + rest + [case.get("name", "")])] = round(secs, 1)
+    return out
+
+
+def split(ids, known, n):
+    """pytest's test ids in up to n runs of about the same time: a class whole (one setUpClass), its tests apart only where it
+    takes more than a run's share and they were measured (test_update_guard's Program: five tests of 46 to 196 s, ten of the
+    file's eleven minutes, had been one run). A test not measured counts 0.05 s (they keep only those of 0.1 s and more); if none
+    of them was, each counts the same, as before. The longest first into the emptiest run. -> [(seconds or None, [ids, classes])]"""
+    groups = {}
+    for x in ids:
+        parts = x.split("::")
+        groups.setdefault("::".join(parts[:2]) if len(parts) > 2 else x, []).append(x)
+    measured = any(x in known for x in ids)
+    t = lambda x: known.get(x, 0.05 if measured else 1.0)
+    share = sum(t(x) for x in ids) / max(1, n)
+    units = []
+    for key, xs in groups.items():
+        whole = sum(t(x) for x in xs)
+        units += [(t(x), x) for x in xs] if whole > share and len(xs) > 1 and any(x in known for x in xs) else [(whole, key)]
+    bins = [[0.0, []] for _ in range(min(n, len(units)))]
+    for secs, key in sorted(units, key=lambda u: -u[0]):
+        b = min(bins, key=lambda b: b[0])
+        b[0] += secs
+        b[1].append(key)
+    return [(round(secs, 1) if measured else None, keys) for secs, keys in bins]
 
 
 def git(*args, check=False, timeout=120, env=None):
@@ -264,7 +345,7 @@ def failures(since, path=LOG):
     return "\n".join(hits[:25] or lines[-15:])
 
 
-def run_side_by_side(runs):
+def run_side_by_side(runs, jobs=None):
     """The test runs [(name, cmd, env, path)], JOBS at a time, the longest first (as long as the last time in this clone, else
     by the size of the file): one test file per run -- a change of the service touches half the tests, one after the other
     they took 30 to 45 minutes; the machine has several cores, GitHub splits them over six machines too. Each run in its own
@@ -275,18 +356,19 @@ def run_side_by_side(runs):
             took = json.load(f)
     except (OSError, ValueError):
         took = {}
+    known, per_test = times()["runs"], {}
     size = lambda path: os.path.getsize(os.path.join(ROOT, path)) / 2000 if path and os.path.exists(os.path.join(ROOT, path)) else 0
 
     def guess(run):                             # seconds: its own time, else its share of its file's time or size
         part = re.search(r" \d+/(\d+)$", run[0])
         whole = run[0][:part.start()] if part else run[0]
-        return took.get(run[0]) or took.get(whole, size(run[3])) / (int(part.group(1)) if part else 1)
+        return HINT.get(run[0]) or known.get(run[0]) or known.get(whole, size(run[3])) / (int(part.group(1)) if part else 1)
     waiting = sorted(runs, key=lambda r: -guess(r))
     logs = os.path.join(STATE, "logs", str(os.getpid()))
     os.makedirs(logs, exist_ok=True)
     going, red, n = [], [], 0
     while waiting or going:
-        while len(going) < JOBS:
+        while len(going) < (jobs or JOBS):
             # never one file twice at once (the starter's tests in Python 3.9 beside the same file in Kontor's Python, the 400
             # random cases beside test_fuzz): a test that looks at the shared temporary folder would see the other one's files
             free = [r for r in waiting if r[3] not in {g[4] for g in going if g[0].split(" ")[0] != r[0].split(" ")[0]}]
@@ -295,13 +377,15 @@ def run_side_by_side(runs):
             name, cmd, env, path = free[0]
             waiting.remove(free[0])
             n += 1
+            if "pytest" in cmd:                         # each test's time: how a long file is split next time (split)
+                cmd = cmd + ["--junitxml=" + os.path.join(logs, "%d.xml" % n)]
             log = open(os.path.join(logs, "%d.log" % n), "w+", encoding="utf-8")
             log.write("\n$ %s\n" % " ".join(cmd))
             log.flush()
-            going.append((name, subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env), log, time.time(), path))
+            going.append((name, subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env), log, time.time(), path, n))
         time.sleep(0.2)
         for run in list(going):
-            name, proc, log, began, _ = run
+            name, proc, log, began, _, k = run
             code = proc.poll()
             if code is None and time.time() - began > 3600:
                 proc.kill()
@@ -311,6 +395,7 @@ def run_side_by_side(runs):
                 continue
             going.remove(run)
             took[name] = round(time.time() - began, 1)
+            per_test.setdefault("pages" if name.startswith("Seiten") else "tests", {}).update(junit_times(os.path.join(logs, "%d.xml" % k)))
             if re.search(r" \d+/\d+$", name):               # a part of a long file: the file's time is the sum of its parts
                 whole = name.rsplit(" ", 1)[0]
                 took[whole] = round(sum(v for k, v in took.items() if k.rsplit(" ", 1)[0] == whole and k != whole), 1)
@@ -322,38 +407,83 @@ def run_side_by_side(runs):
                 red.append((name, failures(0, log.name)))
     with open(TOOK, "w", encoding="utf-8") as f:
         json.dump(took, f)
+    if per_test:
+        try:
+            with open(TOOK_TESTS, encoding="utf-8") as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            kept = {}
+        for space, found in per_test.items():
+            kept[space] = dict(kept.get(space) or {}, **found)
+        with open(TOOK_TESTS, "w", encoding="utf-8") as f:
+            json.dump(kept, f)
     shutil.rmtree(logs, ignore_errors=True)
     return red
 
 
 def file_runs(test, cmd, env):
-    """The runs for one test file: one -- or, if it took longer than LONG_FILE seconds the last time in this clone (the longest
-    alone took 9 minutes, all others side by side were done long before), its test classes in up to JOBS runs, as many tests
-    in each as can be. What runs is what pytest itself collects (a class with inherited tests too); if collecting fails, the
-    file in one run, which then says why. -> [(name, cmd, env, path)]"""
-    name = test[6:-3]
-    try:
-        with open(TOOK, encoding="utf-8") as f:
-            took = json.load(f).get(name, 0)
-    except (OSError, ValueError):
-        took = 0
-    if JOBS < 2 or took <= LONG_FILE:
+    """The runs for one test file: one -- or, if it took longer than LONG_FILE seconds (in this clone, else as measured in the
+    repository: times), its tests in up to JOBS runs of about the same time (split: the longest alone took 9 minutes, all others
+    side by side were done long before). What runs is what pytest itself collects (a class with inherited tests too); if
+    collecting fails, the file in one run, which then says why. -> [(name, cmd, env, path)]"""
+    name, known = test[6:-3], times()
+    if JOBS < 2 or known["runs"].get(name, 0) <= LONG_FILE:
         return [(name, cmd + [test], env, test)]
     r = subprocess.run(cmd + ["--collect-only", test], cwd=ROOT, capture_output=True, text=True, env=env, timeout=600)
-    groups = {}
-    for line in r.stdout.splitlines() if r.returncode == 0 else []:
-        if line.startswith(test + "::"):
-            parts = line.split("::")
-            key = "::".join(parts[:2]) if len(parts) > 2 else line          # a class, or a test function on its own
-            groups[key] = groups.get(key, 0) + 1
-    if len(groups) < 2:
+    parts = split([x for x in r.stdout.splitlines() if x.startswith(test + "::")] if r.returncode == 0 else [], known["tests"], JOBS)
+    if len(parts) < 2:
         return [(name, cmd + [test], env, test)]
-    parts = [[0, []] for _ in range(min(JOBS, len(groups)))]
-    for key, n in sorted(groups.items(), key=lambda g: -g[1]):
-        part = min(parts, key=lambda p: p[0])
-        part[0] += n
-        part[1].append(key)
-    return [("%s %d/%d" % (name, i + 1, len(parts)), cmd + keys, env, test) for i, (_, keys) in enumerate(parts)]
+    out = []
+    for i, (secs, keys) in enumerate(parts):
+        out.append(("%s %d/%d" % (name, i + 1, len(parts)), cmd + keys, env, test))
+        if secs is not None:
+            HINT[out[-1][0]] = secs
+    return out
+
+
+def page_runs(cmd, env):
+    """The page tests in a browser in small runs, as pytest collects them: a class each, a big class in parts of PAGE_PART tests --
+    the queue (run_side_by_side) starts the next when one ends, so no core waits while one long run holds up the end (by file,
+    the longest part alone took 7 of the 9 minutes). Its tests measured (times): runs of about PAGE_SECONDS, the longest first
+    (HINT: the sum of their times; else the run's own time, else its share of its class's lines). Collecting fails: the file in one run, which then says why. -> [(name, cmd, env, path)]"""
+    r = subprocess.run(cmd + ["--collect-only", PAGES], cwd=ROOT, capture_output=True, text=True, env=env, timeout=600)   # (cmd has -q: once more, and pytest names only the files)
+    ids = [x for x in r.stdout.splitlines() if x.startswith(PAGES + "::")] if r.returncode == 0 else []
+    if not ids:
+        return [("Seiten", cmd + [PAGES], env, PAGES)]
+    try:
+        with open(os.path.join(ROOT, PAGES), encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    starts = [(m.start(), m.group(1)) for m in re.finditer(r"(?m)^class (\w+)", text)] + [(len(text), "")]
+    lines = {c: text.count("\n", a, b) for (a, c), (b, _) in zip(starts, starts[1:])}
+    groups, known = {}, times()
+    for x in ids:
+        groups.setdefault(x.split("::")[1], []).append(x)
+    runs = []
+    for cls, tests in groups.items():
+        if any(x in known["pages"] for x in tests):          # measured: in runs of about PAGE_SECONDS (split)
+            parts = split(tests, known["pages"], max(1, round(sum(known["pages"].get(x, 0) for x in tests) / PAGE_SECONDS)))
+        else:
+            parts = [(None, tests[i:i + PAGE_PART]) for i in range(0, len(tests), PAGE_PART)]
+        for i, (secs, part) in enumerate(parts):
+            name = "Seiten %s" % cls + (" %d/%d" % (i + 1, len(parts)) if len(parts) > 1 else "")
+            # (not measured: as the size of a file guesses its time)
+            HINT[name] = secs if secs is not None else known["runs"].get(name) or lines.get(cls, 200) / 20.0 * len(part) / len(tests)
+            runs.append((name, cmd + part, env, PAGES))
+    return runs
+
+
+def browser_here():
+    """Whether Playwright's Chromium starts here (.claude/tools/setup.sh installs it). KONTOR_PAGE_BROWSER=1/0 says so instead
+    (test_hooks: page tests of its own that need none, and a machine without one)."""
+    if os.environ.get("KONTOR_PAGE_BROWSER") in ("0", "1"):
+        return os.environ["KONTOR_PAGE_BROWSER"] == "1"
+    try:
+        return subprocess.run([PY, "-c", "from playwright.sync_api import sync_playwright\nwith sync_playwright() as p:\n    p.chromium.launch().close()"],
+                              cwd=ROOT, capture_output=True, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def run_checks(extra, files=None, delta=None):
@@ -395,7 +525,13 @@ def run_checks(extra, files=None, delta=None):
         held = [t for t in tests if t != PRIVACY and not again(t, ())]
         tests = [t for t in tests if t == PRIVACY or again(t, ())]
     pytest = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-    runs = [r for t in tests for r in file_runs(t, pytest, quiet)]      # side by side, without a browser
+    # the page changed: its tests in a browser here too, side by side in small runs (page_runs) -- before only on GitHub, and 18
+    # of 25 red runs there were these; without Chromium here as before (said)
+    pages = PAGES in tests and any(f.startswith("web/") or f == PAGES for f in files)
+    pages = pages and browser_here() or (False if not pages else None)
+    runs = [r for t in tests if not (pages and t == PAGES) for r in file_runs(t, pytest, quiet)]      # side by side, without a browser
+    if pages:
+        runs += page_runs(pytest, env)
     if any(f in CALC for f in files) and again("tests/test_fuzz.py", CALC):
         runs.append(("400 Zufallsfälle", pytest + ["tests/test_fuzz.py"], dict(quiet, KONTOR_FUZZ_SEEDS="400"), "tests/test_fuzz.py"))
     if any(f in STARTER for f in files) and again("tests/test_python.py", STARTER):
@@ -406,12 +542,17 @@ def run_checks(extra, files=None, delta=None):
     if any(f in HELP_SEARCH for f in files) and again("tests/test_findable.py", HELP_SEARCH):   # a few seconds; twice it was red only on GitHub
         browser.append(("Hilfesuche im Browser", pytest + ["tests/test_findable.py", "-k", "PageFinds"], env))
     browser += [("Tests " + e, pytest + shlex.split(e), env) for e in extra      # (as a shell splits it: -k 'a or b' is one word)
-                if not test_files(e) or any(again(t, ()) for t in test_files(e))]
+                if not test_files(e) or any(again(t, ()) for t in test_files(e)) and not (pages and test_files(e) == {PAGES})]
     for name, cmd, e in steps:
         code, since = run_logged(cmd, e)
         if code != 0:
             return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (name[:200], failures(since), LOG)
     red = run_side_by_side(runs)
+    loaded = [n for n, _ in red if n.startswith("Seiten")]
+    if loaded:          # red under the load of four runs: once more alone -- red again is red (GitHub runs them all anyway)
+        again_red = {n for n, _ in run_side_by_side([r for r in runs if r[0] in loaded], jobs=1)}
+        red = [x for x in red if not x[0].startswith("Seiten") or x[0] in again_red]
+        loaded = [n for n in loaded if n not in again_red]
     if red:
         return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (
             ", ".join(n for n, _ in red)[:200], "\n".join("[%s]\n%s" % (n, f) if len(red) > 1 else f for n, f in red[:6]), LOG)
@@ -420,12 +561,17 @@ def run_checks(extra, files=None, delta=None):
         if code != 0:
             return False, "Prüfung fehlgeschlagen: %s\n%s\n(alles: %s)" % (name[:200], failures(since), LOG)
     took = int(time.time() - start)
-    text = "Geprüft in %d:%02d – %s; Browser-Tests der Seiten: auf GitHub" % (
+    text = "Geprüft in %d:%02d – %s; %s" % (
         took // 60, took % 60, "; ".join([n for n, _, _ in steps if not n.startswith("node")]
                                          + (["Tests " + " ".join(t[6:-3] for t in tests)] if tests else [])
-                                         + [r[0] for r in runs if r[3] not in tests or not r[0].startswith(r[3][6:-3])]
+                                         + [r[0] for r in runs if r[3] not in tests and not r[0].startswith("Seiten")
+                                            or r[3] in tests and not r[0].startswith(("Seiten", r[3][6:-3]))]
                                          + [n for n, _, _ in browser]
-                                         + (["%d Läufe nebeneinander" % JOBS] if len(runs) > 1 and JOBS > 1 else [])))
+                                         + (["%d Läufe nebeneinander" % JOBS] if len(runs) > 1 and JOBS > 1 else [])),
+        "Seiten-Tests im Browser hier (Chromium, %s)%s, auf GitHub dazu die Safari-Engine" % (
+            (lambda n: "1 Lauf" if n == 1 else "%d Läufe" % n)(sum(1 for r in runs if r[0].startswith("Seiten"))),
+            "; unter Last rot, allein grün: " + ", ".join(loaded) if loaded else "")
+        if pages else "Seiten-Tests im Browser: auf GitHub" + (" (Chromium startet hier nicht: `bash .claude/tools/setup.sh`)" if pages is None else ""))
     if delta is not None:
         text += ("\nNach den neuen Versionen auf main nur nachgeprüft, was sie mitberühren (%d Dateien); schon grün und nicht berührt: %s"
                  % (len(delta), " ".join(t[6:-3] for t in held) or "–"))
@@ -901,6 +1047,8 @@ def main():
             WHY["gone"].append(next(it, "").strip())
         elif a == "--check":
             check_only = True
+        elif a == "--zeiten":
+            return save_times()
         elif a == "--run-checks":
             worker = next(it, "")
         elif a in ("-h", "--help"):

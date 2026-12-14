@@ -46,13 +46,22 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   bei jeder Version `test_privacy` (das Repo ist öffentlich; Betreff und Changelog-Punkte liest das Skript mit denselben
   Mustern, bevor es etwas committet), bei
   Rechenlogik 400 Zufallsfälle, Starter mit Python 3.9, bei geänderter Hilfe oder Suchwörtern die Hilfesuche im Browser
-  (`test_findable`, `PageFinds`), dazu die mit `--tests` genannten (mit Browser); sind `VERSION` und der Changelog-Abschnitt
+  (`test_findable`, `PageFinds`), dazu die mit `--tests` genannten (mit Browser); bei geänderter Seite (`web/` oder `test_e2e`) die
+  Seiten-Tests im Browser (Chromium; die Safari-Engine nur auf GitHub): je Klasse ein Lauf, eine große in Teilen zu 6 Tests, sind
+  ihre Zeiten bekannt, in Läufen von etwa 30 s (`page_runs`), mit den übrigen in derselben Schlange – so wartet kein Kern auf einen
+  langen Lauf; rot unter der Last von vier Läufen: noch einmal allein, erst rot auch dann ist rot (genannt; GitHub prüft alle
+  ohnehin). Anlass: 18 von 25 roten Läufen auf GitHub waren diese Tests. Startet Chromium hier nicht, wie vorher nur auf GitHub
+  (gesagt); sind `VERSION` und der Changelog-Abschnitt
   geschrieben, noch einmal die Tests, die sie lesen (`ChangelogTests`, `HighlightsTests`). Je Testdatei ein eigener Lauf, bis zu
-  vier nebeneinander (`KONTOR_CHECK_JOBS`), die längsten zuerst (ihre Zeit vom letzten Mal im Klon, sonst die Größe der Datei);
-  eine Datei, die zuletzt über 150 s brauchte (`LONG_FILE`; `test_update_guard` allein gut 9 min), mit ihren Testklassen auf
-  mehrere Läufe verteilt – was läuft, sammelt pytest selbst; dieselbe Datei nie zugleich in einem anderen Lauf (Starter mit 3.9,
+  vier nebeneinander (`KONTOR_CHECK_JOBS`), die längsten zuerst; eine Datei über 150 s (`LONG_FILE`) in bis zu vier Läufen etwa
+  gleicher Zeit (`split`): eine Klasse ganz (ihr `setUpClass` einmal), ihre Tests getrennt nur, wo sie mehr als einen Anteil braucht
+  und gemessen sind – die Klasse `Program` von `test_update_guard` (fünf Tests von 46 bis 196 s, 10 der 11 min der Datei) war ein
+  Lauf, und jede Prüfung wartete so lange. Die Zeiten: je Lauf und je Test (pytests Bericht, `--junitxml`) aus diesem Klon, sonst
+  aus `.claude/tools/test_times.json` – jeder Chat beginnt in einem frischen Klon, ohne sie lief seine erste Prüfung unaufgeteilt;
+  `release.py --zeiten` schreibt die dieses Klons dorthin (mit der nächsten Version; veraltet kostet es Wartezeit, nie einen Test).
+  Was läuft, sammelt pytest selbst; dieselbe Datei nie zugleich in einem anderen Lauf (Starter mit 3.9,
   400 Zufallsfälle); die mit Browser danach allein. Hintereinander brauchte eine Änderung am Dienst, die die Hälfte der Dateien
-  berührt, 30–45 min. Deshalb muss **jeder Test neben anderen laufen können**, auch neben Klassen derselben Datei: eigene
+  berührt, 30–45 min. Deshalb muss **jeder Test neben anderen laufen können**, auch neben Klassen derselben Datei und Tests derselben Klasse: eigene
   temporäre Ordner, nie im gemeinsamen Temp-Ordner nach Dateien sehen, die auch ein anderer Test anlegen könnte (`test_e2e`,
   Update, und `test_python`, Selbsttest: in einem eigenen `tempfile.tempdir`). Überholt beim Veröffentlichen: nur nachprüfen, was die neuen Versionen mitberühren
   (`docs/rules/parallel.md`). Alles lokal (`python3 -m pytest -q tests`, ~30 min) nur, wenn es wirklich nötig ist – GitHub macht es ohnehin.

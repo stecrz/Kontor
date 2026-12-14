@@ -107,6 +107,6 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 ## Browser-Tests
 Neue Browser-Tests warten auf einen Zustand (`until(…)`, `wait_for_function`), nie eine feste Zeit, und vergleichen Maße miteinander,
 nie mit festen Pixeln oder Schriftbreiten. GitHub prüft, was es lokal nicht gibt – Safari-Engine (WebKit), andere Schriften,
-langsamere Rechner; lokal läuft nur Chrome, und `release.py` lässt Browser-Tests weg (sie laufen auf GitHub) außer denen, die
-`--tests` nennt. Ansehen: `python3 tests/preview.py <ordner> '#route'` (hell/dunkel, Mac/iPhone; `--js` z. B. für ganze Tabellen; `--palette` ein Farbschema) –
+langsamere Rechner; lokal läuft nur Chrome: `release.py` nimmt bei geänderter Seite alle Seiten-Tests (`test_e2e`) im Browser mit,
+andere Browser-Tests nur, wenn `--tests` sie nennt. Ansehen: `python3 tests/preview.py <ordner> '#route'` (hell/dunkel, Mac/iPhone; `--js` z. B. für ganze Tabellen; `--palette` ein Farbschema) –
 Skill `ui-check`.
