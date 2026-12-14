@@ -364,6 +364,9 @@ anhängen – nie löschen.
 - **Empfohlene Kategorien nur zur Orientierung** (Nutzer, 2026-11-24): keine Zählung „X von Y vorhanden“, kein „fehlt“ – nicht jede
   Zeile gilt für jeden (ohne Geschäft keine Umsatzerlöse). Die Karte zeigt je Zeile neutral, welche seiner Kategorien dort zählt, sonst „keine“.
   (umgesetzt in 3.17.46)
+- **Empfohlene Kategorien: alle eigenen Kategorien untereinander** (Nutzer, 2026-12-14): In der Spalte „Bei dir“ steht jede seiner
+  Kategorien, die dort zählt, als eigene Zeile – nicht nebeneinander und nicht gekürzt („und 3 weitere“). Grund: er will auf einen Blick
+  sehen, welche Kategorien wo zählen. (umgesetzt in 3.18.86)
 - **Empfohlene Kategorien: was angelegt sein muss, je eine Zeile** (Nutzer, 2026-11-24): Jede Kategorie, die angelegt sein muss,
   steht als eigene Zeile da, oder es wird anders klar, was angelegt sein muss bzw. sollte; was nur sinnvoll ist, empfiehlt der Tooltip.
   Anlass: „Darlehen › Tilgung · Zinsen“ sah aus wie „Kapitalerträge › Zinsen · Dividenden“ (freiwillige Unterkategorien), Tilgung und

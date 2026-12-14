@@ -7554,7 +7554,7 @@ async function vPositionen() {
 }
 // the recommended categories in MoneyMoney -- for information only, no score: one category per position, grouped like the
 // positions' menu, each group with how it is best set up; one tree for all areas; per row which of yours count there (or "keine"
-// -- not every row applies to everyone: no business, no revenue) -- updated as you change a position below
+// -- not every row applies to everyone: no business, no revenue; all of them, one below the other) -- updated as you change a position below
 // [key (texts kb_<key>, kb_<key>_sub, kb_<key>_tip; a company's: kb_<key>_g …), group, positions, side ('p' private only,
 // 'f' business only, '' both), 1 = a subcategory of the row above]. Every row with positions is a category to create (✓/○); a
 // row without is only their parent (Darlehen: repayment and interest are two positions, so two categories); the grey names after
@@ -7603,11 +7603,11 @@ function kbRefresh(eff) {
     const mine = ps.flatMap(p => at.get(p) || []), have = mine.length > 0, cat = ps.length > 0;
     if (g !== grp) { grp = g; const how = kt(`kb_how_${g}`);
       rows += `<tr class="kb-sec"><td colspan="3"><div class="kb-h"><b>${esc(t(g))}</b>${how ? ` <span class="small muted">${esc(how)}</span>` : ''}</div></td></tr>`; }
-    const names = mine.slice(0, 2).map(CP).join(', ') + (mine.length > 2 ? ' ' + t('kb_und_n', mine.length - 2) : '');
+    const names = mine.map(p => `<div>${esc(CP(p))}</div>`).join('');                     // every one of yours, one below the other
     const sub = kt(`kb_${k}_sub`), tip = kt(`kb_${KB_SAME_TIP.includes(k) ? 'more' : k}_tip`) + (have || !cat ? '' : ' ' + t('kb_anlegen'));
     rows += `<tr class="${have ? 'kb-ok' : cat ? '' : 'kb-par'}"><td class="kb-mark">${!cat ? '' : have ? '✓' : '○'}</td>`
       + `<td${below ? ' class="kb-below"' : ''}>${esc(kt(`kb_${k}`))}${sub ? ` <span class="muted">› ${esc(sub)}</span>` : ''}<span class="hq" tabindex="0" data-tip="${esc(tip)}">?</span></td>`
-      + `<td>${!cat ? '' : have ? esc(names) : esc(t('kb_keine'))}</td></tr>`;
+      + `<td${have ? ' class="kb-mine"' : ''}>${!cat ? '' : have ? names : esc(t('kb_keine'))}</td></tr>`;
   }
   const seg = [['p', t('kb_privat')], ['f', t('kb_geschaeftlich')]].map(([v, l]) => `<button type="button" data-side="${v}" class="${side === v ? 'on' : ''}" aria-pressed="${side === v}">${esc(l)}</button>`).join('');
   body.innerHTML = `<p class="small kb-rule">${esc(t('kb_regel'))}${more('categories-tree')}</p><div class="seg small kb-side" role="group" aria-label="${esc(t('kb_seite'))}">${seg}</div><table class="plain kb-table"><thead><tr><th></th><th>${t('kb_empfohlen')} ${hq('kb_empfohlen')}</th><th>${t('kb_bei_dir')}</th></tr></thead><tbody>${rows}</tbody></table>`;

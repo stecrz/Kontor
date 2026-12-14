@@ -2592,7 +2592,6 @@ const I18N = {
 "kb_bei_dir":["Bei dir", "Yours"],
 "kb_keine":["keine", "none"],
 "kb_regel":["Ein Kategorienbaum für alles – privat, Einzelunternehmen, GbR, GmbH: Den Bereich erkennt Kontor am Konto, die Kategorie sagt nur den Zweck. Gleicher Zweck, gleiche Kategorie; bedeutet ein Name je nach Seite Verschiedenes (Gehalt bekommen oder zahlen), zwei Kategorien.", "One category tree for everything – private, sole trader, partnership, company: Kontor tells the area by the account, the category only gives the purpose. Same purpose, same category; where a name means different things depending on the side (receiving or paying a salary), two categories."],
-"kb_und_n":["und {0} weitere", "and {0} more"],
 "kb_anlegen":["Anlegen in MoneyMoney, dann unten die Position wählen.", "Create it in MoneyMoney, then choose its position below."],
 "kb_how_einnahmen":["Je Art eine Kategorie, darunter beliebig fein.", "One category per kind, below it as fine as you like."],
 "kb_how_ausgaben":["Je Zweck eine Kategorie, darunter beliebig fein – was keiner Zeile zugeordnet ist, zählt unter „Sonstige Ausgaben“.", "One category per purpose, below it as fine as you like – what has no row counts under “Other expenses”."],

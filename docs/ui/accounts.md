@@ -133,7 +133,7 @@ Anlegen, loan under Darlehen. Investitionen and Finanzierung: best every investm
 indented below it (two positions, two categories; only for loans without an account).
 Column **Empfohlen in MoneyMoney** (tooltip): every row with ✓ or ○ is one category to create when needed; indented rows are
 subcategories counting in another position; grey names after "›" are only examples of finer subcategories, never required.
-Column **Bei dir**: ✓ = at least one of the user's categories counts there (named, "und N weitere"); ○ with "keine" = none of
+Column **Bei dir**: ✓ = at least one of the user's categories counts there (all of them named, one below the other); ○ with "keine" = none of
 the user's categories counts there – neutral, no warning. It follows the table below live.
 
 ### accounts.positions.table — Kategorien und Positionen

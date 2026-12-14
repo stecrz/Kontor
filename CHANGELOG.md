@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.86 (2026-12-14 15:41)
+- Konten & Regeln: Empfohlene Kategorien – alle eigenen Kategorien untereinander, ohne „und N weitere“
+
 ## 3.18.85 (2026-12-14 15:16)
 - Kategorisieren: Auffällig fasst nur Umsätze mit gleicher IBAN und gleichem Namen zusammen
 - Kategorisieren: Auffällig – „Behalten“ blendet die Zeile sanft aus, die Seite bleibt stehen

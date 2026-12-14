@@ -11225,8 +11225,9 @@ class PageLogicBrowserTest(unittest.TestCase):
 
     def test_recommended_categories_use_the_width(self):
         """Konten & Regeln → Cashflow-Positionen, "Empfohlene Kategorien": the table as wide as its rows need, up to the whole card --
-        long names of your categories on one line where the window has room for them (it stopped at 780 px, they ran over three
-        lines); a section's words no wider than a readable line; narrower windows and the iPhone: inside the card, nothing beside it."""
+        all of your categories, one below the other (no "und 2 weitere"), each long name on one line where the window has room for
+        it (it stopped at 780 px, they ran over three lines); a section's words no wider than a readable line; narrower windows and
+        the iPhone: inside the card, nothing beside it."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -11238,9 +11239,11 @@ class PageLogicBrowserTest(unittest.TestCase):
         geo = """() => { const t = document.querySelector('.kb-table'), card = document.querySelector('details.kb'), cs = getComputedStyle(card),
             room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), lines = el => { const r = document.createRange(); r.selectNodeContents(el);
               return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
-            const rows = [...t.querySelectorAll('tbody tr:not(.kb-sec)')].filter(r => r.cells[2] && r.cells[2].textContent.trim());
+            const rows = [...t.querySelectorAll('tbody tr.kb-ok')], names = rows.flatMap(r => [...r.cells[2].children]);
             return {table: t.getBoundingClientRect().width, room, over: card.scrollWidth - card.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
-                    yours: rows.map(r => lines(r.cells[2])), longest: Math.max(...rows.map(r => r.cells[2].textContent.length)),
+                    yours: names.map(lines), longest: Math.max(...names.map(e => e.textContent.length)),
+                    shown: rows.map(r => [...r.cells[2].children].map(e => e.textContent)), stacked: rows.every(r => [...r.cells[2].children].every((e, i, a) => !i || e.getBoundingClientRect().top >= a[i - 1].getBoundingClientRect().bottom - 0.5)),
+                    more: rows.some(r => /weitere|more/.test(r.cells[2].textContent)),
                     secs: [...t.querySelectorAll('tr.kb-sec .kb-h')].map(e => e.getBoundingClientRect().width), ch: (() => { const h = t.querySelector('tr.kb-sec .kb-h'), s = document.createElement('span');
                       s.style.cssText = 'position:absolute; white-space:nowrap; visibility:hidden'; s.textContent = '0'.repeat(100); h.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w / 100; })()}; }"""
         try:
@@ -11251,16 +11254,21 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url); self._sign_in(pg, first=True)
                 pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_selector(".kp-table tr[data-p]"); quiet(pg)
                 pg.evaluate("document.querySelector('details.kb').open = true"); pg.wait_for_selector(".kb-table tbody tr")
-                # your categories with long names, three per row (two named, "und 1 weitere"): each on one line
-                pg.evaluate("""kbRefresh((window.KB0 = window.KB0 || KB_EFF.slice()).flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: r.path + ' / Posten ' + i}))))""")
+                # your categories with long names, five per row (once two named, "und 3 weitere"): all of them, one below the
+                # other, each on one line
+                pg.evaluate("kbRefresh(window.KB0 = window.KB0 || KB_EFF.slice())"); n = [len(x) for x in pg.evaluate(geo)["shown"]]
+                self.assertTrue(n and min(n) >= 1, n)
+                pg.evaluate("""kbRefresh(window.KB0.flatMap(r => [1, 2, 3, 4, 5].map(i => Object.assign({}, r, {path: r.path + ' / Nebenkosten der Ferienwohnung am See, Posten ' + i}))))""")
                 g = pg.evaluate(geo)
                 self.assertGreater(g["longest"], 70, g)                                                      # (long enough to have run over three lines before)
+                self.assertEqual([len(x) for x in g["shown"]], [5 * k for k in n], g); self.assertTrue(all(len(set(x)) == len(x) for x in g["shown"]), g)
+                self.assertTrue(g["stacked"], g); self.assertFalse(g["more"], g)
                 self.assertGreater(g["table"], 780, g); self.assertLessEqual(g["table"], g["room"] + 0.5, g)
                 self.assertEqual(set(g["yours"]), {1}, g)
                 self.assertTrue(g["secs"] and all(w <= 100 * g["ch"] + 1 for w in g["secs"]), g)            # a section's words: a readable line
                 self.assertLessEqual(g["over"], 0, g); self.assertLessEqual(g["page"], 0, g)
                 # longer still: a name on a second line only once the table fills the card
-                pg.evaluate("""kbRefresh((window.KB0 = window.KB0 || KB_EFF.slice()).flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: 'Privat / ' + r.path + ' / Sammelposten ' + i}))))""")
+                pg.evaluate("""kbRefresh(window.KB0.flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: 'Privat / ' + r.path + ' / Nebenkosten der Ferienwohnung am See und der Garage dazu, Sammelposten ' + i}))))""")
                 g = pg.evaluate(geo)
                 self.assertTrue(set(g["yours"]) == {1} or g["table"] >= g["room"] - 1, g); self.assertLessEqual(g["over"], 0, g)
                 # the assistant beside it at 1280 px: the card narrower than the recommendations on one line -- they wrap too, the
