@@ -999,7 +999,7 @@ anhängen – nie löschen.
   (A) Unter Kategorisieren schlägt Kontor für eine Buchung, die PayPal nennt, „Umbuchung“ vor, wenn auf seinem PayPal-Konto der
   Gegenbetrag steht (und umgekehrt). Abgelehnt: (B) im Cashflow eine Seite mit „Umbuchung“ und einen gleich hohen Gegenbetrag ohne
   Kategorie von selbst paaren – das kann zu falschen Ergebnissen führen (ein zufällig gleicher Betrag ließe eine echte Einnahme oder
-  Ausgabe unbemerkt verschwinden), „Unklar“ bleibt sichtbar; umsetzen nur, wenn es so sicher wäre wie „Unklar“. (A umgesetzt in 3.18.86)
+  Ausgabe unbemerkt verschwinden), „Unklar“ bleibt sichtbar; umsetzen nur, wenn es so sicher wäre wie „Unklar“. (A umgesetzt in 3.18.87)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

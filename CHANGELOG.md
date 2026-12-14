@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.88 (2026-12-14 15:58)
+- Entwicklung: Fahrplan – Versionsangabe korrigiert
+
 ## 3.18.87 (2026-12-14 15:58)
 - Kategorisieren: Zahlung an oder von PayPal – Gegenbuchung auf dem eigenen PayPal-Konto erkannt, „Umbuchung“ vorgeschlagen
 - Hilfe: Umbuchungen – wann Kontor über den Betrag paart
