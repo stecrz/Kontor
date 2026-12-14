@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.123 (2026-12-14 23:53)
+- Cashflow-Positionen: auch Kategorien ohne Umsätze – Position vorab wählbar
+
 ## 3.18.122 (2026-12-14 23:38)
 - Kontenspiegel: Eine von Hand gebuchte Hälfte wartet auch dann mit ihrem Gegenstück auf die Überweisung, wenn dieses vor „Buchen ab“ liegt – vorher wurde sie sofort gespiegelt und stand nach dem Eingang doppelt
 - Kategorisieren: Der Wohnort ist auch bei wenigen Gegenparteien kein Grund mehr für einen Vorschlag

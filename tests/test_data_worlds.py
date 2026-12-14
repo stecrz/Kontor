@@ -524,9 +524,20 @@ def check_category_tree(t, run, mine):
         t.assertEqual((len(parts), parts[-1]), (c["depth"] + 1, str(c["name"]).strip()), "a category at another level than in MoneyMoney: %s" % c)
         depth[norm_cat(c["path"])] = c["depth"]
     code, r = run.call("/api/categories/positions")
-    for p in r.get("categories") or []:
+    rows = r.get("categories") or []
+    for p in rows:
         if p["path"] in depth:
             t.assertEqual((p["depth"], p["name"]), (depth[p["path"]], p["path"].split(" / ")[-1]), "positions: a category at another level: %s" % p["path"])
+    # every category of MoneyMoney, in its order -- also one without bookings yet (its position chosen before the first); after
+    # them only those with bookings MoneyMoney no longer lists
+    want = list(dict.fromkeys(norm_cat(str(c.get("path") or "")) for c in mine if not c.get("default")))
+    t.assertEqual([p["path"] for p in rows][:len(want)], want, "positions: not every category of MoneyMoney, or not in its order")
+    t.assertTrue(all(p["count_all"] for p in rows[len(want):]), "positions: a category MoneyMoney does not list, without bookings")
+    folders = {p["path"].rsplit(" / ", 1)[0] for p in rows if " / " in p["path"]}
+    for p in rows:
+        if not p["count_all"]:                   # none yet: no figures; Kontor's proposal by its name, unless it is a folder
+            t.assertEqual((p["count"], p["sum_12m"], p["proposal_also"]), (0, 0.0, []), p)
+            t.assertEqual(bool(p["proposal"]), p["path"] not in folders, "positions: the proposal of one without bookings: %s" % p)
     t.assertEqual(run.w.not_in_mm, [], "sent to MoneyMoney as a category it has no such (only its own id, name or path go there)")
 
 

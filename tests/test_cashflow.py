@@ -894,6 +894,51 @@ class MixedCategories(unittest.TestCase):
 class Positions(Reconciles):
     """Income and expenses by Kontor's fixed outline; MoneyMoney's categories inside, assigned once (proposed by name)."""
 
+    def test_categories_without_bookings_yet(self):
+        """Every category of MoneyMoney is on the page Cashflow-Positionen, also one without bookings yet: its position can be
+        chosen before the first. Its proposal by name -- in or out as the nearest category above it with bookings (a company's
+        when that is mostly a company's), else in when it or one above it is named for income, else out; a folder without any
+        has none (each subcategory on its own)."""
+        import mm_categories
+        tree = [("Abgaben", 0, True), ("Gebühren", 1, False), ("Steuern", 1, False), ("Strafen", 1, False),
+                ("Einnahmen", 0, True), ("Gehalt", 1, False), ("Firma", 0, True), ("Material", 1, False), ("Gehalt", 1, False),
+                ("Kapital", 0, True), ("Dividende", 1, False), ("Zinsen", 1, False), ("Zinsen", 0, False), ("Umbuchung", 0, False),
+                ("Urlaub", 0, True), ("Reisen", 0, True), ("Flüge", 1, False), ("Unkategorisiert", 0, False)]
+        cats = mm_categories.with_paths([{"uuid": "c%d" % i, "name": n, "indentation": d, "group": g, "default": n == "Unkategorisiert"}
+                                         for i, (n, d, g) in enumerate(tree)])
+        led = make_ledger([(1, "giro", date(2026, 3, 2), -30.0, {"cat": "Abgaben\\Gebühren"}),
+                           (2, "kk", date(2026, 3, 2), -100.0, {"cat": "Firma\\Material"}),
+                           (3, "giro", date(2026, 3, 2), 50.0, {"cat": "Kapital\\Dividende"}),
+                           (4, "giro", date(2026, 3, 3), -9.0, {"cat": "Alt\\Weg"})])            # no longer in MoneyMoney: after its tree
+        config = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}})
+        got = core.positions_overview(led, config, cats, TODAY)["categories"]
+        self.assertEqual([r["path"] for r in got], ["Abgaben", "Abgaben / Gebühren", "Abgaben / Steuern", "Abgaben / Strafen",
+                                                    "Einnahmen", "Einnahmen / Gehalt", "Firma", "Firma / Material", "Firma / Gehalt",
+                                                    "Kapital", "Kapital / Dividende", "Kapital / Zinsen", "Zinsen", "Umbuchung", "Urlaub",
+                                                    "Reisen", "Reisen / Flüge", "Alt", "Alt / Weg"])
+        row = {r["path"]: r for r in got}
+        want = {"Abgaben / Steuern": ("taxes", False), "Einnahmen / Gehalt": ("work_income", False),    # named for income: not staff
+                "Firma / Gehalt": ("staff", True),                     # out, as the company's bookings above it
+                "Kapital / Zinsen": ("capital_income", False),         # in, as the dividend above it
+                "Zinsen": ("loan_interest", False), "Umbuchung": ("transfer", False), "Reisen": ("", False), "Reisen / Flüge": ("leisure", False)}
+        self.assertEqual({p: (row[p]["proposal"], row[p]["company"]) for p in want}, want)
+        for p in ("Abgaben / Steuern", "Einnahmen", "Einnahmen / Gehalt", "Urlaub", "Reisen", "Reisen / Flüge"):
+            self.assertEqual((row[p]["count"], row[p]["count_all"], row[p]["sum_12m"], row[p]["proposal_also"], row[p]["own"]),
+                             (0, 0, 0.0, [], None), p)
+        self.assertEqual([p for p, r in row.items() if r["group"]], ["Abgaben", "Einnahmen", "Firma", "Kapital", "Urlaub", "Reisen"])
+        self.assertEqual(row["Abgaben / Strafen"]["proposal"], "other_expenses")       # Kontor knows no such word: other expenses
+        self.assertEqual({p: row[p]["side"] for p in ("Einnahmen / Gehalt", "Kapital / Zinsen", "Abgaben / Steuern", "Firma / Gehalt")},
+                         {"Einnahmen / Gehalt": "in", "Kapital / Zinsen": "in", "Abgaben / Steuern": "out", "Firma / Gehalt": "out"})
+        self.assertEqual((row["Abgaben / Gebühren"]["count"], row["Abgaben"]["count_all"]), (1, 1))
+        # chosen before the first booking: kept as yours, and it counts there once one comes
+        cfg = core.save_positions(config, {"positions": {"Abgaben / Strafen": "taxes"}, "confirmed": True}, led)
+        self.assertEqual({r["path"]: r["own"] for r in core.positions_overview(led, cfg, cats, TODAY)["categories"] if r["own"]},
+                         {"Abgaben / Strafen": "taxes"})
+        later = make_ledger([(1, "giro", date(2026, 3, 2), -30.0, {"cat": "Abgaben\\Gebühren"}),
+                             (5, "giro", date(2026, 4, 2), -25.0, {"cat": "Abgaben\\Strafen"})])
+        z = {k: v for k, v in rows(datasets(later, cfg)["Privat"]).items() if v.get("amounts", {}).get("2026-04")}
+        self.assertEqual({k: v["amounts"]["2026-04"] for k, v in z.items()}, {"Steuern": -25.0})    # not under Sonstige Ausgaben
+
     def test_proposals_by_name_and_direction(self):
         import report as R
         cases = {("Einkommen / Gehälter", True): "work_income", ("Einkommen / Tantieme", True): "work_income",

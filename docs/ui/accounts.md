@@ -116,8 +116,11 @@ portfolios and accounts set to "Kontostände" they are the anchors; for an accou
 that month, not the back-calculation.
 
 ## accounts.positions — Cashflow-Positionen
-Where each category of MoneyMoney counts in the cash flow (the same outline for every area). Only categories with booked
-transactions in the user's areas are listed. Choices count after "Speichern"; the cash flow is then recalculated. MoneyMoney's
+Where each category of MoneyMoney counts in the cash flow (the same outline for every area). Every category of MoneyMoney is
+listed, in its order – also one without transactions yet (no figures; its position can be chosen before the first); after them
+only categories with transactions that MoneyMoney no longer lists. Kontor's proposal for one without transactions goes by its
+name, in or out as the nearest category above it with transactions (else in when it or one above it is named like "Einnahmen",
+else out); a folder without any has none (each subcategory on its own). Choices count after "Speichern"; the cash flow is then recalculated. MoneyMoney's
 categories are never changed; Kontor creates none. While the setup is open, the bar has "Übernehmen und weiter: Buchungsregeln"
 (and "Speichern" turns secondary): it saves any choices and takes the positions over as they stand – Kontor's proposals included –,
 which is what the setup's needed step "Cashflow-Positionen" waits for; it recalculates only if a choice changed.

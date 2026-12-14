@@ -1661,11 +1661,17 @@ def merged_groups(config: dict, ledger: Optional[Ledger]) -> List[dict]:
     return out
 
 
+# a category (or one above it) with one of these names is income while it has no bookings (positions_overview: its proposal)
+INCOME_NAMES = {"einnahmen", "einkuenfte", "einkommen", "ertraege", "erloese", "income", "revenue", "revenues", "earnings"}
+
+
 def positions_overview(ledger: Ledger, config: dict, categories: List[dict], today: date) -> dict:
-    """Kategorien -> Cashflow-Positionen: each of MoneyMoney's categories with bookings in your areas (in MoneyMoney's order):
-    bookings, sum of the last 12 months, Kontor's proposal, what you chose, the property it belongs to, the account saving goes
-    into, transfer category."""
+    """Kategorien -> Cashflow-Positionen: each of MoneyMoney's categories (in its order), also those without bookings yet -- a
+    position can be chosen before the first one; those with bookings in your areas only that MoneyMoney no longer lists after
+    them: bookings, sum of the last 12 months, Kontor's proposal, what you chose, the property it belongs to, the account saving
+    goes into, transfer category."""
     from report import category_totals, foreign_currency, form_positions, POSITIONS, propose_position
+    from report import fold_text
     config = with_property_categories(config, ledger)
     bereiche = bereiche_for(ledger, config)
     keep = {a.uuid for b in bereiche for a in b["leaves"]}
@@ -1688,8 +1694,23 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     for p in count:
         parts = p.split(" / ")
         used.update(" / ".join(parts[:i]) for i in range(1, len(parts) + 1))
-    order = [norm_cat(str(c.get("path") or c.get("name") or "")) for c in categories or [] if not c.get("default")]
-    paths = [p for p in dict.fromkeys(order) if p in used] + sorted(used - set(order))
+    mm = [c for c in categories or [] if not c.get("default")]
+    order = [p for p in (norm_cat(str(c.get("path") or c.get("name") or "")) for c in mm) if p and p not in categorize.STANDARD]
+    folder = {norm_cat(str(c.get("path") or c.get("name") or "")) for c in mm if c.get("group")}
+    paths = list(dict.fromkeys(order)) + sorted(used - set(order))
+    above = {" / ".join(q.split(" / ")[:i]) for q in paths for i in range(1, q.count(" / ") + 1)}     # those with categories below
+    only_firms = bool(bereiche) and all(b.get("kind") == "company" for b in bereiche)
+
+    def lean(p: str) -> Tuple[bool, bool]:
+        """A category without bookings: in or out, and mostly a company's -- as the nearest category above it with bookings;
+        without one, in when it or a category above it is named for income ("Einnahmen"), else out."""
+        parts = p.split(" / ")
+        for i in range(len(parts) - 1, 0, -1):
+            up = " / ".join(parts[:i])
+            sub = [q for q in count if q == up or q.startswith(up + " / ")]
+            if sub:
+                return sum(ever[q] for q in sub) > 0, 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
+        return any(fold_text(x).strip() in INCOME_NAMES for x in parts), only_firms
     # the direction of a category counts within each area, as in the cash flow ("Gehalt": income for you, an expense of your
     # company): the proposal of the area with the most bookings first, those of the others after it
     per_area = []
@@ -1747,18 +1768,24 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         obj = objekte[max(hits, key=len)] if hits else None
         inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
         also: List[str] = []
+        company = 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
         if count.get(p):
             prop, also = (proposals(p) + [""])[0], proposals(p)[1:]
-        else:                       # only a folder for others: what they get, if it is the same for all ("" = differs)
+        elif sub or p in above:     # only a folder for others: what they get, if it is the same for all ("" = differs, or none yet)
             props = {(proposals(q) + [""])[0] for q in sub if count.get(q)}
             prop = props.pop() if len(props) == 1 else ""
+        else:                       # no bookings yet: by its name, in or out as the category above it (lean)
+            income, company = lean(p)
+            prop = "transfer" if by_name(p) else propose_position(p, income, company, "", in_prop(p))     # (no area: no legal form)
         out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
                     "count_all": sum(count[q] for q in sub), "sum_12m": round(sum(year.get(q, 0.0) for q in sub), 2),
                     "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, bool(hits))), "forms": forms_of(sub),
                     "buy": purchase_kind(p, bool(hits)), "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
                     "side": "in" if sum(ever.get(q, 0.0) for q in (sub if not count.get(p) else [p])) > 0 else "out",
                     "own": mine.get(p), "account": konto.get(p) or "", "property_name": obj,
-                    "company": 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)})
+                    "company": company, "group": p in folder})
+        if not sub and p not in above:  # no bookings yet: its side as its proposal's (lean)
+            out[-1]["side"] = "in" if income else "out"
         if p in mixed:                  # payments that stand out from the rest (a purchase beside the rent?): a hint
             out[-1]["mixed"] = {"ids": mixed[p]["ids"], "sum": mixed[p]["sum"]}
     return {"categories": out, "positions": [[k, sec] for k, sec, _ in POSITIONS], "fits": form_positions(),

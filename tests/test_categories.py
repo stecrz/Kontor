@@ -1168,9 +1168,13 @@ class SeparatorsInNames(unittest.TestCase):
         self.assertEqual({p: (r["depth"], r["name"]) for p, r in rows.items()},
                          {"Ausgaben": (0, "Ausgaben"), "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder": (1, "Steuern ∕ Abgaben ∕ Bußgelder"),
                           self.KEY: (2, "Grundsteuer"), "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder / Zinsen ∕ Gebühren": (2, "Zinsen ∕ Gebühren"),
-                          "Haus ˃ Garten": (0, "Haus ˃ Garten"), "Haus ˃ Garten / Strom/Gas": (1, "Strom/Gas")})
+                          "Haus ˃ Garten": (0, "Haus ˃ Garten"), "Haus ˃ Garten / Strom/Gas": (1, "Strom/Gas"),
+                          "Mobilität": (0, "Mobilität")})                  # without bookings yet: listed too (its position chosen before)
         self.assertEqual(list(rows)[:4], ["Ausgaben", "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder", self.KEY,
                                           "Ausgaben / Steuern ∕ Abgaben ∕ Bußgelder / Zinsen ∕ Gebühren"])     # MoneyMoney's order
+        self.assertEqual(list(rows)[-1], "Mobilität")
+        self.assertEqual((rows["Mobilität"]["count_all"], rows["Mobilität"]["sum_12m"], rows["Mobilität"]["proposal"]), (0, 0.0, "mobility"))
+        self.assertEqual((rows["Ausgaben"]["group"], rows["Mobilität"]["group"]), (True, False))
 
     def test_what_was_set_before_follows(self):
         """Kept by a version before: the categories as it read them (every " / " a level). The first read after the update

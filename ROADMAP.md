@@ -353,6 +353,11 @@ anhängen – nie löschen.
   Pflichtbeiträge „Versicherungen“. Erstattungen (Nutzer): zu viel gezahlte Beiträge bucht er in die Kategorie des Beitrags (mindert
   ihn), erstattete Kostenrechnungen unter „Erstattungen“. Die empfohlenen Kategorien zeigen privat und geschäftlich
   getrennt (Umschalter; Nutzer: sonst unübersichtlich). (umgesetzt in 3.17.68)
+- **Cashflow-Positionen: auch Kategorien ohne Umsätze** (Nutzer, 2026-12-14): Kategorien, die in MoneyMoney noch keinen Umsatz
+  haben, fehlten – ihre Position ließ sich erst nach dem ersten Umsatz wählen, obwohl die empfohlenen Kategorien sagen „anlegen,
+  dann unten die Position wählen“. Jede Kategorie aus MoneyMoney steht dort, auch ohne Umsätze; Kontors Vorschlag nach dem Namen,
+  Einnahme oder Ausgabe wie die nächste Kategorie darüber mit Umsätzen, sonst nach einem Namen wie „Einnahmen“, sonst Ausgabe.
+  (umgesetzt in 3.18.123)
 - **Kategorienbaum ergänzt** (Nutzer, 2026-11-24 – er fragte nach Beispielen, die er nicht einordnen konnte, und wünschte fehlende
   Positionen): Tantieme und Nebeneinkünfte aus eigener Arbeit (Honorare, Buchverkäufe) sind Arbeitseinkommen; eine erhaltene
   Gewinnausschüttung (GmbH) ist Kapitalertrag – wie „Ausschüttung“ und die Schätzung nach dem Verwendungszweck; Kontor schlug bei der
