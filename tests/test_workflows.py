@@ -207,6 +207,23 @@ class NightJobs(unittest.TestCase):
         every = set().union(*(chosen(f, skip=self.PROBES) for f in files))
         self.assertEqual(sorted(every - ran), [], "random tests no job of the night runs")
 
+    MACHINES = 20                                       # GitHub's machines at once for a public repository (macOS among them)
+
+    def test_room_for_every_version_while_the_night_runs(self):
+        # GitHub starts the night 13-15 hours late, in the afternoon; with every machine its own for 4 hours, the tests of each
+        # version waited that long (ten versions over two hours, 2026-12-14). It takes at most what leaves one version's run
+        # its machines -- and keeps every case and its minutes (longer is fine: the user)
+        with open(os.path.join(ROOT, ".github", "workflows", "nightly.yml"), encoding="utf-8") as f:
+            night = f.read()
+        with open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8") as f:
+            push = jobs_of(f.read())
+        at_once = re.search(r"(?m)^      max-parallel: (\d+)\b", jobs_of(night)["fuzz"])
+        self.assertTrue(at_once, "the night without max-parallel takes every machine")
+        per_version = sum(len(re.findall(r'(?m)^          - name: "', body)) or 1 for body in push.values())
+        self.assertGreaterEqual(per_version, 9)
+        self.assertLessEqual(int(at_once.group(1)) + per_version, self.MACHINES)
+        self.assertGreaterEqual(int(at_once.group(1)), 8, "not so few that the night runs past a day")
+
     def test_finds_two_in_one_job(self):
         d = tempfile.mkdtemp(prefix="kontor-night-"); self.addCleanup(shutil.rmtree, d, True)
         os.mkdir(os.path.join(d, "tests"))

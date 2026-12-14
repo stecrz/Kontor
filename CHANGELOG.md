@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.112 (2026-12-14 21:38)
+- Entwicklung: Nachtlauf lässt den Tests jeder Version Rechner frei – gleicher Umfang, dauert länger
+
 ## 3.18.111 (2026-12-14 21:35)
 - Oberfläche: Bereichsleiste wird zur Auswahlliste, wenn die Bereiche nicht nebeneinander passen
 

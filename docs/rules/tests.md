@@ -26,8 +26,9 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   startet ihn unter Last aber später oder lässt ihn aus (hier bis zu 9 h, Nov. 2026) – daran ändert keine Einstellung etwas; das
   ist hingenommen. Fehlt eine Nacht (über 36 h kein Lauf), meldet es das Lagebild („Nachtlauf fehlt“). `test_workflows.Night`
   hält Zeitplan, Zeitzone und den Start von Hand fest.
-  Der Nachtlauf: auf dem neuesten `main` die 1000 festen und so viele neue Zufallsfälle, wie in ~3 h passen, auf mehreren Rechnern
-  nebeneinander; dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
+  Der Nachtlauf: auf dem neuesten `main` die 1000 festen und so viele neue Zufallsfälle, wie in ~3 h je Job passen, höchstens 11 Jobs
+  nebeneinander (`max-parallel`: GitHub gibt dem Repo 20 Rechner zugleich und startet den Nachtlauf oft nachmittags – 9 bleiben für
+  die Tests jeder Version; der Lauf dauert dafür ~6 h, Umfang und Minuten bleiben; `test_workflows.NightJobs`); dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
   Safari-Engine – nur nachts, je Push kosteten drei 4 min) und Bearbeitungsfolgen (`tests/test_sequences.py`, 20 feste mit je 60
   Schritten und neue; je Push 3 kurze) und jeder Wert jeder Einstellung (`tests/test_settings_values.py`, drei Jobs zu je einem
   Drittel, danach neue Welten; je Push 30 Werte).

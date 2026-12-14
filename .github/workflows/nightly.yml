@@ -17,8 +17,11 @@ name: Nachtlauf
 # random worlds after them. The attacks (tests/test_attacks.py): malformed HTTP, forged sessions and tokens, foreign pages and
 # names, proxies, another device, the demo, paths out of every folder, hostile values in every field, slow and parallel
 # requests, damaged files and restarts, changed backups and passkeys, broken Excel and CSV files -- refused, nothing changed,
-# nothing out, Kontor still working. A failure names its case: KONTOR_FUZZ_SEED=<number> runs it again. About 3 hours, well under the
-# user's limit of 5; red: the next chat fixes it ("fix nightly", CLAUDE.md).
+# nothing out, Kontor still working. A failure names its case: KONTOR_FUZZ_SEED=<number> runs it again. At most 11 jobs at once
+# (max-parallel): GitHub gives a public repository 20 machines at a time, and it starts this run 13-15 hours late, in the afternoon --
+# with all 20 taken for 4 hours, every version's tests (tests.yml: 9 jobs) waited that long. The night takes longer now (about 6
+# hours) and keeps all its cases and minutes (the user, 2026-12-14: no less of it, its time does not matter). Red: the next chat
+# fixes it ("fix nightly", CLAUDE.md).
 on:
   schedule:
     # Only `cron` and `timezone` (IANA) per entry: any other key and GitHub rejects the file.
@@ -36,6 +39,7 @@ jobs:
     timeout-minutes: 240              # the cases stop after KONTOR_FUZZ_MINUTES (plus the fixed ones); this only catches a hang
     strategy:
       fail-fast: false
+      max-parallel: 11                  # 20 machines at once for the repository: 9 stay free for every version's tests (tests.yml)
       matrix:
         include:
           - {name: "Buchungsregeln 1 · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "1000"}

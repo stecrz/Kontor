@@ -1119,7 +1119,7 @@ anhängen – nie löschen.
   Nach dem Push wartet kein Chat, und keiner sperrt einen anderen. Die Zeit ging in die Neuprüfung nach dem Überholen – drei von
   vier Überholungen teilen eine Datei (meist `ROADMAP.md`, `web/app.js`, `tests/test_e2e.py`), jede davon hieß „alles neu“, während
   im Mittel alle 23 min die nächste Version kam –, in Versionen nur für die Nummer im Fahrplan (jede zwanzigste) und in GitHubs
-  Warteschlange hinter dem Nachtlauf (siehe Offen). Umgesetzt: eine Datei, die beide geändert haben und die Git ohne Konflikt
+  Warteschlange hinter dem Nachtlauf (siehe „Nachtlauf lässt Rechner für die Versionen frei“). Umgesetzt: eine Datei, die beide geändert haben und die Git ohne Konflikt
   zusammenführt, zählt wie eine der neuen Versionen – nur ihre Tests noch einmal, alles neu nur, wenn die eigenen Zeilen anders
   sind; die Nummer im Fahrplan setzt `release.py` (Platzhalter „dieser Version“ nach „umgesetzt in“). Abgewandelt: gar keine
   Nachprüfung nach konfliktfreiem Daraufsetzen – Git erkennt nur Textkonflikte, keine logischen (eine Funktion umbenannt, die
@@ -1135,13 +1135,13 @@ anhängen – nie löschen.
   nebeneinander passen – die anderen Namen dabei weiter bis auf ihre ersten Buchstaben gekürzt; müsste die Leiste scrollen oder würde
   der gewählte Name gekürzt, ein Auswahlknopf so breit wie der gewählte Name; mehr Platz – Fenster, Seitenfenster des Assistenten –
   bringt die Knöpfe zurück)
+- **Nachtlauf lässt Rechner für die Versionen frei** (Nutzer, 2026-12-14, zur Empfehlung aus „Parallele Chats schneller“): GitHub
+  startet ihn 13–15 h zu spät, also nachmittags, und er belegte rund 4 h alle 20 Rechner, die GitHub dem Repo gleichzeitig gibt – die
+  Tests jeder Version warteten so lange (am 14.12. zehn Versionen über 2 h). Jetzt höchstens 11 Jobs gleichzeitig (`max-parallel`),
+  9 bleiben für die Tests einer Version. Vorgeschlagen war dazu 140 statt 170 min je Zufallsjob, damit er unter 5 h bleibt – abgelehnt:
+  nichts am Umfang kürzen, kein Minutenlimit; dass er länger dauert (rund 6 h), ist ihm recht. (umgesetzt in 3.18.112)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Nachtlauf belegt GitHubs Rechner tagsüber** (2026-12-14): GitHub startet ihn 13–15 h zu spät, also nachmittags, und er
-  belegt mit seinen Jobs alle 20 Rechner, die GitHub einem öffentlichen Repo gleichzeitig gibt, rund 4 h – so lange warten die
-  Tests jeder Version (am 14.12. acht Versionen über 2 h); Rotes kommt Stunden später an, weitere Versionen bauen darauf.
-  Empfehlung: höchstens 12 Jobs gleichzeitig (`max-parallel`), dafür je Zufallsjob 140 statt 170 min – rund 18 % weniger neue
-  Zufallsfälle, Dauer knapp 5 statt rund 4 h (Grenze 5 h); die Tests jeder Version starten sofort. Sonst: hinnehmen.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
