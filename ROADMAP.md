@@ -247,6 +247,15 @@ anhängen – nie löschen.
   „Kurz erklären“ bekommt einen eigenen kurzen Systemtext und nur die drei Werkzeuge, die sagen, was eine Stelle ist (rund ein
   Viertel des Umfangs). Der größte Hebel bleibt das Modell: Qwen3.6 35B-A3B liest und schreibt um ein Vielfaches schneller –
   wählt der Nutzer selbst (Kontor wechselt nie von selbst). (umgesetzt in 3.18.114)
+- **Assistent: was die drei Denkstufen heißen** (Nutzer, 2026-12-14): Keine Stufe macht das Modell schlechter, als es sein muss –
+  sie unterscheiden sich im Aufwand. „Schnell“ antwortet schnell. „Gründlich“ darf auch sehr lange dauern; dort zählt, möglichst
+  fehlerfrei zu sein: maximale Intelligenz, maximaler Kontext, Erinnerung, viel Bezug. „Ausgewogen“ ist das Mittelding: denkt kurz
+  nach, nimmt etwas mehr Kontext und Erinnerung als „Schnell“, Zielkorridor etwa 10 Sekunden bis 10 Minuten Nachdenken – nicht
+  stundenlang. „Kurz erklären“ (Rechtsklick) ist „Schnell“, nur kürzer. Grund: Mit einem großen lokalen Modell (27B: 7 Token/s)
+  kosten Einlesen und Nachdenken Minuten; der Nutzer wählt je Frage, ob Tempo oder Gründlichkeit zählt. Der Denktext ist die
+  Arbeit des Modells selbst (jedes Token kostet so viel Zeit wie eines der Antwort): Ausblenden spart nichts, nur weniger Denken –
+  das regelt die Stufe. Heute unterscheiden die Stufen nur das Denken (Ausgewogen mit Qwen3.8: dessen mittlere Stufe ohne Grenze,
+  über mehrere Schritte auch länger als 10 Minuten); Umsetzung: unter „Offen“.
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.
@@ -1168,6 +1177,13 @@ anhängen – nie löschen.
   nichts am Umfang kürzen, kein Minutenlimit; dass er länger dauert (rund 6 h), ist ihm recht. (umgesetzt in 3.18.112)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“). Vorschlag: „Ausgewogen“ denkt je
+  Antwort höchstens rund 10 Minuten (Grenze aus dem gemessenen Tempo, vorher angesagt, der erste Schritt bekommt das meiste);
+  „Gründlich“ nimmt den größten Teil des Kontexts für Verlauf, Erinnerung und Nachgelesenes, „Schnell“ einen kleinen; unter der
+  Antwort steht, wie viel neu eingelesen wurde und wie viel aus dem Zwischenspeicher kam (llama.cpp hat nur einen Platz – die
+  Abfrage „was merken?“ nach jeder Antwort kann ihn verdrängen; ob sein Speicher das am Mac auffängt, zeigt erst diese Zahl).
+  Zu entscheiden: ein schnelles Modell (Qwen3.6 35B-A3B) für „Schnell“ und „Kurz erklären“ neben dem gründlichen – braucht
+  Arbeitsspeicher für beide oder Umladen bei jedem Wechsel. Empfehlung: ja, wo der Speicher reicht.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.

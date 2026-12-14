@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.120 (2026-12-14 22:58)
+- Fahrplan: was die drei Denkstufen des Assistenten heißen
+
 ## 3.18.119 (2026-12-14 22:57)
 - Entwicklung: Nachtlauf prüft die Positionen je Rechtsform mit Zufallsfällen
 
