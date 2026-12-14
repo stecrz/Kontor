@@ -2731,7 +2731,7 @@ class Assistant:
             nw = bal.get("net_worth") or {}
             eq = (((bal.get("equity_ratio") or {}).get("months") or {}).get(cur)) or {}
             info = (ds.get("area_info") or {}).get(k) or {}
-            out.append({"area": names.get(k), "kind": info.get("kind"), "your_share": info.get("share"), "as_of": cur,
+            out.append({"area": names.get(k), "kind": info.get("kind"), "legal_form": info.get("form") or None, "your_share": info.get("share"), "as_of": cur,
                         "net_worth": _num(nw.get(cur)), **self._sides(bal, cur), "liquid_net_worth": _num((bal.get("liquid_net_worth") or {}).get(cur)),
                         "positions": {r["name"]: _num((r.get("amounts") or {}).get(cur)) for r in bal.get("rows") or [] if r.get("depth") == 0 and (r.get("amounts") or {}).get(cur)},
                         "last_12_closed_months": {"from": closed[0], "to": closed[-1], "income": tot("income"), "expenses": tot("expenses"), "surplus": tot("operating"),

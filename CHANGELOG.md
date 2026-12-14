@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.100 (2026-12-14 19:04)
+- Bereiche: Rechtsform aus einer Liste (Privatperson, Personengesellschaft vermögensverwaltend/gewerblich, Kapitalgesellschaft, Stiftung/Verein) statt privat/Gesellschaft
+- Bereiche: Name belegt nur vor, es gilt die gespeicherte Rechtsform
+- Steuer: Bereiche nach ihrer Rechtsform statt nach dem Namen
+- Cashflow: Einkommensteuer aus einer Personengesellschaft als Entnahme der Gesellschafter vorgeschlagen
+
 ## 3.18.99 (2026-12-14 18:42)
 - Kategorisieren: Übertragung nach MoneyMoney im Hintergrund, wartet bei geschlossenem MoneyMoney
 - Kategorisieren: Rückfrage bei schon vorgesehener Änderung; nie über in MoneyMoney Geändertes (Konflikt)

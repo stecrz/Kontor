@@ -1,4 +1,4 @@
-"""Steuer-Jahresauswertung je Entitaet (privat, je GbR, GmbH) aus den MoneyMoney-Daten.
+"""Steuer-Jahresauswertung je Entitaet (je Bereich in seiner Rechtsform: privat, GbR, GmbH …) aus den MoneyMoney-Daten.
 
 Keine Steuerberatung, sondern die geordnete Zusammenstellung dessen, was in
 MoneyMoney kategorisiert ist -- je Jahr und Entitaet:
@@ -22,7 +22,7 @@ from datetime import date
 from typing import Dict, List, Optional
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, account_roles, foreign_currency, purchase_kind, deposit_category, _is_cost
+from report import ASSET_ROLES, COST_WORDS, account_roles, area_form, foreign_currency, purchase_kind, deposit_category, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 
@@ -49,15 +49,6 @@ POSITION_HINTS = [
 ]
 
 GENERIC = {"nicht abziehbar (privat)": "tax_nicht_abziehbar", "Umschichtung (nicht relevant)": "tax_umschichtung"}   # shown in the user's language
-
-
-def _entity_type(name: str) -> str:
-    low = name.lower()
-    if "gbr" in low:
-        return "gbr"
-    if "gmbh" in low or "ag" == low[-2:]:
-        return "gmbh"
-    return "private"
 
 
 def _position_for(path: str, mapping: Dict[str, str]) -> str:
@@ -99,12 +90,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             loan_obj[ledger.resolve(ref).uuid] = str(obj)
         except KeyError:
             pass
-    # Entitaeten = Bereiche (Hauptbereich = privat, andere nach Art/Name)
+    # entities = areas, of the legal form you set (Bereiche -> Rechtsform) -- never read from the name; a company whose form you
+    # have not set is "company"
     ents: List[dict] = []
     for b in bereiche or []:
-        art = b.get("kind") or _entity_type(b["name"])
-        if art == "company":
-            art = "gbr" if "gbr" in b["name"].lower() else ("gmbh" if "gmbh" in b["name"].lower() else "company")
+        art = area_form(b) or ("private" if b.get("kind") == "private" else "company")
         ents.append({"id": b["id"], "name": b["name"], "leaves": b["leaves"], "kind": art,
                      "share": b.get("share") if b.get("share") not in (None, "", 0) else None})
 

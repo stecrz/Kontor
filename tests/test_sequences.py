@@ -38,6 +38,7 @@ import categorize                     # noqa: E402
 from mm_bridge import as_read          # noqa: E402
 import mm_categories                  # noqa: E402
 import service                        # noqa: E402
+import report                         # noqa: E402
 from mm_bridge import MoneyMoneyError  # noqa: E402
 from test_data_worlds import Running, finite, get_requests, no_nan  # noqa: E402
 
@@ -311,13 +312,23 @@ class Sequence:
         elif kind == "share" and areas:
             rnd.choice(areas)["share"] = rnd.choice(ODD_NUMBERS + [0.5, 1, 0.3333])
         elif kind == "kind" and areas:
-            rnd.choice(areas)["kind"] = rnd.choice(["private", "company", "gbr", "person", "", None, 5])
+            v = rnd.choice(["private", "company", "gbr", "person", "", None, 5])
+            a = rnd.choice(areas)
+            a["kind"] = v
+            # its legal form as well (Bereiche -> Rechtsform: one of the list, or a value none of them) -- drawn apart from the
+            # sequence's own chance, so the sequences found before stay as they were
+            a["form"] = random.Random("%s|%s|%s" % (a.get("id"), a.get("name"), v)).choice(list(report.FORMS) + ["", "gbr", "Kapitalgesellschaft", None, 5, []])
         elif kind == "twice" and len(areas) > 1 and areas[0].get("accounts"):
             areas[1]["accounts"] = list(areas[1].get("accounts") or []) + [areas[0]["accounts"][0]]
         elif kind == "empty" and areas:
             rnd.choice(areas)["accounts"] = []
         self.note("areas: %s" % kind)
         self.save_config(cfg)
+        # whatever was sent: an area keeps a legal form of the list or none, and its kind follows the form it has
+        for x in self.run.app.config.get("areas") or []:
+            f = x.get("form")
+            self.t.assertTrue(f is None or f in report.FORMS, "a form not of the list kept: %r" % (f,))
+            self.t.assertTrue(f is None or x.get("kind") == ("private" if f == "private" else "company"), "kind %r beside form %r" % (x.get("kind"), f))
 
     def rules(self):
         cfg = copy.deepcopy(self.run.app.config)

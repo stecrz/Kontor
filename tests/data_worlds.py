@@ -54,6 +54,7 @@ import program
 
 assert program.SOURCES, "src/ holds the program's parts"          # (on the path now: what the stand-ins take from it)
 from mm_bridge import read_names  # noqa: E402
+from report import FORMS  # noqa: E402
 
 KINDS = ("long", "large", "empty", "full", "fx", "edge")
 MORE = ("swing", "rest", "many", "nocat", "allcat", "odd", "old")
@@ -627,7 +628,9 @@ class World:
         cfg = {
             "dry_run": False, "notifications": False,
             "schedule": {"interval_minutes": 30, "automatic": False},
-            "areas": [dict({"id": uid(k), "name": name, "kind": kind, "main_area": i == 0, "accounts": [self.ref(k)]},
+            # (the legal form from the area's key, not the world's chance: a company's any of the four -- the fixed worlds stay)
+            "areas": [dict({"id": uid(k), "name": name, "kind": kind, "main_area": i == 0, "accounts": [self.ref(k)],
+                            "form": "private" if kind == "private" else FORMS[1 + sum(map(ord, k)) % 4]},
                            **({"share": round(share, 4)} if share is not None else {})) for i, (k, name, kind, share) in enumerate(self.areas)],
             "companies": [{"area": uid(c), "participation": self.ref(stake), "retroactive_from": "all"} for c, stake in self.companies],
             "loans": [{"name": ln["name"], "loan_account": self.ref(ln["loan"]), "source_accounts": [self.ref(ln["source"])],

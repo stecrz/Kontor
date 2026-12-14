@@ -183,9 +183,9 @@ def config_for_test(belege_dir=None):
             "interest": {"model": "yearly_base", "rate_list": [{"from_date": "2025-11-20", "percent": 3.0}], "booking_day": "with_payment"},
             "booking": {"counterparty": "Verkäufer", "category_repayment": "Umbuchung", "category_interest": "Zinsen"}}],
         "areas": [
-            {"id": F.uid("priv"), "name": "Privat", "kind": "private", "main_area": True, "accounts": [F.uid("priv") + " | Privat"]},
-            {"id": F.uid("ga"), "name": "Alpha GbR", "kind": "company", "share": 0.4, "accounts": [F.uid("ga") + " | Alpha GbR"]},
-            {"id": F.uid("gb"), "name": "Beta GbR", "kind": "company", "share": 0.4, "accounts": [F.uid("gb") + " | Beta GbR"]}],
+            {"id": F.uid("priv"), "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": [F.uid("priv") + " | Privat"]},
+            {"id": F.uid("ga"), "name": "Alpha GbR", "kind": "company", "form": "asset_partnership", "share": 0.4, "accounts": [F.uid("ga") + " | Alpha GbR"]},
+            {"id": F.uid("gb"), "name": "Beta GbR", "kind": "company", "form": "asset_partnership", "share": 0.4, "accounts": [F.uid("gb") + " | Beta GbR"]}],
         "companies": [
             {"area": F.uid("ga"), "participation": F.uid("priv.bet.ga") + " | Beteiligung an Alpha GbR", "retroactive_from": TODAY.isoformat()},
             {"area": F.uid("gb"), "participation": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "retroactive_from": TODAY.isoformat()}],
@@ -576,7 +576,12 @@ class CoreTests(unittest.TestCase):
         cfg = core.merged_config(config_for_test())
         t = build_tax(led, cfg, TODAY)
         pb = [e for e in t["entities"] if e["name"] == "Alpha GbR"][0]
-        self.assertEqual(pb["kind"], "gbr"); self.assertEqual(pb["share"], 0.4)
+        self.assertEqual(pb["kind"], "asset_partnership"); self.assertEqual(pb["share"], 0.4)
+        # the legal form as set -- never read from the name: a company without one is "company", though it is called "… GbR"
+        unset = copy.deepcopy(cfg); unset["areas"][1].pop("form")
+        self.assertEqual([e["kind"] for e in build_tax(led, core.merged_config(unset), TODAY)["entities"]], ["private", "company", "asset_partnership"])
+        other = copy.deepcopy(cfg); other["areas"][2]["form"] = "corporation"
+        self.assertEqual([e["kind"] for e in build_tax(led, core.merged_config(other), TODAY)["entities"]], ["private", "asset_partnership", "corporation"])
         j = pb["years"]["2026"]
         self.assertIn("Parkweg", j["properties_list"])
         o = j["properties_list"]["Parkweg"]
@@ -12203,17 +12208,39 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.evaluate("LS.set('kontor.theme', 'auto'); applyTheme('auto')")
                 self.assertEqual(pg.evaluate("document.documentElement.dataset.theme"), "dark")
                 alpha = "#bereiche .item:nth-child(2)"
-                self.assertEqual(pg.input_value(alpha + " .b-name"), "Alpha GbR"); self.assertEqual(pg.input_value(alpha + " .b-art"), "company")
-                # ... and an area already saved keeps its kind and its share while it is renamed (a new one is guessed from its name)
+                self.assertEqual(pg.input_value(alpha + " .b-name"), "Alpha GbR"); self.assertEqual(pg.input_value(alpha + " .b-art"), "asset_partnership")
+                # the legal form: a list of the five groups (the first line only asks to choose); saved, no "Vorschlag"
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bereiche .item:nth-child(2) .b-art option')].map(o => o.value)"),
+                                 ["", "private", "asset_partnership", "trading_partnership", "corporation", "nonprofit"])
+                self.assertIsNone(pg.query_selector(alpha + " .b-proposed")); self.assertEqual(pg.get_attribute(alpha + " .hq", "data-help"), "areas")
+                # ... a company saved before the list came in: the name's proposal, marked as one until saved; a person stays private
+                legacy = pg.evaluate("""() => { const d = document.createElement('div'), a = S.CFG.areas;
+                    const one = (b, name) => { d.innerHTML = bereichForm(Object.assign({}, b, {form: undefined, name}), 0);
+                      return [d.querySelector('.b-art').value, !!d.querySelector('.b-proposed')]; };
+                    return [one(a[1], 'Alpha GbR'), one(a[1], 'Alpha Holding'), one(a[1], 'Muster Immobilien'), one(a[0], 'Privat')]; }""")
+                self.assertEqual(legacy, [["asset_partnership", True], ["corporation", True], ["", True], ["private", False]])
+                # ... and an area already saved keeps its form and its share while it is renamed (a new one follows its name)
                 pg.fill(alpha + " .b-name", "Vermietung Musterweg")
-                self.assertTrue(pg.evaluate("DIRTY.on")); self.assertEqual(pg.input_value(alpha + " .b-art"), "company")
+                self.assertTrue(pg.evaluate("DIRTY.on")); self.assertEqual(pg.input_value(alpha + " .b-art"), "asset_partnership")
                 self.assertTrue(pg.is_visible(alpha + " .b-anteil")); self.assertEqual(pg.input_value(alpha + " .b-anteil"), "40")
                 pg.emulate_media(color_scheme="light"); until(pg, "document.documentElement.dataset.theme === 'light'")
                 self.assertEqual(pg.input_value(alpha + " .b-name"), "Vermietung Musterweg"); self.assertTrue(pg.evaluate("DIRTY.on"))
-                saved = pg.evaluate("collectBereiche().areas[1]"); self.assertEqual((saved["kind"], saved["share"]), ("company", 0.4))
+                saved = pg.evaluate("collectBereiche().areas[1]"); self.assertEqual((saved["form"], saved["kind"], saved["share"]), ("asset_partnership", "company", 0.4))
                 pg.click("#add-bereich"); new = "#bereiche .item:last-child"
-                pg.fill(new + " .b-name", "Neue Holding GmbH"); self.assertEqual(pg.input_value(new + " .b-art"), "company")
-                pg.fill(new + " .b-name", "Haushalt"); self.assertEqual(pg.input_value(new + " .b-art"), "private")
+                pg.fill(new + " .b-name", "Neue Holding GmbH"); self.assertEqual(pg.input_value(new + " .b-art"), "corporation")
+                pg.fill(new + " .b-name", "Muster GmbH & Co. KG"); self.assertEqual(pg.input_value(new + " .b-art"), "trading_partnership")
+                pg.fill(new + " .b-name", "Muster Stiftung"); self.assertEqual(pg.input_value(new + " .b-art"), "nonprofit")
+                # a name that says a company but not which: nothing chosen -- saving asks for it (nothing saved), the form is chosen
+                pg.fill(new + " .b-name", "Muster Immobilien"); self.assertEqual(pg.input_value(new + " .b-art"), "")
+                pg.check(new + " .b-k:not([disabled])")
+                cfg_before = pg.evaluate("JSON.stringify(S.CFG.areas)")
+                self.assertFalse(pg.evaluate("SAVE.areas(null)"))
+                self.assertIn("Muster Immobilien", pg.inner_text("#findings-b")); self.assertEqual(pg.evaluate("JSON.stringify(S.CFG.areas)"), cfg_before)
+                pg.select_option(new + " .b-art", "corporation")
+                pg.fill(new + " .b-name", "Haushalt"); self.assertEqual(pg.input_value(new + " .b-art"), "corporation")      # chosen: stays
+                self.assertEqual(pg.evaluate("collectBereiche().areas.slice(-1)[0].kind"), "company")
+                pg.select_option(new + " .b-art", "private"); self.assertFalse(pg.is_visible(new + " .b-anteil"))
+                pg.uncheck(new + " .b-k:checked:not([disabled])")
                 pg.check(new + " .b-haupt")          # the main area: one "ja", every other label follows -- the new one's too
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bereiche .b-haupt')].map(x => x.parentElement.textContent.trim())"), ["nein", "nein", "nein", "ja"])
                 # locked with something not saved: the page stays as it is, to be saved after the sign-in
@@ -13949,7 +13976,7 @@ class BrowserWizardTest(unittest.TestCase):
                 # Vorbelegung: Privat = Hauptbereich und privat, GbRs = Gesellschaft; Konten unter gewaehlter Gruppe sind enthalten
                 items = {pg.evaluate("i => i.querySelector('.b-name').value", it): it for it in pg.query_selector_all("#bereiche .item")}
                 self.assertTrue(items["Privat"].query_selector(".b-haupt").is_checked()); self.assertEqual(items["Privat"].query_selector(".b-art").input_value(), "private")
-                self.assertEqual(items["Alpha GbR"].query_selector(".b-art").input_value(), "company"); self.assertFalse(items["Alpha GbR"].query_selector(".b-haupt").is_checked())
+                self.assertEqual(items["Alpha GbR"].query_selector(".b-art").input_value(), "asset_partnership"); self.assertFalse(items["Alpha GbR"].query_selector(".b-haupt").is_checked())
                 alpha = items["Alpha GbR"]
                 self.assertTrue(alpha.query_selector(".b-k[value^='%s']" % F.uid("ga.kk")).is_disabled())     # unter der Gruppe: enthalten, gesperrt
                 alpha.query_selector(".b-anteil").fill("40")

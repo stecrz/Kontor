@@ -11,8 +11,16 @@ offline accounts (see accounts.rules).
 One card per area (Bereich): a set of accounts with its own balance sheet, cash flow, planning and tax overview. Without saved
 areas each top-level group in MoneyMoney is proposed as one. Fields of each area:
 - **Name**.
-- **Art**: "privat" or "Gesellschaft (GbR, GmbH …)" – proposed from the name (GmbH, GbR, UG, Holding …). Only companies appear under
-  Buchungsregeln → Beteiligungen.
+- **Rechtsform** (a list): "Privatperson", "Vermögensverwaltende Personengesellschaft (GbR, KG)" (also co-ownership and heirs),
+  "Gewerbliche Personengesellschaft, Einzelunternehmen" (OHG, KG, GmbH & Co. KG, e. K.), "Kapitalgesellschaft (GmbH, UG, AG)",
+  "Stiftung, Verein, gemeinnützig". Proposed from the name only until saved (a name that says a company but not which: "Rechtsform wählen", to be
+  chosen); after that only the saved choice counts, never the name. An area saved before the list came in: "privat" stays
+  "Privatperson"; a company shows the name's proposal with the tag "Vorschlag" until saved, and counts as "Rechtsform nicht
+  gewählt" meanwhile. Saving needs a form for every area. Every form but "Privatperson" is a company: only those appear under
+  Buchungsregeln → Beteiligungen. What it changes: the tax overview names the area by it (no longer read from the name); in a
+  partnership (the two "Personengesellschaft" forms) a category for income tax, church tax, solidarity surcharge or tax on
+  capital income (not for staff: "Lohn", "Gehalt", "Personal") is proposed as "Einlagen & Entnahmen" – a partnership owes no
+  income tax, what it pays is its partners'. Income, investing and financing are the same in every form (DRS 21).
 - **Hauptbereich** (ja/nein): exactly one area; preselected on Übersicht, Bilanz, Cashflow and Planung, and the private person in
   the tax overview.
 - **Anteil** (companies only, %): the user's share of the company. Kontor values the participation with it (share × the

@@ -77,7 +77,19 @@ Lässt sich die App nicht bauen (sie braucht die Kommandozeilen-Werkzeuge von Ap
 <a id="areas"></a>
 ### Bereiche
 
-Ein Bereich ist eine Menge von Konten mit eigener Bilanz, eigenem Cashflow, eigener Planung, Steuerübersicht, Umsätzen und Belegen – zum Beispiel „Privat“ und je eine Gesellschaft. Eine Firma, GbR oder GmbH anlegen: als eigenen Bereich der Art „Gesellschaft“ (unten in der Liste „Bereich hinzufügen“). Vorschlag: jede Kontengruppe auf oberster Ebene in MoneyMoney. Du kannst Konten und Gruppen aber beliebig zuordnen, zusammenlegen oder weglassen. Ein Bereich ist der Hauptbereich (privat); er ist beim Öffnen vorausgewählt. Gesellschaften (GbR, GmbH, UG …) bekommen Art und deinen Anteil – mit dem Anteil rechnet Kontor deine Beteiligung und die Steuer. Art und Hauptbereich sind aus den Namen vorbelegt; bitte prüfen. Mit ▲ ▼ legst du die Reihenfolge fest, in der die Bereiche oben in der Leiste stehen. Bereiche lassen sich anlegen, umbenennen, löschen, zusammenlegen oder aus einzelnen Konten und Gruppen zusammenstellen; Konten, die keinem Bereich angehören, zählen nirgends.
+Ein Bereich ist eine Menge von Konten mit eigener Bilanz, eigenem Cashflow, eigener Planung, Steuerübersicht, Umsätzen und Belegen – zum Beispiel „Privat“ und je eine Gesellschaft. Eine Firma, GbR oder GmbH anlegen: als eigenen Bereich mit ihrer Rechtsform (unten in der Liste „Bereich hinzufügen“). Vorschlag: jede Kontengruppe auf oberster Ebene in MoneyMoney. Du kannst Konten und Gruppen aber beliebig zuordnen, zusammenlegen oder weglassen. Ein Bereich ist der Hauptbereich (privat); er ist beim Öffnen vorausgewählt. Gesellschaften bekommen deinen Anteil – mit ihm rechnet Kontor deine Beteiligung und die Steuer. Rechtsform und Hauptbereich sind aus den Namen vorbelegt; bitte prüfen – nach dem Speichern gilt nur deine Wahl, nie der Name. Mit ▲ ▼ legst du die Reihenfolge fest, in der die Bereiche oben in der Leiste stehen. Bereiche lassen sich anlegen, umbenennen, löschen, zusammenlegen oder aus einzelnen Konten und Gruppen zusammenstellen; Konten, die keinem Bereich angehören, zählen nirgends.
+
+**Rechtsform** – jeder Bereich gehört zu einer Gruppe; in einer Gruppe steht, was gleich erfasst wird:
+
+| Rechtsform | Zum Beispiel | Was Kontor daraus macht |
+|---|---|---|
+| Privatperson | du, Partner, Kinder | Einkommensteuer ist Steuer |
+| Vermögensverwaltende Personengesellschaft | GbR, KG, Bruchteils- oder Erbengemeinschaft, die nur eigenes Vermögen verwaltet (vermieten, anlegen) | zahlt selbst keine Einkommensteuer: Zahlt sie welche, ist das eine Entnahme ihrer Gesellschafter |
+| Gewerbliche Personengesellschaft, Einzelunternehmen | OHG, KG, GmbH & Co. KG, gewerbliche GbR, Partnerschaft, e. K., Freiberufler | wie oben; Gewerbesteuer zahlt sie selbst |
+| Kapitalgesellschaft | GmbH, UG, AG, SE | zahlt ihre Steuern selbst |
+| Stiftung, Verein, gemeinnützig | Familienstiftung, gGmbH, e. V. | keine Eigentümer |
+
+Einnahmen, Investitionen und Finanzierung ordnet Kontor in jeder Rechtsform gleich ein – so sieht es der deutsche Standard für die Kapitalflussrechnung vor (DRS 21). Die Steuerübersicht nennt jeden Bereich mit seiner Rechtsform.
 
 <a id="accounts"></a>
 ### Jedes Konto: Bereich, Position, Verlauf

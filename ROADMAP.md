@@ -475,6 +475,20 @@ anhängen – nie löschen.
   Nettovermögen (Vermögensbrücke: eigener Schritt) und werden wie Einnahmen geplant; die Sparquote rechnet ohne sie. DRS 21 bindet
   nur Konzernabschlüsse und kapitalmarktorientierte Gesellschaften, für die übrigen ist es die anerkannte Empfehlung.
   (umgesetzt in 3.17.101)
+- **Rechtsform je Bereich** (Nutzer, 2026-12-14): Statt „privat / Gesellschaft“ wählt er je Bereich eine Rechtsform aus einer
+  Liste (keine Haken – ein Bereich gehört zu genau einer Gruppe); die Gruppen fassen zusammen, was gleich erfasst wird:
+  Privatperson; vermögensverwaltende Personengesellschaft (GbR, KG, Bruchteils- und Erbengemeinschaft); gewerbliche
+  Personengesellschaft und Einzelunternehmen (OHG, KG, GmbH & Co. KG, gewerbliche GbR, PartG, e. K., Freiberufler);
+  Kapitalgesellschaft (GmbH, UG, AG, SE); Stiftung, Verein, gemeinnützig. Nichts wird am Namen geraten („Raten wollen wir in
+  Kontor sowieso nicht“): der Name belegt nur vor, bis gespeichert ist; eine Gesellschaft ohne gespeicherte Rechtsform gilt als
+  „Rechtsform nicht gewählt“, Speichern verlangt eine. Anlass war seine Frage, ob CFO/CFI/CFF je Gesellschaftsform anders
+  zuzuordnen sind – nein: DRS 21 ordnet in jeder Rechtsform gleich zu (eigene Schemata nur für Banken und Versicherungen); die
+  Rechtsform zählt für Steuern, Geld an die Eigentümer, Eigenkapital und Bewertung. Zuerst umgesetzt: die Steuerübersicht nennt
+  jeden Bereich nach seiner Rechtsform statt nach dem Namen; Einkommensteuer, Kirchensteuer, Solidaritätszuschlag und
+  Kapitalertragsteuer aus einer Personengesellschaft schlägt Kontor als Entnahme ihrer Gesellschafter vor (eine
+  Personengesellschaft schuldet keine Einkommensteuer; nicht die Lohnsteuer ihrer Mitarbeiter). Auf derselben Einstellung
+  später: Eigenkapital in der Bilanz, Vorschlag für Ausschüttungen (3.), Steuer im Wert einer Beteiligung (4.).
+  (umgesetzt in 3.18.100)
 - **Darlehenskonten** (Nutzer, 2026-11-25): Ihm bekannt ist nur die Kontoführung „volle Annuität als Gutschrift, Zinsen als
   eigene Buchung im Darlehenskonto“ – das bleibt der Regelfall. Andere Kontoführungen (nur der Tilgungsanteil wird gegengebucht;
   Zinsen laufen ohne Zahlung auf) soll Kontor von sich aus richtig behandeln; dazu ist keine Entscheidung von ihm nötig.

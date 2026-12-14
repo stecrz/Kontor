@@ -209,6 +209,7 @@ const H = {
   area: t('ein_bereich_ist_eine_menge'),
   main_area: t('es_gibt_genau_einen_hauptbereich'),
   share: t('dein_anteil_an_dieser_gesellschaft'),
+  rechtsform: t('h_rechtsform'),
   gruppenwahl: t('eine_gruppe_waehlen_heisst_alle'),
   anzeige: t('nach_aktivitaet_standard_blendet_ein'),
   position_kurz: t('wo_das_konto_in_der'),
@@ -304,7 +305,7 @@ const H = {
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {inv_rechnung: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
-  area: 'areas', main_area: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
+  area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
@@ -2308,11 +2309,24 @@ function vVerbindung() {
 }
 const FIRMA_RE = /\b(gmbh|ug|ag|se|kg|ohg|gbr|egbr|e\.?\s?k\.?|e\.?\s?v\.?|eg|ltd|inc|llc|holding|verwaltung|beteiligung|immobilien|stiftung|verein|genossenschaft|partner|&\s?co)\b/i;
 const guessArt = name => FIRMA_RE.test(name || '') || /(gmbh|gbr|holding)/i.test(name || '') ? 'company' : 'private';
+// an area's legal form (Rechtsform), grouped by what changes the accounts -- as in report.FORMS
+const FORMS = ['private', 'asset_partnership', 'trading_partnership', 'corporation', 'nonprofit'];
+// the form proposed by an area's name -- only until you save it, never read from the name after that; '' where the name says a
+// company but not which form (you choose). GmbH & Co. KG before GmbH, gGmbH before GmbH.
+const guessForm = name => { const n = String(name || '');
+  if (/ggmbh|stiftung|\bverein\b|gemeinn|\be\.\s?v\./i.test(n)) return 'nonprofit';
+  if (/&\s?co\b|\b(ohg|kg|partg|partgmbb)\b|\be\.\s?k\.|partnerschaft/i.test(n)) return 'trading_partnership';
+  if (/gmbh|holding|genossenschaft|\b(ug|ag|se|eg|kgaa|ltd|inc|llc)\b/i.test(n)) return 'corporation';
+  if (/gbr|gemeinschaft/i.test(n)) return 'asset_partnership';
+  return guessArt(n) === 'company' ? '' : 'private'; };
+// the form you saved for an area; one saved as private before forms came in is private; else '' (not set)
+const formOf = b => FORMS.includes(b.form) ? b.form : b.kind === 'private' ? 'private' : '';
+const privateArea = b => (formOf(b) || (b.kind ? (b.kind === 'private' ? 'private' : '') : guessForm(b.name))) === 'private';
 function vBereicheEditor() {
   const roots = S.KONTEN.filter(k => k.group && k.depth === 0);
-  let list = (S.CFG.areas || []).length ? S.CFG.areas : roots.map(r => ({id: r.uuid, name: r.name, accounts: [r.uuid + ' | ' + r.name], main_area: false, kind: guessArt(r.name), share: null}));
-  if (list.length && !list.some(b => b.main_area)) { const p = list.find(b => (b.kind || guessArt(b.name)) === 'private') || list[0]; p.main_area = true; }
-  if (!(S.CFG.areas || []).length) list = list.map((b, i) => [b, i]).sort((x, y) => (!x[0].main_area - !y[0].main_area) || (((x[0].kind || guessArt(x[0].name)) !== 'private') - ((y[0].kind || guessArt(y[0].name)) !== 'private')) || x[1] - y[1]).map(x => x[0]);
+  let list = (S.CFG.areas || []).length ? S.CFG.areas : roots.map(r => ({id: r.uuid, name: r.name, accounts: [r.uuid + ' | ' + r.name], main_area: false, form: guessForm(r.name), share: null}));
+  if (list.length && !list.some(b => b.main_area)) { const p = list.find(privateArea) || list[0]; p.main_area = true; }
+  if (!(S.CFG.areas || []).length) list = list.map((b, i) => [b, i]).sort((x, y) => (!x[0].main_area - !y[0].main_area) || (!privateArea(x[0]) - !privateArea(y[0])) || x[1] - y[1]).map(x => x[0]);
   let h = `<div data-ex="accounts.areas"><div class="note">${t('bereiche_note', S.KONTEN.length ? '' : ` <b>${t('noch_keine_konten_geladen_zuerst')}</b>`)}</div><div class="list" id="bereiche">`;
   list.forEach((b, i) => { h += bereichForm(b, i); });
   h += `</div><div class="actions"><button id="add-bereich" class="secondary">${t('bereich_hinzufuegen')}</button><button id="save-bereiche" class="${setupOpen() ? 'secondary' : ''}">${t('speichern')}</button>${setupOpen() ? `<button data-savenext="#accounts" data-save="areas">${t('speichern_und_weiter_konten')}</button><button class="secondary" data-next="#setup">${t('zurueck_zur_einrichtung')}</button>` : ''}</div><div id="findings-b" class="findings"></div></div>`;
@@ -2320,10 +2334,11 @@ function vBereicheEditor() {
 }
 function bereichForm(b, i) {
   const sel = new Set((b.accounts || []).map(r => r.split('|')[0].trim()));
-  const art = b.kind || guessArt(b.name);
+  // saved: its form as you set it (a company saved before forms came in: the name's proposal, marked as one until you save it)
+  const saved = !!b.id && (S.CFG.areas || []).some(x => x.id === b.id), kept = saved ? formOf(b) : '';
+  const form = kept || (saved && b.kind === 'company' ? (guessForm(b.name) === 'private' ? '' : guessForm(b.name)) : FORMS.includes(b.form) ? b.form : guessForm(b.name));
   const pct = b.share != null && b.share !== '' ? Math.round(parseFloat(b.share) * 10000) / 100 : '';
-  // an area already saved keeps its kind while it is renamed -- only a new one (or one proposed from MoneyMoney's groups) is guessed from its name
-  const saved = !!b.id && (S.CFG.areas || []).some(x => x.id === b.id);
+  // an area already saved keeps its form while it is renamed -- only a new one (or one proposed from MoneyMoney's groups) follows its name
   // accounts under a group that is ticked are in it (ticked, locked)
   // an account given an area under Konten is in exactly that area, whatever its group (as the service counts it): shown so, changed there
   const ids = new Map((S.CFG.areas || []).map(x => [x.id, x.name])), mapped = {};
@@ -2339,9 +2354,9 @@ function bereichForm(b, i) {
   return `<div class="item" data-i="${i}"><div class="grow"><div class="form">
     <label>${t('name')}</label><input type="text" class="b-name" value="${esc(b.name || '')}">
     <input type="hidden" class="b-id" value="${esc(b.id || '')}">
-    <label>${t('art')}</label><select class="b-art"${saved ? ' data-touched="1"' : ''}><option value="private" ${art === 'private' ? 'selected' : ''}>${t('art_privat')}</option><option value="company" ${art === 'company' ? 'selected' : ''}>${t('gesellschaft_gbr_gmbh')}</option></select>
+    <label>${t('rechtsform_0', hq('rechtsform'))}</label><div class="row tight"><select class="b-art" aria-label="${esc(t('rechtsform'))}"${saved ? ' data-touched="1"' : ''}><option value="" disabled ${form ? '' : 'selected'}>${t('rechtsform_waehlen')}</option>${FORMS.map(f => `<option value="${f}" ${form === f ? 'selected' : ''}>${t(`form_${f}`)}</option>`).join('')}</select>${saved && !kept ? ` <span class="tag b-proposed">${t('vorschlag_tag')}</span>` : ''}</div>
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
-    <label class="b-anteil-row ${art === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${art === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
+    <label class="b-anteil-row ${form === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${form === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
     <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
   </div></div><div class="b-side"><div class="b-mvs"><button class="secondary small b-mv" data-d="-1" title="${t('nach_oben')}">▲</button><button class="secondary small b-mv" data-d="1" title="${t('nach_unten')}">▼</button></div><button class="danger small del">${t('entfernen')}</button></div></div>`;
 }
@@ -2364,13 +2379,13 @@ function bindBereichKonten(main) {
   // (every area's label follows, also one added after the page was drawn: main is then only the new one)
   $$('.b-haupt', main).forEach(r => r.addEventListener('change', () => $$('#bereiche .b-haupt').forEach(x => { x.parentElement.lastChild.textContent = ' ' + t(x.checked ? 'ja' : 'nein'); })));
   const anteilSichtbar = it => $$('.b-anteil-row', it).forEach(x => x.classList.toggle('hidden', $('.b-art', it).value === 'private'));
-  $$('.b-name', main).forEach(inp => inp.addEventListener('input', () => { const it = inp.closest('.item'), sel = $('.b-art', it); if (sel && !sel.dataset.touched) { sel.value = guessArt(inp.value); anteilSichtbar(it); } }));
-  $$('.b-art', main).forEach(sel => sel.addEventListener('change', () => { sel.dataset.touched = '1'; anteilSichtbar(sel.closest('.item')); }));
+  $$('.b-name', main).forEach(inp => inp.addEventListener('input', () => { const it = inp.closest('.item'), sel = $('.b-art', it); if (sel && !sel.dataset.touched) { sel.value = guessForm(inp.value); anteilSichtbar(it); } }));
+  $$('.b-art', main).forEach(sel => sel.addEventListener('change', () => { sel.dataset.touched = '1'; const it = sel.closest('.item'); anteilSichtbar(it); const p = $('.b-proposed', it); if (p) p.remove(); }));
 }
 function collectBereiche() {
   const cfg = JSON.parse(JSON.stringify(S.CFG));
   cfg.areas = $$('#bereiche .item').map(it => ({ id: $('.b-id', it).value.trim() || ('b-' + Math.random().toString(36).slice(2, 10)), name: $('.b-name', it).value.trim(),
-    kind: $('.b-art', it).value || guessArt($('.b-name', it).value), main_area: $('.b-haupt', it).checked,
+    form: $('.b-art', it).value, kind: $('.b-art', it).value === 'private' ? 'private' : 'company', main_area: $('.b-haupt', it).checked,
     share: $('.b-art', it).value === 'private' || $('.b-anteil', it).value === '' ? null : Math.round(parseFloat($('.b-anteil', it).value) * 100) / 10000, active: true,
     // an account given its area under Konten (locked here): in its area, and wherever it was listed before -- kept as it was
     accounts: $$('.b-k', it).filter(c => c.dataset.fixed ? c.checked || c.dataset.listed : c.checked && !c.disabled).map(c => c.value) }));
@@ -6026,8 +6041,8 @@ function vSteuer() {
   if (!S.steuerJahr) S.steuerJahr = String(years[years.length - 1]);
   if (!S.steuerEnt || !ents.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = (ents.find(e => e.uuid === S.area) || ents[0]).uuid;
   const ent = ents.find(e => e.uuid === S.steuerEnt) || ents[0];
-  // an area in the menu: its name, its kind unless the name says it ("Alpha GbR", not "Alpha GbR (GbR)"), the share in a company
-  const entLabel = e => { const kind = e.kind === 'private' ? t('privat') : e.kind === 'company' ? t('gesellschaft') : ({gbr: 'GbR', gmbh: 'GmbH'})[e.kind] || String(e.kind || '');
+  // an area in the menu: its name, its legal form as you set it (a company without one: so named), the share in a company
+  const entLabel = e => { const kind = e.kind === 'private' ? t('privat') : FORMS.includes(e.kind) ? t(`form_kurz_${e.kind}`) : t('rechtsform_offen');
     const extra = [String(e.name || '').toLowerCase().includes(kind.toLowerCase()) ? '' : kind, e.share ? t('anteil') + ' ' + pctText(e.share) : ''].filter(Boolean);
     return e.name + (extra.length ? ` (${extra.join(', ')})` : ''); };
   const sg = v => Math.abs(v || 0) < 0.005 ? 'zero' : v < 0 ? 'neg' : 'pos';          // nothing: neutral, neither green nor red
@@ -9269,6 +9284,8 @@ const SAVE = {
     if (!cfg.areas.length) { showFindings(f, [], t('mindestens_ein_bereich_ist_noetig'), 'error'); return false; }
     if (cfg.areas.some(b => !b.name)) { showFindings(f, [], t('jeder_bereich_braucht_einen_namen'), 'error'); return false; }
     if (cfg.areas.some(b => !b.accounts.length)) { showFindings(f, [], t('jeder_bereich_braucht_mindestens_ein'), 'error'); return false; }
+    const open = cfg.areas.filter(b => !FORMS.includes(b.form));             // a form is chosen, never taken from the name
+    if (open.length) { showFindings(f, [], t('rechtsform_fuer_jeden_bereich', open.map(b => b.name).join(', ')), 'error'); return false; }
     return saveConfig(cfg, f, false, null, false, then);
   },
   accounts: async (then = SAVE_NEXT) => saveConfig(collectKonten(), $('#findings-k2'), false, null, false, then),

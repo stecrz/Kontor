@@ -24,7 +24,7 @@ import mm_categories
 import investments
 import realestate
 import categorize
-from report import COST_WORDS, POS, PROPERTY_CONTEXT, ROLES, account_roles, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, purchase_kind, deposit_category, transfer_check
+from report import COST_WORDS, FORMS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, purchase_kind, deposit_category, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store
@@ -185,6 +185,11 @@ def _shape(cfg: dict) -> dict:
         b["accounts"] = texts(b.get("accounts"))
         if "share" in b:
             b["share"] = number(b["share"])
+        # its legal form as you set it (Bereiche -> Rechtsform) decides private or company -- never its name
+        if "form" in b and b["form"] not in FORMS:
+            b.pop("form")
+        if b.get("form"):
+            b["kind"] = "private" if b["form"] == "private" else "company"
     for d in cfg.get("loans") or []:
         d["loan_account"] = text(d.get("loan_account"))
         d["source_accounts"] = texts(d.get("source_accounts"))
@@ -796,7 +801,7 @@ def unavailable_text(e: Exception) -> Optional[str]:
     return None
 
 
-# wie guessArt in der Oberflaeche
+# private or company by its name: only a proposal before you save your areas (as guessArt on the page) -- never their legal form
 _FIRMA_RE = re.compile(r"\b(gmbh|ug|ag|se|kg|ohg|gbr|egbr|e\.?\s?k\.?|e\.?\s?v\.?|eg|ltd|inc|llc|holding|verwaltung|beteiligung|"
                        r"immobilien|stiftung|verein|genossenschaft|partner|&\s?co)\b|gmbh|gbr|holding|gesellschaft", re.I)
 
@@ -832,11 +837,11 @@ def bereiche_for(ledger: Ledger, config: dict) -> List[dict]:
             first_group = gruppen[0] if gruppen else None
             out.append({"id": str(b.get("id")), "name": b.get("name") or (first_group.name if first_group else "Bereich"),
                         "kind": b.get("kind") or _bereich_art(b.get("name") or (first_group.name if first_group else "")),
-                        "share": valid_share(b.get("share")), "main_area": bool(b.get("main_area")),
+                        "form": area_form(b), "share": valid_share(b.get("share")), "main_area": bool(b.get("main_area")),
                         "accounts": list(b.get("accounts") or []), "leaves": leaves, "groups": gruppen})
     if not out:
         for g in ledger.roots():
-            out.append({"id": g.uuid, "name": g.name, "kind": _bereich_art(g.name), "share": None, "main_area": False,
+            out.append({"id": g.uuid, "name": g.name, "kind": _bereich_art(g.name), "form": "", "share": None, "main_area": False,
                         "accounts": ["%s | %s" % (g.uuid, g.name)], "leaves": ledger.descendants(g.uuid), "groups": [g]})
         if out and not any(b["main_area"] for b in out):
             (next((b for b in out if b["kind"] == "private"), None) or out[0])["main_area"] = True
@@ -1655,15 +1660,15 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     for b in bereiche:
         accs = {a.uuid for a in b["leaves"]}
         n = Counter(norm_cat(t.category_path) for t in ledger.txs if t.booked and t.category_path and t.account_uuid in accs)
-        per_area.append((category_totals(ledger, accs), n, b.get("kind") == "company"))
+        per_area.append((category_totals(ledger, accs), n, b.get("kind") == "company", area_form(b)))
 
     def proposals(p: str) -> List[str]:
         if by_name(p):
             return ["transfer"]
         c: Counter = Counter()
-        for tot, n, firm_area in per_area:
+        for tot, n, firm_area, form in per_area:
             if n.get(p):
-                c[propose_position(p, tot.get(p, 0.0) > 0, firm_area)] += n[p]
+                c[propose_position(p, tot.get(p, 0.0) > 0, firm_area, form)] += n[p]
         return [k for k, _ in c.most_common()]
     kf = config.get("cashflow") or {}
     names_only = dict(config, cashflow=dict(kf, positions={}))
@@ -2013,7 +2018,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "main_area": haupt["id"] if haupt else None,
         "areas": datasets,
         "area_names": {b["id"]: b["name"] for b in bereiche},
-        "area_info": {b["id"]: {"name": b["name"], "kind": b["kind"], "share": b["share"], "main_area": b["main_area"], "accounts": b["accounts"],
+        "area_info": {b["id"]: {"name": b["name"], "kind": b["kind"], "form": b.get("form") or "", "share": b["share"], "main_area": b["main_area"], "accounts": b["accounts"],
                                    "groups": [g.name for g in b["groups"]], "account_count": len(b["leaves"])} for b in bereiche},
         "accounts": account_tree(ledger, config, roles, datasets),
         "tax": (step(0.76, "Steuer"), _cached(ledger, "_tax_cache", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),

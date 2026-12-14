@@ -6,6 +6,7 @@ import os
 import random
 import sys
 import unittest
+from collections import defaultdict
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -3591,6 +3592,108 @@ class MirrorsAndCompanies(Reconciles):
         self.assertEqual([s for s in ("investing", "financing") if rows(after["Muster GbR"], s)], ["investing"])
         for data in (before, after):
             self.assertAddsUp(data)
+
+
+class LegalForms(Reconciles):
+    """An area's legal form (Bereiche -> Rechtsform; report.FORMS): only what you set counts, never the area's name. A partnership
+    owes no income tax: a category for it (income tax, church tax, solidarity surcharge, tax on capital income -- not what it
+    pays for its staff) paid from a partnership is its partners' withdrawal (financing), not a tax; in a corporation, a
+    foundation or for a person it stays a tax, and so it does in a company whose form is not set. Your own choice for the
+    category counts in every form."""
+
+    @staticmethod
+    def areas(form):
+        gbr = dict({"id": "m", "name": "Muster GbR", "kind": "company", "accounts": ["Muster GbR"]}, **({"form": form} if form is not None else {}))
+        return [{"id": "p", "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": ["Privat"]}, gbr,
+                {"id": "k", "name": "Kinder", "kind": "private", "accounts": ["Kinder"]}]
+
+    def where(self, txs, form, positions=None):
+        """(the partnership's withdrawals, its expenses) over all months -- after checking that every month adds up."""
+        cfg = dict({"areas": self.areas(form)}, **({"cashflow": {"positions": positions}} if positions else {}))
+        data = datasets(make_ledger(txs), cfg)
+        self.assertAddsUp(data)
+        g = data["Muster GbR"]
+        fin = rows(g, "financing").get("Einlagen/Entnahmen Gesellschafter")
+        return (round(sum(fin["amounts"].values()), 2) if fin else 0.0, round(sum(sum(z["amounts"].values()) for z in rows(g, "expenses").values()), 2))
+
+    def test_the_form_is_set_never_read_from_the_name(self):
+        cfg = core.merged_config({"areas": [
+            {"id": "a", "name": "Alpha GbR", "kind": "private", "form": "corporation", "accounts": ["x"]},     # the form decides the kind
+            {"id": "b", "name": "Beta GmbH", "kind": "company", "form": "gbr", "accounts": ["x"]},              # none of the list: none
+            {"id": "c", "name": "Gamma", "kind": "private", "accounts": ["x"]},                                 # saved before forms: private
+            {"id": "d", "name": "Delta GbR", "kind": "company", "form": [5], "accounts": ["x"]},
+            {"id": "e", "name": "Epsilon", "form": "private", "kind": "company", "accounts": ["x"]}]})
+        a, b, c, d, e = cfg["areas"]
+        self.assertEqual((a["form"], a["kind"], e["kind"]), ("corporation", "company", "private"))
+        self.assertNotIn("form", b); self.assertNotIn("form", d); self.assertEqual((b["kind"], d["kind"]), ("company", "company"))
+        self.assertEqual([report.area_form(x) for x in (a, b, c, d, e)], ["corporation", "", "private", "", "private"])
+        got = {x["name"]: (x["kind"], x["form"]) for x in core.bereiche_for(make_ledger([]), core.merged_config({"areas": self.areas(None)}))}
+        self.assertEqual(got, {"Privat": ("private", "private"), "Muster GbR": ("company", ""), "Kinder": ("private", "private")})
+        # without areas of your own (each group of MoneyMoney proposed as one): no form for a company -- nothing from its name
+        self.assertEqual({x["name"]: x["form"] for x in core.bereiche_for(make_ledger([]), core.merged_config({}))}.get("Muster GbR"), "")
+
+    def test_a_partnerships_income_tax_is_its_partners_withdrawal(self):
+        txs = [(1, "kk", date(2026, 3, 3), 5000.0, {"cat": "Vermietung\\Miete", "name": "Mieter"}),
+               (2, "kk", date(2026, 3, 10), -1200.0, {"cat": "Steuern\\Einkommensteuer", "name": "Finanzamt"}),
+               (3, "kk", date(2026, 3, 12), -300.0, {"cat": "Personal\\Lohnsteuer & Kirchensteuer", "name": "Finanzamt"}),
+               (4, "kk", date(2026, 3, 15), -400.0, {"cat": "Steuern\\Gewerbesteuer", "name": "Stadtkasse"}),
+               (5, "kk", date(2026, 4, 10), -55.5, {"cat": "Steuern\\Solidaritätszuschlag", "name": "Finanzamt"}),
+               (6, "kk", date(2026, 4, 11), 80.0, {"cat": "Steuern\\Einkommensteuer", "name": "Finanzamt"})]          # paid back: put in
+        for form in ("asset_partnership", "trading_partnership"):
+            self.assertEqual(self.where(txs, form), (-1175.5, -700.0), form)
+        for form in ("corporation", "nonprofit", None):
+            self.assertEqual(self.where(txs, form), (0.0, -1875.5), form)
+        # your own choice for the category counts in every form
+        self.assertEqual(self.where(txs, "asset_partnership", {"Steuern / Einkommensteuer": "taxes"}), (-55.5, -1820.0))
+        self.assertEqual(self.where(txs, "corporation", {"Steuern / Einkommensteuer": "partners"}), (-1120.0, -755.5))
+        # Cashflow-Positionen proposes the same, area by area
+        led = make_ledger(txs + [(7, "giro", date(2026, 3, 3), -900.0, {"cat": "Steuern\\Einkommensteuer", "name": "Finanzamt"}),
+                                 (8, "giro", date(2026, 4, 3), -900.0, {"cat": "Steuern\\Einkommensteuer", "name": "Finanzamt"}),
+                                 (9, "giro", date(2026, 5, 3), -900.0, {"cat": "Steuern\\Einkommensteuer", "name": "Finanzamt"})])
+        for form, want in (("asset_partnership", ("taxes", ["partners"])), ("corporation", ("taxes", []))):
+            cfg = core.merged_config({"areas": self.areas(form)})
+            row = next(r for r in core.positions_overview(led, cfg, [], TODAY)["categories"] if r["path"] == "Steuern / Einkommensteuer")
+            self.assertEqual((row["proposal"], row["proposal_also"]), want, form)
+
+    def test_partner_taxes_by_their_words(self):
+        for path, want in (("Steuern / Einkommensteuer", True), ("ESt-Vorauszahlung", True), ("Kirchensteuer", True),
+                           ("Steuern / Kapitalertragsteuer", True), ("Abgeltungssteuer", True), ("Solidaritätszuschlag", True),
+                           ("Personal / Lohnsteuer & Kirchensteuer", False), ("Gehalt / Kirchensteuer", False),
+                           ("Steuern / Gewerbesteuer", False), ("Steuern / Körperschaftsteuer", False), ("Umsatzsteuer", False),
+                           ("Grundsteuer", False), ("Einkommen", False)):
+            self.assertEqual(report.partner_tax(path), want, path)
+            self.assertEqual(report.recognised_position(path, False, True, "asset_partnership") == "partners", want, path)
+            self.assertNotEqual(report.recognised_position(path, False, True, "corporation"), "partners" if want else "?", path)
+
+    def test_random_forms_and_taxes(self):
+        """Random months of a partnership's or company's taxes and rent, in a random legal form (or none): every month adds
+        up, the partners' taxes stand under withdrawals exactly in a partnership, everything else where it stood before."""
+        cats = ("Steuern\\Einkommensteuer", "Steuern\\Kirchensteuer", "ESt-Vorauszahlung", "Steuern\\Gewerbesteuer", "Personal\\Lohnsteuer",
+                "Personal\\Kirchensteuer Arbeitnehmer", "Steuern\\Solidaritätszuschlag", "Vermietung\\Miete", "Nebenkosten", "Abgeltungsteuer")
+        forms = report.FORMS + (None, "", "gbr")
+        for seed in F.fuzz_seeds("Rechtsform"):
+            rnd = random.Random(seed)
+            form = forms[seed % len(forms)]
+            txs, day = [], date(2025, 1, 1)
+            for i in range(rnd.randrange(1, 40)):
+                day += timedelta(days=rnd.randrange(0, 25))
+                if day > TODAY:
+                    break
+                cat = rnd.choice(cats)
+                amount = round(rnd.choice([1, -1]) * rnd.choice([0.01, 12.34, 500, 1999.99, 25000]) * (1 if cat.startswith("Vermietung") else -1 if rnd.random() < 0.8 else 1), 2)
+                txs.append((i + 1, rnd.choice(["kk", "kk", "giro"]), day, amount, {"cat": cat, "name": rnd.choice(["Finanzamt", "Mieter", "x"])}))
+            with self.subTest(seed=seed), F.case(seed):
+                cfg = core.merged_config({"areas": self.areas(form)})
+                partners = report.area_form(cfg["areas"][1]) in report.PARTNERSHIPS
+                self.assertEqual(partners, form in report.PARTNERSHIPS)
+                withdrawn, _ = self.where(txs, form)
+                # per category: the sums of the partnership's bookings (positions are by the whole category, as the cash flow has them)
+                gbr = [e for e in txs if e[1] == "kk"]
+                per = defaultdict(float)
+                for e in gbr:
+                    per[e[4]["cat"].replace("\\", " / ")] += e[3]
+                want = round(sum(v for c, v in per.items() if partners and report.partner_tax(c)), 2)
+                self.assertAlmostEqual(withdrawn, want, 2, "seed %d (%s)" % (seed, form))
 
 
 class MockData(Reconciles):

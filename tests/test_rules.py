@@ -827,7 +827,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual((en["monate_einheit"], en["monate"]), ("months", "Months"))          # "Horizon 24 months"
         for k in ("inflationsbereinigt", "ueberschrieben", "alle_bereiche", "alle_konten", "ohne_beleg_2", "ohne_kategorie_2", "ausgeblendete_hier_zeigen",
                   "nach_aktivitaet", "pp_mit_steig", "ev_aktiv", "einmalig", "takt_taeglich", "taeglich", "nie", "rueck_datum", "rueck_alles", "tax_nicht_abziehbar",
-                  "art_privat", "keine_wahl", "ja", "nein", "ab_jahr", "ki_leerlauf_n", "speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus"):
+                  "form_private", "keine_wahl", "ja", "nein", "ab_jahr", "ki_leerlauf_n", "speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus"):
             self.assertTrue(en[k][0].isupper(), k)
         self.assertEqual({en[k].split(": ", 1)[1][0] for k in ("speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus")}, {"A", "H"})          # after the colon: as the step is called
         # "…" stands close in English -- where it is not a word left out ("from … €", "“remember …”"); "%" too

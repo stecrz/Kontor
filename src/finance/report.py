@@ -1031,6 +1031,31 @@ POSITIONS = [  # (key, section, row -- German, the key of your planning; shown i
 POS = {k: (sec, row, i) for i, (k, sec, row) in enumerate(POSITIONS)}
 # the same position, named as a company would (text pos_<key>_g)
 COMPANY_ROWS = {"housing": "Raumkosten", "benefits": "Zuschüsse & Förderungen", "education": "Fortbildung"}
+# An area's legal form (Bereiche -> Rechtsform), grouped by what changes the accounts: who pays the income tax, how owners take
+# money out, the equity. Only what you set counts -- never read from the area's name (Kontor proposes one from the name only
+# before you save it). Cash flow positions are the same in every form (DRS 21 knows no difference by legal form).
+FORMS = ("private", "asset_partnership", "trading_partnership", "corporation", "nonprofit")
+PARTNERSHIPS = ("asset_partnership", "trading_partnership")      # taxed at their partners, none of the taxes on income their own
+# a partnership owes no income tax: what it pays for it (its partners' income tax, church tax, solidarity surcharge, tax withheld
+# on its interest) is money its partners take out -- not what it pays for its staff ("Lohnsteuer / Kirchensteuer")
+PARTNER_TAXES = ("einkommensteuer", "einkommenssteuer", "kirchensteuer", "solidaritaetszuschlag", "kapitalertragsteuer",
+                 "kapitalertragssteuer", "abgeltungsteuer", "abgeltungssteuer", "est-vorauszahlung", "estvorauszahlung")
+PARTNER_TAXES_NOT = ("lohn", "gehalt", "personal", "mitarbeiter", "arbeitnehmer")
+
+
+def area_form(area: dict) -> str:
+    """An area's legal form as you set it ("" when you have not: a company whose form is unknown); "private" for an area you
+    set as private before forms came in."""
+    f = area.get("form")
+    if f in FORMS:
+        return f
+    return "private" if area.get("kind") == "private" else ""
+
+
+def partner_tax(path: str) -> bool:
+    """A category for taxes on income that only a partner owes (income tax and what comes with it) -- by its words."""
+    low = fold_text(path)
+    return any(w in low for w in PARTNER_TAXES) and not any(w in low for w in PARTNER_TAXES_NOT)
 
 
 def position_row(pos: str, company: bool) -> Tuple[str, str]:
@@ -1306,14 +1331,18 @@ def guess_position(t: Tx, company: bool, by_name: bool = True) -> Optional[str]:
     return None
 
 
-def propose_position(path: str, income: bool, company: bool = False) -> str:
-    """Kontor's proposal for a category (by its words); income: its money mostly comes in; company: in a company's area."""
-    return recognised_position(path, income, company) or ("other_income" if income else "other_expenses")
+def propose_position(path: str, income: bool, company: bool = False, form: str = "") -> str:
+    """Kontor's proposal for a category (by its words); income: its money mostly comes in; company: in a company's area;
+    form: the area's legal form as you set it."""
+    return recognised_position(path, income, company, form) or ("other_income" if income else "other_expenses")
 
 
-def recognised_position(path: str, income: bool, company: bool = False) -> Optional[str]:
+def recognised_position(path: str, income: bool, company: bool = False, form: str = "") -> Optional[str]:
     """The position a category's words name -- None when none of them is known (then it is "other" income or expenses).
-    company: in a company's area (a hint may name one position for a company, another for a person)."""
+    company: in a company's area (a hint may name one position for a company, another for a person); form: its legal form as
+    you set it (a partnership's income tax is its partners' -- money they take out)."""
+    if form in PARTNERSHIPS and partner_tax(path):
+        return "partners"
     low = fold_text(path)
     name = low.split(" / ")[-1]
     low_l = fold_text(legacy_cat(path))                # read as before 3.13.19 (every slash a level) first: the same proposals
@@ -1382,16 +1411,16 @@ def category_totals(ledger: Ledger, accounts: Optional[Set[str]] = None) -> Dict
     return dict(out)
 
 
-def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False) -> Tuple[str, bool]:
+def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False, form: str = "") -> Tuple[str, bool]:
     """(position, yours) of a category: what you chose for it or for the nearest category above it (Kategorien ->
-    Cashflow-Positionen), otherwise Kontor's proposal (company: for a company's area)."""
+    Cashflow-Positionen), otherwise Kontor's proposal (company: for a company's area; form: its legal form)."""
     mine = my_positions(config)
     parts = path.split(" / ")
     for i in range(len(parts), 0, -1):
         p = " / ".join(parts[:i])
         if p in mine:
             return mine[p], True
-    return propose_position(path, totals.get(path, 0.0) > 0, company), False
+    return propose_position(path, totals.get(path, 0.0) > 0, company, form), False
 
 
 def my_positions(config: dict) -> Dict[str, str]:
@@ -1487,7 +1516,7 @@ def mixed_categories(ledger: Ledger, config: dict, bereiche: List[dict], banks: 
         accs = {a.uuid for a in b.get("leaves") or [] if (banks is None or a.uuid in banks) and not foreign_currency(a)}
         if not accs:
             continue
-        company = b.get("kind") == "company"
+        company, form = b.get("kind") == "company", area_form(b)
         per: Dict[str, Dict[int, float]] = defaultdict(dict)
         for t in ledger.txs:
             if t.account_uuid not in accs or not t.booked or not t.category_path or t.id in skip or not categorize.in_period(t.booking_date, period):
@@ -1501,7 +1530,7 @@ def mixed_categories(ledger: Ledger, config: dict, bereiche: List[dict], banks: 
         for path, amounts in per.items():
             if len(amounts) < 3 or is_transfer(path) or purchase_kind(path):
                 continue
-            pos, yours = position_of(path, config, totals, company)
+            pos, yours = position_of(path, config, totals, company, form)
             prop = any(path == c or path.startswith(c + " / ") for c in objekte)
             if only_props and not prop:
                 continue
@@ -1525,7 +1554,8 @@ def mixed_categories(ledger: Ledger, config: dict, bereiche: List[dict], banks: 
 
 def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], config: dict, months: List[Tuple[int, int]],
              verlauf: Dict[str, str], areas: Optional[Dict[str, str]] = None, company: bool = False,
-             objekte: Optional[Dict[str, str]] = None, learned: Optional[dict] = None, area_id: str = "", props: Tuple[str, ...] = ()):
+             objekte: Optional[Dict[str, str]] = None, learned: Optional[dict] = None, area_id: str = "", props: Tuple[str, ...] = (),
+             form: str = ""):
     """Cash flow rows of an area. Every booking of its accounts counts once: a transfer within the area (both bookings found)
     as one row that leaves the net worth unchanged, everything else with its amount. areas: account -> name of its area (all
     areas; transfers between areas are contributions/withdrawals); company: this area is a company; objekte: category ->
@@ -1534,7 +1564,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     per account and month, warnings); rows.pairs: transfers within the area (for money in transit at month end), rows.reasons:
     amounts left out on purpose (category "Ignore"), rows.saving_recipients: saving without a booking on the other side, by recipient
     (where it went: your choice per recipient, else the category's account, else the only depot), rows.mapped_in: what that
-    put into accounts kept by balances that are no depot. area_id: this area (your choices per recipient are per area)."""
+    put into accounts kept by balances that are no depot. area_id: this area (your choices per recipient are per area); form: its
+    legal form as you set it."""
     kf = config.get("cashflow", {}) or {}
     root_leaves = {a.uuid for a in leaves}
     row_name = row_names(leaves)
@@ -1626,7 +1657,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # the most specific property's category (one property's may lie below another's)
             hits = [c for c in objekte if cat == c or cat.startswith(c + " / ")]
             obj = objekte[max(hits, key=len)] if hits else None
-            pos, yours = position_of(cat, config, totals, company)
+            pos, yours = position_of(cat, config, totals, company, form)
             # (nor its purchase: price and purchase costs are an investment, also in a category below the property's own)
             if obj and (pos in ("repayment", "loan_interest") or (yours and pos in ("saving", "ignore", "partners"))
                         or (pos == "saving" and purchase_kind(cat))):
@@ -1643,8 +1674,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         c0 = norm_cat(t.category_path)
         if not c0:
             return c0, guess_position(t, company, by_name=False), False
-        g0, yours = position_of(c0, config, totals, company)
-        return c0, (g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company)), yours
+        g0, yours = position_of(c0, config, totals, company, form)
+        return c0, (g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company, form)), yours
 
     def paid_for(g0: Optional[str]) -> bool:
         return earned(g0) or g0 == "loan_interest"      # interest paid is a cost as well
@@ -2575,7 +2606,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
                          if isinstance(im, dict) and str(im.get("area") or "") == str(bereich.get("id"))))
     ckey = (getattr(ledger, "_kat_sig", None), str(bereich.get("id") or ""), back <= 0, tuple(a.uuid for a in leaves), json.dumps(roles, sort_keys=True),
             json.dumps(config.get("cashflow") or {}, sort_keys=True, default=str), tuple(months[0]) if months else None,
-            tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, learned_sig, tuple(sorted(objekte.items())), props,
+            tuple(months[-1]) if months else None, len(months), tuple(sorted(quelle.items())), company, area_form(bereich), learned_sig, tuple(sorted(objekte.items())), props,
             json.dumps([sorted(areas.items()), config.get("companies"), config.get("account_mirrors"),
                         # (a property's account takes its purchase: classify, obj_konto)
                         [[im.get("category"), im.get("property_account"), im.get("area")] for im in config.get("real_estate") or [] if isinstance(im, dict)]],
@@ -2584,7 +2615,8 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
     if ckey in cache:
         R, inbound, warn_c = copy.deepcopy(cache[ckey])        # Bereich unveraendert (z. B. Verlauf eines anderen Bereichs geaendert)
     else:
-        R, inbound, warn_c = classify(ledger, leaves, roles, config, months, quelle, areas, company, objekte, learned, str(bereich.get("id") or ""), props)
+        R, inbound, warn_c = classify(ledger, leaves, roles, config, months, quelle, areas, company, objekte, learned, str(bereich.get("id") or ""), props,
+                                       area_form(bereich))
         if len(cache) > 24:
             cache.clear()
         cache[ckey] = copy.deepcopy((R, inbound, warn_c))
