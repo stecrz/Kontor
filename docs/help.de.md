@@ -530,7 +530,15 @@ Mit der Planung planst du die Zukunft: eine Prognose für Vermögen und Liquidit
 <a id="investments"></a>
 ## Investitionen
 
-Jede Anlage – jede Immobilie und jede Beteiligung – mit derselben Rechnung: was du hineingezahlt hast, was zurückkam und was sie heute wert ist. Oben stehen alle nebeneinander; ein Klick auf den Namen öffnet die Rechnung nach Jahren (bei einer Immobilie der Reiter **Ergebnis**).
+Jede Anlage – Immobilie, Beteiligung, Immobiliengesellschaft, gewährtes Darlehen, Fonds, Sachwert … – mit derselben Rechnung: was du hineingezahlt hast, was zurückkam und was sie heute wert ist. Die Liste steht nach Bereichen, mit einer Summe je Bereich – über alle Bereiche nicht: Der Bereich einer Gesellschaft zählt sie ganz, deine Beteiligung daran nur deinen Anteil, und beides ist dieselbe Gesellschaft. Ein Klick auf den Namen öffnet die Rechnung nach Jahren (bei einer Immobilie der Reiter **Ergebnis**).
+
+**Neue Investition** (oben rechts) fragt die Art und den Namen: eine Immobilie bekommt ihre Kalkulation, jede andere Art setzt du aus Konten und Kategorien zusammen – die Art ist nur ihr Name, gerechnet wird überall gleich. Was zu einer Investition gehört, änderst du auf ihrer Seite; jede Änderung gilt sofort:
+
+- **Konten**: deren Stand zusammen den Wert ergibt – etwa der Anteil an einer GbR und dein Kapitalkonto dort. Steckt das Kapitalkonto schon im Wert des Anteils, lass es weg, sonst zählt es doppelt. Was in diese Konten floss, zählt als eingezahlt.
+- **Darlehen**: die Konten, die sie finanzieren – ihr Stand ist die Restschuld.
+- **Kategorien**: samt Unterkategorien, deren Umsätze zu ihr gehören – jede Zeile der Rechnung an ihrem Namen erkannt.
+
+Jedes Konto und jede Kategorie zählt nur in einer Investition – in der, die sie zuerst nennt (eine Unterkategorie dort, wo sie am genauesten genannt ist); was aus einem anderen Bereich stammt oder schon woanders zählt, nennt die Seite als „nicht gezählt“. Ein Konto mit der Position Beteiligungen, das zu keiner Investition gehört, erscheint von selbst – die erste Änderung auf seiner Seite macht daraus deine eigene Investition, **Ausblenden** nimmt es aus der Liste (↺ unten holt es zurück).
 
 | Zeile | Was sie zeigt |
 |---|---|
@@ -547,8 +555,8 @@ Jede Anlage – jede Immobilie und jede Beteiligung – mit derselben Rechnung: 
 
 Jede Zahlung ist eine Zeile des [Cashflows](#cash-flow) – die Rechnung stimmt damit auf den Cent überein. Zur Anlage zählt:
 
-- **Immobilie**: was unter ihrer Vermietungskategorie gebucht ist, was in ihr Konto (Wert) floss und was ihre Darlehenskonten zeigen – alles am Objekt gewählt.
-- **Beteiligung**: jedes Konto mit der Position Beteiligungen. Wähle es unter Konten & Regeln → [Cashflow-Positionen](#positions-recipients) als Zielkonto ihrer Kategorie (etwa „Beteiligungen › Muster AG“ mit Sparen & Anlegen): Dann zählen alle Unterkategorien dazu – Kaufpreis, Kaufnebenkosten, Ausschüttung, Kosten, Zinsen, Tilgung. Bei einer eigenen Gesellschaft kommen Einlagen und Entnahmen von selbst.
+- **Immobilie**: was unter ihrer Vermietungskategorie gebucht ist, was in ihr Konto (Wert) floss und was ihre Darlehenskonten zeigen – alles am Objekt gewählt, dazu „Weitere Konten, Darlehen, Kategorien“.
+- **Jede Investition**: ihre Konten, Darlehen und Kategorien – und jede Kategorie, deren Zielkonto unter Konten & Regeln → [Cashflow-Positionen](#positions-recipients) eines ihrer Konten ist (etwa „Beteiligungen › Muster AG“ mit Sparen & Anlegen). Bei einer eigenen Gesellschaft kommen Einlagen und Entnahmen von selbst.
 - Ein Darlehen, das die Bank direkt an den Verkäufer gezahlt hat (auf Darlehens- und Anlagekonto gebucht, siehe [Immobilie einrichten](#setup-property)), gehört von selbst zur Anlage.
 
 **unbekannt** steht, wo die Daten es nicht sagen – Kontor schätzt nichts: kein Ergebnis, wenn der Kauf nicht in den Daten steht – keine Zahlung dafür, oder die Anlage hatte schon vor der ersten Zahlung einen Wert (früher gekauft, später aufgestockt); kein Wert ohne Konto der Anlage; keine Restschuld, wenn die Tilgung nur über eine Kategorie läuft und das Darlehen in keinem Konto steht.

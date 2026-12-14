@@ -453,9 +453,42 @@ class CoreTests(unittest.TestCase):
                                 "real_estate": [{"id": "i", "name": "n", "loan_accounts": {"L": "d | Darlehen", "M": 7}}]})
         self.assertEqual((m["tax"]["property_loans"], m["tax"]["entities"], m["cashflow"]["category_to_account"], m["cashflow"]["positions"], m["real_estate"][0]["loan_accounts"]),
                          ({"a | Darlehen": "Parkweg"}, ["A", {"group": "g"}], {"Sparen": "c | Depot"}, {"Wohnen": "housing"}, {"L": "d | Darlehen"}))
+        # your investments (investments.py) and the participations you hid: a text where a text is, lists of texts -- else dropped
+        m = core.merged_config({"investments": [{"id": "iv1", "name": 5, "kind": ["x"], "area": None, "notes": "n", "accounts": "Depot", "loans": ["b", 3, " "],
+                                                 "categories": None}, "x", None],
+                                "investments_hidden": ["c | Beteiligung", 4, ""], "real_estate": [{"id": "i", "name": "n", "accounts": ["d", None], "loans": 5, "categories": "e"}]})
+        self.assertEqual(m["investments"], [{"id": "iv1", "notes": "n", "accounts": ["Depot"], "loans": ["b"], "categories": []}])
+        self.assertEqual(m["investments_hidden"], ["c | Beteiligung"])
+        self.assertEqual({f: m["real_estate"][0][f] for f in ("accounts", "loans", "categories")}, {"accounts": ["d"], "loans": [], "categories": ["e"]})
+        self.assertEqual(core.merged_config({"investments_hidden": "x | Y"})["investments_hidden"], ["x | Y"])
+        ids = core.merged_config({"investments": [{"id": "iv1", "name": "A"}, {"id": "iv1", "name": "B"}, {"name": "C"}, {"id": "", "name": "D"}, {"id": "iv7", "name": "E"}]})
+        self.assertEqual([(x["id"], x["name"]) for x in ids["investments"]], [("iv1", "A"), ("iv8", "B"), ("iv9", "C"), ("iv10", "D"), ("iv7", "E")])
+        gone = core.merged_config({"investments": [{"id": "iv1", "name": "Alt", "accounts": ["0bad0000-0000-4000-8000-000000000000 | Beteiligung Alt"],
+                                                    "loans": ["0bad0000-0000-4000-8000-000000000001 | Darlehen Alt"]}]})
+        self.assertEqual([f for f in core.check_config(led, [], gone) if "Alt" in f["text"]], [])
+        self.assertEqual(core.merged_config({"investments": "x"})["investments"], [])
+        # the check: an account it names that is gone or a group, an area that is gone -- named; one that is there: ok
+        chk = core.merged_config({"investments": [{"id": "iv1", "name": "Alpha", "area": "weg", "accounts": [F.uid("priv.bet.ga") + " | Beteiligung an Alpha GbR", "Gibt es nicht"],
+                                                   "loans": [F.uid("ga") + " | Alpha GbR"]}],
+                                  "real_estate": [{"id": "p", "name": "Linden", "accounts": ["Auch weg"]}]})
+        found = [(f["severity"], f["text"]) for f in core.check_config(led, [], chk) if "Investition" in f["text"] and "Alpha" in f["text"] or "Linden" in f["text"] and "Auch" in f["text"]]
+        self.assertEqual(found, [("error", "Investition Linden: Konto: 'Konto „Auch weg“ nicht gefunden.'"),
+                                 ("ok", "Investition Alpha: Konto → Privat / Beteiligungen / Beteiligung an Alpha GbR"),
+                                 ("error", "Investition Alpha: Konto: 'Konto „Gibt es nicht“ nicht gefunden.'"),
+                                 ("error", "Investition Alpha: Konto: „Alpha GbR“ ist eine Gruppe."), ("warning", "Investition Alpha: Bereich „weg“ existiert nicht.")])
+        # a package: your investments by their id (the package's replaces yours of that id), the hidden ones each once, yours and the package's
+        mine = core.merged_config({"investments": [{"id": "iv1", "name": "Alt"}, {"id": "iv2", "name": "Bleibt"}], "investments_hidden": ["a", "b"]})
+        got, _, rep = core.import_package(mine, {"kontor_package": 1, "name": "x", "config": {"investments": [{"id": "iv1", "name": "Neu"}, {"id": "iv3", "name": "Dazu"}],
+                                                                                             "investments_hidden": ["b", "c"]}}, led, "merge")
+        self.assertEqual([(x["id"], x["name"]) for x in got["investments"]], [("iv1", "Neu"), ("iv2", "Bleibt"), ("iv3", "Dazu")])
+        self.assertEqual(got["investments_hidden"], ["a", "b", "c"])
+        got, _, _ = core.import_package(mine, {"kontor_package": 1, "name": "x", "config": {"investments": [{"id": "iv9", "name": "Nur"}]}}, led, "replace")
+        self.assertEqual([x["id"] for x in got["investments"]], ["iv9"])
         for odd in ({"tax": {"property_loans": "x"}}, {"tax": {"property_loans": [1, 2]}}, {"cashflow": {"category_to_account": "x"}}, {"cashflow": {"category_to_account": [1]}},
                     {"cashflow": {"positions": 5}}, {"tax": {"entities": [5, None]}}, {"real_estate": [{"id": "i", "name": "n", "loan_accounts": ["a"]}]},
-                    {"loans": "x"}, {"areas": [{"id": "a", "name": "A", "accounts": "x"}]}, {"account_mirrors": "x"}, {"balance": {"accounts_mapping": {"a": "b"}}}):
+                    {"loans": "x"}, {"areas": [{"id": "a", "name": "A", "accounts": "x"}]}, {"account_mirrors": "x"}, {"balance": {"accounts_mapping": {"a": "b"}}},
+                    {"investments": "x"}, {"investments": [5, {"id": 3, "accounts": {"a": 1}}]}, {"investments_hidden": {"a": 1}}, {"investments_hidden": [None, 2]},
+                    {"real_estate": [{"id": "i", "name": "n", "accounts": "x", "loans": [{"a": 1}], "categories": 5}]}):
             for mode in ("merge", "replace"):
                 got, _, _ = core.import_package(core.merged_config({}), {"kontor_package": 1, "name": "x", "config": odd}, led, mode)      # read, nothing fails
                 self.assertIsInstance(core.check_config(led, [], got), list, odd)
@@ -6112,6 +6145,96 @@ class FeatureTests(_AppBase):
         self.assertAlmostEqual(ea["equity_value"], ds["areas"][A]["balance"]["net_worth"][mk] + ea["capital_amount"], 2)
         self.assertEqual(ds["areas"][P]["balance"]["equity_ratio"]["without_lookthrough"], [])
 
+    def test_your_investments_api(self):
+        """Your investments (/api/investments): set up, named, of a kind and area, made of accounts, loans and categories --
+        each account in one investment only, never worth and loan at once, never a group; a participation hidden from the
+        list and shown again; deleted. What does not pass changes nothing. All names made up."""
+        self.login(); self.run_and_wait()
+        inv = lambda: {x["id"]: x for x in self.call("/api/dataset")[1]["investments"]}
+        first = inv()
+        stake_a, stake_b = F.uid("priv.bet.ga") + " | Beteiligung an Alpha GbR", F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR"
+        self.assertIn("account:" + F.uid("priv.bet.ga"), first)                    # (by itself, before)
+        code, r = self.call("/api/investments", {"action": "create"})
+        self.assertEqual((code, r["investment"]["id"], r["investment"]["name"], r["investment"]["kind"]), (200, "iv1", "Neue Investition", "participation"))
+        self.assertEqual(self.call("/api/investments", {"action": "create"})[1]["investment"]["id"], "iv2")
+        code, r = self.call("/api/investments", {"action": "update", "id": "iv1", "name": "  Alpha  ", "kind": "re_company", "area": F.uid("priv"),
+                                                 "accounts": [stake_a, stake_a, " "], "loans": [F.uid("priv.darl") + " | Darlehen Lindenstraße"], "notes": "Kapitalkonto gehört dazu"})
+        self.assertEqual(code, 200, r)
+        self.assertEqual((r["investment"]["name"], r["investment"]["accounts"], r["investment"]["notes"]), ("Alpha", [stake_a], "Kapitalkonto gehört dazu"))
+        now = inv()
+        a = now["investment:iv1"]
+        self.assertEqual((a["name"], a["kind"], a["area"], a["accounts"], a["loans"]), ("Alpha", "re_company", F.uid("priv"), [F.uid("priv.bet.ga")], [F.uid("priv.darl")]))
+        self.assertNotIn("account:" + F.uid("priv.bet.ga"), now)                   # (counted in yours: not by itself)
+        self.assertEqual(a["value"], first["account:" + F.uid("priv.bet.ga")]["value"])
+        # what does not pass: nothing changes
+        cfg0 = copy.deepcopy(self.app.config)
+        for body, code, text in (({"id": "iv2", "accounts": [stake_a]}, 400, "„Beteiligung an Alpha GbR“ gehört schon zu „Alpha“."),
+                                 ({"id": "iv2", "accounts": [stake_b], "loans": [stake_b]}, 400, "Ein Konto ist entweder Wert oder Darlehen, nicht beides."),
+                                 ({"id": "iv2", "accounts": [F.uid("ga") + " | Alpha GbR"]}, 400, "„Alpha GbR“ ist eine Kontogruppe – bitte ein Konto wählen."),
+                                 ({"id": "iv2", "accounts": ["Gibt es nicht"]}, 400, "Konto „Gibt es nicht“ nicht gefunden."),
+                                 ({"id": "iv2", "accounts": "x"}, 400, "Ungültige Angabe zur Investition."),
+                                 ({"id": "iv2", "accounts": [5]}, 400, "Ungültige Angabe zur Investition."),
+                                 ({"id": "iv2", "accounts": ["x"] * 201}, 400, "Ungültige Angabe zur Investition."),
+                                 ({"id": "iv2", "kind": "property"}, 400, "Unbekannte Art der Investition."),
+                                 ({"id": "iv2", "kind": ["x"]}, 400, "Unbekannte Art der Investition."),
+                                 ({"id": "iv2", "area": "nirgends"}, 400, "Diesen Bereich gibt es nicht."),
+                                 ({"id": "iv2", "name": "x" * 201}, 400, "Name oder Notiz zu lang oder kein Text."),
+                                 ({"id": "iv2", "notes": 5}, 400, "Name oder Notiz zu lang oder kein Text."),
+                                 ({"id": "iv9", "name": "y"}, 404, "Investition nicht gefunden."),
+                                 ({"id": "iv2", "action": "explode"}, 400, None)):
+            got, r = self.call("/api/investments", dict({"action": "update"}, **body))
+            self.assertEqual(got, code, body)
+            if text:
+                self.assertEqual(r["error"], text, body)
+            self.assertEqual(self.app.config, cfg0, body)
+        # a property's own accounts are taken too: its account, its loans, what more it names
+        code, r = self.call("/api/properties", {"action": "create", "name": "Linden", "area": F.uid("priv"), "property_account": F.uid("priv.immo") + " | Immobilie Lindenstraße"})
+        pid = r["property"]["id"]
+        got, r = self.call("/api/investments", {"action": "update", "id": "iv2", "accounts": [F.uid("priv.immo") + " | Immobilie Lindenstraße"]})
+        self.assertEqual((got, r["error"]), (400, "„Immobilie Lindenstraße“ gehört schon zu „Linden“."))
+        got, r = self.call("/api/properties", {"action": "update", "id": pid, "accounts": [stake_a]})
+        self.assertEqual((got, r["error"]), (400, "„Beteiligung an Alpha GbR“ gehört schon zu „Alpha“."))
+        got, r = self.call("/api/properties", {"action": "update", "id": pid, "accounts": [stake_b], "categories": ["Vermietung\\Linden\\Strom"]})
+        self.assertEqual(got, 200, r)
+        p = inv()["property:" + pid]
+        self.assertEqual(p["accounts"], [F.uid("priv.immo"), F.uid("priv.bet.gb")])
+        self.assertNotIn("account:" + F.uid("priv.bet.gb"), inv())
+        got, r = self.call("/api/properties", {"action": "update", "id": pid, "accounts": []})
+        self.assertEqual(got, 200)
+        # its account and loan accounts too: one counted in yours is not taken from it silently
+        got, r = self.call("/api/properties", {"action": "update", "id": pid, "property_account": stake_a})
+        self.assertEqual((got, r["error"]), (400, "„Beteiligung an Alpha GbR“ gehört schon zu „Alpha“."))
+        got, r = self.call("/api/properties", {"action": "update", "id": pid, "loan_accounts": {"Bank": stake_a}})
+        self.assertEqual((got, r["error"]), (400, "„Beteiligung an Alpha GbR“ gehört schon zu „Alpha“."))
+        self.assertEqual([x for x in self.app.config["real_estate"] if x["id"] == pid][0]["property_account"], F.uid("priv.immo") + " | Immobilie Lindenstraße")
+        # a clash from before (edited by hand) stops no other change -- only what is new must be free
+        cfg1 = copy.deepcopy(self.app.config); [x for x in cfg1["real_estate"] if x["id"] == pid][0]["accounts"] = [stake_a]
+        self.app.save_config(cfg1)
+        self.assertEqual(self.call("/api/investments", {"action": "update", "id": "iv1", "name": "Alpha neu"})[0], 200)
+        self.assertEqual(self.call("/api/properties", {"action": "update", "id": pid, "name": "Linden neu"})[0], 200)
+        got, r = self.call("/api/investments", {"action": "update", "id": "iv1", "name": "Alpha"})
+        self.assertEqual(got, 200)
+        self.assertEqual(self.call("/api/properties", {"action": "update", "id": pid, "accounts": []})[0], 200)
+        # hidden from the list and shown again
+        self.assertEqual(self.call("/api/investments", {"action": "hide", "account": stake_b})[0], 200)
+        self.assertEqual(self.app.config["investments_hidden"], [stake_b])
+        self.assertNotIn("account:" + F.uid("priv.bet.gb"), inv())
+        self.assertEqual(self.call("/api/investments", {"action": "hide", "account": stake_b})[0], 200)       # (twice: once)
+        self.assertEqual(self.app.config["investments_hidden"], [stake_b])
+        self.assertEqual(self.call("/api/investments", {"action": "hide", "account": 5})[0], 400)
+        for bad in ("x" * 501, "Gibt es nicht", F.uid("ga") + " | Alpha GbR"):          # (too long, unknown, a group: nothing kept)
+            self.assertEqual(self.call("/api/investments", {"action": "hide", "account": bad})[0], 400, bad[:40])
+        self.assertEqual(self.app.config["investments_hidden"], [stake_b])
+        self.assertEqual(self.call("/api/investments", {"action": "show", "account": stake_b})[0], 200)
+        self.assertEqual(self.app.config["investments_hidden"], [])
+        self.assertIn("account:" + F.uid("priv.bet.gb"), inv())
+        # deleted: the participation by itself again
+        self.assertEqual(self.call("/api/investments", {"action": "delete", "id": "iv1"})[0], 200)
+        self.assertEqual(self.call("/api/investments", {"action": "delete", "id": "iv1"})[0], 404)
+        now = inv()
+        self.assertNotIn("investment:iv1", now); self.assertIn("account:" + F.uid("priv.bet.ga"), now)
+        self.assertEqual([x["id"] for x in self.app.config["investments"]], ["iv2"])
+
     def test_immobilien_api_plan_tax_export(self):
         self.login(); self.run_and_wait()
         code, r = self.call("/api/properties/template"); self.assertEqual(r["inputs"]["name"], "Neues Objekt")
@@ -8607,7 +8730,8 @@ class BrowserTest(unittest.TestCase):
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_einrichtung_konten.png"), full_page=True)
                 # Immobilien: Objekt + Kalkulation anlegen, Ergebnis, speichern, Jahrestabelle
                 pg.goto("http://127.0.0.1:%d/#properties" % port); pg.wait_for_selector("#im-new")
-                pg.once("dialog", lambda d: d.accept("Parkweg")); pg.click("#im-new"); pg.wait_for_selector("#im-kalk-new")
+                pg.click("#im-new"); pg.wait_for_selector("#ctx")                                        # "Neue Investition": a menu of the kinds
+                pg.once("dialog", lambda d: d.accept("Parkweg")); pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-kalk-new")
                 pg.once("dialog", lambda d: d.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
                 pg.fill("input[data-p='purchase_price']", "1500000"); pg.fill("input[data-p='rent.net_rent_month']", "9000")
                 pg.click("#im-loan-add"); pg.wait_for_selector(".loan-box")
@@ -8627,7 +8751,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Restschuld", pg.query_selector("#main").inner_text())
                 pg.click(".tabs button[data-t='documents']"); pg.wait_for_timeout(300)
                 self.assertIn("Dokumente", pg.query_selector("#main").inner_text())
-                pg.click("#nav a[href='#properties']"); pg.wait_for_selector(".card[data-im]")
+                pg.click("#nav a[href='#properties']"); pg.wait_for_selector(".inv-list a:text-is('Parkweg')")      # listed at once, its account not yet known
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_immobilien.png"), full_page=True)
                 # Zuordnen: Kontor traegt die Kategorie in MoneyMoney ein (kein Schalter) -> Gruppe verschwindet
                 import mm_categories
@@ -11324,7 +11448,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.wait_for_selector(".inv-list")
                 ds = store.load("dataset.json")
                 inv = {i["name"]: i for i in ds["investments"]}
-                self.assertEqual(list(inv)[0], "Parkweg")                                  # properties first, then the stakes
+                # area by area in the order of the areas (you first), in each the properties, then yours, then the stakes by themselves
+                self.assertEqual(list(inv), ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR", "Parkweg"])
                 park = inv["Parkweg"]
                 self.assertEqual((park["kind"], park["area"], park["account"], park["loans"]), ("property", F.uid("ga"), F.uid("ga.immo"), [F.uid("ga.vd")]))
                 # its payments are the cash flow's: the rent of the property's row, the interest and repayment of its loan
@@ -11341,23 +11466,34 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.inner_text("#page-title .pt"), "Investitionen")
                 self.assertEqual(pg.inner_text("#nav a[href='#properties'] span"), "Investitionen")
                 head = pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].map(th => th.innerText.trim())")
-                self.assertEqual(head, ["Anlage", "Art", "Bereich", "Eingezahlt", "Zurück", "Wert", "Restschuld", "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
-                table = pg.evaluate("[...document.querySelectorAll('.inv-list tbody tr')].map(tr => [...tr.cells].map(td => td.innerText.trim()))")
-                self.assertEqual(table[0][:3] + table[0][5:9], ["Parkweg", "Immobilie", "Alpha GbR", "1.500.000", "-1.200.000", "300.000", "unbekannt"])
-                self.assertEqual([r[0] for r in table], ["Parkweg", "Beteiligung an Alpha GbR", "Beteiligung an Beta GbR", "Summe"])
-                self.assertEqual(table[1][1:3], ["Beteiligung", "Privat"])
-                self.assertEqual(table[-1][8], "unbekannt")                               # a sum with an unknown part is unknown
-                self.assertEqual((table[0][3], table[-1][3]), ("unbekannt", "unbekannt"))   # no payment for the purchase in the data: what went in is not known
+                self.assertEqual(head, ["Investition", "Eingezahlt", "Zurück", "Wert", "Restschuld", "Eigenkapital", "Ergebnis", "Vervielfachung", "Rendite p. a."])
+                # each row: [its kind of row, name, kind of investment, the figures]; a heading per area, a sum per area of several
+                # (none over all areas: a company's area counts it whole, your stake in it your share -- the two would be counted twice)
+                table = pg.evaluate("""[...document.querySelectorAll('.inv-list tbody tr')].map(tr => [tr.className, (tr.querySelector('a') || tr.cells[0]).innerText.trim(),
+                                       (tr.querySelector('.inv-k') || {}).innerText || '', ...[...tr.cells].slice(1).map(td => td.innerText.trim())])""")
+                self.assertEqual([r[:3] for r in table], [["sec", "Privat", ""], ["", "Beteiligung an Alpha GbR", "Beteiligung"], ["", "Beteiligung an Beta GbR", "Beteiligung"],
+                                                          ["sub", "Summe", ""], ["sec", "Alpha GbR", ""], ["", "Parkweg", "Immobilie"]])
                 whole = lambda v: pg.evaluate("v => F0(v)", v)
-                for row, i in zip(table, ds["investments"]):                              # ... each row: what its account says
+                self.assertGreater(park["returned"], 0)
+                self.assertEqual(table[5][3:], ["unbekannt", whole(park["returned"]), "1.500.000", "-1.200.000", "300.000", "unbekannt", "–", "–"])    # no payment for the purchase in the data: what went in is not known
+                shown = lambda v, zero="–": "unbekannt" if v is None else whole(v) if round(v) else zero
+                for row, i in zip([r for r in table if not r[0]], ds["investments"]):       # ... each row: what its account says
+                    self.assertEqual(row[1], i["name"])
                     self.assertEqual(row[3], "unbekannt" if "purchase" in i["unknown"] else whole(-i["paid_in"]) if i["paid_in"] else "–", i["name"])
-                    self.assertEqual(row[8], "unbekannt" if i["result"] is None else whole(i["result"]) if round(i["result"]) else "–", i["name"])
+                    self.assertEqual(row[5], shown(i["value"]), i["name"])
+                    self.assertEqual(row[8], shown(i["result"]), i["name"])
+                # the sum of an area: of its rows, unknown where one of them is
+                stakes = [inv["Beteiligung an Alpha GbR"], inv["Beteiligung an Beta GbR"]]
+                total = lambda f: None if any(f(x) is None for x in stakes) else sum(f(x) for x in stakes)
+                self.assertEqual(table[3][5], shown(total(lambda x: x["value"])))
+                self.assertEqual(table[3][8], shown(total(lambda x: x["result"])))
+                self.assertEqual(table[3][3], shown(total(lambda x: None if "purchase" in x["unknown"] else -x["paid_in"])))
                 self.assertTrue(all(pg.evaluate("[...document.querySelectorAll('.inv-list thead th[title]')].map(th => th.title.length > 20)")))
                 # a known result as it is written: times with two places, the return with one, a gain green, a loss red
                 self.assertEqual(pg.evaluate("[invTimes(1.2), invTimes(null), invRate(7.34), invRate(null)]"), ["1,20×", "–", "7,3 %", "–"])
                 self.assertEqual(pg.evaluate("[invNum(1234.4, true), invNum(-1234.4, true), invNum(1234.4), invNum(0), invNum(null)].map(h => { const d = document.createElement('table'); d.innerHTML = '<tr>' + h + '</tr>'; const c = d.querySelector('td'); return [c.className, c.innerText || c.textContent]; })"),
                                  [["num pos", "1.234"], ["num neg", "-1.234"], ["num", "1.234"], ["num", "–"], ["num muted", "unbekannt"]])
-                self.assertTrue(pg.query_selector("#im-new"))                             # the properties and the way to a new one: below
+                self.assertTrue(pg.query_selector("#im-new"))                             # the way to a new one: above the list
                 # the property's account: its tab "Ergebnis" -- the same figures, year by year; what is unknown says why
                 pg.click(".inv-list a >> text=Parkweg"); pg.wait_for_selector(".inv-table")
                 self.assertEqual(pg.evaluate("location.hash"), "#properties/o1")
@@ -11394,13 +11530,129 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url + "#properties"); pg.wait_for_selector(".inv-list")
                 pg.evaluate("api('/api/language', {language: 'en'}).then(() => localStorage.setItem('kontor.lang', 'en'))"); pg.reload(); pg.wait_for_selector(".inv-list")
                 head = pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].map(th => th.innerText.trim())")
-                self.assertEqual(head[:5] + head[8:], ["Investment", "Type", "Area", "Paid in", "Returned", "Result", "Multiple", "Return p.a."])
+                self.assertEqual(head[:3] + head[6:], ["Investment", "Paid in", "Returned", "Result", "Multiple", "Return p.a."])
                 self.assertIn("Equity stake", pg.inner_text(".inv-list")); self.assertIn("unknown", pg.inner_text(".inv-list"))
                 pg.evaluate("api('/api/language', {language: 'de'}).then(() => localStorage.setItem('kontor.lang', 'de'))")
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector(".inv-list")
                 self.assertEqual(pg.inner_text("#page-title .pt"), "Investitionen")
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.inv-list .inv-n')].filter(el => getComputedStyle(el).display !== 'none').length"), 0)
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)       # the page itself never scrolls sideways
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.inv-list thead th')].filter(th => getComputedStyle(th).display !== 'none').map(th => th.innerText.replace(/\\s+/g, ' ').trim())"),
+                                 ["Investition", "Wert", "Ergebnis", "Rendite p. a."])
+                self.assertLessEqual(*pg.evaluate("(w => [w.scrollWidth, w.clientWidth])(document.querySelector('.inv-list').parentElement)"))   # ... nor the list: it fits
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_your_investment_set_up_on_the_page(self):
+        """Neue Investition: a menu of the kinds (a property first), a name -- its page: what it is made of as chips, each
+        change saved at once and the list drawn anew (the participation it took: no longer by itself); a participation hidden
+        and shown again; yours deleted; a property deleted is gone from the list at once (it stayed until the next run). On the
+        iPhone in the dark the page fits. All names made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-yours-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg",
+                               "property_account": F.uid("ga.immo") + " | Immobilie Parkweg"}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        stake_a, stake_b = F.uid("priv.bet.ga") + " | Beteiligung an Alpha GbR", F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR"
+        names = lambda: pg.evaluate("[...document.querySelectorAll('.inv-list tbody tr:not(.sec):not(.sub) a')].map(a => a.innerText.trim())")
+        mine = lambda: store.load("config.json").get("investments") or []
+
+        def stored(test):
+            for _ in range(80):
+                if test():
+                    return
+                pg.wait_for_timeout(100)
+            self.fail("not stored: %s" % mine())
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties"); self._sign_in(pg, True)
+                pg.wait_for_selector(".inv-list")
+                self.assertEqual(names(), ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR", "Parkweg"])
+                # the menu: a property first, then each kind
+                self.assertEqual(pg.get_attribute("#im-new", "aria-haspopup"), "menu")
+                pg.click("#im-new"); pg.wait_for_selector("#ctx")
+                menu = pg.evaluate("[...document.querySelectorAll('#ctx button')].map(b => b.innerText.trim())")
+                self.assertEqual(menu[:3], ["Immobilie", "Beteiligung", "Immobiliengesellschaft"]); self.assertEqual(menu[-1], "Sonstige")
+                self.assertEqual(len(menu), 1 + 13)
+                pg.once("dialog", lambda dl: dl.accept("Alpha komplett")); pg.click("#ctx button:text-is('Beteiligung')")
+                pg.wait_for_selector("#iv-name")
+                self.assertEqual(pg.evaluate("location.hash"), "#properties/investment:iv1")
+                self.assertEqual((pg.input_value("#iv-name"), pg.input_value("#iv-kind")), ("Alpha komplett", "participation"))
+                self.assertEqual([(x["name"], x["kind"], x["area"]) for x in mine()], [("Alpha komplett", "participation", F.uid("priv"))])
+                # what can be added: accounts of its area -- no loan among the worth, only loans among the loans
+                opts = lambda f: pg.evaluate("f => [...document.querySelectorAll(`select.iv-add[data-f='${f}'] option`)].slice(1).map(o => o.value.split(' | ')[1])", f)
+                self.assertIn("Beteiligung an Alpha GbR", opts("accounts")); self.assertNotIn("Darlehen Lindenstraße", opts("accounts"))
+                self.assertNotIn("Stadtbank Kontokorrent", opts("accounts"))                     # (of another area)
+                self.assertEqual(opts("loans"), ["Darlehen Lindenstraße"])
+                pg.select_option("select.iv-add[data-f='accounts']", stake_a)
+                stored(lambda: mine()[0].get("accounts") == [stake_a])
+                pg.wait_for_selector(".inv-chips[data-f='accounts'] .chip")
+                self.assertEqual(pg.inner_text(".inv-chips[data-f='accounts'] .chip").replace("✕", "").strip(), "Beteiligung an Alpha GbR")
+                pg.select_option("#iv-kind", "re_company"); stored(lambda: mine()[0].get("kind") == "re_company")
+                pg.fill("#iv-name", "Alpha mit Kapital"); pg.keyboard.press("Tab"); stored(lambda: mine()[0].get("name") == "Alpha mit Kapital")
+                pg.fill("#iv-notes", "Kapitalkonto bucht die GbR als Eigenkapital"); pg.keyboard.press("Tab")
+                stored(lambda: mine()[0].get("notes") == "Kapitalkonto bucht die GbR als Eigenkapital")
+                pg.wait_for_selector(".inv-table")                                              # its account below
+                # the list: yours with its kind, the participation it took no longer by itself
+                pg.click(".toolbar a[href='#properties']"); pg.wait_for_selector(".inv-list")
+                self.assertEqual(names(), ["Alpha mit Kapital", "Beteiligung an Beta GbR", "Parkweg"])
+                self.assertEqual(pg.inner_text(".inv-list tr:has(a:text-is('Alpha mit Kapital')) .inv-k"), "Immobiliengesellschaft")
+                # a chip taken out: the participation by itself again
+                pg.click(".inv-list a:text-is('Alpha mit Kapital')"); pg.wait_for_selector(".inv-chips .iv-x")
+                self.assertEqual(pg.get_attribute(".inv-chips .iv-x", "aria-label"), "Beteiligung an Alpha GbR entfernen")
+                pg.click(".inv-chips .iv-x"); stored(lambda: mine()[0].get("accounts") == [])
+                # a participation hidden from the list -- and shown again
+                pg.goto(url + "#properties/account:" + F.uid("priv.bet.gb")); pg.wait_for_selector("#iv-hide")
+                self.assertFalse(pg.query_selector("#iv-del"))                                 # (not yours: hidden, not deleted)
+                self.assertEqual(pg.inner_text(".inv-chips[data-f='accounts'] .chip").strip(), "Beteiligung an Beta GbR")
+                self.assertFalse(pg.query_selector(".inv-chips[data-f='accounts'] .iv-x"))     # (its own account: hidden, not taken out -- else an empty twin)
+                pg.click("#iv-hide"); pg.wait_for_selector(".inv-hidden")
+                self.assertEqual(pg.evaluate("location.hash"), "#properties")
+                self.assertEqual(store.load("config.json")["investments_hidden"], [stake_b])
+                self.assertNotIn("Beteiligung an Beta GbR", names())
+                self.assertIn("Beteiligung an Beta GbR", pg.inner_text(".inv-hidden"))
+                pg.click(".inv-hidden .iv-show"); pg.wait_for_selector(".inv-list a:text-is('Beteiligung an Beta GbR')")
+                self.assertEqual(store.load("config.json")["investments_hidden"], [])
+                self.assertFalse(pg.query_selector(".inv-hidden"))
+                # yours deleted (asked first): gone
+                pg.click(".inv-list a:text-is('Alpha mit Kapital')"); pg.wait_for_selector("#iv-del")
+                pg.click("#iv-del"); pg.wait_for_selector(".dlg")
+                pg.click(".dlg button.secondary"); pg.wait_for_timeout(200); self.assertEqual(len(mine()), 1)        # (cancelled: kept)
+                pg.click("#iv-del"); pg.click(".dlg button.danger"); pg.wait_for_selector(".inv-list")
+                stored(lambda: mine() == [])
+                self.assertEqual(names(), ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR", "Parkweg"])
+                # a property deleted: gone from the list at once
+                pg.click(".inv-list a:text-is('Parkweg')"); pg.wait_for_selector("#im-del")
+                pg.once("dialog", lambda dl: dl.accept()); pg.click("#im-del"); pg.wait_for_selector(".inv-list")
+                self.assertEqual(names(), ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"])
+                self.assertEqual([i["name"] for i in store.load("dataset.json")["investments"]], ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"])
+                # nothing left to list (both stakes hidden): where to begin -- a property's setting up in MoneyMoney; the hidden below
+                for ref in (stake_a, stake_b):
+                    pg.evaluate("r => api('/api/investments', {action: 'hide', account: r, wait: true})", ref)
+                pg.reload(); pg.wait_for_selector("[data-ex='properties.list']")
+                self.assertIn("Noch keine Investition", pg.inner_text("[data-ex='properties.list']"))
+                self.assertEqual(pg.get_attribute("[data-ex='properties.list'] a.more", "href"), "#help/setup-property")
+                self.assertEqual(pg.evaluate("document.querySelectorAll('.inv-hidden .iv-show').length"), 2)
+                # the iPhone in the dark: a page of yours fits
+                pg.click("#im-new"); pg.once("dialog", lambda dl: dl.accept("Fonds")); pg.click("#ctx button:text-is('Fonds, Private Equity')"); pg.wait_for_selector("#iv-name")
+                pg.emulate_media(color_scheme="dark"); pg.set_viewport_size({"width": 390, "height": 844}); pg.reload(); pg.wait_for_selector("#iv-name")
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
                 self.assertEqual(errors, [])
                 b.close()
         finally:
@@ -12727,7 +12979,8 @@ class LockEmptiesTest(unittest.TestCase):
                 pg.evaluate("renderHist(HD.r); closeDrawer()"); self.assertFalse(keeps())
                 # Immobilien: looking at a calculation is no input -- the page is emptied; a figure typed keeps it
                 pg.evaluate("location.hash = '#properties'"); pg.wait_for_selector("#im-new")
-                pg.once("dialog", lambda dl: dl.accept("Parkweg")); pg.click("#im-new"); pg.wait_for_selector("#im-kalk-new")
+                pg.click("#im-new"); pg.wait_for_selector("#ctx")
+                pg.once("dialog", lambda dl: dl.accept("Parkweg")); pg.click("#ctx button:text-is('Immobilie')"); pg.wait_for_selector("#im-kalk-new")
                 pg.once("dialog", lambda dl: dl.accept("Basis")); pg.click("#im-kalk-new"); pg.wait_for_selector("#im-calc")
                 quiet(pg); pg.wait_for_selector("#im-calc")
                 self.assertTrue(pg.evaluate("!!IM.edit")); self.assertFalse(keeps())
@@ -13109,9 +13362,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 # --- MoneyMoney-Sync: whether MoneyMoney runs is said once (under Verbindung and in the sidebar), not again under Datenstand
                 pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector('[data-ex="settings.moneymoney.sync"] .card'); quiet(pg)
                 self.assertEqual(pg.eval_on_selector_all('[data-ex="settings.moneymoney.sync"] .card .l', "ls => ls.map(l => l.textContent.trim())")[:2], ["Banken → MoneyMoney", "MoneyMoney → Kontor"])
-                # --- Immobilien: nothing to calculate yet is said, not shown as a dozen zeros
-                got = pg.evaluate("[immoResultHtml({figures: {purchase_price: 0, total_investment: 0}, years: [{year: 2026, months: 2, rent: 0}], hints: []}).includes(t('im_noch_nichts')), t('noch_keine_immobilie')]")
-                self.assertEqual(got, [True, "Noch kein Objekt angelegt"])
+                # --- Immobilien: nothing to calculate yet is said, not shown as a dozen zeros (and no investment yet: in words)
+                got = pg.evaluate("[immoResultHtml({figures: {purchase_price: 0, total_investment: 0}, years: [{year: 2026, months: 2, rent: 0}], hints: []}).includes(t('im_noch_nichts')), t('inv_noch_keine')]")
+                self.assertEqual(got, [True, "Noch keine Investition"])
                 # --- Auto-Buchungen: the mode has an edge of its own (its ground is the page's in the light mode); Einrichtung: the button says what it does
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".mode-chip")
                 self.assertNotEqual(pg.evaluate("getComputedStyle(document.querySelector('.mode-chip')).boxShadow"), "none")

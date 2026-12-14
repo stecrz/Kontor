@@ -2913,6 +2913,117 @@ class Investments(Reconciles):
             self.assertAlmostEqual(i["lines"][key]["total"], sum(sum(r[n]["amounts"].values()) for n in names), 2, key)
         self.assertEqual(ds["cashflow"]["noncash"], [{"month": "2025-02", "from": "hdarl", "to": "haus", "amount": 300000.0}])
 
+    # a capital account in the partnership beside the share: money paid into it and taken back from it (all made up)
+    KAP = {"bkap": ("Kapitalkonto Extern AG", "Privat", "receivables", None, "offline")}
+    KAP_TXS = [(30, "giro", date(2025, 4, 3), -40000.0, {"cat": "Umbuchung"}), (31, "bkap", date(2025, 4, 3), 40000.0, {"cat": "Umbuchung"}),
+               (32, "bkap", date(2026, 6, 1), -5000.0, {"cat": "Umbuchung"}), (33, "giro", date(2026, 6, 1), 5000.0, {"cat": "Umbuchung"})]
+
+    def test_your_own_investment_of_several_accounts(self):
+        """An investment you set up yourself (config "investments"): the share and the capital account there together -- their
+        worth added up, whatever went into either paid in, its loan's debt -- exactly what the two accounts give each by itself,
+        to the cent. Each account counts in one investment only: the participation is no longer listed alone."""
+        from unittest import mock
+        with mock.patch.dict(ACCOUNTS, dict(self.MORE, **self.KAP)):
+            txs = self.TXS + self.KAP_TXS
+            both = dict(self.CFG, investments=[{"id": "iv1", "name": "Extern AG", "kind": "re_company", "area": "g-Privat",
+                                                "accounts": ["Beteiligung Extern AG", "Kapitalkonto Extern AG"], "loans": ["Privatkredit"], "categories": []}])
+            inv, dss = invest(txs, both)
+            self.assertEqual(list(inv), ["Parkweg", "Extern AG"])               # (the participation alone: gone, it counts in yours)
+            e = inv["Extern AG"]
+            self.assertAccount(e)
+            self.assertEqual((e["id"], e["kind"], e["investment"], e["accounts"], e["loans"], e["skipped"]),
+                             ("investment:iv1", "re_company", "iv1", ["bet", "bkap"], ["kredit"], []))
+            self.assertEqual(e["categories"], ["Beteiligungen / Extern AG"])     # (its share's target category: counts for it too)
+            apart = dict(self.CFG, investments=[{"id": "a", "name": "A", "accounts": ["Beteiligung Extern AG"]},
+                                                {"id": "b", "name": "B", "accounts": ["Kapitalkonto Extern AG"], "loans": ["Privatkredit"]}])
+            one, _ = invest(txs, apart)
+            a, b = one["A"], one["B"]
+            self.assertAccount(a); self.assertAccount(b)
+            self.assertEqual((a["kind"], b["kind"]), ("other", "other"))       # (no kind named: other)
+            for key in investments.CASH:
+                self.assertAlmostEqual(e["lines"][key]["total"], a["lines"][key]["total"] + b["lines"][key]["total"], 2, key)
+            self.assertEqual((b["lines"]["price"]["total"], b["lines"]["proceeds"]["total"], b["value"]), (-40000.0, 5000.0, 35000.0))
+            self.assertEqual((e["value"], e["own"]["total"]), (a["value"] + b["value"], round(a["own"]["total"] + b["own"]["total"], 2)))
+            for y in e["years"]:
+                self.assertAlmostEqual(e["years"][y]["value"], a["years"][y]["value"] + b["years"][y]["value"], 2, y)
+            self.assertEqual(e["debt"], a["debt"])                              # (the loan kept by categories, the account empty)
+            # what was paid into the capital account is paid in: the cash flow's row of that account, to the cent
+            row = sum(sum(z["amounts"].values()) for sec in dss["g-Privat"]["cashflow"]["sections"] if sec["name"] == "investing"
+                      for z in sec["rows"] if z.get("account") == "bkap")
+            self.assertAlmostEqual(row, -35000.0, 2)
+            # one account named for its worth and as its loan: counted once, for its worth; an account twice: once
+            odd = dict(self.CFG, investments=[{"id": "x", "name": "X", "accounts": ["Kapitalkonto Extern AG", "Kapitalkonto Extern AG"], "loans": ["Kapitalkonto Extern AG"]}])
+            x = invest(txs, odd)[0]["X"]
+            self.assertEqual((x["accounts"], x["loans"], x["skipped"], x["value"]), (["bkap"], [], [], 35000.0))
+
+    def test_a_category_counts_in_one_investment(self):
+        """A category counts in one investment only (else its payments -- and a loan kept by categories, its debt -- counted twice
+        in the area's sum): named again by another, not counted there (said); a category above another investment's counts what
+        is not below that one, the other keeps what it had alone -- to the cent."""
+        from unittest import mock
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            twice = dict(self.CFG, investments=[{"id": "s", "name": "Sammel", "area": "g-Privat", "categories": ["Vermietung\\Parkweg"]}])
+            inv = invest(self.TXS, twice)[0]
+            s, p = inv["Sammel"], inv["Parkweg"]
+            self.assertEqual((s["categories"], s["skipped"]), ([], [{"name": "Vermietung / Parkweg", "why": "taken", "by": "Parkweg"}]))
+            self.assertEqual(sum(s["lines"][k]["total"] for k in investments.CASH), 0.0)
+            self.assertEqual((p["lines"]["income"]["total"], p["lines"]["costs"]["total"]), (1500.0, -300.0))
+            # a category above the participation's: below the participation's it stays there, the rest counts here
+            alone = invest(self.TXS, self.CFG)[0]["Beteiligung Extern AG"]
+            txs = self.TXS + [(50, "giro", date(2026, 4, 1), 700.0, {"cat": "Beteiligungen\\Andere AG\\Ausschüttung"}),
+                              (51, "giro", date(2026, 4, 2), -80.0, {"cat": "Beteiligungen\\Andere AG\\Kosten"})]
+            above = dict(self.CFG, investments=[{"id": "s", "name": "Alle Beteiligungen", "area": "g-Privat", "categories": ["Beteiligungen"]}])
+            inv = invest(txs, above)[0]
+            b, s = inv["Beteiligung Extern AG"], inv["Alle Beteiligungen"]
+            self.assertAccount(b); self.assertAccount(s)
+            for key in investments.CASH:
+                self.assertEqual(b["lines"][key]["total"], alone["lines"][key]["total"], key)
+            self.assertEqual((b["debt"], b["skipped"]), (alone["debt"], []))
+            self.assertEqual({k: s["lines"][k]["total"] for k in investments.CASH if s["lines"][k]["total"]}, {"income": 700.0, "costs": -80.0})
+            self.assertEqual((s["categories"], s["skipped"], s["debt"]), (["Beteiligungen"], [], 0.0))
+            # the participation's own category named by yours first: yours counts it, the participation says it is taken
+            same = dict(self.CFG, investments=[{"id": "s", "name": "Extern direkt", "area": "g-Privat", "categories": ["Beteiligungen\\Extern AG"]}])
+            inv = invest(self.TXS, same)[0]
+            x, b = inv["Extern direkt"], inv["Beteiligung Extern AG"]
+            self.assertEqual(b["skipped"], [{"name": "Beteiligungen / Extern AG", "why": "taken", "by": "Extern direkt"}])
+            for key in investments.CASH:                                    # (what was paid into its account stays its own)
+                self.assertEqual(round(x["lines"][key]["total"] + b["lines"][key]["total"], 2), alone["lines"][key]["total"], key)
+            self.assertEqual((x["lines"]["price"]["total"], b["lines"]["price"]["total"], x["lines"]["income"]["total"], b["lines"]["income"]["total"]),
+                             (0, -200000.0, 12000.0, 0))
+
+    def test_what_an_investment_cannot_count_is_said(self):
+        """An account it names that is gone, of another area or already counted in another investment (a property's, the first
+        that names it) is not counted -- each named with why; a participation you hid is not listed by itself; a property
+        counts more accounts, loans and categories you named for it."""
+        from unittest import mock
+        with mock.patch.dict(ACCOUNTS, dict(self.MORE, **self.KAP)):
+            txs = self.TXS + self.KAP_TXS + [(40, "giro", date(2026, 2, 5), -100.0, {"cat": "Instandhaltung\\Parkweg"})]
+            cfg = dict(self.CFG, investments=[{"id": "iv1", "name": "Alles", "kind": "nonsense", "area": "g-Privat",
+                                               "accounts": ["Haus Parkweg", "Kontokorrent", "abc12345-0000-0000-0000-000000000000 | Gibt es nicht", "Kapitalkonto Extern AG"]}],
+                       investments_hidden=["Beteiligung Extern AG"])
+            inv = invest(txs, cfg)[0]
+            self.assertEqual(list(inv), ["Parkweg", "Alles"])                    # (the hidden participation: not listed)
+            x = inv["Alles"]
+            self.assertAccount(x)
+            self.assertEqual((x["kind"], x["accounts"], x["value"]), ("other", ["bkap"], 35000.0))
+            self.assertEqual(x["skipped"], [{"name": "Haus Parkweg", "why": "taken", "by": "Parkweg"}, {"name": "Kontokorrent", "why": "area"},
+                                            {"name": "Gibt es nicht", "why": "missing"}])
+            # the property: its own, and what more you named for it (an account, a category)
+            more = dict(cfg, investments=[], real_estate=[dict(self.CFG["real_estate"][0], accounts=["Kapitalkonto Extern AG"],
+                                                               categories=["Instandhaltung\\Parkweg"], loans=["Privatkredit"])])
+            p = invest(txs, more)[0]["Parkweg"]
+            self.assertAccount(p)
+            self.assertEqual((p["accounts"], p["loans"], p["value"]), (["haus", "bkap"], ["hdarl", "kredit"], 455000.0))
+            self.assertEqual(p["categories"], ["Vermietung / Parkweg", "Instandhaltung / Parkweg"])
+            self.assertEqual(p["lines"]["costs"]["total"], -400.0)
+            self.assertEqual(p["lines"]["price"]["total"], -440000.0)
+            # with nothing hidden and nothing of yours, the participation is there by itself, as before
+            self.assertIn("Beteiligung Extern AG", invest(txs, self.CFG)[0])
+            # an area that is gone: the investment stays listed, nothing known (never left out without a word)
+            gone = dict(self.CFG, investments=[{"id": "g", "name": "Weg", "area": "nirgends", "accounts": []}])
+            w = invest(txs, gone)[0]["Weg"]
+            self.assertEqual((w["area"], w["value"], w["unknown"]), ("nirgends", None, ["value", "debt"]))
+
     def test_what_the_bookings_do_not_say_is_unknown(self):
         from unittest import mock
         with mock.patch.dict(ACCOUNTS, self.MORE):

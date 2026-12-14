@@ -9,15 +9,40 @@ progression, no loss offset), depreciation linear. Amounts are signed from the o
 negative; remaining debt and value positive. Alpha: still being finished.
 
 ## properties.investments — Alle Investitionen
-One row per investment, whole €: every property set up below and every account with the position Beteiligungen that holds a
-value or was ever paid for (Art: Immobilie or Beteiligung; Bereich: the area whose cash flow its payments are from). The name
-opens its account (a property's tab Ergebnis). Eingezahlt = the user's own money that went in: all of the investment's payments
-netted per month, the months below zero (shown negative; "unbekannt" when the purchase is not in the data). Zurück = the months above zero (income, withdrawals, a sale -- after
-costs, interest and repayment). Wert = the balance of its account now; Restschuld = the debt of its loans now (negative);
-Eigenkapital = Wert − Restschuld. Ergebnis = Eigenkapital + Zurück − Eingezahlt (green above zero). Vervielfachung = (Zurück +
-Eigenkapital) ÷ Eingezahlt, e.g. "1,06×". Rendite p. a. = the money-weighted yearly return (internal rate of return) of the
-monthly payments with the Eigenkapital as the last one; "–" under a full year or without money both in and back. "unbekannt" =
-the data do not say it (see properties.result); "–" = nothing. Summe: the columns' sums, "unbekannt" where a part is unknown.
+One row per investment, whole €, grouped by area (a heading per area when there are several; its cash flow holds the
+investment's payments): every property, every investment the user set up himself ("Neue Investition": any kind -- Beteiligung,
+Immobiliengesellschaft, gewährtes Darlehen, Fonds … --, made of the accounts and categories he chose: properties.parts), and every
+account with the position Beteiligungen that belongs to none of them, is not hidden, and holds a value or was ever paid for. Under
+the name: its kind ("in Planung" for a property whose scenario feeds the planning; "N Teile nicht gezählt": accounts or categories it names
+but cannot count, see properties.parts). The name opens its page (a property's tab Ergebnis). Eingezahlt = the user's own money
+that went in: all of the investment's payments netted per month, the months below zero (shown negative; "unbekannt" when the
+purchase is not in the data). Zurück = the months above zero (income, withdrawals, a sale -- after costs, interest and
+repayment). Wert = the balances of its accounts now, together; Restschuld = the debt of its loans now (negative); Eigenkapital
+= Wert − Restschuld. Ergebnis = Eigenkapital + Zurück − Eingezahlt (green above zero). Vervielfachung = (Zurück + Eigenkapital)
+÷ Eingezahlt, e.g. "1,06×". Rendite p. a. = the money-weighted yearly return (internal rate of return) of the monthly payments
+with the Eigenkapital as the last one; "–" under a full year or without money both in and back. "unbekannt" = the data do not say
+it (see properties.result); "–" = nothing. Summe below each area with several rows: the columns' sums, "unbekannt" where a part is
+unknown. No sum over all areas: a company's area counts all of it, the stake in it only the user's share -- and the stake is that
+company again. iPhone: Wert, Ergebnis and Rendite only.
+
+## properties.hidden — Ausgeblendet
+Participations the user hid ("Ausblenden" on its page): not listed on their own; ↺ shows one again. Its account and bookings
+stay as they are; added to an investment it counts there.
+
+## properties.parts — Woraus eine Investition besteht
+On an investment's page (and, as "Weitere …", on a property's): Name, Art (only its name and sorting -- every kind has the same
+account), Bereich (whose cash flow and balance sheet it is taken from), Notizen, and three lists, each changed at once:
+- Konten: the accounts whose balances together make up its Wert -- e.g. the share in a partnership and the capital or loan
+  account there (left out, it counts for nothing). Money paid into them counts as paid in, out of them as back.
+- Darlehen: loan accounts that finance it -- their debt is its Restschuld, their interest and repayment its payments.
+- Kategorien: MoneyMoney categories (with all their subcategories) whose transactions belong to it -- price, purchase costs,
+  income, costs, interest, repayment by their names; greyed without ✕: categories whose target account (Konten & Regeln →
+  Cashflow-Positionen) is one of its accounts.
+An account and a category count in one investment only, the first that names them (properties first, then the user's in their
+order, then participations alone); a payment in a subcategory counts where its category is named most closely. One of another
+area, gone from MoneyMoney or already counted elsewhere is named below the card ("nicht gezählt"). A participation alone (from its
+account) shows the same card, its own account without ✕: the first change makes it the user's own investment; "Ausblenden"
+takes it off the list.
 
 ## properties.result — Ergebnis einer Investition
 The account of one investment by calendar year (first column Gesamt = all years; years from its first payment on), whole €, money
@@ -41,23 +66,16 @@ account already held a value before the month of the first payment (bought earli
 Vervielfachung, Rendite --, no account that shows its value, or repayments by category with the loan in no
 account. "Noch nichts zu zeigen": no payment and no value yet.
 
-## properties.belongs — Was zur Beteiligung zählt
-On a participation's page: the MoneyMoney categories that count for it -- those whose target account (Konten & Regeln →
-Cashflow-Positionen, Zielkonto) is its account, with all their subcategories -- or the hint that none is assigned yet; link to
-that table. A company of the user's own needs none (its contributions and withdrawals are transfers between the areas).
-
-## properties.list — Objekte
-One card per object. Top line: its area, tag "in Planung" = its active scenario feeds the area's planning. Bold: the name. From
-the active scenario: "Kaufpreis X € · Faktor F · Bruttorendite Y %" (Faktor = purchase price ÷ yearly net cold rent at the start;
-Bruttorendite = yearly net cold rent ÷ purchase price) – or "keine Kalkulation"; "Cashflow <year>: X € · EK-Rendite Y % · IRR Z %"
-= the first full calendar year (else the first year): its cash flow (green/red), its equity return, and the IRR up to the sale.
-"N Hinweise" = warnings of the scenario (see Kennzahlen). The card "Noch kein Objekt angelegt": no object yet.
+## properties.list — Noch keine Investition
+The card shown when there is no investment yet: "Neue Investition" (top right) sets one up -- a property with its calculation,
+or any other kind; participation accounts appear by themselves.
 
 ## properties.object — Objektangaben
 The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Vermietungskategorie (its
 MoneyMoney category, e.g. Vermietung \ Objekt – used for Soll/Ist, the planning and the AfA under Steuer; empty: "… (automatisch)" names the category under a rental context Kontor linked by a word of the name; without any, rent and property costs without a category count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
-offline account that carries its value in the balance sheet); "In Planung übernehmen" (on: rent, costs, interest, repayment,
-remaining debt, value and distributions of the active scenario are planned for the area); Notizen. Tabs below: Kalkulation,
+offline account that carries its value in the balance sheet); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
+belongs to it, as properties.parts); "In Planung übernehmen" (on: rent, costs, interest, repayment,
+remaining debt, value and distributions of the active scenario are planned for the area); Notizen -- each saved at once. Tabs below: Kalkulation,
 Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Dokumente (N = documents linked).
 
 ## properties.calc — Kalkulation

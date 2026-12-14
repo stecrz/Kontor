@@ -47,6 +47,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "assign_to": "",               # ... up to this day (ISO); "": no end
     "areas": [],
     "real_estate": [],
+    "investments": [],             # your investments other than properties (investments.py): {"id", "name", "kind", "area",
+                                   # "accounts": [ref] (what it is worth, together), "loans": [ref], "categories": [path], "notes"}
+    "investments_hidden": [],      # participations not listed as an investment of their own (refs)
     "balance": {"months_back": 0, "roles": {}, "history_source": {},
                "inactive_months": 12, "hidden_accounts": [], "always_show": [], "view": "positions",
                "merged": []},        # accounts shown as one in the balance sheet: {"id", "name" (yours, else ""), "accounts": [ref]}
@@ -65,6 +68,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 # Felder mit Kontoreferenzen in Listen (fuer Pakete und Pruefung)
 REF_FIELDS = [
     ("loans", "loan_account"), ("loans", "source_accounts"), ("companies", "participation"),
+    ("investments", "accounts"), ("investments", "loans"), ("real_estate", "accounts"), ("real_estate", "loans"),
 ]
 
 
@@ -123,7 +127,7 @@ def _shape(cfg: dict) -> dict:
     for k, v in DEFAULT_CONFIG.items():
         if k in cfg and isinstance(v, dict) and not isinstance(cfg[k], dict):
             cfg.pop(k)
-        elif k in cfg and isinstance(v, list) and k != "assign_without":       # lists of entries (assign_without: of area ids, below)
+        elif k in cfg and isinstance(v, list) and k not in ("assign_without", "investments_hidden"):       # lists of entries (assign_without: of area ids, below)
             cfg[k] = dicts(cfg[k])
         elif k in cfg and isinstance(v, bool) and not isinstance(cfg[k], bool):
             cfg.pop(k)
@@ -147,6 +151,22 @@ def _shape(cfg: dict) -> dict:
                 im.pop(f)
         if isinstance(im.get("loan_accounts"), dict):
             im["loan_accounts"] = {str(k): v for k, v in im["loan_accounts"].items() if isinstance(v, str)}
+        for f in ("accounts", "loans", "categories"):   # more of what belongs to it: texts each
+            if f in im:
+                im[f] = [x for x in texts(im[f]) if x.strip()]
+    ids = set()
+    for iv in cfg.get("investments") or []:            # an investment of yours: its texts, its lists of texts
+        for f in ("id", "name", "kind", "area", "notes"):
+            if f in iv and not isinstance(iv[f], str):
+                iv.pop(f)
+        for f in ("accounts", "loans", "categories"):
+            if f in iv:
+                iv[f] = [x for x in texts(iv[f]) if x.strip()]
+        if not iv.get("id") or iv["id"] in ids:         # none or one twice (by hand, a package): one of its own -- else it could not be changed
+            iv["id"] = "iv%d" % (max([int(m.group(1)) for m in (re.fullmatch(r"iv(\d+)", str(x.get("id") or "")) for x in cfg["investments"]) if m] + [0]) + 1)
+        ids.add(iv["id"])
+    if "investments_hidden" in cfg:
+        cfg["investments_hidden"] = [x for x in texts(cfg["investments_hidden"]) if x.strip()]
     ui = cfg.get("ui")
     if isinstance(ui, dict):                    # a number that is none (or out of range): the default applies -- the service must start
         for f, lo, hi in (("lock_minutes", 1, 100000), ("port", 1024, 65535)):
@@ -1164,6 +1184,14 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
             add("warning", tr("s_immobilie_s_bereich_s_existiert") % (n, im["area"]))
         if im.get("category"):
             cat(tr("s_chk_immobilie") % n, str(im["category"]).split("\\")[-1])
+        for r in (im.get("accounts") or []) + (im.get("loans") or []):     # (deleted in MoneyMoney: its page says so, no finding)
+            setting(tr("s_chk_investition_konto") % n, r, group_ok=False)
+    for iv in config.get("investments") or []:
+        n = iv.get("name") or "?"
+        for r in (iv.get("accounts") or []) + (iv.get("loans") or []):
+            setting(tr("s_chk_investition_konto") % n, r, group_ok=False)
+        if iv.get("area") and not any(b["id"] == iv["area"] for b in bereiche):
+            add("warning", tr("s_investition_bereich_fehlt") % (n, iv["area"]))
     kfc = config.get("cashflow", {}) or {}
     for k, v in (kfc.get("positions") or {}).items():      # a category gone in MoneyMoney: its entry is ignored (no finding)
         if v not in POS and v != "transfer":
@@ -2380,6 +2408,8 @@ def _walk_refs(cfg: dict, fn: Callable[[str, str], str]) -> None:
             im["property_account"] = fn("real_estate.property_account", im["property_account"])
         if im.get("loan_accounts"):
             im["loan_accounts"] = {k: (fn("real_estate.loan_accounts", v) if v else v) for k, v in im["loan_accounts"].items()}
+    if cfg.get("investments_hidden"):
+        cfg["investments_hidden"] = [fn("investments_hidden", x) for x in cfg["investments_hidden"]]
     for m in cfg.get("account_mirrors") or []:
         for f in ("a", "b"):
             if isinstance(m, dict) and m.get(f):
@@ -2558,8 +2588,12 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
                         base[k].append(item)
                         report.append(tr("s_s_s_hinzugefuegt") % (k, ""))
                 continue
-            if k in ("loans", "companies", "areas", "real_estate"):
-                key = {"areas": "id", "real_estate": "id", "companies": "area"}.get(k, "name")
+            if k == "investments_hidden":                # each once, yours and the package's
+                base[k] = list(dict.fromkeys((base.get(k) if isinstance(base.get(k), list) else []) + list(v or [])))
+                report.append(tr("s_s_ergaenzt") % k)
+                continue
+            if k in ("loans", "companies", "areas", "real_estate", "investments"):
+                key = {"areas": "id", "real_estate": "id", "investments": "id", "companies": "area"}.get(k, "name")
                 existing = {x.get(key): i for i, x in enumerate(base.get(k) or []) if isinstance(x, dict)}
                 base.setdefault(k, [])
                 for item in v or []:

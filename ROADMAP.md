@@ -1069,6 +1069,20 @@ anhängen – nie löschen.
   wiederholbar; der Vergleich nach Bedeutung über die Einbettungen des Assistenten bleibt der Weg dafür. Ein Wort, das allein in
   einer Kategorie vorkommt, bleibt als „unsicher“ vorgeschlagen (besser als nichts, aber nie mit einem Klick übernommen).
   (umgesetzt in 3.18.95)
+- **Investitionen selbst anlegen** (Nutzer, 2026-12-14 – „Ich sollte Investitionen selbst anlegen können … Ich habe z. B. eine
+  Beteiligung an der GbR und da auch ein Kapitalkonto/Darlehen, welches als ‚Beteiligung‘ gepflegt ist, die müssten zusammen
+  betrachtet werden, oder das Kapitalkonto weglassen … hochgradig individualisierbar“; dazu: eine gelöschte Immobilie stand weiter
+  in der Tabelle, die Tabelle war nicht gut): Unter „Neue Investition“ legt er jede Art an – Immobilie, Beteiligung,
+  Immobiliengesellschaft, Mezzanine, gewährtes Darlehen, Fonds, Wertpapiere, Festgeld, Sachwerte, Krypto, Energieanlage,
+  Grundstück, Versicherung, Sonstige – und bestimmt, woraus sie besteht: Konten für ihren Wert (zusammengezählt, etwa Anteil und
+  Kapitalkonto), Darlehen, Kategorien; eine Immobilie bekommt dieselben „Weiteren“. Jedes Konto und jede Kategorie zählt in genau
+  einer Investition, der ersten, die sie nennt – eine Unterkategorie dort, wo sie am genauesten genannt ist (sonst zählten Wert,
+  Zahlungen oder Schuld doppelt); eine Beteiligung, die in keiner steht, erscheint weiter von selbst und lässt sich
+  ausblenden. Ob das Kapitalkonto dazugehört, entscheidet die Buchführung der Gesellschaft: Bucht sie es als Eigenkapital, gehört es
+  zur Beteiligung; als Darlehen des Gesellschafters ist es eine Forderung und kann eine eigene Investition („gewährtes Darlehen“)
+  sein. Die Liste steht nach Bereichen mit einer Summe je Bereich – keine Summe über alle Bereiche: der Bereich einer Gesellschaft
+  zählt ihre Anlagen ganz, die Beteiligung daran nur den Anteil, beides zusammen zählte doppelt. Die Felder einer Investition und
+  einer Immobilie speichern sich selbst. (umgesetzt in 3.18.101; Kalkulation und Dokumente: „Investitionen“ unten)
 
 - **Umsätze & Belege: sehr viele Umsätze** (Nutzer, 2026-12-14): Bei sehr vielen Umsätzen (z. B. 100.000) scrollte die Liste nicht
   mehr sauber und zeigte Zeilen nicht an; alle auf einmal zeigen geht nicht, es braucht ein Anzeigelimit, Seiten oder Ähnliches –
@@ -1271,13 +1285,16 @@ Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben R
 Die Seite und die Rechnung gibt es (`investments.py`; Jahre als Spalten statt aufklappbar – alles auf einen Blick).
 
 Fertig, wenn
-- eine Beteiligung ihre Darlehen kennt wie die Immobilie ihre Darlehenskonten (heute nur: ein Darlehen, das direkt an den
-  Verkäufer ausgezahlt wurde, und Zins-/Tilgungs-Kategorien unter ihrem Ast);
+- eine Immobilie Kalkulationen bekommt, mindestens wie die Tabellen des Nutzers (2026-12-14), aber professioneller: mehrere
+  Szenarien nebeneinander, Sensitivität, Rendite vor und nach Steuer (interner Zinsfuß), Beleihung je Jahr, tilgungsfreie Zeit,
+  Sondertilgung, Anschlussfinanzierung nach der Zinsbindung, AfA bis zum Ende der Nutzungsdauer; gehört sie einer GbR, kommen die
+  Gesellschafter aus der Gesellschaft in Kontor (nicht doppelt gepflegt);
+- sich Dokumentordner je Investition verknüpfen lassen und Kontor die Dateien darin zeigt und öffnet (er hat je Objekt eine feste
+  Ordnerstruktur: Objekt, Kauf/Finanzierung, Hausverwaltung/WEG, Mietverhältnis, Finanzen);
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
 - die empfohlenen Kategorien je Anlage denselben Ast zeigen (erst, wenn der Umbau der Karte in einem anderen Chat veröffentlicht
   ist – Wunsch des Nutzers: nicht gleichzeitig daran bauen);
-- weitere Arten von Anlagen (gewährte Darlehen, Festgeld, Sachwerte) dieselbe Rechnung bekommen, sobald der Nutzer sie braucht.
 
 ## Als Nächstes (Cashflow und Kategorien)
 - Kategorisieren je Empfänger in einem Schritt.
@@ -1313,7 +1330,8 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
 - Planung (Alpha): Rendite und Wertentwicklung „% p.a.“ rechnen je Monat ein Zwölftel auf den laufenden Stand (6 % ergeben nach
   zwölf Monaten 6,17 %) – Empfehlung: (1+r)^(1/12) je Monat, wie die Steigerungen. Planregeln, eigene Werte und Darlehensangaben
   hängen an Namen: ein in MoneyMoney umbenanntes Konto oder eine umbenannte Kategorie verliert sie still.
-- Planung und Immobilien (Alpha) haben Speichern-Knöpfe statt sich selbst zu speichern.
+- Planung und die Kalkulation einer Immobilie haben Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie
+  speichern sich seit 3.18.101 selbst).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
 - MoneyMoney-Brücke: Betrag, Empfänger und Verwendungszweck einer Regelbuchung stehen für die Dauer des Aufrufs als Argument
   von `osascript` in der Prozessliste des Macs – Empfehlung: über die Standardeingabe; nur am Mac prüfbar.

@@ -136,7 +136,7 @@ def main():
                     pg.mouse.move(4, 4)                # no mark hovered
                     pg.evaluate("window.scrollTo(0, document.querySelector('.cf-charts').getBoundingClientRect().top + window.scrollY - 70)"); pg.wait_for_timeout(400)
                 if special == "immo":
-                    pg.click(".card[data-im]"); pg.wait_for_timeout(1500)
+                    pg.click(".inv-list a[href^='#properties/']:not([href*=':'])"); pg.wait_for_timeout(1500)       # a property's page
                 if name == "backup":                   # the folders as on a Mac (not the test machine's paths)
                     pg.evaluate("""Object.assign(S.STATUS.storage, {folder: '~/Library/Application Support/Kontor', program_folder: '~/Applications/Kontor'});
                       S.STATUS.receipts.folder = '~/Documents/Kontor-Belege'; S.CFG.receipts.folder = '~/Documents/Kontor-Belege'; route()""")

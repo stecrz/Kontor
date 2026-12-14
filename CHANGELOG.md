@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.102 (2026-12-14 19:50)
+- Investitionen: eigene anlegen – jede Art (Beteiligung, Immobiliengesellschaft, gewährtes Darlehen, Fonds …) aus Konten, Darlehen und Kategorien zusammengesetzt, etwa Anteil und Kapitalkonto einer GbR
+- Investitionen: jedes Konto und jede Kategorie zählt nur in einer Investition; Nicht-Gezähltes wird genannt; Beteiligungen lassen sich ausblenden
+- Investitionen: Liste nach Bereichen mit Summe je Bereich, am iPhone Wert, Ergebnis und Rendite; Felder speichern sich selbst
+- Investitionen: eine gelöschte Immobilie verschwindet sofort aus der Liste
+
 ## 3.18.101 (2026-12-14 19:32)
 - Umsätze & Belege: Verwendungszweck, Umsatzart und Kommentar nicht mehr grau – grau nur Vorgemerktes
 - Oberfläche: braucht der Dienst länger, bleibt dieselbe Seite gedimmt stehen statt schwarzem Ladebildschirm

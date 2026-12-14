@@ -679,6 +679,139 @@ def check_account(case, inv, msg=""):
         case.assertAlmostEqual(sum(inv["results"].values()), inv["result"], 2, msg)
 
 
+def check_your_investments(case, w, data, alone, label):
+    """Your own investments on this world (config "investments", investments.py), drawn at random: the accounts of an area
+    that hold a worth (no cash, no loans) put together in twos and threes, one named again in a later one, one of another area,
+    participations hidden. Each account counts once -- in the first that names it, the later one names it as taken, one of
+    another area as such; what is put together is to the cent what its accounts give each by itself (every line, every
+    year, the worth); a participation in none and not hidden is listed by itself as it is without yours (alone: the
+    investments then), a hidden one not."""
+    rnd = random.Random("yours %r" % (w.seed,))
+    led = w.ledger()
+    config, roles = w.config()
+    areas = core.bereiche_for(led, config)
+    dss = {str(b["id"]): data[b["name"]] for b in areas}
+    ref = lambda k: w.uid[k] + " | " + w.accounts[k][0]
+    by_area = {}
+    for k, v in sorted(w.accounts.items()):
+        if v[2] not in ("cash", "liabilities"):
+            by_area.setdefault(v[1], []).append(k)
+    ivs, mine, n = [], {}, 0
+    for area, ks in sorted(by_area.items()):
+        rnd.shuffle(ks)
+        while ks and rnd.random() < 0.7:
+            m = rnd.choice([1, 2, 3])
+            take, ks = ks[:m], ks[m:]
+            n += 1
+            iv = {"id": "r%d" % n, "name": "Zusammen %d" % n, "kind": rnd.choice(investments.KINDS + ("unbekannt",)),
+                  "area": w.uid[area] if rnd.random() < 0.5 else "", "accounts": [ref(k) for k in take]}
+            mine[iv["id"]] = take
+            ivs.append(iv)
+    extra = {}
+    other = [(iv, k) for iv in ivs if iv.get("area") for k, v in sorted(w.accounts.items())
+             if v[2] not in ("cash", "liabilities") and w.uid[v[1]] != iv["area"]]
+    if other and rnd.random() < 0.6:                      # an account of another area: not counted, named
+        iv, k = rnd.choice(other)
+        iv["accounts"].append(ref(k))
+        extra[iv["id"]] = ("area", k, None)
+    again = [(iv, k) for iv in ivs for k in mine[iv["id"]]]
+    if again and rnd.random() < 0.6:                      # an account named again: counted where it was named first
+        first, k = rnd.choice(again)
+        ivs.append({"id": "r-again", "name": "Noch einmal", "area": w.uid[w.accounts[k][1]], "accounts": [ref(k)]})
+        extra["r-again"] = ("taken", k, first["name"])
+    taken = {k for ks in mine.values() for k in ks}
+    stakes = [k for k, v in sorted(w.accounts.items()) if v[2] == "participations" and k not in taken]
+    hidden = rnd.sample(stakes, min(len(stakes), rnd.choice([0, 1, 2])))
+    cfg = core.merged_config(dict(w.settings(), investments=ivs, investments_hidden=[ref(k) for k in hidden]))
+    got = {i["id"]: i for i in investments.build(led, cfg, dss, areas, dict(roles))}
+    singles = core.merged_config(dict(w.settings(), investments=[{"id": "s:" + k, "name": k, "accounts": [ref(k)]} for k in sorted(taken)],
+                                      investments_hidden=[ref(k) for k in hidden]))
+    one = {i["id"]: i for i in investments.build(led, singles, dss, areas, dict(roles))}
+    at = "%s: yours %s, hidden %s" % (label, {iv["id"]: iv["accounts"] for iv in ivs}, hidden)
+    counted = []
+    for iv in ivs:
+        i = got["investment:" + iv["id"]]
+        msg = "%s, %s" % (at, iv["id"])
+        if any(i["lines"][k]["parts"] for k in investments.CASH) or i["value"] or i["unknown"]:
+            check_account(case, i, msg)
+        else:                                               # nothing booked, nothing worth: nothing gained, nothing lost
+            case.assertEqual((i["own"]["total"], i["paid_in"], i["returned"], i["value"], i["result"], i["multiple"]), (0.0, 0.0, 0.0, 0.0, 0.0, None), msg)
+        case.assertEqual(i["kind"], iv["kind"] if iv.get("kind") in investments.KINDS else "other", msg)
+        if iv["id"] == "r-again":
+            why, k, by = extra["r-again"]
+            case.assertEqual((i["accounts"], i["skipped"]), ([], [{"name": w.accounts[k][0], "why": "taken", "by": by}]), msg)
+            continue
+        ks = mine[iv["id"]]
+        case.assertEqual(i["accounts"], [w.uid[k] for k in ks], msg)
+        case.assertEqual(i["area"], w.uid[w.accounts[ks[0]][1]], msg)
+        if iv["id"] in extra:
+            why, k, _ = extra[iv["id"]]
+            case.assertEqual(i["skipped"], [{"name": w.accounts[k][0], "why": "area"}], msg)
+        else:
+            case.assertEqual(i["skipped"], [], msg)
+        counted += i["accounts"]
+        parts = [one["investment:s:" + k] for k in ks]
+        for key in investments.CASH:
+            case.assertAlmostEqual(i["lines"][key]["total"], sum(x["lines"][key]["total"] for x in parts), 2, "%s %s" % (msg, key))
+            for y, a in i["lines"][key]["years"].items():
+                case.assertAlmostEqual(a, sum(x["lines"][key]["years"].get(y, 0.0) for x in parts), 2, "%s %s %s" % (msg, key, y))
+        case.assertAlmostEqual(i["own"]["total"], sum(x["own"]["total"] for x in parts), 2, msg)
+        if all(x["value"] is not None for x in parts):
+            case.assertAlmostEqual(i["value"], sum(x["value"] for x in parts), 2, msg)
+        else:
+            case.assertIsNone(i["value"], msg)
+    case.assertEqual(len(counted), len(set(counted)), at)          # each account in one only
+    auto = {i["id"] for i in got.values() if i.get("auto")}
+    want = {"account:" + w.uid[k] for k, v in w.accounts.items() if v[2] == "participations" and k not in taken and k not in hidden} & {i["id"] for i in alone}
+    case.assertEqual(auto, want, at)
+
+
+def check_categories_once(case, w, data, label):
+    """Investments of categories alone (config "investments"), drawn from the world's categories at random -- one named twice,
+    one above another's: each payment counts in one only, in the one that names its category most closely, the one named
+    again is said as taken -- and none is lost: together, line by line to the cent, what one investment naming them all counts."""
+    rnd = random.Random("categories %r" % (w.seed,))
+    led = w.ledger()
+    config, roles = w.config()
+    areas = core.bereiche_for(led, config)
+    dss = {str(b["id"]): data[b["name"]] for b in areas}
+    seen = {}
+    for _, k, _, _, x in w.txs:
+        parts = [p for p in str((x or {}).get("cat") or "").split("\\") if p]
+        for d in range(1, len(parts) + 1):
+            seen.setdefault(w.accounts[k][1], set()).add("\\".join(parts[:d]))
+    ivs = []
+    for area, cats in sorted(seen.items()):
+        cats = sorted(cats)
+        for n in range(rnd.choice([1, 2, 3])):
+            pick = rnd.sample(cats, min(len(cats), rnd.choice([1, 2])))
+            ivs.append({"id": "c-%s-%d" % (area, n), "name": "Kategorien %s %d" % (area, n), "area": w.uid[area], "categories": pick})
+    by_area = {}
+    for iv in ivs:
+        by_area.setdefault(iv["area"], []).append(iv)
+    cover = []                                          # per area one naming them all: each chosen one not below another chosen
+    for bid, group in by_area.items():
+        chosen = sorted({c for iv in group for c in iv["categories"]})
+        top = [c for c in chosen if not any(c.startswith(o + "\\") for o in chosen if o != c)]
+        cover.append({"id": "all-" + bid, "name": "Alle " + bid, "area": bid, "categories": top})
+    got = {i["id"]: i for i in investments.build(led, core.merged_config(dict(w.settings(), investments=ivs)), dss, areas, dict(roles))}
+    whole = {i["id"]: i for i in investments.build(led, core.merged_config(dict(w.settings(), investments=cover)), dss, areas, dict(roles))}
+    at = "%s: categories %s" % (label, {iv["id"]: iv["categories"] for iv in ivs})
+    for bid, group in by_area.items():
+        mine = [got["investment:" + iv["id"]] for iv in group]
+        for i in mine:
+            check_account(case, i, "%s, %s" % (at, i["name"]))
+        named = []
+        for iv, i in zip(group, mine):                  # a category named before (by another): said as taken, not counted
+            want = [c for c in dict.fromkeys(core.norm_cat(c) for c in iv["categories"]) if c.casefold() in named]
+            case.assertEqual([x["name"] for x in i["skipped"] if x["why"] == "taken"], want, "%s, %s" % (at, i["name"]))
+            named += [c.casefold() for c in i["categories"]]
+        for key in investments.CASH:
+            names = [p["name"] for i in mine for p in i["lines"][key]["parts"]]
+            case.assertEqual(len(names), len(set(names)), "%s: %s counted twice in %s" % (at, key, names))
+            case.assertAlmostEqual(sum(i["lines"][key]["total"] for i in mine), whole["investment:all-" + bid]["lines"][key]["total"], 2, "%s %s" % (at, key))
+
+
 def section_total(ds, *names):
     return round(sum(v for s in ds["cashflow"]["sections"] if s["name"] in names for z in s["rows"] for v in z["amounts"].values()), 2)
 
@@ -962,6 +1095,8 @@ class RandomWorlds(unittest.TestCase):
                     self.assertAlmostEqual(own, into, 2, at)
                     worth = next(r["amounts"][max(r["amounts"])] for r in ds["balance"]["rows"] if r["id"] == i["account"])
                     self.assertAlmostEqual(i["value"], worth, 2, at)
+                check_your_investments(self, w, data, inv, "seed %d (%s)" % (seed, w.describe()))
+                check_categories_once(self, w, data, "seed %d (%s)" % (seed, w.describe()))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------

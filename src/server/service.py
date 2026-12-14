@@ -54,6 +54,7 @@ import realestate
 import security_names
 import history_import
 import categorize
+import investments
 import updates
 import changelog
 import pyboot
@@ -3289,7 +3290,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/c
                        "/api/bookings/plan", "/api/bookings/restore", "/api/bookings/refresh", "/api/run", "/api/report", "/api/report/rebuild",
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
-                       "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate",
+                       "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments",
                        "/api/assistant/ask", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
                        "/api/assistant/listen", "/api/assistant/transcribe", "/api/assistant/attach", "/api/assistant/chats/delete", "/api/assistant/undo",
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
@@ -6495,6 +6496,8 @@ def make_handler(app: App):
                 return self._kategorien(path, body, local)
             if path in ("/api/properties", "/api/properties/calculate"):
                 return self._immobilien(path, body, mac)
+            if path == "/api/investments":
+                return self._investments(body)
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
             if path == "/api/report/rebuild":
@@ -6929,6 +6932,119 @@ def make_handler(app: App):
                 return self._json(200, dict(res, ok=True, report=ok, text=err))
             return self._json(404, {"error": "unknown"})
 
+        @staticmethod
+        def _holds(item: dict) -> Tuple[List[str], List[str]]:
+            """The accounts an investment or property names: what holds its worth, what it owes (refs)."""
+            ok = lambda r: isinstance(r, str) and r.strip()
+            worth = [r for r in [item.get("property_account")] + list(item.get("accounts") or []) if ok(r)]
+            owes = [r for r in list((item.get("loan_accounts") or {}).values()) + list(item.get("loans") or []) if ok(r)]
+            return worth, owes
+
+        def _parts(self, cfg: dict, body: dict, item: dict, me: str, was: Optional[List[str]] = None) -> None:
+            """What an investment is made of, as sent (only the fields sent): the accounts that hold its worth, its loans -- each
+            an account MoneyMoney knows, not a group, in no other investment or property -- and its categories (texts). A
+            property's account and loan accounts (already set on `item`; `was`: the refs it named before) are held to the same.
+            Only what is new is held to it: a clash from before (a hand-edited configuration) does not stop another change.
+            ValueError names what does not pass; nothing is set then."""
+            got = {}
+            for f in ("accounts", "loans", "categories"):
+                if f not in body:
+                    continue
+                v = body[f]
+                if not isinstance(v, list) or not all(isinstance(x, str) for x in v) or len(v) > 200:
+                    raise ValueError(tr("s_investition_liste_ungueltig"))
+                got[f] = list(dict.fromkeys(x.strip() for x in v if x.strip() and len(x) <= 500))
+            uid = lambda ref: str(ref).split("|")[0].strip()
+            before = {uid(r) for r in (was if was is not None else sum(self._holds(item), []))}
+            worth, owes = self._holds(dict(item, **got))
+            new = [r for r in worth + owes if uid(r) not in before]
+            led = app.ledger
+            for ref in new:
+                if led is not None:
+                    try:
+                        a = led.resolve(ref)
+                    except KeyError:
+                        raise ValueError(tr("s_konto_s_nicht_gefunden") % ref.split("|")[-1].strip())
+                    if a.group:
+                        raise ValueError(tr("s_investition_keine_gruppe") % a.name)
+            # each account in one investment only: its worth or debt counted twice would be counted twice in the sums
+            held = {}
+            for im in cfg.get("real_estate") or []:
+                if isinstance(im, dict) and "property:%s" % im.get("id") != me:
+                    held.update({uid(r): str(im.get("name") or "") for r in sum(self._holds(im), [])})
+            for iv in cfg.get("investments") or []:
+                if isinstance(iv, dict) and "investment:%s" % iv.get("id") != me:
+                    held.update({uid(r): str(iv.get("name") or "") for r in sum(self._holds(iv), [])})
+            for ref in new:
+                if uid(ref) in held:
+                    raise ValueError(tr("s_konto_gehoert_zu") % (ref.split("|")[-1].strip(), held[uid(ref)]))
+            if {uid(r) for r in new} & set(map(uid, worth)) & set(map(uid, owes)):
+                raise ValueError(tr("s_investition_wert_und_darlehen"))
+            item.update(got)
+
+        def _investments(self, body: dict):
+            """Your investments other than properties (config "investments", investments.py): create, change, delete; and a
+            participation not listed on its own (hide) or again (show)."""
+            cfg = copy.deepcopy(app.config)
+            lst = cfg.setdefault("investments", [])
+            act = str(body.get("action") or "")
+            iv = next((x for x in lst if isinstance(x, dict) and str(x.get("id")) == str(body.get("id"))), None)
+            areas = {str(b["id"]) for b in bereiche_for(app.ledger, cfg)} if app.ledger is not None else None
+            if act in ("hide", "show"):
+                ref = body.get("account")
+                if not isinstance(ref, str) or not ref.split("|")[0].strip() or len(ref) > 500:
+                    return self._json(400, {"error": tr("s_investition_liste_ungueltig")})
+                u = ref.split("|")[0].strip()
+                if act == "hide" and app.ledger is not None:          # (hidden: an account MoneyMoney knows -- shown again: any)
+                    try:
+                        if app.ledger.resolve(ref).group:
+                            return self._json(400, {"error": tr("s_investition_keine_gruppe") % ref.split("|")[-1].strip()})
+                    except KeyError:
+                        return self._json(400, {"error": tr("s_konto_s_nicht_gefunden") % ref.split("|")[-1].strip()})
+                cfg["investments_hidden"] = [x for x in cfg.get("investments_hidden") or [] if x.split("|")[0].strip() != u] + ([ref] if act == "hide" else [])
+                app.save_config(cfg)
+                log.info("Investment list: an account %s", "hidden" if act == "hide" else "shown again")
+                ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
+                return self._json(200, {"ok": True, "report": ok})
+            if act == "create":
+                nums = [int(m.group(1)) for m in (re.fullmatch(r"iv(\d+)", str(x.get("id") or "")) for x in lst if isinstance(x, dict)) if m]
+                iv = {"id": "iv%d" % (max(nums + [0]) + 1), "name": tr("s_neue_investition"), "kind": "participation", "area": "",
+                      "accounts": [], "loans": [], "categories": [], "notes": ""}
+                lst.append(iv)
+            elif iv is None:
+                return self._json(404, {"error": tr("s_investition_nicht_gefunden")})
+            elif act == "delete":
+                lst.remove(iv)
+                app.save_config(cfg)
+                log.info("Investment deleted")
+                ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
+                return self._json(200, {"ok": True, "report": ok})
+            elif act != "update":
+                return self._json(400, {"error": tr("s_unbekannte_aktion")})
+            for f, most in (("name", 200), ("notes", 4000)):
+                if f in body:
+                    if not isinstance(body[f], str) or len(body[f]) > most:
+                        return self._json(400, {"error": tr("s_investition_text_ungueltig")})
+                    iv[f] = body[f].strip() if f == "name" else body[f]
+            if not iv.get("name"):
+                iv["name"] = tr("s_neue_investition")
+            if "kind" in body:
+                if body["kind"] not in investments.KINDS:
+                    return self._json(400, {"error": tr("s_investition_art_unbekannt")})
+                iv["kind"] = body["kind"]
+            if "area" in body:
+                if not isinstance(body["area"], str) or (areas is not None and body["area"] not in areas):
+                    return self._json(400, {"error": tr("s_investition_bereich_unbekannt")})
+                iv["area"] = body["area"]
+            try:
+                self._parts(cfg, body, iv, "investment:%s" % iv["id"])
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            app.save_config(cfg)
+            log.info("Investment %s: %s", iv["id"], act)
+            ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="investments") if app.ledger is not None else (False, None)
+            return self._json(200, {"ok": True, "investment": iv, "report": ok})
+
         def _immobilien(self, path: str, body: dict, local: bool = True):
             if path == "/api/properties/calculate":
                 if not isinstance(body.get("inputs") or {}, dict):
@@ -6952,8 +7068,11 @@ def make_handler(app: App):
                 lst.remove(im)
                 app.save_config(cfg)
                 log.info("Property deleted")
-                return self._json(200, {"ok": True})
+                # the report anew: else the list of investments shows it until the next run
+                ok, _ = app.rebuild_report(wait=bool(body.get("wait")), grund="property") if app.ledger is not None else (False, None)
+                return self._json(200, {"ok": True, "report": ok})
             if aktion in ("create", "update"):
+                was = sum(self._holds(im), [])                 # (what it named before: only what is new must be free)
                 for k in ("name", "area", "category", "property_account", "notes"):
                     if k in body:
                         im[k] = body[k]
@@ -6961,6 +7080,10 @@ def make_handler(app: App):
                     im["in_planning"] = bool(body["in_planning"])
                 if isinstance(body.get("loan_accounts"), dict):
                     im["loan_accounts"] = {str(k): v for k, v in body["loan_accounts"].items()}
+                try:                                    # more that belongs to it: accounts, loans, categories
+                    self._parts(cfg, body, im, "property:%s" % im.get("id"), was)
+                except ValueError as e:
+                    return self._json(400, {"error": str(e)})
             elif aktion == "calc_save":
                 k = body.get("calc") or {}
                 eing = k.get("inputs") or {}
