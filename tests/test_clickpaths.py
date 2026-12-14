@@ -91,6 +91,9 @@ FOUND_CLICKS += [698758319, 181361988, 301284737, 264111750, 950949023]     # 3.
                                 # past the edge of the sidebar's scrolling list taken for covered; a column's edge held to the dragged one
                                 # alone; widths measured while a side window slid; the table fitting its room a frame later; a row
                                 # referred to, then another account chosen in the list beside it
+FOUND_CLICKS += [58409816, 960437793, 522754222, 335551980, 33017921, 231945825]     # 3.18.84 (the night of 3.18.48): "Empfohlene
+                                # Kategorien" beside the assistant wider than its card; a name its own box cuts with "…" taken as under
+                                # its cell (WebKit, fixed in 3.18.80); a filter's panel pushed out of the window as the page moved (3.18.74)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -1353,6 +1356,13 @@ class Walk:
         """The assistant's panel opened or closed beside the page (the page gets narrower)."""
         if not self.js("typeof asOn === 'function' && asOn() && S.tab !== 'assistant'"):
             return self.do_scroll()
+        # now and then "Empfohlene Kategorien" (Konten & Regeln → Cashflow-Positionen) opened first: its card narrower or wider with
+        # the panel -- the recommendations wrap only where they do not fit on one line (a night, 3.18.48: the table beside the card);
+        # drawn apart from the walk (every other case walks as it did)
+        if (self.c.seed not in FOUND_CLICKS and self.js("(() => { const k = document.querySelector('details.kb'); return !!k && !k.open && !!k.getClientRects().length; })()")
+                and random.Random("kb %d %d" % (self.c.seed, self.n)).random() < 0.5):
+            self.note("Empfohlene Kategorien auf")
+            self.js("document.querySelector('details.kb > summary').click()"); self.pg.wait_for_timeout(150)
         self.note("Assistent " + ("zu" if self.js("AS.open") else "auf"))
         loc = self.pg.locator("#assist-btn")
         if self.js("!!document.querySelector('#assist-btn').getClientRects().length"):

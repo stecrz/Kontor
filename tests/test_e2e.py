@@ -11228,6 +11228,8 @@ class PageLogicBrowserTest(unittest.TestCase):
         except ImportError:
             self.skipTest("playwright fehlt")
         d, store, app, srv = self._open()
+        import test_assistant as TA
+        TA.install(app)                   # (its panel beside the page)
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
         geo = """() => { const t = document.querySelector('.kb-table'), card = document.querySelector('details.kb'), cs = getComputedStyle(card),
             room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), lines = el => { const r = document.createRange(); r.selectNodeContents(el);
@@ -11257,11 +11259,59 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.evaluate("""kbRefresh((window.KB0 = window.KB0 || KB_EFF.slice()).flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: 'Privat / ' + r.path + ' / Sammelposten ' + i}))))""")
                 g = pg.evaluate(geo)
                 self.assertTrue(set(g["yours"]) == {1} or g["table"] >= g["room"] - 1, g); self.assertLessEqual(g["over"], 0, g)
+                # the assistant beside it at 1280 px: the card narrower than the recommendations on one line -- they wrap too, the
+                # table as wide as the card; closed again, all on one line (a night, 3.18.48: 607 px in 594 px, beside the card)
+                pg.evaluate("kbRefresh(window.KB0)"); pg.set_viewport_size({"width": 1280, "height": 800})
+                rec = """() => [...document.querySelectorAll('.kb-table tbody tr:not(.kb-sec)')].map(r => { const g = document.createRange(); g.selectNodeContents(r.cells[1]);
+                    const ys = [...g.getClientRects()].filter(x => x.width > 0).map(x => x.bottom).sort((a, b) => a - b);          // (lines: bottoms 6 px apart -- the "?" sits a little higher)
+                    return ys.filter((y, i) => !i || y - ys[i - 1] > 6).length; })"""
+                for shown in (True, False):
+                    pg.evaluate("asShow(%s)" % ("true" if shown else "false"))
+                    until(pg, "document.body.classList.contains('as-open') === %s" % ("true" if shown else "false")); pg.wait_for_timeout(500)
+                    g, lines = pg.evaluate(geo), pg.evaluate(rec)
+                    self.assertLessEqual(g["table"], g["room"] + 0.5, (shown, g)); self.assertLessEqual(g["over"], 0, (shown, g))
+                    if shown:
+                        self.assertLess(g["room"], 700, g); self.assertGreater(max(lines), 1, g); self.assertGreaterEqual(g["table"], g["room"] - 1, g)
+                    else:
+                        self.assertGreater(g["room"], 900, g); self.assertEqual(set(lines), {1}, g)
                 # narrower: inside the card, nothing beside it (your names wrap only now)
                 for vp in ({"width": 900, "height": 820}, {"width": 390, "height": 844}):
                     pg.set_viewport_size(vp); pg.wait_for_timeout(300)
                     g = pg.evaluate(geo)
                     self.assertLessEqual(g["table"], g["room"] + 0.5, (vp, g)); self.assertLessEqual(g["over"], 0, (vp, g)); self.assertLessEqual(g["page"], 0, (vp, g))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            self._close(d, app, srv)
+
+    def test_a_long_scenario_name_stays_in_the_row(self):
+        """Immobilie → Kalkulation: a scenario's long name in its menu no wider than the row -- cut with "…" -- the page never
+        sideways on the iPhone (a night's world with long names: 519 px at 390 px); on the Mac the whole name where it fits."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        name = "Basisrechnung mit vorsichtigen Annahmen zur Mietentwicklung"
+        geo = """() => { const s = document.querySelector('#im-kalk'), b = s.getBoundingClientRect(), row = s.closest('.row').getBoundingClientRect();
+            return {left: b.left, right: b.right, row: row.right, page: document.documentElement.scrollWidth - document.documentElement.clientWidth, text: s.selectedOptions[0].text}; }"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 860}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pid = pg.evaluate("async () => { const r = await api('/api/properties', {action: 'create', name: 'Haus', area: S.CFG.areas[0].id}); S.CFG = await api('/api/config'); return r.property.id; }")
+                pg.evaluate("location.hash = '#properties/%s'" % pid); pg.wait_for_selector("#im-kalk-new")
+                pg.once("dialog", lambda dl: dl.accept(name)); pg.click("#im-kalk-new")
+                until(pg, "!!document.querySelector('#im-kalk') && document.querySelector('#im-kalk').selectedOptions[0].text.startsWith(%s)" % json.dumps(name))
+                g = pg.evaluate(geo)
+                self.assertGreater(g["right"] - g["left"], 400, g); self.assertLessEqual(g["right"], g["row"] + 0.5, g); self.assertLessEqual(g["page"], 0, g)
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)
+                g = pg.evaluate(geo)
+                self.assertLessEqual(g["right"], g["row"] + 0.5, g); self.assertLessEqual(g["right"], 390, g); self.assertLessEqual(g["page"], 0, g)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

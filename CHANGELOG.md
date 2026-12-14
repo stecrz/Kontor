@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.84 (2026-12-14 14:26)
+- Konten & Regeln: „Empfohlene Kategorien“ neben dem Assistenten in der Karte
+- Immobilie: langer Szenario-Name am iPhone in der Zeile
+- Entwicklung: Fälle der Nacht als feste Klickpfade, Assistent neben „Empfohlene Kategorien“
+
 ## 3.18.83 (2026-12-14 03:34)
 - Umsätze & Belege: Rechtsklick auf einen Umsatz – Details, Auswählen, Beleg, Nach diesem Namen suchen, Gegenbuchung
 - Umsätze & Belege: Suche mit -wort (ausschließen) und a | b (eins von beiden)

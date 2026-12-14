@@ -6058,7 +6058,7 @@ function vImmobilie(id) {
 }
 function vImmoKalk(im, k) {
   const kalks = im.calcs || [];
-  let h = `<div class="row tight"><label>${t('szenario')} <select id="im-kalk" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
+  let h = `<div class="row tight"><label class="im-kalk-l">${t('szenario')} <select id="im-kalk" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${kalks.map(x => `<option value="${esc(x.id)}" ${x.id === IM.kalk ? 'selected' : ''}>${esc(x.name)}${x.active ? ` (${t('aktiv')})` : ''}</option>`).join('')}${!kalks.length ? `<option value="">${t('keine_2')}</option>` : ''}</select></label>
     <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}</div>`;
   if (!IM.edit) return h + `<div class="note">${t('noch_keine_kalkulation_kalkulation_anl')}</div>`;
   const e = IM.edit;
@@ -7594,6 +7594,20 @@ function kbRefresh(eff) {
     try { localStorage.setItem('kontor.kbSide', b.dataset.side); } catch (e) { /* storage blocked: this view only */ }
     kbRefresh();
   }));
+  const card = body.closest('details.kb'); if (KB_RO && card) { KB_RO.disconnect(); KB_RO.observe(card); }
+  kbFit();
+}
+// the recommendations on one line, where the card has room for it; where it is narrower (the assistant beside it, a narrow
+// window -- 607 px in 594 px at 1280 px with the assistant open, a night, 3.18.48) they wrap too, the table as wide as the card.
+// Measured on one line again at each new width of the card and when it opens
+const KB_RO = typeof ResizeObserver === 'function' ? new ResizeObserver(onResizeFrame(() => kbFit())) : null;
+function kbFit() {
+  const card = $('details.kb'), tb = card && $('.kb-table', card); if (!tb || !card.open) return;
+  if (tb.dataset.fit === String(card.clientWidth)) return;
+  tb.classList.remove('kb-tight');
+  const cs = getComputedStyle(card), room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  tb.classList.toggle('kb-tight', tb.getBoundingClientRect().width > room + 0.5);
+  tb.dataset.fit = String(card.clientWidth);
 }
 // an account money can go into without a counter-booking there: an asset (a depot, a pension plan, a participation, a
 // property ...) -- never a bank account, where money arrives as a booking (report.py: takes)
