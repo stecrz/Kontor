@@ -130,6 +130,10 @@ input[type=checkbox], input[type=radio] { accent-color:var(--check); }      /* a
 .side nav a .nbadge.n { width:auto; min-width:18px; max-width:34px; height:18px; padding:0 5px; border-radius:9px; box-sizing:border-box; color:var(--accent-ink); font-size:11px; font-weight:700; line-height:18px; text-align:center; font-variant-numeric:tabular-nums; }
 .loading { padding:40px 20px; color:var(--muted); font-size:14px; text-align:center; }
 .loading .note { font-size:12px; margin-top:10px; color:var(--faint); }
+/* the same page drawn anew while the service is slow: it stays, dimmed and still, what it waits for above it (app.js: route) --
+   over the table's sticky headings (4), under the bar on top (6) */
+#main.busy > :not(.loading) { opacity:.45; pointer-events:none; transition:opacity .2s; } #main.busy { cursor:progress; }
+.loading.over { position:fixed; left:50%; top:45%; transform:translate(-50%, -50%); z-index:5; width:max-content; max-width:min(560px, calc(100vw - 32px)); padding:16px 22px; background:var(--head); border:1px solid var(--line-2); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.22); }
 .spin { display:inline-block; width:16px; height:16px; border:2px solid var(--faint); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-3px; margin-right:8px; }
 @keyframes spin { to { transform:rotate(360deg); } }
 button.busy { position:relative; color:transparent !important; pointer-events:none; }

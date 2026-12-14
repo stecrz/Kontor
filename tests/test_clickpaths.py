@@ -245,6 +245,11 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   const lo = Math.max(wr.top + t.tHead.offsetHeight, 0), hi = Math.min(wr.bottom, innerHeight), a = drawn[0], z = drawn[drawn.length - 1];
   if (UMS.hits && hi - lo > 40 && (!a || (+a.dataset.i > 0 && a.getBoundingClientRect().top > lo + 1) || (+z.dataset.i < UMS.hits - 1 && z.getBoundingClientRect().bottom < hi - 1)))
     out.push('Zeilen im Blick nicht gezeichnet: ' + (a ? a.dataset.i + '–' + z.dataset.i : 'keine') + ' bei ' + Math.round(lo) + '–' + Math.round(hi) + ' px');
+  // every cell in the text's own colour, the purpose too (it was grey) -- grey only a pending row
+  const hue = (r, k) => { const c = r && r.querySelector('td.c-' + k); return c ? getComputedStyle(c).color : null; };
+  const plain = drawn.find(r => r.dataset.id && !r.classList.contains('pending')), pend = drawn.find(r => r.dataset.id && r.classList.contains('pending')), base = hue(plain, 'date');
+  if (base) ['entity', 'account', 'name', 'purpose', 'booking_text', 'e2e', 'comment', 'category'].forEach(k => { const v = hue(plain, k); if (v && v !== base) out.push('Spalte ' + k + ' in ' + v + ' statt ' + base); });
+  if (base && pend && hue(pend, 'purpose') === base) out.push('vorgemerkte Zeile ' + pend.dataset.id + ' nicht grau');
   return out.slice(0, 4); })()"""
 
 # Konten & Regeln → "Empfohlene Kategorien", open: as wide as its rows need, up to the whole card -- all of your categories, one
@@ -733,6 +738,10 @@ class Walk:
             self.problem("Kontenliste: %s" % x)
         for x in self.js(KB_TABLE):
             self.problem("Empfohlene Kategorien: %s" % x)
+        # drawn: nothing left dimmed from a slow redraw of the same page, nor its note over it (route: unbusy)
+        dim = self.js("[document.querySelector('#main').classList.contains('busy'), document.querySelectorAll('#main .loading.over').length]")
+        if dim != [False, 0]:
+            self.problem("Seite gedimmt geblieben: %s" % (dim,))
         if self.c.shell:
             self.band()
         # a link into the help that leads where the "?" beside the page's title leads says nothing more (a warning may link on)

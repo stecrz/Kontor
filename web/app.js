@@ -6609,6 +6609,7 @@ const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.f
 const umsBalBelow = () => !!UMS.balance_column && umsNarrow() && umsColChosen(UMS_COL.balance);          // chosen, on a narrow screen: below the amount
 const FDs = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // the date with the year in two digits
 const umsDate = d => d ? `<span class="d-l">${FD(d)}</span><span class="d-s">${FDs(d)}</span>` : '';
+// every cell in the text's own colour -- grey only a pending row (as MoneyMoney shows it: app.css, tr.pending)
 function umsCell(c, u, shown) {
   switch (c.k) {
     case 'date': return `<td class="small c-date"${u.booked_count === false ? ` title="${esc(t('vorgemerkt'))}"` : ''}>${umsDate(u.date)}</td>`;
@@ -6616,11 +6617,11 @@ function umsCell(c, u, shown) {
     case 'entity': return `<td class="small c-entity">${esc(BN(u.entity))}</td>`;
     case 'account': return `<td class="small ums-acc c-account">${esc(u.account_name)}</td>`;
     case 'name': return `<td class="ums-name c-name">${esc(u.name)}${shown.has('account') || umsOneAcc(S.uf) ? '' : `<div class="small muted ums-acc-m">${esc(u.account_name)}</div>`}</td>`;
-    case 'purpose': return `<td class="small muted ums-purpose c-purpose">${esc(u.purpose)}</td>`;
-    case 'booking_text': return `<td class="small muted c-booking_text">${esc(u.booking_text)}</td>`;
+    case 'purpose': return `<td class="small ums-purpose c-purpose">${esc(u.purpose)}</td>`;
+    case 'booking_text': return `<td class="small c-booking_text">${esc(u.booking_text)}</td>`;
     case 'e2e': return `<td class="small mono c-e2e">${esc(u.e2e)}</td>`;
     case 'counter_iban': return `<td class="small mono c-counter_iban">${esc(/^[A-Z]{2}\d{2}/.test(u.counter_iban || '') ? IBAN_FMT(u.counter_iban) : u.counter_iban)}</td>`;
-    case 'comment': return `<td class="small muted c-comment">${esc(u.comment)}</td>`;
+    case 'comment': return `<td class="small c-comment">${esc(u.comment)}</td>`;
     case 'amount': return `<td class="num c-amount ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${shown.has('_balBelow') && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>`;
     case 'balance': return `<td class="num small ums-bal c-balance${u.balance_after < 0 ? ' neg' : ''}">${u.balance_after == null ? '' : FCur(u.balance_after, u.currency)}</td>`;
     case 'category': return `<td class="small c-category" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td>`;
@@ -9131,7 +9132,13 @@ async function route() {
   asLayout();
   const main = $('#main');
   const myRoute = ++ROUTE_SEQ;
-  const slow = setTimeout(() => { if (ROUTE_SEQ === myRoute) mainSet(`<div class="loading"><span class="spin"></span>${t('0_wird_geladen', esc(TITLES[S.tab] || ''))}<div class="note">${t('der_dienst_antwortet_noch_nicht')}</div></div>`); }, 400);
+  // the service slow to answer: what it is waiting for -- the same page drawn anew (a filter or order changed, a row changed) keeps
+  // standing, dimmed and still, with it on top (blanked, it read as a black screen with thousands of rows); another page: it alone
+  const slow = setTimeout(() => { if (ROUTE_SEQ !== myRoute) return;
+    const says = `<span class="spin"></span>${t('0_wird_geladen', esc(TITLES[S.tab] || ''))}<div class="note">${t('der_dienst_antwortet_noch_nicht')}</div>`;
+    if (sameTab && main.firstElementChild && !$('.loading:not(.over)', main)) { if (!main.classList.contains('busy')) { main.classList.add('busy'); main.insertAdjacentHTML('beforeend', `<div class="loading over" role="status">${says}</div>`); } }          // (one asked anew meanwhile: the same)
+    else mainSet(`<div class="loading">${says}</div>`); }, 400);
+  const unbusy = () => { main.classList.remove('busy'); $$('.loading.over', main).forEach(o => o.parentNode.removeChild(o)); };
   try {
     let h = '';
     if (S.tab === 'overview') h = await vUebersicht();
@@ -9152,6 +9159,7 @@ async function route() {
     clearTimeout(slow);
     if (ROUTE_SEQ !== myRoute) return;          // inzwischen woanders hin geklickt
     NAV.shown = step;
+    unbusy();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
     mainSet(sameTab ? `<div>${h}</div>` : `<div class="fade">${h}</div>`);          // the same page again (a row opened): in place, no fade-in (it moves it)
@@ -9183,14 +9191,14 @@ async function route() {
     const own = !back && (led || main.contains(document.activeElement));          // (gone back or forward to: where the step stood, always)
     if ((sameTab || !own) && pageY() !== y1) pageTo(y1);
     if (!sameTab && !own) holdPlace(y1);
-  } catch (e) { clearTimeout(slow); if (ROUTE_SEQ === myRoute && e.message !== t('nicht_angemeldet')) mainSet(`<div class="banner err">${esc(e.message)} <button class="small secondary" id="route-retry">${t('erneut_versuchen')}</button></div>`); const rb = $('#route-retry', main); if (rb) rb.addEventListener('click', () => route()); }
+  } catch (e) { clearTimeout(slow); if (ROUTE_SEQ === myRoute) unbusy(); if (ROUTE_SEQ === myRoute && e.message !== t('nicht_angemeldet')) mainSet(`<div class="banner err">${esc(e.message)} <button class="small secondary" id="route-retry">${t('erneut_versuchen')}</button></div>`); const rb = $('#route-retry', main); if (rb) rb.addEventListener('click', () => route()); }
 }
 let ROUTE_SEQ = 0;
 // the page drawn anew: its charts' observers off in the same step that takes their parts away -- left on, they watch parts no
 // longer in the page, and when the page is swapped while the browser delivers sizes (WebKit runs what a finished request
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
-function mainSet(html) { [BCH, LC, CF].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); $('#main').innerHTML = html; }
+function mainSet(html) { [BCH, LC, CF].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
 const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
 const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking

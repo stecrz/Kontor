@@ -11436,6 +11436,27 @@ class PageLogicBrowserTest(unittest.TestCase):
                       +cs(r.querySelector('td.c-date')).fontWeight < 600, !!document.querySelector('#ums-table th.ums-bal'),
                       [...document.querySelectorAll('#ums-table tbody td.c-date')].every(td => td.scrollWidth <= td.clientWidth + 1)]; })()""")
                 self.assertEqual(look, [1, True, True, False, True])          # (the date never cut: the short form where the long one does not fit)
+                # every cell in the text's own colour, the purpose too (it was grey) -- grey only a pending row
+                hue = """(() => { const r = [...document.querySelectorAll('#ums-rows tr[data-id]:not(.pending)')].find(r => (r.querySelector('td.c-purpose') || {}).textContent),
+                    c = el => getComputedStyle(el).color, td = k => r.querySelector('td.c-' + k);
+                    const plain = ['purpose', 'date', 'account', 'name', 'category'].map(td).filter(Boolean).map(c); r.classList.add('pending');
+                    const grey = c(td('purpose')); r.classList.remove('pending'); return [plain, grey, c(document.querySelector('.ums-hits'))]; })()"""
+                plain, grey, muted = pg.evaluate(hue)
+                self.assertGreaterEqual(len(plain), 4); self.assertEqual(len(set(plain)), 1, plain); self.assertEqual(grey, muted); self.assertNotEqual(grey, plain[0])
+                # the same page drawn anew while the service is slow: it stays, dimmed, the note above it -- never blanked; drawn: as
+                # before; another page while it is slow: the note alone (as ever)
+                slow = """ms => { const a0 = api; window.__slowApi = a0; api = async (...a) => { if (String(a[0]).startsWith('/api/transactions')) await new Promise(r => setTimeout(r, ms)); return a0(...a); }; }"""
+                pg.evaluate(slow, 1500); pg.evaluate("() => { window.__r = route(); }")          # (not awaited here)
+                until(pg, "!!document.querySelector('#main .loading.over')")
+                self.assertEqual(pg.evaluate("[document.querySelector('#main').classList.contains('busy'), !!document.querySelector('#ums-table'), document.querySelector('#main .loading.over').innerText.split('\\n')[0].trim(), getComputedStyle(document.querySelector('#main > :first-child')).pointerEvents]"),
+                                 [True, True, "Umsätze & Belege wird geladen …", "none"])
+                pg.evaluate("window.__r"); until(pg, "!document.querySelector('#main .loading') && !!document.querySelector('#ums-table')")
+                self.assertEqual(pg.evaluate("[document.querySelector('#main').classList.contains('busy'), document.querySelectorAll('#main .loading').length]"), [False, 0])
+                pg.evaluate("location.hash = '#categories'"); until(pg, "S.tab === 'categories' && !document.querySelector('#main .loading')"); quiet(pg)
+                pg.evaluate("location.hash = '#transactions'"); until(pg, "!!document.querySelector('#main > .loading:not(.over)')")
+                self.assertFalse(pg.evaluate("!!document.querySelector('#ums-table') || document.querySelector('#main').classList.contains('busy')"))
+                until(pg, "!!document.querySelector('#ums-table') && !document.querySelector('#main .loading')")
+                pg.evaluate("() => { api = window.__slowApi; }"); quiet(pg)          # (a function returned would be called)
                 # in parts (here of 5 rows): the rows in view and just beyond them loaded, not all; the table as tall as all of them;
                 # scrolled to its end -- the last rows, in the order kept, as the service has them at their place; back to its start
                 pg.evaluate("UMS_PART = 5; route()"); until(pg, "!document.querySelector('#ums-rows .vs-wait')"); quiet(pg)

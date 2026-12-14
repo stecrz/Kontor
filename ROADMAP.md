@@ -1077,6 +1077,12 @@ anhängen – nie löschen.
   Zeilen kommen in Teilen aus einer im Dienst festgehaltenen Trefferliste, sodass sie lückenlos zusammenpassen und Filtern und
   Sortieren nicht je Teil neu laufen; Sortieren, Haken „alle“ und Exporte arbeiten weiter im Dienst über alle Treffer; am Mac
   füllt die Liste das Fenster und scrollt für sich, statt halb unter dem Fensterrand zu liegen)
+- **Umsätze & Belege: nur Vorgemerktes grau, kein schwarzer Ladebildschirm** (Nutzer, 2026-12-14, zu 3.18.92): Mit Tausenden
+  Umsätzen stockte die Liste, beim Scrollen erschien der schwarze Ladebildschirm; gewünscht: begrenzte Tabelle, weitere über Seiten
+  oder einen Knopf, Auswahl aller per Haken. Der Verwendungszweck nicht grau, sondern wie Konto und Kategorie – grau nur vorgemerkte
+  Umsätze. (umgesetzt in 3.18.101: die Begrenzung leistet schon die Liste aus 3.18.96 – keine Seiten darüber, sie hätte die Liste über
+  alle Treffer wieder zerteilt; Verwendungszweck, Umsatzart und Kommentar nicht mehr grau; braucht der Dienst länger, bleibt
+  dieselbe Seite gedimmt mit dem Hinweis darüber stehen statt schwarz)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

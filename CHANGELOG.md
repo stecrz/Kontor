@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.101 (2026-12-14 19:32)
+- Umsätze & Belege: Verwendungszweck, Umsatzart und Kommentar nicht mehr grau – grau nur Vorgemerktes
+- Oberfläche: braucht der Dienst länger, bleibt dieselbe Seite gedimmt stehen statt schwarzem Ladebildschirm
+
 ## 3.18.100 (2026-12-14 19:04)
 - Bereiche: Rechtsform aus einer Liste (Privatperson, Personengesellschaft vermögensverwaltend/gewerblich, Kapitalgesellschaft, Stiftung/Verein) statt privat/Gesellschaft
 - Bereiche: Name belegt nur vor, es gilt die gespeicherte Rechtsform
