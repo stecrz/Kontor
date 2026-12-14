@@ -256,6 +256,11 @@ anhängen – nie löschen.
   Arbeit des Modells selbst (jedes Token kostet so viel Zeit wie eines der Antwort): Ausblenden spart nichts, nur weniger Denken –
   das regelt die Stufe. Heute unterscheiden die Stufen nur das Denken (Ausgewogen mit Qwen3.8: dessen mittlere Stufe ohne Grenze,
   über mehrere Schritte auch länger als 10 Minuten); Umsetzung: unter „Offen“.
+  Präzisiert (Nutzer, 2026-12-15): „Schnell“ im Chat innerhalb weniger Sekunden, mit Nachschauen höchstens wenige Minuten.
+  „Gründlich“ reizt das Modell ganz aus – keine Grenze, weder beim Kontext noch bei der Denkstufe. Nie mitten im Text oder
+  Gedanken abschneiden. Eine harte Grenze von 10 Minuten für „Ausgewogen“ abgelehnt: manchmal zu kurz, manchmal zu lang. Eine
+  vierte Stufe nur, wenn sie sich deutlich unterscheidet. Ein zweites, schnelles Modell für „Schnell“ und „Kurz erklären“ prüfen
+  (dann auch parallel: Chat und Kurzerklärung gleichzeitig) – wählbar in den Einstellungen des Assistenten, ohne sie aufzublähen.
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.
@@ -1199,13 +1204,12 @@ anhängen – nie löschen.
   nichts am Umfang kürzen, kein Minutenlimit; dass er länger dauert (rund 6 h), ist ihm recht. (umgesetzt in 3.18.112)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“). Vorschlag: „Ausgewogen“ denkt je
-  Antwort höchstens rund 10 Minuten (Grenze aus dem gemessenen Tempo, vorher angesagt, der erste Schritt bekommt das meiste);
-  „Gründlich“ nimmt den größten Teil des Kontexts für Verlauf, Erinnerung und Nachgelesenes, „Schnell“ einen kleinen; unter der
-  Antwort steht, wie viel neu eingelesen wurde und wie viel aus dem Zwischenspeicher kam (llama.cpp hat nur einen Platz – die
-  Abfrage „was merken?“ nach jeder Antwort kann ihn verdrängen; ob sein Speicher das am Mac auffängt, zeigt erst diese Zahl).
-  Zu entscheiden: ein schnelles Modell (Qwen3.6 35B-A3B) für „Schnell“ und „Kurz erklären“ neben dem gründlichen – braucht
-  Arbeitsspeicher für beide oder Umladen bei jedem Wechsel. Empfehlung: ja, wo der Speicher reicht.
+- **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
+  Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
+  llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde, schneller schreiben durch Vorausraten (llama.cpp
+  „draft-mtp“, wo es zum Modell eine Datei dafür gibt). Je Stufe: „Schnell“ kleines Paket ohne Denken, „Gründlich“ der ganze
+  Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Zu entscheiden: zweites Modell (Qwen3.6 35B-A3B) für
+  „Schnell“ und „Kurz erklären“; „Ausgewogen“ mit Qwen3.8 auf „low“ oder „medium“ (erst messen: Token nachgedacht je Stufe).
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.

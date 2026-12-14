@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.124 (2026-12-15 00:06)
+- Fahrplan: Denkstufen präzisiert – keine harte Grenze von 10 Minuten
+
 ## 3.18.123 (2026-12-14 23:53)
 - Cashflow-Positionen: auch Kategorien ohne Umsätze – Position vorab wählbar
 
