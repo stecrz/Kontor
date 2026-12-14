@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.80 (2026-12-14 01:36)
+- Tests: Klickpfade melden einen mit „…“ gekürzten Zellentext nicht mehr als verdeckt
+
 ## 3.18.79 (2026-12-14 01:35)
 - Tests: Prüfung des Seitentitels am iPhone auf einer Seite mit Alpha-Zeichen
 

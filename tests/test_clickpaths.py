@@ -400,7 +400,9 @@ LAYOUT = r"""(() => {
   // the box a control scrolls or is cut in (its nearest such ancestor): a point at its edge, within a pixel, is clipped away --
   // the browser rounds the edge it clips at to whole pixels, the edge it lays out at not (a night, 3.18.40: in the Mac app at a
   // height of 620 px the sidebar's menu scrolls, an entry's middle lay 0.05 px past its edge -- "under" the foot below it)
-  const box = el => { for (let a = el.parentElement; a && a !== document.body && a !== de; a = a.parentElement) {
+  // (a text: also the element it stands in -- a cell that cuts its text with "…" draws nothing of it past its own edge; the
+  // text's range reaches on, under the next cell -- a night, 3.18.78: a bold name on the iPhone)
+  const box = (el, own) => { for (let a = own ? el : el.parentElement; a && a !== document.body && a !== de; a = a.parentElement) {
     const s = cs(a); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
     const b = a.getBoundingClientRect(), l = b.left + a.clientLeft, t = b.top + a.clientTop; return [l, t, l + a.clientWidth, t + a.clientHeight]; } return null; };
   const cand = new Map(leaves);
@@ -412,7 +414,7 @@ LAYOUT = r"""(() => {
     if (r.width < 4 || r.height < 4) continue;
     const y = r.top + r.height / 2, pts = [[r.left + r.width / 2, y]];
     if (r.width > 24) pts.push([r.left + 3, y], [r.right - 3, y]);
-    const L = layer(el), bx = box(el);
+    const L = layer(el), bx = box(el, !!tr);
     for (const [x, yy] of pts) {
       if (x < 0 || yy < 0 || x >= vw || yy >= vh) continue;
       if (bx && (x < bx[0] + 1 || x > bx[2] - 1 || yy < bx[1] + 1 || yy > bx[3] - 1)) continue;          // at or past its box's edge: clipped away here
@@ -2117,7 +2119,12 @@ class CheckerTest(unittest.TestCase):
           <div style="position:relative;height:40px"><span>Unter dem Durchsichtigen</span><div style="position:absolute;inset:0"></div></div>
           <div style="position:sticky;top:0;background:#eee">bleibt oben</div>
           <div id="ctx" style="position:fixed;left:-30px;top:10px;width:100px;height:20px;background:#ddd">Menü</div>
-          <div style="max-height:0;overflow:hidden">eingeklappt</div></body></html>"""
+          <div style="max-height:0;overflow:hidden">eingeklappt</div>
+          <div style="display:flex;width:400px"><div id="t1" style="flex:none;padding:0 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600">Kino und Konzert</div>
+            <div style="flex:1;margin-left:-1px;background:#fff">-94,00</div></div>
+          <script>(() => { const a = document.getElementById('t1'), r = document.createRange(); r.selectNodeContents(a.firstChild);
+            a.style.width = (r.getBoundingClientRect().right - 2.5 - a.getBoundingClientRect().left - 12) + 'px'; })();          // (its text past its edge, cut with "…"; the next box a pixel over that edge)
+          </script></body></html>"""
         with sync_playwright() as p:
             b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600})
             pg.set_content(page)
@@ -2126,6 +2133,8 @@ class CheckerTest(unittest.TestCase):
         # (a label inside a button that ends in "…" is meant so -- 3.17.84: the reference before the question was taken as cut)
         self.assertEqual(len(r["cut"]), 3, r["cut"])
         self.assertIn("div#cut", r["cut"][0]); self.assertIn("über den Rand: button#spill", r["cut"][1]); self.assertIn("span#label", r["cut"][2])
+        # (a text its box cuts with "…" is not under the box beside, also where that lies a pixel over the edge -- table cells
+        # meet at fractions of a pixel; 3.18.78)
         self.assertEqual(len(r["over"]), 1, r["over"]); self.assertIn("span „Erster“ unter div › span#cover", r["over"][0])
         self.assertEqual(len(r["outside"]), 1, r["outside"]); self.assertIn("div#ctx", r["outside"][0])
         self.assertIsNone(r["wide"])
