@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.105 (2026-12-14 20:07)
+- Fahrplan: Pfeile über der Versionsnummer als umgesetzt vermerkt
+
 ## 3.18.104 (2026-12-14 20:06)
 - Navigation: Pfeile Zurück/Vorwärts in der Seitenleiste über der Versionsnummer (Mac-App: neben den Fensterknöpfen), der Seitentitel bleibt bündig mit dem Text
 

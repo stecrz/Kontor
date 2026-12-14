@@ -1048,7 +1048,7 @@ anhängen – nie löschen.
   bleibt linksbündig mit dem übrigen Text, wird nicht verschoben; die Pfeile links davon über der Versionsnummer oder anderswo.
   Umgesetzt: in der Seitenleiste rechts über der Versionsnummer – in der Mac-App damit in der Zeile der Fensterknöpfe, rechts von
   ihnen. Selbst entschieden (zurückzunehmen auf Wunsch): im schmalen Fenster und am iPhone, wo die Seitenleiste ein Menü ist, am
-  rechten Ende der Titelzeile (dort wären sie sonst erst nach dem Öffnen des Menüs zu erreichen). (umgesetzt in 3.18.101)
+  rechten Ende der Titelzeile (dort wären sie sonst erst nach dem Öffnen des Menüs zu erreichen). (umgesetzt in 3.18.104)
 - **Anmelden mit Face ID ohne Umweg** (Nutzer, 2026-12-14 – „sollte automatisch passieren, und auch bei Klick auf das Symbol
   funktionieren, ebenso Touch ID am Mac“; Apples zweite Abfrage beim Login „eher nicht, außer es hat einen Sicherheitsvorteil, dann
   so lassen“; bei Freigaben bleibt die Bestätigung): Face ID fragt beim Öffnen von Kontor, bei der Rückkehr dorthin und nach einer Sperre am Mac von selbst
