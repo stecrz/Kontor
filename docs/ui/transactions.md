@@ -9,7 +9,7 @@ Beside the list where the window is wide enough (not on the iPhone): MoneyMoney'
 of the chosen area that belong to an area (only theirs are in the list), hidden ones only while chosen. Each account with its
 balance as MoneyMoney reports it (a depot: its value; an account in another currency: in it, with its code); a group (bold) with
 the total of its accounts below it, in euros, other currencies each with their own total (never converted); "alle Konten" = the
-total of all accounts shown. A click shows only that account's transactions – with the column Saldo – or, on a group, those of all
+total of all accounts shown. A click shows only that account's transactions – with the column Saldo, when chosen – or, on a group, those of all
 accounts below it (beside the list there is no account menu above; where the list is hidden, the menu shows the choice). Its right edge can be dragged wider or narrower (170 px up to half the
 page; 290 px until dragged) or, dragged far to the left, a double click or Enter on it, hides the list. Hidden, it leaves no edge
 (the filters and the list start below the page's title) and a small button left of the area menu shows it again. Width and whether
@@ -20,7 +20,7 @@ All filters work together; what is set stands out (tinted). One row: Bereich (on
 area; a group chosen in the account list stands in it too – only while the account list beside is hidden), Zeitraum, Kategorien
 and Betrag (pop-up buttons, below), "Ohne Beleg" (no receipt linked), then the search in the room left – where less is left, in a
 line of its own as wide as the filters (iPhone: the search on top). Search (every word must fit: name, the whole
-purpose, booking text, MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
+purpose, Umsatzart (booking text), MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
 ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
 out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
 number in the text); "Filter aufheben" (beside the matches below, shown while a filter is set or an account is chosen) clears every filter and the account
@@ -86,28 +86,27 @@ One row per transaction, newest first (booking date, then MoneyMoney's id); a cl
 Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
 Checkbox: selection – the bar above: how many, "Summe" = their sum, one category for all (not for one Kontor only plans), "Beleg
 hinzufügen …" (transactions.selection). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
-row's details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow for the year in four
-digits). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
+details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
 while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
-Verwendungszweck = purpose (the beginning, as far as the column reaches). Buchungstext = the bank's kind of booking (e.g.
-"Lastschrift"). IBAN Gegenpartei = the other side's IBAN in groups of four. Kommentar = MoneyMoney's comment (read only). Betrag =
+Verwendungszweck = purpose (its beginning). Umsatzart = the bank's booking text (e.g. "Lastschrift"). Referenz = the
+end-to-end reference ("NOTPROVIDED" left out). IBAN Gegenpartei = the other side's IBAN in groups of four. Kommentar = MoneyMoney's comment (read only). Betrag =
 € with cents, signed as in MoneyMoney (negative = outflow, red; positive = inflow, green); an account kept in another currency: in
 that currency, its code before the amount (e.g. "USD" – never converted); never cut (its column is at least as wide as the widest
-amount shown). Saldo (only while one account is chosen and the list is in the order of time; not chosen, on a narrow screen it
-stands small below the amount) = the account's balance after this booking: today's balance less every booked transaction after it
+amount shown). Saldo (only when chosen under "Spalten", while one account is chosen and the list is in the order of time; on a
+narrow screen it stands small below the amount) = the account's balance after this booking: today's balance less every booked transaction after it
 (newer, or the same day with a higher id), to the cent – as the balance sheet counts an account's history from its bookings; empty
 beside a pending transaction and one Kontor only plans; none for a depot or an account whose history comes from balances (Konten &
 Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A); with ⏳ = assigned in Kontor, waits to
 be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank account, pending, or
 one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or "zugeordnet, wird in
-MoneyMoney eingetragen". Beleg = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of the same
-area may show "ohne" although it needs no category (the filter "ohne Kategorie" leaves it out). Widths: transactions.columns.
+MoneyMoney eingetragen". Beleg = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of one
+area may show "ohne" though it needs none (the filter "ohne Kategorie" leaves it out). Widths: transactions.columns.
 
 ## transactions.columns — Spalten
 Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,
-Bereich, Konto, Verwendungszweck, Buchungstext, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account), Kategorie, Beleg.
-Not chosen yet: all but Wertstellung, Bereich, Buchungstext, IBAN Gegenpartei and Kommentar; on a narrow screen also without Konto,
-Verwendungszweck and Saldo. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
+Bereich, Konto, Verwendungszweck, Umsatzart, Referenz, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account; on a narrow
+screen below the amount), Kategorie, Beleg. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
+Kommentar and Saldo; on a narrow screen also without Konto and Verwendungszweck. Every column in one size; the name bold. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
 its share of the room (as dragged at the right edge of its heading – the columns beside it give way, the table keeps its width –,
 else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in proportion to what
 it has beyond its least width, with more each grows in proportion; the table scrolls sideways only when the least widths of the
@@ -118,8 +117,8 @@ else a few characters (a heading may end in "…").
 One transaction. Heading: counterparty. Datum = booking date; Betrag = € signed (red outflow, green inflow; an account in another
 currency: in it, with its code); Konto = account · its
 area; Zweck = the whole purpose; then only what MoneyMoney has of it: Wertstellung = value date (when it differs from the booking
-date); IBAN Gegenpartei = the other side's IBAN · its BIC or bank code; Buchungstext = the bank's kind of booking (e.g.
-"Lastschrift"); Mandatsreferenz, Gläubiger-ID = of a SEPA direct debit; Ende-zu-Ende-Ref. = the sender's reference ("NOTPROVIDED"
+date); IBAN Gegenpartei = the other side's IBAN · its BIC or bank code; Umsatzart = the bank's kind of booking (e.g.
+"Lastschrift"); Mandatsreferenz, Gläubiger-ID = of a SEPA direct debit; Referenz = the end-to-end reference, the sender's reference ("NOTPROVIDED"
 is left out); Kommentar = the comment in MoneyMoney (read only, Kontor never writes it). Kategorie = the category with its parent categories (or "ohne"; "–" for a transfer between own accounts, which needs none) · where it comes
 from ("aus MoneyMoney", or assigned in Kontor and waiting to be written); Status = "gebucht" (booked by the bank) or "vorgemerkt" (pending), "· abgehakt" =
 ticked in MoneyMoney; ID = MoneyMoney's id of the transaction. "Belege (N)": N receipts linked; each with its file name, tag "Mac"

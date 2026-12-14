@@ -976,7 +976,7 @@ anhängen – nie löschen.
 - **Umsätze & Belege: Schrift und Spalten** (Nutzer, 2026-12-14): Name und Betrag waren größer als die übrigen Spalten – am iPhone
   zu groß. Alle Spalten gleich groß; der Name fett (das Wichtigste), der Betrag bleibt rot/grün. Saldo standardmäßig aus (relativ
   unwichtig); standardmäßig zu sehen mindestens Datum, Name, Verwendungszweck und Betrag. Wie in MoneyMoney einblendbar: Wertstellung,
-  Referenz, Umsatzart.
+  Referenz, Umsatzart. (umgesetzt in 3.18.78: „Buchungstext“ heißt nun Umsatzart, Referenz ist die Ende-zu-Ende-Referenz)
 - **Umsätze & Belege: Auswahl aller Treffer und Exporte der Auswahl** (Nutzer, 2026-12-14): „neueste 400 angezeigt“ stimmte nicht
   (sortiert sind es die ersten 400) und die Zahl war willkürlich. Der Haken über der Liste soll alle Treffer wählen, nicht nur die
   angezeigten; Excel- und Beleg-Export gelten für die Auswahl (wie Kategorie und Beleg schon), damit sich auch nur ein Teil

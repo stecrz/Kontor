@@ -3431,22 +3431,22 @@ class AppTests(_AppBase):
         self.login(); self.run_and_wait()
         x = F.tx("priv.giro", date(2026, 11, 14), -42.5, "Werkstatt", "Inspektion", counter_iban="DE02120300000000202051",
                  comment="Rechnung 4711\nbezahlt", booking_text="Lastschrift")
-        x["valueDate"] = "2026-11-16T00:00:00"
+        x["valueDate"] = "2026-11-16T00:00:00"; x["endToEndReference"] = "RE-2026-4711"          # (the column Referenz, as MoneyMoney's)
         MockBridge.state["txs"] += [x, F.tx("priv.giro", date(2026, 11, 13), 10.0, "Bank", "Gutschrift")]
         self.app.do_run(True, False, full=True); self.wait_report()
         rows = lambda q: self.call("/api/transactions?limit=50&account=%s&%s" % (F.uid("priv.giro"), q))[1]["transactions"]
-        plain, got = rows(""), rows("extra=value_date,booking_text,counter_iban,comment,purpose,secret")
+        plain, got = rows(""), rows("extra=value_date,booking_text,e2e,counter_iban,comment,purpose,secret")
         self.assertEqual([r["id"] for r in got], [r["id"] for r in plain])                          # the same rows, in the same order
         for r in got:
             d = self.call("/api/transaction?id=%d" % r["id"])[1]
-            self.assertEqual({k: r[k] for k in ("value_date", "booking_text", "counter_iban", "comment")},
-                             {k: d[k] for k in ("value_date", "booking_text", "counter_iban", "comment")})
+            self.assertEqual({k: r[k] for k in ("value_date", "booking_text", "e2e", "counter_iban", "comment")},
+                             {k: d[k] for k in ("value_date", "booking_text", "e2e", "counter_iban", "comment")})
             self.assertNotIn("secret", r); self.assertEqual(r["purpose"], d["purpose"][:len(r["purpose"])])
         mine = next(r for r in got if r["name"] == "Werkstatt")
-        self.assertEqual((mine["value_date"], mine["booking_text"], mine["counter_iban"], mine["comment"]),
-                         ("2026-11-16", "Lastschrift", "DE02120300000000202051", "Rechnung 4711\nbezahlt"))
+        self.assertEqual((mine["value_date"], mine["booking_text"], mine["counter_iban"], mine["comment"], mine["e2e"]),
+                         ("2026-11-16", "Lastschrift", "DE02120300000000202051", "Rechnung 4711\nbezahlt", "RE-2026-4711"))
         other = next(r for r in got if r["name"] == "Bank" and r["purpose"] == "Gutschrift")
-        self.assertEqual((other["booking_text"], other["counter_iban"], other["comment"]), ("", "", ""))
+        self.assertEqual((other["booking_text"], other["counter_iban"], other["comment"], other["e2e"]), ("", "", "", ""))
         self.assertNotIn("value_date", plain[0]); self.assertNotIn("comment", plain[0])              # not asked: not sent
         one = rows("extra=comment")
         self.assertEqual(set(one[0]) - set(plain[0]), {"comment"})
@@ -10903,6 +10903,12 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.dir === 'desc' && S.uf.sort === 'amount'"); quiet(pg)
                 got = amounts(); self.assertEqual(got, sorted(got, reverse=True)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "descending")
                 self.assertNotIn("Summe", pg.inner_text(".ums-hits"))          # no sum of the matches (3.18.50: of no use there)
+                # every column in one size, the name bold (the amount has its colour); no balance unless chosen
+                look = pg.evaluate("""(() => { const r = document.querySelector('#ums-table tbody tr'), cs = el => getComputedStyle(el);
+                    return [new Set([...r.querySelectorAll('td:not(.c-sel)')].map(td => cs(td).fontSize)).size, +cs(r.querySelector('td.c-name')).fontWeight >= 600,
+                      +cs(r.querySelector('td.c-date')).fontWeight < 600, !!document.querySelector('#ums-table th.ums-bal'),
+                      [...document.querySelectorAll('#ums-table tbody td.c-date')].every(td => td.scrollWidth <= td.clientWidth + 1)]; })()""")
+                self.assertEqual(look, [1, True, True, False, True])          # (the date never cut: the short form where the long one does not fit)
                 # the first page only: more on a click (the order kept)
                 pg.evaluate("umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
@@ -11185,7 +11191,9 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.dblclick(".ua-split"); until(pg, "document.querySelector('.ums-layout').classList.contains('ua-hidden')")
                 self.assertTrue(pg.is_visible("#uf-konto"))
                 pg.click("#ua-show"); until(pg, "!document.querySelector('.ums-layout').classList.contains('ua-hidden')"); self.assertFalse(pg.is_visible("#uf-konto"))
-                pg.click(".ua-row[data-acc='%s']" % giro); until(pg, "S.uf.account === %r && document.querySelector('#ums-table th.ums-bal')" % giro); quiet(pg)
+                pg.click(".ua-row[data-acc='%s']" % giro); until(pg, "S.uf.account === %r && document.querySelector('.ua-row.on')" % giro); quiet(pg)
+                self.assertFalse(pg.query_selector("#ums-table th.ums-bal")); self.assertFalse(pg.query_selector("#ums-table .ums-bal-m"))      # the balance only when chosen (of little use)
+                pg.click("#uf-f-cols summary"); pg.check("#uf-f-cols input[data-col='balance']"); until(pg, "!!document.querySelector('#ums-table th.ums-bal')"); pg.keyboard.press("Escape"); quiet(pg)
                 self.assertEqual(pg.input_value("#uf-konto"), giro); self.assertEqual(pg.get_attribute(".ua-row.on", "data-acc"), giro)
                 self.assertFalse(pg.is_visible("#ums-table th.ums-acc"))                                 # one account: no account column
                 first = pg.evaluate("(() => { const u = UMS.transactions.find(x => x.booked_count); return [u.id, u.balance_after]; })()")

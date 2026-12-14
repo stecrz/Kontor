@@ -4259,7 +4259,7 @@ def by_hand_entry(body: dict) -> Tuple[Optional[dict], str]:
 
 
 # the list's columns beyond its own (chosen on the page): read from the transaction as MoneyMoney exported it, read only
-EXTRA_COLUMNS = ("value_date", "booking_text", "counter_iban", "comment")
+EXTRA_COLUMNS = ("value_date", "booking_text", "e2e", "counter_iban", "comment")
 
 
 def extra_columns(tx: Optional[Tx], cols: List[str]) -> dict:
@@ -4267,7 +4267,7 @@ def extra_columns(tx: Optional[Tx], cols: List[str]) -> dict:
     attribute by a name from the request.)"""
     has = tx is not None
     vals = {"value_date": tx.value_date.isoformat() if has and tx.value_date else None, "booking_text": (tx.booking_text if has else "") or "",
-            "counter_iban": (tx.counter_iban if has else "") or "", "comment": (tx.comment if has else "") or ""}
+            "counter_iban": (tx.counter_iban if has else "") or "", "comment": (tx.comment if has else "") or "", "e2e": (tx.e2e if has else "") or ""}
     return {c: vals[c] for c in cols if c in vals}
 
 

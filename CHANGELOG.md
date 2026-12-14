@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.78 (2026-12-14 01:30)
+- Umsätze & Belege: alle Spalten in einer Schriftgröße, der Name fett
+- Umsätze & Belege: Saldo anfangs ausgeblendet (unter „Spalten“ einblendbar)
+- Umsätze & Belege: neue Spalte Referenz; „Buchungstext“ heißt jetzt Umsatzart
+- Umsätze & Belege: Datum wird nie abgeschnitten, sondern zweistellig gezeigt
+
 ## 3.18.77 (2026-12-14 01:10)
 - Umsätze & Belege: Filter und Suche in einer Zeile, Suche rechts
 - Umsätze & Belege: gewählte Kategorien im Kategorienfilter statt eigener Zeile

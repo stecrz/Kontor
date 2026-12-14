@@ -1265,6 +1265,8 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 #ums-table { table-layout:fixed; min-width:0; }
 #ums-table th, #ums-table td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #ums-table td > div { overflow:hidden; text-overflow:ellipsis; }
+#ums-table tbody td { font-size:13px; } #ums-table tbody td > .small { font-size:12px; }          /* every column in one size; what stands below a name or an amount smaller */
+#ums-table td.c-name { font-weight:600; } #ums-table td.c-name > div { font-weight:400; }          /* the name bold: the amount has its colour */
 #ums-table th .th-sort { max-width:100%; } #ums-table .th-l { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 #ums-table th.num .th-l { text-align:right; }
 #ums-table .c-sel { padding-left:0; padding-right:0; text-align:center; text-overflow:clip; } #ums-table .c-sel input { margin-left:0; margin-right:0; }          /* the box whole in its narrow column (UMS_SEL_W): with the cells' room beside it, it ran over -- cut, with "…" after it */

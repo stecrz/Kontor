@@ -6232,8 +6232,9 @@ function umsTh(key, label) {
   const f = S.uf, on = (f.sort || 'date') === key, dir = on ? f.dir : UMS_DIR[key];
   return `<button class="th-sort${on ? ' on' : ''}" data-sort="${key}" title="${esc(t('ums_sortieren'))}"><span class="th-l">${label}</span><span class="chev" aria-hidden="true">${on ? (dir === 'asc' ? '▲' : '▼') : ''}</span></button>`;
 }
-// The list's columns. Which show is chosen per device ("Spalten"; Datum, Name and Betrag always -- a row says nothing without them);
-// unchosen, a narrow screen leaves out the account (it stands below the name), the purpose and the balance (below the amount).
+// The list's columns. Which show is chosen per device ("Spalten"; Datum, Name and Betrag always -- a row says nothing without them;
+// the balance only when chosen); unchosen, a narrow screen leaves out the account (it stands below the name) and the purpose; the
+// balance chosen stands below the amount there. All in one size: the name bold, the amount in its colour (what matters most).
 // Each column takes its share of the width (dragged at its heading's edge; kept as shares, so a wider window or the side panel
 // widens or narrows all alike), never less than its least width -- the table scrolls sideways only when the least widths of the
 // columns shown do not fit. A date narrower than its long form: the year with two digits. Amounts are never cut: their least
@@ -6246,10 +6247,11 @@ const UMS_COLS = [
   {k: 'name', l: 'name', must: 1, min: 84, minN: 112, w: 190, sort: 'name', cls: 'ums-name'},          // (on a narrow screen the name says most: wider)
   {k: 'purpose', l: 'verwendungszweck', min: 56, w: 300, cls: 'ums-purpose', narrow: 1},
   {k: 'booking_text', l: 'buchungstext', min: 56, w: 130, off: 1, extra: 1},
+  {k: 'e2e', l: 'referenz', min: 84, w: 200, off: 1, extra: 1},
   {k: 'counter_iban', l: 'iban_gegenseite', min: 84, w: 220, off: 1, extra: 1},
   {k: 'comment', l: 'kommentar_mm', min: 56, w: 200, off: 1, extra: 1},
   {k: 'amount', l: 'betrag', must: 1, min: 64, w: 112, sort: 'amount', num: 1},
-  {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', narrow: 1},
+  {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', narrow: 1, off: 1},
   {k: 'category', l: 'kategorie', min: 64, w: 170, sort: 'category'},
   {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
 ];
@@ -6268,7 +6270,8 @@ function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({...(st.
 const umsColChosen = (c, st = umsColState()) => !!c.must || (st.on ? st.on.includes(c.k) : !(c.off || (c.narrow && umsNarrow())));
 const umsOneAcc = f => !!(f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);
 // the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
-const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || UMS.balance_column) && (c.k !== 'account' || !umsOneAcc(f))); };
+const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || (UMS.balance_column && !umsNarrow())) && (c.k !== 'account' || !umsOneAcc(f))); };
+const umsBalBelow = () => !!UMS.balance_column && umsNarrow() && umsColChosen(UMS_COL.balance);          // chosen, on a narrow screen: below the amount
 const FDs = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // the date with the year in two digits
 const umsDate = d => d ? `<span class="d-l">${FD(d)}</span><span class="d-s">${FDs(d)}</span>` : '';
 function umsCell(c, u, shown) {
@@ -6280,9 +6283,10 @@ function umsCell(c, u, shown) {
     case 'name': return `<td class="ums-name c-name">${esc(u.name)}${shown.has('account') || umsOneAcc(S.uf) ? '' : `<div class="small muted ums-acc-m">${esc(u.account_name)}</div>`}</td>`;
     case 'purpose': return `<td class="small muted ums-purpose c-purpose">${esc(u.purpose)}</td>`;
     case 'booking_text': return `<td class="small muted c-booking_text">${esc(u.booking_text)}</td>`;
+    case 'e2e': return `<td class="small mono c-e2e">${esc(u.e2e)}</td>`;
     case 'counter_iban': return `<td class="small mono c-counter_iban">${esc(/^[A-Z]{2}\d{2}/.test(u.counter_iban || '') ? IBAN_FMT(u.counter_iban) : u.counter_iban)}</td>`;
     case 'comment': return `<td class="small muted c-comment">${esc(u.comment)}</td>`;
-    case 'amount': return `<td class="num c-amount ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${UMS.balance_column && !shown.has('balance') && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>`;
+    case 'amount': return `<td class="num c-amount ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, u.currency)}${shown.has('_balBelow') && u.balance_after != null ? `<div class="small muted ums-bal-m">${FCur(u.balance_after, u.currency)}</div>` : ''}</td>`;
     case 'balance': return `<td class="num small ums-bal c-balance${u.balance_after < 0 ? ' neg' : ''}">${u.balance_after == null ? '' : FCur(u.balance_after, u.currency)}</td>`;
     case 'category': return `<td class="small c-category" title="${QUELLE_TIP[u.source] || ''}">${u.category ? esc(CP(u.category)) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`}</td>`;
     default: return `<td class="num c-receipts">${u.receipts ? `<span class="pill ok">${u.receipts}</span>` : `<button class="ghost small add-beleg" title="${t('beleg_hinzufuegen')}">＋</button>`}</td>`;
@@ -6290,6 +6294,7 @@ function umsCell(c, u, shown) {
 }
 function umsTable(f) {
   const cols = umsColsShown(f), shown = new Set(cols.map(c => c.k)), st = umsColState();
+  if (umsBalBelow()) shown.add('_balBelow');
   const head = cols.map((c, i) => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}${i < cols.length - 1 ? `<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span>` : ''}</th>`).join('');
   return `<div class="wrap" data-ex="transactions.table"><table class="plain${umsOneAcc(f) ? ' one-acc' : ''}" id="ums-table"><colgroup><col style="width:${UMS_SEL_W}px">${cols.map(c => `<col data-c="${c.k}" style="width:${st.w[c.k] || c.w}px">`).join('')}</colgroup><thead><tr><th class="c-sel"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${head}</tr></thead><tbody>`
     + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}" data-dr-row><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${cols.map(c => umsCell(c, u, shown)).join('')}</tr>`).join('')
@@ -6312,11 +6317,11 @@ function umsPad(tbl) { const td = $('tbody td.c-name', tbl) || $('thead th.c-nam
 // the least widths: what a column needs to say anything -- a date its short form, an amount its widest shown (never cut), the
 // receipts their heading; a text a few words (its heading too may end in "…")
 function umsMins(cols, tbl) {
-  const pad = umsPad(tbl), th = $('thead th', tbl), small = th ? parseFloat(getComputedStyle(th).fontSize) || 12 : 12, td = $('tbody td.c-amount', tbl), base = td ? parseFloat(getComputedStyle(td).fontSize) || 13 : 13;
+  const pad = umsPad(tbl), th = $('thead th', tbl), small = th ? parseFloat(getComputedStyle(th).fontSize) || 12 : 12, td = $('tbody td.c-amount', tbl), base = td ? parseFloat(getComputedStyle(td).fontSize) || 13 : 13;          // (every cell in one size)
   const widest = (key, px) => Math.max(0, ...UMS.transactions.filter(u => u[key] != null).map(u => textW(UMS_ZERO(F(u[key])), px) + (u.currency && u.currency !== 'EUR' ? textW(u.currency, 11) + 18 : 0)));
   const head = c => Math.min(70, textW(t(c.l), small, 600) + pad + (c.sort ? 14 : 2));
-  return cols.map(c => Math.ceil(Math.max(c.head ? head(c) : 0, c.min === 'date' ? textW(UMS_ZERO(FDs('2026-12-31')), small) + pad + 4
-    : c.k === 'amount' ? Math.max(c.min, widest('amount', base) + pad + 6) : c.k === 'balance' ? Math.max(c.min, widest('balance_after', small) + pad + 6) : c.minN && umsNarrow() ? c.minN : c.min)));
+  return cols.map(c => Math.ceil(Math.max(c.head ? head(c) : 0, c.min === 'date' ? textW(UMS_ZERO(FDs('2026-12-31')), base) + pad + 4
+    : c.k === 'amount' ? Math.max(c.min, widest('amount', base) + pad + 6) : c.k === 'balance' ? Math.max(c.min, widest('balance_after', base) + pad + 6) : c.minN && umsNarrow() ? c.minN : c.min)));
 }
 // the table in its room: as the window, the side panel, the account list or the assistant's panel leave it -- after drawing and on each change
 function umsFit() {
@@ -6329,8 +6334,8 @@ function umsFit() {
 function umsSetWidths(tbl, cols, px, mins) {
   $$('col[data-c]', tbl).forEach((c, i) => { c.style.width = px[i] + 'px'; });
   tbl.style.width = (UMS_SEL_W + px.reduce((a, b) => a + b, 0)) + 'px';
-  const th = $('thead th', tbl), small = th ? parseFloat(getComputedStyle(th).fontSize) || 12 : 12;
-  const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), small) + umsPad(tbl) + 4);
+  const td = $('tbody td.c-date', tbl) || $('tbody td', tbl), base = td ? parseFloat(getComputedStyle(td).fontSize) || 13 : 13;          // (in the cells' size, not the heading's)
+  const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), base) + umsPad(tbl) + 4);
   cols.forEach((c, i) => { if (c.min === 'date') tbl.classList.toggle('ds-' + c.k, px[i] < long); });          // too narrow for the long date: the short one
   UMSC.geo = {keys: cols.map(c => c.k), px, mins};
 }
@@ -6728,7 +6733,7 @@ function txDetails(x) {
   if (x.booking_text) rows.push([t('buchungstext'), esc(x.booking_text)]);
   if (x.mandate) rows.push([t('mandatsreferenz'), `<span class="mono small">${esc(x.mandate)}</span>`]);
   if (x.creditor_id) rows.push([t('glaeubiger_id'), `<span class="mono small">${esc(x.creditor_id)}</span>`]);
-  if (x.e2e) rows.push([t('e2e_referenz'), `<span class="mono small">${esc(x.e2e)}</span>`]);
+  if (x.e2e) rows.push([t('referenz'), `<span class="mono small">${esc(x.e2e)}</span>`]);
   if (x.comment) rows.push([t('kommentar_mm'), `<span class="pre">${esc(x.comment)}</span>`]);
   return rows.map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
 }

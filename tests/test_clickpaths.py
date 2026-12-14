@@ -211,6 +211,7 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   if (least <= room && w.scrollWidth > room + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least);
   if (least <= room && Math.abs(t.offsetWidth - room) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz');
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-amount, tbody tr:nth-child(-n+30) td.c-balance').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Betrag abgeschnitten: ' + td.textContent.trim()); });
+  t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-date, tbody tr:nth-child(-n+30) td.c-value_date').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Datum abgeschnitten: ' + td.innerText.trim()); });          // (the short form where the long one does not fit)
   const tops = hs.map(x => { const r = document.createRange(); r.selectNodeContents(x.querySelector('.th-l') || x); const q = r.getClientRects()[0]; return q ? q.top : null; }), tv = tops.filter(v => v !== null);
   if (tv.length && Math.max(...tv) - Math.min(...tv) > 0.6) out.push('Spaltennamen nicht auf einer Linie: ' + th.map((k, i) => k + ' ' + Math.round(tops[i] * 10) / 10).join(', '));
   const sa = t.querySelector('#sel-all'), rs = [...t.querySelectorAll('tbody input.sel')], on = rs.filter(x => x.checked).length;          // the heading's checkbox says the selection

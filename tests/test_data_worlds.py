@@ -537,8 +537,8 @@ def check_amount_filter(t, run, rows, rnd):
 def check_extra_columns(t, run, rows, rnd):
     """The list's columns chosen beyond its own on this world: some of them, in an order and with a filter at random -- the same
     rows in the same order as without them, each with what its details give of it (a booking Kontor plans: empty), only those asked."""
-    cols = ["value_date", "booking_text", "counter_iban", "comment"]
-    want = rnd.sample(cols, rnd.randint(1, 4)) + rnd.choice([[], ["name"], ["nonsense"]])
+    cols = ["value_date", "booking_text", "e2e", "counter_iban", "comment"]
+    want = rnd.sample(cols, rnd.randint(1, 5)) + rnd.choice([[], ["name"], ["nonsense"]])
     q = rnd.choice(["", "&sort=amount&dir=asc", "&direction=out", "&limit=50"])
     plain = run.call("/api/transactions?limit=100000" + q)[1]["transactions"]
     got = run.call("/api/transactions?limit=100000%s&extra=%s" % (q, ",".join(want)))[1]["transactions"]
