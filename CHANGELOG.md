@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.103 (2026-12-14 19:51)
+- Fahrplan: Versionsnummer der eigenen Investitionen berichtigt
+
 ## 3.18.102 (2026-12-14 19:50)
 - Investitionen: eigene anlegen – jede Art (Beteiligung, Immobiliengesellschaft, gewährtes Darlehen, Fonds …) aus Konten, Darlehen und Kategorien zusammengesetzt, etwa Anteil und Kapitalkonto einer GbR
 - Investitionen: jedes Konto und jede Kategorie zählt nur in einer Investition; Nicht-Gezähltes wird genannt; Beteiligungen lassen sich ausblenden

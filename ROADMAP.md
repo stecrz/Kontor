@@ -1082,7 +1082,7 @@ anhängen – nie löschen.
   zur Beteiligung; als Darlehen des Gesellschafters ist es eine Forderung und kann eine eigene Investition („gewährtes Darlehen“)
   sein. Die Liste steht nach Bereichen mit einer Summe je Bereich – keine Summe über alle Bereiche: der Bereich einer Gesellschaft
   zählt ihre Anlagen ganz, die Beteiligung daran nur den Anteil, beides zusammen zählte doppelt. Die Felder einer Investition und
-  einer Immobilie speichern sich selbst. (umgesetzt in 3.18.101; Kalkulation und Dokumente: „Investitionen“ unten)
+  einer Immobilie speichern sich selbst. (umgesetzt in 3.18.102; Kalkulation und Dokumente: „Investitionen“ unten)
 
 - **Umsätze & Belege: sehr viele Umsätze** (Nutzer, 2026-12-14): Bei sehr vielen Umsätzen (z. B. 100.000) scrollte die Liste nicht
   mehr sauber und zeigte Zeilen nicht an; alle auf einmal zeigen geht nicht, es braucht ein Anzeigelimit, Seiten oder Ähnliches –
@@ -1331,7 +1331,7 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   zwölf Monaten 6,17 %) – Empfehlung: (1+r)^(1/12) je Monat, wie die Steigerungen. Planregeln, eigene Werte und Darlehensangaben
   hängen an Namen: ein in MoneyMoney umbenanntes Konto oder eine umbenannte Kategorie verliert sie still.
 - Planung und die Kalkulation einer Immobilie haben Speichern-Knöpfe statt sich selbst zu speichern (die Felder der Immobilie
-  speichern sich seit 3.18.101 selbst).
+  speichern sich seit 3.18.102 selbst).
 - Anzeige: Beträge mit kurzem Minus „-“, Prozente mit echtem „−“ – einheitlich wäre „−“; betrifft Zahlenleser, Excel und Tests.
 - MoneyMoney-Brücke: Betrag, Empfänger und Verwendungszweck einer Regelbuchung stehen für die Dauer des Aufrufs als Argument
   von `osascript` in der Prozessliste des Macs – Empfehlung: über die Standardeingabe; nur am Mac prüfbar.
