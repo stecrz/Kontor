@@ -67,10 +67,12 @@ account in another currency is shown in it), and beside other accounts a depot w
 or shows the chart; kept on this device.
 
 ## transactions.hits — Treffer
-"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. The list loads the
-matches in steps in the order chosen (400 at first, more when scrolled to its end or with "N weitere anzeigen" below it); the
-heading's checkbox and a selection's exports cover all N. No sum of the matches here (a selection's sum stands in the bar above
-the list).
+"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. The list
+(transactions.table) holds all N in the order chosen: it is as tall as all of them (its scroll bar reaches each), its rows are
+loaded from Kontor as they come into view (a grey bar: a row still loading – the Mac out of reach: asked for again after a
+pause), all equally tall; on a wide screen it fills the window below the filters and the chart and scrolls in its own frame, on
+a narrow one with the page; printed: the rows loaded around the view. The heading's checkbox and a selection's exports cover
+all N. No sum of the matches here (a selection's sum stands in the bar above the list).
 
 ## transactions.book — Buchung von Hand
 A form in the side window (button "＋ Buchung" above the list; only when MoneyMoney has an offline account – one without a bank
@@ -84,10 +86,9 @@ opens it filled in (transactions.rowmenu). Afterwards it counts like a booking t
 list, balances and reports after the next rebuild; changed or deleted only in MoneyMoney.
 
 ## transactions.table — Umsätze
-One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
-Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
-Checkbox: selection; the heading's checkbox chooses every match, also those not loaded yet ("–" = some chosen) – what to do
-with them: the bar above (transactions.selbar). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
+One row per transaction, newest first (booking date, then MoneyMoney's id), every match (loading: transactions.hits). A click on the heading Datum, Konto, Name, Betrag or Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
+Checkbox: selection; the heading's one chooses every match, even unloaded ("–" = some chosen) – what then:
+transactions.selbar. The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
 details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
 while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
 Verwendungszweck = purpose (its beginning). Umsatzart = the bank's booking text (e.g. "Lastschrift"). Referenz = the

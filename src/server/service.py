@@ -802,8 +802,8 @@ class App:
         self.sessions = auth.Sessions(idle_minutes=int(self.config["ui"].get("lock_minutes", 15)))
         self.ledger: Optional[Ledger] = None            # letzter Stand aus MoneyMoney
         self.ledger_time: Optional[datetime] = None
-        self.umsaetze: Optional[list] = None            # kompakte Umsatzliste des letzten Berichts (sonst aus transactions.json)
-        st = (store.load("state.json", {}) or {}) if store.is_open else {}
+        self.umsaetze, self.tx_lists = None, TxLists()  # the last report's transactions (else transactions.json); the page's lists of them, sent in parts
+        st =(store.load("state.json", {}) or {}) if store.is_open else {}
         self.categories_raw: list = mm_categories.with_paths(st.get("categories_raw") or [])
         self.started = datetime.now()
         self.instance = secrets.token_hex(6)              # changes with every (re)start; the page waits for a new one after a restart
@@ -1361,6 +1361,7 @@ class App:
                 warn += [n for n in self._kept_notes(st, unseen=True) if n not in warn]
                 ds = build_report(self.store, self.ledger, self.config, st, date.today(), warn, self.categories_raw, progress)
                 self.umsaetze = ds.pop("_transactions", None)
+                self.tx_lists.clear()                    # (the lists cut from the bookings before: of no use, they would only keep those in memory)
             except Exception as e:  # pragma: no cover
                 log.exception("Report from last data failed")
                 return False, tr("s_bericht_fehlgeschlagen_s") % e
@@ -1902,6 +1903,7 @@ class App:
             ums = res.pop("_transactions", None)
             if ums is not None:
                 self.umsaetze = ums
+                self.tx_lists.clear()                    # (as above)
             if ledger is not None:
                 held = self.ledger
                 self.set_ledger(ledger, reuse=res.get("status") == "unchanged")
@@ -4028,6 +4030,63 @@ def filter_transactions(app: "App", q: dict):
     return out, counts, ums
 
 
+TX_LISTS = 8              # lists of the transactions page kept (one for each page open: the Mac, an iPhone ...)
+TX_PAGE_KEYS = ("offset", "limit", "extra", "list")      # what chooses only the rows sent of a list -- not its matches or their order
+
+
+class TxLists:
+    """The matches of the transactions page in their order, as last asked for -- each list under a token of its own. A long list
+    comes in parts as it is scrolled: each part cut from the same list, so no row is left out or comes twice when the bookings
+    change meanwhile, and without filtering and sorting all bookings again for each part. A list holds only what the service
+    holds anyway (the same bookings, no copy); the bookings read anew or reset: all lists go (clear), so none keeps the old ones in
+    memory -- and one of bookings no longer the service's is never used."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._lists: Dict[str, dict] = {}                # token -> the list (in the order made: the oldest goes first)
+
+    def get(self, token: str, key: str, ums: list) -> Optional[dict]:
+        with self._lock:
+            got = self._lists.get(token) if re.fullmatch(r"[0-9a-f]{16}", token or "") else None
+            return got if got is not None and got["key"] == key and got["ums"] is ums else None
+
+    def put(self, got: dict) -> str:
+        token = secrets.token_hex(8)
+        with self._lock:
+            for k in [k for k, v in self._lists.items() if v["ums"] is not got["ums"]]:
+                del self._lists[k]                       # (bookings read anew since: that list is of no use -- the service clears them then anyway)
+            self._lists[token] = got
+            while len(self._lists) > TX_LISTS:
+                del self._lists[next(iter(self._lists))]
+        return token
+
+    def clear(self) -> None:
+        with self._lock:
+            self._lists.clear()
+
+
+def tx_list_key(q: dict) -> str:
+    """Which bookings match and in which order -- the query without what only chooses the rows sent."""
+    return json.dumps(sorted((k, str(v)) for k, v in q.items() if k not in TX_PAGE_KEYS))
+
+
+def tx_widest(rows: List[dict], key: str) -> List[list]:
+    """The values of a column whose text can be widest -- for each currency its least and greatest -- so the page makes the
+    column wide enough for every row of the list, also those it has not loaded yet: [[value, currency], ...]."""
+    lo: Dict[str, float] = {}
+    hi: Dict[str, float] = {}
+    for t in rows:
+        v = t.get(key)
+        if v is None:
+            continue
+        c = t.get("currency") or ""
+        if c not in lo or v < lo[c]:
+            lo[c] = v
+        if c not in hi or v > hi[c]:
+            hi[c] = v
+    return [[v, c] for c in sorted(lo) for v in sorted({lo[c], hi[c]})]
+
+
 def from_balances(app: "App", uuid: str) -> bool:
     """Is this account's history taken from balances (Konten & Regeln) -- its bookings do not make up its balance?"""
     led = app.ledger
@@ -5203,28 +5262,46 @@ def make_handler(app: App):
             return account_history(app, uuid, quelle)
 
         def _umsaetze(self, q: dict) -> dict:
-            hits, counts, ums = filter_transactions(app, q)
             if q.get("select") == "1":                   # every match chosen (the heading's checkbox): ids, amounts and dates only
+                hits = filter_transactions(app, q)[0]
                 return {"selection": [[t["id"], t["amount"], t.get("currency") or "", t["date"]] for t in hits], "hits": len(hits)}
-            limit = max(1, min(100000, int(q.get("limit", "500")) if str(q.get("limit", "500")).isdigit() else 500))
-            jahre = sorted({t["date"][:4] for t in ums}, reverse=True)
-            # one account, in the order of time: its balance after each booking (none beside a pending one)
-            run = running_balances(app, str(q.get("account") or "")) \
-                if q.get("account") and SORTS.get(str(q.get("sort") or "date"), SORTS["date"]) is SORTS["date"] else None
-            out = [dict(t, receipts=counts.get(t["id"], 0), **({"balance_after": run.get(t["id"])} if run is not None else {})) for t in hits[:limit]]
+            # the rows offset .. offset + limit of the matches. The transactions page asks for a list (list: "new", or the token
+            # of one): a long one comes in parts as it is scrolled -- of the list named (TxLists) while it is still that of these
+            # bookings and this filter, else of the matches as they are now, kept as a list of its own (its token in the answer:
+            # the page sees another one -- the bookings changed, it asks anew). Without: the matches now, nothing kept.
+            num = lambda k, d, top: max(0, min(top, int(q[k]) if re.fullmatch(r"[0-9]{1,15}", str(q.get(k) or "")) else d))
+            key = tx_list_key(q)
+            lst = app.tx_lists.get(str(q.get("list") or ""), key, app.umsatzliste()) if q.get("list") else None
+            if lst is None:
+                hits, counts, ums = filter_transactions(app, q)
+                # one account, in the order of time: its balance after each booking (none beside a pending one)
+                run = running_balances(app, str(q.get("account") or "")) \
+                    if q.get("account") and SORTS.get(str(q.get("sort") or "date"), SORTS["date"]) is SORTS["date"] else None
+                other: Dict[str, float] = {}             # amounts in another currency: never in the sum in euros (Kontor does not convert)
+                for t in hits:
+                    if t.get("currency"):
+                        other[t["currency"]] = round(other.get(t["currency"], 0.0) + t["amount"], 2)
+                bal = [dict(currency=t.get("currency"), balance_after=run.get(t["id"])) for t in hits] if run is not None else []
+                lst = {"key": key, "ums": ums, "hits": hits, "run": run, "meta": {
+                    "hits": len(hits), "sum": round(sum(t["amount"] for t in hits if not t.get("currency")), 2), "sum_other": other,
+                    "hits_other": sum(1 for t in hits if t.get("currency")), "total": len(ums),
+                    "years": sorted({t["date"][:4] for t in ums}, reverse=True), "balance_column": run is not None,
+                    "widest": {"amount": tx_widest(hits, "amount"), "balance_after": tx_widest(bal, "balance_after")}}}
+                if q.get("list"):
+                    lst["meta"]["list"] = app.tx_lists.put(lst)
+            else:
+                counts = Belege(app.store, app.config).counts()
+            hits, run = lst["hits"], lst["run"]
+            offset, limit = num("offset", 0, len(hits)), max(1, num("limit", 500, 100000))
+            out = [dict(t, receipts=counts.get(t["id"], 0), **({"balance_after": run.get(t["id"])} if run is not None else {}))
+                   for t in hits[offset:offset + limit]]
             more = [c for c in str(q.get("extra") or "").split(",") if c in EXTRA_COLUMNS]
             if more and out and app.ledger is not None:       # columns chosen beyond the list's own: what MoneyMoney has of the rows sent
                 need = {r["id"] for r in out if r["id"] > 0}       # (a booking Kontor plans: not MoneyMoney's -- as its details)
                 txs = {x.id: x for x in app.ledger.txs if x.id in need}
                 for r in out:
                     r.update(extra_columns(txs.get(r["id"]), more))
-            other: Dict[str, float] = {}                 # amounts in another currency: never in the sum in euros (Kontor does not convert)
-            for t in hits:
-                if t.get("currency"):
-                    other[t["currency"]] = round(other.get(t["currency"], 0.0) + t["amount"], 2)
-            return {"transactions": out, "hits": len(hits), "sum": round(sum(t["amount"] for t in hits if not t.get("currency")), 2),
-                    "sum_other": other, "hits_other": sum(1 for t in hits if t.get("currency")), "total": len(ums), "years": jahre,
-                    "balance_column": run is not None}
+            return dict(lst["meta"], transactions=out, offset=offset)
 
         # -- POST/PUT ------------------------------------------------------
         def do_POST(self):
@@ -6220,6 +6297,7 @@ def make_handler(app: App):
                 app.assistant.forget()                   # the assistant is switched off with its settings: model, conversation and entries to take back end
                 app.config = merged_config({})
                 app.ledger, app.ledger_time, app.categories_raw, app.last_result, app.last_run_at, app.umsaetze = None, None, [], None, None, None
+                app.tx_lists.clear()                     # (the transactions page's lists of them too)
                 app.sessions.drop_all()
                 app.demo_box.end()
                 access.write_start(app.data_dir, app.config)      # the access as after a fresh setup (only this Mac) from the next start

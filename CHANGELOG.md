@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.96 (2026-12-14 18:06)
+- Umsätze & Belege: Liste über alle Treffer, Zeilen laden beim Scrollen – auch bei 100.000 Umsätzen flüssig
+- Umsätze & Belege: Liste füllt am Mac das Fenster und scrollt für sich
+- Umsätze & Belege: Anzahl der Auswahl mit Tausenderpunkt
+
 ## 3.18.95 (2026-12-14 17:46)
 - Kategorisieren: Vorschläge wiegen jedes Wort danach, wie oft es in einer Kategorie landet und wie selten es sonst vorkommt – Wohnort, Bankwörter und Monatsnamen sind nie mehr ein Grund
 - Kategorisieren: Ein Wort allein macht einen Vorschlag nie sicherer als „unsicher“; erst mehrere Wörter oder ein anderer Weg

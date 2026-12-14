@@ -368,7 +368,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); if (a.getAttribute('href') !== location.hash) go(a.getAttribute('href'));
 });
 // Back and forward: every page shown is a step, and a step gone back or forward to stands where it was left -- scrolled as far, the
-// same sections open, "Umsätze & Belege" with its filter and as many rows. A browser tab keeps the steps in its own history (its
+// same sections open, "Umsätze & Belege" with its filter and its list where it stood (UV.back). A browser tab keeps the steps in its own history (its
 // arrows and keys; each entry carries its step's id), the app in a list of its own (‹ › before the title, ⌘[ ⌘], the Mac app's
 // menu "Gehe zu"): no step there in the browser's history. route() asks navArrive which step its address is. The list holds
 // filters (search words): emptied with the lock (wipeParts, but the counter -- an id is never given twice in one page's life).
@@ -389,7 +389,7 @@ function navStep(d) {
 // the step leaves: where it stands, for the way back to it
 function navLeave(c, y) {
   c.y = y; c.open = [...KEEP_OPEN];
-  if (c.h === '#transactions') { c.uf = copyOf(S.uf); c.lim = umsLimit; c.key = umsKey; }
+  if (c.h === '#transactions') { c.uf = copyOf(S.uf); c.ums = {key: UV.key, first: UV.first, last: UV.last, y: UV.y}; }
 }
 // the step route() draws (h: its address as route keeps it; fresh: a link with a filter -- a new step, also to the same page):
 // one gone back or forward to -- returned, to stand where it was left --, the same again (drawn anew; still being drawn after a
@@ -704,6 +704,7 @@ window.addEventListener('beforeprint', () => {
   document.documentElement.style.setProperty('--print-zoom', String(Math.min(1, 1040 / Math.max(1, main.getBoundingClientRect().width))));
   let h = $('#print-head'); if (!h) { h = document.createElement('div'); h.id = 'print-head'; main.parentNode.insertBefore(h, main); }
   h.innerHTML = printHead();
+  if (S.tab === 'transactions') umsVirt(true);          // (the rows loaded around the view, not only those in it)
 });
 window.addEventListener('afterprint', () => {
   if (!PRINT.on) return;
@@ -713,6 +714,7 @@ window.addEventListener('afterprint', () => {
   if ((was && was !== 'light') || paletteGet() !== 'neutral') printRecolor();
   const h = $('#print-head'); if (h) h.remove();
   (PRINT.off || []).forEach(x => x.classList.remove('print-off', 'print-path')); PRINT.off = null; document.body.classList.remove('print-one');
+  if (S.tab === 'transactions') umsVirt(true);
 });
 // one chart alone: everything beside its way up to the page is left out while printing
 function printOne(card) {
@@ -747,7 +749,7 @@ function ctxMenu(x, y, items) {          // items: [label, action], '-' (a line 
 // a receipt, the transactions of the same name, a counter-booking in an offline account (a new booking by hand, after its
 // question); nothing that changes the transaction itself (MoneyMoney's own) or transfers money
 function umsRowMenu(id) {
-  const u = UMS.transactions.find(x => x.id === id); if (!u) return [];
+  const u = umsRow(id); if (!u) return [];
   const st = S.STATUS || {}, on = S.sel.has(id), out = [{head: t('ctx_umsatz'), row: 1}, [t('ctx_details'), () => openDrawer(id)],
     [t(on ? 'ctx_abwaehlen' : 'auswaehlen'), () => { if (on) S.sel.delete(id); else { S.sel.add(id); SELAMT.set(id, [u.amount, u.currency || '', u.date]); } route(); }],
     [t('beleg_hinzufuegen_2'), () => pickFiles(id, false)]];
@@ -999,8 +1001,8 @@ function lockWipe() {
   const parts = wipeParts();
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
-  UMS = copyOf(WIPE.fresh.UMS); umsKey = ''; umsLimit = UMS_STEP; KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
-  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); for (const o of [UMSALL, UMS_MORE]) for (const k of Object.keys(o)) delete o[k]; Object.assign(UMSALL, {key: '', ids: []}); UMS_MORE.busy = false;
+  UMS = copyOf(WIPE.fresh.UMS); umsForget(); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
+  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: '', ids: []});
 }
 // ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)
 async function lockConvBack() {
@@ -6349,29 +6351,170 @@ function umsQuery(f = S.uf) {
   if (f.kats) q.set('categories', JSON.stringify(f.kats)); if (f.kats && f.mitOhne) q.set('with_uncategorized', '1'); if (f.date_from) q.set('from', f.date_from); if (f.date_to) q.set('to', f.date_to);      // opened from a chart
   return q;
 }
-// (an answer that arrives after the page was asked to draw anew is old: the list shown stays that of the newest draw)
-// the first 400 in the order chosen; more as the list is scrolled to its end, or "weitere anzeigen" (another filter or order: 400
-// again) -- the rows on the page only: the heading's checkbox, the selection and its exports hold all matches
-const UMS_STEP = 400; let umsLimit = UMS_STEP, umsKey = '';
-const UMS_MORE = {busy: false};
-async function umsMore() { if (UMS_MORE.busy) return; UMS_MORE.busy = true; umsLimit += UMS_STEP * 5; const y = window.scrollY;
-  try { await route(); window.scrollTo(0, y); } finally { UMS_MORE.busy = false; } }
-// scrolled down near the end of the list by the user (a wheel or a swipe, or a key that scrolls, just before): the next rows --
-// never by itself, when a page drawn anew moves the view, nor after a click or typing ("weitere anzeigen" stays for the scroll bar)
-const UMS_SCROLL_KEYS = new Set(['PageDown', 'ArrowDown', 'End', ' ']);
-const umsNearEnd = () => { const b = S.tab === 'transactions' && !UMS_MORE.busy && $('#ums-more'); return !!b && b.getBoundingClientRect().top < innerHeight + 300; };
-window.addEventListener('wheel', e => { if (!(e.deltaY > 0) || !e.target.closest || !e.target.closest('#main') || e.target.closest('.ums-accounts, .fpop-p')) return;
-  UMS_MORE.user = Date.now(); if (umsNearEnd()) umsMore(); }, {passive: true});          // (also where the page is too short to scroll)
-window.addEventListener('touchmove', () => { UMS_MORE.user = Date.now(); }, {passive: true});
-window.addEventListener('keydown', e => { if (UMS_SCROLL_KEYS.has(e.key) && !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]'))) UMS_MORE.user = Date.now(); }, {passive: true});
-window.addEventListener('scroll', () => { const y = window.scrollY, down = y > (UMS_MORE.y || 0); UMS_MORE.y = y;
-  if (down && Date.now() - (UMS_MORE.user || 0) < 1500 && umsNearEnd()) umsMore(); }, {passive: true});
-async function loadUms() { const q = umsQuery(), seq = ROUTE_SEQ, key = q.toString(); if (key !== umsKey) { umsKey = key; umsLimit = UMS_STEP; }
-  q.set('limit', String(umsLimit));
-  const more = UMS_COLS.filter(c => c.extra && umsColChosen(c)).map(c => c.k); if (more.length) q.set('extra', more.join(','));          // columns chosen beyond the list's own (not another list: the rows shown stay)
-  const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r;
+// The list holds every match, the page only the rows in view and a screen's worth above and below them (a table of many thousand
+// rows makes the browser slow, and it leaves rows blank): the table is as tall as all matches -- its scroll bar says where one is
+// in the whole list, every row as tall as the others -- and what scrolls into view is drawn from the rows loaded, else empty for
+// a moment while its part comes (UMS_PART rows: those in view first, those just beyond them too). The parts come from the
+// service's list of these matches in this order (its token: UV.list), so they fit together; an answer from another list: the
+// bookings changed meanwhile, the page anew. The rows loaded: UMS.transactions, in the list's order (those far from the view
+// go again, UMS_KEEP at most). An answer that arrives after the page was asked to draw anew is old: the list shown stays that
+// of the newest draw.
+let UMS_PART = 200;          // rows asked for at a time
+const UMS_KEEP = 6000, UMS_MAX_PX = 15e6;          // rows kept loaded at most; the table's height at most (a browser lays out no more: more rows share it)
+// (key: the filter and order of the list; list: its token; rows, byId: the rows loaded by their place and their id; asked: the parts
+// asked for; first .. last: the rows drawn; h: a row's height, measured in ctx -- the list's width and columns; y: where its frame stood;
+// busy: parts on their way; miss: parts that failed one after the other; back: where a step gone back to left it -- NAV)
+const umsFresh = () => ({key: '', list: '', rows: new Map(), byId: new Map(), asked: new Set(), first: 0, last: -1, h: 0, ctx: '', y: 0, cols: null, shown: null, timer: 0, raf: 0, busy: 0, miss: 0, back: null});
+const UV = umsFresh();
+function umsForget() { clearTimeout(UV.timer); cancelAnimationFrame(UV.raf); for (const k of Object.keys(UV)) delete UV[k]; Object.assign(UV, umsFresh()); }
+const umsRow = id => UV.byId.get(id);          // a row loaded, by its booking's id
+const umsH = () => UV.h || 34;          // a row's height (until measured: about one)
+const umsSlot = () => Math.min(umsH(), UMS_MAX_PX / Math.max(1, UMS.hits));          // the room of a row in the table's height
+// rows offset .. offset + limit of the list (list: its token, "new": a list of its own) -- with the columns chosen beyond the
+// list's own (not another list: the rows stay)
+function umsAsk(q, offset, limit, list) {
+  const p = new URLSearchParams(q); p.set('offset', String(offset)); p.set('limit', String(limit)); p.set('list', list);
+  const more = UMS_COLS.filter(c => c.extra && umsColChosen(c)).map(c => c.k); if (more.length) p.set('extra', more.join(','));
+  return api('/api/transactions?' + p.toString());
+}
+// the rows of an answer to those loaded (and what the selection's sum needs of them); too many: the parts farthest from the
+// rows drawn go (never those drawn)
+function umsKeep(r) {
+  r.transactions.forEach((u, k) => { const i = r.offset + k, was = UV.rows.get(i); if (was) UV.byId.delete(was.id);
+    UV.rows.set(i, u); UV.byId.set(u.id, u); SELAMT.set(u.id, [u.amount, u.currency || '', u.date]); });
+  if (UV.rows.size > UMS_KEEP) {
+    const mid = (UV.first + UV.last) / 2, far = p => Math.abs((p + 0.5) * UMS_PART - mid);
+    for (const p of [...new Set([...UV.rows.keys()].map(i => Math.floor(i / UMS_PART)))].sort((a, b) => far(b) - far(a))) {
+      if (UV.rows.size <= UMS_KEEP) break;
+      if ((p + 1) * UMS_PART > UV.first && p * UMS_PART <= UV.last) continue;
+      for (let i = p * UMS_PART; i < (p + 1) * UMS_PART; i++) { const u = UV.rows.get(i); if (u) { UV.rows.delete(i); UV.byId.delete(u.id); } }
+      UV.asked.delete(p);
+    }
+  }
+  UMS.transactions = [...UV.rows.keys()].sort((a, b) => a - b).map(i => UV.rows.get(i));
+}
+// the page drawn: the rows where the list stands -- drawn anew: as it stood; a step gone back to (back and forward): as it was
+// left; another filter or order: from its start --, in a list of their own. The list shown until then stays as it is
+// (scrolled meanwhile: where it stands is that list's, not the new one's)
+async function loadUms() {
+  const q = umsQuery(), seq = ROUTE_SEQ, key = q.toString(), back = UV.back && UV.back.key === key ? UV.back : null; UV.back = null;
+  const keep = !back && key === UV.key, at = back || (keep ? UV : {first: 0, last: -1, y: 0});          // (kept: scrolled meanwhile, as it stands then)
+  let r = await umsAsk(q, Math.floor(Math.max(0, at.first - UMS_PART / 2) / UMS_PART) * UMS_PART, 2 * UMS_PART, 'new');
+  if (r.hits && r.offset >= r.hits) r = await umsAsk(q, Math.max(0, r.hits - 2 * UMS_PART), 2 * UMS_PART, r.list);          // (fewer matches than before: their end)
+  if (seq !== ROUTE_SEQ) return;
+  if (!keep) Object.assign(UV, {first: at.first, last: at.last, y: at.y});
+  clearTimeout(UV.timer); Object.assign(UV, {key, timer: 0, busy: 0, miss: 0}); UV.rows.clear(); UV.byId.clear(); UV.asked.clear();
+  UMS = r; UV.list = r.list; umsKeep(r);
   if (UMSALL.key && UMSALL.key === umsMatchKey(q) && r.hits !== UMSALL.ids.length) Object.assign(UMSALL, {key: '', ids: []});          // (the matches changed meanwhile)
-  r.transactions.forEach(u => SELAMT.set(u.id, [u.amount, u.currency || '', u.date])); }
+}
+// the parts of the rows drawn and of those just beyond them that are not loaded yet nor asked for -- the nearest to the view first
+function umsWant() {
+  const n = UMS.hits, a = Math.max(0, UV.first - UMS_PART / 2), b = Math.min(n - 1, UV.last + UMS_PART / 2), mid = (UV.first + UV.last) / 2, out = [];
+  if (!n || UV.last < UV.first) return out;
+  for (let p = Math.floor(a / UMS_PART); p <= Math.floor(b / UMS_PART); p++) {
+    if (UV.asked.has(p)) continue;
+    for (let i = p * UMS_PART, e = Math.min(n, (p + 1) * UMS_PART); i < e; i++) if (!UV.rows.has(i)) { out.push(p); break; }
+  }
+  return out.sort((x, y) => Math.abs((x + 0.5) * UMS_PART - mid) - Math.abs((y + 0.5) * UMS_PART - mid));
+}
+// ... asked for once the list stops for a moment (scrolled past quickly: not at all), three on their way at most; each drawn as
+// it comes (its rows in place of their place-holders, then the next parts). A part that fails (the Mac out of reach): asked for
+// again after a pause, longer each time (up to half a minute) -- its rows wait grey meanwhile
+function umsAskSoon() { if (!UV.timer && umsWant().length) UV.timer = setTimeout(umsAskNow, 60); }
+function umsAskNow() {
+  UV.timer = 0;
+  const list = UV.list, key = UV.key, parts = umsWant().slice(0, Math.max(0, 3 - UV.busy)); if (!parts.length || !$('#ums-rows')) return;
+  parts.forEach(p => UV.asked.add(p)); UV.busy += parts.length;
+  for (const p of parts) umsAsk(new URLSearchParams(key), p * UMS_PART, UMS_PART, list).then(r => {
+    if (UV.list !== list) return;          // drawn anew meanwhile: a list of its own
+    UV.busy--; UV.miss = 0;
+    if (r.list !== list) return umsChanged(r);
+    umsKeep(r); umsVirt();
+  }, () => {
+    if (UV.list !== list) return;
+    UV.busy--; UV.miss = Math.min(6, UV.miss + 1);
+    setTimeout(() => { if (UV.list === list) { UV.asked.delete(p); umsAskSoon(); } }, 500 * 2 ** UV.miss);
+  });
+}
+// the bookings changed meanwhile (read anew from MoneyMoney): the list as it is now -- the page drawn anew (unless something on
+// it is not saved yet: then the rows at least)
+function umsChanged(r) {
+  clearTimeout(UV.timer); Object.assign(UV, {timer: 0, busy: 0, miss: 0}); UV.rows.clear(); UV.byId.clear(); UV.asked.clear();
+  const tx = UMS.transactions; Object.assign(UMS, r, {transactions: tx}); UV.list = r.list; umsKeep(r);
+  const tbl = $('#ums-table'); if (tbl) { tbl.dataset.list = r.list; tbl.setAttribute('aria-rowcount', String(r.hits + 1)); }
+  umsVirt(true); softRoute();
+}
+// the rows in view drawn, a screen above and below them -- those still drawn stay as they are (a row with the keyboard's focus,
+// the one shown in the side panel), the others come or go; rows not loaded yet: place-holders, their parts asked for. On each
+// scroll (once per frame), after each draw, when parts arrive; full: all rows drawn anew. Printed: the rows loaded around the view.
+function umsVirt(full) {
+  const tbl = $('#ums-table'), box = $('#ums-rows'), wrap = tbl && tbl.closest('.wrap'); if (!box || !wrap || !UV.cols) return;
+  if (tbl.dataset.list !== UV.list) return;          // (another list on its way: this one stays as drawn until the page shows that one)
+  umsFill(wrap);
+  const n = UMS.hits, ctx = [Math.round(wrap.clientWidth), UV.cols.map(c => c.k).join(), umsNarrow()].join('|');
+  if (ctx !== UV.ctx) { UV.ctx = ctx; UV.h = 0; tbl.style.removeProperty('--ums-rh'); }          // another width or other columns: the rows' height measured anew
+  let a = 0, b = -1;
+  if (n) {
+    const s = umsSlot(), h = umsH(), top = ($('#ums-pad-top', tbl) || box).getBoundingClientRect().top, w = wrap.getBoundingClientRect();
+    const sc = pageScroller(), port = sc === document.scrollingElement ? [0, innerHeight] : (r => [r.top, r.bottom])(sc.getBoundingClientRect());
+    const y0 = Math.max(port[0], w.top) - top, y1 = Math.min(port[1], w.bottom) - top;          // what of the rows is in view (from their start)
+    const v0 = Math.min(n - 1, Math.max(0, Math.floor(y0 / s))), v1 = Math.min(n - 1, Math.max(v0, Math.ceil(y1 / s)));
+    if (PRINT.on) { a = b = v0; while (a > 0 && UV.rows.has(a - 1) && b - a < 3000) a--; while (b < n - 1 && UV.rows.has(b + 1) && b - a < 3000) b++; }
+    else {
+      const over = s < h ? 0 : Math.max(12, v1 - v0), m = Math.floor(over / 2);          // (rows sharing the room: none above the view)
+      [a, b] = [Math.min(UV.first, n - 1), Math.min(UV.last, n - 1)];
+      if (full || b < a || v0 < a + m && a > 0 || v1 > b - m && b < n - 1 || v0 - a > 3 * over || b - v1 > 3 * over || (s < h && a !== v0)) { a = Math.max(0, v0 - over); b = Math.min(n - 1, v1 + over); }
+    }
+  }
+  const f = document.activeElement, gone = f && f !== document.body && box.contains(f) && (full || (i => i < a || i > b)(+f.closest('tr').dataset.i));
+  if (full) box.textContent = '';
+  for (const tr of [...box.children]) {          // rows out of the span go; place-holders whose rows are loaded: the rows
+    const i = +tr.dataset.i;
+    if (i < a || i > b) tr.remove();
+    else if (tr.classList.contains('vs-wait') && UV.rows.has(i)) { tr.insertAdjacentHTML('afterend', umsTr(UV.rows.get(i), i)); tr.remove(); }
+  }
+  const c0 = box.firstElementChild, c1 = box.lastElementChild;
+  if (!c0) { if (b >= a) box.innerHTML = umsTrs(a, b); }
+  else { if (a < +c0.dataset.i) c0.insertAdjacentHTML('beforebegin', umsTrs(a, +c0.dataset.i - 1)); if (b > +c1.dataset.i) c1.insertAdjacentHTML('afterend', umsTrs(+c1.dataset.i + 1, b)); }
+  UV.first = a; UV.last = b;
+  if (gone) { wrap.tabIndex = -1; wrap.focus({preventScroll: true}); }          // (the row with the keyboard's focus went: the list keeps it, the next Tab its rows in view)
+  umsPadSet(tbl, 'top', n ? a * umsSlot() : 0); umsPadSet(tbl, 'end', umsRest(a, b));
+  if (!PRINT.on && n) {          // every row as tall as the tallest: a taller one -- all as tall (the table's height with them)
+    let hi = 0; for (const tr of box.children) if (tr.dataset.id) hi = Math.max(hi, tr.getBoundingClientRect().height);
+    if (hi > UV.h + 0.25) { UV.h = hi; tbl.style.setProperty('--ums-rh', hi + 'px'); return umsVirt(); }
+    umsAskSoon();
+  }
+  drawerKeep();
+}
+// On a wide screen the list fills the window below what stands above it, as MoneyMoney's does: its rows scroll in its own frame,
+// nothing of it lies below the window's edge (the page would have to be scrolled first) -- at least 300 px; narrow (the iPhone)
+// and printed: the page scrolls, the list with it
+function umsFill(wrap) {
+  if (PRINT.on || matchMedia('(max-width: 900px)').matches) { if (wrap.style.maxHeight) wrap.style.maxHeight = ''; return; }
+  const sc = pageScroller(), r = wrap.getBoundingClientRect(), m = $('main'), own = sc === document.scrollingElement;
+  const below = $('#main').getBoundingClientRect().bottom - r.bottom + parseFloat(getComputedStyle(m).paddingBottom);          // (what follows it in the page)
+  const px = Math.max(300, Math.floor((own ? innerHeight : sc.clientHeight) - (r.top - pageTop() + pageY()) - below)) + 'px';
+  if (wrap.style.maxHeight !== px) wrap.style.maxHeight = px;
+}
+// the rows a .. b: those loaded, place-holders for the others
+const umsTrs = (a, b) => { let h = ''; for (let i = a; i <= b; i++) { const u = UV.rows.get(i); h += u ? umsTr(u, i) : `<tr class="vs-wait" data-i="${i}" aria-hidden="true"><td colspan="${UV.cols.length + 1}"></td></tr>`; } return h; };
+// the room of the rows below those drawn (the rows' room in the table's height, less what those drawn take)
+const umsRest = (a, b) => Math.max(0, UMS.hits * umsSlot() - (b >= a ? a * umsSlot() + (b - a + 1) * umsH() : 0));
+// the room above or below the rows drawn: a body of the table of its own (none where it has no room -- the first row is the table's first)
+function umsPadSet(tbl, which, px) {
+  let p = $('#ums-pad-' + which, tbl);
+  if (px < 0.5) { if (p) p.remove(); return; }
+  if (!p) { tbl.insertAdjacentHTML('beforeend', umsRoom(which, 1)); p = $('#ums-pad-' + which, tbl); if (which === 'top') tbl.insertBefore(p, $('#ums-rows', tbl)); }
+  p.firstElementChild.firstElementChild.style.height = px + 'px';
+}
+const umsRoom = (which, px) => px < 0.5 ? '' : `<tbody class="vs-pad" id="ums-pad-${which}" aria-hidden="true"><tr><td colspan="${UV.cols.length + 1}" style="height:${px}px"></td></tr></tbody>`;
+// scrolled (the page, or the list in its own frame: where it stands is kept for the next draw), or the window's size changed
+document.addEventListener('scroll', e => {
+  if (S.tab !== 'transactions' || !UV.cols) return;
+  const w = e.target; if (w instanceof Element && w.classList.contains('wrap') && (t => t && t.dataset.list === UV.list)(w.querySelector('#ums-table'))) UV.y = w.scrollTop;
+  if (!UV.raf) UV.raf = requestAnimationFrame(() => { UV.raf = 0; umsVirt(); });
+}, {capture: true, passive: true});
+window.addEventListener('resize', () => { if (S.tab === 'transactions' && UV.cols && !UV.raf) UV.raf = requestAnimationFrame(() => { UV.raf = 0; umsVirt(); }); });
 // a column's heading: a click orders the list by it (again: the other way round) -- as in MoneyMoney and Finder
 const UMS_DIR = {date: 'desc', amount: 'asc', name: 'asc', account: 'asc', category: 'asc'};
 function umsTh(key, label) {
@@ -6472,10 +6615,14 @@ function umsTable(f) {
   const cols = umsColsShown(f), shown = new Set(cols.map(c => c.k)), st = umsColState();
   if (umsBalBelow()) shown.add('_balBelow');
   const head = cols.map((c, i) => `<th class="c-${c.k}${c.num ? ' num' : ''}${c.cls ? ' ' + c.cls : ''}"${c.k === 'balance' ? ` title="${esc(t('ums_saldo_tip'))}"` : ''}${c.sort && (f.sort || 'date') === c.sort ? ` aria-sort="${(f.sort || 'date') === c.sort && f.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.sort ? umsTh(c.sort, t(c.l)) : `<span class="th-l">${t(c.l)}</span>`}${i < cols.length - 1 ? `<span class="col-rs" data-rs="${c.k}" aria-hidden="true" title="${esc(t('uf_spalte_breite'))}"></span>` : ''}</th>`).join('');
-  return `<div class="wrap" data-ex="transactions.table"><table class="plain${umsOneAcc(f) ? ' one-acc' : ''}" id="ums-table"><colgroup><col style="width:${UMS_SEL_W}px">${cols.map(c => `<col data-c="${c.k}" style="width:${st.w[c.k] || c.w}px">`).join('')}</colgroup><thead><tr><th class="c-sel"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${head}</tr></thead><tbody>`
-    + UMS.transactions.map(u => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}" data-dr-row><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${cols.map(c => umsCell(c, u, shown)).join('')}</tr>`).join('')
-    + '</tbody></table></div>';
+  // the rows where the list stood (umsVirt: then those in view), the room of the others above and below them
+  UV.cols = cols; UV.shown = shown;
+  const n = UMS.hits, a = n ? Math.min(Math.max(0, UV.first), n - 1) : 0, b = n ? Math.min(n - 1, UV.last >= a ? UV.last : a + 60) : -1;
+  return `<div class="wrap" data-ex="transactions.table"><table class="plain${umsOneAcc(f) ? ' one-acc' : ''}" id="ums-table" data-list="${esc(UV.list)}" aria-rowcount="${n + 1}"${UV.h ? ` style="--ums-rh:${UV.h}px"` : ''}><colgroup><col style="width:${UMS_SEL_W}px">${cols.map(c => `<col data-c="${c.k}" style="width:${st.w[c.k] || c.w}px">`).join('')}</colgroup><thead><tr aria-rowindex="1"><th class="c-sel"><input type="checkbox" id="sel-all" title="${esc(t('sel_alle_tip'))}"></th>${head}</tr></thead>`
+    + umsRoom('top', a * umsSlot()) + `<tbody id="ums-rows">${b >= a ? umsTrs(a, b) : ''}</tbody>` + umsRoom('end', umsRest(a, b)) + '</table></div>';
 }
+// a row of the list (i: its place in it -- VoiceOver says it, of all rows, not only of those drawn)
+const umsTr = (u, i) => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u.booked_count === false ? ' pending' : ''}" data-id="${u.id}" data-i="${i}" aria-rowindex="${i + 2}" data-dr-row><td class="c-sel"><input type="checkbox" class="sel" ${S.sel.has(u.id) ? 'checked' : ''}></td>${UV.cols.map(c => umsCell(c, u, UV.shown)).join('')}</tr>`;
 // the widths: room enough for all as dragged (or as standard) -- each wider in proportion; less room -- each gives way in proportion
 // to what it has beyond its least width (a wide text column gives more, a date keeps its long form longer; the widths as dragged
 // come back exactly in the room they were dragged in); the least widths of all not in the room: each at its least width, the table
@@ -6494,7 +6641,8 @@ function umsPad(tbl) { const td = $('tbody td.c-name', tbl) || $('thead th.c-nam
 // receipts their heading; a text a few words (its heading too may end in "…")
 function umsMins(cols, tbl) {
   const pad = umsPad(tbl), th = $('thead th', tbl), small = th ? parseFloat(getComputedStyle(th).fontSize) || 12 : 12, td = $('tbody td.c-amount', tbl), base = td ? parseFloat(getComputedStyle(td).fontSize) || 13 : 13;          // (every cell in one size)
-  const widest = (key, px) => Math.max(0, ...UMS.transactions.filter(u => u[key] != null).map(u => textW(UMS_ZERO(F(u[key])), px) + (u.currency && u.currency !== 'EUR' ? textW(u.currency, 11) + 18 : 0)));
+  // (of all matches, also those not loaded: the widest the service names, and the rows loaded)
+  const widest = (key, px) => Math.max(0, ...((UMS.widest || {})[key] || []).concat(UMS.transactions.filter(u => u[key] != null).map(u => [u[key], u.currency])).map(([v, c]) => textW(UMS_ZERO(F(v)), px) + (c && c !== 'EUR' ? textW(c, 11) + 18 : 0)));
   const head = c => Math.min(70, textW(t(c.l), small, 600) + pad + (c.sort ? 14 : 2));
   return cols.map(c => Math.ceil(Math.max(c.head ? head(c) : 0, c.min === 'date' ? textW(UMS_ZERO(FDs('2026-12-31')), base) + pad + 4
     : c.k === 'amount' ? Math.max(c.min, widest('amount', base) + pad + 6) : c.k === 'balance' ? Math.max(c.min, widest('balance_after', base) + pad + 6) : c.minN && umsNarrow() ? c.minN : c.min)));
@@ -6894,9 +7042,8 @@ async function vUmsaetze() {
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     ${umsColsPop()}</div>`;          // (the exports: of the selection, in its bar)
-  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-bl-export" class="small secondary" title="${esc(t('bulk_belege_tip'))}">${t('belege_exportieren')}</button><button id="bulk-xlsx" class="xlsx small secondary" title="${esc(t('uf_excel_tip'))}">Excel</button>${hq('ums_export')}<button id="bulk-clear" class="small secondary" style="margin-left:auto">${t('auswahl_aufheben')}</button></div>`;          // (at the end: the "?" with the exports)
+  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', F0(S.sel.size), `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-bl-export" class="small secondary" title="${esc(t('bulk_belege_tip'))}">${t('belege_exportieren')}</button><button id="bulk-xlsx" class="xlsx small secondary" title="${esc(t('uf_excel_tip'))}">Excel</button>${hq('ums_export')}<button id="bulk-clear" class="small secondary" style="margin-left:auto">${t('auswahl_aufheben')}</button></div>`;          // (at the end: the "?" with the exports)
   h += umsTable(f);
-  if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;
   return h + '</div></div>';
 }
 function selSum() {          // the selected bookings (also those not on the page): in euros, other currencies each in their own
@@ -6919,7 +7066,8 @@ function txDetails(x) {
   return rows.map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
 }
 async function openDrawer(txId) {
-  const u0 = UMS.transactions.find(x => x.id === txId); if (!u0) return;
+  // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
+  const u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
   const [bl, more] = await Promise.all([api('/api/receipts?files=1'), txId > 0 ? api('/api/transaction?id=' + txId).catch(() => null) : null]);          // (a booking Kontor plans: not in MoneyMoney yet)
   const u = more ? Object.assign({}, u0, more) : u0;
   const mine = bl.entry_list.filter(e => e.tx_id === txId), free = bl.files.filter(d => !d.linked);
@@ -8886,10 +9034,10 @@ async function route() {
   const key = S.tab + '/' + S.sub, sameTab = key === SCROLL.key && !back;
   if (!sameTab) KEEP_OPEN.clear();          // folded sections open only while the same page is drawn again -- or gone back to, as they were
   if (back) (back.open || []).forEach(k => KEEP_OPEN.add(k));
-  if (back && back.uf && S.tab === 'transactions') {          // ... with the filter it had, and as many rows (the place lies in them)
+  if (back && back.uf && S.tab === 'transactions') {          // ... with the filter it had, its list where it stood (loadUms)
     if (JSON.stringify(back.uf) !== JSON.stringify(S.uf)) S.sel.clear();
     for (const k of Object.keys(S.uf)) delete S.uf[k];
-    Object.assign(S.uf, copyOf(back.uf)); umsKey = back.key; umsLimit = back.lim;
+    Object.assign(S.uf, copyOf(back.uf)); UV.back = back.ums || null;
   }
   if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
   NAV.at = location.hash; navShow();
@@ -9400,19 +9548,22 @@ function bind(main) {
   $$('.ums-accounts .ua-row', main).forEach(b => b.addEventListener('click', () => { const y = $('.ums-accounts', main).scrollTop;      // (the list keeps its place)
     uf.account = b.dataset.acc; S.sel.clear(); route().then(() => { const n = $('.ums-accounts'); if (n) n.scrollTop = y; }); }));
   const ub = $('#ums-book', main); if (ub) ub.addEventListener('click', () => openByHand());
-  const um = $('#ums-more', main); if (um) um.addEventListener('click', umsMore);
   const tbl = $('#ums-table', main);
   umsColsBind(main);
   if (tbl) {
-    $$('tbody tr', tbl).forEach(tr => {
-      const id = +tr.dataset.id;
-      tr.addEventListener('click', e => { if (e.target.closest('input,button,a')) return; openDrawer(id); });
-      $('.sel', tr).addEventListener('change', e => { if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) return route(); selAllSays(tbl);
-        const ss = $('#sel-sum', main), bn = ss && ss.closest('.banner'); if (ss) ss.textContent = t('ums_summe', selSum()); if (bn && bn.firstChild && bn.firstChild.nodeType === 3) bn.firstChild.textContent = bn.firstChild.textContent.replace(/^\d+/, S.sel.size); });
-      const ab = $('.add-beleg', tr); if (ab) ab.addEventListener('click', () => pickFiles(id, false));
-      tr.addEventListener('dragover', e => { e.preventDefault(); tr.classList.add('sel'); }); tr.addEventListener('dragleave', () => tr.classList.toggle('sel', S.sel.has(id)));
-      tr.addEventListener('drop', async e => { e.preventDefault(); tr.classList.toggle('sel', S.sel.has(id)); await uploadFiles(id, e.dataTransfer.files); });
-    });
+    // the rows come and go as the list is scrolled (umsVirt): what they do, once for all of them
+    const rows = $('#ums-rows', tbl), rowOf = e => e.target instanceof Element ? e.target.closest('tr[data-id]') : null;
+    rows.addEventListener('click', e => { const tr = rowOf(e); if (!tr) return; const id = +tr.dataset.id;
+      if (e.target.closest('.add-beleg')) return pickFiles(id, false); if (!e.target.closest('input,button,a')) openDrawer(id); });
+    rows.addEventListener('change', e => { const tr = rowOf(e); if (!tr || !e.target.matches('input.sel')) return; const id = +tr.dataset.id;
+      if (e.target.checked) S.sel.add(id); else S.sel.delete(id); tr.classList.toggle('sel', e.target.checked); if (S.sel.size <= 1) return route(); selAllSays(tbl);
+      const ss = $('#sel-sum', main), bn = ss && ss.closest('.banner'); if (ss) ss.textContent = t('ums_summe', selSum()); if (bn && bn.firstChild && bn.firstChild.nodeType === 3) bn.firstChild.textContent = bn.firstChild.textContent.replace(/^\d[\d.,]*/, F0(S.sel.size)); });          // (in thousands: 100.000)
+    rows.addEventListener('dragover', e => { const tr = rowOf(e); if (!tr) return; e.preventDefault(); tr.classList.add('sel'); });
+    rows.addEventListener('dragleave', e => { const tr = rowOf(e); if (tr) tr.classList.toggle('sel', S.sel.has(+tr.dataset.id)); });
+    rows.addEventListener('drop', async e => { const tr = rowOf(e); if (!tr) return; e.preventDefault(); tr.classList.toggle('sel', S.sel.has(+tr.dataset.id)); await uploadFiles(+tr.dataset.id, e.dataTransfer.files); });
+    // the list in its own frame: where it stood (drawn anew, the frame is new); then the rows in view
+    const wr = tbl.closest('.wrap'); if (wr && UV.y) wr.scrollTop = UV.y;
+    umsVirt();
     $('#sel-all', tbl).addEventListener('change', async e => { if (!e.target.checked) { S.sel.clear(); return route(); }          // all matches, not only the rows on the page
       e.target.disabled = true; try { await selAllMatches(); } catch (er) { toast(er.message, 5000); } route(); });
     selAllSays(tbl);

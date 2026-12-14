@@ -1755,7 +1755,6 @@ const I18N = {
 "menge":["Menge", "Quantity"],
 "wert":["Wert", "Value"],
 "ums_summe":["Summe {0}", "Total {0}"],
-"ums_weitere":["{0} weitere anzeigen", "Show {0} more"],
 "ums_konten":["Konten", "Accounts"],
 "hand_btn":["＋ Buchung", "＋ Booking"],
 "hand_tip":["Eine Buchung von Hand in ein Offline-Konto eintragen", "Enter a manual booking into an offline account"],

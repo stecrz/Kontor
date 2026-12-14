@@ -97,7 +97,11 @@ self.addEventListener('fetch', e => {
       return;
     }
     const key = req.url;          // Schluessel ist die Adresse (Steuer-Header gehoeren nicht dazu)
-    if (mode === 'direct') { e.respondWith(fetch(req).then(r => { lastNetOk = Date.now(); return remember(key, r); })); return; }
+    // a part of the transactions page's list, cut from a list the Mac holds (its token in the address, new with each draw of the
+    // page): never kept -- each would stay as an entry of its own, the copy only growing; its first rows (list=new) are kept
+    const part = url.pathname === '/api/transactions' && /^[0-9a-f]{16}$/.test(url.searchParams.get('list') || '');
+    const keep = r => part ? r : remember(key, r);
+    if (mode === 'direct') { e.respondWith(fetch(req).then(r => { lastNetOk = Date.now(); return keep(r); })); return; }
     e.respondWith((async () => {
       if (mode === 'cache') {
         const hit = await fromCache(key);
@@ -105,7 +109,7 @@ self.addEventListener('fetch', e => {
       }
       try {
         const resp = await withTimeout(req, mode === 'cache' ? 8000 : netTimeout());
-        return await remember(key, resp);
+        return await keep(resp);
       } catch (err) {
         return (await fromCache(key)) || offlineJson({error: 'Offline – dafür liegen keine gespeicherten Daten vor.', offline: true});
       }

@@ -106,7 +106,7 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
-           "#ums-table .th-sort, #ums-more, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; more rows; an account of the list
+           "#ums-table .th-sort, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; an account of the list (its rows as scrolled: do_scroll)
            "#uc-toggle, .ua-split, #ua-show, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row, none
@@ -230,6 +230,21 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
     out.push('Alle-Feld ' + (sa.indeterminate ? '–' : sa.checked ? 'an' : 'aus') + ' bei ' + on + ' von ' + rs.length + ' Zeilen, ' + S.sel.size + ' von ' + UMS.hits + ' Treffern gewählt');
   rs.forEach(x => { const id = +x.closest('tr').dataset.id; if (x.checked !== S.sel.has(id)) out.push('Haken der Zeile ' + id + ' ' + (x.checked ? 'an' : 'aus') + ', gewählt: ' + S.sel.has(id)); });
   t.querySelectorAll('thead th.c-sel, tbody tr:nth-child(-n+30) td.c-sel').forEach((c, i) => { if (c.scrollWidth > c.clientWidth) out.push('Haken abgeschnitten (Zeile ' + i + '): ' + c.scrollWidth + ' px in ' + c.clientWidth + ' px'); });
+  // the rows drawn (umsVirt): one after another in the list, each the row loaded at its place (none waiting whose part has come),
+  // all as tall as one another; those in view drawn -- the list's frame and the window -- unless still waiting for their part
+  // (VoiceOver: each row's place of all rows, the heading the first); another list on its way: checked once it is drawn
+  if (t.dataset.list !== UV.list) return out.slice(0, 4);
+  if (+t.getAttribute('aria-rowcount') !== UMS.hits + 1) out.push('aria-rowcount ' + t.getAttribute('aria-rowcount') + ' bei ' + UMS.hits + ' Treffern');
+  const drawn = [...t.querySelectorAll('#ums-rows > tr')], at = drawn.map(r => +r.dataset.i), wr = w.getBoundingClientRect();
+  if (at.some((v, k) => k && v !== at[k - 1] + 1)) out.push('Zeilen nicht lückenlos: ' + at.slice(0, 8).join(','));
+  drawn.forEach(r => { const i = +r.dataset.i, u = UV.rows.get(i), h = r.getBoundingClientRect().height;
+    if (r.dataset.id && +r.getAttribute('aria-rowindex') !== i + 2) out.push('Zeile ' + i + ' mit aria-rowindex ' + r.getAttribute('aria-rowindex'));
+    if (r.dataset.id && (!u || +r.dataset.id !== u.id)) out.push('Zeile ' + i + ' zeigt ' + r.dataset.id + ' statt ' + (u ? u.id : '–'));
+    else if (!r.dataset.id && u) out.push('Zeile ' + i + ' wartet, obwohl geladen');
+    else if (r.dataset.id && UV.h && Math.abs(h - UV.h) > 0.6) out.push('Zeile ' + i + ' ' + Math.round(h * 10) / 10 + ' px hoch statt ' + Math.round(UV.h * 10) / 10); });
+  const lo = Math.max(wr.top + t.tHead.offsetHeight, 0), hi = Math.min(wr.bottom, innerHeight), a = drawn[0], z = drawn[drawn.length - 1];
+  if (UMS.hits && hi - lo > 40 && (!a || (+a.dataset.i > 0 && a.getBoundingClientRect().top > lo + 1) || (+z.dataset.i < UMS.hits - 1 && z.getBoundingClientRect().bottom < hi - 1)))
+    out.push('Zeilen im Blick nicht gezeichnet: ' + (a ? a.dataset.i + '–' + z.dataset.i : 'keine') + ' bei ' + Math.round(lo) + '–' + Math.round(hi) + ' px');
   return out.slice(0, 4); })()"""
 
 # Konten & Regeln → "Empfohlene Kategorien", open: as wide as its rows need, up to the whole card -- all of your categories, one
@@ -1165,8 +1180,15 @@ class Walk:
         self.check()
 
     def do_scroll(self):
-        """Scrolled down the page (and a wide table sideways): what comes into view is checked too."""
+        """Scrolled down the page (and a wide table sideways, a list in its own frame -- Umsätze & Belege: its rows drawn as they
+        come into view, UMS_TABLE): what comes into view is checked too."""
         y = self.js("f => { const sc = pageScroller(); pageTo(Math.round((sc.scrollHeight - sc.clientHeight) * f)); return Math.round(pageY()); }", self.rnd.random())
+        v = self.js("f => { const w = [...document.querySelectorAll('#main .wrap')].find(w => w.scrollHeight > w.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(w).overflowY)); if (!w) return null; w.scrollTop = Math.round((w.scrollHeight - w.clientHeight) * f); return Math.round(w.scrollTop); }",
+                    self.rnd.choice([0, 1, self.rnd.random(), self.rnd.random()]))
+        if v is not None:
+            self.note("Liste auf %d gescrollt" % v)
+            self.js("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")          # (drawn in the frame after the scroll: only then are its place-holders there)
+            self.until("!document.querySelector('#ums-rows .vs-wait')", 3)          # (its rows loaded, if it is that list)
         x = self.js("f => { const w = [...document.querySelectorAll('#main .wrap')].find(w => w.scrollWidth > w.clientWidth + 4); if (!w) return null; w.scrollLeft = Math.round((w.scrollWidth - w.clientWidth) * f); return w.scrollLeft; }", self.rnd.random())
         self.note("gescrollt auf %d%s" % (y, "" if x is None else ", Tabelle auf %d" % x))
         self.pg.wait_for_timeout(150)
@@ -1605,8 +1627,8 @@ class _Kontor:
         n = len(errors) if errors is not None else 0
         pg.evaluate("lockNow()")
         pg.wait_for_selector("#demo-btn", state="visible")
-        left = pg.evaluate("WIPE.done ? [umsKey, umsLimit === UMS_STEP] : null")      # emptied: the transactions' last query (a search) too
-        if left is not None and left != ["", True]:
+        left = pg.evaluate("WIPE.done ? [UV.key, UV.rows.size, UV.byId.size, UV.list] : null")      # emptied: the transactions' last query (a search) and its rows too
+        if left is not None and left != ["", 0, 0, ""]:
             raise AssertionError("left in the page after the lock: the transactions' query %r" % (left,))
         pg.click("#demo-btn"); pg.fill("#login-pw", PASSWORD); pg.click("#login-btn")
         T.wait_shell(pg)

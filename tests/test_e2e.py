@@ -3675,6 +3675,36 @@ class AppTests(_AppBase):
                 self.assertEqual(code, 200, (was, data[:200])); self.assertIn("spreadsheetml", hdr["Content-Type"])
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
                     self.assertIn("xl/workbook.xml", z.namelist()); self.assertIn("xl/worksheets/sheet1.xml", z.namelist())
+        # in parts as the list is scrolled: a list kept for the page (its token) gives its rows offset .. offset + limit -- put
+        # together the list as one answer gives it; kept only when asked for; offset and limit numbers only (else as standard)
+        whole = self.call("/api/transactions?limit=100000")[1]; n = whole["hits"]
+        self.assertNotIn("list", whole); self.assertGreater(n, 10)
+        a = self.call("/api/transactions?offset=0&limit=4&list=new")[1]; tok = a["list"]
+        self.assertRegex(tok, r"^[0-9a-f]{16}$"); self.assertEqual(a["transactions"], whole["transactions"][:4])
+        b = self.call("/api/transactions?offset=4&limit=100000&list=" + tok)[1]
+        self.assertEqual((b["list"], b["offset"]), (tok, 4)); self.assertEqual(a["transactions"] + b["transactions"], whole["transactions"])
+        self.assertEqual(self.call("/api/transactions?offset=%d&limit=3&list=%s" % (n + 5, tok))[1]["offset"], n)
+        for bad, at, many in (("offset=-1&limit=2", 0, 2), ("offset=x&limit=2", 0, 2), ("offset=1e3&limit=2", 0, 2), ("offset=2&limit=0", 2, 1), ("offset=2&limit=-5", 2, min(500, n - 2))):
+            code, r = self.call("/api/transactions?list=%s&%s" % (tok, bad))
+            self.assertEqual((code, r["offset"], len(r["transactions"]), r["list"]), (200, at, many, tok), bad)
+        # the bookings read anew (another list of them): the token no longer fits -- a list of the bookings now, the old one gone;
+        # another filter with a token: a list of its own; at most TX_LISTS kept, the oldest go first
+        import service as MS
+        held = self.app.umsaetze; self.app.umsaetze = list(held)[1:]
+        try:
+            c = self.call("/api/transactions?offset=0&limit=3&list=" + tok)[1]
+            self.assertNotEqual(c["list"], tok); self.assertEqual(c["hits"], n - 1); self.assertNotIn(tok, self.app.tx_lists._lists)
+        finally:
+            self.app.umsaetze = held
+        d = self.call("/api/transactions?offset=0&limit=3&direction=out&list=" + c["list"])[1]; self.assertNotEqual(d["list"], c["list"])
+        toks = [self.call("/api/transactions?limit=1&list=new")[1]["list"] for _ in range(MS.TX_LISTS + 2)]
+        self.assertEqual(list(self.app.tx_lists._lists), toks[2:])
+        # a sync (the bookings read anew): every list gone at once -- none keeps the old bookings in memory until the page asks again
+        before = self.app.umsatzliste(); self.run_and_wait()
+        self.assertIsNot(self.app.umsaetze, before); self.assertEqual(self.app.tx_lists._lists, {})
+        # the widest values of a column (the page's widths for rows not loaded): of each currency the least and greatest
+        self.assertEqual(MS.tx_widest([{"amount": 5}, {"amount": -12.5}, {"amount": 3, "currency": "USD"}, {"amount": None}, {}], "amount"), [[-12.5, ""], [5, ""], [3, "USD"]])
+        self.assertEqual(a["widest"]["amount"], MS.tx_widest(whole["transactions"], "amount")); self.assertEqual(a["widest"]["balance_after"], [])
         # every match chosen (the heading's checkbox): the ids of all in their order, with amount, currency and date -- not only
         # the rows sent; the selection's Excel file: the chosen ones (sel) or all but those taken out (unsel), of the matches only
         import service as MS
@@ -6510,8 +6540,10 @@ class FeatureTests(_AppBase):
         self.assertEqual(inner["depot_days"][F.uid("priv.depot")]["2026-10-30"], 84000.5)          # a portfolio's daily record (3.18.67)
         # Zuruecksetzen: nur lokal, nur mit Passwort; danach Einrichtung noetig, Passwort bleibt (ohne with_password)
         self.assertEqual(self.call("/api/reset", {"password": "falsch"})[0], 401)
+        self.assertTrue(self.call("/api/transactions?limit=1&list=new")[1]["list"])          # (a list of the transactions page kept ...)
         code, r = self.call("/api/reset", {"password": "sehr-geheimes-passwort"})
         self.assertEqual(code, 200); self.assertFalse(r["setup_again"])
+        self.assertEqual(self.app.tx_lists._lists, {})                                     # (... gone with the data)
         self.assertIsNone(self.store.load("config.json", None)); self.assertIsNone(self.store.load("plan.json", None))
         self.assertIsNotNone(self.store.load("auth.json", None))
         self.assertEqual(self.call("/api/status")[0], 401)      # Sitzungen verworfen
@@ -8684,6 +8716,15 @@ class BrowserTest(unittest.TestCase):
                 self.assertFalse(pg.evaluate("caches.has('kontor-data')"))                        # never a plain copy
                 pg.goto("http://127.0.0.1:%d/#settings/access" % port); pg.wait_for_selector("#sw-state")
                 self.assertIn("aktiv", pg.query_selector("#sw-state").inner_text())
+                # the transactions page: its first rows kept for the offline view; the parts of its list (cut from a list of the Mac's,
+                # under a token new with each draw) never -- each would stay as an entry of its own, the copy only growing
+                pg.click("#nav a[href='#transactions']"); pg.wait_for_selector("#ums-rows tr[data-id]")
+                pg.evaluate("UMS_PART = 3; route()"); pg.wait_for_selector("#ums-rows tr[data-id]"); self.assertGreater(pg.evaluate("UMS.hits"), 9)
+                pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(document.querySelector('#ums-table').closest('.wrap'))")
+                until(pg, "UV.last === UMS.hits - 1 && !document.querySelector('#ums-rows .vs-wait')")
+                kept = pg.evaluate("caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.map(r => r.url).filter(u => u.includes('/api/transactions?')))")
+                self.assertTrue([u for u in kept if "list=new" in u]); self.assertEqual([u for u in kept if re.search(r"list=[0-9a-f]{16}", u)], [])
+                pg.evaluate("UMS_PART = 200")
                 pg.click("#nav a[href='#overview']"); pg.wait_for_selector(".ov-grid")
                 srv.shutdown(); srv.server_close(); stopped = True
                 pg.reload(); pg.wait_for_selector("#login:not(.hidden)")
@@ -8696,6 +8737,12 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("nettovermögen", pg.query_selector("#main").inner_text().lower())
                 msg = pg.evaluate("api('/api/plan', {area: 'x'}).then(() => 'ok').catch(e => e.message)")
                 self.assertIn("Offline", msg)
+                # ... offline its first rows, from the copy; the rows beyond them grey, asked for again only after a pause (not on and on)
+                pg.click("#nav a[href='#transactions']"); pg.wait_for_selector("#ums-rows tr[data-id]")
+                if pg.evaluate("UMS.hits > UMS.transactions.length"):
+                    pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(document.querySelector('#ums-table').closest('.wrap'))")
+                    until(pg, "UV.miss > 0"); n0 = pg.evaluate("UV.miss"); pg.wait_for_timeout(700)
+                    self.assertLessEqual(pg.evaluate("UV.miss") - n0, 1); self.assertTrue(pg.query_selector("#ums-rows .vs-wait"))
                 pg.click("#nav a[href='#balance']"); pg.wait_for_selector("tr.pos")
                 self.assertIn("Zahlungsmittel", pg.query_selector("#main").inner_text())
                 # eine Tabelle: Positionen zugeklappt, aufklappbar; Plan-Spalten rechts in derselben Tabelle
@@ -11120,9 +11167,10 @@ class PageLogicBrowserTest(unittest.TestCase):
             self._close(d, app, srv)
 
     def test_transactions_list_as_in_moneymoney(self):
-        """Umsätze & Belege: a column's heading orders the list (again: the other way round, aria-sort says how), "weitere anzeigen"
-        shows more rows where the page shows only the first, the sum of the matches and of a selection, a row's details show what
-        MoneyMoney has of it (the whole purpose, the other side's IBAN)."""
+        """Umsätze & Belege: a column's heading orders the list (again: the other way round, aria-sort says how), the list draws
+        only the rows in view and loads them in parts as it is scrolled (the rows at their place, in the list's order, each as tall
+        as the others), the sum of the matches and of a selection, a row's details show what MoneyMoney has of it (the whole
+        purpose, the other side's IBAN)."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -11136,7 +11184,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto(url); self._sign_in(pg, first=True)
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
-                amounts = lambda: pg.evaluate("[...document.querySelectorAll('#ums-table tbody tr')].map(r => +r.dataset.id).map(id => UMS.transactions.find(u => u.id === id).amount)")
+                amounts = lambda: pg.evaluate("[...document.querySelectorAll('#ums-rows tr[data-id]')].map(r => +r.dataset.id).map(id => UMS.transactions.find(u => u.id === id).amount)")
                 pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.sort === 'amount' && document.querySelector('#ums-table th[aria-sort]')"); quiet(pg)
                 got = amounts(); self.assertEqual(got, sorted(got)); self.assertEqual(pg.get_attribute("#ums-table th[aria-sort]", "aria-sort"), "ascending")
                 pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.dir === 'desc' && S.uf.sort === 'amount'"); quiet(pg)
@@ -11148,11 +11196,77 @@ class PageLogicBrowserTest(unittest.TestCase):
                       +cs(r.querySelector('td.c-date')).fontWeight < 600, !!document.querySelector('#ums-table th.ums-bal'),
                       [...document.querySelectorAll('#ums-table tbody td.c-date')].every(td => td.scrollWidth <= td.clientWidth + 1)]; })()""")
                 self.assertEqual(look, [1, True, True, False, True])          # (the date never cut: the short form where the long one does not fit)
-                # the first page only: more on a click (the order kept)
-                pg.evaluate("umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
-                self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
-                pg.click("#ums-more"); until(pg, "document.querySelectorAll('#ums-table tbody tr').length > 5"); quiet(pg)
+                # in parts (here of 5 rows): the rows in view and just beyond them loaded, not all; the table as tall as all of them;
+                # scrolled to its end -- the last rows, in the order kept, as the service has them at their place; back to its start
+                pg.evaluate("UMS_PART = 5; route()"); until(pg, "!document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                g = pg.evaluate("[UMS.hits, UMS.transactions.length, document.querySelectorAll('#ums-rows tr[data-id]').length, (t => t.tBodies.length)(document.querySelector('#ums-table'))]")
+                self.assertGreater(g[0], g[1]); self.assertGreater(g[1], g[2] - 1); self.assertGreater(g[2], 10); self.assertEqual(g[3], 2)          # (the rows and the room below them)
+                lst = "document.querySelector('#ums-table').closest('.wrap')"
+                self.assertAlmostEqual(pg.evaluate("(w => w.scrollHeight - document.querySelector('#ums-table thead').offsetHeight)(%s)" % lst), pg.evaluate("UMS.hits * UV.h"), delta=2)
+                pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(%s)" % lst); until(pg, "UV.last === UMS.hits - 1 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
                 got = amounts(); self.assertEqual(got, sorted(got, reverse=True))
+                at = pg.evaluate("[...document.querySelectorAll('#ums-rows tr')].map(r => [+r.dataset.i, +r.dataset.id, r.getBoundingClientRect().height, +r.getAttribute('aria-rowindex')])")
+                there = pg.evaluate("i => api('/api/transactions?' + UV.key + '&limit=100000').then(r => r.transactions.map(u => u.id))", 0)
+                self.assertEqual([x[3] for x in at], [x[0] + 2 for x in at])                          # (VoiceOver: its place of all rows, the heading the first)
+                self.assertEqual(pg.evaluate("+document.querySelector('#ums-table').getAttribute('aria-rowcount')"), len(there) + 1)
+                self.assertEqual([x[0] for x in at], list(range(at[0][0], at[0][0] + len(at)))); self.assertEqual(at[-1][0], len(there) - 1)
+                self.assertEqual([x[1] for x in at], there[at[0][0]:])
+                self.assertLess(max(x[2] for x in at) - min(x[2] for x in at), 0.6)
+                pg.evaluate("(w => { w.scrollTop = 0; })(%s)" % lst); until(pg, "UV.first === 0 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                self.assertIsNone(pg.query_selector("#ums-pad-top"))                                  # (at its start: the first row the table's first)
+                # the keyboard's focus in a row that scrolls far out of view: the list keeps it (not the page), Tab goes on in it
+                self.assertGreater(pg.evaluate("UMS.hits"), 80)
+                pg.focus("#ums-rows tr[data-i='0'] input.sel"); pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(%s)" % lst)
+                until(pg, "UV.last === UMS.hits - 1 && !document.querySelector('#ums-rows tr[data-i=\"0\"]')")
+                self.assertEqual(pg.evaluate("document.activeElement === %s" % lst), True)
+                pg.keyboard.press("Tab"); self.assertEqual(pg.evaluate("!!document.activeElement.closest('#ums-table')"), True)
+                # a part that fails (the Mac out of reach): its rows wait grey, asked for again after a pause, longer each time -- not on
+                # and on; reachable again: drawn
+                asked = []
+                def fail(route):
+                    asked.append(route.request.url); route.abort()
+                parts = re.compile(r".*/api/transactions\?.*list=[0-9a-f]{16}.*")
+                pg.route(parts, fail)
+                pg.evaluate("(w => { w.scrollTop = 0; UV.rows.clear(); UV.byId.clear(); UV.asked.clear(); umsVirt(true); })(%s)" % lst)
+                until(pg, "UV.miss > 0"); pg.wait_for_timeout(900)
+                self.assertLessEqual(len(asked), 6); self.assertTrue(pg.query_selector("#ums-rows .vs-wait"))
+                pg.unroute(parts); until(pg, "UV.miss === 0 && !document.querySelector('#ums-rows .vs-wait')", 40); quiet(pg)
+                # another order asked for while the list stands further down, scrolled on before it comes: the new order from its start
+                pg.evaluate("(w => { w.scrollTop = w.scrollHeight / 2; })(%s)" % lst); until(pg, "UV.first > 20 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                key0 = pg.evaluate("UV.key")
+                pg.evaluate("(() => { window.API0 = api; api = (u, ...x) => String(u).includes('list=new') ? new Promise(r => setTimeout(r, 500)).then(() => API0(u, ...x)) : API0(u, ...x); })()")          # (the new list late)
+                pg.click("#ums-table [data-sort=name]")
+                for _ in range(5):
+                    pg.evaluate("(w => { w.scrollTop += 30; })(%s)" % lst); pg.wait_for_timeout(50)
+                until(pg, "UV.key !== %s && !!document.querySelector('#ums-rows tr[data-id]')" % json.dumps(key0)); pg.evaluate("(() => { api = API0; delete window.API0; })()"); quiet(pg)
+                self.assertEqual(pg.evaluate("[UV.first, %s.scrollTop, +document.querySelector('#ums-rows tr').dataset.i]" % lst), [0, 0, 0])
+                pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.sort === 'amount'"); quiet(pg)
+                if pg.evaluate("S.uf.dir") != "desc":
+                    pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.dir === 'desc'"); quiet(pg)
+                # the bookings changed between two parts (read anew from MoneyMoney): the page drawn anew, from the list as it is now
+                ums0, n0, list0 = app.umsatzliste(), pg.evaluate("UMS.hits"), pg.evaluate("UV.list")
+                gone = pg.evaluate("UMS.transactions[0].id"); app.umsaetze = [u for u in ums0 if u["id"] != gone]
+                pg.evaluate("UV.rows.clear(); UV.byId.clear(); UV.asked.clear(); umsVirt(true)")
+                until(pg, "UMS.hits === %d && UV.list !== %s && !document.querySelector('#ums-rows .vs-wait')" % (n0 - 1, json.dumps(list0))); quiet(pg)
+                self.assertEqual(pg.evaluate("[+document.querySelector('#ums-table').getAttribute('aria-rowcount'), !!document.querySelector('#ums-rows tr[data-id=\"%d\"]')]" % gone), [n0, False])
+                app.umsaetze = ums0; pg.evaluate("route()"); until(pg, "UMS.hits === %d" % n0); quiet(pg)
+                # printed: the rows loaded around the view, one after the other, no room for others; after it: those in view again
+                pg.evaluate("(w => { w.scrollTop = 0; })(%s)" % lst); until(pg, "UV.first === 0 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                pg.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+                pr = pg.evaluate("""(() => { const i = [...document.querySelectorAll('#ums-rows tr')].map(r => +r.dataset.i); let n = 0; while (UV.rows.has(n)) n++;
+                    return [i[0], i.length, n, !!document.querySelector('#ums-rows .vs-wait, #ums-pad-top'), %s.style.maxHeight]; })()""" % lst)
+                self.assertEqual(pr[:2], [0, min(pr[2], 3001)]); self.assertEqual(pr[3:], [False, ""])
+                pg.evaluate("window.dispatchEvent(new Event('afterprint'))")
+                # another page, then back (back and forward, NAV): the list where it was left -- in its frame as far down, the same rows
+                pg.evaluate("(w => { w.scrollTop = w.scrollHeight * 0.6; })(%s)" % lst); until(pg, "UV.first > 20 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                was = pg.evaluate("[%s.scrollTop, UV.first, +document.querySelector('#ums-rows tr').dataset.i, UV.key]" % lst)
+                pg.evaluate("go('#balance')"); until(pg, "S.tab === 'balance' && !document.querySelector('#main .loading')"); quiet(pg)
+                pg.go_back(); until(pg, "S.tab === 'transactions' && !!document.querySelector('#ums-rows tr[data-id]') && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                now = pg.evaluate("[%s.scrollTop, UV.first, +document.querySelector('#ums-rows tr').dataset.i, UV.key]" % lst)
+                self.assertAlmostEqual(now[0], was[0], delta=2); self.assertEqual(now[1:], was[1:])
+                pg.evaluate("(w => { w.scrollTop = 0; })(%s)" % lst); until(pg, "UV.first === 0 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                self.assertLess(pg.evaluate("document.querySelectorAll('#ums-rows tr').length"), pr[1] if pr[1] > 80 else 10**6)
+                pg.evaluate("UMS_PART = 200; route()"); quiet(pg); self.assertEqual(pg.evaluate("UMS.transactions.length === UMS.hits"), True)          # (all of them loaded: fewer than two parts)
                 # a selection's sum, kept up to date
                 pg.click("#ums-table tbody tr:nth-child(1) input.sel"); pg.wait_for_selector("#sel-sum")
                 pg.click("#ums-table tbody tr:nth-child(2) input.sel"); quiet(pg)
@@ -11169,11 +11283,11 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody input.sel:checked').length"), 0)
                 # ... all matches, also those not on the page yet: the sum and the exports hold them all; one taken out: the
                 # export names that one (shorter than all the others); the toolbar has no export, the selection's bar has both
-                pg.evaluate("window.scrollTo(0, 0); umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
+                pg.evaluate("window.scrollTo(0, 0); UMS_PART = 5; route()"); quiet(pg)
                 self.assertEqual(pg.evaluate("[document.querySelectorAll('#bl-export, .ums-tools .xlsx').length, !!document.querySelector('#bulk-xlsx')]"), [0, False])
                 pg.click("#sel-all"); until(pg, "S.sel.size === UMS.hits"); quiet(pg)
-                g = pg.evaluate("[S.sel.size, UMS.transactions.length, document.querySelector('#sel-all').checked, document.querySelectorAll('#ums-table tbody input.sel:checked').length]")
-                self.assertGreater(g[0], g[1]); self.assertEqual(g[1:], [5, True, 5])
+                g = pg.evaluate("[S.sel.size, UMS.transactions.length, document.querySelector('#sel-all').checked, document.querySelectorAll('#ums-table tbody input.sel:checked').length, document.querySelectorAll('#ums-rows tr[data-id]').length, UMS.transactions.every(u => S.sel.has(u.id))]")
+                self.assertGreater(g[0], g[1]); self.assertEqual(g[2:4], [True, g[4]]); self.assertTrue(g[5])          # (every row drawn checked, every one loaded chosen)
                 every = pg.evaluate("api('/api/transactions?' + umsQuery().toString() + '&limit=100000').then(r => r.transactions.reduce((a, u) => a + (u.currency && u.currency !== 'EUR' ? 0 : u.amount), 0))")
                 self.assertIn(pg.evaluate("F(%r) + ' €'" % every), pg.inner_text("#sel-sum"))
                 self.assertEqual(pg.inner_text("#bulk-bl-export"), "Belege exportieren"); self.assertTrue(pg.is_visible("#bulk-xlsx"))
@@ -11193,13 +11307,13 @@ class PageLogicBrowserTest(unittest.TestCase):
                 q = sq(); self.assertEqual([q.get("sort"), "sel" in q, "unsel" in q], ["amount", False, False])
                 # the matches changed meanwhile (a receipt for a booking chosen "ohne Beleg"): by the ids after all, that one in it
                 pg.click("#sel-all"); quiet(pg); self.assertEqual(pg.evaluate("S.sel.size"), 0)
-                pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ohne_beleg: true}); umsLimit = 5; umsKey = umsQuery().toString(); route()"); quiet(pg)
+                pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ohne_beleg: true}); route()"); quiet(pg)
                 pg.click("#sel-all"); until(pg, "S.sel.size === UMS.hits && S.sel.size > 5"); quiet(pg)
                 gone = pg.evaluate("UMS.transactions[0].id")
                 code = pg.evaluate("ids => api('/api/receipts/upload', {tx_id: ids, file_name: 'r.pdf', content: btoa('%PDF-1.4 r'), create_folder: true}).then(() => 200, e => e.message)", gone)
                 self.assertEqual(code, 200)
                 q = sq(); self.assertIn(gone, ids(q.get("sel"))); self.assertEqual(len(ids(q.get("sel"))), pg.evaluate("S.sel.size")); self.assertNotIn("without_receipt", q)
-                pg.evaluate("S.uf.ohne_beleg = false; S.sel.clear(); UMS_SEL_IDS = 2000; umsLimit = 5; umsKey = umsQuery().toString(); route()"); quiet(pg)
+                pg.evaluate("S.uf.ohne_beleg = false; S.sel.clear(); UMS_SEL_IDS = 2000; route()"); quiet(pg)
                 self.assertIsNone(sq())                                                                # nothing chosen: no export
                 # a booking chosen, then a search that does not find it: still chosen ("–"), its export names it alone (not the matches)
                 kept = pg.evaluate("UMS.transactions[0].id"); pg.click("#ums-table tbody tr:nth-child(1) input.sel"); quiet(pg)
@@ -11208,12 +11322,18 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # thousands chosen one by one: too many for the Excel file's address -- said, nothing half downloaded
                 pg.evaluate("for (let i = 1; i < 12000; i++) S.sel.add(10000000 + i); route()"); pg.wait_for_selector("#bulk-xlsx"); quiet(pg)
                 pg.click("#bulk-xlsx"); until(pg, "document.querySelector('#toast').textContent.includes('einzeln gewählte')")
-                pg.evaluate("S.uf.q = ''; S.sel.clear(); umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
-                # scrolled to the end by the user: the next rows (never when the page only moves by itself)
-                pg.evaluate("window.scrollTo(0, document.body.scrollHeight)"); quiet(pg)
-                self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
-                box = pg.locator("#ums-table tbody tr").last.bounding_box(); pg.mouse.move(box["x"] + box["width"] / 2, min(box["y"] + 5, 790))
-                pg.mouse.wheel(0, 600); until(pg, "document.querySelectorAll('#ums-table tbody tr').length > 5"); quiet(pg)
+                pg.evaluate("S.uf.q = ''; S.sel.clear(); route()"); until(pg, "UMS.hits > 50"); quiet(pg)
+                # scrolled with the wheel by the user: the list in its frame below the filters, the window not (nothing of the list
+                # below its edge); the rows coming into view drawn, those far above it gone again (a row chosen stays chosen there)
+                self.assertEqual(pg.evaluate("[document.scrollingElement.scrollHeight <= innerHeight + 1, (w => w.getBoundingClientRect().bottom <= innerHeight)(%s)]" % lst), [True, True])
+                pg.click("#ums-table tbody tr:nth-child(2) input.sel"); quiet(pg); kept = pg.evaluate("+document.querySelector('#ums-rows tr:nth-child(2)').dataset.id")
+                box = pg.locator("#ums-table").bounding_box(); pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + 120)
+                for _ in range(12):
+                    pg.mouse.wheel(0, 400); pg.wait_for_timeout(30)
+                until(pg, "UV.first > 20 && !document.querySelector('#ums-rows .vs-wait')"); quiet(pg)
+                self.assertIsNone(pg.query_selector("#ums-rows tr[data-id='%d']" % kept)); self.assertEqual(pg.evaluate("window.scrollY"), 0)
+                pg.evaluate("(w => { w.scrollTop = 0; })(%s)" % lst); until(pg, "UV.first === 0"); quiet(pg)
+                self.assertTrue(pg.is_checked("#ums-rows tr[data-id='%d'] input.sel" % kept)); pg.click("#bulk-clear"); quiet(pg)
                 # the details: the whole purpose and the other side's IBAN in groups of four
                 tid = next(t.id for t in app.ledger.txs if t.counter_iban and len(t.purpose) > 0 and t.booked)
                 pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ids: [%d], title: 'T'}); S.sel.clear(); route()" % tid); pg.wait_for_selector("#ums-table tbody tr[data-id='%d']" % tid); quiet(pg)
@@ -12086,7 +12206,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts: the help, where a tooltip leads": "HELP HELP_AT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",

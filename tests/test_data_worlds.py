@@ -537,6 +537,7 @@ def check_transaction_list(t, run):
     check_balance_chart(t, run)
     check_extra_columns(t, run, rows, rnd)
     check_selection(t, run, rnd)
+    check_parts(t, run, rnd)
     check_amount_filter(t, run, rows, rnd)
 
 
@@ -593,6 +594,45 @@ def check_extra_columns(t, run, rows, rnd):
             continue
         det = run.call("/api/transaction?id=%d" % x["id"])[1]
         t.assertEqual({c: x[c] for c in asked}, {c: det[c] for c in asked}, x["id"])
+
+
+def check_parts(t, run, rnd):
+    """The list of the transactions page in parts (loaded as it is scrolled), on this world with a filter, an order and an account
+    at random: the parts of one list (its token), asked for in any order and of any size, put together are the list as one
+    answer gives it -- each row at its place, with its receipts and balance, none twice, none left out; a part past the end is
+    empty; the widest values the service names are the least and greatest of each currency (the column wide enough for rows not
+    loaded); a list is kept only when asked for; another filter with the token, or a token not known: a list of its own."""
+    q = rnd.choice(["", "&sort=amount&dir=asc", "&direction=out", "&sort=name&dir=desc", "&without_receipt=1", "&sort=category&dir=asc",
+                    "&q=" + urllib.parse.quote(rnd.choice("aeinr"))])
+    some = run.call("/api/transactions?limit=100000")[1]["transactions"]
+    if some and "sort=" not in q and rnd.random() < 0.5:                  # one account in the order of time: with its balance after each
+        q += "&account=" + rnd.choice(some)["account"]
+    whole = run.call("/api/transactions?limit=100000" + q)[1]
+    n, size = whole["hits"], rnd.randint(1, 40)
+    t.assertNotIn("list", whole, q)
+    first = run.call("/api/transactions?offset=0&limit=%d&list=new%s" % (size, q))[1]
+    tok, parts = first["list"], {0: first["transactions"]}
+    t.assertEqual((first["offset"], first["hits"], first["total"]), (0, n, whole["total"]), q)
+    offs = list(range(size, n, size))
+    rnd.shuffle(offs)
+    for o in offs:
+        r = run.call("/api/transactions?offset=%d&limit=%d&list=%s%s" % (o, size, tok, q))[1]
+        t.assertEqual((r["list"], r["offset"], r["hits"], len(r["transactions"])), (tok, o, n, min(size, n - o)), (q, o))
+        parts[o] = r["transactions"]
+    t.assertEqual([u for o in sorted(parts) for u in parts[o]], whole["transactions"], q)
+    past = run.call("/api/transactions?offset=%d&limit=5&list=%s%s" % (n + rnd.randint(0, 9), tok, q))[1]
+    t.assertEqual((past["transactions"], past["offset"], past["list"]), ([], n, tok), q)
+    for key in ("amount", "balance_after"):
+        by = {}
+        for u in whole["transactions"]:
+            if u.get(key) is not None:
+                by.setdefault(u.get("currency") or "", []).append(u[key])
+        t.assertEqual(sorted(map(tuple, first["widest"][key])), sorted({(v, c) for c, vs in by.items() for v in (min(vs), max(vs))}), (key, q))
+    other = run.call("/api/transactions?offset=0&limit=3&list=%s&year=1901%s" % (tok, q))[1]          # (another filter: none match)
+    t.assertNotEqual(other["list"], tok); t.assertEqual(other["hits"], 0)
+    for bad in ("0" * 16, "new", "x" * 99, "%00"):
+        r = run.call("/api/transactions?offset=1&limit=3&list=%s%s" % (bad, q))[1]
+        t.assertNotIn(r["list"], (tok, bad)); t.assertEqual(r["transactions"], whole["transactions"][1:4], (bad, q))
 
 
 def check_selection(t, run, rnd):

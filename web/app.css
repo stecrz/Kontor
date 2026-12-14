@@ -1275,6 +1275,12 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 /* the list's columns: as wide as umsFit gives them (shares of the room, each at least its least width); a text longer than its
    column ends in "…" (the row's details show it whole); a heading's right edge is the handle that drags it wider or narrower */
 #ums-table { table-layout:fixed; min-width:0; }
+/* the rows drawn are those in view (app.js: umsVirt): every row as tall as the tallest, the room of the others above and below them;
+   a row not loaded yet: a place-holder for a moment */
+#ums-table tbody tr[data-i] { height:var(--ums-rh, auto); }
+#ums-table .vs-pad td { padding:0; border:0; background:none !important; }
+#ums-table tr.vs-wait td { padding:0 9px; background:none !important; }
+#ums-table tr.vs-wait td::after { content:''; display:block; width:min(42%, 320px); height:7px; border-radius:4px; background:var(--line); }
 #ums-table th, #ums-table td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #ums-table td > div { overflow:hidden; text-overflow:ellipsis; }
 #ums-table tbody td { font-size:13px; } #ums-table tbody td > .small { font-size:12px; }          /* every column in one size; what stands below a name or an amount smaller */
@@ -1377,6 +1383,7 @@ html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-sele
   .shell { display:block; min-height:0; } main { padding:0; }
   #main { zoom:var(--print-zoom, 1); }
   #ums-table { width:100% !important; table-layout:auto; } #ums-table col { width:auto !important; } #ums-table th, #ums-table td { white-space:normal; overflow-wrap:anywhere; } #ums-table .col-rs { display:none; }          /* printed: the page's width, the texts whole */
+  #ums-table .vs-pad, #ums-table .vs-wait { display:none; } #ums-table tbody tr[data-i] { height:auto; }          /* ... the rows loaded around the view (app.js: umsVirt), each as tall as its text */
   #print-head { display:flex; justify-content:space-between; gap:16px; font-size:10px; color:var(--muted); padding:0 0 8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
   #print-head b { color:var(--fg); font-size:12px; }
   .wrap { max-height:none !important; box-shadow:none; } .card, .cf-card, #bch, .ov-card, .item, .kz-group, tr { break-inside:avoid; }

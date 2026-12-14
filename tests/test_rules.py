@@ -707,7 +707,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(cat["kategorie_zuweisen_frage_1"][0], "{0} Umsatz die Kategorie „{1}“ zuweisen?")
         # (the hint "only the newest 400 shown" is gone: with another order they were not the newest, and the selection and its
         # exports hold all matches -- the rows load on as the list is scrolled)
-        self.assertNotIn("angezeigt_filter_verfeinern", cat); self.assertIn("{0}", cat["ums_weitere"][1])
+        # (nor "N weitere anzeigen": the list draws the rows in view, as tall as all matches -- its scroll bar reaches every one)
+        self.assertNotIn("angezeigt_filter_verfeinern", cat); self.assertNotIn("ums_weitere", cat)
         for k in ("afa_pa", "afa_prozent_pa", "ph_tls_zertifikat", "ph_tls_schluessel", "sicherung_datei"):
             self.assertNotEqual(cat[k][0], cat[k][1], k)
 
