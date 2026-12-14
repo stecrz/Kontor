@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.97 (2026-12-14 18:07)
+- Fahrplan: Umsatzliste über alle Treffer als umgesetzt vermerkt
+
 ## 3.18.96 (2026-12-14 18:06)
 - Umsätze & Belege: Liste über alle Treffer, Zeilen laden beim Scrollen – auch bei 100.000 Umsätzen flüssig
 - Umsätze & Belege: Liste füllt am Mac das Fenster und scrollt für sich

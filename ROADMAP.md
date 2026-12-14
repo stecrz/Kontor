@@ -1037,6 +1037,14 @@ anhängen – nie löschen.
   einer Kategorie vorkommt, bleibt als „unsicher“ vorgeschlagen (besser als nichts, aber nie mit einem Klick übernommen).
   (umgesetzt in 3.18.95)
 
+- **Umsätze & Belege: sehr viele Umsätze** (Nutzer, 2026-12-14): Bei sehr vielen Umsätzen (z. B. 100.000) scrollte die Liste nicht
+  mehr sauber und zeigte Zeilen nicht an; alle auf einmal zeigen geht nicht, es braucht ein Anzeigelimit, Seiten oder Ähnliches –
+  Auswahl aller Umsätze und Sortierung müssen dabei sauber bleiben; die beste Lösung wählt Claude. (umgesetzt in 3.18.96: keine
+  Seiten, sondern eine Liste über alle Treffer, die nur die Zeilen im Bild zeichnet – die Scrollleiste reicht zu jedem Treffer, die
+  Zeilen kommen in Teilen aus einer im Dienst festgehaltenen Trefferliste, sodass sie lückenlos zusammenpassen und Filtern und
+  Sortieren nicht je Teil neu laufen; Sortieren, Haken „alle“ und Exporte arbeiten weiter im Dienst über alle Treffer; am Mac
+  füllt die Liste das Fenster und scrollt für sich, statt halb unter dem Fensterrand zu liegen)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
