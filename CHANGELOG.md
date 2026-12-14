@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.79 (2026-12-14 01:35)
+- Tests: Prüfung des Seitentitels am iPhone auf einer Seite mit Alpha-Zeichen
+
 ## 3.18.78 (2026-12-14 01:30)
 - Umsätze & Belege: alle Spalten in einer Schriftgröße, der Name fett
 - Umsätze & Belege: Saldo anfangs ausgeblendet (unter „Spalten“ einblendbar)
