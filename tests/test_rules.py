@@ -830,12 +830,27 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(en[k][0].isupper(), k)
         self.assertEqual({en[k].split(": ", 1)[1][0] for k in ("speichern_und_weiter_konten", "speichern_und_weiter_kontostaende_aus")}, {"A", "H"})          # after the colon: as the step is called
         # "…" stands close in English -- where it is not a word left out ("from … €", "“remember …”"); "%" too
-        spaced = {"kz_sicher_tip", "alle_zeilen_tip_n", "woher_die_monatsstaende_kommen_umsaetz", "zielkonto_tip", "h_ki_gedaechtnis"}     # ("anl_tip" quoted “automatic: …” before it was rewritten)
+        spaced = {"kz_sicher_tip", "alle_zeilen_tip_n", "woher_die_monatsstaende_kommen_umsaetz", "h_ki_gedaechtnis"}     # ("anl_tip", "zielkonto_tip" quoted “automatic: …” before they were rewritten)
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"[  ]…", v)), sorted(spaced))
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"(\d|\}|%[sd])[  ]%", v)), [])
         self.assertEqual((cat["hilfe_durchsuchen"][0][-2:], en["hilfe_durchsuchen"][-2:]), (" …", "p…"))
         self.assertIn("const PCT = LANG === 'en' ? '%' : ' %', ELL = LANG === 'en' ? '…' : ' …';", js)
         self.assertEqual(re.findall(r"\+ ' %'|\} %[)<]|' …'", js[js.index("\n", js.index("const PCT")):]), [])          # appended by the page: PCT and ELL
+
+    def test_target_account_tip_answers(self):
+        """The tooltip of "Zielkonto" (Cashflow-Positionen) answers in three sentences what it is for, when to choose and
+        what happens without one -- quoting the labels as the page shows them (the position, the select's "missing" and the
+        table per recipient below), so that it can be followed; the table's own tooltip says the same about "without". (Before,
+        it was five sentences and did not say that cash flow and net worth are right without it.)"""
+        cat = self._sources()[0]
+        for lang, quote, still, also in ((0, "„%s“", "stimmen Cashflow und Vermögen trotzdem", "Cashflow und Vermögen stimmen auch ohne"),
+                                         (1, "“%s”", "cash flow and net worth are still right", "cash flow and net worth are right without one too")):
+            tip = cat["zielkonto_tip"][lang]
+            for k in ("pos_saving", "ziel_fehlt", "anl_titel"):
+                self.assertIn(quote % cat[k][lang], tip, (lang, k))
+            self.assertIn(still, tip)
+            self.assertEqual(len(re.findall(r"[.!?](?:\s|$)", tip)), 3, tip)
+            self.assertIn(also, cat["anl_tip"][lang])
 
     def test_months_as_the_pages_write_them(self):
         """A note about the balances names its month as the pages head their columns ("Nov 26"), in the language set -- in

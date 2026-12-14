@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.89 (2026-12-14 16:07)
+- Cashflow-Positionen: Tooltip „Zielkonto“ kürzer und klarer – wann nötig, was ohne passiert, mehrere Depots
+
 ## 3.18.88 (2026-12-14 15:58)
 - Entwicklung: Fahrplan – Versionsangabe korrigiert
 
