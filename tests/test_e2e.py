@@ -12765,6 +12765,52 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_account_list_holds_every_account(self):
+        """Umsätze & Belege, the account list: every account of the area as in MoneyMoney -- also one the balance sheet hides (hidden
+        there by hand, or without balance and bookings for months): its row, its bookings with a click, counted in "alle Konten"
+        and in the chart's accounts; the menu of a narrow window the same accounts."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        broker = F.uid("priv.tr")
+        app.config.setdefault("balance", {})["hidden_accounts"] = [broker + " | Broker Giro"]
+        self.assertEqual(app.rebuild_report(wait=True, grund="test"), (True, None))
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector(".ums-accounts .ua-row"); quiet(pg)
+                k = pg.evaluate("S.DATA.accounts.find(k => k.uuid === %r)" % broker)
+                self.assertTrue(k["inactive"]); self.assertTrue(k["area"])                                  # (hidden in the balance sheet, in an area)
+                rows = lambda: pg.evaluate("[...document.querySelectorAll('.ums-accounts .ua-row[data-acc]:not(.grp):not(.all)')].map(r => r.dataset.acc)")
+                every = lambda: pg.evaluate("S.DATA.accounts.filter(k => !k.group && k.area && (!S.uf.entity || k.path.startsWith(BN(S.uf.entity)))).map(k => k.uuid)")
+                self.assertIn(broker, rows()); self.assertEqual(rows(), every())
+                self.assertIn(broker, pg.evaluate("umsScope().map(k => k.uuid)"))                         # (the chart: its balance too)
+                total = pg.evaluate("Math.round(umsLeaves().filter(k => (k.currency || 'EUR').toUpperCase() === 'EUR').reduce((a, k) => a + (k.balance_amount || 0), 0) * 100) / 100")
+                self.assertIn(pg.evaluate("F(%r)" % total), pg.inner_text(".ua-row.all .ua-sum"))
+                # one without balance and bookings for months (hidden by the balance sheet on its own): shown all the same
+                other = pg.evaluate("""(() => { const k = S.DATA.accounts.find(k => !k.group && k.area && k.uuid !== %r); Object.assign(k, {inactive: true, inactive_auto: true}); route(); return k.uuid; })()""" % broker); quiet(pg)
+                self.assertIn(other, rows()); self.assertEqual(rows(), every())
+                pg.click(".ua-row[data-acc='%s']" % broker); until(pg, "S.uf.account === %r" % broker); quiet(pg)
+                self.assertTrue(pg.evaluate("UMS.hits > 0 && UMS.transactions.every(u => u.account === %r)" % broker))
+                # each area alone: its accounts, all of them
+                for a in pg.evaluate("Object.keys(S.DATA.areas)"):
+                    pg.evaluate("S.uf.account = ''"); pg.select_option("#uf-ent", a); quiet(pg)
+                    self.assertEqual(rows(), every(), a)
+                # a narrow window: the menu holds the same accounts
+                pg.select_option("#uf-ent", ""); quiet(pg)
+                pg.set_viewport_size({"width": 1100, "height": 820}); quiet(pg)
+                self.assertTrue(set(rows() or every()) <= set(pg.evaluate("[...document.querySelectorAll('#uf-konto option')].map(o => o.value).filter(Boolean)")))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_booking_by_hand_form(self):
         """Umsätze & Belege → "＋ Buchung": the form in the side panel (the offline accounts only, the one chosen in the list first),
         a missing amount said below it (nothing asked, nothing sent); booked only after "In MoneyMoney buchen" in the question --

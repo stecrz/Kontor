@@ -204,6 +204,10 @@ UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!
   const ent = document.querySelector('#uf-ent');          // the area menu says the area that holds -- one there, or all
   if (S.DATA && ent && ent.value !== (S.uf.entity || '')) out.push('Bereich im Menü ' + (ent.value || 'alle') + ', es gilt ' + (S.uf.entity || 'alle'));
   if (S.DATA && S.uf.entity && !(S.DATA.areas || {})[S.uf.entity]) out.push('Bereich ' + S.uf.entity + ' gibt es nicht');
+  // every account of the area in the list, as in MoneyMoney -- also those the balance sheet hides
+  if (S.DATA && wide && !hid) { const shown = new Set([...document.querySelectorAll('.ums-accounts .ua-row[data-acc]:not(.grp):not(.all)')].map(r => r.dataset.acc));
+    const miss = (S.DATA.accounts || []).filter(k => !k.group && k.area && (!S.uf.entity || k.path.startsWith(BN(S.uf.entity))) && !shown.has(k.uuid));
+    if (miss.length) out.push('Konten fehlen in der Liste: ' + miss.slice(0, 3).map(k => k.name + (k.inactive ? ' (in der Bilanz ausgeblendet)' : '')).join(', ')); }
   if (S.DATA && typeof ufSet === 'function' && ufSet(S.uf) !== !!document.querySelector('#uf-chip-x')) out.push('„Filter aufheben“ ' + (ufSet(S.uf) ? 'fehlt' : 'ohne Filter') + (S.uf.account ? ' (Konto gewählt)' : ''));
   return out; })()"""
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all

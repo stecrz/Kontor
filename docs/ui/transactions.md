@@ -6,7 +6,7 @@ MoneyMoney holds no reference to them.
 
 ## transactions.accounts — Konten
 Beside the list where the window is wide enough (not on the iPhone): MoneyMoney's accounts in its order and outline – the accounts
-of the chosen area that belong to an area (only theirs are in the list), hidden ones only while chosen. Each account with its
+of the chosen area that belong to an area (only theirs are in the list), all of them – also those the balance sheet hides. Each account with its
 balance as MoneyMoney reports it (a depot: its value; an account in another currency: in it, with its code); a group (bold) with
 the total of its accounts below it, in euros, other currencies each with their own total (never converted); "alle Konten" = the
 total of all accounts shown. A click shows only that account's transactions – with the column Saldo, when chosen – or, on a group, those of all

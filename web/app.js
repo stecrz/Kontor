@@ -6989,8 +6989,9 @@ function umsColsBind(main) {
 }
 // the account list beside the transactions, as MoneyMoney's: its groups and accounts in its order, each with its balance, a group
 // with the total of its accounts (in euros; another currency on its own, never converted) -- the accounts of the chosen area,
-// those in an area only (the list holds no others), hidden ones only while chosen. A click: that account, or all in the group
-const umsLeaves = (f = S.uf) => (S.DATA.accounts || []).filter(k => (!f.entity || k.path.startsWith(BN(f.entity))) && !k.group && k.area && (!k.inactive || k.uuid === f.account));
+// those in an area only (the list holds no others), all of them as in MoneyMoney: also those the balance sheet hides (no balance
+// and no booking for months -- their bookings are in the list all the same). A click: that account, or all in the group
+const umsLeaves = (f = S.uf) => (S.DATA.accounts || []).filter(k => (!f.entity || k.path.startsWith(BN(f.entity))) && !k.group && k.area);
 function umsAccounts() {
   const f = S.uf, all = (S.DATA.accounts || []).filter(k => !f.entity || k.path.startsWith(BN(f.entity)));
   const leaves = umsLeaves(f);

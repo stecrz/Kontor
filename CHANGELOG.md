@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.126 (2026-12-15 00:28)
+- Umsätze & Belege: Kontenliste zeigt alle Konten wie MoneyMoney, auch in der Bilanz ausgeblendete
+
 ## 3.18.125 (2026-12-15 00:17)
 - Bereiche: Gesellschafter einer Personengesellschaft mit Anteil und Steuersatz; die Zeile „ich“ bestimmt deinen Anteil
 - Immobilien: Die Kalkulation übernimmt die Gesellschafter aus dem Bereich – einmal gepflegt, für alle Szenarien; eine eigene Liste nur, wenn ein Szenario andere Anteile durchspielen soll
