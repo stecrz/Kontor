@@ -368,6 +368,68 @@ class Suggestions(unittest.TestCase):
             self.assertNotIn("counter", got[i][2], i)
             self.assertNotIn("counter_cat", got[i][2], i)
 
+    def test_money_to_or_from_paypal_finds_its_other_side_on_your_paypal_account(self):
+        """Your PayPal account has no IBAN; your bank names PayPal's own (or its bank code, or its name), and PayPal names the bank
+        ("Bank Account") -- the opposite amount on your PayPal account is the other side all the same (made-up IBANs and amounts)."""
+        is_t = lambda p: p == "Umbuchung"
+        pp_iban = "LU12751"                                     # (short, as the made-up IBANs here: PayPal's bank 751)
+        rows = [(1, "pp", 5, "Bank Account", "4711 / Transfer", -321.47, "Umbuchung", ""),           # withdrawal, a transfer already
+                (2, "giro", 5, "PayPal", "Instant Transfer", 321.47, "", pp_iban),                   # ... at the bank: names PayPal's IBAN
+                (3, "giro", 8, "PayPal Europe", "Aufladung", -40.0, "", ""),                         # top-up: neither has a category
+                (4, "pp", 8, "Bank Account", "Transfer", 40.0, "", ""),
+                (5, "karte", 12, "PAYPAL *Musik", "", -9.99, "", ""),                                # a card pays PayPal
+                (6, "pp", 12, "Credit Card", "", 9.99, "", "")]
+        L = world(rows, ("giro", "karte", "pp"))
+        L.accounts["pp"].iban, L.accounts["pp"].name = None, "PayPal"
+        L.accounts["karte"].iban = None
+        L.txs[1].counter_bic = "PPLXLUL2"
+        got, _ = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "karte", "pp"})
+        self.assertEqual(got[2], ("Umbuchung", "high", ["counter_cat"]))                   # the case that had none: 85 %
+        for i in (3, 4, 5, 6):                                                              # the other ways round, neither categorised
+            self.assertEqual((got[i][0], got[i][2][0]), ("Umbuchung", "counter"), i)
+        # PayPal's IBAN alone (no name, no bank code) is enough as well; without a PayPal account of yours it stays someone else's
+        L.txs[1].name, L.txs[1].counter_bic = "", ""
+        got, _ = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "karte", "pp"})
+        self.assertEqual(got[2], ("Umbuchung", "high", ["counter_cat"]))
+        L.accounts["pp"].name = "Wallet"
+        got, _ = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "karte", "pp"})
+        self.assertNotIn("counter_cat", got[2][2]); self.assertNotIn("counter", got[2][2])
+        L.accounts["pp"].bank_code = "PPLXLULL"                                               # ... its bank code says PayPal
+        got, _ = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "karte", "pp"})
+        self.assertEqual(got[2], ("Umbuchung", "high", ["counter_cat"]))
+
+    def test_no_paypal_transfer_where_paypal_is_not_the_other_side(self):
+        """Only the bank's booking that names PayPal pairs with your PayPal account: someone else's IBAN on either side, another
+        account than PayPal, an expense on PayPal, too far apart, another currency -- no transfer; a purchase on PayPal of the same
+        amount next to the withdrawal: the closer one (as close: both possible, only 60 %)."""
+        is_t = lambda p: p == "Umbuchung"
+        pp_iban = "LU12751"                                     # (short, as the made-up IBANs here: PayPal's bank 751)
+        rows = [(1, "giro", 5, "Möbelhaus", "Sofa", 250.0, "", "DE02100100100006820101"), (2, "pp", 5, "Bank Account", "", -250.0, "", ""),
+                (3, "giro", 5, "PayPal", "", 60.0, "", pp_iban), (4, "tages", 5, "", "Übertrag", -60.0, "", ""),       # not PayPal: no
+                (5, "giro", 5, "PayPal", "", 70.0, "", pp_iban), (6, "pp", 5, "Shop", "Kauf", -70.0, "Haushalt", ""),
+                (7, "giro", 5, "PayPal", "", 80.0, "", pp_iban), (8, "pp", 12, "Bank Account", "", -80.0, "", ""),
+                (9, "giro", 5, "PayPal", "", 90.0, "", pp_iban), (10, "pp", 5, "Erika", "Geld", -90.0, "", "DE02100100100006820102"),
+                (11, "giro", 5, "PayPal", "", 55.0, "", pp_iban), (12, "pp", 5, "Bank Account", "", -55.0, "", ""),
+                (13, "pp", 7, "Shop", "Kauf", -55.0, "", ""),                                    # two days further: not the other side
+                (14, "giro", 9, "PayPal", "", 45.0, "", pp_iban), (15, "pp", 9, "Bank Account", "", -45.0, "", ""),
+                (16, "pp", 9, "Kiosk", "Kauf", -45.0, "", ""),                                    # as close: both possible
+                (17, "giro", 15, "PayPal", "", 35.0, "", pp_iban), (18, "pp", 15, "Bank Account", "", -35.0, "Umbuchung", ""),
+                (19, "pp", 15, "Shop", "Kauf", -35.0, "", "")]                                   # as close, the other one a transfer
+        L = world(rows, ("giro", "tages", "pp", "usd"))
+        L.accounts["pp"].iban, L.accounts["pp"].name = None, "PayPal"
+        got, _ = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "tages", "pp"})
+        for i in (1, 2, 3, 4, 5, 7, 8, 9, 10, 13, 19):
+            self.assertNotIn("counter", got[i][2], i); self.assertNotIn("counter_cat", got[i][2], i)
+        self.assertEqual((got[12][0], got[12][2][0]), ("Umbuchung", "counter"))
+        self.assertEqual((got[15][0], got[16][0]), ("Umbuchung", "Umbuchung"))
+        self.assertEqual(got[17], ("Umbuchung", "high", ["counter_cat"]))
+        _, off = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "tages", "pp"})
+        chance = {u["id"]: u["chance"] for g in off["groups"] for u in g["transactions"]}
+        self.assertEqual(chance[16], 0.6)                                                     # the only one, on the day -- else 70 %
+        L.accounts["pp"].currency = "USD"                                                     # PayPal in dollars: not the euros at the bank
+        got, _ = suggestions(L, transfer="Umbuchung", is_transfer=is_t, counter={"giro", "tages", "pp"})
+        self.assertNotIn("counter", got[12][2]); self.assertNotIn("counter_cat", got[17][2])
+
     def test_the_other_side_an_account_of_yours(self):
         acc = world([], ("giro", "firma"))
         acc.accounts["firma"].iban = "DE02500105170137075030"

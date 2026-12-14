@@ -102,12 +102,13 @@ amount between the two sides), or those with a word of this purpose. Where all o
 all of it. Where its categories differ: of the transactions like this one, (k + p) / (n + 1) with p = the category's share of its
 whole past (that past counts as one more transaction); the likeliest of these, and one for another category from 50 % as a reason
 against it ("Spricht auch für …"); none like this one: (k + 1) / (n + 2) of all of it. Only earlier payments the other way: × 0.85.
-A counter-booking: the opposite amount on another bank or hand-kept account within 5 days, in the same currency, without a category
-(70 % if it is the only one within 2 days, else 60 %) or with a transfer category (85 %), or the counter IBAN is an account of the
-user's (60 %) – suggests the user's transfer category; never where either booking names someone else's IBAN, both name different
-counterparties, the amount is 0 or the cash flow paired the other booking already. A word of name or purpose that other counterparties had: k of n
-counterparties (counted once each, at least 2, not this one) × 0.9. By meaning (only with the assistant on, the right "Zahlen und
-Umsätze lesen" and its model for finding by meaning; the embeddings it already made, first 128 numbers): the 5 most alike other
+Counter-booking (-> transfer category): the opposite amount on another bank or hand-kept account within 5 days, same
+currency, no category (70 % if the only one within 2 days, else 60 %) or a transfer one (85 %); or the counter IBAN is the
+user's (60 %). Never: someone else's IBAN on either side, two different names, amount 0, paired by the cash flow. PayPal
+(no IBAN there): a booking naming PayPal (IBAN LU..751, code PPLX…, name) finds it on the user's PayPal account under any name; a
+tie there: 60 %, the closer one wins. A word of name or purpose that other counterparties had: k of n
+counterparties (counted once each, at least 2, not this one) × 0.9. By meaning (assistant on, with "Zahlen und Umsätze lesen"
+and its model for meaning; its embeddings, first 128 numbers): the 5 most alike other
 counterparties with likeness ≥ 0.5 vote, × 0.8. A word in the name of one of the user's categories: 45 % (40 % if another category
 matches as well). Nothing else: the most common category of income or spending (by cash flow position; never a transfer, saving or repayment) for this direction in the area – its share, at most 50 % (a guess). Two kinds of reasons for the
 same category: the best plus half of what is left times the second; a reason of another kind for another category at 50 % or more

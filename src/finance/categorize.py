@@ -209,6 +209,21 @@ def norm_name(s: str) -> str:
     return _WS.sub(" ", s).strip()[:60]
 
 
+def paypal_account(a: Any) -> bool:
+    """An account of yours at PayPal: its name, type or bank code says so (it has no IBAN -- your bank names PayPal's own)."""
+    if a.group or a.portfolio:
+        return False
+    code = (a.bank_code or "").replace(" ", "").upper()
+    return code.startswith(PAYPAL_BIC) or "paypal" in norm_name(" ".join((a.name or "", a.type or "", code))).split()
+
+
+def names_paypal(t: Tx) -> bool:
+    """A booking whose other side is PayPal: PayPal's bank code or IBAN, or the word PayPal in its name."""
+    iban = (t.counter_iban or "").replace(" ", "").upper()
+    return ((t.counter_bic or "").replace(" ", "").upper().startswith(PAYPAL_BIC) or bool(_PAYPAL_IBAN.match(iban))
+            or "paypal" in norm_name(t.name).split())
+
+
 def purpose_key(s: str, words: int = 3) -> str:
     return " ".join(norm_name(s).split()[:words])
 
@@ -339,6 +354,8 @@ MEANING_K = 5                    # the most alike counterparties vote
 MEANING_MAX = 120                # transactions compared by meaning per call beyond those compared before (the rest: the next call)
 MEANING_PARTY = 20               # texts of a counterparty per category its embedding is made of (the latest)
 COUNTER_DAYS = 5                 # a counter-booking at most this many days apart
+PAYPAL_BIC = "PPLX"              # PayPal (Europe)'s bank codes (PPLXLULL, PPLXLUL2)
+_PAYPAL_IBAN = re.compile(r"LU\d\d751")      # ... and its accounts in Luxembourg (bank 751)
 STUMP_TEXTS = 2000               # transactions of a counterparty whose amounts are split (the latest)
 WORDS_TEXTS = 50                 # texts of a counterparty per category whose words count (the latest)
 GUESS = 0.5                      # the most common category, where nothing else is known: at most this (a guess, whatever its share)
@@ -423,6 +440,7 @@ class Hints:
         self.names: Dict[str, str] = {}                         # counterparty -> its name as shown
         self.cents: Dict[int, list] = defaultdict(list)         # amount in cents -> [(tx, category)] a counter-booking can be
         self.own = ledger.own_ibans()
+        self.paypal = frozenset(u for u, a in ledger.accounts.items() if paypal_account(a))     # your accounts at PayPal
         self.paired = set().union(*((getattr(ledger, "_paired", None) or {}).values()))     # the cash flow paired them already
         self._party: dict = {}
         self._mean: Optional[tuple] = None
@@ -667,11 +685,15 @@ class Hints:
     # -- counter-booking ----------------------------------------------------------------------------------------------------
     def _counter_hint(self, t: Tx, area: str) -> Optional[tuple]:
         """Your transfer category where the money went to (came from) an account of yours: its IBAN is the other side, or the
-        opposite amount is booked on another of your accounts within COUNTER_DAYS (without a category, or with a transfer one)."""
+        opposite amount is booked on another of your accounts within COUNTER_DAYS (without a category, or with a transfer one).
+        Money to or from PayPal: your PayPal account has no IBAN, your bank names PayPal's own (or its bank code, or its name) --
+        the other side is then looked for on your PayPal account, under whatever name it is booked there (the bank, a card)."""
         if not self.transfer or not _cents(t.amount):
             return None
         acc = self.own.get(t.counter_iban) if t.counter_iban else None
-        if t.counter_iban and not acc:
+        on_paypal = t.account_uuid in self.paypal
+        via = self.paypal if self.paypal and not on_paypal and not acc and names_paypal(t) else frozenset()
+        if t.counter_iban and not acc and not via:
             return None                                          # it went to (came from) someone else's account
         cur, nm = self.currency(t), norm_name(t.name)
         cands = []
@@ -679,19 +701,45 @@ class Hints:
             days = abs((o.booking_date - t.booking_date).days)
             if o.account_uuid == t.account_uuid or days > COUNTER_DAYS or (path and not self.is_transfer(path)) or o.id in self.paired:
                 continue
-            if (o.counter_iban and not self.own.get(o.counter_iban)) or self.currency(o) != cur:
-                continue                                         # from someone else, or another currency
-            if nm and norm_name(o.name) and norm_name(o.name) != nm:
-                continue                                         # both name a counterparty, and not the same: two payments
-            cands.append((days, o.id, o, path))
+            if self.currency(o) != cur:
+                continue                                         # another currency
+            shared = False
+            if o.account_uuid in via:                            # to (from) PayPal, and there on your PayPal account
+                if o.counter_iban and not self.own.get(o.counter_iban):
+                    continue                                     # there from someone else
+            elif on_paypal and o.account_uuid not in self.paypal and not self.own.get(o.counter_iban or "") and names_paypal(o):
+                shared = self._paypal_rival(t, o, days)          # on your PayPal account, the other side names PayPal
+                if shared is None:
+                    continue
+            else:
+                if (t.counter_iban and not acc) or (o.counter_iban and not self.own.get(o.counter_iban)):
+                    continue                                     # from someone else (PayPal's IBAN: only your PayPal account)
+                if nm and norm_name(o.name) and norm_name(o.name) != nm:
+                    continue                                     # both name a counterparty, and not the same: two payments
+            cands.append((days, o.id, o, path, shared))
         if not cands:
             if acc and acc != t.account_uuid and acc in self.accounts:
                 return ("counter", self.transfer, 0.6, {"k": "own_account", "a": [self.accounts[acc].name]})
             return None
-        days, _, o, path = min(cands, key=lambda x: (x[0], x[1]))
-        p = 0.85 if path else 0.7 if len(cands) == 1 and days <= 2 else 0.6
+        days, _, o, path, shared = min(cands, key=lambda x: (x[0], x[1]))
+        p = 0.85 if path else 0.7 if len(cands) == 1 and days <= 2 and not shared else 0.6
         name = self.accounts[o.account_uuid].name if o.account_uuid in self.accounts else ""
         return ("counter", self.transfer, p, {"k": "counter_cat" if path else "counter", "a": [name, o.booking_date.isoformat()]})
+
+    def _paypal_rival(self, t: Tx, o: Tx, days: int) -> Optional[bool]:
+        """t on your PayPal account, o the bank's booking that names PayPal: is another booking on your PayPal account o's other
+        side rather than t (a purchase there of the same amount next to the withdrawal)? None: one is closer to o, or as close
+        and already a transfer -- then not t; True: one is as close (both possible); False: none."""
+        tie = False
+        for r, rp in self.cents.get(_cents(t.amount), ()):
+            if (r.id == t.id or r.account_uuid not in self.paypal or r.id in self.paired or (rp and not self.is_transfer(rp))
+                    or (r.counter_iban and not self.own.get(r.counter_iban)) or self.currency(r) != self.currency(t)):
+                continue
+            gap = abs((r.booking_date - o.booking_date).days)
+            if gap < days or (gap == days and rp):
+                return None
+            tie = tie or gap == days
+        return tie
 
     # -- by meaning ---------------------------------------------------------------------------------------------------------
     def _means(self, meaning: Meaning) -> Dict[tuple, list]:

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.87 (2026-12-14 15:58)
+- Kategorisieren: Zahlung an oder von PayPal – Gegenbuchung auf dem eigenen PayPal-Konto erkannt, „Umbuchung“ vorgeschlagen
+- Hilfe: Umbuchungen – wann Kontor über den Betrag paart
+
 ## 3.18.86 (2026-12-14 15:41)
 - Konten & Regeln: Empfohlene Kategorien – alle eigenen Kategorien untereinander, ohne „und N weitere“
 

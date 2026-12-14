@@ -47,6 +47,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 from model import Ledger, accounts_from_export, tx_from_export   # noqa: E402
 import core                                                         # noqa: E402
 import report                                                       # noqa: E402
+import categorize                                                   # noqa: E402
 import investments                                                  # noqa: E402
 import fixtures as F                                                # noqa: E402
 
@@ -682,6 +683,50 @@ def section_total(ds, *names):
     return round(sum(v for s in ds["cashflow"]["sections"] if s["name"] in names for z in s["rows"] for v in z["amounts"].values()), 2)
 
 
+PAYPAL_IBAN = "LU00751"                       # PayPal's own account (made up, short as the IBANs here): what your bank names for money to or from PayPal
+
+
+def check_paypal_hints(case, w, label):
+    """Kategorisieren on this world, the bank's side of money to and from PayPal without its category and naming PayPal's IBAN
+    (as banks do -- your PayPal account has none), half of PayPal's side without one too: the bank's side is suggested your
+    transfer category as a counter-booking exactly where your PayPal account has the opposite amount within COUNTER_DAYS
+    (without a category or as a transfer); on PayPal's side a counter-booking only where an opposite amount is that near, and
+    always where the bank's booking naming PayPal is the only one of its amount near it and it the only one on PayPal."""
+    led = w.ledger()
+    pp = {w.uid[k] for k in w.accounts if k.endswith("|paypal")}
+    if not pp:
+        return
+    banks = {w.uid[k] for k in w.accounts if k.endswith("|bank")}
+    rnd = random.Random("paypal %r" % (w.seed,))
+    for t in led.txs:
+        if t.account_uuid in banks and t.name == "PayPal":
+            t.counter_iban, t.category_path, t.category = PAYPAL_IBAN, "", ""
+        elif t.account_uuid in pp and rnd.random() < 0.5:
+            t.category_path, t.category = "", ""
+    h = categorize.Hints(categorize.empty(), led, None, None, None, "Umbuchung", lambda p: p == "Umbuchung")
+    near = lambda a, b: abs((a.booking_date - b.booking_date).days) <= categorize.COUNTER_DAYS
+    opposite = lambda a, b: a.account_uuid != b.account_uuid and cents(a.amount) == -cents(b.amount) and cents(a.amount) != 0 and near(a, b)
+    to_pp = [t for t in led.txs if t.account_uuid in banks and t.counter_iban == PAYPAL_IBAN]
+    bank_ids = {t.id for t in to_pp}
+    for t in led.txs:
+        if t.category_path or not (t.id in bank_ids or t.account_uuid in pp):
+            continue
+        got = [x for x in h.hints(t) if x[0] == "counter"]
+        case.assertTrue(all(x[1] == "Umbuchung" for x in got), label)
+        at = "%s: booking %d (%s, %s)" % (label, t.id, t.booking_date, t.amount)
+        if t.id in bank_ids:
+            want = any(opposite(o, t) and o.account_uuid in pp and o.category_path in ("", "Umbuchung") for o in led.txs)
+            case.assertEqual(bool(got), want, at + ": the other side on PayPal")
+            continue
+        others = [o for o in led.txs if opposite(o, t)]
+        if got:
+            case.assertTrue(others, at + ": a counter-booking without one")
+        mates = [o for o in to_pp if opposite(o, t)]
+        if len(mates) == 1 and not [r for r in led.txs if r.account_uuid in pp and r.id != t.id and cents(r.amount) == cents(t.amount)
+                                    and near(r, mates[0]) and r.category_path in ("", "Umbuchung")]:
+            case.assertTrue(got, at + ": the bank's booking naming PayPal")
+
+
 class RandomWorlds(unittest.TestCase):
     def check(self, w, data, label):
         self.assertEqual(sorted(data), sorted(w.areas), label)
@@ -904,6 +949,7 @@ class RandomWorlds(unittest.TestCase):
                 w = World(seed)
                 data, inv = w.datasets(True)
                 self.check(w, data, "seed %d (%s)" % (seed, w.describe()))
+                check_paypal_hints(self, w, "seed %d" % seed)
                 # every participation of the world has its account, and each holds: its payments are the rows of its
                 # account in its area's cash flow, its worth what its account says (investments.py)
                 for i in inv:

@@ -993,6 +993,13 @@ anhängen – nie löschen.
   sie füllt die Buchung von Hand vor, nur in ein Offline-Konto, weil Kontor nur dorthin schreibt, gebucht erst nach Rückfrage;
   Suche: „-wort“ schließt aus, „a | b“ findet eins von beiden – keine regulären Ausdrücke, ein eingegebenes Muster könnte den
   Dienst lange aufhalten)
+- **Umbuchung zwischen PayPal und Bank** (Nutzer, 2026-12-14): Eine Auszahlung von PayPal aufs Girokonto, nur auf PayPals Seite
+  als „Umbuchung“ kategorisiert, stand im Cashflow halb unter „Unklar“, halb als Einnahme ohne Kategorie – die Bank nennt PayPals
+  eigene IBAN, sein PayPal-Konto hat keine, über den Betrag paart Kontor nur, wenn beide Seiten die Kategorie haben. Gewünscht:
+  (A) Unter Kategorisieren schlägt Kontor für eine Buchung, die PayPal nennt, „Umbuchung“ vor, wenn auf seinem PayPal-Konto der
+  Gegenbetrag steht (und umgekehrt). Abgelehnt: (B) im Cashflow eine Seite mit „Umbuchung“ und einen gleich hohen Gegenbetrag ohne
+  Kategorie von selbst paaren – das kann zu falschen Ergebnissen führen (ein zufällig gleicher Betrag ließe eine echte Einnahme oder
+  Ausgabe unbemerkt verschwinden), „Unklar“ bleibt sichtbar; umsetzen nur, wenn es so sicher wäre wie „Unklar“. (A umgesetzt in 3.18.86)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
