@@ -131,8 +131,11 @@ counterparties had speaks), and (2) what is comparable gives the category it has
 the base is all of the counterparty's past (none of 5 or more, one of 15, two of 25), else the word Kontor's suggestion rests on; a
 smaller set (exactly this amount, a word of the purpose, a side of the split by amount, any word others had) counts only where it
 has the category. Not doubted: a category Kontor gives some chance (30 % for B while it suggests A at 60 %), one whose name matches
-a word of the transaction, a transfer category with a counter-booking, too little to compare. Groups per counterparty, category
-and Kontor's suggestion, the surest doubt first, at most 300.
+a word of the transaction, a transfer category with a counter-booking, too little to compare. A group holds only what is alike:
+the same counterparty IBAN and the same name (as Kontor compares names: case, digits and signs aside; without a name the start of
+the purpose), category, Kontor's suggestion and currency – never by the IBAN alone (a payment service books for many shops under
+one IBAN). The surest doubt first, at most 300. A group dealt with ("Behalten") fades out and the rows below move up; the
+counts in tab and note follow without the page being drawn anew.
 
 ### categories.doubts.group — Auffällige Gegenpartei
 The head line as in categories.open.group, without dates: bold the counterparty, grey accounts and IBAN; at the right, in columns

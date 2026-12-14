@@ -408,11 +408,40 @@ def check_requests(t, run, ds):
     check_category_tree(t, run, r.get("categories") or [])
     check_transaction_list(t, run)
     check_saving_targets(t, run, ds)
+    check_doubt_groups(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):
         code, r = run.call(path, body)
         t.assertIn(code, (200, 202), "%s: %s" % (path, r))
+
+
+def check_doubt_groups(t, run):
+    """Kategorisieren -> Auffällig on this world: a group holds only what is alike -- the same IBAN and the same name (as Kontor
+    reads names: case, digits and signs aside), the same category in one currency; every transaction in one group only; each
+    group's count and sum are those of its transactions, to the cent."""
+    from categorize import norm_name, purpose_key
+    code, r = run.call("/api/categories/doubts")
+    t.assertEqual(code, 200, r)
+    finite(r, "/api/categories/doubts")
+    rows = {x["id"]: x for x in run.call("/api/transactions?limit=100000&extra=counter_iban")[1]["transactions"]}
+    seen = set()
+    for g in r["groups"]:
+        ids = list(g["ids"])
+        t.assertFalse(seen & set(ids), "a transaction in two groups: %s" % g["key"])
+        seen |= set(ids)
+        t.assertEqual((g["count"], len(set(ids))), (len(ids), len(ids)), g["key"])
+        if len(g["transactions"]) == len(ids):
+            t.assertEqual(sorted(x["id"] for x in g["transactions"]), sorted(ids), g["key"])
+            t.assertEqual(int(round(g["sum"] * 100)), sum(int(round(x["amount"] * 100)) for x in g["transactions"]), g["key"])
+        mine = [rows[i] for i in ids if i in rows]
+        if all(len(x["name"]) < 80 and len(x["purpose"]) < 140 for x in mine):       # (the list gives names and purposes shortened)
+            who = {((x.get("counter_iban") or "").replace(" ", "").upper(), norm_name(x["name"]) or purpose_key(x["purpose"], 4)) for x in mine}
+            t.assertLessEqual(len(who), 1, "a group of transactions with other IBANs or names: %s" % sorted(who))
+        t.assertLessEqual(len({x.get("currency") for x in mine}), 1, g["key"])
+        t.assertTrue(all(x.get("currency") == g.get("currency") for x in mine), g["key"])
+    if len(r["groups"]) == r["groups_total"]:
+        t.assertEqual(r["count"], sum(g["count"] for g in r["groups"]))
 
 
 def check_category_tree(t, run, mine):

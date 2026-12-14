@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.85 (2026-12-14 15:16)
+- Kategorisieren: Auffällig fasst nur Umsätze mit gleicher IBAN und gleichem Namen zusammen
+- Kategorisieren: Auffällig – „Behalten“ blendet die Zeile sanft aus, die Seite bleibt stehen
+
 ## 3.18.84 (2026-12-14 14:26)
 - Konten & Regeln: „Empfohlene Kategorien“ neben dem Assistenten in der Karte
 - Immobilie: langer Szenario-Name am iPhone in der Zeile

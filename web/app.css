@@ -1157,6 +1157,10 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
 .kz-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; } .kz-status .kz-prog { margin:0; flex:1 1 auto; min-width:0; }          /* how far, and what to take at once: the list's own line */
 .kz-prog { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:4px; } .kz-prog .kz-txt { min-width:0; }
 /* a group: its sum green or red as every amount; in its rows the gap alone sets the parts apart (a tag's own margin and the button's padding made the left edges jump where a row wraps) */
+.row-going { opacity:0; transition:opacity .5s ease-out; pointer-events:none; }          /* a row you dealt with: fades out (rowDone), then the rows below move up */
+.row-gone { max-height:0 !important; padding-block:0 !important; border-width:0 !important; margin-top:-8px; box-shadow:none !important; overflow:hidden;
+  transition:max-height .4s ease-in-out, padding .4s ease-in-out, margin .4s ease-in-out, border-width .4s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .row-going, .row-gone { transition:none; } }
 .kz-group, .kd-group { isolation:isolate; } :is(.kz-group, .kd-group) .num.neg { color:var(--neg); } :is(.kz-group, .kd-group) .num.pos { color:var(--pos); } .kz-group .row .tag { margin-left:0; }
 /* a group's head line (Offen and Auffällig): name, accounts and IBAN on the left; dates, count, sum and "Umsätze" at the right, each
    in a column down the page -- the card, its contents and its head take the list's columns (subgrid), counted from the end (the same

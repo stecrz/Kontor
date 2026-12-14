@@ -1086,11 +1086,20 @@ def _doubt_support(h: Hints, t: Tx, cat: str, area: str, sign: int) -> Tuple[flo
     return support, False
 
 
+def doubt_group(t: Tx) -> str:
+    """Who a transaction under Auffällig is grouped by: its IBAN and its name together (else the start of its purpose) -- never
+    the IBAN alone: a payment service books for many (a cinema and a restaurant through the same card terminal), and their
+    names tell them apart."""
+    iban = (t.counter_iban or "").replace(" ", "").upper()
+    nm = norm_name(t.name)
+    return iban + "|" + (nm or "purpose:" + purpose_key(t.purpose, 4))
+
+
 def doubts(d: dict, ledger: Ledger, bereich_of: Dict[str, str], hints: Optional[Hints] = None, jahr: Optional[int] = None,
            bereich: Optional[str] = None, banks: Optional[set] = None, hidden: Optional[set] = None,
            period: Optional[Tuple[Optional[date], Optional[date]]] = None, limit: int = 300) -> Dict[str, Any]:
-    """Transactions whose category makes no sense to Kontor (doubt_of), grouped by counterparty, category and Kontor's
-    suggestion, the surest doubts first -- under the same filters as what is open (bank accounts, areas you categorise, the period, year). One you
+    """Transactions whose category makes no sense to Kontor (doubt_of), grouped only where all is alike (doubt_group): the
+    same IBAN and name, category and Kontor's suggestion -- the surest doubts first -- under the same filters as what is open (bank accounts, areas you categorise, the period, year). One you
     said is fine (d["doubt_ok"]: id -> its category then) stays out while it keeps that category. Changes nothing."""
     if hints is None:
         hints = Hints(d, ledger, bereich_of)
@@ -1111,7 +1120,7 @@ def doubts(d: dict, ledger: Ledger, bereich_of: Dict[str, str], hints: Optional[
         if why is None:
             continue
         cur = hints.currency(t)
-        key = (party_key(t) + ("" if cur == "EUR" else " " + cur), cat, why["category"])      # one suggestion per group: changed alike
+        key = (doubt_group(t) + ("" if cur == "EUR" else " " + cur), cat, why["category"])    # one suggestion per group: changed alike
         g = groups.get(key)
         if g is None:
             g = groups[key] = {"key": "|".join(key), "name": t.name[:80] or t.purpose[:80], "iban": (t.counter_iban or "")[:34], "category": cat,

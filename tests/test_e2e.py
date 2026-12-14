@@ -8794,8 +8794,12 @@ class DoubtsBrowserTest(unittest.TestCase):
                     cut: [...g.querySelectorAll('.kd-cmp button, .kd-cmp .tag')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)}; })()""")
                 self.assertEqual(narrow, {"wide": False, "out": [], "beside": True, "cut": []})
                 pg.set_viewport_size({"width": 1440, "height": 900})
+                pg.evaluate("document.querySelector(\".kd-group:not([data-key*='metzgerei'])\").dataset.mark = '1'")
                 pg.click(".kd-group[data-key*='metzgerei'] .kd-keep")               # yours is right: out of the list, nothing written
+                self.assertTrue(pg.evaluate("!!document.querySelector(\".kd-group[data-key*='metzgerei'].row-going\")"))     # it fades out first
                 until(pg, "document.querySelectorAll('.kd-group').length === 1")
+                self.assertIn("Auffällig (1)", pg.inner_text("#main .tabs"))
+                self.assertEqual(pg.evaluate("document.querySelector('.kd-group').dataset.mark"), "1")       # the rest stays as it was: not drawn anew
                 self.assertFalse([w for x in MockBridge.instances for w in x.written if w[0] == "set"])
                 pg.click(".kd-group .kd-take")                                    # Kontor's: MoneyMoney has a category, asked first
                 pg.wait_for_selector(".dlg button[data-v='overwrite']")

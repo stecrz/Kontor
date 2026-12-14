@@ -7395,11 +7395,32 @@ function bindAuffaellig(main) {
   const other = e => { const [box, g] = grp(e); enter(g, $('.kd-kat', box).value.trim()); };
   $$('.kd-change', main).forEach(b => b.addEventListener('click', other));
   $$('.kd-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') other(e); }));
-  // yours is right: not doubted again while it keeps it
+  // yours is right: not doubted again while it keeps it -- the row fades out at once, the page stays as it is
   $$('.kd-keep', main).forEach(b => b.addEventListener('click', async e => {
-    const [, g] = grp(e);
-    try { await api('/api/categories/doubts', {ok: g.ids}); KZ.doubts = null; route(); } catch (er) { toast(er.message, 5000); }
+    const [box, g] = grp(e), gone = rowDone(box);
+    try { await api('/api/categories/doubts', {ok: g.ids}); } catch (er) { toast(er.message, 5000); await gone; KZ.doubts = null; return route(); }
+    await gone; kdDone(main, g);
   }));
+}
+// a row you dealt with: fades out within half a second, then the rows below move up -- you see it is done (at once where the
+// Mac or iPhone asks for less motion). Its buttons take no second click meanwhile.
+async function rowDone(el) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+  el.classList.add('row-going'); el.setAttribute('aria-hidden', 'true'); el.inert = true;
+  if (!calm) await wait(500);
+  el.style.maxHeight = el.offsetHeight + 'px'; void el.offsetHeight;
+  el.classList.add('row-gone');
+  if (!calm) await wait(400);
+  el.remove();
+}
+// Auffällig without a group that is done: its counts follow (the tab, the note) -- the rest of the page is not drawn anew
+function kdDone(main, g) {
+  const d = KZ.d; if (!d) return;
+  d.groups = d.groups.filter(x => x.key !== g.key); d.groups_total = Math.max(0, d.groups_total - 1); d.count = Math.max(0, (d.count || 0) - g.count);
+  KZ.doubts = d.groups_total;
+  if (!d.groups.length) return route();
+  const tab = $('.tabs button[data-next="#categories/doubts"]', main); if (tab) tab.textContent = t('kz_tab_auffaellig') + (d.groups_total ? ` (${d.groups_total})` : '');
+  const note = $('.note[data-ex="categories.doubts"]', main); if (note) note.innerHTML = tn('kz_auffaellig_note', d.count, hq('kz_auffaellig'));
 }
 // Konflikte: your assignment waited (MoneyMoney not reachable) and MoneyMoney has another category now, set by
 // hand there meanwhile. Neither wins by itself: keep MoneyMoney's, or enter yours -- read fresh just before, written only over

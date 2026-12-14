@@ -555,6 +555,25 @@ class Doubts(unittest.TestCase):
         _, res = self.doubted(rows)
         self.assertEqual(sorted((g["ids"], g["proposal"]) for g in res["groups"]), [([40], "Wohnen / Miete"), ([41], "Wohnen / Nebenkosten")])
 
+    def test_grouped_only_where_iban_and_name_are_alike(self):
+        """A payment service books for many under one IBAN (a cinema and a bistro through the same card terminal): never one
+        group by the IBAN alone -- the name tells them apart; the same name with the same IBAN is one."""
+        pay = "DE02500105170137075030"
+        rows = [(i, "giro", i, "Pizzeria %s" % n, "Kartenzahlung", -20.0 - i, "Restaurant", pay) for i, n in enumerate("ABCDEFGHIJKLMNOPQRST", start=1)]
+        rows += [(40, "giro", 40, "Kino Lux", "Kartenzahlung", -25.5, "Freizeit", pay), (41, "giro", 41, "Bistro Nord", "Kartenzahlung", -31.5, "Freizeit", pay)]
+        got, res = self.doubted(rows)
+        self.assertEqual(sorted(got), [40, 41])
+        self.assertEqual(sorted((g["ids"], g["name"]) for g in res["groups"]), [([40], "Kino Lux"), ([41], "Bistro Nord")])
+        shop = [(i, "giro", i, "Markt Süd", "Einkauf", -20.0 - i, "Lebensmittel", "DE02500105170137075031") for i in range(1, 31)]
+        odd = [(50, "giro", 50, "Markt Süd", "Einkauf", -33.0, "Restaurant", "DE02500105170137075031"),
+               (51, "giro", 51, "MARKT SÜD", "Einkauf", -34.0, "Restaurant", "DE02500105170137075031")]
+        got, res = self.doubted(shop + odd)
+        self.assertEqual(sorted(got), [50, 51])
+        self.assertEqual([g["ids"] for g in res["groups"]], [[50, 51]])        # the same IBAN and name (as Kontor reads names): one
+        other = [(52, "giro", 52, "Markt Süd", "Einkauf", -35.0, "Restaurant", "")]
+        got, res = self.doubted(shop + odd + other)
+        self.assertEqual(sorted(g["ids"] for g in res["groups"]), [[50, 51], [52]])     # without the IBAN: not the same
+
     def test_changes_nothing(self):
         rows = [(i, "giro", i, "Markt", "Einkauf", -20.0 - i, "Lebensmittel", "") for i in range(1, 21)] + [(30, "giro", 30, "Markt", "Einkauf", -33.0, "Restaurant", "")]
         L = world(rows)
