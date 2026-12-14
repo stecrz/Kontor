@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.98 (2026-12-14 18:27)
+- Oberfläche: Seitentitel füllt wieder die ganze Zeile neben Zurück/Vorwärts
+
 ## 3.18.97 (2026-12-14 18:07)
 - Fahrplan: Umsatzliste über alle Treffer als umgesetzt vermerkt
 
