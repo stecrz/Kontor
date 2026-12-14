@@ -10,7 +10,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import program  # noqa: E402
 
 import categorize as C            # noqa: E402
+import fixtures as F              # noqa: E402
 from model import Account, Ledger, Tx   # noqa: E402
+from suggestion_worlds import SHARES, World   # noqa: E402
 
 
 def ledger(rows):
@@ -277,7 +279,7 @@ class Suggestions(unittest.TestCase):
                 (7, "giro", 1, "Laden Mitte", "Einkauf", -9.0, "Haushalt", ""), (8, "giro", 2, "Laden Mitte", "Einkauf", -8.0, "Freizeit", ""),
                 (9, "giro", 9, "Laden Mitte", "Einkauf", -7.0, "", "")]
         got, off = suggestions(world(rows))
-        self.assertEqual(got[4], ("Lebensmittel", "high", ["party"]))           # 3 of 3: 80 %
+        self.assertEqual(got[4], ("Lebensmittel", "high", ["party", "known"]))      # 3 of 3: 80 % (and a bakery sells food)
         self.assertEqual(got[6], ("Freizeit", "medium", ["party"]))             # 1 of 1: 67 %
         self.assertEqual(got[9][1], "low")                                      # 1 of 2: 50 %
         self.assertEqual(sum(off["levels"].values()), off["groups_total"])
@@ -334,7 +336,7 @@ class Suggestions(unittest.TestCase):
         rows += [(10 + i, "giro", 1 + i, "Markt Süd", "Danke für Ihren Einkauf", -20.0, "Lebensmittel", "") for i in range(30)]
         rows += [(50, "giro", 40, "Verein", "Danke für Ihre Spende", -20.0, "", "")]
         got, _ = suggestions(world(rows))
-        self.assertEqual(got[3], ("Versicherungen", "medium", ["word", "catname"]))      # 2 of 2 counterparties × 0.9, and the name
+        self.assertEqual(got[3], ("Versicherungen", "high", ["word", "word", "known", "catname"]))      # two words of 2 of 2 counterparties, Ergo, the name
         self.assertNotIn("word", got[50][2])                     # one shop thirty times is one counterparty: not enough
         self.assertEqual(got[50][1], "low")
 
@@ -442,10 +444,11 @@ class Suggestions(unittest.TestCase):
         rows = [(1, "giro", 1, "Markt", "Einkauf", -20.0, "Lebensmittel", ""), (2, "giro", 2, "Markt", "Einkauf", -25.0, "Lebensmittel", ""),
                 (3, "giro", 3, "Arbeitgeber", "Lohn", 2000.0, "Einkommen / Gehalt", ""),
                 (4, "giro", 9, "Stadtwerke Nord", "Abschlag Strom", -80.0, "", ""), (5, "giro", 9, "Max Muster", "Danke", -30.0, "", ""),
-                (6, "giro", 9, "Erika Muster", "Danke", 30.0, "", "")]
+                (6, "giro", 9, "Erika Muster", "Danke", 30.0, "", ""), (7, "giro", 9, "Versorger Nord", "Abschlag Strom", -70.0, "", "")]
         cats = {"Lebensmittel", "Einkommen / Gehalt", "Wohnen / Strom und Gas"}
         got, _ = suggestions(world(rows), assignable=cats)
-        self.assertEqual(got[4], ("Wohnen / Strom und Gas", "low", ["catname"]))
+        self.assertEqual(got[4], ("Wohnen / Strom und Gas", "medium", ["known", "catname"]))      # Stadtwerke and the name: two words
+        self.assertEqual(got[7], ("Wohnen / Strom und Gas", "low", ["catname"]))                  # only the name
         self.assertEqual(got[5], ("Lebensmittel", "low", ["common_out"]))              # a guess, and says so
         self.assertEqual(got[6], ("Einkommen / Gehalt", "low", ["common_in"]))          # by direction
         got, off = suggestions(world([(1, "giro", 1, "Max Muster", "Danke", -30.0, "", "")]))
@@ -487,10 +490,10 @@ class Suggestions(unittest.TestCase):
         cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
         src = open(program.path("categorize.py"), encoding="utf-8").read()
         kinds = {"party", "party_amount", "party_below", "party_above", "party_word", "party_reverse", "word", "meaning", "counter",
-                 "counter_cat", "own_account", "catname", "common_out", "common_in", "also"}
+                 "counter_cat", "own_account", "catname", "known", "common_out", "common_in", "also"}
         self.assertLessEqual(set(re.findall(r'"k": "(\w+)"', src)) | set(re.findall(r'\(\d, "(party_\w+)"', src)), kinds)
         keys = ["kzw_" + k for k in kinds] + [p + lv for lv in C.LEVELS for p in ("kz_lv_", "kz_lv_tip_", "kz_f_", "kz_stufe_leer_")]
-        for k in keys:
+        for k in keys + ["kzk_" + c for c in C.KNOWN]:      # (what a known word stands for: its name in the reason)
             self.assertEqual(len(cat.get(k) or []), 2, k)
 
     def test_never_assigned_by_itself(self):
@@ -555,8 +558,10 @@ class Doubts(unittest.TestCase):
         rows = [(i, "giro", i, "Versicherung %s" % n, "Beitrag", -10.0 * i, "Versicherungen", "")
                 for i, n in enumerate(("Nord", "Süd", "West", "Ost", "Mitte", "Rhein"), start=1)]
         rows += [(20 + i, "giro", 20 + i, "Markt", "Einkauf", -5.0 - i, "Lebensmittel", "") for i in range(5)]
-        got, _ = self.doubted(rows + [(40, "giro", 40, "Ergo Versicherung", "Monat", -30.0, "Lebensmittel", "")])
+        got, _ = self.doubted(rows + [(40, "giro", 40, "Ergo Versicherung", "Beitrag Monat", -30.0, "Lebensmittel", "")])
         self.assertEqual(got[40][:2], ("Lebensmittel", "Versicherungen"))
+        got, _ = self.doubted(rows + [(40, "giro", 40, "Ergo Versicherung", "Monat", -30.0, "Lebensmittel", "")])
+        self.assertEqual(got, {})                               # one word alone: never sure, so never a doubt (since 3.18.91)
 
     def test_the_name_of_the_category_or_a_counter_booking_speaks_for_it(self):
         rows = [(i, "giro", i, "Tankhof", "Einkauf", -50.0 - i, "Lebensmittel", "") for i in range(1, 11)]
@@ -643,6 +648,173 @@ class Doubts(unittest.TestCase):
         before = [(t.id, t.category_path) for t in L.txs]
         C.doubts(d, L, {"giro": "1"})
         self.assertEqual(([(t.id, t.category_path) for t in L.txs], d), (before, C.empty()))
+
+
+class WordsOfOthers(unittest.TestCase):
+    """The words other counterparties had, all of them together: a word speaks for a category where most of its counterparties
+    have it, the more the rarer it is outside it among all counterparties (with a category or without) -- the town you live in
+    and the bank's words never; counterparties without a category that had it make it say less; one word alone is never sure,
+    whichever kinds of reasons name it; before anything is assigned, what a word is known for finds your category by its name
+    (made-up names and amounts)."""
+
+    def test_the_town_you_live_in_tells_nothing(self):
+        """Three restaurants assigned, every card payment naming the town -- forty shops of it without a category: the town is
+        no reason, and not once all forty have their categories either."""
+        rest = [(i, "giro", i, "", "VISA Debit TRATTORIA %s MUSTERSTADT DE" % n, -30.0 - i, "Restaurants", "")
+                for i, n in enumerate(("ROMA", "NAPOLI", "VENEZIA"), start=1)]
+        shops = [(10 + i, "giro", 10 + i, "", "VISA Debit LADEN %s MUSTERSTADT DE" % "".join(chr(65 + (i * 7 + j) % 26) for j in range(5)), -9.0 - i,
+                  ("Haushalt", "Kleidung", "Lebensmittel", "Freizeit", "Sport", "Bücher", "Technik", "Garten")[i % 8], "") for i in range(40)]
+        asked = (90, "giro", 90, "", "VISA Debit KIOSK ZENTRAL MUSTERSTADT DE", -4.0, "", "")
+        for done in (False, True):
+            got, _ = suggestions(world(rest + [r if done else r[:6] + ("",) + r[7:] for r in shops] + [asked]))
+            self.assertNotIn("word", got[90][2], done)
+            self.assertEqual(got[90][1], "low", done)
+
+    def test_the_town_most_shops_of_one_kind_name_is_no_reason(self):
+        """Eight bakeries and three other shops name the town, twenty transfers do not: most counterparties with the town are
+        bakeries -- still no reason, a word in many counterparties of all needs nearly all of them in one category."""
+        rows = [(i, "giro", i, "", "BAECKEREI %s MUSTERSTADT" % "".join(chr(65 + (i * 5 + j) % 26) for j in range(4)), -4.0, "Lebensmittel", "")
+                for i in range(8)]
+        rows += [(20 + i, "giro", 20 + i, "", "%s MUSTERSTADT" % n, -30.0, c, "")
+                 for i, (n, c) in enumerate((("SCHUHHAUS EINS", "Kleidung"), ("APOTHEKE ZWEI", "Gesundheit"), ("FRISEUR DREI", "Freizeit")))]
+        rows += [(40 + i, "giro", 40 + i, "Firma %d" % i, "Rechnung %d" % i, -100.0, ("Versicherung", "Haushalt", "Freizeit", "Spenden")[i % 4], "")
+                 for i in range(20)]
+        got, off = suggestions(world(rows + [(90, "giro", 90, "", "KIOSK ZENTRAL MUSTERSTADT", -4.0, "", "")]))
+        why = [w for g in off["groups"] for u in g["transactions"] if u["id"] == 90 for w in u["why"]]
+        self.assertFalse([w for w in why if w["k"] == "word" and "MUSTERSTADT" in str(w["a"][2])], why)
+        self.assertEqual(got[90][1], "low")
+
+    def test_a_month_is_no_word_of_a_category(self):
+        """Four rents paid in May by others -- a refund in May is no rent: the month counts as nothing."""
+        rows = [(i, "giro", i, "Hausverwaltung %s" % n, "Miete Mai", -800.0, "Wohnen / Miete", "") for i, n in enumerate("ABCD", start=1)]
+        rows += [(10 + i, "giro", 10 + i, "Laden %d" % i, "Kauf", -20.0, "Haushalt", "") for i in range(3)]
+        got, _ = suggestions(world(rows + [(40, "giro", 40, "Versand Nord", "Erstattung Mai", -12.0, "", "")]))
+        self.assertNotIn("word", got[40][2])
+        self.assertEqual(got[40][1:], ("low", ["common_out"]))           # (only the most common: a guess)
+
+    def test_a_word_that_tells_and_one_alone_is_never_sure(self):
+        """Three climbing halls of your sport, two shops of all kinds: "Kletterhalle" speaks for Sport -- alone unsure; with
+        a second word they all had, sure."""
+        rows = [(i, "giro", i, "Kletterhalle %s" % n, "Eintritt", -12.0 - i, "Sport", "") for i, n in enumerate(("Nord", "Süd", "West"), start=1)]
+        rows += [(10 + i, "giro", 10 + i, "Laden %s" % n, "Kauf", -20.0, c, "") for i, (n, c) in enumerate((("Eins", "Haushalt"), ("Zwei", "Kleidung")))]
+        got, off = suggestions(world(rows + [(40, "giro", 40, "Kletterhalle Ost", "Tageskarte", -14.0, "", "")]), assignable={"Sport", "Haushalt", "Kleidung"})
+        self.assertEqual(got[40][:2], ("Sport", "low"))
+        self.assertIn("word", got[40][2])
+        got, _ = suggestions(world(rows + [(40, "giro", 40, "Kletterhalle Ost", "Eintritt", -14.0, "", "")]), assignable={"Sport", "Haushalt", "Kleidung"})
+        self.assertEqual(got[40][:2], ("Sport", "high"))        # Kletterhalle and Eintritt: two words, all three of Sport
+        self.assertEqual(got[40][2][:2], ["word", "word"])
+
+    def test_counterparties_without_a_category_make_a_word_say_less(self):
+        rows = [(i, "giro", i, "Kiosk %s" % n, "Zeitung", -3.0, "Freizeit", "") for i, n in enumerate(("Eck", "Bahnhof", "Markt"), start=1)]
+        rows += [(10 + i, "giro", 10 + i, "Laden %d" % i, "Kauf", -20.0, "Haushalt", "") for i in range(3)]
+        asked = [(40, "giro", 40, "Kiosk Zentral", "Zeitung", -3.5, "", "")]
+        open_ = [(50 + i, "giro", 50 + i, "Kiosk %s" % n, "Zeitung", -2.0, "", "") for i, n in enumerate("ABCDEFGHIJKLMNOPQRST")]
+        _, alone = suggestions(world(rows + asked))
+        _, among = suggestions(world(rows + asked + open_))
+        chance = lambda off: next(u["chance"] for g in off["groups"] for u in g["transactions"] if u["id"] == 40)
+        self.assertGreater(chance(alone), chance(among))         # 3 of 3 assigned, twenty more not: less sure
+        self.assertGreaterEqual(C.level_of(chance(alone)), "high")
+
+    def test_one_word_named_by_several_kinds_is_one_reason(self):
+        """Pharmacies of health: "Apotheke" is a word of others and known for health -- still one word, unsure; with the
+        prescription the others had too, two."""
+        rows = [(i, "giro", i, "Apotheke %s" % n, "Rezept", -10.0 - i, "Gesundheit", "") for i, n in enumerate(("am Dom", "Süd", "West", "Ost"), start=1)]
+        rows += [(10 + i, "giro", 10 + i, "Laden %d" % i, "Kauf", -20.0, "Haushalt", "") for i in range(3)]
+        got, _ = suggestions(world(rows + [(40, "giro", 40, "Apotheke Nord", "Kartenzahlung", -9.0, "", "")]))
+        self.assertEqual(got[40][:2], ("Gesundheit", "low"))
+        self.assertEqual(set(got[40][2]), {"word", "known"})
+        got, _ = suggestions(world(rows + [(40, "giro", 40, "Apotheke Nord", "Rezept", -9.0, "", "")]))
+        self.assertIn(got[40][1], ("medium", "high"))
+
+    def test_known_before_anything_is_assigned(self):
+        cats = {"Lebensmittel", "Mobilität / Tanken", "Gesundheit", "Einkommen / Gehalt", "Spenden", "Freizeit"}
+        rows = [(1, "giro", 1, "REWE Markt GmbH", "Kartenzahlung", -23.0, "", ""), (2, "giro", 2, "ARAL Station 1234", "Kartenzahlung", -61.0, "", ""),
+                (3, "giro", 3, "Stadtapotheke Mitte", "Kartenzahlung", -8.0, "", ""), (4, "giro", 4, "Firma Nord GmbH", "Lohn Mai", 2400.0, "", ""),
+                (5, "giro", 5, "REWE Markt GmbH", "Erstattung Pfand", 3.0, "", ""), (6, "giro", 6, "Kasse Nord", "Lohn zurück", -50.0, "", ""),
+                (7, "giro", 7, "UNICEF", "Spende", -20.0, "", "")]
+        got, _ = suggestions(world(rows), assignable=cats)
+        self.assertEqual(got[1], ("Lebensmittel", "low", ["known"]))
+        self.assertEqual(got[2], ("Mobilität / Tanken", "low", ["known"]))
+        self.assertEqual(got[3], ("Gesundheit", "low", ["known"]))          # (a pharmacy within a longer word)
+        self.assertEqual(got[4][:2], ("Einkommen / Gehalt", "low"))
+        self.assertEqual(got[5][0], "Lebensmittel")                         # money back from a shop: its category, unsure
+        self.assertNotEqual(got[6][0], "Einkommen / Gehalt")                # a salary word in a payment out: no salary
+        self.assertEqual(got[7][:2], ("Spenden", "medium"))                 # UNICEF (known) and "Spende" (in the name): two words
+        self.assertEqual(sorted(got[7][2]), ["catname", "known"])
+        rows2 = [(1, "giro", 1, "Laden", "Kauf", 20.0, "Lebensmittel", ""), (2, "giro", 2, "Laden", "Kauf", 25.0, "Lebensmittel", ""),
+                 (3, "giro", 3, "REWE Markt GmbH", "Kartenzahlung", -23.0, "", "")]
+        got, _ = suggestions(world(rows2), assignable=cats)
+        self.assertNotIn("known", got[3][2])                                # yours only ever money coming in: not for a payment
+
+    def test_suggestions_in_many_worlds(self):
+        """Hundreds of bookings as banks write them, each with the category it truly has (tests/suggestion_worlds.py), with
+        nothing, a few, half or nearly all categorised: how often Kontor's suggestion is right, by its level -- and never
+        the town or the bank's words as a reason."""
+        tot = {sh: {} for sh in SHARES}
+        for seed in range(12):
+            for share in SHARES:
+                w = World(seed, share)
+                c = tot[share]
+                for u in check_world(self, w, "seed %d %s" % (seed, share)):
+                    lv = u["level"] or "none"
+                    c[lv] = c.get(lv, 0) + 1
+                    c[lv + "_ok"] = c.get(lv + "_ok", 0) + (u["proposal"] == w.truth[u["id"]])
+        least = {"none": 0.7, "few": 0.75, "half": 0.75, "most": 0.85}
+        for share, c in tot.items():
+            n = sum(c.get(lv, 0) for lv in ("high", "medium", "low", "none"))
+            right = sum(c.get(lv + "_ok", 0) for lv in ("high", "medium", "low"))
+            self.assertGreaterEqual(right / n, least[share], (share, c))
+        for lv, at in (("high", 0.93), ("medium", 0.8)):
+            n = sum(c.get(lv, 0) for c in tot.values())
+            self.assertGreaterEqual(sum(c.get(lv + "_ok", 0) for c in tot.values()) / max(1, n), at, (lv, tot))
+
+    def test_random_suggestion_worlds(self):
+        for seed in F.fuzz_seeds("Kategorisieren · Vorschläge"):
+            with self.subTest(seed=seed), F.case(seed):
+                w = World(seed)
+                check_world(self, w, "seed %d (%s)" % (seed, w.describe()))
+
+
+def check_world(test, w, at):
+    """What holds in every world: a suggestion is one of your categories, its level fits its chance; never the town or the
+    bank's words as a reason, nor a word most counterparties outside its category had; words only, and one word: unsure;
+    nothing assigned: never sure; of the sure ones at most a few wrong (a drugstore's food); the doubts work on it. The
+    suggestions (each transaction's)."""
+    area = {"giro": "1"}
+    h = C.Hints(C.empty(), w.ledger, area, None, set(w.assignable))
+    off = C.open_items(C.empty(), w.ledger, area, hints=h, limit=100000)
+    out, wrong, sure = [], 0, 0
+    for g in off["groups"]:
+        for u in g["transactions"]:
+            out.append(u)
+            if u["proposal"] is None:
+                continue
+            test.assertIn(u["proposal"], w.assignable, at)
+            test.assertTrue(0 <= u["chance"] <= 1, at)
+            test.assertEqual(u["level"], C.level_of(u["chance"]), at)
+            words = set()
+            for why in u["why"]:
+                if why["k"] in ("word", "party_word", "catname", "known"):
+                    shown = why["a"][2] if why["k"] in ("word", "party_word") else why["a"][0]
+                    folded = C.text_words(str(shown))
+                    test.assertFalse(folded & w.noise, "%s: %s as a reason (%s)" % (at, shown, u["purpose"]))
+                    words |= folded
+                if why["k"] == "word":
+                    for x in folded:
+                        test.assertGreaterEqual(h.telling(x, why["a"][0]), C.WORDS_TELLS, "%s: %s" % (at, shown))
+            if all(x["k"] in ("word", "catname", "known") for x in u["why"]) and len(words) < 2:
+                test.assertEqual(u["level"], "low", "%s: one word, %s" % (at, u))
+            if w.share == "none":
+                test.assertNotEqual(u["level"], "high", at)
+            if u["level"] == "high":
+                sure += 1
+                wrong += u["proposal"] != w.truth[u["id"]]
+    test.assertLessEqual(wrong, max(3, 0.3 * sure), at)
+    d = C.doubts(C.empty(), w.ledger, area, h)
+    for g in d["groups"]:
+        for u in g["transactions"]:
+            test.assertNotEqual(g["category"], u["proposal"], at)
+    return out
 
 
 class SuggestionsByMeaning(unittest.TestCase):

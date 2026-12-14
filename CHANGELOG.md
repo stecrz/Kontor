@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.95 (2026-12-14 17:46)
+- Kategorisieren: Vorschläge wiegen jedes Wort danach, wie oft es in einer Kategorie landet und wie selten es sonst vorkommt – Wohnort, Bankwörter und Monatsnamen sind nie mehr ein Grund
+- Kategorisieren: Ein Wort allein macht einen Vorschlag nie sicherer als „unsicher“; erst mehrere Wörter oder ein anderer Weg
+- Kategorisieren: Vorschläge schon ohne jede Zuordnung – gängige Händler und Begriffe finden deine Kategorie über ihren Namen
+- Tests: Zufallswelten mit Buchungstexten und erwarteter Kategorie, auch im Nachtlauf
+
 ## 3.18.94 (2026-12-14 17:32)
 - iPhone: Face ID fragt beim Öffnen, bei der Rückkehr und nach Sperre am Mac von selbst – kein Tipp auf „Mit Face ID anmelden“ mehr
 - Anmeldung: Klick auf das Face-ID- bzw. Touch-ID-Symbol fragt wie der Knopf

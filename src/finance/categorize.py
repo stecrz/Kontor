@@ -339,9 +339,17 @@ def learn(d: dict, ledger: Ledger, min_count: int = 2, min_share: float = 0.9, p
 #
 # Each kind of hint says how likely its category is right as the share of earlier cases -- Laplace's rule of succession
 # (k + 1) / (n + 2) for k of n earlier cases with this category (1 of 1: 67 %, 3 of 3: 80 %, 9 of 10: 83 %). The counterparty's
-# own past counts fully; what other counterparties show (a word they share, alike by meaning) a little less, as it is about
+# own past counts fully; what other counterparties show (the words they share, alike by meaning) a little less, as it is about
 # others. The category with the best hint wins; a second kind of hint for it adds to it (half of what is left), a hint of
 # another kind for another category takes from it. Never applied by itself: you click.
+#
+# The words of others (Hints._words_best) are all the transaction's words together, as a naive Bayes classifier over
+# counterparties: a word speaks for a category by how many of its counterparties have it against the usual mix -- shrunk to
+# that mix the more of them still have no category (semi-supervised: what you have not assigned is not known), weighed by how
+# rarely the word occurs outside the category among all counterparties (an inverse document frequency: the town you live in
+# and the bank's words are in nearly every text, so in every category -- they tell nothing, never a reason). One word alone
+# is never sure: at most "unsicher". Before anything is assigned, what a word is known to stand for (KNOWN) finds your
+# category by its name -- a guess.
 
 HIGH, MEDIUM = 0.8, 0.6          # likely right from 80 %: "sicher"; from 60 %: "wahrscheinlich"; below: "unsicher"
 LEVELS = ("high", "medium", "low")
@@ -360,6 +368,19 @@ STUMP_TEXTS = 2000               # transactions of a counterparty whose amounts 
 WORDS_TEXTS = 50                 # texts of a counterparty per category whose words count (the latest)
 GUESS = 0.5                      # the most common category, where nothing else is known: at most this (a guess, whatever its share)
 CATNAME = 0.45                   # a word of the name of one of your categories (nothing better known): a guess
+KNOWN_GUESS = 0.5                # a word known to stand for what the name of one of your categories says (KNOWN): a guess
+WORDS_PRIOR = 1.0                # words of others: the usual mix counts as this many counterparties of each word (and one more for
+                                 # each without a category that had it) -- the first one of a category says less than ten
+WORDS_UNKNOWN = 0.5              # ... each counterparty without a category that had the word: as this many of the usual mix
+WORDS_T = 1.0                    # ... what they say together, tempered (the words of one text are not independent)
+WORDS_STRONG = math.log(2)       # a word whose counterparties are mostly (WORDS_MOST) of one category, at least twice the usual
+WORDS_MOST = 0.5                 # share of it, is a reason of its own ...
+WORDS_COMMON, WORDS_NEARLY = 0.12, 0.8     # ... one in many counterparties of all (a town most shops of one kind name): nearly all
+WORDS_ONE = 0.55                 # ... with fewer than two of them, the words of others are at most unsure
+WORDS_WEAK = 0.4                 # ... with none, less (a word that tells at least WORDS_TELLS and speaks for it is the reason)
+WORDS_TELLS = 0.6
+WORDS_RARE = 50                  # a word of at most one in this many counterparties tells fully (telling) ...
+WORDS_NONE = 0.05                # ... one that tells less than this: nothing
 _LETTERS = re.compile(r"(?<![a-z])[a-z]{3,30}(?![a-z])")
 _sumprod = getattr(math, "sumprod", None) or (lambda a, b: sum(map(operator.mul, a, b)))
 
@@ -379,8 +400,84 @@ def text_words(s: str) -> frozenset:
     return frozenset(sys.intern(w) for w in _LETTERS.findall(_fold(s))) if s else frozenset()
 
 
+# the bank's words: the parts of SEPA's references and what a bank writes about how it was paid -- in many texts of every
+# category, never a reason for one (the words of a category's name are looked for apart: Bargeld is one)
+STOP = frozenset("eref mref cred svwz abwa abwe kref iban bic sepa lastschrift basislastschrift sammellastschrift kartenzahlung "
+                 "girocard debitk debit visa mastercard maestro kartennr folgenr verfalld terminal datum uhr ueberweisung "
+                 "dauerauftrag gutschrift einzug notprovided mandat mandatsreferenz glaeubiger glaeubigerid referenz "
+                 "kundennr kundennummer zahlung umsatz buchung end ref "
+                 # (and the months: "Miete Mai", "Lohn Mai", "Beitrag Mai" -- in texts of every category alike)
+                 "januar februar maerz marz april mai juni juli august september oktober november dezember "
+                 "jan feb mrz apr jun jul aug sep sept okt nov dez".split())
+
+
 def _all_words(t: Tx) -> frozenset:
-    return text_words(t.name) | text_words(t.purpose) | text_words(t.booking_text)
+    return (text_words(t.name) | text_words(t.purpose) | text_words(t.booking_text)) - STOP
+
+
+# What a word of a transaction is known to stand for -- shops, brands and words as banks write them (folded) -- and the words of a
+# category's name that fit it: before you have assigned anything, REWE suggests your category "Lebensmittel" (or "Supermarkt"),
+# Aral "Tanken". Only your categories, found by their names; a guess (KNOWN_GUESS), weaker than anything you assigned. A word of five
+# letters or more also within a longer one (Stadtapotheke, Stromabschlag); "in": only for money coming in.
+KNOWN = {
+    "groceries": ("rewe edeka aldi lidl penny kaufland norma tegut alnatura biomarkt bioladen hofladen globus marktkauf nahkauf famila "
+                  "baeckerei backstube backhaus metzgerei fleischerei feinkost getraenkemarkt supermarkt flink knuspr",
+                  "lebensmittel supermarkt groceries nahrungsmittel"),
+    "drugstore": ("drogerie rossmann budni douglas", "drogerie koerperpflege hygiene kosmetik"),
+    "restaurant": ("restaurant ristorante trattoria pizzeria gasthaus gasthof wirtshaus brauhaus biergarten bistro imbiss kebap kebab "
+                   "doener sushi cafe mcdonalds burger vapiano osteria starbucks subway lieferando wolt kantine mensa",
+                   "restaurant gastronomie ausgehen gaststaette imbiss cafe lieferdienst auswaerts"),
+    "fuel": ("aral shell esso totalenergies agip avia tankstelle", "tanken benzin kraftstoff sprit tankstelle diesel treibstoff fuel"),
+    "transit": ("bahn rheinbahn flixbus flixtrain mvg mvv bvg hvv kvb vgn rmv vvs vrr uestra fahrkarte deutschlandticket nahverkehr "
+                "verkehrsbetriebe", "oepnv bahn nahverkehr verkehrsmittel fahrkarte zug transit oeffentliche"),
+    "insurance": ("versicherung allianz huk ergo axa devk barmenia debeka generali signal iduna provinzial gothaer zurich hannoversche "
+                  "haftpflicht hausrat", "versicherung insurance"),
+    "telecom": ("telekom vodafone telefonica congstar mobilcom drillisch freenet klarmobil mobilfunk festnetz simyo fonic",
+                "telefon internet mobilfunk kommunikation handy telekommunikation"),
+    "streaming": ("netflix spotify disney dazn audible youtube deezer joyn paramount crunchyroll storytel",
+                  "abo abonnement streaming unterhaltung medien subscription"),
+    "health": ("apotheke docmorris zahnarzt zahnarztpraxis arztpraxis praxis physiotherapie physio krankengymnastik optik optiker "
+               "fielmann klinik klinikum krankenhaus heilpraktiker orthopaedie hoergeraete", "gesundheit arzt apotheke medizin health medikamente"),
+    "clothes": ("zalando zara uniqlo primark breuninger deichmann snipes schuhhaus modehaus boutique esprit vinted",
+                "kleidung bekleidung mode schuhe clothing textilien"),
+    "home": ("ikea bauhaus obi hornbach toom hagebau baumarkt jysk poco xxxlutz segmueller moebel eisenwaren gaertnerei "
+             "raumausstatter dehner", "haushalt einrichtung moebel baumarkt garten heimwerken"),
+    "sport": ("mcfit fitness kieser decathlon sportverein alpenverein kletterhalle boulderhalle tennisclub sportscheck sportclub "
+              "turnverein schwimmbad", "sport fitness"),
+    "salary": ("gehalt lohn bezuege besoldung gehaltszahlung", "gehalt lohn salary verdienst einkommen"),
+    "rent": ("miete mietzahlung kaltmiete warmmiete mietzins", "miete rent kaltmiete"),
+    "energy": ("strom gas stadtwerke vattenfall enbw polarstern naturstrom lichtblick rheinenergie erdgas fernwaerme",
+               "strom gas energie nebenkosten heizung"),
+    "cash": ("bargeld bargeldauszahlung geldautomat barauszahlung barabhebung", "bargeld barabhebung cash"),
+    "donation": ("spende unicef greenpeace caritas diakonie misereor wwf kinderdorf", "spende charity gemeinnuetzig"),
+    "refund": ("krankenkasse kostenerstattung", "erstattung krankenkasse rueckerstattung"),
+    "taxes": ("finanzamt finanzkasse steuer", "steuer finanzamt tax"),
+    "books": ("thalia hugendubel buchhandlung weltbild", "buecher buch literatur"),
+    "electronics": ("mediamarkt saturn cyberport notebooksbilliger alternate conrad", "elektronik technik computer hardware electronics"),
+    "travel": ("hotel booking airbnb lufthansa ryanair eurowings easyjet condor expedia hostel", "reisen reise urlaub travel ferien"),
+    "parking": ("parkhaus parkgebuehr easypark parkster parkplatz", "parken parkgebuehren parking"),
+    "car": ("werkstatt autowerkstatt tuev dekra adac autohaus reifen", "auto kfz fahrzeug pkw werkstatt"),
+}
+KNOWN_IN = {"salary", "refund"}         # only for money coming in
+_KNOWN_WORD = {w: c for c, (ws, _) in KNOWN.items() for w in ws.split()}
+_KNOWN_LONG = sorted((w for w in _KNOWN_WORD if len(w) >= 5), key=lambda w: (-len(w), w))
+
+
+@lru_cache(maxsize=65536)
+def known_as(w: str) -> Tuple[str, str]:
+    """(what the word is known to stand for, the known word in it) -- ("", "") where nothing is known."""
+    c = _KNOWN_WORD.get(w)
+    if c:
+        return c, w
+    for k in _KNOWN_LONG:
+        if len(w) >= len(k) + 3 and (w.startswith(k) or w.endswith(k)):
+            return _KNOWN_WORD[k], k
+    return "", ""
+
+
+def _fits_name(cw: str, kw: str) -> bool:
+    """A word of a category's name fits a word KNOWN gives for it: the same, or with an ending (Versicherungen, Restaurants)."""
+    return cw == kw or (cw.startswith(kw) and (len(kw) >= 5 or len(cw) - len(kw) <= 2))
 
 
 def _shown(t: Tx, w: str) -> str:
@@ -445,15 +542,23 @@ class Hints:
         self._party: dict = {}
         self._mean: Optional[tuple] = None
         self._meant: Dict[int, Any] = {}
+        every: Dict[str, set] = defaultdict(set)                # counterparty -> the words of all its texts (with a category or not)
+        still: Dict[tuple, set] = defaultdict(set)              # (area, sign, counterparty) -> the words of its texts without a category
         for t in ledger.txs:
             if not t.booked or t.id <= 0 or own_booking(t):
                 continue
             path = effective(d, t)[0]
             if counter_accounts is None or t.account_uuid in counter_accounts:
                 self.cents[_cents(t.amount)].append((t, path))
+            area, sign = str(self.area_of.get(t.account_uuid, "")), (-1 if t.amount < 0 else 1)
+            ws = _all_words(t)
+            if ws:
+                party = _party(t) or "purpose:" + purpose_key(t.purpose, 4)
+                every[party] |= ws
+                if not path:
+                    still[(area, sign, party)] |= ws
             if not path or (assignable is not None and path not in assignable):
                 continue
-            area, sign = str(self.area_of.get(t.account_uuid, "")), (-1 if t.amount < 0 else 1)
             s = (area, sign, abs(_cents(t.amount)), path, t, self.currency(t))
             iban = (t.counter_iban or "").replace(" ", "").upper()
             if len(iban) >= 8:
@@ -489,9 +594,34 @@ class Hints:
             rows = sorted(((len(ps), cat, ps) for cat, ps in m.items()), key=lambda x: (-x[0], x[1])) if len(m) > 1 else [(len(ps), cat, ps) for cat, ps in m.items()]
             had = set().union(*m.values()) if len(m) > 1 else rows[0][2]
             self.words[key] = (rows, had)
+        # how common a word is: the counterparties that had it among all of them, with a category or without, in either
+        # direction and any area -- a town or the bank's words: nearly all; the kind of a shop (Bäckerei, Apotheke): a few
+        self.df: Counter = Counter()
+        for ws in every.values():
+            self.df.update(ws)
+        self.nparties = len(every)
+        # per word, the counterparties that had it only in texts still without a category (in its area and in all): how they
+        # are categorised is not known -- each counts as one more of the usual mix (unknown: their number, those with one left out)
+        unknown: Dict[tuple, set] = defaultdict(set)
+        for (area, sign, party), ws in still.items():
+            for w in ws:
+                for key in (((area, sign, w), ("*", sign, w)) if several else (("*", sign, w),)):
+                    unknown[key].add(party)
+        self.unknown: Dict[tuple, frozenset] = {}
+        for key, ps in unknown.items():
+            e = self.words.get(key)
+            self.unknown[key] = frozenset(ps - e[1] if e else ps)
+        # the usual mix: counterparties per category (a counterparty with two categories counts for both), in its area and in all
+        self.base: Dict[tuple, Counter] = defaultdict(Counter)
+        for (area, sign, party, path) in self.texts:
+            for key in (((area, sign), ("*", sign)) if several else (("*", sign),)):
+                self.base[key][path] += 1
         self._words_seen: Dict[tuple, Optional[tuple]] = {}
+        self._pis: Dict[tuple, tuple] = {}
+        self._tells: Dict[int, float] = {}
         self.catword: Dict[str, set] = defaultdict(set)         # word of a category's name -> categories
         self.catstem: Dict[str, set] = defaultdict(set)         # ... without an ending of up to two letters (Versicherungen: versicherung)
+        self.known: Dict[str, list] = defaultdict(list)          # what a word is known to stand for (KNOWN) -> [(how well, category)]
         for path in sorted(assignable if assignable is not None else self.direction):
             if self.is_transfer(path):
                 continue                                         # a transfer: by the counter-booking, never by a word
@@ -500,6 +630,12 @@ class Hints:
                     self.catword[w].add(path)
                 if len(w) >= 6:
                     self.catstem[w[:max(6, len(w) - 2)]].add(path)
+            parts = path.split(" / ")
+            for c, (_, names) in KNOWN.items():          # what is known: your categories whose name fits (its last part: more)
+                fit = max((2 if i == len(parts) - 1 else 1 for i, part in enumerate(parts) for cw in text_words(part)
+                           if any(_fits_name(cw, kw) for kw in names.split())), default=0)
+                if fit:
+                    self.known[c].append((fit, path))
 
     def currency(self, t: Tx) -> str:
         a = self.accounts.get(t.account_uuid)
@@ -537,7 +673,7 @@ class Hints:
                 out["stump"] = _stump(mine)
                 words: Dict[str, Counter] = defaultdict(Counter)     # word of the purpose -> the categories of the transactions with it
                 for s in same:
-                    for w in text_words(s[4].purpose) | text_words(s[4].booking_text):
+                    for w in (text_words(s[4].purpose) | text_words(s[4].booking_text)) - STOP:
                         words[w][s[3]] += 1
                 out["words"] = {w: c for w, c in words.items() if 2 <= sum(c.values()) < len(same)}
         elif hist:
@@ -565,7 +701,7 @@ class Hints:
         if eq and sum(eq.values()) < p["n"]:
             out.append((3, "party_amount", eq, [c / 100]))
         for w in sorted(text_words(t.purpose) | text_words(t.booking_text)):
-            if w in p["words"]:
+            if w in p["words"] and self.telling(w) >= WORDS_TELLS:      # (never a word most counterparties have: a town)
                 out.append((2, "party_word", p["words"][w], [_shown(t, w)]))
         if p["stump"]:
             mid, below, above, low_max, high_min, _ = p["stump"]
@@ -616,52 +752,130 @@ class Hints:
         return [("party", best[0][2], best[0][0], best[0][3])] + [("party_other", x[2], x[0], x[3]) for x in best[1:]]
 
     # -- what others show ---------------------------------------------------------------------------------------------------
+    def telling(self, w: str, k: int = 0) -> float:
+        """How much a word can tell for a category, 0 to 1, by how few of all counterparties had it outside it (with another
+        category or none -- k: its counterparties in it; the transaction's own one left out): at most one in WORDS_RARE
+        fully, all of them nothing -- a town is in most texts and so in every category, never a reason; a word nearly only
+        of your insurances tells, however many of them you have."""
+        out = max(0, self.df.get(w, 0) - 1 - k)
+        got = self._tells.get(out)
+        if got is None:
+            share = (out + 1) / (self.nparties + WORDS_RARE)      # (few counterparties: as if among WORDS_RARE more)
+            got = self._tells[out] = max(0.0, min(1.0, math.log(1 / share) / math.log(WORDS_RARE)))
+        return got
+
+    def _prior(self, scope: tuple) -> Tuple[Dict[str, float], float]:
+        """The usual mix in a scope (area or all, direction): the share of counterparties with a category, smoothed --
+        ({category: share}, the share of one it has none of) -- kept."""
+        got = self._pis.get(scope)
+        if got is None:
+            base = self.base.get(scope) or Counter()
+            div = sum(base.values()) + len(base) + 1.0
+            got = self._pis[scope] = ({c: (k + 1.0) / div for c, k in base.items()}, 1.0 / div)
+        return got
+
     def _words_best(self, t: Tx, area: str, sign: int, own: frozenset) -> Optional[tuple]:
-        """A word other counterparties had (counted by counterparty: the same shop a hundred times is one), in this area where
-        two or more had it there, else in all: ("word", category, how likely, why, the word folded, its key) -- kept."""
+        """The words of the transaction that other counterparties had (counted by counterparty: the same shop a hundred times
+        is one) -- all of them together, each by how its counterparties are categorised against the usual mix (naive Bayes):
+        a word speaks for a category by k of its counterparties there against what the usual mix would give WORDS_PRIOR of
+        them plus one for each counterparty without a category that had it too (a word you assigned three times among
+        seventy without a category says little), weighed by how much it can tell (telling: a town, the bank's words nothing).
+        Words that point to the same counterparties are one reason. In this area where two or more had a word there, else
+        in all. ("word", category, how likely, why, the word that tells most (folded), its key, its words, the categories'
+        chances) -- kept; one word alone (or words of the same counterparties) is at most WORDS_ONE."""
         ws = _all_words(t)
         ck = (area, sign, ws, own)
         if ck in self._words_seen:
             return self._words_seen[ck]
-        best: Optional[tuple] = None
+        feats: Dict[tuple, tuple] = {}
         for w in sorted(ws):
+            got = None
             for a in (area, "*"):
-                e = self.words.get((a, sign, w))
+                key = (a, sign, w)
+                e = self.words.get(key)
                 if not e:
                     continue
                 rows, had = e
                 n = len(had) - sum(1 for o in own if o in had)
-                if n < 2:
+                if n >= 2 or (a == "*" and n >= 1):
+                    got = (key, rows, n)
+                    break
+            if got is None:
+                continue
+            key, rows, n = got
+            if self.telling(w, rows[0][0]) < WORDS_NONE:
+                continue                                     # (in nearly all texts: nothing to say for any of its categories)
+            ks = tuple((cat, k) for cat, k in ((cat, len(ps) - sum(1 for o in own if o in ps)) for _, cat, ps in rows) if k > 0)
+            unk = self.unknown.get(key, frozenset())
+            u = len(unk) - sum(1 for o in own if o in unk)
+            sig = (key[0], ks, u)
+            old = feats.get(sig)
+            if old is None:
+                feats[sig] = ([w], w, key, ks, n, u)
+            else:
+                old[0].append(w)
+                if (self.df.get(w, 0), -len(w), w) < (self.df.get(old[1], 0), -len(old[1]), old[1]):      # (stands for them: the rarest)
+                    feats[sig] = (old[0], w) + old[2:]
+        if not feats:
+            self._words_seen[ck] = None
+            return None
+        scope = (area, sign) if (area, sign) in self.base else ("*", sign)
+        pis, pi0 = self._prior(scope)
+        ev: Dict[str, float] = defaultdict(float)          # category -> what the words say for it (log of the odds they add)
+        by: Dict[str, list] = defaultdict(list)            # category -> [(what one word adds, the word, k, n)]
+        for alike, w, key, ks, n, u in feats.values():
+            pws, pw0 = self._prior((key[0], sign))
+            mass = WORDS_PRIOR + WORDS_UNKNOWN * u
+            for cat, k in ks:
+                tell = self.telling(w, k)
+                if tell < WORDS_NONE:
                     continue
-                top: Optional[Tuple[int, str]] = None
-                for k, cat, ps in rows:                   # most first: leaving out this counterparty takes at most len(own)
-                    if top is not None and k < top[0]:
-                        break
-                    k -= sum(1 for o in own if o in ps)
-                    if top is None or (k, top[1]) > (top[0], cat):
-                        top = (k, cat)
-                p = WORDS * chance(top[0], n)
-                if best is None or (p, n, len(w)) > (best[2], best[3]["a"][1], len(best[4])):      # among equals: more had it, the longer word
-                    best = ("word", top[1], p, {"k": "word", "a": [top[0], n, w]}, w, (a, sign, w))
-                break
+                pc = pws.get(cat, pw0)
+                ev[cat] += tell * math.log1p(k / (mass * pc))         # (against none of them: what all words share cancels)
+                share = (k + mass * pc) / (n + mass)               # how many of its counterparties have it (those without one: the usual mix)
+                odds = share / max(1e-9, 1 - share) / (pc / (1 - pc))      # ... against the usual mix
+                by[cat].append((tell * math.log(odds), w, k, n, share, tell, alike))
+        if not ev:
+            self._words_seen[ck] = None
+            return None
+        rest = 1.0 - sum(pis.get(c, pi0) for c in ev)
+        odds = {c: pis.get(c, pi0) * math.exp(x / WORDS_T) for c, x in ev.items()}
+        z = sum(odds.values()) + max(rest, 0.0)
+        chances = {c: o / z for c, o in odds.items()}
+        cat = min(chances, key=lambda c: (-chances[c], c))
+        p = chances[cat]
+        ranked = sorted(by[cat], key=lambda x: (-x[0], x[1]))
+        most = lambda x: x[4] >= (WORDS_MOST if self.df.get(x[1], 0) < WORDS_COMMON * (self.nparties + WORDS_RARE) else WORDS_NEARLY)
+        strong = [x for x in ranked if x[0] >= WORDS_STRONG and most(x) and x[5] >= WORDS_TELLS and x[2] >= 2]
+        some = strong or sorted((x for x in ranked if x[0] > 0 and most(x) and x[5] >= WORDS_TELLS and x[2] >= 2),
+                                key=lambda x: (-x[4], -x[0], x[1]))[:1]
+        if not some:                                     # only words that tell nothing (a town, the bank's words) or mostly land
+            self._words_seen[ck] = None                  # elsewhere: no reason
+            return None
+        words = [(v, x[2], x[3]) for x in some for v in sorted(x[6], key=lambda v: (self.df.get(v, 0), -len(v), v))]
+        if len(strong) < 2 and len(words) < 2:          # one word alone (also: several, but only ever together -- they count)
+            p = min(p, WORDS_ONE if strong else WORDS_WEAK)
+        elif not strong:
+            p = min(p, WORDS_WEAK)
+        top = some[0]
+        named = words[:3]
+        best = ("word", cat, WORDS * p, {"k": "word", "a": [top[2], top[3], top[1]]}, top[1],
+                next(f[2] for f in feats.values() if f[1] == top[1]), named, chances)
         self._words_seen[ck] = best
         return best
 
     def _words_hint(self, t: Tx, area: str, sign: int, own: frozenset) -> Optional[tuple]:
         best = self._words_best(t, area, sign, own)
-        return best and best[:3] + ({"k": "word", "a": best[3]["a"][:2] + [_shown(t, best[4])]},)
+        if not best:
+            return None
+        return best[:3] + ([{"k": "word", "a": [k, n, _shown(t, w)]} for w, k, n in best[6]], frozenset(w for w, _, _ in best[6]))
 
     def _catname_hint(self, t: Tx, sign: int) -> Optional[tuple]:
         """A word of the transaction in the name of one of your categories (Versicherungsbeitrag -- Versicherungen): a guess --
         not where a category was only ever used in the other direction."""
         hits: Dict[str, set] = defaultdict(set)
         for w in _all_words(t):
-            found = set(self.catword.get(w, ()))
-            for i in range(5, len(w)):                           # the word goes on after a word of the name (Stromabschlag: Strom)
-                found |= self.catword.get(w[:i], set())
-            for i in range(6, len(w) + 1):                       # ... or after its stem (Versicherungsbeitrag, Versicherung: Versicherungen)
-                found |= self.catstem.get(w[:i], set())
-            for cat in found:
+            for cat in self._named(w):
                 o, i_ = self.direction.get(cat, (0, 0))
                 if (o if sign < 0 else i_) or not (i_ if sign < 0 else o):
                     hits[cat].add(w)
@@ -670,7 +884,44 @@ class Hints:
         ranked = sorted(hits.items(), key=lambda kv: (-len(kv[1]), -sum(self.direction.get(kv[0], (0, 0))), kv[0]))
         cat, ws = ranked[0]
         sure = len(ranked) == 1 or len(ranked[1][1]) < len(ws)
-        return ("catname", cat, CATNAME if sure else CATNAME - 0.05, {"k": "catname", "a": [_shown(t, sorted(ws)[0])]})
+        return ("catname", cat, CATNAME if sure else CATNAME - 0.05, {"k": "catname", "a": [_shown(t, sorted(ws)[0])]}, frozenset(ws))
+
+    def _named(self, w: str) -> set:
+        """The categories with the word in their name."""
+        found = set(self.catword.get(w, ()))
+        for i in range(5, len(w)):                               # the word goes on after a word of the name (Stromabschlag: Strom)
+            found |= self.catword.get(w[:i], set())
+        for i in range(6, len(w) + 1):                           # ... or after its stem (Versicherungsbeitrag, Versicherung: Versicherungen)
+            found |= self.catstem.get(w[:i], set())
+        return found
+
+    def _known_hint(self, t: Tx, sign: int) -> Optional[tuple]:
+        """A word of the transaction known to stand for something (KNOWN: REWE -- groceries) and your category whose name fits
+        it, its last part before the others: a guess (KNOWN_GUESS; several that fit as well, or only by a first part: less) -- not
+        where a category was only ever used in the other direction."""
+        best: Optional[tuple] = None
+        for w in sorted(_all_words(t)):
+            c, kw = known_as(w)
+            if not c or (c in KNOWN_IN and sign < 0):
+                continue
+            fits = []
+            named = self._named(w)
+            for fit, cat in self.known.get(c, ()):
+                if cat in named:
+                    continue                                     # the word is in its name: that is one reason (catname), not two
+                o, i_ = self.direction.get(cat, (0, 0))
+                if (o if sign < 0 else i_) or not (i_ if sign < 0 else o):
+                    fits.append((fit, sum(self.direction.get(cat, (0, 0))), cat))
+            if not fits:
+                continue
+            fits.sort(key=lambda x: (-x[0], -x[1], x[2]))
+            sure = fits[0][0] == 2 and (len(fits) == 1 or fits[1][0] < 2)
+            cand = (KNOWN_GUESS if sure else KNOWN_GUESS - 0.1, fits[0][0], fits[0][2], c, w)
+            if best is None or cand[:2] > best[:2]:
+                best = cand
+        if not best:
+            return None
+        return ("known", best[2], best[0], {"k": "known", "a": [_shown(t, best[4]), best[3]]}, frozenset((best[4],)))
 
     def _common_hint(self, area: str, sign: int) -> Optional[tuple]:
         """Nothing else known: the most common category of payments in this direction in this area (else in all) -- its share
@@ -809,7 +1060,7 @@ class Hints:
         own = _own(t)
         out = self._party_hint(t, area, sign, without)
         out += [h for h in (self._counter_hint(t, area), self._words_hint(t, area, sign, own), self._catname_hint(t, sign),
-                            self._common_hint(area, sign)) if h]
+                            self._known_hint(t, sign), self._common_hint(area, sign)) if h]
         return out
 
 
@@ -849,7 +1100,8 @@ def combine(hs: List[tuple]) -> Optional[dict]:
     """The suggestion from the hints: the category whose best hint is likeliest; a second kind of hint for it adds half of
     what is left times its own; the best hint of another kind for another category (from 50 %) takes half of what it has above
     40 %. The most common category counts only where nothing else is known -- a guess (at most GUESS), no evidence about this
-    transaction. {category, chance, level, why}."""
+    transaction. Hints that rest on words (their fifth part: the words) and all on one word: at most WORDS_ONE. {category,
+    chance, level, why}."""
     if not hs:
         return None
     if any(h[0] != "common" for h in hs):                # the most common category only where nothing else is known: a guess, never evidence
@@ -865,14 +1117,18 @@ def combine(hs: List[tuple]) -> Optional[dict]:
         return ps[0] + (0.5 * (1 - ps[0]) * ps[1] if len(ps) > 1 else 0.0)
     ranked = sorted(((score(lst), cat) for cat, lst in by.items()), key=lambda x: (-x[0], x[1]))
     p, cat = ranked[0]
-    why = [h[3] for h in sorted(by[cat], key=lambda h: -h[2])]
+    basis = by[cat]
+    if all(len(h) > 4 for h in basis) and len(frozenset().union(*(h[4] for h in basis))) < 2:
+        p = min(p, WORDS_ONE)                            # words only, and only one: the word of others, a category's name or what
+                                                         # it is known for -- one reason however many kinds name it: never sure
+    why = [w for h in sorted(by[cat], key=lambda h: -h[2]) for w in (h[3] if isinstance(h[3], list) else [h[3]])]     # (the words: a line each)
     kinds = {h[0] for h in by[cat]}
     rival = max(((h[2], h[1]) for h in hs if h[1] != cat and h[0] not in kinds), default=None, key=lambda x: x[0])
     if rival and rival[0] >= 0.5:
         p -= 0.5 * (rival[0] - 0.4)
         why.append({"k": "also", "a": [rival[1]]})
-    p = max(0.0, min(1.0, p))
-    return {"category": cat, "chance": round(p, 3), "level": level_of(p), "why": why[:4]}
+    p = round(max(0.0, min(1.0, p)), 3)                  # (the level that of the chance shown: 0.5996 is shown 0.6, "wahrscheinlich")
+    return {"category": cat, "chance": p, "level": level_of(p), "why": why[:4]}
 
 
 # ---------------------------------------------------------------------------
@@ -1089,8 +1345,8 @@ def doubt_of(h: Hints, t: Tx, cat: str) -> Optional[dict]:
     s = combine(hs)
     if not s or s["category"] == cat or s["chance"] < DOUBT_TOP:
         return None
-    if any(x[1] == cat and x[0] in ("catname", "counter") for x in hs):
-        return None                                      # the category's name, or a counter-booking: it makes sense
+    if any(x[1] == cat and x[0] in ("catname", "known", "counter") for x in hs):
+        return None                                      # the category's name (or what a word is known for), a counter-booking: it makes sense
     support, base = _doubt_support(h, t, cat, area, sign)
     if support >= DOUBT_LOW or (not base and s["chance"] < HIGH):
         return None                                      # (only a word others had: doubted only where Kontor is sure)

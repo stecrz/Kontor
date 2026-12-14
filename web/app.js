@@ -7926,7 +7926,7 @@ const kzBulkLabel = n => t(kzBulkLevel() ? 'alle_wahrscheinlichen_n' : 'alle_sic
 const KZ_COUNTED = new Set(['party', 'party_amount', 'party_below', 'party_above', 'party_word', 'party_reverse', 'word', 'meaning']);
 function kzWhy(lv, chance, why, cur) {
   const money = v => cur && cur !== 'EUR' ? F(v) + ' ' + cur : F(v) + ' €';
-  const fmt = {counter: a => [a[0], FD(a[1])], counter_cat: a => [a[0], FD(a[1])], also: a => [CP(a[0])]};
+  const fmt = {counter: a => [a[0], FD(a[1])], counter_cat: a => [a[0], FD(a[1])], also: a => [CP(a[0])], known: a => [a[0], t(`kzk_${a[1]}`)]};
   const lines = (why || []).map(w => { const a = w.a || [];
     if (KZ_COUNTED.has(w.k)) return tn(`kzw_${w.k}`, a[1], a[0], ['party_amount', 'party_below', 'party_above'].includes(w.k) ? money(a[2]) : a[2]);
     return t(`kzw_${w.k}`, ...(fmt[w.k] ? fmt[w.k](a) : a)); });

@@ -94,26 +94,29 @@ How sure: see categories.open.group.level. Kontor never applies a suggestion by 
 of another of the user's areas) assigns that category – for a contribution or withdrawal.
 
 ### categories.open.group.level — Wie wahrscheinlich ein Vorschlag stimmt
-The tag beside a suggestion; its tooltip: percentage and reasons. How likely: Laplace's rule of succession (k + 1) / (n + 2) for k of n comparable earlier transactions with that category. Comparable,
-from the user's own categories (MoneyMoney's and waiting assignments), in the transaction's area where it has any there: the same
-counterparty (IBAN, else name) in the same direction – all of them, or those with exactly this amount, or those on the same side of
-the amount that best splits its categories ("unter/ab X €"; only amounts in the transaction's currency, its latest 2,000, not for an
-amount between the two sides), or those with a word of this purpose. Where all of its past has one category: (k + 1) / (n + 2) of
-all of it. Where its categories differ: of the transactions like this one, (k + p) / (n + 1) with p = the category's share of its
-whole past (that past counts as one more transaction); the likeliest of these, and one for another category from 50 % as a reason
-against it ("Spricht auch für …"); none like this one: (k + 1) / (n + 2) of all of it. Only earlier payments the other way: × 0.85.
-Counter-booking (-> transfer category): the opposite amount on another bank or hand-kept account within 5 days, same
-currency, no category (70 % if the only one within 2 days, else 60 %) or a transfer one (85 %); or the counter IBAN is the
-user's (60 %). Never: someone else's IBAN on either side, two different names, amount 0, paired by the cash flow. PayPal
-(no IBAN there): a booking naming PayPal (IBAN LU..751, code PPLX…, name) finds it on the user's PayPal account under any name; a
-tie there: 60 %, the closer one wins. A word of name or purpose that other counterparties had: k of n
-counterparties (counted once each, at least 2, not this one) × 0.9. By meaning (assistant on, with "Zahlen und Umsätze lesen"
-and its model for meaning; its embeddings, first 128 numbers): the 5 most alike other
-counterparties with likeness ≥ 0.5 vote, × 0.8. A word in the name of one of the user's categories: 45 % (40 % if another category
-matches as well). Nothing else: the most common category of income or spending (by cash flow position; never a transfer, saving or repayment) for this direction in the area – its share, at most 50 % (a guess). Two kinds of reasons for the
-same category: the best plus half of what is left times the second; a reason of another kind for another category at 50 % or more
-takes half of what it has above 40 % ("Spricht auch für …"). Levels: from 80 % "wahrscheinlich", from 60 % "möglich". Only categories
-that exist in MoneyMoney are suggested.
+The tag beside a suggestion; its tooltip: percentage and reasons. From 80 % "wahrscheinlich", from 60 % "möglich", else "unsicher";
+only categories that exist in MoneyMoney. From the user's categories (MoneyMoney's and waiting ones), in the area where it has any:
+- Counterparty (IBAN, else name), same direction: (k + 1) / (n + 2) for k of its n earlier transactions. Its categories differ: of
+  those like this one (this amount; the same side of the amount that best splits them, "unter/ab X €", latest 2,000; a word of this
+  purpose) (k + p) / (n + 1), p = its share of its whole past; another category from 50 % stands against it. Only the
+  other way: × 0.85.
+- Counter-booking (transfer category): the opposite amount on another own account within 5 days, same currency, no category (70 % if
+  the only one within 2 days, else 60 %) or a transfer one (85 %); the counter IBAN the user's: 60 %. Never: someone else's IBAN,
+  two names, amount 0. PayPal (IBAN LU..751, PPLX…, name): on the user's PayPal account under any name; a tie 60 %, the closer wins.
+- Words of others: naive Bayes over counterparties, all words of name and purpose (never the bank's words – SEPA, card –
+  or months). Per category: how many other counterparties with the word have it (each once) against its share of all; those with
+  the word and no category count half as the usual mix; each word weighs by how rare it is outside the category among all
+  counterparties (a town, the bank: nothing). × 0.9. A reason ("„X“: k von n …") only where at least half of its counterparties
+  have the category (a word in over 12 % of all: 80 %) and it doubles the odds; one such word: at most 55 %, none: 40 %.
+- Known words (also with nothing assigned): REWE, Apotheke, Tankstelle, Gehalt … stand for a kind ("„REWE“ steht für
+  Lebensmittel"); the category whose name says it: 50 % (40 % if several fit or only a parent); not one used only the other way;
+  salary and refunds only for money coming in.
+- Meaning (assistant on, "Zahlen und Umsätze lesen", its embeddings): the 5 most alike counterparties (≥ 0.5) vote, × 0.8.
+- A word in a category's name: 45 % (40 % if another matches as well).
+- Nothing else: the most common category of this direction in the area (never a transfer, saving or repayment) – its share, at
+  most 50 %.
+Combined: the best plus half of what is left times the second; another kind for another category from 50 % takes half of what
+it has above 40 % ("Spricht auch für …"). Words only, and one word (however many kinds name it): at most 55 %, "unsicher".
 
 ### categories.open.group.tx — Umsätze einer Gegenpartei
 The group's transactions (newest first, at most 300): checkbox (ticked = included when assigning), Datum (booking date), Konto,

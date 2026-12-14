@@ -73,6 +73,9 @@ Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedac
   `tests/test_settings_values.py` (jeder Wert jeder Einstellung).
 - **Rechenlogik**: `tests/test_fuzz.py`, `tests/test_cashflow.py` (`random_*`), `tests/test_scenarios.py`, `tests/test_worlds.py`,
   `tests/test_rule_worlds.py`.
+- **Vorschläge beim Kategorisieren**: `tests/test_categories.py` (`check_world`, was in jeder Welt gilt) mit den Welten aus
+  `tests/suggestion_worlds.py` (Buchungstexte wie Banken sie schreiben, je mit ihrer wahren Kategorie; eine neue Art Umsatz in
+  `KINDS`, ein neues Wort ohne Aussage – Ort, Bankwort – in `TOWNS`/`BANK_WORDS`).
 - **Eingaben von außen** (neue Anfrage, neues Feld, Datei zum Hochladen, neue Datei im Datenordner, Zugang): `tests/test_attacks.py`
   – neue Anfragen trifft er von selbst (aus `DEMO_GET`/`DEMO_POST`/`DEMO_NEVER`, Felder wie die Seiten sie senden); was am Mac
   wirkt (ein Programm, ein Fenster, das Internet), gehört in `ACTS`, ein neues Dateiformat in `uploads`/`parsers`.
@@ -89,6 +92,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 ## Dateien
 
 - `fixtures.py` (erfundene Daten)
+- `suggestion_worlds.py` (Zufallswelten fürs Kategorisieren: Gegenparteien vieler Arten, Orte, Bankwörter, Kategorienamen in
+  Varianten, nichts/wenig/halb/fast alles zugeordnet, etwas falsch Zugeordnetes; die wahre Kategorie jedes Umsatzes)
 - `program.py` (wo die Dateien des Programms liegen: `src/<bereich>/` im Suchpfad, `path()`, `files()`; `conftest.py` lädt es für pytest
   und macht auf GitHub einen fehlenden Browser zum Fehler – `KONTOR_BROWSERS`, siehe oben)
 - `test_rules`, `test_cashflow` (Abstimmung je Monat, Zufallsläufe); in `test_rules` auch der Textkatalog (`CatalogTests`: jeder genutzte Schlüssel mit Deutsch und Englisch, kein Schlüssel, den nichts nutzt, Einzahl/Mehrzahl nur über `tn`/`trn`, was die Seite über Kontor selbst sagt – Netz, Anmeldung, Freigabe –, gleiche Wörter für dasselbe) und `web/app.css` (jedes `var(--x)` hat seine Definition, keine unsichtbar vergrößerte Tippfläche)
@@ -97,7 +102,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `test_sequences` (Bearbeitungsfolgen durch den Dienst auf einer Datenwelt: zuordnen, zurücknehmen, Konflikte, Regeln, Bereiche, Einstellungen, Änderungen in MoneyMoney – eigene Kategorien, neue und gelöschte Buchungen, umbenannte Konten, nicht erreichbar –, Abgleiche dazwischen; auch Unsinn: unbekannte oder falsche Umsatz-Nummern, Ordner als Kategorie, dasselbe zweimal, Bereich ohne Konten oder ein Konto in zwei Bereichen, Namen aus Leerzeichen oder Markup, absurde Zahlen und Daten. Nach jedem Schritt: kein Fehler des Dienstes, jeder Monat bis auf den Cent erklärt (jede Abweichung benannt), Vermögen gleich den Kontoständen, die Kontor gelesen hat, nach einem Abgleich gleich MoneyMoney; die Anfragen der Seiten antworten; in MoneyMoney nur Kategorien auf Umsätzen, die zugeordnet oder zurückgenommen wurden – gewählt oder zuvor dort –, Buchungen nur in Offline-Konten und nur im Abgleich)
 - `test_settings_values` (jeder Wert jeder Einstellung: jeder Schlüssel der Einstellungen – auch in Regeln, Bereichen, Immobilien, Listen, fehlend oder unbekannt – und jedes Feld der Seiten, die Einstellungen ändern (aus dem Code des Dienstes gelesen), mit gültigen und ungültigen Werten: andere Typen, leer, absurde Zahlen und Daten, Markup, sehr lang. Gespeichert oder mit Meldung abgelehnt, nie ein Fehler des Dienstes; danach: was Kontor zeigt, nimmt es unverändert zurück, Bericht, Abgleich und Anfragen laufen, Kontor startet auf dem Gespeicherten neu, keine Verbindung nach außen. Werte der falschen Art verwirft `core.shape` beim Speichern wie beim Lesen – der Standard gilt)
 - `test_rule_worlds` (Zufallswelten für die Buchungsregeln: Beteiligung täglich/monatlich, Darlehen mit beiden Zinsmodellen, Zinswechsel, Buchungstag, Kontenspiegel – am Ende jeder Cent nachgerechnet, nichts zu viel; dazu Änderungen in MoneyMoney zwischen den Läufen)
-- `test_categories` (dazu die Vorschläge mit Stufe: Chance nach Laplace, Gegenpartei mit Betrag und Wort, Gegenbuchung, Wörter anderer je Gegenpartei, Bedeutung mit erfundenen Einbettungen, Geratenes nur als unsicher, nie selbst eingetragen), `test_e2e` (simuliertes MoneyMoney, HTTP, Browser; Browser-Tests warten auf einen Zustand – `until`, nach dem
+- `test_categories` (dazu die Vorschläge mit Stufe: Chance nach Laplace, Gegenpartei mit Betrag und Wort, Gegenbuchung, Wörter anderer je Gegenpartei (Heimatort und Bankwörter nie ein Grund, ein Wort allein nie sicher, Unzugeordnetes schwächt, bekannte Namen vor jeder Zuordnung; Trefferquote je Stufe in Zufallswelten), Bedeutung mit erfundenen Einbettungen, Geratenes nur als unsicher, nie selbst eingetragen), `test_e2e` (simuliertes MoneyMoney, HTTP, Browser; Browser-Tests warten auf einen Zustand – `until`, nach dem
   Speichern `stored` (steht es in der Ablage), vor Eingaben in eine Seite, die gleich neu lädt, `quiet` –, nie eine feste Zeit)
 - `test_data_worlds` mit `data_worlds.py` (Datenwelten für Seiten und Assistent, nicht nur die Rechenlogik: lange Namen – auch ein
   Wort von 64 Buchstaben –, Beträge bis knapp 100 Mio. und einzelne Cent, ein leerer Bereich, einer ohne Konto, ein sehr voller mit

@@ -1018,6 +1018,24 @@ anhängen – nie löschen.
   und Touch ID). Apples Fenster „Passkey verwenden“ bleibt: Es ist iOS' eigenes, keine Seite kann es weglassen, und es hat einen
   Sicherheitsvorteil – Face ID allein bräuchte nur einen Blick aufs iPhone, der Tipp zeigt, dass man sich wirklich anmelden will
   (und welche Adresse fragt). Aus zwei Tipps wird so einer. (umgesetzt in 3.18.94)
+- **Kategorisieren: Wörter ohne Aussage, ein Wort allein reicht nie** (Nutzer, 2026-12-14): Die Vorschläge waren oft falsch, weil
+  Wörter ohne Aussagekraft zählten – sein Wohnort steht in vielen Buchungstexten und wurde sogar als Grund für „wahrscheinlich“
+  genannt, obwohl Umsätze mit ihm in vielen Kategorien liegen. Gewünscht: Ein Wort zählt nur viel, wenn es meist in einer Kategorie
+  landet – besonders ein seltenes, das dann immer dieselbe auslöst; ein Wort allein genügt nie, es braucht das Zusammenspiel
+  mehrerer; auch ohne jede bisherige Zuordnung sollen Vorschläge kommen (aus Name und Bedeutung, schwächer gewichtet); einen
+  optimalen Algorithmus recherchieren, umfangreich testen, auch nachts mit Hunderten Zufallsbuchungstexten mit erwarteter
+  Kategorie; ein LLM erwägen. Umgesetzt: naiver Bayes über alle Wörter einer Buchung, je Gegenpartei gezählt; jedes Wort gewichtet
+  danach, wie selten es außerhalb der Kategorie unter allen Gegenparteien ist, auch den unzugeordneten (Ort, Bankwörter: nichts);
+  Gegenparteien ohne Kategorie schwächen ein Wort; Bankwörter (SEPA, Karte, Lastschrift) und Monatsnamen nie; ein Wort, das
+  viele Gegenparteien haben (der Ort, den die meisten Läden einer Art nennen), ist nur mit fast allen in einer Kategorie ein Grund; ein Wort allein, gleich über welchen
+  Weg (Wörter anderer, Name einer Kategorie, bekannter Name), höchstens „unsicher“ – damit auch nie allein ein Grund unter
+  „Auffällig“; ohne Zuordnung eine eingebaute Liste gängiger Händler und Begriffe, die über den Namen seiner Kategorie passt.
+  Gemessen in Zufallswelten (richtiger erster Vorschlag): nichts zugeordnet 17 % → 78 %, wenig 25 % → 82 %, halb 49 % → 83 %, fast
+  alles 81 % → 90 %; Wörter ohne Aussage als Grund: nie mehr. Selbst entschieden (zurückzunehmen auf Wunsch): kein Sprachmodell je
+  Buchung – auf dem Mac zu langsam für Tausende Umsätze, seine Sicherheit nicht in Stufen zu eichen, nicht nachvollziehbar und nicht
+  wiederholbar; der Vergleich nach Bedeutung über die Einbettungen des Assistenten bleibt der Weg dafür. Ein Wort, das allein in
+  einer Kategorie vorkommt, bleibt als „unsicher“ vorgeschlagen (besser als nichts, aber nie mit einem Klick übernommen).
+  (umgesetzt in 3.18.95)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
