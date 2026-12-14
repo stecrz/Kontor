@@ -1199,6 +1199,13 @@ class Walk:
             if self.js("""() => { const h = document.querySelector('#hist'), p = document.querySelector('#page-title .pt');
                 return !!p && h.closest('.topbar') !== null && (h.nextElementSibling === document.querySelector('#page-title') || h.getBoundingClientRect().left < p.getBoundingClientRect().right); }"""):
                 self.problem("Mac-App: die Pfeile stehen vor dem Seitentitel")
+            # in the sidebar: in its top right corner, inside it, the arrow › as far from the right edge as from the top (a low row of
+            # window buttons, --ly 14: the button at the edge, the arrow then a little further from it)
+            if self.js("""() => { const h = document.querySelector('#hist'), side = document.querySelector('.side'); if (h.parentElement !== side) return false;
+                const s = side.getBoundingClientRect(), b = h.getBoundingClientRect(), a = document.querySelector('#hist-fwd path').getBoundingClientRect(),
+                  edge = s.right - parseFloat(getComputedStyle(side).borderRightWidth), gr = edge - a.right, gt = a.top - s.top;
+                return b.right > edge + .5 || b.top < s.top || !(Math.abs(gr - gt) < 1 || (edge - b.right < .5 && gr > gt && gr - gt < 3)); }"""):
+                self.problem("Mac-App: die Pfeile stehen nicht gleich weit vom oberen und rechten Rand der Seitenleiste")
             if not self.press():
                 return
         elif self.c.shell:

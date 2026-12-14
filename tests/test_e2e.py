@@ -10536,8 +10536,8 @@ class KeysFindBrowserTest(unittest.TestCase):
 
 
 class BackForwardBrowserTest(unittest.TestCase):
-    """Back and forward (NAV): in the Mac app the arrows before the title and ⌘[ ⌘] through its menu "Gehe zu" -- nothing in the
-    browser's history (a swipe must not leave the page); a step gone back to stands where it was left (scrolled as far, its
+    """Back and forward (NAV): in the Mac app the arrows in the sidebar's top right corner and ⌘[ ⌘] through its menu "Gehe zu" --
+    nothing in the browser's history (a swipe must not leave the page); a step gone back to stands where it was left (scrolled as far, its
     sections open), "Umsätze & Belege" with that step's own filter; a new step after going back drops what came after it. In a
     browser tab the arrows are the browser's own: its history, the same places. Safari's web app answers the keys itself.
     Leaving a page not saved and cancelling keeps what was typed and the steps as they were (a browser tab: its history too);
@@ -10556,7 +10556,7 @@ class BackForwardBrowserTest(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         shell = """window.__shell = []; window.webkit = {messageHandlers: {kontor: {postMessage: m => { window.__shell.push(m);
-            return Promise.resolve(m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}}; window.kontorMenus = Object.freeze(['file', 'find', 'view', 'go']);
+            return Promise.resolve(m.chrome ? {tb: 46, tl: 66, ly: 20, lb: 27} : true); }}}}; window.kontorMenus = Object.freeze(['file', 'find', 'view', 'go']);          // (the window buttons where macOS 26 puts them)
           document.addEventListener('keydown', e => { if (!e.metaKey || e.altKey || e.ctrlKey) return;          // (the app's menu answers its keys)
             const k = (e.key || '').toLowerCase(), c = ((window.__shell.filter(m => m.commands).pop() || {}).commands || []).find(x => x.key === k && !!x.shift === e.shiftKey);
             if (c) { e.preventDefault(); if (c.on) kontorCmd(c.id); } }, true);"""
@@ -10579,12 +10579,15 @@ class BackForwardBrowserTest(unittest.TestCase):
                     until(pg, "NAV.i >= 0 && NAV.shown === NAV.list[NAV.i]")
                     self.assertEqual(pg.is_visible("#hist-back"), mode != "browser", mode)          # (a browser has its own arrows)
                     if mode != "browser":
-                        # never before the title (it starts where the page's text does): in the sidebar above the version -- the
-                        # Mac app's in the row of its window buttons, right of them; a narrow window: at the end of the title's row
-                        at = pg.evaluate("""() => { const r = e => document.querySelector(e).getBoundingClientRect(), h = r('#hist'), v = r('#ver');
+                        # never before the title (it starts where the page's text does): in the sidebar above the version, in its top
+                        # right corner -- the arrow › as far from the right edge as from the top (to the pixel); the Mac app's in the row
+                        # of its window buttons, right of them, centred on them; a narrow window: at the end of the title's row
+                        at = pg.evaluate("""() => { const r = e => document.querySelector(e).getBoundingClientRect(), h = r('#hist'), v = r('#ver'), s = r('.side'),
+                                a = r('#hist-fwd path'), edge = s.right - parseFloat(getComputedStyle(document.querySelector('.side')).borderRightWidth);
                             return {side: document.querySelector('#hist').parentElement.matches('.side'), title: Math.round(r('#page-title').left - r('.topbar').left),
-                                    above: h.bottom <= v.top + 1, right: Math.abs(h.right - v.right) < 16, band: h.top < CHROME.tb && h.left > CHROME.tl}; }""")
-                        self.assertEqual(at, {"side": True, "title": 0, "above": True, "right": True, "band": mode == "app"}, mode)
+                                    above: h.bottom <= v.top + 1, even: Math.abs((edge - a.right) - (a.top - s.top)) < 1, inside: h.right <= edge + .5 && h.top >= s.top,
+                                    band: h.top < CHROME.tb && h.left > CHROME.tl && (!CHROME.tb || Math.abs((h.top + h.bottom) / 2 - CHROME.ly) < 1)}; }""")
+                        self.assertEqual(at, {"side": True, "title": 0, "above": True, "even": True, "inside": True, "band": mode == "app"}, mode)
                         pg.set_viewport_size({"width": 760, "height": 640}); until(pg, "document.querySelector('#hist').parentElement.matches('.tb-title')")
                         self.assertEqual(pg.evaluate("""(() => { const t = document.querySelector('.tb-title'), r = e => document.querySelector(e).getBoundingClientRect();
                             return [t.firstElementChild.id, t.lastElementChild.id, r('#hist').left > r('#page-title .pt').right, r('#hist').right <= innerWidth]; })()"""),

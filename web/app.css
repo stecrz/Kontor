@@ -165,10 +165,11 @@ main { flex:1; min-width:0; padding:0 24px calc(20px + env(safe-area-inset-botto
 .topbar .tb-title h1 { flex:1 1 auto; }          /* the rest of the row beside the arrows, as before they came (a long title shortens within it) */
 /* back and forward (app.js: NAV, histPlace) -- only in an app of its own: a browser has its own arrows. Never before the title (it
    starts where the page's text does): in the sidebar, above the version -- in the Mac app in the row of the window buttons, right
-   of them; in a narrow window (the sidebar a menu there) at the end of the title's row */
+   of them; in a narrow window (the sidebar a menu there) at the end of the title's row. In the sidebar in its top right corner, as
+   far from the right edge as from the top (the arrow ›, not its button: 11px of the 28 right of it, 5px of its half above it) */
 .hist { display:flex; gap:2px; flex:none; } .hist.hidden { display:none; }
-.side > .hist { align-self:flex-end; margin:-10px 6px 4px 0; }
-body.mac-chrome .side > .hist { position:absolute; top:calc(var(--ly) - 14px); right:14px; margin:0; }          /* (.side is sticky: their box) */
+.side > .hist { align-self:flex-end; margin:-10px -6px 4px 0; }
+body.mac-chrome .side > .hist { position:absolute; top:calc(var(--ly) - 14px); right:max(0px, calc(var(--ly) - 16px)); margin:0; }          /* (.side is sticky: their box) -- centred on the window buttons; a low row of them (--ly 14): the button at the edge */
 .hist button { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; border-radius:7px; color:var(--fg); }
 .hist button:hover:not(:disabled) { background:var(--group); filter:none; } .hist button:disabled { color:var(--muted); opacity:.45; cursor:default; }
 body.mac-chrome .side .brand img { display:none; }          /* the Mac app: no second icon right below the window buttons (the Dock shows it) */

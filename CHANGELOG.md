@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.108 (2026-12-14 20:52)
+- Mac-App: Pfeile zurück/vor in der Ecke der Seitenleiste – oben und rechts gleich viel Abstand
+
 ## 3.18.107 (2026-12-14 20:40)
 - Entwicklung: nach dem Überholen nur die Tests gemeinsam geänderter Dateien neu prüfen, nicht alles
 - Entwicklung: die Versionsnummer im Fahrplan setzt release.py – keine eigene Version mehr dafür

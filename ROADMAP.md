@@ -1049,6 +1049,12 @@ anhängen – nie löschen.
   Umgesetzt: in der Seitenleiste rechts über der Versionsnummer – in der Mac-App damit in der Zeile der Fensterknöpfe, rechts von
   ihnen. Selbst entschieden (zurückzunehmen auf Wunsch): im schmalen Fenster und am iPhone, wo die Seitenleiste ein Menü ist, am
   rechten Ende der Titelzeile (dort wären sie sonst erst nach dem Öffnen des Menüs zu erreichen). (umgesetzt in 3.18.104)
+- **Pfeile gleich weit von oben und rechts** (Nutzer, 2026-12-14): Die Pfeile über der Versionsnummer (3.18.104) sahen
+  unordentlich aus – oben weniger Abstand als rechts; gewünscht: beide ähnlich (mehr nach oben oder weniger nach rechts); „Kontor“
+  und die Versionsnummer dürfen weg, wenn es etwas bringt. Umgesetzt: in der oberen rechten Ecke der Seitenleiste, der Pfeil ›
+  gleich weit vom oberen wie vom rechten Rand – in der Mac-App weiter mittig auf der Höhe der Fensterknöpfe. Selbst entschieden
+  (zurückzunehmen auf Wunsch): „Kontor“ und die Versionsnummer bleiben – für die Pfeile bringt ihr Wegfall nichts (sie bleiben in
+  der Zeile der Fensterknöpfe), und die Versionsnummer zeigt nach einem Update den Stand auf einen Blick. (umgesetzt in 3.18.108)
 - **Anmelden mit Face ID ohne Umweg** (Nutzer, 2026-12-14 – „sollte automatisch passieren, und auch bei Klick auf das Symbol
   funktionieren, ebenso Touch ID am Mac“; Apples zweite Abfrage beim Login „eher nicht, außer es hat einen Sicherheitsvorteil, dann
   so lassen“; bei Freigaben bleibt die Bestätigung): Face ID fragt beim Öffnen von Kontor, bei der Rückkehr dorthin und nach einer Sperre am Mac von selbst
