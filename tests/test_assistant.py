@@ -8218,6 +8218,11 @@ class Browser(unittest.TestCase):
                 self.assertEqual(pg.evaluate("[document.querySelectorAll('#as-body .as-think').length, document.querySelectorAll('#as-body .as-msg > .as-tool').length]"), [1, 0])
                 self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Gedanken · 2 Schritte")
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#as-body .as-think .as-tool').length"), 2)
+                # the thoughts with the model's marks: **bold**, *italic*, `code` -- the rest stays text, line breaks kept
+                pg.evaluate("AS.msgs[1].parts[0].text = '**Ziel** prüfen\\n*kurz* und `x` <img src=x onerror=window.pwned=1>'; asMsgs(true)")
+                self.assertEqual(pg.evaluate("document.querySelector('#as-body .as-think > div > p').innerHTML"),
+                                 '<b>Ziel</b> prüfen<br><i>kurz</i> und <code>x</code> &lt;img src=x onerror=window.pwned=1&gt;')
+                self.assertIsNone(pg.query_selector("#as-body .as-think img"))
                 # while it thinks: its line says "Denkt nach …" (unfolds like the thoughts) and no second "Denkt nach …" below; done: "Gedanken"
                 pg.evaluate("AS.msgs[1].state = 'run'; AS.msgs[1].parts.splice(4); asMsgs(true)")
                 self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Denkt nach … · Liest diese Seite")

@@ -3,7 +3,7 @@ model. What it answers is told by the question itself:
 
   call <tool> {json}     -> calls that tool (several lines: several calls); after the tool answered: "Ergebnis: <result>"
   think <text>           -> thoughts first, then "Fertig."
-  muse <seconds>         -> thinks for that many seconds (a word every 30 ms: the panel draws anew all the while), then "Fertig."
+  muse <seconds>         -> thinks for that many seconds (a word every 30 ms, every fifth **bold**: the panel draws anew all the while), then "Fertig."
   slow                   -> writes slowly for a long time, about 200 s (to stop it)
   fail                   -> the server answers with an error
   toolong                -> "exceeds the available context size" while earlier turns are in the request
@@ -485,8 +485,11 @@ def main():
                     except ValueError:
                         secs = 5.0
                     end, i = time.time() + min(secs, 120.0), 0
-                    while time.time() < end:
-                        self._send(delta({"reasoning_content": "gedanke%d " % i}))
+                    while time.time() < end:                 # every fifth word bold, its closing marks in a piece of their own
+                        if i % 5 == 4:
+                            self._send(delta({"reasoning_content": "**gedanke%d" % i})); self._send(delta({"reasoning_content": "** "}))
+                        else:
+                            self._send(delta({"reasoning_content": "gedanke%d " % i}))
                         i += 1
                         time.sleep(0.03)
                     self._send(delta({"content": "Fertig."}))

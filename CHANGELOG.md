@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.127 (2026-12-15 00:45)
+- KI-Assistent: Fettes und Kursives auch in den Gedanken
+- KI-Assistent: Compact-Modelle – Vor- und Nachteil klarer beschrieben
+
 ## 3.18.126 (2026-12-15 00:28)
 - Umsätze & Belege: Kontenliste zeigt alle Konten wie MoneyMoney, auch in der Bilanz ausgeblendete
 

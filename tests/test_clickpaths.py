@@ -1650,6 +1650,8 @@ class Walk:
             self.problem("die Antwort kommt nicht"); self.js("asStop()")
         elif self.js("asText(AS.msgs[AS.msgs.length - 1])") != "Fertig.":
             self.problem("die Antwort nach den Gedanken fehlt: %s" % self.js("asText(AS.msgs[AS.msgs.length - 1])")[:80])
+        elif self.js("(d => !d || d.textContent.includes('**') || !d.querySelector('b'))(%s && %s.querySelector(':scope > div'))" % (box, box)):
+            self.problem("die Gedanken zeigen ** statt fett")                 # every fifth word the model marked bold
         if self.settle():
             self.check()
 

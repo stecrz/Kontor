@@ -10325,6 +10325,8 @@ const LI = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/;
 // model makes up -- perhaps told to by a web page, perhaps carrying your figures -- stays plain text)
 const asLinks = () => new Set(AS.msgs.flatMap(m => (m.parts || []).filter(p => p.k === 'web').flatMap(p => asWebItems(p).filter(it => it.state === 'done').flatMap(it => it.links || []))));
 const asUnesc = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+// bold, italic and code in text already escaped (the answer and the thoughts: models mark bold with **)
+const asFmt = h => h.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
 function asMd(src, links) {
   const ok = links instanceof Set ? links : new Set();
   const link = s => s.replace(/\[([^\]]{1,200})\]\((https:\/\/[^\s)]{1,500})\)|(https:\/\/[^\s<>()]{1,500}[^\s<>().,;:!?])/g, (m, txt, u1, u2) => {
@@ -10334,7 +10336,7 @@ function asMd(src, links) {
     // the host always beside the model's words (they alone could pretend to be something else) -- also where there is no tooltip
     return `<a href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${txt || u}</a>${txt ? `<span class="as-lh"> (${esc(host)})</span>` : ''}`;
   });
-  const inline = s => link(esc(s)).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
+  const inline = s => asFmt(link(esc(s)));
   const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
   const lines = String(src || '').replace(/\r/g, '').split('\n'); let h = '', i = 0;
   while (i < lines.length) {
@@ -10696,7 +10698,7 @@ function asSteps(run, i, j, now, m) {
   if (!run.some(p => p.k === 'think')) return `<div class="as-tool ${esc((tools[tools.length - 1] || {}).kind || '')}" data-ex="assistant.steps">${tools.map(p => esc(p.label || '')).join(' · ')}</div>`;
   const sub = now && last.k === 'tool' ? esc(last.label || '') : tools.length ? esc(tn('ki_schritte', tools.length, tools.length)) : '';
   return `<details class="as-think${now ? ' now' : ''}" data-ex="assistant.steps" data-m="${i}" data-p="${j}"${run[0].open ? ' open' : ''}><summary>${now ? `<span class="spin"></span>${m ? asBusy(m) : t('ki_denkt')}` : t('ki_gedanken')}${sub ? `<span class="as-think-s"> · ${sub}</span>` : ''}</summary>`
-    + `<div>${run.map(p => p.k === 'tool' ? step(p) : `<p>${esc(p.text).replace(/\n/g, '<br>')}</p>`).join('')}</div></details>`;
+    + `<div>${run.map(p => p.k === 'tool' ? step(p) : `<p>${asFmt(esc(p.text)).replace(/\n/g, '<br>')}</p>`).join('')}</div></details>`;
 }
 function asHead() {
   const hd = $('#as-head'); if (!hd) return;
