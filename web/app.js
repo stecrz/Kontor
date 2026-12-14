@@ -11113,7 +11113,7 @@ function asChanged() { setTimeout(async () => { try { await loadAll(); softRoute
 // The assistant marks something on the page -- a row of a table, one figure (row and column), a card, a control -- found by the
 // text the page shows. Marked for a few seconds and scrolled into view; nothing is clicked or changed.
 const asNorm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-function asLabel(el) { const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, select, input, textarea').forEach(x => x.remove()); return asNorm(c.textContent); }
+function asLabel(el) { const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, select, input, textarea, .d-s').forEach(x => x.remove()); return asNorm(c.textContent); }
 function asFind(text, column) {
   const want = asNorm(text), main = $('#main'); if (!want || !main) return null;
   const sc = s => !s ? 0 : s === want ? 3 : s.startsWith(want) ? 2 : s.includes(want) && want.length > 2 ? 1 : 0;
@@ -11244,8 +11244,9 @@ const refVal = el => { const f = el && (el.matches('select, input, textarea') ? 
 function refLabel(el) {          // a name as the page shows it -- the same parts left out as asLabel(), so the place is found again by it
   if (!el) return '';
   if (el.tagName === 'DETAILS' && $(':scope > summary', el)) el = $(':scope > summary', el);          // folded: its title line, not all inside
-  // left out: help marks, counts, tags, the grey line below a name (path, kind), fields and the row's own buttons (✓ in the plan)
-  const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, .small, select, input, textarea, .lc-mode, .alpha-tag, .edit').forEach(x => x.remove());
+  // left out: help marks, counts, tags, the grey line below a name (path, kind), fields and the row's own buttons (✓ in the plan),
+  // and a date's short form (.d-s: a transaction's date stands in both, the page shows one) -- the full date, on every device
+  const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, .small, select, input, textarea, .lc-mode, .alpha-tag, .edit, .d-s').forEach(x => x.remove());
   return refOne(c.textContent).replace(/\s*›$/, '');
 }
 function refChartTitle(box) {

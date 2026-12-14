@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.116 (2026-12-14 22:37)
+- KI-Assistent: Bezug auf einen Umsatz nennt das Datum nur einmal
+
 ## 3.18.115 (2026-12-14 22:23)
 - Cashflow-Positionen: Auswahl je Rechtsform des Bereichs – Privatperson ohne Personal, Gesellschaft ohne Lebenshaltung
 - Cashflow-Positionen: Wahl gilt nur, wo sie zur Rechtsform passt, sonst Vorschlag; Hinweis „passt nicht zur Rechtsform“

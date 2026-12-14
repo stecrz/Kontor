@@ -8247,6 +8247,15 @@ class Browser(unittest.TestCase):
                     const ev = new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}); document.querySelector('#as-in').dispatchEvent(ev);
                     const out = [ev.defaultPrevented, (AS.files || []).map(f => f.name)]; AS.files = []; return out; })()""")
                 self.assertTrue(got[0]); self.assertRegex(got[1][0], r"^Bild \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.png$")
+                # a transaction's row: its date once, in full -- the cell holds the short form too, the page shows one of them
+                # (both, run together, before); the row is found again by it on the Mac and the iPhone alike
+                pg.goto(url + "#transactions"); pg.wait_for_selector("#ums-table tbody tr[data-id] td.c-date")
+                got = pg.evaluate("""(() => { const tr = document.querySelector('#ums-table tbody tr[data-id]'), d = tr.querySelector('td.c-date'), c = d.nextElementSibling;
+                    const b = c.getBoundingClientRect(), r = refAt({target: c, clientX: b.left + 3, clientY: b.top + 3});
+                    return [r.label, r.text, d.querySelector('.d-l').textContent, d.querySelector('.d-s').textContent, asLabel(d)]; })()""")
+                label, text, full, short, found = got
+                self.assertTrue(label.startswith(full), label); self.assertNotIn(full + short, label); self.assertNotIn(full + short, text)
+                self.assertIn("Zeile: " + full + "\n", text); self.assertEqual(found, full)
                 # switched off: a figure can still be copied and a chart printed, nothing to ask
                 pg.goto(url + "#overview"); pg.wait_for_selector("#main .ov-card .ov-plot"); pg.evaluate("asDrawnWait()")
                 pg.evaluate("AS.st.settings.enabled = false")

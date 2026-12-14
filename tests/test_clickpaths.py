@@ -21,6 +21,7 @@ import datetime
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -1549,6 +1550,8 @@ class Walk:
                 return
             self.count["Bezüge"] += 1
             self.ref = self.js("(() => { const r = AS.refs[AS.refs.length - 1]; return {i: AS.refs.length - 1, route: (r.go || {}).route || '', label: r.label, mark: !!((r.go || {}).mark || {}).text, uf: JSON.stringify(S.uf || null)}; })()")
+            if re.search(r"\d\d\.\d\d\.\d{4}\d\d\.\d\d\.\d\d", self.ref["label"]):          # a transaction's date: once, in full (the cell holds both forms)
+                self.problem("der Bezug nennt das Datum doppelt: " + self.ref["label"][:60])
             self.settle()
         self.check()
 
