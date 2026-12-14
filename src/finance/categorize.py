@@ -415,6 +415,7 @@ WORDS_T = 1.0                    # ... what they say together, tempered (the wor
 WORDS_STRONG = math.log(2)       # a word whose counterparties are mostly (WORDS_MOST) of one category, at least twice the usual
 WORDS_MOST = 0.5                 # share of it, is a reason of its own ...
 WORDS_COMMON, WORDS_NEARLY = 0.12, 0.8     # ... one in many counterparties of all (a town most shops of one kind name): nearly all
+WORDS_MANY = 10                  # ... many: at least this many counterparties (with fewer, nearly all of them is out of reach)
 WORDS_ONE = 0.55                 # ... with fewer than two of them, the words of others are at most unsure
 WORDS_WEAK = 0.4                 # ... with none, less (a word that tells at least WORDS_TELLS and speaks for it is the reason)
 WORDS_TELLS = 0.6
@@ -884,7 +885,9 @@ class Hints:
         cat = min(chances, key=lambda c: (-chances[c], c))
         p = chances[cat]
         ranked = sorted(by[cat], key=lambda x: (-x[0], x[1]))
-        most = lambda x: x[4] >= (WORDS_MOST if self.df.get(x[1], 0) < WORDS_COMMON * (self.nparties + WORDS_RARE) else WORDS_NEARLY)
+        # (many: of the counterparties there are -- not as if among WORDS_RARE more, which let the town of a small world, in 12 of
+        # 52, count as rare: night of 3.18.97 --, and at least WORDS_MANY: a word of a few shops of one kind still tells)
+        most = lambda x: x[4] >= (WORDS_MOST if self.df.get(x[1], 0) < max(WORDS_MANY, WORDS_COMMON * self.nparties) else WORDS_NEARLY)
         strong = [x for x in ranked if x[0] >= WORDS_STRONG and most(x) and x[5] >= WORDS_TELLS and x[2] >= 2]
         some = strong or sorted((x for x in ranked if x[0] > 0 and most(x) and x[5] >= WORDS_TELLS and x[2] >= 2),
                                 key=lambda x: (-x[4], -x[0], x[1]))[:1]

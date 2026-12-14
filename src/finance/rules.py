@@ -1091,7 +1091,10 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     side_of = {t.id: x for x in (a, b) for t in originals[x.uuid]}
     eligible = lambda t: (other[side_of[t.id].uuid] in sides and t.id not in done_ids and counts(t)
                           and not _skipped(skip, other[side_of[t.id].uuid].uuid, MIRROR_TAG + str(t.id)))
-    held = {t.id for x in (a, b) for t in originals[x.uuid] if eligible(t) and waiting(t) and (t.id not in mate or eligible(mate[t.id]))}
+    # (its counterpart holds a booking by hand back also where that one is not mirrored itself -- before "Buchen ab": once the
+    # credit is there, the two are a pair; mirrored meanwhile, the amount would be there twice. Only where its own side is an
+    # offline account: the ends of a transfer are paired there only -- a bank account's booking never becomes such a pair)
+    held = {t.id for x in (a, b) for t in originals[x.uuid] if eligible(t) and waiting(t) and (t.id not in mate or x in sides)}
     booked = waits = 0
     for x in (a, b):
         target = other[x.uuid]

@@ -721,6 +721,33 @@ class WordsOfOthers(unittest.TestCase):
         self.assertFalse([w for w in why if w["k"] == "word" and "MUSTERSTADT" in str(w["a"][2])], why)
         self.assertEqual(got[90][1], "low")
 
+    def test_the_town_of_a_small_world_is_no_reason(self):
+        """Fifty counterparties, the town in ten of them, half of those in one category: many all the same (a word counts as
+        rare not as if among more counterparties than there are) -- no reason without nearly all in one (night of 3.18.97)."""
+        home = ("RAUMAUSSTATTER POHL", "EISENWAREN KLEIN", "FARBEN MEYER", "TEPPICH HOFMANN", "LAMPEN WOLF", "BETTEN SCHUBERT")
+        rows = [(i, "giro", i, "", "%s MUSTERSTADT" % n, -20.0 - i, "Haushalt", "") for i, n in enumerate(home)]
+        rows += [(10 + i, "giro", 10 + i, "", "%s MUSTERSTADT" % n, -30.0, c, "")
+                 for i, (n, c) in enumerate((("SCHUHHAUS EINS", "Kleidung"), ("APOTHEKE ZWEI", "Gesundheit"), ("FRISEUR DREI", "Freizeit"), ("KINO VIER", "Freizeit")))]
+        rows += [(40 + i, "giro", 40 + i, "Lieferant %s%s" % (chr(65 + i // 6), chr(65 + i % 6)), "Rechnung", -100.0,
+                  ("Versicherung", "Wohnen", "Freizeit", "Spenden")[i % 4], "") for i in range(40)]
+        got, off = suggestions(world(rows + [(90, "giro", 90, "", "KIOSK ZENTRAL MUSTERSTADT", -4.0, "", "")]))
+        why = [w for g in off["groups"] for u in g["transactions"] if u["id"] == 90 for w in u["why"]]
+        self.assertFalse([w for w in why if w["k"] == "word" and "MUSTERSTADT" in str(w["a"][2])], why)
+        self.assertEqual(got[90][1], "low")
+        # ... and a word of only a few of them still tells: two shops of one kind, both in it
+        rows += [(95, "giro", 95, "", "GARTENCENTER NORD MUSTERSTADT", -50.0, "Garten", ""), (96, "giro", 96, "", "GARTENCENTER SUED", -60.0, "Garten", "")]
+        got, _ = suggestions(world(rows + [(97, "giro", 97, "", "GARTENCENTER WEST MUSTERSTADT", -40.0, "", "")]))
+        self.assertEqual(got[97][:2], ("Garten", "low"))          # (one word: at most unsure)
+        # ... in a world of ten to sixty counterparties too: a word of two to eight others, (nearly) all of them in one
+        # category, is its reason -- "many" is never a handful
+        for others in range(5, 54, 6):
+            for shape in (("Hobby",) * 2, ("Hobby",) * 4 + ("Freizeit",), ("Hobby",) * 7 + ("Freizeit",)):
+                rows = [(40 + i, "giro", 40 + i, "Lieferant %s%s" % (chr(65 + i // 6), chr(65 + i % 6)), "Rechnung", -100.0,
+                         ("Versicherung", "Wohnen", "Freizeit", "Spenden", "Lebensmittel")[i % 5], "") for i in range(others)]
+                rows += [(200 + j, "giro", 200 + j, "", "QUENTEL %s" % "NORD SUED OST MITTE HAFEN BERG TAL PARK".split()[j], -50.0, c, "") for j, c in enumerate(shape)]
+                got, _ = suggestions(world(rows + [(97, "giro", 97, "", "QUENTEL WEST", -40.0, "", "")]))
+                self.assertEqual(got[97][0], "Hobby", (others + len(shape) + 1, shape))
+
     def test_a_month_is_no_word_of_a_category(self):
         """Four rents paid in May by others -- a refund in May is no rent: the month counts as nothing."""
         rows = [(i, "giro", i, "Hausverwaltung %s" % n, "Miete Mai", -800.0, "Wohnen / Miete", "") for i, n in enumerate("ABCD", start=1)]
@@ -815,8 +842,8 @@ class WordsOfOthers(unittest.TestCase):
 def check_world(test, w, at):
     """What holds in every world: a suggestion is one of your categories, its level fits its chance; never the town or the
     bank's words as a reason, nor a word most counterparties outside its category had; words only, and one word: unsure;
-    nothing assigned: never sure; of the sure ones at most a few wrong (a drugstore's food); the doubts work on it. The
-    suggestions (each transaction's)."""
+    nothing assigned: never sure; of the sure ones at most a few wrong, not counting the world's chance ones (a drugstore's
+    food); the doubts work on it. The suggestions (each transaction's)."""
     area = {"giro": "1"}
     h = C.Hints(C.empty(), w.ledger, area, None, set(w.assignable))
     off = C.open_items(C.empty(), w.ledger, area, hints=h, limit=100000)
@@ -845,7 +872,10 @@ def check_world(test, w, at):
                 test.assertNotEqual(u["level"], "high", at)
             if u["level"] == "high":
                 sure += 1
-                wrong += u["proposal"] != w.truth[u["id"]]
+                wrong += u["proposal"] != w.truth[u["id"]] and u["id"] not in w.aside
+    # (a booking the world put aside by chance -- a drugstore's food, World.aside -- no word can tell: wrong there is no fault
+    # of the suggestion, and four of them among eight sure ones happen in a night's thousands of worlds; test_suggestions_in_
+    # many_worlds holds how often the sure ones are right, those too; night of 3.18.97)
     test.assertLessEqual(wrong, max(3, 0.3 * sure), at)
     d = C.doubts(C.empty(), w.ledger, area, h)
     for g in d["groups"]:

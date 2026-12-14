@@ -2200,6 +2200,27 @@ class BrowserFaceId(unittest.TestCase):
                                  [False, asks, 1, 0, False, True])
                 self.assertEqual(done(), ["test-a"])
                 cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": True})
+                # "Nur mit Face ID" switched off at the Mac while this page was signed in, then locked there: the sign-in as the
+                # service says now -- "Stattdessen Passwort eingeben" there (the page knew it as on from its own sign-in: the
+                # password only after a switch to another app; night of 3.18.97) -- and Face ID not asked a second time for it
+                self.assertFalse(phone.is_visible("#fid-pw"))
+                phone.click("#fid-btn")
+                phone.wait_for_selector("#shell:not(.hidden)")
+                app.devices.set_passkey_only(False)
+                cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": False})      # (asked by itself: turned down)
+                asks = phone.evaluate("() => __pk.asks")
+                app.sessions.drop_all()
+                phone.evaluate("() => api('/api/status').catch(() => null)")
+                phone.wait_for_selector("#fid-pw", state="visible")
+                phone.wait_for_function("() => !PK.pending && PK.calls === 0")
+                phone.wait_for_timeout(500)
+                self.assertLessEqual(phone.evaluate("() => __pk.asks") - asks, 1)
+                cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": True})
+                phone.click("#fid-pw")
+                phone.wait_for_selector("#login-pw", state="visible")
+                phone.click("#fid-instead")
+                phone.wait_for_selector("#shell:not(.hidden)")
+                app.devices.set_passkey_only(True)
                 # locked on purpose, then signed in again with Face ID -- not asked at once after the lock, its button asks
                 phone.evaluate("() => lockNow()")
                 phone.wait_for_selector("#fid-box:not(.hidden)")
@@ -2285,6 +2306,11 @@ class BrowserFaceId(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+# walks a night found -- once fixed, walked on every push: night of 3.18.97, "Nur mit Face ID" switched off at the Mac after the
+# iPhone signed in, then locked there -- the sign-in still without "Stattdessen Passwort eingeben"
+FOUND_SIGN_IN = [517482454]
+
+
 class SignInPaths(unittest.TestCase):
     """Signing in on an added iPhone, walked at random (each push two fixed cases, at night as many as fit: nightly.yml): Kontor
     opened anew, locked on purpose, another app in between, the window coming to the front, the button, the symbol, "Stattdessen
@@ -2315,7 +2341,7 @@ class SignInPaths(unittest.TestCase):
         with sync_playwright() as p:
             b = p.chromium.launch()
             try:
-                for seed in F.fuzz_seeds("Anmeldung vom iPhone", "KONTOR_CLICK_SEEDS", 2, []):
+                for seed in F.fuzz_seeds("Anmeldung vom iPhone", "KONTOR_CLICK_SEEDS", 2, FOUND_SIGN_IN):
                     with self.subTest(seed=seed), F.case(seed):
                         log = []
                         try:

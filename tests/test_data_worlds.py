@@ -994,7 +994,7 @@ def check_booking_by_hand(t, run):
         t.assertEqual(len(w.txs), n0 + 1, "booked once")
         new = dict(w.txs[-1])
     t.assertEqual((new["accountUuid"], new["amount"], new["name"], new["purpose"], new["categoryPath"]),
-                  (u, form["amount"], form["name"], form["purpose"], idx[cat]["path"] if cat else ""))
+                  (u, form["amount"], form["name"], form["purpose"], idx[cat]["mm_path"] if cat else ""))          # (as MoneyMoney writes it: a name with " / " or "›" as typed there)
     t.assertNotIn("#kontor", (new["purpose"] + new["name"]).lower())
     run.wait_report()
     r = run.call("/api/transactions?limit=100000&account=" + u)[1]

@@ -116,6 +116,7 @@ class World:
         self.day0 = date(2025, 1, 1)
         self.days = rng.choice((120, 240, 400))
         self.txs, self.truth, self.parties = [], {}, {}
+        self.aside = set()                                  # put into a neighbouring category by chance (a drugstore's food): no word can tell
         self.acc = {"giro": Account(uuid="giro", name="Giro", type="Giro", group=False, indentation=0, balance=0.0, currency="EUR", iban=iban(rng))}
         kinds = [k for k in KINDS if rng.random() < 0.9]
         for kind in kinds:
@@ -187,12 +188,15 @@ class World:
         if purpose is None:
             purpose = ""
         tid = len(self.txs) + 1
-        if kind in ASIDE and rng.random() < 0.06:
+        aside = kind in ASIDE and rng.random() < 0.06
+        if aside:
             kind = rng.choice(ASIDE[kind])
         cat = self.cat[kind]
         self.txs.append(Tx(id=tid, account_uuid="giro", booking_date=day, value_date=None, amount=amount, currency="EUR", name=name,
                            purpose=purpose, booking_text=bt, category_path=cat.replace(" / ", "\\"), counter_iban=ib))
         self.truth[tid] = cat
+        if aside:
+            self.aside.add(tid)
         self.parties.setdefault(categorize.party_key(self.txs[-1]), set()).add(tid)
 
     def _paypal(self) -> None:

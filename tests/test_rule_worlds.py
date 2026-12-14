@@ -333,7 +333,9 @@ class RuleWorlds(test_fuzz.FuzzTests):
         return rnd
 
     # -- payments between you and a company with a mirror (drawn apart from the world's steps: a seed keeps its steps) -------
-    PAID = (1500.0, 2750.25, 10000.0, 99.0, 4321.0, 0.07)          # no other step books these amounts
+    # no other step books these amounts (1500.0 was one: a loan's annuity of 1500 to the lender, an account of another area -- a
+    # transfer of the same amount between the same areas, which Kontor rightly may take for the payment's leg; night of 3.18.97)
+    PAID = (1515.15, 2750.25, 10000.0, 99.0, 4321.0, 0.07)
 
     def bank(self, key, day, amount, counter, text):
         """A booking of a bank account whose counter IBAN is that of another account of the world."""

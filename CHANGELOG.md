@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.122 (2026-12-14 23:38)
+- Kontenspiegel: Eine von Hand gebuchte Hälfte wartet auch dann mit ihrem Gegenstück auf die Überweisung, wenn dieses vor „Buchen ab“ liegt – vorher wurde sie sofort gespiegelt und stand nach dem Eingang doppelt
+- Kategorisieren: Der Wohnort ist auch bei wenigen Gegenparteien kein Grund mehr für einen Vorschlag
+- iPhone: Nach dem Sperren am Mac bietet die Anmeldung „Stattdessen Passwort eingeben“, wenn „Nur mit Face ID“ inzwischen ausgeschaltet wurde
+- Entwicklung: Nachtlauf von 3.18.97 – Regelwelten (ihr Testbetrag 1.500 € kollidierte mit einer Annuität), Datenwelten (Kategorie mit „ / “ so, wie MoneyMoney sie schreibt), Vorschläge (zufällige Ausreißer der Testwelt zählen nicht als Fehler); neue feste Fälle
+
 ## 3.18.121 (2026-12-14 23:18)
 - Investitionen: Vorschlag der Kategorie einer Immobilie am Namen zählt erst nach „Übernehmen“ – auf ihrer Seite und unter der Liste
 - Empfohlene Kategorien: Spalte „Bedarf“ – nötig oder empfohlen

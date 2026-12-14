@@ -34,7 +34,12 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      56056292, 87385103, 532375130,   # 3.17.163 (data worlds): many bookings without a category and a long list of category names -- the result was cut
                      500484096,                   # 3.18.42 (data worlds): a booking by hand into a category of MoneyMoney with a path of 390 letters -- refused as too long
                      207804911,                   # 3.18.48 (data worlds): a combination of accounts in two positions -- its parts not in the order of the balance sheet
-                     812016272]                   # 3.18.48 (data worlds): the odd booking sought on the iPhone -- a row clicked before the search was taken
+                     812016272,                   # 3.18.48 (data worlds): the odd booking sought on the iPhone -- a row clicked before the search was taken
+                     627727206,                   # night of 3.18.97 (rule worlds): a loan's annuity of 1500 to an account of another area took a payment's place -- the walk's own amount
+                     15496745,                    # night of 3.18.97 (rule worlds): a booking by hand before "Buchen ab" held its waiting counterpart back no longer -- mirrored, then twice
+                     399974651,                   # night of 3.18.97 (data worlds): a category with " / " in its name booked by hand -- written as MoneyMoney writes it, the walk expected Kontor's
+                     636136516,                   # night of 3.18.97 (suggestions): the home town in 12 of 52 counterparties counted as rare -- a reason
+                     677861055, 743276562]        # night of 3.18.97 (suggestions): four sure ones wrong, each a booking the world put aside by chance
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

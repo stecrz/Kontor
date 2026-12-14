@@ -616,7 +616,7 @@ async function api(path, body, method, netMode, renewed, confirm) {
   if (r.status === 401 && ['/api/login', '/api/touchid', '/api/passkey/login', '/api/pair/begin'].includes(path)) { const e = new Error(data.error || t('nicht_angemeldet')); e.status = 401; e.data = data; throw e; }      // a sign-in that failed: why (wrong password)
   if (r.status === 401 && path !== '/api/session' && auth !== AUTH.n) { const e = new Error(t('nicht_angemeldet')); e.status = 401; e.stale = true; throw e; }
   // (the sign-in already on screen: left as it stands -- drawn anew, it would empty its message and ask for Touch ID again)
-  if (r.status === 401 && path !== '/api/session') { S.csrf = null; if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; checkSession(); } else if ($('#login').classList.contains('hidden')) showLogin(); const e = new Error(t('nicht_angemeldet')); e.status = 401; throw e; }
+  if (r.status === 401 && path !== '/api/session') { S.csrf = null; if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; checkSession(); } else if ($('#login').classList.contains('hidden')) { showLogin(); loginFlags(); } const e = new Error(t('nicht_angemeldet')); e.status = 401; throw e; }
   if (r.status === 403 && data.csrf === 'invalid' && !renewed) {
     // signed in again meanwhile (e.g. in another window): the token of this page is old -- take the current one, try once more
     try { const s = await fetch('/api/session', {credentials: 'same-origin'}).then(x => bodyOf(x, 'json')); if (s.signed_in && s.csrf) { S.csrf = s.csrf; return await api(path, body, method, netMode, true, confirm); } } catch (e) {}
@@ -902,6 +902,15 @@ function swApply(allowed) {
 
 // ---------------------------------------------------------------- Anmeldung
 let SESSION = null;
+// The sign-in drawn at once on a 401 (nothing of the page stays a moment longer) with what this page knew at its own sign-in --
+// then as the service says now: the Mac may have changed meanwhile how this device signs in ("Nur mit Face ID", Touch ID).
+// Only those, and drawn anew only where they differ (nothing is asked a second time: pkAuto, tryTouchId keep their own state).
+async function loginFlags() {
+  let s; try { s = await fetch('/api/session', {credentials: 'same-origin'}).then(r => bodyOf(r, 'json')); } catch (e) { return; }
+  const keys = ['passkey_only', 'touchid'];
+  if (!s || s.offline || s.signed_in !== false || !SESSION || $('#login').classList.contains('hidden') || keys.every(k => !!SESSION[k] === !!s[k])) return;
+  keys.forEach(k => { SESSION[k] = s[k]; }); showLogin();
+}
 // the version of the files this page runs (index.html): the service runs a newer one -> load the page again, also when the
 // service restarted while the window was in the background (a new sign-in alone keeps the old files)
 const PAGE_VERSION = ((document.querySelector('meta[name="kontor-version"]') || {}).content || '').replace(/^__.*/, '');

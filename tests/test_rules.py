@@ -2005,6 +2005,24 @@ class MirrorTests(unittest.TestCase):
             self.assertEqual([(p.booking_date, bool(p.note)) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 15), True)], back)
         res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), self.cfg(), date(2026, 10, 2))
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["paare"], 1)
+        # ... also where the one that waits lies before "Buchen ab" (not mirrored itself): once the credit is there, the two are
+        # a pair -- mirrored meanwhile, the amount would be there twice; with no credit by the end of the waiting, proposed to
+        # check (night of 3.18.97)
+        late = self.cfg("2026-10-01")
+        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 1))
+        self.assertEqual((res.proposals, res.preview[0]["waiting"]), ([], 1))
+        self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.warnings))
+        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), late, date(2026, 10, 2))
+        self.assertEqual((res.proposals, res.preview[0]["paare"]), ([], 1))
+        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 6))
+        self.assertEqual([(p.account_uuid, p.booking_date, p.amount, bool(p.note)) for p in res.proposals], [(F.uid("priv.bet.gb"), date(2026, 10, 1), 4000.0, True)])
+        # ... not where the booking by hand is on a bank account (a mirror into one side only): it is never one end of such a
+        # pair -- waiting would only put it off (proposed at once, its counterpart named)
+        bank = self.cfg("all", source="gb.kk")
+        other = F.tx("gb.kk", date(2026, 10, 1), -4000.0, "Ich", "etwas")
+        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, other]), bank, date(2026, 10, 1))
+        self.assertEqual([(p.account_uuid, p.booking_date, p.amount, bool(p.note)) for p in res.proposals], [(F.uid("priv.bet.gb"), date(2026, 10, 1), 4000.0, True)])
+        self.assertEqual(res.preview[0]["waiting"], 0)
         # (2) the last check on 05.10. (still waiting), now 06.10.: new -- booked fully automatically, as before at once
         for back in ("all", ""):
             ledger = make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine])
