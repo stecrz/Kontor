@@ -62,11 +62,23 @@ AXES = r"""(() => { const bad = []; let x = 12345;
 # the total cash flow's amounts: shortened only where it saves room -- below 1.000 always whole, never "0,4T" (app.js: cfFlowAmt)
 FLOW_SHORT = r"""[...document.querySelectorAll('#cf-flow .cf-fl-v')].map(e => e.textContent.trim()).filter(s => /^[-−]?0[.,]\d+\s?(T|k)$/.test(s))"""
 AREA_BAR = r"""(() => { const seg = document.querySelector('#bereich-seg:not(.hidden)'); if (!seg) return '';
-  const em = parseFloat(getComputedStyle(seg).fontSize), s = seg.getBoundingClientRect();
-  for (const b of seg.querySelectorAll('button')) { const cut = b.scrollWidth > b.clientWidth + 1, r = b.getBoundingClientRect();
+  const em = parseFloat(getComputedStyle(seg).fontSize), s = seg.getBoundingClientRect(), sel = seg.querySelector('select');
+  const want = Object.keys(S.DATA.areas).map(k => S.DATA.area_names[k] || '');
+  // never scrolls: where the buttons do not fit, a menu -- every area in it, in their order, the chosen one shown, within the window
+  if (seg.scrollWidth > seg.clientWidth + 1) return 'scrollt (' + seg.scrollWidth + ' statt ' + seg.clientWidth + ' px)';
+  if (sel) { const r = sel.getBoundingClientRect(), got = [...sel.options].map(o => o.textContent);
+    if (seg.querySelector('button')) return 'Knöpfe und Liste zugleich';
+    if (JSON.stringify(got) !== JSON.stringify(want)) return 'Liste nennt ' + got.length + ' statt ' + want.length + ' Bereiche oder in anderer Reihenfolge';
+    if (sel.value !== S.area) return 'Liste zeigt „' + sel.value + '“, gewählt ist „' + S.area + '“';
+    if (!sel.getAttribute('aria-label')) return 'Liste ohne Namen (VoiceOver)';
+    if (r.left < -1 || r.right > innerWidth + 1 || r.width < 3 * em) return 'Liste nicht im Blick (' + Math.round(r.left) + '..' + Math.round(r.right) + ' von ' + innerWidth + ' px)';
+    return ''; }
+  const bs = [...seg.querySelectorAll('button')];
+  if (JSON.stringify(bs.map(b => b.textContent)) !== JSON.stringify(want)) return 'Knöpfe nennen ' + bs.length + ' statt ' + want.length + ' Bereiche oder in anderer Reihenfolge';
+  for (const b of bs) { const cut = b.scrollWidth > b.clientWidth + 1, r = b.getBoundingClientRect();
     if (cut && r.width < 4.5 * em) return '„' + b.textContent + '“ auf ' + Math.round(r.width) + ' px gekürzt';
-    // (the chosen one: whole -- or, longer than the bar itself, most of the bar, the next area still to be seen beside it)
-    if (b.classList.contains('on') && (cut && r.width < 0.6 * s.width || r.left < s.left - 1 || r.right > s.right + 1)) return 'der gewählte Bereich „' + b.textContent.slice(0, 40) + '“ ist gekürzt oder nicht im Blick (' + Math.round(r.left - s.left) + '..' + Math.round(r.right - s.left) + ' von ' + Math.round(s.width) + ' px)'; }
+    // (the chosen one: whole and in view -- else the menu)
+    if (b.classList.contains('on') && (cut || r.left < s.left - 1 || r.right > s.right + 1)) return 'der gewählte Bereich „' + b.textContent.slice(0, 40) + '“ ist gekürzt oder nicht im Blick (' + Math.round(r.left - s.left) + '..' + Math.round(r.right - s.left) + ' von ' + Math.round(s.width) + ' px)'; }
   return ''; })()"""
 
 # the assistant's main switch (settings): a row of its own, its text whole and first, bold and dark enough to be read as the row's
@@ -1328,7 +1340,7 @@ class Pages(unittest.TestCase):
                     problems += ["%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, x) for x in pg.evaluate(NAMED)]
                     problems += ["%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, x) for x in pg.evaluate(KEYS)]
                     # the areas' bar: a name shortened for lack of room keeps its first letters (27 areas: 26 times "O…"), the
-                    # chosen one is whole and in view
+                    # chosen one is whole and in view; it never scrolls -- where the buttons do not fit, a menu with every area
                     problems += ["%s %s: Gesamtcashflow kürzt einen Betrag unter 1.000: %s" % (view, h, x) for x in pg.evaluate(FLOW_SHORT)]
                     bar = pg.evaluate(AREA_BAR)
                     if bar:

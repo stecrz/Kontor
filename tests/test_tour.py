@@ -668,7 +668,8 @@ class PageTourTest(unittest.TestCase):
         names = ["Max Mustermann", "Nordlicht Vermögensverwaltung eGbR", "Südhang Verwaltung eGbR", "Beispiel Biomarkt GmbH"]
         measure = """(() => { const h = document.querySelector('#page-title'), s = document.querySelector('#bereich-seg'), a = document.querySelector('#assist-btn');
           const tb = document.querySelector('.topbar').getBoundingClientRect(), sr = s.getBoundingClientRect(), on = s.querySelector('button.on');
-          return {title_cut: h.scrollWidth > h.clientWidth + 1, on_cut: on.scrollWidth > on.clientWidth + 1, cut: [...s.querySelectorAll('button')].filter(x => x.scrollWidth > x.clientWidth + 1).length,
+          return {title_cut: h.scrollWidth > h.clientWidth + 1, on_cut: !!on && on.scrollWidth > on.clientWidth + 1, cut: [...s.querySelectorAll('button')].filter(x => x.scrollWidth > x.clientWidth + 1).length,
+                  menu: !!s.querySelector('select'), scrolls: s.scrollWidth > s.clientWidth + 1,
                   left: sr.left - tb.left, right: tb.right - sr.right, over: a.getClientRects().length ? sr.right > a.getBoundingClientRect().left : false,
                   inside: sr.left >= h.getBoundingClientRect().right - 1}; })()"""
         with _playwright()() as p:
@@ -685,17 +686,85 @@ class PageTourTest(unittest.TestCase):
                     pg.evaluate("""names => { const ks = Object.keys(S.DATA.area_names); ks.forEach((k, i) => { S.DATA.area_names[k] = names[i]; });
                       S.DATA.area_names.extra = names[3]; S.DATA.areas.extra = S.DATA.areas[ks[0]]; bereichSeg(); }""", names)
                     r = pg.evaluate(measure)
-                    self.assertFalse(r["title_cut"] or r["on_cut"], (device, r))
+                    self.assertFalse(r["title_cut"] or r["on_cut"] or r["scrolls"], (device, r))          # (never scrolls: else a menu)
                     if device == "mac":
-                        self.assertEqual((r["cut"], round(r["left"] - r["right"]) in range(-2, 3)), (0, True), r)          # room: whole, in the middle
+                        self.assertEqual((r["cut"], r["menu"], round(r["left"] - r["right"]) in range(-2, 3)), (0, False, True), r)          # room: whole, in the middle
                         pg.evaluate("AS.st = {settings: {enabled: true, rights: {}}, local: true}; AS.open = true; asChrome()"); pg.wait_for_timeout(500)          # (the panel open beside the page)
                         r = pg.evaluate(measure)
-                        self.assertFalse(r["title_cut"] or r["on_cut"] or r["over"], r)
-                        self.assertTrue(r["cut"] > 0 and r["inside"] and r["left"] > r["right"], r)          # moved to the free side, the others shorter
+                        self.assertFalse(r["title_cut"] or r["on_cut"] or r["over"] or r["scrolls"], r)
+                        self.assertTrue(r["cut"] > 0 and r["inside"] and r["left"] > r["right"] and not r["menu"], r)          # moved to the free side, the others shorter
                         pg.click("#bereich-seg button:nth-child(2)"); settle(pg)
                         self.assertFalse(pg.evaluate(measure)["on_cut"])                      # the chosen one: whole
                         self.assertEqual(pg.get_attribute("#bereich-seg button:nth-child(3)", "title"), names[2])         # the whole name on hover
                     ctx.close()
+            finally:
+                b.close()
+
+    def test_top_bar_menu_when_too_narrow(self):
+        """More areas than fit beside the title (the row would scroll): a menu instead -- all areas in their order, as wide as the
+        chosen name, named for VoiceOver; choosing in it shows that area (the keyboard stays on it), the printed head line and what
+        the assistant reads name it; more room brings the buttons back, less the menu (window and assistant's panel alike); the
+        bar never scrolls; with the page's data gone (locked) nothing of it is drawn."""
+        state = """(() => { const s = document.querySelector('#bereich-seg'), sel = s.querySelector('select'), on = s.querySelector('button.on');
+          return {menu: !!sel, buttons: s.querySelectorAll('button').length, scrolls: s.scrollWidth > s.clientWidth + 1,
+                  chosen: sel ? sel.value : on ? on.dataset.b : null, area: S.area, names: sel ? [...sel.options].map(o => o.textContent) : [...s.querySelectorAll('button')].map(x => x.textContent),
+                  width: sel ? Math.round(sel.getBoundingClientRect().width) : 0, label: sel ? sel.getAttribute('aria-label') : '', focus: !!sel && document.activeElement === sel,
+                  on_cut: !!on && on.scrollWidth > on.clientWidth + 1}; })()"""
+        with _playwright()() as p:
+            b = p.chromium.launch()
+            try:
+                ctx = b.new_context(**dict(DEVICES["mac"], viewport={"width": 1440, "height": 900}))
+                pg = ctx.new_page()
+                pg.goto(self.base); pg.fill("#login-pw", PASSWORD)
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", PASSWORD)
+                pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                pg.evaluate("location.hash = '#balance'"); settle(pg)
+                # areas added one by one until they no longer fit: the last one taken away again, they just fit
+                n = pg.evaluate("""() => { const first = Object.keys(S.DATA.areas)[0], tpl = S.DATA.areas[first];
+                  for (let i = 1; i < 60; i++) { S.DATA.area_names['zz' + i] = 'Beispiel ' + String(i).padStart(2, '0') + ' Verwaltungs GmbH'; S.DATA.areas['zz' + i] = tpl;
+                    bereichSeg(); if (document.querySelector('#bereich-seg select')) return i; } return 0; }""")
+                self.assertGreater(n, 0)
+                r = pg.evaluate(state)
+                names = pg.evaluate("Object.keys(S.DATA.areas).map(k => S.DATA.area_names[k])")
+                self.assertEqual((r["menu"], r["buttons"], r["scrolls"], r["names"], r["chosen"], r["label"]), (True, 0, False, names, r["area"], "Bereich"), r)
+                short = r["width"]
+                # chosen in the menu, with the keyboard on it: that area shown, the keyboard still there, the menu as wide as its name
+                pg.focus("#bereich-seg select"); pg.select_option("#bereich-seg select", "zz3"); settle(pg)
+                r = pg.evaluate(state)
+                self.assertEqual((r["area"], r["chosen"], r["focus"], r["scrolls"]), ("zz3", "zz3", True, False), r)
+                self.assertNotEqual(short, r["width"], "the menu as wide as the chosen name")
+                self.assertIn("Beispiel 03 Verwaltungs GmbH", pg.evaluate("printHead()"))
+                self.assertIn("Beispiel 03 Verwaltungs GmbH", pg.evaluate("refHead()[0]"))
+                # areas taken away from the end until they fit (the chosen name is never shortened: how many fit depends on it):
+                # buttons again, the chosen one whole, nothing scrolls
+                left = pg.evaluate("""n => { for (let i = n; i > 3; i--) { delete S.DATA.areas['zz' + i]; delete S.DATA.area_names['zz' + i]; bereichSeg();
+                  if (!document.querySelector('#bereich-seg select')) return Object.keys(S.DATA.areas).length; } return 0; }""", n)
+                self.assertGreater(left, 3)
+                r = pg.evaluate(state)
+                self.assertEqual((r["menu"], r["buttons"], r["scrolls"], r["on_cut"], r["chosen"]), (False, left, False, False, "zz3"), r)
+                self.assertIn("Beispiel 03 Verwaltungs GmbH", pg.evaluate("printHead()"))
+                # less room -- a narrower window, the assistant's panel beside the page: the menu; more room: the buttons
+                pg.set_viewport_size({"width": 1300, "height": 900}); pg.wait_for_timeout(400)
+                r = pg.evaluate(state)
+                self.assertEqual((r["menu"], r["scrolls"], r["chosen"]), (True, False, "zz3"), r)
+                pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(400)
+                self.assertEqual(pg.evaluate(state)["menu"], False)
+                pg.evaluate("AS.st = {settings: {enabled: true, rights: {}}, local: true}; AS.open = true; asChrome()"); pg.wait_for_timeout(800)
+                r = pg.evaluate(state)
+                self.assertEqual((r["menu"], r["scrolls"]), (True, False), r)
+                pg.evaluate("AS.open = false; asChrome()"); pg.wait_for_timeout(800)
+                self.assertEqual(pg.evaluate(state)["menu"], False)
+                # a page without areas: hidden, also after a resize; no data (locked): nothing drawn on a resize
+                pg.evaluate("location.hash = '#transactions'"); settle(pg)
+                pg.set_viewport_size({"width": 1300, "height": 900}); pg.wait_for_timeout(400)
+                self.assertTrue(pg.evaluate("document.querySelector('#bereich-seg').classList.contains('hidden')"))
+                pg.evaluate("location.hash = '#balance'"); settle(pg)
+                self.assertEqual(pg.evaluate(state)["menu"], True)          # (measured once the page's title stands)
+                pg.evaluate("S.DATA = null; document.querySelector('#bereich-seg').innerHTML = ''")
+                pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(400)
+                self.assertEqual(pg.evaluate("document.querySelector('#bereich-seg').innerHTML"), "")
+                ctx.close()
             finally:
                 b.close()
 

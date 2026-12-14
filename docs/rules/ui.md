@@ -97,6 +97,10 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).
+- Bereichsleiste oben (`bereichSeg`): Knöpfe, solange sie neben dem Titel passen (die anderen Namen bis auf ihre ersten Buchstaben
+  gekürzt, der gewählte ganz); müsste sie scrollen oder würde der gewählte Name gekürzt, ein Auswahlknopf (`.fsel`) so breit wie
+  der gewählte Name. Gemessen bei jedem Zeichnen – Seitentitel gesetzt (`route`), Breite der Titelleiste geändert (Fenster,
+  Seitenfenster des Assistenten) –, immer erst als Knöpfe. Sie scrollt nie (`test_tour`, `AREA_BAR` im Nachtlauf).
 - Hilfe: Das „?“ am Seitentitel führt in den Abschnitt der Seite (`PAGE_HELP`); kein Link auf der Seite führt noch einmal dorthin –
   nur eine Warnung darf auf ihre Erklärung verweisen. Der Nachtlauf prüft es auf jeder Seite (`test_clickpaths`, `SAME_HELP`).
 

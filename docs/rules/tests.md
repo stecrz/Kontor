@@ -119,7 +119,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Konten in einem Bereich; eine Buchung über 0,00 und eine vorgemerkte (in keinem Saldo). Dazu prüft der Rundgang jeder Welt:
   kein Name wird als HTML gelesen, der Buchungstext steht da, wie er ist; keine Achse sagt zweimal dasselbe (`AXES`: 4000
   Zufallsbereiche durch `niceTicks`/`Fk`); in der Bereichsleiste behält ein gekürzter Name seine ersten Buchstaben, der gewählte
-  ist ganz und im Blick (`AREA_BAR`); der Assistent nennt zwei gleichnamige Konten eines Bereichs mit ihrer ID und findet jedes
+  ist ganz und im Blick, sie scrollt nie – passt sie nicht, ein Menü mit allen Bereichen in ihrer Reihenfolge, der gewählte darin
+  (`AREA_BAR`; die Zufallsklicks wählen darin: `choose_area`); der Assistent nennt zwei gleichnamige Konten eines Bereichs mit ihrer ID und findet jedes
   darüber. Gefunden damit (3.17.134): doppelte Achsenwerte, die Bereichsleiste (27 Bereiche: 26-mal „O…“; ein sehr langer gewählter Name verdrängte am iPhone die anderen), zwei gleichnamige Konten für den Assistenten. Je Welt durch den ganzen Dienst:
   jeder Bereich und Monat geht auf, Nettovermögen = Euro-Konten, Fremdwährung in keiner Euro-Summe (Bilanz, Steuer, Kategorien,
   Umsatzsuche) und überall mit ihrem Kennzeichen, jede Anfrage der Seiten und jeder Download, jedes lesende Werkzeug des Assistenten

@@ -689,7 +689,7 @@ const OFFLINE = {mode: false, as_of: null, idle: null};
 // MoneyMoney. Nothing is drawn anew for the paper: the page is scaled to the page width (a wide table prints what is in view).
 const fmtStamp = ts => ts ? FD(ts) + (ts.length >= 16 ? ' ' + ts.slice(11, 16) : '') : '–';
 function printHead() {
-  const st = S.STATUS || {}, m = st.moneymoney || {}, ttl = $('#page-title'), area = $('#bereich-seg:not(.hidden) button.on');
+  const st = S.STATUS || {}, m = st.moneymoney || {}, ttl = $('#page-title'), area = areaShown();
   let what = `<b>${esc(ttl && ttl.firstChild ? ttl.firstChild.textContent.trim() : '')}</b>` + (area ? ' · ' + esc(area.textContent) : '');
   if (realOn()) what += ' · ' + esc(t('kaufkraft_von', MY(S.PIX.data.base)));
   const D = B(); if (S.tab === 'cashflow' && D) { const [cur] = cfMonths(D, S.cfZeit); if (cur && cur.length) what += ' · ' + esc(cfSpanLabel(cur)) + ' (' + esc(spanText(cur.length)) + ')'; }
@@ -1311,8 +1311,10 @@ document.addEventListener('keydown', e => {
 // the title bar's height (taller in a narrow window): what sticks right below it (the help's search) sits there -- set in the
 // next frame and only when it changed: a style set inside the observer restyles the whole page while the browser still delivers
 // sizes, and it reports "ResizeObserver loop completed with undelivered notifications" (a click path on the iPhone, 3.17.96)
-try { const tb = $('.topbar'); let raf = 0, h = '';
-  if (tb) new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const v = tb.offsetHeight + 'px'; if (v !== h) { h = v; document.documentElement.style.setProperty('--topbar-h', v); } }); }).observe(tb); } catch (e) {}
+// ... and its width: other room beside the title -- the areas as buttons or a menu (bereichSeg; not for its height: it changes with them)
+try { const tb = $('.topbar'); let raf = 0, h = '', w = 0;
+  if (tb) new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const v = tb.offsetHeight + 'px'; if (v !== h) { h = v; document.documentElement.style.setProperty('--topbar-h', v); }
+    if (tb.clientWidth !== w) { w = tb.clientWidth; if (S.DATA && !$('#bereich-seg').classList.contains('hidden')) bereichSeg(); } }); }).observe(tb); } catch (e) {}
 // to the Mac app: its menu entries (sent again only when they change; on/off too); the keys in the tooltips
 let SHELL_CMDS = '';
 function keysShow() {
@@ -1710,16 +1712,35 @@ function afterRebuild(r) {
   // Antwort einer Änderung, die den Bericht neu baut: sofort Status prüfen (Hintergrund)
   if (r && r.report === 'requested') pollStatus().catch(() => {});
 }
+const BAR_TEXT = {cv: null};          // (measures the chosen name for the menu's width: bereichSeg)
+// The areas at the top: a row of buttons -- or, where they do not fit beside the title (the row would scroll, or the chosen name be
+// cut), a menu (Apple's guidelines: a pop-up button instead of a segmented control that does not fit). Measured whenever it is
+// drawn -- the page's title set (route), the room changed (window, assistant's panel: the title bar's observer) --, buttons first,
+// so that more room brings them back.
 function bereichSeg() {
   const seg = $('#bereich-seg'); if (!S.DATA) { seg.classList.add('hidden'); return; }
-  const keys = Object.keys(S.DATA.areas || {});
+  const keys = Object.keys(S.DATA.areas || {}), had = seg.contains(document.activeElement);
   seg.classList.toggle('hidden', keys.length < 2 || !['overview', 'balance', 'cashflow', 'planning'].includes(S.tab));
+  const pick = k => { S.area = k; S.collapsed = {}; bereichSeg(); route(); };
   // (shortened for lack of room: the whole name on hover -- but never to less than its first letters: --min, about six of them or the
-  //  whole name if it is shorter; twenty-seven areas were twenty-six times "O…" before: then the bar scrolls)
+  //  whole name if it is shorter; twenty-seven areas were twenty-six times "O…" before: then the menu)
+  seg.classList.remove('pick');
   seg.innerHTML = keys.map(k => `<button data-b="${esc(k)}" class="${k === S.area ? 'on' : ''}" title="${esc(BN(k))}" style="--min:${Math.min(6.4, 1.6 + 0.55 * BN(k).length).toFixed(1)}em">${esc(BN(k))}</button>`).join('');
-  $$('button', seg).forEach(b => b.addEventListener('click', () => { S.area = b.dataset.b; S.collapsed = {}; bereichSeg(); route(); }));
-  const on = $('button.on', seg); if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2;   // many areas: the bar scrolls sideways
+  $$('button', seg).forEach(b => b.addEventListener('click', () => pick(b.dataset.b)));
+  const on = $('button.on', seg);
+  if (!seg.classList.contains('hidden') && (seg.scrollWidth > seg.clientWidth + 1 || (on && on.scrollWidth > on.clientWidth + 1))) {
+    seg.classList.add('pick');
+    seg.innerHTML = `<label class="fsel"><select aria-label="${esc(t('x_bereich'))}" title="${esc(BN(S.area))}">${keys.map(k => `<option value="${esc(k)}"${k === S.area ? ' selected' : ''}>${esc(BN(k))}</option>`).join('')}</select></label>`;
+    const sel = $('select', seg), cs = getComputedStyle(sel), cv = BAR_TEXT.cv || (BAR_TEXT.cv = document.createElement('canvas').getContext('2d'));
+    // as wide as the chosen name, not as the longest (a pop-up button in a title bar) -- never wider than the room (max-width)
+    cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    sel.style.width = Math.ceil(cv.measureText(BN(S.area)).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) + 4) + 'px';
+    sel.addEventListener('change', e => pick(e.target.value));
+  }
+  if (had) { const f = $('select, button.on', seg); if (f) f.focus(); }          // (chosen with the keyboard: it stays there)
 }
+// the area the bar shows (button or menu) -- none where it is hidden: for the printed head line and what the assistant reads
+const areaShown = () => $('#bereich-seg:not(.hidden) button.on') || $('#bereich-seg:not(.hidden) select option:checked');
 
 // ---------------------------------------------------------------- Spalten, Werte
 // month view: this year and the two before (a table with all months of 25 years is slow to draw); the year stepper of the
@@ -9295,7 +9316,7 @@ async function route() {
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
   if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
-  $('#bereich-seg').classList.toggle('hidden', !(S.DATA && Object.keys(S.DATA.areas || {}).length > 1 && ['overview', 'balance', 'cashflow', 'planning'].includes(S.tab)));
+  bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
   sideOpen(false);
   if (S.tab !== 'transactions') closeDrawer();
   if (S.tab !== 'assistant') AS.prev = location.hash || '#overview';
@@ -11232,7 +11253,7 @@ function refGo(extra) {          // where it was: page, area, view -- as asOpen(
   return Object.assign(g, extra);
 }
 function refHead(where) {          // the first lines of what the model reads: page, area, section
-  const ti = $('#page-title').firstChild, ab = $('#bereich-seg:not(.hidden) button.on');
+  const ti = $('#page-title').firstChild, ab = areaShown();
   return [`${t('ref_seite')}: ${refOne(ti && ti.textContent)}${ab ? ' · ' + t('ref_bereich') + ': ' + refOne(ab.textContent) : ''}`].concat(where ? [`${t('ref_abschnitt')}: ${where}`] : []);
 }
 function refMake(label, lines, where, go) {

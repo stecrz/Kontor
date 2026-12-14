@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.111 (2026-12-14 21:35)
+- Oberfläche: Bereichsleiste wird zur Auswahlliste, wenn die Bereiche nicht nebeneinander passen
+
 ## 3.18.110 (2026-12-14 21:22)
 - Immobilien: AfA endet, sobald ihre Basis abgeschrieben ist (nach der Restnutzungsdauer) und mit dem Verkauf; die Rechnung endet im Verkaufsjahr
 - Immobilien: Rendite Monat für Monat – IRR vor und nach Steuern, ohne Darlehen, Vervielfachung, Erlös und Steuer auf den Verkauf (privat nur innerhalb von 10 Jahren), Verkaufsfaktor, Vorfälligkeitsentschädigung

@@ -2,7 +2,7 @@
 Kontor reads the banking app MoneyMoney on this Mac (accounts, balances, transactions, categories) and shows the user's money as
 balance sheet, cash flow and planning – for each **area** (Bereich): the private area and each company (GbR, UG, GmbH …). Every
 account belongs to exactly one area and has one **position** (Position) of the balance sheet. The area switch at the top of a page
-(e.g. "Privat · Alpha GbR · Beta GbR") chooses whose figures are shown; a company's figures are always the company's own (100 %),
+(e.g. "Privat · Alpha GbR · Beta GbR"; a menu where the names do not fit side by side) chooses whose figures are shown; a company's figures are always the company's own (100 %),
 never the user's share – the share shows only in the private area, as the value of the stake account (share × the
 company's net worth, kept by a booking rule).
 

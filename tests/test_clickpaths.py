@@ -102,7 +102,7 @@ LOW_HEIGHTS = (560, 620, 680)          # now and then at night a window lower th
 # pages that only show (a click there opens, folds or picks a view -- never changes data); the others hold forms
 SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "categories", "bookings")
 # switches of a view, safe to click anywhere (the choice of an area, months or years, levels, periods, ranges ...)
-TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
+TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
@@ -925,6 +925,8 @@ class Walk:
         if not got:
             return self.do_page()
         self.note("Umschalter " + got)
+        if self.js("!!document.querySelector('#bereich-seg select[data-cp]')"):
+            return self.choose_area()
         if self.js("!!document.querySelector('.ua-split[data-cp]')") and self.rnd.random() < 0.7:
             return self.drag_side()
         if self.js("!!document.querySelector('#ums-table .col-rs[data-cp]')"):
@@ -982,6 +984,32 @@ class Walk:
         kept = self.js("LS.get('kontor.umsArea') || ''")
         if kept != v:
             self.problem("Bereich %r gewählt, gemerkt %r" % (v, kept))
+        self.check()
+
+    def choose_area(self):
+        """The areas as a menu (more than fit beside the title as buttons): another area chosen in it -- that area shown at once,
+        the bar (menu, or buttons if they fit now) on it, never scrolling (test_data_worlds.AREA_BAR)."""
+        from test_data_worlds import AREA_BAR
+        now, keys = self.js("[S.area, Object.keys(S.DATA.areas)]")
+        other = [k for k in keys if k != now]
+        if not other:
+            return self.do_page()
+        k = self.rnd.choice(other)
+        self.note("im Menü gewählt: Bereich %d von %d" % (keys.index(k) + 1, len(keys)))
+        self.note_state()
+        try:
+            self.pg.select_option("#bereich-seg select", k, timeout=4000)
+        except Exception as e:
+            self.problem("Bereich im Menü nicht wählbar: %s" % str(e).splitlines()[0])
+            return self.check()
+        if not self.settle():
+            return
+        got = self.js("(() => { const s = document.querySelector('#bereich-seg select'), b = document.querySelector('#bereich-seg button.on'); return [S.area, s ? s.value : b ? b.dataset.b : null]; })()")
+        if got != [k, k]:
+            self.problem("Bereich %s gewählt, gilt %s, die Leiste zeigt %s" % (k, got[0], got[1]))
+        bar = self.js(AREA_BAR)
+        if bar:
+            self.problem("Bereichsleiste: " + bar)
         self.check()
 
     def drag_side(self):

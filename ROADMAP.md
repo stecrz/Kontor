@@ -1130,6 +1130,11 @@ anhängen – nie löschen.
   Zahl anderswo setzt, wird nicht gemerkt). Die Spalte „Beleg“ standardmäßig so schmal, dass gerade „Beleg“ lesbar ist. Am selben
   Tag standen vorgemerkte Umsätze teils unter gebuchten. Die Kontenliste neben den Umsätzen zeigte nicht alle Konten (ein
   Bargeldkonto in einer Gruppe ehemaliger Konten fehlte).
+- **Bereichsleiste: Liste statt Scrollen** (Nutzer, 2026-12-14): Wird die Bereichsleiste oben (Übersicht, Bilanz, Cashflow,
+  Planung) so breit, dass man scrollen müsste, stattdessen eine Auswahlliste. (umgesetzt in 3.18.111: Knöpfe, solange sie
+  nebeneinander passen – die anderen Namen dabei weiter bis auf ihre ersten Buchstaben gekürzt; müsste die Leiste scrollen oder würde
+  der gewählte Name gekürzt, ein Auswahlknopf so breit wie der gewählte Name; mehr Platz – Fenster, Seitenfenster des Assistenten –
+  bringt die Knöpfe zurück)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Nachtlauf belegt GitHubs Rechner tagsüber** (2026-12-14): GitHub startet ihn 13–15 h zu spät, also nachmittags, und er
