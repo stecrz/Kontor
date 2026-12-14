@@ -1,6 +1,6 @@
 # transactions — Umsätze & Belege
 The transactions Kontor read from MoneyMoney (all accounts that belong to an area, booked and pending), newest first, with the
-receipts linked to them in Kontor. The filters at the top apply to the list and to its Excel export; the area switch of the top
+receipts linked to them in Kontor. The filters at the top apply to the list (and so to what the heading's checkbox chooses); the area switch of the top
 bar does not – the filter "Bereich" does. Receipts are files in Kontor's receipt folder or links to files elsewhere on the Mac;
 MoneyMoney holds no reference to them.
 
@@ -33,13 +33,13 @@ figure.
 ## transactions.period — Zeitraum
 The booking dates shown, both days included; the button names them ("2025", "01.03.2025 – 30.06.2025", "Ab …", "Bis …", "Alle Jahre").
 A year (the years that have transactions) sets 1 January to 31 December of it; von/bis set any range. Applies to the list, its
-sum, the Excel export and the chart.
+sum and the chart.
 
 ## transactions.amount — Betrag
 The amount with its sign von … bis (expenses below 0; both included; empty: no limit; the wrong way round: swapped). Ausgaben sets
 bis to 0, Einnahmen von to 0 (a range all on the other side of 0 is mirrored), Alle clears both; the one marked is the side of 0
 the limits keep to. The button names it: "Alle Beträge", "Ausgaben", "Ausgaben ab 500 €" (bis −500), "Einnahmen 50 – 200 €",
-"Ab -100 €", "-100 – 200 €" … Applies to the list and the Excel export, not to the chart.
+"Ab -100 €", "-100 – 200 €" … Applies to the list, not to the chart.
 
 ## transactions.categories — Kategorien
 The categories chosen (each with its subcategories), typed or picked from MoneyMoney's categories; the button names one, or how
@@ -67,9 +67,10 @@ account in another currency is shown in it), and beside other accounts a depot w
 or shows the chart; kept on this device.
 
 ## transactions.hits — Treffer
-"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. "(neueste K
-angezeigt)": only the first K matches in the list's order are shown (400 at first; "N weitere anzeigen" below the table shows more)
-– the Excel export contains all N. No sum of the matches here (a selection's sum stands in the bar above the list).
+"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. The list loads the
+matches in steps in the order chosen (400 at first, more when scrolled to its end or with "N weitere anzeigen" below it); the
+heading's checkbox and a selection's exports cover all N. No sum of the matches here (a selection's sum stands in the bar above
+the list).
 
 ## transactions.book — Buchung von Hand
 A form in the side window (button "＋ Buchung" above the list; only when MoneyMoney has an offline account – one without a bank
@@ -84,8 +85,8 @@ list, balances and reports after the next rebuild; changed or deleted only in Mo
 ## transactions.table — Umsätze
 One row per transaction, newest first (booking date, then MoneyMoney's id); a click on the heading Datum, Konto, Name, Betrag or
 Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
-Checkbox: selection – the bar above: how many, "Summe" = their sum, one category for all (not for one Kontor only plans), "Beleg
-hinzufügen …" (transactions.selection). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
+Checkbox: selection; the heading's checkbox chooses every match, also those not loaded yet ("–" = some chosen) – what to do
+with them: the bar above (transactions.selbar). The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
 details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
 while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
 Verwendungszweck = purpose (its beginning). Umsatzart = the bank's booking text (e.g. "Lastschrift"). Referenz = the
@@ -101,6 +102,14 @@ be written into MoneyMoney at the next sync at the Mac (already counts); "–" =
 one of Kontor's own bookings); orange "ohne" = no category yet. Hover box of the category: "aus MoneyMoney" or "zugeordnet, wird in
 MoneyMoney eingetragen". Beleg = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of one
 area may show "ohne" though it needs none (the filter "ohne Kategorie" leaves it out). Widths: transactions.columns.
+
+## transactions.selbar — Auswahl
+The bar above the list while transactions are chosen (checkboxes; the heading's checkbox: every match of the filter, also those not
+loaded yet; a search typed afterwards keeps the selection, another filter clears it): "N ausgewählt", "Summe" = their sum (in €,
+other currencies each on their own, never converted); one category for all (not for one Kontor only plans); "Beleg hinzufügen …"
+(transactions.selection); "Belege exportieren" = the receipts of the chosen transactions as a ZIP archive with a list (CSV) in the
+receipt folder under "Export" (none among them: said, no archive); "Excel" = the chosen transactions as an Excel file (one sheet:
+date, account, name, purpose, amount, category, number of receipts, id); "Auswahl aufheben".
 
 ## transactions.columns — Spalten
 Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,

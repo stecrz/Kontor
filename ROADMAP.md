@@ -980,7 +980,9 @@ anhängen – nie löschen.
 - **Umsätze & Belege: Auswahl aller Treffer und Exporte der Auswahl** (Nutzer, 2026-12-14): „neueste 400 angezeigt“ stimmte nicht
   (sortiert sind es die ersten 400) und die Zahl war willkürlich. Der Haken über der Liste soll alle Treffer wählen, nicht nur die
   angezeigten; Excel- und Beleg-Export gelten für die Auswahl (wie Kategorie und Beleg schon), damit sich auch nur ein Teil
-  exportieren lässt. Die Grenze beim Anzeigen hinterfragen.
+  exportieren lässt. Die Grenze beim Anzeigen hinterfragen. (umgesetzt in 3.18.82: die Liste lädt weiter in Schritten – alles auf
+  einmal macht die Seite bei vielen Tausend Umsätzen, vor allem am iPhone, träge –, beim Scrollen ans Ende aber von selbst; Haken,
+  Summe und beide Exporte gelten für alle Treffer bzw. die Auswahl; die Exporte stehen nur noch in der Leiste der Auswahl)
 - **Umsätze & Belege: Rechtsklick wie in MoneyMoney** (Nutzer, 2026-12-14): Was MoneyMoney im Menü eines Umsatzes anbietet und in
   Kontor Sinn ergibt, gehört auch hierher – etwa eine Gegenbuchung in ein anderes Konto. Nicht: Überweisung aus dem Umsatz (Kontor
   überweist nicht), Umsatz bearbeiten (Kontor ändert keine Umsätze). Dazu nachrangig: mehr Möglichkeiten in der Suche (über den

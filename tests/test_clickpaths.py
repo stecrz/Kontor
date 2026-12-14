@@ -106,6 +106,7 @@ TOGGLES = ("#bereich-seg button, #modus-seg button, #cf-ebene button, #cf-zeit b
            "#ums-table .th-sort, #ums-more, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; more rows; an account of the list
            "#uc-toggle, .ua-split, #ua-show, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
+           "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row, none
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all, "          # Kategorisieren: a level; in an open filter a year, an area, all areas
            "#main .fpop-p .amt-dir button")          # both: in the open amount filter all, expenses or income
@@ -214,8 +215,12 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   t.querySelectorAll('tbody tr:nth-child(-n+30) td.c-date, tbody tr:nth-child(-n+30) td.c-value_date').forEach(td => { if (td.scrollWidth > td.clientWidth + 1) out.push('Datum abgeschnitten: ' + td.innerText.trim()); });          // (the short form where the long one does not fit)
   const tops = hs.map(x => { const r = document.createRange(); r.selectNodeContents(x.querySelector('.th-l') || x); const q = r.getClientRects()[0]; return q ? q.top : null; }), tv = tops.filter(v => v !== null);
   if (tv.length && Math.max(...tv) - Math.min(...tv) > 0.6) out.push('Spaltennamen nicht auf einer Linie: ' + th.map((k, i) => k + ' ' + Math.round(tops[i] * 10) / 10).join(', '));
-  const sa = t.querySelector('#sel-all'), rs = [...t.querySelectorAll('tbody input.sel')], on = rs.filter(x => x.checked).length;          // the heading's checkbox says the selection
-  if (sa && rs.length && (sa.checked !== (on === rs.length) || sa.indeterminate !== (on > 0 && on < rs.length))) out.push('Alle-Feld ' + (sa.indeterminate ? '–' : sa.checked ? 'an' : 'aus') + ' bei ' + on + ' von ' + rs.length + ' gewählt');
+  // the heading's checkbox says the selection of all matches (also those not on the page): on -- every match chosen (then every
+  // row on the page is), "–" -- some bookings, off -- none; each row's box says whether it is chosen
+  const sa = t.querySelector('#sel-all'), rs = [...t.querySelectorAll('tbody input.sel')], on = rs.filter(x => x.checked).length;
+  if (sa && rs.length && (sa.checked && (on !== rs.length || S.sel.size < UMS.hits) || sa.indeterminate !== (!sa.checked && S.sel.size > 0) || !sa.checked && !sa.indeterminate && on))
+    out.push('Alle-Feld ' + (sa.indeterminate ? '–' : sa.checked ? 'an' : 'aus') + ' bei ' + on + ' von ' + rs.length + ' Zeilen, ' + S.sel.size + ' von ' + UMS.hits + ' Treffern gewählt');
+  rs.forEach(x => { const id = +x.closest('tr').dataset.id; if (x.checked !== S.sel.has(id)) out.push('Haken der Zeile ' + id + ' ' + (x.checked ? 'an' : 'aus') + ', gewählt: ' + S.sel.has(id)); });
   t.querySelectorAll('thead th.c-sel, tbody tr:nth-child(-n+30) td.c-sel').forEach((c, i) => { if (c.scrollWidth > c.clientWidth) out.push('Haken abgeschnitten (Zeile ' + i + '): ' + c.scrollWidth + ' px in ' + c.clientWidth + ' px'); });
   return out.slice(0, 4); })()"""
 

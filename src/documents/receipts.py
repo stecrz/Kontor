@@ -434,22 +434,31 @@ class Belege:
         return [e["path"] for e in self.entries() if file_status(self.full_path(e)) == "lacking" or not self.allowed(e)]
 
     # -- export ------------------------------------------------------------
-    def export_zip(self, year: Optional[str], entity: Optional[str], names: Dict[str, str]) -> str:
-        """The receipts of a year and an area (None: all of them) as one archive in the folder "Export": the files and a list
-        of them (CSV). The archive and its list are named in the language set; every file is in it once, under a name of
-        its own -- the one its line of the list names."""
+    def export_zip(self, year: Optional[str], entity: Optional[str], names: Dict[str, str], tx_ids: Optional[List[int]] = None) -> str:
+        """The receipts of a year and an area (None: all of them) -- or those of the transactions chosen (tx_ids) -- as one archive
+        in the folder "Export": the files and a list of them (CSV). The archive and its list are named in the language set; every
+        file is in it once, under a name of its own -- the one its line of the list names."""
         if year and not re.fullmatch(r"[0-9]{4}", year):                  # a year, nothing else in the archive's name
             raise ValueError(tr("s_jahr_ungueltig"))
         err = self.ensure_folder()
         if err:
             raise OSError(err)
+        chosen = set(tx_ids) if tx_ids is not None else None
         sel = [e for e in self.entries() if (not year or (e.get("date") or "").startswith(year))
-               and (not entity or e.get("entity") == entity)]
+               and (not entity or e.get("entity") == entity) and (chosen is None or e.get("tx_id") in chosen)]
+        if chosen is not None and not sel:
+            raise ValueError(tr("s_beleg_export_keine"))
         exp_dir = os.path.join(self.folder, "Export")
         os.makedirs(exp_dir, exist_ok=True)
         every, listed = tr("s_beleg_export_alle"), tr("s_beleg_export_liste")
-        label = "_".join(x for x in (year or every, _safe(names.get(entity or "", every), 30)) if x)
+        label = "_".join(x for x in (year or every, _safe(names.get(entity or "", every), 30)) if x) if chosen is None \
+            else "%s_%s" % (tr("s_beleg_export_auswahl"), datetime.now().strftime("%Y-%m-%d_%H%M%S"))          # (each export of a selection its own archive)
         target = os.path.join(exp_dir, tr("s_beleg_export_zip") % label)
+        stem, ext = os.path.splitext(target)
+        for n in range(2, 1000):                       # two of a selection in one second: the second beside the first, not over it
+            if chosen is None or not os.path.exists(target):
+                break
+            target = "%s_%d%s" % (stem, n, ext)
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow([tr("x_datum"), tr("x_betrag"), tr("x_name"), tr("x_konto"), tr("s_entitaet"), tr("x_datei"), tr("x_notiz"), tr("x_umsatz_id")])

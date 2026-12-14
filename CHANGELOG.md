@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.82 (2026-12-14 02:44)
+- Umsätze & Belege: Haken über der Liste wählt alle Treffer, auch nicht geladene
+- Umsätze & Belege: Excel- und Belegexport nur für die Auswahl, in deren Leiste
+- Umsätze & Belege: Liste lädt beim Scrollen nach; Hinweis „neueste 400“ entfällt
+
 ## 3.18.81 (2026-12-14 02:01)
 - Tests: Spaltenprüfung wählt den Saldo, der seit 3.18.78 anfangs aus ist
 

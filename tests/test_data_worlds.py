@@ -13,6 +13,7 @@ currencies, month and year ends, a new user -- through the whole service, not on
 Every run: the fixed worlds (data_worlds.FIXED) and a few random ones; the pages of each fixed world in one view (they
 take turns: Mac dark, iPhone light, Mac light, iPhone dark; one in English). At night (nightly.yml) new random worlds until
 the time is up, pages in every view. A failure names its world ("seed …"; KONTOR_FUZZ_SEED=<number> builds it again)."""
+import io
 import itertools
 from collections import Counter
 import json
@@ -27,6 +28,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import date, datetime, timedelta, timezone
 from http.cookiejar import CookieJar
 from http.server import ThreadingHTTPServer
@@ -496,6 +498,7 @@ def check_transaction_list(t, run):
     check_account_list(t, run, rows, rnd)
     check_balance_chart(t, run)
     check_extra_columns(t, run, rows, rnd)
+    check_selection(t, run, rnd)
     check_amount_filter(t, run, rows, rnd)
 
 
@@ -552,6 +555,27 @@ def check_extra_columns(t, run, rows, rnd):
             continue
         det = run.call("/api/transaction?id=%d" % x["id"])[1]
         t.assertEqual({c: x[c] for c in asked}, {c: det[c] for c in asked}, x["id"])
+
+
+def check_selection(t, run, rnd):
+    """The list's selection on this world, with a filter and an order at random: every match chosen (the heading's checkbox) --
+    the ids of the matches in the list's order, each with its amount, currency and date as the list gives them; some chosen (for
+    the exports) -- those matches alone, in the same order; all but some -- the others; ids that are no match change nothing."""
+    q = rnd.choice(["", "&sort=amount&dir=asc", "&direction=out", "&without_receipt=1", "&q=" + urllib.parse.quote(rnd.choice("aeinr")), "&sort=name&dir=desc"])
+    rows = run.call("/api/transactions?limit=100000" + q)[1]["transactions"]
+    sel = run.call("/api/transactions?select=1" + q)[1]
+    t.assertEqual(sel["hits"], len(rows), q)
+    t.assertEqual(sel["selection"], [[x["id"], x["amount"], x.get("currency") or "", x["date"]] for x in rows], q)
+    ids = [x["id"] for x in rows]
+    some = rnd.sample(ids, min(len(ids), rnd.randint(0, 30))) + [10 ** 9 + rnd.randint(1, 99)]          # (and one that is no booking)
+    for key, keep in (("sel", lambda i: i in some), ("unsel", lambda i: i not in some)):
+        got = run.call("/api/transactions?limit=100000&%s=%s%s" % (key, ",".join(map(str, some)), q))[1]
+        t.assertEqual([x["id"] for x in got["transactions"]], [i for i in ids if keep(i)], (key, q))
+        t.assertEqual(got["hits"], len([i for i in ids if keep(i)]), (key, q))
+        code, raw = run.call("/api/export/transactions.xlsx?area=&mode=months&%s=%s%s" % (key, ",".join(map(str, some)), q), raw=True)
+        t.assertEqual(code, 200, (key, q))
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:                                        # the file: the heading and those rows alone
+            t.assertEqual(z.read("xl/worksheets/sheet1.xml").decode().count("<row "), 1 + len([i for i in ids if keep(i)]), (key, q))
 
 
 def check_balance_chart(t, run):

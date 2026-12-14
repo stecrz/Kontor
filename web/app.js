@@ -900,7 +900,7 @@ function lockWipe() {
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
   UMS = copyOf(WIPE.fresh.UMS); umsKey = ''; umsLimit = UMS_STEP; KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
-  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null;
+  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); for (const o of [UMSALL, UMS_MORE]) for (const k of Object.keys(o)) delete o[k]; Object.assign(UMSALL, {key: '', ids: []}); UMS_MORE.busy = false;
 }
 // ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)
 async function lockConvBack() {
@@ -6204,6 +6204,9 @@ function bindImmo(main) {
 
 // ---------------------------------------------------------------- Umsaetze & Belege
 let UMS = {transactions: [], hits: 0, total: 0, years: []};
+// what is known of each booking chosen -- [amount, currency, date] of the rows loaded and of all matches once the heading's
+// checkbox chose them -- for the selection's sum and order beyond the rows on the page; UMSALL: the ids of all matches then
+const SELAMT = new Map(), UMSALL = {key: '', ids: []};
 const QUELLE_TIP = {moneymoney: t('aus_moneymoney_2'), waiting: t('wartet_auf_moneymoney')};
 // the filter of the page as a query -- the same for the list and its Excel export
 function umsQuery(f = S.uf) {
@@ -6220,12 +6223,28 @@ function umsQuery(f = S.uf) {
   return q;
 }
 // (an answer that arrives after the page was asked to draw anew is old: the list shown stays that of the newest draw)
-// the newest 400 first; "Weitere anzeigen" adds more (another filter or order: 400 again)
+// the first 400 in the order chosen; more as the list is scrolled to its end, or "weitere anzeigen" (another filter or order: 400
+// again) -- the rows on the page only: the heading's checkbox, the selection and its exports hold all matches
 const UMS_STEP = 400; let umsLimit = UMS_STEP, umsKey = '';
+const UMS_MORE = {busy: false};
+async function umsMore() { if (UMS_MORE.busy) return; UMS_MORE.busy = true; umsLimit += UMS_STEP * 5; const y = window.scrollY;
+  try { await route(); window.scrollTo(0, y); } finally { UMS_MORE.busy = false; } }
+// scrolled down near the end of the list by the user (a wheel or a swipe, or a key that scrolls, just before): the next rows --
+// never by itself, when a page drawn anew moves the view, nor after a click or typing ("weitere anzeigen" stays for the scroll bar)
+const UMS_SCROLL_KEYS = new Set(['PageDown', 'ArrowDown', 'End', ' ']);
+const umsNearEnd = () => { const b = S.tab === 'transactions' && !UMS_MORE.busy && $('#ums-more'); return !!b && b.getBoundingClientRect().top < innerHeight + 300; };
+window.addEventListener('wheel', e => { if (!(e.deltaY > 0) || !e.target.closest || !e.target.closest('#main') || e.target.closest('.ums-accounts, .fpop-p')) return;
+  UMS_MORE.user = Date.now(); if (umsNearEnd()) umsMore(); }, {passive: true});          // (also where the page is too short to scroll)
+window.addEventListener('touchmove', () => { UMS_MORE.user = Date.now(); }, {passive: true});
+window.addEventListener('keydown', e => { if (UMS_SCROLL_KEYS.has(e.key) && !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]'))) UMS_MORE.user = Date.now(); }, {passive: true});
+window.addEventListener('scroll', () => { const y = window.scrollY, down = y > (UMS_MORE.y || 0); UMS_MORE.y = y;
+  if (down && Date.now() - (UMS_MORE.user || 0) < 1500 && umsNearEnd()) umsMore(); }, {passive: true});
 async function loadUms() { const q = umsQuery(), seq = ROUTE_SEQ, key = q.toString(); if (key !== umsKey) { umsKey = key; umsLimit = UMS_STEP; }
   q.set('limit', String(umsLimit));
   const more = UMS_COLS.filter(c => c.extra && umsColChosen(c)).map(c => c.k); if (more.length) q.set('extra', more.join(','));          // columns chosen beyond the list's own (not another list: the rows shown stay)
-  const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r; }
+  const r = await api('/api/transactions?' + q.toString()); if (seq === ROUTE_SEQ) UMS = r;
+  if (UMSALL.key && UMSALL.key === umsMatchKey(q) && r.hits !== UMSALL.ids.length) Object.assign(UMSALL, {key: '', ids: []});          // (the matches changed meanwhile)
+  r.transactions.forEach(u => SELAMT.set(u.id, [u.amount, u.currency || '', u.date])); }
 // a column's heading: a click orders the list by it (again: the other way round) -- as in MoneyMoney and Finder
 const UMS_DIR = {date: 'desc', amount: 'asc', name: 'asc', account: 'asc', category: 'asc'};
 function umsTh(key, label) {
@@ -6256,10 +6275,40 @@ const UMS_COLS = [
   {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
 ];
 const UMS_COL = Object.fromEntries(UMS_COLS.map(c => [c.k, c])), UMS_SEL_W = 30;
-// the heading's checkbox says the selection, as in macOS: on when every row shown is chosen, "–" when some are, off when none --
-// clicked when on: none chosen again (it was drawn off every time, so a second click chose all once more)
-function selAllSays(tbl) { const a = $('#sel-all', tbl); if (!a) return; const n = UMS.transactions.filter(u => S.sel.has(u.id)).length, all = UMS.transactions.length;
-  a.checked = n > 0 && n === all; a.indeterminate = n > 0 && n < all; }
+// the filter without the list's order: which bookings match (another order: the same ones)
+function umsMatchKey(q = umsQuery()) { q = new URLSearchParams(q); q.delete('sort'); q.delete('dir'); return q.toString(); }
+// the matches' ids as far as known: all of them once the heading's checkbox chose them for this filter, or all rows when every
+// match is on the page; else null (only some are)
+function umsAllIds() { return UMSALL.key === umsMatchKey() ? UMSALL.ids : UMS.hits <= UMS.transactions.length ? UMS.transactions.map(u => u.id) : null; }
+// the heading's checkbox says the selection, as in macOS: on when every match is chosen (also those not on the page yet), "–" when
+// some bookings are (a search typed since keeps them), off when none -- clicked when on: none chosen again (it was drawn off every
+// time, so a second click chose all once more)
+function selAllSays(tbl) { const a = $('#sel-all', tbl); if (!a) return; const all = umsAllIds();
+  const every = !!(all && all.length && S.sel.size === all.length && all.every(i => S.sel.has(i)));
+  a.checked = every; a.indeterminate = !every && S.sel.size > 0; }
+// every match chosen: their ids (with amount, currency and date) from the service -- the filter as the page holds it
+async function selAllMatches() {
+  const key = umsMatchKey(), q = new URLSearchParams(key); q.set('select', '1');
+  const r = await api('/api/transactions?' + q.toString()); if (key !== umsMatchKey()) return;          // (the filter changed meanwhile)
+  S.sel.clear(); r.selection.forEach(([id, a, c, d]) => { S.sel.add(id); SELAMT.set(id, [a, c, d]); });
+  UMSALL.key = key; UMSALL.ids = r.selection.map(x => x[0]);
+}
+// the selection for its exports, exactly the bookings chosen, in the list's order (null: none chosen): by their ids -- or, for many
+// (the heading's checkbox), the filter they were chosen with and those taken out since, once the service says that filter matches
+// them all just now (a receipt added, a booking new from MoneyMoney: the matches changed -- then by their ids after all)
+let UMS_SEL_IDS = 2000;          // up to this many chosen: by their ids
+async function umsSelQuery() {
+  const cur = umsQuery(), ids = [...S.sel], o = new URLSearchParams(); if (!ids.length) return null;
+  for (const k of ['sort', 'dir']) if (cur.get(k)) o.set(k, cur.get(k));
+  if (ids.length > UMS_SEL_IDS) {
+    const key = UMSALL.key || umsMatchKey(cur), q = new URLSearchParams(key); q.set('select', '1');
+    const now = (await api('/api/transactions?' + q.toString())).selection.map(x => x[0]), there = new Set(now);
+    const out = now.filter(i => !S.sel.has(i));
+    if (ids.every(i => there.has(i)) && out.length < ids.length) {
+      const f = new URLSearchParams(key); for (const [k, v] of o) f.set(k, v); if (out.length) f.set('unsel', out.join(',')); return f; }
+  }
+  o.set('sel', ids.join(',')); return o;
+}
 const umsNarrow = () => matchMedia('(max-width: 700px)').matches;
 function umsColState() {          // {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged}
   let s = null; try { s = JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (x) { /* none or unreadable: as standard */ }
@@ -6454,14 +6503,12 @@ function openByHand() {
   };
   setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
 }
-// "N Treffer von M Umsätzen" without a break inside; a break only beside "(neueste K angezeigt)" -- the buttons beside it stay in one
-// row as long as the count fits; the "?" with the last word
-function umsHits() {
+// "N Treffer von M Umsätzen" without a break inside -- the buttons beside it stay in one row as long as the count fits; the "?"
+// with the last word
+function umsHits() {          // the matches of all (how many rows are on the page says the list itself: it loads more as it is scrolled)
   const [a, b] = tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), '\u0001').split('\u0001');
-  const hint = UMS.hits > UMS.transactions.length ? t('angezeigt_filter_verfeinern', F0(UMS.transactions.length)) : '';
-  const parts = [[a, true], [hint, false], [b, true]].filter(([x]) => x.trim());
-  const h = parts.map(([x, keep], i) => { const body = i === parts.length - 1 ? hqEnd(x, 'ums_zeile') : esc(x.trim()); return (/^\s/.test(x) ? ' ' : '') + (keep && hint ? `<span class="uh-k">${body}</span>` : body); }).join('');
-  return hint ? h : `<span class="uh-k">${h}</span>`;
+  const parts = [a, b].filter(x => x.trim());
+  return `<span class="uh-k">${parts.map((x, i) => (/^\s/.test(x) ? ' ' : '') + (i === parts.length - 1 ? hqEnd(x, 'ums_zeile') : esc(x.trim()))).join('')}</span>`;
 }
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 // the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge);
@@ -6711,17 +6758,16 @@ async function vUmsaetze() {
   <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span>${ufSet(f) ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}<span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
-    <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
-    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${umsColsPop()}${hq('ums_export')}</div>`;          // the transactions as filtered (all matches, not only those shown)
-  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
+    ${umsColsPop()}</div>`;          // (the exports: of the selection, in its bar)
+  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-bl-export" class="small secondary" title="${esc(t('bulk_belege_tip'))}">${t('belege_exportieren')}</button><button id="bulk-xlsx" class="xlsx small secondary" title="${esc(t('uf_excel_tip'))}">Excel</button>${hq('ums_export')}<button id="bulk-clear" class="small secondary" style="margin-left:auto">${t('auswahl_aufheben')}</button></div>`;          // (at the end: the "?" with the exports)
   h += umsTable(f);
   if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;
   return h + '</div></div>';
 }
-function selSum() {          // the selected rows (on the page): in euros, other currencies each in their own
-  const sel = UMS.transactions.filter(u => S.sel.has(u.id)), other = {};
-  sel.filter(u => u.currency).forEach(u => { other[u.currency] = (other[u.currency] || 0) + u.amount; });
-  return sumLine(sel.filter(u => !u.currency).reduce((a, u) => a + u.amount, 0), other);
+function selSum() {          // the selected bookings (also those not on the page): in euros, other currencies each in their own
+  const other = {}; let eur = 0;
+  for (const id of S.sel) { const x = SELAMT.get(id); if (!x) continue; if (x[1]) other[x[1]] = (other[x[1]] || 0) + x[0]; else eur += x[0]; }
+  return sumLine(Math.round(eur * 100) / 100, other);
 }
 // the lines of a transaction's details that MoneyMoney filled in (none: not shown)
 const IBAN_FMT = s => String(s || '').replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim();
@@ -6784,7 +6830,8 @@ function attachBind(d, to, name) {
 // ways as for one transaction; the file is stored once and linked to each. The selected rows on the page, earliest first.
 const SEL_LIST = 100;
 async function openSelDrawer() {
-  const rows = UMS.transactions.filter(u => S.sel.has(u.id)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id), ids = rows.map(u => u.id);
+  const day = id => (SELAMT.get(id) || [])[2] || '', early = (a, b) => day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : a - b;
+  const ids = [...S.sel].sort(early), rows = UMS.transactions.filter(u => S.sel.has(u.id)).sort((a, b) => early(a.id, b.id));          // (all chosen; those on the page listed)
   if (!ids.length) return closeDrawer();
   const bl = await api('/api/receipts?files=1'), free = bl.files.filter(x => !x.linked), d = $('#drawer');
   DRW.key = 'sel';
@@ -6792,7 +6839,7 @@ async function openSelDrawer() {
     <div class="note">${tn('cf_tx_n', ids.length, selSum())}</div>
     <div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
     + rows.slice(0, SEL_LIST).map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}${u.receipts ? ` <span class="pill ok" title="${esc(tn('n_belege', u.receipts))}">${u.receipts}</span>` : ''}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('')
-    + `</tbody></table></div>${rows.length > SEL_LIST ? `<div class="muted small">${esc(t('cf_tx_teil', F0(SEL_LIST), F0(rows.length)))}</div>` : ''}
+    + `</tbody></table></div>${ids.length > Math.min(rows.length, SEL_LIST) ? `<div class="muted small">${esc(t('cf_tx_teil', F0(Math.min(rows.length, SEL_LIST)), F0(ids.length)))}</div>` : ''}
     ${attachHTML(free, true)}</div>`;
   d.classList.add('open');
   $('.close', d).onclick = closeDrawer;
@@ -9163,13 +9210,13 @@ function bind(main) {
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   ucBind(main);
   const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
-  amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); route(); });
+  amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;
     if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
   $$('.ums-accounts .ua-row', main).forEach(b => b.addEventListener('click', () => { const y = $('.ums-accounts', main).scrollTop;      // (the list keeps its place)
     uf.account = b.dataset.acc; S.sel.clear(); route().then(() => { const n = $('.ums-accounts'); if (n) n.scrollTop = y; }); }));
   const ub = $('#ums-book', main); if (ub) ub.addEventListener('click', openByHand);
-  const um = $('#ums-more', main); if (um) um.addEventListener('click', () => { umsLimit += UMS_STEP * 5; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
+  const um = $('#ums-more', main); if (um) um.addEventListener('click', umsMore);
   const tbl = $('#ums-table', main);
   umsColsBind(main);
   if (tbl) {
@@ -9182,7 +9229,8 @@ function bind(main) {
       tr.addEventListener('dragover', e => { e.preventDefault(); tr.classList.add('sel'); }); tr.addEventListener('dragleave', () => tr.classList.toggle('sel', S.sel.has(id)));
       tr.addEventListener('drop', async e => { e.preventDefault(); tr.classList.toggle('sel', S.sel.has(id)); await uploadFiles(id, e.dataTransfer.files); });
     });
-    $('#sel-all', tbl).addEventListener('change', e => { S.sel.clear(); if (e.target.checked) UMS.transactions.forEach(u => S.sel.add(u.id)); route(); });
+    $('#sel-all', tbl).addEventListener('change', async e => { if (!e.target.checked) { S.sel.clear(); return route(); }          // all matches, not only the rows on the page
+      e.target.disabled = true; try { await selAllMatches(); } catch (er) { toast(er.message, 5000); } route(); });
     selAllSays(tbl);
   }
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });
@@ -9190,7 +9238,11 @@ function bind(main) {
   const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(), ids = [...S.sel].filter(i => i > 0); if (!kat) return toast(t('kategorie_waehlen')); if (!ids.length) return toast(t('kategorie_nur_mm'), 5000);          // (a booking Kontor plans: not in MoneyMoney yet)
     if (!confirm(t(ids.length === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', ids.length, kat))) return; try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
-  const be = $('#bl-export', main); if (be) be.addEventListener('click', async () => { const [pf, pt] = ufRange(uf), jahr = prompt(t('jahr_leer_alle'), kzPeriodValue({from: pf, to: pt}).match(/^\d{4}$/) ? pf.slice(0, 4) : new Date().getFullYear()); if (jahr === null) return; try { const r = await belegeApi('/api/receipts/export', {year: jahr, entity: uf.entity}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } });
+  // the selection's exports: its receipts as an archive, the bookings as an Excel file (all chosen, also those not on the page)
+  const be = $('#bulk-bl-export', main); if (be) be.addEventListener('click', async () => { if (!S.sel.size) return; be.disabled = true; try { const r = await belegeApi('/api/receipts/export', {tx_ids: [...S.sel]}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } finally { be.disabled = false; } });
+  const bx = $('#bulk-xlsx', main); if (bx) bx.addEventListener('click', async () => { bx.disabled = true; try { const q = await umsSelQuery(); if (!q) return;          // (the bar of a selection just cleared: nothing)
+    const u = `/api/export/transactions.xlsx?area=${encodeURIComponent(S.area || '')}&mode=months&` + q.toString();
+    if (u.length > 60000) return toast(t('auswahl_zu_gross'), 8000); download(u); } catch (e) { toast(e.message, 6000); } finally { bx.disabled = false; } });          // (a request's line holds 64 KB: thousands chosen one by one, across searches)
 
   // Buchungsregeln: every change marks the page unsaved and updates target/actual/difference (debounced); ⌘S saves
   const rp = $('.rules-page', main);

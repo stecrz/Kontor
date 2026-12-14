@@ -3608,6 +3608,18 @@ class AppTests(_AppBase):
         with zipfile.ZipFile(r["file"]) as z:
             names = z.namelist()
             self.assertIn("Belege.csv", names); self.assertEqual(len(names), 3)
+        # the receipts of the transactions chosen (the selection's export): only theirs, in an archive of its own; none of them
+        # with a receipt: said; not a list of ids: refused
+        code, r = self.call("/api/receipts/export", {"tx_ids": [tx["id"]]})
+        self.assertEqual(code, 200); self.assertIn("Auswahl", os.path.basename(r["file"]))
+        with zipfile.ZipFile(r["file"]) as z:
+            self.assertEqual(sorted(z.namelist()), sorted(names))
+        again = [self.call("/api/receipts/export", {"tx_ids": [tx["id"]]})[1]["file"] for _ in range(2)]          # one after another (in a second):
+        self.assertEqual(len({r["file"]} | set(again)), 3); self.assertTrue(all(os.path.exists(f) for f in again))  # each its own archive
+        bare = next(x for x in self.call("/api/transactions?limit=100000")[1]["transactions"] if not x["receipts"])
+        code, r = self.call("/api/receipts/export", {"tx_ids": [bare["id"]]})
+        self.assertEqual(code, 400); self.assertIn("keine Belege", r["error"])
+        self.assertEqual(self.call("/api/receipts/export", {"tx_ids": "1,2"})[0], 400)
         code, r = self.call("/api/receipts/update", {"id": e["id"], "note": "new"})
         self.assertEqual(r["entry"]["note"], "new")
         code, r = self.call("/api/receipts/remove", {"id": e["id"], "delete_file": False})
@@ -3636,8 +3648,26 @@ class AppTests(_AppBase):
                 self.assertEqual(code, 200, (was, data[:200])); self.assertIn("spreadsheetml", hdr["Content-Type"])
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
                     self.assertIn("xl/workbook.xml", z.namelist()); self.assertIn("xl/worksheets/sheet1.xml", z.namelist())
-        # cash flow and planning: the names of the page (every row a text of the catalogue, none a bare key; no "Umschichtung")
+        # every match chosen (the heading's checkbox): the ids of all in their order, with amount, currency and date -- not only
+        # the rows sent; the selection's Excel file: the chosen ones (sel) or all but those taken out (unsel), of the matches only
         import service as MS
+        code, every = self.call("/api/transactions?direction=out&select=1"); code, lst = self.call("/api/transactions?direction=out&limit=100000")
+        ids = [u["id"] for u in lst["transactions"]]
+        self.assertEqual(([x[0] for x in every["selection"]], every["hits"]), (ids, lst["hits"])); self.assertNotIn("transactions", every)
+        self.assertEqual([x[1:] for x in every["selection"]], [[u["amount"], u.get("currency") or "", u["date"]] for u in lst["transactions"]])
+        self.assertEqual(len(self.call("/api/transactions?direction=out&select=1&limit=2")[1]["selection"]), len(ids))          # (no limit: all)
+        sheet = lambda **q: [r[-1] for r in MS.export_sheets(self.app, "transactions", None, "months", None, dict(direction="out", **q))[0].rows]
+        inc = self.call("/api/transactions?direction=in&limit=1")[1]["transactions"][0]["id"]
+        self.assertEqual(sheet(sel=",".join(map(str, ids[:3]))), ids[:3]); self.assertEqual(sheet(unsel=",".join(map(str, ids[:3]))), ids[3:])
+        self.assertEqual(sheet(sel="%d,%d" % (ids[-1], inc)), ids[-1:])                       # one that is no match: not in it
+        self.assertEqual((sheet(sel="abc"), sheet(unsel="abc")), ([], ids))                    # nothing readable chosen: none (never all)
+        self.assertEqual((sheet(sel="--5,²,%d" % ids[0]), sheet(sel="")), ([ids[0]], []))         # an id: a sign and digits only; chosen empty: none
+        self.assertEqual(self.call("/api/transactions?direction=out&limit=100000&sel=")[1]["hits"], 0)          # (sent empty: none -- not "no selection", all)
+        self.assertEqual(self.call("/api/transactions?direction=out&limit=100000&sel=--5")[1]["hits"], 0)
+        got = self.call("/api/export/transactions.xlsx?area=&mode=months&sel=", raw=True); self.assertEqual(got[0], 200); raw = got[1]
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.assertEqual(z.read("xl/worksheets/sheet1.xml").decode().count("<row "), 1)          # the heading only
+        # cash flow and planning: the names of the page (every row a text of the catalogue, none a bare key; no "Umschichtung")
         # the bookings behind a cash flow figure: kept apart from the dataset, resolved on request
         self.assertNotIn('"cf_ids"', json.dumps(self.call("/api/dataset")[1])[:10**7])
         allids = self.app.store.load_shared("cf-ids.json", {})
@@ -10928,6 +10958,53 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#sel-all"); quiet(pg); self.assertEqual(says()[:2], [True, False])
                 pg.click("#sel-all"); quiet(pg); self.assertEqual(says()[:3], [False, False, 0])
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody input.sel:checked').length"), 0)
+                # ... all matches, also those not on the page yet: the sum and the exports hold them all; one taken out: the
+                # export names that one (shorter than all the others); the toolbar has no export, the selection's bar has both
+                pg.evaluate("window.scrollTo(0, 0); umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
+                self.assertEqual(pg.evaluate("[document.querySelectorAll('#bl-export, .ums-tools .xlsx').length, !!document.querySelector('#bulk-xlsx')]"), [0, False])
+                pg.click("#sel-all"); until(pg, "S.sel.size === UMS.hits"); quiet(pg)
+                g = pg.evaluate("[S.sel.size, UMS.transactions.length, document.querySelector('#sel-all').checked, document.querySelectorAll('#ums-table tbody input.sel:checked').length]")
+                self.assertGreater(g[0], g[1]); self.assertEqual(g[1:], [5, True, 5])
+                every = pg.evaluate("api('/api/transactions?' + umsQuery().toString() + '&limit=100000').then(r => r.transactions.reduce((a, u) => a + (u.currency && u.currency !== 'EUR' ? 0 : u.amount), 0))")
+                self.assertIn(pg.evaluate("F(%r) + ' €'" % every), pg.inner_text("#sel-sum"))
+                self.assertEqual(pg.inner_text("#bulk-bl-export"), "Belege exportieren"); self.assertTrue(pg.is_visible("#bulk-xlsx"))
+                # (the export's query: up to UMS_SEL_IDS chosen by their ids -- here a few, so that the filter's way is taken)
+                sq = lambda: pg.evaluate("umsSelQuery().then(q => q && Object.fromEntries([...q].filter(([k]) => k !== 'limit')))")
+                ids = lambda q: sorted(int(x) for x in q.split(",")) if q else []
+                self.assertEqual(ids(sq()["sel"]), sorted(pg.evaluate("[...S.sel]")))          # (2000 at most: by the ids, exactly)
+                pg.evaluate("UMS_SEL_IDS = 5")
+                self.assertNotIn("sel", sq()); self.assertNotIn("unsel", sq())                        # all: the filter
+                one = pg.evaluate("UMS.transactions[2].id"); pg.click("#ums-table tbody tr:nth-child(3) input.sel"); quiet(pg)
+                self.assertEqual(pg.evaluate("(a => [a.checked, a.indeterminate])(document.querySelector('#sel-all'))"), [False, True])
+                self.assertEqual([sq().get("unsel"), sq().get("sel")], [str(one), None])              # all but one: the filter and that one
+                pg.click("#sel-all"); quiet(pg); self.assertEqual(pg.evaluate("S.sel.size === UMS.hits"), True)
+                # another order: the same matches -- all still chosen, the export the filter (in that order)
+                pg.click("#ums-table [data-sort=amount]"); until(pg, "S.uf.sort === 'amount'"); quiet(pg)
+                self.assertEqual(pg.evaluate("(a => [a.checked, a.indeterminate])(document.querySelector('#sel-all'))"), [True, False])
+                q = sq(); self.assertEqual([q.get("sort"), "sel" in q, "unsel" in q], ["amount", False, False])
+                # the matches changed meanwhile (a receipt for a booking chosen "ohne Beleg"): by the ids after all, that one in it
+                pg.click("#sel-all"); quiet(pg); self.assertEqual(pg.evaluate("S.sel.size"), 0)
+                pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ohne_beleg: true}); umsLimit = 5; umsKey = umsQuery().toString(); route()"); quiet(pg)
+                pg.click("#sel-all"); until(pg, "S.sel.size === UMS.hits && S.sel.size > 5"); quiet(pg)
+                gone = pg.evaluate("UMS.transactions[0].id")
+                code = pg.evaluate("ids => api('/api/receipts/upload', {tx_id: ids, file_name: 'r.pdf', content: btoa('%PDF-1.4 r'), create_folder: true}).then(() => 200, e => e.message)", gone)
+                self.assertEqual(code, 200)
+                q = sq(); self.assertIn(gone, ids(q.get("sel"))); self.assertEqual(len(ids(q.get("sel"))), pg.evaluate("S.sel.size")); self.assertNotIn("without_receipt", q)
+                pg.evaluate("S.uf.ohne_beleg = false; S.sel.clear(); UMS_SEL_IDS = 2000; umsLimit = 5; umsKey = umsQuery().toString(); route()"); quiet(pg)
+                self.assertIsNone(sq())                                                                # nothing chosen: no export
+                # a booking chosen, then a search that does not find it: still chosen ("–"), its export names it alone (not the matches)
+                kept = pg.evaluate("UMS.transactions[0].id"); pg.click("#ums-table tbody tr:nth-child(1) input.sel"); quiet(pg)
+                pg.evaluate("S.uf.q = 'qqqq-nirgends'; route()"); until(pg, "UMS.hits === 0"); quiet(pg)
+                self.assertEqual([sq().get("sel"), sq().get("q"), pg.evaluate("S.sel.size")], [str(kept), None, 1])
+                # thousands chosen one by one: too many for the Excel file's address -- said, nothing half downloaded
+                pg.evaluate("for (let i = 1; i < 12000; i++) S.sel.add(10000000 + i); route()"); pg.wait_for_selector("#bulk-xlsx"); quiet(pg)
+                pg.click("#bulk-xlsx"); until(pg, "document.querySelector('#toast').textContent.includes('einzeln gewählte')")
+                pg.evaluate("S.uf.q = ''; S.sel.clear(); umsLimit = 5; umsKey = umsQuery().toString(); route()"); pg.wait_for_selector("#ums-more"); quiet(pg)
+                # scrolled to the end by the user: the next rows (never when the page only moves by itself)
+                pg.evaluate("window.scrollTo(0, document.body.scrollHeight)"); quiet(pg)
+                self.assertEqual(pg.evaluate("document.querySelectorAll('#ums-table tbody tr').length"), 5)
+                box = pg.locator("#ums-table tbody tr").last.bounding_box(); pg.mouse.move(box["x"] + box["width"] / 2, min(box["y"] + 5, 790))
+                pg.mouse.wheel(0, 600); until(pg, "document.querySelectorAll('#ums-table tbody tr').length > 5"); quiet(pg)
                 # the details: the whole purpose and the other side's IBAN in groups of four
                 tid = next(t.id for t in app.ledger.txs if t.counter_iban and len(t.purpose) > 0 and t.booked)
                 pg.evaluate("Object.assign(S.uf, {sort: 'date', dir: 'desc', ids: [%d], title: 'T'}); S.sel.clear(); route()" % tid); pg.wait_for_selector("#ums-table tbody tr[data-id='%d']" % tid); quiet(pg)
@@ -11664,7 +11741,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts: the help, where a tooltip leads": "HELP HELP_AT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
@@ -12225,7 +12302,10 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")          # without the hits' sum (3.18.50)
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
                 # (the choice of expenses or income stands in the amount filter's panel, shut here: its text as written, not as seen)
-                self.assertEqual(pg.evaluate("document.querySelector('.uf-filters .seg button').textContent.trim()"), "Alle"); self.assertEqual(pg.inner_text("#bl-export"), "Belege exportieren")
+                self.assertEqual(pg.evaluate("document.querySelector('.uf-filters .seg button').textContent.trim()"), "Alle")
+                # the exports only with a selection: in its bar, not in the toolbar
+                self.assertIsNone(pg.query_selector("#bl-export")); pg.click("#ums-table tbody tr:nth-child(1) input.sel"); pg.wait_for_selector("#bulk-bl-export")
+                self.assertEqual(pg.inner_text("#bulk-bl-export"), "Belege exportieren"); pg.click("#bulk-clear"); quiet(pg)
                 # --- Planung: the three forms explain themselves in their "?", an account is named without the area chosen above
                 pg.evaluate("location.hash = '#planning'"); pg.wait_for_selector(".pl-acc"); quiet(pg)
                 got = pg.evaluate("""(() => { const hs = [...document.querySelectorAll('#main h2')].filter(h => h.nextElementSibling && h.nextElementSibling.matches('[data-ex^="planning."]'));

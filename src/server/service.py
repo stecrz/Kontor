@@ -3940,6 +3940,11 @@ def filter_transactions(app: "App", q: dict):
     only = None
     if q.get("ids"):                                   # bookings by their ids
         only = {int(x) for x in q["ids"].split(",") if x.strip().isdigit()}
+    # a selection of the matches (the page's chosen rows, for its exports): only these, or all but these
+    # (each an id: a sign and up to 18 digits -- "--5" or "²" are none; sent but empty: none chosen, nothing matches)
+    ids_of = lambda v: {int(x) for x in str(v).split(",") if re.fullmatch(r"-?[0-9]{1,18}", x.strip())}
+    sel = ids_of(q["sel"]) if q.get("sel") is not None else None
+    unsel = ids_of(q["unsel"]) if q.get("unsel") else set()
     if q.get("cf_rows"):                               # the bookings behind cash flow rows in these months (a figure clicked)
         try:
             keys = json.loads(q["cf_rows"])
@@ -3957,6 +3962,8 @@ def filter_transactions(app: "App", q: dict):
     out = []
     for t in ums:
         if only is not None and t["id"] not in only:
+            continue
+        if (sel is not None and t["id"] not in sel) or t["id"] in unsel:
             continue
         if want is not None:
             k = categorize.norm_cat(t.get("category") or "")
@@ -4833,6 +4840,8 @@ def make_handler(app: App):
             if not u.path.startswith("/api/"):
                 return self._static(u.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if "sel" not in q and re.search(r"(?:^|&)sel=(?:&|$)", u.query):          # a selection sent empty: none, not "no selection"
+                q["sel"] = ""
             if app.DEMO:
                 s = self._session()
                 if u.path == "/api/session":
@@ -5169,6 +5178,8 @@ def make_handler(app: App):
 
         def _umsaetze(self, q: dict) -> dict:
             hits, counts, ums = filter_transactions(app, q)
+            if q.get("select") == "1":                   # every match chosen (the heading's checkbox): ids, amounts and dates only
+                return {"selection": [[t["id"], t["amount"], t.get("currency") or "", t["date"]] for t in hits], "hits": len(hits)}
             limit = max(1, min(100000, int(q.get("limit", "500")) if str(q.get("limit", "500")).isdigit() else 500))
             jahre = sorted({t["date"][:4] for t in ums}, reverse=True)
             # one account, in the order of time: its balance after each booking (none beside a pending one)
@@ -6366,8 +6377,9 @@ def make_handler(app: App):
                     return self._json(400, {"error": tr("s_oeffnen_im_finder_nur_unter")})
                 show_in_finder(target)
                 return self._json(200, {"ok": True})
-            if path == "/api/receipts/export":
-                target = bl.export_zip(str(body.get("year") or "").strip() or None, str(body.get("entity") or "") or None, names)
+            if path == "/api/receipts/export":          # a year (and an area), or the receipts of the transactions chosen
+                pick = id_list(body.get("tx_ids")) if body.get("tx_ids") is not None else None
+                target = bl.export_zip(str(body.get("year") or "").strip() or None, str(body.get("entity") or "") or None, names, pick)
                 if local and sys.platform == "darwin":
                     show_in_finder(target, select=True)
                 log.info("Receipt export created")
