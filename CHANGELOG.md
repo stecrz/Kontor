@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.92 (2026-12-14 16:51)
+- Cashflow-Positionen: Zielkonto erklärt – „automatisch“ kann bleiben, nur „fehlt“ braucht eine Wahl
+- Hilfe: Zielkonto kurz gesagt, mit Rechenbeispiel und Weg bei mehreren Depots
+
 ## 3.18.91 (2026-12-14 16:36)
 - KI-Assistent: Statusanzeige bricht nicht mehr mit „Interner Fehler“ ab, wenn ein Modell-Download gerade fertig wird
 
