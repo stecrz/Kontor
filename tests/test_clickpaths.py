@@ -1021,8 +1021,12 @@ class Walk:
                 v, end = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000", "-20", "12.34", "-1500", "-0.5", "-0"]), self.rnd.choice(["min", "max"])
                 self.note("%s %s €" % ("von" if end == "min" else "bis", v or "leer"))
                 self.pg.locator("#%s-%s" % (k[:2], end)).fill(v, timeout=4000); self.pg.keyboard.press("Enter")
+            elif k == "uf-f-kats" and self.rnd.random() < 0.4 and self.js("document.querySelectorAll('#uf-kats option').length"):          # a category added (its chip below the field)
+                v = self.rnd.choice(self.js("[...document.querySelectorAll('#uf-kats option')].map(o => o.value)"))          # (the path's own chance: a seed repeats it)
+                self.note("Kategorie " + v)
+                self.pg.locator("#uf-kat-add").fill(v, timeout=4000); self.pg.dispatch_event("#uf-kat-add", "change")
             else:
-                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std, #%s .fpop-p .amt-dir button')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k, k))
+                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std, #%s .fpop-p .amt-dir button, #%s .fpop-p .uf-kchips button')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k, k, k))
                 if not got:
                     return
                 self.note(got)
@@ -1041,6 +1045,10 @@ class Walk:
             said = self.js(FILTER_SAYS, k)
             if said:
                 self.problem("Filter %s: der Knopf zeigt %s" % (k, said))
+            if k == "uf-f-kats":          # the categories chosen stand as chips in it, one each (all of a total: one), none below the bar
+                chips = self.js("[document.querySelectorAll('#uf-f-kats .uf-kchips .chip').length, S.uf.kats ? (S.uf.katsLabel ? 1 : S.uf.kats.length) : 0, document.querySelectorAll('.uf-ext [data-kat-x], .uf-ext [data-kat-all]').length]")
+                if chips[0] != chips[1] or chips[2]:
+                    self.problem("Kategorien: %d Chips im Filter für %d gewählte, %d unter der Leiste" % tuple(chips))
             self.check()
             if self.rnd.random() < 0.4:
                 return                       # left open: the next step finds it so

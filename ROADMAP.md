@@ -966,6 +966,25 @@ anhängen – nie löschen.
   Monatsende, das der letzte davon ist), und Kontor zeichnet selbst bei jedem Abruf den Stand des Tages auf – sonst wäre alles nach
   dem Einlesen wieder nur monatlich. Das Diagramm über den Umsätzen zeigt Depots damit taggenau; die Monatsenden bleiben die der
   Bilanz. Wer vorher eingelesen hat, liest einmal neu ein. (umgesetzt in 3.18.67)
+- **Umsätze & Belege: Filter und Suche in einer Leiste** (Nutzer, 2026-12-14 – „ein ordentliches Suchpanel“): Am Mac stehen Filter
+  und Suche in einer Zeile, die Suche rechts im Platz, der bleibt; reicht er nicht, steht sie in einer eigenen Zeile über die ganze
+  Breite (statt immer darunter, 3.18.75). Neben der Kontenliste entfällt das Menü „Konten“ (dieselbe Wahl zweimal; es kommt mit
+  der ausgeblendeten Liste wieder). Gewählte Kategorien stehen im Fenster des Kategorienfilters unter dem Eingabefeld, jede mit ✕ –
+  wie Zeitraum und Betrag ihren Inhalt im eigenen Fenster zeigen – statt als zusätzliche Zeile unter den Filtern. Das „?“ neben der
+  Suche entfällt (die Filter erklären sich selbst); der Hinweis, dass „Excel“ alle Treffer lädt, steht im „?“ neben dem Excel-Knopf.
+  Die Seite ist kein „Alpha“ mehr. (umgesetzt in 3.18.77)
+- **Umsätze & Belege: Schrift und Spalten** (Nutzer, 2026-12-14): Name und Betrag waren größer als die übrigen Spalten – am iPhone
+  zu groß. Alle Spalten gleich groß; der Name fett (das Wichtigste), der Betrag bleibt rot/grün. Saldo standardmäßig aus (relativ
+  unwichtig); standardmäßig zu sehen mindestens Datum, Name, Verwendungszweck und Betrag. Wie in MoneyMoney einblendbar: Wertstellung,
+  Referenz, Umsatzart.
+- **Umsätze & Belege: Auswahl aller Treffer und Exporte der Auswahl** (Nutzer, 2026-12-14): „neueste 400 angezeigt“ stimmte nicht
+  (sortiert sind es die ersten 400) und die Zahl war willkürlich. Der Haken über der Liste soll alle Treffer wählen, nicht nur die
+  angezeigten; Excel- und Beleg-Export gelten für die Auswahl (wie Kategorie und Beleg schon), damit sich auch nur ein Teil
+  exportieren lässt. Die Grenze beim Anzeigen hinterfragen.
+- **Umsätze & Belege: Rechtsklick wie in MoneyMoney** (Nutzer, 2026-12-14): Was MoneyMoney im Menü eines Umsatzes anbietet und in
+  Kontor Sinn ergibt, gehört auch hierher – etwa eine Gegenbuchung in ein anderes Konto. Nicht: Überweisung aus dem Umsatz (Kontor
+  überweist nicht), Umsatz bearbeiten (Kontor ändert keine Umsätze). Dazu nachrangig: mehr Möglichkeiten in der Suche (über den
+  genauen Wortlaut hinaus).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

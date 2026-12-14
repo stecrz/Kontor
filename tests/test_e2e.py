@@ -7751,7 +7751,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertTrue(pg.query_selector_all("#drawer tbody tr"))
                 pg.click("#cftx-page"); pg.wait_for_selector("#uf-von", state="attached")                                 # the filter is there to change: dates and categories
                 self.assertEqual(pg.input_value("#uf-von"), cell[2] + "-01"); self.assertTrue(pg.input_value("#uf-bis").startswith(cell[2] + "-"))
-                self.assertEqual(len(pg.query_selector_all(".uf-ext .chip")), len(cell[1]))
+                self.assertEqual(len(pg.query_selector_all("#uf-f-kats .uf-kchips .chip")), len(cell[1])); self.assertIsNone(pg.query_selector(".uf-ext .chip"))      # (the categories in their pop-up button)
                 rows = pg.evaluate("UMS.transactions.map(u => [u.date, u.category])")
                 self.assertTrue(rows)
                 norm = lambda c: " / ".join(x.strip() for x in re.split(r"\\| / | › ", c or "") if x.strip())
@@ -7762,26 +7762,26 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#uf-f-period summary"); pg.fill("#uf-von", cell[2][:4] + "-01-01"); pg.dispatch_event("#uf-von", "change"); pg.wait_for_timeout(400); pg.keyboard.press("Escape")      # by hand: a longer period
                 self.assertGreaterEqual(pg.evaluate("UMS.hits"), len(rows))
                 if len(cell[1]) > 1:
-                    pg.click(".uf-ext .chip [data-kat-x]"); pg.wait_for_timeout(400)             # a category taken off
-                    self.assertEqual(len(pg.query_selector_all(".uf-ext .chip")), len(cell[1]) - 1)
+                    pg.click("#uf-f-kats summary"); pg.click("#uf-f-kats .chip [data-kat-x]"); until(pg, "document.querySelectorAll('#uf-f-kats .chip').length === %d" % (len(cell[1]) - 1))       # a category taken off (in its pop-up button: it stays open)
+                    self.assertTrue(pg.evaluate("document.querySelector('#uf-f-kats').open")); pg.keyboard.press("Escape")
                 n_all = pg.evaluate("UMS.total"); pg.click("#uf-chip-x"); pg.wait_for_timeout(400)
-                self.assertIsNone(pg.query_selector(".uf-ext .chip")); self.assertGreater(pg.evaluate("UMS.hits"), len(rows)); self.assertEqual(pg.evaluate("UMS.total"), n_all)
+                self.assertIsNone(pg.query_selector("#uf-f-kats .chip")); self.assertGreater(pg.evaluate("UMS.hits"), len(rows)); self.assertEqual(pg.evaluate("UMS.total"), n_all)
                 # the total row of the heat map: all categories of the expenses as one chip, with those without a category, outgoing only
                 pg.click("#nav a[href='#cashflow']"); pg.wait_for_selector("#cf-heat .cf-heat-n.tot")
                 pg.click("#cf-heat .cf-heat-sep ~ .cf-heat-c[data-hr] >> nth=11"); pg.wait_for_selector("#drawer.open #cftx-page")
                 self.assertTrue(all(v.startswith("-") for v in pg.eval_on_selector_all("#drawer tbody td.num", "e => e.map(x => x.textContent.trim())")))     # outgoing only
                 pg.click("#cftx-page"); pg.wait_for_selector("#uf-von", state="attached")
-                self.assertEqual(len(pg.query_selector_all(".uf-ext .chip")), 1); self.assertIn("Ausgaben gesamt", pg.inner_text(".uf-ext .chip"))
+                self.assertEqual(len(pg.query_selector_all("#uf-f-kats .chip")), 1); self.assertIn("Ausgaben gesamt", pg.eval_on_selector("#uf-f-kats .chip", "e => e.textContent"))
                 self.assertTrue(all(a < 0 for a in pg.evaluate("UMS.transactions.map(u => u.amount)")))
-                pg.click("[data-kat-all]"); pg.wait_for_timeout(300); self.assertIsNone(pg.query_selector(".uf-ext .chip"))
+                pg.click("#uf-f-kats summary"); pg.click("[data-kat-all]"); until(pg, "!document.querySelector('#uf-f-kats .chip')"); pg.keyboard.press("Escape")
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
                 self.assertIsNone(pg.query_selector("#uf-ext"))                                       # every filter always in view
                 pg.click("#uf-f-kats summary"); pg.wait_for_selector("#uf-kat-add")                  # set by hand: a category of MoneyMoney (in its pop-up button)
                 kat = pg.evaluate("document.querySelector('#uf-kats option').value")
-                pg.fill("#uf-kat-add", kat); pg.dispatch_event("#uf-kat-add", "change"); pg.wait_for_selector(".uf-ext .chip"); pg.keyboard.press("Escape")
+                pg.fill("#uf-kat-add", kat); pg.dispatch_event("#uf-kat-add", "change"); pg.wait_for_selector("#uf-f-kats[open] .uf-kchips .chip"); pg.keyboard.press("Escape")
                 self.assertTrue(all(norm(k2) == norm(kat) or norm(k2).startswith(norm(kat) + " / ") for k2 in pg.evaluate("UMS.transactions.map(u => u.category)")))
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
-                self.assertIsNone(pg.query_selector(".uf-ext .chip")); self.assertEqual(pg.input_value("#uf-von"), "")
+                self.assertIsNone(pg.query_selector("#uf-f-kats .chip")); self.assertEqual(pg.input_value("#uf-von"), "")
                 # the amount and "Ohne Beleg" in the first row (the search alone below): the amount with its sign -- Ausgaben sets
                 # the upper limit to 0, from .. to typed (an upper limit below the lower one: swapped), Einnahmen mirrors a range
                 # all below 0, a range across 0 marks "Alle" -- its button says it and stands out, the list and its sum follow,
@@ -7792,15 +7792,16 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('.uf-fb')].map(r => [...r.children].map(c => c.id || c.className).slice(-4))"),
                                  [["uf-f-kats", "uf-f-amount", "uf-ob", "uf-search"]])          # one bar, the search last
                 self.assertIsNone(pg.query_selector(".uf-fb > .seg"))
-                # wide: all filters in the first line, the search below; narrow: what does not fit beside the search -- two lines
-                # either way; an open panel at the end of the line inside the window
+                # wide: all filters and the search in one line, the search in the room left; less room: the search in a line of
+                # its own, as wide as the bar; an open panel at the end of the line inside the window
                 lines = """(() => { const tops = [...document.querySelector('.uf-fb').children].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().top)), at = x => Math.round(document.querySelector(x).getBoundingClientRect().top);
                     return [new Set(tops).size, at('#uf-f-amount') === at('#uf-f-period'), at('#uf-ob') === at('#uf-f-period'), at('#uf-ob') === at('#uf-q')]; })()"""
                 pg.set_viewport_size({"width": 1600, "height": 900}); until(pg, "innerWidth === 1600"); pg.wait_for_timeout(200)
-                self.assertEqual(pg.evaluate(lines), [2, True, True, False])
+                self.assertEqual(pg.evaluate(lines), [1, True, True, True])
                 pg.click("#uf-f-amount summary"); until(pg, "document.querySelector('#uf-f-amount').open")
                 pg.set_viewport_size({"width": 1300, "height": 900}); until(pg, "innerWidth === 1300"); pg.wait_for_timeout(200)
-                self.assertEqual(pg.evaluate(lines)[0], 2); self.assertTrue(pg.evaluate(lines)[3])
+                self.assertEqual(pg.evaluate(lines), [2, True, True, False])
+                self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-search, .uf-search').getBoundingClientRect(), b = document.querySelector('.uf-fb').getBoundingClientRect(); return Math.abs(q.left - b.left) < 2 && Math.abs(q.right - b.right) < 2; })()"))
                 for w in (1300, 1600):          # the amount's panel, opened at the end of the first line: inside the window
                     pg.set_viewport_size({"width": w, "height": 900}); until(pg, "innerWidth === %d" % w); pg.wait_for_timeout(200)
                     pg.evaluate("document.querySelector('#uf-f-amount').open = false"); pg.click("#uf-f-amount summary"); until(pg, "document.querySelector('#uf-f-amount').open")
@@ -7936,6 +7937,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Zahlungsmittel", pg.query_selector("#main").inner_text())
                 # pages not fully tested yet carry "Alpha" in the menu and at the title; the balance sheet does not
                 self.assertTrue(pg.query_selector("#nav a.alpha[href='#planning'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#balance'] .alpha-tag"))
+                self.assertIsNone(pg.query_selector("#nav a[href='#transactions'] .alpha-tag"))          # (tested: no longer alpha)
                 self.assertIsNone(pg.query_selector("#nav a[href='#cashflow'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#categories'] .alpha-tag"))
                 self.assertIsNone(pg.query_selector("#page-title .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#accounts'] .alpha-tag"))
                 self.assertEqual(pg.inner_text("#nav a[href='#accounts'] span"), "Konten & Regeln"); self.assertIsNone(pg.query_selector("#nav a[href='#rules']")); self.assertEqual(pg.inner_text("#nav a[href='#bookings'] span"), "Auto-Buchungen")
@@ -11175,6 +11177,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertIn("12.000,00", pg.inner_text(".ua-row[data-acc='%s']" % giro))
                 self.assertIn("15.000,00", pg.inner_text(".ua-row[data-acc='%s']" % liq))           # the group: its accounts' total
                 self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
+                # the list beside chooses the account: no account menu above; the filters and the search in one row, the search
+                # in the room left (no "?" beside it); the list hidden: the menu back
+                bar = "(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return [Math.round(r('#uf-q').top - r('#uf-f-period summary').top), Math.round(r('#uf-q').width), !!document.querySelector('.uf-search .hq'), Math.round(r('.uf-fb').right - r('#uf-q').right)]; })()"
+                self.assertFalse(pg.is_visible("#uf-konto")); g = pg.evaluate(bar)
+                self.assertEqual(g[0], 0); self.assertGreaterEqual(g[1], 160); self.assertFalse(g[2]); self.assertLessEqual(g[3], 1)
+                pg.dblclick(".ua-split"); until(pg, "document.querySelector('.ums-layout').classList.contains('ua-hidden')")
+                self.assertTrue(pg.is_visible("#uf-konto"))
+                pg.click("#ua-show"); until(pg, "!document.querySelector('.ums-layout').classList.contains('ua-hidden')"); self.assertFalse(pg.is_visible("#uf-konto"))
                 pg.click(".ua-row[data-acc='%s']" % giro); until(pg, "S.uf.account === %r && document.querySelector('#ums-table th.ums-bal')" % giro); quiet(pg)
                 self.assertEqual(pg.input_value("#uf-konto"), giro); self.assertEqual(pg.get_attribute(".ua-row.on", "data-acc"), giro)
                 self.assertFalse(pg.is_visible("#ums-table th.ums-acc"))                                 # one account: no account column
@@ -11187,6 +11197,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click(".ua-row.all"); until(pg, "S.uf.account === ''"); quiet(pg)
                 pg.set_viewport_size({"width": 390, "height": 844}); quiet(pg)
                 self.assertFalse(pg.is_visible(".ums-accounts")); self.assertTrue(pg.is_visible("#uf-konto"))
+                self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q').getBoundingClientRect(), b = document.querySelector('.uf-fb').getBoundingClientRect(); return q.top - b.top < 2 && b.right - q.right < 2 && q.left - b.left < 2; })()"))      # the iPhone: the search on top, as wide as the bar
                 pg.select_option("#uf-konto", giro); pg.wait_for_selector("#ums-table .ums-bal-m"); quiet(pg)            # the balance below the amount
                 self.assertTrue(pg.is_visible("#ums-table .ums-bal-m")); self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), 390)
@@ -11254,6 +11265,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertIsNone(pg.query_selector("#uf-chip-x"))                                              # (an area alone: no filter)
                 acc = pg.get_attribute(".ums-accounts .ua-row:not(.all):not(.grp)", "data-acc")
                 pg.click(".ua-row[data-acc='%s']" % acc); until(pg, "S.uf.account === %r && document.querySelector('#uf-chip-x')" % acc); quiet(pg)
+                # beside the matches, not in the bar: the filters and the search stay in one row
+                self.assertTrue(pg.evaluate("!!document.querySelector('.ums-tools #uf-chip-x') && new Set([...document.querySelector('.uf-fb').children].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().top))).size === 1"))
                 pg.dblclick(".ua-split"); pg.wait_for_timeout(350)
                 self.assertTrue(pg.is_visible("#uf-chip-x"))                                                   # also with the list hidden
                 pg.click("#uf-chip-x"); until(pg, "S.uf.account === '' && !document.querySelector('#uf-chip-x')"); quiet(pg)
@@ -11611,15 +11624,16 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # "as counted" (from a category's count under Cashflow-Positionen) goes with its category: named on the page, gone with
                 # "Filter aufheben", with the category chip, and never asked without a category
                 pg.evaluate("cat => txPanel(CP(cat), {kats: [cat], counted: true, date_from: '', date_to: ''})", cat); pg.wait_for_selector("#tx-page"); pg.click("#tx-page")
-                pg.wait_for_selector("#uf-counted")
+                pg.wait_for_selector("#uf-counted", state="attached")
                 self.assertEqual(pg.evaluate("[S.uf.counted, umsQuery().get('counted'), S.uf.est, S.uf.ext === undefined]"), [True, "1", False, True])
-                self.assertIn("MoneyMoney", pg.inner_text("#uf-counted"))
+                self.assertIn("MoneyMoney", pg.eval_on_selector("#uf-counted", "e => e.textContent"))
                 self.assertEqual(pg.evaluate("[umsQuery(Object.assign({}, S.uf, {kats: null})).get('counted'), umsQuery(Object.assign({}, S.uf, {uncategorized_flag: true})).get('counted')]"), [None, None])
                 pg.click("#uf-chip-x"); until(pg, "!document.querySelector('#uf-counted') && !document.querySelector('#uf-chip-x')")
                 self.assertEqual(pg.evaluate("[S.uf.counted, S.uf.kats, umsQuery().get('counted')]"), [False, None, None])
-                pg.evaluate("cat => { Object.assign(S.uf, {kats: [cat], counted: true}); return route(); }", cat); pg.wait_for_selector("#uf-counted")
-                pg.click("[data-kat-x='0']"); until(pg, "!document.querySelector('#uf-counted')"); self.assertFalse(pg.evaluate("S.uf.counted"))
-                pg.evaluate("cat => { Object.assign(S.uf, {kats: [cat], katsLabel: 'Alle', counted: true}); return route(); }", cat); pg.wait_for_selector("[data-kat-all]")
+                pg.evaluate("cat => { Object.assign(S.uf, {kats: [cat], counted: true}); return route(); }", cat); pg.wait_for_selector("#uf-counted", state="attached")
+                pg.click("#uf-f-kats summary"); pg.click("[data-kat-x='0']"); until(pg, "!document.querySelector('#uf-counted')"); self.assertFalse(pg.evaluate("S.uf.counted"))
+                pg.evaluate("cat => { Object.assign(S.uf, {kats: [cat], katsLabel: 'Alle', counted: true}); return route(); }", cat); pg.wait_for_selector("[data-kat-all]", state="attached")
+                if not pg.evaluate("document.querySelector('#uf-f-kats').open"): pg.click("#uf-f-kats summary")
                 pg.click("[data-kat-all]"); until(pg, "!document.querySelector('[data-kat-all]')"); self.assertFalse(pg.evaluate("S.uf.counted"))
                 # a figure of the cash flow opened on the page starts without it
                 pg.evaluate("cat => { S.uf.counted = true; cfOpenTx({title: 'T', kats: [cat], months: ['2026-10']}, true); }", cat)

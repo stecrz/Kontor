@@ -79,7 +79,7 @@ if (SHELL) {
     .observe(document.body, {subtree: true, attributes: true, attributeFilter: ['disabled']});
 }
 // pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
-const ALPHA_TABS = new Set(['planning', 'properties', 'tax', 'transactions']);
+const ALPHA_TABS = new Set(['planning', 'properties', 'tax']);
 const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_tip')}">${t('alpha')}</em>`;
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
@@ -299,7 +299,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  umsatzfilter: t('h_umsatzfilter'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {inv_rechnung: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -368,7 +368,7 @@ document.addEventListener('click', e => {
 });
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  umsatzfilter: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6611,8 +6611,8 @@ function ucBind(main) {
 }
 
 // the filters as under Kategorisieren, in one bar: area and account (menus), period, categories and amount (pop-up buttons showing
-// what they hold), "ohne Beleg" and the search -- it takes a line of its own unless there is room beside them, what does not fit in
-// the first line stands beside it (the iPhone: the search on top). What is set stands out,
+// what they hold; the categories chosen as chips in theirs), "ohne Beleg", then the search in the room left -- a line of its own,
+// as wide as the bar, where less is left (the iPhone: the search on top). What is set stands out; beside the matches
 // "Filter aufheben" clears it all but the area (the account chosen too)
 const fpop = (id, ex, name, value, help, body, set = false) => `<details class="fpop${set ? ' set' : ''}" id="${id}" data-keep="${id}" ${ex}${keepOpen(id)}><summary title="${esc(name)}" aria-label="${esc(name + ': ' + value)}"><span class="fpop-v">${esc(value)}</span></summary>
   <div class="fpop-p" role="group" aria-label="${esc(name)}"><div class="fpop-h">${esc(name)}${hq(help)}</div>${body}</div></details>`;
@@ -6679,33 +6679,35 @@ function ufBar(f) {
   const period = fpop('uf-f-period', 'data-ex="transactions.period"', t('kz_zeitraum'), kzPeriodValue({from, to}), 'ums_zeitraum',
     `<div class="uf-years">${[''].concat(UMS.years || []).map(y => `<button data-y="${y}" class="${yOn(y) ? 'on' : ''}" aria-pressed="${yOn(y)}">${y || t('alle')}</button>`).join('')}</div>
     <div class="kz-range"><label for="uf-von">${t('kz_von')}</label><input type="date" id="uf-von" value="${esc(from)}"><label for="uf-bis">${t('kz_bis')}</label><input type="date" id="uf-bis" value="${esc(to)}"></div>`, !!(from || to));
+  const x = `<button class="icon ghost" aria-label="${esc(t('entfernen'))}" title="${esc(t('entfernen'))}"`;
+  const chips = f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}${x} data-kat-all="1">✕</button></span>`
+    : (f.kats || []).map((k, i) => `<span class="chip">${esc(CP(k))}${x} data-kat-x="${i}">✕</button></span>`).join('');
   const kats = fpop('uf-f-kats', 'data-ex="transactions.categories"', t('kategorien'), ufKatValue(f), 'ums_kategorien',
     `<input type="text" id="uf-kat-add" list="uf-kats" placeholder="${t('uf_kategorie_hinzu')}" autocomplete="off"><datalist id="uf-kats">${(S.KATS || []).filter(k => !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>
+    ${chips ? `<div class="uf-kchips">${chips}</div>` : ''}${f.counted && f.kats ? `<div class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</div>` : ''}
     <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('uf_nur_ohne_kat')}</label>`, !!(f.kats || f.uncategorized_flag));
-  const menu = (id, all, opts, val, name) => `<label class="fsel${val ? ' set' : ''}"><select id="${id}" aria-label="${esc(name)}" title="${esc(name)}"><option value="">${all}</option>${opts}</select></label>`;
+  const menu = (id, all, opts, val, name) => `<label class="fsel ${id}-w${val ? ' set' : ''}"><select id="${id}" aria-label="${esc(name)}" title="${esc(name)}"><option value="">${all}</option>${opts}</select></label>`;
   return `<div class="toolbar uf-fb">${uaShowBtn()}${menu('uf-ent', t('alle_bereiche'), Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join(''), f.entity, t('bereich'))}
     ${menu('uf-konto', t('uf_alle_konten'), (S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('') + konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join(''), f.account, t('konto_2'))}
     ${period}${kats}${amtPop('uf', 'data-ex="transactions.amount"', 'ums_betrag', ufAmt(f), true)}
     <button id="uf-ob" class="uf-tog${f.ohne_beleg ? ' on' : ''}" aria-pressed="${!!f.ohne_beleg}" title="${esc(t('uf_ohne_beleg_tip'))}">${t('ohne_beleg_2')}</button>
-    <span class="uf-search"><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}">${hq('umsatzfilter')}</span>
-    ${ufSet(f) ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}</div>`;
+    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}"></span></div>`;
 }
 async function vUmsaetze() {
   if (!S.DATA) return noData;
   await Promise.all([loadUms(), loadUmsChart()]);
   const f = S.uf, st = S.STATUS, side = uaGet();
-  // what came with a figure clicked elsewhere, and the categories chosen: named below the bar, each taken off by its ✕
+  // what came with a figure clicked elsewhere (bookings by their ids, a figure of the cash flow): named below the bar, taken off by its ✕
+  // (the categories chosen stand in their pop-up button)
   const ext = (f.ids || f.cfRows ? `<span class="chip">${esc(f.title || '')}<button class="icon ghost" data-ids-x="1" aria-label="${esc(t('entfernen'))}">✕</button></span>` : '')
-    + (f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}<button class="icon ghost" data-kat-all="1" aria-label="${esc(t('entfernen'))}">✕</button></span>`
-      : (f.kats || []).map((k, i) => `<span class="chip">${esc(CP(k))}<button class="icon ghost" data-kat-x="${i}" aria-label="${esc(t('entfernen'))}">✕</button></span>`).join(''))
-    + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '') + (f.counted && f.kats ? `<span class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</span>` : '');
+    + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '');
   let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
   ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
-  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span><span class="sp"></span>
+  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span>${ufSet(f) ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}<span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     <button id="bl-export" class="secondary small">${t('belege_exportieren')}</button>
-    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${umsColsPop()}${hq('belege_ordner')}</div>`;          // the transactions as filtered (all matches, not only those shown)
+    ${xlsxBtn('transactions', `title="${esc(t('uf_excel_tip'))}"`)}${umsColsPop()}${hq('ums_export')}</div>`;          // the transactions as filtered (all matches, not only those shown)
   if (S.sel.size) h += `<div class="banner info" data-ex="transactions.table" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', S.sel.size, `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-clear" class="small secondary">${t('auswahl_aufheben')}</button></div>`;
   h += umsTable(f);
   if (UMS.hits > UMS.transactions.length) h += `<div class="row" style="justify-content:center;margin:12px 0"><button id="ums-more" class="secondary small">${t('ums_weitere', F0(Math.min(UMS_STEP * 5, UMS.hits - UMS.transactions.length)))}</button></div>`;

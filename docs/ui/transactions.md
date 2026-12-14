@@ -2,7 +2,7 @@
 The transactions Kontor read from MoneyMoney (all accounts that belong to an area, booked and pending), newest first, with the
 receipts linked to them in Kontor. The filters at the top apply to the list and to its Excel export; the area switch of the top
 bar does not – the filter "Bereich" does. Receipts are files in Kontor's receipt folder or links to files elsewhere on the Mac;
-MoneyMoney holds no reference to them. Alpha: still being finished.
+MoneyMoney holds no reference to them.
 
 ## transactions.accounts — Konten
 Beside the list where the window is wide enough (not on the iPhone): MoneyMoney's accounts in its order and outline – the accounts
@@ -10,28 +10,25 @@ of the chosen area that belong to an area (only theirs are in the list), hidden 
 balance as MoneyMoney reports it (a depot: its value; an account in another currency: in it, with its code); a group (bold) with
 the total of its accounts below it, in euros, other currencies each with their own total (never converted); "alle Konten" = the
 total of all accounts shown. A click shows only that account's transactions – with the column Saldo – or, on a group, those of all
-accounts below it; the account menu above shows the choice. Its right edge can be dragged wider or narrower (170 px up to half the
+accounts below it (beside the list there is no account menu above; where the list is hidden, the menu shows the choice). Its right edge can be dragged wider or narrower (170 px up to half the
 page; 290 px until dragged) or, dragged far to the left, a double click or Enter on it, hides the list. Hidden, it leaves no edge
 (the filters and the list start below the page's title) and a small button left of the area menu shows it again. Width and whether
 it is hidden are kept on this device.
 
 ## transactions.filters — Filter
-All filters work together; what is set stands out (tinted). First row: Bereich (one area or all), Konto (accounts of the chosen
-area; a group chosen in the account list stands in it too), Zeitraum, Kategorien and Betrag (pop-up buttons, below), "Ohne Beleg"
-(no receipt linked); the search in a line of its own below unless there is room beside them, what does not fit in the first
-line beside it (iPhone: the search on top). Search (every word must fit: name, the whole
+All filters work together; what is set stands out (tinted). One row: Bereich (one area or all), Konto (accounts of the chosen
+area; a group chosen in the account list stands in it too – only while the account list beside is hidden), Zeitraum, Kategorien
+and Betrag (pop-up buttons, below), "Ohne Beleg" (no receipt linked), then the search in the room left – where less is left, in a
+line of its own as wide as the filters (iPhone: the search on top). Search (every word must fit: name, the whole
 purpose, booking text, MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
 ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
 out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
-number in the text); "Filter aufheben" (shown while a filter is set or an account is chosen) clears every filter and the account
-chosen, not the Bereich. Below, only when there is any: chosen categories
-as chips (each with its subcategories); opened from a chart they are set already, a chip "<label> – alle N Kategorien" stands for
-all categories of a cash flow total ("· ohne Kategorie" = transactions without a category in that direction count too); a chip
+number in the text); "Filter aufheben" (beside the matches below, shown while a filter is set or an account is chosen) clears every filter and the account
+chosen, not the Bereich. Below, only when there is any: a chip
 "Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked elsewhere (a cash flow figure, unclear
 transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the figure clicked also counted
 transactions without a category that Kontor estimated into it; this list leaves those out, so its sum can differ from that
-figure. "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten & Regeln →
-Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter aufheben".
+figure.
 
 ## transactions.period — Zeitraum
 The booking dates shown, both days included; the button names them ("2025", "01.03.2025 – 30.06.2025", "Ab …", "Bis …", "Alle Jahre").
@@ -46,7 +43,11 @@ the limits keep to. The button names it: "Alle Beträge", "Ausgaben", "Ausgaben 
 
 ## transactions.categories — Kategorien
 The categories chosen (each with its subcategories), typed or picked from MoneyMoney's categories; the button names one, or how
-many. "Nur ohne Kategorie": only transactions that need a category and have none – transfers between own accounts and accounts
+many. Below the field each chosen one as a chip, taken off by its ✕; opened from a chart they are set already, a chip "<label> –
+alle N Kategorien" stands for all categories of a cash flow total ("· ohne Kategorie" = transactions without a category in that
+direction count too). "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten &
+Regeln → Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter
+aufheben". "Nur ohne Kategorie": only transactions that need a category and have none – transfers between own accounts and accounts
 that need no category are left out; together with categories: those or none.
 
 ## transactions.chart — Kontostand

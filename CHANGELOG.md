@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.77 (2026-12-14 01:10)
+- Umsätze & Belege: Filter und Suche in einer Zeile, Suche rechts
+- Umsätze & Belege: gewählte Kategorien im Kategorienfilter statt eigener Zeile
+- Umsätze & Belege: Konto-Menü nur ohne Kontenliste; „Filter aufheben“ neben der Trefferzahl
+- Umsätze & Belege: kein „?“ an der Suche, kein Alpha mehr
+
 ## 3.18.76 (2026-12-14 00:38)
 - Entwicklung: Test der Umsatzliste liest die Zeilen vor dem Klick
 

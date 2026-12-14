@@ -41,7 +41,7 @@ The difference in one table:
 
 What Kontor writes to MoneyMoney: only the category of the transactions you assign, and bookings into offline accounts according to your rules. Kontor never changes bookings, the category tree or rules in MoneyMoney and never initiates transfers.
 
-**Alpha**: pages shown faded and marked “Alpha” in the menu (currently Planning, Real estate, Tax as well as Transactions & receipts) are usable but not fully tested yet – please double-check the figures there. So is the equity ratio in the balance sheet. All other pages are tested: Overview, Balance sheet, Cash flow, Categorise, Auto bookings, AI assistant, Setup, Accounts & rules (with the booking rules), Settings (with MoneyMoney sync, updates and log) and Help.
+**Alpha**: pages shown faded and marked “Alpha” in the menu (currently Planning, Real estate and Tax) are usable but not fully tested yet – please double-check the figures there. So is the equity ratio in the balance sheet. All other pages are tested: Overview, Balance sheet, Cash flow, Categorise, Transactions & receipts, Auto bookings, AI assistant, Setup, Accounts & rules (with the booking rules), Settings (with MoneyMoney sync, updates and log) and Help.
 
 <a id="setup"></a>
 ## Setup
