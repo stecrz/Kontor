@@ -1011,6 +1011,13 @@ anhängen – nie löschen.
   Fensterknöpfen entfällt in der Mac-App, die Versionsnummer bleibt. Zurück steht jede Seite, wie sie verlassen wurde: so weit
   gescrollt, dieselben Abschnitte aufgeklappt, Umsätze & Belege mit dem Filter dieses Schritts; die App legt dafür nichts im Verlauf
   des Browsers an (Wischen mit zwei Fingern blättert weiter nicht zurück, 3.13.19). (umgesetzt in 3.18.93)
+- **Anmelden mit Face ID ohne Umweg** (Nutzer, 2026-12-14 – „sollte automatisch passieren, und auch bei Klick auf das Symbol
+  funktionieren, ebenso Touch ID am Mac“; Apples zweite Abfrage beim Login „eher nicht, außer es hat einen Sicherheitsvorteil, dann
+  so lassen“; bei Freigaben bleibt die Bestätigung): Face ID fragt beim Öffnen von Kontor, bei der Rückkehr dorthin und nach einer Sperre am Mac von selbst
+  (wie Touch ID am Mac schon), nicht direkt nach dem Sperren mit Absicht; das Symbol über dem Knopf fragt wie der Knopf (Face ID
+  und Touch ID). Apples Fenster „Passkey verwenden“ bleibt: Es ist iOS' eigenes, keine Seite kann es weglassen, und es hat einen
+  Sicherheitsvorteil – Face ID allein bräuchte nur einen Blick aufs iPhone, der Tipp zeigt, dass man sich wirklich anmelden will
+  (und welche Adresse fragt). Aus zwei Tipps wird so einer. (umgesetzt in 3.18.94)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
@@ -1064,7 +1071,8 @@ anhängen – nie löschen.
 ## Am echten Gerät prüfen
 Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen oder echtem Konto abschließend prüfbar:
 - Secure Enclave: Touch ID nach Neustart, „Passwort vergessen“, Datenordner von einem anderen Mac (Daten erst nach Anmeldung, 3.16.83).
-- Zugang vom iPhone (Passkey je iPhone, Face ID für jede Änderung, Tailscale-Prüfung): Passkey sichern, Anmelden, Bestätigen
+- Zugang vom iPhone (Passkey je iPhone, Face ID für jede Änderung, Tailscale-Prüfung): Passkey sichern, Anmelden (fragt Face ID
+  beim Öffnen und bei der Rückkehr von selbst, ohne Tipp in Kontor – Safari ab iOS 17.4), Bestätigen
   (verlangt Safari vorher einen eigenen Tipp, fragt Kontor „Mit Face ID bestätigen?“) – und mit echter Tailscale-App, was
   `lock status`/`serve status` (App Store und Standalone) liefern; getestet bisher mit Software-Passkey und Chromium.
 - Diktieren mit echtem Mikrofon; Sandbox-Profile der Modelle und des Lesers.

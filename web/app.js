@@ -621,16 +621,21 @@ const b64uBytes = v => { const x = String(v || '').replace(/-/g, '+').replace(/_
 const b64uOf = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function sha256Hex(text) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join(''); }
 // (said in Kontor's words: the browser's own message would be English, and technical)
-const pkErr = e => { const n = (e && e.name) || ''; return new Error(t(n === 'NotAllowedError' || n === 'AbortError' ? 'pk_abgebrochen' : n === 'InvalidStateError' ? 'pk_schon_da' : !n || n === 'SecurityError' || n === 'NotSupportedError' ? 'pk_nicht_moeglich' : 'pk_fehler')); };
-async function pkCall(kind, publicKey) {
+// (cancelled: Face ID or the system's window turned down, or the browser refused -- the sign-in Kontor asked by itself stays silent then)
+const pkErr = e => { const n = (e && e.name) || '', no = n === 'NotAllowedError' || n === 'AbortError';
+  const er = new Error(t(no ? 'pk_abgebrochen' : n === 'InvalidStateError' ? 'pk_schon_da' : !n || n === 'SecurityError' || n === 'NotSupportedError' ? 'pk_nicht_moeglich' : 'pk_fehler')); er.cancelled = no; return er; };
+// auto(): true while it was asked without a tap (the sign-in on opening Kontor) -- refused at once, it ends there: the button on
+// the page is the tap (a tap meanwhile made it the tap's own: then as any other)
+async function pkCall(kind, publicKey, auto) {
   if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) throw new Error(t('pk_nicht_moeglich'));
   const run = () => (kind === 'create' ? navigator.credentials.create({publicKey}) : navigator.credentials.get({publicKey}));
   const t0 = Date.now();
+  PK.calls++;          // (one running, a change's Face ID too: the sign-in does not ask beside it -- pkAuto)
   try { return await run(); }
   catch (e) {
-    if (e && e.name === 'NotAllowedError' && Date.now() - t0 < 700) return pkTap(run);          // refused at once: Safari wants a tap of its own first
+    if (e && e.name === 'NotAllowedError' && Date.now() - t0 < 700 && !(auto && auto())) return await pkTap(run);          // refused at once: Safari wants a tap of its own first
     throw pkErr(e);
-  }
+  } finally { PK.calls--; }
 }
 function pkTap(run) {
   return new Promise((resolve, reject) => {
@@ -641,7 +646,7 @@ function pkTap(run) {
     d.addEventListener('click', async e => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       d.remove();
-      if (b.dataset.a !== 'go') { reject(new Error(t('pk_abgebrochen'))); return; }
+      if (b.dataset.a !== 'go') { reject(new Error(b.dataset.lock ? NOT_SIGNED_IN : t('pk_abgebrochen'))); return; }          // (gone with a lock: no note over the sign-in, see toast)
       try { resolve(await run()); } catch (er) { reject(pkErr(er)); }
     });
     $('button[data-a="go"]', d).focus();
@@ -977,6 +982,7 @@ function lockWipe() {
   AUTH.n++;          // what was asked before is old from here on: its answer is not taken (api) -- nor does it ask anything (choose)
   asQuickClose(); if (CTX.close) CTX.close(); TIP.hide();
   $$('.dlg-back [data-v=""], .dlg-back [data-x]').forEach(b => b.click()); $$('.dlg-back').forEach(d => d.remove());          // a question still open: cancelled
+  const pkq = $('#pk-tap button[data-a="no"]'); if (pkq) { pkq.dataset.lock = '1'; pkq.click(); }          // ... "Mit Face ID bestätigen?" too
   $$('#shell input[type="password"], #drawer input[type="password"]').forEach(f => { f.value = ''; });          // typed and not sent: not kept behind the lock
   $('#toast').textContent = ''; $('#toast').classList.add('hidden');
   try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
@@ -1065,19 +1071,22 @@ function showLogin() {
   if (pair) setTimeout(() => { if (!$('#login').contains(document.activeElement)) $('#pair-name').focus(); }, 50);
   else if (!tidMode && !pkMode) setTimeout(() => { if (!$('#login').contains(document.activeElement)) $('#login-pw').focus(); }, 50);   // never move the cursor out of a field being filled
   if (tidMode) tryTouchId(true);     // Touch ID at once, without a click -- only while Kontor is the active window (see tryTouchId)
+  if (pkMode) pkAuto();              // Face ID likewise (see pkAuto)
 }
 const LOGIN = {pw: false, demo: false};      // pw: "Stattdessen Passwort eingeben" gewählt; demo: die Anmeldung öffnet die Demo
 // the link the Mac shows to add this iPhone (#pair=…): taken out of the address at once (it is not kept in the history)
 const PAIR = {token: null, busy: false};
 { const m = /^#pair=([A-Za-z0-9_-]{20,64})$/.exec(location.hash); if (m) { PAIR.token = m[1]; history.replaceState(null, '', location.pathname); } }
 // sign-in with Face ID: the passkey of this iPhone (added at the Mac) -- while the data are open on the Mac
-const PK = {pending: false};
-async function pkLogin() {
-  if (PK.pending) return;
-  PK.pending = true; AUTH.n++; $('#login-err').textContent = '';
+// auto: asked by Kontor itself (pkAuto) -- turned down, the page says nothing; a tap meanwhile makes it the tap's own
+// asked: Face ID asked since the page came into view (by itself or by a tap) -- not again by itself until it goes out of sight
+const PK = {pending: false, auto: false, asked: false, ended: 0, calls: 0};
+async function pkLogin(auto) {
+  if (PK.pending) { if (!auto) PK.auto = false; return; }
+  PK.pending = true; PK.auto = !!auto; PK.asked = true; AUTH.n++; $('#login-err').textContent = '';
   try {
     const o = await api('/api/passkey/options', {});
-    const cred = await pkCall('get', {challenge: b64uBytes(o.challenge), rpId: o.rp_id, userVerification: 'required', timeout: o.timeout});
+    const cred = await pkCall('get', {challenge: b64uBytes(o.challenge), rpId: o.rp_id, userVerification: 'required', timeout: o.timeout}, () => PK.auto);
     const r = cred.response;
     const res = await api('/api/passkey/login', Object.assign({id: b64uOf(cred.rawId), client_data: b64uOf(r.clientDataJSON), auth_data: b64uOf(r.authenticatorData),
       signature: b64uOf(r.signature), user_handle: r.userHandle ? b64uOf(r.userHandle) : ''}, LOGIN.demo ? {demo: true} : {}));
@@ -1086,12 +1095,28 @@ async function pkLogin() {
     S.csrf = res.csrf; await enterApp();
   } catch (e) {
     if (e.data && e.data.need_password) { SESSION.passkey = false; LOGIN.pw = true; showLogin(); }
-    $('#login-err').textContent = e.message;
-  } finally { PK.pending = false; }
+    if (!(PK.auto && e.cancelled)) $('#login-err').textContent = e.message;
+  } finally { PK.pending = false; PK.auto = false; PK.ended = Date.now(); }
 }
-$('#fid-btn').addEventListener('click', pkLogin);
+// Face ID at once, without a tap: on opening Kontor and on coming back to it, once each time -- turned down, the button (or the
+// symbol) asks; not right after locking on purpose. Only on a device that has signed in with its passkey before (else the system
+// would offer passkeys of other devices), and only while the page is in front (Safari asks nothing for a page out of sight).
+// What iOS shows then ("Passkey verwenden") is its own window: no page can leave it out.
+function pkAuto() {
+  if (PK.pending || PK.calls || PK.asked || LOGIN.pw || $('#fid-box').classList.contains('hidden') || document.hidden || !document.hasFocus()) return;
+  PK.asked = true;
+  if (TID.skipNext) { TID.skipNext = false; return; }           // (locked on purpose: not asked again at once -- as Touch ID)
+  let hasKey = false; try { hasKey = LS.get('kontor.passkey') === '1'; } catch (e) {}
+  if (hasKey) pkLogin(true);
+}
+// out of sight (another app, the iPhone locked): coming back asks again -- but not for the system's own window over the page
+// while it asks (or as it closes: turned down, it is not asked again at once). So gone while its window stood open, coming back
+// does not ask: the button does (whether the system hides the page for its window is not known -- never a loop)
+document.addEventListener('visibilitychange', () => { if (document.hidden && !PK.pending && Date.now() - PK.ended > 1500) PK.asked = false; });
+$('#fid-btn').addEventListener('click', () => pkLogin(false));
+$('#fid-box .tid-icon').addEventListener('click', () => pkLogin(false));          // the symbol too
 $('#fid-pw').addEventListener('click', () => { LOGIN.pw = true; $('#login-err').textContent = ''; showLogin(); });
-$('#fid-instead').addEventListener('click', () => { LOGIN.pw = false; $('#login-err').textContent = ''; showLogin(); });
+$('#fid-instead').addEventListener('click', () => { LOGIN.pw = false; PK.asked = true; $('#login-err').textContent = ''; showLogin(); pkLogin(false); });          // (asked by the click itself)
 // adding this iPhone: its name and Kontor's password once, then a passkey with Face ID
 $('#pair-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1110,6 +1135,7 @@ $('#pair-form').addEventListener('submit', async e => {
     try { LS.set('kontor.passkey', '1'); } catch (er) {}
     await offKeyEnsure(pw);
     S.csrf = r.csrf; toast(t('pk_hinzugefuegt'), 4000);
+    try { SESSION = await api('/api/session'); } catch (er) { /* as it was */ }          // (with its passkey now: a lock from elsewhere asks Face ID)
     await enterApp();
   } catch (er) { $('#login-err').textContent = er.message; }
   finally { PAIR.busy = false; $('#pair-btn').disabled = false; }
@@ -1155,6 +1181,7 @@ async function revalidate() {
   if (OFFLINE.mode) { OFFLINE.mode = false; OFFLINE.as_of = null; SESSION = s; S.csrf = s.signed_in ? s.csrf : null; if (s.signed_in) { await enterApp(); } else showLogin(); return; }
   if (!s.signed_in && !loginShown) { SESSION = s; S.csrf = null; showLogin(); }
   else if (!s.signed_in && loginShown && s.touchid && !s.setup_needed) { SESSION = s; tryTouchId(true); }
+  else if (!s.signed_in && loginShown && s.passkey) { SESSION = s; pkAuto(); }          // (Face ID: only where its button stands)
   else if (s.signed_in && loginShown) { SESSION = s; S.csrf = s.csrf; await enterApp(); }
   else if (s.signed_in && IS_LOCAL && !demoOn() && S.csrf) lookMM();
 }
@@ -1184,7 +1211,7 @@ async function loginSubmit() {
     if (r.demo) return demoEnter();
     if (r.passkey_needed) {          // after a restart of the Mac: the password opened the data -- Face ID signs in
       $('#login-pw').value = ''; await offKeyEnsure(pw);
-      SESSION = await api('/api/session'); LOGIN.pw = false; showLogin(); return pkLogin();
+      SESSION = await api('/api/session'); LOGIN.pw = false; PK.asked = true; showLogin(); return pkLogin(false);
     }
     LOGIN.pw = false;
     S.csrf = r.csrf; $('#login-pw').value = ''; $('#login-pw2').value = '';
@@ -1197,6 +1224,7 @@ async function loginSubmit() {
   }
 }
 $('#touchid-btn').addEventListener('click', () => tryTouchId(false));
+$('#tid-box .tid-icon').addEventListener('click', () => tryTouchId(false));          // the symbol too
 $('#lang-sel').addEventListener('change', e => setLang(e.target.value, true));
 $('#pw-instead').addEventListener('click', () => { LOGIN.pw = true; showLogin(); });
 $('#tid-instead').addEventListener('click', () => { LOGIN.pw = false; showLogin(); });
@@ -1394,7 +1422,7 @@ async function enterApp() {
   if (SESSION && SESSION.setup_needed) SESSION = Object.assign({}, SESSION, {setup_needed: false});          // signed in: a password is set -- a lock without a new look at the session (idle) shows the sign-in, not the first start's form
   DEMO_PAGE = demoOn();
   if (DEMO_PAGE) LS.demo = new Map();          // the demo changes nothing kept on this device: what it writes stays in the page's memory
-  WIPE.locked = false; WIPE.owed = null;
+  WIPE.locked = false; WIPE.owed = null; PK.asked = false;          // (signed in: the next lock asks Face ID at once again)
   $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden'); $('#drawer').classList.remove('hidden');
   demoUi();
   // nothing on the page yet (signed in after an update, the service still starting): something that turns, not a dark window

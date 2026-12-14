@@ -3945,7 +3945,8 @@ class LoginTouchIdTest(unittest.TestCase):
         reset_mock(); patch_today()
         old_av, old_ver = auth.touchid_available, auth.touchid_verify
         auth.touchid_available = lambda: True
-        auth.touchid_verify = lambda reason=None, tid="": False          # Dialog abgebrochen
+        asked = []
+        auth.touchid_verify = lambda reason=None, tid="": asked.append(tid) and False          # Dialog abgebrochen (jede Frage gezählt)
         app = App(store, d, bridge_factory=MockBridge)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -3960,6 +3961,16 @@ class LoginTouchIdTest(unittest.TestCase):
                 pg.click("#lock-btn"); pg.wait_for_selector("#login:not(.hidden)")
                 pg.reload(); pg.wait_for_selector("#tid-box:not(.hidden)")
                 self.assertFalse(pg.is_visible("#login-pw")); self.assertTrue(pg.is_visible("#pw-instead"))
+                # the symbol asks as its button does (abgebrochen: each time once more)
+                for el in ("#tid-box .tid-icon", "#touchid-btn"):
+                    pg.wait_for_function("() => !TID.pending"); n = len(asked)
+                    pg.click(el)
+                    for _ in range(200):
+                        if len(asked) > n:
+                            break
+                        pg.wait_for_timeout(25)
+                    self.assertEqual(len(asked), n + 1, el)
+                pg.wait_for_function("() => !TID.pending")
                 pg.click("#pw-instead"); self.assertTrue(pg.is_visible("#login-pw")); self.assertFalse(pg.is_visible("#tid-box"))
                 self.assertTrue(pg.is_visible("#tid-instead"))
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)

@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import os
+import random
 import secrets
 import shutil
 import sys
@@ -2144,6 +2145,7 @@ class BrowserFaceId(unittest.TestCase):
                 remote[0] = True
                 ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
                 ctx.add_init_script("localStorage.setItem('kontor.testRemote', '1')")
+                ctx.add_init_script(SignInPaths.COUNT)
                 phone = ctx.new_page()
                 cdp = ctx.new_cdp_session(phone)
                 cdp.send("WebAuthn.enable")
@@ -2184,12 +2186,51 @@ class BrowserFaceId(unittest.TestCase):
                 phone.wait_for_function("() => window.__r && true")
                 self.assertTrue(phone.evaluate("() => window.__r").startswith("refused"))
                 self.assertEqual(done(), ["test-a"])
+                # a change waiting for its Face ID ("Mit Face ID bestätigen?" open) when Kontor is locked elsewhere: the question
+                # goes with the lock, nothing is taken, no note over the sign-in -- and the sign-in does not ask beside it
+                phone.evaluate("() => { window.__r = api('/api/categories/proposals', {done_items: 'test-c'}).then(r => 'taken', e => 'refused: ' + e.message); }")
+                phone.wait_for_selector("#pk-tap button[data-a='no']")
+                asks = phone.evaluate("() => __pk.asks")
+                app.sessions.drop_all()
+                phone.evaluate("() => api('/api/status').catch(() => null)")
+                phone.wait_for_selector("#fid-box:not(.hidden)")
+                self.assertTrue(phone.evaluate("() => window.__r").startswith("refused"))
+                phone.wait_for_timeout(500)
+                self.assertEqual(phone.evaluate("() => [!!$('#pk-tap'), __pk.asks, __pk.most, PK.calls, PK.pending, $('#toast').classList.contains('hidden')]"),
+                                 [False, asks, 1, 0, False, True])
+                self.assertEqual(done(), ["test-a"])
                 cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": True})
-                # locked, then signed in again with Face ID
+                # locked on purpose, then signed in again with Face ID -- not asked at once after the lock, its button asks
                 phone.evaluate("() => lockNow()")
                 phone.wait_for_selector("#fid-box:not(.hidden)")
                 self.assertFalse(phone.is_visible("#login-pw"))                            # only Face ID once a device is added
+                phone.wait_for_timeout(600)
+                self.assertTrue(phone.evaluate("() => !PK.pending && !$('#login').classList.contains('hidden')"))
                 phone.click("#fid-btn")
+                phone.wait_for_selector("#shell:not(.hidden)")
+                # Kontor opened (locked meanwhile): Face ID at once, without a tap
+                phone.evaluate("() => api('/api/lock', {}).catch(() => null)")
+                phone.reload()
+                phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                # turned down when asked by itself: the page says nothing and offers no window of its own (#pk-tap) -- the
+                # sign-in stays; coming back to Kontor (another app in between) asks again
+                cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": False})
+                phone.evaluate("() => api('/api/lock', {}).catch(() => null)")
+                phone.reload()
+                phone.wait_for_selector("#fid-box:not(.hidden)")
+                phone.wait_for_function("() => PK.asked && !PK.pending")
+                self.assertEqual((phone.query_selector("#pk-tap"), phone.inner_text("#login-err").strip()), (None, ""))
+                self.assertFalse(phone.is_visible("#shell"))
+                cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": True})
+                phone.wait_for_timeout(2500)                                               # (REVAL: the last look at the session longer ago)
+                phone.evaluate("""() => { const away = v => { Object.defineProperty(document, 'hidden', {value: v, configurable: true});
+                                                              document.dispatchEvent(new Event('visibilitychange')); };
+                                         away(true); delete document.hidden; away(false); }""")
+                phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                # the symbol asks as its button does
+                phone.evaluate("() => lockNow()")
+                phone.wait_for_selector("#fid-box:not(.hidden)")
+                phone.click("#fid-box .tid-icon")
                 phone.wait_for_selector("#shell:not(.hidden)")
                 # removed at the Mac: signed out with its next request
                 remote[0] = False
@@ -2242,6 +2283,213 @@ class BrowserFaceId(unittest.TestCase):
             MA.EXPOSURE_WAIT = wait
             srv.shutdown(); srv.server_close()
             shutil.rmtree(d, ignore_errors=True)
+
+
+class SignInPaths(unittest.TestCase):
+    """Signing in on an added iPhone, walked at random (each push two fixed cases, at night as many as fit: nightly.yml): Kontor
+    opened anew, locked on purpose, another app in between, the window coming to the front, the button, the symbol, "Stattdessen
+    Passwort eingeben" and back, Face ID given or turned down, "Nur mit Face ID" on or off, locked elsewhere (at the Mac), a
+    change confirmed with Face ID (where the iPhone may change) -- turned down, its "Mit Face ID bestätigen?" taken, left or
+    locked away. After each step Face ID was asked exactly as often as it should be -- by itself on opening, on coming back and
+    when locked elsewhere (once each time), never right after a lock on purpose, never beside a change's Face ID, never twice at
+    once, never in a loop; asked by itself and turned down, the page says nothing and offers no window of its own; asked by a
+    tap and turned down, it says so (Chromium refuses at once: Kontor's own "Mit Face ID bestätigen?" comes, taken or not);
+    given, Kontor is open; nothing over the sign-in; no script error. A failure names its case and every step:
+    KONTOR_FUZZ_SEED=<number> walks it again (python3 -m pytest -q tests/test_passkeys.py -k sign_in_paths)."""
+
+    # every request to the system for a passkey counted in the page (__pk): how many, how many at once at most
+    COUNT = r"""(() => { const c = navigator.credentials; if (!c) return; const get = c.get.bind(c); window.__pk = {asks: 0, now: 0, most: 0};
+      c.get = o => { __pk.asks++; __pk.now++; __pk.most = Math.max(__pk.most, __pk.now); return get(o).finally(() => { __pk.now--; }); }; })()"""
+    AWAY = r"""() => { const v = h => { Object.defineProperty(document, 'hidden', {value: h, configurable: true}); document.dispatchEvent(new Event('visibilitychange')); };
+      v(true); delete document.hidden; v(false); }"""
+    SETTLED = r"""([n, open]) => window.__pk && __pk.asks >= n && __pk.now === 0 && typeof PK === 'object' && !PK.pending
+      && !$((open ? '#shell' : '#login')).classList.contains('hidden')"""
+
+    def test_random_sign_in_paths(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright missing")
+        import service as MA
+        import fixtures as F
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            try:
+                for seed in F.fuzz_seeds("Anmeldung vom iPhone", "KONTOR_CLICK_SEEDS", 2, []):
+                    with self.subTest(seed=seed), F.case(seed):
+                        log = []
+                        try:
+                            self.walk(b, MA, F, seed, log)
+                        except Exception as e:
+                            raise AssertionError("seed %d: %s\nWeg:\n  %s" % (seed, e, "\n  ".join(log))) from e
+            finally:
+                b.close()
+
+    def walk(self, b, MA, F, seed, log):
+        import test_e2e as E
+        rnd = random.Random(seed)
+        d = tempfile.mkdtemp(prefix="kontor-pkw-")
+        store = F.new_store(d)
+        cfg = E.config_for_test(os.path.join(d, "Belege"))
+        cfg["ui"] = dict(cfg.get("ui") or {}, bind="100.64.1.2", tls_cert="/tmp/tls/%s.crt" % RP, tls_key="/tmp/tls/%s.key" % RP, port=PORT)
+        store.save("config.json", cfg)
+        store.save("state.json", dict(E.ALL_NEW))
+        E.reset_mock()
+        E.patch_today()
+        app = MA.App(store, d, bridge_factory=E.MockBridge)
+        app.tailscale = lambda fresh=False: {"found": False}
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app))
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        app.passkey_site = lambda: ("localhost", "http://localhost:%d" % port)
+        remote = [False]
+        orig = (MA.auth.is_loopback, MA.tls_connection)
+        MA.auth.is_loopback = lambda addr: not remote[0] and addr in ("127.0.0.1", "::1", "localhost")
+        MA.tls_connection = lambda conn: remote[0]
+        ctx = None
+        try:
+            # at the Mac: the password, then the link to add an iPhone
+            mac = b.new_page(viewport={"width": 1360, "height": 900})
+            mac.goto("http://127.0.0.1:%d/" % port)
+            mac.wait_for_selector("#login-pw")
+            mac.fill("#login-pw", "sehr-geheimes-passwort"); mac.fill("#login-pw2", "sehr-geheimes-passwort"); mac.click("#login-btn")
+            mac.wait_for_selector("#shell:not(.hidden)")
+            mac.goto("http://127.0.0.1:%d/#settings/access" % port)
+            mac.wait_for_selector("#dev-add:not([disabled])")
+            mac.click("#dev-add")
+            mac.wait_for_selector(".pair-card .qr svg path")
+            token = mac.get_attribute("#pair-copy", "data-url").split("#pair=")[1]
+            mac.close()
+            # the iPhone: added, signed in
+            remote[0] = True
+            ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            ctx.add_init_script("localStorage.setItem('kontor.testRemote', '1')")
+            ctx.add_init_script(self.COUNT)
+            phone = ctx.new_page()
+            errors = []
+            phone.on("pageerror", lambda e: errors.append(str(e)))
+            cdp = ctx.new_cdp_session(phone)
+            cdp.send("WebAuthn.enable")
+            auth = cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {"protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
+                                                                              "hasUserVerification": True, "isUserVerified": True,
+                                                                              "automaticPresenceSimulation": True}})["authenticatorId"]
+            phone.goto("http://localhost:%d/#pair=%s" % (port, token))
+            phone.wait_for_selector("#pair-form:not(.hidden)")
+            phone.fill("#pair-name", "Testgerät"); phone.fill("#pair-pw", "sehr-geheimes-passwort"); phone.click("#pair-btn")
+            phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+            pk_only = rnd.random() < 0.5
+            if not pk_only:
+                app.devices.set_passkey_only(False)          # (as switched off at the Mac: "Stattdessen Passwort eingeben" there)
+            changes = rnd.random() < 0.5
+            if changes:                                      # ticked "Ändern" at the Mac: each change with Face ID
+                app.devices.set_changes(app.devices.all()[0]["id"], True)
+                phone.reload(); phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
+                phone.wait_for_function("() => S.STATUS && S.STATUS.confirm === true")
+            log.append("Nur mit Face ID: %s, Ändern: %s" % ("an" if pk_only else "aus", "ja" if changes else "nein"))
+            abort = phone.evaluate("() => t('pk_abgebrochen')")
+            # the page as it should be: open, the password form, Face ID given, the line below the sign-in, asked since in view
+            m = {"open": True, "pw": False, "uv": True, "err": "", "asked": False}
+            # at most 8 steps: each asks for a sign-in challenge at most once, and the service gives 10 a minute to an address
+            for step in range(rnd.randint(3, 8)):
+                if m["open"]:
+                    what = rnd.choice(["lock", "lock", "reopen", "away", "focus", "uv", "elsewhere"] + (["change", "change"] if changes else []))
+                elif m["pw"]:
+                    what = rnd.choice(["reopen", "away", "focus", "uv", "back", "back"])
+                else:
+                    what = rnd.choice(["reopen", "away", "focus", "uv", "button", "icon"] + ([] if pk_only else ["pw"]))
+                base = phone.evaluate("() => window.__pk ? __pk.asks : 0")
+                ask = None                                   # "auto": asked by itself; "tap": asked by a tap
+                extra = 0                                    # Face ID asked for a change
+                log.append("%d. %s (%s, Face ID %s%s)" % (step + 1, what, "offen" if m["open"] else "Passwort" if m["pw"] else "Anmeldung",
+                                                          "gegeben" if m["uv"] else "abgelehnt", ", schon gefragt" if m["asked"] else ""))
+                # by itself only where its button stands, not asked since in view: the sign-in drawn (opened, locked) or come back
+                auto = lambda: "auto" if not m["open"] and not m["pw"] and not m["asked"] else None
+                if what == "lock":                           # locked on purpose: not asked at once
+                    phone.evaluate("() => lockNow()")
+                    m.update(open=False, err="", asked=True)
+                elif what == "reopen":                       # Kontor opened anew (locked meanwhile): asked by itself
+                    if m["open"]:
+                        phone.evaluate("() => api('/api/lock', {}).catch(() => null)")
+                    phone.reload()
+                    base = 0
+                    m.update(open=False, pw=False, err="", asked=False)
+                    ask = auto()
+                elif what == "elsewhere":                    # locked at the Mac, seen with the page's next request: asked by itself
+                    app.sessions.drop_all()
+                    phone.evaluate("() => api('/api/status').catch(() => null)")
+                    m.update(open=False, err="")
+                    ask = auto()
+                elif what in ("away", "focus"):              # another app in between, then back / only to the front again
+                    # (the last look at the session longer ago than revalidate waits, the last answer than a window closing takes)
+                    phone.wait_for_function("() => typeof REVAL === 'number' && Date.now() - REVAL > 2200 && Date.now() - PK.ended > 1700", timeout=10000)
+                    if what == "away":
+                        phone.evaluate(self.AWAY)
+                        m["asked"] = False
+                    else:
+                        phone.evaluate("() => window.dispatchEvent(new Event('focus'))")
+                    ask = auto()
+                elif what == "uv":
+                    m["uv"] = not m["uv"]
+                    cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": m["uv"]})
+                elif what in ("button", "icon"):
+                    phone.click("#fid-btn" if what == "button" else "#fid-box .tid-icon")
+                    ask = "tap"
+                elif what == "pw":
+                    phone.click("#fid-pw")
+                    m.update(pw=True, err="")
+                elif what == "back":                         # "Mit Face ID anmelden" below the password: asks at once
+                    phone.click("#fid-instead")
+                    m.update(pw=False, err="")
+                    ask = "tap"
+                elif what == "change":                       # a change from here: Face ID for it
+                    phone.evaluate("() => { window.__c = api('/api/categories/proposals', {done_items: 'walk-%d'}).then(r => 'taken', e => 'refused'); }" % step)
+                    extra = 1
+                    if not m["uv"]:                          # refused at once: Kontor's own window -- taken, left, or locked away
+                        phone.wait_for_selector("#pk-tap button[data-a='no']", timeout=15000)
+                        how = rnd.choice(["go", "no", "lock"])
+                        log.append("   Mit Face ID bestätigen? %s" % {"go": "ja", "no": "abbrechen", "lock": "offen, am Mac gesperrt"}[how])
+                        if how == "lock":                    # the question goes with the lock, the sign-in does not ask beside it
+                            app.sessions.drop_all()
+                            phone.evaluate("() => api('/api/status').catch(() => null)")
+                            m.update(open=False, err="")
+                        else:
+                            phone.click("#pk-tap button[data-a='%s']" % how)
+                            extra += 1 if how == "go" else 0
+                    got_c = phone.evaluate("() => window.__c")
+                    self.assertEqual(got_c, "taken" if m["uv"] else "refused", "the change of step %d" % (step + 1))
+                n = (1 if ask else 0) + extra
+                if ask:
+                    m["asked"] = True
+                if ask and m["uv"]:
+                    m.update(open=True, err="", asked=False)
+                elif ask == "auto":
+                    m["err"] = ""
+                elif ask == "tap":                           # refused at once: Kontor's own window, taken or not
+                    phone.wait_for_selector("#pk-tap button[data-a='no']", timeout=15000)
+                    go = rnd.random() < 0.5
+                    log.append("   Mit Face ID bestätigen? %s" % ("ja" if go else "abbrechen"))
+                    phone.click("#pk-tap button[data-a='%s']" % ("go" if go else "no"))
+                    n += 1 if go else 0
+                    m["err"] = abort
+                phone.wait_for_function(self.SETTLED, arg=[base + n, m["open"]], timeout=30000)
+                phone.wait_for_timeout(400)                  # (nothing more comes after it: no second request, no loop)
+                got = phone.evaluate("""() => ({asks: __pk.asks, most: __pk.most, tap: !!$('#pk-tap'), err: $('#login-err').textContent.trim(),
+                                              open: !$('#shell').classList.contains('hidden'), pw: !$('#login-form').classList.contains('hidden'),
+                                              pending: PK.pending || PK.calls > 0, asked: PK.asked,
+                                              note: !$('#shell').classList.contains('hidden') || $('#toast').classList.contains('hidden')})""")
+                want = {"asks": base + n, "most": min(got["most"], 1), "tap": False, "err": got["err"] if m["open"] else m["err"],
+                        "open": m["open"], "pw": False if m["open"] else m["pw"], "pending": False, "asked": m["asked"], "note": True}
+                if got["open"]:
+                    got["pw"] = False
+                self.assertEqual(got, want, "after step %d (%s)" % (step + 1, what))
+                self.assertEqual(errors, [])
+        finally:
+            if ctx is not None:
+                ctx.close()
+            MA.auth.is_loopback, MA.tls_connection = orig
+            srv.shutdown(); srv.server_close()
+            shutil.rmtree(d, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

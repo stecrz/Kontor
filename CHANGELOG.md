@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.94 (2026-12-14 17:32)
+- iPhone: Face ID fragt beim Öffnen, bei der Rückkehr und nach Sperre am Mac von selbst – kein Tipp auf „Mit Face ID anmelden“ mehr
+- Anmeldung: Klick auf das Face-ID- bzw. Touch-ID-Symbol fragt wie der Knopf
+- iPhone: offene Face-ID-Bestätigung einer Änderung verschwindet beim Sperren
+- Entwicklung: Anmeldung am iPhone in Zufallsfolgen, nachts eigener Job
+
 ## 3.18.93 (2026-12-14 17:17)
 - Navigation: Zurück und Vorwärts – Pfeile vor dem Seitentitel in der App, ⌘[ ⌘], Menü „Gehe zu“
 - Navigation: zurück an dieselbe Stelle – Scroll-Position, offene Abschnitte, Filter unter Umsätze & Belege
