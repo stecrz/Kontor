@@ -4499,7 +4499,21 @@ def random_property(rnd: random.Random) -> dict:
     if rnd.random() < 0.3:
         sale["prepayment_penalty"] = rnd.choice((0, 5000, 80000))
     o["sale"] = sale
+    if rnd.random() < 0.5:                                  # one of them you (drawn last: the earlier draws as they were)
+        o["partners"][rnd.randrange(len(o["partners"]))]["me"] = True
     return o
+
+
+def random_area_partners(rnd: random.Random) -> dict:
+    """The partners a partnership's area may name (Konten & Regeln -> Bereiche): one to six, shares to 100 %, a tax rate or none,
+    you or nobody -- and whether the scenario takes them (partners_from_area: unset, true, false)."""
+    shares = [rnd.randrange(1, 100) for _ in range(rnd.randrange(1, 7))]
+    ps = [round(x * 100 / sum(shares), 2) for x in shares]
+    ps[-1] = round(100 - sum(ps[:-1]), 2)
+    out = [{"name": "Z%d" % i, "share_percent": p, "tax_rate_percent": rnd.choice((None, "", 0, 25, 42, 47.475))} for i, p in enumerate(ps)]
+    if rnd.random() < 0.6:
+        out[rnd.randrange(len(out))]["me"] = True
+    return {"area": {"partners": out}, "from_area": rnd.choice((None, True, False))}
 
 
 class PropertyCalculations(unittest.TestCase):
@@ -4517,9 +4531,24 @@ class PropertyCalculations(unittest.TestCase):
         for seed in F.fuzz_seeds("Immobilienkalkulation"):
             with self.subTest(seed=seed), F.case(seed):
                 o = random_property(random.Random(seed))
+                if seed % 2:          # the partners of its area (a partnership naming them): every year's tax is theirs, you the one marked
+                    a = random_area_partners(random.Random(seed * 31 + 7))
+                    if a["from_area"] is not None:
+                        o["partners_from_area"] = a["from_area"]
+                    given = copy.deepcopy(o)
+                    o = realestate.mit_gesellschaftern(o, a["area"])
+                    self.assertEqual(o, given if a["from_area"] is False else dict(given, partners=realestate.gesellschafter(a["area"])))
                 r = realestate.berechne(o, TODAY)
                 K, J, M = r["figures"], r["years"], r["months"]
                 json.dumps(r, allow_nan=False)
+                ges = o["partners"]
+                rate = lambda g: float(g.get("tax_rate_percent") or 0) / 100.0       # (as the calculation reads it: none, 0)
+                for j in J:
+                    self.assertEqual([(t["name"], t["tax"], t["me"]) for t in j["tax_partners"]],
+                                     [(g["name"], round(-(g["share_percent"] / 100.0) * j["result"] * rate(g), 2), g.get("me") is True) for g in ges])
+                    self.assertEqual(j["tax"], round(sum(t["tax"] for t in j["tax_partners"]), 2))
+                me = [g for g in ges if g.get("me")]
+                self.assertEqual(K["my_share"], round(me[0]["share_percent"] / 100, 6) if me else None)
                 for j in J:
                     cols = j["rent"] + j["costs"] + j["reserve"] + j["interest"] + j["repayment"] + j["special_repayment"]
                     self.assertAlmostEqual(cols + j["distribution"], j["cashflow"], delta=0.015, msg=j["year"])

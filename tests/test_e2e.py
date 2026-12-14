@@ -4046,6 +4046,32 @@ GA_EINGABEN = {          # invented figures (round on purpose): a commercial pro
 class ImmoEngineTests(unittest.TestCase):
     """Kalkulationskern gegen nachgerechnete Werte erfundener Kalkulationen (jaehrliche Zinsabrechnung, Indexmiete, Gesellschafter)."""
 
+    def test_partners_from_the_area(self):
+        """The partners of a property's area (a partnership's, core decides) take the place of the scenario's -- unless it keeps
+        its own (partners_from_area: false) or the area names none; a tax rate left empty: 42 %; a wrong list is named, never
+        left out; you at most once."""
+        import realestate as R
+        area = {"partners": [{"name": "Ich", "share_percent": 70, "tax_rate_percent": "", "me": True}, {"name": "Bert", "share_percent": 30, "tax_rate_percent": 0}]}
+        o = R.mit_gesellschaftern(GA_EINGABEN, area)
+        self.assertEqual(o["partners"], [{"name": "Ich", "share_percent": 70, "tax_rate_percent": 42.0, "me": True}, {"name": "Bert", "share_percent": 30, "tax_rate_percent": 0, "me": False}])
+        self.assertEqual(GA_EINGABEN["partners"][0]["name"], "A")                       # (the given inputs as they were)
+        self.assertIs(R.mit_gesellschaftern(dict(GA_EINGABEN, partners_from_area=False), area)["partners"], GA_EINGABEN["partners"])
+        self.assertIs(R.mit_gesellschaftern(GA_EINGABEN, {"partners": []}), GA_EINGABEN)
+        self.assertIs(R.mit_gesellschaftern(GA_EINGABEN, None), GA_EINGABEN)
+        r = R.berechne(o, date(2026, 1, 1))
+        self.assertEqual(r["figures"]["my_share"], 0.7)
+        y = r["years"][0]
+        self.assertEqual(y["tax_partners"], [{"name": "Ich", "share_result": round(0.7 * y["result"], 2), "tax": round(-0.7 * y["result"] * 0.42, 2), "me": True},
+                                             {"name": "Bert", "share_result": round(0.3 * y["result"], 2), "tax": 0.0, "me": False}])
+        self.assertIsNone(R.berechne(GA_EINGABEN, date(2026, 1, 1))["figures"]["my_share"])
+        bad = R.mit_gesellschaftern(GA_EINGABEN, {"partners": [{"name": "Ich", "share_percent": 60}, {"name": "Bert", "share_percent": 30}]})
+        with self.assertRaisesRegex(ValueError, "ergeben 90.00 %"):
+            R.berechne(bad, date(2026, 1, 1))
+        with self.assertRaisesRegex(ValueError, "nur einer kann „ich“ sein"):
+            R.berechne(dict(GA_EINGABEN, partners=[{"name": "A", "share_percent": 50, "me": True}, {"name": "B", "share_percent": 50, "me": True}]), date(2026, 1, 1))
+        with self.assertRaisesRegex(ValueError, "aus dem Bereich"):
+            R.berechne(dict(GA_EINGABEN, partners_from_area="nein"), date(2026, 1, 1))
+
     def test_parity_with_spreadsheet(self):
         import realestate
         r = realestate.berechne(GA_EINGABEN, TODAY)
@@ -6483,6 +6509,62 @@ class FeatureTests(_AppBase):
         # Datei-Dialoge nur am Mac
         code, r = self.call("/api/file/choose", {"kind": "file"})
         self.assertIn(code, (400, 403))
+
+    def test_partners_kept_in_the_area(self):
+        """A partnership's partners are kept in its area (Konten & Regeln -> Bereiche): every calculation of its properties takes
+        them -- computed, saved, reported, exported --, your share of the area is the row that is you (one at most), a tax rate
+        left empty counts 42 %; a scenario may keep its own list; another form, no area, no list: the scenario's own as before;
+        a wrong list is named when the areas are saved."""
+        import core
+        self.login(); self.run_and_wait()
+        cfg = copy.deepcopy(self.app.config)
+        cfg["areas"] = [{"id": "p", "name": "Privat", "form": "private", "main_area": True, "accounts": [F.uid("priv") + " | Privat"]},
+                        {"id": "g", "name": "Alpha GbR", "form": "asset_partnership", "share": 0.5, "accounts": [F.uid("ga") + " | Alpha GbR"],
+                         "partners": [{"name": "Ich", "share_percent": 60, "tax_rate_percent": 30, "me": True}, {"name": "Bert", "share_percent": 40, "tax_rate_percent": None}]}]
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        g = next(b for b in self.app.config["areas"] if b["id"] == "g")
+        self.assertEqual(g["share"], 0.6)                                    # your share: the row that is you, not the field
+        iid = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": "g"})[1]["property"]["id"]
+        code, r = self.call("/api/properties/calculate", {"inputs": GA_EINGABEN, "id": iid, "without_months": True})
+        self.assertEqual(code, 200)
+        self.assertEqual([(x["name"], x["share_percent"], x["tax_rate_percent"], x["me"]) for x in r["inputs"]["partners"]],
+                         [("Ich", 60, 30, True), ("Bert", 40, 42.0, False)])
+        self.assertEqual(r["figures"]["my_share"], 0.6)
+        for y in r["years"]:
+            res = y["result"]
+            self.assertEqual([(x["name"], x["tax"], x["me"]) for x in y["tax_partners"]],
+                             [("Ich", round(-0.6 * res * 0.30, 2), True), ("Bert", round(-0.4 * res * 0.42, 2), False)])
+            self.assertEqual(y["tax"], round(sum(x["tax"] for x in y["tax_partners"]), 2))
+        # the scenario's own list: chosen, or no property named (the page's calculation without one)
+        mine = self.call("/api/properties/calculate", {"inputs": dict(GA_EINGABEN, partners_from_area=False), "id": iid, "without_months": True})[1]
+        self.assertEqual([x["name"] for x in mine["inputs"]["partners"]], ["A", "B", "C", "D"]); self.assertIsNone(mine["figures"]["my_share"])
+        self.assertEqual([x["name"] for x in self.call("/api/properties/calculate", {"inputs": GA_EINGABEN, "without_months": True})[1]["inputs"]["partners"]], ["A", "B", "C", "D"])
+        self.assertEqual(self.call("/api/properties/calculate", {"inputs": dict(GA_EINGABEN, partners_from_area="ja"), "id": iid})[0], 400)
+        # saved: the report and the workbook take the area's
+        self.assertEqual(self.call("/api/properties", {"action": "calc_save", "id": iid, "calc": {"name": "Basis", "inputs": GA_EINGABEN}})[0], 200)
+        res = core.immo_results(self.app.config, date.today())[iid]
+        self.assertEqual((res["figures"]["my_share"], res["years"][0]["tax"]), (0.6, r["years"][0]["tax"]))
+        code, data, hdr = self.call("/api/export/property.xlsx?id=%s" % iid, raw=True)
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            text = "".join(z.read(n).decode("utf-8") for n in z.namelist() if n.endswith(".xml"))
+        self.assertIn("Gesellschafter Ich (ich)", text); self.assertIn("Gesellschafter Bert", text); self.assertNotIn("Gesellschafter A<", text)
+        # a corporation: its list counts for nothing (the scenario's own), the share stays as given
+        cfg = copy.deepcopy(self.app.config); g = next(b for b in cfg["areas"] if b["id"] == "g")
+        g.update(form="corporation", share=0.25)
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        self.assertEqual(next(b for b in self.app.config["areas"] if b["id"] == "g")["share"], 0.25)
+        self.assertEqual([x["name"] for x in self.call("/api/properties/calculate", {"inputs": GA_EINGABEN, "id": iid})[1]["inputs"]["partners"]], ["A", "B", "C", "D"])
+        # wrong lists: named when the areas are saved (and nothing saved)
+        for partners, want in (([{"name": "Ich", "share_percent": 60, "me": True}, {"name": "Bert", "share_percent": 30}], "ergeben 90.00 % statt 100 %"),
+                               ([{"name": "Ich", "share_percent": 50, "me": True}, {"name": "Bert", "share_percent": 50, "me": True}], "Nur ein Gesellschafter kann „ich“ sein."),
+                               ([{"name": "", "share_percent": 100}], "Jeder Gesellschafter braucht einen Namen."),
+                               ([{"name": "Ich", "share_percent": 100, "tax_rate_percent": 120}], "Der Steuersatz von „Ich“ muss zwischen 0 und 100 % liegen."),
+                               ([{"name": "Ich", "share_percent": 0}, {"name": "Bert", "share_percent": 100}], "Der Anteil von „Ich“ muss über 0 und höchstens 100 % sein.")):
+            cfg = copy.deepcopy(self.app.config); g = next(b for b in cfg["areas"] if b["id"] == "g")
+            g.update(form="asset_partnership", partners=partners)
+            code, r = self.call("/api/config", {"config": cfg}, method="PUT")
+            self.assertEqual(code, 409, partners)
+            self.assertTrue(any(want in f["text"] for f in r["findings"] if f["severity"] == "error"), (want, r))
 
     def test_every_scenario_of_a_property_has_its_own_id(self):
         """Scenarios saved at any moment get ids of their own (count plus clock gave the second one the first one's id when
@@ -8953,6 +9035,19 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["purchase_price"], 1500000)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["amount"], 1200000)
                 self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200}], "always"))
+                # in a partnership's area naming its partners (kept there): the scenario shows them read-only, "ich" marked, and computes
+                # with them; its own list chosen starts as their copy, the area's chosen back shows them again
+                pg.evaluate("""async () => { const c = JSON.parse(JSON.stringify(S.CFG)), a = c.areas.find(b => b.name === 'Alpha GbR');
+                    a.partners = [{name: 'Ich', share_percent: 40, tax_rate_percent: 42, me: true}, {name: 'Bert', share_percent: 60, tax_rate_percent: null}];
+                    await api('/api/config', {config: c, anyway: true}, 'PUT'); }""")
+                pg.select_option("#im-bereich", label="Alpha GbR"); pg.wait_for_selector("#im-ges.im-ges-ro")
+                ro = pg.inner_text("#im-ges")
+                self.assertTrue(all(x in ro for x in ("Ich", "ich", "Bert", "42", "60")), ro)
+                self.assertEqual(pg.input_value("select[data-p='partners_from_area']"), "true")
+                until(pg, "(IM.res && IM.res.inputs.partners.map(g => g.name).join()) === 'Ich,Bert'")
+                pg.select_option("select[data-p='partners_from_area']", "false"); pg.wait_for_selector("#im-ges input[data-p='partners.1.name']")
+                self.assertEqual((pg.input_value("input[data-p='partners.0.name']"), pg.input_value("input[data-p='partners.1.share_percent']"), pg.input_value("input[data-p='partners.1.tax_rate_percent']")), ("Ich", "60", "42"))
+                pg.select_option("select[data-p='partners_from_area']", "true"); pg.wait_for_selector("#im-ges.im-ges-ro")
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_immobilie.png"), full_page=True)
                 pg.click(".tabs button[data-t='years']"); pg.wait_for_timeout(500)
                 self.assertIn("Restschuld", pg.query_selector("#main").inner_text())
@@ -12902,6 +12997,29 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.emulate_media(color_scheme="light"); until(pg, "document.documentElement.dataset.theme === 'light'")
                 self.assertEqual(pg.input_value(alpha + " .b-name"), "Vermietung Musterweg"); self.assertTrue(pg.evaluate("DIRTY.on"))
                 saved = pg.evaluate("collectBereiche().areas[1]"); self.assertEqual((saved["form"], saved["kind"], saved["share"]), ("asset_partnership", "company", 0.4))
+                # ... a partnership's partners: rows added, you marked -- your share follows that row (the field locked, "ich" once);
+                # an empty row is not saved; another form hides the list and frees the field, the form chosen back locks it again
+                g = lambda n, f: "%s .b-g:nth-child(%d) %s" % (alpha, n, f)
+                self.assertTrue(pg.is_visible(alpha + " .b-ges-add")); self.assertEqual(pg.query_selector_all(alpha + " .b-g"), [])
+                pg.click(alpha + " .b-ges-add"); pg.click(alpha + " .b-ges-add"); pg.click(alpha + " .b-ges-add")
+                pg.fill(g(1, ".b-g-name"), "Ich"); pg.fill(g(1, ".b-g-anteil"), "60"); pg.check(g(1, ".b-g-ich"))
+                self.assertEqual(pg.input_value(alpha + " .b-anteil"), "60"); self.assertTrue(pg.is_disabled(alpha + " .b-anteil"))
+                pg.fill(g(2, ".b-g-name"), "Bert"); pg.fill(g(2, ".b-g-anteil"), "40"); pg.fill(g(2, ".b-g-steuer"), "30")
+                pg.check(g(2, ".b-g-ich"))
+                self.assertFalse(pg.is_checked(g(1, ".b-g-ich"))); self.assertEqual(pg.input_value(alpha + " .b-anteil"), "40")
+                pg.uncheck(g(2, ".b-g-ich")); self.assertFalse(pg.is_disabled(alpha + " .b-anteil"))
+                pg.check(g(1, ".b-g-ich")); pg.fill(g(1, ".b-g-anteil"), "65"); self.assertEqual(pg.input_value(alpha + " .b-anteil"), "65")
+                pg.fill(g(1, ".b-g-anteil"), "60")
+                self.assertEqual(pg.get_attribute(g(2, ".b-g-del"), "aria-label"), "Gesellschafter Bert entfernen")
+                saved = pg.evaluate("collectBereiche().areas[1]")
+                self.assertEqual((saved["share"], saved["partners"]), (0.6, [{"name": "Ich", "share_percent": 60, "tax_rate_percent": None, "me": True},
+                                                                            {"name": "Bert", "share_percent": 40, "tax_rate_percent": 30}]))
+                pg.click(g(3, ".b-g-del")); self.assertEqual(len(pg.query_selector_all(alpha + " .b-g")), 2)
+                pg.select_option(alpha + " .b-art", "corporation")
+                self.assertFalse(pg.is_visible(alpha + " .b-ges-add")); self.assertFalse(pg.is_disabled(alpha + " .b-anteil"))
+                pg.select_option(alpha + " .b-art", "asset_partnership")
+                self.assertTrue(pg.is_visible(alpha + " .b-ges-add")); self.assertTrue(pg.is_disabled(alpha + " .b-anteil"))
+                self.assertEqual(pg.evaluate("collectBereiche().areas[1].partners.length"), 2)
                 pg.click("#add-bereich"); new = "#bereiche .item:last-child"
                 pg.fill(new + " .b-name", "Neue Holding GmbH"); self.assertEqual(pg.input_value(new + " .b-art"), "corporation")
                 pg.fill(new + " .b-name", "Muster GmbH & Co. KG"); self.assertEqual(pg.input_value(new + " .b-art"), "trading_partnership")

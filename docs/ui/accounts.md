@@ -25,9 +25,17 @@ areas each top-level group in MoneyMoney is proposed as one. Fields of each area
   the tax overview.
 - **Anteil** (companies only, %): the user's share of the company. Kontor values the participation with it (share × the
   company's net worth) and the tax overview takes this part of the result. Empty: tax 100 %, the participation is not valued.
+- **Gesellschafter** (partnerships only): below.
 - **Konten / Gruppen**: the tree of MoneyMoney; a ticked group includes every account below it, also ones created later (shown
   ticked and locked). An account in no area counts nowhere.
 ▲ ▼ set the order of the areas in the area switch at the top of the pages. "Entfernen" deletes an area (not its accounts).
+
+### accounts.areas.partners — Gesellschafter
+Shown for the two "Personengesellschaft" forms: one row per partner – name, share %, tax rate % (empty: 42 %) and "ich" (the
+user's row, at most one). The calculations of the area's properties take this list (kept only here, the same for every
+scenario). The row "ich" sets **Anteil** (the field then shows it, locked). Saving names a list whose shares do not add up to
+100 %, a row without a name, a share not above 0 and at most 100 %, a tax rate outside 0–100 %, or "ich" twice. Kept while
+another form is chosen, but it counts only for a partnership.
 
 ## accounts.accounts — Konten
 One row per account of MoneyMoney (no groups): its area, balance-sheet position, source of its history, online/offline,

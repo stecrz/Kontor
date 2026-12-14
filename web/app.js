@@ -210,6 +210,7 @@ const H = {
   main_area: t('es_gibt_genau_einen_hauptbereich'),
   share: t('dein_anteil_an_dieser_gesellschaft'),
   rechtsform: t('h_rechtsform'),
+  b_ges: t('h_b_ges'),
   gruppenwahl: t('eine_gruppe_waehlen_heisst_alle'),
   anzeige: t('nach_aktivitaet_standard_blendet_ein'),
   position_kurz: t('wo_das_konto_in_der'),
@@ -286,6 +287,7 @@ const H = {
   immo_faellig: t('endfaellige_darlehen_bei_faelligkeit_z'),
   immo_abziehbar: t('zinsen_nicht_abziehbarer_darlehen_z'),
   immo_ges: t('gesellschafter_mit_gewinnanteil_und_pe'),
+  immo_ges_quelle: t('h_immo_ges_quelle'),
   immo_aussch: t('bei_positivem_ergebnis_schuettet_die'),
   immo_wert: t('angenommene_wertentwicklung_des_objekt'),
   immo_verkauf: t('optional_verkaufsjahr_fuer_die_irr'),
@@ -310,8 +312,8 @@ const H = {
   ums_export: t('h_ums_export'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
-  area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
+const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+  area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
   cf_operativ: 'cash-flow', cf_invest: 'cash-flow', cf_finanz: 'cash-flow', cf_unklar: 'cash-flow', cf_wert: 'cash-flow',
@@ -2401,8 +2403,32 @@ function bereichForm(b, i) {
     <label>${t('rechtsform_0', hq('rechtsform'))}</label><div class="row tight"><select class="b-art" aria-label="${esc(t('rechtsform'))}"${saved ? ' data-touched="1"' : ''}><option value="" disabled ${form ? '' : 'selected'}>${t('rechtsform_waehlen')}</option>${FORMS.map(f => `<option value="${f}" ${form === f ? 'selected' : ''}>${t(`form_${f}`)}</option>`).join('')}</select>${saved && !kept ? ` <span class="tag b-proposed">${t('vorschlag_tag')}</span>` : ''}</div>
     <label>${t('hauptbereich_0', hq('main_area'))}</label><label class="chk"><input type="radio" name="b-haupt" class="b-haupt" ${b.main_area ? 'checked' : ''}> ${b.main_area ? t('ja') : t('nein')}</label>
     <label class="b-anteil-row ${form === 'private' ? 'hidden' : ''}">${t('anteil_0', hq('share'))}</label><div class="row tight b-anteil-row ${form === 'private' ? 'hidden' : ''}"><input type="number" step="0.01" min="0" max="100" class="b-anteil" value="${pct}" placeholder="100" style="width:110px"> %</div>
+    <label class="top b-ges-row ${partnership(form) ? '' : 'hidden'}">${t('gesellschafter_0', hq('b_ges'))}</label><div class="b-ges-row ${partnership(form) ? '' : 'hidden'}" data-ex="accounts.areas.partners"><div class="b-ges">${(b.partners || []).map(bGesRow).join('')}</div><button class="small secondary b-ges-add">${t('gesellschafter_hinzufuegen')}</button></div>
     <label class="top">${t('konten_gruppen_0', hq('gruppenwahl'))}</label><div class="list b-konten" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${rows.join('')}</div>
   </div></div><div class="b-side"><div class="b-mvs"><button class="secondary small b-mv" data-d="-1" title="${t('nach_oben')}">▲</button><button class="secondary small b-mv" data-d="1" title="${t('nach_unten')}">▼</button></div><button class="danger small del">${t('entfernen')}</button></div></div>`;
+}
+// a partnership's partners (Konten & Regeln -> Bereiche): the property calculations of the area take them from here; the row that
+// is you sets your share (the field "Anteil" shows it, locked)
+const partnership = f => f === 'asset_partnership' || f === 'trading_partnership';
+const numOrNull = v => { const x = parseFloat(v); return String(v).trim() === '' || !isFinite(x) ? null : x; };
+const bGesRow = g => `<div class="row tight b-g"><label class="im-ges-f"><span>${t('name')}</span><input type="text" class="b-g-name" value="${esc(g.name || '')}" maxlength="200" style="width:150px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" min="0" max="100" class="b-g-anteil" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" min="0" max="100" class="b-g-steuer" value="${esc(g.tax_rate_percent ?? '')}" placeholder="42" style="width:90px"></label><label class="chk small" title="${esc(t('b_ges_ich_tip'))}"><input type="checkbox" class="b-g-ich" ${g.me ? 'checked' : ''}> ${t('b_ges_ich')}</label><button class="ghost small b-g-del" aria-label="${esc(t('b_ges_entfernen', g.name || ''))}" title="${esc(t('entfernen'))}">✕</button></div>`;
+function bGesSync(it) {
+  const me = $$('.b-g', it).find(r => $('.b-g-ich', r).checked), inp = $('.b-anteil', it); if (!inp) return;
+  const lock = !!me && partnership($('.b-art', it).value);
+  if (lock) inp.value = $('.b-g-anteil', me).value;
+  inp.disabled = lock; inp.title = lock ? t('b_anteil_aus_liste') : '';
+}
+function bindBereichGes(box) {
+  box.addEventListener('click', e => {
+    const add = e.target.closest('.b-ges-add'), del = e.target.closest('.b-g-del'), it = e.target.closest('.item'); if (!it) return;
+    if (add) { $('.b-ges', it).insertAdjacentHTML('beforeend', bGesRow({name: '', share_percent: '', tax_rate_percent: ''})); $('.b-ges .b-g:last-child .b-g-name', it).focus(); }
+    if (del) { del.closest('.b-g').outerHTML = ''; bGesSync(it); }
+  });
+  box.addEventListener('change', e => { const c = e.target, it = c.closest('.item'); if (!it || !c.classList.contains('b-g-ich')) return;
+    if (c.checked) $$('.b-g-ich', it).forEach(x => { if (x !== c) x.checked = false; }); bGesSync(it); });         // you: one row at most
+  box.addEventListener('input', e => { const c = e.target, it = c.closest('.item'); if (!it) return;
+    if (c.classList.contains('b-g-anteil')) bGesSync(it);
+    if (c.classList.contains('b-g-name')) $('.b-g-del', c.closest('.b-g')).setAttribute('aria-label', t('b_ges_entfernen', c.value.trim())); });   // (its name for VoiceOver as typed)
 }
 function bereichMvState() { const its = $$('#bereiche .item'); its.forEach((it, i) => { const [up, dn] = $$('.b-mv', it); if (up) up.disabled = i === 0; if (dn) dn.disabled = i === its.length - 1; }); }
 // the tree scrolls in its box (all of MoneyMoney's accounts, for every area): an area's own accounts in view when it is drawn --
@@ -2422,7 +2448,9 @@ function bindBereichKonten(main) {
   }));
   // (every area's label follows, also one added after the page was drawn: main is then only the new one)
   $$('.b-haupt', main).forEach(r => r.addEventListener('change', () => $$('#bereiche .b-haupt').forEach(x => { x.parentElement.lastChild.textContent = ' ' + t(x.checked ? 'ja' : 'nein'); })));
-  const anteilSichtbar = it => $$('.b-anteil-row', it).forEach(x => x.classList.toggle('hidden', $('.b-art', it).value === 'private'));
+  const anteilSichtbar = it => { $$('.b-anteil-row', it).forEach(x => x.classList.toggle('hidden', $('.b-art', it).value === 'private'));
+    $$('.b-ges-row', it).forEach(x => x.classList.toggle('hidden', !partnership($('.b-art', it).value))); bGesSync(it); };
+  (main.classList.contains('item') ? [main] : $$('#bereiche .item', main)).forEach(bGesSync);
   $$('.b-name', main).forEach(inp => inp.addEventListener('input', () => { const it = inp.closest('.item'), sel = $('.b-art', it); if (sel && !sel.dataset.touched) { sel.value = guessForm(inp.value); anteilSichtbar(it); } }));
   $$('.b-art', main).forEach(sel => sel.addEventListener('change', () => { sel.dataset.touched = '1'; const it = sel.closest('.item'); anteilSichtbar(it); const p = $('.b-proposed', it); if (p) p.remove(); }));
 }
@@ -2431,6 +2459,9 @@ function collectBereiche() {
   cfg.areas = $$('#bereiche .item').map(it => ({ id: $('.b-id', it).value.trim() || ('b-' + Math.random().toString(36).slice(2, 10)), name: $('.b-name', it).value.trim(),
     form: $('.b-art', it).value, kind: $('.b-art', it).value === 'private' ? 'private' : 'company', main_area: $('.b-haupt', it).checked,
     share: $('.b-art', it).value === 'private' || $('.b-anteil', it).value === '' ? null : Math.round(parseFloat($('.b-anteil', it).value) * 100) / 10000, active: true,
+    // (kept also while another form is chosen: it counts only for a partnership, and is there again when you choose one back)
+    partners: $$('.b-g', it).map(r => ({name: $('.b-g-name', r).value.trim(), share_percent: numOrNull($('.b-g-anteil', r).value), tax_rate_percent: numOrNull($('.b-g-steuer', r).value), ...($('.b-g-ich', r).checked ? {me: true} : {})}))
+      .filter(g => g.name || g.share_percent != null),
     // an account given its area under Konten (locked here): in its area, and wherever it was listed before -- kept as it was
     accounts: $$('.b-k', it).filter(c => c.dataset.fixed ? c.checked || c.dataset.listed : c.checked && !c.disabled).map(c => c.value) }));
   if (cfg.areas.length && !cfg.areas.some(b => b.main_area)) cfg.areas[0].main_area = true;
@@ -6288,6 +6319,8 @@ function vImmoKalk(im, k) {
     <button id="im-kalk-new" class="small secondary">${kalks.length ? t('als_neues_szenario_kopieren') : t('kalkulation_anlegen')}</button>${k && !k.active ? `<button id="im-kalk-aktiv" class="small secondary" title="${esc(t('das_aktive_szenario_gilt_fuer'))}">${t('als_aktiv_setzen')}</button>` : ''}${k ? `<button id="im-kalk-del" class="small danger">${t('szenario_loeschen')}</button>` : ''}</div>`;
   if (!IM.edit) return h + `<div class="note">${t('noch_keine_kalkulation_kalkulation_anl')}</div>`;
   const e = IM.edit;
+  // a partnership naming its partners (Konten & Regeln -> Bereiche): the scenario takes them from there, unless it keeps its own
+  const ab = areaPartners(im), fromArea = !!ab && e.partners_from_area !== false;
   const inp = (path, label, type = 'number', opts = {}) => { let v = get(e, path); if (type === 'month' && v) v = String(v).slice(0, 7); const attrs = Object.entries(opts).filter(([a]) => a !== 'hq').map(([a, b]) => `${a}="${b}"`).join(' '); return `<label>${label}${opts.hq ? hq(opts.hq) : ''}</label><input type="${type}" data-p="${path}" value="${v == null ? '' : esc(v)}" ${attrs}>`; };
   const sel = (path, label, options, hqk) => `<label>${label}${hqk ? hq(hqk) : ''}</label><select data-p="${path}">${options.map(([v, l]) => `<option value="${v}" ${String(get(e, path) ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   h += `<div class="immo-grid" data-ex="properties.calc"><div class="card" data-ex="properties.calc.inputs"><h3>${t('eingaben')} <span class="muted" style="text-transform:none;letter-spacing:0">${t('szenario_0', esc(k ? k.name : t('neu')))}</span></h3><div class="immo-form">
@@ -6304,7 +6337,7 @@ function vImmoKalk(im, k) {
     ${inp('rent.index.cpi_base', t('vpi_bei_letzter_anpassung'), 'number', {step: '0.1'})}${inp('rent.index.cpi_current', t('vpi_aktuell'), 'number', {step: '0.1'})}${inp('rent.index.cpi_increase_percent', t('vpi_annahme_p_a'), 'number', {step: '0.1'})}${inp('rent.index.factor', t('weitergabe_faktor_01'), 'number', {step: '0.05'})}${inp('rent.index.threshold_percent', t('schwelle'), 'number', {step: '0.5'})}${inp('rent.index.increase_percent', t('feste_steigerung_p_a'), 'number', {step: '0.1'})}
     <h4>${t('kosten')}</h4>
     ${inp('costs.non_recoverable_pa', t('nicht_umlagefaehig_p_a'), 'number', {step: '10', hq: 'immo_kosten'})}</div><div id="im-kposten">${((e.costs || {}).items || []).map((x, i) => `<div class="row tight" data-kp="${i}"><label class="im-ges-f"><span>${t('im_kostenposten')}</span><input type="text" data-p="costs.items.${i}.name" value="${esc(x.name || '')}" maxlength="200" style="width:160px"></label><label class="im-ges-f"><span>${t('im_betrag_pa')}</span><input type="number" step="10" data-p="costs.items.${i}.amount_pa" value="${esc(x.amount_pa ?? '')}" style="width:110px"></label><button class="ghost small im-kp-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('im_kostenposten_entfernen', x.name || ''))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-kp-add" class="small secondary" title="${esc(t('im_kostenposten_tip'))}">${t('im_kostenposten_hinzu')}</button></div><div class="immo-form">${inp('costs.reserve_pa', t('ruecklage_p_a'), 'number', {step: '10', hq: 'immo_ruecklage'})}${sel('costs.increase', t('steigerung'), [['cpi', t('mit_vpi')], ['percent', t('fester_satz')], ['none', t('keine_wahl')]])}${inp('costs.increase_percent', t('fester_satz_p_a'), 'number', {step: '0.1'})}
-    <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4></div><div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><label class="im-ges-f"><span>${t('name')}</span><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" style="width:140px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" style="width:110px"></label><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>
+    <h4>${t('gesellschafter_0', hq('immo_ges'))}</h4>${ab ? sel('partners_from_area', t('im_ges_quelle'), [['true', t('im_ges_aus_bereich', esc(ab.name))], ['false', t('im_ges_eigene')]], 'immo_ges_quelle') : ''}</div>${fromArea ? `<div id="im-ges" class="im-ges-ro"><table class="plain"><thead><tr><th>${t('name')}</th><th class="num">${t('anteil_3')}</th><th class="num">${t('steuersatz')}</th></tr></thead><tbody>${ab.partners.map(g => `<tr><td>${esc(g.name || '')}${g.me ? ` <span class="tag">${t('b_ges_ich')}</span>` : ''}</td><td class="num">${g.share_percent == null ? '–' : FN(g.share_percent)}</td><td class="num">${FN(g.tax_rate_percent ?? 42)}</td></tr>`).join('')}</tbody></table><a href="#accounts/areas" class="small">${t('im_ges_bearbeiten')}</a></div>` : `<div id="im-ges">${(e.partners || []).map((g, i) => `<div class="row tight" data-g="${i}"><label class="im-ges-f"><span>${t('name')}</span><input type="text" data-p="partners.${i}.name" value="${esc(g.name || '')}" style="width:140px"></label><label class="im-ges-f"><span>${t('anteil_3')}</span><input type="number" step="0.01" data-p="partners.${i}.share_percent" value="${esc(g.share_percent ?? '')}" style="width:90px"></label><label class="im-ges-f"><span>${t('steuersatz')}</span><input type="number" step="0.001" data-p="partners.${i}.tax_rate_percent" value="${esc(g.tax_rate_percent ?? '')}" style="width:110px"></label><button class="ghost small im-ges-del" data-i="${i}" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('')}</div><div class="row tight"><button id="im-ges-add" class="small secondary">${t('gesellschafter_hinzufuegen')}</button></div>`}
     <div class="immo-form">${inp('distribution_percent', t('ausschuettung_des_ergebnisses'), 'number', {step: '1', hq: 'immo_aussch'})}${sel('tax_refund_in_cashflow', t('steuererstattung_im_cashflow'), [['true', t('ja')], ['false', t('nein')]])}
     <h4>${t('wert_verkauf')}</h4>${inp('appreciation_percent', t('wertentwicklung_p_a'), 'number', {step: '0.1', hq: 'immo_wert'})}${inp('sale.year', t('verkaufsjahr_optional'), 'number', {step: '1', hq: 'immo_verkauf'})}${inp('sale.costs_percent', t('verkaufskosten'), 'number', {step: '0.1'})}${inp('sale.price_factor', t('im_verkaufsfaktor'), 'number', {step: '0.5', min: '0', placeholder: esc(t('im_verkaufsfaktor_leer')), hq: 'immo_verkaufsfaktor'})}${inp('sale.prepayment_penalty', t('im_vorfaelligkeit'), 'number', {step: '100', min: '0'})}${sel('sale.tax_rule', t('im_verkauf_steuer'), [['private', t('im_verkauf_privat')], ['always', t('im_verkauf_immer')]], 'immo_verkauf_steuer')}</div>
     <h4 style="margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">${t('finanzierung')}</h4><div id="im-loans">${(e.loans || []).map((l, i) => loanBox(l, i, im)).join('')}</div><div class="row tight"><button id="im-loan-add" class="small secondary">${t('darlehen_hinzufuegen')}</button></div>
@@ -6312,6 +6345,7 @@ function vImmoKalk(im, k) {
     <div id="im-result">${IM.res ? immoResultHtml(IM.res) : `<div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div>`}</div></div>`;
   return h;
 }
+const areaPartners = im => { const b = (S.CFG.areas || []).find(x => x.id === im.area); return b && partnership(b.form) && (b.partners || []).length ? b : null; };
 function loanBox(l, i, im) {
   const p = k => `loans.${i}.${k}`;
   const v = k => l[k] == null ? '' : esc(l[k]);
@@ -6403,7 +6437,7 @@ function vImmoDokumente(im) {
 }
 async function immoCalc() {
   if (!IM.edit) return;
-  try { IM.res = await api('/api/properties/calculate', {inputs: IM.edit, without_months: true}); const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er) er.innerHTML = ''; }
+  try { IM.res = await api('/api/properties/calculate', {inputs: IM.edit, id: (IM.editFor || '').split('|')[0], without_months: true}); const el = $('#im-result'); if (el) { el.innerHTML = immoResultHtml(IM.res); immoChartFit(); } const er = $('#im-err'); if (er) er.innerHTML = ''; }
   catch (e) { const el = $('#im-err'); if (el) el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 // "Neue Investition": its kinds as a menu -- a property with its calculation, any other kind with what it is made of; named first
@@ -6469,7 +6503,8 @@ function bindImmo(main) {
   const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   // its fields: saved with every change (leaving a field, a switch, a choice)
   for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-notiz', 'notes']]) {
-    const el = $(sel, main); if (el) el.addEventListener('change', () => invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}));
+    // (another area: perhaps other partners -- the result anew)
+    const el = $(sel, main); if (el) el.addEventListener('change', () => { if (f === 'area') IM.res = null; invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }
   bindParts(main, id, {accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []});
   const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', e => { IM.kalk = e.target.value; IM.edit = null; route(); });
@@ -6497,6 +6532,9 @@ function bindImmo(main) {
   $$('.im-loan-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.loans.splice(+b.dataset.i, 1); IM.res = null; route(); }));
   const kpa = $('#im-kp-add', main); if (kpa) kpa.addEventListener('click', () => { IM.edit.costs = IM.edit.costs || {}; (IM.edit.costs.items = IM.edit.costs.items || []).push({name: '', amount_pa: 0}); route(); });
   $$('.im-kp-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.costs.items.splice(+b.dataset.i, 1); IM.res = null; route(); }));  // (a removed row: the result anew)
+  // its own list chosen: it starts as a copy of the area's (to change for this scenario only)
+  const gq = $('[data-p="partners_from_area"]', main); if (gq) gq.addEventListener('change', () => { const ab = areaPartners(im);
+    if (IM.edit.partners_from_area === false && ab) IM.edit.partners = ab.partners.map(g => ({name: g.name, share_percent: g.share_percent, tax_rate_percent: g.tax_rate_percent ?? 42})); IM.res = null; route(); });
   const ga = $('#im-ges-add', main); if (ga) ga.addEventListener('click', () => { IM.edit.partners = IM.edit.partners || []; IM.edit.partners.push({name: '', share_percent: 0, tax_rate_percent: 42}); route(); });
   $$('.im-ges-del', main).forEach(b => b.addEventListener('click', () => { IM.edit.partners.splice(+b.dataset.i, 1); IM.res = null; route(); }));
   const cb = $('#im-calc', main); if (cb) cb.addEventListener('click', immoCalc);
@@ -9483,7 +9521,7 @@ const guarded = () => GUARDED.includes(S.tab + (S.sub ? '/' + S.sub : ''));
   const main = $('#main');
   const mark = e => { if (!guarded() || e.target.closest('#hi-preview, .toolbar, .rules-page, .sync-table, .ab-sel, .pw-form') || e.target.id === 'k-show-inactive') return; DIRTY.on = true; };
   main.addEventListener('input', mark); main.addEventListener('change', mark);
-  main.addEventListener('click', e => { if (guarded() && e.target.closest('.del, #add-bereich, .add-item, .b-mv')) DIRTY.on = true; });
+  main.addEventListener('click', e => { if (guarded() && e.target.closest('.del, #add-bereich, .add-item, .b-mv, .b-ges-add, .b-g-del')) DIRTY.on = true; });
 })();
 function guardDirty(main) {
   DIRTY.on = false; DIRTY.hash = location.hash; CFG_DRAWN = cfgCopy(S.CFG);
@@ -9666,7 +9704,7 @@ function bind(main) {
   const et = $('#e-theme', main); if (et) et.addEventListener('change', () => { try { LS.set('kontor.theme', et.value); } catch (e) {} applyTheme(et.value); route(); });
   $$('.pal-sw', main).forEach(b => b.addEventListener('click', () => { try { LS.set('kontor.palette', b.dataset.pal); } catch (e) {} applyTheme(themeGet()); route(); }));
   for (const wl of [$('#w-lang', main), $('#e-lang', main)]) if (wl) wl.addEventListener('change', async () => { if (wl.value === LANG) return; try { await api('/api/language', {language: wl.value}); setLang(wl.value); } catch (e) { wl.value = LANG; toast(e.message, 5000); } });
-  const abr = $('#add-bereich', main); if (abr) { bindBereichKonten(main); abr.addEventListener('click', () => { $('#bereiche').insertAdjacentHTML('beforeend', bereichForm({name: t('neuer_bereich'), id: '', accounts: [], main_area: false}, $$('#bereiche .item').length)); bindDel(main); bindBereichKonten($('#bereiche .item:last-child')); bereichMvState(); }); }
+  const abr = $('#add-bereich', main); if (abr) { bindBereichKonten(main); bindBereichGes($('#bereiche', main)); abr.addEventListener('click', () => { $('#bereiche').insertAdjacentHTML('beforeend', bereichForm({name: t('neuer_bereich'), id: '', accounts: [], main_area: false}, $$('#bereiche .item').length)); bindDel(main); bindBereichKonten($('#bereiche .item:last-child')); bereichMvState(); }); }
   const bli = $('#bereiche', main); if (bli) {
     bereichMvState();
     bli.addEventListener('click', e => {

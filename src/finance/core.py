@@ -24,7 +24,7 @@ import mm_categories
 import investments
 import realestate
 import categorize
-from report import COST_WORDS, FORMS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, purchase_kind, deposit_category, transfer_check
+from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, purchase_kind, deposit_category, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store
@@ -210,6 +210,13 @@ def _shape(cfg: dict) -> dict:
             b.pop("form")
         if b.get("form"):
             b["kind"] = "private" if b["form"] == "private" else "company"
+        if "partners" in b:                     # a partnership's partners (the property calculations take them from here)
+            b["partners"] = [dict({"name": text(g.get("name"))[:200], "share_percent": number(g.get("share_percent")),
+                                   "tax_rate_percent": number(g.get("tax_rate_percent"))}, **({"me": True} if g.get("me") is True else {}))
+                             for g in dicts(b["partners"])][:100]
+            me = [g for g in b["partners"] if g.get("me")]
+            if len(me) == 1 and b.get("form") in PARTNERSHIPS and me[0]["share_percent"] is not None:
+                b["share"] = round(me[0]["share_percent"] / 100.0, 6)        # your share: the row that is you, kept in one place
     for d in cfg.get("loans") or []:
         d["loan_account"] = text(d.get("loan_account"))
         d["source_accounts"] = texts(d.get("source_accounts"))
@@ -1056,6 +1063,19 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         sh = b.get("share")                    # your part of it: more than nothing, at most all of it
         if sh is not None and valid_share(sh) is None:
             add("error", tr("s_bereich_s_anteil") % b.get("name"))
+        ges = (b.get("partners") or []) if b.get("form") in PARTNERSHIPS else []
+        for g in ges:
+            if not g.get("name"):
+                add("error", tr("s_bereich_ges_name") % b.get("name"))
+            if g.get("share_percent") is None or not 0 < g["share_percent"] <= 100:
+                add("error", tr("s_bereich_ges_anteil") % (b.get("name"), g.get("name") or "?"))
+            if g.get("tax_rate_percent") is not None and not 0 <= g["tax_rate_percent"] <= 100:
+                add("error", tr("s_bereich_ges_steuer") % (b.get("name"), g.get("name") or "?"))
+        total = sum(g.get("share_percent") or 0 for g in ges)
+        if ges and abs(total - 100.0) > 0.05:
+            add("error", tr("s_bereich_ges_summe") % (b.get("name"), total))
+        if sum(1 for g in ges if g.get("me")) > 1:
+            add("error", tr("s_bereich_ges_ich") % b.get("name"))
         for r in b.get("accounts") or []:
             ref(tr("s_chk_bereich") % b.get("name"), r)
     bereiche = bereiche_for(ledger, config)
@@ -1469,6 +1489,14 @@ def immo_active(im: dict) -> Optional[dict]:
     return next((k for k in kalks if k.get("active")), kalks[0])
 
 
+def property_inputs(config: dict, im: Optional[dict], inputs: Any) -> Any:
+    """A calculation's inputs with the partners of its property's area, when that area is a partnership naming them (Konten &
+    Regeln -> Bereiche) -- the list kept there only, every scenario of the property using it (realestate.mit_gesellschaftern)."""
+    aid = str((im or {}).get("area") or "")
+    area = next((b for b in config.get("areas") or [] if isinstance(b, dict) and aid and str(b.get("id")) == aid), None)
+    return realestate.mit_gesellschaftern(inputs, area if area and area.get("form") in PARTNERSHIPS else None)
+
+
 def immo_results(config: dict, today: date) -> Dict[str, dict]:
     """id -> Ergebnis der aktiven Kalkulation je Immobilie (fuer Datensatz und Planung)."""
     out: Dict[str, dict] = {}
@@ -1477,7 +1505,7 @@ def immo_results(config: dict, today: date) -> Dict[str, dict]:
         if not k:
             continue
         try:
-            res = realestate.berechne(k.get("inputs") or {}, today)
+            res = realestate.berechne(property_inputs(config, im, k.get("inputs") or {}), today)
         except Exception as e:  # pragma: no cover - fehlerhafte Eingaben duerfen den Bericht nicht stoppen
             log.warning("Property %s: calculation failed (%s)", im.get("id"), type(e).__name__)
             out[str(im.get("id"))] = {"error": str(e)}

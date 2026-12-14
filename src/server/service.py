@@ -73,7 +73,7 @@ import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -5344,7 +5344,7 @@ def make_handler(app: App):
                 k = next((x for x in kalks if str(x.get("id")) == q.get("calculation")), None) or next((x for x in kalks if x.get("active")), kalks[0] if kalks else None)
                 if not k:
                     return self._json(404, {"error": tr("s_keine_kalkulation")})
-                res = realestate.berechne(k.get("inputs") or {}, date.today())
+                res = realestate.berechne(property_inputs(app.config, im, k.get("inputs") or {}), date.today())
                 data = workbook(realestate.sheets(res))
                 return self._raw(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                  {"Content-Disposition": _disposition("attachment", "Kontor-%s-%s-%s.xlsx" % (tr("xf_property"), str(im.get("name") or tr("x_objekt")).replace('"', "").replace("/", "-"), date.today().isoformat()))})
@@ -7050,7 +7050,9 @@ def make_handler(app: App):
             if path == "/api/properties/calculate":
                 if not isinstance(body.get("inputs") or {}, dict):
                     raise ValueError(tr("s_objekt_eingaben_ungueltig"))
-                res = realestate.berechne(body.get("inputs") or {}, date.today())
+                # (its property named: the partners of its area, as the report counts them)
+                im = next((x for x in app.config.get("real_estate") or [] if body.get("id") and str(x.get("id")) == str(body.get("id"))), None)
+                res = realestate.berechne(property_inputs(app.config, im, body.get("inputs") or {}), date.today())
                 res.pop("months", None) if body.get("without_months") else None
                 return self._json(200, res)
             cfg = copy.deepcopy(app.config)
@@ -7088,7 +7090,7 @@ def make_handler(app: App):
             elif aktion == "calc_save":
                 k = body.get("calc") or {}
                 eing = k.get("inputs") or {}
-                realestate.berechne(eing, date.today())          # validiert
+                realestate.berechne(property_inputs(cfg, im, eing), date.today())          # validiert
                 kid = str(k.get("id") or "")
                 existing = next((x for x in im["calcs"] if str(x.get("id")) == kid), None) if kid else None
                 if existing:

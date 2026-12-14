@@ -27,7 +27,8 @@ Input (every field optional, sensible defaults):
                 "fixed_rate_until": null, "followup_rate_percent": null, "followup_repayment_percent": null,
                 "maturity": null, "maturity_kind": "payback|open",
                 "deductible": true, "settlement": "monthly|yearly", "begin": null, "account": "UUID | Name"}],
-  "partners": [{"name": "A", "share_percent": 50, "tax_rate_percent": 42}],
+  "partners": [{"name": "A", "share_percent": 50, "tax_rate_percent": 42, "me": false}],
+  "partners_from_area": true,                                   # false: this scenario's own list, not its area's (mit_gesellschaftern)
   "distribution_percent": 48, "tax_refund_in_cashflow": true,
   "appreciation_percent": 2.0,
   "sale": {"year": null, "costs_percent": 0, "price_factor": null,             # price factor: sale price = factor x yearly net cold rent
@@ -117,6 +118,28 @@ def normalize(obj: dict) -> dict:
     o.setdefault("horizon_years", 25)
     o.setdefault("transfer_date", date.today().isoformat())
     return o
+
+
+def gesellschafter(area: Optional[dict]) -> List[dict]:
+    """The partners an area names (Konten & Regeln -> Bereiche; core passes a partnership's only): name, share, tax rate (empty:
+    42 %), the row that is you marked. As given -- a wrong one is named by pruefe, never left out quietly."""
+    out = []
+    for g in (area or {}).get("partners") or []:
+        if isinstance(g, dict):
+            out.append({"name": str(g.get("name") or "")[:200], "share_percent": g.get("share_percent"),
+                        "tax_rate_percent": 42.0 if g.get("tax_rate_percent") in (None, "") else g.get("tax_rate_percent"), "me": g.get("me") is True})
+    return out
+
+
+def mit_gesellschaftern(inputs: Any, area: Optional[dict]) -> Any:
+    """A calculation's inputs with the partners of its property's area: kept in one place, not in every scenario. Its own list when
+    the scenario chose one (partners_from_area: false) or the area names none."""
+    ges = gesellschafter(area)
+    if not ges or not isinstance(inputs, dict) or inputs.get("partners_from_area") is False:
+        return inputs
+    out = dict(inputs)
+    out["partners"] = ges
+    return out
 
 
 def nebenkosten_summe(o: dict) -> Tuple[float, float]:
@@ -244,6 +267,10 @@ def pruefe(o: dict) -> None:
         num(g.get("tax_rate_percent"), tr("re_ges_steuersatz") % (g.get("name") or "?"), 0, 100)
     if ges and abs(total - 100.0) > 0.05:
         raise ValueError(tr("re_ges_summe") % total)
+    if sum(1 for g in ges if g.get("me") is True) > 1:
+        raise ValueError(tr("re_ges_ich_einmal"))
+    if o.get("partners_from_area") not in (None, True, False):
+        raise ValueError(tr("re_ges_quelle"))
     num(o.get("distribution_percent"), tr("s_ausschuettung"), 0, 100)
     num(o.get("appreciation_percent"), tr("re_wertentwicklung_pct"), -50, 100)
     vk = o.get("sale") or {}
@@ -382,8 +409,8 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     loans = [_Loan(l, start) for l in o.get("loans") or []]
     darlehen_summe = sum(l.betrag for l in loans)
     ek = kp - darlehen_summe
-    ges = [{"name": g.get("name") or "Gesellschafter", "share": _f(g.get("share_percent")) / 100.0, "rate_list": _f(g.get("tax_rate_percent")) / 100.0}
-           for g in (o.get("partners") or [])]
+    ges = [{"name": g.get("name") or "Gesellschafter", "share": _f(g.get("share_percent")) / 100.0, "rate_list": _f(g.get("tax_rate_percent")) / 100.0,
+            "me": g.get("me") is True} for g in (o.get("partners") or [])]
     aussch = _f(o.get("distribution_percent")) / 100.0
     erstattung_cf = bool(o.get("tax_refund_in_cashflow", True))
     wert_g = _f(o.get("appreciation_percent")) / 100.0
@@ -495,7 +522,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         steuer_sum = 0.0
         for g in ges:
             st = round(-g["share"] * ergebnis * g["rate_list"], 2)
-            steuer_ges.append({"name": g["name"], "share_result": round(g["share"] * ergebnis, 2), "tax": st})
+            steuer_ges.append({"name": g["name"], "share_result": round(g["share"] * ergebnis, 2), "tax": st, "me": g["me"]})
             steuer_sum += st
         steuer_sum = round(steuer_sum, 2)
         if ergebnis > 0:
@@ -576,6 +603,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     exit_year = jahre[-1]["year"] if jahre else None   # sold in the sale year, else valued at the horizon's end
     kennzahlen["exit_year"] = exit_year
     kennzahlen["sold"] = vk_jahr is not None
+    kennzahlen["my_share"] = next((round(g["share"], 6) for g in ges if g["me"]), None)     # your part (the partner marked as you)
     if exit_year:
         je = jahre[-1]
         preis = round(vk_faktor * nkm_year[exit_year] * 12, 2) if vk_faktor > 0 else je["value"]
@@ -723,7 +751,8 @@ def sheets(res: dict):
             l.get("special_repayment_from") or "", l.get("fixed_rate_until") or "", l.get("followup_rate_percent") or "", l.get("settlement"))
             + tr("re_darlehen_mehr") % (l.get("repayment_free_until") or "–", l.get("special_repayment_max_pa") or "–", l.get("followup_repayment_percent") or "–")])
     for g in o.get("partners") or []:
-        inputs.append([tr("re_gesellschafter_n") % g.get("name"), tr("s_s_steuersatz_s") % (_f(g.get("share_percent")), _f(g.get("tax_rate_percent")))])
+        inputs.append([tr("re_gesellschafter_n") % g.get("name") + (" (%s)" % tr("re_ich") if g.get("me") is True else ""),
+                       tr("s_s_steuersatz_s") % (_f(g.get("share_percent")), _f(g.get("tax_rate_percent")))])
     kz = [[k, v] for k, v in K.items() if not isinstance(v, (list, dict))]
     names = res["loan_names"]
     head = [tr("re_jahr"), tr("re_monate"), tr("re_miete"), tr("re_umlage"), tr("re_kosten"), tr("s_ruecklage"), tr("re_zinsen"), tr("re_tilgung"), tr("re_sondertilgung"), tr("re_afa"), tr("re_sofort_abziehbar"), tr("re_ergebnis"), tr("re_steuer"), tr("re_ergebnis_n_st"),

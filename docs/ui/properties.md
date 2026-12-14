@@ -100,7 +100,10 @@ is an expense in the first year); Abschreibung (building share %, AfA % p.a. –
 Miete (net cold rent per month, Umlage = service charge advance per month – passes through, in neither result nor cash flow,
 vacancy % – the service charges of the empty share are the owner's, in Kosten –, adjustment: index rent by CPI with factor and
 threshold at the start of each year, fixed % p.a., or none); Kosten (non-recoverable costs p.a. plus any Kostenposten, each a name
-and an amount p.a., counted alike; reserve p.a.; their yearly increase); Gesellschafter (share %, tax rate %); Ausschüttung % of a
+and an amount p.a., counted alike; reserve p.a.; their yearly increase); Gesellschafter (share %, tax rate %) – when the property's area is a
+partnership naming its partners (Konten & Regeln → Bereiche), "Gesellschafter aus" offers "dem Bereich „…“" (the default: that
+list, read-only here with the tag "ich" at the user's row, for every scenario and also in the report, the plan and the workbook)
+or "eigener Liste dieses Szenarios" (a copy to change for this scenario only); Ausschüttung % of a
 positive result; tax refund in cash flow yes/no; Wert & Verkauf (appreciation % p.a., sale year – the calculation ends with it,
 sold at its end –, sale costs %, Verkaufsfaktor = sale price as a multiple of that year's yearly net cold rent, else the value;
 Vorfälligkeitsentschädigung €; Steuer beim Verkauf: privat = the gain taxed only within 10 years from the transfer, immer =

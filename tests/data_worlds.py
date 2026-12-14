@@ -56,6 +56,22 @@ assert program.SOURCES, "src/ holds the program's parts"          # (on the path
 from mm_bridge import read_names  # noqa: E402
 from report import FORMS  # noqa: E402
 
+
+def area_partners(key: str, kind: str, share: Optional[float]) -> dict:
+    """A partnership's partners (Konten & Regeln -> Bereiche) from the area's key, not the world's chance: you with its share, the
+    rest one or two others (a tax rate or none); every third names none -- so its property calculations take them, or their own."""
+    n = sum(map(ord, key))
+    if kind == "private" or share is None or FORMS[1 + n % 4] not in ("asset_partnership", "trading_partnership") or n % 3 == 0:
+        return {}
+    me = round(share * 100, 2)
+    out, rest = [{"name": "Ich", "share_percent": me, "tax_rate_percent": 42, "me": True}], round(100 - me, 2)
+    if rest > 0 and n % 2:
+        out.append({"name": "Partner A", "share_percent": rest, "tax_rate_percent": None})
+    elif rest > 0:
+        half = round(rest / 2, 2)
+        out += [{"name": "Partner A", "share_percent": half, "tax_rate_percent": 30}, {"name": "Partner B", "share_percent": round(rest - half, 2), "tax_rate_percent": 47.475}]
+    return {"partners": out}
+
 KINDS = ("long", "large", "empty", "full", "fx", "edge")
 MORE = ("swing", "rest", "many", "nocat", "allcat", "odd", "old")
 # the worlds of every run: name -> (kinds, today)
@@ -631,7 +647,7 @@ class World:
             # (the legal form from the area's key, not the world's chance: a company's any of the four -- the fixed worlds stay)
             "areas": [dict({"id": uid(k), "name": name, "kind": kind, "main_area": i == 0, "accounts": [self.ref(k)],
                             "form": "private" if kind == "private" else FORMS[1 + sum(map(ord, k)) % 4]},
-                           **({"share": round(share, 4)} if share is not None else {})) for i, (k, name, kind, share) in enumerate(self.areas)],
+                           **({"share": round(share, 4)} if share is not None else {}), **area_partners(k, kind, share)) for i, (k, name, kind, share) in enumerate(self.areas)],
             "companies": [{"area": uid(c), "participation": self.ref(stake), "retroactive_from": "all"} for c, stake in self.companies],
             "loans": [{"name": ln["name"], "loan_account": self.ref(ln["loan"]), "source_accounts": [self.ref(ln["source"])],
                        "detection": {"counter_iban": self.ibans[ln["seller"]]}, "from_date": ln["from"].isoformat(),
