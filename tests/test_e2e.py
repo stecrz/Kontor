@@ -11040,6 +11040,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('#uf-f-cols input:disabled')].map(i => i.dataset.col)"), ["date", "name", "amount"])
                 for k in ("value_date", "counter_iban", "comment"):
                     pg.check("#uf-f-cols input[data-col='%s']" % k); until(pg, "!!document.querySelector('#ums-table th.c-%s')" % k); quiet(pg)
+                self.assertFalse(pg.is_checked("#uf-f-cols input[data-col='balance']"))                   # the balance off at first (3.18.78) ...
+                pg.check("#uf-f-cols input[data-col='balance']"); quiet(pg)                                  # ... chosen: shown for one account (below)
                 self.assertTrue(pg.is_visible("#uf-f-cols .fpop-p"))                                       # (it stays open)
                 pg.uncheck("#uf-f-cols input[data-col='purpose']"); until(pg, "!document.querySelector('#ums-table th.c-purpose')"); quiet(pg)
                 g6 = geo(); fits(g6, "Spalten")

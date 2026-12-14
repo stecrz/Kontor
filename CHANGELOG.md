@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.81 (2026-12-14 02:01)
+- Tests: Spaltenprüfung wählt den Saldo, der seit 3.18.78 anfangs aus ist
+
 ## 3.18.80 (2026-12-14 01:36)
 - Tests: Klickpfade melden einen mit „…“ gekürzten Zellentext nicht mehr als verdeckt
 
