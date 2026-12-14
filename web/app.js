@@ -6701,7 +6701,7 @@ const UMS_COLS = [
   {k: 'amount', l: 'betrag', must: 1, min: 64, w: 112, sort: 'amount', num: 1},
   {k: 'balance', l: 'saldo', min: 64, w: 112, num: 1, cls: 'ums-bal', narrow: 1, off: 1},
   {k: 'category', l: 'kategorie', min: 64, w: 170, sort: 'category'},
-  {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1},          // (its heading says what the "＋" is: whole)
+  {k: 'receipts', l: 'beleg', min: 40, w: 54, num: 1, head: 1, fix: 1},          // (its heading says what the "＋" is: whole -- and no wider, until dragged)
 ];
 const UMS_COL = Object.fromEntries(UMS_COLS.map(c => [c.k, c])), UMS_SEL_W = 30;
 // the filter without the list's order: which bookings match (another order: the same ones)
@@ -6783,9 +6783,11 @@ const umsNarrow = () => matchMedia('(max-width: 700px)').matches;
 function umsColState() {          // {on: the keys chosen, or null (as the screen suggests), w: each column's share as dragged}
   let s = null; try { s = JSON.parse(LS.get('kontor.umsCols') || 'null'); } catch (x) { /* none or unreadable: as standard */ }
   s = s && typeof s === 'object' ? s : {};
-  return {on: Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null, w: s.w && typeof s.w === 'object' ? s.w : {}};
+  const w = s.w && typeof s.w === 'object' ? s.w : {};
+  if (s.v !== 2) delete w.receipts;          // (kept before Beleg stayed at its least width: a share of the room then, never dragged on purpose)
+  return {on: Array.isArray(s.on) ? s.on.filter(k => UMS_COL[k]) : null, w};
 }
-function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w} : {})})); } catch (x) { /* storage blocked */ } }
+function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({v: 2, ...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w} : {})})); } catch (x) { /* storage blocked */ } }
 const umsColChosen = (c, st = umsColState()) => !!c.must || (st.on ? st.on.includes(c.k) : !(c.off || (c.narrow && umsNarrow())));
 const umsOneAcc = f => !!(f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);
 // the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
@@ -6827,14 +6829,18 @@ const umsTr = (u, i) => `<tr class="clickable ${S.sel.has(u.id) ? 'sel' : ''}${u
 // the widths: room enough for all as dragged (or as standard) -- each wider in proportion; less room -- each gives way in proportion
 // to what it has beyond its least width (a wide text column gives more, a date keeps its long form longer; the widths as dragged
 // come back exactly in the room they were dragged in); the least widths of all not in the room: each at its least width, the table
-// wider than the room (it scrolls sideways)
-function umsFitWidths(room, w, mins) {
-  const sum = a => a.reduce((x, y) => x + y, 0), ww = w.map((x, i) => Math.max(x, mins[i])), W = sum(ww), M = sum(mins);
-  const out = W <= room ? ww.map(x => x * room / W) : M < room ? ww.map((x, i) => mins[i] + (x - mins[i]) * (room - M) / (W - M)) : mins.slice();
-  const px = out.map(Math.floor), rest = Math.round(room - sum(px)), slack = px.map((x, i) => x - mins[i]);          // whole pixels; what is left of the room to the one with most beyond its least
-  if (rest > 0 && M < room) px[slack.indexOf(Math.max(...slack))] += rest;
+// wider than the room (it scrolls sideways). fixed: a column at its least width whatever the room (Beleg, until dragged wider) --
+// the others share the rest
+function umsFitWidths(room, w, mins, fixed = []) {
+  const sum = a => a.reduce((x, y) => x + y, 0), free = w.map((x, i) => i).filter(i => !fixed[i]), px = mins.slice();
+  const r = room - sum(mins.filter((x, i) => fixed[i])), fm = free.map(i => mins[i]), ww = free.map(i => Math.max(w[i], mins[i])), W = sum(ww), M = sum(fm);
+  const out = W <= r ? ww.map(x => x * r / W) : M < r ? ww.map((x, j) => fm[j] + (x - fm[j]) * (r - M) / (W - M)) : fm.slice();
+  const fp = out.map(Math.floor), rest = Math.round(r - sum(fp)), slack = fp.map((x, j) => x - fm[j]);          // whole pixels; what is left of the room to the one with most beyond its least
+  if (rest > 0 && M < r && fp.length) fp[slack.indexOf(Math.max(...slack))] += rest;
+  free.forEach((i, j) => { px[i] = fp[j]; });
   return px;
 }
+const umsFixed = (cols, st = umsColState()) => cols.map(c => !!c.fix && !(+st.w[c.k] > 0));          // at its least width: not dragged wider
 const UMSC = {ro: null, geo: null};
 const UMS_ZERO = s => String(s).replace(/\d/g, '0');          // (the table's digits are all as wide as a 0)
 function umsPad(tbl) { const td = $('tbody td.c-name', tbl) || $('thead th.c-name', tbl), cs = td ? getComputedStyle(td) : null; return cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 18; }
@@ -6853,7 +6859,7 @@ function umsFit() {
   const tbl = $('#ums-table'), wrap = tbl && tbl.closest('.wrap'); if (!tbl || !wrap || PRINT.on) return;
   const cs = $$('col[data-c]', tbl), cols = cs.map(c => UMS_COL[c.dataset.c]), st = umsColState(), room = wrap.clientWidth - UMS_SEL_W;
   if (!cols.length || room < 20) return;
-  const mins = umsMins(cols, tbl), px = umsFitWidths(room, cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins);
+  const mins = umsMins(cols, tbl), px = umsFitWidths(room, cols.map(c => +st.w[c.k] > 0 ? +st.w[c.k] : c.w), mins, umsFixed(cols, st));
   umsSetWidths(tbl, cols, px, mins);
 }
 function umsSetWidths(tbl, cols, px, mins) {
@@ -6892,7 +6898,7 @@ function umsDrag(h, e) {
     h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
     h.classList.remove('drag'); document.documentElement.classList.remove('col-dragging');
     if (px.every((x, j) => x === base[j])) return;
-    const st = umsColState(); cols.forEach((c, j) => { st.w[c.k] = px[j]; });          // the shares as pixels now (the columns not shown keep theirs)
+    const st = umsColState(); cols.forEach((c, j) => { if (c.fix && px[j] <= mins[j]) delete st.w[c.k]; else st.w[c.k] = px[j]; });          // the shares as pixels now (the columns not shown keep theirs; Beleg at its least: as at first)
     umsColSave(st);
   };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);

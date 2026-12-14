@@ -219,6 +219,9 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   if (!['date', 'name', 'amount'].every(k => th.includes(k))) out.push('ohne Datum, Name oder Betrag: ' + th.join(', '));
   if (g.keys.join() !== th.join()) return out.concat('Breiten für ' + g.keys.join(', ') + ', gezeigt ' + th.join(', '));
   hs.forEach((x, i) => { const v = x.getBoundingClientRect().width; if (v < g.mins[i] - 1.5) out.push(th[i] + ' ' + Math.round(v) + ' px breit, weniger als ' + g.mins[i]); });
+  // Beleg, never dragged wider: at its least width whatever the room -- its heading whole, no wider
+  const kw = umsColState().w; g.keys.forEach((k, i) => { if (UMS_COL[k].fix && !(+kw[k] > 0) && Math.abs(g.px[i] - g.mins[i]) > 0.5) out.push(k + ' ' + g.px[i] + ' px breit statt ' + g.mins[i] + ' (nie breiter gezogen)'); });
+  t.querySelectorAll('thead th.c-receipts .th-l, thead th.c-receipts').forEach(x => { if (x.scrollWidth > x.clientWidth + 1) out.push('Spaltenname Beleg abgeschnitten'); });
   const room = w.clientWidth, least = g.mins.reduce((a, b) => a + b, 0) + UMS_SEL_W;
   if (least <= room && w.scrollWidth > room + 1) out.push('scrollt seitlich: ' + w.scrollWidth + ' px bei ' + room + ' px Platz, mindestens ' + least);
   if (least <= room && Math.abs(t.offsetWidth - room) > 2) out.push('Tabelle ' + t.offsetWidth + ' px breit bei ' + room + ' px Platz');
@@ -1080,13 +1083,15 @@ class Walk:
             self.problem("Spalten nach dem Ziehen anders: %s statt %s" % (after["keys"], before["keys"]))
             return self.check()
         i, b0, a0, mins = before["keys"].index(k), before["px"], after["px"], before["mins"]
+        fixed = set(self.js("UMS_COLS.filter(c => c.fix).map(c => c.k)") or [])
         room = sum(x - m for x, m in zip(b0[i + 1:], mins[i + 1:])) if dx > 0 else sum(x - m for x, m in zip(b0[:i + 1], mins[:i + 1]))
         want = min(abs(dx), room) * (1 if dx > 0 else -1)
         # the edge moves as dragged, as far as the least widths let it: the columns up to it together (narrower: the dragged one, at
         # its least width those before it -- umsDrag; a night, 3.18.40, held the dragged one alone to it)
         if abs((sum(a0[:i + 1]) - sum(b0[:i + 1])) - want) > 1 or abs(sum(a0) - sum(b0)) > 1 or abs(after["table"] - before["table"]) > 1:
             self.problem("Spalte %s um %d gezogen: %s → %s (erwartet %+d, Tabelle %d → %d)" % (k, dx, b0, a0, want, before["table"], after["table"]))
-        elif a0 != b0 and (not isinstance(after["kept"], dict) or [after["kept"].get("w", {}).get(c) for c in after["keys"]] != a0):
+        elif a0 != b0 and (not isinstance(after["kept"], dict) or [after["kept"].get("w", {}).get(c) for c in after["keys"]] != [
+                None if c in fixed and a <= m else a for c, a, m in zip(after["keys"], a0, mins)]):          # (Beleg at its least width: not kept -- as at first)
             self.problem("Spaltenbreiten nicht gemerkt: %s bei %s" % (after["kept"], a0))
         self.check()
 

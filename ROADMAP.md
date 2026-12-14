@@ -1127,7 +1127,7 @@ anhängen – nie löschen.
   GitHubs Läufe hinter dem Nachtlauf warten. (umgesetzt in 3.18.107)
 - **Umsätze & Belege: Bereich, Spalte Beleg, Reihenfolge am Tag, alle Konten** (Nutzer, 2026-12-14): Die Wahl im Menü „Bereich“
   soll gespeichert bleiben (umgesetzt in 3.18.109: je Gerät, auch über Neuladen und Updates; ein Bereich, den ein Klick auf eine
-  Zahl anderswo setzt, wird nicht gemerkt). Die Spalte „Beleg“ standardmäßig so schmal, dass gerade „Beleg“ lesbar ist. Am selben
+  Zahl anderswo setzt, wird nicht gemerkt). Die Spalte „Beleg“ standardmäßig so schmal, dass gerade „Beleg“ lesbar ist (umgesetzt in 3.18.113: so breit wie ihre Überschrift, gleich wie breit das Fenster; erst breiter gezogen wächst sie wie die anderen mit). Am selben
   Tag standen vorgemerkte Umsätze teils unter gebuchten. Die Kontenliste neben den Umsätzen zeigte nicht alle Konten (ein
   Bargeldkonto in einer Gruppe ehemaliger Konten fehlte).
 - **Bereichsleiste: Liste statt Scrollen** (Nutzer, 2026-12-14): Wird die Bereichsleiste oben (Übersicht, Bilanz, Cashflow,

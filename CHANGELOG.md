@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.113 (2026-12-14 21:49)
+- Umsätze & Belege: Spalte „Beleg“ so schmal wie ihre Überschrift
+
 ## 3.18.112 (2026-12-14 21:38)
 - Entwicklung: Nachtlauf lässt den Tests jeder Version Rechner frei – gleicher Umfang, dauert länger
 

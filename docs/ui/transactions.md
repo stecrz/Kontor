@@ -122,7 +122,8 @@ its share of the room (as dragged at the right edge of its heading – the colum
 else as standard), kept on this device; with less room (a narrower window, the side panel open) each gives way in proportion to what
 it has beyond its least width, with more each grows in proportion; the table scrolls sideways only when the least widths of the
 columns shown do not fit (e.g. on the iPhone). Least widths: a date its short form, an amount the widest shown, Beleg its heading,
-else a few characters (a heading may end in "…").
+else a few characters (a heading may end in "…"). Beleg stays at its least width whatever the room (the others share the rest)
+until dragged wider; then it takes its share like the others.
 
 ## transactions.detail — Umsatz (Seitenfenster)
 One transaction. Heading: counterparty. Datum = booking date; Betrag = € signed (red outflow, green inflow; an account in another

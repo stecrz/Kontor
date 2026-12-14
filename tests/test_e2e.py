@@ -12150,6 +12150,11 @@ class PageLogicBrowserTest(unittest.TestCase):
                 g = geo(); fits(g, "breit")
                 self.assertEqual(g["keys"], ["date", "account", "name", "purpose", "amount", "category", "receipts"])
                 self.assertEqual(pg.inner_text("#ums-table th.c-receipts").strip(), "Beleg")                # the singular: a narrower column
+                # ... and no wider than its heading, whatever the room: "Beleg" whole, nothing beside it (the others share the rest)
+                r = g["keys"].index("receipts"); self.assertEqual(g["px"][r], g["mins"][r])
+                self.assertTrue(pg.evaluate("""(() => { const th = document.querySelector('#ums-table th.c-receipts'), l = th.querySelector('.th-l') || th, rg = document.createRange(); rg.selectNodeContents(l); const w = rg.getBoundingClientRect().width, cs = getComputedStyle(th);
+                    return th.scrollWidth <= th.clientWidth && th.getBoundingClientRect().width - w - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) <= 4; })()"""))
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('#ums-table td.c-receipts')].slice(0, 30).every(td => td.scrollWidth <= td.clientWidth + 1)"))      # the "＋" and a count whole
                 pg.click("#ums-table [data-sort=amount]"); quiet(pg); fits(geo(), "nach Betrag sortiert")          # its arrow before the word: still on the line
                 pg.click("#ums-table [data-sort=date]"); quiet(pg)
                 self.assertRegex(g["date"], r"^\d\d\.\d\d\.\d{4}$")                                       # room: the long date
@@ -12165,17 +12170,33 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + 40, y, steps=3); pg.mouse.move(x + 80, y, steps=3); pg.mouse.up(); quiet(pg)
                 g3 = geo(); fits(g3, "gezogen"); i = g3["keys"].index("name")
                 self.assertEqual(g3["px"][i], g["px"][i] + 80); self.assertEqual(sum(g3["px"]), sum(g["px"])); self.assertEqual(g3["px"][:i], g["px"][:i])
-                kept = json.loads(g3["kept"])["w"]; self.assertEqual([kept[k] for k in g3["keys"]], g3["px"])
-                # narrower and wider window: the shares kept (each within a pixel or two of its share), none below its least
+                kept = json.loads(g3["kept"])["w"]; self.assertEqual([kept.get(k) for k in g3["keys"]], [None if k == "receipts" else x for k, x in zip(g3["keys"], g3["px"])])
+                self.assertEqual(g3["px"][r], g3["mins"][r])                                                # (Beleg at its least: not kept, stays so)
+                # narrower and wider window: the shares kept (each within a pixel or two of its share), none below its least; Beleg as narrow as ever
+                fr = lambda g0: [x for k, x in zip(g0["keys"], g0["px"]) if k != "receipts"]
                 for width in (1200, 1900):
                     pg.set_viewport_size({"width": width, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
-                    g4 = geo(); fits(g4, "Fenster %d" % width)
-                    if all(a > m + 2 for a, m in zip(g4["px"], g4["mins"])) and g4["room"] > sum(g3["px"]):
-                        for a, b0 in zip(g4["px"], g3["px"]):
-                            self.assertLessEqual(abs(a / sum(g4["px"]) - b0 / sum(g3["px"])), 0.005)
+                    g4 = geo(); fits(g4, "Fenster %d" % width); self.assertEqual(g4["px"][r], g4["mins"][r])
+                    if all(a > m + 2 for k, a, m in zip(g4["keys"], g4["px"], g4["mins"]) if k != "receipts") and g4["room"] > sum(g3["px"]):
+                        for a, b0 in zip(fr(g4), fr(g3)):
+                            self.assertLessEqual(abs(a / sum(fr(g4)) - b0 / sum(fr(g3))), 0.005)
                 pg.set_viewport_size({"width": 1600, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
                 pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
                 self.assertEqual(geo()["px"], g3["px"])                                                   # kept after reloading
+                # Beleg dragged wider (the edge before it to the left): kept, and wider in a wider window, as the others; a width
+                # of it kept before it stayed at its least (a share of the room then, no "v"): as at first
+                h = pg.locator("#ums-table .col-rs[data-rs='category']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+                pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - 15, y, steps=2); pg.mouse.move(x - 30, y, steps=2); pg.mouse.up(); quiet(pg)
+                gw = geo(); fits(gw, "Beleg breiter"); self.assertEqual(gw["px"][r], gw["mins"][r] + 30)
+                self.assertEqual(json.loads(gw["kept"])["w"]["receipts"], gw["px"][r])
+                pg.set_viewport_size({"width": 1900, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
+                self.assertGreater(geo()["px"][r], gw["px"][r])
+                pg.set_viewport_size({"width": 1600, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
+                pg.evaluate("(() => { const s = JSON.parse(localStorage.getItem('kontor.umsCols')); delete s.v; localStorage.setItem('kontor.umsCols', JSON.stringify(s)); })()")
+                pg.reload(); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                g10 = geo(); fits(g10, "alte Breite von Beleg"); self.assertEqual(g10["px"][r], g10["mins"][r])          # (the old width of Beleg gone ...
+                for a, b0 in zip(fr(g10), fr(gw)):                                                          # ... the others in their shares as kept)
+                    self.assertLessEqual(abs(a / sum(fr(g10)) - b0 / sum(fr(gw))), 0.005)
                 # the date dragged to its least width: the year in two digits; nothing narrower
                 h = pg.locator("#ums-table .col-rs[data-rs='date']").bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
                 pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - 100, y, steps=4); pg.mouse.up(); quiet(pg)
