@@ -3851,52 +3851,78 @@ def _number(text: str) -> Optional[float]:
     return float(whole + ("." + frac if frac else ""))
 
 
+def _search_word(w: str, quoted: bool) -> Tuple[str, Any]:
+    """One word of a search: text, or an amount as written (see search_terms)."""
+    m = None if quoted else _AMOUNT_RE.match(w)
+    x = _number(m.group(3).rstrip(".,")) if m else None
+    if m is None or x is None:
+        return ("text", w)
+    if m.group(1):
+        return ("cmp", (m.group(1), x))
+    if m.group(2) or re.search(r"[.,]\d{1,2}$", m.group(3)) or w.endswith(("€", "eur")):
+        return ("amount", (m.group(2) or "", x))
+    return ("number", (w, x))
+
+
 def search_terms(q: str) -> List[Tuple[str, Any]]:
     """The words of a search on the transactions page, each of which must fit (as in MoneyMoney): "text" in quotes is one word;
     an amount ("75", "-75", "12,50", ">100", "<=50") -- with a sign or decimals the amount alone, a plain number the amount (either
-    sign) or the text, with < or > the amount without its sign. -> [(kind, value)]: ("text", s), ("amount", (sign, x)),
-    ("number", (s, x)), ("cmp", (op, x))."""
+    sign) or the text, with < or > the amount without its sign. Beyond MoneyMoney: "-word" (a minus before a letter or a quote) --
+    the word must not fit; "a | b" or "a|b" -- either. No patterns of characters (a regular expression typed could take the service
+    for ages). -> [(kind, value)]: ("text", s), ("amount", (sign, x)), ("number", (s, x)), ("cmp", (op, x)), ("not", term),
+    ("any", [term, ...])."""
     out: List[Tuple[str, Any]] = []
-    q = re.sub(r"\b[a-z]{2}\d{2}(?: ?[0-9a-z]{4})+(?: ?[0-9a-z]{1,3})?\b", lambda m: m.group(0).replace(" ", ""), (q or "").lower())     # an IBAN in groups of four: one word
-    for quoted, word in re.findall(r'"([^"]*)"|(\S+)', q):
-        w = (quoted if quoted else word).strip()
-        if not w:
-            continue
-        m = None if quoted else _AMOUNT_RE.match(w)
-        x = _number(m.group(3).rstrip(".,")) if m else None
-        if m is None or x is None:
-            out.append(("text", w))
-        elif m.group(1):
-            out.append(("cmp", (m.group(1), x)))
-        elif m.group(2) or re.search(r"[.,]\d{1,2}$", m.group(3)) or w.endswith(("€", "eur")):
-            out.append(("amount", (m.group(2) or "", x)))
-        else:
-            out.append(("number", (w, x)))
+    q = (q or "").lower()
+    if q.count('"') % 2:                               # a quote not closed (yet): left out
+        i = q.rfind('"')
+        q = q[:i] + " " + q[i + 1:]
+
+    def bare(x: str) -> str:                           # outside quotes -- each step linear in the length (a request with a
+        x = re.sub(r"\s+", " ", x)                    # long run of spaces stops nothing)
+        x = re.sub(r" ?\|[ |]*", "|", x)              # "a | b", "a || b", "a | | b": one word "a|b"
+        return re.sub(r"\b[a-z]{2}\d{2}(?: ?[0-9a-z]{4})+(?: ?[0-9a-z]{1,3})?\b", lambda m: m.group(0).replace(" ", ""), x)     # an IBAN in groups of four: one word
+    q = '"'.join(bare(x) if i % 2 == 0 else x for i, x in enumerate(q.split('"')))          # (in quotes: as typed -- a name with "AB12 Shop" in it)
+    for tok in re.findall(r'(?:-?"[^"]*"|[^\s"|]+)(?:\|(?:-?"[^"]*"|[^\s"|]+))*\|?|\|', q):
+        alts = []
+        for part in re.findall(r'-?"[^"]*"|[^"|]+', tok):
+            neg = part.startswith("-") and len(part) > 1 and (part[1] == '"' or not (part[1].isdigit() or part[1] in ".,"))
+            body = part[1:] if neg else part
+            quoted = body.startswith('"')
+            w = (body[1:-1] if quoted else body).strip()
+            if not w:
+                continue
+            term = _search_word(w, quoted)
+            alts.append(("not", term) if neg else term)
+        if len(alts) == 1:
+            out.append(alts[0])
+        elif alts:
+            out.append(("any", alts))
     return out
+
+
+def _search_fit(kind: str, v: Any, text: str, refs: str, amount: float) -> bool:
+    a = abs(round(amount, 2))
+    if kind == "text":
+        return v in text or v.replace(" ", "") in refs
+    if kind == "amount":
+        sign, x = v
+        return not (abs(a - x) >= 0.005 or (sign == "-" and amount >= 0) or (sign == "+" and amount < 0))
+    if kind == "cmp":
+        op, x = v
+        return {"<": a < x - 0.004, "<=": a <= x + 0.004, ">": a > x + 0.004, ">=": a >= x - 0.004}[op]
+    if kind == "not":
+        return not _search_fit(v[0], v[1], text, refs, amount)
+    if kind == "any":
+        return any(_search_fit(k, x, text, refs, amount) for k, x in v)
+    w, x = v
+    return abs(a - x) < 0.005 or w in text or (len(w) >= 5 and w in refs)
 
 
 def search_fits(terms: List[Tuple[str, Any]], text: str, refs: str, amount: float) -> bool:
     """Every word fits: text = what one reads of a transaction (name, purpose, booking text, comment, category, account),
     refs = its numbers (IBAN, BIC, references) -- searched with words and long numbers only, so that "75" finds amounts, not
     every IBAN with a 75 in it."""
-    a = abs(round(amount, 2))
-    for kind, v in terms:
-        if kind == "text":
-            if v not in text and v.replace(" ", "") not in refs:
-                return False
-        elif kind == "amount":
-            sign, x = v
-            if abs(a - x) >= 0.005 or (sign == "-" and amount >= 0) or (sign == "+" and amount < 0):
-                return False
-        elif kind == "cmp":
-            op, x = v
-            if not {"<": a < x - 0.004, "<=": a <= x + 0.004, ">": a > x + 0.004, ">=": a >= x - 0.004}[op]:
-                return False
-        else:
-            w, x = v
-            if abs(a - x) >= 0.005 and w not in text and not (len(w) >= 5 and w in refs):
-                return False
-    return True
+    return all(_search_fit(kind, v, text, refs, amount) for kind, v in terms)
 
 
 def _search_index(app: "App") -> Dict[int, Tuple[str, str]]:

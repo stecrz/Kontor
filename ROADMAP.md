@@ -986,7 +986,10 @@ anhängen – nie löschen.
 - **Umsätze & Belege: Rechtsklick wie in MoneyMoney** (Nutzer, 2026-12-14): Was MoneyMoney im Menü eines Umsatzes anbietet und in
   Kontor Sinn ergibt, gehört auch hierher – etwa eine Gegenbuchung in ein anderes Konto. Nicht: Überweisung aus dem Umsatz (Kontor
   überweist nicht), Umsatz bearbeiten (Kontor ändert keine Umsätze). Dazu nachrangig: mehr Möglichkeiten in der Suche (über den
-  genauen Wortlaut hinaus).
+  genauen Wortlaut hinaus). (umgesetzt in 3.18.83: Details, Auswählen, Beleg hinzufügen, Nach diesem Namen suchen, Gegenbuchung –
+  sie füllt die Buchung von Hand vor, nur in ein Offline-Konto, weil Kontor nur dorthin schreibt, gebucht erst nach Rückfrage;
+  Suche: „-wort“ schließt aus, „a | b“ findet eins von beiden – keine regulären Ausdrücke, ein eingegebenes Muster könnte den
+  Dienst lange aufhalten)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

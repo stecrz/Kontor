@@ -79,7 +79,8 @@ connection and not a depot –, at the Mac or an added iPhone, not in the demo).
 purpose (a name or a purpose is needed); Betrag = € to the cent (more decimals are refused), signed as in MoneyMoney (negative = outflow); Kategorie = optional,
 only one MoneyMoney has (not a folder, not its "Unkategorisiert"). After a question naming all of it, Kontor reads the account
 again from MoneyMoney, checks it is still an offline account and adds exactly this one new booking – nothing existing is changed;
-the form books once (sent again: the first answer; with other figures: refused, a new form is needed). Afterwards it counts like a booking typed in MoneyMoney: no Kontor mark, in the
+the form books once (sent again: the first answer; with other figures: refused, a new form is needed). A row's right-click menu
+opens it filled in (transactions.rowmenu). Afterwards it counts like a booking typed in MoneyMoney: no Kontor mark, in the
 list, balances and reports after the next rebuild; changed or deleted only in MoneyMoney.
 
 ## transactions.table — Umsätze
@@ -136,6 +137,14 @@ geladen" / "fehlt" (linked file not on the Mac / not found), and the user's note
 60 MB, a file already in the receipt folder, or a link to a file on the Mac). The field with "In MoneyMoney eintragen" sets or changes the category in MoneyMoney –
 for every transaction in MoneyMoney, with a category or without, as for a selection (not for one Kontor only plans); a category
 MoneyMoney shows that Kontor did not set is replaced only after a question.
+
+## transactions.rowmenu — Rechtsklick auf einen Umsatz
+The menu of a row (right click or ctrl-click; above the assistant's entries): Details = the row's details (as a click); Auswählen /
+Nicht mehr auswählen = the checkbox; Beleg hinzufügen … = a file for it; Nach diesem Namen suchen = the search for its name, whole,
+in quotes (a quote in the name: each part whole; it searches every field, so other rows may fit); Gegenbuchung … = the form of
+transactions.book, filled in with the row's date, whole name and purpose and its amount the other way round, in an offline account
+other than the row's, in its currency if there is one (else the amount left empty). Only at the Mac or an added iPhone, not in the
+demo, not for a booking of Kontor's own rules; no other offline account: not offered. Nothing of the transaction itself changes.
 
 ## transactions.selection — Beleg für mehrere Umsätze (Seitenfenster)
 The transactions selected on the page (checkboxes), earliest first: their number · Summe = their sum (as in the bar above the

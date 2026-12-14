@@ -1284,9 +1284,20 @@ class Walk:
             self.problem("das Menü des Rechtsklicks hat nicht den Fokus")
         chat = [i for i in items if i in ("Im Chat fragen", "Ask in the chat")]
         copy = items and ("kopieren" in items[0] or items[0].lower().startswith("copy"))
-        how = self.rnd.choice((["chat", "chat"] if chat else []) + ["Esc"] + (["Enter"] if copy else []))
+        row = [i for i in items if i in ("Details", "Auswählen", "Select", "Nicht mehr auswählen", "Deselect")]          # (a row of Umsätze & Belege)
+        rid = self.js("(() => { const r = (document.querySelector('[data-cp]') || document.body).closest('#ums-table tbody tr[data-id]'); return r ? +r.dataset.id : null; })()")
+        how = self.rnd.choice((["chat", "chat"] if chat else []) + ["Esc"] + (["Enter"] if copy else []) + (["row"] if row and rid is not None else []))
         self.note(how)
-        if how == "Esc":
+        if how == "row":
+            pick, was = self.rnd.choice(row), self.js("i => S.sel.has(i)", rid)
+            self.note(pick)
+            self.pg.locator("#ctx button:text-is(%s)" % json.dumps(pick)).click(timeout=4000)
+            if pick == "Details" and not self.until("document.querySelector('#drawer').classList.contains('open')", 3):
+                self.problem("„Details“ im Menü der Zeile öffnet nichts")
+            elif pick != "Details" and not self.until("([i, w]) => S.sel.has(i) !== w", 3, [rid, was]):
+                self.problem("„%s“ im Menü der Zeile ändert die Auswahl nicht" % pick)
+            self.settle()
+        elif how == "Esc":
             self.pg.keyboard.press("Escape")
             if not self.until("!document.querySelector('#ctx')", 2):
                 self.problem("Esc schließt das Menü des Rechtsklicks nicht")

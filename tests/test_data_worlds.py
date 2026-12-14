@@ -479,6 +479,15 @@ def check_transaction_list(t, run):
         if words:
             w = rnd.choice(words)
             t.assertIn(x["id"], [h["id"] for h in found(w)], w)
+            if w[0].isalpha():                      # "-word": every row the word does not find; "a | b": the rows of either
+                every, have = {h["id"] for h in found("")}, {h["id"] for h in found(w)}
+                t.assertEqual({h["id"] for h in found("-" + w)}, every - have, "-" + w)
+                t.assertEqual(found(w + " -" + w), [], w + " -" + w)
+                other = rnd.choice([v for v in (raw.get(rnd.choice(rows)["id"], {}).get("name") or "zzzz").split()          # (a word as typed:
+                                    if v[:1].isalpha() and '"' not in v and "|" not in v] or ["zzzz"])                           # no quote, no bar in it)
+                both = {h["id"] for h in found(other)} | have
+                for q in (w + " | " + other, w + "|" + other, other + " || " + w):
+                    t.assertEqual({h["id"] for h in found(q)}, both, q)
         code, det = run.call("/api/transaction?id=%d" % x["id"])
         if x["id"] <= 0:                     # a booking Kontor plans (not in MoneyMoney yet): nothing more than its row
             t.assertEqual(code, 404, x)

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.83 (2026-12-14 03:34)
+- Umsätze & Belege: Rechtsklick auf einen Umsatz – Details, Auswählen, Beleg, Nach diesem Namen suchen, Gegenbuchung
+- Umsätze & Belege: Suche mit -wort (ausschließen) und a | b (eins von beiden)
+
 ## 3.18.82 (2026-12-14 02:44)
 - Umsätze & Belege: Haken über der Liste wählt alle Treffer, auch nicht geladene
 - Umsätze & Belege: Excel- und Belegexport nur für die Auswahl, in deren Leiste

@@ -948,6 +948,33 @@ class TransactionSearchTests(unittest.TestCase):
         self.assertFalse(fits(T(">100"), "x", "", 100.0)); self.assertTrue(fits(T(">=100"), "x", "", -100.0))
         self.assertTrue(fits(T("de02 3002"), "x", "de02300209", 1.0))
 
+    def test_without_and_either(self):
+        """Beyond MoneyMoney: "-word" -- it must not fit (a minus before a number stays an amount: outflows); "a | b", "a|b",
+        "a || b" -- either; a "|" inside quotes is text, a quote not closed is left out. No patterns of characters: a search as long
+        as a request is read at once, whatever it holds."""
+        import service
+        T, fits = service.search_terms, service.search_fits
+        self.assertEqual(T("amazon -prime"), [("text", "amazon"), ("not", ("text", "prime"))])
+        self.assertEqual(T('amazon | ebay -"prime video"'), [("any", [("text", "amazon"), ("text", "ebay")]), ("not", ("text", "prime video"))])
+        for q in ("amazon|ebay", "amazon || ebay", "amazon |ebay"):
+            self.assertEqual(T(q), [("any", [("text", "amazon"), ("text", "ebay")])], q)
+        self.assertEqual(T('"x | y" | z'), [("any", [("text", "x | y"), ("text", "z")])])
+        self.assertEqual(T("-75 -12,50 - x -"), [("amount", ("-", 75.0)), ("amount", ("-", 12.5)), ("text", "-"), ("text", "x"), ("text", "-")])
+        self.assertEqual(T("| a |"), [("text", "a")]); self.assertEqual(T("-2026-4711"), [("text", "-2026-4711")])
+        self.assertEqual(T("75|-80"), [("any", [("number", ("75", 75.0)), ("amount", ("-", 80.0))])])
+        self.assertFalse(fits(T("amazon -prime"), "amazon prime", "", -5.0)); self.assertTrue(fits(T("amazon -prime"), "amazon marketplace", "", -5.0))
+        self.assertTrue(fits(T("ebay|amazon"), "ebay kauf", "", -5.0)); self.assertFalse(fits(T("ebay|amazon"), "otto", "", -5.0))
+        self.assertTrue(fits(T("75|-80"), "x", "", -80.0)); self.assertFalse(fits(T("75|-80"), "x", "", 80.0))
+        self.assertFalse(fits(T("-de02"), "x", "de02300209", 1.0))          # (its numbers too: the IBAN)
+        either = [("any", [("text", "amazon"), ("text", "ebay")])]
+        self.assertEqual((T("amazon | | ebay"), T('"amazon | ebay'), T('amazon  |\xa0 ebay')), (either, either, either))          # (a quote not closed: left out)
+        self.assertEqual(T('"ab12 shop berlin"'), [("text", "ab12 shop berlin")])                   # in quotes as typed (no IBAN made of it) ...
+        self.assertEqual(T("de00 1234 5678 9012 3456 78"), [("text", "de00123456789012345678")])          # (check digits 00: no real one)          # ... outside: an IBAN in groups one word
+        self.assertTrue(fits(T('"gasthaus" "zum löwen" "gmbh"'), 'gasthaus "zum löwen" gmbh', "", -1.0))          # (a name with quotes, from the row's menu)
+        t0 = time.monotonic(); T('|"-' * 40000); T("a|" * 40000 + "-b " * 20000); self.assertLess(time.monotonic() - t0, 2.0)
+        for q in (" " * 65000 + "x", "\xa0" * 30000 + "x", " |" * 30000 + "x", "ab12 " * 13000, "ab12" + "a" * 60000 + "_", '"' + " " * 60000):
+            t0 = time.monotonic(); T(q); self.assertLess(time.monotonic() - t0, 0.5, repr(q[:12]))          # (linear: no run of spaces holds the service up)
+
 
 class TailscaleTests(unittest.TestCase):
     """Tailscale state with a stand-in CLI: reason when not connected, certificate via stdout (works with the sandboxed App Store variant)."""
@@ -11411,6 +11438,77 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -1234.56)])
                 self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "Wohnen\\Miete")
                 until(pg, "UMS.transactions.some(u => u.name === 'Dachdecker')")       # the list after the report
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_row_menu_and_counter_booking(self):
+        """Umsätze & Belege, a row right-clicked: its own entries as in MoneyMoney (details, chosen or not, a receipt, the same
+        name, a counter-booking) above the assistant's; "Gegenbuchung …" fills the form by hand -- the row's date, name and purpose,
+        its amount the other way round, an offline account other than its own -- and books only after the question; a row of an
+        offline account offers no booking into itself; nothing of the row changes."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        adds = lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "add"]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                led = app.ledger
+                offs = {u for u, a in led.accounts.items() if not a.group and led.writable(u, app.config)}
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                u = pg.evaluate("ids => UMS.transactions.find(x => x.id > 0 && x.name && x.purpose && !ids.includes(x.account) && !(x.currency && x.currency !== 'EUR'))", sorted(offs))
+                row = "#ums-table tbody tr[data-id='%d'] td.c-purpose" % u["id"]
+                labels = lambda: pg.evaluate("[...document.querySelectorAll('#ctx button, #ctx .ctx-h')].map(x => x.textContent.trim())")
+                pg.click(row, button="right"); pg.wait_for_selector("#ctx")
+                got = labels(); self.assertEqual(got[:6], ["Umsatz", "Details", "Auswählen", "Beleg hinzufügen …", "Nach diesem Namen suchen", "Gegenbuchung …"])
+                pg.click("#ctx button:text-is('Auswählen')"); until(pg, "S.sel.has(%d)" % u["id"]); quiet(pg)
+                pg.click(row, button="right"); pg.wait_for_selector("#ctx"); self.assertIn("Nicht mehr auswählen", labels())
+                pg.click("#ctx button:text-is('Nicht mehr auswählen')"); until(pg, "!S.sel.has(%d)" % u["id"]); quiet(pg)
+                pg.click(row, button="right"); pg.click("#ctx button:text-is('Details')"); pg.wait_for_selector("#drawer.open .kv"); quiet(pg)
+                pg.click(row, button="right"); pg.click("#ctx button:text-is('Gegenbuchung …')"); pg.wait_for_selector("#drawer.open #hb-acc"); quiet(pg)
+                self.assertEqual(pg.inner_text("#drawer > h2").replace("?", "").strip(), "Gegenbuchung von Hand")
+                form = pg.evaluate("['#hb-acc', '#hb-date', '#hb-name', '#hb-purpose', '#hb-amount'].map(s => document.querySelector(s).value)")
+                self.assertIn(form[0], offs); self.assertNotEqual(form[0], u["account"])
+                full = pg.evaluate("id => api('/api/transaction?id=' + id)", u["id"])          # (the list's purpose is cut: the whole one)
+                self.assertEqual(form[1:4], [u["date"], full["name"][:120], full["purpose"][:500]])
+                self.assertEqual(form[4], pg.evaluate("F(%r)" % -u["amount"]))
+                mine = lambda: [w[1:4] for w in adds() if w[1] == form[0] and w[4] == form[3]]          # (Kontor's own bookings by rule come in too)
+                self.assertEqual(mine(), [])                                           # filled in, nothing booked
+                pg.click("#hb-ok"); pg.wait_for_selector(".dlg"); pg.click(".dlg button[data-v=ok]")
+                until(pg, "!document.querySelector('#drawer.open')"); quiet(pg)
+                self.assertEqual(mine(), [(form[0], date.fromisoformat(u["date"]), -u["amount"])])
+                self.assertEqual([w for b in MockBridge.instances for w in b.written if w[0] != "add"], [])          # the row itself unchanged
+                # the same name: the search for it (whole, in quotes) -- a search: the selection kept
+                pg.click(row, button="right"); pg.click("#ctx button:text-is('Auswählen')"); until(pg, "S.sel.has(%d)" % u["id"]); quiet(pg)
+                pg.click(row, button="right"); pg.click("#ctx button:text-is('Nach diesem Namen suchen')"); until(pg, "S.uf.q === %r" % ('"%s"' % u["name"].strip()))
+                self.assertTrue(pg.evaluate("S.sel.has(%d) && S.sel.size === 1" % u["id"]))
+                quiet(pg); self.assertEqual(pg.input_value("#uf-q"), '"%s"' % u["name"].strip())
+                self.assertTrue(pg.evaluate("UMS.transactions.some(x => x.id === %d) && UMS.transactions.every(x => x.name.toLowerCase().includes(%r))" % (u["id"], u["name"].lower())))
+                # a name with quotes in it: its parts, each whole (found then, the row too); a booking of Kontor's rules: no counter-booking
+                # (MoneyMoney's side refuses its mark by hand); an amount in another currency than the account chosen: left empty
+                q = pg.evaluate('''id => { const u = UMS.transactions.find(x => x.id === id), was = [u.name, S.uf.q]; u.name = '  Gasthaus "Zum  Löwen" GmbH ';
+                  umsRowMenu(id).find(e => e[0] === t('ctx_gleicher_name'))[1](); const q = S.uf.q; u.name = was[0]; S.uf.q = was[1]; route(); return q; }''', u["id"])
+                self.assertEqual(q, '"Gasthaus" "Zum Löwen" "GmbH"'); quiet(pg)
+                self.assertTrue(pg.evaluate("id => { const u = UMS.transactions.find(x => x.id === id); u.kontor = true; const m = umsRowMenu(id).map(e => e[0]); delete u.kontor; return !m.includes(t('ctx_gegenbuchung')); }", u["id"]))
+                for cur, filled in (("USD", False), ("EUR", True)):
+                    pg.evaluate("([c, not]) => openByHand({date: '2026-01-02', name: 'x', purpose: '', amount: -12.5, currency: c, not})", [cur, u["account"]])
+                    pg.wait_for_selector("#drawer.open #hb-amount")
+                    self.assertEqual(pg.input_value("#hb-amount"), pg.evaluate("F(-12.5)") if filled else "", cur)
+                    pg.evaluate("closeDrawer()"); quiet(pg)
+                # a row of the only offline account there is: no counter-booking into itself
+                one = pg.evaluate("ids => { const ks = S.DATA.accounts.filter(k => !k.group && k.manual); ks.slice(1).forEach(k => { k.manual = false; }); return ks[0].uuid; }", sorted(offs))
+                pg.evaluate("S.uf.q = ''; S.uf.account = %r; route()" % one); quiet(pg)
+                if pg.query_selector("#ums-table tbody tr[data-id] td.c-amount"):
+                    pg.click("#ums-table tbody tr[data-id] td.c-amount", button="right"); pg.wait_for_selector("#ctx")
+                    self.assertNotIn("Gegenbuchung …", labels()); pg.keyboard.press("Escape")
                 self.assertEqual(errors, [])
                 b.close()
         finally:

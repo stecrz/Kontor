@@ -654,7 +654,7 @@ function ctxMenu(x, y, items) {          // items: [label, action], '-' (a line 
   if (CTX.close) CTX.close();
   const old = $('#ctx'); if (old) old.remove();
   const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx'; m.setAttribute('role', 'menu');
-  m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.head ? `<div class="ctx-h" role="presentation">${esc(it.head)}</div>` : `<button role="menuitem" data-i="${i}">${esc(it[0])}</button>`).join(''); document.body.appendChild(m);
+  m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.head ? `<div class="ctx-h" role="presentation"${it.row ? ' data-ex="transactions.rowmenu"' : ''}>${esc(it.head)}</div>` : `<button role="menuitem" data-i="${i}">${esc(it[0])}</button>`).join(''); document.body.appendChild(m);
   const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
   const t0 = performance.now(), scrolled = () => { if (performance.now() - t0 > 250) close(); };          // a scroll still on its way from before the click: not one
   const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); if (CTX.close === close) CTX.close = null; };
@@ -666,6 +666,27 @@ function ctxMenu(x, y, items) {          // items: [label, action], '-' (a line 
 }
 // a right click (or ctrl-click) on the page: the assistant explains what is under the pointer at once, or it goes into the chat
 // for a question; copy it (a figure, a row, a column, a selected text); print a chart alone -- with shift: the browser's own menu
+// a row of Umsätze & Belege, right-clicked: what MoneyMoney's menu offers of it and Kontor can do -- its details, chosen or not,
+// a receipt, the transactions of the same name, a counter-booking in an offline account (a new booking by hand, after its
+// question); nothing that changes the transaction itself (MoneyMoney's own) or transfers money
+function umsRowMenu(id) {
+  const u = UMS.transactions.find(x => x.id === id); if (!u) return [];
+  const st = S.STATUS || {}, on = S.sel.has(id), out = [{head: t('ctx_umsatz'), row: 1}, [t('ctx_details'), () => openDrawer(id)],
+    [t(on ? 'ctx_abwaehlen' : 'auswaehlen'), () => { if (on) S.sel.delete(id); else { S.sel.add(id); SELAMT.set(id, [u.amount, u.currency || '', u.date]); } route(); }],
+    [t('beleg_hinzufuegen_2'), () => pickFiles(id, false)]];
+  // its name searched for, whole: in quotes -- a quote in it splits it into its parts, each whole (a search keeps the selection)
+  const said = (u.name || '').split('"').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (said.length) out.push([t('ctx_gleicher_name'), () => { S.uf.q = said.map(x => '"' + x + '"').join(' '); route(); }]);
+  // a booking of Kontor's own rules (its mark): none -- MoneyMoney would refuse the mark by hand, and the rule books its other side
+  if (id > 0 && !u.kontor && st.trusted && !st.demo && byHandAccounts().some(k => k.uuid !== u.account))
+    out.push([t('ctx_gegenbuchung'), async () => {
+      const m = await api('/api/transaction?id=' + id).catch(() => null) || {};          // the whole name and purpose (the list's are cut)
+      const clean = v => String(v || '').replace(/#kontor-\S*/gi, '').trim();
+      openByHand({date: u.date, name: clean(m.name || u.name), purpose: clean(m.purpose != null ? m.purpose : u.purpose), amount: -u.amount,
+                  currency: (u.currency || 'EUR').toUpperCase(), not: u.account});
+    }]);
+  return out;
+}
 // what was selected just before a right click (or ctrl-click): Safari and the Mac app select the word under the pointer with the
 // click itself -- read before that (capture, before the browser acts), so a reference is never just that word without its place
 const REFSEL = {text: ''};
@@ -675,7 +696,8 @@ document.addEventListener('contextmenu', e => {
   const card = e.target.closest(REF_CHARTS), ref = refAt(e), items = [];
   const s = getSelection(); if (ref && s && !s.isCollapsed && s.toString() !== REFSEL.text) s.removeAllRanges();          // the word the click itself selected: not left marked
   REFSEL.text = '';
-  if (ref && asOn()) items.push({head: t('ki_assistent_lang')}, [t('ki_kurz'), () => asQuick(ref, e.clientX, e.clientY)], [t('ki_im_chat'), () => asAskAbout(ref)]);
+  const row = e.target.closest('#ums-table tbody tr[data-id]'); if (row) items.push(...umsRowMenu(+row.dataset.id));          // (a row's own entries first)
+  if (ref && asOn()) items.push(...(items.length ? ['-'] : []), {head: t('ki_assistent_lang')}, [t('ki_kurz'), () => asQuick(ref, e.clientX, e.clientY)], [t('ki_im_chat'), () => asAskAbout(ref)]);
   const more = [];
   if (ref && ref.copy) more.push([t(ref.copyKey || 'kopieren'), () => copyText(ref.copy)]);
   if (card) more.push([t('grafik_drucken'), () => printOne(card)]);
@@ -6467,17 +6489,25 @@ function umsAccounts() {
 // a booking by hand ("＋ Buchung"): into the offline accounts Kontor may book into (Ledger.writable), in MoneyMoney's order -- the
 // form in the side panel, its key made once when it opens (the same form books once, however often it is sent: App.book_by_hand)
 const byHandAccounts = () => (S.DATA && S.DATA.accounts || []).filter(k => !k.group && k.manual);
-function openByHand() {
+// fill: what to fill in -- a counter-booking from a row's menu: its date, name, purpose, the amount the other way round, and an
+// offline account other than the row's (the one chosen in the list first, if it is one)
+function openByHand(fill = null) {
   const accs = byHandAccounts(), f = S.uf, key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  const areas = [...new Set(accs.map(k => k.area || ''))], pre = accs.some(k => k.uuid === f.account) ? f.account : '', lab = acctLabels(accs);          // (two of the same name: told apart)
+  const own = k => accs.some(x => x.uuid === k) && !(fill && fill.not === k);
+  // a counter-booking: an offline account other than the row's, in its currency if there is one (the amount only then)
+  const cur = k => ((k && k.currency) || 'EUR').toUpperCase(), fits = k => own(k.uuid) && (!fill || cur(k) === fill.currency);
+  const pre = fill ? ((accs.find(k => k.uuid === f.account && fits(k)) || accs.find(fits) || accs.find(k => own(k.uuid)) || {}).uuid || '') : own(f.account) ? f.account : '';
+  const sum = fill && fill.amount != null && cur(accs.find(k => k.uuid === pre)) === fill.currency ? fill.amount : null;
+  const areas = [...new Set(accs.map(k => k.area || ''))], lab = acctLabels(accs);          // (two of the same name: told apart)
+  const val = v => v ? ` value="${esc(v)}"` : '';
   const opt = k => `<option value="${esc(k.uuid)}" ${k.uuid === pre ? 'selected' : ''}>${esc(lab.get(k.uuid))}</option>`;
   const d = $('#drawer');
-  d.innerHTML = `${CLOSE_BTN}<h2>${t('hand_titel')}${hq('hand')}</h2><div data-ex="transactions.book"><div class="form hb-form">
+  d.innerHTML = `${CLOSE_BTN}<h2>${t(fill ? 'hand_gegen_titel' : 'hand_titel')}${hq('hand')}</h2><div data-ex="transactions.book"><div class="form hb-form">
     <label for="hb-acc">${t('konto_2')}</label><select id="hb-acc">${areas.length > 1 ? areas.map(a => `<optgroup label="${esc(a || '–')}">${accs.filter(k => (k.area || '') === a).map(opt).join('')}</optgroup>`).join('') : accs.map(opt).join('')}</select>
-    <label for="hb-date">${t('datum')}</label><input type="date" id="hb-date" value="${new Date().toLocaleDateString('sv')}">
-    <label for="hb-name">${t('name')}</label><input type="text" id="hb-name" maxlength="120" autocomplete="off">
-    <label for="hb-purpose">${t('verwendungszweck')}</label><textarea id="hb-purpose" maxlength="500" rows="2"></textarea>
-    <label for="hb-amount">${t('betrag')}</label><input type="text" id="hb-amount" inputmode="decimal" placeholder="${esc(t('hand_betrag_ph'))}" autocomplete="off">
+    <label for="hb-date">${t('datum')}</label><input type="date" id="hb-date" value="${esc((fill && fill.date) || new Date().toLocaleDateString('sv'))}">
+    <label for="hb-name">${t('name')}</label><input type="text" id="hb-name" maxlength="120" autocomplete="off"${val(fill && (fill.name || '').slice(0, 120))}>
+    <label for="hb-purpose">${t('verwendungszweck')}</label><textarea id="hb-purpose" maxlength="500" rows="2">${esc(fill ? (fill.purpose || '').slice(0, 500) : '')}</textarea>
+    <label for="hb-amount">${t('betrag')}</label><input type="text" id="hb-amount" inputmode="decimal" placeholder="${esc(t('hand_betrag_ph'))}" autocomplete="off"${val(sum != null ? F(sum) : '')}>
     <label for="hb-cat">${t('kategorie')}</label><input type="text" id="hb-cat" list="hb-kats" placeholder="${esc(t('ohne_kategorie_2'))}" autocomplete="off">${katList('hb-kats')}
   </div><div class="actions" style="margin-top:12px"><button id="hb-ok">${t('hand_buchen')}</button></div><div id="hb-err"></div></div>`;
   d.classList.add('open'); DRW.key = 'by-hand';
@@ -9215,7 +9245,7 @@ function bind(main) {
     if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
   $$('.ums-accounts .ua-row', main).forEach(b => b.addEventListener('click', () => { const y = $('.ums-accounts', main).scrollTop;      // (the list keeps its place)
     uf.account = b.dataset.acc; S.sel.clear(); route().then(() => { const n = $('.ums-accounts'); if (n) n.scrollTop = y; }); }));
-  const ub = $('#ums-book', main); if (ub) ub.addEventListener('click', openByHand);
+  const ub = $('#ums-book', main); if (ub) ub.addEventListener('click', () => openByHand());
   const um = $('#ums-more', main); if (um) um.addEventListener('click', umsMore);
   const tbl = $('#ums-table', main);
   umsColsBind(main);
