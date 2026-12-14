@@ -930,6 +930,17 @@ class Models(_Open):
         self.assertEqual((j["state"], j["text"], os.listdir(folder)), ("error", L.tr("s_ki_abbruch"), ["mmproj-F16.gguf.part"]))
         self.assertEqual(self.ai.begun(), {"qwen3.6-35b-a3b": {"repo": "unsloth/Qwen3.6-35B-A3B-GGUF", "files": [QWEN], "bytes": 100, "size": len(self.net.model), "part": "mmproj-F16.gguf"}})
         self.assertEqual((row()["partial"], row()["installed"]), (100, False))          # the page shows it as begun
+        # a download that ends while the status is read: its ".part" is moved into place between the two looks -- the status
+        # still answers (it failed with an internal error, CI of 3.18.89), what is gone counts as nothing
+        real = os.path.getsize
+        def moved(x):
+            if x.endswith(".part"):
+                raise FileNotFoundError(2, "No such file or directory", x)
+            return real(x)
+        with mock.patch("os.path.getsize", moved):
+            self.assertEqual((self.ai.begun(), row()["partial"]), ({}, 0))
+            self.assertIn("models", self.ai.status())
+        self.assertEqual(self.ai.begun()["qwen3.6-35b-a3b"]["bytes"], 100)
         # removed with the model that never arrived -- the folder too
         self.ai.delete_model("qwen3.6-35b-a3b")
         self.assertEqual((os.path.exists(folder), self.ai.begun(), row()["partial"]), (False, {}, 0))

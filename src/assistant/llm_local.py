@@ -269,6 +269,15 @@ def recommended(ram: int) -> str:
     return next((c["id"] for c in CATALOG if c["kind"] == "thorough" and fit(c["gb"], c["ram"], ram) == "good"), "")
 
 
+def _size(path: str) -> int:
+    """A file's size, 0 where there is none -- also where it was renamed or removed while asked: a download that ends while
+    the status is read moves its ".part" into place between the two looks (a status that failed with an internal error)."""
+    try:
+        return os.path.getsize(path) if os.path.isfile(path) else 0
+    except OSError:
+        return 0
+
+
 def part_names(m: dict) -> List[str]:
     """The files of a model kept in several files, in their order, as models.json names them ([]: not such a model, or a
     name that is none -- nothing outside the model's folder is ever named)."""
@@ -1118,7 +1127,7 @@ class LocalAI:
                     sha = self._fetch(address(f["path"]), HF, dest, f["size"], f["sha256"], job)
             except BaseException:
                 left = [self.model_path(repo, n) + end for n in plan["files"] for end in (".part", STAGED, STAGED + ".part")]
-                if not any(os.path.isfile(x) and os.path.getsize(x) for x in left):        # nothing of the model to go on from:
+                if not any(_size(x) for x in left):        # nothing of the model to go on from:
                     self._drop(*left)                               # (an empty start of it goes too)
                     if part and part["file"] not in {f for f, _ in self._parts(repo)}:
                         self._drop(self.model_path(repo, part["file"]))     # its audio or picture part alone is of no use: it goes again (else it
@@ -1250,7 +1259,7 @@ class LocalAI:
             if extra:
                 at = self.model_path(b["repo"], extra)
                 left += [at + ".part"] + ([at] if extra not in {f for f, _ in self._parts(b["repo"], data)} else [])
-            size = sum(os.path.getsize(x) for x in left if os.path.isfile(x))
+            size = sum(_size(x) for x in left)
             if size or (every and any(os.path.isfile(x) for x in left)):
                 out[str(mid)] = dict({"repo": b["repo"], "files": names, "bytes": size, "size": b["size"] if isinstance(b.get("size"), int) else 0},
                                      **({"part": extra} if extra else {}))

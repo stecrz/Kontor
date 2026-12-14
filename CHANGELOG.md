@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.91 (2026-12-14 16:36)
+- KI-Assistent: Statusanzeige bricht nicht mehr mit „Interner Fehler“ ab, wenn ein Modell-Download gerade fertig wird
+
 ## 3.18.90 (2026-12-14 16:24)
 - Entwicklung: Test der Buchung von Hand wartet auf die Antwort des Dienstes
 
