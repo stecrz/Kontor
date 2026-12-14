@@ -3465,9 +3465,10 @@ class AppTests(_AppBase):
         self.assertEqual(amounts, sorted(amounts)); self.assertEqual([x["amount"] for x in rows("sort=amount&dir=desc")], sorted(amounts, reverse=True))
         names = [x["name"].lower() for x in rows("sort=name&dir=asc")]
         self.assertEqual(names, sorted(names))
-        newest = [(x["date"], x["id"]) for x in rows("")]
-        self.assertEqual(newest, sorted(newest, reverse=True)); self.assertEqual([(x["date"], x["id"]) for x in rows("sort=date&dir=asc")], newest[::-1])
-        self.assertEqual([(x["date"], x["id"]) for x in rows("sort=kaputt")], newest)
+        day = lambda x: (x["date"], x["booked_count"] is False, x["id"])          # (within a day a pending one above the booked ones)
+        newest = [day(x) for x in rows("")]
+        self.assertEqual(newest, sorted(newest, reverse=True)); self.assertEqual([day(x) for x in rows("sort=date&dir=asc")], newest[::-1])
+        self.assertEqual([day(x) for x in rows("sort=kaputt")], newest)
         # more than one page, a sum of all matches
         code, u = self.call("/api/transactions?limit=3")
         self.assertEqual((code, len(u["transactions"])), (200, 3)); self.assertGreater(u["hits"], 3)
@@ -3516,6 +3517,38 @@ class AppTests(_AppBase):
         self.assertFalse(rows("")["balance_column"])
         self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
         self.assertFalse(rows("account=" + giro)["balance_column"])
+
+    def test_pending_above_the_booked_of_its_day(self):
+        """Newest first, a pending transaction stands above the booked ones of its day -- also when MoneyMoney read it before them
+        (a lower id): it is booked later, and MoneyMoney gives no time of day; oldest first: below them. Within the booked ones of
+        a day, and within the pending ones, MoneyMoney's id. The balance after each booking stays as counted (none beside the pending
+        one). A list kept from before (transactions.json in the old order): read in this order."""
+        self.login(); self.run_and_wait()
+        giro = F.uid("priv.giro")
+        MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 18), -7.5, "Bäckerei", "Karte", booked=False),
+                                    F.tx("priv.giro", date(2026, 11, 18), -40.0, "Tankstelle", "Karte"),
+                                    F.tx("priv.giro", date(2026, 11, 18), 12.0, "Erstattung", "Gutschrift"),
+                                    F.tx("priv.giro", date(2026, 11, 18), -3.2, "Kiosk", "Karte", booked=False)]
+        self.app.do_run(True, False, full=True); self.wait_report()
+        rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]["transactions"]
+        that = lambda xs: [(x["name"], x["booked_count"]) for x in xs if x["date"] == "2026-11-18"]
+        ids = {x["name"]: x["id"] for x in rows("account=" + giro) if x["date"] == "2026-11-18"}
+        self.assertLess(ids["Bäckerei"], ids["Tankstelle"])                                         # (read first by MoneyMoney)
+        want = [("Kiosk", False), ("Bäckerei", False), ("Erstattung", True), ("Tankstelle", True)]
+        for q in ("", "account=" + giro, "sort=date&dir=desc", "account=%s&sort=date&dir=desc" % giro):
+            self.assertEqual(that(rows(q)), want, q)
+        for q in ("sort=date&dir=asc", "account=%s&sort=date&dir=asc" % giro):
+            self.assertEqual(that(rows(q)), want[::-1], q)
+        txs = rows("account=" + giro)
+        booked = [x for x in txs if x["booked_count"]]
+        self.assertEqual(booked[0]["balance_after"], self.app.ledger.accounts[giro].balance)
+        for a, b in zip(booked, booked[1:]):
+            self.assertEqual(b["balance_after"], round(a["balance_after"] - a["amount"], 2))
+        self.assertEqual([x["balance_after"] for x in txs if not x["booked_count"]], [None, None])
+        # a list written before (the pending ones below the booked of their day): read in the list's order
+        old = sorted(self.app.umsatzliste(), key=lambda x: (x["date"], x["id"]), reverse=True)
+        self.app.store.save("transactions.json", old); self.app.umsaetze = None
+        self.assertEqual(that(rows("")), want)
 
     def test_balance_chart(self):
         """The chart above the transactions (/api/transactions/balance): one account's balance at the end of each day with bookings

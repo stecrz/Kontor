@@ -72,7 +72,7 @@ from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
-from core import (REPORT_LOCK, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_results, import_package, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
@@ -3012,7 +3012,8 @@ class App:
     def umsatzliste(self) -> list:
         """Kompakte Umsatzliste des aktuellen Berichts (schreibgeschuetzt): aus dem Speicher, sonst aus transactions.json."""
         if self.umsaetze is None:
-            self.umsaetze = self.store.load_shared("transactions.json", []) or []
+            # (in the list's order -- a file written before pending ones stood above the booked ones of their day)
+            self.umsaetze = sorted(self.store.load_shared("transactions.json", []) or [], key=day_order, reverse=True)
         return self.umsaetze
 
     def dataset(self) -> dict:
@@ -4208,7 +4209,7 @@ def _search_index(app: "App") -> Dict[int, Tuple[str, str]]:
     return idx
 
 
-SORTS = {"date": lambda t: (t["date"], t["id"]), "amount": lambda t: (t["amount"], t["date"], t["id"]),
+SORTS = {"date": day_order, "amount": lambda t: (t["amount"], t["date"], t["id"]),
          "name": lambda t: ((t.get("name") or "").lower(), t["date"], t["id"]),
          "account": lambda t: ((t.get("account_name") or "").lower(), t["date"], t["id"]),
          "category": lambda t: ((t.get("category") or "~").lower(), t["date"], t["id"])}

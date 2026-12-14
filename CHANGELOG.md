@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.118 (2026-12-14 22:53)
+- Umsätze & Belege: am selben Tag stehen vorgemerkte Umsätze über den gebuchten
+
 ## 3.18.117 (2026-12-14 22:44)
 - Entwicklung: fix ci – Sperr-Test, Bereichsname, Zeile Kauf/Modernisierung, Konflikt-Test
 

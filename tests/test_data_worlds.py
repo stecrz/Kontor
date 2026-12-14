@@ -490,7 +490,8 @@ def check_transaction_list(t, run):
     rows = r["transactions"]
     t.assertEqual(len(rows), r["hits"])
     ids = sorted(x["id"] for x in rows)
-    keys = {"date": lambda x: (x["date"], x["id"]), "amount": lambda x: x["amount"], "name": lambda x: (x.get("name") or "").lower(),
+    keys = {"date": lambda x: (x["date"], x["booked_count"] is False, x["id"]),          # (within a day a pending one after the booked ones)
+            "amount": lambda x: x["amount"], "name": lambda x: (x.get("name") or "").lower(),
             "account": lambda x: (x.get("account_name") or "").lower(), "category": lambda x: (x.get("category") or "~").lower()}
     for key, f in keys.items():
         for d in ("asc", "desc"):

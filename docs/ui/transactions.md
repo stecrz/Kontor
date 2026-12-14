@@ -86,15 +86,15 @@ opens it filled in (transactions.rowmenu). Afterwards it counts like a booking t
 list, balances and reports after the next rebuild; changed or deleted only in MoneyMoney.
 
 ## transactions.table — Umsätze
-One row per transaction, newest first (booking date, then MoneyMoney's id), every match (loading: transactions.hits). A click on the heading Datum, Konto, Name, Betrag or Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). A grey, italic row = pending (vorgemerkt) at the bank.
+One row per transaction, newest first (booking date, a day's pending ones first, then MoneyMoney's id), every match (loading: transactions.hits). A click on the heading Datum, Konto, Name, Betrag or Kategorie orders by it (▲ ascending, ▼ descending; a second click reverses). Grey, italic row = pending (vorgemerkt).
 Checkbox: selection; the heading's one chooses every match, even unloaded ("–" = some chosen) – what then:
-transactions.selbar. The columns shown are chosen under "Spalten" (transactions.columns); each holds one line, a longer text ends in "…" (the
-details show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
+transactions.selbar. The columns shown are chosen under "Spalten" (transactions.columns); one line each, a longer text ends in "…" (the details
+show it whole). Datum = booking date (dd.mm.yyyy; "dd.mm.yy" where its column is too narrow). Wertstellung = value date (when MoneyMoney has one). Bereich = the account's area. Konto = MoneyMoney account (left out
 while one account is chosen; not chosen, on a narrow screen it stands small below the name). Name = counterparty.
 Verwendungszweck = purpose (its beginning). Umsatzart = the bank's booking text (e.g. "Lastschrift"). Referenz = the
-end-to-end reference ("NOTPROVIDED" left out). IBAN Gegenpartei = the other side's IBAN in groups of four. Kommentar = MoneyMoney's comment (read only). Betrag =
+end-to-end reference ("NOTPROVIDED" left out). IBAN Gegenpartei = the other side's IBAN in groups of four. Kommentar = MoneyMoney's comment (read-only). Betrag =
 € with cents, signed as in MoneyMoney (negative = outflow, red; positive = inflow, green); an account kept in another currency: in
-that currency, its code before the amount (e.g. "USD" – never converted); never cut (its column is at least as wide as the widest
+that currency, its code before the amount ("USD" – never converted); never cut (its column is at least as wide as the widest
 amount shown). Saldo (only when chosen under "Spalten", while one account is chosen and the list is in the order of time; on a
 narrow screen it stands small below the amount) = the account's balance after this booking: today's balance less every booked transaction after it
 (newer, or the same day with a higher id), to the cent – as the balance sheet counts an account's history from its bookings; empty

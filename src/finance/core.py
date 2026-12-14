@@ -1376,6 +1376,12 @@ def budgets_from_categories(categories: List[dict]) -> Dict[str, float]:
     return out
 
 
+def day_order(x: dict) -> tuple:
+    """The list's order of transactions (reversed: newest first): by day; within a day a pending one after the booked ones (it is
+    booked later -- MoneyMoney gives no time of day), then by MoneyMoney's id (the order it read them in)."""
+    return (x["date"], x.get("booked_count") is False, x["id"])
+
+
 def compact_transactions(ledger: Ledger, bereiche: List[dict], store: Optional[Store] = None, banks: Optional[set] = None) -> List[dict]:
     """Umsatzliste fuer Belege und Suche (ohne Gegen-IBAN). banks: Konten, bei denen eine Kategorie zaehlt ("braucht")."""
     ent_of: Dict[str, str] = {}
@@ -1406,7 +1412,7 @@ def compact_transactions(ledger: Ledger, bereiche: List[dict], store: Optional[S
             if p is not None and ent_of.get(p) is not None and ent_of.get(p) != ent_of[t.account_uuid]:
                 row["other_area"] = True           # to or from another of your areas (without a category: a contribution or withdrawal)
         out.append(row)
-    out.sort(key=lambda x: (x["date"], x["id"]), reverse=True)
+    out.sort(key=day_order, reverse=True)
     return out
 
 
