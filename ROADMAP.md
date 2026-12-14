@@ -1323,10 +1323,11 @@ Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben R
 Die Seite und die Rechnung gibt es (`investments.py`; Jahre als Spalten statt aufklappbar – alles auf einen Blick).
 
 Fertig, wenn
-- eine Immobilie Kalkulationen bekommt, mindestens wie die Tabellen des Nutzers (2026-12-14), aber professioneller: mehrere
-  Szenarien nebeneinander, Sensitivität, Rendite vor und nach Steuer (interner Zinsfuß), Beleihung je Jahr, tilgungsfreie Zeit,
-  Sondertilgung, Anschlussfinanzierung nach der Zinsbindung, AfA bis zum Ende der Nutzungsdauer; gehört sie einer GbR, kommen die
-  Gesellschafter aus der Gesellschaft in Kontor (nicht doppelt gepflegt);
+- eine Immobilie Kalkulationen bekommt, mindestens wie die Tabellen des Nutzers (2026-12-14), aber professioneller – der
+  Rechenkern steht (Rendite Monat für Monat vor und nach Steuer und ohne Darlehen, Beleihung je Jahr, tilgungsfreie Zeit,
+  Sondertilgungsgrenze, Anschlusstilgung, AfA bis zum Ende ihrer Basis, Verkauf mit Steuer und Vorfälligkeitsentschädigung,
+  Kostenposten); offen: mehrere Szenarien nebeneinander, Sensitivität (Anschlusszins, Leerstand, Verkaufsfaktor), Notiz oder Quelle
+  je Eingabe; gehört sie einer GbR, kommen die Gesellschafter aus der Gesellschaft in Kontor (nicht doppelt gepflegt);
 - sich Dokumentordner je Investition verknüpfen lassen und Kontor die Dateien darin zeigt und öffnet (er hat je Objekt eine feste
   Ordnerstruktur: Objekt, Kauf/Finanzierung, Hausverwaltung/WEG, Mietverhältnis, Finanzen);
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der

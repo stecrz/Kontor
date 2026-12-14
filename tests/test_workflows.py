@@ -241,7 +241,8 @@ class NightJobs(unittest.TestCase):
         self.assertEqual((jobs, limit), ([("Cashflow · feste + neue Fälle", "tests/test_cashflow.py", 170),
                                           ("Seiten", "tests/test_data_worlds.py -k Pages", 150)], 240))
         self.assertEqual(sorted(t for _, _, t in chosen(jobs[0][1])),
-                         ["test_random_calculations_loans_beside_rows_by_category", "test_random_months_add_up", "test_random_plans_add_up"])
+                         ["test_random_calculations_loans_beside_rows_by_category", "test_random_forms_and_taxes", "test_random_months_add_up",
+                          "test_random_plans_add_up", "test_random_property_calculations"])
 
 
 class PushJobs(unittest.TestCase):

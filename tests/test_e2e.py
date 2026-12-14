@@ -4152,6 +4152,140 @@ class ImmoEngineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             realestate.berechne({"purchase_price": 100, "transfer_date": "kein-datum"}, TODAY)
 
+    def test_depreciation_ends_with_its_base_and_the_sale(self):
+        """The AfA never more than its base: after the remaining life (18 years) it ends -- the years add up to the base to the
+        cent, the month of its last part named. (It ran on for the whole horizon: 24 years of 1/18 wrote off a third more than
+        there was.) A sale ends the calculation in its year: no rent, AfA or interest after it."""
+        import realestate
+        o = {"name": "R", "purchase_price": 900000, "transfer_date": "2026-05-01", "horizon_years": 24, "building_share_percent": 50,          # invented
+             "remaining_life_years": 18, "closing_costs": {"transfer_tax_percent": 3.5, "notary": 4500},
+             "rent": {"net_rent_month": 4000, "index": {"kind": "none"}}, "costs": {"increase": "none"}}
+        r = realestate.berechne(o, TODAY)
+        K, J = r["figures"], r["years"]
+        self.assertEqual(K["depreciation_base"], 0.5 * (900000 + 31500 + 4500))
+        self.assertEqual(round(sum(j["depreciation"] for j in J), 2), -K["depreciation_base"])
+        self.assertEqual(K["depreciation_end"], "2044-04")                                    # 216 months from May 2026
+        M = {m["month"]: m for m in r["months"]}
+        self.assertEqual((M["2044-04"]["depreciation"] < 0, M["2044-05"]["depreciation"], {j["year"]: j["depreciation"] for j in J}[2045]), (True, 0.0, 0.0))
+        self.assertIn("AfA endet 04/2044: die Basis ist dann voll abgeschrieben – das Ergebnis steigt danach.", r["hints"])
+        # a whole year's AfA: 1/18 of the base (to the cent, the years telescoped from the running sum)
+        self.assertEqual({j["year"]: j["depreciation"] for j in J}[2030], -round(K["depreciation_base"] / 18, 2))
+        sold = realestate.berechne(dict(o, sale={"year": 2031}), TODAY)
+        self.assertEqual(([j["year"] for j in sold["years"]][-1], sold["months"][-1]["month"], sold["figures"]["exit_year"], sold["figures"]["sold"]), (2031, "2031-12", 2031, True))
+        self.assertNotIn("depreciation_end", sold["figures"])
+        later = realestate.berechne(dict(o, sale={"year": 2060}), TODAY)                          # beyond the horizon: valued at its end
+        self.assertEqual((later["years"][-1]["year"], later["figures"]["exit_year"], later["figures"]["sold"]), (2049, 2049, False))
+
+    def test_returns_month_by_month_before_and_after_tax(self):
+        """The IRR month by month: a property without rent, loans or AfA that gains 5 % a year returns 5 % a year -- before
+        tax, and without loans alike; after tax the gain within 10 years is taxed at the partners' rate (private), never after
+        them; in business assets always, and a loss there lowers the tax. (The IRR counted a first year of 8 months as a whole
+        one and mixed cash flows after tax with proceeds before it.)"""
+        import realestate
+        o = {"name": "W", "purchase_price": 100000, "transfer_date": "2026-01-01", "horizon_years": 1, "building_share_percent": 0,          # invented
+             "closing_costs": {"transfer_tax_percent": 0}, "rent": {"net_rent_month": 0, "index": {"kind": "none"}}, "costs": {"increase": "none"},
+             "appreciation_percent": 5, "partners": [{"name": "A", "share_percent": 60, "tax_rate_percent": 40}, {"name": "B", "share_percent": 40, "tax_rate_percent": 30}]}
+        K = realestate.berechne(o, TODAY)["figures"]
+        v = 100000 * 1.05 ** (11 / 12)                                                            # the value in the last month
+        self.assertEqual((K["irr"], K["irr_unlevered"]), (0.05, 0.05))
+        self.assertAlmostEqual(K["sale_price"], v, delta=0.01); self.assertAlmostEqual(K["sale_gain"], v - 100000, delta=0.01)
+        rate = 0.6 * 0.4 + 0.4 * 0.3
+        self.assertEqual((K["sale_taxable"], K["sale_tax"]), (True, round(K["sale_gain"] * rate, 2)))
+        self.assertEqual(K["irr_after_tax"], round((1 + (K["sale_gain"] - K["sale_tax"]) / 100000) ** (12 / 11) - 1, 4))
+        self.assertEqual(K["equity_multiple"], round(K["sale_price"] / 100000, 2))
+        self.assertEqual(K["net_sale_proceeds_after_tax"], round(K["net_sale_proceeds"] - K["sale_tax"], 2))
+        # held more than 10 years (sold at the end of the year): no tax privately -- 10 years to the day still are taxed; always
+        # in business assets; a loss there: a refund
+        ten = realestate.berechne(dict(o, horizon_years=11), TODAY)["figures"]                       # January 2026 to the end of 2036
+        self.assertEqual((ten["sale_taxable"], ten["sale_tax"], ten["irr"], ten["irr_after_tax"]), (False, 0.0, 0.05, 0.05))
+        over = realestate.berechne(dict(o, horizon_years=11, transfer_date="2025-12-01"), TODAY)["figures"]   # to the end of 2035: 121 months
+        self.assertEqual(over["sale_taxable"], False)
+        edge = realestate.berechne(dict(o, horizon_years=10), TODAY)["figures"]                      # January 2026 to the end of 2035: 120 months
+        self.assertEqual((edge["sale_taxable"], edge["sale_tax"] > 0), (True, True))
+        always = realestate.berechne(dict(o, horizon_years=11, sale={"tax_rule": "always"}), TODAY)["figures"]
+        self.assertEqual((always["sale_taxable"], always["sale_tax"]), (True, round(always["sale_gain"] * rate, 2)))
+        loss = realestate.berechne(dict(o, appreciation_percent=-5, sale={"tax_rule": "always"}), TODAY)["figures"]
+        self.assertLess(loss["sale_tax"], 0); self.assertGreater(loss["irr_after_tax"], loss["irr"])
+        private_loss = realestate.berechne(dict(o, appreciation_percent=-5), TODAY)["figures"]
+        self.assertEqual((private_loss["sale_tax"], private_loss["irr_after_tax"]), (0.0, private_loss["irr"]))
+        # the sale price by a factor of the yearly net cold rent, less costs and the prepayment penalty -- the penalty lowers the gain
+        f = realestate.berechne(dict(o, rent={"net_rent_month": 400, "index": {"kind": "none"}}, sale={"year": 2026, "price_factor": 20, "costs_percent": 2, "prepayment_penalty": 1000}), TODAY)["figures"]
+        self.assertEqual((f["sale_price"], f["sale_costs"], f["prepayment_penalty"]), (96000.0, 1920.0, 1000.0))
+        self.assertEqual((f["sale_gain"], f["sale_tax"], f["net_sale_proceeds"]), (-6920.0, 0.0, 93080.0))
+        # no money of yours in it (the loans pay all): no IRR, no multiple -- not a figure from nothing
+        none = realestate.berechne(dict(o, loans=[{"name": "B", "amount": 100000, "interest_percent": 0, "kind": "bullet"}]), TODAY)["figures"]
+        self.assertEqual((none["irr"], none["equity_multiple"]), (None, None))
+
+    def test_loans_free_of_repayment_capped_and_followed_up(self):
+        """A loan free of repayment at first (interest only), special repayments capped by the contract's yearly limit (what is
+        above it left out and said once), a new instalment after the fixed rate: (follow-up rate + follow-up repayment) × the
+        debt left. A sale within the fixed rate without a prepayment penalty is said."""
+        import realestate
+        o = {"name": "D", "purchase_price": 500000, "transfer_date": "2026-01-01", "horizon_years": 10, "building_share_percent": 80,          # invented
+             "rent": {"net_rent_month": 2500, "index": {"kind": "none"}}, "costs": {"increase": "none"},
+             "loans": [{"name": "Bank", "amount": 400000, "interest_percent": 3.0, "initial_repayment_percent": 2.0, "repayment_free_until": "2026-06",
+                        "special_repayment_month": 1000, "special_repayment_from": "2027-01", "special_repayments": [{"date": "2027-06", "amount": 5000}],
+                        "special_repayment_max_pa": 10000, "fixed_rate_until": "2030-12", "followup_rate_percent": 5.0, "followup_repayment_percent": 3.0}]}
+        r = realestate.berechne(o, TODAY)
+        M = {m["month"]: m for m in r["months"]}
+        self.assertEqual((M["2026-06"]["interest"], M["2026-06"]["repayment"]), (-1000.0, 0.0))                  # interest only
+        self.assertEqual((M["2026-07"]["interest"], M["2026-07"]["repayment"]), (-1000.0, -666.67))             # 5/3 % of 400.000 a month
+        J = {j["year"]: j for j in r["years"]}
+        self.assertEqual(J[2027]["special_repayment"], -10000.0)                                               # 12 × 1.000 + 5.000, capped at 10.000
+        self.assertEqual((M["2027-05"]["special_repayment"], M["2027-06"]["special_repayment"], M["2027-07"]["special_repayment"]), (-1000.0, -5000.0, 0.0))
+        cut = [h for h in r["hints"] if "Grenze" in h]                                                       # 7.000 in 2027, then 2.000 a year to 2035
+        self.assertEqual(cut, ["Bank: Sondertilgungen über der Grenze von 10.000,00 € p. a. – zusammen 23.000,00 € nicht gerechnet (2027–2035)."])
+        debt = -M["2030-12"]["loans"]["Bank"]["balance_amount"]
+        new = round((5.0 + 3.0) / 100 * debt / 12, 2)
+        self.assertAlmostEqual(-(M["2031-01"]["interest"] + M["2031-01"]["repayment"]), new, delta=0.01)
+        self.assertAlmostEqual(-(M["2034-06"]["interest"] + M["2034-06"]["repayment"]), new, delta=0.01)
+        self.assertEqual(M["2031-01"]["special_repayment"], -1000.0)
+        # each loan's balance: its amount less every repayment, to the cent
+        paid = sum(m["repayment"] + m["special_repayment"] for m in r["months"])
+        self.assertAlmostEqual(400000 + paid, -r["months"][-1]["loans"]["Bank"]["balance_amount"], delta=0.01 * len(r["months"]))
+        sold = realestate.berechne(dict(o, sale={"year": 2029}), TODAY)
+        self.assertIn("Verkauf 2029 während der Zinsbindung von Bank (bis 12/2030): Vorfälligkeitsentschädigung eintragen – sonst fehlt sie im Erlös.", sold["hints"])
+        paid_ = realestate.berechne(dict(o, sale={"year": 2029, "prepayment_penalty": 8000}), TODAY)
+        self.assertFalse([h for h in paid_["hints"] if "Vorfälligkeit" in h])
+        self.assertEqual(paid_["figures"]["net_sale_proceeds"], round(sold["figures"]["net_sale_proceeds"] - 8000, 2))
+
+    def test_costs_vacancy_and_the_trade_s_figures(self):
+        """Cost items count as the non-recoverable costs; an empty unit's service charges are the owner's (in Kosten, and the
+        plan pays the whole advance); cash-on-cash before tax and special repayments; the break-even occupancy at which the cash
+        flow before tax is 0; LTV each year = debt ÷ value."""
+        import realestate
+        o = {"name": "K", "purchase_price": 400000, "transfer_date": "2026-01-01", "horizon_years": 3, "building_share_percent": 80,          # invented
+             "closing_costs": {"transfer_tax_percent": 5}, "appreciation_percent": 0,
+             "rent": {"net_rent_month": 2000, "utilities_month": 300, "vacancy_percent": 10, "index": {"kind": "none"}},
+             "costs": {"non_recoverable_pa": 1200, "items": [{"name": "Verwaltung", "amount_pa": 600}, {"name": "Versicherung", "amount_pa": 600}],
+                       "reserve_pa": 1200, "increase": "none"},
+             "loans": [{"name": "Bank", "amount": 300000, "interest_percent": 4.0, "annuity_month": 1500, "special_repayments": [{"date": "2026-06", "amount": 10000}]}]}
+        r = realestate.berechne(o, TODAY)
+        J, K = r["years"], r["figures"]
+        self.assertEqual(J[0]["rent"], 21600.0)                                                   # 12 × 2.000 × 90 %
+        self.assertEqual(J[0]["costs"], -(1200 + 600 + 600 + 300 * 0.1 * 12))                    # + the empty share of the advance
+        self.assertEqual(J[0]["recoverable_costs"], 300 * 0.9 * 12)
+        self.assertEqual(K["net_rental_yield"], round((24000 - 2400 - 1200) / 420000, 4))
+        plan = realestate.planreihen(r)
+        self.assertAlmostEqual(sum(v for k, v in plan["costs"].items() if k.startswith("2026")), -2400 - 300 * 12, delta=0.05)   # the whole advance paid
+        self.assertAlmostEqual(sum(v for k, v in plan["rent"].items() if k.startswith("2026")), 21600 + 300 * 0.9 * 12, delta=0.05)
+        y = J[0]
+        self.assertEqual(y["cashflow_pre_tax"], round(y["cashflow"] - y["distribution"], 2))
+        self.assertEqual(K["cash_on_cash"], round((y["rent"] + y["costs"] + y["reserve"] + y["interest"] + y["repayment"]) / 120000, 4))   # without the 10.000
+        occ = K["break_even_occupancy"]
+        flow = lambda q: 24000 * q - 2400 - 1200 - 300 * 12 * (1 - q) + y["interest"] + y["repayment"]        # before tax, without special repayments
+        self.assertAlmostEqual(flow(occ), 0.0, delta=5)
+        self.assertEqual([j["ltv"] for j in J], [round(j["remaining_debt"] / j["value"], 4) for j in J])
+        for bad in ({"items": "Verwaltung"}, {"items": [{"name": "V", "amount_pa": -1}]}, {"items": [{"name": "V" * 201}]}, {"items": [{}] * 101}):
+            with self.assertRaises(ValueError, msg=bad):
+                realestate.berechne(dict(o, costs=dict(o["costs"], **bad)), TODAY)
+        for bad in ({"tax_rule": "manchmal"}, {"price_factor": 500}, {"prepayment_penalty": -5}):
+            with self.assertRaises(ValueError, msg=bad):
+                realestate.berechne(dict(o, sale=bad), TODAY)
+        for bad in ({"repayment_free_until": "bald"}, {"special_repayment_max_pa": -1}, {"followup_repayment_percent": 150}):
+            with self.assertRaises(ValueError, msg=bad):
+                realestate.berechne(dict(o, loans=[dict(o["loans"][0], **bad)]), TODAY)
+
 
 class LoginTouchIdTest(unittest.TestCase):
     """Touch ID eingeschaltet: Anmeldeseite fragt nur Touch ID, Passwort erst auf Wunsch; ausgeschaltet: nur Passwort."""
@@ -8736,8 +8870,17 @@ class BrowserTest(unittest.TestCase):
                 pg.fill("input[data-p='purchase_price']", "1500000"); pg.fill("input[data-p='rent.net_rent_month']", "9000")
                 pg.click("#im-loan-add"); pg.wait_for_selector(".loan-box")
                 pg.fill(".loan-box input[data-p='loans.0.amount']", "1200000"); pg.fill(".loan-box input[data-p='loans.0.annuity_month']", "6000")
+                # cost items one by one: added, named, one removed -- and the result anew each time (the returns and the sale apart)
+                for _ in range(2):
+                    pg.click("#im-kp-add")
+                pg.wait_for_selector("#im-kposten .row[data-kp='1']")
+                pg.fill("input[data-p='costs.items.0.name']", "Verwaltung"); pg.fill("input[data-p='costs.items.0.amount_pa']", "1200")
+                pg.click(".im-kp-del[data-i='1']"); pg.wait_for_selector("#im-kposten .row[data-kp='1']", state="detached")
+                pg.fill("input[data-p='sale.year']", "2034"); pg.select_option("select[data-p='sale.tax_rule']", "always")
                 pg.click("#im-calc")
                 until(pg, "(document.querySelector('#im-result') || {}).innerText?.includes('Kaufpreisfaktor')")
+                until(pg, "(document.querySelector('[data-ex=\"properties.calc.returns\"]') || {}).innerText?.includes('Erlös Verkauf 2034')")
+                self.assertIn("IRR nach Steuern", pg.inner_text("[data-ex='properties.calc.returns']"))
                 pg.click("#im-kalk-save")
                 for _ in range(60):                                                                       # saved (a slow machine: not after a fixed time)
                     cfg_im = store.load("config.json").get("real_estate") or []
@@ -8746,6 +8889,7 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(250)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["purchase_price"], 1500000)
                 self.assertEqual(cfg_im[0]["calcs"][0]["inputs"]["loans"][0]["amount"], 1200000)
+                self.assertEqual((cfg_im[0]["calcs"][0]["inputs"]["costs"]["items"], cfg_im[0]["calcs"][0]["inputs"]["sale"]["tax_rule"]), ([{"name": "Verwaltung", "amount_pa": 1200}], "always"))
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_immobilie.png"), full_page=True)
                 pg.click(".tabs button[data-t='years']"); pg.wait_for_timeout(500)
                 self.assertIn("Restschuld", pg.query_selector("#main").inner_text())

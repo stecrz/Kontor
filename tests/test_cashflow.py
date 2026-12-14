@@ -4153,5 +4153,163 @@ class CashflowFuzz(Reconciles, PlanAddsUp):
                     self.assertPlanAddsUp(ds)
 
 
+
+def random_property(rnd: random.Random) -> dict:
+    """A property calculation with what a contract may hold, drawn at random (invented figures): a partial first year, closing
+    costs, AfA by rate or remaining life (that may end within the horizon), index or fixed rent, vacancy, cost items, up to
+    three loans of every kind -- repayment-free months, special repayments with a yearly limit, a fixed rate with a follow-up
+    rate and repayment, a maturity, a start before or after the transfer --, partners, a sale (in the horizon, beyond it, none)
+    by value or by a factor, with a prepayment penalty, taxed privately or always."""
+    y0, m0 = rnd.randrange(2020, 2031), rnd.randrange(1, 13)
+    month = lambda k: "%04d-%02d" % (y0 + (m0 - 1 + k) // 12, (m0 - 1 + k) % 12 + 1)          # k months after the transfer
+    horizon = rnd.choice((1, 2, 5, 10, 11, 18, 25, 40))
+    price = rnd.choice((90000, 250000, 1000000, 4000000)) * rnd.uniform(0.5, 1.5)
+    o = {"name": "Zufall", "purchase_price": round(price, 2), "transfer_date": month(0) + "-01", "horizon_years": horizon,
+         "closing_costs": {"transfer_tax_percent": rnd.choice((0, 3.5, 5, 6.5)), "notary": rnd.choice((0, 1500, 9000)), "broker_fee": rnd.choice((0, 0, 12000)),
+                           "immediately_deductible": rnd.choice((0, 0, 2500))},
+         "building_share_percent": rnd.choice((0, 30, 55, 80, 100)),
+         "rent": {"net_rent_month": round(price * rnd.uniform(0.0, 0.007), 2), "utilities_month": rnd.choice((0, 150, 900)), "vacancy_percent": rnd.choice((0, 0, 3, 25, 100)),
+                  "index": rnd.choice(({"kind": "none"}, {"kind": "percent", "increase_percent": rnd.choice((-2, 0, 2))},
+                                       {"kind": "cpi", "cpi_base": 120.0, "cpi_current": rnd.choice((119.0, 120.0, 126.0)), "cpi_increase_percent": rnd.choice((-1, 0, 2.5)),
+                                        "factor": rnd.choice((0.5, 0.75, 1)), "threshold_percent": rnd.choice((0, 5, 10))}))},
+         "costs": {"non_recoverable_pa": rnd.choice((0, 1200, 20000)), "reserve_pa": rnd.choice((0, 1000, 10000)), "increase": rnd.choice(("none", "cpi", "percent")),
+                   "increase_percent": rnd.choice((0, 2)), "items": [{"name": "Posten %d" % i, "amount_pa": rnd.choice((0, 600, 5000))} for i in range(rnd.randrange(3))]},
+         "appreciation_percent": rnd.choice((-3, 0, 1.5, 4)), "distribution_percent": rnd.choice((0, 48, 100)), "tax_refund_in_cashflow": rnd.random() < 0.5}
+    if rnd.random() < 0.5:
+        o["remaining_life_years"] = rnd.choice((1, 3, 18, 33, 50))
+    else:
+        o["depreciation_percent"] = rnd.choice((0, 2, 3, 2.5, 50))
+    loans, left = [], price * rnd.uniform(0, 1.2)
+    for i in range(rnd.randrange(4)):
+        amount = round(left * rnd.uniform(0.1, 1), 2)
+        l = {"name": "Darlehen %d" % i, "amount": amount, "interest_percent": rnd.choice((0, 1.5, 3.9, 7)), "kind": rnd.choice(("annuity", "repayment", "bullet")),
+             "settlement": rnd.choice(("monthly", "yearly")), "deductible": rnd.random() < 0.8, "maturity_kind": rnd.choice(("open", "payback"))}
+        if l["kind"] == "annuity" and rnd.random() < 0.5:
+            l["initial_repayment_percent"] = rnd.choice((0, 1, 2, 3))
+        elif l["kind"] == "annuity":
+            l["annuity_month"] = round(amount * rnd.uniform(0.002, 0.02), 2) or 1.0
+        elif l["kind"] == "repayment":
+            l["repayment_month"] = round(amount * rnd.uniform(0.001, 0.01), 2)
+        if rnd.random() < 0.4:
+            l["repayment_free_until"] = month(rnd.randrange(-6, 30))
+        if rnd.random() < 0.4:
+            l["special_repayment_month"], l["special_repayment_from"] = round(amount * rnd.uniform(0.001, 0.01), 2), month(rnd.randrange(-3, 60))
+        if rnd.random() < 0.4:
+            l["special_repayments"] = [{"date": month(rnd.randrange(0, 12 * horizon)), "amount": round(amount * rnd.uniform(0.01, 0.3), 2)} for _ in range(rnd.randrange(1, 4))]
+        if rnd.random() < 0.5:
+            l["special_repayment_max_pa"] = rnd.choice((0, round(amount * 0.05, 2), round(amount * 0.1, 2)))
+        if rnd.random() < 0.5:
+            l["fixed_rate_until"] = month(rnd.randrange(-12, 12 * horizon + 12))
+            if rnd.random() < 0.7:
+                l["followup_rate_percent"] = rnd.choice((0, 2.5, 6))
+            if rnd.random() < 0.5:
+                l["followup_repayment_percent"] = rnd.choice((0, 1, 4))
+        if rnd.random() < 0.3:
+            l["maturity"] = month(rnd.randrange(1, 12 * horizon + 6))
+        if rnd.random() < 0.2:
+            l["begin"] = month(rnd.randrange(-24, 24))
+        loans.append(l)
+        left -= amount
+    o["loans"] = loans
+    shares = [rnd.randrange(1, 100) for _ in range(rnd.randrange(1, 5))]
+    total = sum(shares)
+    ps = [round(x * 100 / total, 2) for x in shares]
+    ps[-1] = round(100 - sum(ps[:-1]), 2)
+    o["partners"] = [{"name": "G%d" % i, "share_percent": p, "tax_rate_percent": rnd.choice((0, 15.825, 30, 42, 47.475))} for i, p in enumerate(ps)]
+    sale = {"costs_percent": rnd.choice((0, 2, 7)), "tax_rule": rnd.choice(("private", "always", ""))}
+    if rnd.random() < 0.6:
+        sale["year"] = y0 + rnd.randrange(-1, horizon + 3)
+    if rnd.random() < 0.3:
+        sale["price_factor"] = rnd.choice((0, 12, 25))
+    if rnd.random() < 0.3:
+        sale["prepayment_penalty"] = rnd.choice((0, 5000, 80000))
+    o["sale"] = sale
+    return o
+
+
+class PropertyCalculations(unittest.TestCase):
+    """A property's calculation (realestate.berechne) in random contracts: what holds in every one of them."""
+
+    def test_random_property_calculations(self):
+        """Every year's cash flow is its columns to the cent (before tax: without the distribution); the AfA never more than
+        its base -- all of it when it ends, and never a month more than its rate; nothing after a sale in the horizon; each
+        loan's balance its amount less every repayment, no repayment in its repayment-free months, no special repayments
+        above its yearly limit (the maturity's payback aside); LTV = debt ÷ value; the IRRs a rate at which the month's money
+        is worth nothing (a sign change around them); no tax on a private sale after 10 years or on a private loss; the plan's
+        series and the workbook from every result -- and nothing a page cannot read (no NaN, no Infinity)."""
+        import json
+        import realestate
+        for seed in F.fuzz_seeds("Immobilienkalkulation"):
+            with self.subTest(seed=seed), F.case(seed):
+                o = random_property(random.Random(seed))
+                r = realestate.berechne(o, TODAY)
+                K, J, M = r["figures"], r["years"], r["months"]
+                json.dumps(r, allow_nan=False)
+                for j in J:
+                    cols = j["rent"] + j["costs"] + j["reserve"] + j["interest"] + j["repayment"] + j["special_repayment"]
+                    self.assertAlmostEqual(cols + j["distribution"], j["cashflow"], delta=0.015, msg=j["year"])
+                    self.assertAlmostEqual(cols, j["cashflow_pre_tax"], delta=0.015, msg=j["year"])
+                    self.assertEqual(j["ltv"], round(j["remaining_debt"] / j["value"], 4) if j["value"] > 0 else None)
+                    self.assertEqual(j["months"], len([m for m in M if m["month"].startswith(str(j["year"]))]))
+                base, afa = K["depreciation_base"], round(sum(j["depreciation"] for j in J), 2)
+                self.assertGreaterEqual(afa, -base - 0.005)
+                if K.get("depreciation_end"):
+                    self.assertEqual(afa, -base)
+                    self.assertTrue(all(m["depreciation"] == 0 for m in M if m["month"] > K["depreciation_end"]))
+                most = (K["depreciation_rate"] + 0.00005) / 100 * base / 12 + 0.006                     # (the rate is given to 0.0001 %)
+                self.assertEqual([m["month"] for m in M if -m["depreciation"] > most], [])
+                sale = o["sale"].get("year")
+                if sale is not None and int(o["transfer_date"][:4]) <= sale <= int(o["transfer_date"][:4]) + o["horizon_years"] - 1:
+                    self.assertEqual((M[-1]["month"], K["exit_year"], K["sold"]), ("%d-12" % sale, sale, True))
+                else:
+                    self.assertFalse(K["sold"])
+                for l in o["loans"]:
+                    name, paid = l["name"], 0.0
+                    for m in M:
+                        x = m["loans"][name]
+                        paid += x["repayment"] + x["special_repayment"]
+                        if l.get("repayment_free_until") and m["month"] <= l["repayment_free_until"]:
+                            self.assertEqual(x["repayment"], 0.0, m["month"])
+                        self.assertLessEqual(x["balance_amount"], 0.005)
+                    began = (l.get("begin") or o["transfer_date"])[:7] <= M[-1]["month"]
+                    if began:
+                        self.assertAlmostEqual(l["amount"] + paid, -M[-1]["loans"][name]["balance_amount"], delta=0.006 * len(M) + 0.01, msg=name)
+                    if l.get("special_repayment_max_pa") not in (None, ""):
+                        for y in {m["month"][:4] for m in M}:
+                            if l.get("maturity_kind") == "payback" and (l.get("maturity") or "")[:4] == y:
+                                continue
+                            got = -sum(m["loans"][name]["special_repayment"] for m in M if m["month"].startswith(y))
+                            self.assertLessEqual(got, l["special_repayment_max_pa"] + 0.006 * 12, (name, y))
+                if "sale_tax" in K:
+                    rule = o["sale"].get("tax_rule") or "private"
+                    if not K["sale_taxable"]:
+                        self.assertEqual((K["sale_tax"], rule), (0.0, "private"))
+                    if rule == "private":
+                        self.assertGreaterEqual(K["sale_tax"], 0.0)
+                    if rule == "private" and K["sale_gain"] <= 0:
+                        self.assertEqual(K["sale_tax"], 0.0)
+                    self.assertEqual(K["net_sale_proceeds_after_tax"], round(K["net_sale_proceeds"] - K["sale_tax"], 2))
+                    # the IRRs: a rate around which the money's worth changes sign (each rounded to 0.01 %)
+                    einsatz = K["equity_incl_costs"]
+                    flows = {"irr": [m["rent"] + m["costs"] + m["reserve"] + m["interest"] + m["repayment"] + m["special_repayment"] for m in M],
+                             "irr_unlevered": [m["rent"] + m["costs"] + m["reserve"] for m in M]}
+                    flows["irr"][0] -= einsatz
+                    flows["irr"][-1] += K["net_sale_proceeds"]
+                    flows["irr_unlevered"][0] -= K["total_investment"]
+                    flows["irr_unlevered"][-1] += K["sale_price"] - K["sale_costs"]
+                    for k, cf in flows.items():
+                        if K[k] is None:
+                            continue
+                        worth = lambda a: sum(c / (1 + a) ** (i / 12) for i, c in enumerate(cf))
+                        lo, hi = worth(K[k] - 0.0002), worth(K[k] + 0.0002)
+                        scale = sum(abs(c) for c in cf)
+                        self.assertTrue(lo * hi <= 0 or min(abs(lo), abs(hi)) < 1e-6 * scale, (k, K[k], lo, hi))
+                    if K["equity_multiple"] is not None:
+                        self.assertGreaterEqual(K["equity_multiple"], 0)
+                plan = realestate.planreihen(r)
+                self.assertEqual(sorted(plan["rent"]), [m["month"] for m in M])
+                self.assertEqual([s.name for s in realestate.sheets(r)], ["Eingaben", "Kennzahlen", "Jahre", "Monate"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.110 (2026-12-14 21:22)
+- Immobilien: AfA endet, sobald ihre Basis abgeschrieben ist (nach der Restnutzungsdauer) und mit dem Verkauf; die Rechnung endet im Verkaufsjahr
+- Immobilien: Rendite Monat für Monat – IRR vor und nach Steuern, ohne Darlehen, Vervielfachung, Erlös und Steuer auf den Verkauf (privat nur innerhalb von 10 Jahren), Verkaufsfaktor, Vorfälligkeitsentschädigung
+- Immobilien: Darlehen mit tilgungsfreier Zeit, Grenze für Sondertilgungen je Jahr und neuer Rate nach der Zinsbindung (Anschlusstilgung)
+- Immobilien: Kostenposten einzeln; Nebenkosten leerer Flächen trägt der Eigentümer; Cash-on-Cash vor Steuern, Break-even-Vermietung, LTV je Jahr
+
 ## 3.18.109 (2026-12-14 21:05)
 - Umsätze & Belege: gewählter Bereich bleibt gespeichert (je Gerät, auch nach Updates)
 

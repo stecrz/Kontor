@@ -88,25 +88,48 @@ The user's assumptions: Objekt (kind, m², units, purchase price, Übergang = fi
 horizon in years); Nebenkosten (transfer tax %, notary, land register, broker and "sonstige" raise the AfA base; "sofort abziehbar"
 is an expense in the first year); Abschreibung (building share %, AfA % p.a. – or remaining useful life, then rate = 1 ÷ years);
 Miete (net cold rent per month, Umlage = service charge advance per month – passes through, in neither result nor cash flow,
-vacancy %, adjustment: index rent by CPI with factor and threshold at the start of each year, fixed % p.a., or none); Kosten
-(non-recoverable costs p.a., reserve p.a., their yearly increase); Gesellschafter (share %, tax rate %); Ausschüttung % of a
-positive result; tax refund in cash flow yes/no; Wert & Verkauf (appreciation % p.a., sale year, sale costs %); Finanzierung per
-loan (amount, rate, annuity / repayment loan / bullet, instalment or initial repayment, special repayments, fixed rate until and
-follow-up rate, maturity, start, settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account).
+vacancy % – the service charges of the empty share are the owner's, in Kosten –, adjustment: index rent by CPI with factor and
+threshold at the start of each year, fixed % p.a., or none); Kosten (non-recoverable costs p.a. plus any Kostenposten, each a name
+and an amount p.a., counted alike; reserve p.a.; their yearly increase); Gesellschafter (share %, tax rate %); Ausschüttung % of a
+positive result; tax refund in cash flow yes/no; Wert & Verkauf (appreciation % p.a., sale year – the calculation ends with it,
+sold at its end –, sale costs %, Verkaufsfaktor = sale price as a multiple of that year's yearly net cold rent, else the value;
+Vorfälligkeitsentschädigung €; Steuer beim Verkauf: privat = the gain taxed only within 10 years from the transfer, immer =
+business assets); Finanzierung per loan (amount, rate, annuity / repayment loan / bullet, instalment or initial repayment, special
+repayments monthly from a month and single ones, "Sondertilgung höchstens p. a." = the contract's limit per calendar year – what
+is above it is left out and said –, "Tilgungsfrei bis" = interest only up to that month, fixed rate until, follow-up rate and
+"Anschlusstilgung" – then the instalment is set anew to (follow-up rate + follow-up repayment) × debt left –, maturity, start,
+settlement monthly or yearly on the 1 January balance, interest deductible, linked loan account).
 
 ### properties.calc.kpis — Kennzahlen
 Without a purchase price and without rent there is nothing to calculate: "Noch nichts zu rechnen: Kaufpreis und Miete eintragen."
 stands instead of figures, chart and table. Whole €. Gesamtinvestition = purchase price + all closing costs. Eigenkapital inkl. NK = purchase price − loans + closing costs.
 Fremdkapital (LTV) = sum of loans (LTV = loans ÷ purchase price). Kaufpreisfaktor = purchase price ÷ (net cold rent × 12 at the
 start, no vacancy). Bruttomietrendite = yearly net cold rent ÷ purchase price. Nettomietrendite = (yearly net cold rent −
-non-recoverable costs − reserve) ÷ Gesamtinvestition. Cashflow Jahr 1 = cash flow of the first full calendar year. Cash-on-Cash =
-Cashflow Jahr 1 ÷ Eigenkapital inkl. NK. DSCR Jahr 1 = (rent + costs + reserve) ÷ (interest + regular repayment) of that year.
-AfA p.a. "X € (r % auf B)" = rate × base, base = building share × (purchase price + closing costs that raise it).
-Kapitaldienst/Monat = monthly instalments of all loans at the start (annuity; else interest plus monthly repayment). "IRR bis
-<year>" = yearly return on equity incl. closing costs from the yearly cash flows up to the sale year (else the horizon's end) plus
-the net proceeds then (value × (1 − sale costs) − remaining debt). Preis/m², Miete/m² (net cold rent per month) only with an area.
-Banners: warnings – a loan due with debt left, fixed rate ending without follow-up rate, cumulative cash flow below zero (its
-lowest point). "Mietanpassungen": index increases (year: +% → new net cold rent per month), the first six.
+non-recoverable costs and cost items − reserve) ÷ Gesamtinvestition. Cashflow Jahr 1 = cash flow of the first full calendar year.
+Cash-on-Cash = cash flow before tax of that year without special repayments (rent + costs + reserve + interest + regular
+repayment) ÷ Eigenkapital inkl. NK. DSCR Jahr 1 = (rent + costs + reserve) ÷ (interest + regular repayment) of that year.
+Break-even-Vermietung = the share of the rent that has to come in for a cash flow before tax of 0 in that year: (costs + reserve +
+interest + regular repayment + service charges) ÷ (net cold rent + service charges) – above 100 % not even full letting carries it.
+AfA p.a. "X € (r % auf B)" = rate × base, base = building share × (purchase price + closing costs that raise it); "bis MM/JJJJ"
+when it ends within the horizon (the base written off: the years' AfA add up to it to the cent, none after). Kapitaldienst/Monat =
+monthly instalments of all loans at the start (annuity; else interest plus monthly repayment). Preis/m², Miete/m² (net cold rent
+per month) only with an area. Banners: warnings – a loan due with debt left, fixed rate ending without follow-up rate, special
+repayments above a loan's yearly limit (the years and the sum left out), a sale within a fixed rate without a prepayment penalty,
+the AfA ending, cumulative cash flow below zero (its lowest point). "Mietanpassungen": index increases (year: +% → new net cold
+rent per month), the first six.
+
+### properties.calc.returns — Rendite und Verkauf
+Month by month from the transfer to the sale (sale year, else the horizon's end, both at the end of December). IRR vor Steuern =
+yearly return ((1 + monthly rate)^12 − 1) of: equity incl. closing costs at the start, each month's cash flow before tax (rent +
+costs + reserve + interest + repayments, specials included), the proceeds in the last month. IRR nach Steuern = the same plus each
+year's partners' tax at its end (a loss: a refund) and less the tax on the sale. IRR ohne Darlehen = the property alone: purchase
+price + closing costs in, rent + costs + reserve each month, sale price − sale costs at the end; above it the IRR before tax means
+the loans lever the return. Vervielfachung = all that flows back ÷ all your own money that goes in (every month below zero).
+"Erlös Verkauf <year>" (or "Erlös Ende <year>" at the horizon) = sale price − sale costs − prepayment penalty − remaining debt,
+before tax; tooltip: its parts. "Steuer auf den Verkauf" = gain × the partners' weighted tax rate; gain = sale price − sale costs −
+prepayment penalty − (purchase price + closing costs that raise the AfA base − AfA so far); privately only within 10 years (held
+to the end of the sale year up to 120 months) and never below 0 – else "keine (nach 10 Jahren)"; "immer": a loss lowers the tax.
+"–" where there is no own money (loans pay all) or no rate makes the payments 0.
 
 ### properties.calc.chart — Grafik
 Per calendar year of the horizon: bar = that year's cash flow (left axis; green positive, red negative); solid line = remaining
@@ -114,7 +137,8 @@ debt at year end (right axis); dashed line = object value at year end (right axi
 Axis labels shortened (T = thousand). The first year may be partial.
 
 ### properties.calc.years — Erste Jahre
-The first 12 calendar years, whole €. Miete = net cold rent after vacancy. Kosten = non-recoverable costs + reserve. Zinsen = all
+The first 12 calendar years (to the sale year at most), whole €. Miete = net cold rent after vacancy. Kosten = non-recoverable
+costs (with cost items and the empty share's service charges) + reserve. Zinsen = all
 loans. Tilgung = regular + special. AfA = depreciation. Ergebnis = taxable result: rent + non-recoverable costs (not the reserve)
 + deductible interest + AfA (+ immediately deductible costs in the first year). Ausschüttung = distribution paid out
 (Ergebnis > 0: −Ergebnis × distribution %), or in a loss year the partners' tax refund (if chosen). Cashflow = Miete + Kosten +
@@ -126,7 +150,8 @@ Vermögensaufbau of earlier years). Restschuld = debt left at year end.
 All years of the active scenario as saved, € with cents, coloured by sign only (so Restschuld shows green). Columns as in Erste
 Jahre, plus: Umlage (service charge advances, pass through); Kosten = non-recoverable costs only, Rücklage on its own; Tilgung and
 Sondertilgung apart; Steuer = Σ partners −share × Ergebnis × tax rate (negative = to pay, positive = refund); Ergebnis n. St. =
-Ergebnis + Steuer; Cashflow kum. = summed from the first year; Objektwert; EK im Objekt = Objektwert − Restschuld; DSCR (as in
+Ergebnis + Steuer; Cashflow v. St. = Cashflow − Ausschüttung (the money's way before the partners' tax); Cashflow kum. = summed
+from the first year; Objektwert; EK im Objekt = Objektwert − Restschuld; LTV = Restschuld ÷ Objektwert at year end; DSCR (as in
 Kennzahlen, "–" without debt service); NKM/Monat = net cold rent per month that year after index increases, before vacancy. Then
 per loan "<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its balance at year end (negative, as a debt).
 

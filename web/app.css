@@ -796,8 +796,9 @@ textarea { width:100%; min-height:90px; font-family:ui-monospace, Menlo, monospa
 input.depreciation { width:110px; text-align:right; font-variant-numeric:tabular-nums; }          /* Steuer: the AfA as the figures beside it */
 #im-result td.nowrap { white-space:nowrap; } .im-kpis .k.tipped { text-decoration:none; } .im-kpis .k.tipped .l { text-decoration:underline dotted var(--faint); text-underline-offset:3px; }          /* a figure that explains itself: its name underlined, as the plan's key figures */
 /* a partner's fields, each with its name above it: once above the first row in a wide window (as a table's heading), at every row where the row breaks (the iPhone) */
-.im-ges-f { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); } #im-ges .row { align-items:flex-end; }
-@media (min-width:601px) { #im-ges .row:not(:first-child) .im-ges-f span { display:none; } }
+.im-ges-f { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); } #im-ges .row, #im-kposten .row { align-items:flex-end; }
+@media (min-width:601px) { #im-ges .row:not(:first-child) .im-ges-f span, #im-kposten .row:not(:first-child) .im-ges-f span { display:none; } }
+.im-sub { margin:14px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 /* the first years: twelve columns in the card -- smaller, closer, the headings on two lines; where the window is still too narrow the table scrolls sideways and the year stays */
 table.plain.im-years { font-size:12px; } .im-years th, .im-years td { padding:4px; } table.plain.im-years th, table.plain.im-years th.num { white-space:normal; vertical-align:bottom; line-height:1.15; hyphens:manual; }          /* (the long headings carry their own break: im_k_*) */
 .im-years td.nowrap span { display:block; line-height:1.1; }          /* "(2 Mon.)" below its year */

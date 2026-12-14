@@ -18,15 +18,20 @@ Input (every field optional, sensible defaults):
   "rent": {"net_rent_month": 0, "utilities_month": 0, "vacancy_percent": 0,
             "index": {"kind": "cpi|percent|none", "cpi_base": 122.7, "cpi_current": 122.7, "cpi_increase_percent": 1.9,
                       "factor": 1.0, "threshold_percent": 0, "increase_percent": 0}},
-  "costs": {"non_recoverable_pa": 0, "reserve_pa": 0, "increase": "cpi|none|percent", "increase_percent": 0},
+  "costs": {"non_recoverable_pa": 0, "items": [{"name": "Verwaltung", "amount_pa": 0}],   # items: further non-recoverable costs
+            "reserve_pa": 0, "increase": "cpi|none|percent", "increase_percent": 0},
   "loans": [{"name": "Darlehen 1", "amount": 0, "interest_percent": 0, "kind": "annuity|repayment|bullet",
                 "annuity_month": null, "initial_repayment_percent": null, "repayment_month": null,
                 "special_repayment_month": 0, "special_repayment_from": null, "special_repayments": [{"date": "2027-06-01", "amount": 0}],
-                "fixed_rate_until": null, "followup_rate_percent": null, "maturity": null, "maturity_kind": "payback|open",
+                "special_repayment_max_pa": null, "repayment_free_until": null,
+                "fixed_rate_until": null, "followup_rate_percent": null, "followup_repayment_percent": null,
+                "maturity": null, "maturity_kind": "payback|open",
                 "deductible": true, "settlement": "monthly|yearly", "begin": null, "account": "UUID | Name"}],
   "partners": [{"name": "A", "share_percent": 50, "tax_rate_percent": 42}],
   "distribution_percent": 48, "tax_refund_in_cashflow": true,
-  "appreciation_percent": 2.0, "sale": {"year": null, "costs_percent": 0},
+  "appreciation_percent": 2.0,
+  "sale": {"year": null, "costs_percent": 0, "price_factor": null,             # price factor: sale price = factor x yearly net cold rent
+           "prepayment_penalty": 0, "tax_rule": "private|always"},             # private: the gain is taxed within 10 years only
   "horizon_years": 25
 }
 """
@@ -95,6 +100,7 @@ def normalize(obj: dict) -> dict:
     ko = o.setdefault("costs", {})
     for k, v in (("non_recoverable_pa", 0), ("reserve_pa", 0), ("increase", "cpi"), ("increase_percent", 0)):
         ko.setdefault(k, v)
+    ko.setdefault("items", [])
     o.setdefault("loans", [])
     for i, l in enumerate(o["loans"]):
         l.setdefault("name", "Darlehen %d" % (i + 1))
@@ -191,6 +197,13 @@ def pruefe(o: dict) -> None:
     if ko.get("increase") not in (None, "", "cpi", "percent", "none"):
         raise ValueError(tr("re_kostensteigerung_art") % ko.get("increase"))
     num(ko.get("increase_percent"), tr("re_kostensteigerung_pct"), -50, 100)
+    items = ko.get("items")
+    if items not in (None, "") and (not isinstance(items, list) or len(items) > 100):
+        raise ValueError(tr("re_kostenposten_ungueltig"))
+    for it in items or []:
+        if not isinstance(it, dict) or not isinstance(it.get("name") or "", str) or len(it.get("name") or "") > 200:
+            raise ValueError(tr("re_kostenposten_ungueltig"))
+        num(it.get("amount_pa"), tr("re_kostenposten_n") % (it.get("name") or "?"), 0)
     names = set()
     for i, l in enumerate(o.get("loans") or []):
         if not isinstance(l, dict):
@@ -208,7 +221,10 @@ def pruefe(o: dict) -> None:
         num(l.get("repayment_month"), label + " " + tr("re_tilgung_monat"), 0)
         num(l.get("special_repayment_month"), label + " " + tr("re_sondertilgung_monat"), 0)
         num(l.get("followup_rate_percent"), label + " " + tr("re_anschlusszins_pct"), 0, 100)
-        for k, lab in (("special_repayment_from", tr("re_sondertilgung_ab")), ("fixed_rate_until", tr("s_zinsbindung_bis")), ("maturity", tr("s_faelligkeit")), ("begin", tr("re_beginn"))):
+        num(l.get("followup_repayment_percent"), label + " " + tr("re_anschlusstilgung_pct"), 0, 100)
+        num(l.get("special_repayment_max_pa"), label + " " + tr("re_sondertilgung_max"), 0)
+        for k, lab in (("special_repayment_from", tr("re_sondertilgung_ab")), ("fixed_rate_until", tr("s_zinsbindung_bis")), ("maturity", tr("s_faelligkeit")), ("begin", tr("re_beginn")),
+                       ("repayment_free_until", tr("re_tilgungsfrei_bis"))):
             dat(l.get(k), "%s %s" % (label, lab))
         for st in l.get("special_repayments") or []:
             if not isinstance(st, dict):
@@ -233,6 +249,10 @@ def pruefe(o: dict) -> None:
     vk = o.get("sale") or {}
     num(vk.get("year"), tr("re_verkaufsjahr"), 1900, 2200)
     num(vk.get("costs_percent"), tr("re_verkaufskosten_pct"), 0, 100)
+    num(vk.get("price_factor"), tr("re_verkaufsfaktor"), 0, 200)
+    num(vk.get("prepayment_penalty"), tr("re_vorfaelligkeit"), 0)
+    if vk.get("tax_rule") not in (None, "", "private", "always"):
+        raise ValueError(tr("re_verkauf_steuer_art") % vk.get("tax_rule"))
 
 
 # ---------------------------------------------------------------------------
@@ -265,6 +285,14 @@ class _Loan:
         zb = _d(cfg.get("fixed_rate_until"))
         self.zinsbindung_bis = (zb.year, zb.month) if zb else None
         self.anschluss_zins = _f(cfg.get("followup_rate_percent"), self.rate) if cfg.get("followup_rate_percent") not in (None, "") else None
+        # after the fixed rate: a new instalment of (rate + this repayment) % of the debt left, as a bank offers it
+        self.anschluss_tilgung = _f(cfg.get("followup_repayment_percent")) if cfg.get("followup_repayment_percent") not in (None, "") else None
+        self.anschluss_fertig = False
+        tf = _d(cfg.get("repayment_free_until"))
+        self.tilgungsfrei_bis = (tf.year, tf.month) if tf else None          # interest only up to this month
+        self.sonder_max = _f(cfg.get("special_repayment_max_pa")) if cfg.get("special_repayment_max_pa") not in (None, "") else None
+        self.sonder_jahr: Dict[int, float] = {}                               # special repayments made per calendar year
+        self.gekuerzt: Dict[int, float] = {}                                  # ... and what the yearly limit left out
         fa = _d(cfg.get("maturity"))
         self.faelligkeit = (fa.year, fa.month) if fa else None
         self.faelligkeit_art = cfg.get("maturity_kind") or "open"
@@ -293,10 +321,16 @@ class _Loan:
             self.saldo = 0.0
             return 0.0, 0.0, 0.0
         r = self.rate_at(ym) / 100.0
+        if (self.art == "annuity" and self.anschluss_tilgung is not None and self.zinsbindung_bis and ym > self.zinsbindung_bis
+                and not self.anschluss_fertig):
+            self.annuitaet = round((self.rate_at(ym) + self.anschluss_tilgung) / 100.0 * self.saldo / 12.0, 2)
+            self.anschluss_fertig = True
         base = self.jahresbasis if self.jaehrlich else self.saldo
         zins = base * r / 12.0
         tilg = 0.0
-        if self.art == "annuity":
+        if self.tilgungsfrei_bis and ym <= self.tilgungsfrei_bis:
+            pass                                    # repayment-free: interest only
+        elif self.art == "annuity":
             tilg = max(0.0, self.annuitaet - zins)
         elif self.art == "repayment":
             tilg = self.tilgung_monat
@@ -305,6 +339,13 @@ class _Loan:
         if self.sonder_monat and self.sonder_ab and ym >= self.sonder_ab:
             sonder += self.sonder_monat
         sonder += self.sondertilgungen.get(_mk(*ym), 0.0)
+        if self.sonder_max is not None and sonder > 0:                     # the contract's limit per calendar year
+            room = max(0.0, self.sonder_max - self.sonder_jahr.get(ym[0], 0.0))
+            if sonder > room + 0.005:
+                self.gekuerzt[ym[0]] = self.gekuerzt.get(ym[0], 0.0) + sonder - room
+                sonder = room
+        frei = min(sonder, max(0.0, self.saldo - tilg))                    # (what is left of the debt: the rest was no repayment)
+        self.sonder_jahr[ym[0]] = self.sonder_jahr.get(ym[0], 0.0) + frei
         if self.faelligkeit and ym == self.faelligkeit and self.faelligkeit_art == "payback":
             sonder += max(0.0, self.saldo - tilg)
         total = min(self.saldo, tilg + sonder)
@@ -349,6 +390,13 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     vk = o.get("sale") or {}
     vk_jahr = int(_f(vk.get("year"))) if vk.get("year") not in (None, "") else None
     vk_kosten = _f(vk.get("costs_percent")) / 100.0
+    if vk_jahr is not None and start[0] <= vk_jahr <= end_year:
+        end_year = vk_jahr                    # sold at the end of that year: nothing after it (no rent, no AfA, no interest)
+    else:
+        vk_jahr = None                        # (outside the horizon: the IRR values the property at the horizon's end)
+    vk_faktor = _f(vk.get("price_factor"))
+    vfe = _f(vk.get("prepayment_penalty"))
+    kosten_pa = _f(ko.get("non_recoverable_pa")) + sum(_f(x.get("amount_pa")) for x in ko.get("items") or [] if isinstance(x, dict))
 
     # Index/Steigerungslogik je Jahr (Anpassung zum Jahresbeginn; im ersten Jahr: Ausgangsmiete)
     years = list(range(start[0], end_year + 1))
@@ -391,13 +439,21 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     ym = start
     cum_cf = 0.0
     wert = kp
+    afa_rest, afa_ende = afa_basis, None
     while ym[0] <= end_year:
         y, m = ym
         miete = nkm_year[y] * (1 - leer)
-        nk_u = umlage
-        kosten = -_f(ko.get("non_recoverable_pa")) * kosten_faktor[y] / 12.0
+        nk_u = umlage * (1 - leer)            # the service charges of empty space: the owner's (in Kosten)
+        kosten = -kosten_pa * kosten_faktor[y] / 12.0 - umlage * leer
         ruecklage = -_f(ko.get("reserve_pa")) * kosten_faktor[y] / 12.0
-        afa = -afa_satz * afa_basis / 12.0
+        # AfA: never more than its base -- it ends once the base is written off (after the remaining life)
+        a = afa_satz * afa_basis / 12.0
+        if afa_rest - a < 0.005:
+            a = max(0.0, afa_rest)
+            if afa_ende is None and afa_basis > 0:
+                afa_ende = _mk(y, m)          # the month of its last part
+        afa_rest -= a
+        afa = -a
         row = {"month": _mk(y, m), "rent": miete, "recoverable_costs": nk_u, "costs": kosten, "reserve": ruecklage, "depreciation": afa,
                "interest": 0.0, "interest_deductible": 0.0, "repayment": 0.0, "special_repayment": 0.0, "loans": {}}
         for l in loans:
@@ -418,6 +474,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     jahre: List[dict] = []
     cum_vermoegensaufbau = 0.0
     cum_cf = 0.0
+    cum_afa = 0.0
     for y in years:
         rows = [r for r in monate if int(r["month"][:4]) == y]
         if not rows:
@@ -430,7 +487,8 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         zins_abz = round(sum(r["interest_deductible"] for r in rows), 2)
         tilg = round(sum(r["repayment"] for r in rows), 2)
         sonder = round(sum(r["special_repayment"] for r in rows), 2)
-        afa = round(sum(r["depreciation"] for r in rows), 2)
+        afa = round(round(cum_afa + sum(r["depreciation"] for r in rows), 2) - round(cum_afa, 2), 2)   # (the years add up to the base to the cent)
+        cum_afa += sum(r["depreciation"] for r in rows)
         sofort = -nk_sofort if y == start[0] else 0.0
         ergebnis = round(miete + kosten + zins_abz + afa + sofort, 2)
         steuer_ges = []
@@ -445,6 +503,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         else:
             ausschuettung = steuer_sum if erstattung_cf else 0.0
         cashflow = round(miete + kosten + ruecklage + ausschuettung + zins + tilg + sonder, 2)
+        vor_steuer = round(miete + kosten + ruecklage + zins + tilg + sonder, 2)
         vermoegensaufbau = round(cashflow - tilg - sonder, 2)
         basis = ek + nk_afa + nk_sofort + cum_vermoegensaufbau
         ek_rendite = round(vermoegensaufbau / basis, 4) if basis > 0 else None
@@ -458,9 +517,10 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
             "year": y, "months": n, "rent": miete, "recoverable_costs": round(sum(r["recoverable_costs"] for r in rows), 2), "costs": kosten, "reserve": ruecklage,
             "interest": zins, "interest_deductible": zins_abz, "repayment": tilg, "special_repayment": sonder, "depreciation": afa, "immediately_deductible": sofort,
             "result": ergebnis, "tax": steuer_sum, "tax_partners": steuer_ges, "result_after_tax": round(ergebnis + steuer_sum, 2),
-            "distribution": ausschuettung, "cashflow": cashflow, "cashflow_cumulative": round(cum_cf, 2),
+            "distribution": ausschuettung, "cashflow": cashflow, "cashflow_cumulative": round(cum_cf, 2), "cashflow_pre_tax": vor_steuer,
             "wealth_build": vermoegensaufbau, "return_on_equity": ek_rendite,
             "remaining_debt": restschuld, "value": wert_y, "equity_property": round(wert_y - restschuld, 2),
+            "ltv": round(restschuld / wert_y, 4) if wert_y > 0 else None,
             "debt_service": kapitaldienst, "dscr": round(noi / kapitaldienst, 2) if kapitaldienst > 0 else None,
             "loans": {l.name: {"interest": round(sum(r["loans"][l.name]["interest"] for r in rows), 2),
                                   "repayment": round(sum(r["loans"][l.name]["repayment"] + r["loans"][l.name]["special_repayment"] for r in rows), 2),
@@ -490,7 +550,7 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         "equity_ratio": round(ek / kp, 4) if kp else None, "ltv": round(darlehen_summe / kp, 4) if kp else None,
         "price_factor": round(kp / jahresmiete, 2) if jahresmiete else None,
         "gross_rental_yield": round(jahresmiete / kp, 4) if kp else None,
-        "net_rental_yield": round((jahresmiete - _f(ko.get("non_recoverable_pa")) - _f(ko.get("reserve_pa"))) / gesamtinvest, 4) if gesamtinvest else None,
+        "net_rental_yield": round((jahresmiete - kosten_pa - _f(ko.get("reserve_pa"))) / gesamtinvest, 4) if gesamtinvest else None,
         "price_sqm": round(kp / _f(o.get("area_sqm")), 2) if _f(o.get("area_sqm")) else None,
         "rent_sqm": round(nkm0 / _f(o.get("area_sqm")), 2) if _f(o.get("area_sqm")) else None,
         "depreciation_base": afa_basis, "depreciation_year": afa_jahr, "depreciation_rate": round(afa_satz * 100, 4),
@@ -498,26 +558,58 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         "rent_adjustments": anpassungen,
     }
     first_full = next((j for j in jahre if j["months"] == 12), jahre[0] if jahre else None)
+    einsatz = ek + nk_afa + nk_sofort                 # your own money at the start: equity incl. closing costs
     if first_full:
+        y1 = first_full["year"]
         kennzahlen["cashflow_year1"] = first_full["cashflow"]
-        kennzahlen["cash_on_cash"] = round(first_full["cashflow"] / (ek + nk_afa + nk_sofort), 4) if (ek + nk_afa + nk_sofort) > 0 else None
+        # cash-on-cash as the trade has it: the cash flow before tax and before special repayments ÷ the money put in
+        coc = first_full["rent"] + first_full["costs"] + first_full["reserve"] + first_full["interest"] + first_full["repayment"]
+        kennzahlen["cash_on_cash"] = round(coc / einsatz, 4) if einsatz > 0 else None
         kennzahlen["dscr_year1"] = first_full["dscr"]
         kennzahlen["result_year1"] = first_full["result"]
-    # IRR auf das eingesetzte Kapital (EK + NK) mit Verkauf im Verkaufsjahr bzw. am Horizontende
-    cfs = [-(ek + nk_afa + nk_sofort)]
-    exit_year = vk_jahr if vk_jahr and any(j["year"] == vk_jahr for j in jahre) else (jahre[-1]["year"] if jahre else None)
-    for j in jahre:
-        if exit_year and j["year"] > exit_year:
-            break
-        cf = j["cashflow"]
-        if j["year"] == exit_year:
-            cf += j["value"] * (1 - vk_kosten) - j["remaining_debt"]
-        cfs.append(cf)
-    kennzahlen["irr"] = _irr(cfs)
+        # break-even: the share of the rent that has to come in for a cash flow (before tax) of 0 -- an empty unit's service
+        # charges are the owner's
+        n = first_full["months"]
+        fix = (kosten_pa + _f(ko.get("reserve_pa"))) * kosten_faktor[y1] * n / 12.0 - first_full["interest"] - first_full["repayment"]
+        voll = (nkm_year[y1] + umlage) * n
+        kennzahlen["break_even_occupancy"] = round((fix + umlage * n) / voll, 4) if voll > 0 else None
+    exit_year = jahre[-1]["year"] if jahre else None   # sold in the sale year, else valued at the horizon's end
     kennzahlen["exit_year"] = exit_year
+    kennzahlen["sold"] = vk_jahr is not None
     if exit_year:
-        je = next(j for j in jahre if j["year"] == exit_year)
-        kennzahlen["net_sale_proceeds"] = round(je["value"] * (1 - vk_kosten) - je["remaining_debt"], 2)
+        je = jahre[-1]
+        preis = round(vk_faktor * nkm_year[exit_year] * 12, 2) if vk_faktor > 0 else je["value"]
+        kosten_vk = round(preis * vk_kosten, 2)
+        restbuch = kp + nk_afa + sum(r["depreciation"] for r in monate)        # purchase price + closing costs − AfA so far
+        gewinn = round(preis - kosten_vk - vfe - restbuch, 2)
+        rule = vk.get("tax_rule") or "private"
+        innerhalb = (exit_year - start[0]) * 12 + (12 - start[1]) + 1 <= 120    # held up to 10 years (to its end)
+        pflichtig = rule == "always" or innerhalb
+        satz = sum(g["share"] * g["rate_list"] for g in ges)
+        steuer = round((gewinn if rule == "always" else max(0.0, gewinn)) * satz, 2) if pflichtig else 0.0
+        netto = round(preis - kosten_vk - vfe - je["remaining_debt"], 2)
+        kennzahlen.update(sale_price=preis, sale_costs=kosten_vk, prepayment_penalty=round(vfe, 2), sale_gain=gewinn, sale_taxable=pflichtig,
+                          sale_tax=steuer, net_sale_proceeds=netto, net_sale_proceeds_after_tax=round(netto - steuer, 2))
+        # the money's way month by month: put in at the start, the cash flows, the proceeds at the end (the last month)
+        vor = [r["rent"] + r["costs"] + r["reserve"] + r["interest"] + r["repayment"] + r["special_repayment"] for r in monate]
+        vor[0] -= einsatz
+        nach = list(vor)
+        i = -1
+        for j in jahre:                               # the partners' tax of a year at its end (a refund: plus)
+            i += j["months"]
+            nach[i] += j["tax"]
+        vor[-1] += netto
+        nach[-1] += netto - steuer
+        ohne = [r["rent"] + r["costs"] + r["reserve"] for r in monate]       # without the loans: the property alone
+        ohne[0] -= gesamtinvest
+        ohne[-1] += preis - kosten_vk
+        kennzahlen["irr"] = _irr(vor)
+        kennzahlen["irr_after_tax"] = _irr(nach)
+        kennzahlen["irr_unlevered"] = _irr(ohne)
+        rein, raus = sum(x for x in vor if x > 0), -sum(x for x in vor if x < 0)
+        kennzahlen["equity_multiple"] = round(rein / raus, 2) if raus > 0.005 else None
+    if afa_ende:
+        kennzahlen["depreciation_end"] = afa_ende
     hinweise: List[str] = []
     for l in loans:
         if l.faelligkeit and l.faelligkeit_art == "open" and l.faelligkeit[0] <= end_year:
@@ -528,6 +620,15 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         if l.zinsbindung_bis and l.anschluss_zins is None and l.zinsbindung_bis[0] <= end_year:
             hinweise.append(tr("s_s_zinsbindung_endet_02d_d")
                             % (l.name, l.zinsbindung_bis[1], l.zinsbindung_bis[0]))
+        cut = sorted(y for y, v in l.gekuerzt.items() if v > 0.005)
+        if sum(l.gekuerzt[y] for y in cut) > 0.5:                          # one line a loan: its years and what was left out
+            hinweise.append(tr("re_sondertilgung_gekuerzt") % (l.name, _eur(l.sonder_max or 0.0), _eur(sum(l.gekuerzt[y] for y in cut)),
+                                                               str(cut[0]) if len(cut) == 1 else "%d–%d" % (cut[0], cut[-1])))
+        if (vk_jahr and l.zinsbindung_bis and (vk_jahr, 12) < l.zinsbindung_bis and not vfe and jahre
+                and abs(jahre[-1]["loans"][l.name]["balance_amount"]) > 0.5):
+            hinweise.append(tr("re_verkauf_in_zinsbindung") % (vk_jahr, l.name, l.zinsbindung_bis[1], l.zinsbindung_bis[0]))
+    if afa_ende:
+        hinweise.append(tr("re_afa_endet") % (int(afa_ende[5:]), int(afa_ende[:4])))
     if jahre:
         worst = min(jahre, key=lambda j: j["cashflow_cumulative"])
         if worst["cashflow_cumulative"] < -0.5:
@@ -537,22 +638,29 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
 
 
 def _irr(cfs: List[float]) -> Optional[float]:
+    """Internal rate of return of payments a month apart, per year: (1 + r)^12 − 1. None without money put in first or without
+    a rate that makes them 0."""
     if len(cfs) < 2 or cfs[0] >= 0:
         return None
-    lo, hi = -0.99, 10.0
+    lo, hi = -0.5, 1.0                                # (−0.5 a month: −99.98 % a year; lower, 720 months leave what a number holds)
 
-    def npv(r):
-        return sum(cf / (1 + r) ** i for i, cf in enumerate(cfs))
+    def npv(r):                                       # (Horner: no powers -- hundreds of months)
+        v, x = 1.0 / (1 + r), 0.0
+        for cf in reversed(cfs):
+            x = x * v + cf
+        return x
     try:
-        if npv(lo) * npv(hi) > 0:
+        a, b = npv(lo), npv(hi)
+        if not (math.isfinite(a) and math.isfinite(b)) or (a < 0) == (b < 0):
             return None
-        for _ in range(200):
+        for _ in range(100):
             mid = (lo + hi) / 2
-            if npv(lo) * npv(mid) <= 0:
-                hi = mid
-            else:
+            if (npv(mid) < 0) == (a < 0):
                 lo = mid
-        return round((lo + hi) / 2, 4)
+            else:
+                hi = mid
+        r = (lo + hi) / 2
+        return round((1 + r) ** 12 - 1, 4)
     except (OverflowError, ZeroDivisionError):
         return None
 
@@ -602,24 +710,32 @@ def sheets(res: dict):
               [tr("s_gebaeudeanteil"), _f(o.get("building_share_percent"))], [tr("re_afa_satz_pct"), K["depreciation_rate"]], [tr("re_afa_basis"), K["depreciation_base"]], [tr("re_afa_p_a"), K["depreciation_year"]],
               [tr("re_nettokaltmiete_monat"), _f(o["rent"].get("net_rent_month"))], [tr("re_umlage_monat"), _f(o["rent"].get("utilities_month"))],
               [tr("re_leerstand_pct"), _f(o["rent"].get("vacancy_percent"))], [tr("re_index"), str(o["rent"]["index"])],
-              [tr("s_kosten_nicht_umlagefaehig_p_a"), _f(o["costs"].get("non_recoverable_pa"))], [tr("re_ruecklage_p_a"), _f(o["costs"].get("reserve_pa"))],
-              [tr("re_wertentwicklung_pct_p_a"), _f(o.get("appreciation_percent"))], [tr("s_ausschuettung_des_ergebnisses"), _f(o.get("distribution_percent"))]]
+              [tr("s_kosten_nicht_umlagefaehig_p_a"), _f(o["costs"].get("non_recoverable_pa"))]]
+    inputs += [[tr("re_kostenposten_n") % (x.get("name") or ""), _f(x.get("amount_pa"))] for x in o["costs"].get("items") or [] if isinstance(x, dict)]
+    vk = o.get("sale") or {}
+    inputs += [[tr("re_ruecklage_p_a"), _f(o["costs"].get("reserve_pa"))],
+               [tr("re_wertentwicklung_pct_p_a"), _f(o.get("appreciation_percent"))], [tr("s_ausschuettung_des_ergebnisses"), _f(o.get("distribution_percent"))],
+               [tr("re_verkaufsjahr"), vk.get("year") or ""], [tr("re_verkaufskosten_pct"), _f(vk.get("costs_percent"))], [tr("re_verkaufsfaktor"), vk.get("price_factor") or ""],
+               [tr("re_vorfaelligkeit"), _f(vk.get("prepayment_penalty"))], [tr("re_verkauf_steuer"), tr("re_verkauf_steuer_always") if vk.get("tax_rule") == "always" else tr("re_verkauf_steuer_private")]]
     for l in o.get("loans") or []:
         inputs.append([tr("re_darlehen_n") % l.get("name"), tr("s_s_s_s_annuitaet_s") % (
             _f(l.get("amount")), _f(l.get("interest_percent")), l.get("kind"), l.get("annuity_month") or "", l.get("repayment_month") or "", l.get("special_repayment_month") or "",
-            l.get("special_repayment_from") or "", l.get("fixed_rate_until") or "", l.get("followup_rate_percent") or "", l.get("settlement"))])
+            l.get("special_repayment_from") or "", l.get("fixed_rate_until") or "", l.get("followup_rate_percent") or "", l.get("settlement"))
+            + tr("re_darlehen_mehr") % (l.get("repayment_free_until") or "–", l.get("special_repayment_max_pa") or "–", l.get("followup_repayment_percent") or "–")])
     for g in o.get("partners") or []:
         inputs.append([tr("re_gesellschafter_n") % g.get("name"), tr("s_s_steuersatz_s") % (_f(g.get("share_percent")), _f(g.get("tax_rate_percent")))])
     kz = [[k, v] for k, v in K.items() if not isinstance(v, (list, dict))]
     names = res["loan_names"]
     head = [tr("re_jahr"), tr("re_monate"), tr("re_miete"), tr("re_umlage"), tr("re_kosten"), tr("s_ruecklage"), tr("re_zinsen"), tr("re_tilgung"), tr("re_sondertilgung"), tr("re_afa"), tr("re_sofort_abziehbar"), tr("re_ergebnis"), tr("re_steuer"), tr("re_ergebnis_n_st"),
-            tr("s_ausschuettung_2"), tr("re_cashflow"), tr("re_cashflow_kum"), tr("re_vermoegensaufbau"), tr("re_ek_rendite"), tr("re_restschuld"), tr("re_objektwert"), tr("re_ek_im_objekt"), tr("re_dscr"), tr("re_nkm_monat"), tr("re_vpi")]
+            tr("s_ausschuettung_2"), tr("re_cashflow"), tr("re_cashflow_kum"), tr("re_vermoegensaufbau"), tr("re_ek_rendite"), tr("re_restschuld"), tr("re_objektwert"), tr("re_ek_im_objekt"), tr("re_dscr"), tr("re_nkm_monat"), tr("re_vpi"),
+            tr("re_cashflow_vor_steuer"), tr("re_ltv")]
     for n in names:
         head += [n + " " + tr("re_zins"), n + " " + tr("re_tilgung"), n + " " + tr("x_saldo")]
     rows = []
     for j in J:
         r = [j["year"], j["months"], j["rent"], j["recoverable_costs"], j["costs"], j["reserve"], j["interest"], j["repayment"], j["special_repayment"], j["depreciation"], j["immediately_deductible"], j["result"], j["tax"],
-             j["result_after_tax"], j["distribution"], j["cashflow"], j["cashflow_cumulative"], j["wealth_build"], j["return_on_equity"], j["remaining_debt"], j["value"], j["equity_property"], j["dscr"], j["net_rent_monthly"], j["cpi"]]
+             j["result_after_tax"], j["distribution"], j["cashflow"], j["cashflow_cumulative"], j["wealth_build"], j["return_on_equity"], j["remaining_debt"], j["value"], j["equity_property"], j["dscr"], j["net_rent_monthly"], j["cpi"],
+             j["cashflow_pre_tax"], j["ltv"]]
         for n in names:
             d = j["loans"][n]
             r += [d["interest"], d["repayment"], d["balance_amount"]]

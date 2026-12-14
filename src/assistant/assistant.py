@@ -3201,8 +3201,10 @@ class Assistant:
         one = len(hits) == 1
         wanted = str(a.get("year") or "") if re.fullmatch(r"\d{4}", str(a.get("year") or "")) else ""
         keys = ("purchase_price", "closing_costs", "total_investment", "equity_incl_costs", "loans", "ltv", "price_factor", "gross_rental_yield", "net_rental_yield",
-                "price_sqm", "rent_sqm", "depreciation_year", "debt_service_month", "cashflow_year1", "cash_on_cash", "dscr_year1", "result_year1", "irr", "exit_year", "net_sale_proceeds")
-        ykeys = ("year", "rent", "costs", "interest", "repayment", "depreciation", "result", "tax", "cashflow", "cashflow_cumulative", "remaining_debt", "value", "equity_property")
+                "price_sqm", "rent_sqm", "depreciation_year", "debt_service_month", "cashflow_year1", "cash_on_cash", "dscr_year1", "result_year1", "irr", "exit_year", "net_sale_proceeds",
+                "break_even_occupancy", "depreciation_end", "irr_after_tax", "irr_unlevered", "equity_multiple", "sold", "sale_price", "sale_tax", "net_sale_proceeds_after_tax")
+        ykeys = ("year", "rent", "costs", "interest", "repayment", "depreciation", "result", "tax", "cashflow", "cashflow_pre_tax", "cashflow_cumulative", "remaining_debt", "value",
+                 "equity_property", "ltv")
         out = []
         for p_ in hits:
             f = p_.get("figures") or {}
