@@ -285,6 +285,7 @@ button.disc:hover { color:var(--fg); background:none; }
 tr.det td { font-size:12px; color:var(--muted); }
 tr.bal td { font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; } tr.bal td:first-child { font-weight:500; } tr.det td:first-child { overflow:hidden; text-overflow:ellipsis; }
 .kp-table select { width:300px; max-width:100%; text-overflow:ellipsis; } .kp-table .kp-konto { width:220px; }
+.kp-table td:first-child .tag { display:inline-block; }          /* a hint beside the name runs onto the next line whole, not split in two */
 .kp-pz { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; } .kp-pz .kp-ph { width:300px; }          /* a position and, beside it, the account saving goes to -- in one cell: at the iPhone the account stands under the position, nothing to scroll to */
 @media (max-width:700px) { .kp-table .kp-n, .kp-table .kp-arrow { display:none; } .kp-table { table-layout:fixed; width:100%; } .kp-table th:first-child { width:44%; } .kp-table td:first-child { overflow-wrap:anywhere; }
   .kp-table select, .kp-table .kp-konto { width:100%; min-width:0; max-width:none; } .kp-pz .kp-ph { width:auto; } } .kp-table tr:not(.kp-own) .kp-pos { color:var(--muted); } .kp-table td { vertical-align:middle; }

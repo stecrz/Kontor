@@ -47,7 +47,8 @@ takes it off the list.
 ## properties.result — Ergebnis einer Investition
 The account of one investment by calendar year (first column Gesamt = all years; years from its first payment on), whole €, money
 out negative. Every payment row is taken from the rows of the area's cash flow, so it agrees with it to the cent:
-- Kaufpreis und Einlagen: paid for it -- transfers into its account, a purchase category whose target it is, contributions to a
+- Kauf, Modernisierung, Einlagen: paid for it -- transfers into its account, a purchase category whose target it is (building
+  work that raises a property's value -- a modernisation, an extension, a conversion -- included), contributions to a
   company of the user's own; plus what a loan paid to the seller directly ("direkt, nicht über dein Konto": booked on the loan
   and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out).
 - Kaufnebenkosten: categories named as purchase costs (notary, land transfer tax …) below its branch or into its account.
@@ -159,7 +160,8 @@ per loan "<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its b
 Each calendar year with a scenario year and transactions: Soll = active scenario, Ist = MoneyMoney (booked), Δ = Ist − Soll,
 whole €; green = better than planned (more rent, less cost or interest, less remaining debt), red = worse, plain = equal. Miete Ist = positive transactions of the rental category and below (service charge advances
 included; Soll excludes them). Kosten Soll = costs + reserve; Ist = negative transactions of that category (without the purchase: categories named as its
-price or purchase costs, e.g. "… › Kaufpreis", "… › Kaufnebenkosten", are an investment). Zinsen Ist = interest
+price or purchase costs or as building work that raises its value, e.g. "… › Kaufpreis", "… › Kaufnebenkosten", "… ›
+Modernisierung", "… › Anbau", are an investment). Zinsen Ist = interest
 and fee bookings on the linked loan accounts. Restschuld Ist = what is owed on the linked loan accounts at 31 Dec (this year: today),
 above zero like Soll; empty without linked loan accounts. This year is incomplete. Accounts kept in another currency than
 the euro are in none of the Ist figures (Kontor does not convert): their bookings are left out, and with a linked loan account

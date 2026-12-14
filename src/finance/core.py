@@ -1535,8 +1535,8 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
                     continue
                 cl = norm_cat(t.category_path).lower()
                 if cl == cat or cl.startswith(cat + " / "):
-                    if purchase_kind(norm_cat(t.category_path)) or deposit_category(norm_cat(t.category_path)):
-                        continue                         # price and purchase costs: an investment; a deposit: owed back -- no rent, no costs
+                    if purchase_kind(norm_cat(t.category_path), True) or deposit_category(norm_cat(t.category_path)):
+                        continue                         # price, purchase costs, building work that raises its value: an investment; a deposit: owed back -- no rent, no costs
                     if is_transfer(t.category_path):
                         continue                         # a transfer below the property's category ("Umbuchung (AHS)"): no rent, no costs either
                     if t.account_uuid in fx:
@@ -1659,7 +1659,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     """Kategorien -> Cashflow-Positionen: each of MoneyMoney's categories with bookings in your areas (in MoneyMoney's order):
     bookings, sum of the last 12 months, Kontor's proposal, what you chose, the property it belongs to, the account saving goes
     into, transfer category."""
-    from report import POSITIONS, category_totals, foreign_currency, propose_position
+    from report import category_totals, foreign_currency, form_positions, POSITIONS, propose_position
     config = with_property_categories(config, ledger)
     bereiche = bereiche_for(ledger, config)
     keep = {a.uuid for b in bereiche for a in b["leaves"]}
@@ -1690,20 +1690,27 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         n = Counter(norm_cat(t.category_path) for t in ledger.txs if t.booked and t.category_path and t.account_uuid in accs)
         per_area.append((category_totals(ledger, accs), n, b.get("kind") == "company", area_form(b)))
 
+    objekte = {norm_cat(str(im.get("category"))): str(im.get("name") or "") for im in config.get("real_estate") or []
+               if isinstance(im, dict) and im.get("category")}
+    in_prop = lambda p: any(p == c or p.startswith(c + " / ") for c in objekte)
+
     def proposals(p: str) -> List[str]:
         if by_name(p):
             return ["transfer"]
         c: Counter = Counter()
         for tot, n, firm_area, form in per_area:
             if n.get(p):
-                c[propose_position(p, tot.get(p, 0.0) > 0, firm_area, form)] += n[p]
+                c[propose_position(p, tot.get(p, 0.0) > 0, firm_area, form, in_prop(p))] += n[p]
         return [k for k, _ in c.most_common()]
+
+    def forms_of(sub: List[str]) -> List[str]:
+        """The legal forms of the areas a category (or one below it) has bookings in ("company": a company's not set) -- the
+        positions offered for it are what they can have."""
+        return sorted({form or ("company" if firm_area else "private") for _, n, firm_area, form in per_area if any(n.get(q) for q in sub)})
     kf = config.get("cashflow") or {}
     names_only = dict(config, cashflow=dict(kf, positions={}))
     by_name = transfer_check(names_only)                 # a transfer category by its name (Kontor's "proposal")
     konto = {norm_cat(k): v for k, v in (kf.get("category_to_account") or {}).items()}
-    objekte = {norm_cat(str(im.get("category"))): str(im.get("name") or "") for im in config.get("real_estate") or []
-               if isinstance(im, dict) and im.get("category")}
     mine = my_positions(config)
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     mixed = {m["path"]: m for m in mixed_categories(ledger, config, bereiche, bank_accounts(account_roles(ledger, config)),
@@ -1721,12 +1728,13 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
             prop = props.pop() if len(props) == 1 else ""
         out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
                     "count_all": sum(count[q] for q in sub), "sum_12m": round(sum(year.get(q, 0.0) for q in sub), 2),
-                    "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p)),
+                    "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, bool(hits))), "forms": forms_of(sub),
                     "own": mine.get(p), "account": konto.get(p) or "", "property_name": obj,
                     "company": 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)})
         if p in mixed:                  # payments that stand out from the rest (a purchase beside the rent?): a hint
             out[-1]["mixed"] = {"ids": mixed[p]["ids"], "sum": mixed[p]["sum"]}
-    return {"categories": out, "positions": [[k, sec] for k, sec, _ in POSITIONS], "transfer": list(kf.get("transfer_categories") or ["Umbuchung"]),
+    return {"categories": out, "positions": [[k, sec] for k, sec, _ in POSITIONS], "fits": form_positions(),
+            "transfer": list(kf.get("transfer_categories") or ["Umbuchung"]),
             "kinds": sorted({b.get("kind") or "private" for b in bereiche})}
 
 

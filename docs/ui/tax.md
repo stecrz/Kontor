@@ -27,7 +27,7 @@ for "(allgemein)", loan interest that fits no object for "(Darlehen ohne Objekt)
 AfA field (interest of a loan alone is no rental: without any object the table is not shown, the interest stands in the card
 Schuldzinsen; then one line says so). Rows, each the year's sum per object, the parts above their sum: the indented
 kinds that brought money in (e.g. Mieteinnahmen), then "Einnahmen" = their sum (the kinds with a positive total); the indented kinds that cost (e.g.
-Hausgeld, red), then "Werbungskosten (ohne Zinsen/AfA)" = their sum (the kinds with a negative total). Categories named as the property's price or purchase costs ("… › Kaufpreis", "… › Kaufnebenkosten") are left out: acquisition costs are written off (AfA), not deducted. "Schuldzinsen <loan>" = interest and fees on that loan
+Hausgeld, red), then "Werbungskosten (ohne Zinsen/AfA)" = their sum (the kinds with a negative total). Categories named as the property's price or purchase costs ("… › Kaufpreis", "… › Kaufnebenkosten") or as building work that raises its value ("… › Modernisierung", "… › Anbau", "… › Umbau") are left out: acquisition and production costs are written off (AfA), not deducted. "Schuldzinsen <loan>" = interest and fees on that loan
 account (assigned to an object under Konten & Regeln → Steuer, or to the only object automatically). "AfA (manuell)" = the year's
 depreciation as a positive amount: the value entered here for this year (in the field), else the depreciation of the object's active
 calculation under Immobilien (matched by the last part of its rental category, else its name; grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +

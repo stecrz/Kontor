@@ -155,18 +155,26 @@ One row per category, indented under its parent (parents in bold).
 - **Position im Cashflow**: the position it counts in. The empty choice is automatic and names its result: "… (automatisch)" =
   the choice of the nearest parent, else Kontor's proposal from the name (two names: the areas count it differently); "Je
   Unterkategorie (automatisch)" = each subcategory on its own; a property's category: its own rows "Immobilie …" unless set to
-  saving, financing or left out. "Umbuchung" = between the user's own accounts or areas, neither income nor expense; "Einlagen & Entnahmen" = from and to partners
+  saving, financing or left out. Offered: what its areas' legal forms allow (accounts.positions.forms). "Umbuchung" = between the user's own accounts or areas, neither income nor expense; "Einlagen & Entnahmen" = from and to partners
 outside the user's areas (a company: its equity under financing; private: a company Kontor does not keep, under investing); money in
 under "Tilgung" counts as a loan taken up; "Nicht
-  berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice of the
-  user also counts for the categories below without their own.
-- **Zielkonto** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (the money arrives on own accounts,
-  Kontor sees the counter-booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
+  berücksichtigen" = counts in no line (then shows as a difference in the reconciliation with the balance sheet). A choice also
+  counts for the categories below without their own.
+- **Zielkonto** (only with "Sparen & Anlegen"; at the iPhone under the position, in its cell): the account the money goes into – "nicht nötig" (Kontor sees the counter-booking), "automatisch: <Konto>" (found; "automatisch: Kein Konto in MoneyMoney" for the costs of a
   purchase), "fehlt – bitte wählen" (marked: a payment of the category, or of one below it, went nobody knows where), an asset
   account chosen (any asset of the user: a portfolio, a pension plan, a participation, a property – never a bank account or a
   loan), or "Kein Konto in MoneyMoney" (the category's money leaves the wealth Kontor sees). A choice also counts for the
   categories below; with a choice made, the first entry reads just "automatisch". An account chosen is marked where it takes
   nothing (it does not belong to the area the category is paid from, or is a bank account): its payments are open below.
+
+### accounts.positions.forms — passt nicht zur Rechtsform
+Tag beside a category whose chosen position none of the areas it is booked in can have (hover: why). The positions offered for
+a category are what the legal forms of those areas (Bereiche → Rechtsform) can have: only a private person Arbeitseinkommen,
+Lebenshaltung, Gesundheit, Freizeit & Reisen; only a company Personal and Betriebskosten, and Umsatzerlöse and Wareneinkauf only
+one that is not just asset-holding; Unterhalt & Geschenke a private person or a non-profit; every other position every form. A
+choice counts in the areas whose form can have it, elsewhere Kontor's proposal for that area ("Gehalt" chosen as Arbeitseinkommen
+is Personal in a company's accounts); a choice above that does not fit counts the same way. Kontor only proposes what the area
+can have (else "Sonstige …").
 
 ### accounts.positions.mixed — gemischt?
 Orange tag "gemischt?" after a category's name (with the button "Passt so"): payments of this category that stand out from its other
@@ -202,10 +210,9 @@ no target.
   once taken and saved.
 Without a target the net worth is still right; the payment then shows in the cash flow as value change "Anlage ohne Zielkonto"
 instead of being split into payment and gain. A target takes the money when it is an asset: a depot, an asset whose balances are
-entered, or one kept by its bookings (a property, a participation -- the payment is what was paid for it: an investment in it,
-and since its bookings alone say its worth, the same amount stands against its change in value; purchase costs thus never raise
-its value). The price and the purchase costs in a category below a property's own go into the property's account by themselves
-("automatisch: <Konto>") once that account is named at the property. A bank account or a loan takes nothing without a booking of
+entered, or one kept by its bookings (a property, a participation -- the payment is an investment in it, and since its
+bookings alone say its worth, the same amount stands against its change in value). Price, purchase costs and building work raising the value (modernisation, extension) below a property's
+category go into its account by themselves ("automatisch: <Konto>") once that account is named at the property. A bank account or a loan takes nothing without a booking of
 its own, so a choice of it counts as no target.
 
 ## accounts.rules — Buchungsregeln
@@ -236,7 +243,7 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 - **Buchung**: Buchen ab (instalments from this day), Gegenpartei, Kategorie Tilgung, Kategorie Zinsen.
 
 ### accounts.rules.companies — Beteiligungen
-One card per area of the kind "Gesellschaft". It keeps the user's participation account at share × value of the company; Kontor
+One card per area with a legal form other than "Privatperson". It keeps the user's participation account at share × value of the company; Kontor
 books only the difference to the balance in MoneyMoney. Head: the company's name and a pill "Anteil 49 %" (from Bereiche; "Anteil
 fehlt": nothing is valued).
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).

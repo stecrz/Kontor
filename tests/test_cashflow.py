@@ -3807,6 +3807,198 @@ class LegalForms(Reconciles):
                 self.assertAlmostEqual(withdrawn, want, 2, "seed %d (%s)" % (seed, form))
 
 
+class FormPositions(Reconciles):
+    """The positions an area can have follow its legal form (report.FORM_ONLY; the user, 2026-12-14): a person has no staff,
+    a company no living costs; revenue and goods only a business that trades, gifts a person or a non-profit. Kontor proposes
+    only what fits; your choice counts where it fits, elsewhere Kontor's proposal for that area. Building work that raises a
+    property's value is an investment in it, as its price; its upkeep stays a cost."""
+    SOME = ("Personal", "Personalausweis", "Wareneinkauf", "Umsatzerlöse", "Betriebskosten", "Wohnen / Betriebskosten", "Lebensmittel",
+            "Gehalt", "Spenden", "Urlaub", "Arzt", "Software", "Miete", "Zinsen", "Tilgung", "Einkommensteuer", "Entnahme", "Irgendwas",
+            "Vermietung / Parkweg / Modernisierung", "Vermietung / Parkweg / Reparatur", "Wohnen / Umbau", "Geschenke", "Kita", "Auto")
+
+    def test_each_form_has_its_positions(self):
+        fp = report.form_positions()
+        only = lambda f: sorted(k for k in report.FORM_ONLY if k in fp[f])
+        self.assertEqual(only("private"), ["gifts_in", "health", "leisure", "living", "work_income"])
+        self.assertEqual(only("asset_partnership"), ["operations", "staff"])
+        self.assertEqual(only("trading_partnership"), ["goods", "operations", "revenue", "staff"])
+        self.assertEqual(only("corporation"), ["goods", "operations", "revenue", "staff"])
+        self.assertEqual(only("nonprofit"), ["gifts_in", "goods", "operations", "revenue", "staff"])
+        self.assertEqual(only("company"), ["gifts_in", "goods", "operations", "revenue", "staff"])     # a company's form not set: any company's
+        everywhere = {"benefits", "rental", "refunds", "other_income", "housing", "mobility", "insurance", "education", "property_costs",
+                      "administration", "taxes", "vat", "donations", "advances", "other_expenses", "saving", "capital_income", "repayment",
+                      "loan_interest", "partners", "ignore"}
+        self.assertEqual(everywhere | set(report.FORM_ONLY), set(report.POS))
+        for f, ks in fp.items():
+            self.assertEqual(ks, [k for k, _, _ in report.POSITIONS if k in ks], f)          # in the outline's order
+            self.assertLessEqual(everywhere, set(ks), f)
+        # without the area (a check that knows none): every position; a form not of the list counts as a company's not set
+        self.assertTrue(all(report.fits(k, "") for k in report.POS))
+        self.assertEqual((report.fits("staff", "private"), report.fits("staff", "", True), report.fits("living", "", True),
+                          report.fits("living", "gbr", True), report.fits(None, "private"), report.fits("transfer", "corporation")),
+                         (False, True, False, False, True, True))
+
+    def test_proposals_fit_the_form(self):
+        for path, inc, form, want in (
+                ("Personal", False, "private", "other_expenses"), ("Personal", False, "asset_partnership", "staff"),     # a caretaker
+                ("Personalausweis", False, "private", "other_expenses"),
+                ("Wareneinkauf", False, "asset_partnership", "other_expenses"), ("Wareneinkauf", False, "trading_partnership", "goods"),
+                ("Umsatzerlöse", True, "asset_partnership", "other_income"), ("Umsatzerlöse", True, "corporation", "revenue"),
+                ("Betriebskosten", False, "private", "housing"), ("Wohnen / Betriebskosten", False, "private", "housing"),   # a home's (BetrKV)
+                ("Betriebskosten", False, "corporation", "operations"), ("Vermietung / Parkweg / Betriebskosten", False, "private", "property_costs"),
+                ("Lebensmittel", False, "corporation", "other_expenses"), ("Lebensmittel", False, "private", "living"),
+                ("Gehalt", True, "corporation", "other_income"), ("Gehalt", False, "corporation", "staff"), ("Gehalt", True, "private", "work_income"),
+                ("Spenden", True, "nonprofit", "gifts_in"), ("Spenden", True, "corporation", "other_income"), ("Spenden", False, "corporation", "donations"),
+                ("Urlaub", False, "trading_partnership", "other_expenses"), ("Arzt", False, "nonprofit", "other_expenses"),
+                ("Software", False, "private", "other_expenses"), ("Software", False, "asset_partnership", "operations"),
+                ("Gehalt", False, "", "staff"), ("Lebensmittel", False, "", "living")):     # without the area: as before
+            self.assertEqual(report.propose_position(path, inc, form not in ("", "private"), form), want, (path, inc, form))
+        # every word Kontor knows, in every form and direction: a position the form can have
+        words = {w for ws, *_ in report.POSITION_FIRST + report.POSITION_HINTS + report.POSITION_CONTEXT for w in ws}
+        for w in sorted(words):
+            for form in report.FORMS + ("",):
+                for inc in (True, False):
+                    for company in ((False,) if form == "private" else (True,)):
+                        pos = report.propose_position(w.capitalize(), inc, company, form)
+                        self.assertTrue(report.fits(pos, form, company), (w, form, inc, pos))
+
+    def test_your_choice_counts_where_it_fits(self):
+        """"Gehalt": your salary in, your company's out. Chosen as work income it is staff in the company's accounts (its
+        proposal there); chosen as staff it is work income in yours; one that fits neither (living for a company) counts as
+        chosen where it fits. Cashflow-Positionen offers what the forms of the areas it is booked in can have."""
+        txs = [(1, "giro", date(2026, 3, 3), 3000.0, {"cat": "Gehalt", "name": "Arbeitgeber AG"}),
+               (2, "kk", date(2026, 3, 10), -2500.0, {"cat": "Gehalt", "name": "Max Muster"}),
+               (3, "giro", date(2026, 3, 12), -400.0, {"cat": "Personal", "name": "Putzhilfe"}),
+               (4, "kk", date(2026, 3, 13), -100.0, {"cat": "Personal", "name": "Hausmeister"})]
+        areas = LegalForms.areas("corporation")
+
+        def where(positions):
+            data = datasets(make_ledger(txs), {"areas": areas, "cashflow": {"positions": positions}})
+            self.assertAddsUp(data)
+            return {name: {z["lbl"][0]: round(sum(z["amounts"].values()), 2) for s in ("income", "expenses") for z in rows(data[name], s).values()
+                           if any(z["amounts"].values())} for name in ("Privat", "Muster GbR")}
+        mine = {"Privat": {"pos_work_income": 3000.0, "pos_other_expenses": -400.0}, "Muster GbR": {"pos_staff": -2600.0}}
+        for chosen in ({}, {"Gehalt": "work_income"}, {"Gehalt": "staff"}, {"Gehalt": "staff", "Personal": "staff"}):
+            self.assertEqual(where(chosen), mine, chosen)
+        self.assertEqual(where({"Gehalt": "living", "Personal": "living"}),
+                         {"Privat": {"pos_living": -400.0 + 3000.0}, "Muster GbR": {"pos_staff": -2600.0}})
+        # a choice above it that does not fit counts as Kontor's proposal there as well
+        self.assertEqual(where({"Personal": "operations"})["Privat"], {"pos_work_income": 3000.0, "pos_other_expenses": -400.0})
+        cfg = core.merged_config({"areas": areas})
+        got = {r["path"]: r["forms"] for r in core.positions_overview(make_ledger(txs), cfg, [], TODAY)["categories"]}
+        self.assertEqual(got, {"Gehalt": ["corporation", "private"], "Personal": ["corporation", "private"]})
+        self.assertEqual(core.positions_overview(make_ledger(txs), cfg, [], TODAY)["fits"], report.form_positions())
+        # a company whose form is not set: any company's positions
+        got = core.positions_overview(make_ledger(txs[1:2]), core.merged_config({"areas": LegalForms.areas(None)}), [], TODAY)["categories"]
+        self.assertEqual(got[0]["forms"], ["company"])
+
+    def test_building_work_raises_the_value(self):
+        """A modernisation, an extension, a conversion of a property (or of your home) is an investment in it as its price: into
+        the property's account, out of its costs, the tax overview's costs and its actual costs of the year; its upkeep (repairs,
+        renovation, "Sanierung" alone) stays a cost. What its account (kept by its bookings) does not show of it stands against
+        its change in value; with a counter-booking there it is a transfer as the price."""
+        for path, prop, want in (
+                ("Vermietung / Parkweg / Modernisierung", False, "improvement"), ("Vermietung / Parkweg / Umbau", False, "improvement"),
+                ("Immobilien / Parkweg / Dachgeschossausbau", False, "improvement"), ("Haus / Anbau", False, "improvement"),
+                ("Wohnen / Modernisierung", False, "improvement"), ("Modernisierung", False, "improvement"), ("Kernsanierung", False, "improvement"),
+                ("Energetische Sanierung", False, "improvement"), ("Parkweg / Umbau", True, "improvement"), ("Parkweg / Umbau", False, ""),
+                ("Parkweg / Kauf", True, "price"), ("Vermietung / Parkweg / Reparatur", False, ""), ("Vermietung / Parkweg / Sanierung", False, ""),
+                ("Wohnen / Renovierung", False, ""), ("Vermietung / Parkweg / Instandhaltung", False, ""), ("Breitbandausbau", False, ""),
+                ("Kapitalaufstockung", False, ""), ("Haushalt / Umbau", False, ""), ("Vermietung / Parkweg / Modernisierungsumlage", False, ""),
+                ("Modernisierungskredit", False, ""), ("Wohnen / Modernisierung / Zinsen", False, ""), ("Energieberatung energetische Sanierung", False, ""),
+                ("Vermietung / Parkweg / KfW-Zuschuss Modernisierung", False, ""), ("Gemüseanbau", False, "")):
+            self.assertEqual(report.purchase_kind(path, prop), want, path)
+        for path, inc, want in (("Vermietung / Parkweg / Modernisierung", False, "saving"), ("Wohnen / Modernisierung", False, "saving"),
+                                ("Vermietung / Parkweg / Reparatur", False, "property_costs"), ("Wohnen / Renovierung", False, "housing"),
+                                ("Vermietung / Parkweg / Modernisierungsumlage", True, "rental")):
+            self.assertEqual(report.propose_position(path, inc), want, path)
+        from unittest import mock
+        im = {"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": "Vermietung\\Parkweg", "property_account": "Haus Parkweg"}
+        txs = [(1, "giro", date(2025, 1, 10), 500000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2025, 2, 1), -100000.0, {"cat": "Vermietung\\Parkweg\\Kaufpreis"}), (3, "haus", date(2025, 2, 1), 100000.0, {}),
+               (4, "giro", date(2025, 5, 3), -30000.0, {"cat": "Vermietung\\Parkweg\\Modernisierung"}),
+               (5, "giro", date(2025, 5, 5), -2000.0, {"cat": "Vermietung\\Parkweg\\Instandhaltung"}),
+               (6, "giro", date(2025, 6, 3), -8000.0, {"cat": "Vermietung\\Parkweg\\Umbau"}), (7, "haus", date(2025, 6, 3), 8000.0, {})]
+        with mock.patch.dict(ACCOUNTS, {"haus": ("Haus Parkweg", "Privat", "real_estate", None, "offline")}):
+            data = build(txs, {"real_estate": [im]})
+            self.assertAddsUp(data)
+            p, val = rows(data["Privat"], "investing"), rows(data["Privat"], "valuation")
+            z = p["Vermietung / Parkweg / Modernisierung"]
+            self.assertEqual((z["amounts"]["2025-05"], z["account"], z["group"], z["nw"]), (-30000.0, "haus", "Immobilien", False))
+            self.assertEqual(val["Haus Parkweg"]["amounts"]["2025-05"], -30000.0)          # its account does not say it is worth more
+            self.assertEqual(p["Haus Parkweg"]["amounts"]["2025-06"], -8000.0)             # booked there too: a transfer, as the price
+            self.assertEqual(round(sum(rows(data["Privat"])["Parkweg · Kosten"]["amounts"].values()), 2), -2000.0)
+            # the property's category without a word of a building: its category says it
+            other = dict(im, category="Parkweg")
+            data = build([(1, "giro", date(2025, 1, 10), 500000.0, {"cat": "Gehalt"}), (2, "giro", date(2025, 5, 3), -9000.0, {"cat": "Parkweg\\Ausbau"}),
+                          (3, "giro", date(2025, 5, 4), -900.0, {"cat": "Parkweg\\Reparatur"})], {"real_estate": [other]})
+            self.assertAddsUp(data)
+            self.assertEqual(rows(data["Privat"], "investing")["Parkweg / Ausbau"]["account"], "haus")
+            self.assertEqual(round(sum(rows(data["Privat"])["Parkweg · Kosten"]["amounts"].values()), 2), -900.0)
+            # your choice keeps it a cost
+            data = build(txs, {"real_estate": [im], "cashflow": {"positions": {"Vermietung / Parkweg / Modernisierung": "property_costs"}}})
+            self.assertEqual(round(sum(rows(data["Privat"])["Parkweg · Kosten"]["amounts"].values()), 2), -32000.0)
+        # the property's actual costs of the year and the tax overview leave it out, as the purchase
+        txs = [(1, "kk", date(2026, 1, 3), -40000.0, {"cat": "Vermietung\\Parkweg\\Modernisierung"}),
+               (2, "kk", date(2026, 2, 3), -800.0, {"cat": "Vermietung\\Parkweg\\Hausgeld"}), (3, "kk", date(2026, 2, 5), 1500.0, {"cat": "Vermietung\\Parkweg\\Miete"})]
+        led = make_ledger(txs)
+        roles = {k: v[2] for k, v in ACCOUNTS.items()}
+        im = {"id": "i1", "name": "Parkweg", "area": "g-Muster GbR", "category": "Vermietung\\Parkweg",
+              "calcs": [{"id": "k", "active": True, "inputs": {"name": "Parkweg", "purchase_price": 100000, "transfer_date": "2026-01-01", "rent": {"net_rent_month": 1500}}}]}
+        config = core.merged_config({"balance": {"roles": roles}, "real_estate": [im], "companies": [{"area": "Muster GbR"}]})
+        year = core.immo_soll_ist(led, config, im, core.immo_results(config, TODAY)["i1"], roles, TODAY)[0]
+        self.assertEqual((year["rent_actual"], year["costs_actual"]), (1500.0, -800.0))
+        import tax
+        kinds = [dict(e["years"]["2026"]["properties_list"]["Parkweg"]["kinds"]) for e in tax.build_tax(led, config, TODAY)["entities"]
+                 if "Parkweg" in e["years"].get("2026", {}).get("properties_list", {})]
+        self.assertEqual(kinds, [{"Hausgeld": -800.0, "Miete": 1500.0}])
+
+    def test_random_forms_and_choices(self):
+        """Random months of bookings in areas of random legal forms with random choices of yours: every month adds up, every
+        income and expense row of an area is a position its form can have (Kontor's estimates for bookings without a category
+        too), and your choice counts exactly where it fits."""
+        cats = ("Gehalt", "Personal", "Personal\\Hausmeister", "Lebensmittel", "Wareneinkauf", "Umsatzerlöse", "Betriebskosten", "Spenden",
+                "Urlaub", "Arzt", "Software", "Vermietung\\Parkweg\\Miete", "Vermietung\\Parkweg\\Modernisierung", "Vermietung\\Parkweg\\Reparatur",
+                "Wohnen\\Umbau", "Wohnen\\Renovierung", "Steuern\\Einkommensteuer", "Irgendwas", "Geschenke")
+        keys = [k for k, _, _ in report.POSITIONS] + ["transfer"]
+        forms = report.FORMS + (None,)
+        for seed in F.fuzz_seeds("Positionen je Rechtsform"):
+            rnd = random.Random(seed)
+            form = forms[seed % len(forms)]
+            txs, day = [], date(2025, 1, 1)
+            for i in range(rnd.randrange(1, 40)):
+                day += timedelta(days=rnd.randrange(0, 25))
+                if day > TODAY:
+                    break
+                bare = rnd.random() < 0.25                   # without a category: Kontor's estimate by its words, fitting the form as well
+                txs.append((i + 1, rnd.choice(["kk", "giro", "kind"]), day, round(rnd.choice([1, -1]) * rnd.choice([0.01, 12.34, 500, 1999.99, 25000]), 2),
+                            {"cat": "" if bare else rnd.choice(cats), "name": rnd.choice(["Mieter", "Lieferant", "x", "Arbeitgeber AG", "REWE", "SumUp", "Finanzamt"]),
+                             "purpose": rnd.choice(["", "Kartenumsatz", "Lohn 02/2026", "Miete", "LSt 03/2026", "Netflix"]) if bare else ""}))
+            chosen = {c.replace("\\", " / "): rnd.choice(keys) for c in rnd.sample(cats, rnd.randrange(0, 5))}
+            with self.subTest(seed=seed), F.case(seed):
+                cfg = core.merged_config({"areas": LegalForms.areas(form), "cashflow": {"positions": chosen}})
+                data = datasets(make_ledger(txs), cfg)
+                self.assertAddsUp(data, allow=("ue_ignoriert", "ue_unterwegs"))          # (what you chose to leave out names itself)
+                for b in cfg["areas"]:
+                    f, company = report.area_form(b), b.get("kind") == "company"
+                    for s in ("income", "expenses"):
+                        for z in rows(data[b["name"]], s).values():
+                            key = (z.get("lbl") or [""])[0]
+                            if key.startswith("pos_") and any(z["amounts"].values()):
+                                pos = key[4:].removesuffix("_g")
+                                self.assertTrue(report.fits(pos, f, company), (b["name"], f, pos))
+                    for c in cats:
+                        path = c.replace("\\", " / ")
+                        pos, yours = report.position_of(path, cfg, {}, company, f)
+                        parts = path.split(" / ")
+                        near = next((chosen[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in chosen), None)
+                        self.assertTrue(report.fits(pos, f, company), (path, f, pos))
+                        if near and report.fits(near, f, company):
+                            self.assertEqual((pos, yours), (near, True), (path, f))
+                        else:
+                            self.assertFalse(yours, (path, f, near))
+
+
 class MockData(Reconciles):
     def test_every_month_of_the_sample_adds_up(self):
         # the made-up sample of the end-to-end tests (loans with Kontor's bookings, participations, contributions)

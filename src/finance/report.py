@@ -1041,6 +1041,14 @@ PARTNERSHIPS = ("asset_partnership", "trading_partnership")      # taxed at thei
 PARTNER_TAXES = ("einkommensteuer", "einkommenssteuer", "kirchensteuer", "solidaritaetszuschlag", "kapitalertragsteuer",
                  "kapitalertragssteuer", "abgeltungsteuer", "abgeltungssteuer", "est-vorauszahlung", "estvorauszahlung")
 PARTNER_TAXES_NOT = ("lohn", "gehalt", "personal", "mitarbeiter", "arbeitnehmer")
+# the positions only a person has (a salary, living, health, leisure) and only a business (revenue, goods, staff, running
+# costs) -- per form: a partnership that only holds and lets property has staff (a caretaker) and running costs, but no revenue
+# or goods (else it trades); a non-profit gets donations and membership fees as a person gets gifts. Every other position fits
+# every form. Your choice of a position that does not fit an area counts there as Kontor's proposal; Kontor proposes none.
+FORM_ONLY = {"work_income": ("private",), "living": ("private",), "health": ("private",), "leisure": ("private",),
+             "gifts_in": ("private", "nonprofit"),
+             "revenue": ("trading_partnership", "corporation", "nonprofit"), "goods": ("trading_partnership", "corporation", "nonprofit"),
+             "staff": FORMS[1:], "operations": FORMS[1:]}
 
 
 def area_form(area: dict) -> str:
@@ -1050,6 +1058,22 @@ def area_form(area: dict) -> str:
     if f in FORMS:
         return f
     return "private" if area.get("kind") == "private" else ""
+
+
+def fits(pos: Optional[str], form: str, company: bool = False) -> bool:
+    """A position an area of this legal form can have (FORM_ONLY). form "": not set -- a company's: what any company can have;
+    without the area (company False): every position."""
+    only = FORM_ONLY.get(pos or "")
+    if only is None:
+        return True
+    if form in FORMS:
+        return form in only
+    return not company or any(f != "private" for f in only)
+
+
+def form_positions() -> Dict[str, List[str]]:
+    """Per legal form ("company": a company whose form is not set) the positions it can have, in their order."""
+    return {f: [k for k, _, _ in POSITIONS if fits(k, "" if f == "company" else f, True)] for f in FORMS + ("company",)}
 
 
 def partner_tax(path: str) -> bool:
@@ -1104,6 +1128,16 @@ PURCHASE_PRICE = ("kaufpreis", "hauskauf", "wohnungskauf", "immobilienkauf", "gr
 PURCHASE_NAMES = ("kauf", "ankauf", "erwerb")
 PURCHASE_OF = ("immobil", "vermiet", "objekt", "grundstueck", "eigentumswohnung", "beteiligung", "firmenanteil", "geschaeftsanteil")
 PURCHASE_NOT = ("zins", "tilgung", "darlehen", "kredit", "finanzierung", "annuit", "hypothek")
+# building work that raises a property's value -- an extension, a conversion, a modernisation (more than its upkeep: BGB
+# § 555b against § 555a), a gutting renovation -- is investing as its purchase (subsequent production costs, HGB § 255 (2)),
+# into the property's account: what it adds to the value is in the property's value, not in its costs. Repairs and upkeep
+# ("Instandhaltung", "Reparatur", "Renovierung", "Sanierung" alone) stay costs. "Anbau", "Ausbau", "Umbau", "Neubau",
+# "Aufstockung" only where the path names a building or the category lies in a property's ("Breitbandausbau" and
+# "Kapitalaufstockung" are none); never what a tenant pays for it, a grant, advice or its loan.
+IMPROVEMENT = ("modernisier", "kernsanier", "komplettsanier", "generalsanier", "vollsanier", "herstellungsaufwand", "nachtraegliche herstellung")
+IMPROVEMENT_BUILDING = ("anbau", "ausbau", "umbau", "neubau", "aufstockung", "erweiterungsbau", "wintergarten")
+IMPROVEMENT_NOT = ("umlage", "zuschlag", "mieterhoeh", "zuschuss", "foerder", "berat", "versicher", "kaution", "rueckbau", "gebuehr")
+_BUILDING = re.compile(r"immobil|vermiet|objekt|grundstueck|eigentumswohnung|eigenheim|gebaeude|wohnung|wohnen|(?<![a-z])haus(?!halt|rat)")
 # what an investment pays out, named by the category itself below the investment's own ("Beteiligungen / Muster GmbH /
 # Ausschüttung", "Depot / Dividenden"): investment income -- the path's "Beteiligung" or "Depot" names the purchase (saving), and
 # proposed that for the distribution too. Only as the end of a word ("Sonderausschüttung", "Dividenden 2026" -- "Dividendenaktien"
@@ -1118,17 +1152,23 @@ def deposit_category(path: str) -> bool:
     return "kaution" in low and not any(w in low for w in ("versicher", "zins", "buergschaft"))
 
 
-def purchase_kind(path: str) -> str:
-    """"price" (the purchase of an investment), "costs" (what buying it cost: notary, land transfer tax) or "" -- by the
-    category's words."""
+def purchase_kind(path: str, in_property: bool = False) -> str:
+    """"price" (the purchase of an investment), "costs" (what buying it cost: notary, land transfer tax), "improvement"
+    (building work that raises its value: IMPROVEMENT) or "" -- by the category's words. in_property: the category lies in a
+    property's category (it names the building)."""
     low = fold_text(path)
     if any(w in low for w in PURCHASE_NOT):
         return ""
     if any(w in low for w in PURCHASE_COSTS):
         return "costs"
     parts = low.split(" / ")
-    if any(w in low for w in PURCHASE_PRICE) or (len(parts) > 1 and parts[-1] in PURCHASE_NAMES and any(w in " / ".join(parts[:-1]) for w in PURCHASE_OF)):
+    if any(w in low for w in PURCHASE_PRICE) or (len(parts) > 1 and parts[-1] in PURCHASE_NAMES
+                                                 and (in_property or any(w in " / ".join(parts[:-1]) for w in PURCHASE_OF))):
         return "price"
+    if not any(w in low for w in IMPROVEMENT_NOT) and (
+            any(w in low for w in IMPROVEMENT) or ("energetisch" in low and "sanier" in low)
+            or ((in_property or _BUILDING.search(low)) and any(w in low for w in IMPROVEMENT_BUILDING))):
+        return "improvement"
     return ""
 POSITION_CONTEXT = [(("vermiet", "immobil", "objekt", "mieterloes", "pachterloes"), "rental", "property_costs")]
 # what a home of your own costs, booked below "Wohnen": housing -- "Hausgeld" and "Grundsteuer" alone name a rented property's costs
@@ -1150,7 +1190,9 @@ POSITION_HINTS = [
     (("personal", "loehne", "sozialversicher", "sozialabgab", "lohnneben"), "refunds", "staff"),
     (("umsatzerl", "kasseneinnahm"), "revenue", "other_expenses"),
     (("erloes", "verkauf", "verkaeuf", "kleinanzeig", "ebay", "vinted", "flohmarkt"), ("revenue", "other_income"), "other_expenses"),
-    (("betriebskost", "betriebsbedarf", "marketing", "werbung", "software", "it-kost"), "refunds", "operations"),
+    # "Betriebskosten" of a home (heating, water, refuse -- BetrKV) are housing; a business's run it
+    (("betriebskost",), "refunds", ("operations", "housing")),
+    (("betriebsbedarf", "marketing", "werbung", "software", "it-kost"), "refunds", "operations"),
     (("ladenmiete", "raumkost", "geschaeftsmiete", "gewerbemiete"), "rental", "housing"),
     (("hausgeld", "instandhalt", "reparatur", "hausverwalt", "grundsteuer"), "refunds", "property_costs"),
     (("umsatzsteuer", "vorsteuer", "ust"), "vat", "vat"),
@@ -1171,7 +1213,7 @@ POSITION_HINTS = [
     (("miete",), "rental", "housing"),
     # telephone and internet: at home part of housing, in a company of running it (as the estimate for a booking says)
     (("internet", "telefon", "mobilfunk", "handy", "kommunikation"), "refunds", ("operations", "housing")),
-    (("nebenkost", "strom", "energie", "wasser", "heiz", "rundfunk", "wohnen", "wohnung", "handwerker", "renovier", "modernisier"),
+    (("nebenkost", "strom", "energie", "wasser", "heiz", "rundfunk", "wohnen", "wohnung", "handwerker", "renovier"),
      "refunds", "housing"),
     # eating and drinking -- at home or out -- is living, so "Lebensmittel & Restaurant" has one place; a pet's vet too (before "arzt")
     (("lebensmittel", "supermarkt", "einkauf", "drogerie", "kleidung", "haushalt", "lebenshalt", "restaurant", "gastro", "kantine",
@@ -1331,16 +1373,24 @@ def guess_position(t: Tx, company: bool, by_name: bool = True) -> Optional[str]:
     return None
 
 
-def propose_position(path: str, income: bool, company: bool = False, form: str = "") -> str:
+def propose_position(path: str, income: bool, company: bool = False, form: str = "", in_property: bool = False) -> str:
     """Kontor's proposal for a category (by its words); income: its money mostly comes in; company: in a company's area;
-    form: the area's legal form as you set it."""
-    return recognised_position(path, income, company, form) or ("other_income" if income else "other_expenses")
+    form: the area's legal form as you set it; in_property: the category lies in a property's."""
+    return recognised_position(path, income, company, form, in_property) or ("other_income" if income else "other_expenses")
 
 
-def recognised_position(path: str, income: bool, company: bool = False, form: str = "") -> Optional[str]:
+def recognised_position(path: str, income: bool, company: bool = False, form: str = "", in_property: bool = False) -> Optional[str]:
     """The position a category's words name -- None when none of them is known (then it is "other" income or expenses).
     company: in a company's area (a hint may name one position for a company, another for a person); form: its legal form as
-    you set it (a partnership's income tax is its partners' -- money they take out)."""
+    you set it (a partnership's income tax is its partners' -- money they take out); a position the form cannot have
+    (FORM_ONLY: "Personal" of a person) is "other" income or expenses there. in_property: the category lies in a property's."""
+    pos = _words_position(path, income, company, form, in_property)
+    if pos and not fits(pos, form, company):
+        return "other_income" if income else "other_expenses"
+    return pos
+
+
+def _words_position(path: str, income: bool, company: bool, form: str, in_property: bool) -> Optional[str]:
     if form in PARTNERSHIPS and partner_tax(path):
         return "partners"
     low = fold_text(path)
@@ -1348,7 +1398,7 @@ def recognised_position(path: str, income: bool, company: bool = False, form: st
     low_l = fold_text(legacy_cat(path))                # read as before 3.13.19 (every slash a level) first: the same proposals
     name_l = low_l.split(" / ")[-1]
     texts = list(dict.fromkeys((name_l, low_l, name, low)))
-    if not income and purchase_kind(path):
+    if not income and purchase_kind(path, in_property):
         return "saving"
     if deposit_category(path):
         # received for a property you let: a debt (taken up, paid back) -- best kept in an account of its own; paid as a
@@ -1411,16 +1461,21 @@ def category_totals(ledger: Ledger, accounts: Optional[Set[str]] = None) -> Dict
     return dict(out)
 
 
-def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False, form: str = "") -> Tuple[str, bool]:
+def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False, form: str = "",
+                in_property: bool = False) -> Tuple[str, bool]:
     """(position, yours) of a category: what you chose for it or for the nearest category above it (Kategorien ->
-    Cashflow-Positionen), otherwise Kontor's proposal (company: for a company's area; form: its legal form)."""
+    Cashflow-Positionen), otherwise Kontor's proposal (company: for a company's area; form: its legal form; in_property: the
+    category lies in a property's). Your choice counts where the area's form can have it (FORM_ONLY) -- elsewhere the
+    proposal: "Gehalt" chosen as work income is staff in your company's accounts."""
     mine = my_positions(config)
     parts = path.split(" / ")
     for i in range(len(parts), 0, -1):
         p = " / ".join(parts[:i])
         if p in mine:
-            return mine[p], True
-    return propose_position(path, totals.get(path, 0.0) > 0, company, form), False
+            if fits(mine[p], form, company):
+                return mine[p], True
+            break
+    return propose_position(path, totals.get(path, 0.0) > 0, company, form, in_property), False
 
 
 def my_positions(config: dict) -> Dict[str, str]:
@@ -1528,10 +1583,10 @@ def mixed_categories(ledger: Ledger, config: dict, bereiche: List[dict], banks: 
                 per[c][t.id] = t.amount
         totals = category_totals(ledger, accs)
         for path, amounts in per.items():
-            if len(amounts) < 3 or is_transfer(path) or purchase_kind(path):
-                continue
-            pos, yours = position_of(path, config, totals, company, form)
             prop = any(path == c or path.startswith(c + " / ") for c in objekte)
+            if len(amounts) < 3 or is_transfer(path) or purchase_kind(path, prop):
+                continue
+            pos, yours = position_of(path, config, totals, company, form, prop)
             if only_props and not prop:
                 continue
             counts = (prop and not (pos in ("repayment", "loan_interest") or (yours and pos in ("saving", "ignore", "partners"))))\
@@ -1649,6 +1704,10 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
 
     pos_memo: Dict[str, Tuple[str, Optional[str]]] = {}
 
+    def buy_kind(cat: str) -> str:
+        """purchase_kind of a category -- in a property's category it names the building."""
+        return purchase_kind(cat, any(cat == c or cat.startswith(c + " / ") for c in objekte))
+
     def place(cat: str) -> Tuple[str, Optional[str]]:
         """(position, property) of a category: a property's category (and those below it) has its own rows -- unless it is
         interest, a repayment or the property's purchase, or you chose saving or leaving it out."""
@@ -1657,10 +1716,11 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # the most specific property's category (one property's may lie below another's)
             hits = [c for c in objekte if cat == c or cat.startswith(c + " / ")]
             obj = objekte[max(hits, key=len)] if hits else None
-            pos, yours = position_of(cat, config, totals, company, form)
-            # (nor its purchase: price and purchase costs are an investment, also in a category below the property's own)
+            pos, yours = position_of(cat, config, totals, company, form, bool(hits))
+            # (nor its purchase: price, purchase costs and building work that raises its value are an investment, also in a
+            # category below the property's own)
             if obj and (pos in ("repayment", "loan_interest") or (yours and pos in ("saving", "ignore", "partners"))
-                        or (pos == "saving" and purchase_kind(cat))):
+                        or (pos == "saving" and buy_kind(cat))):
                 obj = None
             r = pos_memo[cat] = (pos, obj)
         return r
@@ -1674,8 +1734,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         c0 = norm_cat(t.category_path)
         if not c0:
             return c0, guess_position(t, company, by_name=False), False
-        g0, yours = position_of(c0, config, totals, company, form)
-        return c0, (g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company, form)), yours
+        inp = any(c0 == c or c0.startswith(c + " / ") for c in objekte)
+        g0, yours = position_of(c0, config, totals, company, form, inp)
+        return c0, (g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company, form, inp)), yours
 
     def paid_for(g0: Optional[str]) -> bool:
         return earned(g0) or g0 == "loan_interest"      # interest paid is a cost as well
@@ -2331,6 +2392,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             pos, obj = place(cat)
         else:
             pos, obj = guess or guess_position(t, company), None
+            if pos and not fits(pos, form, company):     # one the area's legal form cannot have (revenue of a GbR that only lets): other
+                pos = "other_income" if t.amount > 0 else "other_expenses"
             if props and ((pos == "rental" and t.amount > 0) or (pos == "property_costs" and t.amount < 0)) and not generic_rent():
                 obj = estimated_property(t)          # rent and costs of a property, estimated like the rest
             if pos == "housing" and company and objekte and t.amount < 0:    # a landlord: costs of the building
@@ -2356,17 +2419,18 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             key = party_key(t)
             parts = cat.split(" / ")
             c_to = next((kat_zu_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in kat_zu_konto), None)
-            if not c_to and purchase_kind(cat):           # a property's purchase below its own category: its account, by itself
+            buy = buy_kind(cat)
+            if not c_to and buy:           # a property's purchase or building work below its own category: its account, by itself
                 c_to = next((obj_konto[" / ".join(parts[:i])] for i in range(len(parts), 0, -1) if " / ".join(parts[:i]) in obj_konto), None)
             e_to = emp_zu_konto.get(key)
             # the costs of a purchase (notary, land transfer tax) go into no depot: without your choice they leave the net worth
             # Kontor sees, as "no account in MoneyMoney" (3.17.85; before, the area's only depot took them as paid in)
             # The price of a property or a company share goes into no depot either (3.17.87): with a counter-booking in the
             # asset's account it is found as any transfer, without one it stands as "without target account" until you name it.
-            buy = purchase_kind(cat)
             costs = buy == "costs"
+            # building work as the price: into the property's account, never a depot
             auto = (c_to, "category") if takes(c_to) else (None, "external") if c_to == "external" or (costs and not c_to) \
-                else (None, "") if buy == "price" and not c_to \
+                else (None, "") if buy in ("price", "improvement") and not c_to \
                 else (depots[0], "depot") if len(depots) == 1 and not c_to else (None, "")
             # (an account you chose that takes nothing: no target -- not Kontor's own choice in its place)
             target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if takes(e_to) else (None, "") if e_to in root_leaves else auto

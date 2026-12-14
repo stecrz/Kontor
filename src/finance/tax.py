@@ -150,8 +150,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     continue
                 cats[path]["amount"] += t.amount; cats[path]["count"] += 1
                 parts = path.split(" / ")
-                # (price and purchase costs of a property are no income-related expenses: they are written off -- AfA; a deposit is
-                # owed back) -- shown as a position of their own, in no sum of income or expenses
+                # (price, purchase costs and building work that raises its value are no income-related expenses: they are written
+                # off -- AfA; a deposit is owed back) -- shown as a position of their own, in no sum of income or expenses
                 if parts[0].lower() == verm and (purchase_kind(path) or deposit_category(path)):
                     aside.add(path)
                 elif parts[0].lower() == verm:

@@ -632,13 +632,14 @@ class CoreTests(unittest.TestCase):
         self.assertEqual((j["positions"]["Anlage V (Vermietung)"]["amount"], j["sum_income"], j["sum_expenses"]), (95700.0, 104500.0, -8800.0))
         extra = [F.tx("ga.kk", date(2026, 3, 2), -300000.0, "Verkäufer", "Kaufpreis", "Vermietung\\Parkweg\\Kaufpreis"),
                  F.tx("ga.kk", date(2026, 3, 3), -21000.55, "Notar", "Grunderwerbsteuer", "Vermietung\\Parkweg\\Kaufnebenkosten"),
-                 F.tx("ga.kk", date(2026, 3, 4), 2400.0, "Mieter", "Kaution", "Vermietung\\Parkweg\\Kaution")]
+                 F.tx("ga.kk", date(2026, 3, 4), 2400.0, "Mieter", "Kaution", "Vermietung\\Parkweg\\Kaution"),
+                 F.tx("ga.kk", date(2026, 3, 5), -5000.0, "Baufirma", "Dachausbau", "Vermietung\\Parkweg\\Modernisierung")]   # production costs: AfA
         led2 = Ledger(accounts_from_export(MockBridge.state["accounts"]), tx_from_export(MockBridge.state["txs"] + extra))
         j2 = [e for e in build_tax(led2, cfg, TODAY)["entities"] if e["name"] == "Alpha GbR"][0]["years"]["2026"]
         self.assertEqual(j2["properties_list"]["Parkweg"], j["properties_list"]["Parkweg"])
         self.assertEqual((j2["positions"]["Anlage V (Vermietung)"]["amount"], j2["sum_income"], j2["sum_expenses"]), (95700.0, 104500.0, -8800.0))
-        aside = j2["positions"]["Vermietung: Kauf und Kaution (weder Einnahme noch Ausgabe)"]
-        self.assertEqual((aside["amount"], sorted(c["path"].split(" / ")[-1] for c in aside["categories"])), (-318600.55, ["Kaufnebenkosten", "Kaufpreis", "Kaution"]))
+        aside = j2["positions"]["Vermietung: Kauf, Modernisierung und Kaution (weder Einnahme noch Ausgabe)"]
+        self.assertEqual((aside["amount"], sorted(c["path"].split(" / ")[-1] for c in aside["categories"])), (-323600.55, ["Kaufnebenkosten", "Kaufpreis", "Kaution", "Modernisierung"]))
         self.assertEqual(round(sum(p["amount"] for p in j2["positions"].values()), 2), round(sum(c["amount"] for c in j2["categories"]), 2))     # every category in one group
 
     def test_property_actuals_leave_out_other_currencies(self):
@@ -8417,6 +8418,25 @@ class BrowserTest(unittest.TestCase):
                       return [rows[0].cells[2].textContent.trim(), !!rows[0].querySelector('a.kp-tx[data-tx="12m"]'), last.dataset.p, last.cells[1].textContent.trim() + last.cells[2].textContent.trim()]; }
                     finally { api = a0; } })()""")
                 self.assertEqual(zero, ["0", True, "Ohne Umsatz", ""])
+                # the positions offered follow the legal forms of the areas a category is booked in (a person has no staff, a
+                # company no living costs); a choice that fits none of them stays selected, marked
+                fit = pg.evaluate("""(async () => { const a0 = api;
+                    api = async (path, body) => { const r = await a0(path, body); if (path !== '/api/categories/positions' || body) return r;
+                      const one = r.categories.find(c => !c.property_name) || r.categories[0];
+                      const c = (p, forms, own) => Object.assign({}, one, {path: p, name: p, depth: 0, forms, own, property_name: null, mixed: null});
+                      r.categories = [c('Privat X', ['private'], 'staff'), c('Firma X', ['corporation'], ''), c('Beides X', ['corporation', 'private'], 'living'),
+                                      c('Verein X', ['nonprofit'], 'gifts_in'), c('Ohne X', [], '')]; return r; };
+                    try { const d = document.createElement('div'); d.innerHTML = await vPositionen();
+                      return [...d.querySelectorAll('.kp-table:not(.ka-table) tr[data-p]')].map(r => [r.dataset.p, [...r.querySelector('.kp-pos').options].map(o => o.value).filter(Boolean),
+                        !r.querySelector('.kp-unfit').classList.contains('hidden'), r.querySelector('.kp-unfit').dataset.tip]); }
+                    finally { api = a0; } })()""")
+                opts = {p: (set(o), unfit, tip) for p, o, unfit, tip in fit}
+                self.assertTrue({"staff", "living", "work_income", "transfer", "ignore", "saving", "partners"} <= opts["Privat X"][0])
+                self.assertFalse({"revenue", "goods", "operations"} & opts["Privat X"][0]); self.assertTrue(opts["Privat X"][1])     # staff: kept, marked
+                self.assertIn("Rechtsform", opts["Privat X"][2])
+                self.assertTrue({"revenue", "staff", "goods"} <= opts["Firma X"][0]); self.assertFalse({"living", "work_income", "gifts_in", "health"} & opts["Firma X"][0])
+                self.assertTrue({"revenue", "living"} <= opts["Beides X"][0]); self.assertFalse(opts["Beides X"][1] or opts["Firma X"][1])
+                self.assertTrue("gifts_in" in opts["Verein X"][0] and not opts["Verein X"][1]); self.assertIn("living", opts["Ohne X"][0])
                 # the accounts to choose from stand at the field's edge -- indented only where their groups are listed with them
                 self.assertTrue(pg.evaluate("[...document.querySelectorAll('.kp-konto option')].length > 0 && [...document.querySelectorAll('.kp-konto option')].every(o => !/^[\\s\\u00a0]/.test(o.textContent))"))
                 self.assertTrue(pg.evaluate("S.KONTEN.some(k => k.group && k.depth >= 0) && /\\u00a0{3}/.test(acctOptions(''))"))

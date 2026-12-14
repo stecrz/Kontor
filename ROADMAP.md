@@ -498,6 +498,23 @@ anhängen – nie löschen.
   Personengesellschaft schuldet keine Einkommensteuer; nicht die Lohnsteuer ihrer Mitarbeiter). Auf derselben Einstellung
   später: Eigenkapital in der Bilanz, Vorschlag für Ausschüttungen (3.), Steuer im Wert einer Beteiligung (4.).
   (umgesetzt in 3.18.100)
+- **Positionen je Rechtsform** (Nutzer, 2026-12-14): Welche Cashflow-Positionen zur Wahl stehen, hängt von der Rechtsform der
+  Bereiche ab, in denen die Kategorie gebucht ist („Es macht ja keinen Sinn, wenn ich als Privatperson dort Personalkosten
+  auswählen kann … es sei denn ich bin Einzelunternehmer“). Nur Privatperson: Arbeitseinkommen, Lebenshaltung, Gesundheit,
+  Freizeit; nur Gesellschaft: Personal, Betriebskosten (auch die vermögensverwaltende: Hausmeister), Umsatzerlöse und
+  Wareneinkauf nur, wer nicht bloß vermögensverwaltend ist; Unterhalt & Geschenke Privatperson und gemeinnützige (Spenden); alles
+  andere jede. Der Einzelunternehmer bekommt keine Ausnahme in „Privatperson“: seine Geschäftskonten gehören in einen eigenen
+  Bereich „Gewerbliche Personengesellschaft, Einzelunternehmen“, private Ausgaben von dort sind Entnahmen – so trennt es jede
+  Buchführung. Kontor schlägt nur Passendes vor (sonst „Sonstige“); eine Wahl gilt, wo sie passt, sonst Kontors Vorschlag dieses
+  Bereichs („Gehalt“: privat Arbeitseinkommen, in der Firma Personal); eine frühere Wahl, die nirgends passt, bleibt sichtbar
+  und markiert. (umgesetzt in 3.18.115)
+- **Modernisierung ist Investition** (Nutzer, 2026-12-14): „Modernisierungen sind wohl eher eine Investition … so umsetzen wie
+  es sinnvoll ist.“ Wertsteigernde Baumaßnahmen (Modernisierung, Anbau, Ausbau, Umbau, Aufstockung, Kern-/Komplettsanierung,
+  energetische Sanierung) schlägt Kontor als Investition vor – wie der Kaufpreis ins Konto der Immobilie (nachträgliche
+  Herstellungskosten, HGB § 255 Abs. 2; Modernisierung nach BGB § 555b statt Erhaltung nach § 555a); Instandhaltung, Reparatur,
+  Renovierung und „Sanierung“ ohne nähere Angabe bleiben Kosten. Der Einwand, sie habe keinen Gegenwert, trifft nicht zu: Sie
+  erhöht den Wert des Gebäudes (Buchwert, AfA) – zeigt das Konto der Immobilie das nicht, steht der Betrag als Wertänderung
+  gegen. Auch Steuerübersicht und Soll/Ist zählen sie nicht als laufende Kosten. (umgesetzt in 3.18.115)
 - **Darlehenskonten** (Nutzer, 2026-11-25): Ihm bekannt ist nur die Kontoführung „volle Annuität als Gutschrift, Zinsen als
   eigene Buchung im Darlehenskonto“ – das bleibt der Regelfall. Andere Kontoführungen (nur der Tilgungsanteil wird gegengebucht;
   Zinsen laufen ohne Zahlung auf) soll Kontor von sich aus richtig behandeln; dazu ist keine Entscheidung von ihm nötig.

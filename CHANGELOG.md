@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.115 (2026-12-14 22:23)
+- Cashflow-Positionen: Auswahl je Rechtsform des Bereichs – Privatperson ohne Personal, Gesellschaft ohne Lebenshaltung
+- Cashflow-Positionen: Wahl gilt nur, wo sie zur Rechtsform passt, sonst Vorschlag; Hinweis „passt nicht zur Rechtsform“
+- Cashflow: Modernisierung, Anbau, Umbau als Investition ins Konto der Immobilie statt Objektkosten
+- Steuer: Modernisierung einer vermieteten Immobilie nicht als Werbungskosten
+- Cashflow-Positionen: Betriebskosten privat als Wohnen
+
 ## 3.18.114 (2026-12-14 22:04)
 - KI-Assistent: zeigt beim Einlesen, wie weit er ist („Liest ein … 42 %“)
 - KI-Assistent: „Kurz erklären“ liest nur noch rund ein Viertel ein – deutlich schneller
