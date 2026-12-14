@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.109 (2026-12-14 21:05)
+- Umsätze & Belege: gewählter Bereich bleibt gespeichert (je Gerät, auch nach Updates)
+
 ## 3.18.108 (2026-12-14 20:52)
 - Mac-App: Pfeile zurück/vor in der Ecke der Seitenleiste – oben und rechts gleich viel Abstand
 

@@ -200,6 +200,9 @@ UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!
   if (wide && hid) { const dx = document.querySelector('.ums-body').getBoundingClientRect().left - lay.getBoundingClientRect().left;
     if (Math.abs(dx) > 1) out.push('ausgeblendet: Liste ' + Math.round(dx) + ' px neben dem Seitenrand'); if (vis(sp)) out.push('ausgeblendet: Rand noch sichtbar'); }
   if (wide && !hid && !vis(document.querySelector('.ums-accounts'))) out.push('eingeblendet, aber ohne Kontenliste');
+  const ent = document.querySelector('#uf-ent');          // the area menu says the area that holds -- one there, or all
+  if (S.DATA && ent && ent.value !== (S.uf.entity || '')) out.push('Bereich im Menü ' + (ent.value || 'alle') + ', es gilt ' + (S.uf.entity || 'alle'));
+  if (S.DATA && S.uf.entity && !(S.DATA.areas || {})[S.uf.entity]) out.push('Bereich ' + S.uf.entity + ' gibt es nicht');
   if (S.DATA && typeof ufSet === 'function' && ufSet(S.uf) !== !!document.querySelector('#uf-chip-x')) out.push('„Filter aufheben“ ' + (ufSet(S.uf) ? 'fehlt' : 'ohne Filter') + (S.uf.account ? ' (Konto gewählt)' : ''));
   return out; })()"""
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
@@ -916,6 +919,8 @@ class Walk:
 
     def do_toggle(self):
         """A switch of the view: an area, months or years, a level, a period, a row or section opened or closed."""
+        if self.rnd.random() < 0.15 and self.js("S.tab === 'transactions' && !!document.querySelector('#uf-ent')"):
+            return self.pick_area()
         got = self.pick("[...document.querySelectorAll(%s)].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()) && !el.disabled && getComputedStyle(el).visibility !== 'hidden')" % json.dumps(TOGGLES))
         if not got:
             return self.do_page()
@@ -961,6 +966,22 @@ class Walk:
             got = self.js("[document.querySelector('#drawer').classList.contains('open'), DRW.key, S.sel.size]")
             if got[2] and got[:2] != [True, "sel"]:
                 self.problem("Umsätze mit %s: Seitenfenster zeigt nicht die Auswahl: %s" % (mod, got))
+        self.check()
+
+    def pick_area(self):
+        """Umsätze & Belege: an area chosen in the menu above the list, or all: the device keeps it (a reload, an update -- the page
+        opens with it again); all areas: nothing kept. The menu says what holds (UMS_SIDE)."""
+        opts = self.js("[...document.querySelector('#uf-ent').options].map(o => o.value)") or []
+        if not opts:
+            return
+        v = self.rnd.choice(opts)
+        self.note("Bereich " + (v or "alle"))
+        self.js("v => { const s = document.querySelector('#uf-ent'); s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); }", v)
+        if not self.settle():
+            return
+        kept = self.js("LS.get('kontor.umsArea') || ''")
+        if kept != v:
+            self.problem("Bereich %r gewählt, gemerkt %r" % (v, kept))
         self.check()
 
     def drag_side(self):

@@ -16,7 +16,7 @@ page; 290 px until dragged) or, dragged far to the left, a double click or Enter
 it is hidden are kept on this device.
 
 ## transactions.filters — Filter
-All filters work together; what is set stands out (tinted). One row: Bereich (one area or all), Konto (accounts of the chosen
+All filters work together; what is set stands out (tinted). One row: Bereich (one area or all; the choice in the menu is kept on this device – an area set by a figure clicked elsewhere is not), Konto (accounts of the chosen
 area; a group chosen in the account list stands in it too – only while the account list beside is hidden), Zeitraum, Kategorien
 and Betrag (pop-up buttons, below), "Ohne Beleg" (no receipt linked), then the search in the room left – where less is left, in a
 line of its own as wide as the filters (iPhone: the search on top). Search (every word must fit: name, the whole

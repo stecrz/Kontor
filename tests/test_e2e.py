@@ -12351,6 +12351,49 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_area_kept_on_the_device(self):
+        """Umsätze & Belege: the area chosen in the menu stays after a reload (an update reloads the page) -- kept on this device;
+        "Alle Bereiche" chosen: nothing kept; an area kept that is gone: all areas, the list of all; an area set by a figure
+        clicked elsewhere: not kept."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        kept = "localStorage.getItem('kontor.umsArea')"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-ent"); quiet(pg)
+                self.assertIsNone(pg.evaluate(kept)); self.assertEqual(pg.input_value("#uf-ent"), "")
+                areas = pg.evaluate("Object.keys(S.DATA.areas)"); self.assertGreaterEqual(len(areas), 2, areas)
+                pg.select_option("#uf-ent", areas[1]); until(pg, "S.uf.entity === %r" % areas[1]); quiet(pg)
+                self.assertEqual(pg.evaluate(kept), areas[1])
+                pg.reload(); pg.wait_for_selector("#uf-ent"); quiet(pg)
+                self.assertEqual(pg.evaluate("S.uf.entity"), areas[1]); self.assertEqual(pg.input_value("#uf-ent"), areas[1])
+                self.assertEqual(pg.evaluate("umsQuery().get('entity')"), areas[1])                    # (the list asked for is the area's)
+                # all areas: nothing kept, a reload shows all
+                pg.select_option("#uf-ent", ""); until(pg, "S.uf.entity === ''"); quiet(pg)
+                self.assertIsNone(pg.evaluate(kept))
+                pg.reload(); pg.wait_for_selector("#uf-ent"); quiet(pg)
+                self.assertEqual(pg.input_value("#uf-ent"), "")
+                # an area kept that is no longer there: all areas, as if nothing were kept
+                pg.evaluate("localStorage.setItem('kontor.umsArea', 'gibt-es-nicht')"); pg.reload(); pg.wait_for_selector("#uf-ent"); quiet(pg)
+                self.assertEqual(pg.evaluate("S.uf.entity"), ""); self.assertEqual(pg.input_value("#uf-ent"), "")
+                self.assertGreater(pg.evaluate("UMS.hits"), 0)
+                # set by a figure clicked elsewhere: the area of that figure, not kept
+                pg.select_option("#uf-ent", areas[0]); quiet(pg); self.assertEqual(pg.evaluate(kept), areas[0])
+                pg.evaluate("S.uf.entity = %r; route()" % areas[1]); quiet(pg)
+                self.assertEqual(pg.evaluate(kept), areas[0])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_booking_by_hand_form(self):
         """Umsätze & Belege → "＋ Buchung": the form in the side panel (the offline accounts only, the one chosen in the list first),
         a missing amount said below it (nothing asked, nothing sent); booked only after "In MoneyMoney buchen" in the question --

@@ -6975,6 +6975,10 @@ function uaGet() {
   return {w: own ? Math.max(UA.min, Math.min(UA.max, Math.round(v.w))) : UA.def, own, hidden: !!(v && v.hidden === true)};
 }
 const uaSet = v => { try { LS.set('kontor.umsSide', JSON.stringify({w: v.own ? v.w : null, hidden: !!v.hidden})); } catch (e) { /* storage blocked: this view only */ } };
+// the area chosen in the menu above the transactions: kept on this device (a reload, an update -- the page opens with it again); one
+// no longer there: all areas. Set by a figure clicked elsewhere (its area for that figure): not kept
+const umsAreaKept = () => { try { return LS.get('kontor.umsArea') || ''; } catch (e) { return ''; } };
+const umsAreaKeep = v => { try { if (v) LS.set('kontor.umsArea', v); else LS.del('kontor.umsArea'); } catch (e) { /* storage blocked: this view only */ } };
 const uaSplit = s => `<div class="ua-split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="ua-nav" aria-valuemin="0" aria-valuemax="${UA.max}" aria-valuenow="${s.hidden ? 0 : s.w}" aria-label="${esc(t('ua_breite'))}" title="${esc(t('ua_tip'))}"></div>`;
 const UA_ICON = '<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><rect x=".65" y=".65" width="16.7" height="12.7" rx="2.6"/><path d="M6.3 .65v12.7M2.6 3.7h1.7M2.6 5.9h1.7M2.6 8.1h1.7"/></svg>';
 const uaShowBtn = () => `<button class="ua-show" id="ua-show" aria-controls="ua-nav" aria-expanded="false" aria-label="${esc(t('ua_einblenden'))}" title="${esc(t('ua_einblenden'))}">${UA_ICON}</button>`;
@@ -7201,6 +7205,7 @@ function ufBar(f) {
 }
 async function vUmsaetze() {
   if (!S.DATA) return noData;
+  if (S.uf.entity && !(S.DATA.areas || {})[S.uf.entity]) S.uf.entity = '';          // (an area kept that is gone: all)
   await Promise.all([loadUms(), loadUmsChart()]);
   const f = S.uf, st = S.STATUS, side = uaGet();
   // what came with a figure clicked elsewhere (bookings by their ids, a figure of the cash flow): named below the bar, taken off by its ✕
@@ -9781,6 +9786,7 @@ function bind(main) {
   $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false, counted: false}, uf.rChart ? {min: uf.min === '0' ? '' : uf.min, max: uf.max === '0' ? '' : uf.max, rChart: false} : {}); S.sel.clear(); route(); }));
   $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; uf.counted = false; S.sel.clear(); route(); }));
   bindF('#uf-ent', 'entity'); bindF('#uf-konto', 'account');
+  { const ue = $('#uf-ent', main); if (ue) ue.addEventListener('change', () => umsAreaKeep(ue.value)); }
   { const ok = $('#uf-ok', main); if (ok) ok.addEventListener('change', () => { uf.uncategorized_flag = ok.checked; fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); }); }          // (its button says it at once, as under Kategorisieren)
   const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { uf.ohne_beleg = !uf.ohne_beleg; S.sel.clear(); route(); });
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
@@ -12132,6 +12138,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('keydown', () => { if (!$('#drawer').classList.contains('open')) DRW.closed = null; }, true);   // (Enter on the row: as a new press)
 try { const s = JSON.parse(LS.get('kontor.ui') || '{}'); Object.assign(S, {plan: s.plan !== false, real: !!s.real, realB: !!s.realB, area: s.area || null}); } catch (e) {}
+S.uf.entity = umsAreaKept();
 viewApply(viewLoad());
 let SNAP_T = null;
 window.addEventListener('resize', () => { clearTimeout(SNAP_T); SNAP_T = setTimeout(() => { if (!PRINT.on && ['balance', 'cashflow', 'planning'].includes(S.tab)) $$('#main .wrap.snap').forEach(w => { const l = w.scrollLeft; snapTable(w); w.scrollLeft = snapLeft(w, l); }); }, 150); });

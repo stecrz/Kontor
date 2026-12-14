@@ -1125,6 +1125,11 @@ anhängen – nie löschen.
   Nachprüfung nach konfliktfreiem Daraufsetzen – Git erkennt nur Textkonflikte, keine logischen (eine Funktion umbenannt, die
   eigene Änderung ruft den alten Namen); die Nachprüfung der gemeinsamen Dateien kostet Minuten, ein roter `main` Stunden, solange
   GitHubs Läufe hinter dem Nachtlauf warten. (umgesetzt in 3.18.107)
+- **Umsätze & Belege: Bereich, Spalte Beleg, Reihenfolge am Tag, alle Konten** (Nutzer, 2026-12-14): Die Wahl im Menü „Bereich“
+  soll gespeichert bleiben (umgesetzt in 3.18.109: je Gerät, auch über Neuladen und Updates; ein Bereich, den ein Klick auf eine
+  Zahl anderswo setzt, wird nicht gemerkt). Die Spalte „Beleg“ standardmäßig so schmal, dass gerade „Beleg“ lesbar ist. Am selben
+  Tag standen vorgemerkte Umsätze teils unter gebuchten. Die Kontenliste neben den Umsätzen zeigte nicht alle Konten (ein
+  Bargeldkonto in einer Gruppe ehemaliger Konten fehlte).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Nachtlauf belegt GitHubs Rechner tagsüber** (2026-12-14): GitHub startet ihn 13–15 h zu spät, also nachmittags, und er
