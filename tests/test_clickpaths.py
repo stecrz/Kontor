@@ -1158,6 +1158,10 @@ class Walk:
                 if (!b || !b.getClientRects().length || b.disabled) return false; b.dataset.cp = '1'; return true; }""", "#hist-fwd" if d > 0 else "#hist-back"):
                 self.problem("Mac-App: der Pfeil %s fehlt oder ist aus" % ("vor" if d > 0 else "zurück"))
                 return
+            # never before the title (it starts where the page's text does): in the sidebar, or after the title in its row
+            if self.js("""() => { const h = document.querySelector('#hist'), p = document.querySelector('#page-title .pt');
+                return !!p && h.closest('.topbar') !== null && (h.nextElementSibling === document.querySelector('#page-title') || h.getBoundingClientRect().left < p.getBoundingClientRect().right); }"""):
+                self.problem("Mac-App: die Pfeile stehen vor dem Seitentitel")
             if not self.press():
                 return
         elif self.c.shell:

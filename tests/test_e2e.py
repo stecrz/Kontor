@@ -10578,6 +10578,18 @@ class BackForwardBrowserTest(unittest.TestCase):
                     drawn = lambda i, cond="true": until(pg, "NAV.i === %d && NAV.shown === NAV.list[NAV.i] && !document.querySelector('#main .loading') && (%s)" % (i, cond))
                     until(pg, "NAV.i >= 0 && NAV.shown === NAV.list[NAV.i]")
                     self.assertEqual(pg.is_visible("#hist-back"), mode != "browser", mode)          # (a browser has its own arrows)
+                    if mode != "browser":
+                        # never before the title (it starts where the page's text does): in the sidebar above the version -- the
+                        # Mac app's in the row of its window buttons, right of them; a narrow window: at the end of the title's row
+                        at = pg.evaluate("""() => { const r = e => document.querySelector(e).getBoundingClientRect(), h = r('#hist'), v = r('#ver');
+                            return {side: document.querySelector('#hist').parentElement.matches('.side'), title: Math.round(r('#page-title').left - r('.topbar').left),
+                                    above: h.bottom <= v.top + 1, right: Math.abs(h.right - v.right) < 16, band: h.top < CHROME.tb && h.left > CHROME.tl}; }""")
+                        self.assertEqual(at, {"side": True, "title": 0, "above": True, "right": True, "band": mode == "app"}, mode)
+                        pg.set_viewport_size({"width": 760, "height": 640}); until(pg, "document.querySelector('#hist').parentElement.matches('.tb-title')")
+                        self.assertEqual(pg.evaluate("""(() => { const t = document.querySelector('.tb-title'), r = e => document.querySelector(e).getBoundingClientRect();
+                            return [t.firstElementChild.id, t.lastElementChild.id, r('#hist').left > r('#page-title .pt').right, r('#hist').right <= innerWidth]; })()"""),
+                            ["page-title", "hist", True, True], mode)
+                        pg.set_viewport_size({"width": 1360, "height": 640}); until(pg, "document.querySelector('#hist').parentElement.matches('.side')")
 
                     def step(dirn):
                         if mode == "app":

@@ -51,6 +51,10 @@
 <div id="shell" class="shell hidden">
   <div id="side-scrim" class="side-scrim" aria-hidden="true"></div>
   <aside class="side">
+    <div id="hist" class="hist hidden" role="group" aria-label="Zurück und vorwärts" data-i18n-aria="nav_verlauf">
+      <button type="button" id="hist-back" class="icon" disabled aria-label="Zurück" data-i18n-aria="nav_zurueck"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button type="button" id="hist-fwd" class="icon" disabled aria-label="Vorwärts" data-i18n-aria="nav_vorwaerts"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div>
     <div class="brand"><img src="/icon.svg?v=__VERSION__" width="24" height="24" alt=""><span>Kontor</span><span class="demo-badge hidden" id="demo-badge" data-i18n="demo_badge">Demo</span><span class="ver" id="ver"></span></div>
     <nav id="nav">
       <a href="#overview"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h5v5H2zM9 3h5v3H9zM9 8h5v5H9zM2 10h5v3H2z"/></svg><span data-i18n="uebersicht">Übersicht</span></a>
@@ -78,10 +82,6 @@
     <header class="topbar">
       <button id="menu-btn" class="icon" aria-expanded="false" aria-label="Menü" data-i18n-aria="aria_menu">☰</button>
       <div class="tb-title">
-        <div id="hist" class="hist hidden" role="group" aria-label="Zurück und vorwärts" data-i18n-aria="nav_verlauf">
-          <button type="button" id="hist-back" class="icon" disabled aria-label="Zurück" data-i18n-aria="nav_zurueck"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
-          <button type="button" id="hist-fwd" class="icon" disabled aria-label="Vorwärts" data-i18n-aria="nav_vorwaerts"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
-        </div>
         <h1 id="page-title">Übersicht</h1>
       </div>
       <div id="bereich-seg" class="seg hidden"></div>

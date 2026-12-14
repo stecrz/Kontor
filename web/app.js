@@ -431,6 +431,14 @@ function navShow() {
   box.classList.toggle('hidden', !APP_MODE);
   $('#hist-back').disabled = !navCan(-1); $('#hist-fwd').disabled = !navCan(1);
 }
+// where the arrows stand: in the sidebar above the version (app.css); in a narrow window, where the sidebar is a menu, at the end
+// of the title's row -- the title stays where it starts
+const NARROW = matchMedia('(max-width: 900px)');
+function histPlace() {
+  const box = $('#hist'), to = NARROW.matches ? $('.topbar .tb-title') : $('.side'); if (!box || !to || box.parentElement === to) return;
+  if (NARROW.matches) to.append(box); else to.prepend(box);
+}
+histPlace(); NARROW.addEventListener('change', histPlace);
 // two steps of one address (two filters of "Umsätze & Belege"): the browser goes between them without a hashchange, only with
 // popstate -- then route() here (at: the address drawn last; another address: its hashchange calls route). Back where it was
 // (navStay, or the entry of the step drawn): nothing to draw -- the page keeps what was typed.
