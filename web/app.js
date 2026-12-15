@@ -2821,8 +2821,8 @@ function openEkqDrawer(mk) {
   d.classList.add('open');
   $('.close', d).onclick = closeDrawer;
 }
-function openTransitDrawer(m) {
-  if (!m && drawerAgain('transit')) return;
+function openTransitDrawer(m, key) {
+  key = key || (m ? 'transit:' + m : 'transit'); if (drawerAgain(key)) return;          // a second click on the same figure: closed, not opened again
   // Geldtransit: die erkannten Umbuchungen, deren Ab- und Gutschrift in verschiedene Monate fallen -- from a month's figure only those
   // under way at its end (one side booked by then, the other after)
   const r = ((B() || {}).balance || {rows: []}).rows.find(x => x.transit); if (!r) return;
@@ -2833,7 +2833,7 @@ function openTransitDrawer(m) {
     <div class="wrap auto"><table class="plain small"><thead><tr><th>${t('abgebucht')}</th><th>${t('gutgeschrieben')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>`
     + list.map(u => `<tr><td>${FD(u.out_date)}<div class="muted">${esc(u.from_account)}</div></td><td>${FD(u.in_date)}<div class="muted">${esc(u.to_account)}</div></td><td class="num">${F(u.amount)}</td></tr>`).join('')
     + (list.length ? '' : `<tr><td colspan="3" class="muted">${t('transit_keine')}</td></tr>`) + `</tbody></table></div></div>`;
-  d.classList.add('open'); DRW.key = 'transit';
+  d.classList.add('open'); DRW.key = key;
   $('.close', d).onclick = closeDrawer;
   const all = $('#tr-all', d); if (all) all.onclick = e => { e.preventDefault(); openTransitDrawer(); };
 }
@@ -9894,7 +9894,7 @@ function bind(main) {
   $$('tr.transit', main).forEach(tr => tr.addEventListener('click', e => { const td = valueCell(e, tr);          // a month: what was under way at its end
     if (!td) { openTransitDrawer(); return; } bchFlash(tr, td);
     const k = td.closest('table').querySelector('thead tr').children[td.cellIndex]?.dataset.key || '', D = B();
-    const m = k.length === 7 ? k : k.length === 4 ? ((D.actual_until || '').startsWith(k) ? D.actual_until : k + '-12') : null; if (m) openTransitDrawer(m); }));
+    const m = k.length === 7 ? k : k.length === 4 ? ((D.actual_until || '').startsWith(k) ? D.actual_until : k + '-12') : null; if (m) openTransitDrawer(m, 'transit:' + k); }));          // (by its column: a year and its December are two figures)
 
   // Planung: a rule (the area's default, a position, a category) -- asked first where your own values or rules lie beneath it
   $$('.edit .meth', main).forEach(sel => sel.addEventListener('change', () => { const box = sel.closest('.edit'); $('.amount', box).classList.toggle('hidden', !['fix', 'yearly_amount'].includes(sel.value)); syncNamesOf(box); }));

@@ -15133,6 +15133,69 @@ class DrawerPlacesBrowserTest(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+
+class TransitPanelBrowserTest(unittest.TestCase):
+    """Money in transit in the balance sheet: a figure of its row opens what was under way at that month's end, a second click on
+    the same figure closes the side panel and it stays closed (the click beside it closed it first, the same click must not open
+    it again); another figure of the row opens that one, its name all of them -- and its name again closes it."""
+
+    def test_same_figure_closes(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-transit-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/#balance" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg); until(pg, "!!document.querySelector('#main .bil-tbl')")
+                # the row as the service sends it (made up here: this world books no transfer across a month's end), one transfer under
+                # way at the end of each of the last three closed months
+                ms = pg.evaluate("""() => { const D = B(), rows = D.balance.rows, i = rows.findIndex(r => !r.group && r.role === 'cash');
+                    const ms = D.months.filter(m => m <= D.actual_until).slice(-3), next = e => new Date(Date.parse(e + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+                    rows.splice(i + 1, 0, {id: 'transit', name: 'Geld unterwegs', path: 'Geld unterwegs', depth: 1, group: false, role: 'cash', transit: true,
+                      illiquid: false, depot: false, offline: false, inactive: false, liabilities_side: false, amounts: Object.fromEntries(ms.map((m, k) => [m, 100 + k])),
+                      transfers: ms.map((m, k) => ({out_date: monthEnd(m), in_date: next(monthEnd(m)), amount: 100 + k, from_account: 'Giro', to_account: 'Tagesgeld'}))});
+                    closeDrawer(); route(); return ms; }""")
+                until(pg, "!!document.querySelector('#main .bil-tbl')")
+                if not pg.query_selector("#main .bil-tbl tr.transit"):
+                    pg.click("#main .bil-tbl tr.pos[data-pos='cash'] td:first-child")
+                until(pg, "!!document.querySelector('#main .bil-tbl tr.transit')")
+                cell = lambda m: pg.evaluate_handle("""m => { const tr = document.querySelector('#main .bil-tbl tr.transit'), ths = [...tr.closest('table').querySelector('thead tr').children];
+                    const td = tr.children[ths.findIndex(th => th.dataset.key === m)]; td.scrollIntoView({block: 'center', inline: 'center'}); return td; }""", m).as_element()
+                is_open = "document.querySelector('#drawer').classList.contains('open')"
+                shut = lambda: (until(pg, "!" + is_open), pg.wait_for_timeout(400), self.assertFalse(pg.evaluate(is_open)))
+                cell(ms[-1]).click(); until(pg, is_open)
+                self.assertEqual(pg.evaluate("DRW.key"), "transit:" + ms[-1]); self.assertIn("102", pg.inner_text("#drawer"))
+                cell(ms[-1]).click(); shut()                                                          # the same figure again: closed, not opened again
+                cell(ms[-1]).click(); until(pg, is_open)                                              # and the next click opens it
+                cell(ms[0]).click(); until(pg, "DRW.key === %s" % json.dumps("transit:" + ms[0]))     # another month: that one, open
+                self.assertTrue(pg.evaluate(is_open)); self.assertIn("100", pg.inner_text("#drawer")); self.assertNotIn("102", pg.inner_text("#drawer"))
+                cell(ms[0]).click(); shut()
+                name = "#main .bil-tbl tr.transit td:first-child"
+                pg.click(name); until(pg, "DRW.key === 'transit' && " + is_open)                       # its name: all of them
+                self.assertIsNone(pg.query_selector("#drawer #tr-all"))
+                pg.click(name); shut()                                                                # and again: closed
+                pg.click(name); until(pg, is_open)
+                cell(ms[1]).click(); until(pg, "DRW.key === %s && %s" % (json.dumps("transit:" + ms[1]), is_open))
+                pg.click("#drawer #tr-all"); until(pg, "DRW.key === 'transit' && " + is_open)          # all of them from a month's panel
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
 

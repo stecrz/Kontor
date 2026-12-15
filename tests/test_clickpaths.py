@@ -1408,9 +1408,15 @@ class Walk:
             if self.press():
                 self.pg.wait_for_timeout(150); self.check()
         before = self.js(SNAP, "#drawer")
-        how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"])
+        # money in transit: also by the figure that opened it -- closed, and it stays closed (before, it opened again at once)
+        same = self.js("/^transit/.test(DRW.key || '')") and self.js("""p => { const el = document.querySelector(p); if (!el) return false;
+            const r = el.getBoundingClientRect(), h = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2); return !!h && el.contains(h); }""", path)
+        how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"] + (["dieselbe Stelle"] * 2 if same else []))
         if how == "Esc":
             self.pg.keyboard.press("Escape")
+        elif how == "dieselbe Stelle":
+            loc = self.pg.locator(path).first
+            loc.tap(timeout=4000) if self.mobile else loc.click(timeout=4000)
         elif how == "✕":
             loc = self.pg.locator("#drawer .close").first
             loc.tap(timeout=4000) if self.mobile else loc.click(timeout=4000)
@@ -1425,6 +1431,11 @@ class Walk:
             if not self.js("typeof drawerDirty === 'function' && drawerDirty()"):
                 self.problem("das Seitenfenster schließt nicht (%s)" % how)
             return
+        if how == "dieselbe Stelle":
+            self.pg.wait_for_timeout(400)
+            if self.js("document.querySelector('#drawer').classList.contains('open')"):
+                self.problem("das Seitenfenster öffnet beim Klick auf dieselbe Stelle gleich wieder")
+                return
         if self.settle():
             self.check()
         if self.rnd.random() < 0.5 or not before:

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.137 (2026-12-15 03:28)
+- Bilanz: Geldtransit – zweiter Klick auf dieselbe Zelle schließt die Seitenleiste
+
 ## 3.18.136 (2026-12-15 03:20)
 - KI-Assistent: während er arbeitet, Zeit · Token · was er gerade tut (statt der Zahl der Schritte)
 
