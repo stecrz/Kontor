@@ -1726,8 +1726,14 @@ class Walk:
         why ("von dir"), the question with the time it was sent."""
         if random.Random("stop %d %d" % (self.c.seed, self.n)).random() >= 0.2 or not self.js("AS.busy && !!AS.job"):
             return False
-        self.note("■ während er antwortet")
-        self.pg.click("#as-go")
+        hold = random.Random("stop hold %d %d" % (self.c.seed, self.n)).choice((30, 120, 220))          # (a stream of its own: the rest walks as it did)
+        self.note("■ während er antwortet" + ("" if self.mobile else ", %d ms gedrückt" % hold))
+        if self.mobile:
+            self.pg.click("#as-go")                                         # (as before)
+        else:          # pressed a moment, as a person does -- the next words come meanwhile (the Safari engine dropped the click when the
+            # button's text was written anew with each of them)
+            x, y = self.js("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#as-go').getBoundingClientRect())")
+            self.pg.mouse.move(x, y); self.pg.mouse.down(); self.pg.wait_for_timeout(hold); self.pg.mouse.up()
         if not self.until("!AS.busy && AS.msgs[AS.msgs.length - 1].state === 'stopped'", 8):
             self.problem("■ stoppt die Antwort nicht")
             return True

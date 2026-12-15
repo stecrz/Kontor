@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.156 (2026-12-15 16:32)
+- Assistent: ■ Stopp greift in Safari auch, während die Antwort einströmt
+
 ## 3.18.155 (2026-12-15 16:07)
 - Zugang: Kontor sperrt nach der eingestellten Zeit auch, während der KI-Assistent arbeitet – die Antwort läuft gesperrt weiter; Ausnahme entfernt
 

@@ -8024,8 +8024,14 @@ class Browser(unittest.TestCase):
                     pg.evaluate("(() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('#as-body .as-msg.me .as-b')].pop()); getSelection().removeAllRanges(); getSelection().addRange(r); })()")
                     n0 = pg.evaluate("%s.text.length" % part); until(pg, "%s.text.length > %d + 40" % (part, n0))
                     self.assertEqual(pg.evaluate("getSelection().toString()"), "muse 60", engine)
-                    # stopped: the box still folds and unfolds
-                    pg.click("#as-go"); until(pg, "!AS.busy")
+                    # stopped -- pressed and held while the next words came, as a person presses: the button keeps the text under
+                    # the pointer (the Safari engine dropped the click when its text was written anew with every word: the
+                    # answer went on); then the box still folds and unfolds
+                    self.assertEqual(pg.evaluate("document.querySelector('#as-go').textContent"), "■", engine)
+                    x, y = pg.evaluate("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#as-go').getBoundingClientRect())")
+                    n0 = pg.evaluate("%s.text.length" % part)
+                    pg.mouse.move(x, y); pg.mouse.down(); until(pg, "%s.text.length > %d + 20" % (part, n0)); pg.mouse.up()
+                    until(pg, "!AS.busy")
                     was = pg.evaluate(box + ".open"); pg.click("#as-body .as-msg:last-child .as-think summary")
                     self.assertEqual(pg.evaluate(box + ".open"), not was, engine)
                     self.assertEqual(errors, [], engine)

@@ -10950,7 +10950,7 @@ const asBusy = m => m.status === 'loading' ? t('ki_laedt_modell') : m.read != nu
 const asClock = m => { const s = Math.max(0, Math.floor((Date.now() - (m.t0 || Date.now())) / 1000)), mm = String(Math.floor(s / 60) % 60);
   return (s >= 3600 ? Math.floor(s / 3600) + ':' + mm.padStart(2, '0') : mm) + ':' + String(s % 60).padStart(2, '0'); };
 const asRunLine = (m, what) => `<span class="as-clock">${asClock(m)}</span> · ${m.tok ? esc(tn('ki_token', m.tok, asN(m.tok))) + ' · ' : ''}${what}`;
-function asTick(m) { if (m && m.state === 'run') document.querySelectorAll('#as-body .as-clock').forEach(e => { e.textContent = asClock(m); }); }
+function asTick(m) { if (m && m.state === 'run') document.querySelectorAll('#as-body .as-clock').forEach(e => { const c = asClock(m); if (e.textContent !== c) e.textContent = c; }); }          // (only when it changes -- see asGo)
 function asSteps(run, i, j, now, m) {
   const tools = run.filter(p => p.k === 'tool'), last = run[run.length - 1];
   const step = p => `<div class="as-tool ${esc(p.kind || '')}">${esc(p.label || '')}</div>`;
@@ -11355,7 +11355,10 @@ function asMsgs(bottom) {
   else if (near) b.scrollTop = b.scrollHeight;
   asGo();
 }
-function asGo() { const go = $('#as-go'); if (go) { go.classList.toggle('stop', AS.busy); go.title = t(AS.busy ? 'ki_stopp' : REC.on || REC.busy || REC.starting ? 'ki_diktat_senden' : 'ki_senden'); go.setAttribute('aria-label', go.title); go.textContent = AS.busy ? '■' : '↑'; } }
+// written only where it changes: drawn with every word of an answer, and the Safari engine drops a click whose button lost the
+// text under the pointer between press and release (the stop pressed while the answer streamed in did nothing)
+function asGo() { const go = $('#as-go'); if (go) { go.classList.toggle('stop', AS.busy); const tip = t(AS.busy ? 'ki_stopp' : REC.on || REC.busy || REC.starting ? 'ki_diktat_senden' : 'ki_senden'), c = AS.busy ? '■' : '↑';
+  if (go.title !== tip) { go.title = tip; go.setAttribute('aria-label', tip); } if (go.textContent !== c) go.textContent = c; } }
 const asDrawn = () => SCROLL.key === S.tab + '/' + S.sub && !$('#main .loading');          // the page the address names is the one drawn (not still the one before)
 function asPage() {
   // the page on screen for the assistant: its text only with the right to read the page, never settings, log or setup
