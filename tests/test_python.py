@@ -430,6 +430,100 @@ class Starter(unittest.TestCase):
         finally:
             shutil.rmtree(outside, ignore_errors=True)
 
+    def twin(self, exe, ok=True):
+        """The build's hardened twin beside its program (pyruntime.hardened_twin makes it at the Mac: here a stand-in that notes
+        each run in "twin-runs" and ends at once with a file "twin-broken" beside it), noted as passed in the state file."""
+        twin = exe + pyboot.HARD
+        with open(twin, "w") as f:
+            f.write('#!/bin/sh\necho twin >> "%s"\n[ -e "$(dirname "$0")/twin-broken" ] && exit 4\nexec "%s" "$@"\n'
+                    % (os.path.join(self.here, "twin-runs"), sys.executable))
+        os.chmod(twin, 0o755)
+        st = pyboot.read_state(self.here)
+        st["hard"] = {"ok": ok, "keys": [], "recipe": "test", "for": "9.9.9"}
+        pyboot.write_state(self.here, st)
+        return twin
+
+    def twin_runs(self):
+        try:
+            with open(os.path.join(self.here, "twin-runs")) as f:
+                return len(f.read().split())
+        except OSError:
+            return 0
+
+    def test_the_hardened_twin_serves_once_it_passed(self):
+        exe = put_build(self.here)
+        twin = self.twin(exe)
+        self.assertEqual(pyboot.hard_in(self.here, NAME), twin)
+        self.assertEqual(pyboot.chosen(self.here), twin)
+        self.mode("exit 0")
+        p = self.start()
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own"], 1))      # the twin it was, and nothing else
+        self.assertNotIn("failed", pyboot.read_state(self.here)["hard"]); self.assertNotIn("failed", pyboot.read_state(self.here))
+        # only a twin that passed, has not failed, lies right beside the program, can be run and is no link
+        for hard in ({"ok": False}, {"ok": "true"}, {"ok": True, "failed": {"why": "start"}}, None, [], "ok"):
+            st = pyboot.read_state(self.here); st["hard"] = hard; pyboot.write_state(self.here, st)
+            self.assertEqual(pyboot.chosen(self.here), exe, hard)
+        self.twin(exe)
+        os.chmod(twin, 0o644); self.assertEqual((pyboot.hard_in(self.here, NAME), pyboot.chosen(self.here)), ("", exe))
+        os.remove(twin); os.symlink(exe, twin); self.assertEqual((pyboot.hard_in(self.here, NAME), pyboot.chosen(self.here)), ("", exe))
+        os.remove(twin); self.assertEqual((pyboot.hard_in(self.here, NAME), pyboot.chosen(self.here)), ("", exe))
+        for name in ("", None, "..", NAME + "/python"):
+            self.assertEqual(pyboot.hard_in(self.here, name), "", name)
+        # a twin that is there but not noted as passed is never started
+        self.twin(exe, ok=False)
+        os.remove(os.path.join(self.here, "runs"))
+        self.assertEqual(self.start().returncode, 0)
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own"], 1))
+
+    def test_a_twin_that_does_not_start_the_build_serves_in_the_same_start(self):
+        exe = put_build(self.here)
+        self.twin(exe)
+        open(os.path.join(os.path.dirname(exe), "twin-broken"), "w").close()
+        self.mode("exit 0")
+        p = self.start()
+        self.assertEqual(p.returncode, 0)                                    # Kontor served: in the build's own program, this very start
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own"], 1))
+        st = pyboot.read_state(self.here)
+        self.assertEqual((st["hard"]["failed"]["why"], st["hard"]["failed"]["detail"], st["use"]), ("start", "exit 4", "own"))
+        self.assertNotIn("failed", st)                                       # the own Python is fine: only its twin is not used
+        self.assertEqual(pyboot.chosen(self.here), exe)
+        self.start()                                                         # the next start does not try the twin again
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own", "own"], 1))
+        # neither the twin nor the build's own program serves: nothing of the twin's -- its note stays, the Mac's Python serves
+        shutil.rmtree(pyboot.folder(self.here)); exe = put_build(self.here); self.twin(exe)
+        os.remove(os.path.join(self.here, "runs")); os.remove(os.path.join(self.here, "twin-runs"))
+        self.mode("crash")
+        p = self.start()
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own", "own", "base"], 1))
+        self.assertIn("did not start hardened (start: exit 3)", self.runs()[2][3])
+        self.assertIn("did not serve either: the twin stays", self.runs()[2][3])
+        st = pyboot.read_state(self.here)
+        self.assertNotIn("failed", st["hard"]); self.assertEqual(st["failed"]["why"], "start")
+
+    def test_twin_and_build_end_before_they_serve(self):
+        """Kontor's parts are loaded in the twin and it ends before it serves (once more after a moment): the build's own
+        program, the same -- the Mac's Python then decides as without a twin (noted only when it gets further)."""
+        exe = put_build(self.here)
+        self.twin(exe)
+        self.mode("early 3")
+        p = self.start()
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own", "own", "own", "own", "base"], 2))
+        st = pyboot.read_state(self.here)
+        self.assertNotIn("failed", st["hard"]); self.assertEqual(st["failed"]["why"], "ended")
+        # the twin ends early once, the build's own program serves: the twin is noted, the own Python not
+        shutil.rmtree(pyboot.folder(self.here)); exe = put_build(self.here); self.twin(exe)
+        os.remove(os.path.join(self.here, "runs")); os.remove(os.path.join(self.here, "twin-runs"))
+        self.mode("early 2 once")
+        p = self.start(env={"T_RETRY": "0.2"})
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(([r[2] for r in self.runs()], self.twin_runs()), (["own", "own"], 2))
+        st = pyboot.read_state(self.here)
+        self.assertNotIn("failed", st)
+        self.assertNotIn("failed", st["hard"])            # (the retry of the twin served: "once" ended the first run only)
+
     def test_small_things(self):
         self.assertTrue(pyboot.is_start(["--quiet", "start"])); self.assertTrue(pyboot.is_start(["start"]))
         for args in ([], ["--quiet"], ["install"], ["--quiet", "uninstall", "start"], ["version"]):
@@ -828,9 +922,12 @@ class Loading(unittest.TestCase):
         # only ever a Python of Kontor's own folder is run, and only alone: a build by its plain name in the program folder
         # pyboot names -- never a file or a folder of the caller's (no such argument any more)
         import inspect
-        for fn, takes in ((R.run_python, ["name", "what", "timeout"]), (R.starts, ["name"]), (R.tried, ["name", "version"]), (R.runnable, ["name"]),
-                          (R.unmark, ["name"]), (R.sign, ["name"])):
+        for fn, takes in ((R.run_python, ["name", "what", "timeout", "twin"]), (R.starts, ["name"]), (R.tried, ["name", "version", "twin"]), (R.runnable, ["name"]),
+                          (R.unmark, ["name"]), (R.sign, ["name"]), (R.hardened_twin, ["name", "version"])):
             self.assertEqual(list(inspect.signature(fn).parameters), takes, fn.__name__)
+        for fn in (R.run_python, R.tried):                                     # the hardened twin being made: only named, only True or False
+            p = inspect.signature(fn).parameters["twin"]
+            self.assertEqual((p.kind, p.default), (inspect.Parameter.KEYWORD_ONLY, False), fn.__name__)
         exe = put_build(self.here)
         for name in (exe, sys.executable, "/bin/sh", "../" + NAME, NAME + "/python/bin/python3", "cpython-0", "state.json", "", None, 7, [NAME]):
             with self.subTest(name=name), mock.patch.object(R.subprocess, "run") as never:
@@ -1811,7 +1908,10 @@ class Guard(unittest.TestCase):
         import inspect
         taken = {name: list(inspect.signature(getattr(mod, name)).parameters) for mod, rel in ((pyboot, "src/update/pyboot.py"), (R, "src/update/pyruntime.py"))
                  for name in G.CHECKED[rel]}
-        self.assertEqual(taken, {"_serve": [], "_again": ["ran"], "run_python": ["name", "what", "timeout"], "unmark": ["name"], "sign": ["name"]})
+        self.assertEqual(taken, {"_serve": [], "_again": ["ran"], "run_python": ["name", "what", "timeout", "twin"], "unmark": ["name"], "sign": ["name"]})
+        # ... the one more (Apple's Hardened Runtime): whether it is the build's hardened twin being made -- a fixed file beside
+        # the build's program (tests/test_harden.py: PythonTwin.test_the_twin_is_run_only_by_its_fixed_name), only True or False
+        self.assertEqual(inspect.signature(R.run_python).parameters["twin"].kind, inspect.Parameter.KEYWORD_ONLY)
         # what the rest of the program uses of pyboot and pyruntime is exactly the list (anything else, used elsewhere, is shown)
         used = set()
         for path in program.files("*.py"):

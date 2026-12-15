@@ -252,7 +252,7 @@ const H = {
   months_back: t('wie_viele_monate_historie_gelesen'),
   bind: t('auf_diesem_mac_ist_die'),
   tls: t('optional_zertifikat_schluessel_pem_fue'),
-  updates: t('einzige_netzverbindung_von_kontor_einm'), python: t('h_python'), programme: t('h_programme'),
+  updates: t('einzige_netzverbindung_von_kontor_einm'), python: t('h_python'), programme: t('h_programme'), gehaertet: t('h_gehaertet'),
   assistent: t('h_assistent'), ki_abschirmung: t('h_ki_abschirmung'), ki_kontext: t('h_ki_kontext'), ki_leerlauf: t('h_ki_leerlauf'), ki_auslastung: t('h_ki_auslastung'),
   ki_eintragen: t('h_ki_eintragen'), ki_eigenes: t('h_ki_eigenes'), ki_diktat: t('h_ki_diktat'), ki_bedeutung: t('h_ki_bedeutung'), ki_sp_start: t('h_ki_sp_start'), ki_kurz_modell: t('h_ki_kurz_modell'), ki_mikrofilter: t('h_ki_mikrofilter'), ki_speichern: t('h_ki_speichern'), ki_internet: t('h_ki_internet'), ki_tavily: t('h_ki_tavily'), ki_claude: t('h_ki_claude'), ki_claude_tag: t('h_ki_claude_tag'), ki_vertraut: t('h_ki_vertraut'), ki_websites: t('h_ki_websites'),
   ki_gedaechtnis: t('h_ki_gedaechtnis'),
@@ -329,7 +329,7 @@ const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'inve
   h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors',
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
-  port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components',
+  port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components', gehaertet: 'hardened',
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
@@ -9437,6 +9437,24 @@ function vpRow(c, py) {
   const row = `<div class="as-item vp-item"><span><b>${esc(c.name)}${!model && c.version ? ' ' + esc(c.version) : ''}</b>${isPy ? hq('python') : ''}<br><span class="muted small">${sub}${c.holds ? '<br>' + t('vp_enthaelt') : ''}</span></span><span class="as-act">${p.act}${pill}</span></div>`;
   return isPy ? `<div data-ex="settings.updates.python" id="py-box">${row}${p.more ? `<div class="py-more">${p.more}</div>` : ''}</div>` : row;
 }
+// Einstellungen -> Updates: Kontor's programs on the Mac and whether each runs with Apple's Hardened Runtime (harden.py) -- what
+// its signature says; with the exceptions it needs, or why not
+function hdBox(rows) {
+  if (!rows || !rows.length) return '';
+  const parts = {python: t('hd_teil_python'), llama: t('hd_teil_llama'), app: t('hd_teil_app'), touchid: t('hd_teil_touchid'), history: t('hd_teil_history'), receipts: t('hd_teil_receipts')};
+  const keyText = {library: t('hd_key_library'), jit: t('hd_key_jit'), memory: t('hd_key_memory'), microphone: t('hd_key_microphone')};
+  const whys = {check: t('hd_warum_check'), sign: t('hd_warum_sign'), start: t('hd_warum_start'), restart: t('hd_warum_restart'), pending: t('hd_warum_pending'),
+    mac: t('hd_warum_mac'), none: t('hd_warum_none'), apple: t('hd_warum_apple')};
+  const row = r => {
+    const part = parts[r.part] ? r.part : 'python', keys = (r.keys || []).filter(k => keyText[k]);
+    const pill = !r.present ? `<span class="pill neutral">${t('hd_fehlt')}</span>` : r.hardened ? `<span class="pill ok">${t('hd_ja')}</span>` : `<span class="pill warn">${t('hd_nein')}</span>`;
+    const why = whys[r.why] ? r.why : 'check';
+    const sub = !r.present ? '' : r.hardened ? (keys.length ? t('hd_ausnahmen', keys.map(k => keyText[k]).join(', ')) : t('hd_ohne_ausnahme'))
+      : (part === 'history' && why === 'pending' ? t('hd_warum_einlesen') : whys[why]) + (r.detail ? ': ' + esc(r.detail) : '');
+    return `<div class="as-item"><span><b>${parts[part]}</b>${sub ? `<br><span class="muted small">${sub}</span>` : ''}</span><span class="as-act">${pill}</span></div>`;
+  };
+  return `<div data-ex="settings.updates.hardened" id="hd-box"><h2>${t('hd_titel')}${hq('gehaertet')}</h2><div class="as-list">${rows.map(row).join('')}</div></div>`;
+}
 function vpBox(list, py) {
   if (!list || !list.length) return '';
   PY.row = list.find(c => c.kind === 'python') || null;
@@ -9450,6 +9468,7 @@ async function vUpdates(form) {
     ${upReview(info)}
     ${form || ''}
     ${vpBox(r.components, r.python)}
+    ${hdBox(r.hardened)}
     <div data-ex="settings.updates.changes">${info && info.notes && info.newer ? `<h2>${t('neu_in_0', esc(info.since && info.since !== info.available ? t('0_bis_1', info.since, info.available) : info.available))}</h2>${clHtml(info.notes)}` : ''}
     ${clHistory(r.history)}</div></div>`;
   return h;

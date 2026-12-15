@@ -56,6 +56,7 @@
  "python": ["Python", "eigenes Python"],
  "components": ["verwendete Programme", "Lizenzen", "Open Source"],
  "demo": ["Demo", "vorzeigen", "Beispieldaten"],
+ "hardened": ["Hardened Runtime", "gehärtet", "Arbeitsspeicher schützen", "anderes Programm Arbeitsspeicher lesen", "Debugger anhängen"],
  "security": ["Sicherheit", "Passwort", "Verschlüsselung", "Touch ID"],
  "advanced": ["für Fortgeschrittene", "über die Oberfläche hinaus"],
  "install": ["installieren", "deinstallieren", "Kontor entfernen", "Terminal", "Kommandozeile"],

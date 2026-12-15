@@ -6,6 +6,10 @@ not serve itself: it stays as the starter -- it loads nothing else of Kontor, re
 the service as its child in Kontor's own Python. macOS goes on seeing the program it has known all along (what you allowed
 it -- steering MoneyMoney, your folders -- stays as it is), and whatever happens to the own Python, the starter is there:
 
+  - the own Python's hardened twin (the same program beside it, signed with Apple's Hardened Runtime: pyruntime.hardened_twin)
+    is the one taken once it passed the self test; should it not get Kontor to serve, that is noted in the state file
+    ("hard": "failed") and the build's own program, as it was loaded, serves at once -- until Kontor hardens it anew (its
+    next version);
   - the own Python does not get Kontor running (gone, damaged, ends or hangs before Kontor's parts are loaded): noted in the
     state file with the reason, and the service runs in the starter's Python at once, as before -- until you try again;
   - Kontor's parts are loaded in it, and yet the service ends before it serves: that may be nothing of the Python's (after a
@@ -48,6 +52,7 @@ ENV_PYTHON = "KONTOR_STARTER_PYTHON"   # ... and the program the starter runs it
 START_SECONDS = 120                    # longer than that until Kontor's parts are loaded: taken as not starting
 RETRY_SECONDS = 3                      # before the one further try when it ended with Kontor's parts loaded, before Kontor served
 DIR_RE = re.compile(r"cpython-[0-9][0-9A-Za-z._+-]{0,60}")
+HARD = "-hardened"                     # beside a build's program: its twin signed with Apple's Hardened Runtime (harden.TWIN the same)
 LOADED, SERVES = b"1", b"2"            # the service's two words to the starter
 # The program folder -- where this file lies (src/<area>/), never what a caller says: the starter runs only a Python of this
 # folder's .python/, with this folder's kontor.py; pyruntime.py tries only a build of it. (The tests work in made-up program
@@ -111,12 +116,41 @@ def exe_in(here: str, name: object) -> str:
     return exe if exe.startswith(root + os.sep) and os.path.isfile(exe) and os.access(exe, os.X_OK) else ""
 
 
+def hard_in(here: str, name: object) -> str:
+    """The hardened twin of the program of the build in .python/<name> (the same program, signed with Apple's Hardened
+    Runtime -- pyruntime.hardened_twin): a plain file that can be run, right beside that program, no link -- else ""."""
+    exe = exe_in(here, name)
+    if not exe:
+        return ""
+    twin = exe + HARD
+    return twin if os.path.realpath(twin) == twin and os.path.isfile(twin) and os.access(twin, os.X_OK) else ""
+
+
+def hard_ok(st: object) -> bool:
+    """The state file says the build's hardened twin passed the self test and has not failed to start since."""
+    h = st.get("hard") if isinstance(st, dict) else None
+    return isinstance(h, dict) and h.get("ok") is True and not h.get("failed")
+
+
+def hard_failed() -> str:
+    """In the service a starter runs: why it does not run in the build's hardened twin, as the starter noted it -- for the
+    log at each start until Kontor hardens it anew; "" when it runs hardened, or there was nothing to note."""
+    if not starter() or (os.environ.get(ENV_PYTHON) or "").endswith(HARD):
+        return ""
+    h = read_state(PROGRAM).get("hard")
+    f = h.get("failed") if isinstance(h, dict) else None
+    if not isinstance(f, dict):
+        return ""
+    return "Kontor's own Python did not start hardened (%s%s) -- it serves as loaded" % (f.get("why"), ": %s" % f["detail"] if f.get("detail") else "")
+
+
 def chosen(here: str, st: object = None) -> str:
-    """The own Python the service is to run in -- "" when the Mac's is to serve: none chosen, or it did not start."""
+    """The own Python the service is to run in -- its hardened twin where there is one that passed and has not failed to
+    start, else the build's own program -- "" when the Mac's is to serve: none chosen, or it did not start."""
     st = read_state(here) if not isinstance(st, dict) else st
     if st.get("use") != "own" or st.get("failed"):
         return ""
-    return exe_in(here, st.get("dir"))
+    return (hard_in(here, st.get("dir")) if hard_ok(st) else "") or exe_in(here, st.get("dir"))
 
 
 def starter() -> int:
@@ -164,6 +198,35 @@ def _fail(here: str, why: str, detail: str) -> None:
         notes.append("... and that could not be noted (%s): the next start tries it again" % e)
 
 
+def _fail_hard(here: str, why: str, detail: str) -> tuple:
+    """The hardened twin did not get Kontor to serve: noted (the build's own program serves from now on, until Kontor hardens
+    it anew), and said in the log. Comes back with (noted, what the state file said of the twin before)."""
+    notes.append("Kontor's own Python did not start hardened (%s%s) -- it serves as loaded" % (why, ": " + detail if detail else ""))
+    try:
+        st = read_state(here)
+        before = st.get("hard")
+        h = dict(before) if isinstance(before, dict) else {}
+        h["failed"] = {"at": time.strftime("%Y-%m-%d %H:%M"), "why": why, "detail": str(detail)[:200]}
+        st["hard"] = h
+        write_state(here, st)
+        return True, before
+    except OSError as e:
+        notes.append("... and that could not be noted (%s)" % e)
+        return False, None
+
+
+def _unfail_hard(here: str, before: object) -> None:
+    """The build's own program did not get Kontor to serve either: it was nothing of the twin's -- the note goes again (what
+    happens next is decided as without a twin)."""
+    try:
+        st = read_state(here)
+        st["hard"] = before
+        write_state(here, st)
+        notes.append("... the build's own program did not serve either: the twin stays")
+    except OSError:
+        pass
+
+
 def start() -> None:
     """First thing in `kontor.py start`. Comes back when the service is to run in this very process: no own Python chosen,
     this process is the service a starter runs, or the own Python did not get Kontor to serve (`notes` says so, or `pending`
@@ -175,10 +238,21 @@ def start() -> None:
     st = read_state(here)
     if st.get("use") != "own" or st.get("failed"):
         return
+    hard = hard_ok(st) and bool(hard_in(here, st.get("dir")))
     why, detail = _serve()
     if why == "ended":                      # Kontor's parts were loaded in it, and it ended before Kontor served: once more
         time.sleep(RETRY_SECONDS)           # after a moment (a service that ran before may have held Kontor's address still)
         why, detail = _serve()
+    if hard:                                # the hardened twin did not get Kontor to serve: the build's own program at once
+        noted, before = _fail_hard(here, why, detail)
+        if not noted:                       # (not noted: the twin would be taken again -- the Mac's Python serves instead)
+            _fail(here, why, detail)
+            return
+        why, detail = _serve()
+        if why == "ended":
+            time.sleep(RETRY_SECONDS)
+            why, detail = _serve()
+        _unfail_hard(here, before)          # (back here: the build's own program did not serve either -- nothing of the twin's)
     if why == "ended":                      # again: whether that is the Python's shows when this one gets further (serves)
         pending.append((here, why, detail))
     else:

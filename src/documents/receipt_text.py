@@ -24,6 +24,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from i18n import tr
+import harden
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/)
@@ -74,25 +75,51 @@ def _helper() -> str:
         raise TextUnavailable(tr("s_beleg_text_nur_mac"))
     want = _sha(HELPER_SRC)
     stamp = HELPER_BIN + ".sha256"
+    tmp = HELPER_BIN + ".new"
     try:
         with open(stamp) as f:
             src, built = (f.read().split() + ["", ""])[:2]
-        if src == want and os.access(HELPER_BIN, os.X_OK) and _sha(HELPER_BIN) == built:      # its source and the program as built
-            return HELPER_BIN
+        if src == want and os.access(HELPER_BIN, os.X_OK) and _sha(HELPER_BIN) == built:      # its source, the program as built
+            if (harden.notes(ROOT).get("receipts") or {}).get("recipe") == harden.recipe("receipts"):     # ... and signed
+                return HELPER_BIN
+            shutil.copy2(HELPER_BIN, tmp)          # built before it was hardened: hardened as it is, not built anew (swiftc may be gone)
+            return _settle(tmp, want, stamp)
     except OSError:
         pass
     os.makedirs(HELPER_DIR, mode=0o700, exist_ok=True)
-    tmp = HELPER_BIN + ".new"
     try:
         r = subprocess.run(["swiftc", "-O", "-o", tmp, HELPER_SRC], capture_output=True, text=True, timeout=600)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         r = None
     if r is None or r.returncode != 0:
         raise TextUnavailable(tr("s_beleg_text_werkzeuge"))
+    return _settle(tmp, want, stamp)
+
+
+def _settle(tmp: str, want: str, stamp: str) -> str:
+    """The helper (tmp: beside its place) hardened, put in its place, and noted with its source and itself as signed."""
+    _harden_helper(tmp)
     os.replace(tmp, HELPER_BIN)
     with open(stamp, "w") as f:
         f.write("%s %s" % (want, _sha(HELPER_BIN)))
     return HELPER_BIN
+
+
+def _harden_helper(exe: str) -> None:
+    """The reader, just built, with Apple's Hardened Runtime (harden.py): no other program may read a receipt from its memory.
+    Tried before it reads anything of yours -- an empty file must come back as "no text"; does that not work, it keeps the
+    plain signature it was built with."""
+    def reads() -> str:
+        try:
+            r = subprocess.run([exe], input=b"", capture_output=True, timeout=60, env={"PATH": "/usr/bin:/bin"})
+            out = json.loads(r.stdout.decode("utf-8")) if r.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired, ValueError, UnicodeDecodeError) as e:
+            return str(e)[:200] or type(e).__name__
+        return "" if isinstance(out, dict) and out.get("how") == "none" else "exit %d" % r.returncode
+    try:
+        harden.in_place(ROOT, "receipts", exe, reads)
+    except Exception as e:                       # (whatever it is: the reader as built)
+        harden.log.warning("Hardened Runtime: receipt reader not hardened (%s)", str(e)[:200])
 
 
 def _ask(data: bytes, data_dir: str, layout: bool = False, word: str = "") -> Optional[bytes]:

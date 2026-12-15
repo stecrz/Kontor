@@ -70,6 +70,7 @@ jobs:
           - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100"}
           - {name: "Datenwelten · Zahlen, Anfragen, Assistent · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Figures", fixed: "0"}
           - {name: "llama.cpp-Fassungen (welche der Assistent lädt) · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Releases", fixed: "0", minutes: "10"}
+          - {name: "Gehärtete Programme (Start mit gehärtetem Zwilling und Rückfall, Stufen der Ausnahmen) · feste + neue Fälle", tests: "tests/test_harden.py -k random_hardening", fixed: "1000", minutes: "20"}
           - {name: "Datenwelten · Seiten in Chrome · feste + neue Fälle", tests: "tests/test_data_worlds.py -k Pages", fixed: "0", browsers: true, minutes: "150"}
     steps:
       - uses: actions/checkout@v7

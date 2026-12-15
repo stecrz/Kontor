@@ -940,6 +940,11 @@ Locked (⌘L or after idle time) the demo stays and opens again as it was; after
 - The log contains no IBANs, balances, amounts, payees, purposes or passwords (for bookings only how many and of which kind, for areas and properties only identifiers). The diagnostics file also replaces account names and the user folder.
 - Limit: after your sign-in the key stays in the service's RAM until the service ends – also while the interface is locked, so that sync and auto bookings go on; the Kontor password then protects access. The encryption protects the files: on the Mac as long as nobody has signed in to Kontor since the start, and every copy of the data folder (Time Machine, another user, a removed drive). A copy also contains `key.json` – it is as safe as your Kontor password. FileVault remains the basis.
 
+<a id="hardened"></a>
+### Memory protection
+
+Kontor's programs on the Mac are signed with Apple's **Hardened Runtime**: no other program of your user can attach to them while they run, read their memory or slip libraries into them at the start – not even while Kontor is locked. It does not protect against programs that change Kontor's files (any program of your user can) or have administrator rights.
+
 <a id="advanced"></a>
 ## Advanced
 

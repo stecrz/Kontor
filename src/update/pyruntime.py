@@ -40,6 +40,7 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional
 from urllib.parse import quote
 
+import harden
 import llm_local
 import pyboot
 from i18n import tr
@@ -65,7 +66,7 @@ ROOM = 400 * 1024 * 1024               # free space asked for: the archive, the 
 TRY_SECONDS = 180
 # until when a line of Python gets security fixes (python.org) -- said of the Python Kontor runs in when it is past
 ENDED = {(3, 9): "2025-10-31"}
-STEPS = ("load", "unpack", "try", "switch")
+STEPS = ("load", "unpack", "try", "switch", "harden")
 # in .python/: the place for the libraries of shielded helpers, once there are any (components.LIBRARIES; ROADMAP.md,
 # "Bibliotheken in abgeschirmten Helfern") -- left alone by a sweep, gone with Kontor's own Python
 LIBS = "libs"
@@ -159,15 +160,22 @@ def _env(work: str) -> Dict[str, str]:
             "KONTOR_DIR": os.path.join(work, "data")}
 
 
-def run_python(name: str, what: str, timeout: int) -> subprocess.CompletedProcess:
+def run_python(name: str, what: str, timeout: int, *, twin: bool = False) -> subprocess.CompletedProcess:
     """Runs a Python of Kontor's own folder -- the build unpacked under this plain name in .python/ of the program folder
     (pyboot.PROGRAM: where Kontor lies, not what a caller says; pyboot.exe_in finds its program), nothing else is ever
     started here --, alone (-I -S: its own standard library only, no settings of yours) and without writing beside its
     files (-B); in a temporary folder of its own that goes afterwards. It does one of two things, named by `what` --
-    "version": it prints its version; "selftest": it runs pyselftest.py beside this file. Never anything a caller hands
-    in: no folder, no file, no code (so whoever calls this cannot make it start another program or make that Python do
-    anything else -- the check before an update keeps this function as a whole and does not follow who calls it)."""
+    "version": it prints its version; "selftest": it runs pyselftest.py beside this file. With twin: not the build's
+    program but the hardened twin being made beside it (hardened_twin: its name and NEW, a plain file there). Never
+    anything a caller hands in: no folder, no file, no code (so whoever calls this cannot make it start another program or
+    make that Python do anything else -- the check before an update keeps this function as a whole and does not follow who
+    calls it)."""
     exe = pyboot.exe_in(pyboot.PROGRAM, name)
+    if exe and twin is True:
+        new = exe + pyboot.HARD + harden.NEW
+        exe = new if os.path.realpath(new) == new and os.path.isfile(new) else ""
+    elif twin is not False:
+        exe = ""
     if not exe:
         raise ValueError("not a Python of Kontor's own folder: %s" % str(name)[:80])
     words = {"version": ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
@@ -217,6 +225,8 @@ def sign(name: str) -> None:
     compared with the archive)."""
     root = pyboot.root_in(pyboot.PROGRAM, name)
     for path in programs(root) if root else []:
+        if path.endswith((pyboot.HARD, pyboot.HARD + harden.NEW)):     # (its hardened twin keeps its own signature: hardened_twin)
+            continue
         try:
             subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", path], capture_output=True, timeout=120)
         except (OSError, subprocess.TimeoutExpired):
@@ -247,11 +257,11 @@ def runnable(name: str) -> None:
         raise ValueError(tr("s_py_startet_nicht") % why)
 
 
-def tried(name: str, version: str) -> dict:
-    """The Python of this build loads everything Kontor needs and it works there (pyselftest.py, run by that Python): its
-    answer -- or ValueError with what is missing. Only the version named counts."""
+def tried(name: str, version: str, *, twin: bool = False) -> dict:
+    """The Python of this build (with twin: its hardened twin being made) loads everything Kontor needs and it works there
+    (pyselftest.py, run by that Python): its answer -- or ValueError with what is missing. Only the version named counts."""
     try:
-        r = run_python(name, "selftest", TRY_SECONDS)
+        r = run_python(name, "selftest", TRY_SECONDS, twin=twin)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ValueError(tr("s_py_test") % (str(e)[:200] or type(e).__name__))
     try:
@@ -265,6 +275,52 @@ def tried(name: str, version: str) -> dict:
     if out.get("version") != version:
         raise ValueError(tr("s_py_version") % (str(out.get("version"))[:20], version))
     return out
+
+
+def hardened_twin(name: str, version: str) -> dict:
+    """The program of this build (by its plain name, in pyboot.PROGRAM -- nothing else) as a hardened twin beside it: a copy
+    signed with Apple's Hardened Runtime and the fewest exceptions that work here (harden.STEPS["python"], tried in turn),
+    each tried with the self test (tried, twin=True) -- kept as <program>-hardened only once one passes. The build's own
+    program is never changed: should no step pass, it serves as loaded, and an earlier twin goes. Returns what came of it
+    (harden.climb): {"ok": True, "keys"} or {"ok": False, "why", "detail"}."""
+    exe = harden.mac() and pyboot.exe_in(pyboot.PROGRAM, name)          # (as run_python finds it)
+    if not exe:
+        return {"ok": False, "why": "mac" if not harden.mac() else "none", "detail": "", "recipe": harden.recipe("python")}
+    twin, new = exe + pyboot.HARD, exe + pyboot.HARD + harden.NEW
+
+    def sign_with(keys):
+        _gone(new)
+        shutil.copy2(exe, new)                       # (the program alone: its libraries and its standard library are the build's)
+        return harden.sign(new, keys)
+
+    def check():
+        try:
+            tried(name, version, twin=True)
+            return ""
+        except ValueError as e:
+            return str(e) or "selftest"
+    try:
+        out = harden.climb("python", sign_with, check)
+        if out["ok"]:
+            os.replace(new, twin)
+            log.info("Python: hardened (%s)", ", ".join(out["keys"]) or "no exception")
+        else:
+            _gone(twin)
+            log.warning("Python: not hardened -- it serves as loaded (%s: %s)", out["why"], out.get("detail", "")[:200])
+        return out
+    except OSError as e:
+        return {"ok": False, "why": "sign", "detail": str(e)[:300], "recipe": harden.recipe("python")}
+    finally:
+        _gone(new)
+
+
+def kontor_version() -> str:
+    """The version of Kontor in pyboot.PROGRAM (its file VERSION): a new one hardens Kontor's own Python anew."""
+    try:
+        with open(os.path.join(pyboot.PROGRAM, "VERSION"), encoding="utf-8") as f:
+            return f.read().strip()[:40]
+    except OSError:
+        return ""
 
 
 def running_own(here: str) -> bool:
@@ -297,6 +353,7 @@ class Runtime:
         self.lock = threading.Lock()
         self.job: Optional[dict] = None
         self.on_switch: Optional[Callable[[], None]] = None       # another Python is to run the service: the service starts anew
+        self.hard_lock = threading.Lock()              # one change of a build at a time: loading and trying it, or hardening it
 
     # -- what is there ---------------------------------------------------------------------------------------------------
     def status(self) -> dict:
@@ -304,7 +361,7 @@ class Runtime:
         exe = pyboot.exe_in(self.program_dir, st.get("dir"))
         have, own = bool(exe), running_own(self.program_dir)
         failed = st.get("failed") if isinstance(st.get("failed"), dict) else None
-        want = exe if st.get("use") == "own" and not failed else ""          # the Python the next start runs the service in ("": the Mac's)
+        want = pyboot.chosen(self.program_dir, st) if exe else ""          # the Python the next start runs the service in ("": the Mac's; its hardened twin where there is one)
         runs = pyboot.serving(self.program_dir)
         return {"supported": b is not None,
                 "running": {"version": "%d.%d.%d" % sys.version_info[:3], "own": own, "ended": "" if own else ENDED.get(tuple(sys.version_info[:2]), "")},
@@ -369,6 +426,10 @@ class Runtime:
         job["step"] = step
 
     def _work(self, job: dict) -> None:
+        with self.hard_lock:
+            self._load_try_switch(job)
+
+    def _load_try_switch(self, job: dict) -> None:
         b = build()
         if b is None:
             raise ValueError(tr("s_py_kein_build"))
@@ -413,8 +474,83 @@ class Runtime:
         st = pyboot.read_state(self.program_dir)
         st.update(use="own", dir=b["name"], version=b["version"], build=b["build"], sha256=b["sha256"], installed=datetime.now().strftime("%Y-%m-%d %H:%M"))
         st.pop("failed", None)
+        st.pop("hard", None)                             # (made anew right after: the twin of this build)
         pyboot.write_state(self.program_dir, st)
         log.info("Python: Kontor's own %s (%s) is the one to run the service from the next start", b["version"], b["build"])
+        job["step"] = "harden"                           # (switched already: whatever comes of it, the job is done)
+        try:
+            self._harden(str(b["name"]), str(b["version"]))
+        except Exception as e:
+            log.warning("Python: not hardened (%s) -- it serves as loaded", str(e)[:300])
+
+    # -- Apple's Hardened Runtime: the build's program as a hardened twin beside it (hardened_twin) -------------------------
+    def _here(self) -> bool:
+        return os.path.realpath(self.program_dir) == os.path.realpath(pyboot.PROGRAM)
+
+    def harden_due(self) -> bool:
+        """Is Kontor's own Python to be hardened (anew)? Never done, done by another version of Kontor (each one tries it
+        with its own self test) or for another set of exceptions, or the twin is gone -- only at the Mac, only the build
+        chosen, only in pyboot.PROGRAM."""
+        if not harden.mac() or not self._here():
+            return False
+        st = pyboot.read_state(self.program_dir)
+        if st.get("use") != "own" or st.get("failed") or not pyboot.exe_in(pyboot.PROGRAM, st.get("dir")):
+            return False
+        h = st.get("hard") if isinstance(st.get("hard"), dict) else {}
+        if h.get("for") != kontor_version() or h.get("recipe") != harden.recipe("python"):
+            return True
+        return h.get("ok") is True and not h.get("failed") and not pyboot.hard_in(pyboot.PROGRAM, st.get("dir"))
+
+    def harden_now(self) -> Optional[dict]:
+        """Kontor's own Python hardened anew when it is due (harden_due) -- not while it is loaded or tried. What came of
+        it, None when nothing was done."""
+        if not self.hard_lock.acquire(blocking=False):
+            return None
+        try:
+            if not self.harden_due():
+                return None
+            st = pyboot.read_state(self.program_dir)
+            return self._harden(str(st.get("dir") or ""), str(st.get("version") or ""))
+        finally:
+            self.hard_lock.release()
+
+    def _harden(self, name: str, version: str) -> Optional[dict]:
+        """The twin of this build made (hardened_twin) and what came of it noted in the state file -- for this version of
+        Kontor (a failed start of an earlier twin is forgotten with it)."""
+        if not harden.mac() or not self._here():
+            return None
+        out = hardened_twin(name, version)
+        st = pyboot.read_state(self.program_dir)
+        if st.get("dir") != name:                       # (switched meanwhile: not this build's any more)
+            return out
+        st["hard"] = dict({k: out[k] for k in ("ok", "keys", "why", "detail", "recipe", "at") if k in out}, **{"for": kontor_version()})
+        pyboot.write_state(self.program_dir, st)
+        return out
+
+    def restart_hardened(self) -> bool:
+        """The service runs in the build's own program while its hardened twin is chosen now: a start anew runs it hardened."""
+        st = pyboot.read_state(self.program_dir)
+        runs = pyboot.serving(self.program_dir)
+        return bool(runs) and pyboot.hard_ok(st) and pyboot.chosen(self.program_dir, st) not in ("", runs)
+
+    def hard_row(self) -> dict:
+        """Einstellungen -> Updates: is the Python the service runs in hardened (what its signature says), and if not, why."""
+        st = pyboot.read_state(self.program_dir)
+        h = st.get("hard") if isinstance(st.get("hard"), dict) else {}
+        runs = pyboot.serving(self.program_dir)
+        why, detail = "", ""
+        if not runs:                                    # the Mac's own Python: Apple's, as Apple signed it
+            why = "apple"
+        elif isinstance(h.get("failed"), dict):
+            why, detail = "start", "%s %s" % (h["failed"].get("why") or "", h["failed"].get("detail") or "")
+        elif h.get("ok") is True:
+            why = "restart"
+        elif h:
+            why, detail = str(h.get("why") or "check"), str(h.get("detail") or "")
+        else:
+            why = "pending"
+        twin = bool(runs) and runs.endswith(pyboot.HARD)                 # (what was noted is the twin's: only it is what runs)
+        return harden.row("python", runs or os.path.realpath(sys.executable or ""), h if twin else None, True, why, detail.strip())
 
     # -- away -------------------------------------------------------------------------------------------------------------
     def remove(self) -> dict:

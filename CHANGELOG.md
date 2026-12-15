@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.165 (2026-12-16 00:41)
+- Sicherheit: Kontors Programme am Mac mit Apples Hardened Runtime signiert – kein anderes Programm hängt sich an oder liest ihren Arbeitsspeicher
+- Einstellungen: Updates zeigen je Programm „gehärtet“ oder den Grund
+- Entwicklung: Mac-Tests für gehärteten Start, Rückfall und Anhängen mit Gegenprobe
+
 ## 3.18.164 (2026-12-15 22:36)
 - KI-Assistent: „Gründlicher“ im Kasten von „Kurz erklären“ entfernt – mehr Aufwand gibt es im Chat
 

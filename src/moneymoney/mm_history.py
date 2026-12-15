@@ -37,8 +37,10 @@ import threading
 from datetime import date, datetime, timedelta
 from typing import Callable, Dict, List, Optional, Tuple
 from i18n import tr
+import harden
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PROGRAM = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/): where harden.py notes what came of it
 HELPER_SRC = os.path.join(HERE, "mm_history.swift")
 MAX_DB = 2 * 1024 * 1024 * 1024        # Obergrenze fuer die hochgeladene Datei
 
@@ -80,6 +82,7 @@ def keys_from_dialog(salt: bytes) -> List[bytearray]:
         if r is None or r.returncode != 0:
             subprocess.run(["xcode-select", "--install"], capture_output=True)     # macOS bietet die Installation an
             raise HistorieError(tr("s_fuer_das_passwortfenster_fehlen_apples"))
+        _harden_helper(exe)
         proc = subprocess.Popen([exe, salt.hex()] + ["%s:%d" % (h, n) for _x, h, n in FORMATS],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
         buf = bytearray(1024)
@@ -114,6 +117,22 @@ def keys_from_dialog(salt: bytes) -> List[bytearray]:
         return keys
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _harden_helper(exe: str) -> None:
+    """The password window, just built, with Apple's Hardened Runtime (harden.py): no other program may read the password
+    or the keys from its memory. Tried before it asks anything -- started without words it must end at once with 2 (its
+    answer to a wrong call); does that not work, it keeps the plain signature it was built with."""
+    def starts() -> str:
+        try:
+            r = subprocess.run([exe], capture_output=True, timeout=60, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return str(e)[:200] or type(e).__name__
+        return "" if r.returncode == 2 else "exit %d" % r.returncode
+    try:
+        harden.in_place(PROGRAM, "history", exe, starts)
+    except Exception as e:                       # (whatever it is: the helper as built)
+        log.warning("Hardened Runtime: password window not hardened (%s)", str(e)[:200])
 
 
 # -- Entschluesseln im Arbeitsspeicher --------------------------------------------------------------------

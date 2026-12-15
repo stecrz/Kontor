@@ -7,8 +7,9 @@ itself, inside the very profile Kontor starts a model with (llm_local.sandbox_pr
              llama.cpp is tried) not even that. At both levels. Needs no network.
   RealLlama  llama.cpp's newest release and a tiny model, loaded, checked and started by Kontor's own code: its help says it
              can listen on a file (or Kontor would not install it), it answers over that file and only with the key of that
-             start, and the process holds no socket of any network. Needs GitHub and Hugging Face: when they do not answer,
-             it says so and is skipped.
+             start, and the process holds no socket of any network. It runs as llama-server's hardened twin (Apple's
+             Hardened Runtime, harden.py, made at the install), and nothing of the same user attaches to it
+             (tests/mac_harden.py). Needs GitHub and Hugging Face: when they do not answer, it says so and is skipped.
 
     python3 tests/test_mac_model.py -v Rules
     python3 tests/test_mac_model.py -v RealLlama
@@ -280,6 +281,12 @@ class RealLlama(unittest.TestCase):
         rt = self.ai.runtime()
         print("llama.cpp %s (%s)" % (rt.get("tag"), rt.get("version")), file=sys.stderr)
         self.assertIs(rt["sock"], True)                           # its own help says so (else Kontor would not have kept it)
+        import harden
+        hard = self.ai._load("runtime.json").get("hard")
+        print("hardened: %s -- %s" % (json.dumps(hard), json.dumps(harden.info(rt["path"]))), file=sys.stderr)
+        self.assertTrue(rt["hardened"] and hard["ok"], hard)       # its twin, made and tried at the install
+        self.assertEqual(rt["path"], rt["plain"] + harden.TWIN)
+        self.assertTrue(harden.hardened(rt["path"])); self.assertFalse(harden.info(rt["plain"]).get("runtime"))     # the program as loaded: as it came
         self.ai.download_model("", self.REPO, self.FILE)
         self.loaded("the model")
         mid = "%s/%s" % (self.REPO, self.FILE)
@@ -300,6 +307,9 @@ class RealLlama(unittest.TestCase):
             args = subprocess.run(["/bin/ps", "-ww", "-o", "args=", "-p", str(pid)], capture_output=True, text=True).stdout
             self.assertIn("--host %s" % sock, args); self.assertNotIn("--port", args); self.assertNotIn(self.ai.key, args)
             print("%s: %r, %s tokens/s" % (level, said[:40], self.ai.tps), file=sys.stderr)
+            self.assertTrue(args.strip().startswith(rt["path"] + " ") or ("sandbox-exec" in args and " %s " % rt["path"] in args), args)
+            import mac_harden
+            mac_harden.attach_fails(pid, "llama-server's hardened twin (%s)" % level)
         self.ai.stop()
         self.assertFalse(os.path.exists(tmp))                     # its folder of that start is gone, the socket file with it
 

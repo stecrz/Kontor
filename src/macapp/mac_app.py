@@ -23,6 +23,7 @@ import threading
 from typing import Dict
 from xml.sax.saxutils import escape
 
+import harden
 import i18n
 
 log = logging.getLogger("kontor")
@@ -143,6 +144,8 @@ def build(force: bool = False) -> str:
             except OSError:
                 have = ""
             if not force and ready() and have == want:
+                if harden.due(ROOT, "app", APP):          # (built before: hardened once where it is not yet -- macOS asks once more for the microphone)
+                    _harden(APP)
                 return "ok"
             tmp = tempfile.mkdtemp(prefix=".mac-app-", dir=ROOT)          # the same disk: the finished app is moved, not copied
             app = os.path.join(tmp, "Kontor.app")
@@ -164,6 +167,7 @@ def build(force: bool = False) -> str:
             if r.returncode != 0:
                 _state["error"] = (r.stderr or r.stdout)[-300:]
                 return str(_state["error"])
+            _harden(app)                                   # (signed again: with Apple's Hardened Runtime where the app starts so)
             if os.path.isdir(APP):
                 shutil.rmtree(APP)          # a running app goes on with what it has loaded; the next start is the new one
             os.rename(app, APP)
@@ -181,6 +185,26 @@ def build(force: bool = False) -> str:
                 shutil.rmtree(tmp, ignore_errors=True)
             if lock:
                 lock.close()                              # lets the lock go
+
+
+def _harden(app: str) -> None:
+    """The app with Apple's Hardened Runtime (harden.py) and the microphone for dictation: no other program may read the page
+    from its memory or slip code into it. Tried with a start of its own that shows nothing and asks for nothing; does that
+    not work, it keeps its plain signature (dictation and everything else as before)."""
+    try:
+        harden.in_place(ROOT, "app", app, lambda: _starts(app))
+    except Exception as e:                        # (whatever it is: the app as it was signed)
+        log.warning("Mac app: not hardened (%s)", str(e)[:200])
+
+
+def _starts(app: str) -> str:
+    """The app (as it is signed now) starts as far as telling Kontor's address from another one -- `--check` with one that is
+    not Kontor's ends it there: no window, no page, no microphone. "" then, else what it said."""
+    try:
+        r = subprocess.run([os.path.join(app, "Contents", "MacOS", "Kontor"), "--check", "about:blank"], timeout=90, **QUIET)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return str(e)[:200] or type(e).__name__
+    return "" if r.returncode == 1 and "not Kontor's address" in (r.stdout or "") else ("exit %d %s" % (r.returncode, (r.stderr or r.stdout or "").strip()[-200:])).strip()
 
 
 def set_address(port: int) -> None:

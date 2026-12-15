@@ -27,6 +27,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple, Union
 from i18n import tr
+import harden
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))       # the program folder (this file: src/<area>/)
@@ -221,6 +222,7 @@ def build_touchid(force: bool = False) -> str:
     if sys.platform != "darwin":
         return tr("s_nicht_macos")
     if not force and touchid_available() and os.path.getmtime(TOUCHID_BIN) >= os.path.getmtime(TOUCHID_SRC):
+        _harden_touchid()                      # (built before: hardened once where it is not yet)
         return "ok"
     try:
         os.makedirs(os.path.dirname(TOUCHID_BIN), exist_ok=True)
@@ -230,10 +232,36 @@ def build_touchid(force: bool = False) -> str:
         if r.returncode == 0:
             os.chmod(TOUCHID_BIN, 0o755)
             subprocess.run(["codesign", "--force", "--sign", "-", TOUCHID_APP], capture_output=True, timeout=60)     # ad hoc, as a whole bundle
+            _harden_touchid()
             return "ok"
         return tr("s_swiftc_fehler") % (r.stderr or r.stdout)[-300:]
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
         return tr("s_swiftc_nicht_verfuegbar_s_xcode") % e
+
+
+def _harden_touchid() -> None:
+    """The Touch ID helper with Apple's Hardened Runtime (harden.py) -- where it is not yet, or built anew since: tried with a
+    check of its own (it wraps a made-up key as at the sign-in, no window); does that not work, it keeps its plain signature
+    and Touch ID works as before (without it: the password)."""
+    try:
+        if harden.due(ROOT, "touchid", TOUCHID_APP):
+            harden.in_place(ROOT, "touchid", TOUCHID_APP, _touchid_works)
+    except Exception as e:                       # (whatever it is: the helper stays as it was)
+        harden.log.warning("Hardened Runtime: Touch ID helper not hardened (%s)", str(e)[:200])
+
+
+def _touchid_works() -> str:
+    """The helper starts and answers as at the sign-in: a made-up key wrapped for a made-up transport key comes back whole --
+    "" then, else what it said."""
+    kek, mine, nonce = os.urandom(32), secrets.token_bytes(32), secrets.token_hex(16)
+    pub = base64.b64encode(_x25519(mine, (9).to_bytes(32, "little"))).decode()
+    try:
+        r = subprocess.run([TOUCHID_BIN, "--transport-check", kek.hex(), pub, nonce], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return str(e)[:200] or type(e).__name__
+    if r.returncode == 0 and _unwrap_transport(mine, nonce, "ok %s %s" % (nonce, r.stdout.strip())) == kek:
+        return ""
+    return ("exit %d %s" % (r.returncode, (r.stderr or "").strip()[-200:])).strip()
 
 
 # The sign-in page's Touch ID request (service.py: one at a time, with a random id) -> the answer file of its macOS window: so

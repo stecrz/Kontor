@@ -46,6 +46,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import access
 import auth
+import harden
 import i18n
 import mac_app
 import mm_categories
@@ -886,6 +887,7 @@ SETUP_LOCK = threading.Lock()                        # the first password is set
 class App:
     DEMO = False                                     # the demo (DemoApp): made-up data, its own sign-in, only some requests
     quitting = False                                 # Kontor beenden: asked for, the service ends at the next safe moment (quit_soon)
+    hard_restart = False                             # Kontor's own Python hardened by this start, which does not run in it (harden_python)
     _demo_box: Optional["DemoBox"] = None
     _tid: Optional[dict] = None                      # the sign-in page's Touch ID request running (touchid_begin; under TID_LOCK)
     # prices for the balance sheet in today's money (price_index.py): newer months of the index, one try at a time
@@ -1951,6 +1953,37 @@ class App:
             return "newer"
         return "old" if st["supported"] and st["running"]["ended"] and not st["use"] else ""
 
+    def harden_python(self) -> None:
+        """After the start, in the background: Kontor's own Python hardened (anew) when that is due -- a new version of Kontor
+        tries it with its own self test (pyruntime.Runtime.harden_now). The service runs in the build's own program meanwhile
+        (or in an earlier twin): once the twin is there and this process is not it, Kontor starts anew in it as soon as nothing
+        is half done (restart_if_code_changed) -- once: should the twin not start, the starter goes back by itself."""
+        if not harden.mac() or self.DEMO:
+            return
+        try:
+            out = self.python.harden_now()
+            if out and out.get("ok") and self.python.restart_hardened():
+                self.hard_restart = True
+        except Exception as e:                           # (whatever it is: Kontor runs on as it is)
+            log.warning("Python: not hardened (%s)", str(e)[:300])
+
+    def hardened(self) -> list:
+        """Einstellungen -> Updates: Kontor's programs on the Mac and whether each runs with Apple's Hardened Runtime
+        (harden.py) -- what its signature says, and if not, why. Empty where there is no Mac."""
+        if not harden.mac():
+            return []
+        rows = [self.python.hard_row()]
+        try:
+            rows.append(self.assistant.ai.hard_row())
+        except Exception:                                # (the assistant not there: nothing of it)
+            rows.append(harden.row("llama", "", None, False))
+        notes = harden.notes(self.program_dir)
+        rows.append(harden.row("app", mac_app.APP, notes.get("app"), mac_app.ready()))
+        rows.append(harden.row("touchid", auth.TOUCHID_APP, notes.get("touchid"), auth.touchid_available()))
+        rows.append(harden.row("history", "", notes.get("history"), True))
+        rows.append(harden.row("receipts", receipt_text.HELPER_BIN, notes.get("receipts"), os.path.isfile(receipt_text.HELPER_BIN)))
+        return rows
+
     def components(self) -> list:
         """Everything foreign Kontor uses, for Einstellungen -> Updates (components.py): the Python it runs in, llama.cpp and
         the models on this Mac, what macOS brings along. Without the assistant (not there, the data locked): the rest."""
@@ -2478,6 +2511,8 @@ class App:
 
     def restart_if_code_changed(self) -> bool:
         new = self.code_changed()
+        if not new and self.hard_restart:            # Kontor's own Python hardened just now: started anew in it, as for a new version
+            new = version()
         if not new or self.running or self.bericht_status().get("running") or not self.restart_allowed or not code_settled(self.program_dir):
             return False
         if not categorize.LOCK.acquire(blocking=False):  # categories are being entered in MoneyMoney (or taken back): after that --
@@ -2486,7 +2521,10 @@ class App:
             categorize.LOCK.release()
             return False
         try:                                             # (held until this process is replaced: no new entry starts meanwhile)
-            log.info("New version %s in program folder (running %s) -- restarting service", new, version())
+            if self.hard_restart and new == version():
+                log.info("Kontor's own Python is hardened now -- restarting service in it")
+            else:
+                log.info("New version %s in program folder (running %s) -- restarting service", new, version())
             self.stop.set()
             restart_process(self)
         finally:
@@ -5599,7 +5637,8 @@ def make_handler(app: App):
                 return self._json(200, dict(getattr(app, "read_state", {"running": False}), now=time.time()))
             if path == "/api/update/status":
                 return self._json(200, {"info": app.update_info, "verified": app.update_checked, "version": version(), "date": updates.installed_date(),
-                                        "history": changelog.history(), "python": app.python.status(), "components": app.components()})
+                                        "history": changelog.history(), "python": app.python.status(), "components": app.components(),
+                                        "hardened": app.hardened()})
             if path == "/api/python":                    # while it is loaded and tried: how far it is
                 return self._json(200, {"python": app.python.status(), "instance": app.instance})
             if path == "/api/history":
@@ -8166,6 +8205,7 @@ def serve(app: App) -> None:
     app.restart_allowed = True
     for line in pyboot.serves():            # Kontor serves: said to the starter when one runs this service (pyboot.py) -- and what
         log.error(line)                     # there is to say about an own Python that ended before it got this far
+    threading.Thread(target=app.harden_python, name="kontor-harden", daemon=True).start()
     threading.Thread(target=app.scheduler, daemon=True).start()
     log.info("Kontor %s: UI at %s (data %s)", version(),
              ", ".join("%s://%s:%d/" % (sc, h, port) for sc, h, _ in servers + ([(app.remote_listening[0], app.remote_listening[1], None)] if app.remote_listening else [])),

@@ -626,8 +626,12 @@ class Program(unittest.TestCase):
         self.assertEqual(sorted(k[2] for k in self.scan[0] if k[0] == "rule" and k[1] == "src/server/service.py"), sorted(G.RULES["src/server/service.py"]))
         # what hands on today: the open starters of programs and what passes a program's place on to them -- a short list
         # (31: receipt_text.pictures_of, like layout_of, only the data folder to the same helper in the same sandbox;
-        # 32: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last)
-        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 32, h["functions"])
+        # 32: updates._advance, only the commit that was read (checked: hex) to git, so VERSION is written last;
+        # 39: Apple's Hardened Runtime -- the helpers' _harden_helper/_settle/_harden/_starts their own program, just built, to
+        # its check (each a rule of "harden"); llm_local.harden_runtime/_hardened_first the sandbox's level to _probe. codesign
+        # itself is CHECKED -- harden.sign/plain/info look at the path themselves (_program): nothing in harden.py hands on)
+        self.assertLessEqual(sum(len(v) for v in h["functions"].values()), 39, h["functions"])
+        self.assertNotIn("src/update/harden.py", h["functions"])
         self.assertIn("run", h["functions"]["src/access/tls_cert.py"]); self.assertIn("_git", h["functions"]["src/update/updates.py"])
 
     def test_no_big_function_is_a_guarded_place(self):

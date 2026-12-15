@@ -154,6 +154,8 @@ def which_python() -> None:
         own = bool(pyboot.starter())
         for line in pyboot.notes:
             log.error(line)
+        if pyboot.hard_failed():                # (the starter noted it: the twin did not serve, the build's own program does)
+            log.warning(pyboot.hard_failed())
     except Exception:  # pragma: no cover - never a reason not to serve
         log.exception("Starter")
     log.info("Python %s (%s)", ".".join(str(x) for x in sys.version_info[:3]), "Kontor's own" if own else "the Mac's")

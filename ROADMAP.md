@@ -1352,7 +1352,7 @@ anhängen – nie löschen.
   über den Dienst – den Speicher des laufenden Kontors (auch gesperrt, etwa während der Assistent eine Antwort fertig schreibt)
   schützt erst das. Der Aufwand ist ihm egal; Bedingung: Kontor startet immer – startet eine so signierte Fassung nicht, nimmt Kontor
   von selbst die bisherige. Er probiert es einmal am Mac aus und meldet im Chat, wenn es nicht startet. Nicht dagegen: Schadsoftware,
-  die Kontors Dateien vor dem Start ändert, oder Administratorrechte.
+  die Kontors Dateien vor dem Start ändert, oder Administratorrechte. (umgesetzt in 3.18.165)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit

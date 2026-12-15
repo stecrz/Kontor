@@ -51,6 +51,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 from urllib.parse import quote, urlparse
 
 from i18n import tr
+import harden
 import netlog
 
 log = logging.getLogger("kontor.assistant")
@@ -763,13 +764,113 @@ class LocalAI:
             json.dump(data, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self._p(name))
 
-    def runtime(self) -> dict:
-        """The installed llama.cpp: {} or {"tag", "bin", "version", "flags", "sock", "installed"} (bin exists; sock: it can
-        listen on a socket file -- install_runtime keeps no other; without it ensure starts nothing)."""
+    def runtime(self, twin: bool = True) -> dict:
+        """The installed llama.cpp: {} or {"tag", "bin", "version", "flags", "sock", "installed", "path", "plain", "hardened"}
+        (bin exists; sock: it can listen on a socket file -- install_runtime keeps no other; without it ensure starts
+        nothing). path: what is started -- llama-server's hardened twin beside it (harden_runtime) where there is one that
+        passed and has not failed to start a model since, else the program as loaded (plain; twin False: always, for the
+        one start that tries it after the twin did not start a model -- _plain_start)."""
         r = self._load("runtime.json")
         b = self._p("runtime", str(r.get("dir") or ""), str(r.get("bin") or "")) if r.get("dir") and r.get("bin") else ""
         inside = os.path.realpath(b).startswith(os.path.realpath(self._p("runtime")) + os.sep) if b else False    # only ever a program in its own folder
-        return dict(r, path=b) if inside and os.path.isfile(b) and os.path.basename(b) == "llama-server" else {}
+        if not (inside and os.path.isfile(b) and os.path.basename(b) == "llama-server"):
+            return {}
+        h = r.get("hard") if isinstance(r.get("hard"), dict) else {}
+        hb = b + harden.TWIN
+        hard = twin is not False and h.get("ok") is True and not h.get("failed") and os.path.isfile(hb) and not os.path.islink(hb) \
+            and os.path.realpath(hb) == os.path.join(os.path.realpath(os.path.dirname(b)), os.path.basename(hb))
+        return dict(r, path=hb if hard else b, plain=b, hardened=hard)
+
+    # -- Apple's Hardened Runtime: llama-server as a hardened twin beside it ------------------------------------------------
+    def _kontor(self) -> str:
+        """The version of Kontor (its program folder's VERSION): a new one hardens llama-server anew."""
+        try:
+            with open(os.path.join(self.program_dir, "VERSION"), encoding="utf-8") as f:
+                return f.read().strip()[:40]
+        except OSError:
+            return ""
+
+    def harden_due(self) -> bool:
+        """Is llama-server to be hardened (anew)? Never done, done by another version of Kontor or for another set of
+        exceptions, or its twin is gone -- only at the Mac, only when llama.cpp is there."""
+        if not harden.mac():
+            return False
+        r, rt = self._load("runtime.json"), self.runtime()
+        if not rt:
+            return False
+        h = r.get("hard") if isinstance(r.get("hard"), dict) else {}
+        if h.get("for") != self._kontor() or h.get("recipe") != harden.recipe("llama"):
+            return True
+        return h.get("ok") is True and not h.get("failed") and not os.path.isfile(rt["plain"] + harden.TWIN)
+
+    def harden_runtime(self, sandbox: str = "strict") -> Optional[dict]:
+        """llama-server as a hardened twin beside it: a copy signed with Apple's Hardened Runtime and the fewest exceptions
+        that work here (harden.STEPS["llama"], tried in turn), each tried as a new build is (_probe: inside your sandbox, its
+        version, its options, and the Mac's graphics chips listed) -- kept as llama-server-hardened only once one passes. The
+        program as loaded is never changed: should no step pass, it is started as before. What came of it; None: not due."""
+        sandbox = sandbox if sandbox in SANDBOXES else "strict"
+        with runtime_lock(self.base):
+            if not self.harden_due():
+                return None
+            r, rt = self._load("runtime.json"), self.runtime()
+            plain = rt["plain"]
+            twin, new = plain + harden.TWIN, plain + harden.TWIN + harden.NEW
+
+            def sign_with(keys):
+                self._drop(new)
+                shutil.copy2(plain, new)                 # (the program alone: its libraries are the build's, beside it)
+                return harden.sign(new, keys)
+
+            def check():
+                try:
+                    _v, flags, sock = self._probe(new, sandbox, devices=True)
+                except (ValueError, ModelError) as e:
+                    return str(e) or "llama-server"
+                return "" if sock and "--host" in flags else tr("s_ki_startet_nicht") % "llama-server"
+            try:
+                out = harden.climb("llama", sign_with, check)
+                if out["ok"]:
+                    os.replace(new, twin)
+                    log.info("Assistant: llama-server hardened (%s)", ", ".join(out["keys"]) or "no exception")
+                else:
+                    self._drop(twin)
+                    log.warning("Assistant: llama-server not hardened -- started as loaded (%s: %s)", out["why"], out.get("detail", "")[:200])
+            except OSError as e:
+                out = {"ok": False, "why": "sign", "detail": str(e)[:300], "recipe": harden.recipe("llama")}
+            finally:
+                self._drop(new)
+            cur = self._load("runtime.json")
+            if cur.get("dir") == r.get("dir"):           # (another build meanwhile: not this one's)
+                cur["hard"] = dict({k: out[k] for k in ("ok", "keys", "why", "detail", "recipe", "at") if k in out}, **{"for": self._kontor()})
+                self._save("runtime.json", cur)
+            return out
+
+    def _hard_failed(self, why: str) -> None:
+        """llama-server's twin did not start a model the program as loaded then started: noted -- the program as loaded is
+        started from now on, until Kontor hardens it anew (its next version)."""
+        with runtime_lock(self.base):
+            r = self._load("runtime.json")
+            h = r.get("hard") if isinstance(r.get("hard"), dict) else None
+            if h is not None:
+                h["failed"] = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "why": "start", "detail": str(why)[:200]}
+                self._save("runtime.json", r)
+        log.warning("Assistant: llama-server's hardened twin did not start the model, the program as loaded did -- started so from now on (%s)", str(why)[:200])
+
+    def hard_row(self) -> dict:
+        """Einstellungen -> Updates: is llama-server hardened (what the signature of the program started says), and if not, why."""
+        rt = self.runtime()
+        if not rt:
+            return harden.row("llama", "", None, False)
+        h = self._load("runtime.json").get("hard")
+        h = h if isinstance(h, dict) else {}
+        why, detail = "", ""
+        if isinstance(h.get("failed"), dict):
+            why, detail = "start", str(h["failed"].get("detail") or "")
+        elif h:
+            why, detail = str(h.get("why") or "pending"), str(h.get("detail") or "")
+        else:
+            why = "pending"
+        return harden.row("llama", rt["path"], h if rt.get("hardened") else None, True, why, detail)      # (noted: of the twin)
 
     def models(self) -> Dict[str, dict]:
         """The model files on this Mac: id -> {"repo", "file", "size", "sha256", "name", "path"} (files that exist). A model
@@ -1053,6 +1154,10 @@ class LocalAI:
                                                  "installed": datetime.now().strftime("%Y-%m-%d %H:%M")}, **({"previous": old} if keep else {})))
                 self._tidy_runtime(tag, keep)
             self.news.pop("runtime", None)
+            try:
+                self.harden_runtime(sandbox)                 # (installed already: whatever comes of it, it is started as loaded at worst)
+            except Exception as e:
+                log.warning("Assistant: llama-server not hardened (%s)", str(e)[:300])
         return self._start_job("runtime", "llama.cpp", "llama.cpp", work)
 
     def _tidy_runtime(self, *keep: str) -> None:
@@ -1092,18 +1197,22 @@ class LocalAI:
                 return None
         return r
 
-    def _probe(self, binp: str, level: str = "strict") -> tuple:
+    def _probe(self, binp: str, level: str = "strict", devices: bool = False) -> tuple:
         """Version and options of a llama-server (run inside the sandbox where there is one, with nothing of any network
         allowed), and whether it can listen on a socket file instead of an address: a build that does not start here is not
-        kept."""
+        kept. devices: it also lists the Mac's graphics chips (--list-devices, where it knows that: its libraries for them
+        loaded) and ends well."""
         if level != "off" and not self._can_seal() and sys.platform == "darwin":
             raise ModelError(tr("s_ki_sandbox_fehlt"))          # as at the start: the sandbox asked for but not there -- not run without it
 
         tmp = ""
 
+        codes: list = []
+
         def run(arg: str) -> str:
             cmd = self._sealed_cmd([binp, arg], level) if level != "off" and self._can_seal() else [binp, arg]      # inside the sandbox you chose
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=self._env("", tmp), cwd=os.path.dirname(binp))
+            codes.append(r.returncode)
             return (r.stdout or "") + (r.stderr or "")
         try:
             tmp = own_tmp()
@@ -1111,6 +1220,12 @@ class LocalAI:
             m = re.search(r"version:\s*([^\n]+)", ver)
             helped = run("--help")
             flags = sorted(set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]+", helped)))
+            if devices and "--list-devices" in flags:
+                listed = run("--list-devices")
+                if codes[-1] != 0:
+                    raise ValueError(tr("s_ki_startet_nicht") % (listed.strip()[-200:] or "--list-devices"))
+            if devices and any(c < 0 for c in codes):     # ended by a signal (macOS refused it): not one that starts
+                raise ValueError(tr("s_ki_startet_nicht") % ("signal %d" % -min(codes)))
         except (OSError, subprocess.TimeoutExpired) as e:
             raise ValueError(tr("s_ki_startet_nicht") % str(e)[:200])
         finally:
@@ -1459,17 +1574,18 @@ class LocalAI:
         except (OSError, http.client.HTTPException):
             return None
 
-    def ensure(self, model_id: str, ctx: int, sandbox: str = "strict", cancel: Optional[threading.Event] = None, fallback: bool = True, eyes: bool = True) -> None:
+    def ensure(self, model_id: str, ctx: int, sandbox: str = "strict", cancel: Optional[threading.Event] = None, fallback: bool = True, eyes: bool = True, twin: bool = True) -> None:
         """The model runs and is ready (started if needed; another model, context size or sandbox: started anew).
         sandbox: "strict" | "basic" | "off" -- exactly that, or no start at all. A new build that does not start it: _fall_back (ended at once with its picture part, also there: then _without_part)."""
         sandbox = sandbox if sandbox in SANDBOXES else "strict"
         with self.lock:
             seal = "" if sandbox == "off" or (not self._can_seal() and sys.platform != "darwin") else sandbox     # (not a Mac: there is no sandbox-exec)
-            rt, m = self.runtime(), self.models().get(model_id)
+            rt, m = self.runtime(twin), self.models().get(model_id)
             if self.proc is not None and self.proc.poll() is None and self.state == "ready" and (self.model, self.ctx, self.sealed) == (model_id, ctx, seal) \
                     and (not m or self.file == (m["path"], str(m.get("sha256") or ""))):
                 self.last_used = time.time()
                 return
+            rt = self._hardened_first(rt, sandbox) if twin is not False else rt
             if not rt:
                 raise ModelError(tr("s_ki_nicht_installiert"))
             if not m:
@@ -1524,9 +1640,31 @@ class LocalAI:
             # never reached inside the sandbox: said so (the rules are yours to change, not tried weaker by itself)
             self.error = (tr("s_ki_sandbox_start") % why) if seal and not reached else why
             log.warning("Assistant: model did not start (sandbox: %s): %s", seal or "off", why[:300])
-            if (fallback and self._fall_back(model_id, ctx, sandbox, cancel, self.error)) or (extra and ended and fallback and self.role == "server" and self._without_part(rt, m, model_id, ctx, sandbox, cancel)):
+            if (rt.get("hardened") and self._plain_start(model_id, ctx, sandbox, cancel, eyes, self.error)) or (fallback and self._fall_back(model_id, ctx, sandbox, cancel, self.error)) or (extra and ended and fallback and self.role == "server" and self._without_part(rt, m, model_id, ctx, sandbox, cancel)):
                 return
             raise ModelError(tr("s_ki_startet_nicht") % self.error)
+
+    def _hardened_first(self, rt: dict, sandbox: str) -> dict:
+        """ensure (in self.lock), before a start: a new version of Kontor (or never done) -- llama-server hardened first, once
+        (harden_runtime; it fails: as before). What runtime() says then."""
+        if rt and self.harden_due():
+            try:
+                self.harden_runtime(sandbox)
+            except Exception as e:
+                log.warning("Assistant: llama-server not hardened (%s)", str(e)[:300])
+            rt = self.runtime()
+        return rt
+
+    def _plain_start(self, model_id: str, ctx: int, sandbox: str, cancel: Optional[threading.Event], eyes: bool, why: str) -> bool:
+        """ensure (in self.lock): the model did not start with llama-server's hardened twin -- tried at once with the program
+        as loaded. Starts it there: the twin is noted as failed (_hard_failed) and True. Does it not start there either, it
+        was not the twin's doing: nothing is noted, False (ensure goes on as without a twin)."""
+        try:
+            self.ensure(model_id, ctx, sandbox, cancel, fallback=False, eyes=eyes, twin=False)
+        except ModelError:
+            return False
+        self._hard_failed(why)
+        return True
 
     def _part_args(self, rt: dict, m: dict, eyes: bool) -> Optional[List[str]]:
         """ensure: what starts a model with its second part -- a speech model always with its audio part; a model that answers

@@ -18,3 +18,4 @@ node_modules
 .coverage
 .receipt_ocr/
 .python/
+.hardened.json*

@@ -5,9 +5,9 @@ Kontor names (pyruntime.py), really loaded from GitHub, and with Kontor's servic
                    (taken off here) and with the mark of files from the internet it is made runnable again by Kontor itself
   parts EXE        what the job's other steps check in Apple's Python, in Kontor's own: every part of Kontor loaded, the
                    internet reader in its sandbox, https to GitHub with the Mac's certificates
-  service          against the installed service (install.sh): it runs in Kontor's own Python, started by Apple's; started
-                   anew by launchd; damaged -- the Mac's Python serves by itself and says
-                   so; tried again
+  service          against the installed service (install.sh): it runs in Kontor's own Python, started by Apple's, hardened;
+                   started anew by launchd; its hardened twin damaged -- the build's own program serves by itself and says
+                   so; that damaged too -- the Mac's Python serves by itself and says so; tried again
   uninstall        from the page while Kontor runs in its own Python: the service ends, the starter removes that Python
                    after it; nothing of Kontor is left but its program folder
   update DIR       an installation of the version before (a clone in DIR, its service running) gets this version over its
@@ -61,8 +61,11 @@ def build() -> None:
     assert not rt.install_now(print) and os.listdir(pyboot.folder(prog)) == [], os.listdir(pyboot.folder(prog))
     R.FILES[L.asset_tag()] = keep
     assert rt.install_now(print), rt.job
-    exe, root = pyboot.chosen(prog), os.path.join(pyboot.folder(prog), b["name"])
+    exe, root = pyboot.exe_in(prog, b["name"]), os.path.join(pyboot.folder(prog), b["name"])
     assert exe and sorted(os.listdir(pyboot.folder(prog))) == sorted([b["name"], pyboot.STATE]), os.listdir(pyboot.folder(prog))
+    hard = pyboot.read_state(prog).get("hard")                         # hardened at the switch (Apple's Hardened Runtime, harden.py)
+    print("hardened at the switch:", json.dumps(hard))
+    assert hard and hard["ok"] is True and pyboot.chosen(prog) == exe + pyboot.HARD, (hard, pyboot.chosen(prog))
     print("its program:", exe, "-- files of macOS in it:", len(R.programs(root)))
     arm = L.asset_tag() == "macos-arm64"
     if arm:                                                            # as shipped: a signature the Mac accepts
@@ -76,8 +79,24 @@ def build() -> None:
     R.runnable(b["name"])
     assert R.starts(b["name"]) == "" and b"quarantine" not in subprocess.run(["/usr/bin/xattr", exe], capture_output=True).stdout
     assert R.tried(b["name"], R.VERSION)["version"] == R.VERSION
+    # hardened anew (as a new version of Kontor does): a copy of the program beside it, signed with the Hardened Runtime and
+    # the fewest exceptions with which the self test passes there -- the program as loaded keeps its own signature
+    import harden
+    out = R.hardened_twin(b["name"], R.VERSION)
+    print("hardened:", json.dumps(out))
+    assert out["ok"] is True, out
+    twin = pyboot.hard_in(prog, b["name"])
+    assert twin == exe + pyboot.HARD and not os.path.exists(twin + harden.NEW), twin
+    i, plain = harden.info(twin), harden.info(exe)
+    print("the twin's signature:", json.dumps(i), "-- the program's:", json.dumps(plain))
+    assert i["signed"] and i["runtime"] and not i["never"] and i["keys"] == sorted(out["keys"]), i
+    assert not plain.get("runtime"), plain
+    work = tempfile.mkdtemp(prefix="kontor-python-")
+    r = subprocess.run([twin, "-I", "-S", "-B", program.path("pyselftest.py")], capture_output=True, text=True, timeout=300, env=R._env(work), cwd=work)
+    print("the self test in the twin:", r.stdout.strip()[-300:], r.stderr.strip()[-300:])
+    assert r.returncode == 0 and json.loads(r.stdout.strip().splitlines()[-1])["ok"], r.stdout
     with open(os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "kontor-python"), "w") as f:
-        f.write(exe)
+        f.write(twin)                                                  # (the next step: every part of Kontor in the hardened twin)
     print("ok")
 
 
@@ -244,9 +263,26 @@ def service() -> None:
     st = c.python()
     assert served_by() == own and st["running"]["own"] and not st["failed"] and not st["restart"], (served_by(), st, log_tail(30))
     assert len(processes()) == 2, processes()
-    # damaged since (its program emptied): the next start serves in the Mac's Python at once, says so, and stays there
+    # it runs hardened (its twin, made when install.sh loaded it); the twin damaged since (emptied): the next start serves in
+    # the build's own program at once, notes it and says so -- Kontor always starts
+    twin = pyboot.chosen(ROOT)
+    assert twin.endswith(pyboot.HARD) and pyboot.read_state(ROOT)["hard"]["ok"] is True, (twin, pyboot.read_state(ROOT).get("hard"))
+    assert any(p[2].startswith(twin + " -I ") for p in processes()), processes()
+    open(twin, "w").close()
+    sh("/bin/launchctl", "kickstart", "-k", "gui/%d/de.kontor.service" % os.getuid())
+    third = c.sign_in(other_than=third)
+    st = c.python()
+    hard = pyboot.read_state(ROOT).get("hard") or {}
+    print("twin damaged:", json.dumps(st), json.dumps(hard))
+    assert served_by() == own and st["running"]["own"] and not st["failed"], (served_by(), st, log_tail(30))
+    assert hard.get("failed") and hard["failed"]["why"] in ("exec", "start"), hard
+    assert "did not start hardened" in log_tail(80), log_tail(80)
     exe = pyboot.chosen(ROOT)
-    assert exe
+    assert exe and exe != twin and any(p[2].startswith(exe + " -I ") for p in processes()), (exe, processes())
+    code, r = c.call("/api/update/status")
+    row = next(x for x in r["hardened"] if x["part"] == "python")
+    assert not row["hardened"] and row["why"] == "start", row
+    # damaged since (its program emptied): the next start serves in the Mac's Python at once, says so, and stays there
     open(exe, "w").close()
     sh("/bin/launchctl", "kickstart", "-k", "gui/%d/de.kontor.service" % os.getuid())
     fourth = c.sign_in(other_than=third)
@@ -268,6 +304,8 @@ def service() -> None:
     st = c.python()
     assert served_by() == own and st["running"]["own"] and not st["failed"], (served_by(), st)
     assert loads() == before + 1, (loads(), before)
+    twin = pyboot.chosen(ROOT)                                       # ... hardened again: loaded anew, its twin made anew
+    assert twin.endswith(pyboot.HARD) and any(p[2].startswith(twin + " -I ") for p in processes()), (twin, processes())
     print("ok")
 
 
@@ -339,6 +377,16 @@ def update(old: str) -> None:
     c.sign_in(other_than=second)
     st = c.python()
     assert st["running"]["own"] and st["use"] == "own" and not st["failed"], st
+    # ... and, from this update on, in its hardened twin (an installation from before: hardened as it is loaded)
+    import pyboot
+    state = pyboot.read_state(old)
+    assert (state.get("hard") or {}).get("ok") is True and not state["hard"].get("failed"), state.get("hard")
+    assert pyboot.chosen(old) == pyboot.exe_in(old, state.get("dir")) + pyboot.HARD, pyboot.chosen(old)
+    for _ in range(60):                               # (made at the install, or just after the start: then it starts anew in it once)
+        if any(pyboot.HARD + " " in cmd for _pid, _parent, cmd in processes()):
+            break
+        time.sleep(2)
+    assert any(pyboot.HARD + " " in cmd for _pid, _parent, cmd in processes()), processes()
     print("ok")
 
 

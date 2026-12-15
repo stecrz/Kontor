@@ -175,7 +175,7 @@ WHOLE_MODULES = frozenset(w.rsplit("/", 1)[-1][:-3] for w in WHOLE)
 # job and the build's name for the pages. Anything else of these files, touched from another one -- the path of a build, the
 # state file, a function that tries or starts -- is shown (a test keeps the list to what is used)
 WHOLE_OPEN = frozenset(("pyboot.is_start", "pyboot.start", "pyboot.ready", "pyboot.watch", "pyboot.starter", "pyboot.notes", "pyboot.serves",
-                        "pyboot.launch_python", "pyboot.folder", "pyboot.EX_RESTART",
+                        "pyboot.launch_python", "pyboot.folder", "pyboot.EX_RESTART", "pyboot.hard_failed",
                         "pyruntime.Runtime", "pyruntime.remove_all", "pyruntime.REPO", "pyruntime.BUILD"))
 SRC = "src"         # the program's parts: src/<area>/<part>.py, imported as <part> -- each area is on Python's path (kontor.sources)
 # ... and what the rest of the program may use of it (anything else of these two files, touched from outside, is shown)
@@ -232,6 +232,7 @@ CHECKED: Dict[str, Tuple[str, ...]] = {
     "src/update/pyboot.py": ("_serve", "_again"), "src/update/pyruntime.py": ("run_python", "unmark", "sign"),
     "src/assistant/web_reader.py": ("ask_claude",),                                     # one fixed address (Anthropic's interface), the key in its header; nothing else of the request counts
     "src/documents/doc_links.py": ("spotlight",),                                      # Spotlight's mdfind, in the home folder only; a file's name (checked, quoted) and a number
+    "src/update/harden.py": ("sign", "plain", "info"),        # Apple's codesign, only on a program of Kontor's own (_program: never a link, never another's)
 }
 # -- more rules (review before 3.17), kept apart from the lists above: who may install an update and with whose approval (only
 # at the Mac; the approval the page sent, never one made up by the program; a backup cannot change where updates come from),
@@ -247,10 +248,19 @@ for _rel, _names in (("src/server/service.py", ("_is_local", "_loopback", "_upda
                      # takes for the service and which one launchd starts; who may ask for it (only at the Mac) -- and every
                      # function and setting that decides what is unpacked, compared, signed, tried or started, and where
                      ("src/update/pyruntime.py", ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work",
-                                                  "starts", "run_python", "unmark", "sign", "programs", "_env", "_sha")),
+                                                  "starts", "run_python", "unmark", "sign", "programs", "_env", "_sha", "hardened_twin")),
                      ("src/update/pyboot.py", ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python",
-                                               "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again")),
-                     ("src/server/service.py", ("_python_do",))):
+                                               "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again",
+                                               "HARD", "hard_in", "hard_ok")),
+                     ("src/server/service.py", ("_python_do",)),
+                     # Apple's Hardened Runtime: the exceptions a signature may hold and never holds, how they are
+                     # tried and kept, and which of llama-server's two programs is started
+                     ("src/update/harden.py", ("CODESIGN", "ENTITLEMENTS", "NEVER", "NEEDS", "STEPS", "TWIN", "NEW", "keys_for", "entitlements",
+                                               "sign", "plain", "climb", "in_place", "mac", "_program", "_inside", "PROGRAM", "due", "info", "hardened")),
+                     ("src/assistant/llm_local.py", ("runtime", "harden_runtime", "harden_due", "_hardened_first", "_plain_start", "_hard_failed")),
+                     ("src/server/service.py", ("harden_python",)), ("src/macapp/mac_app.py", ("_harden",)),
+                     ("src/access/auth.py", ("_harden_touchid",)), ("src/documents/receipt_text.py", ("_harden_helper",)),
+                     ("src/moneymoney/mm_history.py", ("_harden_helper",))):
     RULES[_rel] = tuple(RULES.get(_rel, ())) + _names
 CHECKED["src/server/service.py"] = CHECKED["src/server/service.py"] + ("_update_install",)
 # -- the sealed reader of the internet search (3.17.172): it is told where to connect in its request -- the address and the
@@ -364,10 +374,21 @@ RULE_GROUPS: Tuple[Tuple[str, str, Dict[str, Tuple[str, ...]]], ...] = (
     # switched; which program runs the service -- a change can load, start or keep another program. A newer build changes
     # the lines that name it: asked about as well, as one entry
     ("python", "risk", {"src/update/pyruntime.py": ("REPO", "VERSION", "BUILD", "FILES", "URL", "build", "fetch", "same", "tried", "runnable", "_work",
-                                                    "starts", "run_python", "unmark", "sign", "programs", "_env", "_sha"),
+                                                    "starts", "run_python", "unmark", "sign", "programs", "_env", "_sha", "hardened_twin"),
                         "src/update/pyboot.py": ("FOLDER", "DIR_RE", "inside", "exe_in", "chosen", "start", "launch_python",
-                                                 "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again"),
+                                                 "PROGRAM", "STATE", "folder", "read_state", "write_state", "root_in", "running", "_serve", "_again",
+                                                 "HARD", "hard_in", "hard_ok"),
                         "src/server/service.py": ("_python_do",)}),
+    # Apple's Hardened Runtime: which exceptions a signature of Kontor's programs may hold, in which order they are tried, that
+    # one is kept only once the program passes its check, and which of llama-server's programs is started -- a change can let
+    # another program of yours attach to Kontor. The table of what is never allowed: more is stricter
+    # -- and whether it is done at all: what decides that it is due, which program is signed, and the places that do it
+    ("harden", "risk", {"src/update/harden.py": ("CODESIGN", "ENTITLEMENTS", "NEEDS", "STEPS", "TWIN", "NEW", "keys_for", "entitlements", "sign",
+                                                 "plain", "climb", "in_place", "mac", "_program", "_inside", "PROGRAM", "due", "info", "hardened"),
+                        "src/assistant/llm_local.py": ("runtime", "harden_runtime", "harden_due", "_hardened_first", "_plain_start", "_hard_failed"),
+                        "src/server/service.py": ("harden_python",), "src/macapp/mac_app.py": ("_harden",), "src/access/auth.py": ("_harden_touchid",),
+                        "src/documents/receipt_text.py": ("_harden_helper",), "src/moneymoney/mm_history.py": ("_harden_helper",)}),
+    ("harden", "deny", {"src/update/harden.py": ("NEVER",)}),
     # from which folder the program's parts are loaded (kontor.py: its own folder, src/<area>/ in it, first on Python's path)
     ("parts", "risk", {"kontor.py": ("HERE", "sources", "sys")}),
     # what goes to OpenFIGI (only ISINs, under a plain name, to that host alone: no redirect is followed) -- after a click, but not shown before
@@ -390,11 +411,11 @@ for _rel, _names in PROFILES.items():
 # the entries of the update page: (title, explanation) as keys of web/i18n.js, by topic -- a title takes the entry's {0}
 RULE_TOPICS = frozenset([g[0] for g in RULE_GROUPS] + [t for names in PROFILES.values() for t in names.values()] + ["check", "rules"])
 TOPIC_TEXT = {t: ("upd_t_" + t, "upd_w_" + t) for t in (
-    "check", "access", "reader", "reader_gate", "reader_shield", "trust", "filter", "web_changes", "model_shield", "receipt_shield", "downloads", "python", "isin",
+    "check", "access", "reader", "reader_gate", "reader_shield", "trust", "filter", "web_changes", "model_shield", "receipt_shield", "downloads", "python", "harden", "isin",
     "receipts", "parts", "rules", "shadow", "module", "detour", "self", "outside", "place", "address", "page", "file", "script", "extra", "unreadable",
     "new_host", "new_program", "new_net", "new_other", "way_host", "way_program", "way_net", "way_other")}
 # ... in this order on the page (a topic not named here after them)
-TOPIC_ORDER = ("check", "parts", "access", "model_shield", "reader_shield", "receipt_shield", "reader", "reader_gate", "trust", "web_changes", "downloads", "python",
+TOPIC_ORDER = ("check", "parts", "access", "model_shield", "reader_shield", "receipt_shield", "reader", "reader_gate", "trust", "web_changes", "downloads", "python", "harden",
                "isin", "receipts", "rules", "shadow", "self", "outside", "detour", "module", "new_host", "new_program", "new_net", "new_other", "address", "place",
                "page", "script", "file", "extra", "unreadable", "way_host", "way_program", "way_net", "way_other", "filter")
 _PY_BREAK = re.compile(r"\r\n|\r|\n")                 # where Python ends a line (splitlines cuts at more)

@@ -59,6 +59,9 @@ Files beside it tell it more (Kontor starts it with an environment of its own, s
   record     -> it writes how it was started (arguments, names of environment variables) to started.json and the last
                 request to request.json (the last look at what to remember: to notice.json)
   refuse     -> the start fails
+  hardened-refuses -> the start fails when it runs as llama-server's hardened twin (llama-server-hardened, Apple's
+                Hardened Runtime: harden.py) -- the program as loaded starts
+  hardened-broken  -> as the twin (also while it is made: ...-hardened.new) it does not run at all: every call ends with 1
   slowstart  -> /health says "loading" for a moment (its text: for that many seconds)
   nosock     -> an older llama.cpp: its help knows no socket file for --host, and it listens on none
   script.json -> prepared answers (for the help images): [{"q": part of the question, "steps": [{"call": tool, "args": {...}} |
@@ -95,6 +98,7 @@ HELP = """----- common params -----
 -mm,   --mmproj FILE                    path to a multimodal projector file
 --embedding, --embeddings               restrict to only support embedding use case
 --pooling {none,mean,cls,last,rank}     pooling type for embeddings
+--list-devices                          print list of available devices and exit
 -b,    --batch-size N                   logical maximum batch size
 -ub,   --ubatch-size N                  physical maximum batch size
 """
@@ -135,6 +139,14 @@ class State:
 
 
 def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    twin = os.path.basename(os.path.abspath(__file__)).startswith("llama-server-hardened")
+    if twin and os.path.exists(os.path.join(here, "hardened-broken")):
+        print("killed: code signature invalid (test)", file=sys.stderr)
+        return 1
+    if "--list-devices" in sys.argv:
+        print("Available devices:\n  Metal: Apple M (fake)")
+        return 0
     if "--version" in sys.argv:
         print("version: 4711 (fake)\nbuilt for tests", file=sys.stderr)
         return 0
@@ -149,6 +161,9 @@ def main():
             json.dump({"argv": sys.argv[1:], "env": sorted(os.environ), "key_in_env": bool(os.environ.get("LLAMA_API_KEY"))}, f)
     if os.path.exists(os.path.join(here, "refuse")):       # ... or for a start that fails
         print("error: failed to load model (test)", file=sys.stderr)
+        return 1
+    if twin and os.path.exists(os.path.join(here, "hardened-refuses")):
+        print("error: the hardened twin does not start (test)", file=sys.stderr)
         return 1
     if os.path.exists(os.path.join(here, "noeyes")) and "--mmproj" in sys.argv:       # ... only with its picture part
         print("error: failed to load mmproj (test)", file=sys.stderr)

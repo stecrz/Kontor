@@ -238,7 +238,7 @@ click, checked by its size and SHA-256, compared with its archive, tried with ev
 Buttons on the right of the row, only at the Mac: "Python <version> laden" (download, check, try, switch, restart), "Erneut
 versuchen" and "Entfernen" after one that did not start, and "Aktualisieren" beside "neuer: <version>" when a version of Kontor
 names a newer build. Right under the row while it works: a bar with "Laden … x von y MB", then "Prüfen und entpacken", "Testen",
-"Umstellen". A red line: "… ist nicht gestartet" (Kontor's own Python did not get Kontor running; Kontor went on with the Mac's
+"Umstellen", "Härten" (its hardened twin made and tested: settings.updates.hardened). A red line: "… ist nicht gestartet" (Kontor's own Python did not get Kontor running; Kontor went on with the Mac's
 Python by itself) or why a download or test failed (nothing was switched then). "gilt ab dem nächsten Start von Kontor": chosen,
 not yet what runs. A green line right after a switch names the version Kontor runs with now.
 
@@ -254,6 +254,18 @@ Rows, in this order: Python (the one Kontor runs in; Kontor's own build also say
 this Mac (assistant, dictation, finding by meaning), libraries (none yet), macOS (its built-in tools, among them the Mac's
 own Python, which starts Kontor even when Kontor runs in its own). Python's row holds its own buttons (see settings.updates.python);
 llama.cpp and models are loaded and removed under KI-Assistent.
+
+### settings.updates.hardened — Schutz des Arbeitsspeichers
+Kontor's programs on the Mac, one row each, and whether each is signed with Apple's Hardened Runtime (harden.py: no other
+program of the same user can attach to it, read its memory or inject code). Rows, in this order: Python (the one Kontor runs
+in), llama.cpp (the assistant's model server), Mac-App, Touch-ID-Helfer, Fenster für das MoneyMoney-Passwort (built for each
+reading of balances), Texterkennung der Belege. The pill: "gehärtet" (what the program's signature says now, read with Apple's
+codesign), "nicht gehärtet" or "nicht installiert". Below a hardened one: "ohne Ausnahme" or "erlaubt: …" – the exceptions it
+needed to pass its own test (libraries without Apple's signature, code made at run time, executable memory; the app's
+microphone). Below one that is not: why – it did not start hardened in its test and runs as before (with what it said), it
+could not be signed, a hardened twin did not start Kontor or a model and the program as loaded runs until the next update,
+"gehärtet ab dem nächsten Start von Kontor" (made, not yet what runs), "wird gehärtet", "wird beim nächsten Einlesen
+gehärtet" (the password window), or "Python des Macs, von Apple signiert" (Kontor does not sign Apple's own). Shown only on a Mac.
 
 ### settings.updates.changes — Änderungen
 "Neu in …": all changes since the installed version, when one is available. "Änderungen je Hauptversion": per major version (e.g.
