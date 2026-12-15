@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.148 (2026-12-15 06:30)
+- Tests: der Test der Auslastung stoppt das Modell, das beim Öffnen am Mac jetzt startet
+
 ## 3.18.147 (2026-12-15 06:24)
 - KI-Assistent: Unter jeder Antwort steht, wie viele Token das Modell neu lesen musste und welches Modell geantwortet hat
 

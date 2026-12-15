@@ -7896,6 +7896,10 @@ class Browser(unittest.TestCase):
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.on("request", lambda r: asked.append(r.url) if "/api/assistant/load" in r.url else None)
                 pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); T.wait_shell(pg)
+                # Kontor opened at the Mac starts the model (test_opened_at_the_mac_the_model_starts): stopped here ("Stop": not again
+                # by itself), so that a question starts it
+                self.assertTrue(next((True for _ in range(400) if (app.assistant.ai.state == "ready" and app.assistant._priming is None) or time.sleep(0.05)), False))
+                app.assistant.stop_all(hold=True)
                 pg.goto(url + "#settings/assistant"); pg.wait_for_selector("#as-start")
                 self.assertEqual((pg.query_selector("#as-load"), asked), (None, []))          # the model stopped: no chart, nothing measured
                 app.assistant.ai.ensure("qwen3.6-35b-a3b", 16384, "off")                        # a question started it: the page follows by itself
