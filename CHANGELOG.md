@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.143 (2026-12-15 05:11)
+- KI-Assistent: Solange eine Antwort läuft, schläft der Mac nicht von selbst ein (Bildschirm sperrt wie eingestellt)
+
 ## 3.18.142 (2026-12-15 04:49)
 - Umsätze & Belege: Excel-Export mit den Spalten der Tabelle in ihrer Reihenfolge
 - Umsätze & Belege: Excel – Datum als Datum, Betrag und Saldo mit Währung, Belege als ganze Zahl

@@ -72,6 +72,7 @@ from model import fmt_eur, has_mark, norm_cat
 from report import COMPANY_ROWS, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, position_row
 from llm_local import CATALOG, EMBED, EMBED_CONTEXT, EMBED_IDS, PICTURE_TOKENS, SANDBOXES, SPEECH, Cancelled, LoadMeter, LocalAI, ModelError, StreamError, SPEECH_IDS, SPEECH_CONTEXT, MAX_AUDIO, fit, physical_ram
 from llm_local import tuning as model_tuning
+from llm_local import AWAKE
 from storage import StoreError, StoreLocked, selftest
 
 log = logging.getLogger("kontor.assistant")
@@ -1213,6 +1214,8 @@ class Assistant:
             self.ai.stop()
             self.speech.stop()
             self.embedder.stop()
+            if why == "end":
+                AWAKE.end()                              # a restart keeps Kontor's process number: caffeinate -w would not end
 
     # -- finding by meaning ------------------------------------------------------------------------------------------------
     # A third, small model (llm_local.EMBED) turns texts into embeddings: the notes' are made in the background and kept beside
@@ -5990,6 +5993,11 @@ class Assistant:
         return self._trim(history, st, room=need) if history and need > 0 else history
 
     def _run(self, job: Job, question: str, st: dict, ctx: dict) -> None:
+        """One answer, in its own thread -- the Mac kept from falling asleep by itself meanwhile (AWAKE: its screen locks as set)."""
+        with AWAKE:
+            self._answer(job, question, st, ctx)
+
+    def _answer(self, job: Job, question: str, st: dict, ctx: dict) -> None:
         t0 = time.time()
         conv = ctx.get("conv") or self.conv                # this conversation (also when a new one is started meanwhile)
         note = ""

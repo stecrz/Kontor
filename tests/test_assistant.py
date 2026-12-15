@@ -4179,6 +4179,81 @@ class Chats(_Assist):
         self.ask("Weiter", conversation=cid)
         self.assertEqual(len(self.a.chat(cid)["turns"]), turns + 2)
 
+    def test_the_mac_stays_awake_while_it_answers(self):
+        """While an answer runs, the Mac does not fall asleep by itself: Apple's caffeinate with -i alone (never -d, -u or -s: the
+        screen turns off and locks as the Mac is set), tied to Kontor's process (-w), ended once no answer runs -- several at once:
+        the last one ends it. Not a Mac: nothing started."""
+        started, ended, real = [], [], subprocess.Popen
+
+        class Held:
+            def terminate(self):
+                ended.append(True)
+
+            def wait(self, timeout=None):
+                return 0
+
+        def popen(cmd, *a, **kw):
+            if isinstance(cmd, list) and cmd and cmd[0] == sys.executable and "-w" in cmd:
+                started.append(list(cmd))
+                return Held()
+            return real(cmd, *a, **kw)
+
+        def until(f):
+            t0 = time.time()
+            while not f() and time.time() - t0 < 10:
+                time.sleep(0.02)
+            return f()
+        with mock.patch.object(L, "CAFFEINATE", sys.executable), mock.patch.object(L.AWAKE, "mac", True), mock.patch.object(L.subprocess, "Popen", popen):
+            r = self.a.ask({"question": "muse 2"})               # (thinks for two seconds: still running when looked at)
+            self.assertTrue(until(lambda: started))
+            self.assertEqual(started, [[sys.executable, "-i", "-w", str(os.getpid())]])          # idle sleep only, with Kontor
+            self.assertEqual(ended, [])
+            self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")
+            self.assertTrue(until(lambda: ended))
+            self.assertEqual((len(started), L.AWAKE.n, L.AWAKE.proc), (1, 0, None))
+            aw = L.Awake(mac=True)                           # two answers at once (the demo's beside the real one): the last one ends it
+            with aw:
+                with aw:
+                    self.assertEqual(len(started), 2)
+                self.assertEqual(len(ended), 1)
+            self.assertEqual((len(started), len(ended)), (2, 2))
+            with aw:                                         # Kontor restarts while an answer runs (os.execv: the same process number,
+                aw.end()                                     # -w would wait for ever): ended now, its own end later changes nothing
+                self.assertEqual((len(ended), aw.n, aw.proc), (3, 0, None))
+            self.assertEqual((len(started), len(ended), aw.n), (3, 3, 0))
+        with mock.patch.object(L.AWAKE, "end") as end:          # ... called where Kontor ends or restarts (App.assistant_stop)
+            self.a.stop_all()
+            self.assertEqual(end.call_count, 0)                  # (the settings, your "Stop": not Kontor's end)
+            self.app.assistant_stop()
+            self.assertEqual(end.call_count, 1)
+        killed = []
+
+        class Stuck(Held):                                   # does not end when asked: killed
+            def wait(self, timeout=None):
+                if not killed:
+                    raise subprocess.TimeoutExpired("caffeinate", timeout)
+                return 0
+
+            def kill(self):
+                killed.append(True)
+
+        def broken(cmd, *a, **kw):
+            raise RuntimeError("no")
+        with mock.patch.object(L, "CAFFEINATE", sys.executable), mock.patch.object(L.subprocess, "Popen", lambda *a, **kw: Stuck()):
+            with L.Awake(mac=True):
+                pass
+            self.assertEqual(killed, [True])
+        with mock.patch.object(L, "CAFFEINATE", sys.executable), mock.patch.object(L.subprocess, "Popen", broken):
+            aw = L.Awake(mac=True)
+            with self.assertLogs("kontor", "WARNING"), aw:             # never in the answer's way, whatever fails
+                self.assertIsNone(aw.proc)
+            self.assertEqual(aw.n, 0)
+        with mock.patch.object(L, "CAFFEINATE", sys.executable), mock.patch.object(L.subprocess, "Popen", popen):
+            with L.Awake(mac=False):
+                pass
+            self.assertIs(L.Awake().mac, sys.platform == "darwin")
+        self.assertEqual(len(started), 3)                     # (not a Mac: nothing)
+
     def test_how_long_it_runs(self):
         """The page's line while an answer runs ("1:20 · 4.500 Token · Denkt nach …") takes its clock from Kontor: each poll says
         how long the answer has been running, without the time a card waited for the click -- after a reload or from an iPhone too."""

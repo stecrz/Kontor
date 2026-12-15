@@ -297,7 +297,7 @@ anhängen – nie löschen.
   während der Nutzer weg ist; Kontor hält den Bildschirm nie an (abgelehnt: den Mac am Sperren hindern, solange der Assistent offen
   ist – ein offener Mac ohne Aufsicht ist kein Gewinn an Sicherheit, und der Assistent rechnet hinter der Sperre genauso). Kontor
   hält nur den Ruhezustand auf, solange eine Antwort läuft (macOS' caffeinate -i): im Ruhezustand stünde das Modell still – auf
-  vielen MacBooks schläft das System sonst kurz nach dem Ausgehen des Bildschirms ein; zugeklappt schläft der Mac trotzdem.
+  vielen MacBooks schläft das System sonst kurz nach dem Ausgehen des Bildschirms ein; zugeklappt schläft der Mac trotzdem. (umgesetzt in 3.18.143)
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.

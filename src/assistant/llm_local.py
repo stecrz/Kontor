@@ -87,6 +87,7 @@ SOCK_MAX = 100                      # bytes of its whole path at most (macOS tak
 PS = "/bin/ps"
 TMUTIL = "/usr/bin/tmutil"
 IOREG = "/usr/sbin/ioreg"
+CAFFEINATE = "/usr/bin/caffeinate"  # while an answer runs: the Mac does not fall asleep by itself (Awake)
 GPU_BUSY_RE = re.compile(r'"Device Utilization %"\s*=\s*(\d{1,3})\b')
 LOAD_GAP = 1.0                      # seconds: asked again sooner (two windows with the chart), the last measurement is the answer
 LOAD_FRESH = 10.0                   # ... more than this since the one before (the page was away): nothing to compare with
@@ -204,6 +205,59 @@ def gpu_busy() -> Optional[int]:
         return None
     found = [int(x) for x in GPU_BUSY_RE.findall(out)]
     return min(100, max(found)) if found else None
+
+
+class Awake:
+    """While an answer runs, the Mac does not fall asleep by itself -- asleep, the model stops and an answer of an hour would wait
+    for the next touch. Apple's caffeinate with -i alone: it keeps the system from its idle sleep, never the screen on -- the screen
+    turns off and locks as the Mac is set (the lock is the Mac's own protection while the user is away), a closed lid still
+    sleeps. Tied to Kontor's process (-w): it ends with Kontor, whatever happens to it; ended by Kontor once no answer runs (several
+    at once -- the demo's beside the real one: the last one ends it). Not a Mac, no caffeinate: nothing."""
+
+    def __init__(self, mac: Optional[bool] = None) -> None:
+        self.n, self.proc, self.lock = 0, None, threading.Lock()
+        self.mac = sys.platform == "darwin" if mac is None else mac
+
+    def __enter__(self) -> "Awake":
+        with self.lock:
+            self.n += 1
+            if self.proc is None and self.mac and os.path.exists(CAFFEINATE):
+                try:
+                    self.proc = subprocess.Popen([CAFFEINATE, "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                                 stderr=subprocess.DEVNULL, close_fds=True)
+                except Exception as e:                    # never in the answer's way (asleep it waits: the answer itself goes on)
+                    log.warning("Assistant: the Mac not kept awake (%s)", type(e).__name__)
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        with self.lock:
+            self.n = max(0, self.n - 1)
+            if self.n == 0:
+                self._halt()
+
+    def end(self) -> None:
+        """Kontor ends or restarts: caffeinate ends now, whatever still runs -- a restart replaces Kontor's process with the same
+        number (os.execv), and -w would wait for an end that never comes."""
+        with self.lock:
+            self.n = 0
+            self._halt()
+
+    def _halt(self) -> None:
+        p, self.proc = self.proc, None
+        if p is None:
+            return
+        try:
+            p.terminate()
+            p.wait(timeout=5)
+        except Exception:                               # not ended in time: killed
+            try:
+                p.kill()
+                p.wait(timeout=5)
+            except Exception:
+                pass
+
+
+AWAKE = Awake()
 
 
 class LoadMeter:
