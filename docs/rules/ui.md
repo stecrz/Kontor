@@ -16,7 +16,8 @@ Tabelle, Grafik und Karte einer Seite, die der Assistent lesen darf, in einer be
 ## Modelle des Assistenten
 `llm_local.CATALOG`, Einstellungen → KI-Assistent: nach Zweck gruppiert (für Zahlen und Dokumente, für kurze Fragen, nur für einfache
 Fragen – Überschriften ohne die Wörter des Denkaufwands im Chat, damit es nicht wie eine Wahl je Modus wirkt; gewählt wird ein Modell
-für alles; dazu „Für einen stärkeren Rechner“ – nie empfohlen), je Modell ein ehrlicher Satz, wofür es taugt – ohne Kennzahlen –,
+für alles; dazu „Für einen stärkeren Rechner“ – nie empfohlen), je Modell ein ehrlicher Satz, wofür es taugt – ohne Kennzahlen aus Tests –, stets mit
+Genauigkeit und Tempo (eine kleinere Fassung desselben Modells: wie viel schneller bzw. ungenauer als die große),
 dazu Hersteller, Lizenz, Dateigröße, Speicherbedarf und ob es auf diesem Mac gut, knapp oder nicht läuft. „Empfohlen“ nur, was dem
 Nutzer wirklich etwas bringt: das gründlichste Modell, das gut läuft – richtige Antworten vor Tempo, sonst keines. Was für Zahlen und
 Dokumente nicht taugt, steht so da; was nicht in den Arbeitsspeicher passt, nennt, was es braucht, und lässt sich nicht laden. Kontor

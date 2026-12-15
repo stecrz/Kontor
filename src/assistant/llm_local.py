@@ -106,6 +106,9 @@ LOAD_FRESH = 10.0                   # ... more than this since the one before (t
 # says); "note": its line in the settings (web/i18n.js: ki_note_...). What each is said to be good at goes back to
 # independent tests of the models as published (long documents: about 82 % right with Qwen3.8 27B, 72 % with Qwen3.6
 # 35B-A3B; Gemma 4 26B-A4B guessed in most cases where it could not know) -- no figure of them is shown, they age fast.
+# A compact variant: the same model with fewer bits per weight -- writing is bound by reading the weights, so a dense model
+# answers about as much faster as its file is smaller (17 against 22 GB: about a quarter); one with few active weights (A3B)
+# barely gains. Its note says both: how much faster, how much less precise.
 CATALOG: List[Dict[str, Any]] = [
     {"id": "qwen3.8-27b-q6", "name": "Qwen3.8 27B", "kind": "thorough", "maker": "Alibaba", "licence": "Apache 2.0",
      "repo": "unsloth/Qwen3.8-27B-GGUF", "pick": ["Q6_K", "Q6_K_M"], "gb": 22, "ram": 64, "note": "thorough"},
