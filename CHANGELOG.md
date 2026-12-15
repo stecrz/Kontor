@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.135 (2026-12-15 03:07)
+- Umsätze & Belege: Beleg für mehrere Umsätze – Datei, Belegordner und Pfad über der Liste
+- Umsätze & Belege: „Foto aufnehmen“ nur am iPhone (Kamera); am Mac Bildschirmfoto mit ⌘V als Beleg
+
 ## 3.18.134 (2026-12-15 02:55)
 - KI-Assistent: Texte für die Suche nach Bedeutung – große Mengen (erstes Mal, neues Modell) mit voller Leistung, nur Nachträge und neben einer Antwort gedrosselt
 

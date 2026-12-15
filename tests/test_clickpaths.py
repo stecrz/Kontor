@@ -1370,6 +1370,30 @@ class Walk:
         got = self.js("[document.querySelectorAll('#drawer .dr-tx tbody tr').length, UMS.transactions.filter(u => S.sel.has(u.id)).length]")
         if got[0] != min(got[1], 100):
             self.problem("das Seitenfenster der Auswahl zeigt %d von %d gewählten Umsätzen" % tuple(got))
+        # the ways to add the receipt above the list (a long one must not push them out of sight); "Foto aufnehmen" only where the
+        # browser opens the camera for it -- never at the Mac, where it showed the same file window as "Datei wählen"
+        if not self.js("(() => { const z = document.querySelector('#drawer #dr-drop'), l = document.querySelector('#drawer .dr-tx'); return !!(z && l && (z.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING)); })()"):
+            self.problem("im Seitenfenster der Auswahl stehen die Wege für den Beleg nicht über der Liste")
+        cam, coarse = self.js("[!!document.querySelector('#drawer #dr-cam'), matchMedia('(pointer: coarse)').matches]")
+        if cam and not self.mobile:
+            self.problem("„Foto aufnehmen“ am Mac (öffnet dort nur die Dateiauswahl)")
+        elif self.mobile and coarse and not cam:
+            self.problem("„Foto aufnehmen“ fehlt am iPhone")
+        if not self.mobile and self.rnd.random() < 0.3:          # a screenshot pasted (⌘V): a receipt for each chosen row
+            before = self.js("[...document.querySelectorAll('#drawer .dr-tx .pill.ok')].reduce((s, p) => s + +p.textContent, 0)")
+            self.note("Bildschirmfoto eingefügt (⌘V)")
+            self.js("""(() => { const dt = new DataTransfer(), px = new Uint8Array(64); crypto.getRandomValues(px);
+                dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), px], 'image.png', {type: 'image/png'}));
+                if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+                document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); })()""")
+            done = "(x => x.startsWith(t('beleg_bildschirmfoto') + ' ') || x.startsWith(t('fehler_3')))(document.querySelector('#toast').textContent)"
+            if not self.until(done, 20):          # (said either way: linked, or why not -- the demo keeps nothing)
+                self.problem("ein eingefügtes Bildschirmfoto wird im Seitenfenster der Auswahl nicht abgelegt")
+            elif self.js("document.querySelector('#toast').textContent.startsWith(t('beleg_bildschirmfoto'))"):
+                self.settle()
+                after = self.js("[...document.querySelectorAll('#drawer .dr-tx .pill.ok')].reduce((s, p) => s + +p.textContent, 0)")
+                if after < before:
+                    self.problem("nach dem Einfügen zeigt die Liste weniger Belege (%d statt %d)" % (after, before))
         self.drawer("#bulk-beleg")
         return True
 

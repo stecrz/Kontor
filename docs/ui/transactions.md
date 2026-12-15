@@ -136,7 +136,8 @@ from ("aus MoneyMoney", or assigned in Kontor and waiting to be written); Status
 ticked in MoneyMoney; ID = MoneyMoney's id of the transaction. "Belege (N)": N receipts linked; each with its file name, tag "Mac"
 = a link to a file outside the receipt folder (the file stays where it is), its size in KB (files in the folder) or "iCloud, nicht
 geladen" / "fehlt" (linked file not on the Mac / not found), and the user's note below it. Below: ways to add a file (upload up to
-60 MB, a file already in the receipt folder, or a link to a file on the Mac). The field with "In MoneyMoney eintragen" sets or changes the category in MoneyMoney –
+60 MB – dropped, chosen, at the iPhone a photo, at the Mac pasted with ⌘V, e.g. a screenshot named "Bildschirmfoto" and the time –,
+a file already in the receipt folder, or a link to a file on the Mac). The field with "In MoneyMoney eintragen" sets or changes the category in MoneyMoney –
 for every transaction in MoneyMoney, with a category or without, as for a selection (not for one Kontor only plans); a category
 MoneyMoney shows that Kontor did not set is replaced only after a question.
 
@@ -151,7 +152,7 @@ demo, not for a booking of Kontor's own rules; no other offline account: not off
 ## transactions.selection — Beleg für mehrere Umsätze (Seitenfenster)
 The transactions selected on the page (checkboxes, ⌘- or ⇧-click on rows; while it is open it follows each change), earliest first: their number · Summe = their sum (as in the bar above the
 table); each with booking date, counterparty, purpose, amount and – green – the number of receipts it has already (the first 100
-listed, the rest named). Below: the same ways to add a receipt as for one transaction (upload up to 60 MB, a file already in the
-receipt folder, a link to a file on the Mac) – for all of them at once: an uploaded file is stored once in the receipt folder
+listed under "Umsätze", the rest named). Above that list, right below the number and sum: the same ways to add a receipt as for one
+transaction (upload up to 60 MB, a file already in the receipt folder, a link to a file on the Mac) – for all of them at once: an uploaded file is stored once in the receipt folder
 (named after the earliest of them, in its subfolder) and linked to each; a transaction it is linked to already gets no second link.
 Removing it from one transaction leaves the file for the others ("delete the file too" only takes it with the last link).

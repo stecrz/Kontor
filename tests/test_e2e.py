@@ -11151,7 +11151,7 @@ class PageFlowsBrowserTest(unittest.TestCase):
     without end; a request that fails says so; a rule keeps what its form does not show; an answer that arrives late never
     becomes the page's state."""
 
-    def _page(self, check, change=None, tz=None, errors_expected=False, clock=None):
+    def _page(self, check, change=None, tz=None, errors_expected=False, clock=None, phone=False):
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -11169,7 +11169,8 @@ class PageFlowsBrowserTest(unittest.TestCase):
         try:
             with sync_playwright() as p:
                 b = p.chromium.launch()
-                ctx = b.new_context(viewport={"width": 1440, "height": 900}, **({"timezone_id": tz} if tz else {}))
+                screen = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True} if phone else {"viewport": {"width": 1440, "height": 900}}
+                ctx = b.new_context(**screen, **({"timezone_id": tz} if tz else {}))
                 if clock:
                     ctx.clock.install(time=clock)          # the page's own clock (it goes on from there)
                 pg = ctx.new_page()
@@ -11464,8 +11465,15 @@ class PageFlowsBrowserTest(unittest.TestCase):
             dates = pg.evaluate("[...document.querySelectorAll('#drawer .dr-tx tr td:first-child')].map(td => td.textContent)")
             self.assertEqual(len(dates), 3)
             self.assertEqual(dates, sorted(dates, key=lambda d: d.split(".")[::-1]))
-            for sel in ("#dr-drop", "#dr-pick", "#dr-cam", "#dr-ext", "#dr-ext-link"):
+            for sel in ("#dr-drop", "#dr-pick", "#dr-ext", "#dr-ext-link"):
                 self.assertTrue(pg.is_visible(sel), sel)
+            # the Mac: no "Foto aufnehmen" (its browser shows the file window for it, the same as "Datei wählen") -- pasting instead
+            self.assertEqual(pg.locator("#dr-cam").count(), 0)
+            self.assertIn("⌘V", pg.inner_text("#dr-drop")); self.assertIn("⌃⇧⌘4", pg.get_attribute("#dr-drop", "title"))
+            # the ways to add it above the list, the list under its heading
+            self.assertTrue(pg.evaluate("!!(document.querySelector('#drawer #dr-drop').compareDocumentPosition(document.querySelector('#drawer .dr-tx')) & Node.DOCUMENT_POSITION_FOLLOWING)"))
+            self.assertTrue(pg.evaluate("!!(document.querySelector('#drawer #dr-ext-link').compareDocumentPosition(document.querySelector('#drawer .dr-tx')) & Node.DOCUMENT_POSITION_FOLLOWING)"))
+            self.assertEqual(pg.evaluate("document.querySelector('#drawer .dr-tx').closest('.dr-wrap').previousElementSibling.textContent"), "Umsätze")
             path = os.path.join(tempfile.mkdtemp(), "Sammelrechnung.pdf")
             with open(path, "wb") as f:
                 f.write(b"%PDF-1.4 sammel")
@@ -11479,6 +11487,42 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual(len({e["path"] for e in entries}), 1)
             folder = (store.load("config.json") or {})["receipts"]["folder"]
             self.assertEqual(len([n for _r, _d, ns in os.walk(folder) for n in ns]), 1)
+            # a screenshot pasted (⌘V) while the panel is open: one more receipt for all three, named as macOS names one --
+            # while typing in a field nothing is taken (a path pasted there stays a path), nor text alone
+            paste = """([where, what]) => { const dt = new DataTransfer();
+                if (what === 'png') dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])], 'image.png', {type: 'image/png'})); else dt.setData('text/plain', 'nur Text');
+                const el = where ? document.querySelector(where) : document.body; if (where) el.focus();
+                return el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }"""
+            self.assertTrue(pg.evaluate(paste, ["#dr-ext", "png"]))          # (not taken: not prevented)
+            self.assertTrue(pg.evaluate(paste, [None, "text"]))
+            pg.wait_for_timeout(400); self.assertEqual(len(app.store.load("receipts.json")["entry_list"]), 3)
+            pg.evaluate("document.activeElement.blur()")
+            self.assertFalse(pg.evaluate(paste, [None, "png"]))
+            until(pg, r"/^Bildschirmfoto \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.png mit 3 Umsätzen verknüpft$/.test(document.querySelector('#toast').textContent)", 20)
+            until(pg, "[...document.querySelectorAll('#drawer .dr-tx .pill.ok')].map(p => p.textContent).join() === '2,2,2'", 20)
+            entries = app.store.load("receipts.json")["entry_list"]
+            self.assertEqual(len(entries), 6); self.assertEqual(len({e["path"] for e in entries}), 2)
+            self.assertEqual(sorted(e["tx_id"] for e in entries if e["path"].endswith(".png")), sorted(ids))
+            self.assertTrue(all(e["original"].startswith("Bildschirmfoto ") for e in entries if e["path"].endswith(".png")))
+            # a path typed in and a file chosen, then one more row chosen: the panel follows the selection, both stay
+            for name in ("frei-a.pdf", "frei-b.pdf"):          # two files in the folder no receipt uses yet: offered in the list
+                with open(os.path.join(folder, name), "wb") as f:
+                    f.write(b"%PDF-1.4 " + name.encode())
+            pg.evaluate("openSelDrawer()"); pg.wait_for_selector("#dr-free")
+            chosen = pg.evaluate("document.querySelector('#dr-free').options[1].value"); pg.select_option("#dr-free", chosen)
+            pg.fill("#dr-ext", "~/Belege/Rechnung.pdf")
+            rows.nth(0).locator("td.c-name").click(modifiers=["Meta"])          # (⌘-click on a row: the open panel follows)
+            until(pg, "document.querySelector('#drawer h2').textContent === 'Beleg für 4 Umsätze'")
+            self.assertEqual(pg.input_value("#dr-ext"), "~/Belege/Rechnung.pdf"); self.assertEqual(pg.input_value("#dr-free"), chosen)
+            # many chosen: the ways to add the receipt stay at the top, in view -- the list below them (the panel scrolls, not the list)
+            n = pg.evaluate("(() => { UMS.transactions.slice(0, 40).forEach(u => S.sel.add(u.id)); return S.sel.size; })()")
+            pg.evaluate("openSelDrawer()"); until(pg, "document.querySelector('#drawer h2').textContent === 'Beleg für %d Umsätze'" % n)
+            self.assertEqual(pg.input_value("#dr-ext"), "~/Belege/Rechnung.pdf")
+            self.assertTrue(pg.evaluate("(() => { const r = document.querySelector('#dr-ext-link').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"))
+            self.assertTrue(pg.evaluate("(w => w.scrollHeight <= w.clientHeight + 1)(document.querySelector('#drawer .dr-wrap'))"))          # (no scroll of its own)
+            pg.evaluate("ids => { S.sel.clear(); ids.forEach(i => S.sel.add(i)); return route(); }", ids); pg.evaluate("openSelDrawer()")
+            until(pg, "document.querySelector('#drawer h2').textContent === 'Beleg für 3 Umsätze'")
+            pg.fill("#dr-ext", ""); pg.evaluate("document.activeElement.blur()")
             pg.click("#bulk-beleg"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
             pg.click("#bulk-beleg"); pg.wait_for_selector("#drawer.open [data-ex='transactions.selection']")
             pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
@@ -11501,6 +11545,25 @@ class PageFlowsBrowserTest(unittest.TestCase):
         def confirmed_folder(cfg):
             cfg.setdefault("receipts", {})["folder_confirmed"] = True       # (the page's questions go unanswered here: "no")
         self._page(check, change=confirmed_folder)
+
+    def test_receipt_photo_on_iphone(self):
+        """At the iPhone "Foto aufnehmen" opens the camera (the file field asks for a picture taken with the back camera),
+        "Datei wählen" beside it the file window as before -- for one transaction and for a selection; no hint to paste (⌘V)."""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+            self.assertTrue(pg.evaluate("matchMedia('(pointer: coarse)').matches"))
+            tx = pg.evaluate("UMS.transactions.find(u => u.id > 0).id")
+            for how in ("one", "selection"):
+                pg.evaluate("tx => openDrawer(tx)" if how == "one" else "tx => { S.sel.clear(); S.sel.add(tx); return route().then(openSelDrawer); }", tx)
+                pg.wait_for_selector("#drawer.open #dr-cam")
+                self.assertNotIn("⌘V", pg.inner_text("#dr-drop")); self.assertIsNone(pg.get_attribute("#dr-drop", "title"))
+                for btn, capture, accept in (("#dr-cam", "environment", "image/*"), ("#dr-pick", None, ".pdf")):
+                    with pg.expect_file_chooser():
+                        pg.click(btn)
+                    self.assertEqual(pg.get_attribute("#file-input", "capture"), capture, (how, btn))
+                    self.assertTrue((pg.get_attribute("#file-input", "accept") or "").startswith(accept), (how, btn))
+                pg.evaluate("closeDrawer()")
+        self._page(check, phone=True)
 
     def test_single_places(self):
         def check(pg, app, store, dialogs):

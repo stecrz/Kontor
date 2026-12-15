@@ -1230,6 +1230,15 @@ anhängen – nie löschen.
   das MacBook pfiff im selben Takt. Gewünscht: einmal alles ordentlich, danach nur Neues gedrosselt. Jetzt ohne Pause, solange mehr
   als 500 Texte offen sind und keine Antwort und kein Diktat läuft; danach und währenddessen gedrosselt wie bisher (Grund der
   Drosselung: Mac kühl, Grafikchip frei für die Antwort). Keine Einstellung dafür. (umgesetzt in 3.18.134)
+- **Beleg für eine Auswahl: Wege oben, Foto nur mit Kamera** (Nutzer, 2026-12-15): Bei vielen gewählten Umsätzen stand im
+  Seitenfenster erst die lange Liste, die Wege für den Beleg (Datei, Foto, Belegordner, Pfad am Mac) weit unten. Seine zwei Wege:
+  die Wege nach oben (seine Wahl) oder die Liste mit eigener Bildlaufleiste – abgelehnt: eine Bildlaufleiste in der Bildlaufleiste.
+  „Foto aufnehmen“ öffnete am Mac dieselbe Dateiauswahl wie „Datei wählen“ (der Browser öffnet die Kamera nur am iPhone/iPad): am Mac
+  muss es funktionieren oder verschwinden; ein Bildschirmfoto wäre ihm dort noch lieber. Ein Knopf, der selbst ein Bildschirmfoto
+  aufnimmt, bräuchte für Kontors Dienst die Freigabe „Bildschirmaufnahme“ in macOS (je Python-Version neu) – stattdessen Einfügen.
+  (umgesetzt in 3.18.135: Wege über der Liste, ein Pfad oder eine gewählte Datei bleiben stehen, wenn sich die Auswahl ändert;
+  „Foto aufnehmen“ nur am iPhone/iPad; am Mac ⌘V im Seitenfenster legt ein Bild oder eine Datei aus der Zwischenablage als Beleg ab –
+  ein Bildschirmfoto mit ⌃⇧⌘4, benannt wie macOS es tut)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
@@ -1316,6 +1325,8 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
   „Eingetragen“ nach).
 - Zugang: ob der zweite Zugang (Tailscale-Adresse) nur Absender aus dem Tailnet erreicht; „Nur mit Face ID“ ohne Zertifikat;
   Sicherung vom iPhone (ohne Gedächtnis) laden.
+- Belege: „Foto aufnehmen“ am iPhone öffnet die Kamera; ⌘V im Seitenfenster ohne Textfeld im Fokus legt in Safari und der Mac-App ein
+  Bildschirmfoto aus der Zwischenablage ab (getestet mit Chromium und nachgestelltem Einfügen).
 - Modelle: Tempo und Arbeitsspeicher von Qwen3.8 27B (genauere Datei, 22 GB) mit langem Kontext; auf einem Rechner mit 128 GB Laden,
   Start und Tempo von Flash Next.
 

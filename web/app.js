@@ -993,7 +993,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV});
+const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -7454,23 +7454,49 @@ const txTarget = to => Array.isArray(to) ? {tx_ids: to} : {tx_id: to};
 async function refreshTo(to) { if (!Array.isArray(to)) return refreshUms(to); await route(); await openSelDrawer(); }
 const linkedMsg = (to, r, one, name) => Array.isArray(to) ? tn('beleg_mit_n', (r.entries || []).length, name) : one;          // (a toast is text)
 // the ways to give a receipt, in the side panel of a transaction and of a selection: a file dropped, chosen or photographed, one of
-// the receipts folder, one on the Mac linked
+// the receipts folder, one on the Mac linked. A photo only where the browser opens the camera for it (iPhone, iPad: capture) -- the
+// Mac shows its file window for it, the same as "Datei wählen"; there a screenshot comes by pasting (⌘V, ATTACH below) or dropping.
+const CAMERA = IS_IOS || (() => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
 function attachHTML(free, many) {
   const st = S.STATUS;
-  return `<div class="drop" id="dr-drop" style="margin-top:12px">${t('datei_hierher_ziehen')}<br><button id="dr-pick" class="small" style="margin-top:8px">${t('datei_waehlen')}</button> <button id="dr-cam" class="small secondary" style="margin-top:8px">${t('foto_aufnehmen')}</button><div class="small muted" style="margin-top:6px">${t(many ? 'pdf_bilder_mehrere' : 'pdf_bilder_e_mails_office')}</div></div>
+  return `<div class="drop" id="dr-drop" style="margin-top:12px"${CAMERA ? '' : ` title="${esc(t('beleg_einfuegen_tip'))}"`}>${t(CAMERA ? 'datei_hierher_ziehen' : 'datei_ziehen_einfuegen')}<br><button id="dr-pick" class="small" style="margin-top:8px">${t('datei_waehlen')}</button>${CAMERA ? ` <button id="dr-cam" class="small secondary" style="margin-top:8px">${t('foto_aufnehmen')}</button>` : ''}<div class="small muted" style="margin-top:6px">${t(many ? 'pdf_bilder_mehrere' : 'pdf_bilder_e_mails_office')}</div></div>
     ${free.length ? `<h3>${t('vorhandene_datei_aus_dem_belegordner')}</h3><div class="row tight"><select id="dr-free" style="max-width:300px">${free.map(x => `<option value="${esc(x.path)}">${esc(x.path)}</option>`).join('')}</select><button id="dr-link" class="small secondary">${t('zuordnen')}</button></div>` : ''}
     <h3>${t('datei_auf_dem_mac_verknuepfen', hq('documents'))}</h3><div class="row tight"><input type="text" id="dr-ext" placeholder="${t('pfad_z_b_library_mobile')}" style="flex:1;min-width:220px">${st.local ? `<button id="dr-ext-pick" class="small secondary">${t('datei_waehlen_2')}</button>` : ''}<button id="dr-ext-link" class="small secondary">${t('verknuepfen')}</button></div><div class="small muted">${t('die_datei_bleibt_wo_sie')}</div>`;
 }
 function attachBind(d, to, name) {
   $('#dr-pick', d).onclick = () => pickFiles(to, false);
-  $('#dr-cam', d).onclick = () => pickFiles(to, true);
+  const cam = $('#dr-cam', d); if (cam) cam.onclick = () => pickFiles(to, true);
   const dz = $('#dr-drop', d);
+  ATTACH.to = to; ATTACH.el = dz;
   dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
   dz.ondrop = async e => { e.preventDefault(); dz.classList.remove('over'); await uploadFiles(to, e.dataTransfer.files); };
   const lk = $('#dr-link', d); if (lk) lk.onclick = async () => { const pfad = $('#dr-free', d).value; try { const r = await api('/api/receipts/link', Object.assign(txTarget(to), {path: pfad})); toast(linkedMsg(to, r, t('zugeordnet'), pfad.split('/').pop())); await refreshTo(to); } catch (e) { toast(e.message, 5000); } };
   const ep = $('#dr-ext-pick', d); if (ep) ep.onclick = async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('beleg_fuer') + name}); if (r.ok) $('#dr-ext', d).value = r.path; else toast(r.text); } catch (er) { toast(er.message, 5000); } };
-  const el = $('#dr-ext-link', d); if (el) el.onclick = async () => { const pfad = $('#dr-ext', d).value.trim(); if (!pfad) return toast(t('pfad_fehlt')); try { const r = await api('/api/receipts/link', Object.assign(txTarget(to), {path: pfad, external: true})); toast(linkedMsg(to, r, t('verknuepft'), pfad.split('/').pop())); await refreshTo(to); } catch (er) { toast(er.message, 6000); } };
+  const el = $('#dr-ext-link', d); if (el) el.onclick = async () => { const pfad = $('#dr-ext', d).value.trim(); if (!pfad) return toast(t('pfad_fehlt')); try { const r = await api('/api/receipts/link', Object.assign(txTarget(to), {path: pfad, external: true})); toast(linkedMsg(to, r, t('verknuepft'), pfad.split('/').pop())); $('#dr-ext', d).value = ''; await refreshTo(to); } catch (er) { toast(er.message, 6000); } };
 }
+// A picture or file pasted (⌘V) while a side panel offers to add a receipt: added as if dropped on it -- the way to give a
+// screenshot at the Mac (⌃⇧⌘4 puts it on the clipboard). Not while typing in a field (a path pasted there stays a path), not
+// with only text on the clipboard. Safari enables "Paste" outside a field only when the page asks for it (beforepaste cancelled).
+const ATTACH = {to: null, el: null};
+const TYPING = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]):not([type=range]):not([type=color])';
+function pasteTo(e) {
+  const z = ATTACH.el, tg = e.target;
+  if (!z || !z.isConnected || !$('#drawer').classList.contains('open') || !$('#drawer').contains(z)) return null;
+  return tg instanceof Element && tg.closest(TYPING) ? null : ATTACH.to;
+}
+// the files on the clipboard -- a picture without a name of its own ("image.png", as every browser calls it) named by when it
+// was pasted, as macOS names a screenshot
+function clipFiles(c) {
+  const got = [...(c.items || [])].filter(it => it.kind === 'file').map(it => it.getAsFile()).filter(Boolean), files = got.length ? got : [...(c.files || [])];
+  const d = new Date(), p2 = n => String(n).padStart(2, '0'), stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}`;
+  return files.map(f => !f.name || /^image\.\w+$/i.test(f.name) ? new File([f], `${t('beleg_bildschirmfoto')} ${stamp}.${((f.type || '').split('/')[1] || 'png').replace('jpeg', 'jpg')}`, {type: f.type || 'image/png'}) : f);
+}
+document.addEventListener('beforepaste', e => { if (pasteTo(e) != null) e.preventDefault(); });
+document.addEventListener('paste', e => {
+  const to = pasteTo(e), c = e.clipboardData; if (to == null || !c) return;
+  const files = clipFiles(c); if (!files.length) return;
+  e.preventDefault(); uploadFiles(to, files).catch(er => toast(er.message, 5000));
+});
 // The side panel of the selection on „Umsätze & Belege“: one receipt for all of them (one invoice for several payments) -- the same
 // ways as for one transaction; the file is stored once and linked to each. The selected rows on the page, earliest first.
 const SEL_LIST = 100, SEL_DR = {seq: 0};
@@ -7481,13 +7507,17 @@ async function openSelDrawer() {
   if (seq !== SEL_DR.seq) return;          // (asked again meanwhile -- a row more chosen: that one draws)
   const ids = [...S.sel].sort(early), rows = UMS.transactions.filter(u => S.sel.has(u.id)).sort((a, b) => early(a.id, b.id));          // (all chosen; those on the page listed)
   if (!ids.length) return closeDrawer();
+  // the ways to add the receipt first, the chosen rows below them -- a long selection would push them out of sight (one scroll for
+  // the panel, none inside it). Drawn anew as the selection changes: a path typed or a file chosen in it stays.
+  const was = DRW.key === 'sel' && d.classList.contains('open') ? {ext: ($('#dr-ext', d) || {}).value, free: ($('#dr-free', d) || {}).value} : null;
   DRW.key = 'sel';
   d.innerHTML = `${CLOSE_BTN}<h2>${tn('beleg_fuer_n', ids.length)}</h2><div data-ex="transactions.selection">
     <div class="note">${tn('cf_tx_n', ids.length, selSum())}</div>
-    <div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
+    ${attachHTML(free, true)}
+    <h3>${t('umsaetze_2')}</h3><div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
     + rows.slice(0, SEL_LIST).map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}${u.receipts ? ` <span class="pill ok" title="${esc(tn('n_belege', u.receipts))}">${u.receipts}</span>` : ''}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('')
-    + `</tbody></table></div>${ids.length > Math.min(rows.length, SEL_LIST) ? `<div class="muted small">${esc(t('cf_tx_teil', F0(Math.min(rows.length, SEL_LIST)), F0(ids.length)))}</div>` : ''}
-    ${attachHTML(free, true)}</div>`;
+    + `</tbody></table></div>${ids.length > Math.min(rows.length, SEL_LIST) ? `<div class="muted small">${esc(t('cf_tx_teil', F0(Math.min(rows.length, SEL_LIST)), F0(ids.length)))}</div>` : ''}</div>`;
+  if (was) { const ex = $('#dr-ext', d), fr = $('#dr-free', d); if (ex && was.ext) ex.value = was.ext; if (fr && was.free && [...fr.options].some(o => o.value === was.free)) fr.value = was.free; }
   d.classList.add('open');
   $('.close', d).onclick = closeDrawer;
   attachBind(d, ids, tn('n_umsaetze', ids.length));
