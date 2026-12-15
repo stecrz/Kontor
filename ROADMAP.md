@@ -1340,8 +1340,24 @@ anhängen – nie löschen.
   nachholbar): Wecken vom iPhone (bräuchte einen Wächter auf der Tailscale-Adresse mit Zertifikat – ein neuer Weg von außen, während „alles aus“ sein
   soll) und Beenden mit ⌘Q der Mac-App (braucht eine Änderung der Mac-App in Swift; die frühere Entscheidung „Assistent läuft immer“
   nennt, warum der Dienst ihr Ende nicht selbst erkennt). (umgesetzt in 3.18.144)
+- **Hardened Runtime** (Nutzer, 2026-12-15): Kontors Programme am Mac (eigenes Python, Modell-Server, Touch-ID-Helfer, Mac-App) mit
+  Apples Hardened Runtime signieren, damit kein anderes Programm desselben Benutzers sich an Kontor hängen und seinen Arbeitsspeicher
+  (Datenschlüssel, Daten) lesen oder Code einschleusen kann. Grund: Die Verschlüsselung schützt die Dateien, die Sperre den Zugang
+  über den Dienst – den Speicher des laufenden Kontors (auch gesperrt, etwa während der Assistent eine Antwort fertig schreibt)
+  schützt erst das. Der Aufwand ist ihm egal; Bedingung: Kontor startet immer – startet eine so signierte Fassung nicht, nimmt Kontor
+  von selbst die bisherige. Er probiert es einmal am Mac aus und meldet im Chat, wenn es nicht startet. Nicht dagegen: Schadsoftware,
+  die Kontors Dateien vor dem Start ändert, oder Administratorrechte.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit
+  3.18.161 exakt (möglichst jede Überweisung mit Gutschrift, bevorzugt die, die das Konto des Zahlers nennt, ältere Zahlungen
+  zuerst, die nächsten Tage). Nennt jede Gutschrift ihren Zahler (der Normalfall zwischen eigenen Konten), stimmt jeder Monat; in
+  2000 Zufallswelten so kein Monat falsch – nur bei zwei gleichen Überweisungen derselben Konten in denselben Tagen kann die
+  Zuordnung vertauscht sein, ohne dass sich eine Zahl ändert. Nicht zu entscheiden aus den Daten: eine Gutschrift ohne IBAN des
+  Zahlers neben einer fremden Gutschrift desselben Betrags in denselben Tagen, oder eine Überweisung, deren Gutschrift nie kam – dann
+  kann die Spiegelbuchung ein paar Tage daneben liegen, über ein Monatsende hinweg (Betrag immer richtig). Empfehlung: in genau
+  diesen Fällen, wenn die Wahl den Monat ändert, die Spiegelbuchung nicht von selbst buchen, sondern mit „prüfen“ und den in Frage
+  kommenden Gutschriften vorschlagen (wie heute ein Gegenstück, das einige Tage daneben liegt).
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp

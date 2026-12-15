@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.163 (2026-12-15 22:14)
+- Entwicklung: Fahrplan – Hardened Runtime entschieden, unklare Gutschrift im Kontenspiegel offen
+
 ## 3.18.162 (2026-12-15 19:43)
 - Entwicklung: Zeitgrenze der Suche misst die Rechenzeit
 
