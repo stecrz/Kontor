@@ -38,7 +38,8 @@ notice-fails -> the server answers with an error)
 Asked with return_progress (as Kontor asks): before its answer, how far it has read the request, as llama.cpp says it (pieces
 with prompt_progress: total, cache, processed) -- the request in tokens (a token for three characters, the tools first, as the
 template has them), cache: what the request before had in common with it from its start. With read-slow beside it: from its start
-(nothing kept), in four steps a second apart (so that a page sees it).
+(nothing kept), in four steps a second apart (so that a page sees it). Kontor's base package read ahead (a request of max_tokens 1
+with "…" as its question): with record beside it to primes.jsonl (each one); with prime-slow beside it slow as with read-slow.
 
 Started with --embedding (the model for finding by meaning): /v1/embeddings only. Each text's embedding (1024 numbers) is made
 of its words -- a word counts by its first five letters, a few words count as the same (SAME: Ferien and Urlaub, Auto and
@@ -282,6 +283,7 @@ def main():
                 return self._json(no[0], {"error": {"message": no[1]}})
             msgs = body.get("messages") or []
             noticed = None
+            primed = body.get("max_tokens") == 1 and bool(msgs) and msgs[-1].get("content") == "…"      # Kontor's base package read ahead (prime)
             if isinstance((body.get("response_format") or {}).get("schema"), dict):       # the look at what to remember: answered from what it holds
                 given = json.loads(str((msgs[-1] if msgs else {}).get("content") or "{}"))
                 if os.path.exists(os.path.join(here, "record")) and not isinstance(given.get("notes"), list):
@@ -322,6 +324,9 @@ def main():
                     f = re.search(r"(?im)^\s*vergiss[:,]?\s*(?:dass\s+)?(.+)$", said)
                     if f:
                         noticed["forget"] = [k["id"] for k in given.get("known") or [] if f.group(1).strip().lower() in str(k.get("text") or "").lower()]
+            elif primed and os.path.exists(os.path.join(here, "record")):       # ... to primes.jsonl, every one (request.json stays the question's)
+                with open(os.path.join(here, "primes.jsonl"), "a") as f:
+                    f.write(json.dumps(body) + "\n")
             elif os.path.exists(os.path.join(here, "record")):
                 with open(os.path.join(here, "request.json"), "w") as f:
                     json.dump(body, f)
@@ -366,7 +371,7 @@ def main():
                     prompt = json.dumps(body.get("tools") or [], ensure_ascii=False) + json.dumps(body.get("messages") or [], ensure_ascii=False)
                     before, State.prompt = State.prompt, prompt
                     common = next((i for i, (a, b) in enumerate(zip(before, prompt)) if a != b), min(len(before), len(prompt)))
-                    slow = os.path.exists(os.path.join(here, "read-slow"))
+                    slow = os.path.exists(os.path.join(here, "read-slow")) or (primed and os.path.exists(os.path.join(here, "prime-slow")))
                     total, cache = len(prompt) // 3, 0 if slow else common // 3
                     for k in range(5):
                         piece = delta({"role": "assistant", "content": None})

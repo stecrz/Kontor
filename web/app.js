@@ -1528,7 +1528,7 @@ async function enterApp() {
   const drw = kept && WIPE.drawer; WIPE.kept = null; WIPE.drawer = false;
   if (!kept) route();
   else { if (drw && $('#drawer').childElementCount) $('#drawer').classList.add('open'); if (DIRTY.on && DIRTY.leave) DIRTY.leave(); }
-  if (!OFFLINE.mode) asLoad().then(() => { try { if (LS.get('kontor.assist') === '1' && asOn()) { AS.open = true; asLayout(); } } catch (e) {} if (S.tab === 'assistant' || S.tab === 'setup') route(); lockConvBack().then(() => asRejoin(true)); });          // (an answer still running: shown again)
+  if (!OFFLINE.mode) asLoad().then(() => { try { if (LS.get('kontor.assist') === '1' && asOn()) { AS.open = true; asLayout(); } } catch (e) {} asWarm(true); if (S.tab === 'assistant' || S.tab === 'setup') route(); lockConvBack().then(() => asRejoin(true)); });          // (an answer still running: shown again)
   if (!OFFLINE.mode && !demoOn()) api('/api/offline/verifier').catch(() => {});       // für die Offline-Ansicht zwischenspeichern
   if (APP_MODE) webappSeen();
   offlineBanner();
@@ -10520,16 +10520,19 @@ function asLayout() {
   if (page) { const m = $('main').getBoundingClientRect(), top = $('#main').getBoundingClientRect().top + pageY(); as.style.left = m.left + 'px'; as.style.top = Math.max(0, top) + 'px'; }
   else { as.style.left = as.style.top = ''; }
   pageHandover();
-  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(); }
+  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(true); }
   else asMicStop(false);          // the question field is gone (another page, switched off): a recording ends with it, unsent
 }
 // the speech model ready at once (Einstellungen -> KI-Assistent -> Diktieren): started as soon as the question field is on screen,
-// so that a dictation starts without waiting -- asked again at most every minute (it then stays as long as the model that answers)
+// so that a dictation starts without waiting -- asked again at most every minute (it then stays as long as the model that answers).
+// start: Kontor or the assistant opened at the Mac -- the model that answers starts too, when it does not run, and reads its base
+// package ahead (Assistant.wake, prime): the first question waits for neither; it ends after the minutes set without a question
 let AS_WARM = 0;
-function asWarm() {
-  const a = AS.st || {};
-  if (!a.dictation || !a.speech_early || !(a.settings || {}).enabled || !asOn() || Date.now() - AS_WARM < 60000) return;
-  AS_WARM = Date.now(); api('/api/assistant/listen', {warm: true}).catch(() => {});
+function asWarm(start) {
+  const a = AS.st || {}, model = !!start && IS_LOCAL && !!a.ready && (a.server || {}).state === 'stopped';
+  if (!(a.settings || {}).enabled || !asOn() || !(model || (a.dictation && a.speech_early && Date.now() - AS_WARM >= 60000))) return;
+  if (a.dictation && a.speech_early) AS_WARM = Date.now();
+  api('/api/assistant/listen', model ? {warm: true, start: true} : {warm: true}).catch(() => {});
 }
 function asShow(open) {
   if (!open) asMicStop(false);

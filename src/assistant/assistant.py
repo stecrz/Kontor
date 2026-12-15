@@ -79,6 +79,7 @@ log = logging.getLogger("kontor.assistant")
 
 FOLDER = "assistant"                               # in Kontor's data folder: llama.cpp and the model files
 EFFORTS = ("fast", "balanced", "thorough")
+PRIME_SAID = "…"                # the base package read ahead (prime): a question of one character after it, answered with one token
 THINK_BUDGET = 4000            # "balanced": at most this many tokens of thinking before each step of an answer (a lookup, the answer itself)
 # ... for a model whose chat template knows no levels of thinking of its own, told in the question beforehand (words: about 5/8
 # of the tokens, a little under the limit -- it plans its thought to fit, rather than being cut off halfway)
@@ -792,6 +793,12 @@ class Assistant:
         self._watching = False
         self.held = False                              # "never" idle, yet stopped by your click: not started again until it runs once more
         self._kept: Optional[float] = None             # when keep() last started the model by itself
+        self._primed = ""                              # the base package the model has read last (_base_key) -- by prime() or a question
+        self._primed_hint = ""                         # ... what it was made from (_base_hint): the same, and the idle look makes none
+        self._effort_last = "balanced"                 # the effort of the last question (chosen in the panel): the base is read for it
+        self._priming: Optional[threading.Thread] = None      # prime() reading it now
+        self._prime_stop = threading.Event()           # ... a quick explanation ends that (it starts with another base)
+        self._prime_lock = threading.Lock()
         self._reader()                                 # the reader process (self.web_fetch; tests: a stand-in)
         if peer is None:
             self.ai.on_loaded = self._loaded
@@ -857,6 +864,7 @@ class Assistant:
         with it when it is ready at once (from its last question or dictation), else after minutes without a dictation."""
         idle = self.settings()["idle_minutes"]
         self.ai.idle_check(idle)
+        self.prime()                                     # (the base changed -- another day, other rights: read anew while idle)
         if not self._indexing:                           # (while notes get their embeddings it is busy, not idle)
             self.embedder.idle_check(idle)
         if self.speech_early():
@@ -905,6 +913,7 @@ class Assistant:
                 self.ai.ensure(st["model"], st["context"], st["sandbox"])
                 self._watch()
                 self.speech_warm()
+                self.prime()
             except ModelError as e:
                 if self.ai.proc is None and self.ai.state != "error":
                     self.ai.state, self.ai.error = "error", str(e)[:300]
@@ -912,6 +921,107 @@ class Assistant:
                 pass
         self.ai.state, self.ai.error = "starting", ""
         threading.Thread(target=run, name="kontor-ai-start", daemon=True).start()
+
+    def wake(self) -> bool:
+        """The page at the Mac: Kontor opened there, or the assistant opened -- the model that answers starts now if it does not
+        run, and reads the base package (prime), so that the first question waits for neither. It ends after the minutes set
+        without a question, as always. Not after your "Stop" (until it runs again), not after a start that failed, not while
+        llama.cpp or a model is loaded or updated, never in the demo (the model is the real Kontor's). True if it started it."""
+        if self.peer is not None or getattr(self.app, "DEMO", False) or not self.app.store.is_open:
+            return False
+        st = self.settings()
+        if (not st["enabled"] or self.held or self.ai.state != "stopped" or self.updating() or (self.ai.job or {}).get("state") == "running"
+                or not self.ai.runtime() or st["model"] not in self.ai.models()):
+            return False
+        log.info("Assistant: model started -- Kontor or the assistant opened at the Mac")
+        try:
+            self.start_model()
+        except ValueError:                               # (turned off or removed in the meantime)
+            return False
+        return True
+
+    def _base(self, st: dict) -> dict:
+        """The base package: what every question of a chat starts with -- Kontor's instructions (the system text) and the tools,
+        as _answer sends them for a question without a file (its own words come after them: the page, the notes, the question) --
+        with the effort of the last question (its chat template may write it before the system text)."""
+        st = dict(st, effort=self._effort_last)
+        return dict({"messages": [{"role": "system", "content": self._system(st, {})}, {"role": "user", "content": PRIME_SAID}],
+                     "tools": self._specs(st, False), "stream": True, "max_tokens": 1, "cache_prompt": True,
+                     "return_progress": True}, **self._effort(st))      # (pieces while it reads: a quick explanation can end it at once)
+
+    def _base_key(self, system: dict, specs: List[dict], effort: dict) -> str:
+        """What decides whether a question finds its base already read: the system text, the tools and how the chat template is
+        asked to think (it may write that before the system text) -- not the sampling; and this start of the model (a new one
+        has read nothing)."""
+        return "%s:%s" % (getattr(self.ai.proc, "pid", 0), hashlib.sha256(json.dumps([system.get("content"), specs, effort.get("chat_template_kwargs")],
+                                                                                     ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest())
+
+    def _base_hint(self, st: dict) -> str:
+        """What the base package is made from, cheaply (the idle look asks every WATCH_SECONDS; making it reads the data): the
+        day, the settings, the notes, the language, Claude set up or not, this start of the model."""
+        return json.dumps([date.today().isoformat(), st, self._effort_last, self.memory.epoch, i18n.lang(), self._claude(), getattr(self.ai.proc, "pid", 0)],
+                          sort_keys=True, default=str)
+
+    def prime(self) -> bool:
+        """Reads the base package in the background while the model waits for a question -- llama.cpp keeps what it has read
+        (cache_prompt) and a question that starts with the same reads only what is its own: some 12,000 tokens less before its
+        first word. After every start of the model and when the base changed (another day, other rights or tools); not again
+        for the same base (a question has read it as well), not while an answer runs, never in the demo. A question that comes
+        meanwhile waits for it (it reads the same) -- a quick explanation ends it (its base is another; _unprime). True if it began."""
+        if self.peer is not None or getattr(self.app, "DEMO", False):
+            return False
+        with self._prime_lock:
+            if self._priming is not None or self.ai.state != "ready" or self.ai.busy or (self.job is not None and not self.job.done):
+                return False
+            st = self.settings()
+            if not st["enabled"]:
+                return False
+            hint = self._base_hint(st)
+            if hint == self._primed_hint:
+                return False
+            try:
+                body = self._base(st)
+            except Exception as e:  # pragma: no cover - (the data being rebuilt): the next look tries again
+                log.warning("Assistant: base package not made (%s)", type(e).__name__)
+                return False
+            key = self._base_key(body["messages"][0], body["tools"], body)
+            if key == self._primed:
+                self._primed_hint = hint
+                return False
+            self._prime_stop.clear()
+
+            def run() -> None:
+                t0, done = time.time(), False
+                try:
+                    for _ in self.ai.chat(body, self._prime_stop):
+                        pass
+                    done = True
+                except Cancelled:
+                    log.info("Assistant: base package not read to its end -- a quick explanation came")
+                except Exception as e:                   # (the model ended, stopped): the next start reads it
+                    log.info("Assistant: base package not read (%s)", type(e).__name__)
+                finally:
+                    with self._prime_lock:
+                        if done:
+                            self._primed, self._primed_hint = key, hint
+                        self._priming = None
+                if done:
+                    log.info("Assistant: base package read in %.1f s", time.time() - t0)
+            self._priming = threading.Thread(target=run, name="kontor-ai-prime", daemon=True)
+            self._priming.start()
+            return True
+
+    def _unprime(self, job: Job, quick: bool) -> None:
+        """Before a question's first request: the model reads one thing at a time (one place in llama.cpp, LocalAI.chat) -- a
+        question waits for the base package being read (it starts with the same), a quick explanation ends it (its own is another)."""
+        with self._prime_lock:                           # (prime() begins under it: none can begin unseen beside this question)
+            t = self._priming
+            if t is None:
+                return
+            if quick:
+                self._prime_stop.set()
+        while t.is_alive() and not job.cancel.is_set():
+            t.join(0.1)
 
     def status(self, local: bool) -> dict:
         st = self.settings()
@@ -1530,11 +1640,16 @@ class Assistant:
                 pass                                     # (the click on the microphone says why)
         threading.Thread(target=run, name="kontor-speech-warm", daemon=True).start()
 
-    def listen(self, warm: bool = False) -> dict:
+    def listen(self, warm: bool = False, start: bool = False) -> dict:
         """A dictation starts: the speech model runs and is ready when this returns -- started now if it does not run yet (a
         few seconds), while the browser opens the microphone. The microphone turns red only then, so that what is said is
         written down from its first word. Nothing is recorded or sent here. A model that cannot start says so now, not after
-        the user has spoken. warm: the assistant was opened -- started only when it is to be ready at once."""
+        the user has spoken. warm: the assistant was opened -- started only when it is to be ready at once. start (at the Mac only:
+        the service passes it only from there): Kontor or the assistant opened -- the model that answers starts too (wake)."""
+        if warm and start:
+            self.wake()
+            if not self.speech_model() or not self.speech_early():      # (no dictation: nothing more to start, and nothing to say)
+                return {"ready": False}
         st, mid = self._speech_can()
         if warm and not self.speech_early():
             return {"ready": False}
@@ -6040,6 +6155,7 @@ class Assistant:
             self.ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
             self._watch()
             self.speech_warm()
+            self._unprime(job, quick)
             job.emit("status", state="thinking")
             pictures = self._pictures(conv, ctx.get("files"), st) if ctx.get("files") else []
             if pictures and not (self.ai.caps or {}).get("vision"):     # a model that reads no pictures (or its picture part is missing): their text only
@@ -6100,6 +6216,9 @@ class Assistant:
             specs = [x for x in self._specs(st, bool(ctx.get("tables"))) if (x["function"]["name"] in QUICK_TOOLS if quick else not look or x["function"]["name"] not in waits)]
             ctx["offered"] = {x["function"]["name"] for x in specs}      # ... and nothing else is carried out, whatever the model calls (_use)
             system = {"role": "system", "content": self._system(st, ctx)}
+            if not quick and not look and not ctx.get("tables") and conv is self.conv:      # (its base is read with it: not again while idle)
+                self._effort_last = st["effort"]             # (the settings, not this question's: as the idle look sees them)
+                self._primed, self._primed_hint = self._base_key(system, specs, self._effort(st)), self._base_hint(self.settings())
             history = self._trim(list(conv["messages"]), st, room=_room_taken(asked))
             if st.get("memory") and not quick and question.strip():
                 turn[0]["content"] += self._fitting(job, st, conv, ctx, question, history)

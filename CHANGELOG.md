@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.145 (2026-12-15 05:50)
+- KI-Assistent: Öffnest du Kontor oder den Assistenten am Mac, startet das Modell und liest seine Anweisungen vorab – die erste Antwort kommt deutlich früher
+
 ## 3.18.144 (2026-12-15 05:33)
 - Einstellungen: Kontor beenden – nichts läuft mehr im Hintergrund; Öffnen startet es wieder
 

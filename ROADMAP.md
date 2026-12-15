@@ -282,7 +282,9 @@ anhängen – nie löschen.
   vierte Stufe nur, wenn sie sich deutlich unterscheidet. Ein zweites, schnelles Modell für „Schnell“ und „Kurz erklären“ prüfen
   (dann auch parallel: Chat und Kurzerklärung gleichzeitig) – wählbar in den Einstellungen des Assistenten, ohne sie aufzublähen.
   Weiter präzisiert (Nutzer, 2026-12-15): Alle Optimierungen ohne erheblichen Nachteil umsetzen. Das Grundpaket (Systemtext,
-  Regeln, Werkzeuge) ist standardmäßig vorgeladen, sobald Kontor am Mac läuft und der Assistent an ist. Im Chat immer ein Modell
+  Regeln, Werkzeuge) ist standardmäßig vorgeladen, sobald Kontor am Mac läuft und der Assistent an ist. (umgesetzt in 3.18.145:
+  das Modell startet, sobald Kontor oder der Assistent am Mac geöffnet wird, und liest das Grundpaket gleich ein; es endet weiter
+  nach der eingestellten Leerlaufzeit) Im Chat immer ein Modell
   (in allen Stufen dasselbe – so bleibt Gelesenes über die Stufen hinweg geladen); nur für „Kurz erklären“ optional ein zweites,
   wählbar aus den geladenen Modellen, ohne die Einstellungen aufzublähen, damit es parallel zum Chat läuft. Speicher ist kein
   Problem, Tempo schon – es muss aber auch mit 32 GB Arbeitsspeicher gut funktionieren. Die Denkstufen des Modells (aus, low,
@@ -1294,7 +1296,7 @@ anhängen – nie löschen.
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde, schneller schreiben durch Vorausraten (llama.cpp
   „draft-mtp“, wo es zum Modell eine Datei dafür gibt). Je Stufe: „Schnell“ kleines Paket ohne Denken, „Gründlich“ der ganze
-  Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Entschieden (2026-12-15, oben): Grundpaket vorladen; vier
+  Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Entschieden (2026-12-15, oben): Grundpaket vorladen (umgesetzt in 3.18.145); vier
   Stufen (aus, low, medium, xhigh); im Chat ein Modell, ein zweites nur optional für „Kurz erklären“ – wählbar unter den geladenen,
   nur angeboten, wo der Speicher für beide reicht (nicht bei 32 GB mit zwei großen); sichtbar, welches Modell antwortet. Zu prüfen
   am Mac: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) das Verdrängen schon auffängt oder ein

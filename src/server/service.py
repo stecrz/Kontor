@@ -6194,7 +6194,7 @@ def make_handler(app: App):
                     a.reset()
                     return self._json(200, {"ok": True})
                 if path == "/api/assistant/listen":              # a dictation starts (or the assistant opens: warm): the speech model ready
-                    return self._json(200, a.listen(warm=body.get("warm") is True))
+                    return self._json(200, a.listen(warm=body.get("warm") is True, start=mac and body.get("start") is True))      # (start: the model that answers -- at the Mac only)
                 if path == "/api/assistant/transcribe":           # a recording (WAV, base64) -> its text; nothing of it is kept
                     try:
                         wav = base64.b64decode(str(body.get("audio") or ""), validate=True)

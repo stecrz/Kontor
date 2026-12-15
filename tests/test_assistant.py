@@ -2977,6 +2977,80 @@ class Tools(_Assist):
         demo = mock.Mock(peer=self.a)
         self.assertFalse(A.Assistant.keep(demo))
 
+    def test_the_base_is_read_ahead(self):
+        """Kontor or the assistant opened at the Mac: the model starts (wake) and reads the base package -- Kontor's instructions
+        and the tools, exactly as a question begins them, so that a question reads only what is its own (some 12,000 tokens
+        less before its first word). Not again for the same base (a question has read it as well), again for another (other
+        rights, another day: the idle look); a question meanwhile waits for it (it reads the same), a quick explanation ends it
+        (its own is another). wake: not after "Stop", not while switched off or already running, never in the demo."""
+        rt = os.path.dirname(self.a.ai.runtime()["path"])
+        open(os.path.join(rt, "record"), "w").close()
+        log_ = os.path.join(rt, "primes.jsonl")
+        primes = lambda: [json.loads(x) for x in open(log_)] if os.path.exists(log_) else []
+        until = lambda f: next((True for _ in range(300) if f() or time.sleep(0.05)), False)
+        still = lambda: self.a._priming is None
+        self.assertEqual(self.a.ai.state, "stopped")
+        self.assertTrue(self.a.wake())
+        self.assertFalse(self.a.wake())                                              # it runs (starting): nothing more
+        self.assertTrue(until(lambda: len(primes()) == 1 and still()))
+        p = primes()[0]
+        self.assertEqual((p["max_tokens"], p["cache_prompt"], p["messages"][-1], len(p["messages"])), (1, True, {"role": "user", "content": "…"}, 2))
+        self.assertTrue(p["tools"])
+        # a question begins exactly so: the same system text, the same tools, the same way of thinking for the template
+        r = self.a.ask({"question": "Hallo", "effort": "balanced"})
+        self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")
+        q = json.load(open(os.path.join(rt, "request.json")))
+        self.assertEqual((q["messages"][0], q["tools"], q.get("chat_template_kwargs")), (p["messages"][0], p["tools"], p.get("chat_template_kwargs")))
+        # ... and it reads only what is its own: the base was read before (llama.cpp's cache: nothing much left to read, no
+        # "reading" shown) -- without it, thousands of tokens (the stand-in: the request before it had another start)
+        self.assertGreater(len(json.dumps(p["tools"]) + json.dumps(p["messages"][0])) // 3, 4 * A.READ_SHOWN)
+        self.assertFalse([e for e in events(self.a, r["job"]) if e.get("type") == "reading"])
+        # not again for the same base -- neither asked nor at the idle look
+        self.assertFalse(self.a.prime()); self.a._idle_tick(); time.sleep(0.3); self.assertEqual(len(primes()), 1)
+        # another base (another right: other tools, another system text): read anew at the idle look
+        self.a.set({"rights": {"book": False}})
+        self.a._idle_tick()
+        self.assertTrue(until(lambda: len(primes()) == 2 and still()), (len(primes()), self.a.ai.state, self.a.settings()["rights"], self.a.job and self.a.job.done, self.a.ai.busy))
+        self.assertNotEqual(primes()[1]["tools"], p["tools"])
+        # a question while it reads: waits for it (the same base: nothing read twice, one request at a time)
+        open(os.path.join(rt, "prime-slow"), "w").close()
+        self.a.set({"rights": {"book": True}})
+        self.assertTrue(self.a.prime()); t0 = time.time()
+        with self.assertLogs("kontor.assistant", "INFO") as cm:
+            r = self.a.ask({"question": "Hallo", "effort": "balanced"})
+            self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")
+        self.assertGreaterEqual(time.time() - t0, 3)                                 # (it reads for four seconds)
+        self.assertTrue(any("base package read in" in x for x in cm.output), cm.output)
+        self.assertTrue(still()); self.assertEqual(len(primes()), 3)
+        self.assertFalse(self.a.prime())                                             # (read: not again)
+        # a quick explanation while it reads: ends it at once (its own base is another)
+        self.a.set({"rights": {"book": False}})
+        self.assertTrue(self.a.prime()); t0 = time.time()
+        with self.assertLogs("kontor.assistant", "INFO") as cm:
+            r = self.a.ask({"question": "kurz", "quick": True})
+            self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")
+        self.assertTrue(any("not read to its end" in x for x in cm.output), cm.output)
+        self.assertTrue(still())
+        os.remove(os.path.join(rt, "prime-slow"))
+        self.a._idle_tick(); self.assertTrue(until(lambda: len(primes()) == 5 and still()))      # (not read: read at the next look)
+        # wake: not while it runs, not after "Stop", not while switched off, never in the demo
+        self.assertFalse(self.a.wake())
+        self.a.stop_all(hold=True); self.assertIsNone(self.a.ai.proc)
+        self.assertFalse(self.a.wake()); self.assertIsNone(self.a.ai.proc)
+        self.a.held = False
+        self.a.set({"enabled": False}); self.assertFalse(self.a.wake()); self.assertIsNone(self.a.ai.proc)
+        self.a.set({"enabled": True})
+        self.assertFalse(A.Assistant.wake(mock.Mock(peer=self.a))); self.assertIsNone(self.a.ai.proc)
+        self.assertFalse(A.Assistant.prime(mock.Mock(peer=self.a)))
+        # the page at the Mac asks for it with the speech model (listen, warm + start): without dictation nothing more to start
+        self.assertEqual(self.a.listen(warm=True, start=True), {"ready": False})
+        self.assertTrue(until(lambda: self.a.ai.state == "ready" and len(primes()) == 6 and still()))
+        self.a.stop_all()
+        self.assertEqual(self.call("/api/assistant/listen", {"warm": True})[0], 400)       # (warm alone: as before -- no dictation here)
+        self.assertIsNone(self.a.ai.proc)
+        self.assertEqual(self.call("/api/assistant/listen", {"warm": True, "start": True}), (200, {"ready": False}))
+        self.assertTrue(until(lambda: self.a.ai.state == "ready" and len(primes()) == 7 and still()))
+
     def test_earlier_results_leave_the_conversation(self):
         """What tools returned for an earlier question leaves the conversation (long results only); the latest question keeps its
         results for a follow-up, questions and answers stay -- a long conversation keeps more questions in view."""
@@ -7351,6 +7425,9 @@ class Http(_Assist):
             wav = b"RIFF" + (36 + 16000).to_bytes(4, "little") + b"WAVEfmt " + bytes(20) + b"data" + (16000).to_bytes(4, "little") + bytes(16000)
             self.a.ai.download_model("qwen3-asr-1.7b"); self.assertEqual(wait_job(self.a.ai)["state"], "done")
             self.assertEqual(self.call("/api/assistant/listen", {}), (200, {"ready": True}))
+            self.a.stop_all()                                    # Kontor opened there: the model is not started from an iPhone (only at the Mac)
+            self.assertEqual(self.call("/api/assistant/listen", {"warm": True, "start": True})[0], 200)
+            time.sleep(0.3); self.assertIsNone(self.a.ai.proc)
             soft = base64.b64encode(pcm([("quiet", 1, 8), ("voice", 1.5, 60), ("quiet", 1, 8)])).decode()        # recorded without the system's filters: levelled
             self.assertEqual(self.call("/api/assistant/transcribe", {"audio": soft}), (200, {"text": "", "silent": True}))
             self.assertRegex(self.call("/api/assistant/transcribe", {"audio": soft, "direct": True})[1]["text"], r"^Diktat mit \d+ Bytes\.$")
@@ -7715,6 +7792,63 @@ class Browser(unittest.TestCase):
                 until(pg, "!!document.querySelector('#login-pw') && document.querySelector('#login-pw').offsetParent !== null", 20)
                 self.assertEqual(app.sessions.active(), 0)
                 self.assertFalse(app.assistant.job.done)                                   # (locked, the answer goes on)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_opened_at_the_mac_the_model_starts(self):
+        """Kontor opened at the Mac (signed in, the page loaded) or the assistant opened there: the model that answers starts and
+        reads its base package ahead -- not after "Stop" (until it runs again), not on an iPhone (the page asks only at the Mac,
+        the service starts it only from there)."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-aswake-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        a = app.assistant
+        rt = os.path.dirname(a.ai.runtime()["path"])
+        open(os.path.join(rt, "record"), "w").close()
+        primes = lambda: len(open(os.path.join(rt, "primes.jsonl")).read().splitlines()) if os.path.exists(os.path.join(rt, "primes.jsonl")) else 0
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        until = lambda f, seconds=20.0: next((True for _ in range(int(seconds * 20)) if f() or time.sleep(0.05)), False)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                self.assertIsNone(a.ai.proc)
+                pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                pg.click("#login-btn"); T.wait_shell(pg)
+                self.assertTrue(until(lambda: a.ai.state == "ready" and primes() == 1 and a._priming is None))        # Kontor opened: started, the base read
+                # it ended (the minutes without a question): opening the assistant starts it again
+                a.stop_all(); self.assertIsNone(a.ai.proc)
+                pg.evaluate("asLoad()"); pg.wait_for_timeout(300); self.assertIsNone(a.ai.proc)                # (a look at its state: nothing)
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                self.assertTrue(until(lambda: a.ai.state == "ready" and primes() == 2 and a._priming is None))
+                # after "Stop": neither the page loaded anew nor the assistant opened starts it
+                a.stop_all(hold=True)
+                pg.reload(); T.wait_shell(pg); pg.wait_for_timeout(500)
+                pg.evaluate("asShow(false); asShow(true)"); pg.wait_for_timeout(500)
+                self.assertIsNone(a.ai.proc)
+                # on an iPhone (the page there): it does not ask
+                a.held = False
+                pg.evaluate("IS_LOCAL = false; asLoad().then(() => { asShow(false); asShow(true); })"); pg.wait_for_timeout(800)
+                self.assertIsNone(a.ai.proc)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

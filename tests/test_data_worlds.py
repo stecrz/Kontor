@@ -1187,11 +1187,24 @@ def check_assistant(t, run, ds):
         for p in waiting[:6]:
             got = no_nan(a._use(job, "get_auto_bookings", json.dumps({"text": p.get("account_name") or p.get("text")}, ensure_ascii=False), ctx))
             t.assertTrue(A._booking_id(p) in [x["id"] for x in got["waiting_for_approval"]] or got.get("more_waiting"), (p.get("account_name"), got.get("more_waiting")))
+        # Kontor opened at the Mac: the model starts and reads the base package ahead -- in every world (its areas and names in
+        # the system text, its rights in the tools) exactly as the question after it begins (else llama.cpp reads it all anew)
+        rt = os.path.dirname(a.ai.runtime()["path"])
+        open(os.path.join(rt, "record"), "w").close()
+        t.assertTrue(a.wake() or a.ai.proc is not None)
+        t0 = time.time()
+        while not (os.path.exists(os.path.join(rt, "primes.jsonl")) and a._priming is None):
+            t.assertLess(time.time() - t0, 60); time.sleep(0.05)
+        with open(os.path.join(rt, "primes.jsonl")) as f:
+            primed = json.loads(f.read().splitlines()[-1])
         q = "\n".join("call %s %s" % (n, json.dumps(x, ensure_ascii=False)) for n, x in
                       [("get_overview", {}), ("list_accounts", {}), ("get_balance", {"area": ds["area_names"][main]})])
         r = a.ask({"question": q})
         evs = TA.events(a, r["job"], seconds=60)
         t.assertEqual(evs[-1]["type"], "done", evs[-3:])
+        with open(os.path.join(rt, "request.json")) as f:
+            asked = json.load(f)
+        t.assertEqual((asked["messages"][0], asked["tools"]), (primed["messages"][0], primed["tools"]), "the base read ahead is not how the question begins")
         t.assertTrue(TA.text_of(evs).startswith("Ergebnis: "), TA.text_of(evs)[:300])
         t0 = time.time()
         while not a.job.done:                            # the answer over, the look at what to remember too: idle again after AUTO_IDLE
