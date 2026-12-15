@@ -730,6 +730,79 @@ def planreihen(res: dict) -> dict:
 # Excel-Export
 # ---------------------------------------------------------------------------
 
+# the steps of the sensitivity: how far each assumption moves (its unit: pp = percentage points on the rate as given, abs = the
+# value itself, rel = % of the value as given, factor = the sale factor itself)
+SENS_STEPS = {"followup": (-1, 0, 1, 2, 3), "vacancy": (0, 5, 10, 20), "rent": (-2, -1, 0, 1, 2),
+              "appreciation": (-2, -1, 0, 1, 2), "price_factor": (-4, -2, 0, 2, 4), "price": (-10, -5, 0, 5, 10)}
+
+
+def _sens_figures(o: dict, heute: Optional[date]) -> dict:
+    try:
+        r = berechne(o, heute)
+    except ValueError:                                   # (a step the inputs do not allow: no figures, the others stand)
+        return {"irr": None, "irr_after_tax": None, "equity_multiple": None, "cashflow_total": None}
+    K, J = r["figures"], r["years"]
+    # the cash flow before tax and distribution: with them a dearer loan would look better (less result, less paid out)
+    return {"irr": K.get("irr"), "irr_after_tax": K.get("irr_after_tax"), "equity_multiple": K.get("equity_multiple"),
+            "cashflow_total": round(sum(j["cashflow_pre_tax"] for j in J), 2) if J else None}
+
+
+def sensitivitaet(obj: dict, heute: Optional[date] = None) -> List[dict]:
+    """How the returns move when one assumption moves and the others stay as given: the follow-up rate of every loan whose fixed
+    rate ends within the horizon, the vacancy, the rent's yearly increase (index or fixed), the exit (the sale factor if one is
+    given, else the appreciation), the purchase price (the loans as given: the equity takes the difference). Each row: its steps,
+    each with IRR before and after tax, the multiple and the cash flow before tax summed over the horizon (rent, costs, reserve,
+    interest, repayments: no tax, no distribution, no proceeds); the step as given marked."""
+    o = normalize(obj)
+    pruefe(o)
+    heute = heute or date.today()
+    start = _d(o.get("transfer_date")) or heute
+    end_year = start.year + max(1, min(60, int(_f(o.get("horizon_years"), 25)))) - 1
+    rows: List[dict] = []
+
+    def row(key: str, unit: str, given: float, steps, apply, value=None) -> None:
+        out = []
+        for s in steps:
+            x = copy.deepcopy(o)
+            apply(x, s)
+            out.append(dict({"step": s, "value": value(s) if value else None, "base": s == given}, **_sens_figures(x, heute)))
+        rows.append({"key": key, "unit": unit, "steps": out})
+
+    ending = [i for i, l in enumerate(o["loans"]) if _d(l.get("fixed_rate_until")) and _d(l.get("fixed_rate_until")).year <= end_year
+              and _f(l.get("amount")) > 0]
+    if ending:
+        def followup(x, s):
+            for i in ending:
+                l = x["loans"][i]
+                was = l.get("followup_rate_percent")
+                l["followup_rate_percent"] = max(0.0, (_f(l.get("interest_percent")) if was in (None, "") else _f(was)) + s)
+        one = o["loans"][ending[0]]
+        was = _f(one.get("interest_percent")) if one.get("followup_rate_percent") in (None, "") else _f(one.get("followup_rate_percent"))
+        row("followup", "pp", 0, SENS_STEPS["followup"], followup, (lambda s: max(0.0, round(was + s, 4))) if len(ending) == 1 else None)
+    leer = _f(o["rent"].get("vacancy_percent"))
+    row("vacancy", "abs", leer, sorted(set(SENS_STEPS["vacancy"]) | {leer}),
+        lambda x, s: x["rent"].__setitem__("vacancy_percent", s), lambda s: s)
+    ix = o["rent"]["index"]
+    field = {"cpi": "cpi_increase_percent", "percent": "increase_percent"}.get(ix.get("kind"))
+    if field:
+        def rent(x, s):
+            x["rent"]["index"][field] = _f(ix.get(field)) + s
+        row("rent", "pp", 0, SENS_STEPS["rent"], rent, lambda s: round(_f(ix.get(field)) + s, 4))
+    faktor = _f((o.get("sale") or {}).get("price_factor"))
+    if faktor > 0:
+        row("price_factor", "factor", faktor, sorted({max(0.5, faktor + s) for s in SENS_STEPS["price_factor"]}),
+            lambda x, s: x["sale"].__setitem__("price_factor", s), lambda s: s)
+    else:
+        row("appreciation", "pp", 0, SENS_STEPS["appreciation"],
+            lambda x, s: x.__setitem__("appreciation_percent", _f(o.get("appreciation_percent")) + s),
+            lambda s: round(_f(o.get("appreciation_percent")) + s, 4))
+    kp = _f(o.get("purchase_price"))
+    if kp > 0:
+        row("price", "rel", 0, SENS_STEPS["price"], lambda x, s: x.__setitem__("purchase_price", round(kp * (1 + s / 100.0), 2)),
+            lambda s: round(kp * (1 + s / 100.0), 2))
+    return rows
+
+
 def sheets(res: dict):
     from excel import Sheet
     o, K, J = res["inputs"], res["figures"], res["years"]

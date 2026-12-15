@@ -4610,10 +4610,41 @@ class PropertyCalculations(unittest.TestCase):
                         self.assertTrue(lo * hi <= 0 or min(abs(lo), abs(hi)) < 1e-6 * scale, (k, K[k], lo, hi))
                     if K["equity_multiple"] is not None:
                         self.assertGreaterEqual(K["equity_multiple"], 0)
+                if seed % 4 == 0:     # the sensitivity (some twenty calculations: every fourth contract)
+                    self.check_sensitivity(realestate, o, r)
                 plan = realestate.planreihen(r)
                 self.assertEqual(sorted(plan["rent"]), [m["month"] for m in M])
                 self.assertEqual([s.name for s in realestate.sheets(r)], ["Eingaben", "Kennzahlen", "Jahre", "Monate"])
 
+
+    def check_sensitivity(self, realestate, o: dict, r: dict) -> None:
+        """Its rows only where the contract has the assumption, each step once and in order, the step as given exactly the
+        calculation's own figures, more vacancy or a dearer follow-up never more cash, nothing a page cannot read."""
+        import json
+        rows = realestate.sensitivitaet(o, TODAY)
+        json.dumps(rows, allow_nan=False)
+        K, J = r["figures"], r["years"]
+        start = int(o["transfer_date"][:4]) if o.get("transfer_date") else TODAY.year
+        end = start + max(1, min(60, int(o.get("horizon_years") or 25))) - 1
+        ending = [l for l in o["loans"] if (l.get("fixed_rate_until") or "")[:4] and int(l["fixed_rate_until"][:4]) <= end and float(l.get("amount") or 0) > 0]
+        kind = ((o.get("rent") or {}).get("index") or {}).get("kind")
+        want = (["followup"] if ending else []) + ["vacancy"] + (["rent"] if kind in ("cpi", "percent") else []) \
+            + (["price_factor"] if float((o.get("sale") or {}).get("price_factor") or 0) > 0 else ["appreciation"]) \
+            + (["price"] if float(o.get("purchase_price") or 0) > 0 else [])
+        self.assertEqual([x["key"] for x in rows], want)
+        own = {"irr": K["irr"], "irr_after_tax": K["irr_after_tax"], "equity_multiple": K["equity_multiple"],
+               "cashflow_total": round(sum(j["cashflow_pre_tax"] for j in J), 2)}
+        for x in rows:
+            steps = [st["step"] for st in x["steps"]]
+            self.assertEqual(steps, sorted(set(steps)), x["key"])
+            base = [st for st in x["steps"] if st["base"]]
+            self.assertEqual(len(base), 1, x["key"])
+            self.assertEqual({k: base[0][k] for k in own}, own, x["key"])
+            if x["key"] in ("vacancy", "followup"):
+                cf = [st["cashflow_total"] for st in x["steps"]]
+                for a, b in zip(cf, cf[1:]):
+                    if a is not None and b is not None:
+                        self.assertLessEqual(b, a + 0.02 * len(J), (x["key"], cf))
 
 if __name__ == "__main__":
     unittest.main()

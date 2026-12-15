@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.130 (2026-12-15 01:29)
+- Investitionen: Vergleich – alle Szenarien einer Immobilie nebeneinander, Annahmen und Ergebnis
+- Investitionen: Sensitivität – wie sich die Rendite mit Anschlusszins, Leerstand, Mietsteigerung, Wertentwicklung oder Kaufpreis ändert
+
 ## 3.18.129 (2026-12-15 01:05)
 - KI-Assistent: Compact-Modelle – Tempo und Genauigkeit im Text
 

@@ -1410,8 +1410,8 @@ Fertig, wenn
   Rechenkern steht (Rendite Monat für Monat vor und nach Steuer und ohne Darlehen, Beleihung je Jahr, tilgungsfreie Zeit,
   Sondertilgungsgrenze, Anschlusstilgung, AfA bis zum Ende ihrer Basis, Verkauf mit Steuer und Vorfälligkeitsentschädigung,
   Kostenposten), die Gesellschafter einer GbR kommen aus ihrem Bereich (dort einmal gepflegt, die Zeile „ich“ ist der eigene
-  Anteil); offen: mehrere Szenarien nebeneinander, Sensitivität (Anschlusszins, Leerstand, Verkaufsfaktor), Notiz oder Quelle
-  je Eingabe;
+  Anteil), die Szenarien stehen unter Vergleich nebeneinander, darunter die Sensitivität des gewählten (Anschlusszins, Leerstand,
+  Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis); offen: Notiz oder Quelle je Eingabe;
 - sich Dokumentordner je Investition verknüpfen lassen und Kontor die Dateien darin zeigt und öffnet (er hat je Objekt eine feste
   Ordnerstruktur: Objekt, Kauf/Finanzierung, Hausverwaltung/WEG, Mietverhältnis, Finanzen);
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der

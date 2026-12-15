@@ -4077,6 +4077,67 @@ class ImmoEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "aus dem Bereich"):
             R.berechne(dict(GA_EINGABEN, partners_from_area="nein"), date(2026, 1, 1))
 
+    def test_sensitivity(self):
+        """One assumption moves, the others stay: the step as given has exactly the scenario's own figures; vacancy, rent increase,
+        follow-up rate and price move the returns the way they must; rows only where the inputs have the assumption (no fixed
+        rate ending: no follow-up row; no indexation: no rent row; a sale factor: it, not the appreciation); the inputs untouched."""
+        import copy
+        import realestate as R
+        d = date(2026, 1, 1)
+        given = copy.deepcopy(GA_EINGABEN)
+        rows = R.sensitivitaet(GA_EINGABEN, d)
+        self.assertEqual(GA_EINGABEN, given)
+        self.assertEqual([r["key"] for r in rows], ["vacancy", "rent", "appreciation", "price"])
+
+        def own(o):
+            r = R.berechne(o, d)
+            return {"irr": r["figures"]["irr"], "irr_after_tax": r["figures"]["irr_after_tax"], "equity_multiple": r["figures"]["equity_multiple"],
+                    "cashflow_total": round(sum(j["cashflow_pre_tax"] for j in r["years"]), 2)}
+        base = own(GA_EINGABEN)
+        for r in rows:
+            b = [s for s in r["steps"] if s["base"]]
+            self.assertEqual(len(b), 1, r["key"])
+            self.assertEqual({k: b[0][k] for k in base}, base, r["key"])
+        by = {r["key"]: r for r in rows}
+        self.assertEqual([(s["step"], s["value"]) for s in by["vacancy"]["steps"]], [(0, 0), (5, 5), (10, 10), (20, 20)])
+        irr = lambda key: [s["irr"] for s in by[key]["steps"]]
+        self.assertEqual(irr("vacancy"), sorted(irr("vacancy"), reverse=True))                 # more empty: less return
+        self.assertEqual(irr("rent"), sorted(irr("rent")))                                     # more rent: more return
+        self.assertEqual(irr("price"), sorted(irr("price"), reverse=True))                     # dearer: less return
+        self.assertEqual([s["value"] for s in by["rent"]["steps"]], [0.0, 1.0, 2.0, 3.0, 4.0])
+        self.assertEqual([s["value"] for s in by["price"]["steps"]], [1350000.0, 1425000.0, 1500000.0, 1575000.0, 1650000.0])
+        self.assertEqual(len({s["cashflow_total"] for s in by["price"]["steps"]}), 1)          # (the loans stay: the cash flow too)
+        # a fixed rate ending within the horizon, a vacancy of its own, a sale at a factor, no indexation
+        g = copy.deepcopy(GA_EINGABEN)
+        g["loans"][0].update(fixed_rate_until="2030-12-31", followup_rate_percent=4.0, followup_repayment_percent=2.0)
+        g["rent"]["vacancy_percent"] = 7
+        g["rent"]["index"] = {"kind": "none"}
+        g["sale"] = {"year": 2040, "price_factor": 1, "costs_percent": 2}
+        by = {r["key"]: r for r in R.sensitivitaet(g, d)}
+        self.assertEqual(list(by), ["followup", "vacancy", "price_factor", "price"])
+        self.assertEqual([(s["step"], s["value"], s["base"]) for s in by["followup"]["steps"]],
+                         [(-1, 3.0, False), (0, 4.0, True), (1, 5.0, False), (2, 6.0, False), (3, 7.0, False)])
+        cf = [s["cashflow_total"] for s in by["followup"]["steps"]]
+        self.assertEqual(cf, sorted(cf, reverse=True))                                          # dearer follow-up: less cash
+        self.assertEqual([(s["step"], s["base"]) for s in by["vacancy"]["steps"]], [(0, False), (5, False), (7, True), (10, False), (20, False)])
+        self.assertEqual([s["step"] for s in by["price_factor"]["steps"]], [0.5, 1.0, 3.0, 5.0])     # (1 − 4 and 1 − 2: 0.5 at least)
+        own_g = own(g)
+        for r in by.values():
+            self.assertEqual({k: [s for s in r["steps"] if s["base"]][0][k] for k in own_g}, own_g, r["key"])
+        # two loans ending: the row moves both, the rate itself cannot be shown; a loan without debt does not count
+        g["loans"].append(dict(g["loans"][0], name="Zweites", amount=100000, annuity_month=600, interest_percent=2.0, followup_rate_percent=None))
+        g["loans"].append(dict(g["loans"][0], name="Leer", amount=0))
+        st = {r["key"]: r for r in R.sensitivitaet(g, d)}["followup"]["steps"]
+        self.assertEqual([s["value"] for s in st], [None] * 5)
+        x = copy.deepcopy(g)
+        for l in x["loans"][:2]:
+            l["followup_rate_percent"] = (l["followup_rate_percent"] if l["followup_rate_percent"] is not None else l["interest_percent"]) + 2
+        self.assertEqual({k: st[3][k] for k in own_g}, own(x))
+        # a step the inputs do not allow: no figures for it, the others stand; wrong inputs: the error, as for the calculation
+        self.assertEqual(R._sens_figures({"purchase_price": -1}, d), {"irr": None, "irr_after_tax": None, "equity_multiple": None, "cashflow_total": None})
+        with self.assertRaises(ValueError):
+            R.sensitivitaet(dict(GA_EINGABEN, purchase_price=-1), d)
+
     def test_parity_with_spreadsheet(self):
         import realestate
         r = realestate.berechne(GA_EINGABEN, TODAY)
@@ -6571,6 +6632,37 @@ class FeatureTests(_AppBase):
             self.assertEqual(code, 409, partners)
             self.assertTrue(any(want in f["text"] for f in r["findings"] if f["severity"] == "error"), (want, r))
 
+    def test_sensitivity_on_request(self):
+        """The tab Vergleich asks for the sensitivity (sensitivity: true -- nothing else turns it on): computed with the inputs the
+        calculation uses (the area's partners included), its step as given = the calculation's own figures; wrong inputs: 400."""
+        self.login(); self.run_and_wait()
+        cfg = copy.deepcopy(self.app.config)
+        cfg["areas"] = [{"id": "p", "name": "Privat", "form": "private", "main_area": True, "accounts": [F.uid("priv") + " | Privat"]},
+                        {"id": "g", "name": "Alpha GbR", "form": "asset_partnership", "share": 0.5, "accounts": [F.uid("ga") + " | Alpha GbR"],
+                         "partners": [{"name": "Ich", "share_percent": 50, "tax_rate_percent": 20, "me": True}, {"name": "Bert", "share_percent": 50, "tax_rate_percent": 45}]}]
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        iid = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": "g"})[1]["property"]["id"]
+        inputs = dict(GA_EINGABEN, sale={"year": 2040, "costs_percent": 2})
+        plain = self.call("/api/properties/calculate", {"inputs": inputs, "id": iid, "without_months": True})[1]
+        self.assertNotIn("sensitivity", plain)
+        for asked in ("true", 1, "ja"):
+            self.assertNotIn("sensitivity", self.call("/api/properties/calculate", {"inputs": inputs, "id": iid, "sensitivity": asked})[1])
+        code, r = self.call("/api/properties/calculate", {"inputs": inputs, "id": iid, "without_months": True, "sensitivity": True})
+        self.assertEqual(code, 200)
+        self.assertEqual(r["figures"], plain["figures"])
+        self.assertEqual([x["key"] for x in r["sensitivity"]], ["vacancy", "rent", "appreciation", "price"])
+        for row in r["sensitivity"]:
+            base = [x for x in row["steps"] if x["base"]]
+            self.assertEqual(len(base), 1)
+            self.assertEqual((base[0]["irr"], base[0]["irr_after_tax"], base[0]["equity_multiple"]),
+                             (plain["figures"]["irr"], plain["figures"]["irr_after_tax"], plain["figures"]["equity_multiple"]), row["key"])
+            self.assertEqual(base[0]["cashflow_total"], round(sum(j["cashflow_pre_tax"] for j in plain["years"]), 2))
+        # the area's partners count: the scenario's own (41.4 % on the result) gives another IRR after tax
+        own = self.call("/api/properties/calculate", {"inputs": dict(inputs, partners_from_area=False), "id": iid, "sensitivity": True})[1]
+        self.assertNotEqual([x["irr_after_tax"] for x in own["sensitivity"][0]["steps"]], [x["irr_after_tax"] for x in r["sensitivity"][0]["steps"]])
+        code, r = self.call("/api/properties/calculate", {"inputs": dict(inputs, purchase_price=-5), "id": iid, "sensitivity": True})
+        self.assertEqual(code, 400); self.assertIn("error", r)
+
     def test_every_scenario_of_a_property_has_its_own_id(self):
         """Scenarios saved at any moment get ids of their own (count plus clock gave the second one the first one's id when
         it was saved 999 seconds later -- "Szenario löschen" then took both); one deleted, the next id is free again."""
@@ -9055,6 +9147,33 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual((pg.input_value("input[data-p='partners.0.name']"), pg.input_value("input[data-p='partners.1.share_percent']"), pg.input_value("input[data-p='partners.1.tax_rate_percent']")), ("Ich", "60", "42"))
                 pg.select_option("select[data-p='partners_from_area']", "true"); pg.wait_for_selector("#im-ges.im-ges-ro")
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_immobilie.png"), full_page=True)
+                # Vergleich: a variant of it, dearer and not saved yet -- both side by side (the variant as typed, tagged), the
+                # sensitivity of the variant below, its figure switched; back under Kalkulation the typed price still there
+                pg.once("dialog", lambda d: d.accept("Variante")); pg.click("#im-kalk-new")
+                until(pg, "(S.CFG.real_estate[0].calcs || []).length === 2 && IM.kalk === S.CFG.real_estate[0].calcs[1].id")
+                pg.wait_for_selector("input[data-p='purchase_price']"); pg.fill("input[data-p='purchase_price']", "1650000")
+                pg.click(".tabs button[data-t='compare']"); pg.wait_for_selector("[data-ex='properties.compare.scenarios'] table.im-cmp")
+                heads = [h.strip() for h in pg.eval_on_selector_all(".im-cmp thead th", "a => a.map(x => x.innerText)")]
+                self.assertEqual(heads[0], ""); self.assertTrue(heads[1].startswith("Basis") and "ungespeichert" not in heads[1], heads)
+                self.assertTrue(heads[2].startswith("Variante") and "ungespeichert" in heads[2], heads)
+                price = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Kaufpreis')")
+                self.assertEqual(price, ["Kaufpreis", "1.500.000 €", "1.650.000 €"])
+                # the assumptions as the calculation read them: an appreciation left empty is its default, as in the sensitivity
+                num = lambda x: float(x.replace("%", "").replace("\u00a0", "").strip().replace(".", "").replace(",", "."))
+                ap = pg.eval_on_selector_all(".im-cmp tbody tr", "a => a.map(r => [...r.cells].map(c => c.innerText.trim())).find(c => c[0] === 'Wertentwicklung p. a.')")
+                ap_base = pg.evaluate("[...document.querySelectorAll('.im-sens tr')].find(r => r.cells[0].innerText.startsWith('Wertentwicklung')).querySelector('td.base .small').innerText")
+                self.assertEqual(num(ap[2]), num(ap_base))
+                self.assertEqual(len(pg.query_selector_all(".im-cmp td.im-cur")), len(pg.query_selector_all(".im-cmp tbody tr:not(.im-cmp-h)")))
+                sens = pg.text_content("[data-ex='properties.compare.sensitivity']")          # (as written: the heading shows in capitals)
+                self.assertTrue(all(x in sens for x in ("Sensitivität: Variante", "Leerstand", "Kaufpreis", "Wertentwicklung p. a.")), sens)
+                self.assertEqual(len(pg.query_selector_all(".im-sens td.base")), len(pg.query_selector_all(".im-sens tr")))
+                self.assertIn("%", pg.inner_text(".im-sens td.base"))
+                pg.select_option("#im-sens-m", "equity_multiple"); until(pg, "document.querySelector('.im-sens td.base').innerText.includes('×')")
+                pg.select_option("#im-sens-m", "cashflow_total"); until(pg, "document.querySelector('.im-sens td.base').innerText.includes('€')")
+                pg.click(".tabs button[data-t='calc']"); pg.wait_for_selector("input[data-p='purchase_price']")
+                self.assertEqual(pg.input_value("input[data-p='purchase_price']"), "1650000")
+                pg.click("#im-kalk-save")
+                stored(pg, lambda: store.load("config.json")["real_estate"][0]["calcs"][1]["inputs"]["purchase_price"] == 1650000)
                 pg.click(".tabs button[data-t='years']"); pg.wait_for_timeout(500)
                 self.assertIn("Restschuld", pg.query_selector("#main").inner_text())
                 pg.click(".tabs button[data-t='documents']"); pg.wait_for_timeout(300)

@@ -806,6 +806,12 @@ input.depreciation { width:110px; text-align:right; font-variant-numeric:tabular
 table.plain.im-years { font-size:12px; } .im-years th, .im-years td { padding:4px; } table.plain.im-years th, table.plain.im-years th.num { white-space:normal; vertical-align:bottom; line-height:1.15; hyphens:manual; }          /* (the long headings carry their own break: im_k_*) */
 .im-years td.nowrap span { display:block; line-height:1.1; }          /* "(2 Mon.)" below its year */
 table.plain.im-years th:first-child, table.plain.im-years td:first-child { position:sticky; left:0; background:var(--head); z-index:1; } table.plain.im-years tr:hover td:first-child { background:var(--sub); }
+/* Vergleich: the scenarios side by side, the one chosen tinted; the sensitivity: each assumption on a row, its steps beside it */
+table.plain.im-cmp { font-size:12.5px; } .im-cmp th, .im-cmp td { padding:4px 8px; } .im-cmp td.num, .im-cmp th.num { min-width:92px; } .im-cmp th.num { white-space:normal; vertical-align:bottom; }
+.im-cmp .im-cur { background:var(--cur); } .im-cmp-h td { padding-top:12px; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+table.plain.im-cmp td:first-child, table.plain.im-sens th:first-child { position:sticky; left:0; background:var(--head); z-index:1; }
+table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td { padding:4px 8px; } .im-sens th { font-weight:500; text-align:left; white-space:nowrap; } .im-sens td { min-width:64px; } .im-sens td .small { font-size:11px; }
+.im-sens td.base { background:var(--accent-soft); font-weight:600; } .im-sens td.pos div:last-child { color:var(--pos); } .im-sens td.neg div:last-child { color:var(--neg); }
 .immo-form { display:grid; grid-template-columns:200px 1fr; gap:6px 12px; align-items:center; }
 .immo-form label { color:var(--muted); font-size:12.5px; display:flex; align-items:center; gap:2px; }
 .immo-form input, .immo-form select { width:100%; max-width:260px; padding:5px 8px; }

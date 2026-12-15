@@ -7052,8 +7052,11 @@ def make_handler(app: App):
                     raise ValueError(tr("s_objekt_eingaben_ungueltig"))
                 # (its property named: the partners of its area, as the report counts them)
                 im = next((x for x in app.config.get("real_estate") or [] if body.get("id") and str(x.get("id")) == str(body.get("id"))), None)
-                res = realestate.berechne(property_inputs(app.config, im, body.get("inputs") or {}), date.today())
+                eing = property_inputs(app.config, im, body.get("inputs") or {})
+                res = realestate.berechne(eing, date.today())
                 res.pop("months", None) if body.get("without_months") else None
+                if body.get("sensitivity") is True:                # (asked for by the tab Vergleich only: some twenty calculations)
+                    res["sensitivity"] = realestate.sensitivitaet(eing, date.today())
                 return self._json(200, res)
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("real_estate", [])

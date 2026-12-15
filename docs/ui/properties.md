@@ -159,6 +159,30 @@ Zinsen + Tilgung + Ausschüttung (AfA and Ergebnis are no payments: they only de
 minus repayments (repaid debt counts as wealth, so it adds). EK-Rendite = Vermögensaufbau ÷ (equity incl. closing costs +
 Vermögensaufbau of earlier years). Restschuld = debt left at year end.
 
+## properties.compare — Vergleich
+Tab Vergleich: every scenario of the property, computed by the same engine as Kalkulation when the tab opens – the one chosen with
+its inputs as they stand on screen (not saved yet: tag "ungespeichert"), the others as saved.
+
+### properties.compare.scenarios — Szenarien
+One column per scenario, in the menu's order (tinted: the one chosen; "aktiv": the active one). Annahmen: Kaufpreis; Gesamtinvestition
+and Eigenkapital inkl. NK as under Kennzahlen; Darlehen = sum of the loans; Zins Ø = the loans' starting interest weighted by amount;
+Nettokaltmiete / Monat at the start; Leerstand; Wertentwicklung p. a.; Verkauf bzw. Ende = the sale year, or the horizon's last year
+"(bewertet)" when the property is only valued there. Ergebnis: Bruttomietrendite to Break-even-Vermietung as under Kennzahlen;
+Cashflow kumuliert (Ende) = the yearly Cashflow summed to the last year (the proceeds not in it); Restschuld (Ende) and LTV (Ende) =
+debt left and debt ÷ value at the last year's end; the IRRs and Vervielfachung as under Rendite und Verkauf; Erlös nach Steuern =
+the proceeds less the tax on the sale. "–": no value, or the scenario cannot be computed (its error below the table).
+
+### properties.compare.sensitivity — Sensitivität
+For the scenario chosen: one assumption moves, all others stay; each cell = the figure picked above (IRR nach Steuern, IRR vor
+Steuern, Vervielfachung, or Cashflow vor Steuern, Summe = rent + costs + reserve + interest + repayments over the horizon – no
+tax, no distribution, no proceeds) with the step above it.
+Highlighted: the scenario's own value; green better, red worse than it. Rows: Anschlusszins – every loan whose fixed rate ends within
+the horizon, its follow-up rate (else its rate) −1 to +3 points (the rate itself when only one loan; never below 0); Leerstand 0, 5,
+10, 20 % and the given value; Mietsteigerung p. a. – the index's yearly rise or the fixed increase −2 to +2 points (not without
+indexation); Verkaufsfaktor ±2 and ±4 (at least 0.5) when one is given, else Wertentwicklung p. a. −2 to +2 points; Kaufpreis −10 %
+to +10 % – the loans stay, the equity and the closing costs change, with appreciation the value moves with it. "–": that step
+gives no figure (no own money, or the inputs do not allow it).
+
 ## properties.years — Jahrestabelle
 All years of the active scenario as saved, € with cents, coloured by sign only (so Restschuld shows green). Columns as in Erste
 Jahre, plus: Umlage (service charge advances, pass through); Kosten = non-recoverable costs only, Rücklage on its own; Tilgung and

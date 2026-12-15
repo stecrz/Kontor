@@ -288,6 +288,8 @@ const H = {
   immo_abziehbar: t('zinsen_nicht_abziehbarer_darlehen_z'),
   immo_ges: t('gesellschafter_mit_gewinnanteil_und_pe'),
   immo_ges_quelle: t('h_immo_ges_quelle'),
+  immo_vergleich: t('h_immo_vergleich'),
+  immo_sens: t('h_immo_sens'),
   immo_aussch: t('bei_positivem_ergebnis_schuettet_die'),
   immo_wert: t('angenommene_wertentwicklung_des_objekt'),
   immo_verkauf: t('optional_verkaufsjahr_fuer_die_irr'),
@@ -312,7 +314,7 @@ const H = {
   ums_export: t('h_ums_export'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -6305,10 +6307,11 @@ function vImmobilie(id) {
     ${invParts({accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []}, im.area, 'property:' + im.id, im.id, invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
   </div><div id="iv-err"></div></div>
-  <div class="tabs">${[['calc', t('kalkulation')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  <div class="tabs">${[['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['sollist', t('soll_ist')], ['result', t('ergebnis')], ['documents', t('dokumente') + (im.documents || []).length + ')']].map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
   else if (IM.tab === 'sollist') h += vImmoSollIst(d);
+  else if (IM.tab === 'compare') h += `<div id="im-cmp" data-ex="properties.compare"><div class="card"><div class="muted">${t('berechnung_laeuft')}</div></div></div>`;
   else if (IM.tab === 'result') h += invAccount(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)));
   else h += vImmoDokumente(im);
   return h;
@@ -6392,6 +6395,79 @@ function immoResultHtml(r) {
     <div class="card" style="margin-top:12px" data-ex="properties.calc.years"><h3>${t('erste_jahre')}</h3><div class="wrap auto"><table class="plain im-years"><thead><tr><th>${t('jahr_2')}</th><th class="num">${t('miete')}</th><th class="num">${t('kosten')}</th><th class="num">${t('zinsen')}</th><th class="num">${t('tilgung')}</th><th class="num">${t('afa')}</th><th class="num">${t('ergebnis')}</th><th class="num">${t('im_k_ausschuettung')}</th><th class="num">${t('im_k_cashflow')}</th><th class="num">${t('im_k_vermoegensaufbau')}</th><th class="num">${t('ek_rendite_2')}</th><th class="num">${t('im_k_restschuld')}</th></tr></thead><tbody>`
     + J.slice(0, 12).map(j => `<tr><td class="nowrap">${j.year}${j.months < 12 ? ' <span class="muted small">(' + j.months + ` ${t('mon_2')}</span>` : ''}</td><td class="num">${F0(j.rent)}</td><td class="num">${F0(j.costs + j.reserve)}</td><td class="num">${F0(j.interest)}</td><td class="num">${F0(j.repayment + j.special_repayment)}</td><td class="num">${F0(j.depreciation)}</td><td class="num ${j.result < 0 ? 'neg' : 'pos'}">${F0(j.result)}</td><td class="num">${F0(j.distribution)}</td><td class="num ${j.cashflow < 0 ? 'neg' : 'pos'}">${F0(j.cashflow)}</td><td class="num">${F0(j.wealth_build)}</td><td class="num">${j.return_on_equity == null ? '–' : FN(j.return_on_equity * 100, 1) + PCT}</td><td class="num">${F0(j.remaining_debt)}</td></tr>`).join('') + '</tbody></table></div></div>';
   return h;
+}
+// Vergleich: every scenario of the property side by side (the one chosen with what is typed into it, not saved yet), then the
+// sensitivity of the one chosen -- computed only here (some twenty calculations), never while typing
+async function immoCompare(im) {
+  const box = $('#im-cmp'); if (!box) return;
+  const kalks = im.calcs || [];
+  if (!kalks.length) { box.innerHTML = `<div class="note">${t('noch_keine_kalkulation_kalkulation_anl')}</div>`; return; }
+  const runs = await Promise.all(kalks.map(async k => {
+    const mine = k.id === IM.kalk && IM.edit, inputs = mine ? IM.edit : k.inputs || {};
+    try { return {k, changed: !!mine && JSON.stringify(IM.edit) !== JSON.stringify(k.inputs || null),
+                  r: await api('/api/properties/calculate', {inputs, id: im.id, without_months: true, sensitivity: k.id === IM.kalk})}; }
+    catch (e) { return {k, err: e.message}; }
+  }));
+  if (!$('#im-cmp') || IM.tab !== 'compare') return;                  // (gone elsewhere meanwhile)
+  $('#im-cmp').innerHTML = immoCompareHtml(runs);
+  bindImmoCompare(runs);
+}
+const IM_PCT = x => x == null ? '–' : FN(x * 100) + PCT, IM_EUR = x => x == null ? '–' : F0(x) + ' €';
+function immoCompareHtml(runs) {
+  const last = r => r.years[r.years.length - 1] || {};
+  const rate = i => { const ls = (i.loans || []).filter(l => +l.amount > 0), sum = ls.reduce((a, l) => a + +l.amount, 0);
+    return sum ? FN(ls.reduce((a, l) => a + +l.amount * (+l.interest_percent || 0), 0) / sum) + PCT : '–'; };
+  // [label, value of a run, tooltip] -- a heading: [label]; the assumptions as the calculation read them (x.r.inputs: a default filled in)
+  const rows = [[t('im_annahmen')],
+    [t('im_kaufpreis'), x => IM_EUR(x.r.figures.purchase_price)], [t('gesamtinvestition'), x => IM_EUR(x.r.figures.total_investment)],
+    [t('eigenkapital_inkl_nk'), x => IM_EUR(x.r.figures.equity_incl_costs)], [t('im_darlehen'), x => IM_EUR(x.r.figures.loans)],
+    [t('im_zins_avg'), x => rate(x.r.inputs)], [t('im_nkm'), x => IM_EUR((x.r.inputs.rent || {}).net_rent_month)],
+    [t('im_sens_vacancy'), x => FN(+(x.r.inputs.rent || {}).vacancy_percent || 0) + PCT],
+    [t('im_sens_appreciation'), x => FN(+x.r.inputs.appreciation_percent || 0) + PCT],
+    [t('im_verkauf_ende'), x => x.r.figures.exit_year ? x.r.figures.exit_year + (x.r.figures.sold ? '' : ` (${t('im_bewertet')})`) : '–'],
+    [t('ergebnis')],
+    [t('bruttomietrendite'), x => IM_PCT(x.r.figures.gross_rental_yield)], [t('nettomietrendite'), x => IM_PCT(x.r.figures.net_rental_yield)],
+    ['Cash-on-Cash', x => IM_PCT(x.r.figures.cash_on_cash), t('im_tip_coc')], [t('cashflow_jahr_1'), x => IM_EUR(x.r.figures.cashflow_year1)],
+    [t('dscr_jahr_1'), x => x.r.figures.dscr_year1 == null ? '–' : FN(x.r.figures.dscr_year1), t('im_tip_dscr')],
+    [t('im_break_even'), x => IM_PCT(x.r.figures.break_even_occupancy), t('im_tip_break_even')],
+    [t('im_cf_kum_ende'), x => IM_EUR(last(x.r).cashflow_cumulative)], [t('im_restschuld_ende'), x => IM_EUR(last(x.r).remaining_debt)],
+    [t('im_ltv_ende'), x => IM_PCT(last(x.r).ltv), t('im_tip_ltv')],
+    [t('im_irr_vor'), x => IM_PCT(x.r.figures.irr), t('im_tip_irr', t('im_verkauf_ende'))], [t('im_irr_nach'), x => IM_PCT(x.r.figures.irr_after_tax), t('im_tip_irr_nach')],
+    [t('im_irr_ohne'), x => IM_PCT(x.r.figures.irr_unlevered), t('im_tip_irr_ohne')],
+    [t('im_vervielfachung'), x => x.r.figures.equity_multiple == null ? '–' : FN(x.r.figures.equity_multiple) + '×', t('im_tip_vervielfachung')],
+    [t('im_erloes_nach_st'), x => IM_EUR(x.r.figures.net_sale_proceeds_after_tax), t('im_tip_erloes_nach')]];
+  const head = runs.map(x => `<th class="num${x.k.id === IM.kalk ? ' im-cur' : ''}">${esc(x.k.name || '')}${x.k.active ? ` <span class="tag">${t('aktiv')}</span>` : ''}${x.changed ? ` <span class="tag warn" title="${esc(t('im_ungespeichert_tip'))}">${t('im_ungespeichert')}</span>` : ''}</th>`).join('');
+  let h = `<div class="card" data-ex="properties.compare.scenarios"><h3>${t('im_szenarien')}${hq('immo_vergleich')}</h3><div class="wrap auto"><table class="plain im-cmp"><thead><tr><th></th>${head}</tr></thead><tbody>`;
+  for (const [l, f, tip] of rows) {
+    if (!f) { h += `<tr class="im-cmp-h"><td colspan="${runs.length + 1}">${l}</td></tr>`; continue; }
+    h += `<tr><td${tip ? ` class="tipped" tabindex="0" data-tip="${esc(tip)}"` : ''}>${l}</td>${runs.map(x => `<td class="num${x.k.id === IM.kalk ? ' im-cur' : ''}"${x.err ? ` title="${esc(x.err)}"` : ''}>${x.err ? '–' : f(x)}</td>`).join('')}</tr>`;
+  }
+  h += `</tbody></table></div>${runs.filter(x => x.err).map(x => `<div class="error small">${esc(x.k.name || '')}: ${esc(x.err)}</div>`).join('')}</div>`;
+  const cur = runs.find(x => x.k.id === IM.kalk && x.r);
+  if (cur && (cur.r.sensitivity || []).length) h += immoSensHtml(cur);
+  return h;
+}
+const IM_SENS = [['irr_after_tax', 'im_irr_nach'], ['irr', 'im_irr_vor'], ['equity_multiple', 'im_vervielfachung'], ['cashflow_total', 'im_sens_cf']];
+function immoSensHtml(cur) {
+  const m = IM.sens || 'irr_after_tax', rows = cur.r.sensitivity, n = Math.max(...rows.map(r => r.steps.length));
+  const val = v => v == null ? '–' : m === 'equity_multiple' ? FN(v) + '×' : m === 'cashflow_total' ? F0(v) + ' €' : FN(v * 100) + PCT;
+  const short = v => FN(v, [0, 1, 2].find(d => Math.abs(v * 10 ** d - Math.round(v * 10 ** d)) < 1e-6) ?? 2);   // 5 %, 2,5 %, 2,25 %
+  const sign = x => (x > 0 ? '+' : x < 0 ? '−' : '±') + short(Math.abs(x));
+  // the step as the trade says it: a rate itself where it is one (else its move in points), a factor, the price's move in %
+  const step = (r, st) => r.unit === 'factor' ? short(st.value) + '×' : r.key === 'price' ? sign(st.step) + PCT
+    : st.value != null ? short(st.value) + PCT : t('im_pp', sign(st.step));
+  let h = `<div class="card" style="margin-top:12px" data-ex="properties.compare.sensitivity"><h3>${t('im_sensitivitaet', esc(cur.k.name || ''))}${hq('immo_sens')}</h3>
+    <div class="row tight"><label class="chk small">${t('im_sens_kennzahl')} <select id="im-sens-m">${IM_SENS.map(([k, l]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${t(l)}</option>`).join('')}</select></label></div>
+    <div class="wrap auto"><table class="plain im-sens"><tbody>`;
+  for (const r of rows) {
+    const base = (r.steps.find(x => x.base) || {})[m];
+    h += `<tr><th>${t(`im_sens_${r.key}`)}</th>` + r.steps.map(st => { const v = st[m], cls = st.base ? 'base' : v == null || base == null || Math.abs(v - base) < 1e-9 ? '' : v > base ? 'pos' : 'neg';
+      return `<td class="num ${cls}"><div class="small muted">${step(r, st)}</div><div>${val(v)}</div></td>`; }).join('') + '<td></td>'.repeat(n - r.steps.length) + '</tr>';
+  }
+  return h + `</tbody></table></div></div>`;
+}
+function bindImmoCompare(runs) {
+  const s = $('#im-sens-m'); if (s) s.addEventListener('change', () => { IM.sens = s.value; const cur = runs.find(x => x.k.id === IM.kalk && x.r); const card = $('[data-ex="properties.compare.sensitivity"]'); if (cur && card) { card.outerHTML = immoSensHtml(cur); bindImmoCompare(runs); } });
 }
 // drawn at the width of its card (immoChartFit): as one picture of 560 px scaled down, its axes stood at 6 px at the iPhone
 function immoChart(J, W = 560) {
@@ -6500,6 +6576,7 @@ function bindImmo(main) {
   const im = immoOf(id); if (!im) return;
   const tk = $('#im-take', main); if (tk) tk.addEventListener('click', () => take(id, tk.dataset.cat, tk));
   $$('.tabs button[data-t]', main).forEach(b => b.addEventListener('click', () => { IM.tab = b.dataset.t; route(); }));
+  if (IM.tab === 'compare') immoCompare(im);
   const del = $('#im-del', main); if (del) del.addEventListener('click', async () => { if (!confirm(t('objekt_2') + im.name + t('mit_allen_kalkulationen_loeschen'))) return; try { await api('/api/properties', {action: 'delete', id, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); } });
   // its fields: saved with every change (leaving a field, a switch, a choice)
   for (const [sel, f] of [['#im-name', 'name'], ['#im-bereich', 'area'], ['#im-kat', 'category'], ['#im-konto', 'property_account'], ['#im-plan', 'in_planning'], ['#im-notiz', 'notes']]) {
