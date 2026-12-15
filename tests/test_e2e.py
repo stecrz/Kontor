@@ -5416,7 +5416,7 @@ class DemoTests(_AppBase):
         d = self._demo()
         code, st = self.call("/api/assistant/status")
         self.assertEqual(code, 200)
-        self.assertEqual(sorted(st), ["busy", "dictation", "job", "local", "question_limit", "ready", "server", "settings", "speech_early", "tools"])
+        self.assertEqual(sorted(st), ["busy", "dictation", "job", "job_conv", "local", "question_limit", "ready", "server", "settings", "speech_early", "tools"])      # (job_conv: the conversation of the demo's own answer running now)
         self.assertEqual(sorted(st["settings"]), sorted(MA.assistant_mod.DEMO_SETTINGS)); self.assertEqual(sorted(st["server"]), ["state", "tps"])
         self.assertTrue(st["ready"] and st["settings"]["enabled"]); self.assertEqual(st["settings"]["rights"], real.settings()["rights"])
         full = real.status(True)

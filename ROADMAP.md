@@ -247,6 +247,12 @@ anhängen – nie löschen.
   „Kurz erklären“ bekommt einen eigenen kurzen Systemtext und nur die drei Werkzeuge, die sagen, was eine Stelle ist (rund ein
   Viertel des Umfangs). Der größte Hebel bleibt das Modell: Qwen3.6 35B-A3B liest und schreibt um ein Vielfaches schneller –
   wählt der Nutzer selbst (Kontor wechselt nie von selbst). (umgesetzt in 3.18.114)
+- **Assistent: eine laufende Antwort geht nie verloren** (Nutzer, 2026-12-14): Öffnet er den Assistenten, steht die laufende
+  Antwort da, mit ihrem bisherigen Stand; kommt er in einen neuen Chat, steht sie unter Verläufe oben („arbeitet“), auch bevor sie
+  gespeichert ist. Ein neuer Chat, ein anderer Verlauf, Schließen, Sperren, Zuklappen des Macs oder Neuladen beenden sie nicht –
+  nur ■ in ihr oder das Löschen ihrer Unterhaltung. Grund: Nach dem Sperren war das Fenster leer, die Unterhaltung erst nach ihrem Ende wieder unter Verläufe, und eine
+  neue Frage beendete die „verwaiste“ Antwort ohne Klick („Gestoppt“). Folge: Eine neue Frage geht erst, wenn die laufende fertig ist
+  (die Meldung nennt sie) – Kontor rechnet ohnehin nur eine Antwort zugleich. (umgesetzt in 3.18.131)
 - **Assistent: was die drei Denkstufen heißen** (Nutzer, 2026-12-14): Keine Stufe macht das Modell schlechter, als es sein muss –
   sie unterscheiden sich im Aufwand. „Schnell“ antwortet schnell. „Gründlich“ darf auch sehr lange dauern; dort zählt, möglichst
   fehlerfrei zu sein: maximale Intelligenz, maximaler Kontext, Erinnerung, viel Bezug. „Ausgewogen“ ist das Mittelding: denkt kurz

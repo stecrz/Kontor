@@ -679,6 +679,7 @@ body.as-page .as-head { border-bottom:0; padding:0 10px 4px 16px; } body.as-page
 .as-hi-open:hover { filter:none; } .as-hi-t { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; } .as-hi-m { font-size:11.5px; color:var(--muted); }
 .as-hi-del { flex:none; color:var(--muted); opacity:0; } .as-hi:hover .as-hi-del, .as-hi-del:focus-visible { opacity:1; } .as-hi-del:hover { color:var(--neg); }
 @media (hover: none) { .as-hi-del { opacity:1; } }
+.as-hi-m .spin { width:9px; height:9px; border-width:1.5px; margin-right:4px; vertical-align:-1px; } .as-hi.run .as-hi-m { color:var(--accent); }
 .as-hist-h { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 2px 8px 10px; min-height:28px; } .as-hist-h b { font-size:13px; }
 .as-hist-h .as-hi-all { color:var(--neg); } .as-hist-off { padding:0 10px 8px; } .as-hist .as-empty { padding:4px 10px; }
 .as-hb .as-hist-btn.on { color:var(--accent-fg); background:var(--accent-soft); }

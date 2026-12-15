@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.131 (2026-12-15 01:54)
+- KI-Assistent: Eine laufende Antwort geht nicht mehr verloren – beim Öffnen des Assistenten, nach dem Sperren, Zuklappen oder Neuladen ist sie wieder da und läuft weiter; unter Verläufe steht sie oben mit „arbeitet“
+- KI-Assistent: „Neu“ und ein anderer Verlauf beenden die laufende Antwort nicht mehr; eine neue Frage wartet, bis sie fertig ist, statt sie still zu stoppen (Ursache des unerwarteten „Gestoppt“)
+- KI-Assistent: ■ stoppt nur die gezeigte Antwort – das Schließen einer Kurzerklärung trifft den Chat nicht mehr
+
 ## 3.18.130 (2026-12-15 01:29)
 - Investitionen: Vergleich – alle Szenarien einer Immobilie nebeneinander, Annahmen und Ergebnis
 - Investitionen: Sensitivität – wie sich die Rendite mit Anschlusszins, Leerstand, Mietsteigerung, Wertentwicklung oder Kaufpreis ändert

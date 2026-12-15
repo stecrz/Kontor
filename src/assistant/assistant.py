@@ -408,7 +408,6 @@ NAMES_SYSTEM = "\n".join([
 SPEECH_IDLE_MINUTES = 5                            # the speech model ends when nothing was dictated for that long
 KEEP_RETRY_SECONDS = 300                           # "never" idle: a model that ended by itself is started again at the earliest then
 EMBED_RETRY = 600                                  # seconds: the model for finding by meaning failed to start -- not tried again before
-ORPHAN_SECONDS = 8                                 # the page asks for news every second while it listens
 CHAT_DIR = "chats"                                 # saved conversations: in a folder of Kontor's data folder (encrypted) ...
 CHATS_FILE = CHAT_DIR + "/assistant-chats.json"    # ... their list ...
 CHAT_FILE = CHAT_DIR + "/assistant-chat-%s.json"   # ... and each one in a file of its own
@@ -664,6 +663,7 @@ class Job:
         self.stopped_at_card = False                  # ... or the answer was stopped while that card waited (nothing made)
         self.click_local = True                       # ... and whether that click came from this Mac or an added iPhone (categories: written at once there)
         self.started = time.time()
+        self.at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")      # when it was asked (shown with the question, and as the time of its conversation while it runs)
         self.idle = 0.0                               # seconds a card waited for the user's click (not part of how long the answer took)
         self.polled = time.time()                     # when the page last asked for news
         self.used: List[str] = []                     # tools used (for the log: names only)
@@ -675,6 +675,9 @@ class Job:
         self.turn: List[dict] = []                    # the question being answered and what was read for it (a note forgotten meanwhile leaves it too)
         self.gave: set = set()                        # notes Kontor named with this question ("noted: ...", "already noted: ..."): not given again with it
         self.offer_notes = False                      # asked from an iPhone: a note waits for the click on it (confirmed there with Face ID), nothing is forgotten
+        self.filed = False                            # its question and answer are in its conversation now (being saved): no longer shown as running
+        self.asked: Optional[dict] = None             # the question as the page showed it ({text, refs, files}: names only) -- a page that lost it (locked,
+                                                      # loaded anew, another conversation opened) shows it again with the answer so far (Assistant.chat)
 
     def emit(self, type_: str, **data) -> None:
         with self.cv:
@@ -883,7 +886,7 @@ class Assistant:
         ai = self.ai.status()
         ready = bool(ai["runtime"]["installed"] and any(m["id"] == st["model"] and m["installed"] for m in ai["models"]))
         out = {"settings": st, "ready": ready, "local": local, "busy": bool(self.job and not self.job.done), "question_limit": question_limit(st["context"]),
-               "job": self.job.id if self.job and not self.job.done else "", "server": ai["server"], "tools": self.tool_list(st),
+               "job": self.job.id if self.job and not self.job.done else "", "job_conv": (self._live() or (None, {"id": ""}))[1]["id"], "server": ai["server"], "tools": self.tool_list(st),
                "dictation": bool(ai["runtime"]["installed"] and any(m["installed"] for m in ai["speech"])), "speech_early": self.speech_early()}
         if self.peer is not None or getattr(self.app, "DEMO", False):
             # the demo: only what its panel needs (is the assistant on and ready, its rights, the effort, dictating) -- nothing
@@ -1538,21 +1541,24 @@ class Assistant:
         with self.files_lock:
             self.files.clear()
 
-    def stop(self) -> None:
+    def stop(self, job_id: str = "") -> None:
+        """Ends the answer being written -- job_id: only that one (the page names the answer it shows: a "Stop" from a page
+        that shows another, or an older one, never ends the answer running now)."""
         j = self.job
-        if j is not None and not j.done:
+        if j is not None and not j.done and (not job_id or job_id == j.id):
             j.cancel.set()                               # first the mark (the cut connection is then a stop, not an error)
             pj = self.peer.job if self.peer is not None else None
             if pj is None or pj.done:                    # the demo: an answer of the real Kontor on the shared model is not cut
                 self.ai.abort()
 
     def reset(self) -> None:
-        j = self.job
-        if not (j is not None and not j.done and j.noting):      # (an answer that is over, only the look at what to remember still runs: it may finish)
-            self.stop()
+        """A new conversation on screen -- an answer still running goes on in its own (listed as running under Verläufe, opened
+        again there or by itself when the panel opens; only "Stop" ends it -- and keeps the files given in it)."""
         self.conv = _new_conv()
+        live = self._live()
         with self.files_lock:
-            self.files.clear()
+            for k in [k for k, f in self.files.items() if live is None or f["conv"] != live[1]["id"]]:
+                self.files.pop(k)
 
     # -- receipts and tables given in the panel --------------------------------------------------------------------------------
     # A PDF or a picture the user drops into the panel: kept in memory (never in a file, the log, a saved conversation or a
@@ -1901,15 +1907,50 @@ class Assistant:
                     idx[cid] = self._chat_meta(rec) if rec else {"broken": True}
                 self.app.store.save(CHATS_FILE, idx)
         out = [dict(v, id=k) for k, v in idx.items() if isinstance(v, dict) and not v.get("broken")]
-        return sorted(out, key=lambda c: (c.get("updated") or "", c["id"]), reverse=True)
+        out = sorted(out, key=lambda c: (c.get("updated") or "", c["id"]), reverse=True)
+        live = self._live()
+        if live is None:
+            return out
+        j, conv = live                                   # the conversation an answer runs in: always at the top, also before it is saved
+        had = next((c for c in out if c["id"] == conv["id"]), None)
+        row = dict(had or {"created": conv.get("created") or j.at}, id=conv["id"], title=_live_title(j), updated=j.at, running=True,
+                   questions=sum(1 for m in conv.get("turns") or [] if isinstance(m, dict) and m.get("role") == "user") + 1)
+        return [row] + [c for c in out if c is not had]
+
+    def _live(self) -> Optional[Tuple["Job", dict]]:
+        """The answer running now and its conversation (also while Kontor still looks at what to remember of it: the conversation
+        is saved only after that) -- None when none runs, or it is a quick explanation (in no conversation), or its conversation
+        was deleted meanwhile."""
+        j = self.job
+        if j is None or j.done or j.filed or not j.chat or j.conv is None or j.conv.get("deleted") or not _CHAT_ID.fullmatch(str(j.conv.get("id") or "")):
+            return None
+        return j, j.conv
 
     def chat(self, cid: str) -> Optional[dict]:
-        """One saved conversation to show again; entries that can no longer be taken back (Kontor was restarted) say so."""
+        """One saved conversation to show again; entries that can no longer be taken back (Kontor was restarted) say so. The one
+        an answer runs in (saved or not yet): as it is in memory, with the question being answered ("live": the page fetches
+        the answer so far and what follows from the answer's events, from its first)."""
+        live = self._live()
+        if live is not None and live[1]["id"] == cid:
+            j, conv = live
+            rec = {"id": cid, "title": _live_title(j), "created": conv.get("created") or j.at, "updated": j.at,
+                   "turns": json.loads(json.dumps(conv.get("turns") or [], ensure_ascii=False))}
+            return dict(self._chat_meta(rec), id=cid, turns=self._shown_again(rec["turns"]),
+                        live=dict({"job": j.id, "at": j.at}, **(j.asked or {"text": ""})))
+        j = self.job
+        if j is not None and not j.done and j.filed and j.conv is not None and j.conv.get("id") == cid and not j.conv.get("deleted"):
+            rec = {"title": j.conv.get("title"), "created": j.conv.get("created") or j.at, "updated": j.at,      # (being saved this moment: as it is in memory)
+                   "turns": json.loads(json.dumps(j.conv.get("turns") or [], ensure_ascii=False))}
+            return dict(self._chat_meta(rec), id=cid, turns=self._shown_again(rec["turns"]))
         with self.chat_lock:
             rec = self._chat_read(cid)
         if rec is None:
             return None
-        for m in rec["turns"]:
+        return dict(self._chat_meta(rec), id=cid, turns=self._shown_again(rec["turns"]))
+
+    def _shown_again(self, turns: list) -> list:
+        """A conversation's turns to show again: notes as the memory holds them now, entries that can no longer be taken back marked."""
+        for m in turns:
             for p in (m.get("parts") or []) if isinstance(m, dict) else []:
                 if isinstance(p, dict) and p.get("k") == "entry" and p.get("state") == "done" and p.get("id") not in self.undo:
                     p["fixed"] = True
@@ -1925,12 +1966,13 @@ class Assistant:
                 if isinstance(p, dict) and p.get("k") == "basis":         # the notes it rested on, as they are now: what was forgotten since is not shown again
                     now = [(x, self.memory.get(str(x.get("id") or ""))) for x in p.get("notes") or [] if isinstance(x, dict)]
                     p["notes"] = [dict(x, text=n["text"]) for x, n in now if n is not None]
-        return dict(self._chat_meta(rec), id=cid, turns=rec["turns"])
+        return turns
 
     def _chat_add(self, conv: dict, question: str, job: Job, refs: Optional[list] = None, files: Optional[list] = None) -> None:
         """A question (with what it referred to, the names of the receipts given with it -- never the files) and its answer, as
         the page showed them, to the conversation -- and saved, while the setting is on."""
         turns = conv.setdefault("turns", [])
+        job.filed = True                                 # (from here on its conversation holds it: Verläufe and the page take it from there)
         turns += [dict({"role": "user", "text": question[:CHAT_TEXT]}, **({"refs": refs} if refs else {}),
                        **({"files": [{"name": f["name"]} for f in files]} if files else {})), _shown(job.events)]
         del turns[:max(0, len(turns) - CHAT_TURNS)]
@@ -5553,13 +5595,12 @@ class Assistant:
                 self.ai.abort()
             with old.cv:
                 old.cv.wait_for(lambda: old.done, 5)
-        if old is not None and not old.done and time.time() - old.polled > ORPHAN_SECONDS:
-            self.stop()                                  # an answer nobody listens to any more (the page was loaded anew): ended
-            with old.cv:
-                old.cv.wait_for(lambda: old.done, 5)
         with self.lock:
+            # one answer at a time -- one nobody looks at any more (the page locked, loaded anew, another conversation opened)
+            # goes on all the same: it is never ended for the next question; the page opens it again (Verläufe, chat)
             if self.job is not None and not self.job.done:
-                raise ValueError(tr("s_ki_antwortet_gerade"))
+                name = _live_title(self.job)
+                raise ValueError(tr("s_ki_antwortet_in") % name if name else tr("s_ki_antwortet_gerade"))
             job = self.job = Job()
         try:                                             # whatever fails from here: the question is over, the next one can be asked
             self.set_page(body.get("page"), st)
@@ -5592,6 +5633,8 @@ class Assistant:
                    "notice": may_note,                        # (asked from a device that may only look: nothing is noted or forgotten; "offer": see job.offer_notes)
                    "refs": _refs(body.get("refs")), "files": [self._file_info(f) for f in self._given(body.get("files"), self.conv, kept)]}
             job.offer_notes = may_note == "offer"
+            job.asked = dict({"text": q[:CHAT_TEXT]}, **({"refs": ctx["refs"]} if ctx["refs"] else {}),
+                             **({"files": [{"name": f["name"]} for f in ctx["files"]]} if ctx["files"] else {}))
             if not q and not ctx["files"]:
                 raise ValueError(tr("s_ki_frage_fehlt"))
             if any(f.get("sheets") and f["type"] != "CSV" for f in ctx["files"]):
@@ -6498,6 +6541,13 @@ def _title(turns: list) -> str:
     given = ", ".join(str(f.get("name") or "") for f in first.get("files") or [] if isinstance(f, dict))
     q = re.sub(r"\s+", " ", (str(refs[0]["label"]) + ": " if refs else "") + (str(first.get("text") or "") or given)).strip()          # what it referred to first (a file alone: its name)
     return q if len(q) <= 80 else q[:79].rstrip() + "…"
+
+
+def _live_title(job: Optional["Job"]) -> str:
+    """The name of the conversation an answer runs in, as Verläufe lists it ("" for a quick explanation: it is in none)."""
+    if job is None or not job.chat or job.conv is None:
+        return ""
+    return str(job.conv.get("title") or _title([dict({"role": "user"}, **(job.asked or {}))]))
 
 
 def _shown(events: List[dict]) -> dict:

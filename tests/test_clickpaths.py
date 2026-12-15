@@ -580,7 +580,7 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "zurück/vor": 0}
+                      "laufende Antwort zurückgeholt": 0, "zurück/vor": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1646,6 +1646,7 @@ class Walk:
                     "zu" if was else "auf", "" if self.mobile else ", %d ms gedrückt" % hold, abs(moved), "tiefer" if moved >= 0 else "höher"))
                 break
             self.count["Gedanken auf-/zugeklappt"] += 1
+        self.leave_running(secs)
         if not self.until("!AS.busy", secs + 15):
             self.problem("die Antwort kommt nicht"); self.js("asStop()")
         elif self.js("asText(AS.msgs[AS.msgs.length - 1])") != "Fertig.":
@@ -1654,6 +1655,32 @@ class Walk:
             self.problem("die Gedanken zeigen ** statt fett")                 # every fifth word the model marked bold
         if self.settle():
             self.check()
+
+    def leave_running(self, secs):
+        """Now and then, while the answer is still written (drawn from a stream of its own: every other case walks as it did): a new
+        conversation -- the running one stays, at the top of Verläufe as "arbeitet", and opened there it goes on with what it had;
+        or the panel closed while the page lost it (as after a lock or loading anew) -- opened again, it is there by itself."""
+        how = random.Random("leave %d %d" % (self.c.seed, self.n)).choice(("", "", "neu", "verloren"))
+        if not how or not self.js("AS.busy && !!AS.job"):
+            return
+        job = self.js("AS.job")
+        if how == "neu":
+            self.note("Neue Unterhaltung, während er antwortet; zurück über Verläufe")
+            self.pg.click(".as-new")
+            if not self.until("AS.msgs.length === 0 && !AS.busy", 4):
+                return self.problem("„Neu“ leert die Unterhaltung nicht")
+            self.pg.click(".as-hist-btn")
+            if not self.until("!!document.querySelector('.as-hi.run .as-hi-open')", 6):
+                return self.problem("die laufende Antwort fehlt unter Verläufe")
+            self.pg.click(".as-hi.run .as-hi-open")
+        else:
+            self.note("Fenster zu, Seite verliert die Antwort, wieder auf")
+            self.js("asShow(false)"); self.pg.wait_for_timeout(150)
+            self.js("Object.assign(AS, {gen: AS.gen + 1, msgs: [], job: null, busy: false, conv: '', list: false})")
+            self.js("asShow(true)")
+        if not self.until("AS.job === %s && AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === 'muse %d'" % (json.dumps(job), secs), 8):
+            return self.problem("die laufende Antwort kommt nicht zurück (%s)" % how)
+        self.count["laufende Antwort zurückgeholt"] += 1
 
     def do_save(self):
         """⌘S on the booking rules: nothing changed -- nothing saved (and not the browser's "save page"); a change -- saved."""

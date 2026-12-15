@@ -6068,8 +6068,8 @@ def make_handler(app: App):
                     # on it, which Face ID confirms; from a device that may only look nothing is noted or forgotten
                     note = True if mac else "offer" if may_change else False
                     return self._json(200, a.ask(body, may_note=note))
-                if path == "/api/assistant/stop":
-                    a.stop()
+                if path == "/api/assistant/stop":                # the answer the page shows (job: its number -- none: the one running now)
+                    a.stop(str(body.get("job") or "")[:40])
                     return self._json(200, {"ok": True})
                 if path == "/api/assistant/reset":
                     a.reset()

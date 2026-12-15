@@ -3090,11 +3090,54 @@ class Tools(_Assist):
         self.assertLess(len(text_of(evs)), 2000)
         self.assertEqual(self.a.conv["messages"], [])                                 # an answer cut off stays out of the conversation
         self.assertEqual(text_of(self.ask("danach")), "Antwort: danach")              # and the next question works
-        # an answer nobody listens to any more (the page was loaded anew) does not block the next question
+        # an answer nobody listens to any more (the page locked or loaded anew, another conversation opened) goes on -- never
+        # ended for the next question, which says what it waits for; Verläufe lists it at the top as running, the status names
+        # its conversation, and it opens with its question and the answer so far (its events once more from the first). A new
+        # conversation and a "Stop" for another answer leave it running; only a "Stop" for it ends it.
         r = self.a.ask({"question": "slow"})
-        events(self.a, r["job"], until="delta")
-        self.a.job.polled -= 60
+        before = events(self.a, r["job"], until="delta")
+        self.a.job.polled -= 600
+        with self.assertRaises(ValueError) as e:
+            self.a.ask({"question": "neu geladen"})
+        self.assertEqual(str(e.exception), A.tr("s_ki_antwortet_in") % "slow")
+        with self.assertRaises(ValueError) as e:
+            self.a.ask({"question": "kurz", "quick": True})                     # (a quick explanation too)
+        self.assertIn("slow", str(e.exception))
+        self.a.reset(); self.a.stop("0123456789abcdef")
+        self.assertFalse(self.a.job.done)
+        top = self.a.chats()[0]
+        self.assertEqual((top["id"], top.get("running"), top["title"], top["questions"], top["updated"]), (r["conversation"], True, "slow", 1, self.a.job.at))
+        self.assertEqual(self.a.status(True)["job_conv"], r["conversation"])
+        c = self.a.chat(r["conversation"])
+        self.assertEqual((c["live"]["job"], c["live"]["text"], c["live"]["at"], c["turns"]), (r["job"], "slow", self.a.job.at, []))
+        again = self.a.poll(r["job"], 0)["events"]
+        self.assertTrue(text_of(again).startswith(text_of(before)), (text_of(again)[:80], text_of(before)[:80]))
+        self.assertIsNone(self.a.chat("0123456789abcdef"))
+        self.a.stop(r["job"])
+        self.assertEqual(events(self.a, r["job"])[-1]["type"], "stopped")
+        self.assertFalse(any(x.get("running") for x in self.a.chats()))
+        self.assertEqual(self.a.status(True)["job_conv"], "")
+        self.assertNotIn("live", self.a.chat(r["conversation"]))                # saved as it ended
         self.assertEqual(text_of(self.ask("neu geladen")), "Antwort: neu geladen")
+        # a file given with it stays while it runs, also after "Neu" (its tools still read it); over, "Neu" takes it from memory
+        fid = self.a.attach("werte.csv", "Konto;Betrag\nDepot;1,00\n".encode())["id"]
+        r = self.a.ask({"question": "slow", "files": [fid], "conversation": ""})
+        events(self.a, r["job"], until="delta")
+        self.a.reset()
+        self.assertIn(fid, self.a.files)
+        # its question and answer filed in the conversation (being saved that moment): no longer running, opened without "live"
+        self.a.job.filed = True
+        self.assertFalse(any(x.get("running") for x in self.a.chats())); self.assertEqual(self.a.status(True)["job_conv"], "")
+        self.assertNotIn("live", self.a.chat(r["conversation"]))
+        self.a.job.filed = False
+        self.a.stop(r["job"]); events(self.a, r["job"])
+        self.a.reset()
+        self.assertNotIn(fid, self.a.files)
+        # a quick explanation is in no conversation: none listed running, none to open
+        r = self.a.ask({"question": "slow", "quick": True})
+        events(self.a, r["job"], until="delta")
+        self.assertEqual((self.a.status(True)["job_conv"], [x for x in self.a.chats() if x.get("running")]), ("", []))
+        self.a.stop(r["job"]); events(self.a, r["job"])
 
     def test_conversation(self):
         self.ask("erste Frage")
@@ -7940,6 +7983,37 @@ class Browser(unittest.TestCase):
                 self.assertFalse(pg.evaluate("REC.on || REC.busy")); self.assertEqual(pg.evaluate("window.__mics.filter(s => s.getTracks().some(t => t.readyState === 'live')).length"), 0)
                 self.assertFalse(pg.evaluate("(() => { const r = document.querySelector('#assist').getBoundingClientRect(); return r.width > 0 && r.height > 0; })()"))
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); T.wait_shell(pg)
+                # an answer running while the page is locked goes on and is there again after the sign-in (so too when the page is
+                # loaded anew); "Neu" and a stop for no answer shown leave it running -- Verläufe lists it as "arbeitet", opened
+                # there it goes on; only its own "Stopp" ends it
+                busy = "AS.job === %s && AS.busy && AS.msgs[AS.msgs.length - 2].text === 'slow' && /wort\\d+ /.test(document.querySelector('#as-body .as-msg:last-child').innerText)"
+                pg.fill("#as-in", "slow"); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job && /wort\\d+ /.test(document.querySelector('#as-body .as-msg:last-child').innerText)", 20)
+                job = json.dumps(pg.evaluate("AS.job"))
+                pg.click("#lock-btn"); pg.wait_for_selector("#login:not(.hidden)")
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); T.wait_shell(pg)
+                until(pg, busy % job, 20)
+                pg.reload(); T.wait_shell(pg); until(pg, busy % job, 20)
+                pg.click(".as-new"); until(pg, "AS.msgs.length === 0 && !AS.busy")
+                pg.evaluate("api('/api/assistant/stop', {job: 'none'})"); pg.wait_for_timeout(300)
+                self.assertFalse(app.assistant.job.done)
+                pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi.run .as-hi-open")
+                self.assertIn("arbeitet", pg.inner_text(".as-hi.run"))
+                pg.click(".as-hi.run .as-hi-open"); until(pg, busy % job, 10)
+                pg.click("#as-go"); until(pg, "!AS.busy", 30)
+                self.assertEqual(pg.evaluate("AS.msgs[AS.msgs.length - 1].state"), "stopped")
+                # the page loses its access while it waits: the half answer is not taken for done -- once the page is
+                # there again it is fetched anew and goes on
+                pg.fill("#as-in", "slow"); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job && /wort\\d+ /.test(document.querySelector('#as-body .as-msg:last-child').innerText)", 20)
+                job = json.dumps(pg.evaluate("AS.job"))
+                pg.route("**/api/assistant/poll**", lambda r: r.fulfill(status=403, body='{"error": "x"}', content_type="application/json"))
+                until(pg, "!AS.busy && !AS.job && AS.msgs[AS.msgs.length - 1].lost === true && AS.msgs[AS.msgs.length - 1].state === 'run'", 10)
+                self.assertFalse(app.assistant.job.done)
+                pg.unroute("**/api/assistant/poll**")
+                pg.evaluate("asLoad()"); until(pg, busy % job, 10)
+                pg.click("#as-go"); until(pg, "!AS.busy", 30)
+                self.assertEqual(pg.evaluate("AS.msgs[AS.msgs.length - 1].state"), "stopped")
+                # what an answer did on the page (a page opened) is not done again when it is fetched anew
+                self.assertEqual(pg.evaluate("(() => { let n = 0; const was = asUi; asUi = () => { n++; }; const m = {parts: []}; try { asEvent(m, {type: 'ui', action: 'open', route: '#overview'}, 'x', true); asEvent(m, {type: 'ui', action: 'open', route: '#overview'}, 'x', false); } finally { asUi = was; } return n; })()"), 1)
                 # the settings again: remove and install the program, the model in use
                 pg.evaluate("location.hash = '#settings/assistant'"); pg.wait_for_selector("#as-rt-remove")
                 pg.click("#as-rt-remove"); pg.wait_for_selector("#as-rt-install")

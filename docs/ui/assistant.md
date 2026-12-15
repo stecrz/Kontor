@@ -83,5 +83,7 @@ this Mac), "Denkgrenze erreicht – mit „Gründlich“ genauer"; or only "Gest
 
 ## assistant.history — Verläufe
 The saved conversations (encrypted in Kontor's data folder, with "Verläufe speichern" on), newest first: title, time (today) or
-date of the last change, "N Fragen"; a click opens and continues one, the bin deletes it, "Alle Verläufe löschen". "Neue
+date of the last change, "N Fragen"; a click opens and continues one, the bin deletes it, "Alle Verläufe löschen". The conversation an answer is being
+written in stands first, marked "arbeitet" (also before it is saved; its time is when the question was asked): opened, it shows
+the answer so far and goes on -- "Neu", another conversation, closing, locking or a sleeping Mac never end it, only ■. "Neue
 Unterhaltungen werden nicht gespeichert" when saving is off. Never in backups or the log.

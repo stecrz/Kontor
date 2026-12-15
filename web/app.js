@@ -1036,7 +1036,8 @@ function lockWipe() {
 async function lockConvBack() {
   const id = WIPE.conv; WIPE.conv = '';
   if (!id || !asOn() || AS.msgs.length || AS.busy) return;
-  try { if (((await api('/api/assistant/chats')).chats || []).some(c => c.id === id)) await asOpenChat(id); } catch (e) { /* a new conversation */ }
+  const gen = AS.gen;          // (a question asked meanwhile, another conversation opened: that stays -- the list comes after it)
+  try { if (((await api('/api/assistant/chats')).chats || []).some(c => c.id === id) && gen === AS.gen && !AS.msgs.length && !AS.busy) await asOpenChat(id, true); } catch (e) { /* a new conversation */ }
 }
 // The sign-in on screen, whichever way it gets there (showLogin; checkSession by itself while the service does not answer): locked
 // from here to the next sign-in. Once per lock -- the key of the offline copy goes (the password unlocks it again) and the page
@@ -1473,7 +1474,7 @@ async function enterApp() {
   const drw = kept && WIPE.drawer; WIPE.kept = null; WIPE.drawer = false;
   if (!kept) route();
   else { if (drw && $('#drawer').childElementCount) $('#drawer').classList.add('open'); if (DIRTY.on && DIRTY.leave) DIRTY.leave(); }
-  if (!OFFLINE.mode) asLoad().then(() => { try { if (LS.get('kontor.assist') === '1' && asOn()) { AS.open = true; asLayout(); } } catch (e) {} if (S.tab === 'assistant' || S.tab === 'setup') route(); lockConvBack(); });
+  if (!OFFLINE.mode) asLoad().then(() => { try { if (LS.get('kontor.assist') === '1' && asOn()) { AS.open = true; asLayout(); } } catch (e) {} if (S.tab === 'assistant' || S.tab === 'setup') route(); lockConvBack().then(() => asRejoin(true)); });          // (an answer still running: shown again)
   if (!OFFLINE.mode && !demoOn()) api('/api/offline/verifier').catch(() => {});       // für die Offline-Ansicht zwischenspeichern
   if (APP_MODE) webappSeen();
   offlineBanner();
@@ -10337,7 +10338,7 @@ async function startRun(dry, freigabe, anchor) {
 // A language model on this Mac (assistant.py) beside every page: its panel stands at the right like the side panel and the page
 // makes room for it (a narrow window: it lies over the page); "#assistant" shows the same conversation as a page. What it may
 // do is set under Einstellungen -> Assistent, at the Mac only; an entry it proposes is made only by a click on its card.
-const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: ''};
+const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: '', left: '', rejoin: false};
 const AS_HIDDEN = ['settings', 'log', 'setup', 'assistant'];          // pages the assistant never reads
 // the thinking effort: chosen only at the top of the panel and remembered on this device (like the theme); before the first choice
 // balanced
@@ -10362,7 +10363,24 @@ const asDur = s => {
 const asMeaningWork = w => !w || !w.made ? '' : w.left != null ? tn('ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn('ki_bedeutung_arbeit_kurz', w.made, asN(w.made));
 const asRAM = b => (b / 2 ** 30).toLocaleString(LOCALE, {maximumFractionDigits: b >= 10 * 2 ** 30 ? 0 : 1}) + ' GB';          // memory as the Mac names it (64 GB)
 const asGB = b => b < 5e7 ? Math.round(b / 1e6).toLocaleString(LOCALE) + ' MB' : (b / 1e9).toLocaleString(LOCALE, {maximumFractionDigits: b >= 1e10 ? 0 : 1}) + ' GB';
-async function asLoad() { try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = null; } asChrome(); statusMini(); asWatch(); if (AS.open || S.tab === 'assistant') asWarm(); return AS.st; }
+async function asLoad() { try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = null; } asChrome(); statusMini(); asWatch(); if (AS.open || S.tab === 'assistant') asWarm(); asRejoin(false); return AS.st; }
+// An answer still running that the panel no longer shows (the page locked or loaded anew, Kontor's window closed and opened again):
+// shown again with what it did so far, and it goes on there -- when the panel opens (whatever conversation it showed), else
+// only where the panel shows nothing yet or that very conversation. Never twice at once (AS.rejoin).
+async function asRejoin(opening) {
+  const st = AS.st || {}, cid = st.job_conv;
+  const dangling = !AS.busy && !AS.job && AS.conv && AS.msgs.some(x => x.lost && x.state === 'run');
+  if (dangling && cid !== AS.conv && !AS.rejoin) {          // (it ended while the page was locked)
+    AS.rejoin = true;
+    try { await asOpenChat(AS.conv, true); } finally { AS.rejoin = false; }
+    AS.msgs.forEach(x => { if (x.lost && x.state === 'run') { x.state = 'stopped'; x.meta = Object.assign({}, x.meta, {why: 'gone'}); } });          // (not saved: what it had, ended)
+    asMsgs(); return;
+  }
+  if (!cid || AS.job === st.job || AS.rejoin || AS.busy || !(AS.open || S.tab === 'assistant')) return;
+  if (!opening && !dangling && (AS.msgs.length && AS.conv !== cid || AS.left === st.job)) return;
+  AS.rejoin = true;
+  try { await asOpenChat(cid, true); } finally { AS.rejoin = false; }
+}
 function asChrome() {
   // the button in the title bar and the menu entry: there while the assistant is switched on
   const on = asOn(), b = $('#assist-btn');
@@ -10394,7 +10412,7 @@ function asShow(open) {
   AS.open = !!open && asOn();
   try { LS.set('kontor.assist', AS.open ? '1' : ''); } catch (e) {}
   asLayout();
-  if (AS.open) { asLoad(); const ta = $('#as-in'); if (ta && matchMedia('(hover: hover)').matches) ta.focus(); }
+  if (AS.open) { asLoad().then(() => asRejoin(true)); const ta = $('#as-in'); if (ta && matchMedia('(hover: hover)').matches) ta.focus(); }
 }
 // what the model answers, as text with a little Markdown (bold, lists, small tables, code) -- built from escaped text only
 const LI = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/;
@@ -11205,7 +11223,7 @@ async function asSend(text) {
     for (const f of files) ids.push((await api('/api/assistant/attach', {name: f.name, content: await asFileB64(f)})).id);
     if (gen !== AS.gen) return;          // another conversation on screen meanwhile (the files were still on their way): not asked
     const r = await api('/api/assistant/ask', Object.assign({question: text, conversation: AS.conv, history: hist, page: asPage(), effort: asEffort(), refs, web, receipt_text}, AS.pasted ? {pasted: true} : {}, ids.length ? {files: ids} : {})); AS.pasted = false;
-    if (gen !== AS.gen) { if (!AS.busy) api('/api/assistant/stop', {}).catch(() => {}); return; }          // ... or while Kontor took the question: its answer is no conversation's on screen -- stopped, never the panel's job
+    if (gen !== AS.gen) return;          // ... or while Kontor took the question: it goes on in its own conversation (Verläufe: "arbeitet"), opened there again
     AS.job = r.job; AS.conv = r.conversation;
     if (AS.stopEarly) { AS.stopEarly = false; asStop(); }          // "Stopp" came before the answer had its number
     (um.files || []).forEach((f, k) => { const id = (r.files || {})[ids[k]]; if (id) Object.assign(f, {id, conv: r.conversation}); });          // its name opens it again (from Kontor's memory, in this conversation; the same file given before: by that one's id)
@@ -11227,34 +11245,48 @@ function asBasisPart(p) {
   const ns = (p.notes || []).filter(n => n && n.text);
   return ns.length ? `<div class="as-basis" data-ex="assistant.notes"><span class="as-m-k">${t('ki_g_beruht')}</span>${ns.map(n => `<span class="as-m-t" title="${esc(n.day ? FD(n.day) : '')}">${esc(n.text)}</span>`).join('<span class="as-m-sep">·</span>')}</div>` : '';
 }
-async function asPoll(m, job) {
-  let fails = 0, gone = false, n = 0;
+async function asPoll(m, job, replay) {
+  // replay: an answer opened again (asOpenChat) -- its events so far come once more; what they did on the page then (a page
+  // opened, transactions shown, figures reloaded) is not done again, only what comes after
+  let fails = 0, gone = false, n = 0, since = 0, lost = false, old = !!replay;
   const late = () => AS.job !== job && m.state !== 'run';          // the answer is there and the next question is asked: what Kontor still notes of this one arrives here
-  while (AS.job === job || late()) {
+  // (its message no longer on screen -- another conversation opened, the page locked: the answer goes on at Kontor, the page
+  // asks no more; opened again, it is fetched anew from its first event)
+  while (AS.msgs.includes(m) && (AS.job === job || late())) {
     let r;
-    try { r = await api(`/api/assistant/poll?job=${job}&after=${n}`); fails = 0; }
-    catch (e) { if (e.status === 401 || e.status === 403 || ++fails > 6) { m.parts.push({k: 'err', text: e.message}); m.state = 'error'; break; } await new Promise(x => setTimeout(x, 1000)); continue; }
-    for (const ev of r.events || []) { n = Math.max(n, ev.n || 0); asEvent(m, ev, job); }
+    try { r = await api(`/api/assistant/poll?job=${job}&after=${n}`); fails = 0; since = 0; }
+    catch (e) {
+      // no answer from Kontor for a moment (the Mac asleep, the lid closed, the network away): asked again, less often -- the answer
+      // goes on meanwhile; given up only after ten minutes without Kontor (signed out: the lock takes the panel anyway)
+      if (e.status === 401 || e.status === 403) { lost = true; break; }          // (signed out, locked: the answer is fetched anew after the sign-in -- asRejoin)
+      since = since || Date.now();
+      if (Date.now() - since > 600000) { m.parts.push({k: 'err', text: e.message}); m.state = 'error'; break; }
+      await new Promise(x => setTimeout(x, Math.min(5000, 1000 * ++fails))); continue;
+    }
+    for (const ev of r.events || []) { n = Math.max(n, ev.n || 0); asEvent(m, ev, job, old); }
+    old = false;
     if ((r.events || []).length) asMsgs();
     if (r.gone) { gone = true; break; }
     if (r.done) break;
   }
+  if (!AS.msgs.includes(m)) return;
+  if (lost) { m.lost = true; if (AS.job === job) { AS.job = null; AS.busy = false; } asMsgs(); return; }          // (no end of its own: not "done")
   (m.parts || []).forEach(p => { if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // the answer is gone (Kontor restarted, no connection): nothing more is fetched
   if (m.state === 'run') m.state = gone ? 'stopped' : 'done';
   if (AS.job === job) { AS.job = null; AS.busy = false; }
   asMsgs(); asLoad();
 }
-function asEvent(m, ev, job) {
+function asEvent(m, ev, job, old) {
   const last = m.parts[m.parts.length - 1];
   if (ev.type === 'status') m.status = ev.state;
   else if (ev.type === 'delta') { if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
   else if (ev.type === 'think') { if (last && last.k === 'think') last.text += ev.text; else m.parts.push({k: 'think', text: ev.text || ''}); }
   else if (ev.type === 'reading') m.read = ev.pct;          // how far the model has read the request before its first word
   else if (ev.type === 'tool') m.parts.push({k: 'tool', label: ev.label, kind: ev.kind});
-  else if (ev.type === 'ui') asUi(ev);
+  else if (ev.type === 'ui') { if (!old) asUi(ev); }
   else if (ev.type === 'entry') m.parts.push(Object.assign({}, ev, {k: 'entry'}));
   else if (ev.type === 'chart') m.parts.push(Object.assign({}, ev, {k: 'chart'}));
-  else if (ev.type === 'entry_state') { const p = m.parts.find(x => x.k === 'entry' && x.id === ev.id); if (p) { p.state = ev.state; p.text = ev.text || ''; if (ev.fixed) p.fixed = true; } if (ev.state === 'done') asChanged(); }
+  else if (ev.type === 'entry_state') { const p = m.parts.find(x => x.k === 'entry' && x.id === ev.id); if (p) { p.state = ev.state; p.text = ev.text || ''; if (ev.fixed) p.fixed = true; } if (ev.state === 'done' && !old) asChanged(); }
   else if (ev.type === 'batch') m.parts.push({k: 'batch', id: ev.id, state: 'ask', ids: ev.ids || []});
   else if (ev.type === 'web') m.parts.push(Object.assign({}, ev, {k: 'web', items: (ev.items || []).map(it => Object.assign({}, it))}));
   else if (ev.type === 'web_state') { const p = m.parts.find(x => x.k === 'web' && x.id === ev.id); if (p) asWebState(p, ev); }
@@ -11676,7 +11708,7 @@ function asAskAbout(ref) {
 // "in the chat" takes it there (the reference with what was explained) for a question of one's own.
 const QK = {job: null, box: null};
 function asQuickClose() {
-  if (QK.job) { const j = QK.job; QK.job = null; if (j !== 'asking') api('/api/assistant/stop', {}).catch(() => {}); }
+  if (QK.job) { const j = QK.job; QK.job = null; if (j !== 'asking') api('/api/assistant/stop', {job: j}).catch(() => {}); }
   if (QK.box) { QK.box.remove(); QK.box = null; }
   document.removeEventListener('pointerdown', asQuickAway, true); document.removeEventListener('keydown', asQuickKey, true);
 }
@@ -11702,7 +11734,7 @@ async function asQuick(ref, x, y) {
   try {
     QK.job = 'asking';
     const r = await api('/api/assistant/ask', {question: t('ki_kurz_frage'), quick: true, page: asPage(), refs: [refSend(ref)]});
-    if (QK.box !== box) { api('/api/assistant/stop', {}).catch(() => {}); return; }          // closed meanwhile: not answered for nobody
+    if (QK.box !== box) { api('/api/assistant/stop', {job: r.job}).catch(() => {}); return; }          // closed meanwhile: not answered for nobody
     QK.job = r.job;
     let n = 0, cut = false;
     while (QK.job === r.job) {
@@ -11761,8 +11793,10 @@ async function asRefOpen(r) {
 }
 // stopped before Kontor has taken the question (its answer has no number yet): said again as soon as it has one (asSend) -- a click
 // in that moment is not lost
-function asStop() { if (AS.busy && !AS.job) AS.stopEarly = true; api('/api/assistant/stop', {}).catch(() => {}); }
-async function asNew() { if (AS.busy) asStop(); AS.gen++; AS.job = null; AS.busy = false; AS.msgs = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
+function asStop() { if (AS.busy && !AS.job) AS.stopEarly = true; api('/api/assistant/stop', {job: AS.job || 'none'}).catch(() => {}); }          // (only the answer shown here -- none yet: nothing)
+// a new conversation: an answer still running goes on in its own (Verläufe: "arbeitet") -- left on purpose, it is not opened again by
+// itself until the panel is opened anew (AS.left)
+async function asNew() { AS.left = AS.job || (AS.st || {}).job || ''; AS.gen++; AS.job = null; AS.busy = false; AS.msgs = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
 // Saved conversations (Verläufe): kept by Kontor, encrypted, while the setting is on -- opened again here, and they go on where they stood
 async function asHist(open) {
   AS.list = !!open; AS.hover = AS.sel = null;
@@ -11774,21 +11808,33 @@ function asHistDraw() {
   const L = AS.chats;
   if (L == null) return `<div class="as-run"><span class="spin"></span>${t('wird_geladen')}</div>`;
   const when = s => (s || '').slice(0, 10) === isoToday() ? s.slice(11, 16) : FD(s);
-  const item = c => `<div class="as-hi${c.id === AS.conv ? ' on' : ''}"><button type="button" class="as-hi-open" data-id="${esc(c.id)}"><span class="as-hi-t">${esc(c.title || '…')}</span>`
-    + `<span class="as-hi-m">${esc(when(c.updated))} · ${t(c.questions === 1 ? 'ki_verlauf_frage1' : 'ki_verlauf_fragen', c.questions)}</span></button>`
+  const item = c => `<div class="as-hi${c.id === AS.conv ? ' on' : ''}${c.running ? ' run' : ''}"><button type="button" class="as-hi-open" data-id="${esc(c.id)}"${c.running ? ` title="${esc(t('ki_verlauf_laeuft_tip'))}"` : ''}><span class="as-hi-t">${esc(c.title || '…')}</span>`
+    + `<span class="as-hi-m">${c.running ? `<span class="spin"></span>${t('ki_verlauf_laeuft')} · ` : ''}${esc(when(c.updated))} · ${t(c.questions === 1 ? 'ki_verlauf_frage1' : 'ki_verlauf_fragen', c.questions)}</span></button>`
     + `<button type="button" class="icon as-hi-del" data-id="${esc(c.id)}" title="${esc(t('ki_verlauf_loeschen'))}" aria-label="${esc(t('ki_verlauf_loeschen'))}">${ICON.trash}</button></div>`;
   return `<div class="as-hist" data-ex="assistant.history"><div class="as-hist-h"><b>${t('ki_verlaeufe')}</b>${L.length ? `<button type="button" class="ghost small as-hi-all">${t('ki_verlaeufe_alle_loeschen')}</button>` : ''}</div>`
     + (AS.save ? '' : `<div class="muted small as-hist-off">${t('ki_verlaeufe_aus')}</div>`)
     + (L.length ? L.slice(0, AS.histN || 100).map(item).join('') : `<div class="as-empty muted small">${t('ki_verlaeufe_leer')}</div>`)
     + (L.length > (AS.histN || 100) ? `<button type="button" class="ghost small as-hi-more">${esc(t('ki_verlaeufe_mehr', asN(L.length - (AS.histN || 100))))}</button>` : '') + `</div>`;
 }
-async function asOpenChat(id) {
+async function asOpenChat(id, quiet) {
+  // quiet: opened by itself (asRejoin, after the sign-in) -- a conversation gone meanwhile is no message and opens no list, and
+  // what you began while it was fetched (a question asked, another conversation) is not replaced
+  const gen = AS.gen;
   try {
     const r = await api('/api/assistant/chat?id=' + encodeURIComponent(id));
-    if (AS.busy) asStop();
-    Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? Object.assign({role: 'user', text: String(m.text || '')}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {}) : Object.assign({}, m, {parts: m.parts || []}))});          // a question with files: their names (a file alone has no text)
+    if (quiet && (gen !== AS.gen || AS.busy)) return;
+    const user = m => Object.assign({role: 'user', text: String(m.text || '')}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {});          // a question with files: their names (a file alone has no text)
+    // (an answer running in another conversation goes on there -- only "Stopp" in it ends it)
+    Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? user(m) : Object.assign({}, m, {parts: m.parts || []}))});
+    const L = r.live;
+    if (L && L.job) {          // the answer being written: its question, and the answer so far fetched from its first event
+      const m = {role: 'assistant', parts: [], state: 'run', status: ''};
+      AS.msgs.push(user(L), m); AS.job = L.job; AS.busy = true;
+      asHead(); asMsgs(true); asPoll(m, L.job, true);
+      return;
+    }
     asHead(); asMsgs(true);
-  } catch (e) { toast(e.message, 5000); asHist(true); }
+  } catch (e) { if (!quiet) { toast(e.message, 5000); asHist(true); } }
 }
 async function asDelChats(id) {
   const all = !id, c = (AS.chats || []).find(x => x.id === id);
