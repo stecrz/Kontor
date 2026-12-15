@@ -272,6 +272,13 @@ anhängen – nie löschen.
   `docs/ui` (je Seite und Stelle, nach Wörtern und Bedeutung über `search_help` gefunden); die Zeile zu Wertanpassungen in
   Kontors Selbstbeschreibung wieder entfernt (stand dort schon, kostete bei jeder Frage Platz). Neu gehalten: jeder Buchungstext
   und jede Art Marke, die Kontor nach MoneyMoney schreibt, muss dort beschrieben sein (Test). (umgesetzt in 3.18.150)
+  Präzisiert (Nutzer, 2026-12-15): Alles dokumentiert, und der Assistent bekommt den relevanten Teil von selbst mit – wenig
+  Token, nur was er braucht –, damit er weder im Code nachsehen noch nachrechnen muss (beides bleibt möglich, wenn es nötig
+  wird); auch bei „Kurz erklären“. Umsetzung: Rechtsklick und „Kurz erklären“ bringen die Stelle samt Umgebung schon mit, Zahlen
+  aus Werkzeugen ihre Bedeutung; neu: nennt eine getippte Frage eine Stelle der offenen Seite beim Namen, geht deren Beschreibung
+  mit (höchstens zwei, kurz). Nicht für Stellen anderer Seiten: Viele Namen sind Alltagswörter („Notizen“, „Zeitraum“,
+  „Auslastung“) – dort fände ein Wortvergleich Rauschen, das bei jeder Frage Platz kostet; das findet die Suche in einem Schritt.
+  (umgesetzt in 3.18.151)
 - **Assistent: was die drei Denkstufen heißen** (Nutzer, 2026-12-14): Keine Stufe macht das Modell schlechter, als es sein muss –
   sie unterscheiden sich im Aufwand. „Schnell“ antwortet schnell. „Gründlich“ darf auch sehr lange dauern; dort zählt, möglichst
   fehlerfrei zu sein: maximale Intelligenz, maximaler Kontext, Erinnerung, viel Bezug. „Ausgewogen“ ist das Mittelding: denkt kurz

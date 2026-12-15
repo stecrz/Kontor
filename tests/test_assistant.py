@@ -2769,6 +2769,63 @@ class Tools(_Assist):
             shutil.rmtree(prog, ignore_errors=True)
             shutil.rmtree(away, ignore_errors=True)
 
+    def test_what_a_question_names_comes_with_it(self):
+        """A question typed without a reference that names a place of the page on screen (or of its side panel) gets its
+        description with it -- the model need not look it up or work it out; only a name that says something (not "Betrag",
+        "Konto"), at most two, the page's own first, each short, after the question; nothing for a place of another page (a word
+        like "Notizen" said of something else), nothing without the right to know the page, nothing with a reference (it brings
+        its places), nor for a quick explanation; never in the conversation as shown and saved."""
+        notes = self.a._screen()
+        self.a.set_page({"route": "#cashflow"})
+        b = self.a._bearing("Was heißt Unklar im Cashflow?")
+        self.assertTrue(b.startswith("\n[Kontor's own description of what the question names on the page"), b)
+        self.assertIn("## Unklar (cashflow.table.unclear)\n" + notes["cashflow.table.unclear"]["text"][:200], b)
+        for none in ("Hallo, wie geht es dir?", "Wie hoch ist mein Nettovermögen?", "Fasse meine Ausgaben im letzten Monat zusammen",
+                     "Welcher Betrag steht da?", "Welches Konto hat am meisten?", "Unklarheit", "Was steht in meinen Notizen?",
+                     "Wie ist die Auslastung meiner Wohnung?", "Was zeigt Bilanztabelle?", "", "   ", "?!", "x" * 5000):
+            self.assertEqual(self.a._bearing(none), "", none)
+        self.assertEqual(re.findall(r"\n## [^\n]*\((\S+)\)", self.a._bearing("Was ist die Eigenkapitalquote?")), ["drawer.ekq"])   # (its side panel)
+        self.a.set_page({"route": "#balance"})
+        b = self.a._bearing("Was ist Geldtransit, und was zeigt die Eigenkapitalquote? Und Unklar? Und der Kontenspiegel?")
+        keys = re.findall(r"\n## [^\n]*\((\S+)\)", b)
+        self.assertEqual(len(keys), A.BEARING_FOUND, b)                              # at most two -- the page's own first
+        self.assertTrue(all(k.startswith("balance.") for k in keys), keys)
+        for part in b.split("\n## ")[1:]:
+            self.assertLessEqual(len(part.split("\n", 1)[1]), A.BEARING_EACH + 2, part)
+        self.assertEqual(re.findall(r"\n## [^\n]*\((\S+)\)", self.a._bearing("Was zeigt Geldtransit?")), ["balance.table.transit"])   # (one name once)
+        self.a.set_page({"route": "#overview"})                                       # (a side panel's place on any page; another page's not)
+        self.assertEqual(re.findall(r"\n## [^\n]*\((\S+)\)", self.a._bearing("Was zeigt Geldtransit?")), ["drawer.transit"])
+        self.assertEqual(self.a._bearing("Was heißt Unklar?"), "")
+        for route in ("", "#settings/access", "#unknown", "balance"):
+            self.a.set_page({"route": route})
+            self.assertEqual(self.a._bearing("Was zeigt Geldtransit?"), "", route)
+        self.a.set_page({"route": "#balance"})
+        self.a.set({"rights": {"page": False}})                                      # only with the right to know the page
+        self.assertEqual(self.a._bearing("Was zeigt Geldtransit?"), "")
+        self.a.set({"rights": {"page": True}})
+        # in the question as the model reads it, after it -- not with a reference, never in the conversation as shown and saved
+        self.a.set_page({"route": "#cashflow"})
+        rt = os.path.dirname(self.a.ai.runtime()["path"])
+        open(os.path.join(rt, "record"), "w").close()                                # (the stand-in keeps what it was asked)
+        evs = self.ask("Was heißt Unklar im Cashflow?", page={"route": "#cashflow", "title": "Cashflow"})
+        self.assertEqual(evs[-1]["type"], "done", evs[-1])
+        with open(os.path.join(rt, "request.json")) as f:
+            req = json.load(f)
+        asked = req["messages"][-1]["content"]
+        self.assertIn("## Unklar (cashflow.table.unclear)", asked)
+        self.assertLess(asked.index("Was heißt Unklar im Cashflow?"), asked.index("## Unklar"), asked[:300])
+        self.assertNotIn("description of what the question names", req["messages"][0]["content"])   # (the system text stays the same)
+        mine = [x for x in self.a.conv["turns"] if x["role"] == "user"]          # the question as shown and saved (the stand-in's answer
+        self.assertEqual([x["text"] for x in mine], ["Was heißt Unklar im Cashflow?"])    # repeats all it was given)
+        saved = self.app.store.load(A.CHAT_FILE % self.a.conv["id"])
+        self.assertEqual([x["text"] for x in saved["turns"] if x["role"] == "user"], ["Was heißt Unklar im Cashflow?"])
+        ref = {"label": "Cashflow · Unklar", "text": "Wert: 12,00 €", "ex": ["cashflow.table.unclear"]}
+        self.ask("Was heißt Unklar im Cashflow?", refs=[ref], page={"route": "#cashflow", "title": "Cashflow"})
+        with open(os.path.join(rt, "request.json")) as f:
+            asked = json.load(f)["messages"][-1]["content"]
+        self.assertNotIn("description of what the question names", asked)
+        self.assertEqual(asked.count("(cashflow.table.unclear)"), 1, asked[:400])    # (the reference brings it once)
+
     def test_every_tool_has_its_words(self):
         """What the chat shows while a tool runs (ki_tool_<name>): there for every tool, in both languages."""
         cat = A.i18n._load()

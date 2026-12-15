@@ -1126,6 +1126,20 @@ def check_assistant(t, run, ds):
         for name, args in tool_musts(run.w, ds):
             out = a._use(job, name, json.dumps(args, ensure_ascii=False), ctx)
             t.assertFalse(out.startswith('{"error"'), "%s %s: %s" % (name, args, out[:300]))
+        # a question typed on a page that names a place of it: its description comes with it (_bearing) -- short, only that page's
+        # places (or its side panel's), whatever this world's names are (an account may be called like a place)
+        names = [x["name"] for x in run.w.accounts if not x["group"]][:20]
+        for route in ("#overview", "#balance", "#cashflow", "#bookings", "#settings", "#assistant", ""):
+            a.set_page({"route": route})
+            for q in ["Was heißt Unklar?", "Was zeigt Geldtransit?", D.LONG_WORD] + ["Was ist mit %s?" % n for n in names]:
+                b = a._bearing(q)
+                keys = re.findall(r"\n## [^\n]*\((\S+)\)", b)
+                t.assertLessEqual(len(keys), A.BEARING_FOUND, b)
+                t.assertTrue(all(k.split(".")[0] == route[1:] or (k.startswith("drawer.") and route[1:] in A.PAGES) for k in keys), (route, q, keys))
+                t.assertLessEqual(len(b), A.BEARING_FOUND * (A.BEARING_EACH + 120) + 150, q)
+        a.set_page({"route": "#cashflow"})
+        t.assertIn("(cashflow.table.unclear)", a._bearing("Was heißt Unklar?"))
+        a.set_page({"route": "#overview"})
         # two accounts of one name in one area: asked by name or path, the tool names both with their ids (each of them then
         # answers: tool_musts); the list of accounts gives these ids, and no others
         listed = {x.get("id"): x for x in a.t_list_accounts({}, ctx)["accounts"]}

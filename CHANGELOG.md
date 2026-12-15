@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.151 (2026-12-15 14:33)
+- KI-Assistent: Nennt eine getippte Frage eine Stelle der offenen Seite beim Namen (etwa „Unklar“ im Cashflow), bekommt er deren Beschreibung gleich mit – höchstens zwei, kurz, nur in der Anfrage; so muss er weder suchen noch nachrechnen
+
 ## 3.18.150 (2026-12-15 13:35)
 - KI-Assistent: Kontors Selbstbeschreibung ohne Einzelfall – jeder Buchungstext und jede Markierung, die Kontor in MoneyMoney schreibt, steht in der Beschreibung der Auto-Buchungen; ein Test hält das aktuell
 
