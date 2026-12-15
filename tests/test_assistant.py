@@ -7840,6 +7840,11 @@ class Browser(unittest.TestCase):
                 pg.evaluate("asLoad()"); pg.wait_for_timeout(300); self.assertIsNone(a.ai.proc)                # (a look at its state: nothing)
                 pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                 self.assertTrue(until(lambda: a.ai.state == "ready" and primes() == 2 and a._priming is None))
+                # open all along (the panel drawn anew: another page, a look at its state): not again -- it ends as set
+                a.stop_all()
+                pg.evaluate("asLayout(); go('#balance')"); pg.wait_for_timeout(300); pg.evaluate("asLayout(); asLoad()"); pg.wait_for_timeout(500)
+                self.assertIsNone(a.ai.proc)
+                pg.evaluate("asShow(false); asShow(true)"); self.assertTrue(until(lambda: a.ai.state == "ready" and primes() == 3 and a._priming is None))
                 # after "Stop": neither the page loaded anew nor the assistant opened starts it
                 a.stop_all(hold=True)
                 pg.reload(); T.wait_shell(pg); pg.wait_for_timeout(500)

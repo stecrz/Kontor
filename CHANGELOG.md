@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.146 (2026-12-15 06:06)
+- KI-Assistent: Das Modell startet beim Öffnen des Assistenten – nicht bei jedem Seitenwechsel, solange er offen ist; es endet wie eingestellt
+
 ## 3.18.145 (2026-12-15 05:50)
 - KI-Assistent: Öffnest du Kontor oder den Assistenten am Mac, startet das Modell und liest seine Anweisungen vorab – die erste Antwort kommt deutlich früher
 

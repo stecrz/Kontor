@@ -10520,14 +10520,15 @@ function asLayout() {
   if (page) { const m = $('main').getBoundingClientRect(), top = $('#main').getBoundingClientRect().top + pageY(); as.style.left = m.left + 'px'; as.style.top = Math.max(0, top) + 'px'; }
   else { as.style.left = as.style.top = ''; }
   pageHandover();
-  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(true); }
+  const opened = open && !AS_SHOWN; AS_SHOWN = open;          // (opened now -- the panel or its page --, not drawn anew while open)
+  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(opened); }
   else asMicStop(false);          // the question field is gone (another page, switched off): a recording ends with it, unsent
 }
 // the speech model ready at once (Einstellungen -> KI-Assistent -> Diktieren): started as soon as the question field is on screen,
 // so that a dictation starts without waiting -- asked again at most every minute (it then stays as long as the model that answers).
 // start: Kontor or the assistant opened at the Mac -- the model that answers starts too, when it does not run, and reads its base
 // package ahead (Assistant.wake, prime): the first question waits for neither; it ends after the minutes set without a question
-let AS_WARM = 0;
+let AS_WARM = 0, AS_SHOWN = false;          // (AS_SHOWN: the panel or its page on screen, as asLayout last drew it)
 function asWarm(start) {
   const a = AS.st || {}, model = !!start && IS_LOCAL && !!a.ready && (a.server || {}).state === 'stopped';
   if (!(a.settings || {}).enabled || !asOn() || !(model || (a.dictation && a.speech_early && Date.now() - AS_WARM >= 60000))) return;
