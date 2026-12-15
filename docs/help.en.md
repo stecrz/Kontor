@@ -74,6 +74,11 @@ If the app cannot be built (it needs Apple's command line tools), Kontor shows t
 
 **Keyboard shortcuts**: ⌘K shows or hides the assistant, ⌘S saves the booking rules (settings save themselves with every change), ⌘P prints, ⌘R reloads the page. ⌘F searches – in the help and under Transactions & receipts in their own search field (in the help word by word, the way you would say it – “repay a loan”, “forgot password” –, each word in its forms; the search goes straight to the best-fitting section, ↩ or ⌘G to the next match, ⇧↩ or ⇧⌘G to the previous one), elsewhere in the Mac app with a find bar (matches marked and counted; ⌘G and ⇧⌘G or ↩ go to the next and the previous one, esc closes it). Reliably only as an app – a browser mostly keeps these keys for itself: ⌘L locks, ⇧⌘R syncs with MoneyMoney, ⌘1 to ⌘9 open the pages in the order of the menu. The Mac app also has a menu bar, among others with ⌘, for the settings and ⌘+, ⌘− and ⌘0 for the size of the display. Where a shortcut works, the button's tooltip names it. esc closes what is open – side panel, confirmation question, the menu of a right-click and, in a narrow window, the menu on the left.
 
+<a id="quit"></a>
+### Quit Kontor
+
+Settings → General → Quit Kontor (only at the Mac, after signing in) stops everything Kontor does in the background – sync, booking rules, the assistant – until you open Kontor again on this Mac (Mac app, browser), which starts it completely.
+
 <a id="areas"></a>
 ### Areas
 

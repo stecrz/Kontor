@@ -1471,6 +1471,107 @@ class _AppBase(unittest.TestCase):
             self.app.rebuild_cv.wait_for(lambda: not self.app.rebuild_running and not self.app.rebuild_pending, timeout=60)
 
 
+class QuitTests(_AppBase):
+    """Kontor beenden (Einstellungen -> Allgemein): only signed in, only at the Mac, never in the demo; the mark first, the
+    schedule stops at once, the service ends only once nothing is half done -- then Kontor's own app quits and the service
+    starts anew as the page that waits (standby.py)."""
+
+    def setUp(self):
+        super().setUp()
+        import service
+        import standby
+        self.MA, self.SB, self.ended = service, standby, []
+        for p in (mock.patch.object(service, "restart_process", side_effect=lambda app=None: self.ended.append(app)),
+                  mock.patch.object(service.mac_app, "quit_app"), mock.patch.object(service, "QUIT_PAUSE", 0)):
+            p.start(); self.addCleanup(p.stop)
+
+    def ends(self, seconds=8.0):
+        until = time.time() + seconds
+        while time.time() < until and not self.ended:
+            time.sleep(0.05)
+        return list(self.ended)
+
+    def test_quit_waits_for_what_is_half_done(self):
+        code, r = self.call("/api/quit", {})
+        self.assertIn(code, (401, 403))                                          # not signed in: nothing
+        self.login()
+        self.assertFalse(self.SB.marked(self.dir))
+        code, r = self.call("/api/quit", {})                                     # not the service itself (tests, the terminal)
+        self.assertEqual(code, 409); self.assertIn(self.MA.tr("s_beenden_kein_dienst"), r["error"])
+        self.assertFalse(self.SB.marked(self.dir)); self.assertFalse(self.app.stop.is_set())
+        self.app.restart_allowed = True
+        with mock.patch.object(self.SB, "mark", side_effect=PermissionError("read-only")):
+            code, r = self.call("/api/quit", {})                                 # the mark not written: nothing changes
+        self.assertEqual(code, 409); self.assertIn("read-only", r["error"])
+        self.assertFalse(self.app.quitting); self.assertFalse(self.app.stop.is_set())
+        self.app.running = True                                                  # a sync under way: it ends first
+        code, r = self.call("/api/quit", {})
+        self.assertEqual((code, r), (200, {"ok": True, "busy": True}))
+        self.assertTrue(self.SB.marked(self.dir)); self.assertTrue(self.app.stop.is_set()); self.assertTrue(self.app.quitting)
+        self.assertEqual(self.ends(1.5), [])
+        code, r = self.call("/api/quit", {})                                     # asked again: the same quit, no second one
+        self.assertEqual((code, r["ok"]), (200, True))
+        self.assertTrue(self.MA.categorize.LOCK.acquire(timeout=5))              # categories being entered in MoneyMoney: after that
+        try:
+            self.app.running = False
+            self.assertEqual(self.ends(1.5), [])
+        finally:
+            self.MA.categorize.LOCK.release()
+        self.assertEqual(self.ends(), [self.app])
+        self.MA.mac_app.quit_app.assert_not_called() if sys.platform != "darwin" else self.MA.mac_app.quit_app.assert_called_once_with()
+        time.sleep(0.3)
+        self.assertEqual(len(self.ended), 1)
+        self.assertTrue(self.MA.categorize.LOCK.acquire(blocking=False)); self.MA.categorize.LOCK.release()    # (let go where not replaced)
+
+    def test_nothing_begins_while_it_ends(self):
+        """From the moment the service is free to its end it counts as busy itself: a sync, a rule run or a look in MoneyMoney
+        asked for then is refused (it would be cut off mid-writing); balances read from MoneyMoney's database meanwhile are
+        waited for -- and while it waits, nothing is held."""
+        seen = []
+
+        def free_elsewhere():                                                    # (categorize.LOCK is reentrant: asked from another thread)
+            got = []
+
+            def look():
+                got.append(self.MA.categorize.LOCK.acquire(blocking=False))
+                if got[0]:
+                    self.MA.categorize.LOCK.release()
+            t = threading.Thread(target=look)
+            t.start(); t.join()
+            return got[0]
+
+        def end(app=None):
+            seen.append((self.app.running, self.app.do_run(dry=True, force=True).get("status"), self.app.refresh_bookings().get("status"),
+                         self.app.look_now(), free_elsewhere()))
+            self.ended.append(app)
+        self.MA.restart_process.side_effect = end
+        self.login()
+        self.app.restart_allowed = True
+        self.MA.mm_history.AKTIV.set()                                           # balances being read from MoneyMoney's database
+        try:
+            code, r = self.call("/api/quit", {})
+            self.assertEqual((code, r), (200, {"ok": True, "busy": True}))
+            self.assertEqual(self.ends(1.5), [])
+            self.assertFalse(self.app.running)                                   # (nothing held while it waits)
+            self.assertTrue(self.MA.categorize.LOCK.acquire(blocking=False)); self.MA.categorize.LOCK.release()
+        finally:
+            self.MA.mm_history.AKTIV.clear()
+        self.assertEqual(self.ends(), [self.app])
+        self.assertEqual(seen, [(True, "already_running", "already_running", False, False)])
+        self.assertFalse(self.app.running)                                       # (let go where not replaced)
+        self.assertTrue(self.MA.categorize.LOCK.acquire(blocking=False)); self.MA.categorize.LOCK.release()
+
+    def test_only_at_the_mac_and_never_in_the_demo(self):
+        self.assertIn("/api/quit", self.MA.MAC_ONLY); self.assertIn("/api/quit", self.MA.DEMO_NEVER)
+        self.assertNotIn("/api/quit", self.MA.DEMO_GET | self.MA.DEMO_POST | self.MA.CONFIRM_FREE | self.MA.CONFIRM_MAYBE)
+        self.login()
+        self.app.restart_allowed = True
+        with mock.patch.object(self.MA.auth, "is_loopback", return_value=False):          # as from another device
+            code, r = self.call("/api/quit", {})
+        self.assertIn(code, (401, 403)); self.assertFalse(self.SB.marked(self.dir)); self.assertFalse(self.app.quitting)
+        self.assertTrue(self.MA._KONTOR_FILE.fullmatch(self.SB.MARK)); self.assertTrue(self.MA._KONTOR_FILE.fullmatch(self.SB.MARK + ".tmp"))
+
+
 class AppTests(_AppBase):
     """Dienst ueber HTTP: Einrichtung, Anmeldung, CSRF, Daten, Plan, Konfiguration, Lauf, Belege, Exporte."""
 
@@ -10262,6 +10363,82 @@ class SignInAfterUpdateBrowserTest(unittest.TestCase):
                 w["go"].set()
             srv.shutdown(); srv.server_close()
             shutil.rmtree(d, ignore_errors=True)
+
+
+class QuitBrowserTest(unittest.TestCase):
+    """Kontor beenden in the page, with the service really replaced by the page that waits (standby.py) on the same port: the
+    button asks first; the page says "quitting", then "quit" with its button; another tab that stayed open -- even one waiting
+    to reload after a restart -- and a window brought to the front say so too and never reload by themselves (a reload is an
+    opening: it would start Kontor again); only "Kontor starten" does."""
+
+    def test_quit_and_nothing_starts_it_but_you(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service
+        import standby
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d)
+        store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.first_password("sehr-geheimes-passwort")
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]; url = "http://127.0.0.1:%d/" % port
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        waiting = {}
+        beside = tempfile.mkdtemp(prefix=service.DEMO_PREFIX)                   # a demo of a test beside this one: stays
+
+        def restart(app=None):                                                   # as `kontor.py start` with the mark: the page in the service's place
+            srv.shutdown(); srv.server_close()
+            sb = standby.listen(d, port)
+            waiting["srv"] = sb
+            waiting["t"] = threading.Thread(target=lambda: waiting.__setitem__("opened", standby.wait(sb)), daemon=True)
+            waiting["t"].start()
+        try:
+            with mock.patch.object(service, "restart_process", side_effect=restart), mock.patch.object(service.mac_app, "quit_app"), \
+                    sync_playwright() as p:
+                b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 1360, "height": 820})
+                errors = []
+                pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.wait_for_selector("#login-pw")
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                app.restart_allowed = True                                      # the service itself -- only now: at its first request it would clear every demo in /tmp, also of tests beside it
+                other = ctx.new_page(); other.on("pageerror", lambda e: errors.append(str(e)))
+                other.goto(url + "#overview"); wait_shell(other)
+                # the other tab waits to reload after a restart (an update, another port, Kontor's own Python) -- as long as it takes
+                other.evaluate("""async () => { const j = await (await fetch('/api/session', {credentials: 'same-origin'})).json();
+                    waitAndReload(true); restartTo(location.port, j.instance); pyRestart(j.instance); }""")
+                pg.evaluate("location.hash = '#settings'"); pg.wait_for_selector("#quit-go")
+                pg.click("#quit-go")
+                pg.wait_for_selector(".dlg button[data-v='quit']")
+                pg.click(".dlg button[data-v='']")                                       # cancelled: nothing
+                pg.wait_for_timeout(300)
+                self.assertFalse(app.quitting); self.assertFalse(standby.marked(d))
+                pg.click("#quit-go"); pg.click(".dlg button[data-v='quit']")
+                pg.wait_for_selector("#quit-start", timeout=30000)                      # "quitting" while it finishes, then "quit"
+                self.assertEqual(pg.inner_text(".bye h1"), pg.evaluate("t('beendet_h')"))
+                self.assertTrue(standby.marked(d)); self.assertTrue(waiting["t"].is_alive())
+                other.wait_for_selector("#quit-start", timeout=15000)                   # the tab that waited: says so, no reload
+                other.evaluate("() => { const n = Date.now; Date.now = () => n() + 400000; }")        # its time to wait is up (180 s)
+                other.evaluate("() => { REVAL = 0; window.dispatchEvent(new Event('focus')); pollStatus().catch(() => {}); }")      # brought to the front
+                other.wait_for_timeout(3500)
+                self.assertTrue(other.is_visible("#quit-start")); self.assertEqual(other.evaluate("!!document.querySelector('#login')"), False)
+                self.assertTrue(standby.marked(d)); self.assertTrue(waiting["t"].is_alive())    # nothing started it
+                self.assertEqual(pg.evaluate("document.activeElement.id"), "quit-start")
+                pg.click("#quit-start")                                                 # you: Kontor starts
+                pg.wait_for_selector("main[data-state='start']", timeout=15000)
+                waiting["t"].join(10)
+                self.assertTrue(waiting.get("opened")); self.assertFalse(standby.marked(d))
+                self.assertTrue(os.path.isdir(beside))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            if "srv" in waiting:
+                waiting["srv"].server_close()
+            else:
+                srv.shutdown(); srv.server_close()
+            shutil.rmtree(d, ignore_errors=True); shutil.rmtree(beside, ignore_errors=True)
 
 
 class WebAppTest(unittest.TestCase):

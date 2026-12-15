@@ -3,7 +3,7 @@
 Teil von `CLAUDE.md` (Aufbau) – vor der Änderung an einem Teil seine Zeile lesen: sie nennt auch die Regeln und Tests, die für ihn
 gelten. Neuer Teil oder neuer Bereich: hier eintragen.
 
-Bereiche (`src/<bereich>/`): `server` (service, demo, i18n, changelog, netlog), `finance` (core, model, rules, report, categorize,
+Bereiche (`src/<bereich>/`): `server` (service, standby, demo, i18n, changelog, netlog), `finance` (core, model, rules, report, categorize,
 realestate, tax, price_index, security_names, history_import, excel), `moneymoney` (mm_*), `assistant` (assistant, llm_local,
 memory, web_search, web_reader), `documents` (receipts, doc_links, receipt_text, table_text, pdf_tables), `access` (access, auth, storage,
 devices, webauthn, qr, tls_cert), `update` (updates, update_guard, pyboot, pyruntime, pyselftest, components), `macapp`.
@@ -12,6 +12,7 @@ devices, webauthn, qr, tls_cert), `update` (updates, update_guard, pyboot, pyrun
 |---|---|
 | `kontor.py` | Kommandozeile (start, open, install, uninstall, password, version – ohne Daten) |
 | `service.py` | Dienst: HTTP-API, statische Dateien, Zeitplan, Bericht im Hintergrund |
+| `standby.py` | Kontor beendet (Einstellungen → Allgemein, `App.quit_soon`): statt des Dienstes nur eine kleine Seite auf 127.0.0.1, die Kontor startet, sobald es dort geöffnet wird (Navigation ohne fremde Webseite, kein Prefetch; Knopf der Seite) – liest keine Daten, nichts von `service.py`; Marke `service.quit` im Datenordner (`kontor.py start` richtet sich danach, `install` nimmt sie weg). Regeln: `security.md` (Netzverbindungen, Daten erst nach Anmeldung); Tests: `test_security.Standby`, `test_e2e.QuitTests` und `QuitBrowserTest` (Knopf, offene Tabs laden nie von selbst neu), `test_python.Whole` (echter Dienst unter dem Starter: beenden, wecken), Nachtlauf `test_attacks` (Zufallsanfragen an die Seite) |
 | `core.py` | Lesen aus MoneyMoney (schnell/voll), Einstellungen (`merged_config`, `check_config`), Lauf (`run_once`), Bericht, Pakete, Schreiben neuer Buchungen in Offline-Konten (`apply_proposals` aus bestätigten Regeln, `write_by_hand` nach Klick; jede direkt davor geprüft) |
 | `rules.py` | Buchungsregeln – Darlehen, Beteiligung, Kontenspiegel; zustandslos, erkennt Gebuchtes an `#kontor-…` |
 | `model.py` | Konten, Umsätze, `Ledger`, Salden zum Stichtag, Markierungen (`kontor_made`/`own_marks`/`own_booking`: die eine Prüfung, wo Kontors Markierung zählt – nur in Buchungen ohne Gegen-IBAN und Buchungstext, nie im Text einer Zahlung; Cashflow, Steuer, Kategorisieren und Konten fragen dort); `AMOUNT_MAX`: der größte Betrag, den Kontor annimmt – von einer Seite (`service.number_in`), aus einer Saldentabelle (`history_import.parse_number`), in einer Kalkulation (`realestate.pruefe`); der Dienst nimmt und gibt nur strenges JSON, nie NaN oder Infinity (`_body`, `_json`) |

@@ -27,6 +27,7 @@ changes this page.
 - **Als App**: Kontor in its own window with an icon in the Dock: at the Mac Kontor's own app ("Mac-App öffnen"; it is built on
   the Mac), in Chrome/Edge an install button, in Safari and on the iPhone the way to add it ("Zum Home-Bildschirm").
 - **Zahl im Dock** (only inside the Mac app): the red number on Kontor's Dock icon – how many auto bookings wait for approval ("Wartende Auto-Buchungen", default) or none ("Aus"); for this Mac only.
+- **Dienst** (only at the Mac, not in the demo): "Kontor beenden …" – after a question, the service ends once nothing is half done (a sync, categories being written to MoneyMoney, the report being built); the Mac app quits, the page shows "Kontor ist beendet". Until Kontor is opened again on this Mac (also after a restart of the Mac) only a small page waits at 127.0.0.1 and starts it (`standby.py`); no sync, no rule, no assistant, the data key not in memory, no access from other devices.
 
 ## settings.moneymoney — MoneyMoney-Sync
 The connection to MoneyMoney, how current the data is and when Kontor reads. Kontor reads through MoneyMoney's script

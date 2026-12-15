@@ -215,6 +215,7 @@ CHECKED: Dict[str, Tuple[str, ...]] = {
     "src/moneymoney/mm_bridge.py": ("_call",),                                           # one fixed script, only the listed commands of MoneyMoney
     "src/access/auth.py": ("touchid_verify", "touchid_unseal", "_helper_line"),     # Kontor's own helper; the text is what its window says, the rest base64/hex Kontor made
     "kontor.py": ("service_answers", "stop_service"),                     # 127.0.0.1 only; launchctl with Kontor's own label
+    "src/server/standby.py": ("listen",),                               # the page while Kontor is quit: 127.0.0.1 only, the port a number
     "src/assistant/llm_local.py": ("_open", "_env", "ensure", "install_runtime"),       # allowed hosts only; program and model from Kontor's own lists
     "src/moneymoney/mm_history.py": ("_wipe", "decrypt_in_place", "_page1_ok", "receive", "MemDB", "keys_from_dialog", "run"),     # the uploaded bytes, in memory
     "src/finance/core.py": ("_cached", "refresh_accounts"), "src/finance/model.py": ("ledger_to_bytes", "without_planned"),     # values copied from one of Kontor's objects to another

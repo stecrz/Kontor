@@ -206,6 +206,7 @@ const H = {
   als_app: t('h_als_app'),
   farben: t('h_farben'),
   dock: t('h_dock'),
+  beenden: t('h_beenden'),
   area: t('ein_bereich_ist_eine_menge'),
   main_area: t('es_gibt_genau_einen_hauptbereich'),
   share: t('dein_anteil_an_dieser_gesellschaft'),
@@ -315,7 +316,7 @@ const H = {
   ums_export: t('h_ums_export'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -595,6 +596,7 @@ async function api(path, body, method, netMode, renewed, confirm) {
   const away = () => new Error(IS_LOCAL ? t('err_dienst_lokal') : t('err_mac_weg'));
   let r;
   try { r = await fetch(path, opts); } catch (e) { throw away(); } finally { clearTimeout(limit); }          // (20 s for the answer to begin -- reading it has no limit)
+  if (r.headers.get('X-Kontor-Standby') && IS_LOCAL) { quitShow(true); const e = new Error(t('beendet_h')); e.status = 503; e.stale = true; throw e; }          // Kontor was quit (in another window): this page says so
   if (r.headers.get('X-Kontor-Offline') === '1' && opts.method === 'GET' && !OFFLINE.mode && !IS_LOCAL && mode !== 'direct' && path !== '/api/session') {
     // a stored answer though we were online: is the server only slow? Asked again past the stored copy -- only no answer at all
     // means offline (one that says no, a 401 too, comes from the Mac)
@@ -961,18 +963,40 @@ function checkVersion(v) {
 // the service restarts (an update): reload only once it answers again -- a reload while it is away leaves an error page
 // (in the web app in the Dock only ⌘R helped then); newVersion: wait until it runs another version than this page
 // Kontor is covered at once (nothing of it stays on the screen while it restarts): something that turns until the new page is there
+// Kontor quit (Einstellungen → Allgemein, or in another window): this page ends too -- "quitting" while the service finishes
+// what is half done, then "quit" with a button that starts Kontor again (opening it does that as well: standby.py)
+function quitShow(done) {
+  if (done && S.bye === 'quit') return;
+  if (!S.bye) ['keydown', 'pointerdown'].forEach(k => window.addEventListener(k, e => e.stopImmediatePropagation(), true));     // the page's own keys and clicks look for what is gone (a button still works)
+  S.csrf = null; S.bye = done ? 'quit' : 'quitting'; asMicStop(false);
+  document.body.innerHTML = `<div class="bye" role="status" aria-live="polite"><h1>${done ? '' : '<span class="spin"></span>'}${esc(t(done ? 'beendet_h' : 'beenden_laeuft'))}</h1>${done ? `<button id="quit-start">${esc(t('kontor_starten'))}</button>` : ''}</div>`;
+  const b = $('#quit-start'); if (b) { b.addEventListener('click', () => location.reload()); b.focus(); }
+}
+async function quitWait() {
+  for (;;) {          // until the small page answers in the service's place (or nothing answers: it is just starting anew)
+    await new Promise(r => setTimeout(r, 1000));
+    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store'}); if (r.headers.get('X-Kontor-Standby')) break; } catch (e) {}
+  }
+  quitShow(true);
+}
+// a wait that ends in a reload (a restart, an update, another port): Kontor quit meanwhile -- the small page answers in its place --
+// shows that and never reloads by itself, for a reload is an opening and starts Kontor again; true: this page is done
+function quitSeen(r) {
+  if (r && r.headers.get('X-Kontor-Standby') && IS_LOCAL) quitShow(true);
+  return !!S.bye;
+}
 async function waitAndReload(newVersion, text) {
-  if (waitAndReload.on) return;
+  if (waitAndReload.on || S.bye) return;
   waitAndReload.on = true;
   bootShow(text || t('kontor_neustart'));
   const until = Date.now() + 180000;
   while (Date.now() < until) {
     await new Promise(r => setTimeout(r, 1500));
     let s = null;
-    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store'}); if (r.ok) s = await bodyOf(r, 'json'); } catch (e) {}
+    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store'}); if (quitSeen(r)) return; if (r.ok) s = await bodyOf(r, 'json'); } catch (e) {}
     if (s && s.version && !s.offline && (!newVersion || !PAGE_VERSION || s.version !== PAGE_VERSION)) break;
   }
-  location.reload();
+  if (!quitSeen()) location.reload();
 }
 // the screen before Kontor knows what to show (the page just loaded, a restart): Kontor's colour with something that turns --
 // never a black window; it goes once the sign-in or Kontor itself is shown (app.css), or stays on ("on") while Kontor restarts
@@ -1230,6 +1254,8 @@ async function revalidate() {
   let s;
   const auth = AUTH.n;
   try { s = await fetch('/api/session', {credentials: 'same-origin'}).then(r => bodyOf(r, 'json')); } catch (e) { return; }
+  if (s && s.standby && IS_LOCAL) quitShow(true);
+  if (S.bye) return;                       // Kontor quit: no sign-in in its place (a demo would load anew -- an opening)
   // a sign-in began or ended meanwhile (the Touch ID window closing brings the focus back while its answer is on its way):
   // this answer is from before it -- not signed in -- and would lock again at once
   if (auth !== AUTH.n || TID.pending || PK.pending || LOGIN.busy) return;
@@ -1735,7 +1761,7 @@ async function pollStatus(all) {
   S.STATUS = await api('/api/status'); statusMini();
   if (checkVersion(S.STATUS.version)) return;
   if (S.CFG && S.STATUS.webapp && !(S.CFG.ui || {}).webapp) { S.CFG.ui = Object.assign({}, S.CFG.ui, {webapp: true}); webappDraw(); }
-  if (S.STATUS.restart_pending) { clearTimeout(BER.timer); BER.timer = setTimeout(() => pollStatus().catch(e => { if (e.status !== 401) waitAndReload(true); }), 3000); return; }      // locked meanwhile: the sign-in, not the cover
+  if (S.STATUS.restart_pending) { clearTimeout(BER.timer); BER.timer = setTimeout(() => pollStatus().catch(e => { if (e.status !== 401 && !e.stale) waitAndReload(true); }), 3000); return; }      // locked meanwhile: the sign-in, not the cover
   const b = S.STATUS.report || {};
   clearTimeout(BER.timer);
   if (b.running || (S.STATUS.service || {}).running) { BER.timer = setTimeout(() => pollStatus(all).catch(() => {}), 3000); return; }
@@ -7996,10 +8022,11 @@ async function restartTo(port, before) {
   for (let i = 0; i < 60; i++) {
     await sleep(1000);
     let j = null;
-    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Kontor-Net': 'direct'}}); j = r.ok ? await bodyOf(r, 'json') : {}; } catch (e) { j = null; }
+    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Kontor-Net': 'direct'}}); if (quitSeen(r)) return; j = r.ok ? await bodyOf(r, 'json') : {}; } catch (e) { j = null; }
     if (samePort && j && j.instance && j.instance !== before) { location.reload(); return; }
     if (!samePort && (!j || (j.instance && j.instance !== before))) { await sleep(2500); leave(); return; }
   }
+  if (quitSeen()) return;
   if (samePort) location.reload(); else leave();
 }
 // then: what the page does after its save (the report anew, the state of its form, the way on) -- run here, so that it follows
@@ -8832,6 +8859,7 @@ function vEinstellungenAllgemein() {
     <label>${t('farben_label')}${hq('farben')}</label><div class="pal-row" role="radiogroup" aria-label="${esc(t('farben_label'))}">${PALETTES.map(k => `<button type="button" class="pal-sw${paletteGet() === k ? ' on' : ''}" data-pal="${k}" role="radio" aria-checked="${paletteGet() === k}" title="${esc(palText(k)[1])}"><i></i><span>${esc(palText(k)[0])}</span></button>`).join('')}</div>
     <label>${t('als_app')}${hq('als_app')}</label><div class="chk" id="webapp-row">${webappRow()}</div>
     ${SHELL ? `<label>${t('dock_label')}${hq('dock')}</label><label class="chk"><select id="e-dock">${[['count', t('dock_anzahl')], ['off', t('dock_aus')]].map(([k, l]) => `<option value="${k}" ${dockGet() === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+    ${S.STATUS.local && !DEMO_PAGE ? `<label>${t('dienst_label')}${hq('beenden')}</label><div class="chk"><button id="quit-go" class="secondary small">${t('kontor_beenden')}</button></div>` : ''}
   </div></div>`;          // both take effect at once (no save button)
 }
 // Kontor as an app: running as one; at the Mac Kontor's own app (built there, mac_app.py) -- else a button (Chrome, Edge) or
@@ -9309,10 +9337,10 @@ async function pyRestart(before, own) {
   for (let i = 0; i < 90; i++) {                 // until the service answers as another start than this one, then the page anew (you sign in once)
     await new Promise(r => setTimeout(r, 1000));
     let j = null;
-    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Kontor-Net': 'direct'}}); j = r.ok ? await bodyOf(r, 'json') : null; } catch (e) { j = null; }
+    try { const r = await fetch('/api/session', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Kontor-Net': 'direct'}}); if (quitSeen(r)) return; j = r.ok ? await bodyOf(r, 'json') : null; } catch (e) { j = null; }
     if (j && j.instance && j.instance !== before) break;
   }
-  location.reload();
+  if (!quitSeen()) location.reload();
 }
 // while Python is loaded and tried: how far it is, every second; done: Kontor restarts with it
 function pyWatch() {
@@ -10299,6 +10327,13 @@ function bind(main) {
   const bks = $('#bk-save', main); if (bks) bks.addEventListener('click', async () => {
     const pw = $('#bk-pw', main).value; if (pw.length < 8) return toast(t('sicherungspasswort_mind_8'), 5000); if (pw !== $('#bk-pw2', main).value) return toast(t('passwoerter_ungleich'), 5000);
     try { const r = await api('/api/backup', {password: pw}); saveJson(r, t('sicherung_datei', isoToday())); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(t('sicherung_erstellt'), 5000); } catch (e) { toast(e.message, 6000); }
+  });
+  // Kontor beenden (only at the Mac): asked first; the service ends once nothing is half done -- then this page says so
+  const qg = $('#quit-go', main); if (qg) qg.addEventListener('click', async () => {
+    if (await choose(esc(t('beenden_frage')), [['quit', esc(t('beenden_knopf'))]]) !== 'quit') return;
+    qg.disabled = true;
+    try { await api('/api/quit', {}); } catch (e) { qg.disabled = false; return toast(e.message, 6000); }
+    quitShow(false); quitWait();
   });
   const swc = $('#sw-clear', main); if (swc) swc.addEventListener('click', async () => { try { await offForget(); toast(t('gespeicherte_daten_geloescht')); } catch (e) { toast(t('nicht_moeglich') + e.message, 4000); } });
   // uninstall: everything of Kontor on this Mac; afterwards a last page that needs nothing from the (then gone) service

@@ -63,6 +63,7 @@ import components
 import price_index
 import web_search
 import netlog
+import standby
 import assistant as assistant_mod
 import demo
 import devices as devices_mod
@@ -884,6 +885,7 @@ SETUP_LOCK = threading.Lock()                        # the first password is set
 
 class App:
     DEMO = False                                     # the demo (DemoApp): made-up data, its own sign-in, only some requests
+    quitting = False                                 # Kontor beenden: asked for, the service ends at the next safe moment (quit_soon)
     _demo_box: Optional["DemoBox"] = None
     _tid: Optional[dict] = None                      # the sign-in page's Touch ID request running (touchid_begin; under TID_LOCK)
     # prices for the balance sheet in today's money (price_index.py): newer months of the index, one try at a time
@@ -1856,6 +1858,76 @@ class App:
         if self.restart_allowed:
             log.info("Restarting service for %s", why)
             threading.Timer(1.5, restart_process, (self,)).start()      # (with the app: the assistant's model ends with it)
+
+    def quit_soon(self) -> Optional[str]:
+        """Kontor beenden (Einstellungen -> Allgemein, only at the Mac): the mark first (standby.MARK -- the next start of the
+        service, also after a restart of the Mac, waits as standby.py until Kontor is opened), the schedule starts nothing
+        more, and the service ends as soon as nothing is half done (_quit_when_idle). None, or why it does not quit: not the
+        service itself (tests, the command line), the mark not written (then nothing changes)."""
+        if not self.restart_allowed:
+            return tr("s_beenden_kein_dienst")
+        if self.quitting:
+            return None
+        try:
+            standby.mark(self.data_dir)
+        except OSError as e:
+            log.error("Quit: the mark %s not written (%s) -- Kontor runs on", standby.MARK, e)
+            return tr("s_beenden_fehler") % e
+        self.quitting = True
+        self.stop.set()                                  # the schedule: no sync, no rule, no look for updates any more
+        log.info("Quit asked for -- the service ends once nothing is half done")
+        threading.Thread(target=self._quit_when_idle, name="kontor-quit", daemon=True).start()
+        return None
+
+    def quit_busy(self) -> bool:
+        """Something that must not be cut off: a sync, the report being built, Kontor's account balances read from
+        MoneyMoney's database (its helper is removed at the end)."""
+        return bool(self.running or self.bericht_status().get("running") or mm_history.AKTIV.is_set())
+
+    def _quit_when_idle(self) -> None:
+        """As a restart for a new version (restart_if_code_changed): nothing half done, categories not being entered in
+        MoneyMoney, nothing being written in the background -- then Kontor's own app quits (it would only show the page that
+        starts Kontor again) and the service starts anew, as the page that waits (kontor.py start: the mark). From the moment
+        it is free to the end, the service is taken as busy itself (_quit_claim): no sync, rule run or booking by hand begins
+        while the app quits; what began beside it (the report, balances read from MoneyMoney's database) is waited for."""
+        time.sleep(QUIT_PAUSE)                           # the answer first
+        app_quit = False
+        while True:
+            if self._quit_claim():
+                try:
+                    if not app_quit and sys.platform == "darwin" and not self.DEMO:
+                        mac_app.quit_app()
+                    app_quit = True
+                    if not (self.bericht_status().get("running") or mm_history.AKTIV.is_set()):
+                        log.info("Quit: the service ends -- Kontor waits at 127.0.0.1 until it is opened")
+                        restart_process(self)
+                        return                           # (reached only where the process is not replaced: tests)
+                finally:
+                    self._quit_release()
+            time.sleep(1)
+
+    def _quit_claim(self) -> bool:
+        """The service free (quit_busy, categorize.LOCK, _writing) and taken as running from now on (under self.lock, where
+        a sync, a rule run or a booking by hand looks before it begins): True; else nothing held."""
+        if self.bericht_status().get("running") or mm_history.AKTIV.is_set():
+            return False
+        with self.lock:
+            if self.running:
+                return False
+            self.running = True
+        if categorize.LOCK.acquire(blocking=False):
+            if self._writing.acquire(blocking=False):
+                return True
+            categorize.LOCK.release()
+        with self.lock:
+            self.running = False
+        return False
+
+    def _quit_release(self) -> None:
+        self._writing.release()
+        categorize.LOCK.release()
+        with self.lock:
+            self.running = False
 
     # -- Kontor's own Python (pyruntime.py; which one serves is decided at the start: pyboot.py) ------------------------------------
     @property
@@ -3304,7 +3376,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
                         "/api/properties/file", "/api/investments/file",          # (files of this Mac linked to an investment)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
-                        "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export",
+                        "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
                         "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel", "/api/assistant/model/delete",
                         "/api/assistant/web", "/api/assistant/server", "/api/assistant/update-all", "/api/assistant/load",
@@ -6651,6 +6723,13 @@ def make_handler(app: App):
                 return self._json(200, {"ok": True})
             if path == "/api/remote":
                 return self._remote_setup(body, mac)
+            if path == "/api/quit":                         # Kontor beenden: everything ends, a small page waits until it is opened
+                if not mac:
+                    return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                why = app.quit_soon()
+                if why:
+                    return self._json(409, {"error": why})
+                return self._json(200, {"ok": True, "busy": app.quit_busy()})
             if path == "/api/mac-app/open":                 # Kontor's own app on this Mac: built if needed, then opened
                 if not mac:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
@@ -7736,7 +7815,7 @@ SIGN_IN = ("/api/setup", "/api/login", "/api/touchid", "/api/touchid/switch", "/
 # the assistant, loading a backup, resetting, deleting Kontor's data -- and what acts on this Mac itself (its windows, its
 # files, Time Machine, the MoneyMoney database).
 MAC_ONLY = frozenset(("/api/sync/look", "/api/password", "/api/remote", "/api/devices/pair", "/api/devices/set", "/api/devices/remove", "/api/update/install", "/api/backup/restore",
-                      "/api/reset", "/api/key/renew", "/api/uninstall", "/api/storage/notice", "/api/mac-app/open", "/api/timemachine-exclusion",
+                      "/api/reset", "/api/key/renew", "/api/uninstall", "/api/storage/notice", "/api/mac-app/open", "/api/timemachine-exclusion", "/api/quit",
                       "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal", "/api/receipts/open",
                       "/api/assistant/settings", "/api/assistant/check", "/api/assistant/update-all", "/api/assistant/runtime/install",
                       "/api/assistant/runtime/remove", "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel",
@@ -7755,6 +7834,7 @@ CONFIRM_HEADER_MAX = 6000
 # Kontor never sits behind a proxy: a request passed on ("tailscale serve", Funnel, any other) would arrive from this Mac
 # itself -- one that carries a proxy's headers is never answered (_proxied)
 PROXIED = re.compile(r"(?i)forwarded|x-forwarded-.*|x-real-ip|x-original-forwarded-for|true-client-ip|x-client-ip|x-cluster-client-ip|cf-connecting-ip|tailscale-.*")
+QUIT_PAUSE = 0.5                        # Kontor beenden: the answer goes out first
 EXPOSURE_SECONDS = 60                   # how old the check of "tailscale serve"/Funnel may be (App.exposed: looked at anew in the background)
 EXPOSURE_RETRY = 5                      # ... after a look without an answer: the next one after these seconds,
 EXPOSURE_YOUNG = 180                    # ... in the first minutes after the start (Tailscale may come up later): every EXPOSURE_RETRY
@@ -7784,7 +7864,7 @@ def remote_change(path: str, body: dict) -> bool:
 
 _KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:auth|cf-ids|config|dataset|plan|receipts|state|transactions|categories|mm-history|assistant-changes|assistant-web|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
-                          r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock)|key\.json(?:\.tmp)?|key\.lock"
+                          r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|assistant|chats)(?=\s|$)")
 
 

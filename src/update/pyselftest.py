@@ -22,7 +22,7 @@ def parts() -> None:
         import kontor                               # first: it puts the folders of the parts on the path (kontor.sources)
         import access, assistant, auth, categorize, changelog, components, core, demo, doc_links, excel, history_import, i18n, investments, llm_local, mac_app, netlog
         import memory, mm_bridge, mm_categories, mm_history, model, pdf_tables, price_index, pyboot, pyruntime, realestate, receipt_text
-        import receipts, report, rules, security_names, service, storage, table_text, tax, tls_cert, update_guard, updates
+        import receipts, report, rules, security_names, service, standby, storage, table_text, tax, tls_cert, update_guard, updates
         import web_reader, web_search, webauthn, devices, qr
 
 

@@ -2,7 +2,8 @@
 """Kontor -- Automatisierung, Bilanz, Kapitalfluss, Planung und Belege auf MoneyMoney (macOS).
 
 Commands (everything else only in the interface, after signing in -- the terminal is no way around it):
-  start             run the service: web interface (http://127.0.0.1:8765/) and the scheduled syncs
+  start             run the service: web interface (http://127.0.0.1:8765/) and the scheduled syncs -- quit in the interface:
+                    only a page there that starts it again once it is opened (standby.py)
   open              open the interface: Kontor's own app on this Mac, else the browser (the service must run)
   install           set up the service in the background (starts at login, keeps running); builds the Touch ID helper
   uninstall         remove Kontor: service, settings, data, log, data key (--program: the program folder too; --yes: without
@@ -13,7 +14,8 @@ Commands (everything else only in the interface, after signing in -- the termina
 Datenordner: ~/Library/Application Support/Kontor (oder Umgebungsvariable KONTOR_DIR).
 Alle Daten dort sind verschluesselt; den Schluessel gibt nur die Anmeldung frei (Passwort oder Touch ID, access.py). Klartext
 sind nur kontor.log (ohne Kontonummern, Salden oder Passwoerter), service.out.log und service.err.log (was der Dienst sonst
-ausgibt, etwa wenn er nicht startet), start.json (Port, Adresse, Sprache -- keine Daten) und key.json (der Schluessel nur verpackt).
+ausgibt, etwa wenn er nicht startet), start.json (Port, Adresse, Sprache -- keine Daten), key.json (der Schluessel nur verpackt)
+und service.quit (Kontor ist beendet und wartet, bis es geoeffnet wird: standby.py -- nur die Uhrzeit).
 """
 from __future__ import annotations
 
@@ -168,6 +170,15 @@ def tidy_python() -> None:
 
 
 def cmd_start(args) -> int:
+    import standby
+    if standby.marked(DATA_DIR):            # Kontor was quit: only the page that starts it again, nothing of the service
+        which_python()
+        with Lock("service.lock"):
+            opened = standby.serve(DATA_DIR, ui_port(start_config()))
+        if opened:
+            from service import restart_process
+            restart_process()               # (as after an update: the service starts anew, now without the mark)
+        return 0
     from service import App, serve
     which_python()
     with Lock("service.lock"):
@@ -287,6 +298,11 @@ def cmd_install(args) -> int:
     except Exception as e:
         print(tr("s_mac_app") % e)
     own_python()
+    import standby
+    why = standby.unmark(DATA_DIR)          # installed anew: Kontor runs (also when it had been quit)
+    if why:                                 # (else only the page would wait at Kontor's address -- and answer as if it ran)
+        print(tr("s_standby_fehler") % why)
+        return 1
     plist = {
         "Label": LAUNCHD_LABEL,
         # the Mac's own Python starts Kontor, always (pyboot.py): with Kontor's own chosen, it hands the service over at each start

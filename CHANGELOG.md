@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.144 (2026-12-15 05:33)
+- Einstellungen: Kontor beenden – nichts läuft mehr im Hintergrund; Öffnen startet es wieder
+
 ## 3.18.143 (2026-12-15 05:11)
 - KI-Assistent: Solange eine Antwort läuft, schläft der Mac nicht von selbst ein (Bildschirm sperrt wie eingestellt)
 

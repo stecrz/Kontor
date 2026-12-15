@@ -1207,8 +1207,10 @@ class Whole(unittest.TestCase):
         subprocess.run(["pkill", "-KILL", "-f", self.tmp], capture_output=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def start(self, prog):
+    def start(self, prog, tmp=None):
         env = dict(os.environ, KONTOR_DIR=self.data, HOME=self.home)
+        if tmp:                                     # its own temporary folder: a service at its start clears the demos it finds there
+            env["TMPDIR"] = tmp
         env.pop("KONTOR_STARTER", None)
         p = subprocess.Popen([sys.executable, os.path.join(prog, "kontor.py"), "--quiet", "start"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.tmp)
         self.procs.append(p)
@@ -1310,6 +1312,56 @@ class Whole(unittest.TestCase):
         self.assertEqual(self.pythons()[-1], "%s (Kontor's own)" % NOW)
         self.assertIsNone(self.call("/api/python")[1]["python"]["failed"])
         self.stop(p)
+
+    def raw(self, path, headers=None, method="GET"):
+        """A request as a browser sends it, with the answer's lines: (code, lines, body) -- (None, {}, b"") when nothing answers."""
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), headers=headers or {}, method=method)
+        try:
+            with self.opener.open(req, timeout=30) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+        except OSError:
+            return None, {}, b""
+
+    def test_quit_and_opened_again(self):
+        """Kontor beenden for real, as launchd runs it -- under the starter in Kontor's own Python, and in the Mac's alone: the
+        service ends, only the page waits in its place (nothing of the service, the starter as before), a page that stayed
+        open and a link from another website start nothing, opening it starts the whole service -- signed out, the same data."""
+        nav = {"Accept": "text/html", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+        for own in (True, False):
+            with self.subTest(own=own):
+                prog = program_copy(os.path.join(self.tmp, "Kontor-quit-%d" % own))
+                if own:
+                    put_build(prog)
+                own_tmp = tempfile.mkdtemp(prefix="kontor-quit-tmp-")           # (not the demos of tests beside it)
+                self.addCleanup(shutil.rmtree, own_tmp, True)
+                p = self.start(prog, own_tmp)
+                first = self.answers()
+                code, r = self.call("/api/quit", {})
+                self.assertEqual(code, 200, r)
+                until, code, lines = time.time() + 90, None, {}
+                while time.time() < until and not lines.get("X-Kontor-Standby"):
+                    time.sleep(0.2)
+                    code, lines, body = self.raw("/api/session")
+                self.assertEqual((code, lines.get("X-Kontor-Standby")), (503, "1"), self.log()[-2000:])
+                self.assertTrue(json.loads(body)["standby"])
+                self.assertTrue(os.path.isfile(os.path.join(self.data, "service.quit")))
+                self.assertIn("Kontor quit: waiting at http://127.0.0.1:%d/" % self.port, self.log())
+                self.assertIsNone(p.poll())                                        # (launchd's process lives on: nothing restarts it)
+                kids = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()
+                self.assertEqual(len(kids), 1 if own else 0)                     # the starter and the page as its child -- or the page alone
+                code, lines, body = self.raw("/", dict(nav, **{"Sec-Fetch-Site": "cross-site"}))
+                self.assertEqual(code, 200); self.assertIn(b'data-state="quit"', body)
+                self.assertEqual(self.raw("/api/status")[0], 503)
+                self.assertTrue(os.path.isfile(os.path.join(self.data, "service.quit")))
+                code, lines, body = self.raw("/", dict(nav, **{"Sec-Fetch-Site": "none"}))
+                self.assertEqual(code, 200); self.assertIn(b'data-state="start"', body)
+                self.answers(other_than=first)                                     # the whole service again, signed in anew
+                self.assertFalse(os.path.exists(os.path.join(self.data, "service.quit")))
+                self.assertEqual(self.call("/api/status")[0], 200)
+                self.assertEqual(self.pythons()[-1], "%s (%s)" % (NOW, "Kontor's own" if own else "the Mac's"))
+                self.stop(p)
 
     def test_uninstalled_from_the_page_while_it_runs_in_it(self):
         for whole in (False, True):

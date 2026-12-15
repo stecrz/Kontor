@@ -1280,6 +1280,14 @@ anhängen – nie löschen.
   dass gearbeitet wird und dass es fertig ist. (umgesetzt in 3.18.142: Datum als Excel-Datum, Beträge und Saldo mit € bzw. dem
   Code der Währung, Belege als ganze Zahl; der Knopf dreht sich, solange die Datei entsteht, dann kurz ein Häkchen – bei jedem
   Excel-Knopf in Kontor; ein Fehler wird gesagt statt einer leeren Datei)
+- **Kontor beenden** (Nutzer, 2026-12-15): Kontor lässt sich ganz beenden – nichts läuft mehr im Hintergrund (Abgleich, Buchungsregeln,
+  Assistent, Texterkennung) –, und Öffnen (Mac-App, Webseite) startet es ohne weiteren Klick wieder vollständig, mit kurzer Ladeseite;
+  Beenden in den Einstellungen nach der Anmeldung (vor der Anmeldung nicht: sonst könnte es jeder, der die Seite erreicht – andere
+  Benutzer des Macs, Geräte im Tailnet). Umgesetzt als Knopf unter Einstellungen → Allgemein (nur am Mac); statt des Dienstes wartet
+  ein kleiner Wächter nur auf 127.0.0.1 (`standby.py`), beendet bleibt es auch über einen Neustart des Macs. Nicht dabei (auf Wunsch
+  nachholbar): Wecken vom iPhone (bräuchte einen Wächter auf der Tailscale-Adresse mit Zertifikat – ein neuer Weg von außen, während „alles aus“ sein
+  soll) und Beenden mit ⌘Q der Mac-App (braucht eine Änderung der Mac-App in Swift; die frühere Entscheidung „Assistent läuft immer“
+  nennt, warum der Dienst ihr Ende nicht selbst erkennt). (umgesetzt in 3.18.144)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

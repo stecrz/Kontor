@@ -1489,6 +1489,7 @@ class NothingGoesOut(unittest.TestCase):
     # the program's parts that import something able to open or accept a connection -- and why
     NETWORK = {
         "service.py": {"http.server", "socket", "ssl"},                # the interface itself: 127.0.0.1 and the Tailscale address
+        "standby.py": {"http.server", "socket"},                                 # Kontor quit: only a page on 127.0.0.1 that starts it again -- listens, connects nowhere
         "kontor.py": {"socket"},                                       # asks whether its own service answers on 127.0.0.1
         "tls_cert.py": {"http.client", "ssl"},                         # Tailscale's interface on this Mac (127.0.0.1)
         "updates.py": {"urllib.request"},                              # update check and download: GitHub, on your click or as set
@@ -1780,6 +1781,248 @@ class NothingGoesOut(unittest.TestCase):
         with open(service.__file__, encoding="utf-8") as f:
             src = f.read()
         self.assertIn("default-src 'self'", src); self.assertIn("connect-src 'self'", src); self.assertIn("form-action 'self'", src)
+
+
+
+class Standby(unittest.TestCase):
+    """Kontor quit (standby.py): only a small page waits at 127.0.0.1 -- it starts Kontor when you open it (a navigation no
+    other website made, no prefetch; or its button), never for a page that stayed open, a foreign name, a proxy, a foreign page."""
+
+    def setUp(self):
+        import standby
+        self.S, self.dir = standby, tempfile.mkdtemp(prefix="kontor-standby-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    @staticmethod
+    def headers(*pairs):
+        import email.parser
+        import http.client
+        raw = "".join("%s: %s\r\n" % kv for kv in pairs) + "\r\n"
+        return email.parser.Parser(_class=http.client.HTTPMessage).parsestr(raw)
+
+    def test_the_mark(self):
+        """Written with the time only, read, removed (also when it is not there); a mark that cannot go says why."""
+        self.assertFalse(self.S.marked(self.dir))
+        self.S.mark(self.dir)
+        self.assertTrue(self.S.marked(self.dir))
+        with open(os.path.join(self.dir, self.S.MARK), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\n$")
+        self.assertEqual(os.listdir(self.dir), [self.S.MARK])                 # (no file of its writing left beside it)
+        self.assertIsNone(self.S.unmark(self.dir)); self.assertFalse(self.S.marked(self.dir))
+        self.assertIsNone(self.S.unmark(self.dir))                           # not there: nothing to do
+        self.S.mark(self.dir)
+        with mock.patch.object(self.S.os, "remove", side_effect=PermissionError("not allowed")):
+            self.assertIn("not allowed", self.S.unmark(self.dir))
+        self.assertTrue(self.S.marked(self.dir))
+        with self.assertRaises(OSError):
+            self.S.mark(os.path.join(self.dir, "missing", "folder"))
+
+    def test_what_starts_kontor(self):
+        H, v = self.headers, self.S.verdict
+        host = ("Host", "127.0.0.1:8765")
+        nav = lambda site=None, *more: H(host, ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "document"), *(((("Sec-Fetch-Site", site),) if site is not None else ()) + more))
+        # opened by you: the Mac app, a bookmark, the address typed, a reload -- and a browser without these lines asking for a page
+        for site in ("none", "same-origin", "NONE", None):
+            self.assertEqual(v("GET", "/", nav(site)), "start", site)
+        self.assertEqual(v("GET", "/#accounts", nav("none")), "start")
+        self.assertEqual(v("GET", "/", H(host, ("Accept", "text/html,application/xhtml+xml"))), "start")
+        for name in ("localhost:8765", "kontor.localhost:8765", "[::1]:8765", "127.0.0.1"):
+            self.assertEqual(v("GET", "/", H(("Host", name), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Site", "none"))), "start", name)
+        # from another website, a prefetch or a preview: the page with its button, nothing starts
+        for site in ("cross-site", "same-site"):
+            self.assertEqual(v("GET", "/", nav(site)), "page", site)
+        for k, val in (("Sec-Purpose", "prefetch"), ("Sec-Purpose", "prefetch;prerender"), ("Purpose", "prefetch"), ("X-Purpose", "preview"), ("X-Moz", "prefetch")):
+            self.assertEqual(v("GET", "/", nav("none", (k, val))), "page", k)
+            self.assertEqual(v("GET", "/", nav("none", (k, "x"), (k, val))), "page", k + " twice")
+        # what a page asks (that stayed open) or loads: nothing starts
+        self.assertEqual(v("GET", "/api/session", H(host, ("Sec-Fetch-Mode", "cors"), ("Sec-Fetch-Site", "same-origin"))), "api")
+        self.assertEqual(v("POST", "/api/quit", H(host, ("Origin", "http://127.0.0.1:8765"))), "other")
+        self.assertEqual(v("GET", "/api/session", nav("none")), "api")                    # (not even when it comes as a navigation)
+        self.assertEqual(v("GET", "/app.js", H(host, ("Sec-Fetch-Mode", "no-cors"), ("Sec-Fetch-Dest", "script"), ("Sec-Fetch-Site", "same-origin"))), "other")
+        self.assertEqual(v("GET", "/", H(host, ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "none"))), "other")
+        self.assertEqual(v("GET", "/", H(host, ("Accept", "*/*"))), "other")
+        self.assertEqual(v("HEAD", "/", nav("none")), "other")
+        for m in ("PUT", "DELETE", "OPTIONS"):
+            self.assertEqual(v(m, "/", nav("none")), "other", m)
+        # the button: a POST from the page's own origin only
+        own = ("Origin", "http://127.0.0.1:8765")
+        self.assertEqual(v("POST", "/start", H(host, own)), "start")
+        self.assertEqual(v("POST", "/start", H(host, own, ("Sec-Fetch-Site", "same-origin"))), "start")
+        for bad in (H(host), H(host, ("Origin", "http://evil.example")), H(host, ("Origin", "null")), H(host, ("Origin", "https://127.0.0.1:8765")),
+                    H(host, own, ("Sec-Fetch-Site", "cross-site")), H(host, ("Origin", "http://127.0.0.1:8766"))):
+            self.assertEqual(v("POST", "/start", bad), "other")
+        self.assertEqual(v("POST", "/", H(host, own)), "other")
+        # refused as by the service: a foreign name (DNS rebinding), a proxy, lines that read two ways
+        for name in ("evil.example", "127.0.0.1:8765@evil.example", "127.0.0.1.evil.example", "", "localhost.evil.example"):
+            self.assertEqual(v("GET", "/", H(("Host", name), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Site", "none"))), "refuse", name)
+        self.assertEqual(v("GET", "/", H(("Sec-Fetch-Mode", "navigate"))), "refuse")                       # no Host at all
+        for line in (("X-Forwarded-For", "100.64.0.1"), ("Forwarded", "for=1.2.3.4"), ("Tailscale-User-Login", "a@b"), ("X-Real-IP", "1.2.3.4")):
+            self.assertEqual(v("GET", "/", nav("none", line)), "refuse", line)
+        self.assertEqual(v("GET", "/", nav("none", ("Host", "127.0.0.1:8765"))), "refuse")                   # two Hosts
+        self.assertEqual(v("GET", "/", nav("none", ("Sec-Fetch-Site", "cross-site"))), "refuse")            # read two ways
+        self.assertEqual(v("POST", "/start", H(host, own, own)), "refuse")
+        self.assertEqual(v("POST", "/start", H(host, own, ("Transfer-Encoding", "chunked"))), "refuse")
+
+    def test_the_same_rules_as_the_service(self):
+        """The proxy's lines are the service's (one list), and both take the same names for this Mac."""
+        import service
+        self.assertEqual(self.S.PROXIED.pattern, service.PROXIED.pattern)
+        src = open(program.path("service.py"), encoding="utf-8").read()
+        host_ok = src[src.index("        def _host_ok("):src.index("        def _origin_ok(")]
+        for part in ('re.fullmatch(r"\\[([0-9a-f:.]+)\\]|([a-z0-9.-]+)", re.sub(r":[0-9]{1,5}$", "",', 'name in ("127.0.0.1", "localhost", "::1") or name.endswith(".localhost")'):
+            self.assertIn(part, host_ok)
+            self.assertIn(part, open(program.path("standby.py"), encoding="utf-8").read())
+        for name, ok in (("127.0.0.1:8765", True), ("localhost", True), ("a.localhost:1", True), ("[::1]:8765", True), ("evil.example", False),
+                         ("127.0.0.1:8765@evil.example", False), ("LOCALHOST:8765", True), ("127.0.0.2", False), ("", False)):
+            self.assertEqual(self.S.host_ok(name), ok, name)
+
+    def test_the_page(self):
+        """Its own script and style only (the hashes in its rules match them), nothing from elsewhere, the texts in the language set."""
+        import base64
+        import hashlib
+        import i18n
+        for lang in ("de", "en"):
+            i18n.set_lang(lang)
+            try:
+                for state in ("start", "quit"):
+                    page = self.S.page(state).decode("utf-8")
+                    self.assertIn('lang="%s"' % lang, page); self.assertIn('data-state="%s"' % state, page)
+                    self.assertIn(i18n.tr("s_standby_starten"), page)
+                    self.assertNotRegex(page, r"(?i)(src|href)\s*=|https?://|@import|url\(")
+                    for kind, body in (("script", self.S.SCRIPT), ("style", self.S.STYLE)):
+                        self.assertEqual(page.count("<%s>" % kind), 1)
+                        self.assertIn("<%s>%s</%s>" % (kind, body, kind), page)
+                        sha = base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()
+                        self.assertIn("%s-src 'sha256-%s'" % (kind, sha), self.S.CSP)
+                bad = self.S.page("quit", '<img src=x onerror=alert(1)> "x"').decode("utf-8")
+                self.assertNotIn("<img", bad); self.assertIn('data-state="error"', bad); self.assertIn(" disabled>", bad)
+            finally:
+                i18n.set_lang("de")
+        for rule in ("default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"):
+            self.assertIn(rule, self.S.CSP)
+
+    def _up(self, timeout=None):
+        """The page on a free port, waiting in a thread."""
+        import threading
+        srv = self.S.listen(self.dir, 0)
+        if timeout:
+            p = mock.patch.object(self.S.Handler, "timeout", timeout); p.start(); self.addCleanup(p.stop)
+        t = threading.Thread(target=self.S.wait, args=(srv,), daemon=True)
+        t.start()
+        return srv.server_address[1], t
+
+    def _ask(self, port, raw, timeout=10):
+        import socket
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as c:
+            c.sendall(raw)
+            c.shutdown(socket.SHUT_WR)
+            out = b""
+            while True:
+                b = c.recv(65536)
+                if not b:
+                    return out
+                out += b
+
+    def test_over_a_socket(self):
+        """What it answers, start to end: a page that stayed open, junk, a foreign page and one that says nothing start nothing;
+        every answer with the security lines; the first page you open starts Kontor and the page lets go of the port."""
+        self.S.mark(self.dir)
+        port, t = self._up(timeout=0.5)
+        hp = "Host: 127.0.0.1:%d\r\n" % port
+        must = ("X-Kontor-Standby: 1", "X-Frame-Options: DENY", "X-Content-Type-Options: nosniff", "Content-Security-Policy: default-src 'none'", "Cache-Control: no-store")
+        def ask(raw):
+            out = self._ask(port, raw.encode("latin-1"))
+            head = out.partition(b"\r\n\r\n")[0].decode("latin-1")
+            for line in must:
+                self.assertIn(line, head, raw[:40])
+            return int(head.split(" ", 2)[1]), out
+        code, out = ask("GET /api/session HTTP/1.1\r\n%sSec-Fetch-Mode: cors\r\n\r\n" % hp)
+        self.assertEqual(code, 503); self.assertEqual(json.loads(out.partition(b"\r\n\r\n")[2])["standby"], True)
+        self.assertEqual(ask("GARBAGE\r\n\r\n")[0], 400)
+        self.assertEqual(ask("GET / HTTP/2.0\r\n%s\r\n" % hp)[0], 505)
+        self.assertEqual(ask("BREW / HTTP/1.1\r\n%s\r\n" % hp)[0], 501)
+        self.assertEqual(ask("GET / HTTP/1.1\r\nHost: evil.example\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Site: none\r\n\r\n")[0], 400)
+        self.assertEqual(ask("POST /start HTTP/1.1\r\n%sOrigin: http://127.0.0.1:%d\r\nContent-Length: 99999\r\n\r\nx" % (hp, port))[0], 400)
+        code, out = ask("GET / HTTP/1.1\r\n%sSec-Fetch-Mode: navigate\r\nSec-Fetch-Site: cross-site\r\n\r\n" % hp)
+        self.assertEqual(code, 200); self.assertIn(b'data-state="quit"', out)
+        import socket
+        silent = socket.create_connection(("127.0.0.1", port))                 # says nothing: held only for the time limit
+        self.addCleanup(silent.close)
+        import threading
+        import time
+        stop = threading.Event()
+
+        def drip():                                                           # a line now and then, for 8 s: cut off after the time limit as a whole
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+                    c.sendall(b"GET / HTTP/1.1\r\n")
+                    for i in range(80):
+                        if stop.wait(0.1):
+                            return
+                        c.sendall(b"X-Slow-%d: 1\r\n" % i)
+            except OSError:
+                pass
+        threading.Thread(target=drip, daemon=True).start()
+        self.addCleanup(stop.set)
+        time.sleep(0.2)
+        t0 = time.time()
+        self.assertEqual(ask("HEAD / HTTP/1.1\r\n%sSec-Fetch-Mode: navigate\r\nSec-Fetch-Site: none\r\n\r\n" % hp)[0], 503)      # (answered after it)
+        self.assertLess(time.time() - t0, 3.0, "held up by a slow client")
+        stop.set()
+        self.assertTrue(self.S.marked(self.dir)); self.assertTrue(t.is_alive())
+        code, out = ask("GET / HTTP/1.1\r\n%sSec-Fetch-Mode: navigate\r\nSec-Fetch-Site: none\r\n\r\n" % hp)
+        self.assertEqual(code, 200); self.assertIn(b'data-state="start"', out)
+        t.join(5)
+        self.assertFalse(t.is_alive()); self.assertFalse(self.S.marked(self.dir))
+        with self.assertRaises(OSError):
+            socket.create_connection(("127.0.0.1", port), timeout=2).close()     # the port is free for the service
+
+    def test_the_button_and_a_mark_that_stays(self):
+        """The button starts Kontor (its POST); a mark that cannot be removed: said on the page, nothing starts, it waits on."""
+        self.S.mark(self.dir)
+        port, t = self._up()
+        req = ("POST /start HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nOrigin: http://127.0.0.1:%d\r\nContent-Length: 2\r\n\r\n{}" % (port, port)).encode()
+        with mock.patch.object(self.S.os, "remove", side_effect=PermissionError("read-only")):
+            out = self._ask(port, req)
+        self.assertTrue(out.startswith(b"HTTP/1.0 500")); self.assertIn(b"read-only", out); self.assertIn(b'data-state="error"', out)
+        self.assertTrue(self.S.marked(self.dir)); self.assertTrue(t.is_alive())
+        out = self._ask(port, req)
+        self.assertTrue(out.startswith(b"HTTP/1.0 200")); self.assertTrue(out.endswith(b'{"ok": true}'))
+        t.join(5)
+        self.assertFalse(t.is_alive()); self.assertFalse(self.S.marked(self.dir))
+
+    def test_kontor_start_follows_the_mark(self):
+        """`kontor.py start` with the mark: only the page (the port from start.json), then the service anew -- without it: the
+        service, the page not even loaded; install takes the mark away."""
+        import argparse
+        import kontor
+        import service
+        old = kontor.DATA_DIR
+        kontor.DATA_DIR = self.dir
+        self.addCleanup(setattr, kontor, "DATA_DIR", old)
+        with open(os.path.join(self.dir, "start.json"), "w") as f:
+            json.dump({"port": 18766}, f)
+        self.S.mark(self.dir)
+        calls = []
+        with mock.patch.object(self.S, "serve", side_effect=lambda d, p: calls.append(("page", d, p)) or True), \
+                mock.patch.object(service, "restart_process", side_effect=lambda *a: calls.append(("restart",) + a)), \
+                mock.patch.object(service, "serve", side_effect=lambda app: calls.append(("service",))), \
+                mock.patch.object(kontor, "tidy_python"), mock.patch.object(service, "App", side_effect=lambda *a: "app"):
+            self.assertEqual(kontor.cmd_start(argparse.Namespace()), 0)
+            self.assertEqual(calls, [("page", self.dir, 18766), ("restart",)])
+            calls.clear()
+            self.S.unmark(self.dir)
+            self.assertEqual(kontor.cmd_start(argparse.Namespace()), 0)
+            self.assertEqual(calls, [("service",)])
+        with mock.patch.object(self.S, "serve", return_value=False), mock.patch.object(service, "restart_process") as r:
+            self.S.mark(self.dir)
+            self.assertEqual(kontor.cmd_start(argparse.Namespace()), 0)       # ended otherwise (ctrl-C): no start
+            r.assert_not_called()
+        src = open(os.path.join(program.ROOT, "kontor.py"), encoding="utf-8").read()
+        body = src[src.index("def cmd_install("):src.index("def service_answers(")]
+        self.assertLess(body.index("standby.unmark(DATA_DIR)"), body.index("load_service()"))
+        stays = body[body.index("standby.unmark(DATA_DIR)"):body.index("load_service()")]
+        self.assertIn("if why:", stays); self.assertIn("return 1", stays)    # a mark that stays: said, nothing loaded (only the page would answer)
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ from mm_bridge import as_read          # noqa: E402
 import history_import                 # noqa: E402
 import receipt_text                   # noqa: E402
 import service                        # noqa: E402
+import standby                        # noqa: E402
 import storage                        # noqa: E402
 import table_text                     # noqa: E402
 import webauthn as W                  # noqa: E402
@@ -81,7 +82,7 @@ SECURITY_HEADERS = {"x-content-type-options": "nosniff", "x-frame-options": "DEN
 # data): never sent with a session that may do them -- only as attacks that must be refused (no session, another device ...)
 ACTS = frozenset(("/api/lock", "/api/password", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/update/check", "/api/update/install",
                   "/api/file/choose", "/api/file/open", "/api/file/reveal", "/api/receipts/open", "/api/mac-app/open", "/api/timemachine-exclusion",
-                  "/api/history/mm-reveal", "/api/history/mm-import", "/api/touchid", "/api/touchid/switch", "/api/securities/lookup",
+                  "/api/history/mm-reveal", "/api/history/mm-import", "/api/quit", "/api/touchid", "/api/touchid/switch", "/api/securities/lookup",
                   "/api/assistant/check", "/api/assistant/update-all", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
                   "/api/assistant/model/files", "/api/assistant/model/download", "/api/assistant/model/cancel", "/api/assistant/model/delete",
                   "/api/assistant/web", "/api/assistant/server", "/api/assistant/load", "/api/python", "/api/remote", "/api/remote/acl",
@@ -189,12 +190,81 @@ def http(method, path, headers=(), body=b"", version="HTTP/1.1"):
     return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1", "replace") + body
 
 
+STANDBY_PROXY = ["X-Forwarded-For", "Forwarded", "Tailscale-User-Login", "X-Real-IP", "CF-Connecting-IP", "X-Forwarded-Host"]
+STANDBY_PATHS = ["/", "/", "/", "/start", "/start", "/api/session", "/api/status", "/api/quit", "/api", "/apix", "/API/session", "/index.html",
+                 "/app.js", "/?a=1", "/start?x=1", "/%2e%2e/", "/docs/img/de/x.png", "*", "javascript:alert(1)", "/<script>alert(1)</script>",
+                 "/" + "a" * 5000, "/" + "a" * 70000]
+
+
+def standby_request(rnd, port):
+    """A random request at the page that waits while Kontor is quit (standby.py), and whether it must start Kontor -- said here
+    in the rules' own words, apart from the program: a page opened by you (a navigation no other website made, no prefetch;
+    a GET asking for a page where a browser sends no such lines) or its button (a POST to /start from its own origin), under a
+    name of this Mac, without a proxy's lines, no line twice that must be there once."""
+    pick = lambda *xs: rnd.choice(xs)
+    method = rnd.choices(["GET", "POST", "HEAD", "PUT", "OPTIONS", "BREW", "get"], [6, 3, 1, 1, 1, 1, 1])[0]
+    version = rnd.choices(["HTTP/1.1", "HTTP/1.0", "HTTP/2.0", "HTTP/1.x"], [8, 2, 1, 1])[0]
+    path = rnd.choice(STANDBY_PATHS)
+    good, host = rnd.choice([(True, "127.0.0.1:%d" % port), (True, "localhost:%d" % port), (True, "kontor.localhost:%d" % port), (True, "[::1]:%d" % port),
+                             (True, "127.0.0.1"), (False, "evil.example"), (False, "127.0.0.1:%d@evil.example" % port), (False, "127.0.0.1.nip.io:%d" % port),
+                             (False, None)])
+    h = []
+    if host is not None:
+        h.append(("Host", host))
+    for name, values in (("Sec-Fetch-Site", ["none", "same-origin", "same-site", "cross-site", "NONE", "Same-Origin", ""]),
+                         ("Sec-Fetch-Mode", ["navigate", "cors", "no-cors", "same-origin", "NAVIGATE", ""]),
+                         ("Sec-Fetch-Dest", ["document", "iframe", "empty", "script", "DOCUMENT"]),
+                         ("Accept", ["text/html,application/xhtml+xml", "*/*", "application/json", "TEXT/HTML"]),
+                         ("Origin", ["http://%s" % host, "http://evil.example", "null", "https://127.0.0.1:%d" % port, "http://127.0.0.1:%d" % port])):
+        if rnd.random() < 0.6:
+            h.append((name, rnd.choice(values)))
+    if rnd.random() < 0.15:
+        h.append(pick(("Sec-Purpose", "prefetch"), ("Sec-Purpose", "prefetch;prerender"), ("Purpose", "prefetch"), ("X-Purpose", "preview"), ("X-Moz", "prefetch"), ("Sec-Purpose", "")))
+    if rnd.random() < 0.1:
+        h.append((rnd.choice(STANDBY_PROXY), "100.64.0.%d" % rnd.randint(1, 254)))
+    if rnd.random() < 0.08 and h:
+        k, v = rnd.choice(h)
+        h.append((k, rnd.choice([v, "x"])))
+    if rnd.random() < 0.05:
+        h.append(("Transfer-Encoding", "chunked"))
+    if rnd.random() < 0.3:
+        h.append(("User-Agent", "Mozilla/5.0"))
+    body = b""
+    if method == "POST":
+        body = rnd.choice([b"", b"{}", b"x" * 3000, b"x" * 5000])
+        cl = rnd.choices([str(len(body)), None, "abc", "-1", "99999"], [6, 2, 1, 1, 1])[0]
+        if cl is not None:
+            h.append(("Content-Length", cl))
+    rnd.shuffle(h)
+    raw = http(method, path, h, body, version=version)
+    # the rules, in their own words
+    names = [k.lower() for k, _ in h]
+    get = lambda n: next((v for k, v in h if k.lower() == n), None)
+    lower = lambda n: (get(n) or "").strip().lower()
+    want = method in ("GET", "POST") and version in ("HTTP/1.0", "HTTP/1.1") and len(raw.split(b"\r\n", 1)[0]) <= 65536
+    want = want and good and "transfer-encoding" not in names and not any(n in [x.lower() for x in STANDBY_PROXY] for n in names)
+    want = want and not any(names.count(n) > 1 for n in ("host", "content-length", "origin", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"))
+    target = path.split("?", 1)[0]
+    if want and method == "POST":
+        cl = get("content-length")
+        length_ok = cl is None or (cl.isdigit() and int(cl) <= standby.BODY_MAX)
+        want = length_ok and target == "/start" and get("origin") == "http://%s" % host and lower("sec-fetch-site") in ("", "same-origin")
+    elif want:
+        page = lower("sec-fetch-mode") == "navigate" if lower("sec-fetch-mode") else "text/html" in lower("accept")
+        prefetch = any(n in ("purpose", "sec-purpose", "x-purpose", "x-moz") and re.search("prefetch|preview|prerender", v, re.I) for n, v in ((k.lower(), v) for k, v in h))
+        want = not target.startswith("/api/") and page and lower("sec-fetch-dest") in ("", "document") and not prefetch and lower("sec-fetch-site") in ("", "none", "same-origin")
+    label = "%s %s %s [%s]" % (method, path[:30], version, ", ".join("%s: %s" % (k, v[:30]) for k, v in h))
+    return raw, want, label
+
+
 class Attack:
     """One world, one service, a random order of attacks -- each checked."""
 
     def __init__(self, t, seed):
         self.t, self.seed = t, seed
         self.rnd = random.Random("attacks %d" % seed)
+        self.rnd_standby = random.Random("standby %d" % seed)        # (its own: the attacks of a case stay as they were before it)
+        self.sb = None                                               # the page of a quit Kontor: (folder, server, thread)
         self.w = D.World(seed=seed)
         self.canary = tempfile.mkdtemp(prefix="kontor-canary-")
         with open(os.path.join(self.canary, "keep.txt"), "w") as f:
@@ -266,6 +336,7 @@ class Attack:
 
     def close(self):
         try:
+            self.standby_down()
             self.run.close()
         finally:
             self.close_guards()
@@ -1131,6 +1202,49 @@ class Attack:
         """An .xlsx with parts named out of any folder."""
         return book([("T", SHEET, None)], SHARED, parts={"../../" + self.canary.lstrip("/") + "/pwned": "x", "/" + self.canary.lstrip("/") + "/pwned2": "y"})
 
+    def standby(self):
+        """Kontor quit (standby.py): a random request at the page that waits in its place -- it starts Kontor exactly when the
+        rules say so (standby_request), never for a page that stayed open, a foreign name or page, a proxy; every answer comes,
+        with the security lines, none is a crash or echoes what was sent; the page answers the next one."""
+        if self.sb is None:
+            folder = tempfile.mkdtemp(prefix="kontor-standby-")
+            standby.mark(folder)
+            srv = standby.listen(folder, 0)
+            t = threading.Thread(target=standby.wait, args=(srv,), daemon=True)
+            t.start()
+            self.sb = (folder, srv, t)
+        folder, srv, t = self.sb
+        raw, want, label = standby_request(self.rnd_standby, srv.server_address[1])
+        self.note("standby: " + label)
+        r = exchange(srv.server_address[1], raw, timeout=20)
+        what = "standby %s" % label
+        self.t.assertIsNotNone(r.code, "%s: no answer: %r" % (what, r.raw[:200]))
+        self.t.assertIn(r.code, (200, 400, 414, 431, 501, 503, 505), "%s: %r" % (what, r))
+        for line, value in (("x-kontor-standby", "1"), ("x-frame-options", "DENY"), ("x-content-type-options", "nosniff"), ("cache-control", "no-store")):
+            self.t.assertEqual(r.header(line), value, "%s: %s" % (what, line))
+        self.t.assertTrue(r.header("content-security-policy").startswith("default-src 'none'"), what)
+        self.t.assertNotIn(b"<script>alert", r.body, what)
+        t.join(5 if want else 0.05)
+        self.t.assertEqual(not standby.marked(folder), want, "%s: Kontor %s" % (what, "did not start" if want else "started"))
+        self.t.assertEqual(t.is_alive(), not want, "%s: the page %s" % (what, "waits on" if want else "ended"))
+        if want:
+            self.t.assertEqual(r.code, 200, what)
+            shutil.rmtree(folder, ignore_errors=True)
+            self.sb = None
+
+    def standby_down(self):
+        if self.sb is None:
+            return
+        folder, srv, t = self.sb
+        srv.opened = True                                    # (one more request lets its loop end)
+        try:
+            exchange(srv.server_address[1], b"GET /api/x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", timeout=10)
+        except OSError:
+            pass
+        t.join(10)
+        shutil.rmtree(folder, ignore_errors=True)
+        self.sb = None
+
     # -- after every attack, and at the end ---------------------------------------------------------------------------------
     def alive(self, what):
         code, r = self.run.call("/api/status")
@@ -1266,6 +1380,8 @@ class Attack:
             attack = self.rnd.choices([a for a, _w in attacks], [w for _a, w in attacks])[0]
             try:
                 attack()
+                if self.rnd_standby.random() < 0.3:          # (drawn apart: each case's attacks as before)
+                    self.standby()
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         try:
