@@ -184,6 +184,34 @@ jobs:
         run: |
           echo "::warning title=Echtes llama.cpp::Der Schritt mit dem echten llama.cpp ist fehlgeschlagen (Netz oder Kontors Code) – er färbt den Lauf nicht rot; sein Protokoll ansehen."
           echo "### ⚠ Echtes llama.cpp: fehlgeschlagen (zählt nicht, hängt am Netz) – Protokoll des Schritts ansehen" >> "$GITHUB_STEP_SUMMARY"
+      - name: A linked document moved or renamed is found again by its file ID (/.vol, as a Finder alias)
+        run: |
+          python3 - <<'EOF'
+          import os, shutil, tempfile, kontor, doc_links as D
+          home = os.path.realpath(tempfile.mkdtemp(dir=os.path.expanduser("~")))       # in the home folder: handed out from there
+          data = os.path.join(home, "data"); os.makedirs(data); os.makedirs(os.path.join(home, "A"))
+          p = os.path.join(home, "A", "Vertrag.pdf")
+          with open(p, "wb") as f:
+              f.write(b"%PDF-1.4 vertrag")
+          doc = dict({"id": "d1", "path": p, "sha": D.digest(D.read(p))}, **D.identity(p))
+          assert isinstance(doc["birth"], float) and os.stat(doc["vol"]).st_dev == os.stat(p).st_dev, doc
+          assert D.locate(doc, data, search=False) == (p, {}), D.locate(doc, data, search=False)
+          q = os.path.join(home, "B", "Kaufvertrag umbenannt.pdf"); os.makedirs(os.path.dirname(q)); os.rename(p, q)
+          assert D.canon(D._by_id(doc["vol"], doc["ino"]) or "/x") == D.canon(q), (D._by_id(doc["vol"], doc["ino"]), q)
+          full, change = D.locate(doc, data, search=False)
+          assert D.canon(full) == D.canon(q) and D.canon(change["path"]) == D.canon(q), (full, change)
+          doc.update(change)
+          with open(q + ".neu", "wb") as f:                    # saved anew in its place (another ID): at its path
+              f.write(b"%PDF-1.4 vertrag, neu")
+          os.replace(q + ".neu", q)
+          full, change = D.locate(doc, data, search=False)
+          assert D.canon(full) == D.canon(q) and "ino" in change, (full, change)
+          assert D._by_id(doc["vol"], 2 ** 40) is None and D._by_id("/gibt/es/nicht", doc["ino"]) is None
+          fifo = os.path.join(home, "Rohr.pdf"); os.mkfifo(fifo)                 # a pipe under an ID: never opened (nothing waited for)
+          assert D._by_id(doc["vol"], os.stat(fifo).st_ino) is None
+          shutil.rmtree(home)
+          print("ok")
+          EOF
       - name: Swift helpers
         run: |
           swiftc -O -o "$RUNNER_TEMP/touchid" src/access/touchid.swift

@@ -1421,6 +1421,133 @@ class LinkedDocuments(unittest.TestCase):
         with mock.patch.object(self.D.os, "lstat", lambda x: other):
             self.assertIsNone(self.D.read(p))
 
+    def _by_id(self, vol, ino):
+        """Stands in for macOS' /.vol: the file with this ID on this volume, in the home folder."""
+        for root, _dirs, files in os.walk(self.base):
+            for n in files:
+                p = os.path.join(root, n)
+                st = os.lstat(p)
+                if st.st_ino == ino and st.st_dev == os.stat(vol).st_dev:
+                    return p
+        return None
+
+    def test_a_moved_file_is_found_again(self):
+        """A linked file moved or renamed (in Finder, in iCloud Drive from the iPhone) is found again -- by its file ID (the
+        file itself), at its path when an app saved a new file there, by Spotlight with the same content (another drive) --,
+        but never where nothing is handed out of, never another file that got an ID given anew, never one of other content."""
+        D, real = self.D, os.path.realpath
+        src = os.path.join(self.folder, "Exposé.pdf")
+        doc = dict({"id": "d1", "path": src, "sha": D.digest(D.read(src))}, **D.identity(src))
+        self.assertEqual((doc["ino"], doc["size"]), (os.stat(src).st_ino, 11)); self.assertEqual(os.stat(doc["vol"]).st_dev, os.stat(src).st_dev)
+        self.assertEqual(D.locate(doc, self.data), (real(src), {}))                  # where it was: nothing to change
+        asked = []
+        with mock.patch.object(D, "_by_id", self._by_id), mock.patch.object(D, "spotlight", lambda n, z: asked.append((n, z)) or []):
+            new = os.path.join(self.base, "Archiv", "2019", "Exposé Parkweg alt.pdf")
+            os.makedirs(os.path.dirname(new)); os.rename(src, new)
+            self.assertEqual(D.locate(doc, self.data), (real(new), {"path": real(new)}))          # moved and renamed: by its ID
+            doc["path"] = real(new)
+            for bad in (os.path.join(self.base, ".versteckt", "x.pdf"), os.path.join(self.data, "x.pdf"), os.path.join(self.base, "Library", "Mail", "x.pdf"),
+                        os.path.join(self.base, "Archiv", "x.sh")):          # moved where nothing is handed out of: nowhere
+                os.makedirs(os.path.dirname(bad), exist_ok=True); os.rename(doc["path"], bad)
+                self.assertEqual(D.locate(doc, self.data), (None, {}), bad)
+                os.rename(bad, doc["path"])
+            self.assertEqual(asked, [("Exposé Parkweg alt.pdf", 11)] * 4)            # (each time also Spotlight: nothing there)
+            asked.clear()
+            with open(doc["path"] + ".neu", "wb") as f:                       # saved anew in its place: another file, another ID
+                f.write(b"%PDF expose, signed")
+            os.replace(doc["path"] + ".neu", doc["path"])
+            full, change = D.locate(doc, self.data)
+            self.assertEqual(full, doc["path"]); self.assertTrue({"ino", "size", "sha"} <= set(change) <= {"ino", "size", "birth", "sha"}, change)
+            self.assertEqual((change["size"], change["sha"]), (19, D.digest(b"%PDF expose, signed")))        # (its content as it is now)
+            doc.update(change, sha=D.digest(D.read(full)))
+            other = os.path.join(self.folder, "Darlehen.docx")                 # an ID given anew to another file: not it
+            with mock.patch.object(D, "_by_id", lambda v, i: other):
+                self.assertEqual(D.locate(dict(doc, path=os.path.join(self.base, "weg.pdf")), self.data, search=False), (None, {}))
+            stat_of = os.stat
+
+            class Born:
+                def __init__(self, st, born):
+                    self._st, self.st_birthtime = st, born
+
+                def __getattr__(self, k):
+                    return getattr(self._st, k)
+            with mock.patch("os.stat", lambda p, *a, **k: Born(stat_of(p, *a, **k), 1000.0 if os.fspath(p).endswith("Darlehen.docx") else 2000.0)):
+                self.assertFalse(D._same_file(other, dict(doc, birth=2000.0)))
+                self.assertTrue(D._same_file(other, dict(doc, birth=1000.0)))
+                self.assertTrue(D._same_content(other, dict(doc, birth=1000.0, path="/alt/Darlehen.docx")))     # same name and creation date
+                self.assertFalse(D._same_content(other, dict(doc, birth=1000.0, path="/alt/Anderes.docx", sha=None)))
+            self.assertEqual(asked, [])
+            # on another drive (a copy, the old one gone: another ID): by Spotlight -- the same content only, never where
+            # nothing is handed out of; not asked at all where not searched
+            drive = os.path.join(self.base, "Platte", "Scans", "Exposé Parkweg alt.pdf")
+            os.makedirs(os.path.dirname(drive)); shutil.copyfile(doc["path"], drive); os.remove(doc["path"])
+            hidden = os.path.join(self.base, ".Trash", "Exposé Parkweg alt.pdf"); os.makedirs(os.path.dirname(hidden)); shutil.copyfile(drive, hidden)
+            twin = os.path.join(self.base, "Scans", "anders.pdf"); os.makedirs(os.path.dirname(twin))
+            with open(twin, "wb") as f:                                       # the same size, other content
+                f.write(b"%PDF same size, oth")
+            self.assertEqual(os.path.getsize(twin), os.path.getsize(drive))
+            self.assertEqual(D.locate(doc, self.data, search=False), (None, {})); self.assertEqual(asked, [])
+            with mock.patch.object(D, "spotlight", lambda n, z: asked.append((n, z)) or [hidden, twin, self.secret, "relative.pdf", "", drive]):
+                full, change = D.locate(doc, self.data)
+            self.assertEqual((full, change["path"]), (real(drive), real(drive))); self.assertEqual(asked, [("Exposé Parkweg alt.pdf", 19)])
+            os.remove(drive)
+            with mock.patch.object(D, "spotlight", lambda n, z: [hidden, twin]):
+                self.assertEqual(D.locate(dict(doc, path=drive), self.data), (None, {}))
+            self.assertEqual(D.locate(dict(doc, sha=None, path=drive), self.data)[0], None)
+        self.assertIsNone(D._by_id(doc["vol"], doc["ino"]) if sys.platform != "darwin" else None)          # (off macOS: no IDs to go by)
+
+    def test_found_again_also_when(self):
+        """... a link was linked (followed as it points now, not to where it pointed), the file was changed in place (its content
+        kept anew, so that a copy of it is found by Spotlight later), nothing to know it by was kept (neither creation date nor
+        content: never by its ID, never searched), the file went between looking and opening (none, never an error naming it)."""
+        D, real = self.D, os.path.realpath
+        f = lambda n: os.path.join(self.folder, n)
+        for n in ("v1.pdf", "v2.pdf"):
+            with open(f(n), "wb") as fh:
+                fh.write(b"%PDF " + n.encode())
+        os.symlink(f("v1.pdf"), f("aktuell.pdf"))
+        doc = dict({"id": "d1", "path": f("aktuell.pdf"), "sha": D.digest(b"%PDF v1.pdf")}, **D.identity(f("aktuell.pdf")))
+        os.remove(f("aktuell.pdf")); os.symlink(f("v2.pdf"), f("aktuell.pdf"))        # pointed elsewhere: the file it points to now
+        with mock.patch.object(D, "_by_id", self._by_id), mock.patch.object(D, "spotlight", lambda n, z: []):
+            full, change = D.locate(doc, self.data)
+            self.assertEqual(full, real(f("v2.pdf"))); self.assertNotIn("path", change); self.assertEqual(change["sha"], D.digest(b"%PDF v2.pdf"))
+            # changed in place (the same file): its content kept anew -- by the list, without opening it
+            doc = dict({"id": "d2", "path": f("Exposé.pdf"), "sha": D.digest(D.read(f("Exposé.pdf")))}, **D.identity(f("Exposé.pdf")))
+            with open(f("Exposé.pdf"), "ab") as fh:
+                fh.write(b" and more")
+            full, change = D.locate(doc, self.data)
+            self.assertEqual((change["size"], change["sha"]), (20, D.digest(b"%PDF expose and more")))
+            self.assertEqual(D.locate(dict(doc, **change), self.data), (real(f("Exposé.pdf")), {}))      # (then nothing more to change)
+            # nothing to know it by (linked before Kontor kept it, or from no file): never by its ID, Spotlight never asked
+            asked = []
+            with mock.patch.object(D, "spotlight", lambda n, z: asked.append(n) or [f("Exposé.pdf")]), \
+                    mock.patch.object(D, "_by_id", lambda v, i: f("Exposé.pdf")):
+                bare = {"id": "d3", "path": os.path.join(self.base, "weg", "Exposé.pdf"), "ino": 5, "vol": self.base, "size": 20}
+                self.assertEqual(D.locate(bare, self.data), (None, {})); self.assertEqual(asked, [])
+                self.assertFalse(D._same_file(f("Exposé.pdf"), bare))
+        # gone between looking and its size: none (no error with its path)
+        with mock.patch.object(D.os.path, "getsize", mock.Mock(side_effect=FileNotFoundError(2, "No such file", f("Exposé.pdf")))):
+            self.assertIsNone(D.file_ok(f("Exposé.pdf"), self.data))
+
+    def test_spotlight_is_asked_only_this(self):
+        """Spotlight is asked only by mdfind, in the home folder, for a file's name (nothing that could end or leave the query)
+        or a size; only paths come back, at most FOUND_MAX."""
+        D, calls = self.D, []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout=b"/u/a.pdf\0relative\0/u/b.pdf\0" + b"/u/x.pdf\0" * 60, stderr=b"")
+        with mock.patch.object(D.sys, "platform", "darwin"), mock.patch.object(D.subprocess, "run", run):
+            got = D.spotlight('Ver"trag*\\x.pdf', 1234)
+            self.assertEqual(got[:2], ["/u/a.pdf", "/u/b.pdf"]); self.assertEqual(len(got), D.FOUND_MAX)
+            for name, size in (("a/b.pdf", None), ("x\n.pdf", True), (None, D.MAX_FILE + 1), ("", 0), ("x" * 256, -5)):
+                self.assertEqual(D.spotlight(name, size), [], (name, size))
+            self.assertEqual(D.spotlight(None, 77), ["/u/a.pdf", "/u/b.pdf"] + ["/u/x.pdf"] * (D.FOUND_MAX - 2))
+        self.assertEqual(calls, [["/usr/bin/mdfind", "-0", "-onlyin", self.base, 'kMDItemFSSize == 1234 || kMDItemFSName == "Ver\\"trag\\*\\\\x.pdf"c'],
+                                 ["/usr/bin/mdfind", "-0", "-onlyin", self.base, "kMDItemFSSize == 77"]])
+        with mock.patch.object(D.subprocess, "run", run):
+            self.assertEqual(D.spotlight("a.pdf", 5) if sys.platform != "darwin" else [], [])           # (off macOS: never asked)
+
     def test_the_page_knows_the_types(self):
         """The page offers to look at a linked file of the types handed out -- shown where the browser shows them, else saved."""
         with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as fh:
@@ -1524,7 +1651,8 @@ class NothingGoesOut(unittest.TestCase):
     COMMANDS = {"openssl", "swiftc", "codesign", "open", "launchctl", "/bin/launchctl", "/usr/sbin/sysctl", "ps", "pgrep", "tmutil",
                 "osascript", "/usr/bin/osascript", "xcode-select", "git", "/bin/sh",
                 "sips", "iconutil", "defaults", "tccutil",          # Kontor's own Mac app: its icon, its address, gone on uninstall
-                "/usr/bin/xattr", "/usr/bin/codesign"}              # Kontor's own Python, unpacked: the mark for files from the internet off, signed on this Mac if need be
+                "/usr/bin/xattr", "/usr/bin/codesign",              # Kontor's own Python, unpacked: the mark for files from the internet off, signed on this Mac if need be
+                "/usr/bin/mdfind"}                                   # Spotlight's index (doc_links.spotlight): a linked file moved, found again -- in the home folder, by its name or size
     # ... and by a path Kontor made up itself (its Touch ID helper, the password window, llama.cpp, Tailscale's own tool, lsof, the receipt reader, the web reader;
     # llm_local: Apple's /bin/ps and /usr/sbin/ioreg too -- what the models take of the Mac, read only while its chart is in view)
     COMMANDS_BY_PATH = {"auth.py", "mm_history.py", "llm_local.py", "tls_cert.py", "receipt_text.py", "web_search.py",     # receipt_text: its text recognition, sealed; web_search: python3 -I web_reader.py (in the sandbox)

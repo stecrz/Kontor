@@ -231,6 +231,7 @@ CHECKED: Dict[str, Tuple[str, ...]] = {
     # new, unread caller put there (review before 3.18.0)
     "src/update/pyboot.py": ("_serve", "_again"), "src/update/pyruntime.py": ("run_python", "unmark", "sign"),
     "src/assistant/web_reader.py": ("ask_claude",),                                     # one fixed address (Anthropic's interface), the key in its header; nothing else of the request counts
+    "src/documents/doc_links.py": ("spotlight",),                                      # Spotlight's mdfind, in the home folder only; a file's name (checked, quoted) and a number
 }
 # -- more rules (review before 3.17), kept apart from the lists above: who may install an update and with whose approval (only
 # at the Mac; the approval the page sent, never one made up by the program; a backup cannot change where updates come from),

@@ -3263,6 +3263,22 @@ class App:
         return {"ok": True, "removed": done, "kept": left, "key_removed": key, "foreign": foreign,
                 "receipts": bel if os.path.isdir(os.path.expanduser(bel)) else ""}
 
+    DOCS_SEARCH_EVERY = 300.0           # seconds: a linked file found nowhere is looked for in Spotlight's index again only after these
+
+    def docs_search_due(self, key: str, owner: dict, doc: dict, found: Optional[bool] = None) -> bool:
+        """A linked file found neither by its ID nor at its path: to be looked for in Spotlight's index now? Not again soon
+        after a search found nothing (DOCS_SEARCH_EVERY) -- not each time its documents are shown. found: what the search
+        came to (kept for that)."""
+        seen = self.__dict__.setdefault("_docs_searched", {})
+        at, now = (key, str(owner.get("id")), str(doc.get("id"))), time.monotonic()
+        if found:
+            seen.pop(at, None)
+        elif found is not None:
+            seen[at] = now
+        if found is not None:
+            return False
+        return at not in seen or now - seen[at] >= self.DOCS_SEARCH_EVERY
+
     def linked_files(self) -> List[str]:
         """Documents you linked (receipts outside the receipts folder, an investment's documents): they stay where they are."""
         out = []
@@ -3374,7 +3390,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
-                        "/api/properties/file", "/api/investments/file",          # (files of this Mac linked to an investment)
+                        "/api/properties/file", "/api/investments/file", "/api/properties/documents", "/api/investments/documents",          # (files of this Mac linked to an investment)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/quit", "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -5449,12 +5465,37 @@ def make_handler(app: App):
                 d = next((x for x in (im or {}).get("documents") or [] if isinstance(x, dict) and str(x.get("id")) == q.get("doc")), None)
                 if d is None or not isinstance(d.get("path"), str):
                     return self._json(404, {"error": tr("s_dokument_nicht_gefunden")})
-                full = doc_links.file_ok(d["path"], app.store.data_dir)
+                full, change = doc_links.locate(d, app.store.data_dir, search=False)       # (moved or renamed: found again, see doc_links)
+                if full is None and app.docs_search_due(key, im, d):        # (Spotlight: not again soon after it found nothing)
+                    full, change = doc_links.locate(d, app.store.data_dir)
+                    app.docs_search_due(key, im, d, found=full is not None)
                 data = doc_links.read(full) if full else None     # (gone, grown, a link meanwhile, no right to it: None, nothing logged)
                 if data is None:
                     return self._json(404, {"error": tr("s_dokument_nicht_freigegeben")})
+                if d.get("sha") != doc_links.digest(data):
+                    change["sha"] = doc_links.digest(data)
+                self._docs_found(key, im, {str(d["id"]): change})
                 ctype, disp = doc_links.content_type(full)
                 return self._raw(200, data, ctype, {"Content-Disposition": _disposition(disp, os.path.basename(full))})
+            if path in ("/api/properties/documents", "/api/investments/documents"):
+                # an investment's linked documents as they are now: each file looked for (found again where it was moved or
+                # renamed -- its new path kept), "found" false where it is nowhere Kontor hands it out of
+                key = "real_estate" if path.startswith("/api/properties/") else "investments"
+                im = next((x for x in app.config.get(key) or [] if isinstance(x, dict) and str(x.get("id")) == q.get("id")), None)
+                if im is None:
+                    return self._json(404, {"error": tr("s_investition_nicht_gefunden")})
+                docs = [x for x in im.get("documents") or [] if isinstance(x, dict) and isinstance(x.get("path"), str)]
+                def look(x: dict):
+                    found = doc_links.locate(x, app.store.data_dir, search=False)
+                    if found[0] is None and app.docs_search_due(key, im, x):
+                        found = doc_links.locate(x, app.store.data_dir)
+                        app.docs_search_due(key, im, x, found=found[0] is not None)
+                    return found
+                looked = {str(x.get("id")): look(x) for x in docs}
+                self._docs_found(key, im, {k: v[1] for k, v in looked.items()})
+                im = next((x for x in app.config.get(key) or [] if isinstance(x, dict) and str(x.get("id")) == q.get("id")), None) or im
+                return self._json(200, {"documents": [dict(x, found=looked.get(str(x.get("id")), (None,))[0] is not None)
+                                                      for x in im.get("documents") or [] if isinstance(x, dict)]})
             if path == "/api/export/property.xlsx":
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == q.get("id")), None)
                 if not im:
@@ -7109,6 +7150,26 @@ def make_handler(app: App):
                 raise ValueError(tr("s_investition_wert_und_darlehen"))
             item.update(got)
 
+        def _docs_found(self, key: str, owner: dict, changes: Dict[str, dict]) -> None:
+            """Linked documents found again (doc_links.locate: moved, renamed, saved anew -- a new path, what the file is now):
+            kept in the settings as they are now -- only these values of these documents, whoever asked (nobody chooses the
+            file: it is the one linked). Paths never in the log."""
+            changes = {k: v for k, v in changes.items() if v}
+            if not changes:
+                return
+            with RULES_LOCK:                                  # (as every saving that must lose nothing changed meanwhile)
+                cfg = copy.deepcopy(app.config)
+                own = next((x for x in cfg.get(key) or [] if isinstance(x, dict) and str(x.get("id")) == str(owner.get("id"))), None)
+                n = 0
+                for d in (own or {}).get("documents") or []:
+                    if isinstance(d, dict) and str(d.get("id")) in changes:
+                        d.update({k: v for k, v in changes[str(d.get("id"))].items() if k in doc_links.SAME + ("path", "sha")})
+                        n += 1
+                if n:
+                    app.save_config(cfg)
+            if n:
+                log.info("Linked documents: %d brought up to date (moved, renamed or saved anew)", n)
+
         def _doc_add(self, owner: dict, body: dict, local: bool):
             """A file of this Mac linked to an investment (a property, another one) -- only at the Mac, only a file that exists
             (single files, never a folder: the folders on the Mac may change, Kontor does not depend on them); None when linked,
@@ -7126,6 +7187,15 @@ def make_handler(app: App):
                 n += 1
             doc = {"id": "d%d" % n, "title": str(body.get("title") or os.path.basename(pfad))[:200], "path": pfad, "kind": str(body.get("kind") or "")[:80],
                    "added": datetime.now().strftime("%Y-%m-%d %H:%M")}
+            full = doc_links.file_ok(pfad, app.store.data_dir)
+            if full:                                          # what finds it again when it is moved (doc_links.locate)
+                try:
+                    doc.update(doc_links.identity(full))
+                except OSError:
+                    pass
+                data = None if doc_links.dataless(full) else doc_links.read(full)        # (one still in iCloud: not loaded for this)
+                if data is not None:
+                    doc["sha"] = doc_links.digest(data)
             owner.setdefault("documents", []).append(doc)
             return None
 

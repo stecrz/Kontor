@@ -1222,6 +1222,20 @@ anhängen – nie löschen.
   am Mac ändern sich, Kontor soll nicht von ihnen abhängen; deshalb verknüpft Kontor keine Ordner. Verknüpfte Dateien in Kontor
   suchen: nachrangig.
 
+- **Dokumente: verschoben oder umbenannt wiederfinden, auch vom iPhone verknüpfen** (Nutzer, 2026-12-15 – „Wenn eine Datei
+  verschoben wird, soll Kontor sie trotzdem noch finden … Geht das, ohne dass ständig ein Programm im Hintergrund mit großem
+  Rechenaufwand laufen muss? Die Dateiverknüpfung soll am besten auch über das iPhone funktionieren, da ich sowohl am iPhone als
+  auch am Mac mit meinen iCloud-Dateien arbeite“): Kontor merkt sich zu jeder verknüpften Datei, woran es sie wiedererkennt
+  (Datei-ID auf ihrem Laufwerk, Erstellungsdatum, Größe, SHA-256 des Inhalts), und sucht sie, wenn es nachsieht – beim Zeigen
+  der Dokumente und beim Öffnen einer Datei: erst über die Datei-ID (wie ein Alias im Finder; macOS behält sie beim Verschieben
+  und Umbenennen, auch wenn iCloud Drive eine Verschiebung vom iPhone nachzieht), dann am alten Pfad (eine App, die eine neue
+  Datei an ihre Stelle speichert), dann über den Index von Spotlight im Benutzerordner (samt iCloud Drive) nach gleichem Inhalt
+  oder gleichem Namen und Erstellungsdatum (kopiert, das Original gelöscht); den neuen Pfad speichert es. Kein Programm im Hintergrund, kein
+  eigenes Durchsuchen der Platte – Spotlights Index führt macOS ohnehin. Abgelehnt: Ordner beobachten oder regelmäßig
+  durchsuchen – liefe ständig und verpasste trotzdem, was geschieht, während Kontor aus ist. Grenze: gelöscht oder auf ein
+  anderes Laufwerk gebracht – dann steht sie als „nicht gefunden“ da. (umgesetzt in 3.18.153) Vom iPhone
+  verknüpfen: offen (unten unter „Investitionen“).
+
 - **Umsätze & Belege: sehr viele Umsätze** (Nutzer, 2026-12-14): Bei sehr vielen Umsätzen (z. B. 100.000) scrollte die Liste nicht
   mehr sauber und zeigte Zeilen nicht an; alle auf einmal zeigen geht nicht, es braucht ein Anzeigelimit, Seiten oder Ähnliches –
   Auswahl aller Umsätze und Sortierung müssen dabei sauber bleiben; die beste Lösung wählt Claude. (umgesetzt in 3.18.96: keine
@@ -1514,8 +1528,9 @@ Fertig, wenn
   Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis); offen: Notiz oder Quelle je Eingabe;
 - sich an jede Investition einzelne Dateien verknüpfen lassen und Kontor sie zeigt und öffnet – alles optional, keine Ordner
   (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
-  Bilder in Kontor, auch vom iPhone; verknüpft nur am Mac; zu Buchungen als Beleg); offen, nachrangig: verknüpfte Dateien in
-  Kontor suchen und finden;
+  Bilder in Kontor, auch vom iPhone; verknüpft nur am Mac; zu Buchungen als Beleg; verschoben oder umbenannt wiedergefunden);
+  offen: vom iPhone verknüpfen (Entschieden: „Dokumente: verschoben oder umbenannt wiederfinden, auch vom iPhone verknüpfen“);
+  nachrangig: verknüpfte Dateien in Kontor suchen und finden;
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
 

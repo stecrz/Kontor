@@ -1,6 +1,7 @@
 """End-to-End: Kern (run_once) und Dienst (HTTP-API, Oberflaeche) gegen eine Mock-Anbindung -- kein MoneyMoney noetig."""
 import base64
 import copy
+import hashlib
 import io
 import json
 import re
@@ -6859,13 +6860,97 @@ class FeatureTests(_AppBase):
         finally:
             logging.getLogger("kontor").removeHandler(h)
         self.assertEqual([x for x in seen if "Kuendigung" in x or "Mieter" in x], [])
-        # removed: the link goes, the file stays; moved: not handed out until linked anew
+        # removed: the link goes, the file stays; moved -- and found neither by its ID nor by Spotlight (neither is there off
+        # macOS: test_a_linked_document_moved_is_found_again) --: not handed out until linked anew
         code, r = self.call("/api/investments", {"action": "doc_remove", "id": vid, "document_id": links[("investment", "Kaufvertrag.docx")]})
         self.assertEqual([d["title"] for d in r["investment"]["documents"]], ["Exposé.pdf", "Notiz.md", "Rechnung.pdf"]); self.assertTrue(os.path.isfile(os.path.join(folder, "Kaufvertrag.docx")))
         os.rename(folder, folder + "-alt")
         self.assertEqual(self.call(url("property", "Exposé.pdf"))[0], 404)
         self.assertEqual(sorted(p for p in self.app.linked_files() if p.endswith("Exposé.pdf")), [os.path.join(folder, "Exposé.pdf")] * 2)   # (uninstall: both stay)
         self.assertTrue(self.call("/api/investments", {"action": "delete", "id": vid})[1]["ok"])
+
+    def test_a_linked_document_moved_is_found_again(self):
+        """A linked file moved or renamed on the Mac (or in iCloud Drive from the iPhone) is found again when its documents are
+        shown or it is opened -- by its file ID (macOS' /.vol, stood in for here), at its path when saved anew, by Spotlight with
+        the same content -- and its new path kept, also when another device asked; nothing runs for it in between. Found
+        nowhere: marked, Spotlight asked again only after a while; no path in the log."""
+        import logging
+        import service as MA
+        self.login(); self.run_and_wait()
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        cloud = os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "Immobilien")
+        os.makedirs(cloud)
+        pdf = os.path.join(cloud, "Kaufvertrag.pdf")
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4 kaufvertrag")
+        iid = self.call("/api/properties", {"action": "create", "name": "Lindenhof", "area": F.uid("ga")})[1]["property"]["id"]
+        d = self.call("/api/properties", {"action": "doc_add", "id": iid, "path": pdf})[1]["property"]["documents"][-1]
+        self.assertEqual((d["ino"], d["size"], d["sha"]), (os.stat(pdf).st_ino, 20, hashlib.sha256(b"%PDF-1.4 kaufvertrag").hexdigest()))
+        self.assertEqual(os.stat(d["vol"]).st_dev, os.stat(pdf).st_dev)
+
+        def by_id(vol, ino):
+            for root, _dirs, files in os.walk(home):
+                for n in files:
+                    if os.lstat(os.path.join(root, n)).st_ino == ino:
+                        return os.path.join(root, n)
+            return None
+        asked, hits = [], []
+        listed = lambda: self.call("/api/properties/documents?id=%s" % iid)
+        view = lambda: self.call("/api/properties/file?id=%s&doc=%s" % (iid, d["id"]), raw=True)
+        kept = lambda: next(x for x in self.call("/api/config")[1]["real_estate"] if x["id"] == iid)["documents"][0]
+        seen = []
+        h = logging.Handler(level=logging.DEBUG); h.emit = lambda rec: seen.append(rec.getMessage() + repr(rec.args))
+        logging.getLogger("kontor").addHandler(h); self.addCleanup(logging.getLogger("kontor").removeHandler, h)
+        with mock.patch.object(MA.doc_links, "_by_id", by_id), mock.patch.object(MA.doc_links, "spotlight", lambda n, z: asked.append((n, z)) or list(hits)):
+            code, r = listed()
+            self.assertEqual(code, 200); self.assertEqual([(x["path"], x["found"]) for x in r["documents"]], [(pdf, True)])
+            # moved and renamed (on the iPhone, in iCloud Drive): by its ID -- its new path kept
+            new = os.path.join(cloud, "Archiv", "2024", "Kaufvertrag Lindenhof.pdf")
+            os.makedirs(os.path.dirname(new)); os.rename(pdf, new)
+            code, r = listed()
+            self.assertEqual([(x["path"], x["found"]) for x in r["documents"]], [(os.path.realpath(new), True)])
+            self.assertEqual(kept()["path"], os.path.realpath(new)); self.assertNotIn("found", kept())
+            code, data, hdr = view()
+            self.assertEqual((code, data), (200, b"%PDF-1.4 kaufvertrag"))
+            # from another device, moved once more: found again too (nobody chooses the file: it is the one linked)
+            newer = os.path.join(cloud, "Kaufvertrag Lindenhof.pdf"); os.rename(new, newer)
+            loop = MA.auth.is_loopback
+            MA.auth.is_loopback = lambda remote: False
+            try:
+                self.assertEqual(view()[:2], (200, b"%PDF-1.4 kaufvertrag"))
+                self.assertEqual(listed()[1]["documents"][0]["path"], os.path.realpath(newer))
+            finally:
+                MA.auth.is_loopback = loop
+            self.assertEqual(kept()["path"], os.path.realpath(newer))
+            # saved anew in its place by an app (another file, another ID): at its path; what it is now kept once read
+            with open(newer + ".neu", "wb") as f:
+                f.write(b"%PDF-1.4 kaufvertrag, unterschrieben")
+            os.replace(newer + ".neu", newer)
+            self.assertEqual(listed()[1]["documents"][0]["found"], True)
+            self.assertEqual((kept()["ino"], kept()["size"]), (os.stat(newer).st_ino, 36))
+            self.assertEqual(kept()["sha"], hashlib.sha256(b"%PDF-1.4 kaufvertrag, unterschrieben").hexdigest())     # (its content anew: the list did)
+            self.assertEqual(view()[:2], (200, b"%PDF-1.4 kaufvertrag, unterschrieben"))
+            self.assertEqual(asked, [])
+            # put on another drive (copied, the old one removed: another ID): by Spotlight, the same content
+            drive = os.path.join(home, "Platte", "Lindenhof", "Kaufvertrag.pdf")
+            os.makedirs(os.path.dirname(drive)); shutil.copyfile(newer, drive); os.remove(newer)
+            hits[:] = [os.path.join(home, "anders.pdf"), drive]
+            with open(hits[0], "wb") as f:
+                f.write(b"%PDF-1.4 anderer Vertrag, so lang!!!")          # (the same size, another content)
+            self.assertEqual(listed()[1]["documents"][0]["path"], os.path.realpath(drive)); self.assertEqual(asked, [("Kaufvertrag Lindenhof.pdf", 36)])
+            # gone: marked -- Spotlight asked once, then only after a while (opening it too)
+            os.remove(drive); hits[:] = []
+            self.assertEqual([x["found"] for x in listed()[1]["documents"]], [False])
+            self.assertEqual([x["found"] for x in listed()[1]["documents"]], [False])
+            self.assertEqual(len(asked), 2)
+            self.assertEqual(view()[0], 404); self.assertEqual(len(asked), 2)
+            self.app.__dict__["_docs_searched"] = {k: v - MA.App.DOCS_SEARCH_EVERY for k, v in self.app._docs_searched.items()}
+            self.assertEqual(view()[0], 404); self.assertEqual(len(asked), 3)
+            listed(); self.assertEqual(len(asked), 3)
+            self.assertEqual(kept()["path"], os.path.realpath(drive))           # (where it was last: kept)
+        self.assertEqual(self.call("/api/properties/documents?id=nix")[0], 404)
+        self.assertEqual([x for x in seen if "Kaufvertrag" in x or "Lindenhof" in x or home in x], [])
 
     def test_settings_and_packages_never_set_an_investments_links(self):
         """An investment's linked files are paths on this Mac: a package neither carries nor brings them, settings sent from

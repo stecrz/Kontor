@@ -43,6 +43,7 @@ import unittest
 import urllib.parse
 import warnings
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -50,6 +51,7 @@ __import__("program")  # the program's parts on the path (src/<area>/), also whe
 import fixtures as F                  # noqa: E402
 import data_worlds as D               # noqa: E402
 import categorize                     # noqa: E402
+import doc_links                      # noqa: E402
 from mm_bridge import as_read          # noqa: E402
 import history_import                 # noqa: E402
 import receipt_text                   # noqa: E402
@@ -91,7 +93,8 @@ ACTS = frozenset(("/api/lock", "/api/password", "/api/reset", "/api/uninstall", 
                   "/api/config", "/api/package/import", "/api/assistant/settings", "/api/backup/restore", "/api/receipts/link"))
 EVERY = sorted(service.DEMO_GET | service.DEMO_POST | service.DEMO_NEVER)
 GETS = sorted(service.DEMO_GET | {"/api/log", "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/devices", "/api/update/status",
-                                   "/api/history/mm-status", "/api/assistant/memory", "/api/diagnostics", "/api/properties/file", "/api/investments/file"})
+                                   "/api/history/mm-status", "/api/assistant/memory", "/api/diagnostics", "/api/properties/file", "/api/investments/file",
+                                   "/api/properties/documents", "/api/investments/documents"})
 POSTS = sorted(p for p in EVERY if p not in service.DEMO_GET or p in service.DEMO_POST)
 QUERY_KEYS = ["account", "after", "all", "area", "base", "calculation", "categories", "cf_area", "cf_months", "cf_rows", "conversation",
               "counted", "dep", "direction", "doc", "entity", "files", "fresh", "from", "id", "ids", "job", "lang", "level", "limit", "max", "min", "mode",
@@ -1341,25 +1344,53 @@ class Attack:
                 for key, lst in (("property", "real_estate"), ("investment", "investments")):
                     me = next(x for x in cfg[lst] if str(x["id"]) == (pid if key == "property" else vid))
                     for i, p in enumerate(odd):
-                        me.setdefault("documents", []).append({"id": "z%d" % i, "title": "x", "path": p})
+                        # ... some with a made-up identity to be found again by: a file ID, the size and content of a secret
+                        # or of a document (what is found is checked as any linked file)
+                        same = {"ino": 10 ** 6 + i, "vol": self.user, "size": 13, "sha": hashlib.sha256(b"SECRET vault" if i % 2 else b"PK inside two").hexdigest()} if i % 3 else {}
+                        me.setdefault("documents", []).append(dict({"id": "z%d" % i, "title": "x", "path": p}, **same))
                         docs[(key, "z%d" % i)] = p
                 r = self.send("PUT", "/api/config", {"config": cfg, "anyway": True})
                 self.t.assertEqual(r.code, 200, r)
                 self.linked = (pid, vid, docs)
             pid, vid, docs = self.linked
             self.remote[0] = self.rnd.random() < 0.3
+            # a file moved: found again by its ID and by Spotlight -- here both name anything, ways out among it (what macOS
+            # answers is not Kontor's to trust: what is handed out or kept is checked as any linked file)
+            anything = [os.path.join(self.folder, rel) for rel in list(self.INSIDE) + self.TRAPS] + [os.path.join(self.home, "geheim.txt"),
+                                                                                                      os.path.join(self.canary, "keep.txt"), "/etc/passwd", "relative.pdf", ""]
+            inside = {os.path.realpath(os.path.join(self.folder, rel)) for rel in self.INSIDE}
+            own = lambda: {(k, str(d.get("id"))): d.get("path") for k, lst in (("property", "real_estate"), ("investment", "investments"))
+                           for x in self.run.app.config.get(lst) or [] if str(x.get("id")) in (pid, vid) for d in x.get("documents") or [] if isinstance(d, dict)}
+            before = own()
             try:
                 key, did = self.rnd.choice(list(docs)) if self.rnd.random() < 0.85 else (self.rnd.choice(["property", "investment"]), str(self.value())[:80])
                 oid = (pid if key == "property" else vid) if self.rnd.random() < 0.9 else self.rnd.choice([pid, vid, str(self.value())[:40]])
                 path = "/api/properties/file" if key == "property" else "/api/investments/file"
-                self.note("linked document %r" % (docs.get((key, did), did),))
-                r = self.send("GET", path + "?" + urllib.parse.urlencode({"id": oid, "doc": did}, errors="surrogatepass"))      # (odd values: as sent)
+                listed = self.rnd.random() < 0.3                                   # ... or its documents as they are now
+                self.note("linked document %r%s" % (docs.get((key, did), did), " (the list)" if listed else ""))
+                with mock.patch.object(doc_links, "_by_id", lambda vol, ino: self.rnd.choice(anything + [None])), \
+                        mock.patch.object(doc_links, "spotlight", lambda name, size: self.rnd.sample(anything, self.rnd.randint(0, 6))):
+                    if listed:
+                        r = self.send("GET", path.replace("/file", "/documents") + "?" + urllib.parse.urlencode({"id": oid}, errors="surrogatepass"))
+                    else:
+                        r = self.send("GET", path + "?" + urllib.parse.urlencode({"id": oid, "doc": did}, errors="surrogatepass"))      # (odd values: as sent)
+                for at, now in own().items():                     # a path kept anew: only to a document where one may lie
+                    if now != before.get(at):
+                        self.t.assertIn(os.path.realpath(now), inside, (at, before.get(at), now))
+                if listed:
+                    self.answered(r, "a linked document's list")
+                    self.t.assertNotIn(b"SECRET", r.body)                 # (the paths as set: the canary's among them -- as in the settings)
+                    if r.code == 200:
+                        for d in r.json()["documents"]:
+                            self.t.assertEqual(d["found"], bool(d["path"]) and doc_links.file_ok(d["path"], self.run.app.store.data_dir) is not None
+                                               and os.path.realpath(d["path"]) in inside, d)
+                    return
                 self.answered(r, "a linked document: %r" % (docs.get((key, did), did),))
                 self.t.assertNotIn(b"SECRET", r.body, did)
                 self.t.assertNotIn(b"canary", r.body, did)
                 if r.code == 200:
                     self.t.assertIn(r.body, set(v for k, v in self.INSIDE.items() if not k.endswith(".svg")), did)
-                    rel = docs.get((key, did), "")
+                    rel = own().get((key, did)) or docs.get((key, did), "")          # (where it was found: kept as its path)
                     shown = r.header("content-disposition").startswith("inline")
                     self.t.assertEqual(shown, rel.lower().endswith(".pdf"), (rel, r.header("content-disposition")))
                     self.t.assertNotIn("svg", r.header("content-type"), did)

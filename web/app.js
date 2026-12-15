@@ -1034,7 +1034,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH});
+const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -6571,14 +6571,20 @@ const docView = p => DOC_EXT[((String(p || '').match(/\.([^./]+)$/) || [])[1] ||
 // whose documents: a property's (/api/properties) or another investment's (/api/investments)
 const docOwner = (kind, x) => ({api: kind === 'property' ? '/api/properties' : '/api/investments', id: x.id, name: x.name, documents: x.documents || []});
 const docUrl = (o, d) => `${o.api}/file?id=${encodeURIComponent(o.id)}&doc=${encodeURIComponent(d.id)}`;
+const DOC_FOUND = {};          // linked files looked for (bindDocs): false where found nowhere -- apart from the settings
+function docRows(o) {
+  const mac = S.STATUS.local;
+  const lost = d => DOC_FOUND[o.api + '|' + o.id + '|' + d.id] === false;
+  const row = d => { const v = lost(d) ? '' : docView(d.path);
+    return `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}${lost(d) ? ` <span class="tag warn" title="${esc(t('doc_fehlt_h'))}">${t('doc_fehlt')}</span>` : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>`
+      + (v ? `<a href="${docUrl(o, d)}" target="_blank" rel="noopener"${v === 'save' ? ' download' : ''} class="small" aria-label="${esc(t('doc_ansehen', d.title))}">${t('ansehen')}</a>` : '')
+      + (mac && !lost(d) ? `<button class="ghost small doc-open" aria-label="${esc(t('doc_oeffnen', d.title))}">${t('oeffnen')}</button><button class="ghost small doc-show" aria-label="${esc(t('doc_finder', d.title))}">${t('finder')}</button>` : '')
+      + `<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`; };
+  return o.documents.map(row).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`;
+}
 function docsHtml(o, head = '') {
   const mac = S.STATUS.local;
-  const row = d => { const v = docView(d.path);
-    return `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>`
-      + (v ? `<a href="${docUrl(o, d)}" target="_blank" rel="noopener"${v === 'save' ? ' download' : ''} class="small" aria-label="${esc(t('doc_ansehen', d.title))}">${t('ansehen')}</a>` : '')
-      + (mac ? `<button class="ghost small doc-open" aria-label="${esc(t('doc_oeffnen', d.title))}">${t('oeffnen')}</button><button class="ghost small doc-show" aria-label="${esc(t('doc_finder', d.title))}">${t('finder')}</button>` : '')
-      + `<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`; };
-  return `<div class="card" data-ex="properties.documents">${head}` + (o.documents.map(row).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`)
+  return `<div class="card" data-ex="properties.documents">${head}<div class="doc-rows">${docRows(o)}</div>`
     + (!mac ? '' : `<div class="row tight" style="margin-top:10px"><input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" aria-label="${esc(t('doc_titel'))}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" aria-label="${esc(t('doc_art'))}" style="width:160px"><input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" aria-label="${esc(t('pfad_auf_dem_mac'))}" style="min-width:260px;flex:1"><button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button><button id="doc-add" class="small">${t('verknuepfen')}</button></div>`) + '</div>';          // (linked at the Mac only)
 }
 function vImmoDokumente(im) {
@@ -6589,9 +6595,24 @@ function bindDocs(main, o) {
   const anew = async () => { S.CFG = await api('/api/config'); route(); };
   const dp = $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + o.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
   const da = $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api(o.api, {action: 'doc_add', id: o.id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); await anew(); } catch (e) { toast(e.message, 5000); } });
-  $$('.doc-del', main).forEach(b => b.addEventListener('click', async e => { try { await api(o.api, {action: 'doc_remove', id: o.id, document_id: doc(e).id}); await anew(); } catch (er) { toast(er.message, 5000); } }));
-  $$('.doc-open', main).forEach(b => b.addEventListener('click', async e => { try { const r = await api('/api/file/open', {path: doc(e).path}); if (r.status === 'icloud') toast(t('datei_liegt_in_icloud_und'), 5000); } catch (er) { toast(er.message, 5000); } }));
-  $$('.doc-show', main).forEach(b => b.addEventListener('click', async e => { try { await api('/api/file/reveal', {path: doc(e).path}); } catch (er) { toast(er.message, 5000); } }));
+  const rows = $('.doc-rows', main);
+  if (!rows) return;
+  rows.addEventListener('click', async e => {          // (one listener for the rows: they are drawn anew once the files were looked for)
+    const b = e.target.closest('button'); if (!b) return;
+    try {
+      if (b.classList.contains('doc-del')) { await api(o.api, {action: 'doc_remove', id: o.id, document_id: doc(e).id}); await anew(); }
+      else if (b.classList.contains('doc-open')) { const r = await api('/api/file/open', {path: doc(e).path}); if (r.status === 'icloud') toast(t('datei_liegt_in_icloud_und'), 5000); }
+      else if (b.classList.contains('doc-show')) await api('/api/file/reveal', {path: doc(e).path});
+    } catch (er) { toast(er.message, 5000); }
+  });
+  // each file looked for: one moved or renamed on the Mac is found again (its new path shown), one found nowhere marked
+  if (o.documents.length && !OFFLINE.mode) api(`${o.api}/documents?id=${encodeURIComponent(o.id)}`).then(async r => {
+    if (!rows.isConnected || !Array.isArray(r.documents)) return;          // (another page by now: nothing of it)
+    const was = Object.fromEntries(o.documents.map(d => [d.id, d.path]));
+    r.documents.forEach(d => { DOC_FOUND[o.api + '|' + o.id + '|' + d.id] = d.found; });
+    if (r.documents.some(d => was[d.id] !== d.path)) { S.CFG = await api('/api/config'); if (rows.isConnected) route(); return; }      // (a path kept anew: the settings as they are now)
+    rows.innerHTML = docRows(o);
+  }).catch(() => {});
 }
 async function immoCalc() {
   if (!IM.edit) return;

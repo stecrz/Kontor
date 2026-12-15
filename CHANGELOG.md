@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.153 (2026-12-15 15:26)
+- Dokumente: verschobene oder umbenannte Dateien findet Kontor selbst wieder – auch in iCloud Drive vom iPhone aus, ohne Programm im Hintergrund
+- Dokumente: nicht mehr auffindbare Dateien sind als „nicht gefunden“ markiert
+
 ## 3.18.152 (2026-12-15 15:00)
 - KI-Assistent: Kurz erklären mit eigenem Modell und Denkaufwand (Einstellungen), parallel zum Chat
 

@@ -205,8 +205,12 @@ of that kind Restschuld Ist is "–" (unknown); the note below the table names t
 
 ## properties.documents — Dokumente
 Single files on the Mac linked to this investment (a property's tab Dokumente, the card Dokumente on the page of another
-investment you made): contract, appraisal …, all optional; no folders. Each row: title, kind as a tag, path, date linked. The
-files stay where they are; no figures. "Ansehen" (only for the kinds Kontor hands out): the file in a page of its own – PDF and
-pictures shown, Office files, text, mail, ZIP saved; a file moved, renamed, hidden, outside the home folder and drives or in the
-Library but its cloud folders is not handed out (it says so). At the Mac also "Öffnen" (in its app) and "Finder". Linked only at
-the Mac; ✕ removes the link, the file stays.
+investment you made): contract, appraisal …, all optional; no folders. Each row: title, kind as a tag, path, date linked; the
+tag "nicht gefunden" where Kontor finds the file nowhere. The files stay where they are; no figures. Shown, the card looks for
+each file: one moved or renamed (also in iCloud Drive from the iPhone) is found again – by its file ID as a Finder alias is,
+else at its path (saved anew there by an app), else by Spotlight in the home folder with the same content or the same name and
+creation date – and
+its new path shown and kept; nothing runs for it in between. "Ansehen" (only for the kinds Kontor hands out): the file in a page
+of its own – PDF and pictures shown, Office files, text, mail, ZIP saved; a file found nowhere, hidden, outside the home folder
+and drives or in the Library but its cloud folders is not handed out (it says so). At the Mac also "Öffnen" (in its app) and
+"Finder". Linked only at the Mac; ✕ removes the link, the file stays.
