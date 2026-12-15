@@ -5735,7 +5735,7 @@ class Assistant:
         if j is None or j.id != job_id:
             return {"events": [], "done": True, "gone": True}
         ev, done = j.after(max(0, after), wait=1.0)
-        return {"events": ev, "done": done and not j.events[max(0, after) + len(ev):]}
+        return {"events": ev, "done": done and not j.events[max(0, after) + len(ev):], "elapsed": round(max(0.0, time.time() - j.started - j.idle), 1)}      # (how long it runs: the page's clock)
 
     def _level(self, st: dict) -> str:
         """The middle level of thinking of the model's own chat template, for "balanced" (Qwen3.8: medium -- without one it

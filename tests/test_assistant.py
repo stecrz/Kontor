@@ -3967,6 +3967,18 @@ class Chats(_Assist):
         self.ask("Weiter", conversation=cid)
         self.assertEqual(len(self.a.chat(cid)["turns"]), turns + 2)
 
+    def test_how_long_it_runs(self):
+        """The page's line while an answer runs ("1:20 · 4.500 Token · Denkt nach …") takes its clock from Kontor: each poll says
+        how long the answer has been running, without the time a card waited for the click -- after a reload or from an iPhone too."""
+        r = self.a.ask({"question": "Hallo", "effort": "fast"})
+        self.assertGreaterEqual(self.a.poll(r["job"], 0)["elapsed"], 0)
+        j = self.a.job
+        j.started -= 90; j.idle = 30
+        self.assertAlmostEqual(self.a.poll(r["job"], 0)["elapsed"], 60, delta=5)
+        evs = events(self.a, r["job"])
+        self.assertEqual(evs[-1]["type"], "done")
+        self.assertNotIn("elapsed", self.a.poll("other", 0))          # (no answer of that id: nothing to count)
+
     def test_how_far_it_has_read(self):
         """Before its first word the model reads all it is given -- with a large model on a MacBook minutes, "Thinking ..." alone said
         nothing of how far it was: llama.cpp's progress (return_progress) comes to the page as a percentage, rising to 100 -- only
@@ -8367,19 +8379,27 @@ class Browser(unittest.TestCase):
                 pg.goto(url + "#settings"); pg.wait_for_selector("#main .tabs"); pg.click("#main h2, #main .tabs", button="right")
                 self.assertIsNone(pg.query_selector("#ctx"))          # the menu would be there at once
                 # thoughts and the steps between them: one entry -- while it is the newest, it names the step under way; steps alone: one line
-                pg.evaluate("""AS.msgs = [{role: 'user', text: 'x'}, {role: 'assistant', state: 'done', parts: [{k: 'think', text: 'a'}, {k: 'tool', label: 'Liest die Bilanz', kind: 'read'},
-                    {k: 'think', text: 'b'}, {k: 'tool', label: 'Liest diese Seite', kind: 'read'}, {k: 'think', text: 'c'}, {k: 'text', text: 'Fertig.'}]}]; asMsgs(true)""")
+                pg.evaluate("""AS.msgs = [{role: 'user', text: 'x'}, {role: 'assistant', state: 'done', parts: [{k: 'think', text: 'a', n: 40}, {k: 'tool', label: 'Liest die Bilanz', kind: 'read'},
+                    {k: 'think', text: 'b', n: 1200}, {k: 'tool', label: 'Liest diese Seite', kind: 'read'}, {k: 'think', text: 'c', n: 3}, {k: 'text', text: 'Fertig.'}]}]; asMsgs(true)""")
                 self.assertEqual(pg.evaluate("[document.querySelectorAll('#as-body .as-think').length, document.querySelectorAll('#as-body .as-msg > .as-tool').length]"), [1, 0])
-                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Gedanken · 2 Schritte")
+                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Gedanken · 1.243 Token")          # (the tokens of these thoughts -- not how many steps: that told nothing)
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#as-body .as-think .as-tool').length"), 2)
                 # the thoughts with the model's marks: **bold**, *italic*, `code` -- the rest stays text, line breaks kept
                 pg.evaluate("AS.msgs[1].parts[0].text = '**Ziel** prüfen\\n*kurz* und `x` <img src=x onerror=window.pwned=1>'; asMsgs(true)")
                 self.assertEqual(pg.evaluate("document.querySelector('#as-body .as-think > div > p').innerHTML"),
                                  '<b>Ziel</b> prüfen<br><i>kurz</i> und <code>x</code> &lt;img src=x onerror=window.pwned=1&gt;')
                 self.assertIsNone(pg.query_selector("#as-body .as-think img"))
-                # while it thinks: its line says "Denkt nach …" (unfolds like the thoughts) and no second "Denkt nach …" below; done: "Gedanken"
+                # while it thinks: its line says how long it runs, its tokens so far and the step under way (unfolds like the thoughts), and no
+                # second line below; done: "Gedanken"
                 pg.evaluate("AS.msgs[1].state = 'run'; AS.msgs[1].parts.splice(4); asMsgs(true)")
-                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Denkt nach … · Liest diese Seite")
+                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "0:00 · Liest diese Seite")          # (nothing counted yet)
+                pg.evaluate("AS.msgs[1].t0 = Date.now() - 80500; AS.msgs[1].tok = 4500; asMsgs(true)")
+                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "1:20 · 4.500 Token · Liest diese Seite")
+                pg.evaluate("AS.msgs[1].t0 = Date.now() - 3725000; asTick(AS.msgs[1])")          # the clock ticks on without the entry drawn anew
+                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "1:02:05 · 4.500 Token · Liest diese Seite")
+                pg.evaluate("AS.msgs[1].parts.push({k: 'think', text: 'd', n: 0}); AS.msgs[1].t0 = Date.now() - 5000; asMsgs(true)")
+                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "0:05 · 4.500 Token · Denkt nach …")
+                pg.evaluate("AS.msgs[1].parts.pop(); asMsgs(true)")
                 self.assertEqual(pg.evaluate("[document.querySelectorAll('#as-body .as-think summary .spin').length, document.querySelectorAll('#as-body .as-msg > .as-run').length]"), [1, 0])
                 # unfolded with a click while it thinks -- and it stays open when the next words draw the entry anew
                 pg.evaluate("document.querySelector('#assist').classList.contains('open') || asShow(true)")
@@ -8394,7 +8414,7 @@ class Browser(unittest.TestCase):
                 pg.click("#as-body .as-think summary"); pg.evaluate("asMsgs(true)")
                 self.assertFalse(pg.evaluate("document.querySelector('#as-body .as-think').open"))
                 pg.evaluate("AS.msgs[1].parts.push({k: 'text', text: 'Fer'}); asMsgs(true)")          # the answer is being written: thoughts done
-                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Gedanken · 2 Schritte")
+                self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "Gedanken · 1.240 Token")
                 self.assertEqual(pg.evaluate("document.querySelectorAll('#as-body .as-run').length"), 0)
                 pg.evaluate("AS.msgs[1].parts = [{k: 'tool', label: 'Liest die Bilanz'}]; asMsgs(true)")          # steps without thoughts: the line below says it
                 self.assertEqual(pg.evaluate("[document.querySelectorAll('#as-body .as-think').length, document.querySelectorAll('#as-body .as-msg > .as-run').length]"), [0, 1])

@@ -1674,6 +1674,9 @@ class Walk:
                     "zu" if was else "auf", "" if self.mobile else ", %d ms gedrückt" % hold, abs(moved), "tiefer" if moved >= 0 else "höher"))
                 break
             self.count["Gedanken auf-/zugeklappt"] += 1
+        line = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-think.now summary'))")          # as Claude: time · tokens · what it does
+        if line and not re.match(r"^\d+:\d\d(:\d\d)? · (\d[\d.,]* (Token|tokens?) · )?\S", line):
+            self.problem("die Zeile, während er nachdenkt, nennt nicht Zeit · Token · was er tut: " + line[:80])
         self.leave_running(secs)
         if self.stop_it():
             if self.settle():
@@ -1687,6 +1690,10 @@ class Walk:
             self.problem("Frage oder Antwort ohne Zeit: %s" % self.js("(document.querySelector('#as-body .as-msg:last-child .as-meta') || {}).innerText || ''")[:80])
         elif self.js("(d => !d || d.textContent.includes('**') || !d.querySelector('b'))(%s && %s.querySelector(':scope > div'))" % (box, box)):
             self.problem("die Gedanken zeigen ** statt fett")                 # every fifth word the model marked bold
+        else:
+            done = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-msg:last-child .as-think summary'))")
+            if not re.match(r"^\S+ · \d[\d.,]* (Token|tokens?)$", done):          # the tokens of its thoughts, not a count of steps
+                self.problem("die fertigen Gedanken nennen nicht ihre Token: " + done[:80])
         if self.settle():
             self.check()
 

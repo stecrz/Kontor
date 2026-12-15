@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.136 (2026-12-15 03:20)
+- KI-Assistent: während er arbeitet, Zeit · Token · was er gerade tut (statt der Zahl der Schritte)
+
 ## 3.18.135 (2026-12-15 03:07)
 - Umsätze & Belege: Beleg für mehrere Umsätze – Datei, Belegordner und Pfad über der Liste
 - Umsätze & Belege: „Foto aufnehmen“ nur am iPhone (Kamera); am Mac Bildschirmfoto mit ⌘V als Beleg
