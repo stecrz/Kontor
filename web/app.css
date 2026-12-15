@@ -615,7 +615,7 @@ body.as-page .as-head { border-bottom:0; padding:0 10px 4px 16px; } body.as-page
 .as-pop { position:fixed; z-index:390; width:min(340px, calc(100vw - 16px)); max-height:min(360px, calc(100vh - 16px)); display:flex; flex-direction:column; background:var(--head); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.28); font-size:13px; }
 .as-pop-h { display:flex; align-items:center; gap:6px; padding:8px 8px 4px 10px; min-width:0; } .as-pop-h .as-ref { flex:1; min-width:0; } .as-pop-h .as-ref-go { cursor:default; }
 .as-pop-b { padding:4px 12px 6px; overflow:auto; line-height:1.45; } .as-pop-b .as-t > :first-child { margin-top:0; } .as-pop-b .as-t > :last-child { margin-bottom:0; }
-.as-pop-f { display:flex; justify-content:flex-end; padding:4px 8px 8px; }
+.as-pop-f { display:flex; justify-content:flex-end; gap:6px; padding:4px 8px 8px; }
 .as-chats-many { color:var(--warn-fg); font-weight:600; }          /* many saved conversations: the settings suggest deleting old ones */
 .as-ref-x { all:unset; display:inline-flex; padding:3px 7px 3px 1px; border-radius:8px; cursor:pointer; opacity:.7; } .as-ref-x:hover { opacity:1; }
 .as-msg.me .as-b { background:var(--accent-soft); color:var(--accent-fg); padding:7px 12px; border-radius:14px 14px 4px 14px; max-width:88%; overflow-wrap:anywhere; white-space:pre-wrap; max-height:260px; overflow:auto; }

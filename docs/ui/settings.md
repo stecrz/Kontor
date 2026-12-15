@@ -126,12 +126,13 @@ the model in use by itself. Marks "geladen", "neuere Datei", "angefangen · … 
 this Mac of it; "Weiter laden" goes on, "Verwerfen" removes it); the dot chooses the model in use; "Laden", "Aktualisieren", "Löschen".
 
 ### settings.assistant.quick — Kurz erklären
-Which model answers "Kurz erklären" (right click on a place: two sentences in a small box) and how long it thinks. Model: "Wie
+Which model answers "Kurz erklären" (right click on a place: two sentences in a small box). Model: "Wie
 im Chat" (the model for answers; the default) or a second model loaded on this Mac – offered only where it fits into memory
 together with the model for answers (with 32 GB not two large ones). A second model runs beside the model for answers (started and
 ended with it, without its picture part, with the smallest context): a quick explanation then comes at once, also while the chat
-answers, and the chat keeps what it has read. Thinking effort: as in the chat – Schnell (the default, no thinking), Zügig,
-Ausgewogen, Gründlich; the answer stays two short sentences. Shown once a model for answers is loaded; a second model that does
+answers, and the chat keeps what it has read. No thinking effort to choose: it answers at the fastest (Schnell, no thinking);
+"Gründlicher" in its box answers once more at Zügig (the model's lowest level of thinking, or 1,000 thinking tokens a step), the
+answer still two short sentences – more effort only in the chat ("Im Chat weiterfragen"). Shown once a model for answers is loaded; a second model that does
 not start says so below.
 
 ### settings.assistant.dictation — Modell zum Diktieren

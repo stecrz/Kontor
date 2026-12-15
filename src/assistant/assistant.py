@@ -110,7 +110,7 @@ def auto_context(ram: int) -> int:
 RIGHTS = ("figures", "transactions", "help", "page", "navigate", "enter_values", "categorize", "book", "rules", "receipts", "internet", "remote")
 READ_RIGHTS = ("figures", "transactions", "page")    # one switch in the settings: reading your data
 SPEECH_STARTS = ("early", "click")                 # the speech model starts at once (with the model, when the assistant opens) or with the click on the microphone
-DEFAULTS: Dict[str, Any] = {"enabled": False, "model": "", "quick_model": "", "quick_effort": "fast", "speech": "", "speech_start": "", "speech_filter": True, "context": auto_context(physical_ram()), "context_auto": True,
+DEFAULTS: Dict[str, Any] = {"enabled": False, "model": "", "quick_model": "", "speech": "", "speech_start": "", "speech_filter": True, "context": auto_context(physical_ram()), "context_auto": True,
                             "idle_minutes": 30, "sandbox": "strict", "save_chats": True, "check_mode": "daily", "auto_update": True,
                             "rights": {"figures": True, "transactions": True, "help": True, "page": True, "navigate": True,
                                        "enter_values": True, "categorize": True, "book": True, "rules": True, "receipts": True, "internet": False, "remote": False}}       # changes: each one only with your click on the card
@@ -144,6 +144,10 @@ QUICK_STEPS, QUICK_TOKENS = 2, 120                 # a quick explanation (right 
 # once and the chat keeps what it has read. That one keeps the smallest context in view (two sentences about one place need no
 # more) and starts without its picture part; it is offered only where both fit in this Mac's memory together (quick_fits).
 QUICK_CONTEXT = 16384
+# ... at the fastest effort, never set (it is the quick one); "Gründlicher" in its box asks the same once more at the next effort
+# that thinks -- the lowest level of thinking: two lookups of balanced thinking (THINK_BUDGET each) would take a small model a
+# minute or more, most of what thinking brings comes early, and more than that is the chat's work (its bigger model, every effort)
+QUICK_EFFORT, QUICK_AGAIN = "fast", "light"
 QUICK_ROOM_GB = 1                                  # beside its file: its own context and what llama.cpp computes in (the chat's: HEADROOM_GB in fit)
 # ... with only the tools that tell what a place is (QUICK_TOOLS) and a short system text of its own (_system): every token of a
 # request is read before its first word -- the whole set of the conversation (about 8,000 tokens) took a 27B model on a MacBook
@@ -466,7 +470,6 @@ def settings(config: dict) -> dict:
     out["enabled"] = raw.get("enabled") is True
     out["model"] = raw["model"][:200] if isinstance(raw.get("model"), str) else ""
     out["quick_model"] = raw["quick_model"][:200] if isinstance(raw.get("quick_model"), str) else ""      # "": the model of the chat explains
-    out["quick_effort"] = raw["quick_effort"] if raw.get("quick_effort") in EFFORTS else DEFAULTS["quick_effort"]
     out["speech"] = raw["speech"] if raw.get("speech") in SPEECH_IDS else ""          # "": the most accurate one on this Mac
     out["speech_start"] = raw["speech_start"] if raw.get("speech_start") in SPEECH_STARTS else ""          # "": by the memory of this Mac
     # the microphone with the system's filters for speech (echo, noise, level: on a Mac it then hears only after about two
@@ -1137,7 +1140,7 @@ class Assistant:
         claude{model, per_day} (the model asked and the most questions a day)."""
         cur = self.settings()
         new = json.loads(json.dumps(stored(cur)))        # a copy: nothing of the settings in use changes before all is checked
-        for k in ("enabled", "model", "quick_model", "quick_effort", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update"):
+        for k in ("enabled", "model", "quick_model", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update"):
             if k in body:
                 if body[k] is not None and not isinstance(body[k], (str, int, float, bool)):
                     raise ValueError(tr("s_ungueltige_anfrage_s") % k)      # one value each, never a list or a table
@@ -6037,8 +6040,8 @@ class Assistant:
         st["effort"] = body["effort"] if body.get("effort") in EFFORTS else "balanced"     # chosen in the panel, for this question
         quick = body.get("quick") is True                # a quick explanation (right click): at once, read-only, not in a conversation
         ai = self.ai
-        if quick:                                        # ... with the effort set for it (from the factory: without thinking)
-            st = dict(st, effort=st["quick_effort"], rights=dict(st["rights"], enter_values=False, categorize=False, book=False, rules=False, receipts=False, navigate=False, internet=False))
+        if quick:                                        # ... without thinking -- asked again in its box: a little (QUICK_AGAIN)
+            st = dict(st, effort=QUICK_AGAIN if body.get("again") is True else QUICK_EFFORT, rights=dict(st["rights"], enter_values=False, categorize=False, book=False, rules=False, receipts=False, navigate=False, internet=False))
             mid = self.quick_model(st)
             if mid:                                      # on its own model, beside the chat: both answer at once
                 ai, st = self.quicker, dict(st, model=mid, context=QUICK_CONTEXT)

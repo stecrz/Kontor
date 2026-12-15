@@ -11920,7 +11920,8 @@ function asAskAbout(ref) {
   asRefsDraw(); const ta = $('#as-in'); if (ta) ta.focus();
 }
 // A quick explanation: asked at once (without thinking, read-only, not in the chat), answered in a small box at the pointer --
-// "in the chat" takes it there (the reference with what was explained) for a question of one's own.
+// "Gründlicher" asks it once more with a little thinking (the server's QUICK_AGAIN), "in the chat" takes it there (the reference
+// with what was explained) for a question of one's own, at any effort.
 const QK = {job: null, box: null};
 function asQuickClose() {
   if (QK.job) { const j = QK.job; QK.job = null; if (j !== 'asking') api('/api/assistant/stop', {job: j}).catch(() => {}); }
@@ -11933,43 +11934,51 @@ async function asQuick(ref, x, y) {
   asQuickClose();
   const box = QK.box = document.createElement('div'); box.className = 'as-pop'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', t('ki_kurz'));
   box.innerHTML = `<div class="as-pop-h"><span class="as-ref"><span class="as-ref-go"><span class="as-ref-pg">${esc(ref.page)}</span><span class="as-ref-l">${esc(ref.label)}</span></span></span><button type="button" class="icon as-pop-x" title="${esc(t('ki_schliessen'))}" aria-label="${esc(t('ki_schliessen'))}">${AS_CROSS}</button></div>`
-    + `<div class="as-pop-b" aria-live="polite"><div class="as-run"><span class="spin"></span>${esc(t('ki_denkt'))}</div></div>`
-    + `<div class="as-pop-f"><button type="button" class="ghost small as-pop-chat">${esc(t('ki_im_chat_weiter'))}</button></div>`;
+    + `<div class="as-pop-b" aria-live="polite"></div>`
+    + `<div class="as-pop-f"><button type="button" class="ghost small as-pop-more hidden" title="${esc(t('h_ki_kurz_mehr', t('ki_denken_light')))}">${esc(t('ki_kurz_mehr'))}</button>`
+    + `<button type="button" class="ghost small as-pop-chat">${esc(t('ki_im_chat_weiter'))}</button></div>`;
   document.body.appendChild(box);
   const place = () => { const r = box.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; box.style.top = Math.max(8, Math.min(y + 4, innerHeight - r.height - 8)) + 'px'; };
-  place();
   document.addEventListener('pointerdown', asQuickAway, true); document.addEventListener('keydown', asQuickKey, true);
   let text = '';
-  const body = () => $('.as-pop-b', box), show = (h) => { if (QK.box === box) { body().innerHTML = h; place(); } };
+  const body = () => $('.as-pop-b', box), show = (h) => { if (QK.box === box) { body().innerHTML = h; place(); } }, more = $('.as-pop-more', box);
   $('.as-pop-x', box).addEventListener('click', asQuickClose);
   $('.as-pop-chat', box).addEventListener('click', () => {
     const said = text.trim(); asQuickClose();
     asAskAbout(said ? Object.assign({}, ref, {text: (ref.text + '\n' + t('ki_kurz_erklaert') + ': ' + said).slice(0, 1500)}) : ref);
   });
-  try {
-    QK.job = 'asking';
-    const r = await api('/api/assistant/ask', {question: t('ki_kurz_frage'), quick: true, page: asPage(), refs: [refSend(ref)]});
-    if (QK.box !== box) { api('/api/assistant/stop', {job: r.job}).catch(() => {}); return; }          // closed meanwhile: not answered for nobody
-    QK.job = r.job;
-    let n = 0, cut = false;
-    while (QK.job === r.job) {
-      const p = await api(`/api/assistant/poll?job=${r.job}&after=${n}`);
-      for (const ev of p.events || []) {
-        n = Math.max(n, ev.n || 0);
-        if (ev.type === 'delta') text += ev.text || '';
-        else if (ev.type === 'reset') text = '';
-        else if (ev.type === 'status' && ev.state === 'loading' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(t('ki_laedt_modell'))}</div>`);
-        else if (ev.type === 'reading' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(ev.pct < 100 ? t('ki_liest', ev.pct) : t('ki_denkt'))}</div>`);
-        else if (ev.type === 'error') throw new Error(ev.text || '');
-        else if (ev.type === 'done') cut = !!ev.cut;
+  const ask = async again => {          // again: once more, thinking a little ("Gründlicher": only after an answer, once)
+    show(`<div class="as-run"><span class="spin"></span>${esc(t('ki_denkt'))}</div>`);
+    let said = '';
+    try {
+      QK.job = 'asking';
+      const r = await api('/api/assistant/ask', Object.assign({question: t('ki_kurz_frage'), quick: true, page: asPage(), refs: [refSend(ref)]}, again ? {again: true} : {}));
+      if (QK.box !== box) { api('/api/assistant/stop', {job: r.job}).catch(() => {}); return; }          // closed meanwhile: not answered for nobody
+      QK.job = r.job;
+      let n = 0, cut = false;
+      while (QK.job === r.job) {
+        const p = await api(`/api/assistant/poll?job=${r.job}&after=${n}`);
+        for (const ev of p.events || []) {
+          n = Math.max(n, ev.n || 0);
+          if (ev.type === 'delta') said += ev.text || '';
+          else if (ev.type === 'reset') said = '';
+          else if (ev.type === 'status' && ev.state === 'loading' && !said) show(`<div class="as-run"><span class="spin"></span>${esc(t('ki_laedt_modell'))}</div>`);
+          else if (ev.type === 'reading' && !said) show(`<div class="as-run"><span class="spin"></span>${esc(ev.pct < 100 ? t('ki_liest', ev.pct) : t('ki_denkt'))}</div>`);
+          else if (ev.type === 'error') throw new Error(ev.text || '');
+          else if (ev.type === 'done') cut = !!ev.cut;
+        }
+        if (cut && said.trim() && !/[.!?…]\s*$/.test(said)) said = said.trimEnd() + ELL;          // the short limit reached in the middle of a sentence
+        if (said.trim()) { text = said; show(`<div class="as-t">${asMd(said)}</div>`); }
+        if (p.done || p.gone) break;
       }
-      if (cut && text.trim() && !/[.!?…]\s*$/.test(text)) text = text.trimEnd() + ELL;          // the short limit reached in the middle of a sentence
-      if (text.trim()) show(`<div class="as-t">${asMd(text)}</div>`);
-      if (p.done || p.gone) break;
-    }
-    if (QK.box === box && !text.trim()) show(`<div class="muted small">${esc(t('ki_gestoppt'))}</div>`);
-  } catch (e) { show(`<div class="banner err small">${esc(e.message)}</div>`); }
-  if (QK.box === box) QK.job = null;
+      if (QK.box === box && !said.trim()) show(`<div class="muted small">${esc(t('ki_gestoppt'))}</div>`);
+    } catch (e) { show(`<div class="banner err small">${esc(e.message)}</div>`); }
+    if (QK.box !== box) return;
+    QK.job = null;
+    more.classList.toggle('hidden', again || !said.trim()); place();          // once: more than that is the chat's work
+  };
+  more.addEventListener('click', () => { if (QK.job) return; more.classList.add('hidden'); ask(true); });
+  ask(false);
 }
 const asRefChip = (r, attrs, x) => `<span class="as-ref"><button type="button" class="as-ref-go" ${attrs} title="${esc(r.go ? t('ki_ref_springen') + '\n\n' + r.text : r.text)}">`
   + `${r.page ? `<span class="as-ref-pg">${esc(r.page)}</span>` : ''}<span class="as-ref-l">${esc(r.label)}</span></button>`
@@ -12185,11 +12194,10 @@ async function vEinstellungenAssistent() {
     esc(m.maker || ''), m.licence ? `<span title="${esc(t(AS_LICENCES[m.licence] || 'ki_lizenz_eigen_tip'))}">${t('ki_lizenz', esc(m.licence))}</span>` : '', m.installed ? asGB(m.size) : t('ki_gb_ca', m.gb)].filter(Boolean).join(' · ')}</span>`;
   const state = sv.state || 'stopped', opt = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
   // quick explanations (right click): the model of the chat, or a second one beside it that is loaded and fits with it in this
-  // Mac's memory (then both answer at once), and how long it thinks -- once a model for answers is loaded
+  // Mac's memory (then both answer at once) -- once a model for answers is loaded; it never thinks (more: "Gründlicher" in its box)
   const qm = a.quick_models || [], qsel = qm.some(m => m.id === st.quick_model) ? st.quick_model : '';
   const quick = models.some(m => m.installed && m.id === st.model) ? `<div class="as-list as-quick" data-ex="settings.assistant.quick"><div class="as-item"><span><b>${t('ki_kurz')}</b>${hq('ki_kurz_modell')}</span>
-    <span class="as-act"><select id="as-quick-model" aria-label="${esc(t('ki_kurz_modell'))}">${opt('', t('ki_kurz_wie_chat'), qsel)}${qm.map(m => opt(esc(m.id), esc(m.name), qsel)).join('')}</select>
-      <select id="as-quick-effort" aria-label="${esc(t('ki_kurz_aufwand'))}">${AS_EFFORTS.map(k => opt(k, t(`ki_denken_${k}`), st.quick_effort || 'fast')).join('')}</select></span></div>
+    <span class="as-act"><select id="as-quick-model" aria-label="${esc(t('ki_kurz_modell'))}">${opt('', t('ki_kurz_wie_chat'), qsel)}${qm.map(m => opt(esc(m.id), esc(m.name), qsel)).join('')}</select></span></div>
     ${a.quick_error ? `<div class="banner err small">${esc(a.quick_error)}</div>` : ''}</div>` : '';
   const use = state === 'ready' && sv.tps ? t('ki_tempo', asN(sv.tps)) : '';
   // under the internet's checkbox, while it is allowed: the Tavily key, what goes without asking (sources, websites)
@@ -12445,7 +12453,6 @@ function bindAssistent(main) {
   on('input[name="as-speech"]', 'change', el => set({speech: el.value}));
   on('#as-speech-start', 'change', el => set({speech_start: el.value}));
   on('#as-quick-model', 'change', el => set({quick_model: el.value}));
-  on('#as-quick-effort', 'change', el => set({quick_effort: el.value}));
   on('#as-speech-filter', 'change', el => set({speech_filter: el.value === '1'}));
   on('#as-context', 'change', el => set({context: +el.value}));
   on('#as-idle', 'change', el => set({idle_minutes: +el.value}));

@@ -4658,19 +4658,20 @@ class QuickModel(_Assist):
 
     def test_settings(self):
         st = self.a.settings()
-        self.assertEqual((st["quick_model"], st["quick_effort"]), ("", "fast"))
-        self.assertEqual(A.settings({"assistant": {"quick_model": 5, "quick_effort": "max"}})["quick_model"], "")
-        self.assertEqual(A.settings({"assistant": {"quick_effort": "max"}})["quick_effort"], "fast")
+        self.assertEqual(st["quick_model"], "")
+        self.assertEqual(A.settings({"assistant": {"quick_model": 5}})["quick_model"], "")
+        # no thinking effort of its own to set (always the fastest; "Gründlicher" in its box: test_effort) -- one stored by an
+        # earlier version is dropped
+        self.assertNotIn("quick_effort", A.settings({"assistant": {"quick_effort": "thorough"}}))
         status = self.a.status(True)
         self.assertEqual((status["quick_models"], status["quick_in_use"], status["quick_error"]), ([{"id": QUICK_ID, "name": "Qwen3.5 4B"}], "", ""))
         for bad in ("qwen3.8-27b", "qwen3-asr-1.7b", "qwen3-embedding-0.6b", "unbekannt"):         # not loaded, no model that answers
             with self.assertRaises(ValueError) as e:
                 self.a.set({"quick_model": bad})
             self.assertEqual(str(e.exception), A.tr("s_ki_modell_fehlt"))
-        for bad in ("max", 3, None):
-            self.a.set({"quick_effort": bad})
-            self.assertEqual(self.a.settings()["quick_effort"], "fast")
-        self.assertEqual(self.a.set({"quick_model": QUICK_ID, "quick_effort": "light"})["quick_effort"], "light")
+        for effort in ("light", "thorough", "max", 3, None):
+            self.assertNotIn("quick_effort", self.a.set({"quick_effort": effort}))
+        self.assertNotIn("quick_effort", self.a.set({"quick_model": QUICK_ID}))
         self.assertEqual((self.a.settings()["quick_model"], self.a.status(True)["quick_in_use"]), (QUICK_ID, QUICK_ID))
         self.assertEqual(self.a.status(False).get("quick_models"), None)                         # (what is loaded: only at the Mac)
         # one that does not fit beside the chat's: not offered, refused when chosen; chosen before, it stays set and unused
@@ -4757,11 +4758,23 @@ class QuickModel(_Assist):
         self.assertFalse(any("not read to its end" in x for x in cm.output), cm.output)
 
     def test_effort(self):
-        """Its own thinking effort -- on the second model or on the chat's; its words cut after QUICK_TOKENS all the same."""
+        """Without thinking, whatever effort the question names; asked again ("Gründlicher" in its box): the lowest level of
+        thinking (QUICK_AGAIN) -- on the second model or on the chat's; its words cut after QUICK_TOKENS all the same."""
         self.record()
+        self.assertEqual((A.QUICK_EFFORT, A.QUICK_AGAIN), ("fast", "light"))
         for model in (QUICK_ID, ""):
-            self.a.set({"quick_model": model, "quick_effort": "light"})
-            q = self.a.ask({"question": "Erkläre kurz.", "quick": True, "refs": [self.ref]})
+            self.a.set({"quick_model": model})
+            for effort in (None, "thorough"):
+                q = self.a.ask(dict({"question": "Erkläre kurz.", "quick": True, "refs": [self.ref]}, **({"effort": effort} if effort else {})))
+                self.assertEqual(events(self.a, q["job"])[-1]["type"], "done", model)
+                req = self.read("request.json")
+                self.assertEqual(req.get("reasoning_effort"), "none", (model, effort))
+                self.assertLessEqual(req["max_tokens"], A.QUICK_TOKENS)
+            for again in (1, "true", False):                                        # (only true itself asks again)
+                q = self.a.ask({"question": "Erkläre kurz.", "quick": True, "again": again})
+                self.assertEqual(events(self.a, q["job"])[-1]["type"], "done", model)
+                self.assertEqual(self.read("request.json").get("reasoning_effort"), "none", (model, again))
+            q = self.a.ask({"question": "Erkläre kurz.", "quick": True, "again": True, "effort": "thorough", "refs": [self.ref]})
             self.assertEqual(events(self.a, q["job"])[-1]["type"], "done", model)
             self.assertEqual(self.a.quick_job is not None and self.a.quick_job.id == q["job"], bool(model))     # (its own place only on its own model)
             req = self.read("request.json")
@@ -4770,13 +4783,12 @@ class QuickModel(_Assist):
             self.assertEqual(req["reasoning_budget_tokens"], A.LIGHT_BUDGET)        # the stand-in's template knows no levels: a limit ...
             self.assertIn("thinking effort for this question: light", req["messages"][-1]["content"])      # ... told beforehand
             self.assertLessEqual(req["max_tokens"], A.LIGHT_BUDGET + A.QUICK_TOKENS + 64)
-        q = self.a.ask({"question": "Erkläre " + "lang " * 600, "quick": True})
+        q = self.a.ask({"question": "Erkläre " + "lang " * 600, "quick": True, "again": True})          # (thinking: cut by Kontor itself)
         evs = events(self.a, q["job"])
         self.assertEqual((evs[-1]["type"], evs[-1]["cut"]), ("done", True))
         self.assertEqual(len(text_of(evs)), A.QUICK_TOKENS * 12)                   # (the stand-in: 12 characters a piece)
-        # thorough: no limit of its own beside the room it has
-        self.a.set({"quick_model": QUICK_ID, "quick_effort": "thorough"})
-        q = self.a.ask({"question": "kurz", "quick": True})
+        # "again" belongs to quick explanations: a question of the chat keeps the effort it names
+        q = self.a.ask({"question": "kurz", "effort": "thorough", "again": True})
         self.assertEqual(events(self.a, q["job"])[-1]["type"], "done")
         self.assertNotIn("thinking effort for this question", self.read("request.json")["messages"][-1]["content"])
 
@@ -8290,8 +8302,8 @@ class Browser(unittest.TestCase):
 
     def test_quick_model_in_the_settings(self):
         """Settings -> Assistant: the row "Kurz erklären" under the models -- "Wie im Chat" from the factory, the second model loaded
-        to choose (no model for dictating), the four thinking efforts; each choice saved at once; a right click then explains
-        from the second model."""
+        to choose (no model for dictating), no thinking effort to choose; each choice saved at once; a right click then explains
+        from the second model without thinking, "Gründlicher" once more thinking a little (once)."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -8327,26 +8339,48 @@ class Browser(unittest.TestCase):
                 pg.evaluate("location.hash = '#settings/assistant'"); pg.wait_for_selector("#as-quick-model")
                 self.assertEqual(pg.inner_text('[data-ex="settings.assistant.quick"] b'), "Kurz erklären")
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-quick-model option')].map(o => [o.value, o.textContent])"), [["", "Wie im Chat"], [QUICK_ID, "Qwen3.5 4B"]])
-                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-quick-effort option')].map(o => o.textContent)"), ["Schnell", "Zügig", "Ausgewogen", "Gründlich"])
-                self.assertEqual((pg.input_value("#as-quick-model"), pg.input_value("#as-quick-effort")), ("", "fast"))
+                self.assertEqual(pg.input_value("#as-quick-model"), "")
+                # the model alone: no thinking effort to choose (it never thinks -- "Gründlicher" in its box, below)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('[data-ex=\"settings.assistant.quick\"] select')].map(s => s.id)"), ["as-quick-model"])
                 self.assertTrue(pg.evaluate("!!document.querySelector('[data-ex=\"settings.assistant.quick\"] .hq[data-tip]')"))       # its "?"
-                self.assertEqual((pg.get_attribute("#as-quick-model", "aria-label"), pg.get_attribute("#as-quick-effort", "aria-label")), ("Modell für Kurz erklären", "Denkaufwand für Kurz erklären"))
+                self.assertIn("ohne nachzudenken", pg.get_attribute('[data-ex="settings.assistant.quick"] .hq', "data-tip"))
+                self.assertEqual(pg.get_attribute("#as-quick-model", "aria-label"), "Modell für Kurz erklären")
                 pg.select_option("#as-quick-model", QUICK_ID); until(pg, "AS.st.settings.quick_model === %s" % json.dumps(QUICK_ID))
-                pg.wait_for_selector("#as-quick-effort"); pg.select_option("#as-quick-effort", "light"); until(pg, "AS.st.settings.quick_effort === 'light'")
-                self.assertEqual((app.assistant.settings()["quick_model"], app.assistant.settings()["quick_effort"]), (QUICK_ID, "light"))
-                self.assertEqual((pg.input_value("#as-quick-model"), pg.input_value("#as-quick-effort")), (QUICK_ID, "light"))
+                self.assertEqual(app.assistant.settings()["quick_model"], QUICK_ID)
+                pg.wait_for_selector("#as-quick-model"); self.assertEqual(pg.input_value("#as-quick-model"), QUICK_ID)
+                self.assertNotIn("quick_effort", pg.evaluate("AS.st.settings"))
                 # a right click on a figure: explained by the second model (the chat's not started for it)
                 pg.goto("http://127.0.0.1:%d/#cashflow" % srv.server_address[1]); pg.wait_for_selector("#main .cf-pair table.cf-names")
                 pg.evaluate("asLoad()"); until(pg, "asOn()"); pg.evaluate("asDrawnWait()")
                 pg.evaluate("""(() => { const n = document.querySelector('#main .cf-pair table.cf-names'), v = document.querySelector('#main .cf-pair table.cf-tbl:not(.cf-names)');
                     const tr = [...n.tBodies[0].rows].find(r => r.getClientRects().length && +r.dataset.depth > 0 && refLabel(r.cells[0]) && refVal(v.rows[r.rowIndex].cells[1]));
                     v.rows[tr.rowIndex].cells[1].id = 'ref-cell'; })()""")
+                rt = os.path.dirname(app.assistant.ai.runtime()["path"]); open(os.path.join(rt, "record"), "w").close()          # (the stand-in keeps each request)
+                read = lambda name: json.load(open(os.path.join(rt, name)))
                 pg.click("#ref-cell", button="right"); pg.wait_for_selector("#ctx button")
                 pg.click("#ctx button:has-text('Kurz erklären')")
                 until(pg, "!!document.querySelector('.as-pop .as-pop-b .as-t') && !QK.job", 30)
                 self.assertTrue(pg.inner_text(".as-pop .as-pop-b").startswith("Antwort: "))
                 qj = app.assistant.quick_job
                 self.assertEqual((app.assistant.quicker.model, qj.done, qj.events[-1]["type"], qj.events[-1]["model"]), (QUICK_ID, True, "done", "Qwen3.5 4B"))
+                self.assertEqual(read("request.json").get("reasoning_effort"), "none")             # without thinking
+                # "Gründlicher": the same once more, thinking a little (Zügig) -- offered once, after an answer; more: the chat
+                more = ".as-pop .as-pop-more"
+                self.assertTrue(pg.is_visible(more))
+                self.assertEqual(pg.inner_text(more), "Gründlicher")
+                self.assertIn("„Zügig“", pg.get_attribute(more, "title"))
+                pg.focus(more); pg.keyboard.press("Enter")                                          # (by the keyboard as well)
+                self.assertFalse(pg.is_visible(more))
+                until(pg, "!!document.querySelector('.as-pop .as-pop-b .as-t') && !QK.job", 30)
+                qj2 = app.assistant.quick_job
+                self.assertNotEqual(qj2.id, qj.id)
+                self.assertEqual((qj2.done, qj2.events[-1]["type"]), (True, "done"))
+                req = read("request.json")
+                self.assertNotEqual(req.get("reasoning_effort"), "none")
+                self.assertIn("thinking effort for this question: light", req["messages"][-1]["content"])
+                self.assertTrue(pg.inner_text(".as-pop .as-pop-b").startswith("Antwort: "))
+                self.assertFalse(pg.is_visible(more))                                                # (once only)
+                self.assertTrue(pg.is_visible(".as-pop .as-pop-chat"))
                 pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.as-pop')")
                 # back to the chat's: the second ends
                 pg.goto("http://127.0.0.1:%d/#settings/assistant" % srv.server_address[1]); pg.wait_for_selector("#as-quick-model")

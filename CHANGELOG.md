@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.159 (2026-12-15 18:18)
+- KI-Assistent: „Kurz erklären“ denkt nie nach – in den Einstellungen nur noch das Modell; „Gründlicher“ im Kasten beantwortet einmal neu mit kurzem Nachdenken („Zügig“)
+
 ## 3.18.158 (2026-12-15 17:38)
 - Immobilien: Beleihungsquote und Eigenkapital aus den auf den Cent gerundeten Beträgen
 - Kategorisieren: Städte und Wörter der Kartenzahlung sind nie ein Grund für einen Vorschlag; empfohlene Kategorien passen auf dem iPhone in ihre Karte

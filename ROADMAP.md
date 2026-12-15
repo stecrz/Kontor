@@ -302,7 +302,15 @@ anhängen – nie löschen.
   2026-12-15): Standard ist das Modell des Chats (oft das einzige geladene); in den Einstellungen nur Modell und Denkaufwand,
   wählbar nur unter geladenen Modellen. (umgesetzt in 3.18.152: Einstellungen → KI-Assistent, Zeile „Kurz erklären“ unter
   den Modellen – „Wie im Chat“ oder ein zweites geladenes, das mit dem des Chats in den Speicher passt, als eigener Prozess daneben
-  ohne Bildteil mit kleinstem Kontext, gestartet und beendet mit ihm; Denkaufwand ab Werk „Schnell“) Speicher ist kein
+  ohne Bildteil mit kleinstem Kontext, gestartet und beendet mit ihm; Denkaufwand ab Werk „Schnell“) Geändert (Nutzer,
+  2026-12-15): Den Denkaufwand für „Kurz erklären“ nicht wählbar machen – immer die schnellste Stufe; in den Einstellungen nur das
+  Modell. Im Kasten der Kurzerklärung neben „Im Chat weiterfragen“ (dort wechselt typischerweise das Modell) eine Möglichkeit,
+  mit höherem Aufwand neu zu beantworten; „Gründlich“ erst im Chat. Die Stufe dafür schlug der Nutzer mit „Ausgewogen“ vor,
+  offen für Claudes Einschätzung – gewählt „Zügig“ (niedrigste Denkstufe des Modells, sonst 1.000 Denk-Token je Schritt). Grund:
+  „Ausgewogen“ (4.000 je Schritt, bis zu zwei Schritte) braucht auf einem kleinen Modell eine Minute und mehr – zu lang für einen
+  Kasten am Mauszeiger; der größte Gewinn des Nachdenkens kommt früh; reicht „Zügig“ nicht, ist der Chat mit dem größeren Modell
+  der bessere nächste Schritt. Die Stufe steht an einer Stelle (`QUICK_AGAIN`). (umgesetzt in 3.18.159: „Gründlicher“ im
+  Kasten, einmal je Erklärung, erst nach einer Antwort) Speicher ist kein
   Problem, Tempo schon – es muss aber auch mit 32 GB Arbeitsspeicher gut funktionieren. Die Denkstufen des Modells (aus, low,
   medium, xhigh) werden weitergegeben: eine vierte Stufe für „low“ (umgesetzt in 3.18.149: „Zügig“). Sichtbar, welches
   Modell gerade antwortet. (umgesetzt in 3.18.147: unter jeder Antwort, neben dem, was neu gelesen wurde) Während er arbeitet,
