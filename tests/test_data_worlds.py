@@ -1205,6 +1205,9 @@ def check_assistant(t, run, ds):
         with open(os.path.join(rt, "request.json")) as f:
             asked = json.load(f)
         t.assertEqual((asked["messages"][0], asked["tools"]), (primed["messages"][0], primed["tools"]), "the base read ahead is not how the question begins")
+        # under the answer: the model that answered, and how much it read anew -- less than all of it (the base was kept)
+        t.assertTrue(evs[-1].get("model"), evs[-1])
+        t.assertLess(evs[-1]["fresh"], evs[-1]["size"], evs[-1])
         t.assertTrue(TA.text_of(evs).startswith("Ergebnis: "), TA.text_of(evs)[:300])
         t0 = time.time()
         while not a.job.done:                            # the answer over, the look at what to remember too: idle again after AUTO_IDLE

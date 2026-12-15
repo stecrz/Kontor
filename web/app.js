@@ -10914,7 +10914,8 @@ function asMsg(m, i) {
   else if (m.state === 'error' && (asked || (m.meta || {}).at)) h += `<div class="as-meta">${esc(asSpan(asked, (m.meta || {}).at))}</div>`;
   else if (m.meta && m.meta.seconds != null) {
     const mm = m.meta, bits = [mm.at || asked ? asSpan(asked, mm.at) : '', asDur(Math.max(0, +mm.seconds || 0)), mm.cut ? t('ki_abgeschnitten') : '', mm.thought != null ? tn('ki_nachgedacht', mm.thought, asN(mm.thought)) : '',
-      mm.reads != null ? tn('ki_abfragen', mm.reads, mm.reads) : '', mm.tps ? t('ki_tempo', asN(mm.tps)) : '', mm.limit ? t('ki_denkgrenze') : ''].filter(Boolean);
+      mm.reads != null ? tn('ki_abfragen', mm.reads, mm.reads) : '', mm.size ? t('ki_neu_gelesen', asN(+mm.fresh || 0), asN(mm.size)) : '',
+      mm.tps ? t('ki_tempo', asN(mm.tps)) : '', mm.limit ? t('ki_denkgrenze') : '', mm.model ? String(mm.model) : ''].filter(Boolean);
     h += `<div class="as-meta" data-ex="assistant.steps" title="${esc(t('ki_meta_tip'))}">${bits.map(b => `<span>${esc(b)}</span>`).join(' · ')}</div>`;          // a line breaks between its parts, not inside one
   }
   return `<div class="as-msg" data-i="${i}">${h}</div>`;

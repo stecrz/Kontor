@@ -365,6 +365,7 @@ def main():
             asked = [re.sub(r"^\[Kontor: the user gave [^\n]*\]\n", "", str(m.get("content") or "").split("]\n", 1)[-1]) for m in users]
             first = next((x for x in reversed(asked) if not x.startswith("[Kontor:")), "")      # the question itself (not Kontor's reminder to answer)
             fin_reason = "stop"
+            read = None                                     # (tokens read now, kept from the request before) -- as its timings say it
             try:
                 self._send(delta({"role": "assistant", "content": None}))
                 if body.get("return_progress") and noticed is None:          # how far it has read (llama.cpp: return_progress)
@@ -373,6 +374,7 @@ def main():
                     common = next((i for i, (a, b) in enumerate(zip(before, prompt)) if a != b), min(len(before), len(prompt)))
                     slow = os.path.exists(os.path.join(here, "read-slow")) or (primed and os.path.exists(os.path.join(here, "prime-slow")))
                     total, cache = len(prompt) // 3, 0 if slow else common // 3
+                    read = (total - cache, cache)
                     for k in range(5):
                         piece = delta({"role": "assistant", "content": None})
                         piece["prompt_progress"] = {"total": total, "cache": cache, "processed": cache + (total - cache) * k // 4, "time_ms": 250 * k}
@@ -511,7 +513,7 @@ def main():
                     for i in range(0, len(text), 12):
                         self._send(delta({"content": text[i:i + 12]}))
                 fin = delta({}, fin_reason)
-                fin["timings"] = {"predicted_n": 7, "predicted_per_second": 42.0, "prompt_n": 3}
+                fin["timings"] = {"predicted_n": 7, "predicted_per_second": 42.0, "prompt_n": read[0] if read else 3, "cache_n": read[1] if read else 0}
                 self._send(fin)
                 self._send("[DONE]")
                 self.wfile.write(b"0\r\n\r\n")

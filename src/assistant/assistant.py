@@ -940,6 +940,14 @@ class Assistant:
             return False
         return True
 
+    def _model_name(self, st: dict) -> str:
+        """The model that answers, by its name (as under Settings -> Assistant) -- under each answer. Not in the demo: nothing
+        about this Mac there."""
+        if self.peer is not None or getattr(self.app, "DEMO", False):
+            return ""
+        m = self.ai.models().get(str(st.get("model") or "")) or {}
+        return str(m.get("name") or st.get("model") or "")[:60]
+
     def _base(self, st: dict) -> dict:
         """The base package: what every question of a chat starts with -- Kontor's instructions (the system text) and the tools,
         as _answer sends them for a question without a file (its own words come after them: the page, the notes, the question) --
@@ -6226,6 +6234,7 @@ class Assistant:
                 turn[0]["content"] += "\n" + THINK_TOLD.format(THINK_BUDGET * 5 // 8)      # conversation stays the same from its start for the cache)
             retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
+            fresh = size = 0                                 # tokens read anew in this answer (not kept from before); the largest request
             seen: Dict[Tuple[str, str], int] = {}
             ctx["room"], ctx["web_room"] = result_room(st["context"]), result_room(st["context"], web=True)      # how long a tool's result may be
             fixed = _room_taken(json.dumps(system, ensure_ascii=False)) + _room_taken(json.dumps(specs, ensure_ascii=False)) + len(pictures) * PICTURE_TOKENS * 3     # what every request of this answer carries
@@ -6256,6 +6265,9 @@ class Assistant:
                         t = piece.get("timings")
                         if isinstance(t, dict):
                             tokens += int(t.get("predicted_n") or 0)
+                            if isinstance(t.get("prompt_n"), int):           # llama.cpp: read now / kept from the request before (cache)
+                                fresh += max(0, t["prompt_n"])
+                                size = max(size, max(0, t["prompt_n"]) + max(0, int(t.get("cache_n") or 0)))
                         u = piece.get("usage") if isinstance(piece.get("usage"), dict) else {}
                         det = u.get("completion_tokens_details") if isinstance(u.get("completion_tokens_details"), dict) else {}
                         if isinstance(det.get("reasoning_tokens"), int):
@@ -6381,7 +6393,8 @@ class Assistant:
                     raise Cancelled()
             job.noting = True                                # the answer is over (the page lets the next question come): what follows gives way to it
             # at: when it was there; seconds: how long it took -- without the time a card waited for the user's click
-            job.emit("done", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), tokens=tokens, tps=self.ai.tps, cut=cut, thought=thought, reads=reads, limit=limit)
+            job.emit("done", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), tokens=tokens, tps=self.ai.tps, cut=cut, thought=thought, reads=reads, limit=limit,
+                     fresh=fresh, size=size, model=self._model_name(st))
             answered = True
         except Cancelled:
             job.emit("stopped", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), why=job.why or "user")
@@ -6935,7 +6948,7 @@ def _shown(events: List[dict]) -> dict:
             while parts and parts[-1]["k"] == "text":
                 parts.pop()
         elif t == "done":
-            m["state"], m["meta"] = "done", {x: ev.get(x) for x in ("at", "seconds", "tokens", "tps", "cut", "thought", "reads", "limit")}
+            m["state"], m["meta"] = "done", {x: ev.get(x) for x in ("at", "seconds", "tokens", "tps", "cut", "thought", "reads", "limit", "fresh", "size", "model")}
         elif t == "stopped":                             # when, after how long and why (STOP_WHY)
             m["state"], m["meta"] = "stopped", {x: ev.get(x) for x in ("at", "seconds", "why") if ev.get(x) is not None}
         elif t == "error":

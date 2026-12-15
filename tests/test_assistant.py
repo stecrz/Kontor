@@ -2998,7 +2998,9 @@ class Tools(_Assist):
         self.assertTrue(p["tools"])
         # a question begins exactly so: the same system text, the same tools, the same way of thinking for the template
         r = self.a.ask({"question": "Hallo", "effort": "balanced"})
-        self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")
+        done = events(self.a, r["job"])[-1]
+        self.assertEqual((done["type"], done["model"]), ("done", "Qwen3.6 35B-A3B"))                  # (under the answer: the model that answered)
+        self.assertLess(done["fresh"], A.READ_SHOWN); self.assertGreater(done["size"], 4 * A.READ_SHOWN)     # ... and how much of it was read anew
         q = json.load(open(os.path.join(rt, "request.json")))
         self.assertEqual((q["messages"][0], q["tools"], q.get("chat_template_kwargs")), (p["messages"][0], p["tools"], p.get("chat_template_kwargs")))
         # ... and it reads only what is its own: the base was read before (llama.cpp's cache: nothing much left to read, no
@@ -3050,6 +3052,10 @@ class Tools(_Assist):
         self.assertIsNone(self.a.ai.proc)
         self.assertEqual(self.call("/api/assistant/listen", {"warm": True, "start": True}), (200, {"ready": False}))
         self.assertTrue(until(lambda: self.a.ai.state == "ready" and len(primes()) == 7 and still()))
+        # a model the question itself starts has read nothing before: all of it anew
+        self.a.stop_all()
+        r = self.a.ask({"question": "Hallo"}); done = events(self.a, r["job"])[-1]
+        self.assertGreater(done["size"], 4 * A.READ_SHOWN); self.assertEqual(done["fresh"], done["size"])
 
     def test_earlier_results_leave_the_conversation(self):
         """What tools returned for an earlier question leaves the conversation (long results only); the latest question keeps its
@@ -8482,6 +8488,11 @@ class Browser(unittest.TestCase):
                   const txt = h => { const d = document.createElement('div'); d.innerHTML = h; return d.querySelector('.as-meta').textContent; }; return [txt(a), txt(b)]; })()""")
                 self.assertEqual(old[0], "1 Min. 23 s · 33 Token nachgedacht · 0 Abfragen · 5 Token/s")     # saved before Kontor noted when: no date made up
                 self.assertTrue(old[1].startswith("02.01.25 08:05 · "), old[1])
+                # ... how much it read anew (the rest kept: read ahead, the question before) and the model that answered, last
+                read = pg.evaluate("""(() => { const m = AS.msgs[AS.msgs.length - 1], q = AS.msgs[AS.msgs.length - 2], keep = m.meta, sent = q.at; delete q.at;
+                  m.meta = {seconds: 83, thought: 33, reads: 0, tps: 5, fresh: 420, size: 12700, model: 'Qwen3.8 27B <b>'}; const a = asMsg(m, AS.msgs.length - 1); m.meta = keep; q.at = sent;
+                  const d = document.createElement('div'); d.innerHTML = a; return d.querySelector('.as-meta').textContent; })()""")
+                self.assertEqual(read, "1 Min. 23 s · 33 Token nachgedacht · 0 Abfragen · 420 von 12.700 Token neu gelesen · 5 Token/s · Qwen3.8 27B <b>")
                 # it opens a page in another area; the panel stays
                 ask(pg, 'call open_page {"page": "balance", "area": "Alpha GbR"}')
                 until(pg, "location.hash === '#balance' && BN() === 'Alpha GbR'")

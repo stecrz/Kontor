@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.147 (2026-12-15 06:24)
+- KI-Assistent: Unter jeder Antwort steht, wie viele Token das Modell neu lesen musste und welches Modell geantwortet hat
+
 ## 3.18.146 (2026-12-15 06:06)
 - KI-Assistent: Das Modell startet beim Öffnen des Assistenten – nicht bei jedem Seitenwechsel, solange er offen ist; es endet wie eingestellt
 

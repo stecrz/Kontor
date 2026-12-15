@@ -81,8 +81,11 @@ Privat"; done, its line names the tokens of these thoughts ("Gedanken · 4.500 T
 fewer tokens; each token of thought takes as long as one of the answer); the answer is in Kontor's language. Under the answer, in this order: when it ran, from
 the question being sent to the answer being ready ("heute 14:05–14:32", "gestern 09:10", over midnight both with their day; older
 conversations only the end), how long it took (without the time a card waited for the user's click – "8,4 s", "1 Min. 23 s"), "Antwort abgeschnitten",
-"N Token nachgedacht" (1 token ≈ ¾ word), "N Abfragen" (reads of the user's data; 0 = from the model's knowledge), "N Token/s" (speed of
-this Mac), "Denkgrenze erreicht – mit „Gründlich“ genauer". A stopped answer: "Gestoppt", when it ran, after how long, and why –
+"N Token nachgedacht" (1 token ≈ ¾ word), "N Abfragen" (reads of the user's data; 0 = from the model's knowledge), "N von M Token neu gelesen"
+(N: tokens the model read for this answer, summed over its steps; M: its largest request – the rest was kept by llama.cpp from the
+base package read ahead or the question before; llama.cpp's timings prompt_n and cache_n), "N Token/s" (speed of
+this Mac), "Denkgrenze erreicht – mit „Gründlich“ genauer", last the name of the model that answered (as under Settings → Assistant;
+not in the demo). A stopped answer: "Gestoppt", when it ran, after how long, and why –
 "von dir" (■), "Kontor beendet" or "Kontor neu gestartet" (a restart, e.g. an update), "Modell gestoppt" (in the settings),
 "Einstellungen geändert" (model, context, switched off), "Unterhaltung gelöscht", "Assistent zurückgesetzt"; older ones only
 "Gestoppt.". A question shows when it was sent on hovering; a right click on a question or an answer names its times (and why it
