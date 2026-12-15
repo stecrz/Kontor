@@ -1662,7 +1662,12 @@ class Walk:
         if not self.js("AS.open"):
             self.js("asShow(true)"); self.pg.wait_for_timeout(250)
         secs = self.rnd.choice((2, 3, 4))
-        self.note("Frage mit %d s Gedanken, dabei auf- und zuklappen" % secs)
+        eff = self.rnd.choice(("light", "balanced", "thorough"))                  # (each effort that thinks: its thoughts the same way)
+        if self.js("!!document.querySelector('#as-eff')"):
+            self.pg.select_option("#as-eff", eff)
+            if self.js("asEffort()") != eff:
+                self.problem("der Denkaufwand %s lässt sich nicht wählen" % eff)
+        self.note("Frage mit %d s Gedanken (%s), dabei auf- und zuklappen" % (secs, eff))
         self.pg.fill("#as-in", "muse %d" % secs); self.pg.keyboard.press("Enter")
         box = "document.querySelector('#as-body .as-msg:last-child .as-think')"
         if not self.until("!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')", 8):

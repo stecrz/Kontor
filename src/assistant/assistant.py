@@ -78,13 +78,15 @@ from storage import StoreError, StoreLocked, selftest
 log = logging.getLogger("kontor.assistant")
 
 FOLDER = "assistant"                               # in Kontor's data folder: llama.cpp and the model files
-EFFORTS = ("fast", "balanced", "thorough")
+EFFORTS = ("fast", "light", "balanced", "thorough")
 PRIME_SAID = "…"                # the base package read ahead (prime): a question of one character after it, answered with one token
+LIGHT_BUDGET = 1000            # "light": the same, a quarter -- for a model without a lowest level of its own (low)
 THINK_BUDGET = 4000            # "balanced": at most this many tokens of thinking before each step of an answer (a lookup, the answer itself)
 # ... for a model whose chat template knows no levels of thinking of its own, told in the question beforehand (words: about 5/8
 # of the tokens, a little under the limit -- it plans its thought to fit, rather than being cut off halfway)
 THINK_TOLD = ("[Kontor: thinking effort for this question: balanced -- think at most about {:,} words before each step of its answer (a lookup or "
               "the answer itself); plan your thoughts to fit, finish them, then act.]")      # ("for this question": it stays with it in the conversation)
+LEVELS = {"light": "low", "balanced": "medium"}  # the efforts with a level of the template (reasoning_effort) -- or else a limit (_budget)
 # (what the model's thinking ends with when it runs into that limit -- llama.cpp puts it there: a thought that just breaks off
 # leaves the answer without its conclusion -- is the text s_ki_denken_ende)
 ANSWER_ROOM = 2000             # tokens kept free for the answer itself in every step: thinking gets what is left beside them, at most
@@ -1043,7 +1045,7 @@ class Assistant:
             # the demo: only what its panel needs (is the assistant on and ready, its rights, the effort, dictating) -- nothing
             # about this Mac (memory, disk, folders), what is installed or newer, the model's name or the websites trusted here
             return dict(out, settings={k: st[k] for k in DEMO_SETTINGS}, server={k: ai["server"].get(k) for k in ("state", "tps")})
-        out["think_limit"] = 0 if self._level(st) else THINK_BUDGET      # "balanced" with this model: the limit told beforehand, 0 = its own middle level (not in the demo: of the model set up)
+        out["think_limit"] = 0 if self._level(dict(st, effort="balanced")) else THINK_BUDGET      # "balanced" with this model: the limit told beforehand, 0 = its own middle level (not in the demo: of the model set up)
         if local:                                       # what is installed, sizes, downloads: only on the Mac
             out.update({k: ai[k] for k in ("platform", "runtime", "models", "speech", "embed", "recommended", "checked", "check_error", "disk_free")}, load=ai["job"],
                        newer=self.newer(), updating=self.updating(),
@@ -6025,16 +6027,21 @@ class Assistant:
         return {"events": ev, "done": done and not j.events[max(0, after) + len(ev):], "elapsed": round(max(0.0, time.time() - j.started - j.idle), 1)}      # (how long it runs: the page's clock)
 
     def _level(self, st: dict) -> str:
-        """The middle level of thinking of the model's own chat template, for "balanced" (Qwen3.8: medium -- without one it
-        takes its highest and thinks for minutes): "" where the template knows none or refuses it (LocalAI.caps)."""
+        """The level of thinking of the model's own chat template for the effort (st["effort"], else "balanced"): its middle one
+        for "balanced", its lowest for "light" (Qwen3.8: medium, low -- without one it takes its highest and thinks for minutes);
+        "" for the others, and where the template knows none or refuses it (LocalAI.caps)."""
+        effort = str(st.get("effort") or "balanced")
+        if effort not in LEVELS:
+            return ""
         caps = self.ai.caps or {}
-        level = model_tuning(str(st.get("model") or ""))["levels"].get("balanced") or ("medium" if "medium" in (caps.get("levels") or []) else "")
+        level = model_tuning(str(st.get("model") or ""))["levels"].get(effort) or (LEVELS[effort] if LEVELS[effort] in (caps.get("levels") or []) else "")
         return level if level and level not in (caps.get("rejected") or []) else ""
 
     def _effort(self, st: dict, room: Optional[int] = None) -> dict:
         """What the thinking effort means for llama.cpp -- with the sampling the model's maker recommends for it (llm_local.tuning;
         nothing for a model Kontor does not know: llama.cpp's own defaults then):
         fast -- no thinking;
+        light -- as balanced, briefer: the template's lowest level (LEVELS: low), else a limit of LIGHT_BUDGET tokens told beforehand;
         balanced -- a middle the model knows before it starts (user, 2026-11-28: never a thought cut off blindly halfway, half a
         question thought through and half not): where its chat template knows levels of thinking of its own, the middle one
         (_level), with no limit beside it -- it plans a shorter thought itself; where it knows none, a limit of THINK_BUDGET
@@ -6049,9 +6056,9 @@ class Assistant:
             return dict(tune["plain"], reasoning_effort="none", chat_template_kwargs={"enable_thinking": False})
         out = dict(tune["think"])
         left = None if room is None else max(0, room - min(ANSWER_ROOM, int(st.get("context") or CONTEXTS[0]) // 8))
-        level = self._level(st) if st["effort"] == "balanced" else ""
-        if st["effort"] == "balanced" and not level:          # no level of its own: the limit it was told (THINK_TOLD)
-            most = THINK_BUDGET if left is None else min(THINK_BUDGET, left)
+        level = self._level(st) if st["effort"] in LEVELS else ""
+        if st["effort"] in LEVELS and not level:             # no level of its own: the limit it was told (THINK_TOLD)
+            most = _budget(st["effort"]) if left is None else min(_budget(st["effort"]), left)
             out.update(reasoning_budget_tokens=most, reasoning_budget_message="\n\n" + tr("s_ki_denken_ende"))
         elif left is not None and left < int(st.get("context") or CONTEXTS[0]) // 4:      # (a limit only where the room is tight)
             out.update(reasoning_budget_tokens=left, reasoning_budget_message="\n\n" + tr("s_ki_denken_ende"))
@@ -6230,8 +6237,8 @@ class Assistant:
             history = self._trim(list(conv["messages"]), st, room=_room_taken(asked))
             if st.get("memory") and not quick and question.strip():
                 turn[0]["content"] += self._fitting(job, st, conv, ctx, question, history)
-            if st["effort"] == "balanced" and not quick and not self._level(st):      # its limit, told before it thinks (kept with the question: the
-                turn[0]["content"] += "\n" + THINK_TOLD.format(THINK_BUDGET * 5 // 8)      # conversation stays the same from its start for the cache)
+            if st["effort"] in LEVELS and not quick and not self._level(st):      # its limit, told before it thinks (kept with the question: the
+                turn[0]["content"] += "\n" + THINK_TOLD.replace(": balanced --", ": %s --" % st["effort"]).format(_budget(st["effort"]) * 5 // 8)      # conversation stays the same from its start for the cache)
             retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
             fresh = size = 0                                 # tokens read anew in this answer (not kept from before); the largest request
@@ -6725,6 +6732,11 @@ def _gist(text: str, most: int = 260) -> str:
     m = re.match(r"\s*(.{30,}?[.!?])(?=\s|$)", text, re.S)
     one = (m.group(1) if m else text).strip()
     return one if len(one) <= most else one[:most - 1].rstrip() + "…"
+
+
+def _budget(effort: str) -> int:
+    """The limit of thinking per step of "light" or "balanced" where the template has no level for it (read when asked)."""
+    return LIGHT_BUDGET if effort == "light" else THINK_BUDGET
 
 
 def _reading(job: "Job", progress: Any, shown: int) -> int:

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.149 (2026-12-15 07:02)
+- KI-Assistent: neuer Denkaufwand „Zügig“ zwischen Schnell und Ausgewogen – die niedrigste Denkstufe des Modells
+
 ## 3.18.148 (2026-12-15 06:30)
 - Tests: der Test der Auslastung stoppt das Modell, das beim Öffnen am Mac jetzt startet
 

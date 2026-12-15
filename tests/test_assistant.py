@@ -2906,6 +2906,9 @@ class Tools(_Assist):
         self.assertEqual(self.a._effort({"effort": "balanced"}), {"reasoning_budget_tokens": A.THINK_BUDGET,
                                                                   "reasoning_budget_message": "\n\n" + MA.tr("s_ki_denken_ende")})      # (a limit for each step: Asking)
         self.assertEqual(self.a._effort({"effort": "thorough"}), {})
+        self.assertEqual(self.a._effort({"effort": "light"}), {"reasoning_budget_tokens": A.LIGHT_BUDGET,                    # "light": briefer -- a quarter
+                                                               "reasoning_budget_message": "\n\n" + MA.tr("s_ki_denken_ende")})
+        self.assertEqual((A.EFFORTS, A.LIGHT_BUDGET * 4), (("fast", "light", "balanced", "thorough"), A.THINK_BUDGET))
         rights = dict(self.a.settings()["rights"])                                    # a refused change leaves the settings in use as they were
         with self.assertRaises(ValueError):
             self.a.set({"rights": {"enter_values": not rights["enter_values"]}, "model": "not-downloaded"})
@@ -3549,7 +3552,7 @@ class Asking(_Assist):
         self.assertEqual((qwen["id"], qwen["think"]), ("qwen3", {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0}))
         self.assertEqual((qwen["plain"], qwen["levels"]), ({"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0}, {}))
         q38 = L.tuning("qwen3.8-27b")
-        self.assertEqual((q38["id"], q38["think"]["temperature"], q38["plain"]["temperature"], q38["levels"]), ("qwen3.8", 1.0, 0.7, {"balanced": "medium"}))
+        self.assertEqual((q38["id"], q38["think"]["temperature"], q38["plain"]["temperature"], q38["levels"]), ("qwen3.8", 1.0, 0.7, {"light": "low", "balanced": "medium"}))
         self.assertEqual(L.tuning("gemma-4-26b-a4b")["think"], {"temperature": 1.0, "top_p": 0.95, "top_k": 64})
         self.assertEqual(L.tuning("qwen3.5-4b")["id"], "qwen3")                          # (its repository is another maker's: by the model's name)
         self.assertEqual(L.tuning("unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-Q6_K.gguf")["id"], "qwen3.8")       # a model added by its repository
@@ -3566,6 +3569,11 @@ class Asking(_Assist):
         self.assertGreaterEqual(A.THINK_BUDGET, 2000)
         self.assertIn("Genug überlegt", req["reasoning_budget_message"])              # a thought cut off ends with a sentence, not in mid-word
         self.assertNotIn("chat_template_kwargs", req); self.assertNotIn("reasoning_effort", req)
+        self.ask("Hallo", effort="light")                                             # "light": a quarter of it, told so beforehand
+        req = self.sent()
+        self.assertTrue(500 <= req["reasoning_budget_tokens"] <= A.LIGHT_BUDGET, req["reasoning_budget_tokens"])
+        said = req["messages"][-1]["content"]
+        self.assertIn("thinking effort for this question: light -- think at most about 625 words", said); self.assertNotIn(": balanced --", said)
         self.ask("Hallo", effort="fast")
         req = self.sent()
         self.assertEqual((req["temperature"], req["top_p"], req["top_k"], req["reasoning_effort"], req["chat_template_kwargs"]), (0.7, 0.8, 20, "none", {"enable_thinking": False}))
@@ -3588,6 +3596,7 @@ class Asking(_Assist):
         kw = lambda model, effort="balanced": self.a._effort({"effort": effort, "model": model}).get("chat_template_kwargs")
         self.assertIsNone(kw("qwen3.6-35b-a3b"))                                       # its template knows no levels
         self.assertEqual(kw("qwen3.8-27b"), {"reasoning_effort": "medium"})            # Qwen3.8: without a level it takes its highest
+        self.assertEqual(kw("qwen3.8-27b", "light"), {"reasoning_effort": "low"})      # ... "light": its lowest
         self.assertIsNone(kw("qwen3.8-27b", "thorough"))                               # ... which "thorough" means
         self.assertEqual(kw("qwen3.8-27b", "fast"), {"enable_thinking": False})
         # what the running model's template tells (llama.cpp's /props)
@@ -3598,6 +3607,7 @@ class Asking(_Assist):
         self.ask("Hallo")
         self.assertEqual(self.a.ai.caps, {"levels": ["low", "medium", "high"], "rejected": ["max"], "preserve": True, "vision": True})
         self.assertEqual(kw("someone/Model-9-GGUF/model.gguf"), {"reasoning_effort": "medium"})
+        self.assertEqual(kw("someone/Model-9-GGUF/model.gguf", "light"), {"reasoning_effort": "low"})
         self.assertIsNone(kw("someone/Model-9-GGUF/model.gguf", "thorough"))
         self.a.ai.caps = dict(self.a.ai.caps, rejected=["medium"])                    # a level the template refuses is never sent (llama.cpp would answer with an error)
         self.assertIsNone(kw("qwen3.8-27b")); self.assertIsNone(kw("someone/Model-9-GGUF/model.gguf"))
@@ -8173,6 +8183,8 @@ class Browser(unittest.TestCase):
                 pg.click("#assist-btn"); pg.wait_for_selector("#assist.open #as-in"); pg.wait_for_timeout(400)
                 # the thinking effort at the top of the panel: remembered on this device, also after reloading (AS.effort empty)
                 self.assertEqual(pg.input_value("#as-eff"), "balanced")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-eff option')].map(o => o.value + ':' + o.textContent)"),
+                                 ["fast:Schnell", "light:Zügig", "balanced:Ausgewogen", "thorough:Gründlich"])      # (from no thinking to no limit)
                 pg.select_option("#as-eff", "thorough")
                 self.assertEqual(pg.evaluate("[localStorage.getItem('kontor.effort'), (AS.effort = '', asEffort())]"), ["thorough", "thorough"])
                 # an empty conversation shows what is open (the overview's list): what the assistant can do starts as a question, the rest opens its page

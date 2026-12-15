@@ -381,7 +381,7 @@ FAMILIES: List[Dict[str, Any]] = [
     {"id": "qwen3.8", "match": r"qwen[\W_]?3\.8",
      "think": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0},
      "plain": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0},
-     "levels": {"balanced": "medium"}},
+     "levels": {"light": "low", "balanced": "medium"}},
     {"id": "qwen3", "match": r"qwen[\W_]?3(?![\w.\-]*(?:asr|embed|rerank|tts))",
      "think": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0},
      "plain": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0}},

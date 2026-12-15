@@ -288,8 +288,8 @@ anhängen – nie löschen.
   (in allen Stufen dasselbe – so bleibt Gelesenes über die Stufen hinweg geladen); nur für „Kurz erklären“ optional ein zweites,
   wählbar aus den geladenen Modellen, ohne die Einstellungen aufzublähen, damit es parallel zum Chat läuft. Speicher ist kein
   Problem, Tempo schon – es muss aber auch mit 32 GB Arbeitsspeicher gut funktionieren. Die Denkstufen des Modells (aus, low,
-  medium, xhigh) werden weitergegeben: eine vierte Stufe für „low“. Sichtbar, welches Modell gerade antwortet. (umgesetzt in dieser
-  Version: unter jeder Antwort, neben dem, was neu gelesen wurde) Während er arbeitet,
+  medium, xhigh) werden weitergegeben: eine vierte Stufe für „low“ (umgesetzt in 3.18.149: „Zügig“). Sichtbar, welches
+  Modell gerade antwortet. (umgesetzt in 3.18.147: unter jeder Antwort, neben dem, was neu gelesen wurde) Während er arbeitet,
   zeigt eine Zeile wie bei Claude Zeit · Token · was er gerade tut (statt einer Zahl von Schritten, die niemand deuten kann).
 - **Assistent: keine automatische Sperre, solange er offen arbeitet** (Nutzer, 2026-12-15): Eine Frage in „Gründlich“ stellen, den
   Mac verlassen, nach einer Stunde zurückkommen – die Antwort ist fertig. Standardmäßig sperrt Kontor nicht von selbst, solange der
@@ -1298,7 +1298,7 @@ anhängen – nie löschen.
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp
   „draft-mtp“, wo es zum Modell eine Datei dafür gibt). Je Stufe: „Schnell“ kleines Paket ohne Denken, „Gründlich“ der ganze
   Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Entschieden (2026-12-15, oben): Grundpaket vorladen (umgesetzt in 3.18.145); vier
-  Stufen (aus, low, medium, xhigh); im Chat ein Modell, ein zweites nur optional für „Kurz erklären“ – wählbar unter den geladenen,
+  Stufen (aus, low, medium, xhigh; umgesetzt in 3.18.149); im Chat ein Modell, ein zweites nur optional für „Kurz erklären“ – wählbar unter den geladenen,
   nur angeboten, wo der Speicher für beide reicht (nicht bei 32 GB mit zwei großen); sichtbar, welches Modell antwortet (umgesetzt in 3.18.147: unter jeder Antwort). Zu prüfen
   am Mac: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) das Verdrängen schon auffängt oder ein
   zweiter Platz (`--parallel 2 --kv-unified`) nötig ist; Vorausraten (draft-mtp) nur, wo es die Datei zum Modell gibt.

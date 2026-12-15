@@ -10466,7 +10466,7 @@ const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job:
 const AS_HIDDEN = ['settings', 'log', 'setup', 'assistant'];          // pages the assistant never reads
 // the thinking effort: chosen only at the top of the panel and remembered on this device (like the theme); before the first choice
 // balanced
-const AS_EFFORTS = ['fast', 'balanced', 'thorough'];
+const AS_EFFORTS = ['fast', 'light', 'balanced', 'thorough'];
 const asEffort = () => {
   if (!AS.effort) { try { const e = LS.get('kontor.effort'); if (AS_EFFORTS.includes(e)) AS.effort = e; } catch (x) { /* kept in memory only */ } }
   return AS.effort || 'balanced';
