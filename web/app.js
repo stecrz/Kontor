@@ -6583,17 +6583,32 @@ function docRows(o) {
 }
 function docsHtml(o, head = '') {
   const mac = S.STATUS.local;
+  const named = `<input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" aria-label="${esc(t('doc_titel'))}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" aria-label="${esc(t('doc_art'))}" style="width:160px">`;
   return `<div class="card" data-ex="properties.documents">${head}<div class="doc-rows">${docRows(o)}</div>`
-    + (!mac ? '' : `<div class="row tight" style="margin-top:10px"><input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" aria-label="${esc(t('doc_titel'))}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" aria-label="${esc(t('doc_art'))}" style="width:160px"><input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" aria-label="${esc(t('pfad_auf_dem_mac'))}" style="min-width:260px;flex:1"><button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button><button id="doc-add" class="small">${t('verknuepfen')}</button></div>`) + '</div>';          // (linked at the Mac only)
+    + (mac ? `<div class="row tight" style="margin-top:10px">${named}<input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" aria-label="${esc(t('pfad_auf_dem_mac'))}" style="min-width:260px;flex:1"><button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button><button id="doc-add" class="small">${t('verknuepfen')}</button></div>`
+      // from an added iPhone that may change: a file of its own (iCloud Drive) -- Kontor finds the same one on the Mac
+      : S.STATUS.read_only || OFFLINE.mode ? '' : `<div class="row tight" style="margin-top:10px">${named}<input type="file" id="doc-datei" accept="${Object.keys(DOC_EXT).map(e => '.' + e).join(',')}" hidden aria-label="${esc(t('datei_waehlen_2'))}"><button id="doc-pick" class="small secondary" title="${esc(t('doc_vom_iphone_h'))}">${t('datei_waehlen_2')}</button><span id="doc-name" class="small muted"></span><button id="doc-add" class="small" disabled>${t('verknuepfen')}</button></div>`) + '</div>';
 }
+// the SHA-256 of a file chosen on the iPhone (hex): what shows Kontor it has that file -- the file itself stays on the iPhone
+async function fileSha(file) { const h = await crypto.subtle.digest('SHA-256', await bodyOf(file, 'arrayBuffer')); return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join(''); }
 function vImmoDokumente(im) {
   return `<div class="note">${H.documents}</div>` + docsHtml(docOwner('property', im));
 }
 function bindDocs(main, o) {
   const doc = e => o.documents.find(x => x.id === e.target.closest('.doc').dataset.id);
   const anew = async () => { S.CFG = await api('/api/config'); route(); };
-  const dp = $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + o.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
-  const da = $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api(o.api, {action: 'doc_add', id: o.id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); await anew(); } catch (e) { toast(e.message, 5000); } });
+  const fi = $('#doc-datei', main);
+  if (fi) {          // (from an added iPhone: a file of its own, its content shown by its SHA-256 only)
+    $('#doc-pick', main).addEventListener('click', () => fi.click());
+    fi.addEventListener('change', () => { const f = fi.files[0]; $('#doc-name').textContent = f ? f.name : ''; $('#doc-add').disabled = !f; if (f && !$('#doc-titel').value) $('#doc-titel').value = f.name.replace(/\.[^.]+$/, ''); });
+    $('#doc-add', main).addEventListener('click', async () => {
+      const f = fi.files[0]; if (!f) return;
+      if (f.size > 60 * 1024 * 1024) { toast(t('ki_beleg_zu_gross', f.name, 60), 5000); return; }
+      try { toast(t('doc_sucht_am_mac'), 4000); await api(o.api, {action: 'doc_add', id: o.id, title: $('#doc-titel').value, kind: $('#doc-art').value, name: f.name, size: f.size, sha: await fileSha(f)}); await anew(); } catch (e) { toast(e.message, 6000); }
+    });
+  }
+  const dp = !fi && $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + o.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
+  const da = !fi && $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api(o.api, {action: 'doc_add', id: o.id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); await anew(); } catch (e) { toast(e.message, 5000); } });
   const rows = $('.doc-rows', main);
   if (!rows) return;
   rows.addEventListener('click', async e => {          // (one listener for the rows: they are drawn anew once the files were looked for)

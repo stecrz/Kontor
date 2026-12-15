@@ -2578,8 +2578,9 @@ def check_file_version(d: dict) -> None:
 
 def keep_documents(cfg: dict, stored: dict) -> dict:
     """Settings as sent or read from a file, with each investment's links to files on this Mac ("documents": a property's,
-    another investment's) as they are stored -- whatever was sent for them (one not there yet gets none): they are set only at
-    the Mac itself (/api/properties, /api/investments: "doc_add"), never by a package and never from another device."""
+    another investment's) as they are stored -- whatever was sent for them (one not there yet gets none): they are set only by
+    "doc_add" (/api/properties, /api/investments: at the Mac by a path, from an added iPhone a file it has, the same one found on
+    the Mac), never by a package and never by settings sent from another device."""
     for key in ("real_estate", "investments"):
         if not isinstance(cfg.get(key), list):
             continue

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.157 (2026-12-15 16:59)
+- Dokumente: am iPhone eine Datei aus iCloud Drive wählen – Kontor verknüpft dieselbe Datei auf dem Mac (mit Face ID)
+- Dokumente: abgelehnte Verknüpfung speichert nichts mehr
+
 ## 3.18.156 (2026-12-15 16:32)
 - Assistent: ■ Stopp greift in Safari auch, während die Antwort einströmt
 

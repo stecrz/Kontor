@@ -1,5 +1,6 @@
-"""An investment's documents on this Mac: single files the user linked at the Mac to a property or another investment
-(/api/properties, /api/investments: "doc_add"; the files stay where they are, no folder of them is linked -- the folders on the
+"""An investment's documents on this Mac: single files the user linked to a property or another investment -- at the Mac by
+its path, from an added iPhone a file it has itself, the same one found here (find_same) -- (/api/properties,
+/api/investments: "doc_add"; the files stay where they are, no folder of them is linked -- the folders on the
 Mac may change, Kontor does not depend on them). Kontor hands out a linked file to look at, nothing more: no file is written,
 moved or removed.
 
@@ -20,9 +21,11 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import os
+import re
 import stat
 import subprocess
 import sys
+import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 FOLD_CASE = sys.platform == "darwin"      # macOS: names differing only in case are the same file
@@ -40,6 +43,8 @@ SHUT_NAMES = {"library", "backups.backupdb"}
 SHUT_ENDS = (".backup", ".previous", ".backupbundle", ".sparsebundle")
 DATALESS = 0x40000000                     # macOS: a file whose content is still in iCloud (SF_DATALESS) -- read, it is loaded
 FOUND_MAX = 40                            # files Spotlight names that are looked at, at most (each perhaps read: the same content?)
+SAME_READ = 5                             # ... of them read for a file an iPhone brings (find_same), at most
+SHA = re.compile(r"[0-9a-f]{64}")
 SAME = ("vol", "ino", "birth", "size")    # what a document keeps of its file to find it again (identity), with "sha" its content
 
 
@@ -186,7 +191,7 @@ def spotlight(name: Optional[str], size: Optional[int]) -> List[str]:
     if isinstance(size, int) and not isinstance(size, bool) and 0 < size <= MAX_FILE:
         terms.append("kMDItemFSSize == %d" % size)
     if isinstance(name, str) and name and len(name) <= 255 and "/" not in name and not any(ord(c) < 32 for c in name):
-        terms.append('kMDItemFSName == "%s"c' % name.replace("\\", "\\\\").replace('"', '\\"').replace("*", "\\*"))
+        terms.append('kMDItemFSName == "%s"cd' % name.replace("\\", "\\\\").replace('"', '\\"').replace("*", "\\*"))
     if sys.platform != "darwin" or not terms:
         return []
     try:
@@ -194,6 +199,44 @@ def spotlight(name: Optional[str], size: Optional[int]) -> List[str]:
     except (OSError, subprocess.TimeoutExpired):
         return []
     return [os.fsdecode(x) for x in r.stdout.split(b"\0") if x.startswith(b"/")][:FOUND_MAX]
+
+
+def _name(name: str) -> str:
+    """A file's name as two systems may write it: case and the way letters with marks are stored (é in one sign or two) aside."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def name_ok(name) -> bool:
+    """A file's name as an iPhone gives it: no folder, nothing hidden, a document type of FILE_EXT."""
+    return isinstance(name, str) and 0 < len(name) <= 255 and "/" not in name and not name.startswith(".") \
+        and not any(ord(c) < 32 for c in name) and os.path.splitext(name)[1].lower() in FILE_EXT
+
+
+def find_same(name, size, sha, data_dir: str) -> Optional[str]:
+    """A file of this Mac with exactly the content an iPhone has -- it shows its name, size and SHA-256 (in iCloud Drive both
+    hold the same file): where it lies, if it may be handed out (file_ok); else None. Spotlight is asked for this name only;
+    of the files of this name and size at most SAME_READ are read -- those on this Mac first, of those still in iCloud one
+    at most (loaded for it). Only a file of this very content is linked: the iPhone learns nothing of the Mac's files but
+    where this one lies."""
+    if not name_ok(name) or not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= MAX_FILE \
+            or not isinstance(sha, str) or not SHA.fullmatch(sha):
+        return None
+    here, cloud = [], []
+    for cand in spotlight(name, None):
+        if _name(os.path.basename(cand)) != _name(name):
+            continue
+        full = file_ok(cand, data_dir)
+        try:
+            if not full or full in here or full in cloud or os.path.getsize(full) != size:
+                continue
+            (cloud if dataless(full) else here).append(full)
+        except OSError:
+            continue
+    for full in (here + cloud[:1])[:SAME_READ]:
+        data = read(full)
+        if data is not None and digest(data) == sha:
+            return full
+    return None
 
 
 def _same_file(full: str, doc: dict) -> bool:
@@ -220,7 +263,7 @@ def _same_content(full: str, doc: dict) -> bool:
         return False
     birth, now = doc.get("birth"), getattr(st, "st_birthtime", None)
     if isinstance(birth, (int, float)) and now is not None and float(birth) == float(now) \
-            and _folded(os.path.basename(full)) == _folded(os.path.basename(str(doc.get("path") or ""))):
+            and _name(os.path.basename(full)) == _name(os.path.basename(str(doc.get("path") or ""))):
         return True
     sha = doc.get("sha")
     if not isinstance(sha, str) or st.st_size != doc.get("size") or dataless(full):

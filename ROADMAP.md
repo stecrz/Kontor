@@ -1238,7 +1238,14 @@ anhängen – nie löschen.
   eigenes Durchsuchen der Platte – Spotlights Index führt macOS ohnehin. Abgelehnt: Ordner beobachten oder regelmäßig
   durchsuchen – liefe ständig und verpasste trotzdem, was geschieht, während Kontor aus ist. Grenze: gelöscht oder auf ein
   anderes Laufwerk gebracht – dann steht sie als „nicht gefunden“ da. (umgesetzt in 3.18.153) Vom iPhone
-  verknüpfen: offen (unten unter „Investitionen“).
+  verknüpfen: Das iPhone wählt eine Datei, die es selbst hat (iCloud Drive), und schickt nur ihren Namen, ihre Größe und den
+  SHA-256 ihres Inhalts – die Datei bleibt dort; Kontor sucht über Spotlight dieselbe Datei auf dem Mac (gleicher Name, gleiche
+  Größe, gleicher Inhalt; erlaubter Ort wie jede verknüpfte Datei) und verknüpft sie dort, bestätigt mit Face ID. Ein Pfad auf
+  dem Mac wird von dort nie angenommen; das iPhone erfährt so nichts über die Dateien des Macs außer, wo diese eine liegt. Abgelehnt: die Ordner des Macs
+  vom iPhone aus durchblättern (zeigte Datei- und Ordnernamen nach außen, ein neuer Weg an alles im Benutzerordner) und die
+  Datei hochladen und in Kontor ablegen (eine zweite Ablage neben iCloud Drive, die auseinanderläuft). Grenze: eine Datei, die
+  nur auf dem iPhone liegt oder noch nicht auf dem Mac angekommen ist, findet Kontor nicht – dann am Mac verknüpfen.
+  (umgesetzt in 3.18.157)
 
 - **Umsätze & Belege: sehr viele Umsätze** (Nutzer, 2026-12-14): Bei sehr vielen Umsätzen (z. B. 100.000) scrollte die Liste nicht
   mehr sauber und zeigte Zeilen nicht an; alle auf einmal zeigen geht nicht, es braucht ein Anzeigelimit, Seiten oder Ähnliches –
@@ -1532,9 +1539,9 @@ Fertig, wenn
   Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis); offen: Notiz oder Quelle je Eingabe;
 - sich an jede Investition einzelne Dateien verknüpfen lassen und Kontor sie zeigt und öffnet – alles optional, keine Ordner
   (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
-  Bilder in Kontor, auch vom iPhone; verknüpft nur am Mac; zu Buchungen als Beleg; verschoben oder umbenannt wiedergefunden);
-  offen: vom iPhone verknüpfen (Entschieden: „Dokumente: verschoben oder umbenannt wiederfinden, auch vom iPhone verknüpfen“);
-  nachrangig: verknüpfte Dateien in Kontor suchen und finden;
+  Bilder in Kontor, auch vom iPhone; verknüpft am Mac oder vom iPhone eine Datei, die es selbst hat – dieselbe des Macs; zu
+  Buchungen als Beleg; verschoben oder umbenannt wiedergefunden – Entschieden: „Dokumente: verschoben oder umbenannt
+  wiederfinden, auch vom iPhone verknüpfen“); nachrangig: verknüpfte Dateien in Kontor suchen und finden;
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
 

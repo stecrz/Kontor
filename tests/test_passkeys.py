@@ -1887,6 +1887,66 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(docs(), [[doc], []]); self.assertEqual(self.app.config["investments"][0]["notes"], "vom iPhone")
         self.assertNotIn("/etc/", json.dumps(self.app.config))
 
+    def test_a_file_the_iphone_has_is_linked_to_the_same_on_the_mac(self):
+        """From an added iPhone a file it has itself (iCloud Drive: the same on both) is linked -- it sends its name, size and
+        SHA-256, never a path; Kontor links the same file of this Mac (property and other investment), with Face ID only, from
+        a device that may change only. A file of other content, a name with a folder or hidden, a path: never."""
+        p, key = self.pair()
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        cloud = os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "Objekte")
+        os.makedirs(cloud)
+        doc, other = os.path.join(cloud, "Mietvertrag.pdf"), os.path.join(home, "Mietvertrag.pdf")
+        with open(doc, "wb") as f:
+            f.write(b"%PDF-1.4 erfunden")
+        with open(other, "wb") as f:
+            f.write(b"%PDF-1.4 anderes!")                                             # the same name and size, other content
+        sha = hashlib.sha256(b"%PDF-1.4 erfunden").hexdigest()
+        asked = []
+        spot = mock.patch.object(self.MA.doc_links, "spotlight", lambda name, size: asked.append(name) or [other, doc]); spot.start(); self.addCleanup(spot.stop)
+        iid = self.at_mac("/api/properties", {"action": "create", "name": "Haus"})[1]["property"]["id"]
+        vid = self.at_mac("/api/investments", {"action": "create"})[1]["investment"]["id"]
+        lists = lambda: {k: [[d["path"] for d in x.get("documents") or []] for x in self.app.config[k]] for k in ("real_estate", "investments")}
+        send = {"name": "Mietvertrag.pdf", "size": 17, "sha": sha, "title": "Mietvertrag", "kind": "Vertrag"}
+        # without Face ID, from a device that may only look: nothing
+        self.assertEqual(self.on_phone(p, "/api/properties", dict(send, action="doc_add", id=iid))[0], 403)
+        q = self.pair(changes=False, name="Nur ansehen")[0]
+        raw = json.dumps(dict(send, action="doc_add", id=iid)).encode()
+        self.assertEqual(self.on_phone(q, "/api/confirm", {"method": "POST", "path": "/api/properties", "body": hashlib.sha256(raw).hexdigest()})[0], 403)
+        self.assertEqual(self.on_phone(q, "/api/properties", raw)[0], 403)
+        self.assertEqual(lists(), {"real_estate": [[]], "investments": [[]]}); self.assertEqual(asked, [])
+        # never a path, a name that is none, another content or size: nothing linked
+        for i, (body, code) in enumerate(((dict(send, path=doc), 403), (dict(send, path="/etc/hosts"), 403), (dict(send, name="../Mietvertrag.pdf"), 403),
+                           (dict(send, name=".Mietvertrag.pdf"), 403), (dict(send, name="Mietvertrag.sh"), 403), (dict(send, name=None), 403),
+                           (dict(send, sha=hashlib.sha256(b"x").hexdigest()), 404), (dict(send, size=18), 404), (dict(send, sha="geheim"), 404),
+                           ({k: v for k, v in send.items() if k != "sha"}, 404))):
+            api, oid = (("/api/properties", iid), ("/api/investments", vid))[i % 2]
+            with mock.patch.object(self.app, "save_config", wraps=self.app.save_config) as saved:
+                (c, r), _h, _b = self.confirmed(p, key, api, dict(body, action="doc_add", id=oid))
+            self.assertEqual(c, code, (body, r))
+            self.assertNotIn(home, json.dumps(r), body)                                   # (where it looked: not named)
+            self.assertEqual(saved.call_count, 0, body)                                   # refused: nothing saved (and answered once)
+        self.assertEqual(lists(), {"real_estate": [[]], "investments": [[]]})
+        # with Face ID: the same file of this Mac, found anew by its ID when moved (as one linked at the Mac) -- what is saved
+        # while Kontor looks for it (another page, a sync) is kept (the settings read before the search were saved whole after it)
+        def meanwhile(name, size):
+            cfg = copy.deepcopy(self.app.config)
+            cfg["real_estate"][0]["notes"] = "inzwischen"
+            self.app.save_config(cfg)
+            return [other, doc]
+        with mock.patch.object(self.MA.doc_links, "spotlight", meanwhile):
+            (c, r), _h, _b = self.confirmed(p, key, "/api/properties", dict(send, action="doc_add", id=iid, sha=sha.upper()))
+        self.assertEqual(c, 200, r)
+        self.assertEqual(self.app.config["real_estate"][0]["notes"], "inzwischen")
+        (c, r), _h, _b = self.confirmed(p, key, "/api/investments", dict(send, action="doc_add", id=vid))
+        self.assertEqual(c, 200, r)
+        self.assertEqual(lists(), {"real_estate": [[os.path.realpath(doc)]], "investments": [[os.path.realpath(doc)]]})
+        d = self.app.config["real_estate"][0]["documents"][0]
+        self.assertEqual((d["title"], d["kind"], d["sha"], d["size"]), ("Mietvertrag", "Vertrag", sha, 17))
+        self.assertEqual(set(asked), {"Mietvertrag.pdf"})
+        code, r = self.on_phone(p, "/api/properties/documents?id=" + iid)
+        self.assertEqual((code, [x["found"] for x in r["documents"]]), (200, [True]))
+
     def test_a_backup_made_on_an_iphone_goes_without_the_assistants_memory(self):
         """What the assistant was told to remember is carried elsewhere only at the Mac (its export is MAC_ONLY): a backup made
         from an added iPhone held every note all the same -- also without the assistant's right "vom iPhone"."""
@@ -2194,6 +2254,26 @@ class BrowserFaceId(unittest.TestCase):
                 got = phone.evaluate("() => api('/api/categories/proposals', {done_items: 'test-a'}).then(r => r.ok, e => 'error: ' + e.message)")
                 self.assertEqual(got, True)
                 self.assertEqual(done(), ["test-a"])
+                # a document linked from the iPhone: a file of its own (iCloud Drive) chosen -- its name, size and SHA-256 sent,
+                # confirmed with Face ID, the same file of the Mac linked
+                home = tempfile.mkdtemp(prefix="kontor-home-")
+                mine = os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "Mietvertrag.pdf")
+                os.makedirs(os.path.dirname(mine))
+                with open(mine, "wb") as f:
+                    f.write(b"%PDF-1.4 erfunden " * 300)
+                with mock.patch.dict(os.environ, {"HOME": home}), mock.patch.object(MA.doc_links, "spotlight", lambda name, size: [mine]):
+                    pid = phone.evaluate("() => api('/api/properties', {action: 'create', name: 'Haus'}).then(async r => { S.CFG = await api('/api/config'); return r.property.id; })")
+                    phone.evaluate("id => { location.hash = '#properties/' + id; }", pid)
+                    phone.click(".tabs button[data-t='documents']")
+                    phone.wait_for_selector("#doc-datei", state="attached")
+                    self.assertTrue(phone.is_disabled("#doc-add")); self.assertIsNone(phone.query_selector("#doc-pfad"))   # (no path on the Mac from there)
+                    phone.set_input_files("#doc-datei", mine)
+                    self.assertEqual((phone.inner_text("#doc-name"), phone.input_value("#doc-titel"), phone.is_disabled("#doc-add")), ("Mietvertrag.pdf", "Mietvertrag", False))
+                    phone.click("#doc-add")
+                    phone.wait_for_selector(".doc-rows .doc")
+                    self.assertEqual([(x["title"], x["path"], x["sha"]) for x in app.config["real_estate"][-1]["documents"]],
+                                     [("Mietvertrag", os.path.realpath(mine), hashlib.sha256(b"%PDF-1.4 erfunden " * 300).hexdigest())])
+                shutil.rmtree(home, True)
                 # booking by itself is a setting like any other (switched from an added iPhone with Face ID, as at the Mac);
                 # a backup made here says that it goes without the assistant's memory
                 phone.evaluate("() => { location.hash = '#accounts/rules'; }")

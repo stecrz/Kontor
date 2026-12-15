@@ -1333,10 +1333,13 @@ class Attack:
                 for api, key, oid in (("/api/properties", "property", pid), ("/api/investments", "investment", vid)):
                     for rel in list(self.INSIDE) + self.TRAPS + ["2 - Kauf/Zur Notiz.txt"]:
                         r = self.send("POST", api, {"action": "doc_add", "id": oid, "path": os.path.join(self.folder, rel)})
+                        self.answered(r, "a document linked: %r" % rel)       # (one answer: a refusal was followed by a 200 and saved)
                         self.t.assertIn(r.code, (200, 400), (rel, r))          # (a link to the canary's file: there, linked)
                         if r.code == 200:
                             docs[(key, r.json()[key]["documents"][-1]["id"])] = rel
-                    self.t.assertEqual(self.send("POST", api, {"action": "doc_add", "id": oid, "path": self.folder}).code, 400)   # a folder: never
+                    r = self.send("POST", api, {"action": "doc_add", "id": oid, "path": self.folder})
+                    self.answered(r, "a folder linked")
+                    self.t.assertEqual(r.code, 400)                                   # a folder: never
                 # the settings sent whole at the Mac: any path (what is handed out is checked anew each time)
                 cfg = copy.deepcopy(self.run.app.config)
                 odd = [os.path.join(self.canary, "keep.txt"), os.path.join(self.home, "geheim.txt"), "/etc/passwd", os.path.join(self.folder, "Kanarie.txt"),
@@ -1362,6 +1365,9 @@ class Attack:
             own = lambda: {(k, str(d.get("id"))): d.get("path") for k, lst in (("property", "real_estate"), ("investment", "investments"))
                            for x in self.run.app.config.get(lst) or [] if str(x.get("id")) in (pid, vid) for d in x.get("documents") or [] if isinstance(d, dict)}
             before = own()
+            if self.rnd.random() < 0.25:
+                self._from_iphone(pid, vid, anything, inside, own, before)
+                return
             try:
                 key, did = self.rnd.choice(list(docs)) if self.rnd.random() < 0.85 else (self.rnd.choice(["property", "investment"]), str(self.value())[:80])
                 oid = (pid if key == "property" else vid) if self.rnd.random() < 0.9 else self.rnd.choice([pid, vid, str(self.value())[:40]])
@@ -1402,6 +1408,73 @@ class Attack:
             else:
                 os.environ["HOME"] = was
             self.canary_intact("the linked documents")
+
+    def _from_iphone(self, pid, vid, anything, inside, own, before):
+        """A file an iPhone has -- its name, size and SHA-256, as sent (odd ones among them) -- is the same file of this Mac only:
+        one where a document may lie, of exactly this name and content, whatever Spotlight names (ways out among it); sent
+        without Face ID, from another device: refused; from an added iPhone with Face ID (here: the request not taken as at the
+        Mac) never by a path, a refusal saves nothing and names no path, a link only to such a file; at the Mac without a path: no
+        link."""
+        rnd = self.rnd
+        rel = rnd.choice(list(self.INSIDE) + self.TRAPS)
+        base = os.path.basename(rel)
+        content = self.INSIDE.get(rel, b"SECRET vault") if rnd.random() < 0.8 else rnd.choice([b"SECRET vault", b"PK inside two", os.urandom(9)])
+        name = rnd.choice([base, base, base.upper(), rel, "." + base, base + "\n", "../" + base, str(self.value())[:300], None])
+        size = rnd.choice([len(content)] * 4 + [len(content) + 1, 0, -1, True, float(len(content)), str(len(content)), doc_links.MAX_FILE + 1, None])
+        sha = rnd.choice([hashlib.sha256(content).hexdigest()] * 4 + [hashlib.sha256(content).hexdigest().upper(), hashlib.sha256(b"SECRET vault").hexdigest(),
+                                                                     str(self.value())[:80], None, ["x"]])
+        if rnd.random() < 0.5:                        # ... or as an iPhone sends it: a file that is there
+            rel = rnd.choice(list(self.INSIDE))
+            content, base = self.INSIDE[rel], os.path.basename(rel)
+            name, size, sha = rnd.choice([base, base.upper()]), len(content), hashlib.sha256(content).hexdigest()
+        self.note("a file an iPhone has: %r %r %r" % (name, size, str(sha)[:12]))
+        named = [os.path.join(self.folder, rel)] * 2 + anything
+        with mock.patch.object(doc_links, "spotlight", lambda n, s: rnd.sample(named, rnd.randint(0, len(named)))):
+            got = doc_links.find_same(name, size, sha, self.run.app.store.data_dir)
+            if got is not None:
+                self.t.assertIn(os.path.realpath(got), inside, (name, got))
+                self.t.assertEqual(doc_links._name(os.path.basename(got)), doc_links._name(name), (name, got))
+                with open(got, "rb") as f:
+                    self.t.assertEqual(hashlib.sha256(f.read()).hexdigest(), sha, (name, got))
+            api, oid = rnd.choice([("/api/properties", pid), ("/api/investments", vid)])
+            body = {"action": "doc_add", "id": oid, "name": name, "size": size, "sha": sha, "title": str(self.value())[:40]}
+            if rnd.random() < 0.3:
+                body["path"] = rnd.choice(anything)
+            how = rnd.choice(["another device", "an iPhone", "an iPhone", "the Mac"])
+            handler = self.run.srv.RequestHandlerClass
+            snap = self.snapshot(settle=True) if how != "the Mac" else None
+            self.remote[0] = how == "another device"
+            try:
+                with mock.patch.object(handler, "_at_mac", (lambda h, s: False) if how == "an iPhone" else handler._at_mac):
+                    r = self.send("POST", api, body)
+            finally:
+                self.remote[0] = False
+        what = "a file an iPhone has, from %s: %s" % (how, json.dumps(body, default=str)[:200])
+        if how == "another device":                   # (signed in with the password, no passkey: no change from there)
+            self.refused(r, what, snap)
+            self.t.assertEqual(own(), before, what)
+            return
+        self.answered(r, what)
+        if how == "the Mac":
+            if "path" not in body:                    # at the Mac a link is made by its path only
+                self.t.assertEqual(r.code, 400, what)
+                self.t.assertEqual(own(), before, what)
+            return
+        if "path" in body or not doc_links.name_ok(name):
+            self.t.assertEqual(r.code, 403, what)     # never by a path, never a name that is none
+        if r.code != 200:
+            self.t.assertIn(r.code, (403, 404), what)
+            self.unchanged(snap, what)                # (nothing saved: it was, and answered twice)
+            self.t.assertEqual(own(), before, what)
+            self.t.assertNotIn(self.home.encode(), r.body, what)
+            return
+        new = {k: v for k, v in own().items() if k not in before}
+        self.t.assertEqual(len(new), 1, what)
+        got = list(new.values())[0]
+        self.t.assertIn(os.path.realpath(got), inside, what)
+        self.t.assertEqual(doc_links._name(os.path.basename(got)), doc_links._name(name), what)
+        with open(got, "rb") as f:
+            self.t.assertEqual(hashlib.sha256(f.read()).hexdigest(), str(sha).lower(), what)
 
     def play(self, n):
         attacks = [(self.junk, 4), (self.forged, 6), (self.hostile_body, 6), (self.raw_body, 2), (self.hostile_query, 3), (self.other_device, 3),

@@ -6386,7 +6386,8 @@ def make_handler(app: App):
                         return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
                     # booking without asking ("Vollautomatisch buchen") is switched at the Mac or from an added iPhone with
                     # Face ID like any other setting (from the iPhone everything goes as at the Mac but for MAC_ONLY)
-                    # links to files on this Mac (a property's documents): set only at the Mac (as "doc_add"), never in the demo
+                    # links to files on this Mac (an investment's documents): from another device only by "doc_add" (a file it
+                    # has, never a path), never in the demo
                     if not mac or app.DEMO:
                         cfg = keep_documents(cfg, app.config)
                     old_b, new_b = app.config.get("receipts") or {}, cfg.get("receipts") or {}
@@ -7170,22 +7171,26 @@ def make_handler(app: App):
             if n:
                 log.info("Linked documents: %d brought up to date (moved, renamed or saved anew)", n)
 
-        def _doc_add(self, owner: dict, body: dict, local: bool):
-            """A file of this Mac linked to an investment (a property, another one) -- only at the Mac, only a file that exists
-            (single files, never a folder: the folders on the Mac may change, Kontor does not depend on them); None when linked,
-            else the answer."""
-            if not local:                                   # links to files on the Mac: only set there
-                return self._json(403, {"error": tr("s_dateizugriff_nur_von_diesem_mac")})
-            pfad = os.path.expanduser(str(body.get("path") or ""))
+        def _doc_file(self, body: dict, local: bool):
+            """The file a document is to link ("doc_add"), looked at before the settings are read (_docs_change: the search
+            from an iPhone and the content's SHA-256 take their time) -- only a file that exists (single files, never a
+            folder: the folders on the Mac may change, Kontor does not depend on them). At the Mac by its path; from an added
+            iPhone (with Face ID, _remote_check) never by a path: only a file it has itself -- its name, size and SHA-256 --,
+            the same one found on this Mac (doc_links.find_same: in iCloud Drive both hold it). (None, the document without
+            its id) or (the refusal: status, text; None)."""
+            if not local:
+                if "path" in body or not doc_links.name_ok(body.get("name")):          # a path on the Mac: only set there
+                    return (403, tr("s_dateizugriff_nur_von_diesem_mac")), None
+                pfad = doc_links.find_same(body.get("name"), body.get("size"), str(body.get("sha") or "").lower(), app.store.data_dir)
+                if pfad is None:
+                    return (404, tr("s_dokument_am_mac_nicht_gefunden")), None
+            else:
+                pfad = os.path.expanduser(str(body.get("path") or ""))
             if pfad and os.path.isdir(pfad) and os.path.splitext(pfad.rstrip("/"))[1].lower() not in (".pages", ".numbers", ".key"):
-                return self._json(400, {"error": tr("s_nur_einzelne_dateien")})
+                return (400, tr("s_nur_einzelne_dateien")), None
             if not pfad or file_status(pfad) == "lacking":
-                return self._json(400, {"error": tr("s_datei_nicht_gefunden_s") % pfad})
-            taken = {str(x.get("id")) for x in owner.get("documents") or [] if isinstance(x, dict)}
-            n = int(datetime.now().timestamp() * 1000 % 10 ** 9)
-            while "d%d" % n in taken:                         # (two links within the same millisecond: each its own id)
-                n += 1
-            doc = {"id": "d%d" % n, "title": str(body.get("title") or os.path.basename(pfad))[:200], "path": pfad, "kind": str(body.get("kind") or "")[:80],
+                return (400, tr("s_datei_nicht_gefunden_s") % ("" if not local else pfad)), None
+            doc = {"title": str(body.get("title") or os.path.basename(pfad))[:200], "path": pfad, "kind": str(body.get("kind") or "")[:80],
                    "added": datetime.now().strftime("%Y-%m-%d %H:%M")}
             full = doc_links.file_ok(pfad, app.store.data_dir)
             if full:                                          # what finds it again when it is moved (doc_links.locate)
@@ -7196,12 +7201,45 @@ def make_handler(app: App):
                 data = None if doc_links.dataless(full) else doc_links.read(full)        # (one still in iCloud: not loaded for this)
                 if data is not None:
                     doc["sha"] = doc_links.digest(data)
-            owner.setdefault("documents", []).append(doc)
-            return None
+            return None, doc
+
+        def _docs_change(self, key: str, body: dict, local: bool, answer: str, missing: str):
+            """A document of an investment (config key: "real_estate", "investments") linked ("doc_add", the file looked at
+            first: _doc_file) or no longer ("doc_remove"): the settings then read, changed and saved in one go (RULES_LOCK) --
+            nothing saved meanwhile is lost (the search from an iPhone takes its time: a copy read before it was saved whole
+            after it); a refusal saves nothing. No figure depends on documents: no report made anew."""
+            act = str(body.get("action") or "")
+            mine = lambda cfg: next((x for x in cfg.get(key) or [] if isinstance(x, dict) and str(x.get("id")) == str(body.get("id"))), None)
+            if mine(app.config) is None:
+                return self._json(404, {"error": missing})
+            doc = None
+            if act == "doc_add":
+                fail, doc = self._doc_file(body, local)
+                if fail:
+                    return self._json(fail[0], {"error": fail[1]})
+            with RULES_LOCK:
+                cfg = copy.deepcopy(app.config)
+                owner = mine(cfg)
+                if owner is None:                             # (deleted meanwhile)
+                    return self._json(404, {"error": missing})
+                if doc is not None:
+                    taken = {str(x.get("id")) for x in owner.get("documents") or [] if isinstance(x, dict)}
+                    n = int(datetime.now().timestamp() * 1000 % 10 ** 9)
+                    while "d%d" % n in taken:                 # (two links within the same millisecond: each its own id)
+                        n += 1
+                    owner.setdefault("documents", []).append(dict({"id": "d%d" % n}, **doc))
+                else:
+                    owner["documents"] = [d for d in owner.get("documents") or [] if not isinstance(d, dict) or str(d.get("id")) != str(body.get("document_id"))]
+                app.save_config(cfg)
+            log.info("%s %s: %s", "Property" if key == "real_estate" else "Investment", owner.get("id"), act)
+            return self._json(200, {"ok": True, answer: owner})
 
         def _investments(self, body: dict, local: bool = True):
             """Your investments other than properties (config "investments", investments.py): create, change, delete, its
-            documents linked (at the Mac only) or no longer; and a participation not listed on its own (hide) or again (show)."""
+            documents linked (_docs_change: at the Mac by its path, from an iPhone a file it has) or no longer; and a
+            participation not listed on its own (hide) or again (show)."""
+            if str(body.get("action") or "") in ("doc_add", "doc_remove"):
+                return self._docs_change("investments", body, local, "investment", tr("s_investition_nicht_gefunden"))
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("investments", [])
             act = str(body.get("action") or "")
@@ -7230,16 +7268,6 @@ def make_handler(app: App):
                 lst.append(iv)
             elif iv is None:
                 return self._json(404, {"error": tr("s_investition_nicht_gefunden")})
-            elif act in ("doc_add", "doc_remove"):
-                if act == "doc_add":
-                    fail = self._doc_add(iv, body, local)
-                    if fail:
-                        return fail
-                else:
-                    iv["documents"] = [d for d in iv.get("documents") or [] if str(d.get("id")) != str(body.get("document_id"))]
-                app.save_config(cfg)
-                log.info("Investment %s: %s", iv["id"], act)
-                return self._json(200, {"ok": True, "investment": iv})
             elif act == "delete":
                 lst.remove(iv)
                 app.save_config(cfg)
@@ -7284,6 +7312,8 @@ def make_handler(app: App):
                 if body.get("sensitivity") is True:                # (asked for by the tab Vergleich only: some twenty calculations)
                     res["sensitivity"] = realestate.sensitivitaet(eing, date.today())
                 return self._json(200, res)
+            if str(body.get("action") or "") in ("doc_add", "doc_remove"):          # its documents (see there)
+                return self._docs_change("real_estate", body, local, "property", tr("s_immobilie_nicht_gefunden"))
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("real_estate", [])
             aktion = str(body.get("action") or "")
@@ -7340,12 +7370,6 @@ def make_handler(app: App):
             elif aktion == "calc_activate":
                 for x in im["calcs"]:
                     x["active"] = str(x.get("id")) == str(body.get("calc_id"))
-            elif aktion == "doc_add":
-                fail = self._doc_add(im, body, local)
-                if fail:
-                    return fail
-            elif aktion == "doc_remove":
-                im["documents"] = [d for d in im.get("documents") or [] if str(d.get("id")) != str(body.get("document_id"))]
             else:
                 return self._json(400, {"error": tr("s_unbekannte_aktion")})
             app.save_config(cfg)

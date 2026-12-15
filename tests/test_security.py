@@ -3,6 +3,7 @@ the terminal), links in the receipts folder that point elsewhere -- and the ways
 connection, to which hosts, which other programs they start)."""
 import ast
 import glob
+import hashlib
 import json
 import os
 import re
@@ -1542,10 +1543,87 @@ class LinkedDocuments(unittest.TestCase):
             for name, size in (("a/b.pdf", None), ("x\n.pdf", True), (None, D.MAX_FILE + 1), ("", 0), ("x" * 256, -5)):
                 self.assertEqual(D.spotlight(name, size), [], (name, size))
             self.assertEqual(D.spotlight(None, 77), ["/u/a.pdf", "/u/b.pdf"] + ["/u/x.pdf"] * (D.FOUND_MAX - 2))
-        self.assertEqual(calls, [["/usr/bin/mdfind", "-0", "-onlyin", self.base, 'kMDItemFSSize == 1234 || kMDItemFSName == "Ver\\"trag\\*\\\\x.pdf"c'],
+        self.assertEqual(calls, [["/usr/bin/mdfind", "-0", "-onlyin", self.base, 'kMDItemFSSize == 1234 || kMDItemFSName == "Ver\\"trag\\*\\\\x.pdf"cd'],
                                  ["/usr/bin/mdfind", "-0", "-onlyin", self.base, "kMDItemFSSize == 77"]])
         with mock.patch.object(D.subprocess, "run", run):
             self.assertEqual(D.spotlight("a.pdf", 5) if sys.platform != "darwin" else [], [])           # (off macOS: never asked)
+
+    def test_a_file_an_iphone_has_is_found_by_its_content_only(self):
+        """A file an iPhone has (name, size, SHA-256: what it sends to link it) is linked to the same file of this Mac only: its
+        name as written on either side (case, é in one sign or two), its size and its content -- Spotlight asked for the name
+        alone; another file of this name and size, one where none may lie (hidden, Kontor's data, another type), a name with
+        a folder or hidden, a size or hash not as sent: never. Of the files of that name and size at most SAME_READ are read."""
+        D, sha = self.D, lambda b: hashlib.sha256(b).hexdigest()
+        cloud = os.path.join(self.base, "Library", "Mobile Documents", "com~apple~CloudDocs", "Objekte")
+        os.makedirs(cloud)
+        nfd = "Exposé.PDF"                                             # (é in two signs, other case: as another system writes it)
+        with open(os.path.join(cloud, nfd), "wb") as f:
+            f.write(b"%PDF expose")
+        with open(os.path.join(cloud, "Exposé.pdf.txt"), "wb") as f:
+            f.write(b"%PDF expose")
+        os.symlink(os.path.join(self.folder, ".git", "x.pdf"), os.path.join(cloud, "Exposé (2).pdf"))
+        with open(os.path.join(self.folder, ".git", "x.pdf"), "wb") as f:
+            f.write(b"%PDF expose")
+        with open(os.path.join(self.data, "Exposé.pdf"), "wb") as f:     # in Kontor's data folder: the same content, never handed out
+            f.write(b"%PDF expose")
+        other = os.path.join(self.base, "Documents", "Exposé.pdf")         # the same name and size, other content
+        with open(other, "wb") as f:
+            f.write(b"%PDF EXPOSE")
+        hidden = os.path.join(self.base, ".Trash", "Exposé.pdf")
+        os.makedirs(os.path.dirname(hidden))
+        with open(hidden, "wb") as f:
+            f.write(b"%PDF expose")
+        asked, found = [], [hidden, os.path.join(self.data, "Exposé.pdf"), other, "relative/Exposé.pdf", os.path.join(cloud, "Exposé.pdf.txt"),
+                            os.path.join(self.folder, "Exposé.pdf"), os.path.join(cloud, nfd)]
+        spot = lambda name, size: asked.append((name, size)) or list(found)
+        good = ("Exposé.pdf", 11, sha(b"%PDF expose"))
+        with mock.patch.object(D, "spotlight", spot):
+            self.assertEqual(D.find_same(*good, self.data), os.path.realpath(os.path.join(self.folder, "Exposé.pdf")))
+            found.remove(os.path.join(self.folder, "Exposé.pdf"))
+            self.assertEqual(D.find_same(*good, self.data), os.path.realpath(os.path.join(cloud, nfd)))     # (the same file, its name as the Mac writes it)
+            self.assertEqual(D.find_same("EXPOSÉ.pdf", 11, good[2], self.data), os.path.realpath(os.path.join(cloud, nfd)))
+            self.assertEqual(asked, [("Exposé.pdf", None)] * 2 + [("EXPOSÉ.pdf", None)])         # Spotlight: the name alone
+            found.remove(os.path.join(cloud, nfd))
+            for name, size, h in (good, ("Exposé.pdf", 11, sha(b"%PDF anders")), ("Exposé.pdf", 12, good[2])):
+                self.assertIsNone(D.find_same(name, size, h, self.data), (name, size))
+            found.append(os.path.join(cloud, "Exposé (2).pdf"))                                        # a link to a hidden file
+            self.assertIsNone(D.find_same("Exposé (2).pdf", 11, good[2], self.data))
+            for name, size, h in (("a/Exposé.pdf", 11, good[2]), (".Exposé.pdf", 11, good[2]), ("Exposé.kdbx", 11, good[2]), ("Exposé", 11, good[2]),
+                                  ("x\n.pdf", 11, good[2]), ("x" * 252 + ".pdf", 11, good[2]), ("", 11, good[2]), (None, 11, good[2]), (["Exposé.pdf"], 11, good[2]),
+                                  ("Exposé.pdf", 0, good[2]), ("Exposé.pdf", -1, good[2]), ("Exposé.pdf", True, good[2]), ("Exposé.pdf", 11.0, good[2]),
+                                  ("Exposé.pdf", "11", good[2]), ("Exposé.pdf", D.MAX_FILE + 1, good[2]), ("Exposé.pdf", 11, good[2].upper()),
+                                  ("Exposé.pdf", 11, good[2][:63]), ("Exposé.pdf", 11, good[2] + "0"), ("Exposé.pdf", 11, None), ("Exposé.pdf", 11, "*" * 64)):
+                n = len(asked)
+                self.assertIsNone(D.find_same(name, size, h, self.data), (name, size, h))
+                self.assertEqual(len(asked), n, (name, size, h))                                         # (not even asked)
+        # many files of this name and size, the right one behind them: at most SAME_READ read
+        many = []
+        for i in range(D.SAME_READ + 3):
+            p = os.path.join(self.base, "Documents", "Kopie %d" % i, "Exposé.pdf")
+            os.makedirs(os.path.dirname(p))
+            with open(p, "wb") as f:
+                f.write(b"%%PDF EXP%03d" % i)
+            many.append(p)
+        right = os.path.join(self.base, "Documents", "Exposé-richtig", "Exposé.pdf")
+        os.makedirs(os.path.dirname(right))
+        with open(right, "wb") as f:
+            f.write(b"%PDF expose")
+        reads = []
+        with mock.patch.object(D, "spotlight", lambda name, size: many + [right]), \
+                mock.patch.object(D, "read", lambda full, _r=D.read: reads.append(full) or _r(full)):
+            self.assertIsNone(D.find_same(*good, self.data))
+            self.assertEqual(len(reads), D.SAME_READ)
+        with mock.patch.object(D, "spotlight", lambda name, size: [right] + many):
+            self.assertEqual(D.find_same(*good, self.data), os.path.realpath(right))
+        # those on this Mac read first, of those still in iCloud (loaded to be read) one at most
+        real = os.path.realpath
+        cloudy = {real(many[0]), real(right)}
+        for named, want, read in (([many[0], right, many[2]], None, [many[2], many[0]]), ([right, many[0], many[2]], right, [many[2], right])):
+            reads.clear()
+            with mock.patch.object(D, "spotlight", lambda name, size, _n=named: list(_n)), mock.patch.object(D, "dataless", lambda full: real(full) in cloudy), \
+                    mock.patch.object(D, "read", lambda full, _r=D.read: reads.append(full) or _r(full)):
+                self.assertEqual(D.find_same(*good, self.data), want and real(want))
+            self.assertEqual(reads, [real(x) for x in read])
 
     def test_the_page_knows_the_types(self):
         """The page offers to look at a linked file of the types handed out -- shown where the browser shows them, else saved."""
