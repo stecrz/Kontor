@@ -1016,7 +1016,8 @@ class TransactionSearchTests(unittest.TestCase):
         self.assertEqual(T('"ab12 shop berlin"'), [("text", "ab12 shop berlin")])                   # in quotes as typed (no IBAN made of it) ...
         self.assertEqual(T("de00 1234 5678 9012 3456 78"), [("text", "de00123456789012345678")])          # (check digits 00: no real one)          # ... outside: an IBAN in groups one word
         self.assertTrue(fits(T('"gasthaus" "zum löwen" "gmbh"'), 'gasthaus "zum löwen" gmbh', "", -1.0))          # (a name with quotes, from the row's menu)
-        t0 = time.monotonic(); T('|"-' * 40000); T("a|" * 40000 + "-b " * 20000); self.assertLess(time.monotonic() - t0, 2.0)
+        # (the time this process computes -- not the clock: the browsers of the tests beside it slowed a CI machine to 2.4 s)
+        t0 = time.process_time(); T('|"-' * 40000); T("a|" * 40000 + "-b " * 20000); self.assertLess(time.process_time() - t0, 2.0)
         for q in (" " * 65000 + "x", "\xa0" * 30000 + "x", " |" * 30000 + "x", "ab12 " * 13000, "ab12" + "a" * 60000 + "_", '"' + " " * 60000):
             t0 = time.monotonic(); T(q); self.assertLess(time.monotonic() - t0, 0.5, repr(q[:12]))          # (linear: no run of spaces holds the service up)
 

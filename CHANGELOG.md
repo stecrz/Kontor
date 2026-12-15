@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.162 (2026-12-15 19:43)
+- Entwicklung: Zeitgrenze der Suche misst die Rechenzeit
+
 ## 3.18.161 (2026-12-15 19:38)
 - Kontenspiegel: zu jeder Überweisung die passende Gutschrift – bevorzugt die, die dein Konto nennt, sonst der Reihe nach, unabhängig von der Reihenfolge der Konten
 - Kontenspiegel: eine Gutschrift, die ein anderes deiner Konten mit gleichem Betrag nennt, zählt nicht für diese Überweisung
