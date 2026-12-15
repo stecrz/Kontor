@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.160 (2026-12-15 18:53)
+- Entwicklung: Assistent-Tests lesen nur ganze Zeilen des Protokolls
+
 ## 3.18.159 (2026-12-15 18:18)
 - KI-Assistent: „Kurz erklären“ denkt nie nach – in den Einstellungen nur noch das Modell; „Gründlicher“ im Kasten beantwortet einmal neu mit kurzem Nachdenken („Zügig“)
 

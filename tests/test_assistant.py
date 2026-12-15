@@ -3057,7 +3057,8 @@ class Tools(_Assist):
         rt = os.path.dirname(self.a.ai.runtime()["path"])
         open(os.path.join(rt, "record"), "w").close()
         log_ = os.path.join(rt, "primes.jsonl")
-        primes = lambda: [json.loads(x) for x in open(log_)] if os.path.exists(log_) else []
+        # (whole lines only: the stand-in may be writing the next one -- read half, it is no JSON yet; a CI run of 3.18.159)
+        primes = lambda: [json.loads(x) for x in open(log_) if x.endswith("\n")] if os.path.exists(log_) else []
         until = lambda f: next((True for _ in range(300) if f() or time.sleep(0.05)), False)
         still = lambda: self.a._priming is None
         self.assertEqual(self.a.ai.state, "stopped")
@@ -8133,7 +8134,7 @@ class Browser(unittest.TestCase):
         a = app.assistant
         rt = os.path.dirname(a.ai.runtime()["path"])
         open(os.path.join(rt, "record"), "w").close()
-        primes = lambda: len(open(os.path.join(rt, "primes.jsonl")).read().splitlines()) if os.path.exists(os.path.join(rt, "primes.jsonl")) else 0
+        primes = lambda: open(os.path.join(rt, "primes.jsonl")).read().count("\n") if os.path.exists(os.path.join(rt, "primes.jsonl")) else 0      # (whole lines)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d/" % srv.server_address[1]
         until = lambda f, seconds=20.0: next((True for _ in range(int(seconds * 20)) if f() or time.sleep(0.05)), False)
