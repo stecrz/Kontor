@@ -2487,7 +2487,7 @@ class Tools(_Assist):
         ab = self.tool("get_auto_bookings")
         self.assertIn("trial run", ab["mode"])
         lr = self.app.status(True)["last_run"]
-        self.assertEqual(len(ab["waiting_for_approval"]), min(25, len(lr["proposals"])))
+        self.assertEqual(len(ab["waiting_for_approval"]), min(A.WAITING_SHOWN, len(lr["proposals"])))
         if lr["proposals"]:
             self.assertEqual(next(x for x in self.tool("get_status")["open"] if "approval" in x["what"])["count"], len(lr["proposals"]))
 
@@ -4175,6 +4175,41 @@ class Bookings(_Assist):
         r = self.a.ask({"question": "call decide_bookings " + json.dumps(args)})
         evs = events(self.a, r["job"], until="batch")
         return r["job"], [e for e in evs if e["type"] == "entry"], next((e["id"] for e in evs if e["type"] == "batch"), None), evs
+
+    def test_every_waiting_one_within_reach(self):
+        """Every waiting booking is within reach: the text narrows them too (account, text, rule -- it found only made ones, and
+        two of 27 stayed out of reach), skip reads past the first ones, each once and in order; each names its kind, and the
+        note says how a value adjustment reads (its text names the stake's value, its amount is the change)."""
+        props = self.app.status(True)["last_run"]["proposals"]
+        self.assertGreater(len(props), 3)
+        ab = self.tool("get_auto_bookings")
+        self.assertTrue(all(x["kind"] in ("repayment", "interest", "value", "mirror") for x in ab["waiting_for_approval"]), ab["waiting_for_approval"])
+        self.assertIn("value adjustment -- its text names the stake's value after it", ab["note"])
+        with mock.patch.object(A, "WAITING_SHOWN", 2):
+            first = self.tool("get_auto_bookings")
+            self.assertEqual((len(first["waiting_for_approval"]), first["more_waiting"]), (2, len(props) - 2))
+            self.assertIn("skip 2", first["more_note"]); self.assertNotIn("skipped", first)
+            seen, skip = [], 0
+            while True:
+                r = self.tool("get_auto_bookings", {"skip": skip})
+                seen += [x["id"] for x in r["waiting_for_approval"]]
+                self.assertEqual(r.get("skipped", 0), skip)
+                if "more_waiting" not in r:
+                    break
+                skip += 2
+            self.assertEqual(seen, [A._booking_id(p) for p in props])
+            self.assertEqual(self.tool("get_auto_bookings", {"skip": 10 ** 6})["waiting_for_approval"], [])
+            self.assertEqual(self.tool("get_auto_bookings", {"skip": -5})["waiting_for_approval"], first["waiting_for_approval"])
+            self.assertEqual(self.tool("get_auto_bookings", {"skip": "x"})["waiting_for_approval"], first["waiting_for_approval"])
+        word = props[-1]["account_name"]
+        fits = [A._booking_id(p) for p in props if word.lower() in " ".join(str(p.get(k) or "") for k in ("account_name", "text", "rule", "counterparty", "date")).lower()]
+        self.assertEqual([x["id"] for x in self.tool("get_auto_bookings", {"text": word.upper()})["waiting_for_approval"]], fits[:A.WAITING_SHOWN])
+        self.assertIn(A._booking_id(props[-1]), fits)
+        self.assertEqual(self.tool("get_auto_bookings", {"text": "gibt es nirgends"})["waiting_for_approval"], [])
+        # without the right to read transactions: how many, no texts (no search in them, no reading hint)
+        self.a.set({"rights": {"transactions": False}})
+        few = self.tool("get_auto_bookings", {"text": word, "skip": 1})
+        self.assertEqual(few["waiting_for_approval"], len(props)); self.assertNotIn("its text names", few["note"])
 
     def test_approve_books_only_at_the_mac_and_is_final(self):
         w = [x for x in self.waiting() if "check_first" not in x]

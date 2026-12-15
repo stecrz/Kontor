@@ -1135,6 +1135,23 @@ def check_assistant(t, run, ds):
         if any(D.LONG_WORD in "%s %s %s" % (x["name"], x["purpose"], x["categoryPath"]) for x in run.w.txs):
             found = a.t_search_transactions({"text": D.LONG_WORD}, ctx)
             t.assertTrue(found.get("transactions") or found.get("count") or found.get("hits"), found)
+        # every auto booking waiting for approval within reach of the assistant: page by page (skip), each once and in order, and
+        # found by its account's name (it found only made ones: two of 27 stayed out of reach); each names its kind
+        lr = run.app.status(True).get("last_run") or {}
+        waiting = [p for p in lr.get("proposals") or [] if isinstance(p, dict)] if lr.get("dry_run") else []
+        ids, skip = [], 0
+        for _ in range(len(waiting) + 2):
+            got = no_nan(a._use(job, "get_auto_bookings", json.dumps({"skip": skip}), ctx))
+            page = got["waiting_for_approval"]
+            ids += [x["id"] for x in page]
+            t.assertTrue(all(x.get("kind") in ("repayment", "interest", "value", "mirror") for x in page), page[:3])
+            if "more_waiting" not in got:
+                break
+            skip += len(page)
+        t.assertEqual(ids, [A._booking_id(p) for p in waiting])
+        for p in waiting[:6]:
+            got = no_nan(a._use(job, "get_auto_bookings", json.dumps({"text": p.get("account_name") or p.get("text")}, ensure_ascii=False), ctx))
+            t.assertTrue(A._booking_id(p) in [x["id"] for x in got["waiting_for_approval"]] or got.get("more_waiting"), (p.get("account_name"), got.get("more_waiting")))
         q = "\n".join("call %s %s" % (n, json.dumps(x, ensure_ascii=False)) for n, x in
                       [("get_overview", {}), ("list_accounts", {}), ("get_balance", {"area": ds["area_names"][main]})])
         r = a.ask({"question": q})

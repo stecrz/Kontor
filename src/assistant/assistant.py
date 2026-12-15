@@ -125,6 +125,12 @@ PAGES = ("overview", "balance", "cashflow", "planning", "properties", "tax", "tr
 # its text is read only from these pages -- never settings, log, setup (nor its own conversation under "assistant")
 PLAN_LIMITS = {"horizon_months": (1, 240), "inflation_percent_pa": (-5, 20), "income_increase_percent_pa": (-20, 50), "expense_increase_percent_pa": (-20, 50),
                "return_percent_pa": (-20, 30)}     # the planning's assumptions the assistant may propose, and their bounds
+BOOKING_KINDS = ("kind -- repayment, interest: of a loan, by its rule; value: a participation's value adjustment -- its text names the "
+                 "stake's value after it (share × the company's value on that day), its amount is that value minus the stake account's "
+                 "balance on that day (all its bookings up to then, those waiting before it included -- so the amount is no share of "
+                 "the value); mirror: a booking of another account, mirrored with the same amount (its text is the original's). ")
+                                                   # (get_auto_bookings: what each kind is -- the model took a value adjustment's text for its amount)
+WAITING_SHOWN = 30                                 # get_auto_bookings: waiting bookings per call (skip: the next ones)
 MAX_STEPS = 10                                     # tool rounds per question
 DRIVERS_DEPTH = 2                                  # get_net_worth_drivers follows participations that many areas down
 QUICK_STEPS, QUICK_TOKENS = 2, 120                 # a quick explanation (right click): one lookup at most, an answer of two short sentences
@@ -3441,13 +3447,18 @@ class Assistant:
         made = [m for m in got.get("made") or [] if not want or want in (str(m.get("account")) + " " + str(m.get("purpose")) + " " + str(m.get("counterparty"))).lower()]
         if single:
             by_key = {str(p_.get("key")): p_ for p_ in waiting}
-            lists = {"waiting_for_approval": [dict({"id": _booking_id(p_), "rule": p_.get("rule"), "account": p_.get("account_name"), "date": p_.get("date"),
+            if want:                                     # (a pair's other half by its key: from all that wait, also when the text leaves it out)
+                waiting = [p_ for p_ in waiting if want in " ".join(str(p_.get(k) or "") for k in ("account_name", "text", "rule", "counterparty", "date")).lower()]
+            skip = max(0, min(len(waiting), int(_num(a.get("skip")) or 0)))
+            shown, rest = waiting[skip:skip + WAITING_SHOWN], max(0, len(waiting) - skip - WAITING_SHOWN)
+            lists = {"waiting_for_approval": [dict({"id": _booking_id(p_), "rule": p_.get("rule"), "kind": p_.get("kind"), "account": p_.get("account_name"), "date": p_.get("date"),
                                                     "amount": _num(p_.get("amount")), "text": str(p_.get("text") or "")[:110]},
                                                    **({"check_first": str(p_["note"])[:200]} if p_.get("note") else {}),
                                                    **({"older": True} if p_.get("retroactive") else {}),
                                                    **({"pair_with": _booking_id(by_key[p_["pair"]])} if p_.get("pair") in by_key else {}))
-                                              for p_ in waiting[:25]],
-                     **({"more_waiting": len(waiting) - 25} if len(waiting) > 25 else {}),
+                                              for p_ in shown],
+                     **({"skipped": skip} if skip else {}),
+                     **({"more_waiting": rest, "more_note": "call get_auto_bookings again with skip %d for the next ones (or text to narrow them)" % (skip + len(shown))} if rest else {}),
                      "booked_by_kontor": [{"date": m.get("date"), "account": m.get("account"), "kind": m.get("kind"), "amount": _num(m.get("amount")),
                                            "text": re.sub(r"\s*#kontor-\S+", "", str(m.get("purpose") or ""))[:140]} for m in made[:25]]}
         else:
@@ -3463,6 +3474,7 @@ class Assistant:
                                for r in got.get("runs") or []],
                 "mode": "trial run: bookings are only proposed and wait for the user's approval" if st.get("dry_run") else "bookings the rules produce are written at each sync",
                 "note": "Kontor books only into offline accounts in MoneyMoney (loans split into repayment and interest, participations, account mirrors); " + (
+                        BOOKING_KINDS if single else "") + (
                         "propose approving or holding back waiting bookings by their id with decide_bookings (carried out only after the user's click; booked "
                         "is final in MoneyMoney); the rules themselves are the user's (%s)" % tr("konten_regeln") if self.settings()["rights"].get("book") and single
                         else "approving, holding back and the rules themselves are the user's (%s, %s) -- you cannot do that" % (tr("nav_auto_buchungen"), tr("konten_regeln")))}
@@ -7051,7 +7063,9 @@ TOOLS: List[dict] = [
     _tool("get_categories", "figures", "read", "MoneyMoney's categories: position in the cash flow, budget, transactions and sum of the last twelve months.", {"text": {"type": "string", "description": "Only categories with this in their name"}}),
     _tool("get_uncategorized", "transactions", "read", "Bank transactions without a category, grouped by counterparty (group id), with Kontor's suggestion.",
           {"year": {"type": "string", "description": "YYYY (the whole year); left out: the period the user chose on the page"}, "area": {"type": "string"}}),
-    _tool("get_auto_bookings", "figures", "read", "Bookings of Kontor's rules in MoneyMoney's offline accounts: waiting for approval, made (newest first), the last syncs.", {"text": {"type": "string", "description": "Only bookings with this in account or text"}}),
+    _tool("get_auto_bookings", "figures", "read", "Bookings of Kontor's rules in MoneyMoney's offline accounts: waiting for approval, made (newest first), the last syncs.",
+          {"text": {"type": "string", "description": "Only bookings with this in account, text or rule (waiting and made)"},
+           "skip": {"type": "integer", "description": "Waiting bookings: skip this many (more_waiting: the next ones)"}}),
     _tool("get_status", "figures", "read", "Kontor's state: when MoneyMoney was last read and synced, whether it runs, what is open (bookings waiting for approval, transactions without category or receipt, unconfirmed accounts, an update)."),
     _tool("get_securities", "figures", "read", "Securities accounts with their positions (value, cost basis)."),
     _tool("list_accounts", "figures", "read", "All accounts with area, position, type and balance now.", {"area": {"type": "string", "description": "Only this area"}}),

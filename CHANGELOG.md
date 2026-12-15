@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.133 (2026-12-15 02:37)
+- KI-Assistent: findet alle wartenden Auto-Buchungen – die Suche gilt auch für die wartenden, mehr als 30 liest er seitenweise (vorher blieben bei 27 wartenden zwei unerreichbar)
+- KI-Assistent: liest Anteilswertanpassungen richtig – der Text nennt den neuen Anteilswert, der Betrag die Änderung (er hielt das für einen Widerspruch und rechnete lange nach)
+
 ## 3.18.132 (2026-12-15 02:25)
 - KI-Assistent: Unter jeder Antwort steht, wann sie lief (von der Frage bis zum Ende); die Frage zeigt ihre Sendezeit beim Darüberfahren
 - KI-Assistent: Eine gestoppte Antwort nennt Zeit, Dauer und Grund – von dir, Kontor beendet oder neu gestartet, Modell gestoppt, Einstellungen geändert, Unterhaltung gelöscht
