@@ -598,7 +598,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Kurzerklärungen gründlicher": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
@@ -1610,23 +1610,11 @@ class Walk:
                 self.problem("„Kurz erklären“ meldet einen Fehler: %s" % self.js("document.querySelector('.as-pop .as-pop-b').textContent")[:120])
             self.count["Kurzerklärungen"] += 1
             self.check()
-            # now and then "Gründlicher" (a stream of its own: the rest walks as it did): the same once more, thinking a little --
-            # offered once, after an answer, and not again after it
-            if self.js("!!document.querySelector('.as-pop .as-pop-b .as-t')") and random.Random("again %d %d" % (self.c.seed, self.n)).random() < 0.5:
-                if not self.js("(b => !!b && b.offsetWidth > 0)(document.querySelector('.as-pop .as-pop-more'))"):
-                    self.problem("„Gründlicher“ fehlt unter der Kurzerklärung")
-                else:
-                    self.note("Kurz erklären: Gründlicher")
-                    self.pg.locator(".as-pop .as-pop-more").click(timeout=4000)
-                    if not self.until("!!document.querySelector('.as-pop .as-pop-b .as-t, .as-pop .as-pop-b .banner, .as-pop .as-pop-b .muted') && !QK.job", 40):
-                        self.problem("„Gründlicher“ antwortet nicht: %s" % self.js("(document.querySelector('.as-pop .as-pop-b') || {}).textContent || ''")[:80])
-                    elif self.js("!!document.querySelector('.as-pop .as-pop-b .banner')"):
-                        self.problem("„Gründlicher“ meldet einen Fehler: %s" % self.js("document.querySelector('.as-pop .as-pop-b').textContent")[:120])
-                    elif self.js("(b => !!b && b.offsetWidth > 0)(document.querySelector('.as-pop .as-pop-more'))"):
-                        self.problem("„Gründlicher“ steht nach der gründlicheren Antwort noch einmal da")
-                    else:
-                        self.count["Kurzerklärungen gründlicher"] += 1
-                    self.check()
+            # an answer: under it only the way on into the chat -- no second, slower answer in the box (it never thinks)
+            if self.js("!!document.querySelector('.as-pop .as-pop-b .as-t')"):
+                shown = self.js("[...document.querySelectorAll('.as-pop button')].filter(b => b.offsetWidth).map(b => b.className)")
+                if shown != ["icon as-pop-x", "ghost small as-pop-chat"]:
+                    self.problem("der Kasten der Kurzerklärung zeigt andere Knöpfe als ✕ und „Im Chat weiterfragen“: %s" % shown)
             self.pg.keyboard.press("Escape")
             if not self.until("!document.querySelector('.as-pop') && !QK.job", 3):
                 self.problem("Esc schließt den Kasten der Kurzerklärung nicht")

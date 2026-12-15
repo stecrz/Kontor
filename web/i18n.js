@@ -3840,8 +3840,6 @@ const I18N = {
 "s_ki_kurz_passt_nicht":["Dieses Modell passt nicht zusätzlich zum Modell für Antworten in den Arbeitsspeicher dieses Macs.", "This model does not fit into this Mac's memory beside the model for answers."],
 "ki_im_chat":["Im Chat fragen", "Ask in the chat"],
 "ki_im_chat_weiter":["Im Chat weiterfragen", "Continue in the chat"],
-"ki_kurz_mehr":["Gründlicher", "More thorough"],
-"h_ki_kurz_mehr":["Noch einmal beantworten, diesmal mit kurzem Nachdenken (Denkaufwand „{0}“) – genauer, dauert etwas länger. Mehr Aufwand: im Chat.", "Answer once more, this time thinking briefly (thinking effort “{0}”) – more accurate, takes a little longer. More effort: in the chat."],
 "ki_kurz_frage":["Erkläre in ein, zwei Sätzen, was das ist und was auffällt.", "Explain in a sentence or two what this is and what stands out."],
 "ki_kurz_erklaert":["Kurzerklärung des Assistenten (nicht vom Nutzer, kann falsch sein)", "The assistant's quick explanation (not the user's, may be wrong)"],
 "ref_pfad":["Pfad", "Path"],

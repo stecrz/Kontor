@@ -144,10 +144,9 @@ QUICK_STEPS, QUICK_TOKENS = 2, 120                 # a quick explanation (right 
 # once and the chat keeps what it has read. That one keeps the smallest context in view (two sentences about one place need no
 # more) and starts without its picture part; it is offered only where both fit in this Mac's memory together (quick_fits).
 QUICK_CONTEXT = 16384
-# ... at the fastest effort, never set (it is the quick one); "Gründlicher" in its box asks the same once more at the next effort
-# that thinks -- the lowest level of thinking: two lookups of balanced thinking (THINK_BUDGET each) would take a small model a
-# minute or more, most of what thinking brings comes early, and more than that is the chat's work (its bigger model, every effort)
-QUICK_EFFORT, QUICK_AGAIN = "fast", "light"
+# ... always at the fastest effort, never set: a little thinking (Zügig) made two sentences about one place on a small model hardly
+# better, at many times the wait -- what is better for more is the chat (its bigger model, every effort)
+QUICK_EFFORT = "fast"
 QUICK_ROOM_GB = 1                                  # beside its file: its own context and what llama.cpp computes in (the chat's: HEADROOM_GB in fit)
 # ... with only the tools that tell what a place is (QUICK_TOOLS) and a short system text of its own (_system): every token of a
 # request is read before its first word -- the whole set of the conversation (about 8,000 tokens) took a 27B model on a MacBook
@@ -6040,8 +6039,8 @@ class Assistant:
         st["effort"] = body["effort"] if body.get("effort") in EFFORTS else "balanced"     # chosen in the panel, for this question
         quick = body.get("quick") is True                # a quick explanation (right click): at once, read-only, not in a conversation
         ai = self.ai
-        if quick:                                        # ... without thinking -- asked again in its box: a little (QUICK_AGAIN)
-            st = dict(st, effort=QUICK_AGAIN if body.get("again") is True else QUICK_EFFORT, rights=dict(st["rights"], enter_values=False, categorize=False, book=False, rules=False, receipts=False, navigate=False, internet=False))
+        if quick:                                        # ... without thinking (QUICK_EFFORT), whatever the question names
+            st = dict(st, effort=QUICK_EFFORT, rights=dict(st["rights"], enter_values=False, categorize=False, book=False, rules=False, receipts=False, navigate=False, internet=False))
             mid = self.quick_model(st)
             if mid:                                      # on its own model, beside the chat: both answer at once
                 ai, st = self.quicker, dict(st, model=mid, context=QUICK_CONTEXT)
@@ -6409,18 +6408,14 @@ class Assistant:
                 body = dict({"messages": [system] + history + _with_pictures(turn, pictures) if pictures else msgs, "stream": True, "stream_options": {"include_usage": True},
                              "max_tokens": max(st["context"] // 4, min(st["context"] // 2, room)),     # thinking and answer together
                              "cache_prompt": True, "return_progress": True}, **effort)      # (how far it has read: _reading)
-                thinks = quick and not (nudged or st["effort"] == "fast")      # a quick explanation with thinking (its effort set so)
-                if quick and not thinks:
+                if quick:
                     body["max_tokens"] = min(body["max_tokens"], QUICK_TOKENS)
-                elif thinks and "reasoning_budget_tokens" in effort:      # its thinking with a limit, and the answer as short as ever (said: counted below)
-                    body["max_tokens"] = min(body["max_tokens"], effort["reasoning_budget_tokens"] + QUICK_TOKENS + 64)
                 if specs:                                    # in every step, the last one too: the request stays the same from its start
                     body["tools"] = specs                    # (what the model has read is not read anew), and a call is still told apart
                     if last:
                         body["tool_choice"] = "none"
                 text, mind, calls, cut = "", "", {}, False
                 think_n, think_told = 0, None                    # this step's thinking: pieces counted / as llama.cpp reports it
-                said = 0                                         # ... and its words (one token each): a quick explanation that thought ends after QUICK_TOKENS
                 read = -1                                        # how far this step's request is read (percent), as last shown
                 try:
                     for piece in ai.chat(body, job.cancel):
@@ -6446,10 +6441,6 @@ class Assistant:
                         if isinstance(d.get("content"), str) and d["content"]:
                             text += d["content"]
                             job.emit("delta", text=d["content"])
-                            said += 1
-                            if thinks and said >= QUICK_TOKENS:      # (max_tokens counts the thinking too: the answer's own limit is this)
-                                cut = True
-                                break
                         for tc in d.get("tool_calls") or []:
                             if not isinstance(tc, dict):
                                 continue

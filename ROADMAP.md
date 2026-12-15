@@ -310,7 +310,13 @@ anhängen – nie löschen.
   „Ausgewogen“ (4.000 je Schritt, bis zu zwei Schritte) braucht auf einem kleinen Modell eine Minute und mehr – zu lang für einen
   Kasten am Mauszeiger; der größte Gewinn des Nachdenkens kommt früh; reicht „Zügig“ nicht, ist der Chat mit dem größeren Modell
   der bessere nächste Schritt. Die Stufe steht an einer Stelle (`QUICK_AGAIN`). (umgesetzt in 3.18.159: „Gründlicher“ im
-  Kasten, einmal je Erklärung, erst nach einer Antwort) Speicher ist kein
+  Kasten, einmal je Erklärung, erst nach einer Antwort) Wieder geändert (Nutzer, 2026-12-15): Stufen sollen sich wirklich
+  unterscheiden und wirklich besser werden – sonst weglassen; auch die Alternative, Schnell oder Zügig für „Kurz erklären“ in den
+  Einstellungen wählbar zu machen, nur unter dieser Bedingung. Bewertung: Für zwei Sätze über eine Stelle, deren Bezug und
+  Beschreibung mitkommen, bringt kurzes Nachdenken auf einem kleinen Modell kaum bessere Antworten (Nachdenken hilft vor allem
+  bei Rechnen und mehrschrittiger Logik), kostet aber ein Vielfaches an Wartezeit (bis 1.000 Denk-Token je Schritt gegenüber
+  rund 120 Antwort-Token). Deshalb „Gründlicher“ entfernt und keine Einstellung dafür: „Kurz erklären“ immer „Schnell“, mehr nur
+  im Chat. (umgesetzt in 3.18.164) Speicher ist kein
   Problem, Tempo schon – es muss aber auch mit 32 GB Arbeitsspeicher gut funktionieren. Die Denkstufen des Modells (aus, low,
   medium, xhigh) werden weitergegeben: eine vierte Stufe für „low“ (umgesetzt in 3.18.149: „Zügig“). Sichtbar, welches
   Modell gerade antwortet. (umgesetzt in 3.18.147: unter jeder Antwort, neben dem, was neu gelesen wurde) Während er arbeitet,

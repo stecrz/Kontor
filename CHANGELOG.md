@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.164 (2026-12-15 22:36)
+- KI-Assistent: „Gründlicher“ im Kasten von „Kurz erklären“ entfernt – mehr Aufwand gibt es im Chat
+
 ## 3.18.163 (2026-12-15 22:14)
 - Entwicklung: Fahrplan – Hardened Runtime entschieden, unklare Gutschrift im Kontenspiegel offen
 
