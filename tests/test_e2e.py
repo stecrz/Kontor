@@ -13969,7 +13969,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",

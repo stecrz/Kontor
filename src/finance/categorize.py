@@ -440,15 +440,27 @@ def text_words(s: str) -> frozenset:
     return frozenset(sys.intern(w) for w in _LETTERS.findall(_fold(s))) if s else frozenset()
 
 
+# the towns: Germany's cities (100,000 people and more) as banks write them (umlauts as ae or without the dots) -- the place of a
+# card payment, in its text whatever was bought (a town that only one kind of shop of yours names tells the kind by chance);
+# not those that are words as well (Essen, Halle, Siegen, Hagen, Worms)
+PLACES = frozenset("""berlin hamburg muenchen munchen koeln koln frankfurt main stuttgart duesseldorf dusseldorf leipzig dortmund bremen
+    dresden hannover nuernberg nurnberg duisburg bochum wuppertal bielefeld bonn muenster munster mannheim karlsruhe augsburg wiesbaden
+    moenchengladbach monchengladbach gelsenkirchen aachen braunschweig kiel chemnitz magdeburg freiburg krefeld mainz luebeck lubeck
+    erfurt oberhausen rostock kassel potsdam saarbruecken saarbrucken ludwigshafen oldenburg muelheim mulheim osnabrueck osnabruck
+    leverkusen darmstadt heidelberg solingen herne neuss regensburg paderborn ingolstadt offenbach fuerth furth wuerzburg wurzburg ulm
+    heilbronn pforzheim wolfsburg goettingen gottingen bottrop reutlingen erlangen bremerhaven koblenz remscheid trier recklinghausen
+    jena moers salzgitter guetersloh gutersloh hildesheim hanau kaiserslautern cottbus schwerin esslingen ludwigsburg gera iserlohn
+    dueren duren tuebingen tubingen flensburg zwickau giessen ratingen""".split())
+
 # the bank's words: the parts of SEPA's references and what a bank writes about how it was paid -- in many texts of every
 # category, never a reason for one (the words of a category's name are looked for apart: Bargeld is one)
 STOP = frozenset("eref mref cred svwz abwa abwe kref iban bic sepa lastschrift basislastschrift sammellastschrift kartenzahlung "
                  "girocard debitk debit visa mastercard maestro kartennr folgenr verfalld terminal datum uhr ueberweisung "
                  "dauerauftrag gutschrift einzug notprovided mandat mandatsreferenz glaeubiger glaeubigerid referenz "
-                 "kundennr kundennummer zahlung umsatz buchung end ref "
+                 "kundennr kundennummer zahlung umsatz buchung end ref kauf einkauf vielen dank fuer ihren "
                  # (and the months: "Miete Mai", "Lohn Mai", "Beitrag Mai" -- in texts of every category alike)
                  "januar februar maerz marz april mai juni juli august september oktober november dezember "
-                 "jan feb mrz apr jun jul aug sep sept okt nov dez".split())
+                 "jan feb mrz apr jun jul aug sep sept okt nov dez".split()) | PLACES
 
 
 def _all_words(t: Tx) -> frozenset:

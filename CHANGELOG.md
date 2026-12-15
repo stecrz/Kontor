@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.158 (2026-12-15 17:38)
+- Immobilien: Beleihungsquote und Eigenkapital aus den auf den Cent gerundeten Beträgen
+- Kategorisieren: Städte und Wörter der Kartenzahlung sind nie ein Grund für einen Vorschlag; empfohlene Kategorien passen auf dem iPhone in ihre Karte
+- Buchungsregeln: als Gegenstück einer Überweisung zuerst die Gutschrift, die das Konto des Zahlers nennt
+- Filter: das Feld bleibt am Knopf, auch wenn sich die Seite beim Öffnen verschiebt
+- Navigation: Zurück und Vor in Safari bringen jede Seite an ihre Stelle; die Übersicht ohne Adresse verwirft „Vor“ nicht mehr
+- Bilanz: ein Bezug auf eine Kennzahl klappt die Kennzahlen auf
+
 ## 3.18.157 (2026-12-15 16:59)
 - Dokumente: am iPhone eine Datei aus iCloud Drive wählen – Kontor verknüpft dieselbe Datei auf dem Mac (mit Face ID)
 - Dokumente: abgelehnte Verknüpfung speichert nichts mehr

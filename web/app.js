@@ -384,7 +384,7 @@ document.addEventListener('click', e => {
 // arrows and keys; each entry carries its step's id), the app in a list of its own (‹ › before the title, ⌘[ ⌘], the Mac app's
 // menu "Gehe zu"): no step there in the browser's history. route() asks navArrive which step its address is. The list holds
 // filters (search words): emptied with the lock (wipeParts, but the counter -- an id is never given twice in one page's life).
-const NAV = {list: [], i: -1, n: 0, to: null, back: null, shown: null, at: null, undo: null, run: Math.random().toString(36).slice(2, 8)};
+const NAV = {list: [], i: -1, n: 0, to: null, back: null, shown: null, at: null, undo: null, pop: null, run: Math.random().toString(36).slice(2, 8)};
 // (a browser tab: the place is Kontor's to set -- the browser's own would scroll the page left to the entry gone to, before
 // route() can note where it stood)
 if (!APP_MODE) try { history.scrollRestoration = 'manual'; } catch (e) { /* (older browsers: theirs) */ }
@@ -452,6 +452,9 @@ histPlace(); NARROW.addEventListener('change', histPlace);
 // (navStay, or the entry of the step drawn): nothing to draw -- the page keeps what was typed.
 window.addEventListener('popstate', () => {
   if (APP_MODE) return;
+  // where the page stood: Safari (WebKit) scrolls it to the place it had at the entry gone to before the hashchange comes, also
+  // with scrollRestoration 'manual' -- route() takes this, not where the page then stands (a night of 3.18.146)
+  NAV.pop = {y: pageY(), h: location.hash, at: performance.now()};
   const same = (history.state || {}).kontorNav === (NAV.list[NAV.i] || {}).id;
   if (NAV.undo && NAV.undo.from === location.hash) NAV.undo = null;          // (no hashchange follows)
   if (!same && NAV.at !== null && location.hash === NAV.at) route();
@@ -6013,19 +6016,39 @@ function fpopWatch(d) {
 // row went above the whole row, under the bar on top
 function fpopPlace(d) {
   const p = $('.fpop-p', d), sm = $('summary', d); if (!p || !sm) return;
-  d.classList.remove('up'); p.style.maxHeight = p.style.top = p.style.bottom = p.style.left = '';
-  const s = sm.getBoundingClientRect(), bar = $('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+  // measured as it stands, its button and the row it is put against at once: undone first, its old place could make the page
+  // longer -- at the page's end the page moved under it then, and the two were measured apart (a night of 3.18.146: 18 px, the
+  // panel over its button on the iPhone). Its own height: all of it (scrollHeight), whatever room it was given before
+  const o = p.offsetParent, s = sm.getBoundingClientRect(), ot = o && o !== d ? o.getBoundingClientRect().top + o.clientTop : 0;
+  const bar = $('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
   FPOP_AT.set(d, s.top);
-  const below = innerHeight - s.bottom - 14, above = s.top - top - 14, h = p.offsetHeight, o = p.offsetParent, up = h > below && above > below;
-  if (h > below) p.style.maxHeight = Math.max(120, Math.floor(Math.max(above, below))) + 'px';
+  const below = innerHeight - s.bottom - 14, above = s.top - top - 14, h = p.scrollHeight + p.offsetHeight - p.clientHeight, up = h > below && above > below;
+  const room = h > below ? Math.max(120, Math.floor(Math.max(above, below))) : 0;
+  p.style.maxHeight = room ? room + 'px' : '';
   if (!o || o === d) {          // at its button's left edge, moved left as far as it would stand out of the window on the right
-    d.classList.toggle('up', up);
+    d.classList.toggle('up', up); p.style.top = p.style.bottom = p.style.left = '';
     const r = p.getBoundingClientRect(), out = r.right - (document.documentElement.clientWidth - 12);
     if (out > 0) p.style.left = Math.round(Math.max(-out, 12 - r.left)) + 'px';
     return;
   }
-  p.style.bottom = 'auto';
-  p.style.top = Math.round((up ? s.top - 6 - p.offsetHeight : s.bottom + 6) - (o.getBoundingClientRect().top + o.clientTop)) + 'px';
+  d.classList.remove('up'); p.style.bottom = 'auto'; p.style.left = '';
+  p.style.top = Math.round((up ? s.top - 6 - Math.min(h, room || h) : s.bottom + 6) - ot) + 'px';
+  if (!FPOP_FRAME) FPOP_FRAME = requestAnimationFrame(fpopTrack);
+}
+// ... and wherever it is not at its button after all (its button moved or grew within that row -- its lines drawn anew; the page
+// moved by the placing itself): no size changes for the watch above -- looked at each frame while one is open, placed again
+// (a few times in a row at most: what does not settle is left as it is) (a night of 3.18.146: the panel over its button, iPhone)
+const FPOP_TRIES = new WeakMap(); let FPOP_FRAME = 0;
+function fpopOff(d) {
+  const p = $('.fpop-p', d), sm = $('summary', d), o = p && p.offsetParent; if (!o || o === d || !sm || !p.style.top) return 0;
+  const s = sm.getBoundingClientRect(), r = p.getBoundingClientRect();
+  return d.classList.contains('up') ? r.bottom - (s.top - 6) : r.top - (s.bottom + 6);
+}
+function fpopTrack() {
+  FPOP_FRAME = 0; const open = $$('details.fpop[open]'); if (!open.length) return;
+  open.forEach(d => { const n = FPOP_TRIES.get(d) || 0;
+    if (Math.abs(fpopOff(d)) < 1) FPOP_TRIES.set(d, 0); else if (n < 5) { FPOP_TRIES.set(d, n + 1); fpopPlace(d); } });
+  if (!FPOP_FRAME) FPOP_FRAME = requestAnimationFrame(fpopTrack);
 }
 window.addEventListener('resize', () => $$('details.fpop[open]').forEach(fpopPlace));
 // ... placed the moment it opens: the toggle event comes a task later -- a frame where it stood below the window unplaced, and a
@@ -8462,9 +8485,12 @@ const KB_RO = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize
 function kbFit() {
   const card = $('details.kb'), tb = card && $('.kb-table', card); if (!tb || !card.open) return;
   if (tb.dataset.fit === String(card.clientWidth)) return;
-  tb.classList.remove('kb-tight');
+  tb.classList.remove('kb-tight', 'kb-break');
   const cs = getComputedStyle(card), room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   tb.classList.toggle('kb-tight', tb.getBoundingClientRect().width > room + 0.5);
+  // still wider: its longest words side by side are more than the card (Krankenversicherung beside Grunderwerbsteuer on the
+  // iPhone, a night of 3.18.146) -- the names may break inside a word, only then
+  tb.classList.toggle('kb-break', tb.getBoundingClientRect().width > room + 0.5);
   tb.dataset.fit = String(card.clientWidth);
 }
 // an account money can go into without a counter-booking there: an asset (a depot, a pension plan, a participation, a
@@ -9618,8 +9644,12 @@ async function route() {
     else if (!confirm(t('ungespeicherte_aenderungen_verwerfen'))) { NAV.to = null; navStay(DIRTY.hash || '#overview'); return; }          // (the step stays: back or forward not taken)
     DIRTY.on = false;
   }
+  // no address (Kontor opened as such): the overview's, in this very entry -- the menu's "Übersicht" then goes to the same
+  // address (no new entry in the browser's history, which would drop the steps forward that Kontor still keeps -- a night of 3.18.146)
+  if (!location.hash && !APP_MODE) try { history.replaceState(history.state, '', '#overview'); } catch (e) { /* (too often: Safari) */ }
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
-  const y0 = pageY();
+  const pop = NAV.pop; NAV.pop = null;
+  const y0 = pop && pop.h === location.hash && performance.now() - pop.at < 1500 ? pop.y : pageY();
   freePlace();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';
@@ -11531,8 +11561,9 @@ async function asMark(mark) {
   const vague = !hit || hidden || !hit.exact && !isRow;          // nothing, or only something that sounds alike
   if (vague && (S.tab === 'cashflow' || S.tab === 'planning') && cfLevel() < 3) {          // the table opened all the way, then looked for again
     S[S.tab === 'planning' ? 'planEbene' : 'cfEbene'] = 3; S.cfTog = {}; await route(); hit = asFind(mark.text, mark.column);
-  } else if (vague && S.tab === 'balance' && B() && B().balance.rows.some(r => r.group && !(S.posOpen || {})[r.role])) {          // an account: the positions opened
-    S.posOpen = S.posOpen || {}; B().balance.rows.forEach(r => { if (r.group) S.posOpen[r.role] = true; }); await route(); hit = asFind(mark.text, mark.column);
+  } else if (vague && S.tab === 'balance' && B() && (B().balance.rows.some(r => r.group && !(S.posOpen || {})[r.role])
+             || (Object.keys((B().balance.equity_ratio || {}).months || {}).length && !(S.posOpen || {})._kennzahlen))) {          // an account: the positions opened -- a key figure (Eigenkapitalquote): those under net worth too (a night of 3.18.146)
+    S.posOpen = S.posOpen || {}; B().balance.rows.forEach(r => { if (r.group) S.posOpen[r.role] = true; }); S.posOpen._kennzahlen = true; await route(); hit = asFind(mark.text, mark.column);
   }
   $$('.as-mark').forEach(x => x.classList.remove('as-mark'));
   clearTimeout(AS.markT);

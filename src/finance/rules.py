@@ -845,7 +845,7 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
     for v in booked.values():
         v.sort(key=lambda t: (t.booking_date, t.id))
     days_of = {k: [t.booking_date for t in v] for k, v in booked.items()}
-    cand, seen_pair = [], set()
+    cand, seen_pair, back = [], set(), set()                         # back: pairs whose credit names the payment's account too
     for (u, k), txs in booked.items():
         for t in txs:
             p = own.get(iban(t))
@@ -860,8 +860,12 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
                 key = (min(t.id, o.id), max(t.id, o.id))
                 if key not in seen_pair:
                     seen_pair.add(key); cand.append((abs(gap), key[0], key[1], t, o))
+                if own.get(iban(o)) == u:
+                    back.add(key)
     # payments of one amount between the same two accounts arrive in their order: each credit to the oldest payment still open
-    # within the days (as an open item is settled, the oldest first) -- with one of two credits there, the first payment's
+    # within the days (as an open item is settled, the oldest first) -- with one of two credits there, the first payment's;
+    # first the pairs whose two ends name each other, then the rest (as the balance sheet: a credit of that amount without
+    # the payer's IBAN, in between, is not taken for the payment's)
     group: Dict[Tuple[str, str, int], List[Tuple[Tx, Tx]]] = {}
     for _, _, _, t, o in cand:
         s_, u_ = (t, o) if t.amount < 0 else (o, t)
@@ -872,10 +876,14 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
         pairs_ = group[k]
         ok = {(s_.id, u_.id) for s_, u_ in pairs_}
         outs = sorted({s_.id: s_ for s_, _ in pairs_}.values(), key=lambda t: (t.booking_date, t.id))
-        for u_ in sorted({u_.id: u_ for _, u_ in pairs_}.values(), key=lambda t: (t.booking_date, t.id)):
-            s_ = next((s_ for s_ in outs if s_.id not in used and (s_.id, u_.id) in ok), None)
-            if s_ is not None:
-                used.update((s_.id, u_.id)); transfers.append((s_, u_))
+        for named in (True, False):
+            for u_ in sorted({u_.id: u_ for _, u_ in pairs_}.values(), key=lambda t: (t.booking_date, t.id)):
+                if u_.id in used:
+                    continue
+                s_ = next((s_ for s_ in outs if s_.id not in used and (s_.id, u_.id) in ok
+                           and (not named or (min(s_.id, u_.id), max(s_.id, u_.id)) in back)), None)
+                if s_ is not None:
+                    used.update((s_.id, u_.id)); transfers.append((s_, u_))
     by_leg: Dict[Tuple[str, int], List[Tuple[Tx, Tx]]] = {}           # (side, cents of the leg there) -> (that leg, the far one)
     for s, u in transfers:
         for leg, far in ((s, u), (u, s)):

@@ -39,7 +39,11 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      15496745,                    # night of 3.18.97 (rule worlds): a booking by hand before "Buchen ab" held its waiting counterpart back no longer -- mirrored, then twice
                      399974651,                   # night of 3.18.97 (data worlds): a category with " / " in its name booked by hand -- written as MoneyMoney writes it, the walk expected Kontor's
                      636136516,                   # night of 3.18.97 (suggestions): the home town in 12 of 52 counterparties counted as rare -- a reason
-                     677861055, 743276562]        # night of 3.18.97 (suggestions): four sure ones wrong, each a booking the world put aside by chance
+                     677861055, 743276562,        # night of 3.18.97 (suggestions): four sure ones wrong, each a booking the world put aside by chance
+                     689917160,                   # night of 3.18.146 (property calculation): the LTV from the debt before its rounding to the cent -- a ten-thousandth off the one shown
+                     615027881,                   # night of 3.18.146 (property calculation): an IRR of −99.98 % -- the test's own check reached −100 %
+                     561853769,                   # night of 3.18.146 (suggestions): a city, then "Kauf" of the card payments' text taken as the reason
+                     630483385]                   # night of 3.18.146 (rule worlds): a small credit without an account taken as the transfer's counterpart
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

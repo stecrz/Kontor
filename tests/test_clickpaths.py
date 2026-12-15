@@ -95,6 +95,10 @@ FOUND_CLICKS += [698758319, 181361988, 301284737, 264111750, 950949023]     # 3.
 FOUND_CLICKS += [58409816, 960437793, 522754222, 335551980, 33017921, 231945825]     # 3.18.84 (the night of 3.18.48): "Empfohlene
                                 # Kategorien" beside the assistant wider than its card; a name its own box cuts with "…" taken as under
                                 # its cell (WebKit, fixed in 3.18.80); a filter's panel pushed out of the window as the page moved (3.18.74)
+FOUND_CLICKS += [574487222, 232733757, 413543412, 992134968]     # 3.18.157 (the night of 3.18.146): a filter's panel left its
+                                # button as the page grew while it opened (iPhone); back and forward in Safari -- each page at its place, the
+                                # overview without an address added a step; "Empfohlene Kategorien" wider than its card; a key figure of the
+                                # balance referred to while the key figures were folded
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -455,7 +459,8 @@ LAYOUT = r"""(() => {
   // text's range reaches on, under the next cell -- a night, 3.18.78: a bold name on the iPhone)
   const box = (el, own) => { for (let a = own ? el : el.parentElement; a && a !== document.body && a !== de; a = a.parentElement) {
     const s = cs(a); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
-    const b = a.getBoundingClientRect(), l = b.left + a.clientLeft, t = b.top + a.clientTop; return [l, t, l + a.clientWidth, t + a.clientHeight]; } return null; };
+    const b = a.getBoundingClientRect(), l = b.left + a.clientLeft, t = b.top + a.clientTop;          // (clientWidth/-Height are whole pixels: the edge where it really ends -- a night of 3.18.146: 432 for 431.67)
+    return [l, t, Math.min(l + a.clientWidth, b.right - parseFloat(s.borderRightWidth)), Math.min(t + a.clientHeight, b.bottom - parseFloat(s.borderBottomWidth))]; } return null; };
   const cand = new Map(leaves);
   for (const el of document.querySelectorAll('button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]')) if (!cand.has(el)) cand.set(el, null);
   const seen = new Set();
@@ -589,8 +594,18 @@ class Walk:
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
         pg.on("pageerror", lambda e: self.errors.append("Skriptfehler: %s" % e))
-        pg.on("console", lambda m: self.errors.append("Konsole: %s%s" % (m.text, " – " + (m.location or {}).get("url", "") if "Failed to load" in m.text else "")) if m.type == "error" else None)
+        pg.on("console", self._console)
         pg.on("dialog", self._dialog)
+
+    def _console(self, m):
+        """An error in the console is one -- not the service's question whether to make the receipts folder that is not there
+        yet (409 with confirm_folder, asked in a dialog then; the browser names every such answer: a night of 3.18.146)."""
+        if m.type != "error":
+            return
+        url = (m.location or {}).get("url", "") if "Failed to load" in m.text else ""
+        if "status of 409" in m.text and re.search(r"/api/receipts/(upload|open|export)$", url):
+            return
+        self.errors.append("Konsole: %s%s" % (m.text, " – " + url if url else ""))
 
     # -- helpers ----------------------------------------------------------------------------------------------------------
     def _dialog(self, d):
@@ -1157,8 +1172,9 @@ class Walk:
             if (r.top < top - 0.5) bad.push('oben unter der Leiste ' + Math.round(r.top) + ' < ' + Math.round(top));
             if (r.bottom > innerHeight + 0.5) bad.push('unten aus dem Fenster ' + Math.round(r.bottom) + ' > ' + innerHeight);
             const gap = r.top >= s.bottom - 0.5 ? r.top - s.bottom : s.top - r.bottom; if (Math.abs(gap - 6) > 1.5) bad.push('nicht an seinem Knopf (Abstand ' + Math.round(gap) + ')');
+            const rad = parseFloat(getComputedStyle(p).borderTopLeftRadius) || 0, corner = (x, y) => (x < r.left + rad || x > r.right - rad) && (y < r.top + rad || y > r.bottom - rad);          // (its rounded corners: the page behind -- a night of 3.18.146)
             for (let y = Math.max(r.top, top) + 3; y < Math.min(r.bottom, innerHeight) - 3; y += 18) for (let x = Math.max(r.left, 0) + 3; x < Math.min(r.right, innerWidth) - 3; x += 26) {
-                const e = document.elementFromPoint(x, y); if (e && !p.contains(e) && !e.closest('#toast, #drawer, #assist, .side, #find-bar, .as-pop, #ctx, .dlg-back, #cf-mpick, [id$="-tip"], [role="tooltip"]')) { bad.push('verdeckt bei ' + Math.round(x) + ',' + Math.round(y) + ' von ' + (e.id || e.className || e.tagName)); return bad; } }
+                const e = corner(x, y) ? null : document.elementFromPoint(x, y); if (e && !p.contains(e) && !e.closest('#toast, #drawer, #assist, .side, #find-bar, .as-pop, #ctx, .dlg-back, #cf-mpick, [id$="-tip"], [role="tooltip"]')) { bad.push('verdeckt bei ' + Math.round(x) + ',' + Math.round(y) + ' von ' + (e.id || e.className || e.tagName)); return bad; } }
             return bad; }""", k)
         for x in out or []:
             self.problem("Filter %s: %s" % (k, x))
@@ -1332,12 +1348,15 @@ class Walk:
         path = self.js("""(() => { const el = document.querySelector('[data-cp]'), p = [];
             for (let a = el; a && a.id !== 'main'; a = a.parentElement) p.unshift(a.tagName.toLowerCase() + ':nth-child(' + ([...a.parentElement.children].indexOf(a) + 1) + ')');
             return '#main > ' + p.join(' > '); })()""")
+        # the booking of a row that stands for one (its number): Umsätze & Belege draws its rows as they come into view -- the
+        # page made narrower for the panel can draw others in that place
+        booking = self.js("(() => { const r = document.querySelector('[data-cp]').closest('tr[data-dr-row]'); return r ? r.dataset.id || null : null; })()")
         h0 = self.js("location.hash")
         if not self.press("enter" if keys else "click"):
             return
         if self.until(DRAWER_READY, 3):
             self.settle()
-            self.drawer(path, "enter" if keys else "click")
+            self.drawer(path, "enter" if keys else "click", booking)
             return
         if self.js("location.hash") != h0:
             self.note("→ " + self.js("location.hash"))
@@ -1397,12 +1416,12 @@ class Walk:
         self.drawer("#bulk-beleg")
         return True
 
-    def drawer(self, path, how_opened="click"):
+    def drawer(self, path, how_opened="click", booking=None):
         """The side window: inside the window, readable; a folded part opened; closed by Esc, its ✕ or a click beside it -- then
         opened again: it shows what it showed when it was closed."""
         self.count["Seitenfenster"] += 1
         self.check()
-        self.drawer_mark(path)
+        self.drawer_mark(path, booking)
         if self.rnd.random() < 0.4 and self.pick("[...document.querySelectorAll('#drawer details > summary')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))"):
             self.note("aufgeklappt")
             if self.press():
@@ -1440,9 +1459,13 @@ class Walk:
             self.check()
         if self.rnd.random() < 0.5 or not before:
             return
-        if not self.js("p => !!document.querySelector(p)", path):
+        # (the row of its booking, wherever it stands now -- the list draws its rows as they come into view: in its old place
+        # another one, a night of 3.18.146)
+        again = """([p, b]) => { const r = b != null ? [...document.querySelectorAll('#main tr[data-dr-row]')].find(x => x.dataset.id === b) : null;
+            return b != null ? (r ? r.querySelector('td:nth-child(2)') || r : null) : document.querySelector(p); }"""
+        if not self.js("a => !!(%s)(a)" % again, [path, booking]):
             return
-        self.js("p => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); document.querySelector(p).dataset.cp = '1'; }", path)
+        self.js("a => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); (%s)(a).dataset.cp = '1'; }" % again, [path, booking])
         self.note("wieder geöffnet")
         was = self.js("typeof CF !== 'undefined' && CF.armed || ''")
         if not self.press(how_opened):
@@ -1471,15 +1494,17 @@ class Walk:
         self.pg.keyboard.press("Escape")
         self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
 
-    def drawer_mark(self, path):
+    def drawer_mark(self, path, booking=None):
         """What the side window shows is marked on the page, and only that: opened from a row that stands for one thing (a
-        booking, data-dr-row), the whole row with a frame of all its cells -- never the cell clicked."""
-        bad = self.js("""p => { const el = document.querySelector(p), row = el && el.closest('tr[data-dr-row]'), m = [...document.querySelectorAll('.dr-src')];
+        booking, data-dr-row), the whole row with a frame of all its cells -- never the cell clicked; the row of that booking,
+        wherever it stands now."""
+        bad = self.js("""([p, b]) => { const el = document.querySelector(p), m = [...document.querySelectorAll('.dr-src')],
+                row = b != null ? [...document.querySelectorAll('#main tr[data-dr-row]')].find(r => r.dataset.id === b) || null : el && el.closest('tr[data-dr-row]');
             if (m.length > 1) return 'mehrere: ' + m.map(e => e.tagName + '.' + e.className).join(', ');
             if (!row) return '';
             if (m[0] !== row) return m.length ? 'markiert ist ' + m[0].tagName + '.' + m[0].className + ', nicht die Zeile' : 'nichts markiert';
             const td = row.querySelector('td.c-name, td:nth-child(2)');
-            return td && !getComputedStyle(td).boxShadow.includes('inset') ? 'ohne Rahmen' : ''; }""", path)
+            return td && !getComputedStyle(td).boxShadow.includes('inset') ? 'ohne Rahmen' : ''; }""", [path, booking])
         if bad:
             self.problem("die Zeile des Seitenfensters ist nicht markiert (%s)" % bad)
 

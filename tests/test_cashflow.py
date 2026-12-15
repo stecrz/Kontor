@@ -4605,7 +4605,7 @@ class PropertyCalculations(unittest.TestCase):
                         if K[k] is None:
                             continue
                         worth = lambda a: sum(c / (1 + a) ** (i / 12) for i, c in enumerate(cf))
-                        lo, hi = worth(K[k] - 0.0002), worth(K[k] + 0.0002)
+                        lo, hi = worth(max(K[k] - 0.0002, 0.5 ** 12 - 1)), worth(K[k] + 0.0002)      # (not below the lowest rate it looks for: at −100 % money is worth nothing)
                         scale = sum(abs(c) for c in cf)
                         self.assertTrue(lo * hi <= 0 or min(abs(lo), abs(hi)) < 1e-6 * scale, (k, K[k], lo, hi))
                     if K["equity_multiple"] is not None:

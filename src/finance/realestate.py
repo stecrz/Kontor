@@ -536,8 +536,8 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
         ek_rendite = round(vermoegensaufbau / basis, 4) if basis > 0 else None
         cum_vermoegensaufbau += vermoegensaufbau
         cum_cf += cashflow
-        restschuld = rows[-1]["remaining_debt"]
-        wert_y = rows[-1]["value"]
+        restschuld = round(rows[-1]["remaining_debt"], 2)      # (to the cent, as shown: the LTV and the equity from what the page shows)
+        wert_y = round(rows[-1]["value"], 2)
         kapitaldienst = round(-(zins + tilg), 2)
         noi = round(miete + kosten + ruecklage, 2)
         jahre.append({
