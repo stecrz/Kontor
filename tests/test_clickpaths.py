@@ -1693,8 +1693,14 @@ class Walk:
         line = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-think.now summary'))")          # as Claude: time · tokens · what it does
         if line and not re.match(r"^\d+:\d\d(:\d\d)? · (\d[\d.,]* (Token|tokens?) · )?\S", line):
             self.problem("die Zeile, während er nachdenkt, nennt nicht Zeit · Token · was er tut: " + line[:80])
-        if not self.js("!(AS.busy && AS.job && AS.msgs[AS.msgs.length - 1].state === 'run' && IS_LOCAL && ((S.CFG || {}).ui || {}).lock_awake !== false && (AS.open || S.tab === 'assistant')) || asAwake()"):
-            self.problem("der Assistent arbeitet offen am Mac, und Kontor sperrt trotzdem nach der eingestellten Zeit")          # (no idle lock while it works)
+        # nobody touched anything for long: what the page asks counts as nothing -- the answer at work neither (Kontor locks after its
+        # minutes; the answer goes on locked)
+        if self.js("""async () => { const keep = [USER_ACT, window.fetch]; let h = null;
+              window.fetch = (u, o) => { if (String(u).includes('/api/status')) h = Object.assign({}, (o || {}).headers); return keep[1](u, o); };
+              USER_ACT = Date.now() - 120000;
+              try { await api('/api/status'); } catch (e) {} finally { window.fetch = keep[1]; USER_ACT = Math.max(USER_ACT, keep[0]); }
+              return !!h && h['X-Kontor-Background'] !== '1'; }"""):
+            self.problem("der Assistent arbeitet, und Kontor zählt das als Arbeiten – die Sperre nach der eingestellten Zeit bliebe aus")
         self.leave_running(secs)
         if self.stop_it():
             if self.settle():

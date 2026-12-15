@@ -5498,9 +5498,10 @@ class DemoTests(_AppBase):
         self.assertTrue(MA.assistant_mod.settings(d.config)["rights"]["remote"])
         cfg = copy.deepcopy(self.app.config); cfg["assistant"]["rights"]["remote"] = False; cfg["ui"]["remote_read_only"] = False; cfg["ui"]["lock_awake"] = False
         self.app.config = MA.merged_config(cfg)
+        self.assertNotIn("lock_awake", self.app.config["ui"])                    # (an old setting: dropped)
         d.follow_real()                                                          # (what the watch does every half minute)
         self.assertFalse(MA.assistant_mod.settings(d.config)["rights"]["remote"]); self.assertFalse(d.remote_readonly())
-        self.assertIs(d.config["ui"]["lock_awake"], False)                       # (no idle lock while the assistant works: as the real one says)
+        self.assertNotIn("lock_awake", d.config["ui"])                           # (no idle lock held off while the assistant works: gone)
         self.assertTrue(d.assistant.settings()["rights"]["internet"])
         d.assistant._log_web({"what": "search", "query": "Leitzins Eurozone", "source": "ecb", "tier": 1}, "erfundener Grund", "c1", "done")
         real = [c for c in self.app.store.load(MA.assistant_mod.CHANGES_FILE, []) if c.get("kind") == "web"]

@@ -340,6 +340,7 @@ def merged_config(cfg: Optional[dict]) -> dict:
     for k, v in cfg.items():
         if k not in out:
             out[k] = v
+    out["ui"].pop("lock_awake", None)                    # (gone: no idle lock held off while the assistant works -- it goes on locked)
     for i, b in enumerate(out["areas"]):
         b.setdefault("id", "b%d" % (i + 1))
         b.setdefault("name", "Bereich %d" % (i + 1))

@@ -317,6 +317,10 @@ anhängen – nie löschen.
   ist – ein offener Mac ohne Aufsicht ist kein Gewinn an Sicherheit, und der Assistent rechnet hinter der Sperre genauso). Kontor
   hält nur den Ruhezustand auf, solange eine Antwort läuft (macOS' caffeinate -i): im Ruhezustand stünde das Modell still – auf
   vielen MacBooks schläft das System sonst kurz nach dem Ausgehen des Bildschirms ein; zugeklappt schläft der Mac trotzdem. (umgesetzt in 3.18.143)
+  Zurückgenommen (Nutzer, 2026-12-15): die Ausnahme von der automatischen Sperre. Grund: Eine laufende Antwort braucht sie nicht –
+  sie läuft gesperrt weiter und steht nach der Anmeldung wieder da –, die Ausnahme brachte nur weniger Sicherheit: Kontor stand
+  offen, solange der Assistent arbeitete, und wie lange, hing davon ab, wie früh der Mac selbst sperrt. Kontor sperrt wieder nach
+  der eingestellten Zeit, auch während er arbeitet; das Wachhalten des Macs (caffeinate) bleibt. (umgesetzt in 3.18.155)
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.155 (2026-12-15 16:07)
+- Zugang: Kontor sperrt nach der eingestellten Zeit auch, während der KI-Assistent arbeitet – die Antwort läuft gesperrt weiter; Ausnahme entfernt
+
 ## 3.18.154 (2026-12-15 15:53)
 - Historische Kontostände: Text gekürzt
 

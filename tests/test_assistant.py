@@ -8038,10 +8038,10 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
             shutil.rmtree(d, ignore_errors=True)
 
-    def test_no_idle_lock_while_it_works(self):
-        """The assistant at work in its open panel at the Mac counts as working in Kontor: no idle lock while it answers, though
-        nobody touches anything -- the panel closed (or the setting off), Kontor locks after its minutes as ever; waiting for a
-        click on a card it does not work. (Locked all the same, the answer goes on: test_a_running_answer_is_never_lost.)"""
+    def test_the_idle_lock_holds_while_it_works(self):
+        """An answer at work is no activity in Kontor: nobody touches anything, Kontor locks after its minutes -- the panel open
+        beside the page or as its own page, at the Mac -- and the answer goes on locked (back after signing in:
+        test_a_running_answer_is_never_lost). There is no setting that holds the lock off any more (an old one is dropped)."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -8073,29 +8073,20 @@ class Browser(unittest.TestCase):
                 if pg.is_visible("#login-pw2"):
                     pg.fill("#login-pw2", "sehr-geheimes-passwort")
                 pg.click("#login-btn"); T.wait_shell(pg)
-                self.assertFalse(pg.evaluate("asAwake()"))                                   # nothing runs
+                self.assertEqual(pg.evaluate("typeof asAwake"), "undefined")                 # (what held the lock off: gone)
                 pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                 pg.fill("#as-in", "muse 30"); pg.keyboard.press("Enter")
                 until(pg, "!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')")
-                self.assertTrue(pg.evaluate("asAwake()"))
-                # what holds it off, each on its own: the setting, the panel, a card waiting for the click, Kontor in a browser elsewhere
-                for off in ("S.CFG.ui.lock_awake = false", "AS.open = false", "AS.msgs[AS.msgs.length - 1].parts.push({k: 'batch', state: 'ask'})", "IS_LOCAL = false"):
-                    self.assertFalse(pg.evaluate("(() => { S.CFG.ui = S.CFG.ui || {}; const keep = [S.CFG.ui.lock_awake, AS.open, AS.msgs[AS.msgs.length - 1].parts.length, IS_LOCAL]; %s; "
-                                                 "const r = asAwake(); S.CFG.ui.lock_awake = keep[0]; AS.open = keep[1]; AS.msgs[AS.msgs.length - 1].parts.length = keep[2]; IS_LOCAL = keep[3]; return r; })()" % off), off)
-                self.assertTrue(pg.evaluate("asAwake()"))
-                self.assertTrue(pg.evaluate("(() => { const k = [AS.open, S.tab]; AS.open = false; S.tab = 'assistant'; const r = asAwake(); AS.open = k[0]; S.tab = k[1]; return r; })()"))      # (its own page)
-                # nobody touches anything for long: the session lives on while it works (a few seconds stand for the minutes)
+                self.assertFalse(pg.is_visible("#e-sperre-ki"))
+                # nobody touches anything for long (a few seconds stand for the minutes), the panel open at the Mac -- the page's
+                # questions about the answer (every second) count as nothing, Kontor locks
                 app.sessions.idle = 3
                 pg.evaluate("USER_ACT = Date.now() - 120000")
-                pg.wait_for_timeout(5000)
-                self.assertEqual(app.sessions.active(), 1)
-                self.assertFalse(pg.is_visible("#login-pw"))
-                # the panel closed: the answer works on, Kontor locks as ever
-                pg.evaluate("asShow(false); USER_ACT = Date.now() - 120000")
-                self.assertFalse(pg.evaluate("asAwake()"))
                 until(pg, "!!document.querySelector('#login-pw') && document.querySelector('#login-pw').offsetParent !== null", 20)
                 self.assertEqual(app.sessions.active(), 0)
                 self.assertFalse(app.assistant.job.done)                                   # (locked, the answer goes on)
+                # an old setting that held it off is dropped, wherever it comes from
+                self.assertNotIn("lock_awake", MA.merged_config(dict(app.config, ui=dict(app.config["ui"], lock_awake=True)))["ui"])
                 self.assertEqual(errors, [])
                 b.close()
         finally:

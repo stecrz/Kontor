@@ -1128,7 +1128,7 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(code, 200, r)
         self.assertEqual(self.app.config["schedule"]["interval_minutes"], 47)
         self.assertIsNone(self.app.config["ui"].get("remote_read_only")); self.assertNotEqual(self.app.config["ui"].get("lock_minutes"), 999)      # (the old switch: never set from there)
-        self.assertNotIn("lock_awake", self.app.config["ui"])                         # (the lock while the assistant works: only at the Mac)
+        self.assertNotIn("lock_awake", self.app.config["ui"])                         # (an old setting: never taken, from nowhere)
         self.assertTrue(self.app.remote_changes())
         for change in ({"receipts": dict(cfg.get("receipts") or {}, folder="/")}, {"updates": {"repo": "someone/else"}},
                        {"ui": dict(cfg["ui"], port=9999)}):

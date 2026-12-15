@@ -2153,8 +2153,6 @@ const I18N = {
 "automatische_sperre":["Automatische Sperre", "Automatic lock"],
 "nach_2":["nach", "After"],
 "minuten_ohne_aktivitaet":["Minuten ohne Aktivität", "minutes of inactivity"],
-"nicht_solange_ki_arbeitet":["nicht, solange der KI-Assistent offen ist und arbeitet", "not while the AI assistant is open and working"],
-"h_lock_awake":["Solange der KI-Assistent offen ist (Seitenleiste oder eigene Seite) und an einer Antwort arbeitet, zählt das wie Arbeiten in Kontor: keine automatische Sperre – auch wenn er eine Stunde nachdenkt. Wartet er auf deinen Klick, sperrt Kontor wie sonst. Gesperrt arbeitet er trotzdem weiter. Nur am Mac.", "While the AI assistant is open (side panel or its own page) and working on an answer, it counts as working in Kontor: no automatic lock – even if it thinks for an hour. When it waits for your click, Kontor locks as usual. Locked, it works on all the same. Only on the Mac."],
 "am_mac_mit_touch_id":["Am Mac mit Touch ID entsperren{0}", "Unlock with Touch ID on the Mac{0}"],
 "adresse_0":["Adresse {0}", "Address {0}"],
 "127_0_0_1_oder":["127.0.0.1 oder Tailscale-Adresse 100.x.y.z", "127.0.0.1 or Tailscale address 100.x.y.z"],
