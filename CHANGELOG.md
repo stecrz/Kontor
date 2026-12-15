@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.154 (2026-12-15 15:53)
+- Historische Kontostände: Text gekürzt
+
 ## 3.18.153 (2026-12-15 15:26)
 - Dokumente: verschobene oder umbenannte Dateien findet Kontor selbst wieder – auch in iCloud Drive vom iPhone aus, ohne Programm im Hintergrund
 - Dokumente: nicht mehr auffindbare Dateien sind als „nicht gefunden“ markiert
