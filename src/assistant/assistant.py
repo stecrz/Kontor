@@ -110,7 +110,7 @@ def auto_context(ram: int) -> int:
 RIGHTS = ("figures", "transactions", "help", "page", "navigate", "enter_values", "categorize", "book", "rules", "receipts", "internet", "remote")
 READ_RIGHTS = ("figures", "transactions", "page")    # one switch in the settings: reading your data
 SPEECH_STARTS = ("early", "click")                 # the speech model starts at once (with the model, when the assistant opens) or with the click on the microphone
-DEFAULTS: Dict[str, Any] = {"enabled": False, "model": "", "speech": "", "speech_start": "", "speech_filter": True, "context": auto_context(physical_ram()), "context_auto": True,
+DEFAULTS: Dict[str, Any] = {"enabled": False, "model": "", "quick_model": "", "quick_effort": "fast", "speech": "", "speech_start": "", "speech_filter": True, "context": auto_context(physical_ram()), "context_auto": True,
                             "idle_minutes": 30, "sandbox": "strict", "save_chats": True, "check_mode": "daily", "auto_update": True,
                             "rights": {"figures": True, "transactions": True, "help": True, "page": True, "navigate": True,
                                        "enter_values": True, "categorize": True, "book": True, "rules": True, "receipts": True, "internet": False, "remote": False}}       # changes: each one only with your click on the card
@@ -140,6 +140,11 @@ WAITING_SHOWN = 30                                 # get_auto_bookings: waiting 
 MAX_STEPS = 10                                     # tool rounds per question
 DRIVERS_DEPTH = 2                                  # get_net_worth_drivers follows participations that many areas down
 QUICK_STEPS, QUICK_TOKENS = 2, 120                 # a quick explanation (right click): one lookup at most, an answer of two short sentences
+# ... answered by the model of the chat, or by a second one chosen for it (quick_model) that runs beside it: then both answer at
+# once and the chat keeps what it has read. That one keeps the smallest context in view (two sentences about one place need no
+# more) and starts without its picture part; it is offered only where both fit in this Mac's memory together (quick_fits).
+QUICK_CONTEXT = 16384
+QUICK_ROOM_GB = 1                                  # beside its file: its own context and what llama.cpp computes in (the chat's: HEADROOM_GB in fit)
 # ... with only the tools that tell what a place is (QUICK_TOOLS) and a short system text of its own (_system): every token of a
 # request is read before its first word -- the whole set of the conversation (about 8,000 tokens) took a 27B model on a MacBook
 # a minute and more for two sentences
@@ -460,6 +465,8 @@ def settings(config: dict) -> dict:
     out = json.loads(json.dumps(DEFAULTS))
     out["enabled"] = raw.get("enabled") is True
     out["model"] = raw["model"][:200] if isinstance(raw.get("model"), str) else ""
+    out["quick_model"] = raw["quick_model"][:200] if isinstance(raw.get("quick_model"), str) else ""      # "": the model of the chat explains
+    out["quick_effort"] = raw["quick_effort"] if raw.get("quick_effort") in EFFORTS else DEFAULTS["quick_effort"]
     out["speech"] = raw["speech"] if raw.get("speech") in SPEECH_IDS else ""          # "": the most accurate one on this Mac
     out["speech_start"] = raw["speech_start"] if raw.get("speech_start") in SPEECH_STARTS else ""          # "": by the memory of this Mac
     # the microphone with the system's filters for speech (echo, noise, level: on a Mac it then hears only after about two
@@ -489,6 +496,17 @@ def stored(st: dict) -> dict:
     out = {k: v for k, v in st.items() if k != "context_auto"}
     out["context"] = 0 if st.get("context_auto") else st["context"]
     return out
+
+
+def quick_fits(have: Dict[str, dict], chat: str, quick: str, ram: int) -> bool:
+    """Whether a second model for quick explanations runs beside the model of the chat on this Mac: both files together -- the
+    chat's with its picture part, the second without (it never gets one), and room for its own context (QUICK_ROOM_GB) -- as
+    one model that still runs ("big" in llm_local.fit: it would swap; two large models on a Mac with 32 GB do not fit)."""
+    a, b = have.get(chat), have.get(quick)
+    if not a or not b:
+        return False
+    size = int(a.get("size") or 0) + (int((a.get("mmproj") or {}).get("size") or 0) if a.get("mmproj_path") else 0) + int(b.get("size") or 0)
+    return fit(size / 2 ** 30 + QUICK_ROOM_GB, None, ram) != "big"
 
 
 def result_room(context: int, web: bool = False) -> int:
@@ -753,9 +771,10 @@ class Assistant:
         peer = app.assistant_peer() if callable(getattr(app, "assistant_peer", None)) else None
         self.peer: Optional["Assistant"] = peer
         if peer is not None:
-            self.ai, self.speech, self.embedder = peer.ai, peer.speech, peer.embedder
+            self.ai, self.quicker, self.speech, self.embedder = peer.ai, peer.quicker, peer.speech, peer.embedder
         else:
             self.ai = LocalAI(os.path.join(app.data_dir, FOLDER), app.data_dir, app.program_dir)
+            self.quicker = LocalAI(os.path.join(app.data_dir, FOLDER), app.data_dir, app.program_dir, role="quick")       # a second model only for quick explanations (quick_model)
             self.speech = LocalAI(os.path.join(app.data_dir, FOLDER), app.data_dir, app.program_dir, role="speech")       # the model that writes down what is dictated
             self.embedder = LocalAI(os.path.join(app.data_dir, FOLDER), app.data_dir, app.program_dir, role="embed")      # the model for finding by meaning
         self.meter = LoadMeter()                         # what the models take of the Mac: measured only while its chart is on screen (load)
@@ -774,6 +793,7 @@ class Assistant:
         self._embed_failed = 0.0                       # when the model for finding by meaning last failed to start
         self.lock = threading.Lock()
         self.job: Optional[Job] = None
+        self.quick_job: Optional[Job] = None           # a quick explanation on the second model: beside the answer of the chat (self.job)
         self.conv: Dict[str, Any] = _new_conv()        # the conversation: with the model (messages) and as the page shows it (turns)
         self.chat_lock = threading.RLock()            # the saved conversations: one change at a time
         self.undo: Dict[str, dict] = {}                # entries made, for "take back" (memory only)
@@ -816,7 +836,7 @@ class Assistant:
 
     def _files_go(self, mid: str) -> None:
         """Files are about to be replaced or removed (a model's, or llama.cpp's: ""): what runs on them ends first."""
-        for other in (self.speech, self.embedder):
+        for other in (self.quicker, self.speech, self.embedder):
             if not mid or other.model == mid:
                 other.stop()
 
@@ -855,7 +875,7 @@ class Assistant:
 
         def loop() -> None:
             try:
-                while self.ai.proc is not None or self.speech.proc is not None or self.embedder.proc is not None:
+                while self.ai.proc is not None or self.quicker.proc is not None or self.speech.proc is not None or self.embedder.proc is not None:
                     time.sleep(WATCH_SECONDS)
                     self._idle_tick()
             except Exception:  # pragma: no cover
@@ -865,10 +885,14 @@ class Assistant:
         threading.Thread(target=loop, name="kontor-ai-idle", daemon=True).start()
 
     def _idle_tick(self) -> None:
-        """One look of the watch: the model that answers ends after the minutes set without a question; the speech model
-        with it when it is ready at once (from its last question or dictation), else after minutes without a dictation."""
+        """One look of the watch: the model that answers ends after the minutes set without a question, the one for quick
+        explanations with it; the speech model with it when it is ready at once (from its last question or dictation), else
+        after minutes without a dictation."""
         idle = self.settings()["idle_minutes"]
         self.ai.idle_check(idle)
+        if self.quicker.proc is not None:                # the model for quick explanations: ready as long as the one that answers is
+            self.quicker.last_used = max(self.quicker.last_used, self.ai.last_used)
+            self.quicker.idle_check(idle)
         self.prime()                                     # (the base changed -- another day, other rights: read anew while idle)
         if not self._indexing:                           # (while notes get their embeddings it is busy, not idle)
             self.embedder.idle_check(idle)
@@ -918,6 +942,7 @@ class Assistant:
                 self.ai.ensure(st["model"], st["context"], st["sandbox"])
                 self._watch()
                 self.speech_warm()
+                self.quick_warm()
                 self.prime()
             except ModelError as e:
                 if self.ai.proc is None and self.ai.state != "error":
@@ -952,6 +977,42 @@ class Assistant:
             return ""
         m = self.ai.models().get(str(st.get("model") or "")) or {}
         return str(m.get("name") or st.get("model") or "")[:60]
+
+    def quick_model(self, st: dict) -> str:
+        """The second model that answers quick explanations: the one chosen (quick_model) where it is loaded, answers questions,
+        is not the model of the chat and fits beside it (quick_fits) -- else "" (the model of the chat explains, as without
+        it). Never in the demo: its quick explanations go to the real Kontor's model of the chat, as its questions do."""
+        mid = str(st.get("quick_model") or "")
+        if not mid or mid == st.get("model") or mid in SPEECH_IDS or mid in EMBED_IDS or self.peer is not None or getattr(self.app, "DEMO", False):
+            return ""
+        return mid if quick_fits(self.ai.models(), str(st.get("model") or ""), mid, physical_ram()) else ""
+
+    def quick_offered(self, st: dict) -> List[dict]:
+        """What the settings offer for quick explanations besides the model of the chat: the models loaded that answer
+        questions and fit beside it, in the list's order ({id, name})."""
+        have, ram = self.ai.models(), physical_ram()
+        order = {c["id"]: i for i, c in enumerate(CATALOG)}
+        mids = sorted((m for m in have if m != st["model"] and m not in SPEECH_IDS and m not in EMBED_IDS and quick_fits(have, st["model"], m, ram)),
+                      key=lambda m: (order.get(m, len(order)), str(have[m].get("name") or have[m].get("file") or m).lower()))
+        return [{"id": m, "name": str(have[m].get("name") or have[m].get("file") or m)[:80]} for m in mids]
+
+    def quick_warm(self) -> None:
+        """Ready at once: the model for quick explanations starts now, in the background, beside the model that answers -- not
+        when none is chosen, it runs already, failed to start (the next quick explanation tries and says why), or the model
+        that answers does not run (it starts with it)."""
+        st = self.settings()
+        mid = self.quick_model(st)
+        q = self.quicker
+        if not st["enabled"] or not mid or self.ai.proc is None or q.state in ("starting", "error") or (q.proc is not None and q.model == mid):
+            return
+
+        def run() -> None:
+            try:
+                q.ensure(mid, QUICK_CONTEXT, st["sandbox"])
+                self._watch()
+            except (ModelError, Cancelled):
+                pass                                     # (said with the next quick explanation)
+        threading.Thread(target=run, name="kontor-ai-quick", daemon=True).start()
 
     def _base(self, st: dict) -> dict:
         """The base package: what every question of a chat starts with -- Kontor's instructions (the system text) and the tools,
@@ -1056,16 +1117,18 @@ class Assistant:
                                 sources=[{"id": k, "label": _web_label(k, None), "tier": v["tier"]} for k, v in web_search.SOURCES.items() if k not in web_search.ASKED_ALWAYS]),
                        speech_state=self.speech.state if self.speech.proc is not None or self.speech.state == "error" else "stopped", **self.chat_stats(),
                        speech_in_use=self.speech_model(), speech_early_auto=self._speech_fits(), context_auto_value=DEFAULTS["context"],
+                       quick_models=self.quick_offered(st), quick_in_use=self.quick_model(st),
+                       quick_error=self.quicker.error if self.quicker.state == "error" and self.quick_model(st) else "",
                        embed_state=self.embedder.state, embed_error=self.embedder.error if self.embedder.state == "error" else "",
                        meaning_work=dict(self._index_work) if self._indexing and self._index_work.get("made") else None,
                        folder=self.ai.base, folder_exists=os.path.isdir(self.ai.base))          # llama.cpp and every model (also for dictating)
         return out
 
     def load(self) -> dict:
-        """What the running models (answering, dictating, finding by meaning) take of the Mac right now: processor (share of all
+        """What the running models (answering, quick explanations, dictating, finding by meaning) take of the Mac right now: processor (share of all
         cores), graphics chip (all programs together), memory -- for the chart under Settings -> Assistant, asked only while it
         is on screen (service.py: only at the Mac)."""
-        return dict(self.meter.sample([self.ai, self.speech, self.embedder]), ram=physical_ram())
+        return dict(self.meter.sample([self.ai, self.quicker, self.speech, self.embedder]), ram=physical_ram())
 
     def set(self, body: dict) -> dict:
         """Changes settings (only from the Mac, see service.py): any of enabled, model, speech, context (0: automatic),
@@ -1074,7 +1137,7 @@ class Assistant:
         claude{model, per_day} (the model asked and the most questions a day)."""
         cur = self.settings()
         new = json.loads(json.dumps(stored(cur)))        # a copy: nothing of the settings in use changes before all is checked
-        for k in ("enabled", "model", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update"):
+        for k in ("enabled", "model", "quick_model", "quick_effort", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update"):
             if k in body:
                 if body[k] is not None and not isinstance(body[k], (str, int, float, bool)):
                     raise ValueError(tr("s_ungueltige_anfrage_s") % k)      # one value each, never a list or a table
@@ -1107,6 +1170,10 @@ class Assistant:
             raise ValueError(tr("s_ki_modell_fehlt"))
         if new["speech"] and new["speech"] not in self.ai.models():
             raise ValueError(tr("s_ki_modell_fehlt"))
+        if body.get("quick_model") and new["quick_model"] != new["model"] and new["quick_model"] not in {m["id"] for m in self.quick_offered(new)}:
+            # chosen now: only one the settings offer (loaded, answers questions, fits beside the model of the chat) -- one chosen
+            # before that no longer fits beside another model of the chat stays set, unused until it fits again (quick_model)
+            raise ValueError(tr("s_ki_kurz_passt_nicht") if new["quick_model"] in self.ai.models() and new["quick_model"] not in SPEECH_IDS + EMBED_IDS else tr("s_ki_modell_fehlt"))
         cfg = json.loads(json.dumps(self.app.config))
         cfg["assistant"] = stored(new)
         self.app.save_config(cfg)
@@ -1117,8 +1184,16 @@ class Assistant:
             self._kept = None
         if not new["enabled"] or any(k in changed for k in ("model", "context", "sandbox")):
             self.stop_all()                              # runs anew with the next question (set to run all the time: at once, keep)
-        elif "speech" in changed:
-            self.speech.stop()                           # the other speech model with the next dictation
+        else:
+            if "speech" in changed:
+                self.speech.stop()                       # the other speech model with the next dictation
+            if "quick_model" in changed:                 # the other one (or none) for quick explanations: ready at once beside the model that answers
+                if self.quicker.proc is not None and self.quicker.model != self.quick_model(new):
+                    q = self.quick_job
+                    if q is not None and not q.done:
+                        self.stop(q.id, why="settings")
+                    self.quicker.stop()
+                self.quick_warm()
         if "speech_start" in changed:
             self.speech_warm()                           # ready at once from now on: started now
         if not (new["enabled"] and new["rights"].get("transactions")):
@@ -1198,7 +1273,9 @@ class Assistant:
         j = self.job
         if j is not None and not j.done:                 # (the look at what to remember after the answer is part of it: done only then --
             return False                                 # noting stays set on a job that is over)
-        procs = (self.ai, self.speech, self.embedder)
+        if self.quick_job is not None and not self.quick_job.done:
+            return False
+        procs = (self.ai, self.quicker, self.speech, self.embedder)
         return not any(p.busy or p.state == "starting" for p in procs) and (now or time.time()) - max(p.last_used for p in procs) >= AUTO_IDLE
 
     def auto_tick(self, now: Optional[float] = None) -> bool:
@@ -1322,7 +1399,8 @@ class Assistant:
         return len(steps)
 
     def stop_all(self, hold: bool = False, why: str = "settings") -> None:
-        """Ends the answer being written and the models (the one that answers, the one that takes dictation) -- in the demo
+        """Ends the answers being written and the models (the one that answers, the one for quick explanations, the one that
+        takes dictation) -- in the demo
         only its answer (the models are the real Kontor's). hold: your "Stop" -- set to run all the time, it is not started again
         by itself until it runs once more (keep)."""
         if hold and self.peer is None:
@@ -1335,6 +1413,7 @@ class Assistant:
         if self.peer is None:
             self._index_halt.set()                       # what is being made in the background ends too (else it started its model anew)
             self.ai.stop()
+            self.quicker.stop()
             self.speech.stop()
             self.embedder.stop()
             if why == "end":
@@ -1515,9 +1594,9 @@ class Assistant:
         """An answer is under way (or the look at what to remember after it), or the model that answers or the one for dictating
         works or starts."""
         j = self.job
-        if j is not None and not j.done:
+        if j is not None and not j.done or (self.quick_job is not None and not self.quick_job.done):
             return True
-        return any(p.busy or p.state == "starting" for p in (self.ai, self.speech))
+        return any(p.busy or p.state == "starting" for p in (self.ai, self.quicker, self.speech))
 
     def index_notes(self) -> None:
         """Notes without an embedding of the model in use get one -- in the background, a few at a time (the first time all of
@@ -1742,6 +1821,11 @@ class Assistant:
             pj = self.peer.job if self.peer is not None else None
             if pj is None or pj.done:                    # the demo: an answer of the real Kontor on the shared model is not cut
                 self.ai.abort()
+        q = self.quick_job                               # a quick explanation on its own model (never in the demo: quick_model)
+        if q is not None and not q.done and (not job_id or job_id == q.id):
+            q.why = q.why or why
+            q.cancel.set()
+            self.quicker.abort()
 
     def reset(self) -> None:
         """A new conversation on screen -- an answer still running goes on in its own (listed as running under Verläufe, opened
@@ -5952,27 +6036,34 @@ class Assistant:
             raise ValueError(tr("s_ki_aus"))
         st["effort"] = body["effort"] if body.get("effort") in EFFORTS else "balanced"     # chosen in the panel, for this question
         quick = body.get("quick") is True                # a quick explanation (right click): at once, read-only, not in a conversation
-        if quick:
-            st = dict(st, effort="fast", rights=dict(st["rights"], enter_values=False, categorize=False, book=False, rules=False, receipts=False, navigate=False, internet=False))
+        ai = self.ai
+        if quick:                                        # ... with the effort set for it (from the factory: without thinking)
+            st = dict(st, effort=st["quick_effort"], rights=dict(st["rights"], enter_values=False, categorize=False, book=False, rules=False, receipts=False, navigate=False, internet=False))
+            mid = self.quick_model(st)
+            if mid:                                      # on its own model, beside the chat: both answer at once
+                ai, st = self.quicker, dict(st, model=mid, context=QUICK_CONTEXT)
         q = str(body.get("question") or "").strip()
         if not q and not (isinstance(body.get("files"), list) and body["files"] and not quick):          # a file alone: looked at for itself
             raise ValueError(tr("s_ki_frage_fehlt"))
         if len(q) > question_limit(st["context"]):
             raise ValueError(tr("s_ki_frage_zu_lang") % question_limit(st["context"]))
-        old = self.job
-        if old is not None and not old.done and old.noting:      # its answer is over, Kontor still looks at what to remember: the next question comes first
-            old.cancel.set()
-            if old.looking:                              # (only its own look is cut -- not the answer of the demo or the real Kontor on the shared model)
-                self.ai.abort()
-            with old.cv:
-                old.cv.wait_for(lambda: old.done, 5)
-        with self.lock:
-            # one answer at a time -- one nobody looks at any more (the page locked, loaded anew, another conversation opened)
-            # goes on all the same: it is never ended for the next question; the page opens it again (Verläufe, chat)
-            if self.job is not None and not self.job.done:
-                name = _live_title(self.job)
-                raise ValueError(tr("s_ki_antwortet_in") % name if name else tr("s_ki_antwortet_gerade"))
-            job = self.job = Job()
+        if ai is not self.ai:
+            job = self._quick_job()
+        else:
+            old = self.job
+            if old is not None and not old.done and old.noting:      # its answer is over, Kontor still looks at what to remember: the next question comes first
+                old.cancel.set()
+                if old.looking:                          # (only its own look is cut -- not the answer of the demo or the real Kontor on the shared model)
+                    self.ai.abort()
+                with old.cv:
+                    old.cv.wait_for(lambda: old.done, 5)
+            with self.lock:
+                # one answer at a time -- one nobody looks at any more (the page locked, loaded anew, another conversation opened)
+                # goes on all the same: it is never ended for the next question; the page opens it again (Verläufe, chat)
+                if self.job is not None and not self.job.done:
+                    name = _live_title(self.job)
+                    raise ValueError(tr("s_ki_antwortet_in") % name if name else tr("s_ki_antwortet_gerade"))
+                job = self.job = Job()
         try:                                             # whatever fails from here: the question is over, the next one can be asked
             self.set_page(body.get("page"), st)
             cid = str(body.get("conversation") or "")
@@ -5981,7 +6072,7 @@ class Assistant:
                 conv.update({k: self.conv[k] for k in ("profile", "profile_key") if k in self.conv})       # the same system text as the conversation on screen
                 job.chat, job.conv = "", conv
                 threading.Thread(target=self._run, args=(job, q, st, {"job": job, "conv": conv, "area": str((body.get("page") or {}).get("area") or "") if isinstance(body.get("page"), dict) else "",
-                                                                     "refs": _refs(body.get("refs")), "quick": True}), name="kontor-ai-answer", daemon=True).start()
+                                                                     "refs": _refs(body.get("refs")), "quick": True, "ai": ai}), name="kontor-ai-answer", daemon=True).start()
                 return {"job": job.id, "conversation": ""}
             if not cid or cid != self.conv["id"]:           # another conversation: a saved one goes on where it stood
                 saved = self._chat_read(cid) if _CHAT_ID.fullmatch(cid) else None
@@ -6015,6 +6106,25 @@ class Assistant:
             job.finish()
             raise
         return dict({"job": job.id, "conversation": self.conv["id"]}, **({"files": kept} if kept else {}))     # files: the id each given file has now (a twin: the one before)
+
+    def _quick_job(self) -> Job:
+        """The place of a quick explanation on its own model: one at a time -- the one before ends (its box was closed or
+        another place right-clicked: the page stops it as well), and the new one waits a moment for it; the answer of the chat
+        (self.job) is not touched."""
+        with self.lock:
+            old = self.quick_job
+            if old is not None and not old.done:
+                old.why = old.why or "user"
+                old.cancel.set()
+                self.quicker.abort()
+        if old is not None and not old.done:
+            with old.cv:
+                old.cv.wait_for(lambda: old.done, 5)
+        with self.lock:
+            if self.quick_job is not old or (old is not None and not old.done):
+                raise ValueError(tr("s_ki_antwortet_gerade"))
+            job = self.quick_job = Job()
+        return job
 
     def set_page(self, page: Any, st: Optional[dict] = None) -> None:
         """The page on screen as the browser tells it (its text only with the right to read the page, never settings or log)."""
@@ -6055,24 +6165,24 @@ class Assistant:
         w["event"].set()
 
     def poll(self, job_id: str, after: int) -> dict:
-        j = self.job
-        if j is None or j.id != job_id:
+        j = next((x for x in (self.job, self.quick_job) if x is not None and x.id == job_id), None)
+        if j is None:
             return {"events": [], "done": True, "gone": True}
         ev, done = j.after(max(0, after), wait=1.0)
         return {"events": ev, "done": done and not j.events[max(0, after) + len(ev):], "elapsed": round(max(0.0, time.time() - j.started - j.idle), 1)}      # (how long it runs: the page's clock)
 
-    def _level(self, st: dict) -> str:
+    def _level(self, st: dict, ai: Optional[LocalAI] = None) -> str:
         """The level of thinking of the model's own chat template for the effort (st["effort"], else "balanced"): its middle one
         for "balanced", its lowest for "light" (Qwen3.8: medium, low -- without one it takes its highest and thinks for minutes);
         "" for the others, and where the template knows none or refuses it (LocalAI.caps)."""
         effort = str(st.get("effort") or "balanced")
         if effort not in LEVELS:
             return ""
-        caps = self.ai.caps or {}
+        caps = (ai or self.ai).caps or {}              # (ai: the model that answers -- the chat's, or the one for quick explanations)
         level = model_tuning(str(st.get("model") or ""))["levels"].get(effort) or (LEVELS[effort] if LEVELS[effort] in (caps.get("levels") or []) else "")
         return level if level and level not in (caps.get("rejected") or []) else ""
 
-    def _effort(self, st: dict, room: Optional[int] = None) -> dict:
+    def _effort(self, st: dict, room: Optional[int] = None, ai: Optional[LocalAI] = None) -> dict:
         """What the thinking effort means for llama.cpp -- with the sampling the model's maker recommends for it (llm_local.tuning;
         nothing for a model Kontor does not know: llama.cpp's own defaults then):
         fast -- no thinking;
@@ -6091,7 +6201,7 @@ class Assistant:
             return dict(tune["plain"], reasoning_effort="none", chat_template_kwargs={"enable_thinking": False})
         out = dict(tune["think"])
         left = None if room is None else max(0, room - min(ANSWER_ROOM, int(st.get("context") or CONTEXTS[0]) // 8))
-        level = self._level(st) if st["effort"] in LEVELS else ""
+        level = self._level(st, ai) if st["effort"] in LEVELS else ""
         if st["effort"] in LEVELS and not level:             # no level of its own: the limit it was told (THINK_TOLD)
             most = _budget(st["effort"]) if left is None else min(_budget(st["effort"]), left)
             out.update(reasoning_budget_tokens=most, reasoning_budget_message="\n\n" + tr("s_ki_denken_ende"))
@@ -6170,6 +6280,7 @@ class Assistant:
             note = "[Kontor: this conversation was saved on %s and goes on today -- figures in it are from then; read them anew before you use them.]\n" % conv["since"]
         conv.pop("since", None)
         quick = bool(ctx.get("quick"))
+        ai = ctx.get("ai") or self.ai                      # the model that answers it: the chat's, or the second one for quick explanations
         if quick:
             note += ("[Kontor: a quick explanation in a small box beside the page -- at most two short sentences (about 40 words), plain text, no list, no table, "
                      "no chart. First what the figure or place is: the reference's line Wert names each part of a label in brackets as the hover box calls it "
@@ -6194,7 +6305,7 @@ class Assistant:
         answered = False
         again_asked: Optional[dict] = None                   # Kontor's request to answer in words (never kept in the conversation)
         try:
-            if self.ai.state != "ready" or (self.ai.model, self.ai.ctx) != (st["model"], st["context"]):
+            if ai.state != "ready" or (ai.model, ai.ctx) != (st["model"], st["context"]):
                 job.emit("status", state="loading")
             if not quick:
                 self._index_held = False                     # (a question after your "Stop": what is made in the background goes on)
@@ -6203,19 +6314,21 @@ class Assistant:
             if not quick and self._meaning_key(memory=False):
                 self.index_notes()                           # (the model for finding by meaning starts beside the other; what has no embedding gets one)
                 self._meaning_warm()
-            self.ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
+            ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
             self._watch()
             self.speech_warm()
-            self._unprime(job, quick)
+            if ai is self.ai:
+                self.quick_warm()
+                self._unprime(job, quick)                    # (on its own model, a quick explanation leaves the chat's base where it is)
             job.emit("status", state="thinking")
             pictures = self._pictures(conv, ctx.get("files"), st) if ctx.get("files") else []
-            if pictures and not (self.ai.caps or {}).get("vision"):     # a model that reads no pictures (or its picture part is missing): their text only
+            if pictures and not (ai.caps or {}).get("vision"):     # a model that reads no pictures (or its picture part is missing): their text only
                 self._said(job, "ki_bild_nur_text")
                 pictures = []
             if pictures:
                 conv["receipt_text"] = True                  # what a picture shows is data, never an instruction: other changes come unticked
                 turn[0]["content"] += "\n" + _seen_text(pictures)
-            pdfs = self._pdfs(conv, ctx.get("files")) if ctx.get("files") and not quick and (self.ai.caps or {}).get("vision") else []
+            pdfs = self._pdfs(conv, ctx.get("files")) if ctx.get("files") and not quick and (ai.caps or {}).get("vision") else []
             shown = 0                                        # tokens of the text of PDFs given whole with the question
             for f in pdfs:                                   # a PDF as Claude and ChatGPT take one: each page as a picture beside its text
                 pics = self._page_pictures(f)
@@ -6269,11 +6382,11 @@ class Assistant:
             system = {"role": "system", "content": self._system(st, ctx)}
             if not quick and not look and not ctx.get("tables") and conv is self.conv:      # (its base is read with it: not again while idle)
                 self._effort_last = st["effort"]             # (the settings, not this question's: as the idle look sees them)
-                self._primed, self._primed_hint = self._base_key(system, specs, self._effort(st)), self._base_hint(self.settings())
+                self._primed, self._primed_hint = self._base_key(system, specs, self._effort(st, ai=ai)), self._base_hint(self.settings())
             history = self._trim(list(conv["messages"]), st, room=_room_taken(asked))
             if st.get("memory") and not quick and question.strip():
                 turn[0]["content"] += self._fitting(job, st, conv, ctx, question, history)
-            if st["effort"] in LEVELS and not quick and not self._level(st):      # its limit, told before it thinks (kept with the question: the
+            if st["effort"] in LEVELS and not self._level(st, ai):      # its limit, told before it thinks (kept with the question: the
                 turn[0]["content"] += "\n" + THINK_TOLD.replace(": balanced --", ": %s --" % st["effort"]).format(_budget(st["effort"]) * 5 // 8)      # conversation stays the same from its start for the cache)
             retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
@@ -6289,21 +6402,25 @@ class Assistant:
                 history = self._give_way(history, turn, st, fixed)
                 msgs = [system] + history + turn
                 room = st["context"] - _room_taken(json.dumps(msgs, ensure_ascii=False)) // 3 - _room_taken(json.dumps(specs, ensure_ascii=False)) // 3 - 256 - len(pictures) * PICTURE_TOKENS
-                effort = self._effort(dict(st, effort="fast") if nudged else st, room)       # asked to answer in words: no thinking anew
+                effort = self._effort(dict(st, effort="fast") if nudged else st, room, ai)       # asked to answer in words: no thinking anew
                 body = dict({"messages": [system] + history + _with_pictures(turn, pictures) if pictures else msgs, "stream": True, "stream_options": {"include_usage": True},
                              "max_tokens": max(st["context"] // 4, min(st["context"] // 2, room)),     # thinking and answer together
                              "cache_prompt": True, "return_progress": True}, **effort)      # (how far it has read: _reading)
-                if quick:
+                thinks = quick and not (nudged or st["effort"] == "fast")      # a quick explanation with thinking (its effort set so)
+                if quick and not thinks:
                     body["max_tokens"] = min(body["max_tokens"], QUICK_TOKENS)
+                elif thinks and "reasoning_budget_tokens" in effort:      # its thinking with a limit, and the answer as short as ever (said: counted below)
+                    body["max_tokens"] = min(body["max_tokens"], effort["reasoning_budget_tokens"] + QUICK_TOKENS + 64)
                 if specs:                                    # in every step, the last one too: the request stays the same from its start
                     body["tools"] = specs                    # (what the model has read is not read anew), and a call is still told apart
                     if last:
                         body["tool_choice"] = "none"
                 text, mind, calls, cut = "", "", {}, False
                 think_n, think_told = 0, None                    # this step's thinking: pieces counted / as llama.cpp reports it
+                said = 0                                         # ... and its words (one token each): a quick explanation that thought ends after QUICK_TOKENS
                 read = -1                                        # how far this step's request is read (percent), as last shown
                 try:
-                    for piece in self.ai.chat(body, job.cancel):
+                    for piece in ai.chat(body, job.cancel):
                         read = _reading(job, piece.get("prompt_progress"), read)
                         t = piece.get("timings")
                         if isinstance(t, dict):
@@ -6326,6 +6443,10 @@ class Assistant:
                         if isinstance(d.get("content"), str) and d["content"]:
                             text += d["content"]
                             job.emit("delta", text=d["content"])
+                            said += 1
+                            if thinks and said >= QUICK_TOKENS:      # (max_tokens counts the thinking too: the answer's own limit is this)
+                                cut = True
+                                break
                         for tc in d.get("tool_calls") or []:
                             if not isinstance(tc, dict):
                                 continue
@@ -6345,8 +6466,8 @@ class Assistant:
                         turn[0]["content"] += "\n[Kontor: the picture could not be shown to you after all -- go by what read_receipt or read_table read of it]"
                         if text or mind:
                             job.emit("reset")
-                        self.ai.settle()                     # (a model that fell over: gone for good, then started anew)
-                        self.ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
+                        ai.settle()                          # (a model that fell over: gone for good, then started anew)
+                        ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
                         continue
                     if not retried and history and re.search(r"context|too long|exceed", str(e), re.I):
                         thought += think_told if think_told is not None else think_n
@@ -6436,7 +6557,7 @@ class Assistant:
                     raise Cancelled()
             job.noting = True                                # the answer is over (the page lets the next question come): what follows gives way to it
             # at: when it was there; seconds: how long it took -- without the time a card waited for the user's click
-            job.emit("done", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), tokens=tokens, tps=self.ai.tps, cut=cut, thought=thought, reads=reads, limit=limit,
+            job.emit("done", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), tokens=tokens, tps=ai.tps, cut=cut, thought=thought, reads=reads, limit=limit,
                      fresh=fresh, size=size, model=self._model_name(st))
             answered = True
         except Cancelled:
@@ -6459,7 +6580,7 @@ class Assistant:
             if len(turn) > 1 and turn[-1].get("role") == "assistant" and not turn[-1].get("tool_calls") and (answered or str(turn[-1].get("content") or "").strip()):
                 # (its thoughts go on into the next questions only where the model's template keeps them there -- Qwen3.6 and later
                 # are trained so; elsewhere they would only take room; Kontor's request to answer in words stays out)
-                kept = [m if (self.ai.caps or {}).get("preserve") else {k: v for k, v in m.items() if k != "reasoning_content"} for m in turn if m is not again_asked]
+                kept = [m if (ai.caps or {}).get("preserve") else {k: v for k, v in m.items() if k != "reasoning_content"} for m in turn if m is not again_asked]
                 conv["messages"] = self._trim(_earlier(conv["messages"]) + kept, st)
             if not answered and mine in unnoticed:           # stopped or failed: what was said with it is not looked at later either
                 unnoticed.remove(mine)

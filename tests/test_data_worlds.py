@@ -1109,7 +1109,7 @@ def check_assistant(t, run, ds):
     import test_assistant as TA
     keep = TA.L._open
     try:
-        TA.install(run.app)
+        TA.install(run.app, quick=True)                 # (with a second, small model: chosen for quick explanations below)
         a = run.app.assistant
         a.set({"rights": {k: True for k in ("figures", "transactions", "help", "page", "navigate")}})
         job = A.Job()
@@ -1232,6 +1232,27 @@ def check_assistant(t, run, ds):
         t.assertTrue(a.idle(), (a.job.done, [(p.busy, p.state) for p, _ in used]))
         for p, at in used:
             p.last_used = at
+        # a second model for quick explanations: in every world it explains places of the world while the chat answers, on its
+        # own place and process -- and the chat's model keeps what it has read (the same question again reads little anew;
+        # had the quick explanations been asked of it, it would have read everything anew)
+        a.set({"quick_model": TA.QUICK_ID})
+        slow = a.ask({"question": "slow"})
+        TA.events(a, slow["job"], seconds=60, until="delta")
+        for n in list(ds["area_names"].values())[:3] + [D.LONG_WORD]:
+            ref = {"label": "%s: %s" % (n, "Nettovermögen"), "page": "Bilanz", "text": "Zeile: %s" % n, "go": {"route": "#balance"}}
+            got = a.ask({"question": "Erkläre in ein, zwei Sätzen, was das ist.", "quick": True, "refs": [ref], "page": {"route": "#balance", "area": main}})
+            evs = TA.events(a, got["job"], seconds=60)
+            t.assertEqual((evs[-1]["type"], a.quick_job.id, evs[-1].get("model")), ("done", got["job"], "Qwen3.5 4B"), evs[-2:])
+            t.assertTrue(TA.text_of(evs).startswith("Antwort: "), TA.text_of(evs)[:200])
+        t.assertFalse(a.job.done)                        # the chat's answer went on all the while
+        a.stop(slow["job"])
+        TA.events(a, slow["job"], seconds=60)
+        r = a.ask({"question": q})
+        evs = TA.events(a, r["job"], seconds=60)
+        t.assertEqual(evs[-1]["type"], "done", evs[-3:])
+        t.assertLess(evs[-1]["fresh"], evs[-1]["size"], evs[-1])
+        a.stop_all()
+        t.assertEqual((a.ai.proc, a.quicker.proc), (None, None))
     finally:
         TA.L._open = keep
 

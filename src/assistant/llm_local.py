@@ -713,8 +713,9 @@ class LocalAI:
     """llama.cpp and the models in one folder (base_dir), and the one running model."""
 
     def __init__(self, base_dir: str, data_dir: str, program_dir: str, role: str = "server"):
-        """role: "server" for the model that answers, "speech" for the one that writes down what is dictated -- two processes
-        of the same program, each kept track of in a file of its own."""
+        """role: "server" for the model that answers, "quick" for a second one only for quick explanations (beside it, so that
+        both answer at once), "speech" for the one that writes down what is dictated, "embed" for finding by meaning --
+        processes of the same program, each kept track of in a file of its own."""
         self.base, self.data_dir, self.program_dir, self.role = base_dir, data_dir, program_dir, role
         self.lock = threading.RLock()
         self.job: Optional[dict] = None                # a download in progress (or its end)
@@ -1529,8 +1530,9 @@ class LocalAI:
 
     def _part_args(self, rt: dict, m: dict, eyes: bool) -> Optional[List[str]]:
         """ensure: what starts a model with its second part -- a speech model always with its audio part; a model that answers
-        with its picture part, unless it is not to see (eyes) or did not start with it under this build (blind)."""
-        if not m.get("mmproj_path") or (self.role == "server" and (not eyes or self.blind == (rt.get("tag"), m["mmproj_path"]))):
+        with its picture part, unless it is not to see (eyes) or did not start with it under this build (blind); the model for
+        quick explanations never (it is given no pictures: its memory is spared)."""
+        if not m.get("mmproj_path") or self.role == "quick" or (self.role == "server" and (not eyes or self.blind == (rt.get("tag"), m["mmproj_path"]))):
             return None
         extra = ["--mmproj", m["mmproj_path"]]
         if self.role == "server" and "--image-max-tokens" in (rt.get("flags") or []):

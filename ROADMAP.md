@@ -298,7 +298,11 @@ anhängen – nie löschen.
   das Modell startet, sobald Kontor oder der Assistent am Mac geöffnet wird, und liest das Grundpaket gleich ein; es endet weiter
   nach der eingestellten Leerlaufzeit) Im Chat immer ein Modell
   (in allen Stufen dasselbe – so bleibt Gelesenes über die Stufen hinweg geladen); nur für „Kurz erklären“ optional ein zweites,
-  wählbar aus den geladenen Modellen, ohne die Einstellungen aufzublähen, damit es parallel zum Chat läuft. Speicher ist kein
+  wählbar aus den geladenen Modellen, ohne die Einstellungen aufzublähen, damit es parallel zum Chat läuft. Präzisiert (Nutzer,
+  2026-12-15): Standard ist das Modell des Chats (oft das einzige geladene); in den Einstellungen nur Modell und Denkaufwand,
+  wählbar nur unter geladenen Modellen. (umgesetzt in 3.18.152: Einstellungen → KI-Assistent, Zeile „Kurz erklären“ unter
+  den Modellen – „Wie im Chat“ oder ein zweites geladenes, das mit dem des Chats in den Speicher passt, als eigener Prozess daneben
+  ohne Bildteil mit kleinstem Kontext, gestartet und beendet mit ihm; Denkaufwand ab Werk „Schnell“) Speicher ist kein
   Problem, Tempo schon – es muss aber auch mit 32 GB Arbeitsspeicher gut funktionieren. Die Denkstufen des Modells (aus, low,
   medium, xhigh) werden weitergegeben: eine vierte Stufe für „low“ (umgesetzt in 3.18.149: „Zügig“). Sichtbar, welches
   Modell gerade antwortet. (umgesetzt in 3.18.147: unter jeder Antwort, neben dem, was neu gelesen wurde) Während er arbeitet,
@@ -1311,7 +1315,7 @@ anhängen – nie löschen.
   „draft-mtp“, wo es zum Modell eine Datei dafür gibt). Je Stufe: „Schnell“ kleines Paket ohne Denken, „Gründlich“ der ganze
   Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Entschieden (2026-12-15, oben): Grundpaket vorladen (umgesetzt in 3.18.145); vier
   Stufen (aus, low, medium, xhigh; umgesetzt in 3.18.149); im Chat ein Modell, ein zweites nur optional für „Kurz erklären“ – wählbar unter den geladenen,
-  nur angeboten, wo der Speicher für beide reicht (nicht bei 32 GB mit zwei großen); sichtbar, welches Modell antwortet (umgesetzt in 3.18.147: unter jeder Antwort). Zu prüfen
+  nur angeboten, wo der Speicher für beide reicht (nicht bei 32 GB mit zwei großen; umgesetzt in 3.18.152); sichtbar, welches Modell antwortet (umgesetzt in 3.18.147: unter jeder Antwort). Zu prüfen
   am Mac: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) das Verdrängen schon auffängt oder ein
   zweiter Platz (`--parallel 2 --kv-unified`) nötig ist; Vorausraten (draft-mtp) nur, wo es die Datei zum Modell gibt.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und

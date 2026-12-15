@@ -504,7 +504,7 @@ def main():
                     for w in q[6:].split():
                         self._send(delta({"reasoning_content": w + " "}))
                     self._send(delta({"content": "Fertig."}))
-                elif q.startswith("slow"):
+                elif q.startswith("slow") or q.endswith("\nslow"):          # (also as the question after Kontor's lines before it: a quick explanation)
                     for i in range(4000):                   # (200 s: on a slow machine the test's stop comes later than it would here)
                         self._send(delta({"content": "wort%d " % i}))
                         time.sleep(0.05)

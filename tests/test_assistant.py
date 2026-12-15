@@ -47,6 +47,7 @@ import test_e2e as T           # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAG = "b4711"
 QWEN = "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+QUICK_ID = "qwen3.5-4b"                 # the small second model of the tests (Net: its file and a picture part)
 
 
 def fake_server_source() -> bytes:
@@ -145,6 +146,12 @@ class Net:
         self.trees["Qwen/Qwen3-Embedding-0.6B-GGUF"] = [{"type": "file", "path": "Qwen3-Embedding-0.6B-f16.gguf", "size": 98, "lfs": {"oid": "5" * 64, "size": 98}},
                                                        {"type": "file", "path": "Qwen3-Embedding-0.6B-Q8_0.gguf", "size": len(self.finder), "lfs": lfs(self.finder)}]
         self.files["https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"] = self.finder
+        # a small model that answers (for quick explanations beside the chat's): its file and a picture part (never started with it there)
+        self.small, self.small_eyes = b"GGUF-small" + bytes(range(120)) * 5, b"GGUF-small-eyes" + bytes(range(40)) * 3
+        self.trees["bartowski/Qwen_Qwen3.5-4B-GGUF"] = [{"type": "file", "path": "Qwen_Qwen3.5-4B-Q4_K_M.gguf", "size": len(self.small), "lfs": lfs(self.small)},
+                                                       {"type": "file", "path": "mmproj-Qwen_Qwen3.5-4B-f16.gguf", "size": len(self.small_eyes), "lfs": lfs(self.small_eyes)}]
+        self.files["https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/resolve/main/Qwen_Qwen3.5-4B-Q4_K_M.gguf"] = self.small
+        self.files["https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/resolve/main/mmproj-Qwen_Qwen3.5-4B-f16.gguf"] = self.small_eyes
 
     def open(self, url, kind, headers=None, timeout=30):
         if not L.host_allowed(url, kind):
@@ -186,9 +193,10 @@ def wait_job(ai, seconds=20.0):
     return ai.job_view()
 
 
-def install(app, net=None, enable=True, rights=None, speech=False, embed=False):
+def install(app, net=None, enable=True, rights=None, speech=False, embed=False, quick=False):
     """llama.cpp (the stand-in) and a model, through the same way as on the Mac -- downloads answered by Net.
-    speech: the model for dictating too; embed: the model for finding by meaning too."""
+    speech: the model for dictating too; embed: the model for finding by meaning too; quick: a small second model that
+    answers (QUICK_ID), loaded -- chosen for quick explanations only where the test says so."""
     net = net or Net()
     L._open = net.open
     a = app.assistant
@@ -201,6 +209,9 @@ def install(app, net=None, enable=True, rights=None, speech=False, embed=False):
         assert wait_job(a.ai)["state"] == "done", a.ai.job
     if embed:
         a.ai.download_model("qwen3-embedding-0.6b")
+        assert wait_job(a.ai)["state"] == "done", a.ai.job
+    if quick:
+        a.ai.download_model(QUICK_ID)
         assert wait_job(a.ai)["state"] == "done", a.ai.job
     if enable:
         a.set({"enabled": True, **({"rights": rights} if rights else {})})
@@ -3714,7 +3725,7 @@ class Asking(_Assist):
             self.assertNotIn("thinking effort", self.sent()["messages"][-1]["content"], effort)
         # a model with its own middle level is told nothing (it knows its effort), and the panel names no limit
         orig = self.a._level
-        self.a._level = lambda st: "medium"
+        self.a._level = lambda st, ai=None: "medium"
         try:
             self.ask("Wie hoch ist mein Vermögen?")
             req = self.sent()
@@ -4598,6 +4609,226 @@ class Chats(_Assist):
         self.assertEqual(A._history([{"role": "user", "text": "a"}, {"role": "assistant", "state": "done", "parts": [{"k": "text", "text": "b"}]},
                                      {"role": "user", "text": "c"}, {"role": "assistant", "state": "stopped", "parts": [{"k": "text", "text": "halb"}]}]),
                          [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}])
+
+
+class QuickModel(_Assist):
+    """A second model only for "Kurz erklären" (right click), chosen under Settings -> Assistant among the models loaded that
+    answer and fit beside the chat's in this Mac's memory -- "" from the factory: the chat's model explains, as before. It runs
+    as a process of its own beside the chat's (started and ended with it, no picture part, the smallest context): a quick
+    explanation comes at once while the chat answers, and the chat's base stays read. Its own thinking effort (from the
+    factory: none); its words stay two short sentences whatever it thinks."""
+
+    def setUp(self):
+        super().setUp()
+        self.a.ai.download_model(QUICK_ID)
+        self.assertEqual(wait_job(self.a.ai)["state"], "done", self.a.ai.job)
+        self.rt = os.path.dirname(self.a.ai.runtime()["path"])
+        self.ref = {"label": "Miete · Mär 26: 1.250", "page": "Cashflow", "text": "Zeile: Miete", "go": {"route": "#cashflow"}}
+
+    def record(self):
+        open(os.path.join(self.rt, "record"), "w").close()
+
+    def read(self, name):
+        with open(os.path.join(self.rt, name)) as f:
+            return json.load(f)
+
+    def until(self, f, seconds=30):
+        t0 = time.time()
+        while not f():
+            self.assertLess(time.time() - t0, seconds)
+            time.sleep(0.05)
+
+    def test_quick_fits(self):
+        """Offered only where both fit together: the chat's file with its picture part, the second's without (it gets none), room
+        for its context -- with 32 GB not two large ones; unknown memory: nothing is claimed."""
+        g = 10 ** 9
+        have = {"big": {"size": 17 * g, "mmproj": {"size": int(0.9 * g)}, "mmproj_path": "eyes"}, "big2": {"size": 17 * g},
+                "small": {"size": int(2.7 * g), "mmproj": {"size": 5 * g}, "mmproj_path": "eyes"}, "mid": {"size": 6 * g}}
+        ram = lambda n: n * 2 ** 30
+        self.assertTrue(A.quick_fits(have, "big", "small", ram(32)))
+        self.assertFalse(A.quick_fits(have, "big", "big2", ram(32)))
+        self.assertFalse(A.quick_fits(have, "big", "mid", ram(32)))
+        self.assertTrue(A.quick_fits(have, "big", "big2", ram(64)))
+        self.assertTrue(A.quick_fits(have, "big", "big2", 0))
+        self.assertFalse(A.quick_fits(have, "big", "gone", ram(64)) or A.quick_fits(have, "gone", "small", ram(64)))
+        tight = {"chat": {"size": 20 * g, "mmproj": {"size": 2 * g}, "mmproj_path": "eyes"}, "q": {"size": 1 * g}}
+        self.assertFalse(A.quick_fits(tight, "chat", "q", ram(32)))                    # the chat's picture part counts ...
+        tight["chat"]["mmproj_path"] = ""
+        self.assertTrue(A.quick_fits(tight, "chat", "q", ram(32)))                     # ... where it starts with one
+
+    def test_settings(self):
+        st = self.a.settings()
+        self.assertEqual((st["quick_model"], st["quick_effort"]), ("", "fast"))
+        self.assertEqual(A.settings({"assistant": {"quick_model": 5, "quick_effort": "max"}})["quick_model"], "")
+        self.assertEqual(A.settings({"assistant": {"quick_effort": "max"}})["quick_effort"], "fast")
+        status = self.a.status(True)
+        self.assertEqual((status["quick_models"], status["quick_in_use"], status["quick_error"]), ([{"id": QUICK_ID, "name": "Qwen3.5 4B"}], "", ""))
+        for bad in ("qwen3.8-27b", "qwen3-asr-1.7b", "qwen3-embedding-0.6b", "unbekannt"):         # not loaded, no model that answers
+            with self.assertRaises(ValueError) as e:
+                self.a.set({"quick_model": bad})
+            self.assertEqual(str(e.exception), A.tr("s_ki_modell_fehlt"))
+        for bad in ("max", 3, None):
+            self.a.set({"quick_effort": bad})
+            self.assertEqual(self.a.settings()["quick_effort"], "fast")
+        self.assertEqual(self.a.set({"quick_model": QUICK_ID, "quick_effort": "light"})["quick_effort"], "light")
+        self.assertEqual((self.a.settings()["quick_model"], self.a.status(True)["quick_in_use"]), (QUICK_ID, QUICK_ID))
+        self.assertEqual(self.a.status(False).get("quick_models"), None)                         # (what is loaded: only at the Mac)
+        # one that does not fit beside the chat's: not offered, refused when chosen; chosen before, it stays set and unused
+        with mock.patch.object(A, "quick_fits", lambda *x: False):
+            self.assertEqual((self.a.status(True)["quick_models"], self.a.quick_model(self.a.settings())), ([], ""))
+            with self.assertRaises(ValueError) as e:
+                self.a.set({"quick_model": QUICK_ID})
+            self.assertEqual(str(e.exception), A.tr("s_ki_kurz_passt_nicht"))
+            self.a.set({"idle_minutes": 10})                                                      # (another setting: saved all the same)
+        self.assertEqual((self.a.settings()["quick_model"], self.a.settings()["idle_minutes"]), (QUICK_ID, 10))
+        # the chat's own model: the chat's explains, nothing beside it -- also once it becomes the chat's
+        self.a.set({"quick_model": self.a.settings()["model"]})
+        self.assertEqual(self.a.quick_model(self.a.settings()), "")
+        self.a.set({"quick_model": QUICK_ID, "model": QUICK_ID})
+        self.assertEqual((self.a.quick_model(self.a.settings()), [m["id"] for m in self.a.status(True)["quick_models"]]), ("", ["qwen3.6-35b-a3b"]))
+        # never in the demo (its questions go to the real Kontor's model of the chat)
+        self.a.set({"model": "qwen3.6-35b-a3b"})
+        with mock.patch.object(self.a.app, "DEMO", True, create=True):
+            self.assertEqual(self.a.quick_model(self.a.settings()), "")
+
+    def test_beside_the_chat(self):
+        """While the chat answers (slowly), a quick explanation comes from the second model -- its own process, no picture part,
+        the smallest context, the same sandbox; a "Stop" for it, or the next quick explanation, leaves the chat's answer."""
+        self.record()
+        self.a.set({"quick_model": QUICK_ID})
+        r = self.a.ask({"question": "slow"})
+        events(self.a, r["job"], until="delta")
+        self.until(lambda: self.a.quicker.state == "ready")                     # started with the chat's: ready at once
+        argv = self.read("started.json")["argv"]                                 # (the last started: the second)
+        self.assertEqual((argv[argv.index("--model") + 1], argv[argv.index("--ctx-size") + 1]), (self.a.ai.models()[QUICK_ID]["path"], str(A.QUICK_CONTEXT)))
+        self.assertTrue(self.a.ai.models()[QUICK_ID].get("mmproj_path"))
+        self.assertNotIn("--mmproj", argv)
+        self.assertNotEqual(self.a.quicker.proc.pid, self.a.ai.proc.pid)
+        self.assertEqual(self.a.quicker.sealed, self.a.ai.sealed)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "assistant", "quick.json")))
+        q = self.a.ask({"question": "Erkläre kurz, was das ist.", "quick": True, "refs": [self.ref]})
+        evs = events(self.a, q["job"])
+        self.assertEqual((evs[-1]["type"], evs[-1]["model"]), ("done", "Qwen3.5 4B"))
+        self.assertIn("1. Miete · Mär 26: 1.250", text_of(evs))
+        req = self.read("request.json")
+        self.assertLessEqual(req["max_tokens"], A.QUICK_TOKENS)
+        self.assertEqual(req.get("reasoning_effort"), "none")
+        self.assertLessEqual({t["function"]["name"] for t in req.get("tools") or []}, set(A.QUICK_TOOLS))
+        self.assertFalse(self.a.job.done)                                        # the chat answers on all the while
+        self.assertEqual((self.a.status(True)["job"], self.a.status(True)["busy"]), (r["job"], True))
+        # a "Stop" for it leaves the chat's answer
+        q = self.a.ask({"question": "slow", "quick": True})
+        events(self.a, q["job"], until="delta")
+        self.a.stop(q["job"])
+        self.assertEqual(events(self.a, q["job"])[-1]["type"], "stopped")
+        self.assertFalse(self.a.job.done)
+        # the next quick explanation ends the one before (another place right-clicked), the chat's goes on
+        q = self.a.ask({"question": "slow", "quick": True})
+        events(self.a, q["job"], until="delta")
+        old = self.a.quick_job
+        q2 = self.a.ask({"question": "kurz", "quick": True})
+        self.assertEqual((old.done, old.events[-1]["type"], self.a.poll(q["job"], 0).get("gone")), (True, "stopped", True))
+        self.assertEqual(events(self.a, q2["job"])[-1]["type"], "done")
+        self.assertFalse(self.a.job.done)
+        self.assertFalse(self.a.idle())
+        # the chat's answer stopped: the quick explanation's process stays (ready with the chat's model)
+        self.a.stop(r["job"])
+        self.assertEqual(events(self.a, r["job"])[-1]["type"], "stopped")
+        self.assertIsNotNone(self.a.quicker.proc)
+        # stop_all (your "Stop", Kontor ends): both end
+        self.a.stop_all(hold=True)
+        self.assertEqual((self.a.ai.proc, self.a.quicker.proc), (None, None))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "assistant", "quick.json")))
+
+    def test_the_chat_keeps_its_base(self):
+        """The chat's model reads its base ahead; a quick explanation on the second model meanwhile does not end it (on the chat's
+        own model it would: test_the_base_is_read_ahead)."""
+        self.record()
+        open(os.path.join(self.rt, "prime-slow"), "w").close()                  # (it reads for four seconds)
+        self.a.set({"quick_model": QUICK_ID})
+        with self.assertLogs("kontor.assistant", "INFO") as cm:
+            self.assertTrue(self.a.wake())
+            self.until(lambda: self.a._priming is not None and self.a.quicker.state == "ready")
+            q = self.a.ask({"question": "kurz", "quick": True, "refs": [self.ref]})
+            self.assertEqual(events(self.a, q["job"])[-1]["type"], "done")
+            self.assertFalse(self.a._prime_stop.is_set())
+            self.until(lambda: self.a._priming is None)
+        self.assertTrue(any("base package read in" in x for x in cm.output), cm.output)
+        self.assertFalse(any("not read to its end" in x for x in cm.output), cm.output)
+
+    def test_effort(self):
+        """Its own thinking effort -- on the second model or on the chat's; its words cut after QUICK_TOKENS all the same."""
+        self.record()
+        for model in (QUICK_ID, ""):
+            self.a.set({"quick_model": model, "quick_effort": "light"})
+            q = self.a.ask({"question": "Erkläre kurz.", "quick": True, "refs": [self.ref]})
+            self.assertEqual(events(self.a, q["job"])[-1]["type"], "done", model)
+            self.assertEqual(self.a.quick_job is not None and self.a.quick_job.id == q["job"], bool(model))     # (its own place only on its own model)
+            req = self.read("request.json")
+            self.assertNotEqual(req.get("reasoning_effort"), "none")
+            self.assertNotEqual((req.get("chat_template_kwargs") or {}).get("enable_thinking"), False)
+            self.assertEqual(req["reasoning_budget_tokens"], A.LIGHT_BUDGET)        # the stand-in's template knows no levels: a limit ...
+            self.assertIn("thinking effort for this question: light", req["messages"][-1]["content"])      # ... told beforehand
+            self.assertLessEqual(req["max_tokens"], A.LIGHT_BUDGET + A.QUICK_TOKENS + 64)
+        q = self.a.ask({"question": "Erkläre " + "lang " * 600, "quick": True})
+        evs = events(self.a, q["job"])
+        self.assertEqual((evs[-1]["type"], evs[-1]["cut"]), ("done", True))
+        self.assertEqual(len(text_of(evs)), A.QUICK_TOKENS * 12)                   # (the stand-in: 12 characters a piece)
+        # thorough: no limit of its own beside the room it has
+        self.a.set({"quick_model": QUICK_ID, "quick_effort": "thorough"})
+        q = self.a.ask({"question": "kurz", "quick": True})
+        self.assertEqual(events(self.a, q["job"])[-1]["type"], "done")
+        self.assertNotIn("thinking effort for this question", self.read("request.json")["messages"][-1]["content"])
+
+    def test_lifecycle(self):
+        """Started and ended with the chat's model; another choice, a deleted file, the chat's model changed: ended at once (and
+        the next one ready beside the chat's that runs); not starting: said in the settings and the box."""
+        self.a.set({"quick_model": QUICK_ID, "idle_minutes": 5})
+        self.a.start_model()
+        self.until(lambda: self.a.ai.state == "ready" and self.a.quicker.state == "ready")
+        # idle: ends with the chat's model -- not before it
+        self.a.quicker.last_used = time.time() - 600
+        self.a._idle_tick()
+        self.assertIsNotNone(self.a.quicker.proc)
+        self.a.ai.last_used = self.a.quicker.last_used = time.time() - 6 * 60
+        self.a._idle_tick()
+        self.assertEqual((self.a.ai.proc, self.a.quicker.proc), (None, None))
+        # none chosen: ended at once; the chat's explains (in its place)
+        self.a.start_model()
+        self.until(lambda: self.a.quicker.state == "ready")
+        self.a.set({"quick_model": ""})
+        self.assertIsNone(self.a.quicker.proc)
+        q = self.a.ask({"question": "kurz", "quick": True})
+        self.assertEqual((self.a.job.id, events(self.a, q["job"])[-1]["type"]), (q["job"], "done"))
+        self.assertIsNone(self.a.quicker.proc)
+        # chosen again: ready at once beside the chat's that runs
+        self.a.set({"quick_model": QUICK_ID})
+        self.until(lambda: self.a.quicker.state == "ready")
+        # the chat's context changed: both end (and start with the next question)
+        self.a.set({"context": 32768})
+        self.assertEqual((self.a.ai.proc, self.a.quicker.proc), (None, None))
+        q = self.a.ask({"question": "kurz", "quick": True})
+        self.assertEqual(events(self.a, q["job"])[-1]["type"], "done")
+        self.assertIsNotNone(self.a.quicker.proc); self.assertIsNone(self.a.ai.proc)          # (the chat's starts with its own question)
+        # its file deleted: ended; the chat's explains
+        self.a.ai.delete_model(QUICK_ID)
+        self.assertIsNone(self.a.quicker.proc)
+        self.assertEqual((self.a.status(True)["quick_models"], self.a.status(True)["quick_in_use"]), ([], ""))
+        q = self.a.ask({"question": "kurz", "quick": True})
+        self.assertEqual((self.a.job.id, events(self.a, q["job"])[-1]["type"]), (q["job"], "done"))
+        # a model that does not start: the box says why, the settings too
+        self.a.ai.download_model(QUICK_ID)
+        self.assertEqual(wait_job(self.a.ai)["state"], "done")
+        open(os.path.join(self.rt, "refuse"), "w").close()
+        self.a.stop_all()
+        q = self.a.ask({"question": "kurz", "quick": True})
+        evs = events(self.a, q["job"], seconds=60)
+        self.assertEqual(evs[-1]["type"], "error", evs[-2:])
+        self.assertTrue(self.a.status(True)["quick_error"])
+        os.remove(os.path.join(self.rt, "refuse"))
+        q = self.a.ask({"question": "kurz", "quick": True})
+        self.assertEqual(events(self.a, q["job"])[-1]["type"], "done")
+        self.assertEqual(self.a.status(True)["quick_error"], "")
 
 
 class Bookings(_Assist):
@@ -8058,6 +8289,78 @@ class Browser(unittest.TestCase):
             srv.shutdown(); srv.server_close()
             with app.rebuild_cv:
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_quick_model_in_the_settings(self):
+        """Settings -> Assistant: the row "Kurz erklären" under the models -- "Wie im Chat" from the factory, the second model loaded
+        to choose (no model for dictating), the four thinking efforts; each choice saved at once; a right click then explains
+        from the second model."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asui-")
+        store = new_store(d)
+        store.save("config.json", T.config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(T.ALL_NEW))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge)
+        app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app, speech=True, quick=True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(80)
+            self.fail("not reached: " + js)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                T.wait_shell(pg)
+                pg.evaluate("location.hash = '#settings/assistant'"); pg.wait_for_selector("#as-quick-model")
+                self.assertEqual(pg.inner_text('[data-ex="settings.assistant.quick"] b'), "Kurz erklären")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-quick-model option')].map(o => [o.value, o.textContent])"), [["", "Wie im Chat"], [QUICK_ID, "Qwen3.5 4B"]])
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#as-quick-effort option')].map(o => o.textContent)"), ["Schnell", "Zügig", "Ausgewogen", "Gründlich"])
+                self.assertEqual((pg.input_value("#as-quick-model"), pg.input_value("#as-quick-effort")), ("", "fast"))
+                self.assertTrue(pg.evaluate("!!document.querySelector('[data-ex=\"settings.assistant.quick\"] .hq[data-tip]')"))       # its "?"
+                self.assertEqual((pg.get_attribute("#as-quick-model", "aria-label"), pg.get_attribute("#as-quick-effort", "aria-label")), ("Modell für Kurz erklären", "Denkaufwand für Kurz erklären"))
+                pg.select_option("#as-quick-model", QUICK_ID); until(pg, "AS.st.settings.quick_model === %s" % json.dumps(QUICK_ID))
+                pg.wait_for_selector("#as-quick-effort"); pg.select_option("#as-quick-effort", "light"); until(pg, "AS.st.settings.quick_effort === 'light'")
+                self.assertEqual((app.assistant.settings()["quick_model"], app.assistant.settings()["quick_effort"]), (QUICK_ID, "light"))
+                self.assertEqual((pg.input_value("#as-quick-model"), pg.input_value("#as-quick-effort")), (QUICK_ID, "light"))
+                # a right click on a figure: explained by the second model (the chat's not started for it)
+                pg.goto("http://127.0.0.1:%d/#cashflow" % srv.server_address[1]); pg.wait_for_selector("#main .cf-pair table.cf-names")
+                pg.evaluate("asLoad()"); until(pg, "asOn()"); pg.evaluate("asDrawnWait()")
+                pg.evaluate("""(() => { const n = document.querySelector('#main .cf-pair table.cf-names'), v = document.querySelector('#main .cf-pair table.cf-tbl:not(.cf-names)');
+                    const tr = [...n.tBodies[0].rows].find(r => r.getClientRects().length && +r.dataset.depth > 0 && refLabel(r.cells[0]) && refVal(v.rows[r.rowIndex].cells[1]));
+                    v.rows[tr.rowIndex].cells[1].id = 'ref-cell'; })()""")
+                pg.click("#ref-cell", button="right"); pg.wait_for_selector("#ctx button")
+                pg.click("#ctx button:has-text('Kurz erklären')")
+                until(pg, "!!document.querySelector('.as-pop .as-pop-b .as-t') && !QK.job", 30)
+                self.assertTrue(pg.inner_text(".as-pop .as-pop-b").startswith("Antwort: "))
+                qj = app.assistant.quick_job
+                self.assertEqual((app.assistant.quicker.model, qj.done, qj.events[-1]["type"], qj.events[-1]["model"]), (QUICK_ID, True, "done", "Qwen3.5 4B"))
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('.as-pop')")
+                # back to the chat's: the second ends
+                pg.goto("http://127.0.0.1:%d/#settings/assistant" % srv.server_address[1]); pg.wait_for_selector("#as-quick-model")
+                pg.select_option("#as-quick-model", ""); until(pg, "AS.st.settings.quick_model === ''")
+                self.assertIsNone(app.assistant.quicker.proc)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            srv.shutdown()
+            L._open = orig
             shutil.rmtree(d, ignore_errors=True)
 
     def test_panel(self):

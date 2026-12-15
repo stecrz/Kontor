@@ -126,6 +126,15 @@ model that runs well on this Mac (right answers before speed); none on a Mac whe
 the model in use by itself. Marks "geladen", "neuere Datei", "angefangen · … GB" (a download that did not arrive whole: what is on
 this Mac of it; "Weiter laden" goes on, "Verwerfen" removes it); the dot chooses the model in use; "Laden", "Aktualisieren", "Löschen".
 
+### settings.assistant.quick — Kurz erklären
+Which model answers "Kurz erklären" (right click on a place: two sentences in a small box) and how long it thinks. Model: "Wie
+im Chat" (the model for answers; the default) or a second model loaded on this Mac – offered only where it fits into memory
+together with the model for answers (with 32 GB not two large ones). A second model runs beside the model for answers (started and
+ended with it, without its picture part, with the smallest context): a quick explanation then comes at once, also while the chat
+answers, and the chat keeps what it has read. Thinking effort: as in the chat – Schnell (the default, no thinking), Zügig,
+Ausgewogen, Gründlich; the answer stays two short sentences. Shown once a model for answers is loaded; a second model that does
+not start says so below.
+
 ### settings.assistant.dictation — Modell zum Diktieren
 A second, small model that only turns speech into text (accurate – "empfohlen" – or smaller); per model, as for the answering
 models, maker, licence and file size ("ca." before it is loaded; hover on the name: repository and file); the dot chooses it. "Diktiermodell starten": with the

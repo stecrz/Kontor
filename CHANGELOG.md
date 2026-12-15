@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.152 (2026-12-15 15:00)
+- KI-Assistent: Kurz erklären mit eigenem Modell und Denkaufwand (Einstellungen), parallel zum Chat
+
 ## 3.18.151 (2026-12-15 14:33)
 - KI-Assistent: Nennt eine getippte Frage eine Stelle der offenen Seite beim Namen (etwa „Unklar“ im Cashflow), bekommt er deren Beschreibung gleich mit – höchstens zwei, kurz, nur in der Anfrage; so muss er weder suchen noch nachrechnen
 

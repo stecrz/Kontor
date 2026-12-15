@@ -255,7 +255,7 @@ const H = {
   tls: t('optional_zertifikat_schluessel_pem_fue'),
   updates: t('einzige_netzverbindung_von_kontor_einm'), python: t('h_python'), programme: t('h_programme'),
   assistent: t('h_assistent'), ki_abschirmung: t('h_ki_abschirmung'), ki_kontext: t('h_ki_kontext'), ki_leerlauf: t('h_ki_leerlauf'), ki_auslastung: t('h_ki_auslastung'),
-  ki_eintragen: t('h_ki_eintragen'), ki_eigenes: t('h_ki_eigenes'), ki_diktat: t('h_ki_diktat'), ki_bedeutung: t('h_ki_bedeutung'), ki_sp_start: t('h_ki_sp_start'), ki_mikrofilter: t('h_ki_mikrofilter'), ki_speichern: t('h_ki_speichern'), ki_internet: t('h_ki_internet'), ki_tavily: t('h_ki_tavily'), ki_claude: t('h_ki_claude'), ki_claude_tag: t('h_ki_claude_tag'), ki_vertraut: t('h_ki_vertraut'), ki_websites: t('h_ki_websites'),
+  ki_eintragen: t('h_ki_eintragen'), ki_eigenes: t('h_ki_eigenes'), ki_diktat: t('h_ki_diktat'), ki_bedeutung: t('h_ki_bedeutung'), ki_sp_start: t('h_ki_sp_start'), ki_kurz_modell: t('h_ki_kurz_modell'), ki_mikrofilter: t('h_ki_mikrofilter'), ki_speichern: t('h_ki_speichern'), ki_internet: t('h_ki_internet'), ki_tavily: t('h_ki_tavily'), ki_claude: t('h_ki_claude'), ki_claude_tag: t('h_ki_claude_tag'), ki_vertraut: t('h_ki_vertraut'), ki_websites: t('h_ki_websites'),
   ki_gedaechtnis: t('h_ki_gedaechtnis'),
   ki_programm: t('h_ki_programm'), ki_betrieb: t('h_ki_betrieb'), ki_auto_suchen: t('h_ki_auto_suchen'), ki_modelle: t('h_ki_modelle'), ki_ablage: t('h_ki_ablage'),
   darlehen_iban: t('die_rate_wird_am_gegenkonto'),
@@ -331,7 +331,7 @@ const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'inve
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', lock_awake: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components',
-  update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
+  update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_kurz_modell: 'assistant-setup', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
 const PAGE_HELP = {overview: 'overview', balance: 'balance-sheet', cashflow: 'cash-flow', planning: 'planning', properties: 'investments', tax: 'tax',
@@ -12124,6 +12124,13 @@ async function vEinstellungenAssistent() {
   const sub = m => `<b title="${esc(m.repo + (m.file ? ' · ' + m.file : ''))}">${esc(m.name)}</b>${m.recommended ? ` <span class="pill info">${t('ki_empfohlen')}</span>` : ''}<br><span class="as-m-note">${t(`ki_note_${m.note}`)}</span><br><span class="muted small">${[
     esc(m.maker || ''), m.licence ? `<span title="${esc(t(AS_LICENCES[m.licence] || 'ki_lizenz_eigen_tip'))}">${t('ki_lizenz', esc(m.licence))}</span>` : '', m.installed ? asGB(m.size) : t('ki_gb_ca', m.gb)].filter(Boolean).join(' · ')}</span>`;
   const state = sv.state || 'stopped', opt = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
+  // quick explanations (right click): the model of the chat, or a second one beside it that is loaded and fits with it in this
+  // Mac's memory (then both answer at once), and how long it thinks -- once a model for answers is loaded
+  const qm = a.quick_models || [], qsel = qm.some(m => m.id === st.quick_model) ? st.quick_model : '';
+  const quick = models.some(m => m.installed && m.id === st.model) ? `<div class="as-list as-quick" data-ex="settings.assistant.quick"><div class="as-item"><span><b>${t('ki_kurz')}</b>${hq('ki_kurz_modell')}</span>
+    <span class="as-act"><select id="as-quick-model" aria-label="${esc(t('ki_kurz_modell'))}">${opt('', t('ki_kurz_wie_chat'), qsel)}${qm.map(m => opt(esc(m.id), esc(m.name), qsel)).join('')}</select>
+      <select id="as-quick-effort" aria-label="${esc(t('ki_kurz_aufwand'))}">${AS_EFFORTS.map(k => opt(k, t(`ki_denken_${k}`), st.quick_effort || 'fast')).join('')}</select></span></div>
+    ${a.quick_error ? `<div class="banner err small">${esc(a.quick_error)}</div>` : ''}</div>` : '';
   const use = state === 'ready' && sv.tps ? t('ki_tempo', asN(sv.tps)) : '';
   // under the internet's checkbox, while it is allowed: the Tavily key, what goes without asking (sources, websites)
   const wt = st.web_trusted || {};
@@ -12152,7 +12159,7 @@ async function vEinstellungenAssistent() {
   <div class="as-list">${mlist}
     <div class="as-item"><span class="as-own"><input type="text" id="as-repo" aria-label="${esc(t('ki_eigenes_modell'))}" placeholder="unsloth/Qwen3.8-27B-GGUF" autocomplete="off" spellcheck="false"></span>
       <span class="as-act"><button class="small secondary" id="as-files" title="${esc(t('ki_dateien_zeigen_tip'))}" disabled>${t('ki_dateien_zeigen')}</button></span></div><div id="as-filelist"></div></div>
-  ${prog('model')}${err('model')}
+  ${quick}${prog('model')}${err('model')}
   </div><div data-ex="settings.assistant.dictation"><h2>${t('ki_diktat')}${hq('ki_diktat')}</h2>
   <div class="as-list">${(a.speech || []).map(m => `<div class="as-item${m.id === a.speech_in_use ? ' on' : ''}"><label class="chk"><input type="radio" name="as-speech" value="${esc(m.id)}" ${m.id === a.speech_in_use ? 'checked' : ''} ${m.installed ? '' : 'disabled'}>
       <span>${sub(m)}</span></label>
@@ -12377,6 +12384,8 @@ function bindAssistent(main) {
   on('input[name="as-model"]', 'change', el => set({model: el.value}));
   on('input[name="as-speech"]', 'change', el => set({speech: el.value}));
   on('#as-speech-start', 'change', el => set({speech_start: el.value}));
+  on('#as-quick-model', 'change', el => set({quick_model: el.value}));
+  on('#as-quick-effort', 'change', el => set({quick_effort: el.value}));
   on('#as-speech-filter', 'change', el => set({speech_filter: el.value === '1'}));
   on('#as-context', 'change', el => set({context: +el.value}));
   on('#as-idle', 'change', el => set({idle_minutes: +el.value}));
