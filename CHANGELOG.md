@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.161 (2026-12-15 19:38)
+- Kontenspiegel: zu jeder Überweisung die passende Gutschrift – bevorzugt die, die dein Konto nennt, sonst der Reihe nach, unabhängig von der Reihenfolge der Konten
+- Kontenspiegel: eine Gutschrift, die ein anderes deiner Konten mit gleichem Betrag nennt, zählt nicht für diese Überweisung
+- Entwicklung: Zufallswelten für Gutschriften im Nachtlauf; Tests für Vor/Zurück in Safari und den Stopp im Assistenten
+
 ## 3.18.160 (2026-12-15 18:53)
 - Entwicklung: Assistent-Tests lesen nur ganze Zeilen des Protokolls
 

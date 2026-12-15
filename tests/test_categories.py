@@ -779,6 +779,24 @@ class WordsOfOthers(unittest.TestCase):
         self.assertGreater(chance(alone), chance(among))         # 3 of 3 assigned, twenty more not: less sure
         self.assertGreaterEqual(C.level_of(chance(alone)), "high")
 
+    def test_a_big_town_and_a_card_payments_words_are_no_reason(self):
+        """Six shops of one kind in Stuttgart, each card payment "Kauf ... vielen Dank fuer Ihren Einkauf": where the card was
+        used and how a terminal words it tell nothing of what was bought -- a kiosk there gets no reason from them (night of
+        3.18.146: STUTTGART, then "Kauf", taken as one). A word of the shops' own still tells."""
+        shops = ("MODE ANNA", "MODE BERT", "MODE CARL", "HUTE DORA", "MANTEL EMIL", "STRICK FRIDA")
+        rows = [(i, "giro", i, "", "Kauf %s STUTTGART vielen Dank fuer Ihren Einkauf" % n, -40.0 - i, "Kleidung", "") for i, n in enumerate(shops)]
+        rows += [(40 + i, "giro", 40 + i, "Lieferant %s%s" % (chr(65 + i // 6), chr(65 + i % 6)), "Rechnung", -100.0,
+                  ("Versicherung", "Wohnen", "Freizeit", "Spenden")[i % 4], "") for i in range(20)]
+        asked = (90, "giro", 90, "", "Kauf KIOSK ZENTRAL STUTTGART vielen Dank fuer Ihren Einkauf", -4.0, "", "")
+        got, off = suggestions(world(rows + [asked]))
+        why = [w for g in off["groups"] for u in g["transactions"] if u["id"] == 90 for w in u["why"]]
+        self.assertFalse([w for w in why if w["k"] == "word"], why)
+        self.assertNotEqual(got[90][:2], ("Kleidung", "sure"))
+        # ... the shops' own word: "MODE" in three of them and the one asked -- a reason
+        got, off = suggestions(world(rows + [(91, "giro", 91, "", "Kauf MODE ZENTRAL STUTTGART vielen Dank fuer Ihren Einkauf", -30.0, "", "")]))
+        why = [w for g in off["groups"] for u in g["transactions"] if u["id"] == 91 for w in u["why"]]
+        self.assertTrue([w for w in why if w["k"] == "word" and "MODE" in str(w["a"][2]).upper()], why)
+
     def test_one_word_named_by_several_kinds_is_one_reason(self):
         """Pharmacies of health: "Apotheke" is a word of others and known for health -- still one word, unsure; with the
         prescription the others had too, two."""

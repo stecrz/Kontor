@@ -800,22 +800,22 @@ def best_pairs(cands: list) -> List[Tuple[Tx, Tx]]:
     return out
 
 
-def _best_worth(es: list, tx: Dict[int, Tx]) -> List[Tuple[Tx, Tx]]:
+def _best_worth(es: list, tx: Dict[int, Tx], price: Optional[Callable[[tuple], int]] = None) -> List[Tuple[Tx, Tx]]:
     """The pairs worth most in all (each joins a booking of money out and one of money in): one pair more at a time along the
     path that adds the most worth -- from an unpaired "out" to an unpaired "in", possibly moving pairs already made to another
     partner on the way -- as long as it adds any (successive shortest paths on cost = gap - worth; ties by the bookings' ids,
-    so always the same)."""
+    so always the same). price: another cost of a pair (below 0: worth taking)."""
     cost: Dict[Tuple[int, int], int] = {}
     for c in es:
         g, r = (c[1], c[2]) if tx[c[1]].amount < 0 else (c[2], c[1])
         # in half days, each pair half a day more: of two choices worth the same, the one with more pairs (fewer left unclear)
-        cost[(g, r)] = 2 * (c[0] - PAIR_WORTH - (PAIR_BOTH if len(c) > 5 and c[5] and tx[g].account_uuid != tx[r].account_uuid else 0)) - 1
+        cost[(g, r)] = price(c) if price else 2 * (c[0] - PAIR_WORTH - (PAIR_BOTH if len(c) > 5 and c[5] and tx[g].account_uuid != tx[r].account_uuid else 0)) - 1
     give = sorted({g for g, _ in cost})
     ins = sorted({r for _, r in cost})
     take: Dict[int, List[Tuple[int, int]]] = {g: sorted((d, r) for (gg, r), d in cost.items() if gg == g) for g in give}
     with_: Dict[int, int] = {}                   # money in -> the money out it is paired with
     done: Set[int] = set()                       # money out that is paired
-    far = 1 << 30
+    far = 1 << 62                                # (above any path: a price may weigh much -- rules._transfer_pairs)
     while True:
         dist: Dict[Tuple[str, int], int] = {("g", g): 0 for g in give if g not in done}
         prev: Dict[Tuple[str, int], Optional[Tuple[str, int]]] = {k: None for k in dist}

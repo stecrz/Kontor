@@ -42,6 +42,7 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      677861055, 743276562,        # night of 3.18.97 (suggestions): four sure ones wrong, each a booking the world put aside by chance
                      689917160,                   # night of 3.18.146 (property calculation): the LTV from the debt before its rounding to the cent -- a ten-thousandth off the one shown
                      615027881,                   # night of 3.18.146 (property calculation): an IRR of −99.98 % -- the test's own check reached −100 %
+                     104664012, 214763346,        # night of 3.18.146 (property calculation): the same two, another world each
                      561853769,                   # night of 3.18.146 (suggestions): a city, then "Kauf" of the card payments' text taken as the reason
                      630483385]                   # night of 3.18.146 (rule worlds): a small credit without an account taken as the transfer's counterpart
 

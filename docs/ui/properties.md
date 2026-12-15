@@ -188,8 +188,9 @@ All years of the active scenario as saved, € with cents, coloured by sign only
 Jahre, plus: Umlage (service charge advances, pass through); Kosten = non-recoverable costs only, Rücklage on its own; Tilgung and
 Sondertilgung apart; Steuer = Σ partners −share × Ergebnis × tax rate (negative = to pay, positive = refund); Ergebnis n. St. =
 Ergebnis + Steuer; Cashflow v. St. = Cashflow − Ausschüttung (the money's way before the partners' tax); Cashflow kum. = summed
-from the first year; Objektwert; EK im Objekt = Objektwert − Restschuld; LTV = Restschuld ÷ Objektwert at year end; DSCR (as in
-Kennzahlen, "–" without debt service); NKM/Monat = net cold rent per month that year after index increases, before vacancy. Then
+from the first year; Objektwert; EK im Objekt = Objektwert − Restschuld; LTV = Restschuld ÷ Objektwert at year end (the two
+as shown, to the cent); DSCR (as in Kennzahlen, "–" without debt service);
+NKM/Monat = net cold rent per month that year after index increases, before vacancy. Then
 per loan "<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its balance at year end (negative, as a debt).
 
 ## properties.target — Soll/Ist

@@ -291,7 +291,9 @@ Soll stays empty when a company account is in a foreign currency (value unknown)
 Pairs of any two accounts showing the same thing from two sides (e.g. a capital account in the company and the user's claim on
 it): every booking of one comes into the other with the opposite sign on the same day – a booking that stands for a bank payment
 between the two areas (a transfer between their bank accounts, the counter IBAN naming the other) on the day its money came into
-the other side's bank account; until then it waits, at most 5 days after the payment. Each row: account A ⇄ account B (each chosen
+the other side's bank account (never a credit naming another of the user's accounts that paid the amount within those days;
+of several of the amount: as many payments as can with a credit, then those naming the payment's account, then in their order;
+each credit one payment's); until then it waits, at most 5 days after the payment. Each row: account A ⇄ account B (each chosen
 by area, then account), "Buchen ab" (a day, or "alles" = every booking of both), and its state: "in beide Richtungen" or "nur in
 <Konto> (das andere ist ein Bankkonto)", "N gespiegelt" (pairs already matched), then "✓ aktuell" or "N Buchungen offen".
 

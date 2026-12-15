@@ -99,6 +99,12 @@ FOUND_CLICKS += [574487222, 232733757, 413543412, 992134968]     # 3.18.157 (the
                                 # button as the page grew while it opened (iPhone); back and forward in Safari -- each page at its place, the
                                 # overview without an address added a step; "Empfohlene Kategorien" wider than its card; a key figure of the
                                 # balance referred to while the key figures were folded
+FOUND_CLICKS += [604827961, 256648944, 507108332, 243884473, 796777518]     # the same night, those fixed by the same (Safari's back
+                                # and forward, the overview without an address, the card, the key figures)
+FOUND_CLICKS += [198859429, 284836918, 106905644, 303962223, 642074976, 813407660]     # (that night, the walk's own): a side window's
+                                # row found by its place in a list drawn as it scrolls; a box's edge rounded up; a rounded corner of a filter's
+                                # panel taken for covered; the first receipt's question for its folder (409) taken for a fault; the stop pressed
+                                # where the assistant's button stood while its panel slid in (as 335551980 since 3.18.156)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -351,6 +357,10 @@ ARMED = "typeof CF !== 'undefined' && !!CF.armed && !document.querySelector('#dr
 TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b && !b.classList.contains('hidden') && b.textContent.trim() !== ''; })()"
 # a reference clicked: what it points to is marked, in view -- or Kontor says that the place is no longer on the page
 MARKED = "[...document.querySelectorAll('.as-mark')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })"
+# an element standing still in the window: the same place two frames apart, inside it (a press at a point measured before)
+STILL = """sel => new Promise(ok => { const at = () => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; }, a = at();
+    requestAnimationFrame(() => requestAnimationFrame(() => { const b = at();
+        ok(!!a && !!b && a.left === b.left && a.top === b.top && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight); })); })"""
 NOT_FOUND = "(() => { const b = document.querySelector('#toast'); return !!b && !b.classList.contains('hidden') && b.textContent === t('ki_ref_nicht_gefunden'); })()"
 DRAWER_READY = "document.querySelector('#drawer').classList.contains('open') && !document.querySelector('#drawer .spin') && !document.querySelector('#drawer').textContent.includes(t('wird_geladen'))"
 # links into the help on the page that lead where the "?" beside its title leads (a warning may link on to its explanation)
@@ -1774,6 +1784,9 @@ class Walk:
             self.pg.click("#as-go")                                         # (as before)
         else:          # pressed a moment, as a person does -- the next words come meanwhile (the Safari engine dropped the click when the
             # button's text was written anew with each of them)
+            # where it stands once it stands still, in the window (as a click waits for it): the panel opened again just before
+            # slides in -- measured on its way, the press went beside the window (a fixed case, 335551980, after 3.18.156)
+            self.until(STILL, 3, "#as-go")
             x, y = self.js("(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('#as-go').getBoundingClientRect())")
             self.pg.mouse.move(x, y); self.pg.mouse.down(); self.pg.wait_for_timeout(hold); self.pg.mouse.up()
         if not self.until("!AS.busy && AS.msgs[AS.msgs.length - 1].state === 'stopped'", 8):

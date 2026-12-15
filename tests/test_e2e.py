@@ -9242,6 +9242,12 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#main .bil-tbl tr.ekq td:first-child"); pg.wait_for_selector("#drawer.open .ekq-tbl")
                 self.assertIn("Eigenkapitalquote", pg.inner_text("#drawer")); self.assertIn("Alpha GbR: 40 % von", pg.inner_text("#drawer"))
                 pg.click("#drawer .close"); pg.wait_for_timeout(300)
+                # ... folded again: a reference to it (a question in the assistant's chat) opens the key figures and marks it -- it
+                # was "no longer found" (a night, 3.18.146)
+                pg.click("#main .bil-tbl tr.total td:first-child"); until(pg, "!document.querySelector('#main .bil-tbl tr.ekq') && !S.posOpen._kennzahlen")
+                self.assertTrue(pg.evaluate("asMark({text: t('ekq'), column: ''}).then(r => r.found)"))
+                self.assertTrue(pg.evaluate("S.posOpen._kennzahlen")); self.assertTrue(pg.query_selector("#main .bil-tbl tr.ekq .as-mark, #main .bil-tbl tr.ekq.as-mark"))
+                pg.evaluate("$$('.as-mark').forEach(x => x.classList.remove('as-mark'))"); pg.wait_for_timeout(500)
                 # a click on a net worth value: aligned as by the month heading, and the net worth dot blinks once
                 k = pg.evaluate("Array.from(document.querySelectorAll('#main .bil-tbl tr.total td')).findIndex((td, n) => n > 0 && (() => { const r = td.getBoundingClientRect(), w = document.querySelector('#main .wrap').getBoundingClientRect(); return r.left > w.left + 300 && r.right < w.right - 20; })())")
                 pg.evaluate("k => document.querySelectorAll('#main .bil-tbl tr.total td')[k].click()", k)
@@ -11556,6 +11562,62 @@ class BackForwardBrowserTest(unittest.TestCase):
                 pg.close()
                 b.close()
             self.assertEqual(errors, [])
+        finally:
+            srv.shutdown()
+
+    def test_back_and_forward_in_both_engines(self):
+        """A browser tab, Chrome and Safari's engine (nights of 3.18.146): (1) opened at the address without "#", the overview is
+        written as "#overview" -- a link to it from there was a new entry in the browser's history, which dropped its "forward"
+        while Kontor kept it: forward went nowhere. (2) A page left at 0 stands at 0 when gone forward to again -- Safari keeps
+        scrollRestoration "manual" per history entry and scrolled to the step gone back to before Kontor noted where the one
+        left stood: gone forward again, it stood where the other one had been."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-nav2-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1360, "height": 640}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto("http://127.0.0.1:%d/" % port)
+                    pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); wait_shell(pg)
+                    at = lambda h: until(pg, "location.hash === %s && S.tab === %s && NAV.shown === NAV.list[NAV.i] && !document.querySelector('#main .loading')"
+                                         % (json.dumps(h), json.dumps(h[1:].split('/')[0])))
+                    at("#overview")                                     # (1) the bare address written as the overview's
+                    pg.click("#nav a[href='#categories']"); at("#categories")
+                    pg.go_back(); at("#overview"); n = pg.evaluate("history.length")
+                    pg.click("#nav a[href='#overview']"); pg.wait_for_timeout(300); at("#overview")
+                    self.assertEqual(pg.evaluate("[history.length, navCan(1)]"), [n, True], engine)
+                    pg.go_forward(); at("#categories")
+                    # (2) the help scrolled down, the settings at their top: back and forward, each where it was left
+                    pg.evaluate("go('#help')"); at("#help"); pg.evaluate("pageTo(900)"); pg.wait_for_timeout(200)
+                    y = pg.evaluate("Math.round(pageY())"); self.assertGreater(y, 800, engine)
+                    pg.evaluate("go('#settings')"); at("#settings"); pg.evaluate("pageTo(0)"); pg.wait_for_timeout(200)
+                    pg.go_back(); at("#help"); pg.wait_for_timeout(300)
+                    self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
+                    pg.go_forward(); at("#settings"); pg.wait_for_timeout(300)
+                    self.assertEqual(pg.evaluate("Math.round(pageY())"), 0, engine)
+                    pg.go_back(); at("#help"); pg.wait_for_timeout(300)
+                    self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
+                    self.assertEqual(errors, [], engine)
+                    b.close()
         finally:
             srv.shutdown()
 

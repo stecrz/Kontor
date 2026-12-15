@@ -2074,6 +2074,115 @@ class MirrorTests(unittest.TestCase):
             self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), -4000.0)], credit)
             self.assertEqual(res.warnings, [], credit)
 
+    def test_a_credit_naming_the_payer_is_the_payments_own(self):
+        """A payment from your Giro to Beta's account, its credit there (naming your Giro) five days later -- and two days later
+        a credit of the same amount from someone else, without IBAN: the payment's own credit is the one naming it, the stake
+        mirrored on its day (night of 3.18.146: the stranger's took it). With only the stranger's there: that one, as before."""
+        mine = F.tx("priv.bet.gb", date(2026, 9, 25), 4000.0, "Beta GbR", "Einlage von Hand")
+        stranger = F.tx("gb.kk", date(2026, 9, 27), 4000.0, "Fremde GmbH", "Rechnung 17")
+        own = self.paid(date(2026, 9, 25), date(2026, 9, 30))
+        res = plan_all(make_ledger({}, own + [stranger, mine]), self.cfg(), self.today)
+        self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), -4000.0)])
+        res = plan_all(make_ledger({}, own[:1] + [stranger, mine]), self.cfg(), self.today)
+        self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 27), -4000.0)])
+
+    def test_a_pair_naming_each_other_takes_nothing_the_order_gave(self):
+        """Found by the review of the night's fix: payments of one amount keep their order, the oldest open first -- (1) a credit
+        naming your Giro takes no payment whose only credit (one without IBAN) came the same day from a later payment, which then
+        stands alone (the stake paid in September mirrored in October); (2) two payments over a year's end, the first credit
+        without IBAN: each to its own in order, not crossed. (3) Across accounts: a withdrawal from Beta's account naming your
+        broker account, its credit there naming Beta's (both ends name each other) four days on -- an unrelated credit of the
+        amount in your Giro, naming Beta's, two days on, does not take it."""
+        mirrored = lambda res: sorted((p.booking_date, p.purpose.split(" · ")[0]) for p in res.proposals if p.kind == "mirror")
+        txs = [F.tx("priv.giro", date(2026, 9, 30), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage"),
+               F.tx("priv.giro", date(2026, 10, 3), -4000.0, "Beta GbR", "Einlage"), F.tx("gb.kk", date(2026, 10, 4), 4000.0, "Ich", "Einlage", "", self.GIRO),
+               F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage eins"), F.tx("priv.bet.gb", date(2026, 10, 3), 4000.0, "Beta GbR", "Einlage zwei")]
+        self.assertEqual(mirrored(plan_all(make_ledger({}, txs), self.cfg(), self.today)), [(date(2026, 9, 30), "Einlage eins"), (date(2026, 10, 4), "Einlage zwei")])
+        txs = [F.tx("priv.giro", date(2026, 12, 29), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", date(2026, 12, 30), 4000.0, "Fremde GmbH", "Rechnung"),
+               F.tx("priv.giro", date(2026, 12, 31), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", date(2027, 1, 2), 4000.0, "Ich", "Einlage", "", self.GIRO),
+               F.tx("priv.bet.gb", date(2026, 12, 29), 4000.0, "Beta GbR", "Einlage eins"), F.tx("priv.bet.gb", date(2026, 12, 31), 4000.0, "Beta GbR", "Einlage zwei")]
+        self.assertEqual(mirrored(plan_all(make_ledger({}, txs), self.cfg(), date(2027, 1, 20))), [(date(2026, 12, 30), "Einlage eins"), (date(2027, 1, 2), "Einlage zwei")])
+        broker = "DE02100500000054540402"
+        for other in (True, False):
+            txs = [F.tx("gb.kk", date(2026, 10, 26), -1500.0, "Ich", "Entnahme", "", broker), F.tx("priv.tr", date(2026, 10, 30), 1500.0, "Beta GbR", "Entnahme", "", self.KK),
+                   F.tx("gb.kap.a", date(2026, 10, 26), 1500.0, "Ich", "Entnahme von Hand")]
+            txs += [F.tx("priv.giro", date(2026, 10, 28), 1500.0, "Beta GbR", "Erstattung", "", self.KK)] if other else []
+            res = plan_all(make_ledger({}, txs), self.cfg(), self.today)
+            self.assertEqual(mirrored(res), [(date(2026, 10, 30), "Entnahme von Hand")], other)
+            self.assertEqual(res.warnings, [], other)
+
+    def test_a_credit_is_one_payments_only_across_accounts(self):
+        """Found by the review of the night's fix: payments of one amount into Beta's account from two of your accounts, each
+        naming it -- (1) one credit there, naming your Giro: the Giro's payment's alone; the broker's money is still on its way,
+        its stake waits (not mirrored twice on that one credit). (2) A chain: the broker's own credit (naming it) the day after,
+        a stranger's without IBAN, then the Giro's own: each payment its own credit."""
+        mirrored = lambda res: sorted((p.booking_date, p.purpose.split(" · ")[0]) for p in res.proposals if p.kind == "mirror")
+        broker = "DE02100500000054540402"
+        paid = [F.tx("priv.giro", date(2026, 9, 28), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("priv.tr", date(2026, 9, 29), -4000.0, "Beta GbR", "Einlage", "", self.KK),
+                F.tx("priv.bet.gb", date(2026, 9, 28), 4000.0, "Beta GbR", "Einlage Giro"), F.tx("priv.bet.gb", date(2026, 9, 29), 4000.0, "Beta GbR", "Einlage Broker")]
+        res = plan_all(make_ledger({}, paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", self.GIRO)]), self.cfg(), date(2026, 10, 1))
+        self.assertEqual(mirrored(res), [(date(2026, 9, 30), "Einlage Giro")])
+        txs = paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", broker), F.tx("gb.kk", date(2026, 10, 1), 4000.0, "Fremde GmbH", "Rechnung"),
+                      F.tx("gb.kk", date(2026, 10, 3), 4000.0, "Ich", "Einlage", "", self.GIRO)]
+        res = plan_all(make_ledger({}, txs), self.cfg(), date(2027, 1, 20))
+        self.assertEqual(mirrored(res), [(date(2026, 9, 30), "Einlage Broker"), (date(2026, 10, 3), "Einlage Giro")])
+        # (3) without the Giro's own: the stranger's for it, the next month -- the credit naming one of the two that one's (the
+        # two pairs of the order exchanged, if it gave them the other way round)
+        for name, iban_ in (("Einlage Broker", broker), ("Einlage Giro", self.GIRO)):
+            res = plan_all(make_ledger({}, paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", iban_), txs[-2]]), self.cfg(), date(2027, 1, 20))
+            got = mirrored(res)
+            self.assertEqual(got[0], (date(2026, 9, 30), name), got)
+            self.assertEqual(len(got), 2, got)
+            self.assertEqual(got[1][0], date(2026, 10, 1), got)
+        # (4) a credit naming your Giro is never the broker's payment's, though its own is a stranger's then; (5) two payments, two
+        # credits without IBAN: each payment one, whatever order the accounts come in; (6) a broker payment without any credit
+        # on its own day, the next one with the credit left; (7) two payments from one account, the first's credit without IBAN,
+        # a stranger's in between, then one naming the account: the first's credit stays its own (not crossed into October)
+        stake = lambda d, text: F.tx("priv.bet.gb", d, 4000.0, "Beta GbR", text)
+        pay = lambda acc, d: F.tx(acc, d, -4000.0, "Beta GbR", "Einlage", "", self.KK)
+        came = lambda d, iban_="", name="Ich": F.tx("gb.kk", d, 4000.0, name, "Einlage", "", iban_)
+        for txs, want in (
+                ([pay("priv.giro", date(2026, 9, 28)), came(date(2026, 9, 24), name="Fremde GmbH"), came(date(2026, 10, 2), self.GIRO), pay("priv.tr", date(2026, 10, 1)),
+                  pay("priv.tr", date(2026, 9, 20)), came(date(2026, 10, 5)), stake(date(2026, 9, 28), "Einlage Giro"), stake(date(2026, 9, 20), "Einlage Broker 1"),
+                  stake(date(2026, 10, 1), "Einlage Broker 2")],
+                 [(date(2026, 9, 24), "Einlage Broker 1"), (date(2026, 10, 2), "Einlage Giro"), (date(2026, 10, 5), "Einlage Broker 2")]),
+                ([pay("priv.tr", date(2026, 9, 24)), pay("priv.giro", date(2026, 9, 28)), came(date(2026, 9, 29)), came(date(2026, 10, 3)),
+                  stake(date(2026, 9, 24), "Einlage Broker"), stake(date(2026, 9, 28), "Einlage Giro")],
+                 [(date(2026, 9, 29), "Einlage Broker"), (date(2026, 10, 3), "Einlage Giro")]),
+                ([pay("priv.tr", date(2026, 9, 26)), pay("priv.giro", date(2026, 9, 27)), pay("priv.tr", date(2026, 9, 29)), came(date(2026, 10, 1), self.GIRO),
+                  came(date(2026, 10, 2)), stake(date(2026, 9, 26), "Einlage Broker 1"), stake(date(2026, 9, 27), "Einlage Giro"), stake(date(2026, 9, 29), "Einlage Broker 2")],
+                 [(date(2026, 9, 26), "Einlage Broker 1"), (date(2026, 10, 1), "Einlage Giro"), (date(2026, 10, 2), "Einlage Broker 2")]),
+                ([pay("priv.tr", date(2026, 9, 29)), pay("priv.tr", date(2026, 9, 30)), came(date(2026, 9, 29)), came(date(2026, 9, 30), name="Fremde GmbH"),
+                  came(date(2026, 10, 1), broker), stake(date(2026, 9, 29), "Einlage 1"), stake(date(2026, 9, 30), "Einlage 2")],
+                 [(date(2026, 9, 29), "Einlage 1"), (date(2026, 10, 1), "Einlage 2")])):
+            res = plan_all(make_ledger({}, txs), self.cfg(), date(2027, 1, 20))
+            self.assertEqual(mirrored(res), want)
+            self.assertEqual(mirrored(plan_all(make_ledger({}, txs[::-1]), self.cfg(), date(2027, 1, 20))), want)
+        # (8) paid from a sub-account (in MoneyMoney without IBAN, or its own), the company's bank shows your Giro's IBAN, the
+        # Giro paid nothing of that amount then: still that payment's credit -- the stake on the day it came
+        txs = [pay("priv.tr", date(2026, 9, 29)), came(date(2026, 10, 2), self.GIRO), stake(date(2026, 9, 29), "Einlage")]
+        for sub in (None, broker):
+            acc = F.accounts_raw({})
+            for a in acc:
+                if a["uuid"] == F.uid("priv.tr"):
+                    a["iban"] = sub
+            res = plan_all(Ledger(accounts_from_export(acc), tx_from_export(txs)), self.cfg(), date(2027, 1, 20))
+            self.assertEqual(mirrored(res), [(date(2026, 10, 2), "Einlage")], sub)
+        # ... the Giro paid that amount the day before (a stake of its own): the credit is the Giro's, the sub-account's stake on
+        # its own day
+        res = plan_all(make_ledger({}, txs + [pay("priv.giro", date(2026, 10, 1)), stake(date(2026, 10, 1), "Einlage Giro")]), self.cfg(), date(2027, 1, 20))
+        self.assertEqual(mirrored(res), [(date(2026, 9, 29), "Einlage"), (date(2026, 10, 2), "Einlage Giro")])
+        # (9) a long chain of the amount, a transfer each day (each with its credit that day), then a payment whose credit came
+        # that day without IBAN and one whose credit names the Giro: each its own -- also with more than TRANSFER_EXACT bookings
+        # (in pieces by date)
+        end = [pay("priv.giro", date(2026, 9, 30)), came(date(2026, 9, 30)), pay("priv.giro", date(2026, 10, 5)), came(date(2026, 10, 5), self.GIRO),
+               stake(date(2026, 9, 30), "Einlage P0"), stake(date(2026, 10, 5), "Einlage P1")]
+        for days in (30, 110):
+            chain = [x for i in range(days) for x in (pay("priv.giro", date(2026, 9, 29) - timedelta(days=days - 1 - i)),
+                                                      came(date(2026, 9, 29) - timedelta(days=days - 1 - i), self.GIRO))]
+            got = [z for z in mirrored(plan_all(make_ledger({}, chain + end), self.cfg(), date(2027, 1, 20))) if z[1].startswith("Einlage P")]
+            self.assertEqual(got, [(date(2026, 9, 30), "Einlage P0"), (date(2026, 10, 5), "Einlage P1")], days)
+
     def test_a_payment_over_a_month_end_leaves_the_participation(self):
         """Paid into a company on 30.09., in its account on 02.10., your capital account booked on 30.09. and mirrored into the
         company's: on 30.09. the company has neither the money nor the debt -- its value at the month end is the same as after,

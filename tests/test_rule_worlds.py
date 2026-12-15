@@ -637,5 +637,111 @@ class RuleWorlds(test_fuzz.FuzzTests):
                 self.changed(seed)
 
 
+class TransferCredits(unittest.TestCase):
+    """Payments of one amount between your accounts and a company's, their credits there naming the payer or not, strangers'
+    credits of that amount in between, now and then a credit from another of your accounts: which credit is which payment's
+    (the day each stake is mirrored on). Checked without Kontor's choice: no booking twice; never a credit naming another of
+    your accounts that has a booking of the amount within the days (without one: a sub-account's, the bank named the main
+    account); of all choices the best -- most pairs, then most credits naming their payment's account, then the older
+    payments' money arrived, then the days closest (their squares; a credit before its payment twice) -- found by trying every
+    one; the same whatever order the bookings come in."""
+    GIRO, BROKER, KK = "DE02120300000000202051", "DE02100500000054540402", "DE02701500000000594938"
+
+    def world(self, rnd):
+        import test_rules as TR
+        mine = {"priv.giro": self.GIRO, "priv.tr": self.BROKER, "gb.kk": self.KK}
+        inward, base, txs = rnd.random() < 0.7, date(2026, 9, 22), []
+        x = rnd.choice([4000.0, 1500.0, 250.0])
+        for i in range(rnd.randint(1, 4)):
+            mine_ = rnd.choice(["priv.giro", "priv.tr"])
+            src, dst = (mine_, "gb.kk") if inward else ("gb.kk", mine_)
+            d0 = base + timedelta(days=rnd.randint(0, 12))
+            txs.append(F.tx(src, d0, -x, "Beta GbR", "Einlage" if inward else "Entnahme", "", mine[dst] if rnd.random() < 0.9 else ""))
+            stake = ("priv.bet.gb", x if inward else -x)
+            txs.append(F.tx(stake[0], d0, stake[1], "Beta GbR", "%s %d" % ("Einlage" if inward else "Entnahme", i)))
+            if rnd.random() < 0.85:
+                said = rnd.random()
+                txs.append(F.tx(dst, d0 + timedelta(days=rnd.choice([0, 1, 1, 2, 3, 4, 5, -1])), x, "Ich", "Einlage" if inward else "Entnahme", "",
+                                mine[src] if said < 0.65 else "" if said < 0.9 else mine["priv.tr" if src == "priv.giro" else "priv.giro"] if inward else F.SELLER_IBAN))
+        for _ in range(rnd.randint(0, 3)):              # strangers' credits (no IBAN, or a bank of theirs), now and then one of yours
+            to = "gb.kk" if inward else rnd.choice(["priv.giro", "priv.tr"])
+            txs.append(F.tx(to, base + timedelta(days=rnd.randint(-2, 16)), x, "Fremde GmbH", "Rechnung", "",
+                            rnd.choice(["", "", F.SELLER_IBAN, self.GIRO if to == "gb.kk" else self.KK])))
+        cfg = TR.company_cfg(companies=[{"area": "b", "retroactive_from": "all"}], account_mirrors=[
+            {"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Konto", "from_date": "all"}])
+        return txs, cfg, {F.uid(k): v for k, v in mine.items()}
+
+    def best(self, group, named, rank):
+        """Every choice of pairs in one group tried: the best's measure (fewer is better)."""
+        outs = sorted({s.id: s for s, _ in group}.values(), key=lambda t: (t.booking_date, t.id))
+        of = {}
+        for s, u in group:
+            of.setdefault(s.id, []).append(u)
+        top = [None]
+
+        def walk(i, taken, key):
+            if i == len(outs):
+                top[0] = key if top[0] is None or key < top[0] else top[0]
+                return
+            walk(i + 1, taken, key)
+            for u in of.get(outs[i].id, []):
+                if u.id not in taken:
+                    walk(i + 1, taken | {u.id}, self.measure([(outs[i], u)], named, rank, key))
+        walk(0, frozenset(), (0, 0, 0, 0))
+        return top[0]
+
+    @staticmethod
+    def measure(pairs, named, rank, key=(0, 0, 0, 0)):
+        p, n, r, q = key
+        for s, u in pairs:
+            d = (u.booking_date - s.booking_date).days
+            p, n, r, q = p - 1, n - ((s.id, u.id) in named), r + rank[s.id], q + d * d * (1 if d >= 0 else 2)
+        return (p, n, r, q)
+
+    def test_random_transfer_credits(self):
+        for seed in F.fuzz_seeds("Gutschriften"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                txs, cfg, ibans = self.world(rnd)
+                seen, orig = [], rules._transfer_pairs
+
+                def spy(cand, named_):
+                    out = orig(cand, named_)
+                    seen.append((cand, out))
+                    return out
+                rules._transfer_pairs = spy
+                try:
+                    import test_rules as TR
+                    res = rules.plan_all(TR.make_ledger({}, txs), cfg, date(2026, 11, 4))
+                    again = rules.plan_all(TR.make_ledger({}, rnd.sample(txs, len(txs))), cfg, date(2026, 11, 4))
+                finally:
+                    rules._transfer_pairs = orig
+                mirrored = lambda r: sorted((p.booking_date, p.amount, p.purpose) for p in r.proposals if p.kind == "mirror")
+                self.assertEqual(mirrored(res), mirrored(again), "another order of the bookings, another choice")
+                cand, out = seen[0]
+                iban = lambda t: (t.counter_iban or "").replace(" ", "").upper()
+                ids = [t.id for z in out for t in z]
+                self.assertEqual(len(ids), len(set(ids)), "a booking twice")
+                by_iban = {v: k for k, v in ibans.items()}
+                cents = lambda t: round(t.amount * 100)
+                rival = lambda a, b: iban(a) in by_iban and iban(a) != ibans[b.account_uuid] and any(
+                    z["accountUuid"] == by_iban[iban(a)] and round(z["amount"] * 100) == cents(b) and z["id"] != b.id
+                    and abs(((z["bookingDate"] + timedelta(hours=1)).date() - a.booking_date).days) <= rules.MIRROR_WAIT_DAYS for z in txs)
+                for s, u in out:
+                    for a, b in ((s, u), (u, s)):
+                        self.assertFalse(rival(a, b), "a credit naming another of your accounts, which has a booking of that amount then")
+                named = {(s.id, u.id) for c in cand for s, u in [(c[3], c[4]) if c[3].amount < 0 else (c[4], c[3])] if iban(u) == ibans.get(s.account_uuid)}
+                pairs = [((c[3], c[4]) if c[3].amount < 0 else (c[4], c[3])) for c in cand]
+                up = {}
+                find = lambda n: n if up.setdefault(n, n) == n else find(up[n])
+                for s, u in pairs:
+                    up[find(s.id)] = find(u.id)
+                for g in {find(s.id) for s, _ in pairs}:
+                    group = [(s, u) for s, u in pairs if find(s.id) == g]
+                    rank = {t.id: i for i, t in enumerate(sorted({s.id: s for s, _ in group}.values(), key=lambda t: (t.booking_date, t.id)))}
+                    got = self.measure([(s, u) for s, u in out if find(s.id) == g], named, rank)
+                    self.assertEqual(got, self.best(group, named, rank), "not the best choice")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

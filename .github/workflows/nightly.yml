@@ -57,8 +57,9 @@ jobs:
           - {name: "Szenarien · feste + neue Fälle", tests: tests/test_scenarios.py, fixed: "1000"}
           - {name: "Welten (Privatpersonen, Firmen, Beteiligungen) · feste + neue Fälle", tests: tests/test_worlds.py, fixed: "1000"}
           - {name: "Kategorisieren · Vorschläge in Zufallswelten (Buchungstexte mit wahrer Kategorie) · feste + neue Fälle", tests: "tests/test_categories.py -k random_suggestion_worlds", fixed: "1000", minutes: "30"}
-          - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: tests/test_rule_worlds.py, fixed: "1000"}
-          - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: tests/test_rule_worlds.py, fixed: "0"}
+          - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "1000"}
+          - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "0"}
+          - {name: "Gutschriften zu Überweisungen (Kontenspiegel: welche Gutschrift zu welcher Zahlung, Vollsuche) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_credits", fixed: "1000", minutes: "30"}
           - {name: "Bearbeitungsfolgen (zuordnen, zurücknehmen, Regeln, Bereiche, Einstellungen, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
           - {name: "Einstellungen 1 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "1/3"}
           - {name: "Einstellungen 2 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "2/3"}

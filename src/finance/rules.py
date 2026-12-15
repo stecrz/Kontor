@@ -809,6 +809,60 @@ def _area_of(x, areas: Optional[Dict[str, dict]]) -> Optional[dict]:
     return None
 
 
+def _transfer_pairs(cand: list, named: set) -> List[Tuple[Tx, Tx]]:
+    """Which payment's money each credit is (cand: the pairs possible -- (gap, smaller id, larger id, booking, booking), each
+    within the days; named: those whose credit names the payment's account). Of all choices: first the one where most payments
+    find a credit; then the one with most credits naming their payment's account (a stranger's credit of the amount in between
+    is not taken for it -- a night of 3.18.146); then the older payments' money arrived (as an open item is settled, the oldest
+    first: with one credit for two payments the first one's, the second waits for its own); then the days closest (their
+    squares: each in its order rather than one near and one far; a credit before its payment twice that). Whatever order the
+    accounts are looked at; per group of bookings that could pair with each other, as the balance sheet chooses (best_pairs) --
+    one of more than TRANSFER_EXACT bookings in pieces of that many by date (pairs across two pieces are not looked at)."""
+    from report import _best_worth                       # imported late (report imports rules)
+    out_of = lambda c: (c[3], c[4]) if c[3].amount < 0 else (c[4], c[3])
+    tx: Dict[int, Tx] = {}
+    up: Dict[int, int] = {}                              # each booking to the first of its group (union-find)
+
+    def top(n: int) -> int:
+        while up[n] != n:
+            up[n] = up[up[n]]
+            n = up[n]
+        return n
+    for c in cand:
+        tx[c[1]], tx[c[2]] = (c[3], c[4]) if c[3].id == c[1] else (c[4], c[3])
+        for n in c[1:3]:
+            up.setdefault(n, n)
+        ra, rb = top(c[1]), top(c[2])
+        if ra != rb:
+            up[max(ra, rb)] = min(ra, rb)
+    groups: Dict[int, list] = {}
+    for c in cand:
+        groups.setdefault(top(c[1]), []).append(c)
+    out: List[Tuple[Tx, Tx]] = []
+    for g in sorted(groups):
+        es = groups[g]
+        books = sorted({t.id: t for c in es for t in c[3:5]}.values(), key=lambda t: (t.booking_date, t.id))
+        if len(books) > TRANSFER_EXACT:              # (a long chain of one amount, a few days apart: in pieces, by date)
+            piece = {t.id: i // TRANSFER_EXACT for i, t in enumerate(books)}
+            out.extend(_transfer_pairs([c for c in es if piece[c[1]] == piece[c[2]]], named))
+            continue
+        pays = [t for t in books if t.amount < 0]
+        rank = {t.id: i for i, t in enumerate(pays)}
+        # each step worth more than all of the next together, as many pairs as there can be: the days (squares, up to twice
+        # the days' square each), the ranks, the named ones, the pairs
+        most = min(len(pays), len(books) - len(pays))
+        step = 2 * MIRROR_WAIT_DAYS ** 2 * most + 1
+        name_w = (len(pays) * most + 1) * step
+        pair_w = (most + 1) * name_w
+
+        def price(c) -> int:
+            s_, u_ = out_of(c)
+            d = (u_.booking_date - s_.booking_date).days
+            return d * d * (1 if d >= 0 else 2) + step * rank[s_.id] + (0 if (c[1], c[2]) in named else name_w) - pair_w
+        out.extend(_best_worth(sorted(es, key=lambda c: (price(c), c[1], c[2])), tx, price))
+    return out
+
+
 def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: Optional[Dict[str, dict]],
                   config: Optional[dict], mirrored: Optional[Dict[int, set]] = None) -> Tuple[Dict[int, Tuple[Tx, Tx]], Dict[int, Tx]]:
     """The bank payment behind a booking of a mirror's offline side (a contribution booked against a capital account): a
@@ -845,7 +899,19 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
     for v in booked.values():
         v.sort(key=lambda t: (t.booking_date, t.id))
     days_of = {k: [t.booking_date for t in v] for k, v in booked.items()}
-    cand, seen_pair, back = [], set(), set()                         # back: pairs whose credit names the payment's account too
+    mine = {u: (ledger.accounts[u].iban or "").replace(" ", "").upper() for u in side}
+    rows: Dict[str, List[Tx]] = {}
+
+    def rival(x: Tx, y: Tx) -> bool:
+        """x names another of your accounts than y's -- and that one has a booking of y's amount within the days: x is that
+        one's (not if it has none: a sub-account paid, the bank named the main account -- y's then, as without its IBAN)."""
+        q = own.get(iban(x))
+        if q is None or iban(x) == mine[y.account_uuid]:
+            return False
+        near_ = lambda z: c(z) == c(y) and abs((z.booking_date - x.booking_date).days) <= MIRROR_WAIT_DAYS
+        return any(near_(z) for z in booked.get((q, c(y)), []) if z.id != y.id) if q in side else \
+            any(near_(z) for z in rows.setdefault(q, ledger.transactions(q)))
+    cand, seen_pair, named = [], set(), set()                        # named: pairs whose credit names the payment's account
     for (u, k), txs in booked.items():
         for t in txs:
             p = own.get(iban(t))
@@ -857,33 +923,16 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
                 gap = (o.booking_date - t.booking_date).days
                 if gap > MIRROR_WAIT_DAYS:
                     break
+                if rival(o, t) or rival(t, o):
+                    continue                                          # (it names another of your accounts: from or to that one)
                 key = (min(t.id, o.id), max(t.id, o.id))
                 if key not in seen_pair:
                     seen_pair.add(key); cand.append((abs(gap), key[0], key[1], t, o))
-                if own.get(iban(o)) == u:
-                    back.add(key)
-    # payments of one amount between the same two accounts arrive in their order: each credit to the oldest payment still open
-    # within the days (as an open item is settled, the oldest first) -- with one of two credits there, the first payment's;
-    # first the pairs whose two ends name each other, then the rest (as the balance sheet: a credit of that amount without
-    # the payer's IBAN, in between, is not taken for the payment's)
-    group: Dict[Tuple[str, str, int], List[Tuple[Tx, Tx]]] = {}
-    for _, _, _, t, o in cand:
-        s_, u_ = (t, o) if t.amount < 0 else (o, t)
-        group.setdefault((s_.account_uuid, u_.account_uuid, c(u_)), []).append((s_, u_))
-    transfers: List[Tuple[Tx, Tx]] = []                                # (money out, money in)
-    used: set = set()
-    for k in sorted(group):
-        pairs_ = group[k]
-        ok = {(s_.id, u_.id) for s_, u_ in pairs_}
-        outs = sorted({s_.id: s_ for s_, _ in pairs_}.values(), key=lambda t: (t.booking_date, t.id))
-        for named in (True, False):
-            for u_ in sorted({u_.id: u_ for _, u_ in pairs_}.values(), key=lambda t: (t.booking_date, t.id)):
-                if u_.id in used:
-                    continue
-                s_ = next((s_ for s_ in outs if s_.id not in used and (s_.id, u_.id) in ok
-                           and (not named or (min(s_.id, u_.id), max(s_.id, u_.id)) in back)), None)
-                if s_ is not None:
-                    used.update((s_.id, u_.id)); transfers.append((s_, u_))
+                    s_, u_ = (t, o) if t.amount < 0 else (o, t)
+                    if iban(u_) == mine[s_.account_uuid]:
+                        named.add(key)
+    transfers = _transfer_pairs(cand, named)                          # (money out, money in)
+    used = {t.id for z in transfers for t in z}
     by_leg: Dict[Tuple[str, int], List[Tuple[Tx, Tx]]] = {}           # (side, cents of the leg there) -> (that leg, the far one)
     for s, u in transfers:
         for leg, far in ((s, u), (u, s)):
@@ -1142,6 +1191,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
 MIRROR_DAYS = 7     # a mirror: a booking by hand this close to Kontor's own mirrored one of the same amount -- one is too many
 MIRROR_WAIT_DAYS = 5    # a transfer's credit at most this many days after its debit (a business day; over Easter 5 days, as
                         # report.PAIR_DAYS_IBAN) -- a mirrored payment waits this long for it
+TRANSFER_EXACT = 200    # bookings of one group of transfers up to which the best choice is searched (a second at most)
 LEG_DAYS = 7            # a booking in a capital account and the bank payment it stands for (as report.COUNTER_DAYS)
 MIRROR_MOVED_DAYS = 3   # a mirrored booking you moved this far still counts for its original entered again (a new number)
 NEAR_DAYS = 31      # a booking by hand on the other side up to a month apart: the proposal says so and waits for you
