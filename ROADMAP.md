@@ -274,6 +274,23 @@ anhängen – nie löschen.
   Gedanken abschneiden. Eine harte Grenze von 10 Minuten für „Ausgewogen“ abgelehnt: manchmal zu kurz, manchmal zu lang. Eine
   vierte Stufe nur, wenn sie sich deutlich unterscheidet. Ein zweites, schnelles Modell für „Schnell“ und „Kurz erklären“ prüfen
   (dann auch parallel: Chat und Kurzerklärung gleichzeitig) – wählbar in den Einstellungen des Assistenten, ohne sie aufzublähen.
+  Weiter präzisiert (Nutzer, 2026-12-15): Alle Optimierungen ohne erheblichen Nachteil umsetzen. Das Grundpaket (Systemtext,
+  Regeln, Werkzeuge) ist standardmäßig vorgeladen, sobald Kontor am Mac läuft und der Assistent an ist. Im Chat immer ein Modell
+  (in allen Stufen dasselbe – so bleibt Gelesenes über die Stufen hinweg geladen); nur für „Kurz erklären“ optional ein zweites,
+  wählbar aus den geladenen Modellen, ohne die Einstellungen aufzublähen, damit es parallel zum Chat läuft. Speicher ist kein
+  Problem, Tempo schon – es muss aber auch mit 32 GB Arbeitsspeicher gut funktionieren. Die Denkstufen des Modells (aus, low,
+  medium, xhigh) werden weitergegeben: eine vierte Stufe für „low“. Sichtbar, welches Modell gerade antwortet. Während er arbeitet,
+  zeigt eine Zeile wie bei Claude Zeit · Token · was er gerade tut (statt einer Zahl von Schritten, die niemand deuten kann).
+- **Assistent: keine automatische Sperre, solange er offen arbeitet** (Nutzer, 2026-12-15): Eine Frage in „Gründlich“ stellen, den
+  Mac verlassen, nach einer Stunde zurückkommen – die Antwort ist fertig. Standardmäßig sperrt Kontor nicht von selbst, solange der
+  Assistent am Mac offen ist (Seitenleiste oder eigene Seite) und an einer Antwort arbeitet – es zählt wie Arbeiten in Kontor;
+  abschaltbar unter Einstellungen → Zugang (nicht im Chat: eine Einstellung, keine Schaltfläche je Frage); nicht, solange er auf
+  einen Klick wartet (dann arbeitet er nicht); zu oder im Hintergrund sperrt Kontor wie sonst, die Antwort läuft trotzdem weiter
+  (siehe „eine laufende Antwort geht nie verloren“). Der Mac selbst sperrt sich wie eingestellt – seine Sperre ist der Schutz,
+  während der Nutzer weg ist; Kontor hält den Bildschirm nie an (abgelehnt: den Mac am Sperren hindern, solange der Assistent offen
+  ist – ein offener Mac ohne Aufsicht ist kein Gewinn an Sicherheit, und der Assistent rechnet hinter der Sperre genauso). Kontor
+  hält nur den Ruhezustand auf, solange eine Antwort läuft (macOS' caffeinate -i): im Ruhezustand stünde das Modell still – auf
+  vielen MacBooks schläft das System sonst kurz nach dem Ausgehen des Bildschirms ein; zugeklappt schläft der Mac trotzdem.
 - **Ursachen statt Aufzählung** (Nutzer, 2026-11-23): Auf „Warum ist … gestiegen oder gefallen?“ zählt der Assistent nicht
   Zeilen auf, sondern verfolgt Zusammenhänge – über Bereiche, Konten, Beteiligungen, Immobilien, Darlehen und Umsätze: Treiber
   finden, eine Ebene tiefer gehen, verknüpfte Bereiche und große Umsätze ansehen, daraus schließen, was vermutlich passiert ist.
@@ -1254,8 +1271,11 @@ anhängen – nie löschen.
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde, schneller schreiben durch Vorausraten (llama.cpp
   „draft-mtp“, wo es zum Modell eine Datei dafür gibt). Je Stufe: „Schnell“ kleines Paket ohne Denken, „Gründlich“ der ganze
-  Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Zu entscheiden: zweites Modell (Qwen3.6 35B-A3B) für
-  „Schnell“ und „Kurz erklären“; „Ausgewogen“ mit Qwen3.8 auf „low“ oder „medium“ (erst messen: Token nachgedacht je Stufe).
+  Kontext für Verlauf, Erinnerung und Nachgelesenes, höchste Denkstufe. Entschieden (2026-12-15, oben): Grundpaket vorladen; vier
+  Stufen (aus, low, medium, xhigh); im Chat ein Modell, ein zweites nur optional für „Kurz erklären“ – wählbar unter den geladenen,
+  nur angeboten, wo der Speicher für beide reicht (nicht bei 32 GB mit zwei großen); sichtbar, welches Modell antwortet. Zu prüfen
+  am Mac: ob llama.cpps Zwischenspeicher im Arbeitsspeicher (`--cache-ram`, Standard 8 GiB) das Verdrängen schon auffängt oder ein
+  zweiter Platz (`--parallel 2 --kv-unified`) nötig ist; Vorausraten (draft-mtp) nur, wo es die Datei zum Modell gibt.
 - Umsatzsteuer-Voranmeldung direkt an ELSTER senden (ELSTERs Programmbibliothek ERiC, Anmeldung als Hersteller, Zertifikat und
   PIN bei jedem Senden, nie gespeichert; neue Verbindung) – oder Kontor rechnet nur und der Nutzer überträgt die Werte.
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.

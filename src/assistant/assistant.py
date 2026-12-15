@@ -898,7 +898,8 @@ class Assistant:
         ai = self.ai.status()
         ready = bool(ai["runtime"]["installed"] and any(m["id"] == st["model"] and m["installed"] for m in ai["models"]))
         out = {"settings": st, "ready": ready, "local": local, "busy": bool(self.job and not self.job.done), "question_limit": question_limit(st["context"]),
-               "job": self.job.id if self.job and not self.job.done else "", "job_conv": (self._live() or (None, {"id": ""}))[1]["id"], "server": ai["server"], "tools": self.tool_list(st),
+               "job": self.job.id if self.job and not self.job.done else "", "job_conv": (self._live() or (None, {"id": ""}))[1]["id"],
+               "server": ai["server"], "tools": self.tool_list(st),
                "dictation": bool(ai["runtime"]["installed"] and any(m["installed"] for m in ai["speech"])), "speech_early": self.speech_early()}
         if self.peer is not None or getattr(self.app, "DEMO", False):
             # the demo: only what its panel needs (is the assistant on and ready, its rights, the effort, dictating) -- nothing

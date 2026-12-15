@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.140 (2026-12-15 04:19)
+- Zugang: keine automatische Sperre, solange der KI-Assistent am Mac offen ist und arbeitet (abschaltbar)
+
 ## 3.18.139 (2026-12-15 04:02)
 - Investitionen: Dokumente – einzelne Dateien an jede Investition hängen (Immobilie, Beteiligung …), alles optional, keine Ordner
 - Investitionen: PDFs und Bilder verknüpfter Dokumente direkt in Kontor ansehen, auch vom iPhone; verknüpft wird nur am Mac

@@ -5365,10 +5365,11 @@ class DemoTests(_AppBase):
         self.call("/api/lock", {}); self.csrf = None
         d = self._demo()
         self.assertTrue(MA.assistant_mod.settings(d.config)["rights"]["remote"])
-        cfg = copy.deepcopy(self.app.config); cfg["assistant"]["rights"]["remote"] = False; cfg["ui"]["remote_read_only"] = False
+        cfg = copy.deepcopy(self.app.config); cfg["assistant"]["rights"]["remote"] = False; cfg["ui"]["remote_read_only"] = False; cfg["ui"]["lock_awake"] = False
         self.app.config = MA.merged_config(cfg)
         d.follow_real()                                                          # (what the watch does every half minute)
         self.assertFalse(MA.assistant_mod.settings(d.config)["rights"]["remote"]); self.assertFalse(d.remote_readonly())
+        self.assertIs(d.config["ui"]["lock_awake"], False)                       # (no idle lock while the assistant works: as the real one says)
         self.assertTrue(d.assistant.settings()["rights"]["internet"])
         d.assistant._log_web({"what": "search", "query": "Leitzins Eurozone", "source": "ecb", "tier": 1}, "erfundener Grund", "c1", "done")
         real = [c for c in self.app.store.load(MA.assistant_mod.CHANGES_FILE, []) if c.get("kind") == "web"]
@@ -5431,7 +5432,7 @@ class DemoTests(_AppBase):
         port = d.config["ui"].get("port")
         with mock.patch.object(MA, "port_free", side_effect=AssertionError("the demo asked whether a port of this Mac is free")):
             for ui in ({"port": self.port}, {"port": 45678}, {"bind": "100.101.102.103", "tls_cert": "/x.crt", "tls_key": "/x.key"}, {"bind": "0.0.0.0"},
-                       {"remote_read_only": False, "touchid": True, "lock_minutes": 100000, "offline_copy": True}):
+                       {"remote_read_only": False, "touchid": True, "lock_minutes": 100000, "offline_copy": True}, {"lock_awake": False}):
                 code, r = self.call("/api/config", {"config": dict(cfg, ui=dict(cfg["ui"], **ui), assistant={"enabled": False, "web_trusted": {"hosts": ["x.example"]}})})
                 self.assertEqual(code, 200, (ui, r)); self.assertFalse(r["restart"]); self.assertNotIn("assistant", r["config"])
                 self.assertEqual(d.config["ui"], cfg["ui"], ui); self.assertEqual(d.config["ui"].get("port"), port)

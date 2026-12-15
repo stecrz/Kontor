@@ -3366,7 +3366,7 @@ class DemoApp(App):
             return
         rc = self._real_config()
         ui = dict(self.config.get("ui") or {})
-        for k in ("remote_read_only", "lock_minutes"):
+        for k in ("remote_read_only", "lock_minutes", "lock_awake"):
             if k in (rc.get("ui") or {}):
                 ui[k] = rc["ui"][k]
             else:
@@ -6248,8 +6248,8 @@ def make_handler(app: App):
                     old_b, new_b = app.config.get("receipts") or {}, cfg.get("receipts") or {}
                     # who gets in and how (as under /api/remote): only at the Mac
                     if not mac:
-                        cfg["ui"] = dict(cfg.get("ui") or {}, **{k: copy.deepcopy(old_ui[k]) for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes") if k in old_ui})
-                        for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes"):
+                        cfg["ui"] = dict(cfg.get("ui") or {}, **{k: copy.deepcopy(old_ui[k]) for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes", "lock_awake") if k in old_ui})
+                        for k in ("remote_read_only", "offline_copy", "touchid", "lock_minutes", "lock_awake"):
                             if k not in old_ui:
                                 cfg["ui"].pop(k, None)
                         new_ui = cfg["ui"]
@@ -7305,7 +7305,7 @@ def restored_config(current: dict, incoming: dict) -> dict:
     old_ui = current.get("ui") if isinstance(current.get("ui"), dict) else {}
     ui = dict(cfg["ui"]) if isinstance(cfg.get("ui"), dict) else {}
     said = dict(ui)                                      # what the file says about the access
-    for k in ("bind", "port", "tls_cert", "tls_key", "touchid", "remote_read_only", "offline_copy", "lock_minutes"):
+    for k in ("bind", "port", "tls_cert", "tls_key", "touchid", "remote_read_only", "offline_copy", "lock_minutes", "lock_awake"):
         ui.pop(k, None)
         if k in old_ui:
             ui[k] = copy.deepcopy(old_ui[k])
@@ -7317,6 +7317,8 @@ def restored_config(current: dict, incoming: dict) -> dict:
         ui["remote_read_only"] = True                    # (not named in the file: only look, as from the factory)
     if said.get("offline_copy") is False:
         ui["offline_copy"] = False
+    if said.get("lock_awake") is False:
+        ui["lock_awake"] = False                         # (the lock while the assistant works: as strict as the file says)
     here, there = old_ui.get("lock_minutes", 15), said.get("lock_minutes")
     if isinstance(there, int) and not isinstance(there, bool) and 1 <= there and (not isinstance(here, int) or isinstance(here, bool) or there < here):
         ui["lock_minutes"] = there

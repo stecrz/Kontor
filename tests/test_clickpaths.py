@@ -1688,6 +1688,8 @@ class Walk:
         line = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-think.now summary'))")          # as Claude: time · tokens · what it does
         if line and not re.match(r"^\d+:\d\d(:\d\d)? · (\d[\d.,]* (Token|tokens?) · )?\S", line):
             self.problem("die Zeile, während er nachdenkt, nennt nicht Zeit · Token · was er tut: " + line[:80])
+        if not self.js("!(AS.busy && AS.job && AS.msgs[AS.msgs.length - 1].state === 'run' && IS_LOCAL && ((S.CFG || {}).ui || {}).lock_awake !== false && (AS.open || S.tab === 'assistant')) || asAwake()"):
+            self.problem("der Assistent arbeitet offen am Mac, und Kontor sperrt trotzdem nach der eingestellten Zeit")          # (no idle lock while it works)
         self.leave_running(secs)
         if self.stop_it():
             if self.settle():

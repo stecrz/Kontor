@@ -59,7 +59,9 @@ Who can open Kontor and how. Kontor listens only on this Mac (127.0.0.1) and, if
 network – never the open network. Data opens only after signing in.
 
 ### settings.access.mac — Am Mac
-- **Automatische Sperre**: after N minutes without activity (default 15) Kontor locks; signing in again opens it.
+- **Automatische Sperre**: after N minutes without activity (default 15) Kontor locks; signing in again opens it. Ticked (default)
+  "nicht, solange der KI-Assistent offen ist und arbeitet": while the assistant's panel (or its page) is open at the Mac and an
+  answer runs, that counts as activity -- not while it waits for a click on a card. Locked all the same, the answer goes on.
 - **Touch ID**: sign in at the Mac with Touch ID (or Apple Watch) instead of the password; on an added iPhone Face ID instead.
 - **Erweitert: Adresse, Port, Zertifikat**: address (127.0.0.1 or a Tailscale address 100.x.y.z), port (default 8765), TLS
   certificate and key for https. Saving restarts Kontor under the new address.

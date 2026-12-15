@@ -744,6 +744,11 @@ class BackupReadBack(unittest.TestCase):
         strict = {"ui": {"touchid": False, "remote_read_only": True, "lock_minutes": 5, "offline_copy": False, "bind": "127.0.0.1", "port": 8765}}
         ui = R(open_, strict)["ui"]
         self.assertEqual((ui["touchid"], ui["remote_read_only"], ui["lock_minutes"], ui["offline_copy"], ui["bind"]), (False, True, 5, False, "127.0.0.1"))
+        # no lock while the assistant works: off here, the file cannot switch it on; off in the file, it goes off here too
+        self.assertIs(R({"ui": {"lock_awake": False}}, {"ui": {"lock_awake": True}})["ui"]["lock_awake"], False)
+        self.assertIs(R({"ui": {"lock_awake": True}}, {"ui": {"lock_awake": False}})["ui"]["lock_awake"], False)
+        self.assertNotIn("lock_awake", R({}, {"ui": {"lock_awake": True}})["ui"])
+        self.assertIs(R({"ui": {"lock_awake": True}}, {"ui": {"lock_awake": "nein"}})["ui"]["lock_awake"], True)
         self.assertEqual((ui["port"], ui["tls_cert"], ui["tls_key"]), (9000, "/d/tls/a.crt", "/d/tls/a.key"))       # port and certificate: this Mac's
         # nothing said, or something odd: as here -- only "from elsewhere only look" counts as said (it is so from the factory)
         for said in ({}, {"ui": None}, {"ui": [["bind", "0.0.0.0"]]}, {"ui": {"touchid": "nein", "lock_minutes": "5", "offline_copy": 0, "bind": 5, "remote_read_only": "x"}},

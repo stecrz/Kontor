@@ -7370,6 +7370,73 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_no_idle_lock_while_it_works(self):
+        """The assistant at work in its open panel at the Mac counts as working in Kontor: no idle lock while it answers, though
+        nobody touches anything -- the panel closed (or the setting off), Kontor locks after its minutes as ever; waiting for a
+        click on a card it does not work. (Locked all the same, the answer goes on: test_a_running_answer_is_never_lost.)"""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asawake-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(50)
+            self.fail("not reached: " + js)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                pg.click("#login-btn"); T.wait_shell(pg)
+                self.assertFalse(pg.evaluate("asAwake()"))                                   # nothing runs
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                pg.fill("#as-in", "muse 30"); pg.keyboard.press("Enter")
+                until(pg, "!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')")
+                self.assertTrue(pg.evaluate("asAwake()"))
+                # what holds it off, each on its own: the setting, the panel, a card waiting for the click, Kontor in a browser elsewhere
+                for off in ("S.CFG.ui.lock_awake = false", "AS.open = false", "AS.msgs[AS.msgs.length - 1].parts.push({k: 'batch', state: 'ask'})", "IS_LOCAL = false"):
+                    self.assertFalse(pg.evaluate("(() => { S.CFG.ui = S.CFG.ui || {}; const keep = [S.CFG.ui.lock_awake, AS.open, AS.msgs[AS.msgs.length - 1].parts.length, IS_LOCAL]; %s; "
+                                                 "const r = asAwake(); S.CFG.ui.lock_awake = keep[0]; AS.open = keep[1]; AS.msgs[AS.msgs.length - 1].parts.length = keep[2]; IS_LOCAL = keep[3]; return r; })()" % off), off)
+                self.assertTrue(pg.evaluate("asAwake()"))
+                self.assertTrue(pg.evaluate("(() => { const k = [AS.open, S.tab]; AS.open = false; S.tab = 'assistant'; const r = asAwake(); AS.open = k[0]; S.tab = k[1]; return r; })()"))      # (its own page)
+                # nobody touches anything for long: the session lives on while it works (a few seconds stand for the minutes)
+                app.sessions.idle = 3
+                pg.evaluate("USER_ACT = Date.now() - 120000")
+                pg.wait_for_timeout(5000)
+                self.assertEqual(app.sessions.active(), 1)
+                self.assertFalse(pg.is_visible("#login-pw"))
+                # the panel closed: the answer works on, Kontor locks as ever
+                pg.evaluate("asShow(false); USER_ACT = Date.now() - 120000")
+                self.assertFalse(pg.evaluate("asAwake()"))
+                until(pg, "!!document.querySelector('#login-pw') && document.querySelector('#login-pw').offsetParent !== null", 20)
+                self.assertEqual(app.sessions.active(), 0)
+                self.assertFalse(app.assistant.job.done)                                   # (locked, the answer goes on)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_load_chart_only_while_on_screen(self):
         """Einstellungen -> KI-Assistent, the chart "Auslastung": shown while the model runs (the page follows when it starts or ends
         by itself), measured every two seconds only while it is in view and the window seen -- gone with the page or the stopped

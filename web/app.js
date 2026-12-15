@@ -225,6 +225,7 @@ const H = {
   depotverlauf: t('moneymoney_stellt_ueber_seine_schnitts'),
   ab_art: t('wird_von_moneymoney_bei_bank'),
   touchid: t('eingeschaltet_die_anmeldung_am_mac'),
+  lock_awake: t('h_lock_awake'),
   bilanz_tabelle: t('klick_auf_eine_position_klappt'),
   abgleich: t('datenstand_in_zwei_stufen_banken'),
   fern: t('fern_tip'),
@@ -328,7 +329,7 @@ const HELP_AT = {inv_rechnung: 'investments', inv_konten: 'investments', inv_dar
   h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors',
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
-  port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components',
+  port: 'iphone', touchid: 'security', lock_awake: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components',
   update_quelle: 'updates', belege_ordner: 'receipts', belege_sub: 'receipts', documents: 'properties', assistent: 'assistant', ki_diktat: 'assistant-dictation', ki_bedeutung: 'assistant-memory', ki_sp_start: 'assistant-dictation', ki_mikrofilter: 'assistant-dictation', ki_abschirmung: 'assistant-sandbox', ki_kontext: 'assistant-setup', ki_leerlauf: 'assistant-setup', ki_auslastung: 'assistant-setup', ki_auto_suchen: 'assistant-setup', ki_eintragen: 'assistant-rights', ki_eigenes: 'assistant-setup', ki_speichern: 'assistant', ki_programm: 'assistant-setup', ki_betrieb: 'assistant-setup', ki_modelle: 'assistant-setup', ki_ablage: 'assistant-setup', ki_internet: 'assistant-internet', ki_tavily: 'assistant-internet', ki_claude: 'assistant-claude', ki_claude_tag: 'assistant-claude', ki_vertraut: 'assistant-internet', ki_websites: 'assistant-internet'};
 const more = id => ` <a href="#help/${id}" class="more" title="${esc(t('mehr_in_der_hilfe_tip'))}">${t('mehr_in_der_hilfe')}</a>`;   // Verweis auf einen Abschnitt der Hilfe (with its own tooltip: it also stands where no "?" explains its group -- the properties' first card)
 // beside a page's title: what the page does in a line, a click opens its part of the help (settings and Konten & Regeln: per tab)
@@ -586,7 +587,7 @@ async function api(path, body, method, netMode, renewed, confirm) {
   // a change from an added iPhone: Face ID first, for exactly this request (what changes nothing goes without, see NO_CONFIRM)
   const faceId = opts.method !== 'GET' && !IS_LOCAL && !OFFLINE.mode && !!S.csrf && !SIGN_IN.includes(path) && (confirm === 'force' || (!!(S.STATUS && S.STATUS.confirm) && !NO_CONFIRM.includes(path)));
   if (faceId) opts.headers['X-Kontor-Confirm'] = await faceConfirm(opts.method, path, opts.body || '');
-  if (Date.now() - USER_ACT > 60000) opts.headers['X-Kontor-Background'] = '1';      // not touched for a minute: no activity (idle lock)
+  if (Date.now() - USER_ACT > 60000 && !asAwake()) opts.headers['X-Kontor-Background'] = '1';      // not touched for a minute: no activity (idle lock) -- but the assistant at work
   const mode = netMode || (IS_LOCAL ? 'direct' : (OFFLINE.mode && opts.method === 'GET' ? 'cache' : ''));
   if (mode) opts.headers['X-Kontor-Net'] = mode;
   let ctl = null, limit = 0;
@@ -8933,6 +8934,7 @@ async function vEinstellungenZugang() {
   const ok = b => `<span class="dot ${b ? 'ok' : 'warn'}"></span>`;
   let h = `<div data-ex="settings.access"><div data-ex="settings.access.mac"><h2>${t('am_mac')}</h2><div class="form">
     <label>${t('automatische_sperre')}</label><label class="chk">${t('nach_2')} <input type="number" id="e-sperre" min="1" value="${o.lock_minutes ?? 15}" style="width:70px" ${lokal ? '' : `disabled title="${esc(t('nur_am_mac'))}"`}> ${t('minuten_ohne_aktivitaet')}</label>
+    <span></span><label class="chk"><input type="checkbox" id="e-sperre-ki" ${o.lock_awake !== false ? 'checked' : ''} ${lokal ? '' : `disabled title="${esc(t('nur_am_mac'))}"`}> ${t('nicht_solange_ki_arbeitet')} ${hq('lock_awake')}</label>
     <label>Touch ID ${hq('touchid')}</label><label class="chk"><input type="checkbox" id="e-touchid" ${o.touchid !== false ? 'checked' : ''} ${S.STATUS.touchid && lokal ? '' : 'disabled'}> ${t('am_mac_mit_touch_id', S.STATUS.touchid ? '' : t('an_diesem_geraet_nicht_verfuegbar'))}</label>
   </div>
   <details class="adv"><summary>${t('erweitert_adresse_port')}</summary><div class="form">
@@ -9101,7 +9103,7 @@ function collectSettings() {
     if (!m) throw new Error(t('err_nur_github_adresse'));
     cfg.updates = { check_mode: $('#e-up-pruefen').value, repo: m[1] + '/' + m[2] };
   }
-  if ($('#e-sperre')) cfg.ui = Object.assign(cfg.ui || {}, { lock_minutes: Math.max(1, parseInt($('#e-sperre').value) || 15), touchid: $('#e-touchid').checked,
+  if ($('#e-sperre')) cfg.ui = Object.assign(cfg.ui || {}, { lock_minutes: Math.max(1, parseInt($('#e-sperre').value) || 15), lock_awake: $('#e-sperre-ki').checked, touchid: $('#e-touchid').checked,
     bind: $('#e-bind').value.trim() || '127.0.0.1', port: parseInt($('#e-port').value) || 8765, tls_cert: $('#e-cert').value.trim(), tls_key: $('#e-key').value.trim() });
   return cfg;
 }
@@ -10860,6 +10862,14 @@ function asMsg(m, i) {
 // step under way, else "Thinking …"; becomes "Thoughts" once done). Steps without thoughts: one line.
 // what a running answer is at: the model starting, reading what it was given (how far, before its first word -- with a slow model
 // that takes minutes), thinking or writing
+// The assistant at work in its open panel (beside the page or as its own page), at the Mac: counts as working in Kontor -- no idle
+// lock while it answers (Gründlich may take an hour); waiting for a click (a card) it does not work: Kontor locks as ever. Off:
+// Einstellungen → Zugang (lock_awake). Locked all the same (⌘L, the setting off), the answer goes on and comes back (asRejoin).
+function asAwake() {
+  if (!IS_LOCAL || ((S.CFG || {}).ui || {}).lock_awake === false || !(AS.open || S.tab === 'assistant')) return false;
+  const m = AS.busy && AS.job ? AS.msgs[AS.msgs.length - 1] : null;          // the answer on screen, asked about every second (its state is now)
+  return !!m && m.state === 'run' && !(m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask');
+}
 const asBusy = m => m.status === 'loading' ? t('ki_laedt_modell') : m.read != null && m.read < 100 ? t('ki_liest', m.read) : t('ki_denkt');
 // ... as Claude shows it: "1:20 · 4.500 Token · Denkt nach …" -- how long it runs (from Kontor's count, asPoll), the tokens written
 // so far (thoughts and answer: each costs the same time), what it is at; the clock ticks on between the events (asTick)
