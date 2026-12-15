@@ -339,6 +339,10 @@ POINT = r"""(() => {
   return null;
 })()"""
 # by touch: the first tap on a month or a cell of the cash flow's charts has shown its numbers, the next one acts (app.js: CF.armed)
+# the last question of the chat with the time it was sent (on hovering), its answer with when it ran under it
+WHEN = ("(q => !!q && /^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d$/.test(AS.msgs[AS.msgs.length - 2].at || '') && !!q.title"
+        " && /\\d\\d:\\d\\d/.test((document.querySelector('#as-body .as-msg:last-child .as-meta') || {}).innerText || ''))"
+        "(document.querySelector('#as-body .as-msg.me:nth-last-child(2)'))")
 ARMED = "typeof CF !== 'undefined' && !!CF.armed && !document.querySelector('#drawer').classList.contains('open')"
 TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b && !b.classList.contains('hidden') && b.textContent.trim() !== ''; })()"
 # a reference clicked: what it points to is marked, in view -- or Kontor says that the place is no longer on the page
@@ -580,7 +584,7 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "laufende Antwort zurückgeholt": 0, "zurück/vor": 0}
+                      "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1647,14 +1651,35 @@ class Walk:
                 break
             self.count["Gedanken auf-/zugeklappt"] += 1
         self.leave_running(secs)
+        if self.stop_it():
+            if self.settle():
+                self.check()
+            return
         if not self.until("!AS.busy", secs + 15):
             self.problem("die Antwort kommt nicht"); self.js("asStop()")
         elif self.js("asText(AS.msgs[AS.msgs.length - 1])") != "Fertig.":
             self.problem("die Antwort nach den Gedanken fehlt: %s" % self.js("asText(AS.msgs[AS.msgs.length - 1])")[:80])
+        elif not self.js(WHEN):
+            self.problem("Frage oder Antwort ohne Zeit: %s" % self.js("(document.querySelector('#as-body .as-msg:last-child .as-meta') || {}).innerText || ''")[:80])
         elif self.js("(d => !d || d.textContent.includes('**') || !d.querySelector('b'))(%s && %s.querySelector(':scope > div'))" % (box, box)):
             self.problem("die Gedanken zeigen ** statt fett")                 # every fifth word the model marked bold
         if self.settle():
             self.check()
+
+    def stop_it(self):
+        """Now and then the answer stopped with ■ while it is written (a stream of its own): under it "Gestoppt", when it ran and
+        why ("von dir"), the question with the time it was sent."""
+        if random.Random("stop %d %d" % (self.c.seed, self.n)).random() >= 0.2 or not self.js("AS.busy && !!AS.job"):
+            return False
+        self.note("■ während er antwortet")
+        self.pg.click("#as-go")
+        if not self.until("!AS.busy && AS.msgs[AS.msgs.length - 1].state === 'stopped'", 8):
+            self.problem("■ stoppt die Antwort nicht")
+            return True
+        if not self.until("(m => m && m.querySelector('.as-meta') && m.querySelector('.as-meta').innerText.split(' · ').length >= 3 && AS.msgs[AS.msgs.length - 1].meta.why === 'user')(document.querySelector('#as-body .as-msg:last-child'))", 6) or not self.js(WHEN):
+            return self.problem("gestoppt ohne Zeit oder Grund: %s" % self.js("(document.querySelector('#as-body .as-msg:last-child .as-meta') || {}).innerText || ''")[:80]) or True
+        self.count["gestoppt, mit Zeit und Grund"] += 1
+        return True
 
     def leave_running(self, secs):
         """Now and then, while the answer is still written (drawn from a stream of its own: every other case walks as it did): a new

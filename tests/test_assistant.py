@@ -3079,6 +3079,21 @@ class Tools(_Assist):
         self.assertEqual(wait_job(self.a.ai)["state"], "error")
         self.assertNotIn("qwen3-asr-1.7b", self.a.ai.models())
 
+    def test_why_it_stopped(self):
+        """A stopped answer says why: the settings changed, Kontor ended -- at its end Kontor waits a moment, so the answer is
+        saved as it stood --, the model stopped in the settings."""
+        for how, why in (("settings", "settings"), ("end", "end"), ("hold", "model")):
+            r = self.a.ask({"question": "slow"})
+            events(self.a, r["job"], until="delta")
+            if how == "end":
+                self.a.stop_all(why="end")
+                self.assertTrue(self.a.job.done, how)                                 # (waited for: saved as it stood)
+                self.assertEqual((self.a.conv["turns"][-1]["state"], self.a.conv["turns"][-1]["meta"]["why"]), ("stopped", "end"))
+            else:
+                self.a.stop_all(hold=how == "hold")
+            evs = events(self.a, r["job"])
+            self.assertEqual((evs[-1]["type"], evs[-1]["why"]), ("stopped", why), how)
+
     def test_stop(self):
         r = self.a.ask({"question": "slow"})
         evs = events(self.a, r["job"], until="delta")
@@ -3087,6 +3102,11 @@ class Tools(_Assist):
         self.a.stop()
         evs = events(self.a, r["job"])
         self.assertEqual(evs[-1]["type"], "stopped")
+        # when it ended, after how long and why: said with the stop and kept in the conversation, with the question's time
+        self.assertEqual((evs[-1]["why"], evs[-1]["at"][:10], len(evs[-1]["at"])), ("user", datetime.now().strftime("%Y-%m-%d"), 16))
+        self.assertGreaterEqual(evs[-1]["seconds"], 0)
+        turns = self.a.conv["turns"]
+        self.assertEqual((turns[-2]["at"], turns[-1]["state"], turns[-1]["meta"]["why"]), (self.a.job.at, "stopped", "user"))
         self.assertLess(len(text_of(evs)), 2000)
         self.assertEqual(self.a.conv["messages"], [])                                 # an answer cut off stays out of the conversation
         self.assertEqual(text_of(self.ask("danach")), "Antwort: danach")              # and the next question works
@@ -4037,6 +4057,7 @@ class Chats(_Assist):
                 self.assertEqual(code, 200)
             evs = events(self.a, r["job"])
             self.assertEqual(evs[-1]["type"], "stopped", how)
+            self.assertEqual(evs[-1]["why"], "deleted", how)                       # (said under it while the page still shows it; a reset deletes them first)
             self.assertEqual(self.a.chats(), [], how)
             chats_dir = os.path.join(self.dir, A.CHAT_DIR)
             self.assertFalse([n for n in os.listdir(chats_dir) if n.startswith("assistant-chat")] if os.path.isdir(chats_dir) else [], how)
@@ -4119,6 +4140,12 @@ class Chats(_Assist):
         self.assertEqual([(p["k"], p["state"]) for p in m2["parts"] if p["k"] != "text"], [("entry", "declined"), ("batch", "declined")])
         self.assertEqual((m["state"], m["meta"]["seconds"], m["meta"]["at"]), ("done", 1.5, "2026-03-14 09:26"))
         self.assertEqual(A._shown([{"type": "delta", "text": "halb"}, {"type": "stopped"}])["state"], "stopped")
+        # a stop's time, length and reason kept (an older one without them: none); an error's time; ended without a word: Kontor ended it
+        self.assertEqual(A._shown([{"type": "delta", "text": "halb"}, {"type": "stopped", "at": "2026-03-14 09:31", "seconds": 300.5, "why": "end", "n": 4}])["meta"],
+                         {"at": "2026-03-14 09:31", "seconds": 300.5, "why": "end"})
+        self.assertEqual(A._shown([{"type": "delta", "text": "halb"}, {"type": "stopped"}])["meta"], {})
+        self.assertEqual(A._shown([{"type": "error", "text": "kaputt", "at": "2026-03-14 09:31"}])["meta"], {"at": "2026-03-14 09:31"})
+        self.assertEqual(A._shown([{"type": "think", "text": "hm"}]), {"role": "assistant", "parts": [{"k": "think", "text": "hm"}], "state": "stopped", "meta": {"why": "end"}})
         self.assertEqual(A._shown([{"type": "error", "text": "kaputt"}])["parts"], [{"k": "err", "text": "kaputt"}])
         self.assertEqual(A._title([{"role": "user", "text": "  eine\n lange " + "x" * 100}])[:12], "eine lange x")
         self.assertEqual(len(A._title([{"role": "user", "text": "y" * 200}])), 80)
@@ -6908,7 +6935,8 @@ class Http(_Assist):
         code, lst = self.call("/api/assistant/chats")
         self.assertEqual((code, [c["id"] for c in lst["chats"]], lst["save"]), (200, [cid], True))
         code, got = self.call("/api/assistant/chat?id=" + cid)
-        self.assertEqual((code, got["title"], got["turns"][0]), (200, "Hallo", {"role": "user", "text": "Hallo"}))
+        self.assertEqual((code, got["title"], got["turns"][0]), (200, "Hallo", {"role": "user", "text": "Hallo", "at": got["turns"][0].get("at")}))
+        self.assertRegex(got["turns"][0]["at"], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")               # (when it was sent: kept with it)
         self.assertEqual(self.call("/api/assistant/chat?id=../../etc")[0], 404)
         self.assertEqual(self.call("/api/assistant/settings", {"save_chats": False})[1]["settings"]["save_chats"], False)
         # from another device: reading only with the right "remote", deleting only where that device may change things
@@ -7875,15 +7903,19 @@ class Browser(unittest.TestCase):
                 ask(pg, 'written calculate {"expression": "6 * 7"}')
                 last = pg.evaluate("document.querySelector('#as-body .as-msg:last-child').innerText")
                 self.assertNotIn("tool_call", last); self.assertIn("Rechnet", last); self.assertIn("42", last)
+                self.assertEqual(pg.evaluate("[asSpan('2024-03-14 09:04:10', '2024-03-14 09:31'), asSpan('2024-03-14 09:04:10', '2024-03-14 09:04'), asSpan('', '2024-03-14 09:31'), asSpan('2024-03-13 23:58:00', '2024-03-14 00:02')]"),
+                                 ["14.03.24 09:04–09:31", "14.03.24 09:04", "14.03.24 09:31", "13.03.24 23:58 – 14.03.24 00:02"])
                 ask(pg, "cut")
                 self.assertIn("abgeschnitten", pg.evaluate("document.querySelector('#as-body .as-msg:last-child .as-meta').innerText"))
-                # under the answer: first when it was there, then how long it took, then the rest
+                # under the answer: first when it ran (from the question to the answer; within a minute only its end), then how
+                # long it took, then the rest
                 meta = pg.evaluate("document.querySelector('#as-body .as-msg:last-child .as-meta').innerText").split(" · ")
-                self.assertRegex(meta[0], r"^heute \d\d:\d\d$"); self.assertRegex(meta[1], r"^\d+(,\d)? s$"); self.assertIn("abgeschnitten", meta[2])
+                self.assertRegex(meta[0], r"^heute \d\d:\d\d(–\d\d:\d\d)?$"); self.assertRegex(meta[1], r"^\d+(,\d)? s$"); self.assertIn("abgeschnitten", meta[2])
                 self.assertEqual(pg.evaluate("[0.42, 8.44, 9.96, 42.4, 59.6, 83, 120, 3599.6, 3631, 7322].map(asDur)"),
                                  ["0,4 s", "8,4 s", "10 s", "42 s", "1 Min.", "1 Min. 23 s", "2 Min.", "1 Std.", "1 Std. 1 Min.", "2 Std. 2 Min."])
-                old = pg.evaluate("""(() => { const m = AS.msgs[AS.msgs.length - 1], keep = m.meta; m.meta = {seconds: 83, thought: 33, reads: 0, tps: 5};
-                  const a = asMsg(m, AS.msgs.length - 1); m.meta = Object.assign({}, keep, {at: '2025-01-02 08:05'}); const b = asMsg(m, AS.msgs.length - 1); m.meta = keep;
+                # (saved before Kontor noted when: its question has no time either)
+                old = pg.evaluate("""(() => { const m = AS.msgs[AS.msgs.length - 1], q = AS.msgs[AS.msgs.length - 2], keep = m.meta, sent = q.at; m.meta = {seconds: 83, thought: 33, reads: 0, tps: 5}; delete q.at;
+                  const a = asMsg(m, AS.msgs.length - 1); m.meta = Object.assign({}, keep, {at: '2025-01-02 08:05'}); const b = asMsg(m, AS.msgs.length - 1); m.meta = keep; q.at = sent;
                   const txt = h => { const d = document.createElement('div'); d.innerHTML = h; return d.querySelector('.as-meta').textContent; }; return [txt(a), txt(b)]; })()""")
                 self.assertEqual(old[0], "1 Min. 23 s · 33 Token nachgedacht · 0 Abfragen · 5 Token/s")     # saved before Kontor noted when: no date made up
                 self.assertTrue(old[1].startswith("02.01.25 08:05 · "), old[1])
@@ -8001,6 +8033,19 @@ class Browser(unittest.TestCase):
                 pg.click(".as-hi.run .as-hi-open"); until(pg, busy % job, 10)
                 pg.click("#as-go"); until(pg, "!AS.busy", 30)
                 self.assertEqual(pg.evaluate("AS.msgs[AS.msgs.length - 1].state"), "stopped")
+                # under it: stopped, when it ran, after how long, by whom; the question says when it was sent -- on hovering and
+                # with a right click, which also copies it
+                until(pg, "/von dir/.test(document.querySelector('#as-body .as-msg:last-child .as-meta').innerText)", 10)
+                meta = pg.inner_text("#as-body .as-msg:last-child .as-meta")
+                self.assertRegex(meta, r"^Gestoppt · heute \d\d:\d\d(–\d\d:\d\d)? · nach [\d,]+ s · von dir$")
+                self.assertRegex(pg.get_attribute("#as-body .as-msg.me:nth-last-child(2)", "title"), r"^Gesendet heute \d\d:\d\d$")
+                pg.click("#as-body .as-msg.me:nth-last-child(2) .as-b", button="right"); pg.wait_for_selector(".ctx")
+                self.assertRegex(pg.inner_text(".ctx .ctx-h"), r"^Gesendet heute \d\d:\d\d$")
+                self.assertIn("Kopieren", pg.inner_text(".ctx"))
+                pg.keyboard.press("Escape"); pg.wait_for_selector(".ctx", state="detached")
+                pg.click("#as-body .as-msg:last-child .as-meta", button="right"); pg.wait_for_selector(".ctx")
+                self.assertIn("von dir", pg.inner_text(".ctx .ctx-h"))
+                pg.keyboard.press("Escape"); pg.wait_for_selector(".ctx", state="detached")
                 # the page loses its access while it waits: the half answer is not taken for done -- once the page is
                 # there again it is fetched anew and goes on
                 pg.fill("#as-in", "slow"); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job && /wort\\d+ /.test(document.querySelector('#as-body .as-msg:last-child').innerText)", 20)

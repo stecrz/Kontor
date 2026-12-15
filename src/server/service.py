@@ -1265,7 +1265,7 @@ class App:
         a = getattr(self, "_assistant", None)            # the command line builds an App without its service parts
         if a is not None:
             try:
-                a.stop_all()
+                a.stop_all(why="end")
             except Exception:  # pragma: no cover
                 log.exception("Assistant: stop")
 
@@ -6128,7 +6128,7 @@ def make_handler(app: App):
             elif path == "/api/assistant/runtime/install":
                 a.ai.install_runtime(a.settings()["sandbox"])
             elif path == "/api/assistant/runtime/remove":
-                a.stop_all()
+                a.stop_all(why="model")
                 a.ai.remove_runtime()
             elif path == "/api/assistant/model/files":
                 return self._json(200, {"files": a.ai.repo_files(str(body.get("repo") or "").strip())})

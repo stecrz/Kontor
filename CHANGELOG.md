@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.132 (2026-12-15 02:25)
+- KI-Assistent: Unter jeder Antwort steht, wann sie lief (von der Frage bis zum Ende); die Frage zeigt ihre Sendezeit beim Darüberfahren
+- KI-Assistent: Eine gestoppte Antwort nennt Zeit, Dauer und Grund – von dir, Kontor beendet oder neu gestartet, Modell gestoppt, Einstellungen geändert, Unterhaltung gelöscht
+- KI-Assistent: Rechtsklick auf eine Frage oder Antwort zeigt ihre Zeiten und kopiert den Text
+
 ## 3.18.131 (2026-12-15 01:54)
 - KI-Assistent: Eine laufende Antwort geht nicht mehr verloren – beim Öffnen des Assistenten, nach dem Sperren, Zuklappen oder Neuladen ist sie wieder da und läuft weiter; unter Verläufe steht sie oben mit „arbeitet“
 - KI-Assistent: „Neu“ und ein anderer Verlauf beenden die laufende Antwort nicht mehr; eine neue Frage wartet, bis sie fertig ist, statt sie still zu stoppen (Ursache des unerwarteten „Gestoppt“)

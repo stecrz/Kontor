@@ -795,6 +795,7 @@ document.addEventListener('contextmenu', e => {
   const s = getSelection(); if (ref && s && !s.isCollapsed && s.toString() !== REFSEL.text) s.removeAllRanges();          // the word the click itself selected: not left marked
   REFSEL.text = '';
   const row = e.target.closest('#ums-table tbody tr[data-id]'); if (row) items.push(...umsRowMenu(+row.dataset.id));          // (a row's own entries first)
+  const msg = e.target.closest('#as-body .as-msg[data-i]'); if (msg) items.push(...asMsgMenu(+msg.dataset.i));
   if (ref && asOn()) items.push(...(items.length ? ['-'] : []), {head: t('ki_assistent_lang')}, [t('ki_kurz'), () => asQuick(ref, e.clientX, e.clientY)], [t('ki_im_chat'), () => asAskAbout(ref)]);
   const more = [];
   if (ref && ref.copy) more.push([t(ref.copyKey || 'kopieren'), () => copyText(ref.copy)]);
@@ -803,6 +804,16 @@ document.addEventListener('contextmenu', e => {
   if (!items.length) return;
   e.preventDefault(); ctxMenu(e.clientX, e.clientY, items);
 });
+function asMsgMenu(i) {
+  // a message of the chat, right-clicked: when it was sent (a question) or ran (an answer -- stopped: when and why), its text copied
+  const m = AS.msgs[i]; if (!m) return [];
+  const asked = (AS.msgs[i - 1] || {}).at || '', text = m.role === 'user' ? m.text || '' : asText(m);
+  const when = m.role === 'user' ? (m.at ? t('ki_gesendet', fmtZeit(m.at)) : '') : m.state === 'stopped' ? asStopped(m, asked).join(' · ')
+    : m.state === 'run' ? (asked ? t('ki_ctx_seit', fmtZeit(asked)) : '') : asked || (m.meta || {}).at ? t('ki_ctx_antwort', asSpan(asked, (m.meta || {}).at)) : '';
+  const out = [{head: when || t('ki_assistent_lang')}];
+  if (text) out.push([t('kopieren'), () => copyText(text)]);
+  return out;
+}
 async function copyText(s) {          // to the clipboard -- the old way where the browser has no clipboard for scripts
   try { await navigator.clipboard.writeText(s); return; } catch (e) {}
   const ta = document.createElement('textarea'); ta.value = s; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
@@ -10749,9 +10760,18 @@ async function asChGo(c, i, s) {
   await asOpen(ev);
 }
 const asText = m => (m.parts || []).filter(p => p.k === 'text').map(p => p.text).join('\n\n').trim();
+// now, as Kontor writes times ('YYYY-MM-DD HH:MM:SS', local time)
+const asNow = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+// when an answer ran: from its question to its end ("heute 21:04–21:31"; within a minute only the end; over midnight both with their day)
+const asSpan = (from, to) => !from ? fmtZeit(to || '') : !to ? fmtZeit(from) : from.slice(0, 16) === to.slice(0, 16) ? fmtZeit(to)
+  : from.slice(0, 10) === to.slice(0, 10) ? fmtZeit(from) + '–' + to.slice(11, 16) : fmtZeit(from) + ' – ' + fmtZeit(to);
+// an answer stopped: when, after how long, why (Kontor names it -- assistant.STOP_WHY; gone: the page found it no longer at Kontor)
+const AS_WHY = new Map([['user', 'ki_stop_user'], ['end', 'ki_stop_end'], ['gone', 'ki_stop_gone'], ['model', 'ki_stop_model'], ['settings', 'ki_stop_settings'], ['deleted', 'ki_stop_deleted'], ['off', 'ki_stop_off']]);
+const asStopped = (m, asked) => { const mm = m.meta || {}; return [t('ki_gestoppt_kurz'), mm.at || asked ? asSpan(asked, mm.at) : '', mm.seconds != null ? t('ki_nach', asDur(Math.max(0, +mm.seconds || 0))) : '', AS_WHY.has(mm.why) ? t(AS_WHY.get(mm.why)) : ''].filter(Boolean); };
 function asMsg(m, i) {
   const links = m.role === 'user' ? null : asLinks();
-  if (m.role === 'user') return `<div class="as-msg me">${(m.refs || []).length || (m.files || []).length ? `<div class="as-refs">${(m.refs || []).map((r, j) => asRefChip(r, `data-m="${i}" data-r="${j}"`, false)).join('')}${(m.files || []).map(f => asFileChip(f)).join('')}</div>` : ''}${m.text ? `<div class="as-b">${esc(m.text)}</div>` : ''}</div>`;          // as typed or pasted (lines and spaces kept: tables, code); what it refers to before it
+  const asked = ((AS.msgs[i - 1] || {}).at || '');          // (an answer: when its question was asked)
+  if (m.role === 'user') return `<div class="as-msg me" data-i="${i}"${m.at ? ` title="${esc(t('ki_gesendet', fmtZeit(m.at)))}"` : ''}>${(m.refs || []).length || (m.files || []).length ? `<div class="as-refs">${(m.refs || []).map((r, j) => asRefChip(r, `data-m="${i}" data-r="${j}"`, false)).join('')}${(m.files || []).map(f => asFileChip(f)).join('')}</div>` : ''}${m.text ? `<div class="as-b">${esc(m.text)}</div>` : ''}</div>`;          // as typed or pasted (lines and spaces kept: tables, code); what it refers to before it
   let h = '';
   const parts = m.parts || [];
   parts.forEach((p, j) => {
@@ -10773,13 +10793,14 @@ function asMsg(m, i) {
   // while it runs: the thoughts' own line says "Thinking …" (and opens), the answer's text shows itself growing -- no second line then
   const end = parts[parts.length - 1], busy = end && (end.k === 'text' || ((end.k === 'think' || end.k === 'tool') && (() => { let b = parts.length; while (b && (parts[b - 1].k === 'think' || parts[b - 1].k === 'tool')) b--; return parts.slice(b).some(p => p.k === 'think'); })()));
   if (m.state === 'run' && !(m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask') && (m.status === 'loading' || !busy)) h += `<div class="as-run"><span class="spin"></span>${asBusy(m)}</div>`;          // the card of changes waiting for the click: nothing is being thought
-  else if (m.state === 'stopped') h += `<div class="as-meta">${t('ki_gestoppt')}</div>`;
+  else if (m.state === 'stopped') h += m.meta || asked ? `<div class="as-meta" data-ex="assistant.steps">${asStopped(m, asked).map(b => `<span>${esc(b)}</span>`).join(' · ')}</div>` : `<div class="as-meta">${t('ki_gestoppt')}</div>`;
+  else if (m.state === 'error' && (asked || (m.meta || {}).at)) h += `<div class="as-meta">${esc(asSpan(asked, (m.meta || {}).at))}</div>`;
   else if (m.meta && m.meta.seconds != null) {
-    const mm = m.meta, bits = [mm.at ? fmtZeit(mm.at) : '', asDur(Math.max(0, +mm.seconds || 0)), mm.cut ? t('ki_abgeschnitten') : '', mm.thought != null ? tn('ki_nachgedacht', mm.thought, asN(mm.thought)) : '',
+    const mm = m.meta, bits = [mm.at || asked ? asSpan(asked, mm.at) : '', asDur(Math.max(0, +mm.seconds || 0)), mm.cut ? t('ki_abgeschnitten') : '', mm.thought != null ? tn('ki_nachgedacht', mm.thought, asN(mm.thought)) : '',
       mm.reads != null ? tn('ki_abfragen', mm.reads, mm.reads) : '', mm.tps ? t('ki_tempo', asN(mm.tps)) : '', mm.limit ? t('ki_denkgrenze') : ''].filter(Boolean);
     h += `<div class="as-meta" data-ex="assistant.steps" title="${esc(t('ki_meta_tip'))}">${bits.map(b => `<span>${esc(b)}</span>`).join(' · ')}</div>`;          // a line breaks between its parts, not inside one
   }
-  return `<div class="as-msg">${h}</div>`;
+  return `<div class="as-msg" data-i="${i}">${h}</div>`;
 }
 // Thoughts and the steps between them (what was read, opened, proposed) as one entry: folded, its line names how many steps there
 // were -- and while it is the newest thing of an answer, "Thinking …" with the step under way (becomes "Thoughts" once done).
@@ -11212,7 +11233,7 @@ async function asSend(text) {
   if (AS.list) { AS.list = false; asHead(); }
   const hist = AS.msgs.map(x => ({role: x.role, text: x.role === 'user' ? asRefPre(x.refs) + (x.files || []).map(f => `[${f.name}]\n`).join('') + x.text : asText(x)})).filter(x => x.text).slice(-12);
   const m = {role: 'assistant', parts: [], state: 'run', status: ''};
-  const um = Object.assign({role: 'user', text}, refs.length ? {refs} : {}, files.length ? {files: files.map(f => ({name: f.name}))} : {});
+  const um = Object.assign({role: 'user', text, at: asNow()}, refs.length ? {refs} : {}, files.length ? {files: files.map(f => ({name: f.name}))} : {});
   AS.msgs.push(um, m);
   AS.job = null;          // (an answer that is over while Kontor still notes what was said: its loop no longer speaks for the panel)
   AS.busy = true; AS.stopEarly = false; AS.refs = []; AS.files = []; asRefsDraw(); asMsgs(true);
@@ -11272,7 +11293,7 @@ async function asPoll(m, job, replay) {
   if (!AS.msgs.includes(m)) return;
   if (lost) { m.lost = true; if (AS.job === job) { AS.job = null; AS.busy = false; } asMsgs(); return; }          // (no end of its own: not "done")
   (m.parts || []).forEach(p => { if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // the answer is gone (Kontor restarted, no connection): nothing more is fetched
-  if (m.state === 'run') m.state = gone ? 'stopped' : 'done';
+  if (m.state === 'run') { m.state = gone ? 'stopped' : 'done'; if (gone) m.meta = {at: asNow().slice(0, 16), why: 'gone'}; }          // (gone: Kontor no longer knows it -- restarted meanwhile)
   if (AS.job === job) { AS.job = null; AS.busy = false; }
   asMsgs(); asLoad();
 }
@@ -11297,8 +11318,8 @@ function asEvent(m, ev, job, old) {
   else if (ev.type === 'batch_state') { const p = m.parts.find(x => x.k === 'batch' && x.id === ev.id); if (p) Object.assign(p, {state: ev.state, done: ev.done, failed: ev.failed, left: ev.left}); }
   else if (ev.type === 'reset') { while (m.parts.length && m.parts[m.parts.length - 1].k === 'text') m.parts.pop(); }          // what was shown was a tool call written as text, not an answer
   else if (ev.type === 'done') { m.state = 'done'; m.meta = ev; if (AS.job === job) AS.busy = false; }          // the answer is there: the next question may come (Kontor may still note what was said -- that shows under the answer)
-  else if (ev.type === 'stopped') m.state = 'stopped';
-  else if (ev.type === 'error') { m.state = 'error'; m.parts.push({k: 'err', text: ev.text || ''}); }
+  else if (ev.type === 'stopped') { m.state = 'stopped'; m.meta = ev; }
+  else if (ev.type === 'error') { m.state = 'error'; m.meta = {at: ev.at}; m.parts.push({k: 'err', text: ev.text || ''}); }
   if (ev.type === 'stopped' || ev.type === 'error') m.parts.forEach(p => { if (p.k === 'entry' && p.state === 'queued') p.state = 'declined'; else if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // never decided: nothing was made or fetched
 }
 // a value was entered (or taken back): the figures on the page follow
@@ -11823,7 +11844,7 @@ async function asOpenChat(id, quiet) {
   try {
     const r = await api('/api/assistant/chat?id=' + encodeURIComponent(id));
     if (quiet && (gen !== AS.gen || AS.busy)) return;
-    const user = m => Object.assign({role: 'user', text: String(m.text || '')}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {});          // a question with files: their names (a file alone has no text)
+    const user = m => Object.assign({role: 'user', text: String(m.text || '')}, typeof m.at === 'string' && m.at ? {at: m.at} : {}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {});          // a question with files: their names (a file alone has no text)
     // (an answer running in another conversation goes on there -- only "Stopp" in it ends it)
     Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? user(m) : Object.assign({}, m, {parts: m.parts || []}))});
     const L = r.live;

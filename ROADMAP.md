@@ -247,6 +247,13 @@ anhängen – nie löschen.
   „Kurz erklären“ bekommt einen eigenen kurzen Systemtext und nur die drei Werkzeuge, die sagen, was eine Stelle ist (rund ein
   Viertel des Umfangs). Der größte Hebel bleibt das Modell: Qwen3.6 35B-A3B liest und schreibt um ein Vielfaches schneller –
   wählt der Nutzer selbst (Kontor wechselt nie von selbst). (umgesetzt in 3.18.114)
+- **Assistent: wann eine Nachricht gesendet und wann sie gestoppt wurde** (Nutzer, 2026-12-14): Immer zu sehen, wann eine Frage
+  gesendet wurde und wann ihre Antwort lief oder gestoppt wurde – mindestens über einen Rechtsklick auf die Nachricht. Umsetzung:
+  Unter jeder Antwort ihre Zeit von der Frage bis zum Ende („heute 21:04–21:31“); eine gestoppte nennt dazu, nach wie langer Zeit
+  und warum (von dir, Kontor beendet oder neu gestartet, Modell gestoppt, Einstellungen geändert, Unterhaltung gelöscht, Assistent
+  zurückgesetzt); die Frage zeigt ihre Sendezeit beim Darüberfahren; Rechtsklick auf Frage oder Antwort nennt die Zeiten und
+  kopiert den Text. Grund: Ein „Gestoppt“ ohne Klick war nicht zu erklären, und wie lange eine Antwort lief, war nicht zu sehen.
+  (umgesetzt in 3.18.132)
 - **Assistent: eine laufende Antwort geht nie verloren** (Nutzer, 2026-12-14): Öffnet er den Assistenten, steht die laufende
   Antwort da, mit ihrem bisherigen Stand; kommt er in einen neuen Chat, steht sie unter Verläufe oben („arbeitet“), auch bevor sie
   gespeichert ist. Ein neuer Chat, ein anderer Verlauf, Schließen, Sperren, Zuklappen des Macs oder Neuladen beenden sie nicht –
