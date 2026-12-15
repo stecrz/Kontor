@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.141 (2026-12-15 04:35)
+- KI-Assistent: liest Kontors eigenes Programm und seine Dokumente – Hilfe, Seitenbeschreibungen, Änderungsliste, Fahrplan –, nur lesend (ab 32 Tsd. Token Kontext), und schlägt nach, wie Kontor rechnet und bucht, statt nachzurechnen
+- KI-Assistent: liest den Buchungstext einer Wertanpassung richtig – er nennt den neuen Wert der Beteiligung, gebucht wird nur die Differenz
+
 ## 3.18.140 (2026-12-15 04:19)
 - Zugang: keine automatische Sperre, solange der KI-Assistent am Mac offen ist und arbeitet (abschaltbar)
 

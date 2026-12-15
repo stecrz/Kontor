@@ -260,6 +260,13 @@ anhängen – nie löschen.
   nur ■ in ihr oder das Löschen ihrer Unterhaltung. Grund: Nach dem Sperren war das Fenster leer, die Unterhaltung erst nach ihrem Ende wieder unter Verläufe, und eine
   neue Frage beendete die „verwaiste“ Antwort ohne Klick („Gestoppt“). Folge: Eine neue Frage geht erst, wenn die laufende fertig ist
   (die Meldung nennt sie) – Kontor rechnet ohnehin nur eine Antwort zugleich. (umgesetzt in 3.18.131)
+- **Assistent: versteht Kontor selbst** (Nutzer, 2026-12-15): Der Assistent weiß über Kontor mindestens so viel wie ein Mensch –
+  wie es funktioniert, wo was gebucht wird, was Kontors Buchungstexte bedeuten, wann was eingeführt wurde –, ohne dass der Nutzer
+  Claude fragen muss. Dafür liest er außer der Hilfe und den Seitenbeschreibungen auch Kontors Programm und Dokumente (Code,
+  Änderungsliste, Fahrplan, Regeln) – nur lesend, ändern kann er daran nichts. Grund: Er rechnete Auto-Buchungen minutenlang nach
+  und deutete den Text einer Wertanpassung falsch (Zielwert statt Betrag), obwohl Hilfe und Code es erklären. Umsetzung: Werkzeug
+  `read_kontor_files` (Wörter finden, Datei ab einer Zeile lesen, Dateiliste; nur Kontors Programmordner, nie Daten; ab 32k Kontext –
+  bei 16k bliebe dem Schritt, der antwortet, kein Raum zum Denken), die feste Regel „nachschlagen statt nachrechnen“ im Systemtext, eine Zeile zu Wertanpassungen in Kontors Selbstbeschreibung. (umgesetzt in 3.18.141)
 - **Assistent: was die drei Denkstufen heißen** (Nutzer, 2026-12-14): Keine Stufe macht das Modell schlechter, als es sein muss –
   sie unterscheiden sich im Aufwand. „Schnell“ antwortet schnell. „Gründlich“ darf auch sehr lange dauern; dort zählt, möglichst
   fehlerfrei zu sein: maximale Intelligenz, maximaler Kontext, Erinnerung, viel Bezug. „Ausgewogen“ ist das Mittelding: denkt kurz

@@ -2956,6 +2956,7 @@ const I18N = {
 "ki_tool_get_rules":["Liest Bereiche und Regeln", "Reads areas and rules"],
 "ki_tool_search_transactions":["Sucht Umsätze", "Searches transactions"],
 "ki_tool_search_help":["Schlägt in der Hilfe nach", "Looks it up in the help"],
+"ki_tool_read_kontor_files":["Liest in Kontors Programm", "Reads Kontor's program"],
 "ki_tool_recall":["Sucht in deinen Notizen", "Searches your notes"],
 "ki_tool_get_current_page":["Liest diese Seite", "Reads this page"],
 "ki_tool_open_page":["Öffnet eine Seite", "Opens a page"],
