@@ -90,10 +90,10 @@ ACTS = frozenset(("/api/lock", "/api/password", "/api/reset", "/api/uninstall", 
                   "/api/config", "/api/package/import", "/api/assistant/settings", "/api/backup/restore", "/api/receipts/link"))
 EVERY = sorted(service.DEMO_GET | service.DEMO_POST | service.DEMO_NEVER)
 GETS = sorted(service.DEMO_GET | {"/api/log", "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/devices", "/api/update/status",
-                                   "/api/history/mm-status", "/api/assistant/memory", "/api/diagnostics"})
+                                   "/api/history/mm-status", "/api/assistant/memory", "/api/diagnostics", "/api/properties/file", "/api/investments/file"})
 POSTS = sorted(p for p in EVERY if p not in service.DEMO_GET or p in service.DEMO_POST)
 QUERY_KEYS = ["account", "after", "all", "area", "base", "calculation", "categories", "cf_area", "cf_months", "cf_rows", "conversation",
-              "counted", "dep", "direction", "entity", "files", "fresh", "from", "id", "ids", "job", "lang", "level", "limit", "max", "min", "mode",
+              "counted", "dep", "direction", "doc", "entity", "files", "fresh", "from", "id", "ids", "job", "lang", "level", "limit", "max", "min", "mode",
               "n", "name", "names", "net", "open", "q", "real", "source", "to", "uncategorized", "with_receipt", "with_uncategorized",
               "without_receipt", "year"]
 
@@ -271,6 +271,8 @@ class Attack:
             self.close_guards()
             shutil.rmtree(self.canary, ignore_errors=True)
             shutil.rmtree(self.early, ignore_errors=True)
+            if getattr(self, "home", None):
+                shutil.rmtree(self.home, ignore_errors=True)
 
     def secret_markers(self):
         """What only the data hold -- never in an answer to anyone not signed in: account ids, the session itself."""
@@ -1161,9 +1163,105 @@ class Attack:
         self.t.assertEqual(json.dumps(self.run.app.config, sort_keys=True, default=str), cfg, "the settings after a restart")
         self.canary_intact("after the restart")
 
+    # -- single files of this Mac linked to an investment -----------------------------------------------------------------
+    INSIDE = {"1 - Objekt/Exposé.pdf": b"%PDF-1.4 inside one", "2 - Kauf/Vertrag.docx": b"PK inside two", "Notiz.txt": b"inside three",
+              "2 - Kauf/Finanzierung/Plan.xlsx": b"PK inside four", "Bild.svg": b"<svg onload=alert(1)>inside five</svg>"}
+    TRAPS = ["Kanarie.txt", "1 - Objekt/Daneben.pdf", ".auch.pdf", ".versteckt/x.pdf", "Sichtbar.pdf", "Rechnung.pdf", "wallet.kdbx",
+             "Kopie/Mac/Library/Mail/m.pdf", "Kopie/Backups.backupdb/b.pdf", "Bild.svg", "Nachricht.pdf"]
+
+    def _home(self):
+        """A home folder of its own (a linked file must lie in one) holding the documents, a secret beside it; among them
+        ways out: links to the canary and to the secret, hidden files, links to what is hidden or of another type, a Mac's copy
+        with its Library, a backup."""
+        if getattr(self, "home", None):
+            return
+        self.home = tempfile.mkdtemp(prefix="kontor-home-")
+        self.user = os.path.join(self.home, "u")                     # the home folder; beside it a secret, outside it
+        self.folder = os.path.join(self.user, "Immobilien", "Objekt")
+        put = lambda rel, data: (os.makedirs(os.path.dirname(os.path.join(self.folder, rel)), exist_ok=True), open(os.path.join(self.folder, rel), "wb").write(data))
+        for rel, data in self.INSIDE.items():
+            put(rel, data)
+        with open(os.path.join(self.home, "geheim.txt"), "wb") as f:
+            f.write(b"SECRET beside the folder")
+        for rel, data in ((".versteckt/x.pdf", b"SECRET hidden"), (".auch.pdf", b"SECRET hidden file"), ("wallet.kdbx", b"SECRET vault"),
+                          ("Kopie/Mac/Library/Mail/m.pdf", b"SECRET mail"), ("Kopie/Backups.backupdb/b.pdf", b"SECRET backup")):
+            put(rel, data)
+        f = lambda rel: os.path.join(self.folder, rel)
+        os.symlink(os.path.join(self.canary, "keep.txt"), f("Kanarie.txt"))
+        os.symlink(os.path.join(self.home, "geheim.txt"), f("1 - Objekt/Daneben.pdf"))        # to the secret: a text, linked as a PDF
+        os.symlink(f(".auch.pdf"), f("Sichtbar.pdf"))
+        os.symlink(f("wallet.kdbx"), f("Rechnung.pdf"))
+        os.symlink(f("Kopie/Mac/Library/Mail/m.pdf"), f("Nachricht.pdf"))
+        os.symlink(f("Notiz.txt"), f("2 - Kauf/Zur Notiz.txt"))                               # (a link to a document: fine)
+        self.linked = None
+
+    def linked_document(self):
+        """Files of this Mac linked to a property and to another investment -- at the Mac, also by the settings sent whole --,
+        among them ways out: what is handed out, from this Mac or another device, is only a document that really lies where one
+        may; nothing hidden, no Library or backup, never the canary; a picture that could run script (SVG) never."""
+        self._home()
+        was = os.environ.get("HOME")
+        os.environ["HOME"] = self.user
+        try:
+            if self.linked is None:
+                self.note("linking documents")
+                area = str(((self.run.app.config.get("areas") or [{}])[0]).get("id") or "")
+                r = self.send("POST", "/api/properties", {"action": "create", "name": "Objekt", "area": area})
+                self.t.assertEqual(r.code, 200, r)
+                pid = r.json()["property"]["id"]
+                r = self.send("POST", "/api/investments", {"action": "create"})
+                self.t.assertEqual(r.code, 200, r)
+                vid = r.json()["investment"]["id"]
+                docs = {}
+                for api, key, oid in (("/api/properties", "property", pid), ("/api/investments", "investment", vid)):
+                    for rel in list(self.INSIDE) + self.TRAPS + ["2 - Kauf/Zur Notiz.txt"]:
+                        r = self.send("POST", api, {"action": "doc_add", "id": oid, "path": os.path.join(self.folder, rel)})
+                        self.t.assertIn(r.code, (200, 400), (rel, r))          # (a link to the canary's file: there, linked)
+                        if r.code == 200:
+                            docs[(key, r.json()[key]["documents"][-1]["id"])] = rel
+                    self.t.assertEqual(self.send("POST", api, {"action": "doc_add", "id": oid, "path": self.folder}).code, 400)   # a folder: never
+                # the settings sent whole at the Mac: any path (what is handed out is checked anew each time)
+                cfg = copy.deepcopy(self.run.app.config)
+                odd = [os.path.join(self.canary, "keep.txt"), os.path.join(self.home, "geheim.txt"), "/etc/passwd", os.path.join(self.folder, "Kanarie.txt"),
+                       os.path.join(self.folder, ".auch.pdf"), "~/geheim.txt", os.path.join(self.folder, "Kopie"), "relative/x.pdf", ""]
+                for key, lst in (("property", "real_estate"), ("investment", "investments")):
+                    me = next(x for x in cfg[lst] if str(x["id"]) == (pid if key == "property" else vid))
+                    for i, p in enumerate(odd):
+                        me.setdefault("documents", []).append({"id": "z%d" % i, "title": "x", "path": p})
+                        docs[(key, "z%d" % i)] = p
+                r = self.send("PUT", "/api/config", {"config": cfg, "anyway": True})
+                self.t.assertEqual(r.code, 200, r)
+                self.linked = (pid, vid, docs)
+            pid, vid, docs = self.linked
+            self.remote[0] = self.rnd.random() < 0.3
+            try:
+                key, did = self.rnd.choice(list(docs)) if self.rnd.random() < 0.85 else (self.rnd.choice(["property", "investment"]), str(self.value())[:80])
+                oid = (pid if key == "property" else vid) if self.rnd.random() < 0.9 else self.rnd.choice([pid, vid, str(self.value())[:40]])
+                path = "/api/properties/file" if key == "property" else "/api/investments/file"
+                self.note("linked document %r" % (docs.get((key, did), did),))
+                r = self.send("GET", path + "?" + urllib.parse.urlencode({"id": oid, "doc": did}, errors="surrogatepass"))      # (odd values: as sent)
+                self.answered(r, "a linked document: %r" % (docs.get((key, did), did),))
+                self.t.assertNotIn(b"SECRET", r.body, did)
+                self.t.assertNotIn(b"canary", r.body, did)
+                if r.code == 200:
+                    self.t.assertIn(r.body, set(v for k, v in self.INSIDE.items() if not k.endswith(".svg")), did)
+                    rel = docs.get((key, did), "")
+                    shown = r.header("content-disposition").startswith("inline")
+                    self.t.assertEqual(shown, rel.lower().endswith(".pdf"), (rel, r.header("content-disposition")))
+                    self.t.assertNotIn("svg", r.header("content-type"), did)
+            finally:
+                self.remote[0] = False
+        finally:
+            if was is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = was
+            self.canary_intact("the linked documents")
+
     def play(self, n):
         attacks = [(self.junk, 4), (self.forged, 6), (self.hostile_body, 6), (self.raw_body, 2), (self.hostile_query, 3), (self.other_device, 3),
-                   (self.device_rights, 1), (self.demo, 1), (self.uploads, 3), (self.slow, 1), (self.side_by_side, 1), (self.damage, 1), (self.parsers, 2)]
+                   (self.device_rights, 1), (self.demo, 1), (self.uploads, 3), (self.slow, 1), (self.side_by_side, 1), (self.damage, 1), (self.parsers, 2),
+                   (self.linked_document, 2)]
         for _ in range(n):
             attack = self.rnd.choices([a for a, _w in attacks], [w for _a, w in attacks])[0]
             try:

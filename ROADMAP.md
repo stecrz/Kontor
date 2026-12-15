@@ -1170,6 +1170,15 @@ anhängen – nie löschen.
   zählt ihre Anlagen ganz, die Beteiligung daran nur den Anteil, beides zusammen zählte doppelt. Die Felder einer Investition und
   einer Immobilie speichern sich selbst. (umgesetzt in 3.18.102; Kalkulation und Dokumente: „Investitionen“ unten)
 
+- **Dokumente: einzelne Dateien statt Ordnerstruktur** (Nutzer, 2026-12-15 – „Ich will den Dokumentenordner nicht komplett
+  verknüpfen, sondern einzelne Dateien … die Ordnerstruktur kann sich ja ändern am Mac. Ich will, dass das möglichst unabhängig
+  voneinander läuft … zu den einzelnen Buchungen und Teilen Dokumente verknüpfen … alles rein optional … in Kontor theoretisch
+  auch finden, eher ein kleineres Feature“): An jede Investition – Immobilie, Beteiligung, Anteil an einer GbR … – lassen sich
+  einzelne Dateien des Macs hängen, an eine Buchung als Beleg (das gab es schon); alles optional, die Dateien bleiben, wo sie
+  sind. Abgelehnt: ganze Ordner einer Immobilie mit Baum und Suche verknüpfen (gebaut, nicht veröffentlicht) – seine Ordner
+  am Mac ändern sich, Kontor soll nicht von ihnen abhängen; deshalb verknüpft Kontor keine Ordner. Verknüpfte Dateien in Kontor
+  suchen: nachrangig.
+
 - **Umsätze & Belege: sehr viele Umsätze** (Nutzer, 2026-12-14): Bei sehr vielen Umsätzen (z. B. 100.000) scrollte die Liste nicht
   mehr sauber und zeigte Zeilen nicht an; alle auf einmal zeigen geht nicht, es braucht ein Anzeigelimit, Seiten oder Ähnliches –
   Auswahl aller Umsätze und Sortierung müssen dabei sauber bleiben; die beste Lösung wählt Claude. (umgesetzt in 3.18.96: keine
@@ -1441,8 +1450,10 @@ Fertig, wenn
   Kostenposten), die Gesellschafter einer GbR kommen aus ihrem Bereich (dort einmal gepflegt, die Zeile „ich“ ist der eigene
   Anteil), die Szenarien stehen unter Vergleich nebeneinander, darunter die Sensitivität des gewählten (Anschlusszins, Leerstand,
   Mietsteigerung, Wertentwicklung bzw. Verkaufsfaktor, Kaufpreis); offen: Notiz oder Quelle je Eingabe;
-- sich Dokumentordner je Investition verknüpfen lassen und Kontor die Dateien darin zeigt und öffnet (er hat je Objekt eine feste
-  Ordnerstruktur: Objekt, Kauf/Finanzierung, Hausverwaltung/WEG, Mietverhältnis, Finanzen);
+- sich an jede Investition einzelne Dateien verknüpfen lassen und Kontor sie zeigt und öffnet – alles optional, keine Ordner
+  (Entschieden: „Dokumente: einzelne Dateien statt Ordnerstruktur“) – steht (Immobilie und jede angelegte Investition; PDF und
+  Bilder in Kontor, auch vom iPhone; verknüpft nur am Mac; zu Buchungen als Beleg); offen, nachrangig: verknüpfte Dateien in
+  Kontor suchen und finden;
 - „Zielkonto“ unter Cashflow-Positionen „Anlage“ heißt und sich unter dem Ast einer Anlage von selbst füllt (Kauf unter der
   Kategorie einer Immobilie: schon so; Beteiligung noch über die Wahl des Kontos);
 

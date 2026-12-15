@@ -6282,7 +6282,8 @@ function vInvestment(id) {
     <label for="iv-area">${t('bereich_0', hq('area'))}</label><select id="iv-area">${areaOpts(area)}</select>
     ${invParts(parts, area, id, null, inv, mine ? null : inv.account)}
     <label for="iv-notes">${t('notizen')}</label><input type="text" id="iv-notes" value="${esc(mine ? mine.notes || '' : '')}">
-    </div><div id="iv-err"></div></div>` + invSkipped(inv) + invAccount(inv);
+    </div><div id="iv-err"></div></div>` + invSkipped(inv) + invAccount(inv)
+    + (mine ? `<div style="margin-top:12px">${docsHtml(docOwner('investment', mine), `<h3>${t('inv_dokumente')}${hq('documents')}</h3>`)}</div>` : '');          // (its documents: of an investment you made)
 }
 
 // ---------------------------------------------------------------- Immobilien
@@ -6517,11 +6518,37 @@ function vImmoSollIst(d) {
     + `</tbody></table></div><div class="note">${t('ist_kategorisierte_umsaetze_der_vermie')}</div>`
     + (rows.some(r => (r.foreign || []).length) ? `<div class="note">${t('soll_ist_fremdwaehrung', esc([...new Set(rows.flatMap(r => r.foreign || []))].join(', ')))}</div>` : '');
 }
+// Dokumente: single files of this Mac linked to an investment -- a property, another one -- all optional, linked at the Mac only
+// (no folder: the folders on the Mac may change, Kontor does not depend on them). A file opens in a page of its own where the
+// browser shows it (PDF, pictures), else it is saved; at the Mac also in its app, or shown in Finder
+// the types Kontor hands out (doc_links.FILE_EXT): "view" shown in a page of its own (doc_links.VIEW), "save" saved; any other only opened at the Mac
+const DOC_EXT = {pdf: 'view', png: 'view', jpg: 'view', jpeg: 'view', gif: 'view', webp: 'view', heic: 'view', tif: 'save', tiff: 'save', txt: 'save', csv: 'save', rtf: 'save',
+  xlsx: 'save', xls: 'save', docx: 'save', doc: 'save', pptx: 'save', odt: 'save', ods: 'save', eml: 'save', msg: 'save', zip: 'save'};
+const docView = p => DOC_EXT[((String(p || '').match(/\.([^./]+)$/) || [])[1] || '').toLowerCase()] || '';
+// whose documents: a property's (/api/properties) or another investment's (/api/investments)
+const docOwner = (kind, x) => ({api: kind === 'property' ? '/api/properties' : '/api/investments', id: x.id, name: x.name, documents: x.documents || []});
+const docUrl = (o, d) => `${o.api}/file?id=${encodeURIComponent(o.id)}&doc=${encodeURIComponent(d.id)}`;
+function docsHtml(o, head = '') {
+  const mac = S.STATUS.local;
+  const row = d => { const v = docView(d.path);
+    return `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>`
+      + (v ? `<a href="${docUrl(o, d)}" target="_blank" rel="noopener"${v === 'save' ? ' download' : ''} class="small" aria-label="${esc(t('doc_ansehen', d.title))}">${t('ansehen')}</a>` : '')
+      + (mac ? `<button class="ghost small doc-open" aria-label="${esc(t('doc_oeffnen', d.title))}">${t('oeffnen')}</button><button class="ghost small doc-show" aria-label="${esc(t('doc_finder', d.title))}">${t('finder')}</button>` : '')
+      + `<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`; };
+  return `<div class="card" data-ex="properties.documents">${head}` + (o.documents.map(row).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`)
+    + (!mac ? '' : `<div class="row tight" style="margin-top:10px"><input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" aria-label="${esc(t('doc_titel'))}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" aria-label="${esc(t('doc_art'))}" style="width:160px"><input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" aria-label="${esc(t('pfad_auf_dem_mac'))}" style="min-width:260px;flex:1"><button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button><button id="doc-add" class="small">${t('verknuepfen')}</button></div>`) + '</div>';          // (linked at the Mac only)
+}
 function vImmoDokumente(im) {
-  const docs = im.documents || [];
-  let h = `<div class="note">${H.documents}</div><div class="card" data-ex="properties.documents">${docs.map(d => `<div class="doc" data-id="${esc(d.id)}"><div class="n"><b>${esc(d.title)}</b>${d.kind ? ' <span class="tag">' + esc(d.kind) + '</span>' : ''}<div class="p" title="${esc(d.path)}">${esc(d.path)}</div></div><span class="small muted">${esc(d.added || '')}</span>${S.STATUS.local ? `<button class="ghost small doc-open">${t('oeffnen')}</button><button class="ghost small doc-show">${t('finder')}</button>` : ''}<button class="ghost small doc-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">✕</button></div>`).join('') || `<div class="muted small">${t('noch_keine_dokumente_verknuepft')}</div>`}
-    <div class="row tight" style="margin-top:10px"><input type="text" id="doc-titel" placeholder="${t('titel_z_b_kaufvertrag')}" style="width:200px"><input type="text" id="doc-art" placeholder="${t('art_vertrag_gutachten')}" style="width:160px"><input type="text" id="doc-pfad" placeholder="${t('pfad_auf_dem_mac')}" style="min-width:260px;flex:1">${S.STATUS.local ? `<button id="doc-pick" class="small secondary">${t('datei_waehlen_2')}</button>` : ''}<button id="doc-add" class="small">${t('verknuepfen')}</button></div></div>`;
-  return h;
+  return `<div class="note">${H.documents}</div>` + docsHtml(docOwner('property', im));
+}
+function bindDocs(main, o) {
+  const doc = e => o.documents.find(x => x.id === e.target.closest('.doc').dataset.id);
+  const anew = async () => { S.CFG = await api('/api/config'); route(); };
+  const dp = $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + o.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
+  const da = $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api(o.api, {action: 'doc_add', id: o.id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); await anew(); } catch (e) { toast(e.message, 5000); } });
+  $$('.doc-del', main).forEach(b => b.addEventListener('click', async e => { try { await api(o.api, {action: 'doc_remove', id: o.id, document_id: doc(e).id}); await anew(); } catch (er) { toast(er.message, 5000); } }));
+  $$('.doc-open', main).forEach(b => b.addEventListener('click', async e => { try { const r = await api('/api/file/open', {path: doc(e).path}); if (r.status === 'icloud') toast(t('datei_liegt_in_icloud_und'), 5000); } catch (er) { toast(er.message, 5000); } }));
+  $$('.doc-show', main).forEach(b => b.addEventListener('click', async e => { try { await api('/api/file/reveal', {path: doc(e).path}); } catch (er) { toast(er.message, 5000); } }));
 }
 async function immoCalc() {
   if (!IM.edit) return;
@@ -6583,6 +6610,7 @@ function bindImmo(main) {
     const hide = $('#iv-hide', main); if (hide && inv) hide.addEventListener('click', async () => {
       try { await api('/api/investments', {action: 'hide', account: inv.account + ' | ' + inv.name, wait: true}); await loadAll(); go('#properties'); } catch (e) { toast(e.message, 5000); }
     });
+    if (mine) bindDocs(main, docOwner('investment', mine));
     return;
   }
   const im = immoOf(id); if (!im) return;
@@ -6631,12 +6659,7 @@ function bindImmo(main) {
     const dk = {}; $$('.im-loan-konto', main).forEach(sel => { const name = sel.closest('.loan-box').querySelector('[data-p$=".name"]').value; if (sel.value) dk[name] = sel.value; });
     try { await api('/api/properties', {action: 'update', id, loan_accounts: dk}); await api('/api/properties', {action: 'calc_save', id, calc: {id: IM.kalk, name: $('#im-kalk-name').value, inputs: IM.edit}}); toast(t('kalkulation_gespeichert')); await loadAll(); route(); } catch (e) { $('#im-err').innerHTML = `<div class="error">${esc(e.message)}</div>`; } });
   if (IM.edit && !IM.res) immoCalc(); else immoChartFit();
-  // Dokumente
-  const dp = $('#doc-pick', main); if (dp) dp.addEventListener('click', async () => { toast(t('dateiauswahl_am_mac_geoeffnet'), 4000); try { const r = await api('/api/file/choose', {kind: 'file', prompt: t('dokument_fuer') + im.name}); if (r.ok) { $('#doc-pfad').value = r.path; if (!$('#doc-titel').value) $('#doc-titel').value = r.name.replace(/\.[^.]+$/, ''); } else toast(r.text); } catch (e) { toast(e.message, 5000); } });
-  const da = $('#doc-add', main); if (da) da.addEventListener('click', async () => { try { await api('/api/properties', {action: 'doc_add', id, title: $('#doc-titel').value, kind: $('#doc-art').value, path: $('#doc-pfad').value}); S.CFG = await api('/api/config'); route(); } catch (e) { toast(e.message, 5000); } });
-  $$('.doc-del', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; try { await api('/api/properties', {action: 'doc_remove', id, document_id: did}); S.CFG = await api('/api/config'); route(); } catch (er) { toast(er.message, 5000); } }));
-  $$('.doc-open', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; const d = (im.documents || []).find(x => x.id === did); try { const r = await api('/api/file/open', {path: d.path}); if (r.status === 'icloud') toast(t('datei_liegt_in_icloud_und'), 5000); } catch (er) { toast(er.message, 5000); } }));
-  $$('.doc-show', main).forEach(b => b.addEventListener('click', async e => { const did = e.target.closest('.doc').dataset.id; const d = (im.documents || []).find(x => x.id === did); try { await api('/api/file/reveal', {path: d.path}); } catch (er) { toast(er.message, 5000); } }));
+  if (IM.tab === 'documents') bindDocs(main, docOwner('property', im));
 }
 
 // ---------------------------------------------------------------- Umsaetze & Belege

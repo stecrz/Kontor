@@ -1327,6 +1327,116 @@ class LinkedFilesOpenAsDocuments(unittest.TestCase):
                     self.assertEqual(calls, [["open", "-R", os.path.abspath(path)]], name)       # shown in its folder, selected
 
 
+class LinkedDocuments(unittest.TestCase):
+    """A file linked to an investment (doc_links) is handed out only where it really is (links followed: the link and where
+    it leads): in the home folder or on a drive, nothing hidden on the way, not the Library but its cloud folders, no Library or
+    backup also in a Mac's copy, not Kontor's data folder; a document type, not too large; read as the file checked."""
+
+    def setUp(self):
+        import doc_links
+        self.D = doc_links
+        self.base = tempfile.mkdtemp(prefix="kontor-home-")
+        self.addCleanup(shutil.rmtree, self.base, True)
+        env = mock.patch.dict(os.environ, {"HOME": self.base})
+        env.start(); self.addCleanup(env.stop)
+        self.data = os.path.join(self.base, "Library", "Application Support", "Kontor")
+        os.makedirs(self.data)
+        self.folder = os.path.join(self.base, "Documents", "Immobilien", "Parkweg")
+        for rel, data in {"Exposé.pdf": b"%PDF expose", "Foto.JPG": b"jpg", "Darlehen.docx": b"PK d", "Skript.sh": b"echo", "Bild.svg": b"<svg/>",
+                          "wallet.kdbx": b"SECRET vault"}.items():
+            os.makedirs(self.folder, exist_ok=True)
+            with open(os.path.join(self.folder, rel), "wb") as f:
+                f.write(data)
+        os.makedirs(os.path.join(self.folder, ".git")); open(os.path.join(self.folder, ".git", "x.pdf"), "wb").close()
+        self.secret = os.path.join(self.base, "Documents", "geheim.pdf")
+        with open(self.secret, "wb") as f:
+            f.write(b"%PDF secret")
+
+    def test_where_and_what_is_handed_out(self):
+        ok = lambda p: self.D.file_ok(p, self.data)
+        f = lambda *p: os.path.join(self.folder, *p)
+        real = os.path.realpath
+        self.assertEqual(ok(f("Exposé.pdf")), real(f("Exposé.pdf"))); self.assertEqual(ok(f("Foto.JPG")), real(f("Foto.JPG")))
+        self.assertEqual(ok(f("Darlehen.docx")), real(f("Darlehen.docx"))); self.assertEqual(ok(self.secret), real(self.secret))
+        self.assertEqual(ok("~/Documents/geheim.pdf"), real(self.secret))
+        cloud = os.path.join(self.base, "Library", "Mobile Documents", "com~apple~CloudDocs", "Objekte")
+        os.makedirs(cloud); open(os.path.join(cloud, "Vertrag.pdf"), "wb").close()
+        self.assertTrue(ok(os.path.join(cloud, "Vertrag.pdf")))
+        os.makedirs(os.path.join(self.base, "Library", "Containers", "MoneyMoney")); open(os.path.join(self.base, "Library", "Containers", "MoneyMoney", "a.pdf"), "wb").close()
+        open(os.path.join(self.data, "k.pdf"), "wb").close()
+        os.symlink(f(".git", "x.pdf"), f("Sichtbar.pdf"))                 # a link to a hidden file
+        os.symlink(f("wallet.kdbx"), f("Rechnung.pdf"))                    # a link to a file of another type
+        os.symlink(os.path.join(self.data, "k.pdf"), f("Daten.pdf"))      # a link into Kontor's data folder
+        copy = f("Sicherung", "Mac", "Library", "Messages")                # a Mac's copy: its Library, a backup
+        os.makedirs(copy); open(os.path.join(copy, "a.jpg"), "wb").close()
+        os.makedirs(f("Sicherung", "Backups.backupdb")); open(f("Sicherung", "Backups.backupdb", "b.pdf"), "wb").close()
+        os.makedirs(f("Sicherung", "2026-01-01-120000.previous")); open(f("Sicherung", "2026-01-01-120000.previous", "c.pdf"), "wb").close()
+        os.symlink(os.path.join(copy, "a.jpg"), f("Nachricht.jpg"))
+        outside = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False); outside.close(); self.addCleanup(os.remove, outside.name)
+        for bad in (f("Skript.sh"), f("Bild.svg"), f("wallet.kdbx"), f(".git", "x.pdf"), f("Sichtbar.pdf"), f("Rechnung.pdf"), f("Daten.pdf"),
+                    os.path.join(copy, "a.jpg"), f("Nachricht.jpg"), f("Sicherung", "Backups.backupdb", "b.pdf"), f("Sicherung", "2026-01-01-120000.previous", "c.pdf"),
+                    os.path.join(self.base, "Library", "Containers", "MoneyMoney", "a.pdf"), os.path.join(self.data, "k.pdf"), outside.name,
+                    f("fehlt.pdf"), self.folder, "Documents/geheim.pdf", "", None, 5, f("Exposé.pdf") + "\x00", "/etc/passwd"):
+            self.assertIsNone(ok(bad), bad)
+        with mock.patch.object(self.D, "MAX_FILE", 5):
+            self.assertIsNone(ok(f("Exposé.pdf"))); self.assertTrue(ok(f("Foto.JPG")))
+        self.assertEqual(self.D.content_type("a/b.PDF"), ("application/pdf", "inline"))
+        self.assertEqual(self.D.content_type("a/b.jpg"), ("image/jpeg", "inline"))
+        self.assertEqual(self.D.content_type("a/b.docx"), ("application/octet-stream", "attachment"))
+        self.assertEqual(self.D.content_type("a/b.svg"), ("application/octet-stream", "attachment"))
+        # drives, and macOS (names differing in case are one, /System/Volumes/Data is the same place)
+        place = lambda p: self.D._place_ok(p, self.data)
+        self.assertTrue(place("/Volumes/Platte/Akten/a.pdf")); self.assertTrue(place("/Volumes/Platte/a.pdf"))
+        for bad in ("/Volumes", "/Volumes/", "/Volumes/Platte/Backups.backupdb/Mac/a.pdf", "/Volumes/Platte/Mac/Library/Mail/a.pdf", "/Volumes/.timemachine/x/a.pdf",
+                    "/Volumes/Platte/Mac.sparsebundle/a.pdf", "/Volumesx/Platte/a.pdf", "/mnt/Platte/a.pdf", self.base, "/"):
+            self.assertFalse(place(bad), bad)
+        with mock.patch.object(self.D, "FOLD_CASE", True):
+            self.assertEqual(self.D.canon("/System/Volumes/Data/Volumes/Platte/Akten"), "/volumes/platte/akten")
+            self.assertTrue(place("/volumes/platte/akten/a.pdf")); self.assertFalse(place("/volumes/platte/mac/library/mail/a.pdf"))
+            os.makedirs(os.path.join(self.base, "LIBRARY", "Mail")); open(os.path.join(self.base, "LIBRARY", "Mail", "m.pdf"), "wb").close()
+            self.assertIsNone(ok(os.path.join(self.base, "LIBRARY", "Mail", "m.pdf")))
+            self.assertTrue(ok(f("Exposé.pdf")))
+
+    def test_read_takes_only_a_file(self):
+        """What is handed out is read as the file checked: a link put there meanwhile, another file put there between looking
+        and opening, a pipe (never waited for), a folder, a missing file, one grown too large: none (nothing logged)."""
+        p = os.path.join(self.folder, "Exposé.pdf")
+        self.assertEqual(self.D.read(p), b"%PDF expose")
+        os.symlink(self.secret, os.path.join(self.folder, "Link.pdf"))
+        self.assertIsNone(self.D.read(os.path.join(self.folder, "Link.pdf")))
+        self.assertIsNone(self.D.read(os.path.join(self.folder, "fehlt.pdf")))
+        self.assertIsNone(self.D.read(self.folder))
+        os.mkfifo(os.path.join(self.folder, "Rohr.pdf"))
+        self.assertIsNone(self.D.read(os.path.join(self.folder, "Rohr.pdf")))
+        with mock.patch.object(self.D, "MAX_FILE", 5):
+            self.assertIsNone(self.D.read(p))
+        with mock.patch.object(self.D, "MAX_FILE", 11):
+            self.assertEqual(self.D.read(p), b"%PDF expose")
+        other = os.lstat(os.path.join(self.folder, "Foto.JPG"))             # swapped between looking at it and opening it
+        with mock.patch.object(self.D.os, "lstat", lambda x: other):
+            self.assertIsNone(self.D.read(p))
+
+    def test_the_page_knows_the_types(self):
+        """The page offers to look at a linked file of the types handed out -- shown where the browser shows them, else saved."""
+        with open(os.path.join(ROOT, "web", "app.js"), encoding="utf-8") as fh:
+            js = fh.read()
+        body = re.search(r"const DOC_EXT = \{([^}]*)\}", js).group(1)
+        got = dict(re.findall(r"(\w+): '(view|save)'", body))
+        self.assertEqual({"." + k for k in got}, self.D.FILE_EXT)
+        self.assertEqual({"." + k for k, v in got.items() if v == "view"}, set(self.D.VIEW))
+
+    def test_files_are_never_kept_offline(self):
+        """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") is one the iPhone's offline
+        copy never keeps (sw.js NO_CACHE)."""
+        with open(program.path("service.py"), encoding="utf-8") as fh:
+            files = set(re.findall(r'"(/api/[a-z_/]+/file)"', fh.read()))
+        with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
+            no = re.findall(r"'([^']+)'", re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1))
+        self.assertTrue({"/api/properties/file", "/api/investments/file", "/api/receipts/file"} <= files, files)
+        for p in files:
+            self.assertTrue(any(p.startswith(n) for n in no), "%s: into NO_CACHE (web/sw.js)" % p)
+
+
 class DemoAnswersOnlyItsOwn(unittest.TestCase):
     """The demo (service.DemoApp) answers only what DEMO_GET / DEMO_POST name; every request of the service is named in one of
     them or in DEMO_NEVER -- a new request has to be decided there (refused until then)."""
@@ -1351,6 +1461,7 @@ class DemoAnswersOnlyItsOwn(unittest.TestCase):
             self.assertFalse(MA.demo_allowed("GET", p) or MA.demo_allowed("POST", p), p)
         self.assertFalse(MA.demo_allowed("POST", "/api/properties", {"action": "doc_add"}))
         self.assertTrue(MA.demo_allowed("POST", "/api/properties", {"action": "update"}))
+        self.assertFalse(MA.demo_allowed("POST", "/api/investments", {"action": "doc_add"}))
 
     def test_nothing_of_the_real_kontor_in_its_settings(self):
         import demo

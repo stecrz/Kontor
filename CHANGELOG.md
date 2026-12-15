@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.139 (2026-12-15 04:02)
+- Investitionen: Dokumente – einzelne Dateien an jede Investition hängen (Immobilie, Beteiligung …), alles optional, keine Ordner
+- Investitionen: PDFs und Bilder verknüpfter Dokumente direkt in Kontor ansehen, auch vom iPhone; verknüpft wird nur am Mac
+
 ## 3.18.138 (2026-12-15 03:42)
 - KI-Assistent: automatische Updates von llama.cpp und Modellen auch nach einer Frage, nicht erst nach Neustart von Kontor
 

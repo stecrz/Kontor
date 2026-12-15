@@ -70,6 +70,7 @@ import qr
 import webauthn
 from receipts import Belege, file_status, own_ids, pattern_problem
 import receipt_text
+import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
@@ -3191,9 +3192,9 @@ class App:
                 "receipts": bel if os.path.isdir(os.path.expanduser(bel)) else ""}
 
     def linked_files(self) -> List[str]:
-        """Documents you linked (receipts outside the receipts folder, property documents): they stay where they are."""
+        """Documents you linked (receipts outside the receipts folder, an investment's documents): they stay where they are."""
         out = []
-        for im in self.config.get("real_estate") or []:
+        for im in (self.config.get("real_estate") or []) + (self.config.get("investments") or []):
             out += [d.get("path") for d in (im.get("documents") or []) if isinstance(d, dict) and d.get("path")]
         try:
             idx = self.store.load("receipts.json", {}) or {}
@@ -3301,6 +3302,7 @@ DEMO_NEVER = frozenset(("/api/sync/look", "/api/transactions/manual", "/api/setu
                         "/api/remote", "/api/remote/acl", "/api/timemachine", "/api/timemachine-exclusion", "/api/diagnostics", "/api/update/status",
                         "/api/update/check", "/api/update/install", "/api/language", "/api/securities/lookup", "/api/history/mm-status",
                         "/api/history/mm-import", "/api/history/mm-reveal", "/api/file/choose", "/api/file/open", "/api/file/reveal",
+                        "/api/properties/file", "/api/investments/file",          # (files of this Mac linked to an investment)
                         "/api/backup", "/api/backup/restore", "/api/reset", "/api/uninstall", "/api/key/renew", "/api/storage/notice", "/api/mac-app/open",
                         "/api/package/import", "/api/receipts/link", "/api/receipts/open", "/api/receipts/export",
                         "/api/assistant/settings", "/api/assistant/check", "/api/assistant/runtime/install", "/api/assistant/runtime/remove",
@@ -3317,10 +3319,10 @@ DEMO_IDLE = 2 * 3600                   # seconds without any session (locked, cl
 
 
 def demo_allowed(method: str, path: str, body: Optional[dict] = None) -> bool:
-    """Does the demo answer this request? (Within an allowed one: no file of this Mac linked to a property.)"""
+    """Does the demo answer this request? (Within an allowed one: no file of this Mac linked to an investment.)"""
     if method == "GET":
         return path in DEMO_GET or path.startswith(DEMO_GET_PREFIX)
-    if path == "/api/properties" and str((body or {}).get("action") or "") == "doc_add":
+    if path in ("/api/properties", "/api/investments") and str((body or {}).get("action") or "") == "doc_add":
         return False
     return path in DEMO_POST
 
@@ -5336,6 +5338,20 @@ def make_handler(app: App):
                 ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
                 disp = "inline" if ctype == "application/pdf" or (ctype.startswith("image/") and "svg" not in ctype) else "attachment"
                 return self._raw(200, data, ctype, {"Content-Disposition": _disposition(disp, os.path.basename(full))})
+            if path in ("/api/properties/file", "/api/investments/file"):
+                # a file linked at the Mac to an investment (a property, another one), to look at -- also from an added iPhone;
+                # only what doc_links allows, checked anew each time (never in the demo: DEMO_NEVER)
+                key = "real_estate" if path.startswith("/api/properties/") else "investments"
+                im = next((x for x in app.config.get(key) or [] if isinstance(x, dict) and str(x.get("id")) == q.get("id")), None)
+                d = next((x for x in (im or {}).get("documents") or [] if isinstance(x, dict) and str(x.get("id")) == q.get("doc")), None)
+                if d is None or not isinstance(d.get("path"), str):
+                    return self._json(404, {"error": tr("s_dokument_nicht_gefunden")})
+                full = doc_links.file_ok(d["path"], app.store.data_dir)
+                data = doc_links.read(full) if full else None     # (gone, grown, a link meanwhile, no right to it: None, nothing logged)
+                if data is None:
+                    return self._json(404, {"error": tr("s_dokument_nicht_freigegeben")})
+                ctype, disp = doc_links.content_type(full)
+                return self._raw(200, data, ctype, {"Content-Disposition": _disposition(disp, os.path.basename(full))})
             if path == "/api/export/property.xlsx":
                 im = next((x for x in app.config.get("real_estate") or [] if str(x.get("id")) == q.get("id")), None)
                 if not im:
@@ -6498,7 +6514,7 @@ def make_handler(app: App):
             if path in ("/api/properties", "/api/properties/calculate"):
                 return self._immobilien(path, body, mac)
             if path == "/api/investments":
-                return self._investments(body)
+                return self._investments(body, mac)
             if path.startswith("/api/file/"):
                 return self._datei(path, body, mac)
             if path == "/api/report/rebuild":
@@ -6983,9 +6999,29 @@ def make_handler(app: App):
                 raise ValueError(tr("s_investition_wert_und_darlehen"))
             item.update(got)
 
-        def _investments(self, body: dict):
-            """Your investments other than properties (config "investments", investments.py): create, change, delete; and a
-            participation not listed on its own (hide) or again (show)."""
+        def _doc_add(self, owner: dict, body: dict, local: bool):
+            """A file of this Mac linked to an investment (a property, another one) -- only at the Mac, only a file that exists
+            (single files, never a folder: the folders on the Mac may change, Kontor does not depend on them); None when linked,
+            else the answer."""
+            if not local:                                   # links to files on the Mac: only set there
+                return self._json(403, {"error": tr("s_dateizugriff_nur_von_diesem_mac")})
+            pfad = os.path.expanduser(str(body.get("path") or ""))
+            if pfad and os.path.isdir(pfad) and os.path.splitext(pfad.rstrip("/"))[1].lower() not in (".pages", ".numbers", ".key"):
+                return self._json(400, {"error": tr("s_nur_einzelne_dateien")})
+            if not pfad or file_status(pfad) == "lacking":
+                return self._json(400, {"error": tr("s_datei_nicht_gefunden_s") % pfad})
+            taken = {str(x.get("id")) for x in owner.get("documents") or [] if isinstance(x, dict)}
+            n = int(datetime.now().timestamp() * 1000 % 10 ** 9)
+            while "d%d" % n in taken:                         # (two links within the same millisecond: each its own id)
+                n += 1
+            doc = {"id": "d%d" % n, "title": str(body.get("title") or os.path.basename(pfad))[:200], "path": pfad, "kind": str(body.get("kind") or "")[:80],
+                   "added": datetime.now().strftime("%Y-%m-%d %H:%M")}
+            owner.setdefault("documents", []).append(doc)
+            return None
+
+        def _investments(self, body: dict, local: bool = True):
+            """Your investments other than properties (config "investments", investments.py): create, change, delete, its
+            documents linked (at the Mac only) or no longer; and a participation not listed on its own (hide) or again (show)."""
             cfg = copy.deepcopy(app.config)
             lst = cfg.setdefault("investments", [])
             act = str(body.get("action") or "")
@@ -7010,10 +7046,20 @@ def make_handler(app: App):
             if act == "create":
                 nums = [int(m.group(1)) for m in (re.fullmatch(r"iv(\d+)", str(x.get("id") or "")) for x in lst if isinstance(x, dict)) if m]
                 iv = {"id": "iv%d" % (max(nums + [0]) + 1), "name": tr("s_neue_investition"), "kind": "participation", "area": "",
-                      "accounts": [], "loans": [], "categories": [], "notes": ""}
+                      "accounts": [], "loans": [], "categories": [], "documents": [], "notes": ""}
                 lst.append(iv)
             elif iv is None:
                 return self._json(404, {"error": tr("s_investition_nicht_gefunden")})
+            elif act in ("doc_add", "doc_remove"):
+                if act == "doc_add":
+                    fail = self._doc_add(iv, body, local)
+                    if fail:
+                        return fail
+                else:
+                    iv["documents"] = [d for d in iv.get("documents") or [] if str(d.get("id")) != str(body.get("document_id"))]
+                app.save_config(cfg)
+                log.info("Investment %s: %s", iv["id"], act)
+                return self._json(200, {"ok": True, "investment": iv})
             elif act == "delete":
                 lst.remove(iv)
                 app.save_config(cfg)
@@ -7115,13 +7161,9 @@ def make_handler(app: App):
                 for x in im["calcs"]:
                     x["active"] = str(x.get("id")) == str(body.get("calc_id"))
             elif aktion == "doc_add":
-                if not local:                                   # links to files on the Mac: only set there
-                    return self._json(403, {"error": tr("s_dateizugriff_nur_von_diesem_mac")})
-                pfad = os.path.expanduser(str(body.get("path") or ""))
-                if not pfad or file_status(pfad) == "lacking":
-                    return self._json(400, {"error": tr("s_datei_nicht_gefunden_s") % pfad})
-                im.setdefault("documents", []).append({"id": "d%d" % int(datetime.now().timestamp() * 1000 % 10 ** 9), "title": body.get("title") or os.path.basename(pfad),
-                                                       "path": pfad, "kind": body.get("kind") or "", "added": now})
+                fail = self._doc_add(im, body, local)
+                if fail:
+                    return fail
             elif aktion == "doc_remove":
                 im["documents"] = [d for d in im.get("documents") or [] if str(d.get("id")) != str(body.get("document_id"))]
             else:

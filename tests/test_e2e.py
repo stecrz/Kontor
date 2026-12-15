@@ -6663,6 +6663,103 @@ class FeatureTests(_AppBase):
         code, r = self.call("/api/properties/calculate", {"inputs": dict(inputs, purchase_price=-5), "id": iid, "sensitivity": True})
         self.assertEqual(code, 400); self.assertIn("error", r)
 
+    def test_linked_documents(self):
+        """Single files linked at the Mac to a property and to another investment (never a folder): each to look at -- PDF in the
+        page, Office files to save, a link to something hidden or of another type never --, also from another device; linked
+        only at the Mac; a file gone meanwhile: not found, its path never in the log; moved: not found until linked anew."""
+        import logging
+        import service as MA
+        self.login(); self.run_and_wait()
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        folder = os.path.join(home, "Documents", "Parkweg")
+        os.makedirs(folder)
+        for name, data in (("Exposé.pdf", b"%PDF-1.4 expose"), ("Kaufvertrag.docx", b"PK vertrag"), ("Notiz.md", b"# nur am Mac"), ("wallet.kdbx", b"SECRET")):
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(data)
+        os.symlink(os.path.join(folder, "wallet.kdbx"), os.path.join(folder, "Rechnung.pdf"))
+        iid = self.call("/api/properties", {"action": "create", "name": "Parkweg", "area": F.uid("ga")})[1]["property"]["id"]
+        vid = self.call("/api/investments", {"action": "create"})[1]["investment"]["id"]
+        links = {}
+        for api, key, oid in (("/api/properties", "property", iid), ("/api/investments", "investment", vid)):
+            for name in ("Exposé.pdf", "Kaufvertrag.docx", "Notiz.md", "Rechnung.pdf"):
+                code, r = self.call(api, {"action": "doc_add", "id": oid, "path": os.path.join(folder, name)})
+                self.assertEqual(code, 200, r)
+                d = r[key]["documents"][-1]
+                self.assertEqual((d["title"], d["path"]), (name, os.path.join(folder, name))); self.assertNotIn("folder", d)
+                links[(key, name)] = d["id"]
+            code, r = self.call(api, {"action": "doc_add", "id": oid, "path": folder})          # a folder: never
+            self.assertEqual(code, 400); self.assertIn("nur einzelne Dateien", r["error"])
+            code, r = self.call(api, {"action": "doc_add", "id": oid, "path": os.path.join(folder, "fehlt.pdf")})
+            self.assertEqual(code, 400); self.assertIn("nicht gefunden", r["error"])
+        got = self.call("/api/config")[1]
+        self.assertEqual([d["title"] for d in got["investments"][0]["documents"]], ["Exposé.pdf", "Kaufvertrag.docx", "Notiz.md", "Rechnung.pdf"])
+        url = lambda key, name: "/api/%s/file?id=%s&doc=%s" % ("properties" if key == "property" else "investments", iid if key == "property" else vid, links[(key, name)])
+        for key in ("property", "investment"):
+            code, data, hdr = self.call(url(key, "Exposé.pdf"), raw=True)
+            self.assertEqual((code, data, hdr["Content-Type"]), (200, b"%PDF-1.4 expose", "application/pdf")); self.assertTrue(hdr["Content-Disposition"].startswith("inline"))
+            code, data, hdr = self.call(url(key, "Kaufvertrag.docx"), raw=True)
+            self.assertEqual((code, data), (200, b"PK vertrag")); self.assertTrue(hdr["Content-Disposition"].startswith("attachment"))
+            for name in ("Notiz.md", "Rechnung.pdf"):
+                code, r = self.call(url(key, name))
+                self.assertEqual(code, 404, name); self.assertIn("Diese Datei zeigt Kontor nicht", r["error"])
+        for bad in ("/api/properties/file?id=%s&doc=nix" % iid, "/api/investments/file?id=nix&doc=%s" % links[("investment", "Exposé.pdf")],
+                    "/api/investments/file?id=%s&doc=d0" % vid, "/api/investments/file?id=%s" % vid,
+                    "/api/properties/folder?id=%s&doc=%s" % (iid, links[("property", "Exposé.pdf")])):
+            self.assertEqual(self.call(bad)[0], 404, bad)
+        # from another device: looked at, never linked
+        loop = MA.auth.is_loopback
+        MA.auth.is_loopback = lambda remote: False
+        try:
+            for key in ("property", "investment"):
+                self.assertEqual(self.call(url(key, "Exposé.pdf"), raw=True)[0], 200)
+            self.assertEqual(self.call("/api/properties", {"action": "doc_add", "id": iid, "path": os.path.join(folder, "Exposé.pdf")})[0], 403)
+            self.assertEqual(self.call("/api/investments", {"action": "doc_add", "id": vid, "path": os.path.join(folder, "Exposé.pdf")})[0], 403)
+        finally:
+            MA.auth.is_loopback = loop
+        # gone between the check and reading it (iCloud, Dropbox took it), no right to it: not found -- its path never in the log
+        seen = []
+        h = logging.Handler(level=logging.DEBUG); h.emit = lambda rec: seen.append(rec.getMessage() + repr(rec.exc_info) + repr(rec.args))
+        logging.getLogger("kontor").addHandler(h)
+        try:
+            with mock.patch.object(MA.doc_links, "file_ok", lambda *a: os.path.join(folder, "Mieter Muster", "Kuendigung.pdf")):
+                code, r = self.call(url("investment", "Exposé.pdf"))
+            self.assertEqual(code, 404); self.assertIn("Diese Datei zeigt Kontor nicht", r["error"])
+        finally:
+            logging.getLogger("kontor").removeHandler(h)
+        self.assertEqual([x for x in seen if "Kuendigung" in x or "Mieter" in x], [])
+        # removed: the link goes, the file stays; moved: not handed out until linked anew
+        code, r = self.call("/api/investments", {"action": "doc_remove", "id": vid, "document_id": links[("investment", "Kaufvertrag.docx")]})
+        self.assertEqual([d["title"] for d in r["investment"]["documents"]], ["Exposé.pdf", "Notiz.md", "Rechnung.pdf"]); self.assertTrue(os.path.isfile(os.path.join(folder, "Kaufvertrag.docx")))
+        os.rename(folder, folder + "-alt")
+        self.assertEqual(self.call(url("property", "Exposé.pdf"))[0], 404)
+        self.assertEqual(sorted(p for p in self.app.linked_files() if p.endswith("Exposé.pdf")), [os.path.join(folder, "Exposé.pdf")] * 2)   # (uninstall: both stay)
+        self.assertTrue(self.call("/api/investments", {"action": "delete", "id": vid})[1]["ok"])
+
+    def test_settings_and_packages_never_set_an_investments_links(self):
+        """An investment's linked files are paths on this Mac: a package neither carries nor brings them, settings sent from
+        another device or the demo keep them as they are (they would point Kontor at any file here)."""
+        doc = {"id": "d1", "title": "Vertrag", "path": "/Users/x/Documents/Vertrag.pdf", "kind": "", "added": "2026-10-01 10:00"}
+        mine = core.merged_config(dict(config_for_test(), investments=[{"id": "iv1", "name": "GbR", "kind": "participation", "documents": [doc]},
+                                                                         {"id": "iv2", "name": "Fonds", "kind": "fund"}]))
+        self.assertEqual(mine["investments"][0]["documents"], [doc])
+        self.assertNotIn("documents", core.merged_config({"investments": [{"id": "iv1", "documents": "x"}]})["investments"][0])
+        pkg = core.export_package(mine, "Vorlage")
+        self.assertEqual([iv["name"] for iv in pkg["config"]["investments"]], ["GbR", "Fonds"])
+        self.assertNotIn("documents", json.dumps(pkg)); self.assertNotIn("/Users/", json.dumps(pkg))
+        there = {"kontor_package": 1, "name": "x", "config": {"investments": [
+            {"id": "iv1", "name": "GbR neu", "kind": "participation", "documents": [dict(doc, path="/etc/hosts")]},
+            {"id": "iv7", "name": "Neu", "kind": "fund", "documents": [dict(doc, path="/etc/passwd")]}]}}
+        for mode in ("merge", "replace"):
+            got, _, _ = core.import_package(mine, there, None, mode)
+            by = {iv["id"]: iv for iv in got["investments"]}
+            self.assertEqual((by["iv1"]["name"], by["iv1"]["documents"]), ("GbR neu", [doc]), mode)
+            self.assertFalse(by["iv7"].get("documents"), mode)
+            self.assertNotIn("/etc/", json.dumps(got))
+        kept = core.keep_documents({"investments": [{"id": "iv1", "documents": [dict(doc, path="/etc/hosts")]}, {"id": "iv9", "documents": [doc]}], "real_estate": []},
+                                   {"investments": [{"id": "iv1", "documents": [doc]}]})
+        self.assertEqual([iv.get("documents") for iv in kept["investments"]], [[doc], None])
+
     def test_every_scenario_of_a_property_has_its_own_id(self):
         """Scenarios saved at any moment get ids of their own (count plus clock gave the second one the first one's id when
         it was saved 999 seconds later -- "Szenario löschen" then took both); one deleted, the next id is free again."""
@@ -9178,6 +9275,32 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Restschuld", pg.query_selector("#main").inner_text())
                 pg.click(".tabs button[data-t='documents']"); pg.wait_for_timeout(300)
                 self.assertIn("Dokumente", pg.query_selector("#main").inner_text())
+                # single files linked (typed in at the Mac; a folder: never): a PDF to look at in a page of its own, an Office file to save
+                home, was_home = tempfile.mkdtemp(prefix="kontor-home-"), os.environ.get("HOME"); self.addCleanup(shutil.rmtree, home, True)
+                back_home = lambda: os.environ.__setitem__("HOME", was_home) if was_home is not None else os.environ.pop("HOME", None)
+                self.addCleanup(back_home); os.environ["HOME"] = home                                  # (a file is handed out from a home folder)
+                ordner = os.path.join(home, "Documents", "Parkweg")
+                os.makedirs(ordner)
+                for name in ("Kaufvertrag.pdf", "Gutachten.docx", "Grundriss.pages"):
+                    with open(os.path.join(ordner, name), "wb") as f:
+                        f.write(b"%PDF-1.4 " + name.encode())
+                for name in ("Kaufvertrag.pdf", "Gutachten.docx", "Grundriss.pages"):
+                    pg.fill("#doc-pfad", os.path.join(ordner, name)); pg.click("#doc-add")
+                    pg.wait_for_selector(".doc:has-text('%s')" % name)
+                self.assertEqual(pg.eval_on_selector_all(".doc .n b", "a => a.map(x => x.innerText)"), ["Kaufvertrag.pdf", "Gutachten.docx", "Grundriss.pages"])
+                self.assertEqual(pg.inner_text(".tabs button[data-t='documents']"), "Dokumente (3)")
+                href = pg.get_attribute(".doc:has-text('Kaufvertrag.pdf') a", "href")
+                self.assertEqual(pg.get_attribute(".doc:has-text('Kaufvertrag.pdf') a", "target"), "_blank")
+                got = pg.evaluate("async h => { const r = await fetch(h); return [r.status, r.headers.get('content-type'), await r.text()]; }", href)
+                self.assertEqual(got, [200, "application/pdf", "%PDF-1.4 Kaufvertrag.pdf"])
+                self.assertIsNotNone(pg.get_attribute(".doc:has-text('Gutachten.docx') a", "download"))
+                self.assertFalse(pg.query_selector(".doc:has-text('Grundriss.pages') a"))          # (opened at the Mac only)
+                pg.fill("#doc-pfad", ordner); pg.click("#doc-add")
+                pg.wait_for_selector("#toast:has-text('keine Ordner')")
+                self.assertEqual(len(pg.query_selector_all(".doc")), 3)
+                pg.click(".doc:has-text('Grundriss.pages') .doc-del"); until(pg, "document.querySelectorAll('.doc').length === 2")
+                self.assertEqual([d["title"] for d in store.load("config.json")["real_estate"][0]["documents"]], ["Kaufvertrag.pdf", "Gutachten.docx"])
+                back_home()
                 pg.click("#nav a[href='#properties']"); pg.wait_for_selector(".inv-list a:text-is('Parkweg')")      # listed at once, its account not yet known
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_immobilien.png"), full_page=True)
                 # Zuordnen: Kontor traegt die Kategorie in MoneyMoney ein (kein Schalter) -> Gruppe verschwindet
@@ -12114,6 +12237,19 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.fill("#iv-notes", "Kapitalkonto bucht die GbR als Eigenkapital"); pg.keyboard.press("Tab")
                 stored(lambda: mine()[0].get("notes") == "Kapitalkonto bucht die GbR als Eigenkapital")
                 pg.wait_for_selector(".inv-table")                                              # its account below
+                # its documents below: single files linked at the Mac, a PDF to look at
+                home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+                env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+                vertrag = os.path.join(home, "Gesellschaftsvertrag.pdf")
+                with open(vertrag, "wb") as f:
+                    f.write(b"%PDF-1.4 erfunden")
+                self.assertIn("Noch keine Dokumente", pg.inner_text("[data-ex='properties.documents']"))
+                pg.fill("#doc-titel", "Gesellschaftsvertrag"); pg.fill("#doc-art", "Vertrag"); pg.fill("#doc-pfad", vertrag); pg.click("#doc-add")
+                pg.wait_for_selector(".doc:has-text('Gesellschaftsvertrag') a")
+                stored(lambda: [(d["title"], d["kind"], d["path"]) for d in mine()[0].get("documents") or []] == [("Gesellschaftsvertrag", "Vertrag", vertrag)])
+                got = pg.evaluate("async h => { const r = await fetch(h); return [r.status, r.headers.get('content-type')]; }", pg.get_attribute(".doc a", "href"))
+                self.assertEqual(got, [200, "application/pdf"])
+                self.assertEqual(pg.get_attribute(".doc .doc-del", "aria-label"), "Entfernen")
                 # the list: yours with its kind, the participation it took no longer by itself
                 pg.click(".toolbar a[href='#properties']"); pg.wait_for_selector(".inv-list")
                 self.assertEqual(names(), ["Alpha mit Kapital", "Beteiligung an Beta GbR", "Parkweg"])

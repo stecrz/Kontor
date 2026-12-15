@@ -155,10 +155,12 @@ def _shape(cfg: dict) -> dict:
             if f in im:
                 im[f] = [x for x in texts(im[f]) if x.strip()]
     ids = set()
-    for iv in cfg.get("investments") or []:            # an investment of yours: its texts, its lists of texts
+    for iv in cfg.get("investments") or []:            # an investment of yours: its texts, its lists of texts, its documents
         for f in ("id", "name", "kind", "area", "notes"):
             if f in iv and not isinstance(iv[f], str):
                 iv.pop(f)
+        if "documents" in iv and not isinstance(iv["documents"], list):
+            iv.pop("documents")
         for f in ("accounts", "loans", "categories"):
             if f in iv:
                 iv[f] = [x for x in texts(iv[f]) if x.strip()]
@@ -2537,7 +2539,7 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     (cfg.get("receipts") or {}).pop("folder_confirmed", None)
     (cfg.get("cashflow") or {}).pop("recipient_to_account", None)       # so do your recipients (their IBANs)
     (cfg.get("receipts") or {}).pop("folder", None)
-    for im in cfg.get("real_estate") or []:   # ... and the files you linked to a property: paths on this Mac
+    for im in (cfg.get("real_estate") or []) + (cfg.get("investments") or []):   # ... and the files you linked to an investment: paths on this Mac
         if isinstance(im, dict):
             im.pop("documents", None)
     ids = {str(b.get("id")) for b in cfg.get("areas") or [] if isinstance(b, dict)}
@@ -2574,22 +2576,24 @@ def check_file_version(d: dict) -> None:
 
 
 def keep_documents(cfg: dict, stored: dict) -> dict:
-    """Settings as sent or read from a file, with each property's links to files on this Mac ("documents") as they are stored
-    -- whatever was sent for them (a property not there yet gets none): they are set only at the Mac itself (/api/properties,
-    "doc_add"), never by a package and never from another device."""
-    if not isinstance(cfg.get("real_estate"), list):
-        return cfg
-    was = {str(x.get("id")): x for x in stored.get("real_estate") or [] if isinstance(x, dict)}
-    out = []
-    for im in cfg["real_estate"]:
-        if isinstance(im, dict):
-            im, old = dict(im), was.get(str(im.get("id")))
-            if old is not None and "documents" in old:
-                im["documents"] = copy.deepcopy(old["documents"])
-            else:
-                im.pop("documents", None)
-        out.append(im)
-    return dict(cfg, real_estate=out)
+    """Settings as sent or read from a file, with each investment's links to files on this Mac ("documents": a property's,
+    another investment's) as they are stored -- whatever was sent for them (one not there yet gets none): they are set only at
+    the Mac itself (/api/properties, /api/investments: "doc_add"), never by a package and never from another device."""
+    for key in ("real_estate", "investments"):
+        if not isinstance(cfg.get(key), list):
+            continue
+        was = {str(x.get("id")): x for x in stored.get(key) or [] if isinstance(x, dict)}
+        out = []
+        for im in cfg[key]:
+            if isinstance(im, dict):
+                im, old = dict(im), was.get(str(im.get("id")))
+                if old is not None and "documents" in old:
+                    im["documents"] = copy.deepcopy(old["documents"])
+                else:
+                    im.pop("documents", None)
+            out.append(im)
+        cfg = dict(cfg, **{key: out})
+    return cfg
 
 
 def _checked_properties(items, report: List[str]) -> List[dict]:

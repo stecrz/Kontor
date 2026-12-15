@@ -5,7 +5,7 @@
 //   (RSA-OAEP). Den privaten Schluessel gibt es auf dem Geraet nur mit dem Kontor-Passwort verschluesselt; entschluesselt wird
 //   in der Seite nach der Anmeldung. Ohne Schluesselpaar wird nichts gespeichert (nie Klartext).
 //   Ist der Mac nicht erreichbar, kommt die gespeicherte Antwort mit den Kennzeichen X-Kontor-Offline und X-Kontor-Enc.
-// - Sitzung, Protokoll, Exporte, Belegdateien und alles aus der Demo (X-Kontor-Demo) werden nie gespeichert; Schreibzugriffe gehen nur zum Mac.
+// - Sitzung, Protokoll, Exporte, Belegdateien, verknuepfte Dokumente und alles aus der Demo (X-Kontor-Demo) werden nie gespeichert; Schreibzugriffe gehen nur zum Mac.
 // Steuerung durch die App ueber den Anfrage-Header X-Kontor-Net:
 //   direct = nur Netz, ohne Zeitlimit (am Mac selbst, und als Gegenprobe bei "langsam oder weg?")
 //   cache  = erst Speicher, dann Netz (Offline-Modus: Seiten sofort anzeigen)
@@ -14,7 +14,7 @@ const VERSION = '__VERSION__';
 const SHELL = 'kontor-shell-' + VERSION;
 const DATA = 'kontor-data-enc';
 const SHELL_FILES = ['/', '/i18n.js', '/app.js', '/app.css', '/icon.svg', '/icon-180.png', '/manifest.webmanifest'];
-const NO_CACHE = ['/api/session', '/api/log', '/api/update/', '/api/receipts/file', '/api/export/', '/api/diagnostics', '/api/package/export', '/api/backup', '/api/touchid', '/api/assistant/'];
+const NO_CACHE = ['/api/session', '/api/log', '/api/update/', '/api/receipts/file', '/api/properties/file', '/api/investments/file', '/api/export/', '/api/diagnostics', '/api/package/export', '/api/backup', '/api/touchid', '/api/assistant/'];
 let lastNetOk = 0;          // letzte erfolgreiche Netzantwort: kurz danach gilt ein grosszuegiges Zeitlimit (Server langsam ≠ weg)
 
 self.addEventListener('install', e => {

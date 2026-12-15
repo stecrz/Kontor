@@ -204,5 +204,9 @@ the euro are in none of the Ist figures (Kontor does not convert): their booking
 of that kind Restschuld Ist is "–" (unknown); the note below the table names them.
 
 ## properties.documents — Dokumente
-Links to files on the Mac (contract, appraisal …): title, kind as a tag, path, date linked. The files stay where they are; no
-figures.
+Single files on the Mac linked to this investment (a property's tab Dokumente, the card Dokumente on the page of another
+investment you made): contract, appraisal …, all optional; no folders. Each row: title, kind as a tag, path, date linked. The
+files stay where they are; no figures. "Ansehen" (only for the kinds Kontor hands out): the file in a page of its own – PDF and
+pictures shown, Office files, text, mail, ZIP saved; a file moved, renamed, hidden, outside the home folder and drives or in the
+Library but its cloud folders is not handed out (it says so). At the Mac also "Öffnen" (in its app) and "Finder". Linked only at
+the Mac; ✕ removes the link, the file stays.

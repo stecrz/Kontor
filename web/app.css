@@ -826,6 +826,7 @@ table.plain.im-sens { font-size:12.5px; width:auto; } .im-sens th, .im-sens td {
 .doc { display:flex; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
 .doc .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .doc .p { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:600px) { .doc { flex-wrap:wrap; row-gap:2px; } .doc .n { flex-basis:100%; } }          /* (the iPhone: the buttons below the title) */
 .ev-row .row { margin:4px 0; } .ev-row select { max-width:280px; }
 .help-toc a.help-toc-x { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); border-radius:0; color:var(--muted); }          /* the log: below the topics, set apart */
 .tabs-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .tabs-row .tabs-aside { margin-left:auto; }

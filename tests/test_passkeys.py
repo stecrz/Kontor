@@ -1862,6 +1862,30 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(self.put_at_mac(cfg)[0], 200)                                 # at the Mac: as sent
         self.assertEqual([im.get("documents") for im in self.app.config["real_estate"] if im["id"] == iid], [[]])
 
+    def test_an_investments_links_are_set_only_at_the_mac(self):
+        """Another investment's documents as a property's: "doc_add" refused from an iPhone, the settings saved from there leave
+        them as they are; the file itself to look at from there, with Face ID's session."""
+        p, key = self.pair()
+        vid = self.at_mac("/api/investments", {"action": "create"})[1]["investment"]["id"]
+        home = tempfile.mkdtemp(prefix="kontor-home-"); self.addCleanup(shutil.rmtree, home, True)
+        env = mock.patch.dict(os.environ, {"HOME": home}); env.start(); self.addCleanup(env.stop)
+        doc = os.path.join(home, "Gesellschaftsvertrag.pdf")
+        with open(doc, "wb") as f:
+            f.write(b"%PDF-1.4 erfunden")
+        code, r = self.at_mac("/api/investments", {"action": "doc_add", "id": vid, "path": doc})
+        self.assertEqual(code, 200, r)
+        docs = lambda: [[d["path"] for d in iv.get("documents") or []] for iv in self.app.config["investments"]]
+        self.assertEqual(docs(), [[doc]])
+        self.assertEqual(self.confirmed(p, key, "/api/investments", {"action": "doc_add", "id": vid, "path": "/etc/hosts"})[0][0], 403)
+        cfg = copy.deepcopy(self.app.config)
+        cfg["investments"][0]["documents"] = [{"id": "d1", "title": "x", "path": "/etc/hosts"}]
+        cfg["investments"][0]["notes"] = "vom iPhone"
+        cfg["investments"].append({"id": "iv9", "name": "Neu", "kind": "fund", "documents": [{"id": "d2", "title": "y", "path": "/etc/passwd"}]})
+        (code, r), _h, _b = self.confirmed(p, key, "/api/config", {"config": cfg}, method="PUT")
+        self.assertEqual(code, 200, r)
+        self.assertEqual(docs(), [[doc], []]); self.assertEqual(self.app.config["investments"][0]["notes"], "vom iPhone")
+        self.assertNotIn("/etc/", json.dumps(self.app.config))
+
     def test_a_backup_made_on_an_iphone_goes_without_the_assistants_memory(self):
         """What the assistant was told to remember is carried elsewhere only at the Mac (its export is MAC_ONLY): a backup made
         from an added iPhone held every note all the same -- also without the assistant's right "vom iPhone"."""
