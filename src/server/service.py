@@ -82,7 +82,7 @@ from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_setting
 from model import month_end, month_key, own_marks
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, _names as storage_names, _remove as _remove_quietly
-from excel import Sheet, workbook
+from excel import DATE, INT, Fmt, Sheet, money, workbook
 from i18n import tr
 
 log = logging.getLogger("kontor.app")
@@ -4645,6 +4645,16 @@ def transaction_details(app: "App", tx_id: str) -> Optional[dict]:
                 mandate=tx.mandate, creditor_id=tx.creditor_id, comment=tx.comment, checkmark=tx.checkmark, booked=tx.booked)
 
 
+# The transactions' export, column by column, as the page's table names them (web/app.js, UMS_COLS: their keys): the heading's
+# text, the width, the format -- a date as Excel's date, a count or an id as a whole number, an amount in its currency (Fmt, per row)
+TX_EXPORT_COLS = {"date": ("datum", 11, DATE), "value_date": ("wertstellung", 11, DATE), "entity": ("bereich", 18, None),
+                  "account": ("konto_2", 24, None), "name": ("name", 30, None), "purpose": ("verwendungszweck", 50, None),
+                  "booking_text": ("buchungstext", 18, None), "e2e": ("referenz", 28, None), "counter_iban": ("iban_gegenseite", 28, None),
+                  "comment": ("kommentar_mm", 30, None), "amount": ("betrag", 15, None), "balance": ("saldo", 15, None),
+                  "category": ("kategorie", 26, None), "receipts": ("beleg", 8, INT), "id": ("", 10, INT)}
+TX_EXPORT_DEFAULT = ("date", "account", "name", "purpose", "amount", "category", "receipts", "id")
+
+
 def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: Optional[dict] = None, query: Optional[dict] = None) -> List[Sheet]:
     """view (balance sheet): the state of the table on screen -- open positions, open portfolios, hidden rows shown --
     so that the workbook opens like the page; everything else is in it too, collapsed (Excel's outline)."""
@@ -4871,10 +4881,31 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
             if bereich:
                 ums = [u for u in ums if u["entity"] == bereich]
             counts = Belege(app.store, app.config).counts()
-        rows = [[u["date"], u["account_name"] + (" (%s)" % u["currency"] if u.get("currency") else ""), u["name"], u["purpose"], u["amount"], u["category"],
-                 counts.get(u["id"], 0), u["id"]] for u in ums]          # (another currency: named with the account -- never a euro amount)
-        return [Sheet(tr("s_umsaetze") + (name if bereich else ""), [tr("x_datum"), tr("x_konto"), tr("x_name"), tr("x_zweck"), tr("x_betrag"), tr("x_kategorie"), tr("x_belege"), "ID"],
-                      rows, widths=[12, 26, 30, 50, 14, 30, 8, 10], freeze="A2")]
+        # the columns the page shows, in its order (cols: its keys) -- none sent (an older page): those this export always had
+        cols = list(dict.fromkeys(c for c in str((query or {}).get("cols") or "").split(",") if c in TX_EXPORT_COLS)) or list(TX_EXPORT_DEFAULT)
+        run = None
+        if "balance" in cols:          # one account, in the order of time: its balance after each booking, as beside them on the page
+            acc = str((query or {}).get("balance_of") or (query or {}).get("account") or "")
+            run = running_balances(app, acc) if acc and SORTS.get(str((query or {}).get("sort") or "date"), SORTS["date"]) is SORTS["date"] else None
+            if run is None:
+                cols.remove("balance")          # (none known: no column, never one estimated)
+        more = [c for c in cols if c in EXTRA_COLUMNS]
+        txs = {x.id: x for x in app.ledger.txs} if more and app.ledger is not None else {}
+        areas = ds.get("area_names") or {}
+
+        def cell(c: str, u: dict, extra: dict):
+            cur = money(u.get("currency") or "EUR")          # (no currency named: euros -- another one never shown as euros)
+            if c == "amount":
+                return None if u.get("amount") is None else Fmt(u["amount"], cur)
+            if c == "balance":
+                return None if run.get(u["id"]) is None else Fmt(run[u["id"]], cur)          # (none beside a pending one)
+            if c in extra:
+                return extra[c]
+            return {"date": u["date"], "entity": areas.get(u.get("entity") or "", ""), "account": u["account_name"], "name": u["name"],
+                    "purpose": u["purpose"], "category": u["category"], "receipts": counts.get(u["id"], 0), "id": u["id"]}.get(c, "")
+        rows = [[cell(c, u, extra_columns(txs.get(u["id"]), more) if more else {}) for c in cols] for u in ums]
+        return [Sheet(tr("s_umsaetze") + (name if bereich else ""), [tr(TX_EXPORT_COLS[c][0]) if TX_EXPORT_COLS[c][0] else "ID" for c in cols], rows,
+                      widths=[TX_EXPORT_COLS[c][1] for c in cols], freeze="A2", formats=[TX_EXPORT_COLS[c][2] for c in cols])]
 
     if was == "holdings":
         rows, bold = [], []

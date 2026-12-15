@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.142 (2026-12-15 04:49)
+- Umsätze & Belege: Excel-Export mit den Spalten der Tabelle in ihrer Reihenfolge
+- Umsätze & Belege: Excel – Datum als Datum, Betrag und Saldo mit Währung, Belege als ganze Zahl
+- Excel-Knöpfe: drehen sich, bis die Datei fertig ist, dann kurz ✓; ein Fehler wird gemeldet
+
 ## 3.18.141 (2026-12-15 04:35)
 - KI-Assistent: liest Kontors eigenes Programm und seine Dokumente – Hilfe, Seitenbeschreibungen, Änderungsliste, Fahrplan –, nur lesend (ab 32 Tsd. Token Kontext), und schlägt nach, wie Kontor rechnet und bucht, statt nachzurechnen
 - KI-Assistent: liest den Buchungstext einer Wertanpassung richtig – er nennt den neuen Wert der Beteiligung, gebucht wird nur die Differenz

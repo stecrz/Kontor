@@ -1272,6 +1272,14 @@ anhängen – nie löschen.
   (umgesetzt in 3.18.135: Wege über der Liste, ein Pfad oder eine gewählte Datei bleiben stehen, wenn sich die Auswahl ändert;
   „Foto aufnehmen“ nur am iPhone/iPad; am Mac ⌘V im Seitenfenster legt ein Bild oder eine Datei aus der Zwischenablage als Beleg ab –
   ein Bildschirmfoto mit ⌃⇧⌘4, benannt wie macOS es tut)
+- **Excel-Export der Umsätze wie die Tabelle** (Nutzer, 2026-12-15): Das Datum stand als Text, Beträge ohne Währung, die Zahl der
+  Belege und die ID mit zwei Nachkommastellen (die ID auch mit Tausenderpunkt); die Spalten waren fest. Gewünscht: Datum als Datum,
+  Betrag mit Währung (sonst Buchhaltungsformat), ganze Zahlen ohne Nachkommastellen; Spalten entweder alle oder die angezeigten –
+  gewählt: die angezeigten, in ihrer Reihenfolge (seine Erläuterung: „das, was in der Tabelle gerade angezeigt wird“; die ID zeigt die
+  Tabelle nicht, also fehlt sie). Nach dem Klick auf „Excel“ tat sich sichtbar nichts: kein Hinweistext, aber der Knopf soll zeigen,
+  dass gearbeitet wird und dass es fertig ist. (umgesetzt in 3.18.142: Datum als Excel-Datum, Beträge und Saldo mit € bzw. dem
+  Code der Währung, Belege als ganze Zahl; der Knopf dreht sich, solange die Datei entsteht, dann kurz ein Häkchen – bei jedem
+  Excel-Knopf in Kontor; ein Fehler wird gesagt statt einer leeren Datei)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

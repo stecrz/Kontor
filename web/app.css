@@ -505,6 +505,10 @@ td.flash-hit { animation:cellhit 3.3s ease-out; } @keyframes cellhit { 0%, 45% {
 .th-hid input { display:none; } .th-hid:hover { border-color:var(--line); } .th-hid.on { color:var(--accent-fg); background:var(--accent-soft); }
 .xlsx { background:var(--group); color:var(--fg); border:1px solid var(--line); }
 .xlsx::before { content:"⤓ "; }
+/* a file saved (downloadBy): a tick and a short glow on the button that asked for it -- while it is made, the button turns (.busy) */
+.xlsx.dl-done::before { content:"✓ "; } button.dl-done { animation:dlDone 1.4s ease-out; }
+@keyframes dlDone { 0%, 40% { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { button.dl-done { animation:none; } }
 .view-btns { display:inline-flex; gap:6px; }
 .wp-edit { display:flex; flex-direction:column; gap:4px; margin:8px 0; max-height:320px; overflow:auto; }
 .wp-edit label { display:grid; grid-template-columns:120px minmax(0, 1fr); gap:8px; align-items:center; }

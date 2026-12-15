@@ -2,6 +2,7 @@
 Excel shows them (dates, percentages, 15 digits), hidden and merged said, formulas only on request, exact sums; and refused
 safely: old or protected files, document types and entities, too much unpacked, too many cells, parts outside the file."""
 import io
+import re
 import os
 import sys
 import unittest
@@ -92,6 +93,33 @@ class Read(unittest.TestCase):
         self.assertEqual(b["sheets"][0]["cells"][(0, 1)][:2], ("d", "1904-01-02"))
         b = X.read_xlsx(excel.workbook([excel.Sheet("Export", ["Konto", "Saldo"], [["Giro", 1234.56], ["Depot", -0.1]])]))
         self.assertEqual(X.render(b)["table"].splitlines()[2:], ["| 1 | Konto | Saldo |", "| 2 | Giro | 1234.56 |", "| 3 | Depot | -0.1 |"])
+
+    def test_kontors_export_with_dates_counts_and_currencies(self):
+        """Kontor's own writer, per column: a date as Excel's date (its short date, read back as that day; not a day: as it was),
+        a count or an id as a whole number, an amount in its currency -- euros with "€", another with its code, none known or no
+        code: the workbook's number format as before; a cell of its own (Fmt) is still the number for whoever reads the rows."""
+        e, u, n = excel.Fmt(-1234.5, excel.money("EUR")), excel.Fmt(3.0, excel.money("usd")), excel.Fmt(5.0, excel.money("€uro"))
+        self.assertTrue(e < 0 and e == -1234.5 and u + 1 == 4.0)
+        self.assertIsNone(excel.money("")); self.assertIsNone(excel.money(None)); self.assertIsNone(excel.money("US$"))
+        rows = [["2026-12-15", e, 2, 100345], ["2026-02-30", u, 0, -7], ["", n, 1.0, 12.5], ["1900-03-01", None, None, 3]]
+        raw = excel.workbook([excel.Sheet("U", ["Datum", "Betrag", "Belege", "ID"], rows, formats=[excel.DATE, None, excel.INT, excel.INT]),
+                              excel.Sheet("Alt", ["a", "b"], [["x", 1.5]])])
+        cells = X.read_xlsx(raw)["sheets"][0]["cells"]
+        self.assertEqual([cells[(1, c)][:2] for c in range(4)], [("d", "2026-12-15"), ("n", "-1234.5"), ("n", "2"), ("n", "100345")])
+        self.assertEqual(cells[(2, 0)][:2], ("t", "2026-02-30")); self.assertEqual(cells[(4, 0)][:2], ("d", "1900-03-01"))
+        self.assertNotIn((3, 0), cells)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            styles, sheet, old = (z.read(p).decode() for p in ("xl/styles.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"))
+        codes = dict(re.findall(r'<numFmt numFmtId="(\d+)" formatCode="([^"]*)"/>', styles))
+        xfs = [int(x) for x in re.findall(r'<xf numFmtId="(\d+)" fontId="\d" fillId="0" borderId="0" xfId="0"', styles)]
+        fmt = lambda ref: xfs[int(re.search(r'<c r="%s" s="(\d+)"' % ref, sheet).group(1))]
+        self.assertEqual((fmt("A2"), fmt("C2"), fmt("D2"), fmt("C4"), fmt("D4")), (14, 1, 1, 1, 164))          # (12.5 in a column of ids: shown as it is, never as 13)
+        self.assertEqual(codes[str(fmt("B2"))], '#,##0.00\\ &quot;€&quot;;[Red]\\-#,##0.00\\ &quot;€&quot;')
+        self.assertEqual(codes[str(fmt("B3"))], '#,##0.00\\ &quot;USD&quot;;[Red]\\-#,##0.00\\ &quot;USD&quot;')
+        self.assertEqual((fmt("B4"), codes["164"]), (164, "#,##0.00;[Red]-#,##0.00"))
+        self.assertIn('<c r="C4" s="%d"><v>1</v></c>' % xfs.index(1), sheet)          # (a whole number as one: "1", not "1.0")
+        self.assertIn('<c r="D4" s="1"><v>12.5</v></c>', sheet)
+        self.assertIn('<c r="B2" s="1"><v>1.5</v></c>', old)          # (a sheet without formats: as before)
 
     def test_render_for_the_model(self):
         r = X.render(self.b)

@@ -111,7 +111,8 @@ loaded yet; a search typed afterwards keeps the selection, another filter clears
 other currencies each on their own, never converted); one category for all (not for one Kontor only plans); "Beleg hinzufügen …"
 (transactions.selection); "Belege exportieren" = the receipts of the chosen transactions as a ZIP archive with a list (CSV) in the
 receipt folder under "Export" (none among them: said, no archive); "Excel" = the chosen transactions as an Excel file (one sheet:
-date, account, name, purpose, amount, category, number of receipts, id); "Auswahl aufheben".
+the columns the list shows, in its order – dates as Excel dates, amounts and balances in their currency (€ or its code), the number
+of receipts as a whole number; while it is made the button turns, then shows a tick); "Auswahl aufheben".
 
 ## transactions.columns — Spalten
 Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,

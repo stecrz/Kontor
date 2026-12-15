@@ -21,6 +21,7 @@ from collections import Counter
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -734,6 +735,33 @@ def check_selection(t, run, rnd):
         t.assertEqual(code, 200, (key, q))
         with zipfile.ZipFile(io.BytesIO(raw)) as z:                                        # the file: the heading and those rows alone
             t.assertEqual(z.read("xl/worksheets/sheet1.xml").decode().count("<row "), 1 + len([i for i in ids if keep(i)]), (key, q))
+    # the columns the table shows, at random and in any order: those in the file, in that order -- each date Excel's date of that
+    # day, each amount the row's in its currency (euros: "€", another: its code), the receipts a whole number
+    import table_text as X
+    keys = ["date", "value_date", "entity", "account", "name", "purpose", "booking_text", "e2e", "counter_iban", "comment", "amount", "category", "receipts"]
+    cols = rnd.sample(keys, rnd.randint(1, len(keys)))
+    some = rnd.sample(ids, min(len(ids), rnd.randint(1, 12))) if ids else []
+    code, raw = run.call("/api/export/transactions.xlsx?area=&mode=months&sel=%s&cols=%s%s" % (",".join(map(str, some)), ",".join(cols), q), raw=True)
+    t.assertEqual(code, 200, (cols, q))
+    cells = X.read_xlsx(raw)["sheets"][0]["cells"]
+    t.assertEqual(len([c for (r, c) in cells if r == 0]), len(cols), (cols, q))
+    rows = [x for x in rows if x["id"] in set(some)]
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        styles, sheet = z.read("xl/styles.xml").decode(), z.read("xl/worksheets/sheet1.xml").decode()
+    codes = dict(re.findall(r'<numFmt numFmtId="(\d+)" formatCode="([^"]*)"/>', styles))
+    xfs = re.findall(r'<xf numFmtId="(\d+)" fontId="\d" fillId="0" borderId="0" xfId="0"', styles)
+    for i, x in enumerate(rows, start=1):
+        for j, c in enumerate(cols):
+            got = cells.get((i, j))
+            if c == "date":
+                t.assertEqual(got[:2], ("d", x["date"]), (i, cols, q))
+            elif c == "receipts":
+                t.assertEqual((got[0], got[1]), ("n", str(x["receipts"])), (i, cols, q))
+            elif c == "amount":
+                t.assertAlmostEqual(float(got[1]), x["amount"], places=2, msg=(i, cols, q))
+                ref = "%s%d" % (chr(65 + j), i + 1)
+                fmt = codes.get(xfs[int(re.search(r'<c r="%s" s="(\d+)"' % ref, sheet).group(1))], "")
+                t.assertIn("&quot;%s&quot;" % ("€" if not x.get("currency") else x["currency"]), fmt, (i, cols, q))
 
 
 def check_balance_chart(t, run):

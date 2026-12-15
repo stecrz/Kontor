@@ -685,7 +685,23 @@ async function faceConfirm(method, path, bodyText) {
 }
 // a file from Kontor itself: only one of its own addresses (/api/...), never another place
 function download(url) { if (!/^\/(?!\/)/.test(String(url))) return; const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }
-const xlsxBtn = (was, extra = '') => `<button class="xlsx small" data-xlsx="${was}" ${/\btitle=/.test(extra) ? extra : `${extra} title="${esc(t('excel_tip'))}"`}>Excel</button>`;
+// ... the same, by the button that asked for it: it turns while the file is made and read (a large export takes a while), then
+// shows a tick for a moment -- the file is saved. A file the service could not make: why, instead of an empty or broken file.
+const dispName = h => { const m = /filename\*=UTF-8''([^;]+)/i.exec(h || '') || /filename="([^"]*)"/i.exec(h || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return m[1]; } };
+async function downloadBy(btn, url) {
+  if (!/^\/(?!\/)/.test(String(url)) || btn.classList.contains('busy')) return;
+  clearTimeout(btn._done); btn.classList.remove('dl-done'); btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
+  try {
+    const r = await fetch(url, {credentials: 'same-origin'});
+    if (!r.ok) { let m = ''; try { m = (await bodyOf(r, 'json')).error || ''; } catch (e) { /* not Kontor's answer */ } const e = new Error(m || t('fehler') + r.status); e.status = r.status; throw e; }
+    const blob = await bodyOf(r, 'blob'), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = dispName(r.headers.get('Content-Disposition')) || 'Kontor.xlsx';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    btn.classList.add('dl-done'); btn._done = setTimeout(() => btn.classList.remove('dl-done'), 1400);
+  } catch (e) { toast(e.status === 401 ? NOT_SIGNED_IN : e.status ? e.message : IS_LOCAL ? t('err_dienst_lokal') : t('err_mac_weg'), 6000); }          // (no answer at all: as api says it)
+  finally { btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); }
+}
+const xlsxBtn =(was, extra = '') => `<button class="xlsx small" data-xlsx="${was}" ${/\btitle=/.test(extra) ? extra : `${extra} title="${esc(t('excel_tip'))}"`}>Excel</button>`;
 
 // ---------------------------------------------------------------- Offline (PWA am iPhone, Mac nicht erreichbar)
 const OFFLINE = {mode: false, as_of: null, idle: null};
@@ -6966,6 +6982,13 @@ const umsOneAcc = f => !!(f.account && !(S.DATA.accounts.find(k => k.uuid === f.
 // the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
 const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || (UMS.balance_column && !umsNarrow())) && (c.k !== 'account' || !umsOneAcc(f))); };
 const umsBalBelow = () => !!UMS.balance_column && umsNarrow() && umsColChosen(UMS_COL.balance);          // chosen, on a narrow screen: below the amount
+// the Excel export's columns: those the table shows, in its order (the balance below the amount on a narrow screen: after it) --
+// with the account whose balance they are (the selection's export names only its rows)
+function umsExportCols() {
+  const ks = umsColsShown().map(c => c.k); if (umsBalBelow()) ks.splice(ks.indexOf('amount') + 1, 0, 'balance');
+  const p = new URLSearchParams({cols: ks.join(',')}); if (ks.includes('balance') && S.uf.account) p.set('balance_of', S.uf.account);
+  return p;
+}
 const FDs = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // the date with the year in two digits
 const umsDate = d => d ? `<span class="d-l">${FD(d)}</span><span class="d-s">${FDs(d)}</span>` : '';
 // every cell in the text's own colour -- grey only a pending row (as MoneyMoney shows it: app.css, tr.pending)
@@ -9832,7 +9855,7 @@ function bind(main) {
   S.toEarlier = false;
   if (S.tab === 'balance') { bindBilanzChart(main); bindBilanzLines(main); setTimeout(() => balFlash(main), 30); }
   const vs = $('#vorschlag-an', main); if (vs) vs.addEventListener('change', e => { S.proposal = e.target.checked; route(); });
-  $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => download(b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
+  $$('[data-xlsx]', main).forEach(b => b.addEventListener('click', () => downloadBy(b, b.dataset.xlsx === 'property' ? `/api/export/property.xlsx?id=${encodeURIComponent(b.dataset.immo || '')}&calculation=${encodeURIComponent(b.dataset.kalk || '')}` : `/api/export/${b.dataset.xlsx}.xlsx?area=${encodeURIComponent(b.dataset.bereich || S.area || '')}&mode=${S.mode === 'years' ? 'years' : 'months'}`
     + (b.dataset.xlsx === 'transactions' ? '&' + umsQuery().toString() : '')
     + (b.dataset.xlsx === 'balance' ? `&open=${encodeURIComponent(Object.keys(S.posOpen || {}).filter(k => S.posOpen[k]).join(','))}&dep=${encodeURIComponent(Object.keys(S.depOpen || {}).filter(k => S.depOpen[k]).join(','))}&mrg=${encodeURIComponent(Object.keys(S.mrgOpen || {}).filter(k => S.mrgOpen[k]).join(','))}&all=${S.alleB ? 1 : 0}${realOn() ? '&real=1' : ''}` : ''))));
 
@@ -10102,8 +10125,8 @@ function bind(main) {
   // the selection's exports: its receipts as an archive, the bookings as an Excel file (all chosen, also those not on the page)
   const be = $('#bulk-bl-export', main); if (be) be.addEventListener('click', async () => { if (!S.sel.size) return; be.disabled = true; try { const r = await belegeApi('/api/receipts/export', {tx_ids: [...S.sel]}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } finally { be.disabled = false; } });
   const bx = $('#bulk-xlsx', main); if (bx) bx.addEventListener('click', async () => { bx.disabled = true; try { const q = await umsSelQuery(); if (!q) return;          // (the bar of a selection just cleared: nothing)
-    const u = `/api/export/transactions.xlsx?area=${encodeURIComponent(S.area || '')}&mode=months&` + q.toString();
-    if (u.length > 60000) return toast(t('auswahl_zu_gross'), 8000); download(u); } catch (e) { toast(e.message, 6000); } finally { bx.disabled = false; } });          // (a request's line holds 64 KB: thousands chosen one by one, across searches)
+    const u = `/api/export/transactions.xlsx?area=${encodeURIComponent(S.area || '')}&mode=months&` + q.toString() + '&' + umsExportCols().toString();
+    if (u.length > 60000) return toast(t('auswahl_zu_gross'), 8000); bx.disabled = false; await downloadBy(bx, u); } catch (e) { toast(e.message, 6000); } finally { bx.disabled = false; } });          // (enabled again while it turns: busy keeps a second click off)          // (a request's line holds 64 KB: thousands chosen one by one, across searches)
 
   // Buchungsregeln: every change marks the page unsaved and updates target/actual/difference (debounced); ⌘S saves
   const rp = $('.rules-page', main);

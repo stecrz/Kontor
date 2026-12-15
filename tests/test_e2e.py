@@ -3982,6 +3982,35 @@ class AppTests(_AppBase):
                 self.assertEqual(lst["hits"], len([u for u in every if lo <= u["amount"] <= hi]), flt)
         self.assertEqual(self.call("/api/transactions?min=abc&max=")[1]["hits"], lst["total"])          # not a number: no limit
         self.assertEqual(len(MS.export_sheets(self.app, "transactions", None, "months", None, {})[0].rows), lst["total"])
+        # the columns the table shows, in its order (cols); unknown ones and repeats left out, none sent: those it always had --
+        # a date as Excel's date, the receipts as a whole number, an amount in its currency (euros: "€"); extra columns from
+        # MoneyMoney's details; the balance only for one account in the order of time (never one estimated)
+        import excel
+        import table_text as X
+        every = self.call("/api/transactions?limit=100000")[1]["transactions"]
+        sh = MS.export_sheets(self.app, "transactions", None, "months", None, {"cols": "amount,date,nix,receipts,date,value_date,category,counter_iban"})[0]
+        self.assertEqual(sh.header, ["Betrag", "Datum", "Beleg", "Wertstellung", "Kategorie", "IBAN Gegenpartei"])
+        self.assertEqual(sh.formats, [None, "date", "int", "date", None, None])
+        self.assertEqual([r[:3] for r in sh.rows], [[u["amount"], u["date"], u["receipts"]] for u in every])
+        self.assertTrue(all(isinstance(r[0], excel.Fmt) and r[0].fmt == excel.money(u.get("currency") or "EUR") for r, u in zip(sh.rows, every)))
+        self.assertIn("€", sh.rows[0][0].fmt)
+        mm = {x.id: x for x in self.app.ledger.txs}
+        self.assertEqual([r[3] for r in sh.rows], [mm[u["id"]].value_date.isoformat() if u["id"] in mm and mm[u["id"]].value_date else None for u in every])
+        self.assertEqual(MS.export_sheets(self.app, "transactions", None, "months", None, {"cols": "nix,"})[0].header, ["Datum", "Konto", "Name", "Verwendungszweck", "Betrag", "Kategorie", "Beleg", "ID"])
+        giro = next(u["account"] for u in every if u.get("account"))
+        for q, has in (({"account": giro}, True), ({"account": giro, "sort": "amount"}, False), ({}, False), ({"balance_of": giro, "sel": ",".join(str(u["id"]) for u in every[:3])}, True)):
+            sh = MS.export_sheets(self.app, "transactions", None, "months", None, dict(q, cols="date,amount,balance"))[0]
+            self.assertEqual("Saldo" in sh.header, has and MS.running_balances(self.app, giro) is not None, q)
+        run = MS.running_balances(self.app, giro)
+        if run:
+            sh = MS.export_sheets(self.app, "transactions", None, "months", None, {"account": giro, "cols": "date,amount,balance"})[0]
+            onacc = self.call("/api/transactions?limit=100000&account=" + urllib.parse.quote(giro))[1]["transactions"]
+            self.assertEqual([r[2] for r in sh.rows], [u.get("balance_after") for u in onacc])
+        code, raw, hdr = self.call("/api/export/transactions.xlsx?area=&mode=months&cols=date,name,amount,receipts", raw=True)
+        cells = X.read_xlsx(raw)["sheets"][0]["cells"]
+        self.assertEqual([cells[(0, c)][1] for c in range(4)], ["Datum", "Name", "Betrag", "Beleg"])
+        self.assertEqual([cells[(1, c)][0] for c in (0, 2, 3)], ["d", "n", "n"])
+        self.assertEqual((cells[(1, 0)][1], float(cells[(1, 2)][1]), cells[(1, 3)][1]), (every[0]["date"], every[0]["amount"], str(every[0]["receipts"])))
         for was in ("cashflow", "planning"):
             names = [str(r[0]).strip() for r in MS.export_sheets(self.app, was, None, "months")[0].rows if r and r[0]]      # the table (first sheet)
             for want in ("Überschuss", "Einnahmen", "Investitionen", "Finanzierung", "Veränderung Zahlungsmittel", "Abgleich mit der Bilanz", "Umschichtungen", "Veränderung Nettovermögen"):
@@ -11669,6 +11698,50 @@ class PageFlowsBrowserTest(unittest.TestCase):
         def confirmed_folder(cfg):
             cfg.setdefault("receipts", {})["folder_confirmed"] = True       # (the page's questions go unanswered here: "no")
         self._page(check, change=confirmed_folder)
+
+    def test_excel_of_a_selection(self):
+        """Umsätze & Belege, "Excel" over a selection: the file has the columns the table shows, in its order; the button turns
+        while the file is made, then shows a tick for a moment -- the file is saved under the service's name. A file the service
+        could not make: its reason said, nothing saved, no tick."""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+            rows = pg.locator("#ums-table tbody tr")
+            for i in (0, 2):
+                rows.nth(i).locator("input.sel").check(); pg.wait_for_timeout(150)
+            pg.wait_for_selector("#bulk-xlsx")
+            import service as MS
+            asked, hold, made = [], {"s": 0.9, "fail": False}, MS.export_sheets
+
+            def slow(*a, **k):          # (the service takes its time -- in its own thread, the page goes on)
+                time.sleep(hold["s"])
+                if hold["fail"]:
+                    raise ValueError("Kaputt.")
+                return made(*a, **k)
+            pg.on("request", lambda r: asked.append(r.url) if "/api/export/" in r.url else None)
+            patch = mock.patch.object(MS, "export_sheets", slow); patch.start(); self.addCleanup(patch.stop)
+            shown = pg.evaluate("umsColsShown().map(c => c.k).join(',')")
+            with pg.expect_download() as dl:
+                pg.click("#bulk-xlsx")
+                until(pg, "document.querySelector('#bulk-xlsx').classList.contains('busy')", 5)
+                self.assertEqual(pg.get_attribute("#bulk-xlsx", "aria-busy"), "true")
+            self.assertRegex(dl.value.suggested_filename, r"^Kontor-.*\.xlsx$")
+            until(pg, "document.querySelector('#bulk-xlsx').classList.contains('dl-done') && !document.querySelector('#bulk-xlsx').classList.contains('busy')", 5)
+            self.assertIn("✓", pg.evaluate("getComputedStyle(document.querySelector('#bulk-xlsx'), '::before').content"))
+            until(pg, "!document.querySelector('#bulk-xlsx').classList.contains('dl-done')", 5)          # (a moment, then as before)
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(asked[0]).query)
+            self.assertEqual(q["cols"], [shown]); self.assertEqual(len(q["sel"][0].split(",")), 2)
+            path = dl.value.path()
+            with zipfile.ZipFile(path) as z:
+                head = re.findall(r"<t xml:space=\"preserve\">([^<]*)</t>", z.read("xl/worksheets/sheet1.xml").decode().split("</row>")[0])
+            self.assertEqual(head, [pg.evaluate("k => t(UMS_COL[k].l)", k) for k in shown.split(",")])
+            # the service says no: why, no file, no tick
+            hold.update(ms=200, fail=True); got = []
+            pg.on("download", lambda d: got.append(d))
+            pg.click("#bulk-xlsx")
+            until(pg, "document.querySelector('#toast').textContent === 'Kaputt.'", 5)
+            pg.wait_for_timeout(300)
+            self.assertEqual(got, []); self.assertFalse(pg.evaluate("['busy', 'dl-done'].some(c => document.querySelector('#bulk-xlsx').classList.contains(c))"))
+        self._page(check)
 
     def test_receipt_photo_on_iphone(self):
         """At the iPhone "Foto aufnehmen" opens the camera (the file field asks for a picture taken with the back camera),

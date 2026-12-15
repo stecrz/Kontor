@@ -291,8 +291,6 @@ const I18N = {
 "x_keine_daten":["keine Daten", "no data"],
 "x_datum":["Datum", "Date"],
 "x_name":["Name", "Name"],
-"x_zweck":["Verwendungszweck", "Purpose"],
-"x_kategorie":["Kategorie", "Category"],
 "x_belege":["Belege", "Receipts"],
 "x_depots":["Depots", "Portfolios"],
 "x_depot":["Depot", "Portfolio"],
