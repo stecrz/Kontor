@@ -1052,8 +1052,8 @@ class Assistant:
     def idle(self, now: Optional[float] = None) -> bool:
         """Nobody is using the assistant: no answer under way, no model busy, none used for AUTO_IDLE."""
         j = self.job
-        if j is not None and (not j.done or j.noting):
-            return False
+        if j is not None and not j.done:                 # (the look at what to remember after the answer is part of it: done only then --
+            return False                                 # noting stays set on a job that is over)
         procs = (self.ai, self.speech, self.embedder)
         return not any(p.busy or p.state == "starting" for p in procs) and (now or time.time()) - max(p.last_used for p in procs) >= AUTO_IDLE
 

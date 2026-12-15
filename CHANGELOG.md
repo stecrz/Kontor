@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.138 (2026-12-15 03:42)
+- KI-Assistent: automatische Updates von llama.cpp und Modellen auch nach einer Frage, nicht erst nach Neustart von Kontor
+
 ## 3.18.137 (2026-12-15 03:28)
 - Bilanz: Geldtransit – zweiter Klick auf dieselbe Zelle schließt die Seitenleiste
 

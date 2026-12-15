@@ -1160,6 +1160,15 @@ def check_assistant(t, run, ds):
         evs = TA.events(a, r["job"], seconds=60)
         t.assertEqual(evs[-1]["type"], "done", evs[-3:])
         t.assertTrue(TA.text_of(evs).startswith("Ergebnis: "), TA.text_of(evs)[:300])
+        t0 = time.time()
+        while not a.job.done:                            # the answer over, the look at what to remember too: idle again after AUTO_IDLE
+            t.assertLess(time.time() - t0, 60); time.sleep(0.02)
+        used = [(p, p.last_used) for p in (a.ai, a.speech, a.embedder)]
+        for p, _ in used:
+            p.last_used = time.time() - A.AUTO_IDLE - 5
+        t.assertTrue(a.idle(), (a.job.done, [(p.busy, p.state) for p, _ in used]))
+        for p, at in used:
+            p.last_used = at
     finally:
         TA.L._open = keep
 

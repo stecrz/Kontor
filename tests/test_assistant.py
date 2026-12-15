@@ -6827,6 +6827,29 @@ class AutoUpdate(_Assist):
         self.assertEqual((ai.state, ai.runtime()["tag"], ai.caps.get("vision"), ai.bad_builds()), ("ready", "b4713", False, ["b4712"]))
         self.assertEqual(ai._load("runtime.json")["previous"]["tag"], TAG)          # (a start without it proves no build)
 
+    def test_idle_again_after_an_answer(self):
+        """An answer over (with the look at what to remember after it): idle again after AUTO_IDLE, and what a look found newer is
+        loaded by itself -- not only after Kontor's next restart (the job before kept counting as at work)."""
+        evs = self.ask("Hallo")
+        self.assertEqual(evs[-1]["type"], "done", evs[-3:])
+        t0 = time.time()
+        while not self.a.job.done:
+            self.assertLess(time.time() - t0, 20); time.sleep(0.02)
+        self.idle_now()
+        self.assertTrue(self.a.idle())
+        self.a.job = A.Job()                                                        # one under way: not idle
+        self.assertFalse(self.a.idle())
+        self.a.job.noting = True                                                    # ... nor while it looks at what to remember
+        self.assertFalse(self.a.idle())
+        self.a.job.finish()
+        self.assertTrue(self.a.idle())
+        self.build("b4712")
+        self.a.look(auto=True); self.idle_now()
+        self.assertTrue(self.a.auto_due)
+        self.assertTrue(self.a.auto_tick())
+        self.settle()
+        self.assertEqual(self.a.ai.runtime()["tag"], "b4712")
+
     def test_edge_cases_of_giving_way(self):
         ai = self.a.ai
         ai.ensure("qwen3.6-35b-a3b", 8192, "off"); ai.stop()
