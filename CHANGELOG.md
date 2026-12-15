@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.166 (2026-12-16 01:03)
+- Einstellungen: Schutz des Arbeitsspeichers – Texterkennung „noch nicht gebraucht“ statt „nicht installiert“, llama.cpp-Zeile nennt Diktieren und Suche nach Bedeutung
+
 ## 3.18.165 (2026-12-16 00:41)
 - Sicherheit: Kontors Programme am Mac mit Apples Hardened Runtime signiert – kein anderes Programm hängt sich an oder liest ihren Arbeitsspeicher
 - Einstellungen: Updates zeigen je Programm „gehärtet“ oder den Grund

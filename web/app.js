@@ -9447,9 +9447,10 @@ function hdBox(rows) {
     mac: t('hd_warum_mac'), none: t('hd_warum_none'), apple: t('hd_warum_apple')};
   const row = r => {
     const part = parts[r.part] ? r.part : 'python', keys = (r.keys || []).filter(k => keyText[k]);
-    const pill = !r.present ? `<span class="pill neutral">${t('hd_fehlt')}</span>` : r.hardened ? `<span class="pill ok">${t('hd_ja')}</span>` : `<span class="pill warn">${t('hd_nein')}</span>`;
+    const later = !r.present && part === 'receipts';            // (built the first time the assistant reads a file: nothing to install)
+    const pill = !r.present ? `<span class="pill neutral">${t(later ? 'hd_fehlt_bald' : 'hd_fehlt')}</span>` : r.hardened ? `<span class="pill ok">${t('hd_ja')}</span>` : `<span class="pill warn">${t('hd_nein')}</span>`;
     const why = whys[r.why] ? r.why : 'check';
-    const sub = !r.present ? '' : r.hardened ? (keys.length ? t('hd_ausnahmen', keys.map(k => keyText[k]).join(', ')) : t('hd_ohne_ausnahme'))
+    const sub = !r.present ? (later ? t('hd_bald_receipts') : '') : r.hardened ? (keys.length ? t('hd_ausnahmen', keys.map(k => keyText[k]).join(', ')) : t('hd_ohne_ausnahme'))
       : (part === 'history' && why === 'pending' ? t('hd_warum_einlesen') : whys[why]) + (r.detail ? ': ' + esc(r.detail) : '');
     return `<div class="as-item"><span><b>${parts[part]}</b>${sub ? `<br><span class="muted small">${sub}</span>` : ''}</span><span class="as-act">${pill}</span></div>`;
   };

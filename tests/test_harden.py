@@ -1048,6 +1048,15 @@ class Page(unittest.TestCase):
                     self.assertIsNone(pg.query_selector("#hd-box b b"))                         # the detail is text, never markup
                     self.assertEqual(pg.evaluate("document.querySelector('#hd-box[data-ex=\"settings.updates.hardened\"] h2 .hq').dataset.help"), "hardened")
                     self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth - innerWidth"), 1)
+                # the receipt reader not built yet: nothing to install -- made the first time the assistant reads a file
+                later = [dict(r, present=False, hardened=False, why="none") if r["part"] == "receipts" else r for r in rows]
+                with mock.patch.object(type(self.app), "hardened", lambda app: later):
+                    pg.reload(); pg.wait_for_selector(box, timeout=15000); self.settle(pg)
+                    text = pg.inner_text(box)
+                    for said in ("Texterkennung für Belege und Bilder im Chat", "noch nicht gebraucht", "entsteht beim ersten Beleg oder Bild",
+                                 "llama.cpp (Assistent, Diktieren, Suche nach Bedeutung)"):
+                        self.assertIn(said, text)
+                    self.assertEqual(text.count("nicht installiert"), 1)                          # (the Touch ID helper only)
                 with mock.patch.object(type(self.app), "hardened", lambda app: []):
                     pg.reload(); pg.wait_for_selector("#vp-box, #up-check", timeout=15000); self.settle(pg)
                     self.assertIsNone(pg.query_selector(box))                                    # not a Mac: no lines

@@ -258,8 +258,10 @@ llama.cpp and models are loaded and removed under KI-Assistent.
 ### settings.updates.hardened — Schutz des Arbeitsspeichers
 Kontor's programs on the Mac, one row each, and whether each is signed with Apple's Hardened Runtime (harden.py: no other
 program of the same user can attach to it, read its memory or inject code). Rows, in this order: Python (the one Kontor runs
-in), llama.cpp (the assistant's model server), Mac-App, Touch-ID-Helfer, Fenster für das MoneyMoney-Passwort (built for each
-reading of balances), Texterkennung der Belege. The pill: "gehärtet" (what the program's signature says now, read with Apple's
+in), llama.cpp (the program behind every model of the assistant: answers, dictation, search by meaning), Mac-App,
+Touch-ID-Helfer, Fenster für das MoneyMoney-Passwort (built for each reading of balances), Texterkennung für Belege und Bilder
+im Chat (Kontor's own reader on Apple's text recognition, built the first time the assistant reads a file -- until then "noch
+nicht gebraucht"; not the search by meaning). The pill: "gehärtet" (what the program's signature says now, read with Apple's
 codesign), "nicht gehärtet" or "nicht installiert". Below a hardened one: "ohne Ausnahme" or "erlaubt: …" – the exceptions it
 needed to pass its own test (libraries without Apple's signature, code made at run time, executable memory; the app's
 microphone). Below one that is not: why – it did not start hardened in its test and runs as before (with what it said), it
