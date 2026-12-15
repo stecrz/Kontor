@@ -2364,6 +2364,55 @@ class HelpAndTransactions(_Assist):
         self.done()
         self.assertEqual(self.a.tx_vecs.missing(self.a._meaning_key(memory=False), self.a._tx_texts()), [])
 
+    def test_many_at_full_speed_the_rest_and_beside_an_answer_throttled(self):
+        """At least INDEX_BULK still to go (the first time, a new model): no pause after a batch, shown as at full speed; the last
+        ones, and every batch while an answer runs, with the pause (twice the batch's time) -- each text once, then only new ones."""
+        self.rows = [{"id": i, "date": "2026-03-01", "amount": -1.0 - i, "name": "Händler %d" % i, "purpose": "Kauf Nummer %d" % i,
+                      "account_name": "Giro", "entity": ""} for i in range(200)]
+        seen = []
+        halt, a = self.a._index_halt, self.a
+        class Seen(threading.Event):                     # each pause noted (with what was left and shown), none really made
+            def wait(self, timeout=None):
+                w = dict(a._index_work)
+                seen.append((timeout, w.get("left"), w.get("fast")))
+                return halt.wait(0)
+            def set(self):
+                halt.set()
+            def clear(self):
+                halt.clear()
+            def is_set(self):
+                return halt.is_set()
+        self.a._index_halt = Seen()
+        self.addCleanup(setattr, self.a, "_index_halt", halt)
+        key = self.a._meaning_key(memory=False)
+        with mock.patch.object(A, "INDEX_BULK", 64):
+            self.done()
+            lefts = [x[1] for x in seen if x[1] is not None]                  # (the help's sections, then the transactions: each counted down)
+            self.assertTrue(all(b == max(0, c - 16) or (c == 0 and b >= 0) for c, b in zip(lefts, lefts[1:])) and lefts[-1] == 0, lefts)
+            self.assertIn(184, lefts)
+            for pause, left, fast in seen:
+                self.assertEqual(pause == 0, left is not None and left >= 64, (pause, left))
+                self.assertEqual(fast, pause == 0)
+                self.assertLessEqual(pause, A.INDEX_REST_MAX)
+            self.assertTrue(any(x[0] == 0 for x in seen) and any(x[0] > 0 for x in seen), seen)
+            self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
+            del seen[:]
+            self.done()                                                       # nothing new: nothing made, no pause
+            self.assertEqual(seen, [])
+            self.rows.append({"id": 999, "date": "2026-03-03", "amount": -9.0, "name": "Kiosk Abendstern", "purpose": "Zeitung",
+                              "account_name": "Giro", "entity": ""})
+            self.done()                                                       # one new: only it, throttled
+            self.assertEqual(len(seen), 1); self.assertGreater(seen[0][0], 0); self.assertFalse(seen[0][2])
+            self.a.tx_vecs.drop_all()
+            del seen[:]
+            self.a.job = A.Job()                                              # an answer under way: every batch with its pause
+            try:
+                self.done()
+            finally:
+                self.a.job.done = True
+            self.assertTrue(seen); self.assertTrue(all(p > 0 and not f for p, _, f in seen), seen)
+            self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
+
 
 class Names(_Assist):
     def test_names_in_notes_typed_by_hand_are_named(self):

@@ -1225,6 +1225,11 @@ anhängen – nie löschen.
   Test aufgeteilt, mit einer Zeittabelle im Repo für den ersten Lauf eines frischen Klons; zwei Update-Tests lasen nebenbei 1.200
   Dateien von ESLint bzw. holten `main` von GitHub (144 s, jetzt 75 s). Fixe Wartezeiten in den Browser-Tests (285) bleiben: sie
   kosten nebeneinander kaum Wandzeit, ein Umbau brächte Wackler auf GitHub. (umgesetzt in 3.18.128)
+- **Suche nach Bedeutung: das erste Mal mit voller Leistung** (Nutzer, 2026-12-15): Rund 70.000 Umsatztexte liefen gedrosselt
+  (nach jedem Schub von 16 Texten eine doppelt so lange Pause) – Stunden, und der Grafikchip ging etwa einmal je Sekunde an und aus,
+  das MacBook pfiff im selben Takt. Gewünscht: einmal alles ordentlich, danach nur Neues gedrosselt. Jetzt ohne Pause, solange mehr
+  als 500 Texte offen sind und keine Antwort und kein Diktat läuft; danach und währenddessen gedrosselt wie bisher (Grund der
+  Drosselung: Mac kühl, Grafikchip frei für die Antwort). Keine Einstellung dafür. (umgesetzt in 3.18.134)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

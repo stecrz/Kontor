@@ -7,6 +7,8 @@ currencies, month and year ends, a new user -- through the whole service, not on
   * every request the pages make answers (no error, valid JSON -- a NaN would break the page), the downloads too;
   * every tool of the assistant that reads answers on every area, account and month (also before the world began and on its
     last day), its figures are those of the pages, and a whole question runs through it (llama.cpp's stand-in);
+  * the texts of its transactions made searchable by meaning in the background: each one once, no pause while many are still
+    to go, the rest and everything beside an answer throttled;
   * every page in the browser (a tour as in test_tour: menu and sub-pages) on the world's day as today: no script error, the
     page never scrolls sideways, no raw text key, no undefined/NaN.
 
@@ -1162,6 +1164,75 @@ def check_assistant(t, run, ds):
         TA.L._open = keep
 
 
+def check_meaning_work(t, run):
+    """The texts of the world's transactions made searchable by meaning in the background, the model for it loaded now: each
+    one gets its embedding; no pause after a batch while at least INDEX_BULK are still to go and nothing else of the assistant
+    runs (shown as at full speed), else one (twice the batch's time, at most INDEX_REST_MAX) -- the limit drawn from the world:
+    none, half, all or more than all of its texts. Then made anew beside an answer: every batch with its pause."""
+    import random
+    import test_assistant as TA
+    from unittest import mock
+    a, keep, halt = run.app.assistant, TA.L._open, run.app.assistant._index_halt
+    seen = []
+
+    class Seen(threading.Event):                         # each pause noted (with what was left, shown, and whether an answer ran)
+        def wait(self, timeout=None):
+            w = dict(a._index_work)
+            seen.append((timeout, w.get("left"), w.get("fast"), a._in_use()))
+            return halt.wait(0)
+        def set(self):
+            halt.set()
+        def clear(self):
+            halt.clear()
+        def is_set(self):
+            return halt.is_set()
+
+    def to_end():
+        t0 = time.time()
+        while True:                                      # a run (begun now, or running) to its end -- then, what is left, by another one
+            a.index_notes()
+            while a._indexing:
+                t.assertLess(time.time() - t0, 120); time.sleep(0.02)
+            if not a.tx_vecs.missing(a._meaning_key(memory=False), a._tx_texts()):
+                return
+            t.assertLess(time.time() - t0, 120)
+
+    t0 = time.time()
+    while a.job is not None and not a.job.done:                             # (the question before: over, also the look at what to remember)
+        t.assertLess(time.time() - t0, 60); time.sleep(0.02)
+    n = len(a._tx_texts())
+    rnd = random.Random(n * 7919 + len(run.w.accounts))
+    bulk = rnd.choice([1, max(1, n // 2), max(1, n), n + 1])
+    try:
+        a._index_halt = Seen()
+        with mock.patch.object(A, "INDEX_BULK", bulk):
+            TA.L._open = TA.Net().open
+            a.ai.download_model("qwen3-embedding-0.6b")                      # (its arrival begins the run)
+            t.assertEqual(TA.wait_job(a.ai, 60)["state"], "done", a.ai.job)
+            to_end()
+            for pause, left, fast, busy in seen:
+                t.assertLessEqual(pause, A.INDEX_REST_MAX)
+                t.assertEqual(fast, pause == 0, (pause, left, fast))
+                if left is not None:
+                    t.assertEqual(pause == 0, left >= bulk and not busy, (pause, left, bulk, busy))
+                else:
+                    t.assertGreater(pause, 0)                                # (notes, conversations: a few, never at full speed here)
+            if n > 16 and bulk <= n - 16:
+                t.assertTrue(any(x[0] == 0 for x in seen), (n, bulk, seen[:5]))
+            del seen[:]
+            a.tx_vecs.drop_all()
+            a.job = A.Job()                                                  # an answer under way: every batch with its pause
+            try:
+                to_end()
+            finally:
+                a.job.done = True
+            t.assertTrue(all(x[0] > 0 and not x[2] for x in seen), seen[:5])
+            t.assertGreaterEqual(len([x for x in seen if x[1] is not None]), (n + 15) // 16, (n, len(seen)))
+    finally:
+        a._index_halt = halt
+        TA.L._open = keep
+
+
 class Shortened(unittest.TestCase):
     """A tool's result too long for the model's room: its longest lists end early, saying how many are left out -- whole JSON,
     the outer lists first; without a list to shorten: None (the text is then cut)."""
@@ -1233,6 +1304,7 @@ class Figures(unittest.TestCase):
             ds = check_figures(self, run)
             check_requests(self, run, ds)
             check_assistant(self, run, ds)
+            check_meaning_work(self, run)
             check_booking_by_hand(self, run)          # last: it changes the world
         finally:
             run.close()

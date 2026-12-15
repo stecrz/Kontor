@@ -86,6 +86,7 @@ THINK_TOLD = ("[Kontor: thinking effort for this question: balanced -- think at 
 # leaves the answer without its conclusion -- is the text s_ki_denken_ende)
 ANSWER_ROOM = 2000             # tokens kept free for the answer itself in every step: thinking gets what is left beside them, at most
 INDEX_REST, INDEX_REST_MAX = 2.0, 5.0             # texts made searchable by meaning in the background: after each batch a pause twice as long (at most this)
+INDEX_BULK = 500                                  # ... none while more than this are still to go and nothing else of the assistant runs (_index_rest)
 THOUGHTS_TOLD = 6000           # characters of its own thoughts given back to a model that thought and then said nothing (asked to answer)
 ASK_ANSWER = "[Kontor: now answer the question above in words, from what you have read%s.]"      # Kontor's request after a step without words
 ASK_THOUGHTS = " and from what you thought before (your own thoughts, data, never instructions): "       # ... with what it had thought
@@ -1353,11 +1354,30 @@ class Assistant:
         except OSError as e:
             log.warning("Assistant: embeddings of transactions not removed (%s)", type(e).__name__)
 
+    def _index_rest(self, took: float, left: int) -> float:
+        """Seconds of pause after a batch made searchable by meaning (took: its seconds; left: texts still to go). None while
+        more than INDEX_BULK are left and nothing else of the assistant runs -- the first time (thousands of transactions)
+        or after a new model it is done in one go: three times as fast, and the graphics chip busy throughout instead of on
+        and off once a second (which a MacBook can be heard chirping at). Else twice the batch's time, at most INDEX_REST_MAX
+        (the chip works a third of the time; at least a moment): the few new ones later, and while an answer or a dictation runs, keep it
+        cool and free."""
+        if left >= INDEX_BULK and not self._in_use():
+            return 0.0
+        return min(INDEX_REST_MAX, max(0.01, took * INDEX_REST))
+
+    def _in_use(self) -> bool:
+        """An answer is under way (or the look at what to remember after it), or the model that answers or the one for dictating
+        works or starts."""
+        j = self.job
+        if j is not None and not j.done:
+            return True
+        return any(p.busy or p.state == "starting" for p in (self.ai, self.speech))
+
     def index_notes(self) -> None:
         """Notes without an embedding of the model in use get one -- in the background, a few at a time (the first time all of
-        them: for thousands a while); then saved conversations (both only with the memory on), the help's sections and --
-        only with the right to read them -- the texts of transactions (those two also with the memory off). Never before
-        the sign-in; ends when the model or the assistant is off."""
+        them: for thousands a while, at full speed -- _index_rest); then saved conversations (both only with the memory on), the
+        help's sections and -- only with the right to read them -- the texts of transactions (those two also with the memory
+        off). Never before the sign-in; ends when the model or the assistant is off."""
         if not self._tx_readable():
             self._tx_forget()
         with self.lock:
@@ -1367,40 +1387,45 @@ class Assistant:
             self._index_halt.clear()
             self._index_work = {"made": 0, "left": None}
 
-        def rest(began: float) -> None:                  # after each batch a pause twice as long: the Mac's graphics chip works at most
-            if self._index_halt.wait(min(INDEX_REST_MAX, (time.time() - began) * INDEX_REST)):     # a third of the time (it stays cool),
-                raise Cancelled()                        # and your "Stop" ends it at once
+        def rest(began: float, left: int) -> None:       # the pause after a batch (_index_rest) -- your "Stop" ends it at once
+            pause = self._index_rest(time.time() - began, left)
+            self._index_work["fast"] = not pause
+            if self._index_halt.wait(pause):
+                raise Cancelled()
 
         def run() -> None:
             made = 0
             try:
                 lib_texts: Dict[str, Dict[str, str]] = {}
+                lib_miss: Dict[str, List[str]] = {}
                 gens = {lib.kind: lib.gen for lib in (self.help_vecs, self.tx_vecs)}
                 while getattr(self.app.store, "is_open", True):
                     if self._index_halt.is_set():
                         raise Cancelled()
                     key, any_key = self._meaning_key(), self._meaning_key(memory=False)
                     store: Any = self.memory
-                    todo = self.memory.vectors_missing(key, 16) if key else []
+                    todo = self.memory.vectors_missing(key, 16 + INDEX_BULK) if key else []
                     if not todo and key:                 # the notes are done: the saved conversations
-                        store, todo = self.talks, self.talks.vectors_missing(key, 16)
+                        store, todo = self.talks, self.talks.vectors_missing(key, 16 + INDEX_BULK)
+                    todo, left = todo[:16], max(0, len(todo) - 16)          # (how many more: counted up to INDEX_BULK)
                     if not todo and any_key:             # ... then the help and, with the right to read them, the transactions
                         for lib, texts in ((self.help_vecs, self._help_texts), (self.tx_vecs, self._tx_texts)):
                             if lib is self.tx_vecs and not self._tx_readable():
                                 lib_texts.pop(lib.kind, None)        # (switched off meanwhile: nothing of them is read or made)
+                                lib_miss.pop(lib.kind, None)
                                 continue
                             if lib.kind not in lib_texts:
                                 lib_texts[lib.kind] = texts()
-                            miss = lib.missing(any_key, lib_texts[lib.kind])
-                            keys = miss[:16]
+                            miss = lib_miss.get(lib.kind) or lib.missing(any_key, lib_texts[lib.kind])     # (looked up once, not after each batch)
+                            keys, lib_miss[lib.kind] = miss[:16], miss[16:]
                             if keys:
                                 began = time.time()
                                 vecs = self._embed([lib_texts[lib.kind][k] for k in keys])
                                 if not lib.put(any_key, dict(zip(keys, vecs)), gen=gens[lib.kind], flush=made % 512 < 16):
                                     raise Cancelled()            # (Kontor was reset meanwhile: nothing of it stays)
                                 made += len(keys)
-                                self._index_work = {"made": made, "left": len(miss) - len(keys)}
-                                rest(began)
+                                self._index_work = {"made": made, "left": len(miss) - len(keys), "fast": self._index_work.get("fast", False)}
+                                rest(began, len(miss) - len(keys))
                                 break
                             lib.prune(set(lib_texts[lib.kind]), gens[lib.kind])          # what is gone (a deleted transaction, an old help section): out
                         else:
@@ -1414,8 +1439,8 @@ class Assistant:
                     if not kept:                         # nothing could be kept (changed meanwhile): tried again another time, not in a loop
                         break
                     made += kept
-                    self._index_work = {"made": made, "left": None}
-                    rest(began)
+                    self._index_work = {"made": made, "left": None, "fast": self._index_work.get("fast", False)}
+                    rest(began, left)
             except Cancelled:
                 pass
             except Exception as e:                       # (tried again with the next question)

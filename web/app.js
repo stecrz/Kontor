@@ -10371,7 +10371,7 @@ const asDur = s => {
   return t('ki_dauer_h', Math.floor(m / 60)) + (m % 60 ? ' ' + t('ki_dauer_m', m % 60) : '');
 };
 // texts made searchable by meaning in the background (throttled): how many so far, how many left where known
-const asMeaningWork = w => !w || !w.made ? '' : w.left != null ? tn('ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn('ki_bedeutung_arbeit_kurz', w.made, asN(w.made));
+const asMeaningWork = w => !w || !w.made ? '' : w.left != null ? tn(w.fast ? 'ki_bedeutung_arbeit_voll' : 'ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn(w.fast ? 'ki_bedeutung_arbeit_voll_kurz' : 'ki_bedeutung_arbeit_kurz', w.made, asN(w.made));          // (at full speed: many still to go -- the first time)
 const asRAM = b => (b / 2 ** 30).toLocaleString(LOCALE, {maximumFractionDigits: b >= 10 * 2 ** 30 ? 0 : 1}) + ' GB';          // memory as the Mac names it (64 GB)
 const asGB = b => b < 5e7 ? Math.round(b / 1e6).toLocaleString(LOCALE) + ' MB' : (b / 1e9).toLocaleString(LOCALE, {maximumFractionDigits: b >= 1e10 ? 0 : 1}) + ' GB';
 async function asLoad() { try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = null; } asChrome(); statusMini(); asWatch(); if (AS.open || S.tab === 'assistant') asWarm(); asRejoin(false); return AS.st; }

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.134 (2026-12-15 02:55)
+- KI-Assistent: Texte für die Suche nach Bedeutung – große Mengen (erstes Mal, neues Modell) mit voller Leistung, nur Nachträge und neben einer Antwort gedrosselt
+
 ## 3.18.133 (2026-12-15 02:37)
 - KI-Assistent: findet alle wartenden Auto-Buchungen – die Suche gilt auch für die wartenden, mehr als 30 liest er seitenweise (vorher blieben bei 27 wartenden zwei unerreichbar)
 - KI-Assistent: liest Anteilswertanpassungen richtig – der Text nennt den neuen Anteilswert, der Betrag die Änderung (er hielt das für einen Widerspruch und rechnete lange nach)
