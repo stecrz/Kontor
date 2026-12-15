@@ -38,9 +38,7 @@ outflow, worse – for investing, financing and value changes without judgement.
 
 Booking rules (Buchungsregeln) let Kontor book into the user's offline (manual) accounts in MoneyMoney – loans (repayment and
 interest), participations (share × value), account mirrors; these bookings carry a mark like "#kontor-zins-2026-10" and are listed
-under Auto-Buchungen. The text of such a booking says how its figure came about; its amount is what changes the account: a value
-adjustment ("Anteilswertanpassung: share × value = target") names the stake's new value, the amount booked is only the difference
-to the balance before. Kontor never changes bank accounts, never transfers money and writes into MoneyMoney only what the user
+under Auto-Buchungen. Kontor never changes bank accounts, never transfers money and writes into MoneyMoney only what the user
 approved (and the category of transactions the user assigns under Kategorisieren).
 
 Pages marked "Alpha" (Planung, Immobilien, Steuer, Umsätze & Belege) are still being finished.

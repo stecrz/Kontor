@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.150 (2026-12-15 13:35)
+- KI-Assistent: Kontors Selbstbeschreibung ohne Einzelfall – jeder Buchungstext und jede Markierung, die Kontor in MoneyMoney schreibt, steht in der Beschreibung der Auto-Buchungen; ein Test hält das aktuell
+
 ## 3.18.149 (2026-12-15 07:02)
 - KI-Assistent: neuer Denkaufwand „Zügig“ zwischen Schnell und Ausgewogen – die niedrigste Denkstufe des Modells
 

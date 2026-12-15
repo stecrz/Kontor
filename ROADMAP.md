@@ -267,6 +267,11 @@ anhängen – nie löschen.
   und deutete den Text einer Wertanpassung falsch (Zielwert statt Betrag), obwohl Hilfe und Code es erklären. Umsetzung: Werkzeug
   `read_kontor_files` (Wörter finden, Datei ab einer Zeile lesen, Dateiliste; nur Kontors Programmordner, nie Daten; ab 32k Kontext –
   bei 16k bliebe dem Schritt, der antwortet, kein Raum zum Denken), die feste Regel „nachschlagen statt nachrechnen“ im Systemtext, eine Zeile zu Wertanpassungen in Kontors Selbstbeschreibung. (umgesetzt in 3.18.141)
+  Präzisiert (Nutzer, 2026-12-15): Kein Flicken für den Einzelfall – alles, was der Assistent über Kontors Zahlen, Texte und
+  Rechenwege wissen muss, an einer zentralen Stelle, sauber gegliedert und immer aktuell, damit er schnell nachschlägt. Das ist
+  `docs/ui` (je Seite und Stelle, nach Wörtern und Bedeutung über `search_help` gefunden); die Zeile zu Wertanpassungen in
+  Kontors Selbstbeschreibung wieder entfernt (stand dort schon, kostete bei jeder Frage Platz). Neu gehalten: jeder Buchungstext
+  und jede Art Marke, die Kontor nach MoneyMoney schreibt, muss dort beschrieben sein (Test). (umgesetzt in 3.18.150)
 - **Assistent: was die drei Denkstufen heißen** (Nutzer, 2026-12-14): Keine Stufe macht das Modell schlechter, als es sein muss –
   sie unterscheiden sich im Aufwand. „Schnell“ antwortet schnell. „Gründlich“ darf auch sehr lange dauern; dort zählt, möglichst
   fehlerfrei zu sein: maximale Intelligenz, maximaler Kontext, Erinnerung, viel Bezug. „Ausgewogen“ ist das Mittelding: denkt kurz

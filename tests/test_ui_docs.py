@@ -70,6 +70,26 @@ class UiDocsTests(unittest.TestCase):
             self.assertLessEqual(len(n["text"]), 5000 if key == A.SCREEN_ROOT else 2600, "%s: too long for the assistant -- split the place" % key)
             self.assertNotRegex(n["text"], r"TODO|FIXME|\?\?\?", key)
 
+    def test_what_kontor_writes_into_moneymoney_is_described(self):
+        """The default text of every kind of booking and every kind of Kontor's mark is described where the assistant looks it up
+        (bookings.md, found by search_help) -- it never has to work out what a booking text or a mark means; a new kind or a changed
+        text without its description is red. (The system text gets the overview only, never a single case.)"""
+        import rules
+        with open(os.path.join(FOLDER, "bookings.md"), encoding="utf-8") as f:
+            text = f.read()
+        for key, template in rules.DEFAULT_TEXTS.items():
+            for word in re.findall(r"[^\W\d_]{3,}", re.sub(r"\{\w+\}", " ", template)):
+                self.assertIn(word, text, "%s: %r of its text is not described in docs/ui/bookings.md" % (key, word))
+        marks = set()
+        for folder in sys.modules["program"].SOURCES:
+            for name in os.listdir(folder):
+                if name.endswith(".py"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        marks |= set(re.findall(r"#kontor-([a-z]+)-", f.read()))
+        self.assertTrue({"tx", "zins", "wert", "gk"} <= marks, marks)
+        for kind in sorted(marks):
+            self.assertIn("#kontor-%s-" % kind, text, "the mark #kontor-%s- is not described in docs/ui/bookings.md" % kind)
+
     def test_the_assistant_is_given_what_a_place_shows(self):
         """A right click on a place: the place and the places around it, from the page down, each once -- the innermost first
         when room is short; unknown keys are left out."""
