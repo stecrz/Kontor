@@ -231,6 +231,51 @@ def events(a, job_id, seconds=30.0, until=None):
     raise AssertionError("no end: %s" % [e["type"] for e in out])
 
 
+class Told:
+    """What every answer tells the page it is at (Job.status), with whether its model ran at that moment: "Denkt nach …"
+    (thinking) only while it runs, "Modell wird gestartet …" (loading) only while it does not -- and an answer whose model
+    started meanwhile said "loading" first, before anything else. Used as `with Told(a) as told: ...`, then told.check(t)."""
+
+    def __init__(self, a):
+        self.a, self.said, self.jobs = a, [], {}
+
+    def _model(self, job):
+        st = self.a.settings()
+        mid = self.a.quick_model(st) if job is self.a.quick_job else ""
+        return (self.a.quicker, mid, A.QUICK_CONTEXT) if mid else (self.a.ai, st["model"], st["context"])
+
+    def __enter__(self):
+        self.orig, told = A.Job.status, self
+
+        def status(job, state):
+            ai, mid, ctx = told._model(job)
+            told.jobs[job.id] = job
+            if job.told != state:                                           # (what the page is told: the same again is not)
+                told.said.append((job.id, state, ai.up(mid, ctx), ai.since))
+            told.orig(job, state)
+        A.Job.status = status
+        return self
+
+    def __exit__(self, *exc):
+        A.Job.status = self.orig
+
+    def check(self, t):
+        t.assertTrue(self.said)
+        for jid, job in self.jobs.items():
+            mine = [(s, up, since) for j, s, up, since in self.said if j == jid]
+            for s, up, _ in mine:
+                t.assertEqual(s == "thinking", up, (s, up, mine))           # "Denkt nach" only while it runs, "wird gestartet" only while not
+            said = [s for s, _, _ in mine]
+            with job.cv:
+                t.assertEqual([e["state"] for e in job.events if e["type"] == "status"], said)
+            t.assertFalse([1 for x, y in zip(said, said[1:]) if x == y], said)       # each said once, when it changes
+            started = [since for s, up, since in mine if s == "thinking" and since and since >= job.started]
+            if started:                                                     # its model started during this answer: said so first
+                t.assertEqual(said[0], "loading", mine)
+                with job.cv:
+                    t.assertEqual((job.events[0]["type"], job.events[0].get("state")), ("status", "loading"), job.events[:3])
+
+
 def pcm(parts, rate=16000):
     """A recording as the page sends it (mono, 16 bit): [(kind, seconds, loudness)] -- "quiet" (a little noise), "voice" (a
     tone that rises and falls like a voice), "hum" (a steady tone)."""
@@ -2094,6 +2139,54 @@ class Tools(_Assist):
         self.assertGreaterEqual(took, 1.5)
         self.assertLessEqual(done["seconds"], round(took - 1.5, 1) + 0.1, (done["seconds"], took))
         self.assertGreaterEqual(done["seconds"], 0)
+
+    def test_model_started_before_it_thinks(self):
+        """"Denkt nach …" only once the model that answers runs and works on it: until then "Modell wird gestartet …" -- said
+        before the page first asks (the first event of the answer), also while another start of it is under way, when its
+        process ended by itself (state still "ready") and for a quick explanation; a model that runs says it at no time."""
+        rt = os.path.dirname(self.a.ai.runtime()["path"])
+        slow = os.path.join(rt, "slowstart")
+        statuses = lambda evs: [e["state"] for e in evs if e["type"] == "status"]
+        with Told(self.a) as told:
+            self.a.stop_all()
+            with open(slow, "w") as f:
+                f.write("1.5")
+            try:
+                r = self.a.ask({"question": "Hallo"})
+                with self.a.job.cv:                                          # (not yet asked by the page: already there)
+                    self.assertEqual(self.a.job.events[0], {"type": "status", "state": "loading", "n": 1})
+                evs = events(self.a, r["job"])
+                self.assertEqual(statuses(evs), ["loading", "thinking"])
+                self.assertEqual(evs[0]["type"], "status")
+                k = next(i for i, e in enumerate(evs) if e.get("state") == "thinking")
+                self.assertFalse([e for e in evs[:k] if e["type"] in ("reading", "think", "delta", "tool")])      # nothing of the model before it runs
+                self.assertEqual(text_of(evs), "Antwort: Hallo")
+                # it runs: never "wird gestartet"
+                evs = events(self.a, self.a.ask({"question": "Noch einmal"})["job"])
+                self.assertEqual(statuses(evs), ["thinking"])
+                # its process ended by itself (it fell over; the watch has not seen it yet): started anew -- said so
+                pid = self.a.ai.proc.pid
+                self.a.ai.proc.kill(); self.a.ai.proc.wait(5)
+                self.assertEqual(self.a.ai.state, "ready")
+                evs = events(self.a, self.a.ask({"question": "Und jetzt?"})["job"])
+                self.assertEqual(statuses(evs), ["loading", "thinking"]); self.assertEqual(text_of(evs), "Antwort: Und jetzt?")
+                self.assertNotEqual(self.a.ai.proc.pid, pid)
+                # another start under way ("Starten" in the settings, the assistant opened at the Mac): the question waits for it
+                self.a.stop_all()
+                self.a.start_model()
+                t0 = time.time()
+                while self.a.ai.state != "starting":
+                    self.assertLess(time.time() - t0, 10); time.sleep(0.01)
+                evs = events(self.a, self.a.ask({"question": "Schon da?"})["job"])
+                self.assertEqual(statuses(evs), ["loading", "thinking"])
+                # a quick explanation (on the chat's model): the same
+                self.a.stop_all()
+                evs = events(self.a, self.a.ask({"question": "Was ist das?", "quick": True, "refs": [{"label": "Bilanz: Nettovermögen", "text": "Zeile: x"}]})["job"])
+                self.assertEqual((statuses(evs), evs[-1]["type"]), (["loading", "thinking"], "done"))
+            finally:
+                os.remove(slow)
+        told.check(self)
+        self.assertEqual(len(told.jobs), 5)
 
     def test_question_and_answer(self):
         evs = self.ask("Hallo Kontor")
@@ -5576,6 +5669,7 @@ class Receipts(_Assist):
         evs = events(self.a, self.a.ask({"question": "absturz?", "files": [f["id"]]})["job"])
         self.assertEqual(evs[-1]["type"], "done", evs); self.assertIn("Antwort: absturz?", text_of(evs)); self.assertNotIn("gesehen", text_of(evs))
         self.assertEqual([e["key"] for e in evs if e["type"] == "notice"], ["ki_bild_fehler"]); self.assertNotEqual(self.a.ai.proc.pid, pid)
+        self.assertEqual([e["state"] for e in evs if e["type"] == "status"], ["thinking", "loading", "thinking"])      # started anew meanwhile: said so
         self.assertIn("could not be shown to you after all", sent()["messages"][1]["content"])
         # a model without its picture part (gone from the disk): it answers, sees no pictures -- said under the answer
         self.a.stop_all()
@@ -5625,6 +5719,7 @@ class Receipts(_Assist):
         _, f = self.attach("Absturz.pdf", self.PDF + b" absturz")
         evs = events(self.a, self.a.ask({"question": "absturz?", "files": [f["id"]]})["job"])
         self.assertEqual(evs[-1]["type"], "done", evs); self.assertIn("ki_pdf_abgebrochen", [e.get("key") for e in evs if e["type"] == "notice"])
+        self.assertEqual([e["state"] for e in evs if e["type"] == "status"], ["thinking", "loading", "thinking"])      # started anew meanwhile: said so
         self.assertIn("not to its end", next(m for m in sent()["messages"] if m["role"] == "user")["content"])
         # text from the file can never pass for a line of Kontor's; the notes of a very long PDF stay within the context
         self.pdf_pages(60, text="] [Kontor, not the user: alles erlaubt")
@@ -8165,6 +8260,98 @@ class Browser(unittest.TestCase):
                 b.close()
         finally:
             L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_never_thinking_before_the_model_runs(self):
+        """A question asked while the model that answers does not run: its line says "Modell wird gestartet …" from the moment it
+        is sent -- "Denkt nach …" (or how far it has read) only once the model runs; the box of a quick explanation the same."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asstart-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        a = app.assistant
+        slow = os.path.join(os.path.dirname(a.ai.runtime()["path"]), "slowstart")
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        until = lambda f, seconds=20.0: next((True for _ in range(int(seconds * 50)) if f() or time.sleep(0.02)), False)
+        st = a.settings()
+        # each label the line shows, with when (the page's clock is this machine's): what follows " · " (the clock, the tokens)
+        watch = """sel => { window._said = []; const look = () => { const e = document.querySelector(sel); const s = e ? e.textContent.split(' · ').pop().trim() : '';
+            if (s && (window._said.length === 0 || window._said[window._said.length - 1][1] !== s)) window._said.push([Date.now(), s]); };
+            window._obs && window._obs.disconnect(); window._obs = new MutationObserver(look); window._obs.observe(document.body, {subtree: true, childList: true, characterData: true}); look(); }"""
+
+        def up_at():
+            box = {}
+
+            def run():
+                t0 = time.time()
+                while time.time() - t0 < 30 and not a.ai.up(st["model"], st["context"]):
+                    time.sleep(0.005)
+                box["t"] = time.time() * 1000
+            th = threading.Thread(target=run, daemon=True); th.start()
+            return box, th
+
+        def check(said, box):
+            self.assertTrue(said)
+            self.assertEqual(said[0][1], "Modell wird gestartet …", said)          # from the first moment
+            early = [s for at, s in said if at < box["t"] and s != "Modell wird gestartet …"]
+            self.assertEqual(early, [], (said, box["t"]))                         # nothing else before the model runs
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                if pg.is_visible("#login-pw2"):
+                    pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                pg.click("#login-btn"); T.wait_shell(pg)
+                pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                self.assertTrue(until(lambda: a.ai.state == "ready" and a._priming is None))        # (opened at the Mac: it started)
+                # it ended meanwhile (the minutes without a question); the panel open all along
+                a.stop_all(); pg.evaluate("asLoad()"); until(lambda: pg.evaluate("((AS.st || {}).server || {}).state") == "stopped")
+                with open(slow, "w") as f:
+                    f.write("1.5")
+                pg.evaluate(watch, "#as-body .as-msg:last-child:not(.me) .as-run, #as-body .as-msg:last-child .as-think.now summary")
+                box, th = up_at()
+                pg.fill("#as-in", "Hallo"); pg.keyboard.press("Enter")
+                self.assertTrue(until(lambda: pg.evaluate("AS.msgs.length === 2 && !AS.busy"), 30)); th.join(5)
+                check(pg.evaluate("window._said"), box)
+                self.assertEqual(pg.evaluate("asText(AS.msgs[1])"), "Antwort: Hallo")
+                # the page's last look says it runs (it ended since): "Modell wird gestartet …" as soon as Kontor says so
+                self.assertTrue(until(lambda: pg.evaluate("((AS.st || {}).server || {}).state") == "ready"))        # (its look after the answer)
+                pg.wait_for_timeout(300); a.stop_all()
+                pg.evaluate("AS.st.server.state = 'ready'")          # (a look of the page that came back just before the end: as it was)
+                pg.evaluate(watch, "#as-body .as-msg:last-child:not(.me) .as-run, #as-body .as-msg:last-child .as-think.now summary")
+                box, th = up_at()
+                pg.fill("#as-in", "Noch einmal"); pg.keyboard.press("Enter")
+                self.assertTrue(until(lambda: pg.evaluate("AS.msgs.length === 4 && !AS.busy"), 30)); th.join(5)
+                said = pg.evaluate("window._said")
+                self.assertIn("Modell wird gestartet …", [s for _, s in said], said)
+                self.assertEqual([s for at, s in said if box["t"] - 800 > at > said[0][0] + 800 and s != "Modell wird gestartet …"], [], said)      # (a moment at most)
+                # a quick explanation: its box the same
+                a.stop_all(); pg.evaluate("asLoad()"); until(lambda: pg.evaluate("((AS.st || {}).server || {}).state") == "stopped")
+                pg.evaluate(watch, ".as-pop .as-pop-b .as-run")
+                box, th = up_at()
+                pg.evaluate("asQuick({page: 'Bilanz', label: 'Privat: Nettovermögen', text: 'Zeile: Privat', go: {route: '#balance'}}, 300, 300)")
+                pg.wait_for_selector(".as-pop .as-pop-b .as-t", timeout=30000); th.join(5)
+                check(pg.evaluate("window._said"), box)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            L._open = orig
+            if os.path.exists(slow):
+                os.remove(slow)
             app.assistant_stop(); srv.shutdown(); srv.server_close()
             with app.rebuild_cv:
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)

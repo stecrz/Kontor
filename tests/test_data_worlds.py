@@ -1126,10 +1126,11 @@ def tool_musts(w, ds):
 def check_assistant(t, run, ds):
     """Every reading tool answers; its figures are the pages'; a whole question runs through it."""
     import test_assistant as TA
-    keep = TA.L._open
+    keep, told = TA.L._open, None
     try:
         TA.install(run.app, quick=True)                 # (with a second, small model: chosen for quick explanations below)
         a = run.app.assistant
+        told = TA.Told(a).__enter__()                    # "Denkt nach …" only while the model runs, in every answer below
         a.set({"rights": {k: True for k in ("figures", "transactions", "help", "page", "navigate")}})
         job = A.Job()
         ctx = {"job": job, "conv": a.conv, "area": "", "page": {"route": "#overview"}}
@@ -1270,9 +1271,16 @@ def check_assistant(t, run, ds):
         evs = TA.events(a, r["job"], seconds=60)
         t.assertEqual(evs[-1]["type"], "done", evs[-3:])
         t.assertLess(evs[-1]["fresh"], evs[-1]["size"], evs[-1])
+        # ended meanwhile (the minutes without a question): "Modell wird gestartet …" first, "Denkt nach …" once it runs
+        a.stop_all()
+        evs = TA.events(a, a.ask({"question": q})["job"], seconds=60)
+        t.assertEqual(([e["state"] for e in evs if e["type"] == "status"], evs[0].get("state"), evs[-1]["type"]), (["loading", "thinking"], "loading", "done"), evs[-3:])
+        told.check(t)
         a.stop_all()
         t.assertEqual((a.ai.proc, a.quicker.proc), (None, None))
     finally:
+        if told is not None:
+            told.__exit__()
         TA.L._open = keep
 
 

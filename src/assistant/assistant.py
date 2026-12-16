@@ -736,6 +736,15 @@ class Job:
         self.why = ""                                 # why it was stopped (STOP_WHY): said with "stopped", shown under the answer
         self.asked: Optional[dict] = None             # the question as the page showed it ({text, refs, files}: names only) -- a page that lost it (locked,
                                                       # loaded anew, another conversation opened) shows it again with the answer so far (Assistant.chat)
+        self.told = ""                                # what the page was told it is at (status): "loading" or "thinking"
+
+    def status(self, state: str) -> None:
+        """What the answer is at, for the page: "loading" while the model that answers starts ("Modell wird gestartet …"),
+        "thinking" once it runs ("Denkt nach …", or how far it has read) -- said only when it changes."""
+        with self.cv:                                 # (an RLock: emit takes it again)
+            if self.told != state:
+                self.told = state
+                self.emit("status", state=state)
 
     def emit(self, type_: str, **data) -> None:
         with self.cv:
@@ -2057,7 +2066,7 @@ class Assistant:
             except ModelError as e:
                 log.warning("Assistant: page %d not read as a picture (%s)", pg["n"], str(e)[:200])
                 self.ai.settle()
-                self.ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
+                _again(job, self.ai, st)
                 return notes, False
             text = re.sub(r"\s+\n", "\n", text).strip()
             if text and text.lower().strip(" .") != "nothing":
@@ -6076,6 +6085,8 @@ class Assistant:
                     name = _live_title(self.job)
                     raise ValueError(tr("s_ki_antwortet_in") % name if name else tr("s_ki_antwortet_gerade"))
                 job = self.job = Job()
+        if not ai.up(st["model"], st["context"]):        # said before the page first asks: never "Denkt nach …" while the model is still to start
+            job.status("loading")
         try:                                             # whatever fails from here: the question is over, the next one can be asked
             self.set_page(body.get("page"), st)
             cid = str(body.get("conversation") or "")
@@ -6317,8 +6328,8 @@ class Assistant:
         answered = False
         again_asked: Optional[dict] = None                   # Kontor's request to answer in words (never kept in the conversation)
         try:
-            if ai.state != "ready" or (ai.model, ai.ctx) != (st["model"], st["context"]):
-                job.emit("status", state="loading")
+            if not ai.up(st["model"], st["context"]):     # (also a start under way, or a process that ended by itself: ensure starts it anew)
+                job.status("loading")
             if not quick:
                 self._index_held = False                     # (a question after your "Stop": what is made in the background goes on)
             if st.get("memory") and not quick:
@@ -6332,7 +6343,7 @@ class Assistant:
             if ai is self.ai:
                 self.quick_warm()
                 self._unprime(job, quick)                    # (on its own model, a quick explanation leaves the chat's base where it is)
-            job.emit("status", state="thinking")
+            job.status("thinking")
             pictures = self._pictures(conv, ctx.get("files"), st) if ctx.get("files") else []
             if pictures and not (ai.caps or {}).get("vision"):     # a model that reads no pictures (or its picture part is missing): their text only
                 self._said(job, "ki_bild_nur_text")
@@ -6471,7 +6482,7 @@ class Assistant:
                         if text or mind:
                             job.emit("reset")
                         ai.settle()                          # (a model that fell over: gone for good, then started anew)
-                        ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
+                        _again(job, ai, st)
                         continue
                     if not retried and history and re.search(r"context|too long|exceed", str(e), re.I):
                         thought += think_told if think_told is not None else think_n
@@ -6546,7 +6557,7 @@ class Assistant:
                     turn.append({"role": "tool", "tool_call_id": tc["id"], "content": out})
                 if steps == steps_max - 1:                   # said with the last result (not as a message of its own: the request stays as it was read)
                     turn[-1]["content"] += "\n[Kontor: that was the last lookup of this answer -- now answer the user from what you have read, and say what is still missing.]"
-                job.emit("status", state="thinking")
+                job.status("thinking")
             if not (turn[-1].get("role") == "assistant" and str(turn[-1].get("content") or "").strip()):
                 if not job.batch:                        # read and read, or silent twice: said, instead of an empty answer -- thinking
                     log.info("Assistant: no answer in words (%d step(s), %d tokens of thinking%s)", steps, thought, ", ran into its limit" if ran_out else "")
@@ -6893,6 +6904,15 @@ def _gist(text: str, most: int = 260) -> str:
     m = re.match(r"\s*(.{30,}?[.!?])(?=\s|$)", text, re.S)
     one = (m.group(1) if m else text).strip()
     return one if len(one) <= most else one[:most - 1].rstrip() + "…"
+
+
+def _again(job: "Job", ai: LocalAI, st: dict) -> None:
+    """The model that answers fell over in the middle of an answer: started anew (ensure) -- meanwhile the page says "Modell wird
+    gestartet …", then "Denkt nach …" again."""
+    if not ai.up(st["model"], st["context"]):
+        job.status("loading")
+    ai.ensure(st["model"], st["context"], st["sandbox"], job.cancel)
+    job.status("thinking")
 
 
 def _budget(effort: str) -> int:

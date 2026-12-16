@@ -11019,8 +11019,10 @@ function asMsg(m, i) {
 // thoughts -- and while it is the newest thing of an answer, how long the answer runs, its tokens so far and what it is at (the
 // step under way, else "Thinking …"; becomes "Thoughts" once done). Steps without thoughts: one line.
 // what a running answer is at: the model starting, reading what it was given (how far, before its first word -- with a slow model
-// that takes minutes), thinking or writing
-const asBusy = m => m.status === 'loading' ? t('ki_laedt_modell') : m.read != null && m.read < 100 ? t('ki_liest', m.read) : t('ki_denkt');
+// that takes minutes), thinking or writing. "Denkt nach …" only once the model runs: before Kontor has said where the answer is
+// (the question on its way), the model's state as last known decides
+const asUp = () => ((AS.st || {}).server || {}).state === 'ready';
+const asBusy = m => m.status === 'loading' || (!m.status && !asUp()) ? t('ki_laedt_modell') : m.read != null && m.read < 100 ? t('ki_liest', m.read) : t('ki_denkt');
 // ... as Claude shows it: "1:20 · 4.500 Token · Denkt nach …" -- how long it runs (from Kontor's count, asPoll), the tokens written
 // so far (thoughts and answer: each costs the same time), what it is at; the clock ticks on between the events (asTick)
 const asClock = m => { const s = Math.max(0, Math.floor((Date.now() - (m.t0 || Date.now())) / 1000)), mm = String(Math.floor(s / 60) % 60);
@@ -11966,7 +11968,7 @@ async function asQuick(ref, x, y) {
   asQuickClose();
   const box = QK.box = document.createElement('div'); box.className = 'as-pop'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', t('ki_kurz'));
   box.innerHTML = `<div class="as-pop-h"><span class="as-ref"><span class="as-ref-go"><span class="as-ref-pg">${esc(ref.page)}</span><span class="as-ref-l">${esc(ref.label)}</span></span></span><button type="button" class="icon as-pop-x" title="${esc(t('ki_schliessen'))}" aria-label="${esc(t('ki_schliessen'))}">${AS_CROSS}</button></div>`
-    + `<div class="as-pop-b" aria-live="polite"><div class="as-run"><span class="spin"></span>${esc(t('ki_denkt'))}</div></div>`
+    + `<div class="as-pop-b" aria-live="polite"><div class="as-run"><span class="spin"></span>${esc(t(asUp() ? 'ki_denkt' : 'ki_laedt_modell'))}</div></div>`
     + `<div class="as-pop-f"><button type="button" class="ghost small as-pop-chat">${esc(t('ki_im_chat_weiter'))}</button></div>`;
   document.body.appendChild(box);
   const place = () => { const r = box.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; box.style.top = Math.max(8, Math.min(y + 4, innerHeight - r.height - 8)) + 'px'; };
@@ -11991,7 +11993,7 @@ async function asQuick(ref, x, y) {
         n = Math.max(n, ev.n || 0);
         if (ev.type === 'delta') text += ev.text || '';
         else if (ev.type === 'reset') text = '';
-        else if (ev.type === 'status' && ev.state === 'loading' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(t('ki_laedt_modell'))}</div>`);
+        else if (ev.type === 'status' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(t(ev.state === 'loading' ? 'ki_laedt_modell' : 'ki_denkt'))}</div>`);          // (started: no longer "starting")
         else if (ev.type === 'reading' && !text) show(`<div class="as-run"><span class="spin"></span>${esc(ev.pct < 100 ? t('ki_liest', ev.pct) : t('ki_denkt'))}</div>`);
         else if (ev.type === 'error') throw new Error(ev.text || '');
         else if (ev.type === 'done') cut = !!ev.cut;

@@ -1942,6 +1942,12 @@ class LocalAI:
         elif self.proc is not None and self.state == "ready" and self.proc.poll() is not None:
             self.stop()                                    # it ended by itself
 
+    def up(self, model_id: str, ctx: int) -> bool:
+        """This model runs and is ready for a request now: ensure starts nothing (a start under way, another model or a process
+        that ended by itself: not up). An answer says "Modell wird gestartet …" until it is, never "Denkt nach …"."""
+        p = self.proc
+        return p is not None and p.poll() is None and self.state == "ready" and (self.model, self.ctx) == (model_id, ctx)
+
     def pid(self) -> Optional[int]:
         """The model's process while it runs (for LoadMeter), else None."""
         p = self.proc

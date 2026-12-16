@@ -247,6 +247,11 @@ anhängen – nie löschen.
   „Kurz erklären“ bekommt einen eigenen kurzen Systemtext und nur die drei Werkzeuge, die sagen, was eine Stelle ist (rund ein
   Viertel des Umfangs). Der größte Hebel bleibt das Modell: Qwen3.6 35B-A3B liest und schreibt um ein Vielfaches schneller –
   wählt der Nutzer selbst (Kontor wechselt nie von selbst). (umgesetzt in 3.18.114)
+- **Assistent: „Denkt nach …“ erst, wenn das Modell läuft** (Nutzer, 2026-12-16): Lief das Modell noch nicht, stand nach dem
+  Senden sofort „Denkt nach …“ (bei „Kurz erklären“ ebenso, oder „Liest ein …“). Für ihn heißt das: das Modell läuft und arbeitet.
+  Davor steht „Modell wird gestartet …“ – im Chat und im Kasten von „Kurz erklären“, auch wenn das Modell mitten in einer Antwort
+  neu startet oder sein Prozess von selbst endete.
+  (umgesetzt in 3.18.174)
 - **Assistent: wann eine Nachricht gesendet und wann sie gestoppt wurde** (Nutzer, 2026-12-14): Immer zu sehen, wann eine Frage
   gesendet wurde und wann ihre Antwort lief oder gestoppt wurde – mindestens über einen Rechtsklick auf die Nachricht. Umsetzung:
   Unter jeder Antwort ihre Zeit von der Frage bis zum Ende („heute 21:04–21:31“); eine gestoppte nennt dazu, nach wie langer Zeit

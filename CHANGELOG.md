@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.174 (2026-12-16 03:12)
+- KI-Assistent: „Modell wird gestartet …“ statt „Denkt nach …“, solange das Modell noch nicht läuft
+- KI-Assistent: auch beim Neustart des Modells mitten in einer Antwort und in „Kurz erklären“
+
 ## 3.18.173 (2026-12-16 02:44)
 - Umsätze & Belege: anderer Umsatz bei offenem Seitenfenster öffnet sich direkt
 
