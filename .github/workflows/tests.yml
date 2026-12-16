@@ -325,10 +325,11 @@ jobs:
           echo "$out" | python3 -c "import json, sys; d = json.load(sys.stdin); assert d['title'] == 'Kontor' and d['bridge'] and d['shell'] and d['app'] and d['agent'] and d['print'] and d['badge'] and d['dark'], d; assert d['capture'] in ('stream', 'NotFoundError') if d['mic'] == 'granted' else d['capture'] == 'NotAllowedError', d; assert d['menu'] == ['Kontor', 'Ablage', 'Bearbeiten', 'Darstellung', 'Gehe zu', 'Fenster', 'Hilfe'], d; assert d['chrome']['full'] and d['chrome']['band'] > 0 and 0 <= d['chrome']['top'] < 20 and abs(d['chrome']['top'] - d['chrome']['left']) <= 4 and d['chrome']['middle'] < 26, d; assert ['Mit MoneyMoney abgleichen', '⇧r'] in d['commands'] and ['Suchen …', 'f'] in d['commands'] and ['Rückwärts suchen', '⇧g'] in d['commands'] and ['Zurück', '['] in d['commands'] and ['Vorwärts', ']'] in d['commands'], d; assert d['reload'] == 'r' and d['findBar'], d"
           ! Kontor.app/Contents/MacOS/Kontor --check http://127.0.0.1:8766/ && echo "another address refused"
           echo "installed: $(cat VERSION)"
-      - name: Hardened Runtime (nothing of the same user attaches -- lldb -p, task_for_pid -- to Kontor's programs; its helpers hardened and working)
+      - name: Hardened Runtime (Kontor's programs run hardened, the kernel's flags; where the Mac enforces it, nothing of the same user attaches -- lldb -p, task_for_pid; its helpers hardened and working)
         timeout-minutes: 10
         run: |
-          # lldb may attach to what allows it here (the proof that it can attach at all -- else "it cannot attach to Kontor" says nothing)
+          # lldb may attach to what allows it here (the proof that it can attach at all -- else "it cannot attach to Kontor" says nothing);
+          # without System Integrity Protection (GitHub's Mac) it attaches to any hardened program: mac_harden.control() sees it
           sudo -n DevToolsSecurity -enable || true
           sudo -n dseditgroup -o edit -a "$(id -un)" -t user _developer || true
           python3 tests/mac_harden.py attach

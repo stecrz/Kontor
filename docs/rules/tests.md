@@ -15,7 +15,8 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   MoneyMoney-Brücke, Installation, Kontors eigenes Python (`tests/mac_python.py`: echt laden, falsche Prüfsumme, Quarantäne und
   Signatur, Selbsttest, Helfer in der Sandbox, Dienst als Kind des Starters, Neustart durch launchd, gehärteter Zwilling
   beschädigt → ungehärtetes Programm, beschädigt → Apples Python, Deinstallieren, Update von der Version davor), Hardened Runtime
-  (`tests/mac_harden.py`: kein Anhängen, die Helfer gehärtet); Linux prüft denselben Ablauf mit dem echten Build für Linux.
+  (`tests/mac_harden.py`: läuft laut Kern gehärtet; kein Anhängen, wo der Mac es durchsetzt – auf GitHubs Mac ohne
+  Systemschutz nicht, ein Vergleichsprogramm zeigt es; die Helfer gehärtet); Linux prüft denselben Ablauf mit dem echten Build für Linux.
   Ein fehlender Browser ist auf GitHub ein Fehler, kein Überspringen: beide Workflows nennen die Browser, die ihr Lauf
   installiert (`KONTOR_BROWSERS=chromium,webkit`; Python 3.9 nur `chromium`), `tests/conftest.py` macht daraus aus jedem
   Überspringen wegen „playwright fehlt“ bzw. „WebKit nicht installiert“ einen roten Test, die Klickpfade brechen ab, statt

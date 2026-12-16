@@ -1,10 +1,14 @@
 """Apple's Hardened Runtime on a real Mac (harden.py) -- what GitHub's macOS job checks beyond tests/test_harden.py, where
 codesign only has a stand-in:
 
-  attach           nothing of the same user attaches to Kontor's hardened programs: neither lldb -p nor task_for_pid reaches
-                   the installed service (running in Kontor's own Python, hardened) nor a small program signed by harden.sign --
-                   while lldb does reach the same program signed to allow it (com.apple.security.get-task-allow), so the
-                   way of attaching works here. With System Integrity Protection on, not even root gets in.
+  attach           Kontor's hardened programs run hardened -- the kernel's own flags of the running process (csops): the
+                   Hardened Runtime, no debugger allowed -- the installed service (in Kontor's own Python) and a small program
+                   signed by harden.sign; and wherever this Mac keeps a debugger out of a hardened program at all, nothing of
+                   the same user attaches to them: neither lldb -p nor task_for_pid -- while lldb does reach the same program
+                   signed to allow it (com.apple.security.get-task-allow), so the way of attaching works here. With System
+                   Integrity Protection on, not even root gets in. GitHub's Mac runs without System Integrity Protection: there
+                   lldb attaches to any hardened program (a reference, hardened by codesign alone, shows it) -- the refusal
+                   itself is checked only where the Mac enforces it, the flags always.
   helpers          the helpers Kontor builds itself are hardened where they lie and still do their work: the Touch ID helper
                    (transport check), the password window for balances (its answer to a wrong call), the receipt reader (an
                    empty file), Kontor's app (built by the job's earlier step: a running window, nothing attaches) -- and the
@@ -27,6 +31,15 @@ sys.path.insert(0, ROOT)
 __import__("program")  # the program's parts on the path (src/<area>/)
 
 import harden  # noqa: E402
+
+CS_VALID, CS_GET_TASK_ALLOW, CS_RUNTIME = 0x1, 0x4, 0x10000      # the kernel's code-signing flags of a running process
+
+CSOPS = r"""
+import ctypes, sys
+lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+flags = ctypes.c_uint32(0)
+print(flags.value if lib.csops(int(sys.argv[1]), 0, ctypes.byref(flags), 4) == 0 else -1)
+"""
 
 TASK_FOR_PID = r"""
 import ctypes, sys
@@ -70,55 +83,92 @@ def task_port(pid: int, root: bool = False) -> int:
         return -1
 
 
+def cs_flags(pid: int) -> int:
+    """The kernel's code-signing flags of the running process (csops, CS_OPS_STATUS) as another process of the same user sees
+    them -- -1 when the probe did not run."""
+    r = subprocess.run([sys.executable, "-I", "-c", CSOPS, str(pid)], capture_output=True, text=True, timeout=60)
+    try:
+        return int(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return -1
+
+
+def waiting_program(work: str, name: str, *sign) -> subprocess.Popen:
+    """A small program that only waits, signed with codesign's arguments `sign`, running."""
+    src = os.path.join(work, "wait.c")
+    with open(src, "w") as f:
+        f.write("#include <unistd.h>\nint main(void) { sleep(300); return 0; }\n")
+    exe = os.path.join(work, name)
+    sh("/usr/bin/cc", "-o", exe, src)
+    sh("/usr/bin/codesign", "--force", "--options", "runtime", *sign, "--sign", "-", exe)
+    proc = subprocess.Popen([exe])
+    time.sleep(1)
+    return proc
+
+
 _CONTROL: dict = {}
 
 
 def control() -> dict:
-    """The counter-proof, once: a small program of the same user, signed to allow a debugger (get-task-allow). lldb must attach
-    to it -- else the proof that it cannot attach to Kontor says nothing (Developer Tools access); task_for_pid and root count
-    only as far as they get that one: a probe that gets nothing anywhere proves nothing either."""
+    """The counter-proofs, once, with two small programs of the same user. One signed to allow a debugger (get-task-allow):
+    lldb must attach to it -- else the proof that it cannot attach to Kontor says nothing (Developer Tools access); task_for_pid
+    and root count only as far as they get that one: a probe that gets nothing anywhere proves nothing either. The other hardened
+    by codesign alone, no exception: does this Mac keep a debugger out of a hardened program at all (`enforced`)? Without System
+    Integrity Protection it does not -- then that lldb attaches to Kontor's says nothing about Kontor. The flags of both show that
+    csops reads them (the one allowing a debugger has get-task-allow, the reference the Hardened Runtime)."""
     if _CONTROL:
         return _CONTROL
     work = tempfile.mkdtemp(prefix="kontor-control-")
-    proc = None
+    procs = []
     try:
-        src = os.path.join(work, "wait.c")
-        with open(src, "w") as f:
-            f.write("#include <unistd.h>\nint main(void) { sleep(300); return 0; }\n")
-        open_ = os.path.join(work, "wait-open")
-        sh("/usr/bin/cc", "-o", open_, src)
         ent = os.path.join(work, "open.plist")
         with open(ent, "wb") as f:
             f.write(plistlib.dumps({"com.apple.security.get-task-allow": True}))
-        sh("/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", ent, "--sign", "-", open_)
-        proc = subprocess.Popen([open_])
-        time.sleep(1)
-        got, said = lldb_attaches(proc.pid)
+        open_ = waiting_program(work, "wait-open", "--entitlements", ent)
+        procs.append(open_)
+        open_flags = cs_flags(open_.pid)
+        assert open_flags > 0 and open_flags & CS_GET_TASK_ALLOW, "csops does not read the flags: %d" % open_flags
+        got, said = lldb_attaches(open_.pid)
         assert got, ("lldb attaches to nothing here, not even to a program that allows a debugger (Developer Tools access?): "
                      "the proof that it cannot attach to Kontor would say nothing -- " + said)
-        kr = task_port(proc.pid)
-        root_kr = task_port(proc.pid, root=True) if sip_on() else -1
-        root_got = sip_on() and lldb_attaches(proc.pid, root=True)[0]
-        _CONTROL.update(user_tfp=kr == 0, root_tfp=root_kr == 0, root_lldb=bool(root_got))
-        print("counter-proof (a program that allows a debugger): lldb attaches; task_for_pid as the same user %d%s"
-              % (kr, "; as root: lldb %s, task_for_pid %d" % ("attaches" if root_got else "does not attach", root_kr) if sip_on() else
-                 "; System Integrity Protection off -- root not tried"))
+        kr = task_port(open_.pid)
+        root_kr = task_port(open_.pid, root=True) if sip_on() else -1
+        root_got = sip_on() and lldb_attaches(open_.pid, root=True)[0]
+        ref = waiting_program(work, "wait-ref")
+        procs.append(ref)
+        ref_flags = cs_flags(ref.pid)
+        assert ref_flags > 0 and ref_flags & CS_RUNTIME, "the reference does not run hardened: %d" % ref_flags
+        enforced = not lldb_attaches(ref.pid)[0]
+        _CONTROL.update(user_tfp=kr == 0, root_tfp=root_kr == 0, root_lldb=bool(root_got), enforced=enforced, ref_flags=ref_flags)
+        root = ("; as root: lldb %s, task_for_pid %d" % ("attaches" if root_got else "does not attach", root_kr) if sip_on()
+                else "; System Integrity Protection off -- root not tried")
+        print("counter-proof (a program that allows a debugger): lldb attaches; task_for_pid as the same user %d%s" % (kr, root))
+        print("reference (hardened by codesign alone, flags 0x%x): %s" % (ref_flags, "lldb refused -- this Mac keeps a debugger out"
+              if enforced else "lldb attaches -- this Mac lets a debugger into any hardened program: whether one gets into "
+              "Kontor's is not checked here, only that they run hardened"))
     finally:
-        if proc:
-            proc.kill()
-            proc.wait()
+        for p in procs:
+            p.kill()
+            p.wait()
         shutil.rmtree(work, ignore_errors=True)
     return _CONTROL
 
 
 def attach_fails(pid: int, what: str) -> None:
-    """Nothing of the same user attaches to this process -- and with System Integrity Protection on, not root either. Each
-    way only where the counter-proof shows it works at all (control): lldb always, task_for_pid and root where they get the
-    program that allows a debugger."""
+    """The process runs hardened (the kernel's flags: the Hardened Runtime, no more open to a debugger than the reference) --
+    and where this Mac keeps a debugger out of a hardened program at all (control: `enforced`), nothing of the same user attaches
+    to it, and with System Integrity Protection on, not root either. Each way only where the counter-proof shows it works at all:
+    lldb always, task_for_pid and root where they get the program that allows a debugger."""
     c = control()
+    flags = cs_flags(pid)
+    assert flags > 0 and flags & CS_VALID and flags & CS_RUNTIME, "%s: does not run hardened (flags %d)" % (what, flags)
+    assert not flags & CS_GET_TASK_ALLOW & ~c["ref_flags"], "%s: runs open to a debugger (flags 0x%x)" % (what, flags)
+    if not c["enforced"]:
+        print("%s: runs hardened (flags 0x%x) -- whether lldb gets in is not checked here (see the reference)" % (what, flags))
+        return
     got, said = lldb_attaches(pid)
     assert not got, "%s: lldb attached as the same user\n%s" % (what, said)
-    line = "%s: same user -- lldb refused" % what
+    line = "%s: runs hardened (flags 0x%x); same user -- lldb refused" % (what, flags)
     if c["user_tfp"]:
         kr = task_port(pid)
         assert kr > 0, "%s: task_for_pid as the same user (%d)" % (what, kr)

@@ -8,8 +8,8 @@ itself, inside the very profile Kontor starts a model with (llm_local.sandbox_pr
   RealLlama  llama.cpp's newest release and a tiny model, loaded, checked and started by Kontor's own code: its help says it
              can listen on a file (or Kontor would not install it), it answers over that file and only with the key of that
              start, and the process holds no socket of any network. It runs as llama-server's hardened twin (Apple's
-             Hardened Runtime, harden.py, made at the install), and nothing of the same user attaches to it
-             (tests/mac_harden.py). Needs GitHub and Hugging Face: when they do not answer, it says so and is skipped.
+             Hardened Runtime, harden.py, made at the install): the kernel runs it hardened, and where the Mac enforces
+             it, nothing of the same user attaches to it (tests/mac_harden.py). Needs GitHub and Hugging Face: when they do not answer, it says so and is skipped.
 
     python3 tests/test_mac_model.py -v Rules
     python3 tests/test_mac_model.py -v RealLlama

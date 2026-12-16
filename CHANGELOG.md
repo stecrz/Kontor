@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.169 (2026-12-16 01:56)
+- Entwicklung: Härtungstest auf GitHubs Mac ohne Systemschutz: prüft dort die Flags des laufenden Programms
+
 ## 3.18.168 (2026-12-16 01:51)
 - Umsätze & Belege: Beleg-Filter schaltet durch – ohne Beleg, mit Beleg, alle
 - KI-Assistent: zeigt auf Wunsch nur Umsätze mit Beleg
