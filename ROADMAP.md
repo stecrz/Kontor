@@ -1378,6 +1378,19 @@ anhängen – nie löschen.
   nichts: Der Druck schloss das Fenster schon beim Drücken, die Seite wurde breiter, die Zeilen rutschten unter dem Zeiger weg, und
   der Klick traf keine Zeile mehr. Jetzt erscheint der andere Umsatz gleich an seiner Stelle, ohne dass das Fenster dazwischen
   schließt; ein Klick daneben schließt jedes Seitenfenster erst beim Loslassen. (umgesetzt in 3.18.173)
+- **Sync-Knopf bleibt; Abgleich bei Rückkehr, Zeiten unten links** (Nutzer, 2026-12-16): Erst entschieden, „Sync“ unten in der
+  Seitenleiste entfällt (Kontor gleiche ohnehin automatisch ab) und „Beenden“ tritt an seine Stelle – Bedingung: Was er in
+  MoneyMoney ändert, ist kurz darauf in Kontor zu sehen, und die Zeiten unten links („Banken → MM“, „MM → Kontor“) stimmen immer.
+  Zurückgenommen, bevor es veröffentlicht war: Bei ihm lief der automatische Abgleich in dieser Nacht nicht (neue Umsätze in
+  MoneyMoney, Kontor zeigte weiter das alte Lesen); solange das nicht sicher läuft, bleibt der Knopf („dann drücke ich einmal
+  drauf“). Damit entfällt auch „Beenden“ in der Seitenleiste (es war an den Wegfall gebunden) – Beenden bleibt unter Einstellungen
+  → Allgemein. Umgesetzt: Wechselt er am Mac zu Kontor und das letzte Lesen ist länger als eine Minute her, gleicht Kontor ab – auch
+  ohne neuen Kontostand (eine in MoneyMoney geänderte Kategorie sieht der Blick alle 30 s nicht); „Banken → MM“ blieb nach einem
+  Abruf ohne neue Daten stehen (behoben); nach einem Neustart (etwa einem Update) nannten beide Zeiten das letzte Lesen, das etwas
+  Neues brachte, statt des letzten Lesens (behoben); ein Klick während eines laufenden Abgleichs wartet auf ihn statt „läuft
+  bereits“; ist die Automatik aus, steht das unten links; ein Fehler im Zeitplaner legt ihn nicht mehr still, er steht im
+  Protokoll. Die Einstellungen zum Abgleich geprüft: Automatik, Abstand (30 Minuten), „Alles neu lesen“ und „Umsätze lesen“
+  bleiben, nichts fehlt. (umgesetzt in 3.18.176)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit

@@ -3359,6 +3359,132 @@ class AppTests(_AppBase):
         finally:
             MA.is_running = old
 
+    def test_zeitplaner_uebersteht_fehler(self):
+        """Ein Fehler in einem Durchlauf des Zeitplaners beendet ihn nicht -- sonst stuende der automatische Abgleich unbemerkt
+        still, waehrend die Seite (und "Sync") weiterlaeuft: ins Protokoll, der naechste Durchlauf folgt nach kurzer Pause. Ein
+        Neustart (Durchlauf sagt True) oder das Ende des Dienstes beendet ihn."""
+        import service as MA
+        self.login()
+        app = self.app
+        passes, waits = [], []
+
+        def one():
+            passes.append(1)
+            if len(passes) == 1:
+                raise RuntimeError("kaputt")
+            return len(passes) == 3                       # the third pass: Kontor starts anew -- the schedule ends
+        with mock.patch.object(app, "_schedule_pass", one), mock.patch.object(app.stop, "wait", lambda t=None: waits.append(t)), \
+                self.assertLogs(MA.log, "ERROR") as cm:
+            app.scheduler()
+        self.assertEqual((len(passes), waits), (3, [MA.SCHEDULE_AFTER_ERROR]))
+        self.assertIn("a pass failed", cm.output[0]); self.assertEqual(str(cm.records[0].exc_info[1]), "kaputt")
+        # a real pass whose first step fails (outside the pass's own guards): the same -- then the service ends
+        calls = []
+
+        def tick(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("tailscale")
+            app.stop.set()
+        app.stop.clear()
+        with mock.patch.object(app, "exposure_tick", tick), mock.patch.object(app.stop, "wait", lambda t=None: None), \
+                mock.patch.object(app, "restart_if_code_changed", lambda: False), mock.patch.object(app, "assistant_look", lambda: False), \
+                self.assertLogs(MA.log, "ERROR"):
+            app.scheduler()
+        self.assertEqual(len(calls), 2)
+        app.stop.clear()
+
+    def test_rueckkehr_gleicht_ab(self):
+        """Zurueck zu Kontor am Mac: zuletzt vor mehr als einer Minute gelesen -> ein Abgleich, auch ohne neuen Kontostand -- eine
+        in MoneyMoney geaenderte Kategorie ist da, sobald man hinsieht. Gerade erst gelesen, MoneyMoney gesperrt
+        oder aus, ein Abgleich, der auf MoneyMoney wartet, Automatik aus: nichts."""
+        import service as MA
+        import time as _t
+        from datetime import datetime, timedelta as _td
+        self.login()
+        self.run_and_wait()
+        old = MA.is_running; MA.is_running = lambda: True
+        ran = []
+        real_sync = self.app._sync_new_data
+
+        def spy(*a, **k):
+            ran.append(1)
+            return real_sync(*a, **k)
+
+        def back():
+            n = len(ran); self.app._captured_at = 0
+            code, r = self.call("/api/sync/look", {}); self.assertEqual(code, 200)
+            for i in range(100):
+                _t.sleep(0.05)
+                if (len(ran) > n or i >= 10) and not self.app.running:          # (a sync starts at once after the look)
+                    break
+            return r["started"], len(ran) > n
+        try:
+            self.app.config.setdefault("schedule", {})["automatic"] = True
+            real_sync(); self.app.capture()                                           # (Kontor's own bookings: read once)
+            self.assertIs(self.app.mm_probe[1], False); self.assertIsNone(self.app.mm_retry_at)
+            self.app._sync_new_data = spy
+            tx = max((t for t in MockBridge.state["txs"] if t["category"] == "Gehalt"), key=lambda t: t["bookingDate"])
+            tx["category"], tx["categoryPath"] = "Miete", "Wohnen\\Miete"             # no balance moves: the look sees nothing
+            self.assertEqual(back(), (True, False))                                   # just read: nothing
+            self.app.ledger_time -= _td(seconds=MA.RETURN_SYNC + 1)
+            before = self.app.ledger_time
+            self.assertEqual(back(), (True, True)); self.wait_report()
+            self.assertEqual(next(u for u in self.app.umsaetze if u["id"] == tx["id"])["category"], "Wohnen / Miete")
+            self.assertGreater(self.app.ledger_time, before)                          # "MM -> Kontor": now
+            code, st = self.call("/api/status"); self.assertEqual(st["moneymoney"]["as_of"], self.app.ledger_time.strftime("%Y-%m-%d %H:%M"))
+            # MoneyMoney locked (the look just saw it): nothing -- the scheduler catches up once it is unlocked
+            real_capture = self.app.capture; self.app.capture = lambda: None
+            try:
+                self.app.ledger_time -= _td(seconds=MA.RETURN_SYNC + 1)
+                self.app.mm_probe = (_t.time(), True); self.assertEqual(back(), (True, False))
+                self.app.mm_probe = (_t.time() - 120, False); self.assertEqual(back(), (True, False))     # not looked at lately
+                self.app._mm_seen = False; self.app.mm_probe = (_t.time(), False); self.assertEqual(back(), (True, False))   # not running
+                self.app._mm_seen = True
+                # waiting for MoneyMoney to be available again: the scheduler's retry, not this
+                self.app.mm_retry_at, self.app.retry_reason = _t.time() + 50, "available again"
+                self.assertEqual(back(), (True, False))
+                self.app.mm_retry_at = None
+                self.assertEqual(back(), (True, True))                                # open, unlocked, read long ago: synced
+            finally:
+                self.app.capture = real_capture
+            # back and forth within a minute (MoneyMoney, Kontor, MoneyMoney, Kontor): no sync at once -- it follows once the
+            # minute since the last read is up (the scheduler), and reads what changed there meanwhile
+            real_sync(); self.app.capture(); self.assertIsNone(self.app.mm_retry_at)
+            tx["category"], tx["categoryPath"] = "Gehalt", "Einnahmen\\Gehalt"
+            self.assertEqual(back(), (True, False))
+            self.assertEqual(self.app.retry_reason, "back to Kontor")
+            self.assertAlmostEqual(self.app.mm_retry_at, self.app.ledger_time.timestamp() + MA.RETURN_SYNC, delta=0.01)
+            self.assertEqual(self.app._sync_due(_t.time()), (False, False))
+            self.assertEqual(self.app._sync_due(self.app.mm_retry_at), (False, True))
+            self.assertEqual(back(), (True, False))                                   # (again meanwhile: still the one waiting)
+            self.app._sync_new_data(); self.wait_report(); self.assertIsNone(self.app.mm_retry_at)
+            self.assertEqual(next(u for u in self.app.umsaetze if u["id"] == tx["id"])["category"], "Einnahmen / Gehalt")
+            # Kontor being quit (another window still open): nothing starts on coming back
+            self.app.ledger_time -= _td(seconds=MA.RETURN_SYNC + 1)
+            self.app.quitting = True
+            try:
+                self.assertEqual(back(), (False, False))
+            finally:
+                self.app.quitting = False
+            self.app.stop.set()
+            try:
+                self.assertEqual(back(), (False, False))
+            finally:
+                self.app.stop.clear()
+            self.app.ledger_time = datetime.now()
+            # after a restart (the state from the cache): synced on coming back, however recent the cache
+            self.app.ledger_from_cache = True; self.assertTrue(self.app.read_stale(_t.time()))
+            self.app.ledger_from_cache = False; self.assertFalse(self.app.read_stale(_t.time()))
+            self.app.ledger_time = None; self.assertTrue(self.app.read_stale(_t.time()))
+            self.app.ledger_time = datetime.now()
+            self.app.config["schedule"]["automatic"] = False                         # automatic sync off: nothing
+            self.app.ledger_time -= _td(seconds=MA.RETURN_SYNC + 1)
+            self.assertEqual(back(), (False, False))
+        finally:
+            MA.is_running = old
+            self.app._sync_new_data = real_sync
+
     def test_lesen_waehrend_abruf(self):
         """MoneyMoney aendert sich, waehrend Kontor liest (Abruf laeuft): das Gelesene wird verworfen und neu gelesen; aendert es
         sich jedes Mal, wird nichts uebernommen -- weder Stand noch Buchungen."""
@@ -7954,6 +8080,67 @@ class FeatureTests(_AppBase):
         st = app2.status(True)
         self.assertTrue(st["moneymoney"]["from_cache"]); self.assertIsNotNone(st["moneymoney"]["as_of"])
 
+    def test_zeiten_unten_links(self):
+        """Unten links stimmt jede Zeit: ein Abruf in MoneyMoney ohne neue Daten (der Abgleich behaelt den Stand) zeigt die neue
+        Abrufzeit unter "Banken -> MM" und die neue Lesezeit unter "MM -> Kontor" (der Zwischenspeicher der Abrufzeiten hielt
+        die alte fest); nach einem Neustart nennen beide das letzte Lesen, nicht das letzte, das etwas Neues brachte. Gehoert der
+        gemerkte Zeitpunkt zu einem anderen Stand oder ist er kaputt: die Zeit des Zwischenspeichers."""
+        from datetime import datetime
+        self.login(); self.run_and_wait()
+        self.app._sync_new_data(); self.wait_report()                                # (Kontor's own bookings: read once)
+        for _ in range(100):
+            if self.store.exists("moneymoney-ledger.bin"):
+                break
+            time.sleep(0.1)
+        time.sleep(0.3)                                                              # (the cache is written in the background)
+        code, st = self.call("/api/status"); b0 = st["moneymoney"]["bank_fetch"]["newest"]; t0 = self.app.ledger_time
+        stamp = self.store.stamp("moneymoney-ledger.bin")
+        online = sorted(self.app._online())
+        accs = {a["uuid"]: a for a in MockBridge.state["accounts"]}
+        new = max(accs[u]["refreshTimestamp"] for u in online) + timedelta(hours=2)
+        for u in online:
+            accs[u]["refreshTimestamp"] = new                                        # a fetch that brought nothing new
+        time.sleep(0.01)
+        res = self.app._sync_new_data(); self.assertEqual(res.get("status"), "unchanged", res)
+        code, st = self.call("/api/status")
+        b1 = st["moneymoney"]["bank_fetch"]["newest"]
+        self.assertGreater(b1, b0); self.assertEqual(b1, mm_bridge.local_datetime(new).strftime("%Y-%m-%d %H:%M"))
+        self.assertGreater(self.app.ledger_time, t0)
+        self.assertEqual(st["moneymoney"]["as_of"], self.app.ledger_time.strftime("%Y-%m-%d %H:%M"))
+        time.sleep(0.3); self.assertEqual(self.store.stamp("moneymoney-ledger.bin"), stamp)    # the cache is not written again
+
+        class Weg(MockBridge):
+            def export_accounts(self):
+                raise mm_bridge.MoneyMoneyNotRunning("MoneyMoney läuft nicht")
+            export_transactions = export_categories = lambda self, *a, **k: (_ for _ in ()).throw(mm_bridge.MoneyMoneyNotRunning("aus"))
+
+        def restarted():
+            app2 = App(self.store, self.dir, bridge_factory=Weg)
+            for _ in range(100):
+                if app2.ledger is not None:
+                    break
+                time.sleep(0.05)
+            self.assertTrue(app2.ledger_from_cache)
+            return app2
+        app2 = restarted()
+        self.assertEqual(app2.ledger_time, self.app.ledger_time)
+        self.assertEqual(app2.bankabruf()["newest"], b1)
+        # a read with the same data that still goes the way of new data (forced: a new day, changed rules, an approval) and
+        # another fetch without news: after a restart its times as well (the cache is not written again)
+        for u in online:
+            accs[u]["refreshTimestamp"] = new + timedelta(hours=1)
+        time.sleep(0.01)
+        res = self.app.do_run(None, True); self.assertEqual(res.get("status"), "ok", res)
+        b2 = self.app.bankabruf()["newest"]; self.assertGreater(b2, b1)
+        time.sleep(0.3); self.assertEqual(self.store.stamp("moneymoney-ledger.bin"), stamp)
+        app2 = restarted()
+        self.assertEqual(app2.ledger_time, self.app.ledger_time); self.assertEqual(app2.bankabruf()["newest"], b2)
+        # another state's or a damaged entry: the cache's own time
+        for bad in ({"fp": "other", "at": datetime.now().isoformat()}, {"fp": self.app.ledger_cache_fp, "at": "nonsense"}, "x"):
+            self.store.update("state.json", lambda st_: st_.__setitem__("ledger_seen", bad), {})
+            app3 = restarted()
+            self.assertLess(app3.ledger_time, self.app.ledger_time); self.assertLessEqual(app3.ledger_time, t0)
+
     def test_bericht_im_hintergrund(self):
         """Verlauf-Aenderungen stossen den Neubau nur an; mehrere Anstoesse ergeben einen Lauf; Status zeigt den Fortschritt."""
         self.login(); self.run_and_wait()
@@ -8097,6 +8284,18 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("keine Änderung", sync())
                 self.assertEqual(len(store.load("state.json").get("history_source", [])), runs_vorher)      # ohne Änderung kein neuer Regellauf
                 self.assertFalse(pg.query_selector("#sync-btn").is_disabled())
+                # the automatic sync off: said at the bottom left (on: nothing)
+                self.assertEqual(pg.evaluate("""(() => { const st = S.STATUS, was = st.service.automatic, said = () => document.querySelector('#status-mini').innerText.includes(t('automatischer_abgleich_ist_aus'));
+                    st.service.automatic = false; statusMini(); const r = [said()];
+                    st.service.automatic = true; statusMini(); r.push(said());
+                    st.service.automatic = was; statusMini(); return r; })()"""), [True, False])
+                # a sync running (e.g. the one on coming back to Kontor): what you click waits for its end, then goes -- no
+                # "A sync is already running"
+                app.running = True
+                pg.evaluate("() => { window.__sw = null; api('/api/bookings/refresh', {}).then(r => { window.__sw = 'ok'; }, e => { window.__sw = 'error: ' + e.message; }); }")      # (not awaited here)
+                pg.wait_for_timeout(2500); self.assertIsNone(pg.evaluate("window.__sw"))       # waiting
+                app.running = False
+                until(pg, "window.__sw !== null"); self.assertEqual(pg.evaluate("window.__sw"), "ok")
                 # Bereichsauswahl steht oben rechts an derselben Stelle, egal wie lang der Seitentitel ist
                 x_ueb = pg.evaluate("document.querySelector('#bereich-seg').getBoundingClientRect().right")
                 pg.click("#nav a[href='#planning']"); pg.wait_for_selector("#main .toolbar #modus-seg")

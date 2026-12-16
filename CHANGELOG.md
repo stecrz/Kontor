@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.176 (2026-12-16 03:40)
+- Abgleich: beim Wechsel zu Kontor am Mac (letztes Lesen über eine Minute her), auch ohne neuen Kontostand – etwa eine in MoneyMoney geänderte Kategorie
+- Abgleich: Zeiten unten links stimmen nach einem Abruf ohne Neues und nach einem Neustart
+- Abgleich: Klick während eines laufenden Abgleichs wartet auf ihn statt „läuft bereits“
+- Abgleich: „Automatischer Abgleich ist aus“ unten links, wenn er aus ist
+- Abgleich: ein Fehler im Zeitplaner legt den automatischen Abgleich nicht mehr still
+
 ## 3.18.175 (2026-12-16 03:23)
 - Sicherheit: Belegleser wird am Mac wieder gehärtet (seine Prüfung schlug unter macOS 15 fehl); scheitert sie, steht der Grund unter Einstellungen → Updates
 

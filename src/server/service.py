@@ -139,6 +139,9 @@ ROUND_STALE_DAYS = 7               # an account fetched that much before the lat
 ROUND_MAX = 600                    # a fetch in MoneyMoney not through after this long (a code not entered): not waited for any more;
                                    # ... and how far apart the fetch times of one fetch of all accounts may lie (core.all_fetched)
 LOOK_AGAIN = 5                     # back to Kontor (/api/sync/look): no new look when the last one is younger than this
+SCHEDULE_AFTER_ERROR = 30          # a pass of the schedule failed: the next this much later
+RETURN_SYNC = 60                   # back to Kontor: a sync when MoneyMoney was last read longer ago than this -- what the look cannot
+                                   # see (a category or a text changed there, no balance moved) is there when you look
 WRITE_RETRY = 120                  # what waits to be written in MoneyMoney and could not be: tried again this much later, once it runs
 PLAN_PARAMS = ("horizon_months", "inflation_percent_pa", "income_increase_percent_pa",
                "expense_increase_percent_pa", "return_percent_pa", "fi_real_return_percent")
@@ -1330,8 +1333,10 @@ class App:
             return
         with self.lock:
             if self.ledger is None:
+                fp = ledger_fp(ledger)
+                saved = self._seen_since(ledger, fp, saved)
                 self.ledger, self.ledger_time, self.ledger_from_cache = ledger, saved or datetime.now(), True
-                self.ledger_cache_fp = ledger_fp(ledger)
+                self.ledger_cache_fp = fp
         log.info("MoneyMoney data from %s loaded from cache: %d accounts, %d transactions (%.1f s)",
                  (saved.strftime("%Y-%m-%d %H:%M") if saved else "?"), len(ledger.accounts), len(ledger.txs), time.time() - t0)
         # Ohne erreichbares MoneyMoney liest der Zeitplaner nichts: Auswertung einmal im Hintergrund bauen, damit Zwischen-
@@ -1339,10 +1344,39 @@ class App:
         if self.store.exists("dataset.json") and (not is_running() or self.moneymoney_gesperrt(max_age=0) is not False):
             self.request_rebuild("start")
 
-    def _save_ledger_cache(self, ledger: Ledger, force: bool = False) -> None:
+    def _note_seen(self, ledger: Ledger) -> None:
+        """A read that found the cached state unchanged: its time and the banks' fetch times kept (state.json: ledger_seen) --
+        the cache itself is written only when the data change. After a restart "MM → Kontor" and "Banken → MM" then name the
+        last read, not the last one that brought something new (_seen_since)."""
+        seen = {"fp": self.ledger_cache_fp, "at": self.ledger_time.isoformat(),
+                "refresh": {u: a.refresh.isoformat() for u, a in ledger.accounts.items() if a.refresh is not None}}
+        try:
+            self.store.update("state.json", lambda st: st.__setitem__("ledger_seen", seen), {})
+        except Exception as e:  # pragma: no cover - only the times shown after a restart
+            log.debug("Read time not kept: %s", e)
+
+    def _seen_since(self, ledger: Ledger, fp: str, saved: Optional[datetime]) -> Optional[datetime]:
+        """The cached state as a later read found it unchanged (_note_seen; only for this very state): that read's time and
+        the banks' fetch times then. Anything unreadable: the cache's own time."""
+        try:
+            seen = (self.store.load_shared("state.json", {}) or {}).get("ledger_seen")
+            if not isinstance(seen, dict) or seen.get("fp") != fp:
+                return saved
+            at = datetime.fromisoformat(seen["at"])
+            times = {u: datetime.fromisoformat(r) for u, r in (seen.get("refresh") or {}).items()}
+            for u, t in times.items():                       # (only ever later: a fetch time never goes back)
+                a = ledger.accounts.get(u)
+                if a is not None and (a.refresh is None or a.refresh < t):
+                    a.refresh = t
+            return at if saved is None or at > saved else saved
+        except Exception:  # noqa: BLE001 - a damaged entry: the cache's own time
+            return saved
+
+    def _save_ledger_cache(self, ledger: Ledger, force: bool = False) -> bool:
+        """False: the same data are cached already -- nothing written."""
         fp = ledger_fp(ledger)
         if fp == self.ledger_cache_fp and not force:
-            return
+            return False
         self.ledger_cache_fp = fp
 
         def work():
@@ -1353,6 +1387,7 @@ class App:
             except Exception as e:  # pragma: no cover
                 log.warning("MoneyMoney data not cached: %s", e)
         threading.Thread(target=work, name="kontor-cache-save", daemon=True).start()
+        return True
 
     def take_categories(self, cats: list) -> bool:
         """MoneyMoney's categories as just read. True when the tree changed (one added, deleted, renamed, moved): the list the
@@ -1400,18 +1435,23 @@ class App:
             except Exception:  # pragma: no cover
                 same = False
             if same:
-                self.ledger_time, self.ledger_from_cache = datetime.now(), False
                 log.debug("MoneyMoney data unchanged -- intermediate results kept")
                 for u, a in ledger.accounts.items():          # Abrufzeiten der Banken (zaehlen nicht zum Fingerabdruck) aktuell halten
                     if u in old.accounts:
                         old.accounts[u].refresh = a.refresh
+                # (only now: the key of the fetch times' answer -- abruf -- is the read time; set before, a status asked in
+                #  between kept the old times under the new key)
+                self.ledger_time, self.ledger_from_cache = datetime.now(), False
                 newer = getattr(ledger, "full_at", None)
                 if newer and (getattr(old, "full_at", None) is None or old.full_at < newer):
                     old.full_at, old.since = newer, getattr(ledger, "since", None)
                     self._save_ledger_cache(old, force=True)     # Zeitpunkt des vollstaendigen Lesens auch nach Neustart
+                else:
+                    self._note_seen(old)
                 return
         self.ledger, self.ledger_time, self.ledger_from_cache = ledger, datetime.now(), False
-        self._save_ledger_cache(ledger)
+        if not self._save_ledger_cache(ledger):         # the same data as cached (a new day, changed rules, an approval): the
+            self._note_seen(ledger)                     # cache stays -- this read's time kept beside it
 
     def _freeze_assignments(self) -> None:
         if self.ledger is None:
@@ -2277,7 +2317,7 @@ class App:
             if done is not None:                                 # (sig, answer): the same form again -- with other figures it is no longer that form
                 return (200, dict(done[1], again=True)) if done[0] == sig else (409, {"error": tr("s_hand_anders")})
             if self.running:
-                return 409, {"error": tr("s_ein_abgleich_laeuft_bereits")}
+                return 409, {"error": tr("s_ein_abgleich_laeuft_bereits"), "running": True}
             if self.ledger is None:
                 return 409, {"error": tr("s_noch_kein_stand_aus_moneymoney")}
             self.running = True
@@ -2452,20 +2492,43 @@ class App:
             self.retry_reason = "available again"
         return res
 
+    def ending(self) -> bool:
+        """Kontor being quit (quit_soon): nothing new starts -- no sync on coming back."""
+        return bool(getattr(self, "quitting", False)) or self.stop.is_set()
+
+    def read_stale(self, now: float) -> bool:
+        """MoneyMoney last read longer ago than RETURN_SYNC (or not yet since the start: the state from the cache)."""
+        at = self.ledger_time
+        return at is None or self.ledger_from_cache or now - at.timestamp() >= RETURN_SYNC
+
     def look_now(self) -> bool:
         """Kontor in front again at the Mac (/api/sync/look): look in MoneyMoney now and, with new data there, sync now --
-        whoever comes back wants to see it; the wait for the fetch to be through is for when nobody looks. In the background (an
-        open dialog in MoneyMoney may keep the look waiting). False: nothing to do (automatic sync off, a sync running)."""
-        if not (self.config.get("schedule") or {}).get("automatic", True) or self.running or not self.store.is_open:
+        whoever comes back wants to see it; the wait for the fetch to be through is for when nobody looks. Read longer ago than
+        RETURN_SYNC: a sync as well, for what the look cannot see (a category changed in MoneyMoney) -- only when the look just
+        found MoneyMoney open and unlocked, and nothing waits for it to be available again. In the background (an open dialog
+        in MoneyMoney may keep the look waiting). False: nothing to do (automatic sync off, a sync running)."""
+        if not (self.config.get("schedule") or {}).get("automatic", True) or self.running or not self.store.is_open or self.ending():
             return False
 
         def go() -> None:
             try:
                 if time.time() - self._captured_at >= LOOK_AGAIN:
                     self.capture()
-                if self.mm_retry_at is not None and self.retry_reason == "new data" and not self.running:
+                now = time.time()
+                if self.running or self.ending():
+                    return
+                if self.mm_retry_at is not None and self.retry_reason == "new data":
                     log.debug("Back to Kontor: sync after new data in MoneyMoney")
                     self._sync_new_data(again=False)
+                elif (self.mm_retry_at is None or self.retry_reason == "back to Kontor") and self._mm_seen and self.mm_probe[1] is False \
+                        and now - self.mm_probe[0] <= 40:
+                    if self.read_stale(now):
+                        log.debug("Back to Kontor: sync (MoneyMoney last read %s)", self.ledger_time)
+                        self._sync_new_data(again=False)
+                    elif self.mm_retry_at is None and self.ledger_time is not None:
+                        # read just before (the last return, a moment ago): back and forth between MoneyMoney and Kontor -- a change
+                        # made there meanwhile is read once RETURN_SYNC is up (the scheduler; MoneyMoney running and unlocked then)
+                        self.mm_retry_at, self.retry_reason = self.ledger_time.timestamp() + RETURN_SYNC, "back to Kontor"
             except Exception:  # pragma: no cover - the scheduler's look follows as usual
                 log.exception("Look on coming back")
         threading.Thread(target=go, name="kontor-look", daemon=True).start()
@@ -2545,73 +2608,86 @@ class App:
         return True
 
     def scheduler(self) -> None:
+        """The schedule, a pass at a time (_schedule_pass) until the service ends or starts anew. A mistake in a pass never ends
+        it: logged, the next pass follows a moment later -- else the automatic sync stood still unseen while the page went on."""
         while not self.stop.is_set():
-            self.exposure_tick()                         # "tailscale serve"/Funnel: looked at again in the background (EXPOSURE_SECONDS)
-            if not self.store.is_open:                   # nobody signed in since the start: nothing reads the data -- the schedule waits
-                try:
-                    if self.restart_if_code_changed():
-                        return
-                    self.remote_retry()
-                except Exception:  # pragma: no cover
-                    log.exception("Scheduler (locked)")
-                self.stop.wait(2)
-                continue
+            try:
+                if self._schedule_pass():
+                    return
+            except Exception:
+                log.exception("Scheduler: a pass failed -- the next follows")
+                self.stop.wait(SCHEDULE_AFTER_ERROR)
+
+    def _schedule_pass(self) -> bool:
+        """One pass of the schedule, waiting at its end until the next is due. True: the service starts anew (the schedule ends)."""
+        self.exposure_tick()                         # "tailscale serve"/Funnel: looked at again in the background (EXPOSURE_SECONDS)
+        if not self.store.is_open:                   # nobody signed in since the start: nothing reads the data -- the schedule waits
             try:
                 if self.restart_if_code_changed():
-                    return
-                due, retry = self._sync_due(time.time())
-                if due or retry:
-                    if not is_running():
-                        if due:
-                            log.debug("Scheduler: run due, but MoneyMoney is not running -- checking every minute")
-                        self.last_run_at = time.time()
-                        self.mm_retry_at = time.time() + 60
-                        self.retry_reason = "available again"
-                        self._change_since = None
-                    elif self.moneymoney_gesperrt(max_age=0) is not None and self.moneymoney_gesperrt() is not False:
-                        if due:
-                            log.debug("Scheduler: run due, but MoneyMoney is locked -- checking every minute")
-                        self.last_run_at = time.time()
-                        self.mm_retry_at = time.time() + 60
-                        self.retry_reason = "available again"
-                        self._change_since = None
-                    else:
-                        log.debug("Scheduler: run %s", "due" if due else ("after new data in MoneyMoney" if self.retry_reason == "new data"
-                                                                         else "catching up (MoneyMoney available again)"))
-                        self._sync_new_data()                    # (unavailable, a sync running: again in a minute)
-                up = self.config.get("updates", {}) or {}
-                every = {"daily": 86400, "weekly": 7 * 86400}.get(up.get("check_mode") or "daily")      # "aus": nie
-                wait = every if every and not (self.update_info or {}).get("error") else 7200                   # offline/Fehler: in 2 h erneut
-                if every and not mm_history.AKTIV.is_set() and (self.update_checked is None or time.time() - self.update_checked > wait):
-                    self.update_checked = time.time()
-                    # eigener Thread: eine haengende Verbindung (offline) blockiert weder Zeitplaner noch Oberflaeche
-                    threading.Thread(target=lambda: setattr(self, "update_info", updates.check(up.get("repo") or "stecrz/Kontor")),
-                                     name="kontor-update", daemon=True).start()
-                self.assistant_look()
-                self.assistant.keep()                    # end when idle "never": the model runs all the time (after the sign-in, a restart)
-                if self.tls_ctx is not None and (self.tls_checked is None or time.time() - self.tls_checked > 86400):
-                    self.tls_checked = time.time()
-                    import tls_cert
-                    if tls_cert.renew_if_due(self.config, self.data_dir):
-                        ui = self.config.get("ui") or {}
-                        self.tls_ctx.load_cert_chain(ui["tls_cert"], ui["tls_key"])
-                        log.info("TLS certificate renewed and reloaded")
-            except Exception:  # pragma: no cover
-                log.exception("Scheduler")
-            try:
+                    return True
                 self.remote_retry()
             except Exception:  # pragma: no cover
-                log.exception("Remote access")
-            try:
-                self.heartbeat()
-                if (self.config.get("schedule") or {}).get("automatic", True):
-                    self.capture()
-            except Exception:  # pragma: no cover
-                log.exception("Quick capture")
-            if self._write_retry is not None and time.time() >= self._write_retry and not self.running and self.mm_ready():
-                self._write_retry = None                 # what waits could not be written before: MoneyMoney runs -- again now
-                self.write_waiting()
-            self.stop.wait(self._next_look())
+                log.exception("Scheduler (locked)")
+            self.stop.wait(2)
+            return False
+        try:
+            if self.restart_if_code_changed():
+                return True
+            due, retry = self._sync_due(time.time())
+            if due or retry:
+                if not is_running():
+                    if due:
+                        log.debug("Scheduler: run due, but MoneyMoney is not running -- checking every minute")
+                    self.last_run_at = time.time()
+                    self.mm_retry_at = time.time() + 60
+                    self.retry_reason = "available again"
+                    self._change_since = None
+                elif self.moneymoney_gesperrt(max_age=0) is not None and self.moneymoney_gesperrt() is not False:
+                    if due:
+                        log.debug("Scheduler: run due, but MoneyMoney is locked -- checking every minute")
+                    self.last_run_at = time.time()
+                    self.mm_retry_at = time.time() + 60
+                    self.retry_reason = "available again"
+                    self._change_since = None
+                else:
+                    log.debug("Scheduler: run %s", "due" if due else ("after new data in MoneyMoney" if self.retry_reason == "new data"
+                                                                     else "after coming back to Kontor" if self.retry_reason == "back to Kontor"
+                                                                     else "catching up (MoneyMoney available again)"))
+                    self._sync_new_data()                    # (unavailable, a sync running: again in a minute)
+            up = self.config.get("updates", {}) or {}
+            every = {"daily": 86400, "weekly": 7 * 86400}.get(up.get("check_mode") or "daily")      # "aus": nie
+            wait = every if every and not (self.update_info or {}).get("error") else 7200                   # offline/Fehler: in 2 h erneut
+            if every and not mm_history.AKTIV.is_set() and (self.update_checked is None or time.time() - self.update_checked > wait):
+                self.update_checked = time.time()
+                # eigener Thread: eine haengende Verbindung (offline) blockiert weder Zeitplaner noch Oberflaeche
+                threading.Thread(target=lambda: setattr(self, "update_info", updates.check(up.get("repo") or "stecrz/Kontor")),
+                                 name="kontor-update", daemon=True).start()
+            self.assistant_look()
+            self.assistant.keep()                    # end when idle "never": the model runs all the time (after the sign-in, a restart)
+            if self.tls_ctx is not None and (self.tls_checked is None or time.time() - self.tls_checked > 86400):
+                self.tls_checked = time.time()
+                import tls_cert
+                if tls_cert.renew_if_due(self.config, self.data_dir):
+                    ui = self.config.get("ui") or {}
+                    self.tls_ctx.load_cert_chain(ui["tls_cert"], ui["tls_key"])
+                    log.info("TLS certificate renewed and reloaded")
+        except Exception:  # pragma: no cover
+            log.exception("Scheduler")
+        try:
+            self.remote_retry()
+        except Exception:  # pragma: no cover
+            log.exception("Remote access")
+        try:
+            self.heartbeat()
+            if (self.config.get("schedule") or {}).get("automatic", True):
+                self.capture()
+        except Exception:  # pragma: no cover
+            log.exception("Quick capture")
+        if self._write_retry is not None and time.time() >= self._write_retry and not self.running and self.mm_ready():
+            self._write_retry = None                 # what waits could not be written before: MoneyMoney runs -- again now
+            self.write_waiting()
+        self.stop.wait(self._next_look())
+        return False
 
     # -- Daten fuer die Oberflaeche ---------------------------------------
     def plan_all(self) -> dict:
@@ -3203,7 +3279,8 @@ class App:
         if led is None:
             return None
         n_inakt = int((self.config.get("balance") or {}).get("inactive_months", 12) or 12)
-        key = (id(led), n_inakt, json.dumps([self.config.get(k) for k in ("fetch", "loans", "companies", "account_mirrors")], sort_keys=True, default=str))
+        # (ledger_time: a read without new data keeps the ledger and takes over only the banks' fetch times, in place)
+        key = (id(led), self.ledger_time, n_inakt, json.dumps([self.config.get(k) for k in ("fetch", "loans", "companies", "account_mirrors")], sort_keys=True, default=str))
         if self._bankabruf_cache[0] == key:
             return self._bankabruf_cache[1]
         kinds = abruf_arten(led, self.config)
@@ -6601,8 +6678,8 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_buchen_nur_von_diesem_mac")})      # from an iPhone only what you approved, as shown
                 if not mac and dry is not False:
                     dry = True          # from elsewhere a sync is a test run, whatever the test mode says (the Mac's schedule books)
-                if app.running:
-                    return self._json(409, {"error": tr("s_ein_abgleich_laeuft_bereits")})
+                if app.running:                 # ("running": the page waits for its end and asks again -- api, SYNC_WAIT)
+                    return self._json(409, {"error": tr("s_ein_abgleich_laeuft_bereits"), "running": True})
                 full = True if body.get("full_read") else None          # „Alles neu lesen“; sonst schnell, solange kein vollstaendiges Lesen faellig ist
                 approve = None
                 if dry is False and body.get("approval") is not None:      # "Book selected": only these, with your changes

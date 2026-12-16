@@ -49,8 +49,10 @@ Banners: accounts more than a day behind the newest bank fetch (e.g. a TAN neede
 ### settings.moneymoney.schedule — Abgleich
 - **Automatischer Abgleich**: on/off – only while MoneyMoney runs and is unlocked. On: Kontor looks at MoneyMoney's account list
   every 30 s and reads soon after a balance or fetch time changed (at once when all accounts are fetched or Kontor comes to the
-  front, else 30 s after the last new state); every N minutes (default 30; at least 5) a sync regardless – it brings what
-  changes no balance (a category changed in MoneyMoney) and the new day for the booking rules. Off: only "Sync" reads.
+  front, else 30 s after the last new state); Kontor coming to the front at the Mac more than a minute after the last read: a
+  sync regardless (what changes no balance – a category changed in MoneyMoney – is there when the user looks); every N minutes
+  (default 30; at least 5) a sync regardless – it brings what changes no balance and the new day for the booking rules. Off:
+  only "Sync" reads; the bottom left says "Automatischer Abgleich ist aus".
 - **Alles neu lesen**: every N days (default 30) a complete reading; a normal sync reads the last 30 days and takes older
   transactions from the last complete reading (it reads everything at once when a balance does not fit).
 - **Umsätze lesen**: the last N months (0 = all, recommended) – applies to every page (history, cash flow, planning, tax).

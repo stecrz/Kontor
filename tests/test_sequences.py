@@ -92,6 +92,7 @@ class Sequence:
         self.queue_rnd = random.Random("queue %d" % seed)       # its own as well: in the background as the pages, the question for
         #                                                          a change that waits, withdrawing one, MoneyMoney asked by the writer
         self.outside = None                         # a folder outside the receipts folder (files linked at the Mac)
+        self.back_rnd = random.Random("back %d" % seed)         # its own as well: back to Kontor at the Mac, a fetch without news
         self.run = Running(self.w)
         self.check_writes(sync=True)
 
@@ -271,6 +272,72 @@ class Sequence:
             elif kind == "offline":
                 self.offline_mm = not self.offline_mm
                 self.note("MoneyMoney %s" % ("not running" if self.offline_mm else "running again"))
+
+    def back_to_kontor(self):
+        """You come back to Kontor at the Mac (/api/sync/look) -- now and then after a fetch in MoneyMoney that brought nothing new,
+        a while after the last read or right after it. Read longer ago than RETURN_SYNC, MoneyMoney running, the automatic sync
+        on, nothing waiting for MoneyMoney: synced (what the steps changed in MoneyMoney before -- categories, bookings, names --
+        read: the balances checked after it are MoneyMoney's); just read and nothing new: not -- the sync is due once the minute
+        is up. Either way the times at the bottom left are the last read's ("MM -> Kontor") and the newest fetch of what was read
+        ("Banken -> MM"). (A category read on coming back, and the times after a restart: tests/test_e2e.py.)"""
+        rnd, app = self.back_rnd, self.run.app
+        if rnd.random() < 0.4:
+            with self.w.lock:                       # a fetch in MoneyMoney without anything new: only the fetch times move
+                for a in self.w.accounts:
+                    if a.get("refreshTimestamp") is not None and rnd.random() < 0.7:
+                        a["refreshTimestamp"] = a["refreshTimestamp"] + timedelta(minutes=rnd.randint(1, 600))
+            self.note("MoneyMoney: fetched, nothing new")
+        old = rnd.random() < 0.7
+        if old and app.ledger_time is not None:
+            app.ledger_time -= timedelta(seconds=service.RETURN_SYNC + rnd.randint(1, 86400))
+        before, waiting = app.ledger_time, app.mm_retry_at is not None and app.retry_reason not in ("new data", "back to Kontor")
+        stale = app.read_stale(__import__("time").time())          # (also from a look before that did not sync)
+        news = not self.offline_mm and service.account_sig(service.accounts_from_export(self.w.bridge(True).export_accounts())) != app._capture_sig
+        sched = app.config.get("schedule") if isinstance(app.config.get("schedule"), dict) else None
+        had = sched.get("automatic", True) if sched is not None else None
+        auto = rnd.random() < 0.85                  # (the worlds keep it off: no scheduler runs in the tests -- on for this look)
+        if sched is not None:
+            sched["automatic"] = auto
+        else:
+            auto = app.config.get("schedule") is None or bool((app.config.get("schedule") or {}).get("automatic", True))
+        self.note("back to Kontor (%s%s)" % ("read long ago" if stale else "just read", "" if auto else ", automatic sync off"))
+        real = service.is_running
+        service.is_running = lambda: not self.offline_mm
+        self.syncing = True
+        try:
+            app._captured_at = 0
+            started = app.look_now()
+            for th in [x for x in __import__("threading").enumerate() if x.name == "kontor-look"]:
+                th.join(60)
+        finally:
+            service.is_running = real
+            self.syncing = False
+            if sched is not None:
+                sched["automatic"] = had
+        self.t.assertEqual(started, auto and not app.running, "back to Kontor: looked")
+        new_data = app.last_result is not None and app.ledger_time != before
+        if auto and stale and not self.offline_mm and not waiting and app.ledger is not None:
+            self.t.assertTrue(new_data or (app.last_result or {}).get("status") in ("error", "unavailable"),
+                              "back to Kontor after a while: not synced (%s)" % app.last_result)
+        if not stale and not news and not waiting:      # (new balances or fetch times: synced at once, as before)
+            self.t.assertEqual(app.ledger_time, before, "back to Kontor right after a read: synced again")
+            if auto and not self.offline_mm and app.ledger_time is not None:
+                self.t.assertEqual(app.retry_reason, "back to Kontor", "back to Kontor right after a read: no sync to follow")
+                self.t.assertLessEqual(app.mm_retry_at, app.ledger_time.timestamp() + service.RETURN_SYNC + 0.01)
+        self.synced = new_data and (app.last_result or {}).get("status") not in ("error", "unavailable")
+        self.check_times()
+        return new_data
+
+    def check_times(self):
+        """The bottom left: "MM -> Kontor" the last read, "Banken -> MM" as the ledger read holds it -- not an older answer kept."""
+        app = self.run.app
+        code, st = self.call("/api/status")
+        mm = st.get("moneymoney") or {}
+        self.t.assertEqual(mm.get("as_of"), app.ledger_time.strftime("%Y-%m-%d %H:%M") if app.ledger_time else None, "MM -> Kontor")
+        shown = (mm.get("bank_fetch") or {}).get("newest")
+        app._bankabruf_cache = (None, None)
+        fresh = (app.bankabruf() or {}).get("newest")
+        self.t.assertEqual(shown, fresh, "Banken -> MM: an older answer kept")
 
     def save_config(self, cfg, rules=False):
         body = {"config": cfg}
@@ -615,6 +682,8 @@ class Sequence:
                 if self.queue_rnd.random() < 0.15:
                     self.write_queue()
                     self.check()
+                if self.back_rnd.random() < 0.15:
+                    self.check(sync=self.back_to_kontor())
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False

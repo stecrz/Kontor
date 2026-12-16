@@ -578,7 +578,17 @@ function inTask() {
   });
 }
 async function bodyOf(src, how) { try { return await src[how](); } finally { await inTask(); } }
-async function api(path, body, method, netMode, renewed, confirm) {
+// a sync running (the one on coming back to Kontor, the schedule's): what you clicked at the Mac waits for its end and goes then
+// -- not "A sync is already running" (once; the service's answer says so: "running", or the status "already_running")
+const SYNC_WAIT = ['/api/run', '/api/bookings/refresh', '/api/transactions/manual'];
+async function syncEnd() {
+  for (let i = 0; i < 600; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try { S.STATUS = await api('/api/status'); statusMini(); } catch (e) { return; }
+    if (!(S.STATUS.service || {}).running) return;
+  }
+}
+async function api(path, body, method, netMode, renewed, confirm, waited) {
   const auth = AUTH.n;          // a 401 to a request sent before a sign-in (or a lock) since is old: it locks nothing
   const opts = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {}, credentials: 'same-origin' };
   // the settings saved (PUT -- by a button that does not draw the page anew, or by a field itself): what was typed on the page
@@ -630,6 +640,7 @@ async function api(path, body, method, netMode, renewed, confirm) {
     // signed in again meanwhile (e.g. in another window): the token of this page is old -- take the current one, try once more
     try { const s = await fetch('/api/session', {credentials: 'same-origin'}).then(x => bodyOf(x, 'json')); if (s.signed_in && s.csrf) { S.csrf = s.csrf; return await api(path, body, method, netMode, true, confirm); } } catch (e) {}
   }
+  if (r.status === 409 && IS_LOCAL && !waited && SYNC_WAIT.includes(path) && (data.running || data.status === 'already_running')) { await syncEnd(); return await api(path, body, method, netMode, renewed, confirm, true); }
   if (r.status === 403 && data.confirm === 'needed' && !faceId && !IS_LOCAL && confirm !== 'force') return await api(path, body, method, netMode, renewed, 'force');      // the service wants Face ID for this one (asked once: where none can be given, its "no" is the answer)
   if (!r.ok) { const e = new Error(data.error || (t('fehler') + r.status)); e.data = data; e.status = r.status; throw e; }
   // an answer to a request sent before Kontor locked, arriving after it: not taken -- it would put data back into the emptied page (lockWipe)
@@ -1725,6 +1736,7 @@ function statusMini() {
   if (st.restart_pending) h += `<div class="sm-busy"><span class="spin xs"></span>${t('version')} ` + esc(st.restart_pending) + ` ${t('wird_geladen')}</div>`;
   else if ((st.service || {}).running) h += `<div class="sm-busy"><span class="spin xs"></span>${runStep(st)}</div>`;
   else if (b.running) h += `<div class="sm-busy"><span class="spin xs"></span>${t('wird_neu_berechnet')}</div>`;
+  if ((st.service || {}).automatic === false && !demoOn()) h += `<div><a href="#settings/moneymoney">${t('automatischer_abgleich_ist_aus')}</a></div>`;
   if (m.gaps) h += `<div><a href="#settings/moneymoney">${t('depotstaende_pruefen')}</a></div>`;
   if (m.problem_text) h += `<div><a href="#settings/moneymoney" title="${esc(m.problem_text.text)}">${t('moneymoney_lief_kontor_konnte_nicht')}</a></div>`;
   $('#status-mini').innerHTML = h; spinKeep($('#status-mini'));
