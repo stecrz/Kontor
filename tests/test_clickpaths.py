@@ -603,7 +603,8 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0}
+                      "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
+                      "Zeile beim Einlesen geprüft": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1697,6 +1698,41 @@ class Walk:
         if self.settle():
             self.check()
 
+    def read_line_case(self):
+        """The running line of an answer, fed a random run of its events (as the page gets them): "Liest ein … N %" stands in
+        it exactly while the newest of them is how far the model has read (below 100) -- after a step (a lookup) behind its name,
+        never a figure left over from the step before, once the model writes or the next step begins."""
+        labels = ["Schlägt in der Hilfe nach · Umsätze & Belege", "Liest diese Seite", "Sucht Umsätze · <Miete> \"2026\"", "Rechnet · 1+1"]
+        seq, pct = [], None
+        for _ in range(self.rnd.randint(4, 24)):
+            k = self.rnd.choice(("reading", "reading", "think", "tool", "delta"))
+            if k == "reading":
+                pct = min(100, pct + self.rnd.choice((0, 7, 25, 50, 100))) if pct is not None else self.rnd.choice((0, 3, 40, 100))
+                seq.append({"type": "reading", "pct": pct})
+            else:
+                pct = None
+                seq.append({"type": "think", "text": "x "} if k == "think" else {"type": "delta", "text": "Wort "} if k == "delta"
+                           else {"type": "tool", "label": self.rnd.choice(labels), "kind": "read"})
+        # per event: the line, and the step it names (thoughts before it in the same run, a step last), else ""
+        got = self.js("""seq => { const m = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0}, out = [];
+            for (const ev of seq) {
+              asEvent(m, ev, null, true);
+              let b = m.parts.length; while (b && (m.parts[b - 1].k === 'think' || m.parts[b - 1].k === 'tool')) b--;
+              const run = m.parts.slice(b), last = run[run.length - 1], d = document.createElement('div');
+              if (run.some(p => p.k === 'think')) { d.innerHTML = asSteps(run, 0, b, true, m); out.push([d.querySelector('summary').textContent, last.k === 'tool' ? last.label : '']); }
+              else out.push([asBusy(m), '']);
+            }
+            return out; }""", seq)
+        for ev, (line, step) in zip(seq, got):
+            reading = ev["pct"] if ev["type"] == "reading" and ev["pct"] < 100 else None
+            liest = "Liest ein … %d %%" % reading if reading is not None else ""
+            want = step + (" · " + liest if liest else "") if step else liest
+            if (reading is None and "Liest ein" in line) or (want and not line.endswith(want)):
+                self.problem("die Zeile beim Einlesen stimmt nicht: „%s“ nach %s (erwartet am Ende „%s“)" % (
+                    line[-70:], json.dumps(ev, ensure_ascii=False), want or "keine Prozent"))
+                return
+        self.count["Zeile beim Einlesen geprüft"] += 1
+
     def do_think(self):
         """A question whose thoughts stream in for a few seconds (the panel drawn anew many times a second): its box of thoughts
         unfolds and folds with every click meanwhile -- a press held a moment too, released after the next words came. (A reference
@@ -1737,6 +1773,7 @@ class Walk:
         line = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-think.now summary'))")          # as Claude: time · tokens · what it does
         if line and not re.match(r"^\d+:\d\d(:\d\d)? · (\d[\d.,]* (Token|tokens?) · )?\S", line):
             self.problem("die Zeile, während er nachdenkt, nennt nicht Zeit · Token · was er tut: " + line[:80])
+        self.read_line_case()
         # nobody touched anything for long: what the page asks counts as nothing -- the answer at work neither (Kontor locks after its
         # minutes; the answer goes on locked)
         if self.js("""async () => { const keep = [USER_ACT, window.fetch]; let h = null;

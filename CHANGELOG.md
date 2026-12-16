@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.170 (2026-12-16 02:07)
+- KI-Assistent: nach dem Nachschlagen zeigt die Zeile, wie weit das Modell das Ergebnis einliest
+- KI-Assistent: kein veralteter Prozentwert mehr, sobald das Modell schreibt oder der nächste Schritt beginnt
+
 ## 3.18.169 (2026-12-16 01:56)
 - Entwicklung: Härtungstest auf GitHubs Mac ohne Systemschutz: prüft dort die Flags des laufenden Programms
 

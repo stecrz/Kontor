@@ -11020,7 +11020,9 @@ function asSteps(run, i, j, now, m) {
   const tools = run.filter(p => p.k === 'tool'), last = run[run.length - 1];
   const step = p => `<div class="as-tool ${esc(p.kind || '')}">${esc(p.label || '')}</div>`;
   if (!run.some(p => p.k === 'think')) return `<div class="as-tool ${esc((tools[tools.length - 1] || {}).kind || '')}" data-ex="assistant.steps">${tools.map(p => esc(p.label || '')).join(' · ')}</div>`;
-  const n = run.reduce((a, p) => a + (p.k === 'think' && p.n || 0), 0), what = now && last.k === 'tool' ? esc(last.label || '') : '';
+  // after a step (a lookup): its name -- and while the model reads what it brought (many seconds with a slow model, no token
+  // written meanwhile), how far it has read
+  const n = run.reduce((a, p) => a + (p.k === 'think' && p.n || 0), 0), what = now && last.k === 'tool' ? esc(last.label || '') + (m && m.read != null && m.read < 100 ? ' · ' + t('ki_liest', m.read) : '') : '';
   return `<details class="as-think${now ? ' now' : ''}" data-ex="assistant.steps" data-m="${i}" data-p="${j}"${run[0].open ? ' open' : ''}><summary>${now ? `<span class="spin"></span>${m ? asRunLine(m, what || asBusy(m)) : t('ki_denkt')}`
     : t('ki_gedanken') + (n ? `<span class="as-think-s"> · ${esc(tn('ki_token', n, asN(n)))}</span>` : '')}</summary>`
     + `<div>${run.map(p => p.k === 'tool' ? step(p) : `<p>${asFmt(esc(p.text)).replace(/\n/g, '<br>')}</p>`).join('')}</div></details>`;
@@ -11513,10 +11515,10 @@ async function asPoll(m, job, replay) {
 function asEvent(m, ev, job, old) {
   const last = m.parts[m.parts.length - 1];
   if (ev.type === 'status') m.status = ev.state;
-  else if (ev.type === 'delta') { if (ev.text) m.tok = (m.tok || 0) + 1; if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
-  else if (ev.type === 'think') { m.tok = (m.tok || 0) + 1; if (last && last.k === 'think') { last.text += ev.text; last.n = (last.n || 0) + 1; } else m.parts.push({k: 'think', text: ev.text || '', n: 1}); }          // (one event, one token: llama.cpp sends them one by one)
-  else if (ev.type === 'reading') m.read = ev.pct;          // how far the model has read the request before its first word
-  else if (ev.type === 'tool') m.parts.push({k: 'tool', label: ev.label, kind: ev.kind});
+  else if (ev.type === 'delta') { m.read = null; if (ev.text) m.tok = (m.tok || 0) + 1; if (last && last.k === 'text') last.text += ev.text; else if ((ev.text || '').trim()) m.parts.push({k: 'text', text: ev.text}); }
+  else if (ev.type === 'think') { m.read = null; m.tok = (m.tok || 0) + 1; if (last && last.k === 'think') { last.text += ev.text; last.n = (last.n || 0) + 1; } else m.parts.push({k: 'think', text: ev.text || '', n: 1}); }          // (one event, one token: llama.cpp sends them one by one)
+  else if (ev.type === 'reading') m.read = ev.pct;          // how far the model has read the request before its first word ...
+  else if (ev.type === 'tool') { m.read = null; m.parts.push({k: 'tool', label: ev.label, kind: ev.kind}); }          // (... of each step: none said yet -- not the last step's)
   else if (ev.type === 'ui') { if (!old) asUi(ev); }
   else if (ev.type === 'entry') m.parts.push(Object.assign({}, ev, {k: 'entry'}));
   else if (ev.type === 'chart') m.parts.push(Object.assign({}, ev, {k: 'chart'}));

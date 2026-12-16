@@ -77,7 +77,8 @@ dir das"), "Vergessen: …", "Wieder gemerkt: …", "Nicht gemerkt". "Aus deinen
 what it looked up) before its first word -- shown where there is much to read. While an answer runs, its line reads like "1:20 · 4.500 Token · Denkt nach …":
 how long it has been running (from sending the question, without the time a card waits for the click), the tokens written so far
 (thoughts and answer together -- each takes the same time), and what it is at: "Lädt das Modell …", "Liest ein … 42 %", "Denkt nach …" or
-the lookup under way ("Sucht Umsätze · …"). "Gedanken" (folded; the running line while it thinks) holds what the model weighed and the steps it took, e.g. "Liest die Bilanz ·
+the lookup under way ("Sucht Umsätze · …") -- while the model reads what it brought, with how far ("Schlägt in der Hilfe nach · … ·
+Liest ein … 42 %"; the tokens stand still then: reading writes none). "Gedanken" (folded; the running line while it thinks) holds what the model weighed and the steps it took, e.g. "Liest die Bilanz ·
 Privat"; done, its line names the tokens of these thoughts ("Gedanken · 4.500 Token"). Without thoughts the steps stand as one quiet line. The thoughts are in English, kept short (the model reasons best in it, with
 fewer tokens; each token of thought takes as long as one of the answer); the answer is in Kontor's language. Under the answer, in this order: when it ran, from
 the question being sent to the answer being ready ("heute 14:05–14:32", "gestern 09:10", over midnight both with their day; older

@@ -9349,6 +9349,32 @@ class Browser(unittest.TestCase):
                 label, text, full, short, found = got
                 self.assertTrue(label.startswith(full), label); self.assertNotIn(full + short, label); self.assertNotIn(full + short, text)
                 self.assertIn("Zeile: " + full + "\n", text); self.assertEqual(found, full)
+                # after a step (a lookup): while the model reads what it brought -- many seconds with a slow model, no token written
+                # meanwhile -- the running line says how far, behind the step's name; never a figure left over from the step before
+                line = pg.evaluate("""(() => { const m = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0}, out = [];
+                    const at = () => { const d = document.createElement('div'); d.innerHTML = asSteps(m.parts, 0, 0, true, m); return d.querySelector('summary').textContent.replace(/^[^·]*· (\\d+ Token · )?/, ''); };
+                    asEvent(m, {type: 'reading', pct: 40}, null, true); out.push(asBusy(m));
+                    asEvent(m, {type: 'think', text: 'Ich brauche die Hilfe.'}, null, true); out.push(at());
+                    asEvent(m, {type: 'tool', label: 'Schlägt in der Hilfe nach · Umsätze & Belege', kind: 'read'}, null, true); out.push(at());
+                    asEvent(m, {type: 'reading', pct: 60}, null, true); out.push(at());
+                    asEvent(m, {type: 'reading', pct: 100}, null, true); out.push(at());
+                    asEvent(m, {type: 'tool', label: 'Liest diese Seite', kind: 'read'}, null, true); out.push(at());
+                    asEvent(m, {type: 'reading', pct: 30}, null, true); asEvent(m, {type: 'think', text: 'Gut.'}, null, true); out.push(at());
+                    return out; })()""")
+                self.assertEqual(line, ["Liest ein … 40 %", "Denkt nach …", "Schlägt in der Hilfe nach · Umsätze & Belege",
+                                        "Schlägt in der Hilfe nach · Umsätze & Belege · Liest ein … 60 %", "Schlägt in der Hilfe nach · Umsätze & Belege",
+                                        "Liest diese Seite", "Denkt nach …"])
+                with open(slow, "w"):                                       # a model that reads slowly: every request read from its start
+                    pass
+                try:
+                    pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in"); until(pg, "!AS.busy", 30)
+                    pg.evaluate("AS.refs = []; asRefsDraw()")                  # (the question alone: no reference left from above)
+                    pg.fill("#as-in", 'ponder search_help {"query": "Konten"}'); pg.keyboard.press("Enter")
+                    until(pg, "/^\\d+:\\d\\d · (\\d+ Token · )?Schlägt in der Hilfe nach · Konten · Liest ein … \\d+ %$/.test(((document.querySelector('#as-body .as-msg:last-child .as-think.now summary') || {}).textContent || '').trim())", 20)
+                    until(pg, "!AS.busy", 30)
+                    self.assertNotIn("Liest ein", pg.inner_text("#as-body .as-msg:last-child .as-think summary"))          # done: "Gedanken"
+                finally:
+                    os.remove(slow)
                 # switched off: a figure can still be copied and a chart printed, nothing to ask
                 pg.goto(url + "#overview"); pg.wait_for_selector("#main .ov-card .ov-plot"); pg.evaluate("asDrawnWait()")
                 pg.evaluate("AS.st.settings.enabled = false")
