@@ -233,6 +233,11 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
   const want = umsColsShown().map(c => c.k), hl = document.querySelector('.ums-hits');
   if (hl && /€|\bEUR\b/.test(hl.textContent)) out.push('Trefferzeile mit Summe: ' + hl.textContent.trim().slice(0, 80));          // no sum of the matches there (3.18.50)
+  if (hl) { const k = hl.querySelector('.uh-k'), x = hl.querySelector('#uf-chip-x'), noun = s => s.replace(/[\d.,\s]/g, '');          // "N Umsätze", with a filter "N Suchergebnisse" -- no "?"; "Filter aufheben" right beside the count
+    const want = ufSet(S.uf) ? tn('n_suchergebnisse', UMS.hits, F0(UMS.hits)) : tn('n_umsaetze_f', UMS.hits, F0(UMS.hits));
+    if (k && noun(k.textContent) !== noun(want)) out.push('Trefferzeile „' + k.textContent.trim() + '“ statt „' + want + '“');
+    if (hl.querySelector('.hq')) out.push('„?“ in der Trefferzeile');
+    if (k && x && x.getClientRects().length) { const a = k.getBoundingClientRect(), b = x.getBoundingClientRect(); if (Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 6 && b.left - a.right > 24) out.push('„Filter aufheben“ ' + Math.round(b.left - a.right) + ' px neben der Zahl'); } }
   if (hl) hl.querySelectorAll('.uh-k').forEach(k => { if (new Set([...k.getClientRects()].map(r => Math.round(r.top))).size > 1) out.push('Trefferzahl umbrochen: ' + k.textContent.trim().slice(0, 60)); });          // never broken inside (3.18.55)
   if (th.join() !== want.join()) out.push('Spalten ' + th.join(', ') + ' statt ' + want.join(', '));
   if (!['date', 'name', 'amount'].every(k => th.includes(k))) out.push('ohne Datum, Name oder Betrag: ' + th.join(', '));

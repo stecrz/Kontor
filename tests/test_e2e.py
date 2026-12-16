@@ -14638,7 +14638,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(dep().get("2026"), 41000.5)
                 # --- Umsätze: the count without a manual, the search field's hint whole
                 hits = pg.inner_text(".ums-hits")
-                self.assertRegex(hits, r"^\d+ Treffer von \d+ Umsätzen\s*\?$")          # without the hits' sum (3.18.50)
+                self.assertRegex(hits, r"^[\d.]+ Umsätze$")          # without the hits' sum (3.18.50) and without a "?"
                 self.assertTrue(pg.evaluate("(() => { const q = document.querySelector('#uf-q'); return textW(q.placeholder, parseFloat(getComputedStyle(q).fontSize)) < q.clientWidth - 20; })()"))
                 # (the choice of expenses or income stands in the amount filter's panel, shut here: its text as written, not as seen)
                 self.assertEqual(pg.evaluate("document.querySelector('.uf-filters .seg button').textContent.trim()"), "Alle")
@@ -14738,7 +14738,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertTrue(pg.evaluate(in_view, "#ums-table")); self.assertTrue(pg.evaluate(with_head, "#ums-table"))
                 # (the account no column of its own at the iPhone, unless chosen: below the name)
                 self.assertEqual(pg.evaluate("[!!document.querySelector('#ums-table td.ums-acc'), getComputedStyle(document.querySelector('#ums-table .ums-acc-m')).display]"), [False, "block"])
-                self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.ums-hits .nw'), q = n.querySelector('.hq'); return !!q && n.getClientRects().length === 1; })()"))          # the "?" with the last word
+                self.assertTrue(pg.evaluate("(() => { const n = document.querySelector('.ums-hits .uh-k'); return !document.querySelector('.ums-hits .hq') && n.getClientRects().length === 1; })()"))          # the count in one line, no "?"
                 # --- Auto-Buchungen: the kind below the account, the amount in view -- in both lists
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".bk-made tbody tr"); quiet(pg)
                 self.assertTrue(pg.evaluate(in_view, "[data-ex='bookings.list'] .bk-table")); self.assertTrue(pg.evaluate(in_view, ".bk-made .bk-table")); self.assertTrue(pg.evaluate(with_head, ".bk-made .bk-table"))
@@ -14901,9 +14901,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertIn("Oct ’26", main); self.assertIsNone(re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d\d\b", main)); self.assertIsNone(re.search(r"\d %", main))
                 # --- Umsätze: all found, then one; the sidebar's entries each on one line
                 pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^([\d,]+) of \1 transactions\s*\?$")          # without the hits' sum (3.18.50)
-                pg.fill("#uf-q", '"38.000,00"'); until(pg, "UMS.hits === 1 && /^1 of /.test(document.querySelector('.ums-hits').textContent)")          # in quotes: the words of a text (3.18.4: with decimals alone, the amount)
-                self.assertRegex(pg.inner_text(".ums-hits"), r"^1 of [\d,]+ transactions\s*\?$")
+                self.assertRegex(pg.inner_text(".ums-hits"), r"^[\d,]+ transactions$")          # without the hits' sum (3.18.50); no filter: no "Clear filters"
+                pg.fill("#uf-q", '"38.000,00"'); until(pg, "UMS.hits === 1 && /^1 result$/.test(document.querySelector('.ums-hits .uh-k').textContent)")          # in quotes: the words of a text (3.18.4: with decimals alone, the amount)
+                self.assertEqual(pg.inner_text(".ums-hits #uf-chip-x"), "Clear filters")
                 hs = pg.evaluate("[...document.querySelectorAll('#nav a')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))")
                 self.assertEqual(len(set(hs)), 1, hs); self.assertEqual(pg.inner_text("#nav a[href='#transactions'] span"), "Transactions")
                 self.assertEqual(pg.evaluate("document.querySelector('#page-title .pt').textContent"), "Transactions & receipts")

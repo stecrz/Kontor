@@ -23,7 +23,7 @@ line of its own as wide as the filters (iPhone: the search on top). Search (ever
 purpose, Umsatzart (booking text), MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
 ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
 out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
-number in the text); "Filter aufheben" (beside the matches below, shown while a filter is set or an account is chosen) clears every filter and the account
+number in the text); "Filter aufheben" (right beside the count below, shown while a filter is set or an account is chosen) clears every filter and the account
 chosen, not the Bereich. Below, only when there is any: a chip
 "Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked elsewhere (a cash flow figure, unclear
 transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the figure clicked also counted
@@ -50,7 +50,7 @@ Regeln → Cashflow-Positionen – as counted there, without pending transaction
 aufheben". "Nur ohne Kategorie": only transactions that need a category and have none – transfers between own accounts and accounts
 that need no category are left out; together with categories: those or none.
 
-## transactions.chart — Kontostand
+## transactions.chart — Diagramm
 The balance at the end of every day of the period, of the accounts the list shows by area and account (the chosen account, a group's
 accounts, or all of the area) – the search, the categories, in/out and "Ohne Beleg"/"Mit Beleg" do not change it. Counted as the column Saldo:
 today's balance less every booked transaction after the day, to the cent; pending ones do not count. The line stays level until
@@ -63,11 +63,12 @@ history, Kontor's monthly record) and today; in between the last one stands. Ano
 what its entered balances add. Hover or touch: the date and the balance that evening. "ohne …":
 accounts left out, never estimated – an account in another currency than the rest (several currencies are never added; alone, an
 account in another currency is shown in it), and beside other accounts a depot whose value is unknown for part of the days
-("Stand erst ab …": its first known month; alone, the chart starts after it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading hides
+("Stand erst ab …": its first known month; alone, the chart starts after it). "Kein taggenauer Kontostand für diese Auswahl" or "Keine Tage in diesem Zeitraum": nothing to draw. The heading ("Diagramm") hides
 or shows the chart; kept on this device.
 
-## transactions.hits — Treffer
-"N Treffer … von M Umsätzen": N = transactions matching all filters; M = all transactions Kontor has read. The list
+## transactions.hits — Umsätze, Suchergebnisse
+"N Umsätze" – with a filter set (transactions.filters; an area alone is none) "N Suchergebnisse": N = transactions matching all
+filters. Right beside it "Filter aufheben" while a filter is set or an account is chosen. The list
 (transactions.table) holds all N in the order chosen: it is as tall as all of them (its scroll bar reaches each), its rows are
 loaded from Kontor as they come into view (a grey bar: a row still loading – the Mac out of reach: asked for again after a
 pause), all equally tall; on a wide screen it fills the window below the filters and the chart and scrolls in its own frame, on

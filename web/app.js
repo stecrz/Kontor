@@ -312,7 +312,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_zeile: t('h_ums_zeile'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -463,7 +463,7 @@ $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_zeile: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -7274,12 +7274,11 @@ function openByHand(fill = null) {
   };
   setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
 }
-// "N Treffer von M Umsätzen" without a break inside -- the buttons beside it stay in one row as long as the count fits; the "?"
-// with the last word
+// "N Umsätze", with a filter set "N Suchergebnisse" -- the count never breaks inside; "Filter aufheben" right beside it
 function umsHits() {          // the matches of all (how many rows are on the page says the list itself: it loads more as it is scrolled)
-  const [a, b] = tn('treffer_von_umsaetzen', UMS.total, F0(UMS.total), F0(UMS.hits), '\u0001').split('\u0001');
-  const parts = [a, b].filter(x => x.trim());
-  return `<span class="uh-k">${parts.map((x, i) => (/^\s/.test(x) ? ' ' : '') + (i === parts.length - 1 ? hqEnd(x, 'ums_zeile') : esc(x.trim()))).join('')}</span>`;
+  const set = ufSet(S.uf);
+  return `<span class="uh-k">${esc(set ? tn('n_suchergebnisse', UMS.hits, F0(UMS.hits)) : tn('n_umsaetze_f', UMS.hits, F0(UMS.hits)))}</span>`
+    + (set ? `<button id="uf-chip-x" class="ghost small uh-x">${t('uf_filter_aufheben')}</button>` : '');
 }
 const sumLine = (sum, other) => [sum || !Object.keys(other || {}).length ? `${F(sum)} €` : '', ...Object.entries(other || {}).map(([c, v]) => `${esc(c)} ${F(v)}`)].filter(Boolean).join(' · ');
 // the list beside the transactions: as wide as dragged at its edge, hidden when dragged to the left (or a double click on the edge);
@@ -7369,7 +7368,7 @@ function ucBlock() {
   const on = ucOn(), r = UC.data;
   const out = on && r && r.left_out && r.left_out.length ? r.left_out.map(x => `${esc(x.name)} (${esc(ucWhy(x))})`).join(', ') : '';
   const empty = on && r && !r.start ? `<div class="uc-empty small muted">${t(r.counted ? 'uc_leer_zeitraum' : 'uc_leer')}</div>` : '';
-  return `<div class="ums-chart${on ? '' : ' off'}" data-ex="transactions.chart"><div class="uc-head"><button class="uc-tog" id="uc-toggle" aria-expanded="${on}" aria-controls="uc-plot" title="${esc(t(on ? 'uc_ausblenden' : 'uc_einblenden'))}"><span class="uc-disc" aria-hidden="true"></span>${t('uc_titel')}</button>${hq('ums_verlauf')}${out ? `<span class="small muted uc-out">${t('uc_ohne', out)}</span>` : ''}</div>`
+  return `<div class="ums-chart${on ? '' : ' off'}" data-ex="transactions.chart"><div class="uc-head"><button class="uc-tog" id="uc-toggle" aria-expanded="${on}" aria-controls="uc-plot" title="${esc(t(on ? 'uc_ausblenden' : 'uc_einblenden'))}"><span class="uc-disc" aria-hidden="true"></span>${t('uc_diagramm')}</button>${hq('ums_verlauf')}${out ? `<span class="small muted uc-out">${t('uc_ohne', out)}</span>` : ''}</div>`
     + (on ? `<div class="uc-plot" id="uc-plot">${empty || `<svg class="uc-svg" id="uc-svg" role="img" aria-label="${esc(t('uc_titel'))}"></svg>`}</div>` : '') + '</div>';
 }
 const ucDay = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
@@ -7531,7 +7530,7 @@ async function vUmsaetze() {
     + (f.est ? `<span class="small muted">${t('uf_ohne_geschaetzte')}</span>` : '');
   let h = `<div class="ums-layout${side.hidden ? ' ua-hidden' : ''}" style="--ua-w:${side.w}px">${umsAccounts()}${uaSplit(side)}<div class="ums-body"><div class="uf-filters" data-ex="transactions.filters">${ufBar(f)}
   ${ext ? `<div class="toolbar uf-ext">${ext}</div>` : ''}</div>${ucBlock()}
-  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span>${ufSet(f) ? `<button id="uf-chip-x" class="ghost small">${t('uf_filter_aufheben')}</button>` : ''}<span class="sp"></span>
+  <div class="toolbar ums-tools"><span class="muted small ums-hits" data-ex="transactions.hits">${umsHits()}</span><span class="sp"></span>
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     ${umsColsPop()}</div>`;          // (the exports: of the selection, in its bar)

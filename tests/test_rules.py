@@ -803,13 +803,15 @@ class CatalogTests(unittest.TestCase):
         def tn(k, lang, n, *a):          # as tn() in app.js
             f = cat[k][lang].split("|"); s = f[0] if len(f) == 1 or n == 1 else f[1]; v = [n, *a]
             return re.sub(r"\{(\d+)\}", lambda m: str(v[int(m.group(1))]), s)
-        self.assertEqual((tn("treffer_von_umsaetzen", 1, 379, "379", "1", ""), tn("treffer_von_umsaetzen", 1, 1, "1", "1", "")), ("1 of 379 transactions", "1 of 1 transaction"))
-        self.assertEqual((tn("treffer_von_umsaetzen", 0, 379, "379", "1", ""), tn("treffer_von_umsaetzen", 0, 1, "1", "1", "")), ("1 Treffer von 379 Umsätzen", "1 Treffer von 1 Umsatz"))
+        self.assertEqual((tn("n_umsaetze_f", 1, 5000, "5,000"), tn("n_umsaetze_f", 1, 1, "1"), tn("n_suchergebnisse", 1, 2, "2"), tn("n_suchergebnisse", 1, 1, "1")),
+                         ("5,000 transactions", "1 transaction", "2 results", "1 result"))
+        self.assertEqual((tn("n_umsaetze_f", 0, 5000, "5.000"), tn("n_umsaetze_f", 0, 1, "1"), tn("n_suchergebnisse", 0, 0, "0"), tn("n_suchergebnisse", 0, 1, "1")),
+                         ("5.000 Umsätze", "1 Umsatz", "0 Suchergebnisse", "1 Suchergebnis"))
         self.assertEqual(tn("kz_sicher", 1, 1, "1", "0", 0), "0 of 1 transaction categorised · 0% of the amount")
         self.assertEqual(tn("kz_sicher", 0, 1, "1", "0", 0), "0 von 1 Umsatz sicher zugeordnet · 0 % des Betrags")
         self.assertEqual((tn("n_ausgaben_ohne_beleg", 1, 1, "2026"), tn("n_ausgaben_ohne_beleg", 1, 89, "2026")), ("1 expense in 2026 without a receipt", "89 expenses in 2026 without a receipt"))
         self.assertEqual(tn("n_ausgaben_ohne_beleg", 0, 1, "2026"), "1 Ausgabe 2026 ohne Beleg")
-        self.assertIn("tn('treffer_von_umsaetzen', UMS.total,", js); self.assertIn("tn('kz_sicher', n,", js); self.assertIn("tn('n_ausgaben_ohne_beleg', ob.hits, yr)", js)
+        self.assertIn("tn('n_suchergebnisse', UMS.hits, F0(UMS.hits)) : tn('n_umsaetze_f', UMS.hits, F0(UMS.hits))", js); self.assertIn("tn('kz_sicher', n,", js); self.assertIn("tn('n_ausgaben_ohne_beleg', ob.hits, yr)", js)
         en = {k: v[1] for k, v in cat.items()}
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"\b[Tt]ak(e|en|es|ing) over\b|\bhits\b|articipation|[Mm]oves? between accounts", v)), [])
         self.assertEqual((en["uebernehmen"], en["uebernehmen_import"], en["verlauf_aus_mm_h"]), ("Apply", "Import", "Import from MoneyMoney"))

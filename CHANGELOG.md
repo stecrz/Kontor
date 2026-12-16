@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.171 (2026-12-16 02:20)
+- Umsätze & Belege: über der Liste „N Umsätze“ bzw. mit Filter „N Suchergebnisse“, „Filter aufheben“ direkt daneben
+- Umsätze & Belege: Schalter des Diagramms heißt „Diagramm“
+
 ## 3.18.170 (2026-12-16 02:07)
 - KI-Assistent: nach dem Nachschlagen zeigt die Zeile, wie weit das Modell das Ergebnis einliest
 - KI-Assistent: kein veralteter Prozentwert mehr, sobald das Modell schreibt oder der nächste Schritt beginnt

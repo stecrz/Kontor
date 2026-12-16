@@ -1357,6 +1357,11 @@ anhängen – nie löschen.
   zeigen können – verständlich und ohne mehr Platz. Umgesetzt als ein Knopf, der durchschaltet: ein Klick „Ohne Beleg“, ein zweiter
   „Mit Beleg“, ein dritter wieder alle; Wort, Zustand und Tooltip sagen, was gilt und was der nächste Klick tut; der Assistent kann
   die Liste ebenso zeigen. (umgesetzt in 3.18.168)
+- **Umsätze & Belege: Trefferzeile, „Filter aufheben“, „Diagramm“** (Nutzer, 2026-12-16): „Filter aufheben“ stand mitten über der
+  Tabelle (Zahl und Leerraum teilten sich die Breite). Jetzt steht über der Liste nur „N Umsätze“, mit gesetztem Filter
+  „N Suchergebnisse“ – ohne „von M Umsätzen“ und ohne „?“ (Zeile, Sortieren und Ziehen erklärt die Hilfe) – und „Filter aufheben“
+  direkt daneben. Der Schalter des Diagramms heißt „Diagramm“ statt „Kontostand“. Ersetzt „N Treffer von M Umsätzen“. Verworfen: den
+  Knopf rechts in die Zeile des Diagramms zu setzen – der Nutzer fand neben der Zahl besser. (umgesetzt in 3.18.171)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit
