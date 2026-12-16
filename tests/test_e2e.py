@@ -13264,11 +13264,17 @@ class PageLogicBrowserTest(unittest.TestCase):
                 until(pg, "!!document.querySelector('#main .loading.over')")
                 self.assertEqual(pg.evaluate("[document.querySelector('#main').classList.contains('busy'), !!document.querySelector('#ums-table'), document.querySelector('#main .loading.over').innerText.split('\\n')[0].trim(), getComputedStyle(document.querySelector('#main > :first-child')).pointerEvents]"),
                                  [True, True, "Umsätze & Belege wird geladen …", "none"])
+                # the note under the line in its middle (it stood at the left edge of a .note's 980 px)
+                mid = """sel => { const l = document.querySelector(sel), n = l.querySelector('.note'), sp = l.querySelector('.spin'), r = document.createRange();
+                    r.selectNodeContents(sp.nextSibling); const a = sp.getBoundingClientRect().left, z = r.getBoundingClientRect().right, nb = n.getBoundingClientRect();
+                    return Math.round(Math.abs((a + z) / 2 - (nb.left + nb.right) / 2)); }"""
+                self.assertLessEqual(pg.evaluate(mid, "#main .loading.over"), 6)
                 pg.evaluate("window.__r"); until(pg, "!document.querySelector('#main .loading') && !!document.querySelector('#ums-table')")
                 self.assertEqual(pg.evaluate("[document.querySelector('#main').classList.contains('busy'), document.querySelectorAll('#main .loading').length]"), [False, 0])
                 pg.evaluate("location.hash = '#categories'"); until(pg, "S.tab === 'categories' && !document.querySelector('#main .loading')"); quiet(pg)
                 pg.evaluate("location.hash = '#transactions'"); until(pg, "!!document.querySelector('#main > .loading:not(.over)')")
                 self.assertFalse(pg.evaluate("!!document.querySelector('#ums-table') || document.querySelector('#main').classList.contains('busy')"))
+                self.assertLessEqual(pg.evaluate(mid, "#main > .loading:not(.over)"), 6)          # (on a page as wide as the window: 68 px left)
                 until(pg, "!!document.querySelector('#ums-table') && !document.querySelector('#main .loading')")
                 pg.evaluate("() => { api = window.__slowApi; }"); quiet(pg)          # (a function returned would be called)
                 # in parts (here of 5 rows): the rows in view and just beyond them loaded, not all; the table as tall as all of them;

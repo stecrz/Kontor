@@ -399,7 +399,7 @@ SNAP = r"""(root => {
 
 # layout of what is on screen now: sideways, outside the window, cut off, spilling, covered
 LAYOUT = r"""(() => {
-  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: [], ragged: []};
+  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: [], ragged: [], offcenter: []};
   const de = document.documentElement, vw = de.clientWidth, vh = de.clientHeight;
   const CS = new Map(), cs = el => { let s = CS.get(el); if (!s) { s = getComputedStyle(el); CS.set(el, s); } return s; };
   const shown = el => el.checkVisibility ? el.checkVisibility({opacityProperty: true, visibilityProperty: true}) && el.getClientRects().length > 0 : el.getClientRects().length > 0;
@@ -528,6 +528,16 @@ LAYOUT = r"""(() => {
   edge('.kd-list .kd-row:not(.kd-other-row) > .kd-c', 'left');          // ... the categories after their choices and percentages in one column
   // 8. Kategorisieren (Offen, Auffällig): each group's head line -- count, sum and "Umsätze" each in one column down the page
   for (const q of ['.kz-head .kz-count', '.kz-head .kz-sum', '.kz-head > button']) edge(q, 'right');
+  // 9. a centred text in the middle: a block in a centred block, narrower than it (a .note's max-width), stands in its middle too --
+  // not at its left edge with the text centred only in itself (the note under "... wird geladen" stood left of its line)
+  for (const el of document.querySelectorAll('body *')) {
+    const p = el.parentElement, s = cs(el);
+    if (!p || s.display !== 'block' || s.textAlign !== 'center' || s.float !== 'none' || !['static', 'relative'].includes(s.position)) continue;
+    const ps = cs(p); if (!['block', 'flow-root'].includes(ps.display) || ps.textAlign !== 'center' || !(el.innerText || '').trim() || !shown(el)) continue;
+    const b = p.getBoundingClientRect(), r = el.getBoundingClientRect(), bl = parseFloat(ps.borderLeftWidth), br = parseFloat(ps.borderRightWidth);
+    const l = b.left + bl + parseFloat(ps.paddingLeft), rt = b.right - br - parseFloat(ps.paddingRight) - (p.offsetWidth - p.clientWidth - bl - br);          // (less its scroll bar)
+    if (r.width < rt - l - 2 && Math.abs((r.left - l) - (rt - r.right)) > 2) out.offcenter.push(desc(el) + ' „' + words(el) + '“: ' + Math.round(r.left - l) + ' | ' + Math.round(rt - r.right) + ' px');
+  }
   return out;
 })()"""
 
@@ -779,6 +789,8 @@ class Walk:
             self.problem("ohne Hand: %s" % x)
         for x in r["ragged"][:3]:
             self.problem("Auffällig nicht in einer Linie: %s" % x)
+        for x in r["offcenter"][:3]:
+            self.problem("nicht mittig: %s" % x)
         got = self.js(UMS_TABLE)
         if got:          # its room changing just now (a side window sliding in or out): the table follows in the next frame -- looked at once more (a night, 3.18.40)
             self.pg.wait_for_timeout(400)
@@ -2707,6 +2719,29 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(len(ragged), 3, ragged)
         self.assertIn(".kz-count", ragged[0]); self.assertIn(".kz-sum", ragged[1]); self.assertIn("button", ragged[2])
         self.assertEqual(lined, [])
+
+    def test_finds_a_centred_text_off_centre(self):
+        """A text centred in a block narrower than its centred box (a .note's max-width) at that box's left edge is found --
+        the note under "... wird geladen" stood left of its line; in the middle (margin auto), as wide as the box, left-aligned,
+        flex or beside a scroll bar it is not."""
+        sync_playwright = TT._playwright()
+        box = '<div style="text-align:center;padding:20px;width:1000px{1}">{0}</div>'
+        page = ('<html><body style="margin:0;font:14px sans-serif">'
+                + box.format('<span>Seite wird geladen …</span><div id="off" style="max-width:600px">Der Dienst antwortet noch nicht.</div>', "")
+                + box.format('<div style="max-width:600px;margin:0 auto">in der Mitte</div><div>so breit wie der Kasten</div>', "")
+                + box.format('<div style="max-width:600px;text-align:left">links, wie gewollt</div>', "")
+                + box.format('<div style="max-width:600px;margin:0 auto">neben der Leiste</div><div style="height:400px"></div>', ";height:100px;overflow-y:scroll")
+                + '<div style="display:flex;justify-content:center;text-align:center;width:1000px"><div style="max-width:600px">im Flex</div></div>'
+                + '</body></html>')
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1100, "height": 900})
+            pg.set_content(page)
+            off = pg.evaluate(LAYOUT)["offcenter"]
+            pg.evaluate("document.getElementById('off').style.margin = '0 auto'")
+            mid = pg.evaluate(LAYOUT)["offcenter"]
+            b.close()
+        self.assertEqual(len(off), 1, off); self.assertIn("div#off „Der Dienst antwortet noch nich“: 0 | 400 px", off[0])
+        self.assertEqual(mid, [])
 
     def test_a_cell_beyond_its_scrolled_edge_is_not_free(self):
         """A table's cell scrolled sideways beyond its box's edge, its middle on the card around it: not free to click -- in view

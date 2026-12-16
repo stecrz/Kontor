@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.179 (2026-12-16 19:20)
+- Oberfläche: Hinweis beim Laden einer Seite mittig unter der Zeile
+- Entwicklung: Nachtlauf prüft zentrierte Texte auf Mittigkeit
+
 ## 3.18.178 (2026-12-16 07:16)
 - Kategorisieren: Betragsgrenze zählt nur bei klar getrennten Beträgen – kein zufälliges „sicher“ bei Händlern für alles
 - Filter: Knopf unter der oberen Leiste wird beim Öffnen hervorgeholt
