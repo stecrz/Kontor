@@ -7559,6 +7559,14 @@ function txDetails(x) {
   if (x.comment) rows.push([t('kommentar_mm'), `<span class="pre">${esc(x.comment)}</span>`]);
   return rows.map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
 }
+// a booking clicked in the list: its side panel -- another one shown meanwhile: this one in its place at once (the press does not
+// close it first); the one shown: closed, but not by the second click of a double click
+function umsOpen(id, e) {
+  const open = $('#drawer').classList.contains('open');
+  if (open && DRW.key === 'tx:' + id) { if (!(e && e.detail > 1)) closeDrawer(); return; }
+  if (open && drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
+  openDrawer(id);
+}
 async function openDrawer(txId) {
   // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
   const u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
@@ -7656,7 +7664,7 @@ async function openSelDrawer() {
 }
 function closeDrawer() { $('#drawer').classList.remove('open'); DRW.key = null; }
 // which drawer is open; a click on the row that opened it closes it (the click outside closes it first -- it must not reopen)
-const DRW = {key: null, closed: null, src: null, shown: null, key2: null};
+const DRW = {key: null, closed: null, src: null, shown: null, key2: null, away: null};          // away: the panel pressed beside (closed as the press ends)
 // The side panel stands beside the page, like an inspector on the Mac: the page makes room for it whenever it is open (a window too
 // narrow for both: it lies over the page -- CSS). The figure behind it is marked while it is open and stays in view; a row that
 // stands for one thing (data-dr-row: a booking) is marked whole, whichever of its cells was clicked -- the panel is about all of it.
@@ -10215,7 +10223,7 @@ function bind(main) {
       if (e.target.closest('.add-beleg')) return pickFiles(id, false);
       if ((e.shiftKey || cmdOf(e)) && !e.target.closest('button,a')) { e.preventDefault(); const sh = e.shiftKey; return setTimeout(() => umsPick(id, sh)); }          // several at once (a box clicked so: not ticked by itself -- the browser puts it back only after the click, so the selection after that)
       const box = !e.target.matches('input.sel') && e.target.closest('td.c-sel') && $('input.sel', tr); if (box) return box.click();          // the checkbox's column: as its box, wherever in it
-      if (!e.target.closest('input,button,a')) { SELA.id = id; openDrawer(id); } });
+      if (!e.target.closest('input,button,a')) { SELA.id = id; umsOpen(id, e); } });
     rows.addEventListener('mousedown', e => { if (e.shiftKey && rowOf(e)) e.preventDefault(); });          // (⇧-click: no text marked)
     rows.addEventListener('change', e => { const tr = rowOf(e); if (!tr || !e.target.matches('input.sel')) return; const id = +tr.dataset.id, was = S.sel.size;
       if (e.target.checked) S.sel.add(id); else S.sel.delete(id); SELA.id = id; selChanged(was, false); });
@@ -12634,14 +12642,22 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && (REC.on ||
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#drawer').classList.contains('open') && !(drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen')))) closeDrawer(); });
 // Klick neben das Seitenfenster schliesst es (bei ungespeicherten Eingaben erst nach Rueckfrage)
 // (only the click of that same press keeps it closed -- a new press on the row opens it again, however soon: the night's click
-// paths found it, 3.17.80)
+// paths found it, 3.17.80). Closed as the press ends, not as it begins: the page widens as the panel goes and moves what stood
+// under the pointer -- the click then belonged to no figure, and another one clicked opened nothing.
+const drawerAway = () => { const key = DRW.key; closeDrawer(); DRW.closed = key ? {key, t: Date.now()} : null; };
 document.addEventListener('pointerdown', e => {
+  DRW.away = null;
   const dr = $('#drawer'); if (!dr.classList.contains('open')) { DRW.closed = null; return; }
   if (dr.contains(e.target) || e.target.closest('#toast, .dlg-back')) return;
   if ((e.shiftKey || cmdOf(e)) && e.target.closest('#ums-rows tr[data-id]') && !e.target.closest('.add-beleg')) return;          // several rows chosen: it shows them (umsPick)
-  if (drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
-  const key = DRW.key; closeDrawer(); DRW.closed = key ? {key, t: Date.now()} : null;
+  if (e.target.closest('#ums-rows tr[data-id]') && !e.target.closest('input, button, a, td.c-sel')) return;          // a booking: its click shows it in the panel, the one shown closes it (umsOpen)
+  if (drawerDirty()) { if (confirm(t('ungespeicherte_aenderungen_verwerfen'))) drawerAway(); return; }          // (the question took the press)
+  DRW.away = DRW.key || '';
 });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => {          // (a finger that scrolls: cancelled -- closed too)
+  const k = DRW.away; DRW.away = null;
+  if (k !== null && $('#drawer').classList.contains('open') && (DRW.key || '') === k) drawerAway();          // (another panel opened by the press itself: stays)
+}, true);
 document.addEventListener('keydown', () => { if (!$('#drawer').classList.contains('open')) DRW.closed = null; }, true);   // (Enter on the row: as a new press)
 try { const s = JSON.parse(LS.get('kontor.ui') || '{}'); Object.assign(S, {plan: s.plan !== false, real: !!s.real, realB: !!s.realB, area: s.area || null}); } catch (e) {}
 S.uf.entity = umsAreaKept();

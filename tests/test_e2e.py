@@ -12782,6 +12782,64 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_another_transaction_while_one_is_shown(self):
+        """A booking shown in the side panel, another one clicked: that one shown at once -- the panel never closed in between
+        (a press that closed it first widened the page, the rows moved under the pointer and the click opened nothing); the one
+        shown clicked again: closed, once more: open; a double click on it: it stays; its box, the press beside the panel: closed.
+        Pressed as a hand does, the button held a moment."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-rows tr[data-id]"); quiet(pg)
+                row = lambda i: "#ums-rows tr[data-i='%d']" % i
+                rid = lambda i: pg.evaluate("i => UV.rows.get(i).id", i)
+                shown = lambda: pg.evaluate("[document.querySelector('#drawer').classList.contains('open'), DRW.key]")
+                pg.evaluate("""window.SHUT = 0; new MutationObserver(() => { if (!document.querySelector('#drawer').classList.contains('open')) SHUT++; })
+                    .observe(document.querySelector('#drawer'), {attributes: true, attributeFilter: ['class']})""")
+
+                def hand(i, col="td.c-name"):          # down, a moment, up -- where the cell stood when pressed (the row shown scrolled into view first)
+                    pg.wait_for_timeout(700); bb = pg.locator(row(i) + " " + col).bounding_box()
+                    pg.mouse.move(bb["x"] + 8, bb["y"] + bb["height"] / 2); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.up()
+                hand(2); until(pg, "DRW.key === 'tx:%d' && !!document.querySelector('#drawer.open [data-ex=\"transactions.detail\"]')" % rid(2)); quiet(pg)
+                self.assertTrue(pg.evaluate("document.body.classList.contains('dock')"))          # (the page made room for it)
+                for i in (9, 4, 12):          # another one, below and above: shown in its place, never closed meanwhile
+                    hand(i); until(pg, "DRW.key === 'tx:%d'" % rid(i)); quiet(pg)
+                    self.assertEqual(shown(), [True, "tx:%d" % rid(i)])
+                    self.assertIn(pg.evaluate("i => UV.rows.get(i).name", i), pg.inner_text("#drawer h2"))
+                    self.assertEqual(pg.evaluate("[...document.querySelectorAll('.dr-src')].map(r => +r.dataset.id)"), [rid(i)])          # (its row marked, only it)
+                self.assertEqual(pg.evaluate("SHUT"), 0)
+                # the one shown, again: closed -- it stays so; once more: open
+                hand(12); pg.wait_for_timeout(500); self.assertEqual(shown(), [False, None])
+                hand(12); until(pg, "DRW.key === 'tx:%d' && document.querySelector('#drawer').classList.contains('open')" % rid(12)); quiet(pg)
+                # a double click on it: one wish -- it stays open; on another: that one
+                pg.dblclick(row(12) + " td.c-name"); pg.wait_for_timeout(400); self.assertEqual(shown(), [True, "tx:%d" % rid(12)])
+                pg.dblclick(row(3) + " td.c-name"); until(pg, "DRW.key === 'tx:%d'" % rid(3)); pg.wait_for_timeout(400); self.assertEqual(shown(), [True, "tx:%d" % rid(3)])
+                # Enter on a cell of another row: that one; on the one shown: closed
+                pg.focus(row(6) + " td.c-name"); pg.keyboard.press("Enter"); until(pg, "DRW.key === 'tx:%d'" % rid(6)); quiet(pg)
+                pg.keyboard.press("Enter"); pg.wait_for_timeout(400); self.assertEqual(shown(), [False, None])
+                # a row's box: chosen, the panel closed (not the selection's)
+                hand(6); until(pg, "DRW.key === 'tx:%d'" % rid(6)); quiet(pg)
+                pg.click(row(7) + " input.sel"); until(pg, "S.sel.size === 1"); quiet(pg)
+                self.assertEqual(shown(), [False, None]); pg.click(row(7) + " input.sel"); until(pg, "S.sel.size === 0"); quiet(pg)
+                # beside it, held a moment: closed when let go; the click on the row after it: open at once
+                hand(5); until(pg, "DRW.key === 'tx:%d'" % rid(5)); quiet(pg)
+                bb = pg.locator("#page-title").bounding_box(); pg.mouse.move(bb["x"] + 4, bb["y"] + 4); pg.mouse.down()
+                pg.wait_for_timeout(150); self.assertEqual(shown()[0], True); pg.mouse.up(); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                hand(5); until(pg, "DRW.key === 'tx:%d' && document.querySelector('#drawer').classList.contains('open')" % rid(5))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of

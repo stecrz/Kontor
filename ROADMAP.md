@@ -1368,6 +1368,11 @@ anhängen – nie löschen.
   „N Suchergebnisse“ – ohne „von M Umsätzen“ und ohne „?“ (Zeile, Sortieren und Ziehen erklärt die Hilfe) – und „Filter aufheben“
   direkt daneben. Der Schalter des Diagramms heißt „Diagramm“ statt „Kontostand“. Ersetzt „N Treffer von M Umsätzen“. Verworfen: den
   Knopf rechts in die Zeile des Diagramms zu setzen – der Nutzer fand neben der Zahl besser. (umgesetzt in 3.18.171)
+- **Umsätze & Belege: anderer Umsatz bei offenem Seitenfenster** (Nutzer, 2026-12-16): Ein Klick auf einen Umsatz zeigt ihn im
+  Seitenfenster, ein zweiter auf denselben schließt es – so gewollt. Ein Klick auf einen anderen Umsatz soll diesen zeigen; er tat
+  nichts: Der Druck schloss das Fenster schon beim Drücken, die Seite wurde breiter, die Zeilen rutschten unter dem Zeiger weg, und
+  der Klick traf keine Zeile mehr. Jetzt erscheint der andere Umsatz gleich an seiner Stelle, ohne dass das Fenster dazwischen
+  schließt; ein Klick daneben schließt jedes Seitenfenster erst beim Loslassen. (umgesetzt in 3.18.173)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit

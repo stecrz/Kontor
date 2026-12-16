@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.173 (2026-12-16 02:44)
+- Umsätze & Belege: anderer Umsatz bei offenem Seitenfenster öffnet sich direkt
+
 ## 3.18.172 (2026-12-16 02:33)
 - KI-Assistent: Suche nach Bedeutung – große Mengen mit halber statt voller Leistung, leiser, etwa doppelt so lange
 - KI-Assistent: Seitenleiste zeigt das Vorbereiten der Suche nach Bedeutung mit Fortschritt, beim Zeigen den Grund (Grafikchip, Lüfter)

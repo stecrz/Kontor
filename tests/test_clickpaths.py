@@ -372,6 +372,9 @@ STILL = """sel => new Promise(ok => { const at = () => { const e = document.quer
         ok(!!a && !!b && a.left === b.left && a.top === b.top && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight); })); })"""
 NOT_FOUND = "(() => { const b = document.querySelector('#toast'); return !!b && !b.classList.contains('hidden') && b.textContent === t('ki_ref_nicht_gefunden'); })()"
 DRAWER_READY = "document.querySelector('#drawer').classList.contains('open') && !document.querySelector('#drawer .spin') && !document.querySelector('#drawer').textContent.includes(t('wird_geladen'))"
+# an element a click reaches: what lies at its left middle belongs to it (not under the side window, a bar or another layer)
+REACHED = """p => { const el = document.querySelector(p); if (!el) return false;
+    const r = el.getBoundingClientRect(), h = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2); return !!h && el.contains(h); }"""
 # links into the help on the page that lead where the "?" beside its title leads (a warning may link on to its explanation)
 SAME_HELP = r"""(() => {
   const q = document.querySelector('#page-title .page-hq[data-help]'); if (!q) return [];
@@ -609,6 +612,7 @@ class Walk:
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
+                      "Seitenfenster gewechselt": 0,
                       "Zeile beim Einlesen geprüft": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
@@ -1448,9 +1452,18 @@ class Walk:
                 self.pg.wait_for_timeout(150); self.check()
         before = self.js(SNAP, "#drawer")
         # money in transit: also by the figure that opened it -- closed, and it stays closed (before, it opened again at once)
-        same = self.js("/^transit/.test(DRW.key || '')") and self.js("""p => { const el = document.querySelector(p); if (!el) return false;
-            const r = el.getBoundingClientRect(), h = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2); return !!h && el.contains(h); }""", path)
-        how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"] + (["dieselbe Stelle"] * 2 if same else []))
+        same = self.js("/^transit/.test(DRW.key || '')") and self.js(REACHED, path)
+        # a booking: its row too closes it; another booking's row shows that one in its place -- the panel never closed meanwhile
+        # (a press that closed it first widened the page, the rows moved under the pointer, the click opened nothing)
+        cell = lambda b: "#ums-rows tr[data-dr-row][data-id='%s'] td.c-name" % b
+        mine = booking is not None and self.js("b => DRW.key === 'tx:' + b", booking)
+        if mine and self.js(REACHED, cell(booking)):
+            same, path = True, cell(booking)
+        others = [b for b in (self.js("[...document.querySelectorAll('#ums-rows tr[data-dr-row]')].map(r => r.dataset.id)") if mine and not self.mobile else [])
+                  if b != booking and self.js(REACHED, cell(b))]
+        how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"] + (["dieselbe Stelle"] * 2 if same else []) + (["andere Zeile"] * 2 if others else []))
+        if how == "andere Zeile":
+            return self.drawer_other(self.rnd.choice(others), cell)
         if how == "Esc":
             self.pg.keyboard.press("Escape")
         elif how == "dieselbe Stelle":
@@ -1510,6 +1523,33 @@ class Walk:
         diff = {k: (before[k], again[k]) for k in again if before.get(k) != again[k] and k not in ("y", "mid")}
         if diff:
             self.problem("Seitenfenster beim erneuten Öffnen nicht wie zuvor: %s" % json.dumps(diff, ensure_ascii=False)[:600])
+        self.check()
+        self.pg.keyboard.press("Escape")
+        self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
+
+    def drawer_other(self, other, cell):
+        """Umsätze & Belege, a booking in the side window: another booking's row pressed as a hand does (the button held a
+        moment, where the row stood when pressed) -- the side window shows that one, never closed meanwhile, its row marked;
+        then closed with Esc."""
+        self.note("andere Zeile: %s" % other)
+        self.js("""() => { window.__shut = 0; window.__shutMo = new MutationObserver(() => { if (!document.querySelector('#drawer').classList.contains('open')) __shut++; });
+            __shutMo.observe(document.querySelector('#drawer'), {attributes: true, attributeFilter: ['class']}); }""")
+        self.note_state()
+        bb = self.pg.locator(cell(other)).first.bounding_box()
+        if not bb:
+            self.js("() => __shutMo.disconnect()")
+            return
+        self.pg.mouse.move(bb["x"] + min(8, bb["width"] / 2), bb["y"] + bb["height"] / 2); self.pg.mouse.down(); self.pg.wait_for_timeout(120); self.pg.mouse.up()
+        ok = self.until("b => DRW.key === 'tx:' + b && (%s)" % DRAWER_READY, 4, other)
+        shut = self.js("() => { __shutMo.disconnect(); return __shut; }")
+        if not ok:
+            self.problem("eine andere Umsatzzeile bei offenem Seitenfenster: zeigt sie nicht (%s)" % json.dumps(self.js("[document.querySelector('#drawer').classList.contains('open'), DRW.key]")))
+            return
+        if shut:
+            self.problem("eine andere Umsatzzeile bei offenem Seitenfenster: es schloss sich dazwischen")
+        self.count["Seitenfenster gewechselt"] += 1
+        self.settle()
+        self.drawer_mark(cell(other), other)
         self.check()
         self.pg.keyboard.press("Escape")
         self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
