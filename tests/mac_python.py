@@ -48,6 +48,8 @@ def build() -> None:
     import pyruntime as R
     prog = os.path.realpath(tempfile.mkdtemp(prefix="Kontor CI ", dir=os.path.expanduser("~")))      # in the home folder, as Kontor's program folder is (a blank in its name)
     pyboot.PROGRAM = prog                                              # (a made-up program folder: in Kontor it is where pyboot.py lies, and nothing sets it)
+    import harden
+    harden.PROGRAM = prog                                              # (the same for what harden reads and signs: the plain program's signature is read too)
     rt, b = R.Runtime(prog), R.build()
     assert b, "no build named for this Mac (%s)" % L.asset_tag()
     print("build:", b["url"], b["size"], b["sha256"])
@@ -81,7 +83,6 @@ def build() -> None:
     assert R.tried(b["name"], R.VERSION)["version"] == R.VERSION
     # hardened anew (as a new version of Kontor does): a copy of the program beside it, signed with the Hardened Runtime and
     # the fewest exceptions with which the self test passes there -- the program as loaded keeps its own signature
-    import harden
     out = R.hardened_twin(b["name"], R.VERSION)
     print("hardened:", json.dumps(out))
     assert out["ok"] is True, out

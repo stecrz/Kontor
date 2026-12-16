@@ -182,6 +182,19 @@ class Signing(unittest.TestCase):
                 self.assertEqual(harden.sign(twin, ()), "")                                   # a copy Kontor just made, wherever it lies
                 self.assertEqual(harden.sign(os.path.join(harden.PROGRAM, "kontor.py"), ()), "")      # in the program folder
             self.assertEqual(len(run.calls), 2)
+            # a finished twin outside the program folder (llama-server's lies in the data folder): its signature is read, as the
+            # line under Einstellungen -> Updates shows it -- but it is never signed there, nor a link to it read
+            done = os.path.join(other, "prog" + harden.TWIN)
+            shutil.copy2(self.prog, done)
+            os.symlink(done, os.path.join(other, "link" + harden.TWIN))
+            said = Done(out="Executable=x\n", err="flags=0x10000(runtime)\n")
+            with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(harden.subprocess, "run", said):
+                self.assertEqual(harden.info(done), {"signed": True, "runtime": True, "never": [], "keys": []})
+                self.assertTrue(harden.hardened(done))
+                self.assertEqual(harden.info(os.path.join(other, "link" + harden.TWIN)), {})
+                self.assertEqual(harden.info(os.path.join(other, "missing" + harden.TWIN)), {})
+                self.assertEqual((harden.sign(done, ()), harden.plain(done)), ("no program", "no program"))
+            self.assertEqual([c[:2] for c in said.calls], [[harden.CODESIGN, "-d"]])
         finally:
             shutil.rmtree(other, ignore_errors=True)
         # codesign refuses, is not there, hangs: said, never raised
@@ -537,6 +550,10 @@ def place_case(test, r, kontor_tmp):
         test.assertEqual(harden._program(path), want, (folder, name, kind))
         with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(harden.subprocess, "run", Done()):
             test.assertEqual(harden.sign(path, ()) == "no program", not want, (folder, name, kind))
+            # its signature is read (codesign -d) where it may be signed -- and of a finished twin wherever it lies (llama-server's
+            # in the data folder), never of a link or of another's program
+            read = want or (kind == "file" and name.endswith(harden.TWIN))
+            test.assertEqual(harden.info(path) != {}, read, (folder, name, kind))
     finally:
         shutil.rmtree(other, ignore_errors=True)
 

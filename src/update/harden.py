@@ -107,6 +107,16 @@ def _program(path: str) -> bool:
     return _inside(real, os.path.realpath(PROGRAM)) or (_inside(real, tmp) and os.path.relpath(real, tmp).startswith("kontor-"))
 
 
+def _readable(path: str) -> bool:
+    """A program whose signature info() may read: one of Kontor's own (_program), or a finished twin (<program>-hardened)
+    wherever Kontor keeps it -- llama-server's lies in the data folder. Only read (codesign -d), never signed: sign() and
+    plain() take only _program."""
+    if _program(path):
+        return True
+    return (isinstance(path, str) and os.path.isabs(path) and not os.path.islink(path) and os.path.isfile(path)
+            and os.path.realpath(path).endswith(TWIN))
+
+
 def sign(path: str, keys: Sequence[str]) -> str:
     """Signs a program (a file, or an app as a whole) on this Mac with the Hardened Runtime and these exceptions -- "" when it
     is signed, else why not."""
@@ -173,8 +183,8 @@ def _now() -> str:
 
 def info(path: str) -> dict:
     """What the signature of a program says (codesign -d): {"signed", "runtime", "never", "keys"} -- {} when there is no
-    such program or it cannot be read here. Read once until the file changes."""
-    if sys.platform != "darwin" or not _program(path):
+    such program (_readable) or it cannot be read here. Read once until the file changes."""
+    if sys.platform != "darwin" or not _readable(path):
         return {}
     try:
         st = os.stat(path if os.path.isfile(path) else _main(path))

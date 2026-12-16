@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.167 (2026-12-16 01:29)
+- Einstellungen: „gehärtet“ bei llama.cpp nach der echten Signatur statt nach der Notiz
+
 ## 3.18.166 (2026-12-16 01:03)
 - Einstellungen: Schutz des Arbeitsspeichers – Texterkennung „noch nicht gebraucht“ statt „nicht installiert“, llama.cpp-Zeile nennt Diktieren und Suche nach Bedeutung
 
