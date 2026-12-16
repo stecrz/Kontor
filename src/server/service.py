@@ -76,7 +76,7 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -1491,20 +1491,29 @@ class App:
                 res = {"ok": False, "text": tr("s_die_kontostaende_wurden_in_der")}
             else:
                 konten = found["accounts"]
-                monate = sorted({mk for v in konten.values() for mk in v})
                 now = datetime.now().strftime("%Y-%m-%d %H:%M")
-                self.store.save(MM_HISTORY_FILE, {"as_of": now, "accounts": konten, "opening": found.get("opening") or {},
-                                                  "securities": found.get("securities") or {}, "days": found.get("days") or {}})   # replaces the previous state
+                try:
+                    prev = self.store.load_shared(MM_HISTORY_FILE, {}) or {}
+                except StoreDamaged as e:                # the earlier read does not open: set aside and noted (the page says so),
+                    self.damaged_now(e)                  # never overwritten unseen -- this read stands alone
+                    prev = {}
+                # each account recognised now with what was read now, one not recognised this time keeps the earlier read's
+                # (an account gone from MoneyMoney: not kept)
+                datei, kept = merge_mm_history(prev, found, now, set(ledger.accounts))
+                self.store.save(MM_HISTORY_FILE, datei)
+                monate = sorted({mk for v in konten.values() for mk in v})          # (what this read brought)
                 meta = {"time": now, "accounts": len(konten), "amounts": sum(len(v) for v in konten.values()),
-                        "depots": sum(1 for u in konten if u in ledger.accounts and ledger.accounts[u].portfolio),
+                        "depots": sum(1 for u in konten if u in ledger.accounts and ledger.accounts[u].portfolio), "kept": len(kept),
                         "date_from": monate[0] if monate else None, "date_to": monate[-1] if monate else None}
                 self.store.update("state.json", lambda cur: cur.__setitem__("mm_history_src", meta), {})
                 if os.path.exists(aufbau):
                     os.remove(aufbau)
-                log.info("Balances imported from MoneyMoney (%s): %d accounts, %d monthly values, %d daily values of portfolios (check %d/%d)",
-                         fmt, meta["accounts"], meta["amounts"], sum(len(v) for v in (found.get("days") or {}).values()), found["hits"], found["verified"])
+                log.info("Balances imported from MoneyMoney (%s): %d accounts, %d monthly values, %d daily values of portfolios (check %d/%d); "
+                         "%d not recognised this time kept from the earlier read (%d of them portfolios)", fmt, meta["accounts"], meta["amounts"],
+                         sum(len(v) for v in (found.get("days") or {}).values()), found["hits"], found["verified"], len(kept),
+                         sum(1 for u in kept if ledger.accounts[u].portfolio))
                 self.request_rebuild("balances from MoneyMoney")
-                res = dict(meta, ok=True)
+                res = dict(meta, ok=True, kept_names=[ledger.accounts[u].name for u in kept])          # (the page names them)
         except mm_history.HistorieError as e:
             if str(e) != "aborted":
                 log.info("MoneyMoney database not read: %s", str(e)[:120])

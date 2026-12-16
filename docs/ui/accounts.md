@@ -86,7 +86,9 @@ Three steps, only directly at the Mac (elsewhere a note says so): quit MoneyMone
 MoneyMoney.sqlite in Finder, drop it here and type MoneyMoney's password in a macOS window. Kontor decrypts only in memory, checks
 the values against today's balances and keeps only month-end balances per account, for portfolios also the value at the end of
 each day with a point (for the chart above the transactions; encrypted). A banner "Übernommen am …" names
-when, how many accounts and the months covered; reading again replaces those values. Nothing in MoneyMoney changes.
+when, how many accounts and the months covered (and how many accounts still hold values of an earlier read); reading again
+replaces the values of each account it recognises -- one it does not recognise this time keeps those of the earlier read, and
+the result names it. Nothing in MoneyMoney changes.
 
 ### accounts.history.securities — Namen der Wertpapiere
 Shown after the database was read. "N von M Wertpapieren haben ihren Namen aus MoneyMoney" (also sold ones). Securities MoneyMoney

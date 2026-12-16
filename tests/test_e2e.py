@@ -3206,7 +3206,16 @@ class AppTests(_AppBase):
             self.assertIsNone(row.get("projected_before"))                           # vor der Aufzeichnung leer, nicht "unbekannt"
             self.assertNotIn("kein Stand bekannt", h.get("hint") or "")
             # Verlauf der Konten mit Umsaetzen passt nirgends (versetzt): nur das Depot wird uebernommen, die Konten behalten Kontors Salden
+            gone = "00000000-0000-4000-8000-000000000042"                      # an account no longer in MoneyMoney: not kept
+            self.store.save(MM_HISTORY_FILE, dict(self.store.load(MM_HISTORY_FILE), accounts=dict(mm, **{gone: {"2025-06": 1.0}})))
             code, r = self._mm_upload(self._mm_db(versatz=True)); self.assertTrue(r["ok"], r); self.assertEqual((r["accounts"], r["depots"]), (1, 1))
+            self.assertNotIn(gone, self.store.load(MM_HISTORY_FILE)["accounts"])
+            self.assertEqual((r["date_from"], r["date_to"]), (min(self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")]), "2026-10"))   # this read's months
+            # ... and what the earlier read had of them (3.18.180: a read that misses an account never takes its history away) -- named
+            others = sorted(u for u in mm if u != F.uid("priv.depot"))
+            self.assertEqual((r["kept"], sorted(r["kept_names"])), (n - 1, sorted(self.app.ledger.accounts[u].name for u in others)))
+            self.assertEqual({u: self.store.load(MM_HISTORY_FILE)["accounts"][u] for u in others}, {u: mm[u] for u in others})
+            self.assertEqual((self.store.load("state.json")["mm_history_src"]["kept"], self.call("/api/status")[1]["moneymoney"]["history"]["kept"]), (n - 1, n - 1))
             # aelteres Format (SQLCipher 3) und Cocoa-Zeit ebenso
             code, r = self._mm_upload(self._mm_db(compat=3, zeit="cocoa")); self.assertTrue(r["ok"], r); self.assertEqual(r["accounts"], n)
             # Depot mit zusaetzlichem Gesamt-Eintrag (Summe doppelt): der Gesamt-Eintrag gilt
@@ -3227,11 +3236,33 @@ class AppTests(_AppBase):
                 if day < TODAY.isoformat():
                     self.assertEqual(v, d[day] if day in d else self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")][day[:7]], day)
             self.assertTrue(set(x for x in d if x >= got["start"]) <= {x for x, _ in got["points"]})
+            # a read that does not recognise the depot (its value today far from MoneyMoney's points): it keeps all that the earlier
+            # read had of it -- months, opening, securities, days -- and the result names it; the others as read now (3.18.180)
+            before, dep = self.store.load(MM_HISTORY_FILE), self.app.ledger.accounts[F.uid("priv.depot")]
+            was = dep.balance
+            dep.balance = round(was * 3, 2)
+            try:
+                code, r = self._mm_upload(data)
+            finally:
+                dep.balance = was
+            self.wait_report()
+            self.assertTrue(r["ok"], r); self.assertEqual((r["accounts"], r["depots"], r["kept"], r["kept_names"]), (n - 1, 0, 1, [dep.name]))
+            after = self.store.load(MM_HISTORY_FILE)
+            for k in ("accounts", "opening", "securities", "days"):
+                self.assertEqual(after[k].get(dep.uuid), before[k].get(dep.uuid), k)
+            self.assertEqual({u: after["accounts"][u] for u in others}, {u: mm[u] for u in others})
+            code, h = self.call("/api/history?account=" + dep.uuid); self.assertEqual(h["moneymoney"]["2025-06"], 70000.27)
             # ohne Verlaufstabelle: nichts uebernommen, nur der Aufbau (Namen, keine Inhalte) als Hinweis
             code, r = self._mm_upload(self._mm_db(mit_verlauf=False)); self.assertFalse(r["ok"]); self.assertIn("nicht sicher erkannt", r["text"])
             txt = open(aufbau, encoding="utf-8").read()
             self.assertIn("transactions", txt); self.assertNotIn("GEHEIM", txt); self.assertNotIn("Text 1", txt)
             self.assertEqual(self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")]["2025-06"], 70000.27)    # bisherige Werte bleiben
+            # the earlier read does not open any more: set aside and noted (never overwritten unseen), this read stands alone
+            self.store.put_raw(MM_HISTORY_FILE, b"kein Kontor" * 40)
+            code, r = self._mm_upload(data); self.assertTrue(r["ok"], r); self.assertEqual((r["accounts"], r["kept"]), (n, 0))
+            self.assertEqual([x["file"] for x in self.app.set_aside()], [MM_HISTORY_FILE])
+            self.assertTrue(any(f.startswith(MM_HISTORY_FILE + ".enc.damaged-") for f in os.listdir(self.dir)))
+            self.assertEqual(self.store.load(MM_HISTORY_FILE)["accounts"][F.uid("priv.depot")]["2025-06"], 70000.27)
             H.keys_from_dialog = lambda salt: [bytearray(hashlib.pbkdf2_hmac(h, b"falsch", salt, r, 32)) for _n, h, r in H.FORMATS]
             code, r = self._mm_upload(data); self.assertFalse(r["ok"]); self.assertIn("Passwort falsch", r["text"])
         finally:

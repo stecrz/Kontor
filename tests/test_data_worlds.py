@@ -617,6 +617,7 @@ def check_transaction_list(t, run):
             t.assertIn(x["id"], [h["id"] for h in found(ref["mandate"])], ref["mandate"])
     check_account_list(t, run, rows, rnd)
     check_balance_chart(t, run)
+    check_mm_reread(t, run)
     check_extra_columns(t, run, rows, rnd)
     check_selection(t, run, rnd)
     check_parts(t, run, rnd)
@@ -781,6 +782,75 @@ def check_selection(t, run, rnd):
                 ref = "%s%d" % (chr(65 + j), i + 1)
                 fmt = codes.get(xfs[int(re.search(r'<c r="%s" s="(\d+)"' % ref, sheet).group(1))], "")
                 t.assertIn("&quot;%s&quot;" % ("€" if not x.get("currency") else x["currency"]), fmt, (i, cols, q))
+
+
+def check_mm_reread(t, run):
+    """Reading MoneyMoney's database again on this world (core.merge_mm_history, 3.18.180): each account the new read
+    recognised holds exactly what it read now -- months, opening, securities, days, never mixed with the earlier read --, each
+    one it missed keeps all the earlier read had of it (named as kept, in that read's order), nothing else is in it; an
+    earlier file of any shape never stops it. Served: a kept depot's history still shows the earlier read's months."""
+    import copy
+    import random
+    led = run.app.ledger
+    rnd = random.Random(len(run.w.accounts) * 104729 + len(run.w.txs))          # (its own: the checks before keep their draws)
+    leaves = [a for a in led.accounts.values() if not a.group]
+    if not leaves:
+        return
+    today = run.w.today
+    month = lambda n: "%04d-%02d" % ((today.year * 12 + today.month - 1 - n) // 12, (today.year * 12 + today.month - 1 - n) % 12 + 1)
+
+    def read(us):
+        out = {k: {} for k in core.MM_HISTORY_PARTS}
+        for u in us:
+            out["accounts"][u] = {month(n): round(rnd.uniform(-5e5, 5e5), 2) for n in rnd.sample(range(1, 40), rnd.randint(1, 6))}
+            if rnd.random() < 0.7:
+                out["opening"][u] = round(rnd.uniform(-1e4, 1e4), 2)
+            if (u in led.accounts and led.accounts[u].portfolio) or rnd.random() < 0.2:
+                out["days"][u] = {(today - timedelta(days=rnd.randint(1, 900))).isoformat(): round(rnd.uniform(0, 1e6), 2) for _ in range(rnd.randint(0, 5))}
+                if rnd.random() < 0.5:
+                    out["securities"][u] = [{"name": "Unbenannt %d" % i, "amounts": {month(1): 1.0}} for i in range(rnd.randint(1, 3))]
+        return out
+    gone = "00000000-0000-4000-8000-%012d" % rnd.randint(0, 10 ** 9)          # an account no longer in MoneyMoney
+    for _ in range(4):
+        before = rnd.sample(leaves, rnd.randint(0, len(leaves)))
+        now = rnd.sample(leaves, rnd.randint(0, len(leaves)))
+        prev = read([a.uuid for a in before] + ([gone] if rnd.random() < 0.3 else []))
+        if rnd.random() < 0.2:
+            prev["accounts"][rnd.choice(leaves).uuid] = {}                     # (an empty entry: nothing to keep)
+        found = read([a.uuid for a in now])
+        shape = rnd.choice(("as read", "none", "list", "parts missing"))
+        given = {"as read": prev, "none": None, "list": [], "parts missing": {"accounts": prev["accounts"]}}[shape]
+        alive = rnd.choice((None, set(led.accounts), {a.uuid for a in rnd.sample(leaves, rnd.randint(0, len(leaves)))}))
+        out, kept = core.merge_mm_history(copy.deepcopy(given), copy.deepcopy(found), "2026-01-01 00:00", alive)
+        old = given if isinstance(given, dict) else {}
+        want_kept = [u for u, v in (old.get("accounts") or {}).items() if u not in found["accounts"] and isinstance(v, dict) and v
+                     and (alive is None or u in alive)]
+        t.assertEqual(kept, want_kept, shape)
+        t.assertEqual(set(out["accounts"]), set(found["accounts"]) | set(want_kept), shape)
+        for k in core.MM_HISTORY_PARTS:
+            for u in found["accounts"]:
+                t.assertEqual(out[k].get(u), found[k].get(u), (shape, k))
+            for u in want_kept:
+                t.assertEqual(out[k].get(u), (old.get(k) or {}).get(u), (shape, k))
+    # served: a depot the new read missed still shows the earlier read's months in its history
+    depots = [a for a in leaves if a.portfolio]
+    if not depots:
+        return
+    dep = rnd.choice(depots)
+    keep = run.app.store.load(core.MM_HISTORY_FILE, None)
+    try:
+        prev = read([dep.uuid])
+        out, kept = core.merge_mm_history(prev, read([a.uuid for a in leaves if a is not dep and rnd.random() < 0.5]), "2026-01-01 00:00", set(led.accounts))
+        t.assertEqual(kept, [dep.uuid])
+        run.app.store.save(core.MM_HISTORY_FILE, out)
+        code, h = run.call("/api/history?account=" + dep.uuid)
+        t.assertEqual(code, 200)
+        t.assertEqual(h["moneymoney"], prev["accounts"][dep.uuid])
+    finally:
+        if keep is None:
+            run.app.store.delete(core.MM_HISTORY_FILE)
+        else:
+            run.app.store.save(core.MM_HISTORY_FILE, keep)
 
 
 def check_balance_chart(t, run):

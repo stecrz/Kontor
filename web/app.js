@@ -2307,7 +2307,7 @@ function histImportSection() {
 function vMMImport() {
   const st = S.STATUS, last = (st.moneymoney || {}).history;
   const n = x => x === 1 ? t('ein_konto_2') : x + t('konten');
-  return `${last ? `<div class="banner info small">${t('uebernommen_am_0_1_2', esc(fmtZeit(last.time)), n(last.accounts), last.date_from ? `${t('0_bis_1_2', ML(last.date_from), ML(last.date_to))}` : '')}</div>` : ''}
+  return `${last ? `<div class="banner info small">${t('uebernommen_am_0_1_2', esc(fmtZeit(last.time)), n(last.accounts) + (last.kept ? t('mm_dazu_frueher', n(last.kept)) : ''), last.date_from ? `${t('0_bis_1_2', ML(last.date_from), ML(last.date_to))}` : '')}</div>` : ''}
   <div class="note">${t('kontor_uebernimmt_einmalig_den_bisheri')}</div>
   <div class="steps">
     <div class="step ${(st.moneymoney || {}).running ? '' : 'done'}" id="mmh-s1">${mmhStep1(st)}</div>
@@ -2333,7 +2333,7 @@ async function mmhFollow() {
     if (r.running) { if (res) res.innerHTML = `<div class="working"><span class="spin"></span>${esc(MMH_TXT[r.step] || t('bitte_warten'))}</div>`; await new Promise(ok => setTimeout(ok, 800)); continue; }
     const e = r.result || {};
     if (e.ok) { try { S.STATUS = await api('/api/status'); statusMini(); } catch (x) {} }
-    const msg = e.ok ? `${t('kontostaende_von_0_uebernommen_1', e.accounts === 1 ? t('einem_konto') : e.accounts + t('konten'), e.date_from ? ` ${t('0_bis_1_3', ML(e.date_from), ML(e.date_to))}` : '', e.depots ? `${t('davon_0', e.depots === 1 ? t('ein_depot') : e.depots + t('depots'))}` : '')}` : (e.text || t('nicht_uebernommen'));
+    const msg = e.ok ? `${t('kontostaende_von_0_uebernommen_1', e.accounts === 1 ? t('einem_konto') : e.accounts + t('konten'), e.date_from ? ` ${t('0_bis_1_3', ML(e.date_from), ML(e.date_to))}` : '', e.depots ? `${t('davon_0', e.depots === 1 ? t('ein_depot') : e.depots + t('depots'))}` : '')}` + ((e.kept_names || []).length ? ' ' + t('mm_behalten', e.kept_names.join(', ')) : '') : (e.text || t('nicht_uebernommen'));
     if (S.tab === 'accounts' && S.sub === 'history') { if (e.ok) { try { S.DATA = await api('/api/dataset'); } catch (x) {} await route(); } const res2 = $('#mmh-res'); if (res2) showFindings(res2, [], msg, e.ok ? 'ok' : 'error'); }
     else toast(msg, 8000);
     return;

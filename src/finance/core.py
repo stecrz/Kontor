@@ -1920,6 +1920,32 @@ def _prepare_categories(store: Store, ledger: Ledger, config: dict, categories: 
 
 
 MM_HISTORY_FILE = "mm-history.json"
+MM_HISTORY_PARTS = ("accounts", "opening", "securities", "days")       # per account (uuid) in MM_HISTORY_FILE
+
+
+def merge_mm_history(prev: Any, found: dict, as_of: str, alive: Optional[Set[str]] = None) -> Tuple[dict, List[str]]:
+    """What a new read of MoneyMoney's database leaves in MM_HISTORY_FILE: each account it recognised with all that it read now
+    (months, opening, securities, days -- never mixed with an earlier read), each account it did not recognise this time with
+    what the earlier read had of it. A read that misses an account (its points did not fit the balance of the day, another
+    account of the same number or name) never takes that account's history away. alive: the accounts MoneyMoney has now --
+    one no longer there is not kept (None: all are). Returns (the file, the accounts kept from before, in the earlier file's
+    order)."""
+    prev = prev if isinstance(prev, dict) else {}
+    out: Dict[str, Any] = {"as_of": as_of}
+    for k in MM_HISTORY_PARTS:
+        out[k] = dict(found.get(k) or {}) if isinstance(found.get(k), dict) else {}
+    kept: List[str] = []
+    old = prev.get("accounts") if isinstance(prev.get("accounts"), dict) else {}
+    for u, months in old.items():
+        if u in out["accounts"] or not isinstance(months, dict) or not months or (alive is not None and u not in alive):
+            continue
+        kept.append(u)
+        out["accounts"][u] = months
+        for k in MM_HISTORY_PARTS[1:]:
+            part = prev.get(k) if isinstance(prev.get(k), dict) else {}
+            if u in part:
+                out[k][u] = part[u]
+    return out, kept
 
 
 def record_snapshot(snaps: dict, accounts, today: date) -> bool:

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.180 (2026-12-16 21:59)
+- Kontostände: Erneutes Einlesen aus MoneyMoney behält die bisherigen Stände nicht erkannter Konten, nennt sie
+- Kontostände: Beschädigte frühere Datei wird beiseitegelegt und gemeldet statt überschrieben
+
 ## 3.18.179 (2026-12-16 19:20)
 - Oberfläche: Hinweis beim Laden einer Seite mittig unter der Zeile
 - Entwicklung: Nachtlauf prüft zentrierte Texte auf Mittigkeit
