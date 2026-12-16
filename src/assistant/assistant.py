@@ -4778,7 +4778,7 @@ class Assistant:
         f["account"] = self._account(ds, a.get("account"))["uuid"] if a.get("account") else ""
         for k in ("from", "to"):
             f[k] = str(a.get(k)) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(a.get(k) or "")) else ""
-        f["without_receipt"] = a.get("receipt") == "without"
+        f["without_receipt"], f["with_receipt"] = a.get("receipt") == "without", a.get("receipt") == "with"
         cat = str(a.get("category") or "").strip().lower()
         if cat:                                              # the categories of that name as MoneyMoney has them (the page filters by their paths)
             paths = sorted({t["category"] for t in self.hooks["transactions"]({}) if t.get("category") and cat in t["category"].lower()})
@@ -7593,7 +7593,7 @@ TOOLS: List[dict] = [
     _tool("show_transactions", "navigate", "show", "Shows a filtered list of transactions on the user's screen.",
           {"text": {"type": "string"}, "area": {"type": "string"}, "account": {"type": "string"}, "year": {"type": "string"}, "from": {"type": "string", "description": "YYYY-MM-DD"},
            "to": {"type": "string", "description": "YYYY-MM-DD"}, "direction": {"type": "string", "enum": ["in", "out"]}, "uncategorized": {"type": "boolean"},
-           "category": {"type": "string", "description": "Category name or part of it"}, "receipt": {"type": "string", "enum": ["without"]}}),
+           "category": {"type": "string", "description": "Category name or part of it"}, "receipt": {"type": "string", "enum": ["with", "without"]}}),
     _tool("show_chart", "navigate", "show", "Draws a chart in the chat from Kontor's own figures (trend, comparison, composition); you choose only what to show. what: balance = month-end values (items: net_worth, assets, liabilities or names of positions/accounts; default net worth); cashflow = the cash flow by its lines (items: income, expenses, surplus, investing, financing, interest, value_changes, bank_balance_change, net_worth_change; default income, expenses, surplus); cashflow_rows = rows or categories of the cash flow (items: their names, required); breakdown = composition of one period's expenses or income, or of the assets at a month's end (section, by).",
           {"what": {"type": "string", "enum": ["balance", "cashflow", "cashflow_rows", "breakdown"]}, "area": _AREA,
            "items": {"type": "array", "items": {"type": "string"}, "description": "What to show, at most 6 (see what)"},

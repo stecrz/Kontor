@@ -13446,6 +13446,51 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_receipt_filter_without_with_all(self):
+        """Umsätze & Belege, the receipt button: a click shows only the transactions without a receipt, a second only those with
+        one, a third all again -- its word, state and tooltip say which, also by the keyboard; "Filter aufheben" clears it."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        state = """(() => { const b = document.querySelector('#uf-ob'); return [b.textContent.trim(), b.getAttribute('aria-pressed'), b.classList.contains('on'),
+            b.title, UMS.hits, !!document.querySelector('#uf-chip-x')]; })()"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-ob"); quiet(pg)
+                ids = pg.evaluate("async () => (await api('/api/transactions?limit=100000')).transactions.filter(u => u.id > 0).map(u => u.id)")
+                for i in ids[:2]:                                                                  # a receipt for two of them
+                    r = pg.evaluate("async id => await api('/api/receipts/upload', {tx_id: id, file_name: 'beleg-' + id + '.pdf', content: btoa('%PDF-1.4 x'), create_folder: true})", i)
+                    self.assertTrue(r.get("entry"), r)
+                pg.evaluate("route()"); quiet(pg)
+                n, tip = pg.evaluate("UMS.hits"), lambda k: pg.evaluate("t(%r)" % k)
+                self.assertEqual(pg.evaluate(state), ["Ohne Beleg", "false", False, tip("uf_ohne_beleg_tip"), n, False])
+                pg.click("#uf-ob"); quiet(pg)
+                self.assertEqual(pg.evaluate(state), ["Ohne Beleg", "true", True, tip("uf_ohne_beleg_on_tip"), n - 2, True])
+                self.assertFalse(set(ids[:2]) & set(pg.evaluate("UMS.transactions.map(u => u.id)")))
+                pg.click("#uf-ob"); quiet(pg)
+                self.assertEqual(pg.evaluate(state), ["Mit Beleg", "true", True, tip("uf_mit_beleg_tip"), 2, True])
+                self.assertEqual(sorted(pg.evaluate("UMS.transactions.map(u => [u.id, u.receipts])")), sorted([i, 1] for i in ids[:2]))
+                self.assertEqual(pg.evaluate("umsQuery().get('with_receipt')"), "1"); self.assertIsNone(pg.evaluate("umsQuery().get('without_receipt')"))
+                pg.click("#uf-ob"); quiet(pg)
+                self.assertEqual(pg.evaluate(state), ["Ohne Beleg", "false", False, tip("uf_ohne_beleg_tip"), n, False])
+                # by the keyboard, and "Filter aufheben" clears "Mit Beleg"
+                for _ in range(2):
+                    pg.focus("#uf-ob"); pg.keyboard.press("Enter"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.ohne_beleg, S.uf.mit_beleg, UMS.hits]"), [False, True, 2])
+                pg.click("#uf-chip-x"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.ohne_beleg, S.uf.mit_beleg, UMS.hits]"), [False, False, n])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_area_kept_on_the_device(self):
         """Umsätze & Belege: the area chosen in the menu stays after a reload (an update reloads the page) -- kept on this device;
         "Alle Bereiche" chosen: nothing kept; an area kept that is gone: all areas, the list of all; an area set by a figure

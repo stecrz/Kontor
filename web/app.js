@@ -510,7 +510,7 @@ const TIP = {hide: () => {}};
 const DEMO_OFF = new Set(['setup', 'settings', 'log']);          // pages the demo does not have (about this Mac and the real Kontor)
 const S = { tab: 'overview', mode: 'months', plan: true, real: false, all: false, collapsed: {}, csrf: null, area: null, cfEbene: 0, planEbene: 2, cfTog: {'s:operating': true},          /* at the start: main lines, income and expenses open (a level clicked: exactly that level) */ cfZeit: '12m', cfVon: null, cfBis: null, cfPieArt: 'aus',
             DATA: null, CFG: null, KONTEN: [], KATS: [], STATUS: null, steuerJahr: null, steuerEnt: null, proposal: false,
-            uf: {entity: '', year: '', account: '', q: '', sort: 'date', dir: 'desc', ohne_beleg: false, uncategorized_flag: false, min: '', max: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
+            uf: {entity: '', year: '', account: '', q: '', sort: 'date', dir: 'desc', ohne_beleg: false, mit_beleg: false, uncategorized_flag: false, min: '', max: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
 
 function choose(msg, opts) {
   // Rückfrage mit mehreren Antworten (statt confirm): opts = [[wert, text, klasse], ...]; Abbrechen, Escape oder daneben -> null
@@ -5744,7 +5744,7 @@ const monthEnd = m => `${m}-${String(new Date(+m.slice(0, 4), +m.slice(5), 0).ge
 // the transactions behind a cell of the heat map or a category of the ring, under „Umsätze & Belege“ (filter shown there)
 // the transactions behind a figure, whatever it is (a category, unclear ones): in a side panel -- the cash flow stays; from there the page
 function cfOpenTx(o, page = false) {
-  const f = {entity: S.area || '', year: '', account: '', q: '', ohne_beleg: false, min: o.direction === 'ein' ? '0' : '', max: o.direction === 'aus' ? '0' : '', uncategorized_flag: !!o.none,
+  const f = {entity: S.area || '', year: '', account: '', q: '', ohne_beleg: false, mit_beleg: false, min: o.direction === 'ein' ? '0' : '', max: o.direction === 'aus' ? '0' : '', uncategorized_flag: !!o.none,
     kats: o.none ? null : o.kats, date_from: o.months[0] + '-01', date_to: monthEnd(o.months[o.months.length - 1]), title: o.title, est: !!o.est, counted: false,
     mitOhne: !!o.mitOhne, katsLabel: (o.kats || []).length > 1 ? o.katsLabel || '' : '', rChart: !!o.rChart, ids: o.ids || null,
     cfRows: o.cfRows || null, cfArea: o.cfRows ? S.area : null, cfMonths: o.cfRows ? o.months : null};
@@ -5784,7 +5784,7 @@ function txPanel(title, f) {
       + r.transactions.map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('') + `</tbody></table></div>${txMore(r)}</div>`;
     $('.close', d).onclick = closeDrawer;
     // (counted: only what the page of the positions counts -- it goes with the filter it came with, see umsQuery and the page's resets)
-    $('#tx-page', d).onclick = e => { e.preventDefault(); closeDrawer(); Object.assign(S.uf, {entity: '', year: '', account: '', q: '', ohne_beleg: false, min: '', max: '', uncategorized_flag: false,
+    $('#tx-page', d).onclick = e => { e.preventDefault(); closeDrawer(); Object.assign(S.uf, {entity: '', year: '', account: '', q: '', ohne_beleg: false, mit_beleg: false, min: '', max: '', uncategorized_flag: false,
       kats: null, date_from: '', date_to: '', ids: null, cfRows: null, counted: false, est: false, katsLabel: '', mitOhne: false, rChart: false}, f, {title}); S.sel.clear(); go('#transactions'); };
   }).catch(e => { if (DRW.key !== key) return; d.innerHTML = head + `<div class="findings"><div class="error">${esc(e.message)}</div></div>`; $('.close', d).onclick = closeDrawer; });
 }
@@ -6776,7 +6776,7 @@ function umsQuery(f = S.uf) {
   for (const k in P) if (f[k]) q.set(P[k], f[k]);
   if (f.sort && (f.sort !== 'date' || f.dir === 'asc')) { q.set('sort', f.sort); q.set('dir', f.dir === 'asc' ? 'asc' : 'desc'); }      // a column clicked
   if (amtNum(f.min) !== null) q.set('min', f.min); if (amtNum(f.max) !== null) q.set('max', f.max);          // the amount with its sign, from .. to
-  if (f.ohne_beleg) q.set('without_receipt', '1'); if (f.uncategorized_flag) q.set('uncategorized', '1');
+  if (f.ohne_beleg) q.set('without_receipt', '1'); else if (f.mit_beleg) q.set('with_receipt', '1'); if (f.uncategorized_flag) q.set('uncategorized', '1');
   if (f.ids && f.ids.length) q.set('ids', f.ids.join(','));          // bookings by their ids
   if (f.counted && f.kats && !f.uncategorized_flag) q.set('counted', '1');          // as the categories' counts: booked, MoneyMoney's own category -- only together with the category it came with
   if (f.cfRows) { q.set('cf_rows', JSON.stringify(f.cfRows)); q.set('cf_area', f.cfArea || ''); q.set('cf_months', (f.cfMonths || []).join(',')); }      // behind a figure of the cash flow
@@ -7490,7 +7490,7 @@ function amtBind(main, p, get, put) {
   [lo, hi].forEach(el => el && el.addEventListener('change', typed));
 }
 const ufAmt = f => { const a = {min: f.min == null ? '' : String(f.min), max: f.max == null ? '' : String(f.max)}; return Object.assign(a, {set: amtIsSet(a)}); };
-const ufSet = f => !!(f.account || f.date_from || f.date_to || f.year || f.kats || f.ids || f.cfRows || f.uncategorized_flag || f.ohne_beleg || ufAmt(f).set || f.q || f.est || f.counted);
+const ufSet = f => !!(f.account || f.date_from || f.date_to || f.year || f.kats || f.ids || f.cfRows || f.uncategorized_flag || f.ohne_beleg || f.mit_beleg || ufAmt(f).set || f.q || f.est || f.counted);
 // the fields, the marked year and the button say the choice at once (the list follows), as under Kategorisieren
 const ufPeriodSays = f => { const [from, to] = ufRange(f), von = $('#uf-von'), bis = $('#uf-bis');
   if (von) von.value = from; if (bis) bis.value = to;
@@ -7517,7 +7517,7 @@ function ufBar(f) {
   return `<div class="toolbar uf-fb">${uaShowBtn()}${menu('uf-ent', t('alle_bereiche'), Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join(''), f.entity, t('bereich'))}
     ${menu('uf-konto', t('uf_alle_konten'), (S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('') + konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join(''), f.account, t('konto_2'))}
     ${period}${kats}${amtPop('uf', 'data-ex="transactions.amount"', 'ums_betrag', ufAmt(f), true)}
-    <button id="uf-ob" class="uf-tog${f.ohne_beleg ? ' on' : ''}" aria-pressed="${!!f.ohne_beleg}" title="${esc(t('uf_ohne_beleg_tip'))}">${t('ohne_beleg_2')}</button>
+    <button id="uf-ob" class="uf-tog${f.ohne_beleg || f.mit_beleg ? ' on' : ''}" aria-pressed="${!!(f.ohne_beleg || f.mit_beleg)}" title="${esc(t(f.ohne_beleg ? 'uf_ohne_beleg_on_tip' : f.mit_beleg ? 'uf_mit_beleg_tip' : 'uf_ohne_beleg_tip'))}">${t(f.mit_beleg ? 'mit_beleg_2' : 'ohne_beleg_2')}</button>
     <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}"></span></div>`;
 }
 async function vUmsaetze() {
@@ -9686,7 +9686,7 @@ async function route() {
     for (const k of Object.keys(S.uf)) delete S.uf[k];
     Object.assign(S.uf, copyOf(back.uf)); UV.back = back.ums || null;
   }
-  if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
+  if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; S.uf.mit_beleg = !S.uf.ohne_beleg && p.get('with_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
   NAV.at = location.hash; navShow();
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (S.tab === 'log' ? 'settings' : S.tab)));          // the log: reached from the settings (and the help)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup')); }
@@ -10184,7 +10184,7 @@ function bind(main) {
   const bindF = (id, key, prop = 'value') => { const el = $(id, main); if (el) el.addEventListener('change', e => { uf[key] = e.target[prop]; S.sel.clear(); route(); }); };
   $$('[data-ids-x]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, title: '', date_from: '', date_to: ''}); S.sel.clear(); route(); }));
   // "Filter aufheben": every filter but the area -- the account chosen (in the list beside it or the menu) too
-  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, min: '', max: '', q: '', rChart: false}); S.sel.clear(); route(); });
+  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, mit_beleg: false, min: '', max: '', q: '', rChart: false}); S.sel.clear(); route(); });
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
   $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
@@ -10195,7 +10195,7 @@ function bind(main) {
   bindF('#uf-ent', 'entity'); bindF('#uf-konto', 'account');
   { const ue = $('#uf-ent', main); if (ue) ue.addEventListener('change', () => umsAreaKeep(ue.value)); }
   { const ok = $('#uf-ok', main); if (ok) ok.addEventListener('change', () => { uf.uncategorized_flag = ok.checked; fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); }); }          // (its button says it at once, as under Kategorisieren)
-  const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { uf.ohne_beleg = !uf.ohne_beleg; S.sel.clear(); route(); });
+  const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { [uf.ohne_beleg, uf.mit_beleg] = uf.ohne_beleg ? [false, true] : uf.mit_beleg ? [false, false] : [true, false]; S.sel.clear(); route(); });      // without -> with -> all
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
   ucBind(main);
   const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
@@ -11647,7 +11647,7 @@ async function asUi(ev) {
       const f = ev.filter || {};
       const kats = Array.isArray(f.categories) && f.categories.length ? f.categories.filter(c => typeof c === 'string').slice(0, 40) : null;
       const yr = /^\d{4}$/.test(String(f.year || '')) ? kzYear(String(f.year)) : ['', ''];          // a year: its days (the period of the page)
-      Object.assign(S.uf, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, uncategorized_flag: !!f.uncategorized, min: f.direction === 'in' ? '0' : '', max: f.direction === 'out' ? '0' : '',
+      Object.assign(S.uf, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, mit_beleg: !f.without_receipt && !!f.with_receipt, uncategorized_flag: !!f.uncategorized, min: f.direction === 'in' ? '0' : '', max: f.direction === 'out' ? '0' : '',
         kats, date_from: [String(f.from || ''), yr[0]].filter(Boolean).sort().pop() || '', date_to: [String(f.to || ''), yr[1]].filter(Boolean).sort()[0] || '', title: '', est: false, counted: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
       S.sel.clear();
       if (S.tab === 'transactions') await route(); else go('#transactions');

@@ -1353,6 +1353,10 @@ anhängen – nie löschen.
   schützt erst das. Der Aufwand ist ihm egal; Bedingung: Kontor startet immer – startet eine so signierte Fassung nicht, nimmt Kontor
   von selbst die bisherige. Er probiert es einmal am Mac aus und meldet im Chat, wenn es nicht startet. Nicht dagegen: Schadsoftware,
   die Kontors Dateien vor dem Start ändert, oder Administratorrechte. (umgesetzt in 3.18.165)
+- **Umsätze & Belege: nur Umsätze mit Beleg** (Nutzer, 2026-12-16): Neben „Ohne Beleg“ soll man auch nur die Umsätze mit Beleg
+  zeigen können – verständlich und ohne mehr Platz. Umgesetzt als ein Knopf, der durchschaltet: ein Klick „Ohne Beleg“, ein zweiter
+  „Mit Beleg“, ein dritter wieder alle; Wort, Zustand und Tooltip sagen, was gilt und was der nächste Klick tut; der Assistent kann
+  die Liste ebenso zeigen. (umgesetzt in 3.18.168)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit

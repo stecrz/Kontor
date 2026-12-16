@@ -15,6 +15,7 @@ currencies, month and year ends, a new user -- through the whole service, not on
 Every run: the fixed worlds (data_worlds.FIXED) and a few random ones; the pages of each fixed world in one view (they
 take turns: Mac dark, iPhone light, Mac light, iPhone dark; one in English). At night (nightly.yml) new random worlds until
 the time is up, pages in every view. A failure names its world ("seed …"; KONTOR_FUZZ_SEED=<number> builds it again)."""
+import base64
 import io
 import itertools
 from collections import Counter
@@ -620,6 +621,24 @@ def check_transaction_list(t, run):
     check_selection(t, run, rnd)
     check_parts(t, run, rnd)
     check_amount_filter(t, run, rows, rnd)
+    check_receipt_filter(t, run, rnd)
+
+
+def check_receipt_filter(t, run, rnd):
+    """The receipt button's states on this world (without, with, all), with a search, a direction or an order at random: without
+    and with split the list -- each row in exactly one of them, in the list's order; with: each row has a receipt, without: none.
+    First a receipt for a few transactions at random (the worlds have none)."""
+    mm = [x for x in run.call("/api/transactions?limit=100000")[1]["transactions"] if x["id"] > 0]
+    for x in rnd.sample(mm, min(len(mm), rnd.randint(1, 3))):
+        code, r = run.call("/api/receipts/upload", {"tx_id": x["id"], "file_name": "beleg-%d.pdf" % x["id"], "content": base64.b64encode(b"%PDF-1.4 x").decode(),
+                                                    "create_folder": True})
+        t.assertEqual(code, 200, r)
+    q = rnd.choice(["", "&direction=out", "&direction=in", "&sort=amount&dir=asc", "&sort=name&dir=desc", "&q=" + urllib.parse.quote(rnd.choice("aeinr"))])
+    rows = run.call("/api/transactions?limit=100000" + q)[1]["transactions"]
+    for key, has in (("without_receipt", False), ("with_receipt", True)):
+        got = run.call("/api/transactions?limit=100000&%s=1%s" % (key, q))[1]
+        t.assertEqual([x["id"] for x in got["transactions"]], [x["id"] for x in rows if bool(x["receipts"]) == has], (key, q))
+        t.assertEqual(got["hits"], len(got["transactions"]), (key, q))
 
 
 def check_amount_filter(t, run, rows, rnd):

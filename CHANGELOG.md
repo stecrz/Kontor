@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.168 (2026-12-16 01:51)
+- Umsätze & Belege: Beleg-Filter schaltet durch – ohne Beleg, mit Beleg, alle
+- KI-Assistent: zeigt auf Wunsch nur Umsätze mit Beleg
+
 ## 3.18.167 (2026-12-16 01:29)
 - Einstellungen: „gehärtet“ bei llama.cpp nach der echten Signatur statt nach der Notiz
 

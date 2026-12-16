@@ -18,7 +18,7 @@ it is hidden are kept on this device.
 ## transactions.filters — Filter
 All filters work together; what is set stands out (tinted). One row: Bereich (one area or all; the choice in the menu is kept on this device – an area set by a figure clicked elsewhere is not), Konto (accounts of the chosen
 area; a group chosen in the account list stands in it too – only while the account list beside is hidden), Zeitraum, Kategorien
-and Betrag (pop-up buttons, below), "Ohne Beleg" (no receipt linked), then the search in the room left – where less is left, in a
+and Betrag (pop-up buttons, below), "Ohne Beleg" (a click: only those with no receipt linked; a second: "Mit Beleg", only those with one; a third: all again), then the search in the room left – where less is left, in a
 line of its own as wide as the filters (iPhone: the search on top). Search (every word must fit: name, the whole
 purpose, Umsatzart (booking text), MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
 ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
@@ -52,7 +52,7 @@ that need no category are left out; together with categories: those or none.
 
 ## transactions.chart — Kontostand
 The balance at the end of every day of the period, of the accounts the list shows by area and account (the chosen account, a group's
-accounts, or all of the area) – the search, the categories, in/out and "Ohne Beleg" do not change it. Counted as the column Saldo:
+accounts, or all of the area) – the search, the categories, in/out and "Ohne Beleg"/"Mit Beleg" do not change it. Counted as the column Saldo:
 today's balance less every booked transaction after the day, to the cent; pending ones do not count. The line stays level until
 the next day with bookings and steps there to that day's closing balance; below 0 it is red. From the start of the period, or the
 first day Kontor has the accounts' history (the earliest needed for the balance sheet, or the first booking when the whole history

@@ -7805,7 +7805,7 @@ class Http(_Assist):
         code, r = self.call("/api/assistant/ask", {"question": 'call show_transactions {"text": "Miete", "direction": "out", "area": "Privat"}'})
         ui = next(e for e in events(self.a, r["job"], until="ui") if e["type"] == "ui")
         self.assertEqual((ui["action"], ui["filter"]["q"], ui["filter"]["direction"], ui["filter"]["entity"]), ("transactions", "Miete", "out", self.app.dataset()["main_area"]))
-        self.assertEqual((ui["filter"]["without_receipt"], ui["filter"].get("categories")), (False, None))
+        self.assertEqual((ui["filter"]["without_receipt"], ui["filter"]["with_receipt"], ui["filter"].get("categories")), (False, False, None))
         self.call("/api/assistant/stop", {})
         events(self.a, r["job"])
         # a year, the plan switched off; a category by its name becomes MoneyMoney's own paths, receipts as the page filters them
@@ -7817,6 +7817,11 @@ class Http(_Assist):
         ui = next(e for e in events(self.a, r["job"], until="ui") if e["type"] == "ui")
         self.assertEqual((ui["filter"]["categories"], ui["filter"]["label"], ui["filter"]["without_receipt"], ui["filter"]["year"]),
                          (["Versicherungen / Haftpflicht"], "versicher", True, "2026"))
+        self.assertFalse(ui["filter"]["with_receipt"])
+        self.call("/api/assistant/stop", {}); events(self.a, r["job"])
+        code, r = self.call("/api/assistant/ask", {"question": 'call show_transactions {"receipt": "with"}'})          # ... or only those with one
+        ui = next(e for e in events(self.a, r["job"], until="ui") if e["type"] == "ui")
+        self.assertEqual((ui["filter"]["with_receipt"], ui["filter"]["without_receipt"]), (True, False))
         self.call("/api/assistant/stop", {}); events(self.a, r["job"])
         evs = events(self.a, self.call("/api/assistant/ask", {"question": 'call show_transactions {"category": "gibtsnicht"}'})[1]["job"])
         self.assertFalse(any(e["type"] == "ui" for e in evs)); self.assertIn("No category", text_of(evs))

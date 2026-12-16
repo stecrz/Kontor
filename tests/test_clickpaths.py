@@ -218,6 +218,10 @@ UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!
   if (S.DATA && wide && !hid) { const shown = new Set([...document.querySelectorAll('.ums-accounts .ua-row[data-acc]:not(.grp):not(.all)')].map(r => r.dataset.acc));
     const miss = (S.DATA.accounts || []).filter(k => !k.group && k.area && (!S.uf.entity || k.path.startsWith(BN(S.uf.entity))) && !shown.has(k.uuid));
     if (miss.length) out.push('Konten fehlen in der Liste: ' + miss.slice(0, 3).map(k => k.name + (k.inactive ? ' (in der Bilanz ausgeblendet)' : '')).join(', ')); }
+  const obb = document.querySelector('#uf-ob');          // the receipt button: without -> with -> all, never both at once -- its word and state say which
+  if (S.DATA && S.uf.ohne_beleg && S.uf.mit_beleg) out.push('ohne und mit Beleg zugleich');
+  if (obb && (obb.getAttribute('aria-pressed') === 'true') !== !!(S.uf.ohne_beleg || S.uf.mit_beleg)) out.push('Beleg-Knopf ' + (S.uf.ohne_beleg || S.uf.mit_beleg ? 'nicht gedrückt' : 'gedrückt ohne Filter'));
+  if (obb && (obb.textContent.trim() === t('mit_beleg_2')) !== !!S.uf.mit_beleg) out.push('Beleg-Knopf sagt „' + obb.textContent.trim() + '“');
   if (S.DATA && typeof ufSet === 'function' && ufSet(S.uf) !== !!document.querySelector('#uf-chip-x')) out.push('„Filter aufheben“ ' + (ufSet(S.uf) ? 'fehlt' : 'ohne Filter') + (S.uf.account ? ' (Konto gewählt)' : ''));
   return out; })()"""
 # what an open filter's button says, against its panel: all areas, the one, both names, or how many of how many; the year, all
