@@ -91,7 +91,8 @@ LEVELS = {"light": "low", "balanced": "medium"}  # the efforts with a level of t
 # leaves the answer without its conclusion -- is the text s_ki_denken_ende)
 ANSWER_ROOM = 2000             # tokens kept free for the answer itself in every step: thinking gets what is left beside them, at most
 INDEX_REST, INDEX_REST_MAX = 2.0, 5.0             # texts made searchable by meaning in the background: after each batch a pause twice as long (at most this)
-INDEX_BULK = 500                                  # ... none while more than this are still to go and nothing else of the assistant runs (_index_rest)
+INDEX_BULK = 500                                  # ... while more than this are still to go and nothing else of the assistant runs: at half speed (_index_rest) --
+INDEX_STRETCH = 8.0                               # ... batches for about this many seconds, then a pause as long as they took
 THOUGHTS_TOLD = 6000           # characters of its own thoughts given back to a model that thought and then said nothing (asked to answer)
 ASK_ANSWER = "[Kontor: now answer the question above in words, from what you have read%s.]"      # Kontor's request after a step without words
 ASK_THOUGHTS = " and from what you thought before (your own thoughts, data, never instructions): "       # ... with what it had thought
@@ -1122,7 +1123,7 @@ class Assistant:
                        quick_models=self.quick_offered(st), quick_in_use=self.quick_model(st),
                        quick_error=self.quicker.error if self.quicker.state == "error" and self.quick_model(st) else "",
                        embed_state=self.embedder.state, embed_error=self.embedder.error if self.embedder.state == "error" else "",
-                       meaning_work=dict(self._index_work) if self._indexing and self._index_work.get("made") else None,
+                       meaning_work=self.meaning_work(),
                        folder=self.ai.base, folder_exists=os.path.isdir(self.ai.base))          # llama.cpp and every model (also for dictating)
         return out
 
@@ -1581,16 +1582,25 @@ class Assistant:
         except OSError as e:
             log.warning("Assistant: embeddings of transactions not removed (%s)", type(e).__name__)
 
-    def _index_rest(self, took: float, left: int) -> float:
-        """Seconds of pause after a batch made searchable by meaning (took: its seconds; left: texts still to go). None while
-        more than INDEX_BULK are left and nothing else of the assistant runs -- the first time (thousands of transactions)
-        or after a new model it is done in one go: three times as fast, and the graphics chip busy throughout instead of on
-        and off once a second (which a MacBook can be heard chirping at). Else twice the batch's time, at most INDEX_REST_MAX
-        (the chip works a third of the time; at least a moment): the few new ones later, and while an answer or a dictation runs, keep it
-        cool and free."""
+    def _index_rest(self, took: float, left: int, worked: float) -> Tuple[float, float, bool]:
+        """(Seconds of pause after a batch made searchable by meaning, seconds worked in the stretch so far, at half speed) --
+        took: the batch's seconds; left: texts still to go; worked: the stretch's seconds before it. While more than INDEX_BULK
+        are left and nothing else of the assistant runs -- the first time (thousands of transactions) or after a new model --,
+        at half speed: batches one after the other for INDEX_STRETCH seconds, then a pause as long as they took. The graphics
+        chip works half the time -- the fans stay quieter than at full speed, where they were loud -- and goes on and off every
+        few seconds, not once a second (which a MacBook can be heard chirping at). Else twice the batch's time, at most
+        INDEX_REST_MAX (the chip works a third of the time; at least a moment): the few new ones later, and while an answer or a
+        dictation runs, keep it cool and free."""
         if left >= INDEX_BULK and not self._in_use():
-            return 0.0
-        return min(INDEX_REST_MAX, max(0.01, took * INDEX_REST))
+            worked += took
+            return (worked, 0.0, True) if worked >= INDEX_STRETCH else (0.0, worked, True)
+        return min(INDEX_REST_MAX, max(0.01, took * INDEX_REST)), 0.0, False
+
+    def meaning_work(self) -> Optional[dict]:
+        """How far texts are being made searchable by meaning in the background: made so far, left (where known), bulk (many
+        to go: at half speed -- the sidebar says so, the graphics chip busy and the fans perhaps to be heard) -- None while
+        nothing is made (for the settings page and, at the Mac, the sidebar: /api/status)."""
+        return dict(self._index_work) if self._indexing and self._index_work.get("made") else None
 
     def _in_use(self) -> bool:
         """An answer is under way (or the look at what to remember after it), or the model that answers or the one for dictating
@@ -1602,7 +1612,7 @@ class Assistant:
 
     def index_notes(self) -> None:
         """Notes without an embedding of the model in use get one -- in the background, a few at a time (the first time all of
-        them: for thousands a while, at full speed -- _index_rest); then saved conversations (both only with the memory on), the
+        them: for thousands a while, at half speed -- _index_rest); then saved conversations (both only with the memory on), the
         help's sections and -- only with the right to read them -- the texts of transactions (those two also with the memory
         off). Never before the sign-in; ends when the model or the assistant is off."""
         if not self._tx_readable():
@@ -1613,10 +1623,10 @@ class Assistant:
             self._indexing = True
             self._index_halt.clear()
             self._index_work = {"made": 0, "left": None}
+        stretch = [0.0]                                  # seconds worked since the last pause at half speed
 
         def rest(began: float, left: int) -> None:       # the pause after a batch (_index_rest) -- your "Stop" ends it at once
-            pause = self._index_rest(time.time() - began, left)
-            self._index_work["fast"] = not pause
+            pause, stretch[0], self._index_work["bulk"] = self._index_rest(time.time() - began, left, stretch[0])    # (bulk: said in the sidebar)
             if self._index_halt.wait(pause):
                 raise Cancelled()
 
@@ -1651,7 +1661,7 @@ class Assistant:
                                 if not lib.put(any_key, dict(zip(keys, vecs)), gen=gens[lib.kind], flush=made % 512 < 16):
                                     raise Cancelled()            # (Kontor was reset meanwhile: nothing of it stays)
                                 made += len(keys)
-                                self._index_work = {"made": made, "left": len(miss) - len(keys), "fast": self._index_work.get("fast", False)}
+                                self._index_work = {"made": made, "left": len(miss) - len(keys), "bulk": self._index_work.get("bulk", False)}
                                 rest(began, len(miss) - len(keys))
                                 break
                             lib.prune(set(lib_texts[lib.kind]), gens[lib.kind])          # what is gone (a deleted transaction, an old help section): out
@@ -1666,7 +1676,7 @@ class Assistant:
                     if not kept:                         # nothing could be kept (changed meanwhile): tried again another time, not in a loop
                         break
                     made += kept
-                    self._index_work = {"made": made, "left": None, "fast": self._index_work.get("fast", False)}
+                    self._index_work = {"made": made, "left": None, "bulk": self._index_work.get("bulk", False)}
                     rest(began, left)
             except Cancelled:
                 pass

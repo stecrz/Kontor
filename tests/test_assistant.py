@@ -8434,6 +8434,19 @@ class Browser(unittest.TestCase):
                 self.assertEqual(pg.inner_text("#sm-ai").strip(), "llama.cpp lädt · 5 %"); self.assertIn("800 KB/s · noch etwa 24 s", pg.get_attribute("#sm-ai", "title"))
                 pg.evaluate("AS.st = Object.assign({}, AS.st, {load: Object.assign({}, AS.st.load, {state: 'done'})}); statusMini()")
                 self.assertIsNone(pg.query_selector("#sm-ai"))
+                # many texts made searchable by meaning (the first time): a line there too -- how far, and on hover why the Mac is
+                # busy and the fans may be heard; not for the few later ones (throttled), gone when it is over
+                pg.evaluate("S.STATUS = Object.assign({}, S.STATUS, {meaning_work: {made: 1234, left: 3702, bulk: true}}); statusMini()")
+                self.assertEqual(pg.inner_text("#sm-meaning").strip(), "Suche nach Bedeutung · 25 %")
+                self.assertEqual(pg.get_attribute("#sm-meaning", "href"), "#settings/assistant")
+                tip = pg.get_attribute("#sm-meaning", "title")
+                self.assertIn("1.234 fertig, noch etwa 3.702", tip); self.assertIn("halber Leistung des Grafikchips", tip); self.assertIn("Lüfter", tip)
+                pg.evaluate("S.STATUS = Object.assign({}, S.STATUS, {meaning_work: {made: 40, left: null, bulk: true}}); statusMini()")
+                self.assertEqual(pg.inner_text("#sm-meaning").strip(), "Suche nach Bedeutung"); self.assertIn("40 fertig.", pg.get_attribute("#sm-meaning", "title"))
+                pg.evaluate("S.STATUS = Object.assign({}, S.STATUS, {meaning_work: {made: 16, left: 3, bulk: false}}); statusMini()")
+                self.assertIsNone(pg.query_selector("#sm-meaning"))
+                pg.evaluate("S.STATUS = Object.assign({}, S.STATUS, {meaning_work: null}); statusMini()")
+                self.assertIsNone(pg.query_selector("#sm-meaning"))
                 for needle in ("llama.cpp", TAG, "Qwen3.6 35B-A3B", "Qwen3.8 27B", "Gemma 4 26B-A4B", "Kontext", "Was der KI-Assistent darf", "Nie: Einstellungen"):
                     self.assertIn(needle, txt)
                 self.assertNotIn("Denkaufwand", txt)                                         # chosen at the top of the panel only

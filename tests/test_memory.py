@@ -2349,6 +2349,9 @@ class HelpAndTransactions(_Assist):
             self.assertLess(time.time() - t0, 30); time.sleep(0.02)
         work = self.a.status(True)["meaning_work"]
         self.assertGreater(work["made"], 0); self.assertGreater(work["left"], 0)
+        self.assertIn("bulk", work)
+        self.assertGreater(MA.App.meaning_work(type("S", (), {"_assistant": self.a})())["made"], 0)              # the sidebar's: the assistant's own
+        self.assertIsNone(MA.App.meaning_work(type("S", (), {"_assistant": None})()))                           # never used since the start: none, not created
         self.assertTrue(waits); self.assertTrue(all(0 <= w <= A.INDEX_REST_MAX for w in waits))
         self.a.stop_all(hold=True)                                                    # "Stoppen" under Betrieb
         t0 = time.time()
@@ -2364,9 +2367,37 @@ class HelpAndTransactions(_Assist):
         self.done()
         self.assertEqual(self.a.tx_vecs.missing(self.a._meaning_key(memory=False), self.a._tx_texts()), [])
 
-    def test_many_at_full_speed_the_rest_and_beside_an_answer_throttled(self):
-        """At least INDEX_BULK still to go (the first time, a new model): no pause after a batch, shown as at full speed; the last
-        ones, and every batch while an answer runs, with the pause (twice the batch's time) -- each text once, then only new ones."""
+    def test_at_half_speed_a_pause_as_long_as_each_stretch(self):
+        """_index_rest: while at least INDEX_BULK are to go and nothing else of the assistant runs, batches one after the other
+        until INDEX_STRETCH seconds are worked, then a pause as long as they took -- half the time at work, to the end; with few
+        left or an answer under way: twice the batch's time, at most INDEX_REST_MAX, and the stretch begun anew."""
+        a = self.a
+        worked, work, rest, pauses = 0.0, 0.0, 0.0, []
+        for took in [0.7] * 40:
+            pause, worked, bulk = a._index_rest(took, A.INDEX_BULK, worked)
+            self.assertTrue(bulk)
+            work += took; rest += pause; pauses.append(pause)
+            self.assertTrue(pause == 0 or pause >= A.INDEX_STRETCH, pause)
+            self.assertLess(worked, A.INDEX_STRETCH)
+        self.assertEqual([i for i, p in enumerate(pauses) if p], [11, 23, 35])       # after each 12 batches (8.4 s) ...
+        self.assertAlmostEqual(rest, 3 * 8.4); self.assertAlmostEqual(worked, 4 * 0.7)     # ... a pause as long; 4 of a stretch begun
+        self.assertAlmostEqual(rest + worked, work)
+        self.assertEqual(a._index_rest(20.0, A.INDEX_BULK, 0.0), (20.0, 0.0, True))          # one long batch: as long a pause
+        self.assertEqual(a._index_rest(0.5, A.INDEX_BULK - 1, 3.0), (1.0, 0.0, False))       # few left: twice the batch, the stretch over
+        self.assertEqual(a._index_rest(4.0, 3, 0.0), (A.INDEX_REST_MAX, 0.0, False))
+        self.assertEqual(a._index_rest(0.0, 3, 0.0), (0.01, 0.0, False))                     # (at least a moment)
+        a.job = A.Job()                                                                     # an answer under way: throttled
+        try:
+            self.assertEqual(a._index_rest(0.5, 100 * A.INDEX_BULK, 7.9), (1.0, 0.0, False))
+        finally:
+            a.job.done = True
+        self.assertEqual(a._index_rest(0.5, 100 * A.INDEX_BULK, 0.0), (0.0, 0.5, True))
+
+    def test_many_at_half_speed_the_rest_and_beside_an_answer_throttled(self):
+        """At least INDEX_BULK still to go (the first time, a new model): at half speed, shown so -- within a stretch no pause
+        after a batch (a stretch longer than the run here), then with stretches of none: after each batch a pause as long; the
+        last ones, and every batch while an answer runs, with the pause (twice the batch's time) -- each text once, then only new
+        ones."""
         self.rows = [{"id": i, "date": "2026-03-01", "amount": -1.0 - i, "name": "Händler %d" % i, "purpose": "Kauf Nummer %d" % i,
                       "account_name": "Giro", "entity": ""} for i in range(200)]
         seen = []
@@ -2374,7 +2405,7 @@ class HelpAndTransactions(_Assist):
         class Seen(threading.Event):                     # each pause noted (with what was left and shown), none really made
             def wait(self, timeout=None):
                 w = dict(a._index_work)
-                seen.append((timeout, w.get("left"), w.get("fast")))
+                seen.append((timeout, w.get("left"), w.get("bulk")))
                 return halt.wait(0)
             def set(self):
                 halt.set()
@@ -2385,16 +2416,24 @@ class HelpAndTransactions(_Assist):
         self.a._index_halt = Seen()
         self.addCleanup(setattr, self.a, "_index_halt", halt)
         key = self.a._meaning_key(memory=False)
-        with mock.patch.object(A, "INDEX_BULK", 64):
+        with mock.patch.object(A, "INDEX_BULK", 64), mock.patch.object(A, "INDEX_STRETCH", 1e9):
             self.done()
             lefts = [x[1] for x in seen if x[1] is not None]                  # (the help's sections, then the transactions: each counted down)
             self.assertTrue(all(b == max(0, c - 16) or (c == 0 and b >= 0) for c, b in zip(lefts, lefts[1:])) and lefts[-1] == 0, lefts)
             self.assertIn(184, lefts)
-            for pause, left, fast in seen:
+            for pause, left, bulk in seen:
                 self.assertEqual(pause == 0, left is not None and left >= 64, (pause, left))
-                self.assertEqual(fast, pause == 0)
+                self.assertEqual(bulk, pause == 0)
                 self.assertLessEqual(pause, A.INDEX_REST_MAX)
             self.assertTrue(any(x[0] == 0 for x in seen) and any(x[0] > 0 for x in seen), seen)
+            self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
+            self.a.tx_vecs.drop_all()
+            del seen[:]
+            with mock.patch.object(A, "INDEX_STRETCH", 0.0):                  # stretches of no length: a pause after each batch, as long
+                self.done()
+            self.assertTrue(all(p > 0 for p, _, _ in seen), seen)
+            self.assertEqual([b for _, _, b in seen], [x is not None and x >= 64 for _, x, _ in seen], seen)
+            self.assertTrue(any(b for _, _, b in seen) and not all(b for _, _, b in seen), seen)
             self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
             del seen[:]
             self.done()                                                       # nothing new: nothing made, no pause

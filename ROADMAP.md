@@ -1321,6 +1321,12 @@ anhängen – nie löschen.
   das MacBook pfiff im selben Takt. Gewünscht: einmal alles ordentlich, danach nur Neues gedrosselt. Jetzt ohne Pause, solange mehr
   als 500 Texte offen sind und keine Antwort und kein Diktat läuft; danach und währenddessen gedrosselt wie bisher (Grund der
   Drosselung: Mac kühl, Grafikchip frei für die Antwort). Keine Einstellung dafür. (umgesetzt in 3.18.134)
+- **Suche nach Bedeutung: das erste Mal mit halber statt voller Leistung, sichtbar in der Seitenleiste** (Nutzer, 2026-12-16):
+  Mit voller Leistung lag der Grafikchip über 90 %, die Lüfter wurden laut; gewünscht: etwa halbe Leistung, ruhig doppelt so lange,
+  und deutlicher sichtbar, warum der Mac gerade laut ist. Jetzt, solange mehr als 500 Texte offen sind: etwa 8 Sekunden am Stück,
+  dann ebenso lange Pause (Wechsel alle paar Sekunden statt im Sekundentakt wie die alte Drosselung – das Pfeifen kam vom
+  Sekundentakt); dazu eine Zeile unten in der Seitenleiste mit Fortschritt, beim Zeigen der Grund (Grafikchip, Lüfter). Nachträge
+  und neben einer Antwort weiter gedrosselt wie bisher. Keine Einstellung dafür. (umgesetzt in 3.18.172)
 - **Beleg für eine Auswahl: Wege oben, Foto nur mit Kamera** (Nutzer, 2026-12-15): Bei vielen gewählten Umsätzen stand im
   Seitenfenster erst die lange Liste, die Wege für den Beleg (Datei, Foto, Belegordner, Pfad am Mac) weit unten. Seine zwei Wege:
   die Wege nach oben (seine Wahl) oder die Liste mit eigener Bildlaufleiste – abgelehnt: eine Bildlaufleiste in der Bildlaufleiste.

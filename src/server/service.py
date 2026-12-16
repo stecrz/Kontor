@@ -3377,8 +3377,15 @@ class App:
             "update": self.update_info,
             "touchid": auth.touchid_available() and loopback, "touchid_active": self.touchid_on(),
             "category_conflicts": self.conflicts_count(),          # yours waited, MoneyMoney got another meanwhile (Kategorisieren -> Konflikte)
+            "meaning_work": self.meaning_work() if loopback else None,          # texts made searchable by meaning: the sidebar says why the Mac is busy
             "local": loopback,
         }
+
+    def meaning_work(self) -> Optional[dict]:
+        """How far the assistant makes texts searchable by meaning in the background (Assistant.meaning_work) -- None while it
+        does not, or was never used since the start (it is not created for this)."""
+        a = getattr(self, "_assistant", None)
+        return a.meaning_work() if a is not None else None
 
     def conflicts_count(self, kat: Optional[dict] = None) -> int:
         """How many conflicts are open -- kept per state read from MoneyMoney; counted anew with another one, and where the

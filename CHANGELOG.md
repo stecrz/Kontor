@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.172 (2026-12-16 02:33)
+- KI-Assistent: Suche nach Bedeutung – große Mengen mit halber statt voller Leistung, leiser, etwa doppelt so lange
+- KI-Assistent: Seitenleiste zeigt das Vorbereiten der Suche nach Bedeutung mit Fortschritt, beim Zeigen den Grund (Grafikchip, Lüfter)
+
 ## 3.18.171 (2026-12-16 02:20)
 - Umsätze & Belege: über der Liste „N Umsätze“ bzw. mit Filter „N Suchergebnisse“, „Filter aufheben“ direkt daneben
 - Umsätze & Belege: Schalter des Diagramms heißt „Diagramm“

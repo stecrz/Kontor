@@ -1577,6 +1577,20 @@ class QuitTests(_AppBase):
 class AppTests(_AppBase):
     """Dienst ueber HTTP: Einrichtung, Anmeldung, CSRF, Daten, Plan, Konfiguration, Lauf, Belege, Exporte."""
 
+    def test_status_says_how_far_texts_are_made_searchable_only_at_the_mac(self):
+        """/api/status: how far the assistant makes texts searchable by meaning (the sidebar's line: why the Mac is busy) --
+        only at the Mac, none while it makes none."""
+        self.login()
+        self.assertIsNone(self.call("/api/status")[1]["meaning_work"])
+        work = {"made": 32, "left": 900, "bulk": True}
+        with mock.patch.object(self.app, "meaning_work", return_value=dict(work)):
+            self.assertEqual(self.call("/api/status")[1]["meaning_work"], work)
+            self.assertIsNone(self.app.status(False)["meaning_work"])                    # not to another device
+            import service as MA
+            with mock.patch.object(MA.auth, "is_loopback", return_value=False):
+                code, st = self.call("/api/status")
+            self.assertEqual(code, 200); self.assertIsNone(st["meaning_work"]); self.assertIs(st["local"], False)
+
     def test_run_reports_its_step_and_the_report_follows(self):
         """The status says what a run does; the report is built afterwards in the background (the bookings are there at once)."""
         self.login()

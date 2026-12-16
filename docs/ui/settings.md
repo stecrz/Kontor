@@ -144,8 +144,10 @@ on (about two seconds until it hears after a pause) or off (hears at once). Belo
 A third, small model (shown with maker, licence and file size) that writes nothing but compares texts: notes, help and transactions are then found by meaning too
 ("Ferien" finds "Urlaub"). It starts and ends with the answering model. While texts get their embeddings in the background (after the
 first question, for thousands of transactions a while), a grey line under it says how many were made and, for help and transactions,
-about how many are left; the work is throttled (after each batch a pause twice as long) and "Stoppen" under Betrieb ends it until the
-next question or "Starten".
+about how many are left. While more than 500 are left (the first time, a new model) it runs at half speed -- batches for about 8
+seconds, then a pause as long; the graphics chip works half the time, the fans may be heard --, and the sidebar shows a line too
+("Suche nach Bedeutung · 25 %", on hover why the Mac is busy); else, and while an answer runs, throttled (after each batch a pause
+twice as long). "Stoppen" under Betrieb ends it until the next question or "Starten".
 
 ### settings.assistant.updates — Aktualisierung und Ablage
 **Automatisch prüfen**: how often Kontor asks GitHub and Hugging Face for a newer llama.cpp or newer files of the models loaded –

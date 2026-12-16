@@ -1278,9 +1278,11 @@ def check_assistant(t, run, ds):
 
 def check_meaning_work(t, run):
     """The texts of the world's transactions made searchable by meaning in the background, the model for it loaded now: each
-    one gets its embedding; no pause after a batch while at least INDEX_BULK are still to go and nothing else of the assistant
-    runs (shown as at full speed), else one (twice the batch's time, at most INDEX_REST_MAX) -- the limit drawn from the world:
-    none, half, all or more than all of its texts. Then made anew beside an answer: every batch with its pause."""
+    one gets its embedding; at half speed while at least INDEX_BULK are still to go and nothing else of the assistant runs
+    (shown so): within a stretch of INDEX_STRETCH seconds no pause after a batch, at its end one as long -- else a pause after
+    each batch (twice the batch's time, at most INDEX_REST_MAX). Both drawn from the world: the limit none, half, all or more
+    than all of its texts; the stretch none (a pause after each batch, as long) or longer than the run. Then made anew beside
+    an answer: every batch with its pause."""
     import random
     import test_assistant as TA
     from unittest import mock
@@ -1290,7 +1292,7 @@ def check_meaning_work(t, run):
     class Seen(threading.Event):                         # each pause noted (with what was left, shown, and whether an answer ran)
         def wait(self, timeout=None):
             w = dict(a._index_work)
-            seen.append((timeout, w.get("left"), w.get("fast"), a._in_use()))
+            seen.append((timeout, w.get("left"), w.get("bulk"), a._in_use()))
             return halt.wait(0)
         def set(self):
             halt.set()
@@ -1315,22 +1317,23 @@ def check_meaning_work(t, run):
     n = len(a._tx_texts())
     rnd = random.Random(n * 7919 + len(run.w.accounts))
     bulk = rnd.choice([1, max(1, n // 2), max(1, n), n + 1])
+    stretch = rnd.choice([0.0, 1e9])
     try:
         a._index_halt = Seen()
-        with mock.patch.object(A, "INDEX_BULK", bulk):
+        with mock.patch.object(A, "INDEX_BULK", bulk), mock.patch.object(A, "INDEX_STRETCH", stretch):
             TA.L._open = TA.Net().open
             a.ai.download_model("qwen3-embedding-0.6b")                      # (its arrival begins the run)
             t.assertEqual(TA.wait_job(a.ai, 60)["state"], "done", a.ai.job)
             to_end()
-            for pause, left, fast, busy in seen:
-                t.assertLessEqual(pause, A.INDEX_REST_MAX)
-                t.assertEqual(fast, pause == 0, (pause, left, fast))
-                if left is not None:
-                    t.assertEqual(pause == 0, left >= bulk and not busy, (pause, left, bulk, busy))
+            for pause, left, half, busy in seen:
+                if left is not None and left >= bulk and not busy:           # many to go: at half speed
+                    t.assertTrue(half, (pause, left, bulk))
+                    t.assertEqual(pause > 0, stretch == 0, (pause, left, stretch))      # (no stretch: as long a pause; one longer than the run: none)
                 else:
-                    t.assertGreater(pause, 0)                                # (notes, conversations: a few, never at full speed here)
+                    t.assertFalse(half, (pause, left, bulk, busy))           # (notes, conversations: a few, never at half speed here)
+                    t.assertGreater(pause, 0, (left, bulk, busy)); t.assertLessEqual(pause, A.INDEX_REST_MAX)
             if n > 16 and bulk <= n - 16:
-                t.assertTrue(any(x[0] == 0 for x in seen), (n, bulk, seen[:5]))
+                t.assertTrue(any(x[2] for x in seen), (n, bulk, seen[:5]))
             del seen[:]
             a.tx_vecs.drop_all()
             a.job = A.Job()                                                  # an answer under way: every batch with its pause

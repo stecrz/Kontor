@@ -1720,6 +1720,8 @@ function statusMini() {
   } else h += `<div>${t('noch_keine_daten_aus_moneymoney')}</div>`;
   const al = asLoading();
   if (al) h += `<a href="#settings/assistant" class="sm-link sm-busy" id="sm-ai" title="${esc(asLoadText(al))}"><span class="spin xs"></span>${esc(asLoadShort(al))}</a>`;
+  const mw = st.meaning_work;          // many texts made searchable by meaning (the first time, a new model): why the Mac is busy and can be heard
+  if (mw && mw.bulk) h += `<a href="#settings/assistant" class="sm-link sm-busy" id="sm-meaning" title="${esc(asMeaningTip(mw))}"><span class="spin xs"></span>${esc(asMeaningShort(mw))}</a>`;
   if (st.restart_pending) h += `<div class="sm-busy"><span class="spin xs"></span>${t('version')} ` + esc(st.restart_pending) + ` ${t('wird_geladen')}</div>`;
   else if ((st.service || {}).running) h += `<div class="sm-busy"><span class="spin xs"></span>${runStep(st)}</div>`;
   else if (b.running) h += `<div class="sm-busy"><span class="spin xs"></span>${t('wird_neu_berechnet')}</div>`;
@@ -10567,7 +10569,9 @@ const asDur = s => {
   return t('ki_dauer_h', Math.floor(m / 60)) + (m % 60 ? ' ' + t('ki_dauer_m', m % 60) : '');
 };
 // texts made searchable by meaning in the background (throttled): how many so far, how many left where known
-const asMeaningWork = w => !w || !w.made ? '' : w.left != null ? tn(w.fast ? 'ki_bedeutung_arbeit_voll' : 'ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn(w.fast ? 'ki_bedeutung_arbeit_voll_kurz' : 'ki_bedeutung_arbeit_kurz', w.made, asN(w.made));          // (at full speed: many still to go -- the first time)
+const asMeaningWork = w => !w || !w.made ? '' : w.left != null ? tn(w.bulk ? 'ki_bedeutung_arbeit_halb' : 'ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn(w.bulk ? 'ki_bedeutung_arbeit_halb_kurz' : 'ki_bedeutung_arbeit_kurz', w.made, asN(w.made));          // (at half speed: many still to go -- the first time)
+const asMeaningShort = w => t('ki_sm_bedeutung') + (w.left != null ? ' · ' + Math.floor(100 * w.made / (w.made + w.left)) + PCT : '');          // the sidebar's line ...
+const asMeaningTip = w => w.left != null ? t('ki_sm_bedeutung_tip', asN(w.made), asN(w.left)) : t('ki_sm_bedeutung_tip_kurz', asN(w.made));      // ... and on hover: why the fans may be heard
 const asRAM = b => (b / 2 ** 30).toLocaleString(LOCALE, {maximumFractionDigits: b >= 10 * 2 ** 30 ? 0 : 1}) + ' GB';          // memory as the Mac names it (64 GB)
 const asGB = b => b < 5e7 ? Math.round(b / 1e6).toLocaleString(LOCALE) + ' MB' : (b / 1e9).toLocaleString(LOCALE, {maximumFractionDigits: b >= 1e10 ? 0 : 1}) + ' GB';
 async function asLoad() { try { AS.st = await api('/api/assistant/status'); } catch (e) { AS.st = null; } asChrome(); statusMini(); asWatch(); if (AS.open || S.tab === 'assistant') asWarm(); asRejoin(false); return AS.st; }
