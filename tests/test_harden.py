@@ -558,6 +558,40 @@ def place_case(test, r, kontor_tmp):
         shutil.rmtree(other, ignore_errors=True)
 
 
+def reader_case(test, r, d, code=None, said=None, err=None):
+    """The receipt reader's check before it is hardened (receipt_text._harden_helper): an empty file in, "no text" out --
+    passed only with exit 0 and how "none" (ImageIO on macOS 15 makes a picture of nothing: the reader ends with 2, it
+    says no text only since it asks for nothing at all); otherwise the plain signature again, and why with the reader's
+    own words, on one line, at most 200 characters."""
+    import receipt_text as RT
+    code = r.choice([0, 0, 1, 2, 6]) if code is None else code
+    said = r.choice(['{"text": "", "how": "none"}', '{"text": "x", "how": "ocr"}', "kein json", ""]) if said is None else said
+    if err is None:
+        err = r.choice([b"", b"picture not readable", b"vision: " + " ".join(r.choice(["Bild", "nicht", "lesbar", "\n"]) for _ in range(120)).encode(),
+                        b"\xff\xfe kaputt\n zweite Zeile"])
+    exe = os.path.join(d, "receipt_ocr")
+    with open(exe, "w") as f:                    # (anything but an empty file in: it says so, 99)
+        f.write("#!/bin/sh\n[ -z \"$(cat)\" ] || exit 99\nprintf '%%s' '%s'\nprintf '%s' >&2\nexit %d\n"
+                % (said, "".join("\\%03o" % b for b in err), code))
+    os.chmod(exe, 0o755)
+    signed, plains = [], []
+    with mock.patch.object(harden, "sign", lambda p, keys: signed.append((p, tuple(keys))) or ""), \
+            mock.patch.object(harden, "plain", lambda p: plains.append(p) or ""), mock.patch.object(RT, "ROOT", d):
+        RT._harden_helper(exe)
+    n = harden.notes(d)["receipts"]
+    ok = code == 0 and said.endswith('"none"}')
+    test.assertEqual((n["ok"], signed, plains), (ok, [(exe, ())], [] if ok else [exe]), (code, said, err))
+    if ok:
+        return n
+    words = " ".join(err.decode("utf-8", "replace").split())
+    if code == 0 and not said.startswith("{"):
+        test.assertNotIn("exit", n["detail"])                         # (what it wrote was no answer)
+    else:
+        test.assertEqual(n["detail"], ("exit %d: %s" % (code, words) if words else "exit %d" % code)[:200], (code, said, err))
+    test.assertLessEqual(len(n["detail"]), 200); test.assertNotIn("\n", n["detail"]); test.assertEqual(n["why"], "check")
+    return n
+
+
 class Random(unittest.TestCase):
     """At night (nightly.yml): many random starts and climbs -- see starter_case and climb_case."""
 
@@ -566,6 +600,11 @@ class Random(unittest.TestCase):
             with self.subTest(seed=seed), F.case(seed):
                 starter_case(self, seed)
                 climb_case(self, seed)
+                d = os.path.realpath(tempfile.mkdtemp(prefix="kontor-reader-"))
+                try:
+                    reader_case(self, random.Random(seed), d)
+                finally:
+                    shutil.rmtree(d, ignore_errors=True)
 
 
 class PythonTwin(unittest.TestCase):
@@ -972,6 +1011,17 @@ class Places(unittest.TestCase):
         works["said"] = "exit 1 no transport"
         self.assertEqual(A.build_touchid(), "ok")
         self.assertEqual(len(self.signed), 2); self.assertFalse(self.runtime.get(app)); self.assertTrue(A.touchid_available())
+
+    def test_the_receipt_reader_passes_its_check_with_an_empty_file(self):
+        r = random.Random(0)
+        n = reader_case(self, r, self.dir, 2, "", b"picture not readable")     # (as on macOS 15 before: no picture, exit 2)
+        self.assertEqual((n["ok"], n["why"], n["detail"]), (False, "check", "exit 2: picture not readable"))
+        self.assertEqual(reader_case(self, r, self.dir, 1, "", b"")["detail"], "exit 1")
+        self.assertTrue(reader_case(self, r, self.dir, 0, '{"text": "", "how": "none"}', b"")["ok"])
+        # the reader itself: nothing at all is no picture -- no text, before ImageIO is asked (it makes a source of nothing)
+        with open(program.path("receipt_ocr.swift")) as f:
+            src = f.read()
+        self.assertIn("} else if !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil) {", src)
 
     def test_a_receipt_reader_built_before_is_hardened_as_it_is(self):
         import receipt_text as RT

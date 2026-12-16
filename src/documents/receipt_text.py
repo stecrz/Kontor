@@ -115,7 +115,10 @@ def _harden_helper(exe: str) -> None:
             out = json.loads(r.stdout.decode("utf-8")) if r.returncode == 0 else None
         except (OSError, subprocess.TimeoutExpired, ValueError, UnicodeDecodeError) as e:
             return str(e)[:200] or type(e).__name__
-        return "" if isinstance(out, dict) and out.get("how") == "none" else "exit %d" % r.returncode
+        if isinstance(out, dict) and out.get("how") == "none":
+            return ""
+        said = r.stderr.decode("utf-8", "replace").strip()             # (its own words: why -- the file was empty, no receipt in them)
+        return ("exit %d: %s" % (r.returncode, " ".join(said.split())) if said else "exit %d" % r.returncode)[:200]
     try:
         harden.in_place(ROOT, "receipts", exe, reads)
     except Exception as e:                       # (whatever it is: the reader as built)

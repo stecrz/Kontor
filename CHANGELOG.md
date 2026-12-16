@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.175 (2026-12-16 03:23)
+- Sicherheit: Belegleser wird am Mac wieder gehärtet (seine Prüfung schlug unter macOS 15 fehl); scheitert sie, steht der Grund unter Einstellungen → Updates
+
 ## 3.18.174 (2026-12-16 03:12)
 - KI-Assistent: „Modell wird gestartet …“ statt „Denkt nach …“, solange das Modell noch nicht läuft
 - KI-Assistent: auch beim Neustart des Modells mitten in einer Antwort und in „Kurz erklären“

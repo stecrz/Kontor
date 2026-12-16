@@ -320,7 +320,8 @@ if data.starts(with: [0x25, 0x50, 0x44, 0x46]) {           // "%PDF"
             }
         }
     }
-} else if let source = CGImageSourceCreateWithData(data as CFData, nil) {
+} else if !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil) {
+    // (nothing at all is no picture: no text -- ImageIO makes a source of it that has none)
     // a picture: turned as it was taken (a phone photo), at most 6000 pixels on its longer side -- however many it has, the
     // memory it takes stays bounded
     let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
