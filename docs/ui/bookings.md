@@ -11,7 +11,8 @@ Heading "Wartet auf Freigabe N": N bookings from the last check wait for approva
 geprüft <date, time> · N gebucht": when the rules were last checked and how many bookings that check wrote; the table then lists
 what it booked ("Keine Buchungen nötig." when nothing). A red pill beside the heading: writing stopped with this error.
 Columns: checkbox (only while waiting, at the Mac or on an added iPhone: ticked = booked on approval, unticked = left out this time and keeps
-waiting); Datum = the booking date it gets (for loans editable); Konto = the offline account booked into, its area small below;
+waiting); Datum = the booking date it gets (for loans editable; for a mirrored booking whose credit the bank data leave open, one of its possible days to choose via ✎ – see the note; a day
+chosen holds the others, whose days are shown as recalculated for it; approved, it is booked only on the day shown); Konto = the offline account booked into, its area small below;
 Art (on a narrow screen: small below the area, not a column of its own): "Rate (Tilgung)" = a loan payment found on the source account, booked onto the loan account as repayment (the payment with
 reversed sign); "Zinsen" = one month's interest on the loan account (negative for a debt: it grows; positive for a receivable);
 "Wertanpassung" = participation account: the difference between its target (share × the company's net worth) and its balance on
@@ -41,9 +42,12 @@ Warnings of the last check, one per banner, in words with their own figures: e.g
 date, a repayment of Kontor's whose payment is gone, interest booked twice or not matching the debt or rate any more (with the right
 amounts per month), a company's value unknown (foreign currency), a balance after booking other than expected, MoneyMoney changed
 meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed, a mirrored booking that
-waits for the other end of its transfer ("wartet, bis die Überweisung auch auf dem anderen Bankkonto steht … bis <day> …": a payment
-between two areas, mirrored on the day its money comes into the other bank account; nothing by that day: on the original's day –
-a booking by hand that may be its counterpart waits with it). Also, beginning with
+waits until it is clear which transfer it belongs to ("wartet, bis klar ist, zu welcher Überweisung sie gehört … längstens bis
+<day> …": a payment between two areas, mirrored on the day its money comes into the other bank account; a booking of a transfer it
+may belong to may still be missing on one of the bank accounts – at most five days after the latest of them (a later booking of the
+amount near it moves that day on); then the day the bank data give – a payment whose money never showed: on the receiving side the
+original's day, on the paying side the payment's – or a question with the possible days – a booking by hand that may be its
+counterpart waits with it). Also, beginning with
 "Kategorisieren:", category assignments that waited for this sync and were not entered: the transaction under that number is
 another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
 (named) – dropped, to be assigned again. These stay through every further sync until the user has opened Kategorisieren (which

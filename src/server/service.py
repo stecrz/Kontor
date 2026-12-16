@@ -173,11 +173,13 @@ def approval(raw) -> Tuple[Optional[Dict[str, dict]], Optional[str]]:
             return None, tr("s_aenderung_ungueltig")
         if ch.get("purpose") is not None:
             c["purpose"] = str(ch["purpose"])[:300]
-        try:                    # the amount you saw: booked only if it is still the same
+        try:                    # the amount you saw (a mirrored booking: its day too): booked only if it is still the same
             if ch.get("shown") not in (None, ""):
                 c["shown"] = round(float(ch["shown"]), 2)
                 if not abs(c["shown"]) <= 1e12:                  # NaN or infinity would compare with nothing: refused
                     raise ValueError
+            if ch.get("shown_day"):
+                c["shown_day"] = date.fromisoformat(str(ch["shown_day"])).isoformat()
         except (TypeError, ValueError, OverflowError):
             return None, tr("s_aenderung_ungueltig")
         out[rules_bkey(acc, tag)] = c

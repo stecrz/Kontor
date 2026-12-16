@@ -1391,17 +1391,33 @@ anhängen – nie löschen.
   bereits“; ist die Automatik aus, steht das unten links; ein Fehler im Zeitplaner legt ihn nicht mehr still, er steht im
   Protokoll. Die Einstellungen zum Abgleich geprüft: Automatik, Abstand (30 Minuten), „Alles neu lesen“ und „Umsätze lesen“
   bleiben, nichts fehlt. (umgesetzt in 3.18.176)
+- **Kontenspiegel: Gutschrift nicht eindeutig** (Nutzer, 2026-12-15): Bewusst schwere Fälle nicht abtun, sondern gerade mit
+  ihnen oft testen; eine Entscheidung von ihm nur, wo sie wirklich nötig ist („weitermachen, sicher bauen“). Daraus, nach den
+  Leitlinien (nichts schätzen, Kontrolle vor Komfort), ohne eigene Rückfrage: Kontor geht jede Erklärung durch, die die Bankdaten
+  zulassen (welche Gutschrift zu welcher Überweisung, welche Überweisung zu welcher Buchung – keine IBAN, eine fremde Gutschrift
+  gleichen Betrags, Geld, das nicht ankam). Was in jeder Erklärung gleich ist – der Tag, oder unter gleichen Buchungen wenigstens
+  wie viele in jeden Monat fallen –, bucht es selbst; sonst bucht es keine der betroffenen Spiegelbuchungen von selbst: jede wartet
+  mit „prüfen“ und allen möglichen Tagen (der wahre ist darunter), über ✎ wählbar, die Wahl bindet die übrigen. Auch wenn
+  alle Tage einer Buchung im selben Monat liegen, denn selbst gebucht legte ihr Tag den Monat einer anderen fest. Dazu, vom
+  Nutzer bestätigt („Gut, passt“): Kann eine Gutschrift noch unterwegs sein, wartet jede Buchung, deren Tag noch nicht feststeht (höchstens 5 Tage),
+  statt zu fragen oder selbst zu buchen; eine Überweisung, die das Konto im anderen Bereich nennt, gilt nach dieser Frist als angekommen (verlorenes Geld käme
+  als Rückbuchung zurück); eine Buchung gehört zur nächstliegenden Überweisung (gleich nahe bleiben gleichwertig, dann die
+  Frage); schon Gespiegeltes liegt fest und wird nicht neu durchgerechnet. Daraus abgeleitet, ohne eigene Entscheidung des
+  Nutzers: „höchstens 5 Tage“ zählt ab dem letzten Tag einer Überweisung, zu der die Buchung gehören kann (oder ihrer möglichen
+  Gegenbuchung) – in dichten Serien also länger als 5 Tage nach dem eigenen Tag, nie unbegrenzt; „gilt als angekommen“ auch für
+  eine Überweisung ohne IBAN (dieselbe Begründung); eine Überweisung ohne IBAN kann zu jeder Gutschrift gleichen Betrags gehören,
+  die nicht nachweislich von einem anderen Konto kommt; was bei der letzten Prüfung wartete, bucht Kontor vollautomatisch selbst,
+  sobald klar ist, wohin es gehört (Kontor merkt es sich mit seiner Marke); bei zu vielen Erklärungen, um jede anzusehen, gelten
+  die gewählten Tage, wenn sich eine passende Zuordnung finden lässt – sonst „passen nicht zusammen“, oder, wo Kontor es nicht
+  entscheiden kann, ein Hinweis, dass es nicht prüfen konnte (nie stumm, nie blockiert). Annahme, nicht vom Nutzer entschieden (ihm vorgelegt): Überweisungen
+  vom selben Konto überholen einander nicht – eine Gutschrift, die das Konto nennt, gehört zu einer Zahlung, die von dort schon da
+  ist; ohne die Annahme mehr Warten und Rückfragen in jeder Serie gleicher Beträge, mit ihr ein falscher Tag möglich, wenn eine
+  spätere Zahlung gleichen Betrags vom selben Konto eine frühere überholt (selten: Echtzeit- neben Standardüberweisung).
+  Geprüft gegen Durchprobieren aller Erklärungen und gegen Zufallswelten mit
+  bekannter Wahrheit (bewusst schwer, auch Zahlungen ohne IBAN), je eigener Nachtjob.
+  (umgesetzt in 3.18.177)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- **Kontenspiegel: Gutschrift nicht eindeutig** (2026-12-15). Welche Gutschrift zu welcher Überweisung gehört, wählt Kontor seit
-  3.18.161 exakt (möglichst jede Überweisung mit Gutschrift, bevorzugt die, die das Konto des Zahlers nennt, ältere Zahlungen
-  zuerst, die nächsten Tage). Nennt jede Gutschrift ihren Zahler (der Normalfall zwischen eigenen Konten), stimmt jeder Monat; in
-  2000 Zufallswelten so kein Monat falsch – nur bei zwei gleichen Überweisungen derselben Konten in denselben Tagen kann die
-  Zuordnung vertauscht sein, ohne dass sich eine Zahl ändert. Nicht zu entscheiden aus den Daten: eine Gutschrift ohne IBAN des
-  Zahlers neben einer fremden Gutschrift desselben Betrags in denselben Tagen, oder eine Überweisung, deren Gutschrift nie kam – dann
-  kann die Spiegelbuchung ein paar Tage daneben liegen, über ein Monatsende hinweg (Betrag immer richtig). Empfehlung: in genau
-  diesen Fällen, wenn die Wahl den Monat ändert, die Spiegelbuchung nicht von selbst buchen, sondern mit „prüfen“ und den in Frage
-  kommenden Gutschriften vorschlagen (wie heute ein Gegenstück, das einige Tage daneben liegt).
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp

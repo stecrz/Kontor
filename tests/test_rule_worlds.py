@@ -35,7 +35,10 @@ import os
 import random
 import sys
 import unittest
+from collections import Counter
 from datetime import date, timedelta
+from itertools import product
+from unittest import mock
 from decimal import ROUND_HALF_UP, Decimal
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -46,10 +49,12 @@ import fixtures as F  # noqa: E402
 import mm_bridge  # noqa: E402
 import core  # noqa: E402
 import rules  # noqa: E402
+import mirror_worlds  # noqa: E402
 from model import TAG_RE, marks_in  # noqa: E402
 from test_e2e import TODAY, MockBridge, config_for_test, patch_today, reset_mock  # noqa: E402
 import test_fuzz  # noqa: E402  (the module, not its class: pytest would run test_fuzz's own cases here again)
 import test_worlds as W  # noqa: E402  (the module, as test_fuzz)
+ALL_WORLDS = mirror_worlds.WORLDS              # (as set: the cautious tests patch it lower)
 
 START = date(2025, 11, 1)
 CLASSIC = 0.3                           # share of the worlds built as before
@@ -741,6 +746,528 @@ class TransferCredits(unittest.TestCase):
                     rank = {t.id: i for i, t in enumerate(sorted({s.id: s for s, _ in group}.values(), key=lambda t: (t.booking_date, t.id)))}
                     got = self.measure([(s, u) for s, u in out if find(s.id) == g], named, rank)
                     self.assertEqual(got, self.best(group, named, rank), "not the best choice")
+
+
+
+def _matchings(edges):
+    """Every matching of a list of edges (u, v) -- for the brute force below."""
+    out = []
+
+    def walk(i, used, cur):
+        if i == len(edges):
+            out.append(list(cur))
+            return
+        walk(i + 1, used, cur)
+        u, v = edges[i][:2]
+        if u not in used and v not in used:
+            cur.append(edges[i])
+            walk(i + 1, used | {u, v}, cur)
+            cur.pop()
+    walk(0, frozenset(), [])
+    return out
+
+
+class MirrorWorlds(unittest.TestCase):
+    """mirror_worlds against the brute force: small random instances, every world tried by hand -- every matching of
+    originals and legs (one group), every choice of transfers and of originals (a whole mirror) -- and compared with what the
+    module derives from matching theory (matchings of least cost: reduced costs, strongly connected components, potentials of
+    month vectors) and its search: the days each mirrored booking may have, whether Kontor asks or waits for a credit still on
+    its way, the world it books by (a world at all, keeping the best transfers where one does, the cheapest), a choice of yours
+    that cannot be. Each case names its seed."""
+    month = staticmethod(lambda d: (d.year, d.month))
+    LATER = mirror_worlds.LATER
+    SOMEDAY = mirror_worlds.SOMEDAY             # (its money counted as arrived: an original on it, its own day)
+
+    @staticmethod
+    def gap(day, span):
+        """The square of the days from an original's day to its transfer's (0 within)."""
+        lo, hi = span
+        return 0 if lo <= day <= hi else min(abs((day - lo).days), abs((day - hi).days)) ** 2
+
+    def brute_group(self, g):
+        on = lambda o, r: g.own[o] if g.far[r] == self.SOMEDAY else g.far[r]
+        ok = lambda o, d: o not in g.allowed or d in g.allowed[o]
+        # an original on a leg paired by amount alone: its other leg's day -- or its own (either may be)
+        alt = lambda o, r: [d for d in dict.fromkeys([on(o, r)] + ([g.own[o]] if r in g.weak else [])) if ok(o, d)]
+        good = [dict(m) for m in _matchings([(o, r) for o in g.left for r in g.adj.get(o, ())])
+                if all(alt(o, dict(m)[o]) if o in dict(m) else ok(o, g.own[o]) for o in g.left)]
+        if not good:
+            return None
+        worth = lambda ml: (-len(ml), sum(self.gap(g.own[o], g.span[r]) for o, r in ml.items()), sum(r in g.weak for r in ml.values()))
+        top = min(worth(ml) for ml in good)
+        best = [ml for ml in good if worth(ml) == top]
+        days, sums = {o: set() for o in g.left}, set()
+        for ml in best:
+            for o in g.left:
+                days[o].update(alt(o, ml[o]) if o in ml else [g.own[o]])
+            for pick in product(*[alt(o, r) for o, r in ml.items()]):
+                sums.add(tuple(sorted((Counter(self.month(g.own[o]) for o in g.left if o not in ml)
+                                       + Counter(self.month(d) for d in pick)).items())))
+        return days, len(sums) == 1, best, top, good
+
+    def group(self, rnd):
+        base = date(2026, 9, 26)
+        left = ["o%d" % i for i in range(rnd.randint(1, 5))]
+        right = ["r%d" % i for i in range(rnd.randint(0, 5))]
+        adj = {o: [r for r in right if rnd.random() < 0.5] for o in left}
+        own = {o: base + timedelta(days=rnd.randint(0, 8)) for o in left}
+        far, span = {}, {}
+        for r in right:
+            d = base + timedelta(days=rnd.randint(0, 8))
+            far[r] = rnd.choice([self.LATER, self.SOMEDAY]) if rnd.random() < 0.2 else base + timedelta(days=rnd.randint(0, 8))
+            span[r] = (d, d + timedelta(days=5)) if far[r] in (self.LATER, self.SOMEDAY) else (min(d, far[r]), max(d, far[r]))
+        allowed = {}
+        for o in left:
+            if rnd.random() < 0.3:
+                opts = [own[o]] + [own[o] if far[r] == self.SOMEDAY else far[r] for r in adj[o]]
+                allowed[o] = ({rnd.choice(opts)} if rnd.random() < 0.85 else {base}) if rnd.random() < 0.8 else set(rnd.sample(opts, min(2, len(opts))))
+        weak = {r for r in right if far[r] not in (self.LATER, self.SOMEDAY) and rnd.random() < 0.2}     # (paired by amount alone)
+        return mirror_worlds.Group(left, right, adj, own, far, allowed, span, weak)
+
+    def check_group(self, g):
+        want, got = self.brute_group(g), mirror_worlds.analyse(g)
+        self.assertEqual(want is None, got is None, "a world that keeps what is held, or none")
+        if want is None:
+            return
+        self.assertEqual(got[0], want[0], "days")
+        self.assertEqual(got[1], want[1], "the same month sums in every world")
+        self.assertIn(got[3], want[2], "its matching a world")
+        self.assertEqual(got[4], want[3], "its worth: originals on a leg, squares of the days")
+        cost = lambda o, r: abs((g.span[r][0] - g.own[o]).days) + 3 * (r > o) + 1
+        ml = mirror_worlds.cheapest(g, cost)
+        self.assertIn(ml, want[4], "the cheapest keeps what is held")
+        key = lambda m: (-len(m), sum(cost(o, r) for o, r in m.items()))
+        self.assertEqual(key(ml), min(map(key, want[4])), "the cheapest: most on legs, then least cost")
+
+    def mirror(self, rnd):
+        """Payments on side A, credits on side B, the possible transfers (some naming the payer, some by amount alone), some
+        legs whose other end may still be on its way, originals on both sides linked to some legs, some held to a day (mirrored
+        already), some chosen; the best transfers (one of the best choices) as rules._transfer_pairs would give them."""
+        base = date(2026, 9, 25)
+        legs, pairs = {}, []
+        nd, nc = rnd.randint(0, 4), rnd.randint(0, 4)
+        for i in range(nd):
+            legs["d%d" % i] = (("A", 1), base + timedelta(days=rnd.randint(0, 9)), (i,))
+        for i in range(nc):
+            legs["c%d" % i] = (("B", -1), base + timedelta(days=rnd.randint(0, 9)), (100 + i,))
+        for i in range(nd):
+            for j in range(nc):
+                if rnd.random() < 0.55:
+                    claims = rnd.choice([0, 1, 1, 2])
+                    pairs.append(("d%d" % i, "c%d" % j, claims + (4 if claims and rnd.random() < 0.5 else 0)))
+        for x in list(legs):
+            if rnd.random() < 0.2:                  # its other end may still be on its way -- an original there may stand on it
+                v = "v" + x                         # (a payment's, its time over: counted as arrived)
+                there = (("B", -1) if x[0] == "d" else ("A", 1)) if rnd.random() < 0.5 else None
+                legs[v] = (there, self.SOMEDAY if x[0] == "d" and rnd.random() < 0.4 else self.LATER, (300 + legs[x][2][0],))
+                kind = rnd.choice([0, 1, 1, 1] + ([5] if x[0] == "c" else []))   # (a credit naming its payment's account)
+                pairs.append((x, v, kind) if x[0] == "d" else (v, x, kind))
+        originals, links, held, chosen = {}, {}, {}, {}
+        for i in range(rnd.randint(0, 4)):
+            k = "o%d" % i
+            originals[k] = (("A", 1) if rnd.random() < 0.5 else ("B", -1), base + timedelta(days=rnd.randint(0, 9)), (200 + i,))
+            links[k] = [x for x in legs if legs[x][0] == originals[k][0] and rnd.random() < 0.6]
+        for o in originals:
+            if rnd.random() < 0.25:
+                held[o] = {base + timedelta(days=rnd.randint(0, 9))}
+            elif rnd.random() < 0.3:
+                chosen[o] = base + timedelta(days=rnd.randint(0, 9))
+        ms = _matchings(pairs)
+        key = lambda m: (sum(p[2] >= 4 for p in m), sum(p[2] % 4 for p in m))
+        top = max(map(key, ms))
+        best = [m for m in ms if key(m) == top]
+        prefer = {p[:2] for p in rnd.choice(best) if p[0][0] != "v" and p[1][0] != "v"} if rnd.random() < 0.8 else set()
+        return legs, pairs, originals, links, held, chosen, prefer
+
+    def worlds(self, legs, originals, links, held, os_, ps):
+        """Every best world of one part: (its transfers but those on their way, originals' legs but on those, days, month
+        sums per group) -- the transfers with most named, then most bookings naming the other area's account paired (each
+        end counts; one on its way pairs with it), counted as arrived only where no choice pairs all that one pairs with fewer
+        counted so (a credit in its stead -- one more than 2 days before its payment counted alike); then the originals: most on a leg, least squares
+        of the days -- in each choice also fewest on a leg paired by amount alone (one on such a leg: that one's day or its
+        own, either may be)."""
+        ms = _matchings(ps)
+        gone_ = (self.LATER, self.SOMEDAY)
+        early = lambda p: legs[p[0]][1] not in gone_ and legs[p[1]][1] not in gone_ and (legs[p[0]][1] - legs[p[1]][1]).days > 2
+        someday = lambda m: sum(self.SOMEDAY in (legs[p[0]][1], legs[p[1]][1]) or early(p) for p in m)   # (a credit long before: alike)
+        real_ = lambda m: {x for p in m for x in p[:2] if legs[x][1] not in (self.LATER, self.SOMEDAY)}
+        key = lambda m: (sum(p[2] >= 4 for p in m), sum(p[2] % 4 for p in m))
+        most = max(map(key, ms))
+        top_ = [m for m in ms if key(m) == most]
+        payers = {d for d, _, _ in ps}
+        out = []
+        for m in top_:
+            # arrived only where no credit can be its: no other choice pairs all this one pairs with fewer counted as arrived
+            # (or paired with a credit more than 2 days before its payment: only possibly its)
+            if any(someday(m2) < someday(m) and real_(m2) >= real_(m) for m2 in top_):
+                continue
+            part = {x: y for d, c, _ in m for x, y in ((d, c), (c, d))}
+            weak = {x for d, c, k in m if not k for x in (d, c)}                # (paired by amount alone: either may be)
+
+            gone = {self.LATER, self.SOMEDAY}
+
+            def span(x):
+                d, f = legs[x][1], legs[part[x]][1]
+                if gone & {d, f}:
+                    real, y = (f, part[x]) if d in gone else (d, x)
+                    return (real, real + timedelta(days=5)) if y in payers else (real - timedelta(days=5), real)
+                return min(d, f), max(d, f)
+            ahead = lambda x: legs[x][1] == self.SOMEDAY            # (its own leg never came: the other end's day)
+            day = lambda o, x: (self.LATER if legs[x][1] == self.LATER else legs[part[x]][1] if ahead(x)
+                                else originals[o][1] if legs[part[x]][1] == self.SOMEDAY else legs[part[x]][1])
+            per, whole = [], [0, 0]
+            for gk in sorted({originals[o][0] for o in os_}, key=str):
+                gl = [o for o in os_ if originals[o][0] == gk]
+                ok = []
+                for f in _matchings([(o, x) for o in gl for x in links[o] if x in part]):
+                    fl = dict(f)
+                    cost = sum(self.gap(originals[o][1], span(x)) for o, x in fl.items())
+                    for pick in product(*[dict.fromkeys([day(o, fl[o])] + ([originals[o][1]] if fl[o] in weak else []))
+                                          if o in fl else [originals[o][1]] for o in gl]):
+                        dates = dict(zip(gl, pick))
+                        if all(o not in held or dates[o] in held[o] for o in gl):
+                            ok.append((fl, dates, (gk, tuple(sorted(Counter(self.month(d) for d in dates.values()).items()))),
+                                       (-len(fl), cost, sum(x in weak for x in fl.values()))))
+                if not ok:
+                    break
+                best = min(f[3] for f in ok)
+                per.append([f for f in ok if f[3] == best])
+                whole = [a + b for a, b in zip(whole, best[:2])]       # (between choices: by amount alone or named, alike)
+            else:
+                real = sorted(p[:2] for p in m if not gone & {legs[p[0]][1], legs[p[1]][1]})
+                for pick in product(*per):
+                    fl = {k: v for f in pick for k, v in f[0].items()}
+                    out.append((real, {k: v for k, v in fl.items() if not gone & {legs[v][1], legs[part[v]][1]}     # (on one by amount
+                                    and not (k in held and v in weak and legs[part[v]][1] not in held[k])},  # alone, held to its own day: none)
+                                {k: v for f in pick for k, v in f[1].items()}, tuple(f[2] for f in pick), tuple(whole),
+                                {k: v for k, v in fl.items() if legs[v][1] not in gone and legs[part[v]][1] == self.SOMEDAY},
+                                {k: part[v] for k, v in fl.items() if ahead(v)},
+                                frozenset(x for p in m if self.LATER in (legs[p[0]][1], legs[p[1]][1])      # (the bookings of
+                                          for x in p[:2] if legs[x][1] != self.LATER)))                  # those still to come)
+        top = min((w[4] for w in out), default=None)
+        return [w for w in out if w[4] == top]
+
+    def check_mirror(self, legs, pairs, originals, links, held, chosen, prefer):
+        res = mirror_worlds.solve(legs, pairs, originals, links, held, chosen, prefer)
+        paired = {x for p in pairs for x in p[:2]}
+        lk = {o: [x for x in links[o] if x in paired] for o in originals}
+        up = {}
+
+        def top(x):
+            while up.setdefault(x, x) != x:
+                x = up[x]
+            return x
+        for d, c, _ in pairs:
+            up[top(d)] = top(c)
+        for o in originals:
+            for x in lk[o]:
+                up[top(o)] = top(x)
+        for o in originals:
+            if not lk[o]:
+                self.assertEqual(res.days[o], {originals[o][1]}, "no leg: its own day")
+        for root in {top(o) for o in originals if lk[o]}:
+            os_ = [o for o in originals if lk[o] and top(o) == root]
+            ps = [p for p in pairs if top(p[0]) == root]
+            self.assertFalse(res.cautious & set(os_), "judged cautiously")
+            partners = {}
+            for d, c, _ in ps:
+                partners.setdefault(d, []).append(c)
+                partners.setdefault(c, []).append(d)
+            maybe = {o: {originals[o][1]} | {originals[o][1] if legs[p][1] == self.SOMEDAY else self.LATER if legs[x][1] == self.LATER else legs[p][1]
+                                             for x in lk[o] for p in partners.get(x, ())} for o in os_}
+            live = [o for o in os_ if not (o in held and not held[o] & maybe[o])]
+            for o in os_:
+                if o not in live:
+                    self.assertEqual(res.days[o], held[o], "held to a day no world gives")
+            h = {o: held[o] for o in live if o in held}
+            ws = self.worlds(legs, originals, lk, h, live, ps)
+            if not ws:                                              # what is mirrored cannot all be: as if nothing were
+                h = {}
+                ws = self.worlds(legs, originals, lk, h, live, ps)
+            days = {o: {w[2][o] for w in ws} for o in live}
+            same = len({w[3] for w in ws}) == 1
+            for o in live:
+                self.assertEqual(res.days.get(o), days[o], "days of %s" % o)
+            # asked, or waiting for what may be on its way near it: a leg it may stand on, or that one's other end, of a
+            # transfer still to come in a world (what comes may decide) -- for the latest of them
+            come = set().union(*(w[7] for w in ws))
+            wait, ask = {}, {}
+            for o in live:
+                if o in held:
+                    continue
+                ds = days[o] - {self.LATER}
+                near_ = (set(lk[o]) | {y for x in lk[o] for y in partners.get(x, ())}) & come
+                if near_ and (self.LATER in days[o] or len(days[o]) > 1) and not (o in chosen and chosen[o] in ds):
+                    wait[o] = max(near_, key=lambda x: legs[x][2])
+                elif not same and len(ds) > 1:
+                    ask[o] = sorted(ds)
+                self.assertTrue(self.LATER not in days[o] or o in wait or (o in chosen and chosen[o] in ds), "its own leg may come yet")
+            self.assertEqual({o: v for o, v in res.ask.items() if o in live}, ask, "asked")
+            self.assertEqual({o: v for o, v in res.wait.items() if o in live}, wait, "waiting")
+            mine = {o: {chosen[o]} for o in live if o in chosen and o not in held and chosen[o] in days[o] - {self.LATER}}
+            fit = self.worlds(legs, originals, lk, {**h, **mine}, live, ps) if mine else ws
+            self.assertEqual(res.clash & set(mine), set(mine) if mine and not fit else set(), "your choices cannot all be")
+            target = fit or ws
+            real = {q[:2] for q in ps}
+            got = (sorted(p for p in res.pairs if p in real), {o: res.leg[o] for o in live if o in res.leg},
+                   {o: res.own[o] for o in live if o in res.own}, {o: res.ahead[o] for o in live if o in res.ahead})
+            self.assertIn(got, [(w[0], w[1], w[5], w[6]) for w in target], "the world booked by is a world")
+            best = sorted(p for p in prefer if p in real)
+            if best and any(w[0] == best for w in target):
+                self.assertEqual(got[0], best, "the best transfers kept")
+
+    def test_random_mirror_worlds(self):
+        for seed in F.fuzz_seeds("Spiegelwelten"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                for _ in range(25):
+                    self.check_group(self.group(rnd))
+                for _ in range(10):
+                    self.check_mirror(*self.mirror(rnd))
+
+
+class TransferTruth(unittest.TestCase):
+    """Contributions and withdrawals paid by bank between your accounts and a company's, with the truth known: which credit
+    is whose, which payment's money never came, on which day each stake was booked (the payment's, the credit's or one
+    between). Bewusst schwer in four of five worlds: credits without IBAN or naming a stranger's bank, strangers' credits of
+    the same amount, money that never came, a credit before its payment, month ends. Checked: each stake proposed once;
+    where Kontor asks, the true day among the days and a note; no question where every credit names its payer; you choose
+    the true days -- booked on them, no note; written into MoneyMoney -- nothing proposed again, no warning; the month sums
+    of the mirrored bookings those of the truth (Kontor without a question is never in the wrong month); the same whatever
+    order the bookings come in; and day by day as the bank data come in -- what may still be on its way waits, never a
+    question without the true day, never booked on its own in the wrong month. Cautiously (too many explanations to look at
+    each, here forced): the same, but a question also where it need not be."""
+    GIRO, BROKER, KK = "DE02120300000000202051", "DE02100500000054540402", "DE02701500000000594938"
+    today = date(2026, 12, 20)
+    wide = False                                    # (WideTransferTruth: the payment's IBAN apart from the credit's --
+    pay_bare = 0.2                                  # a payment without one in hard worlds this often)
+
+    def world(self, rnd, hard):
+        """A world as the model assumes it (the first of up to 50 drawn): a payment whose money never came has no credit of
+        the amount there in its days (else that one counts as its money -- lost money would come back as a return); a credit
+        naming its payer's account booked before its payment overtakes no payment of the amount from there already in its
+        days (payments from one account come in their order); a credit naming another of your accounts than its payer's
+        (wide: the bank named the main account) names none that paid the amount in its days (else it is that one's: rival)."""
+        for _ in range(50):
+            txs, truth, cfg, gone, sent = self.draw(rnd, hard)
+            day = lambda t: (t["bookingDate"] + timedelta(hours=1)).date()
+            lost = any(t["accountUuid"] == F.uid(a) and t["amount"] > 0 and abs(t["amount"]) == abs(truth[next(iter(truth))][1])
+                       and -rules.EARLY_DAYS <= (day(t) - g).days <= rules.MIRROR_WAIT_DAYS for a, g in gone for t in txs)
+            passed = any(named and dc is not None and dc < d0 and any(
+                         i != j and src2 == src and d2 < d0 and abs((d2 - dc).days) <= rules.MIRROR_WAIT_DAYS
+                         for j, (src2, d2, *_) in enumerate(sent)) for i, (src, d0, dc, named, *_) in enumerate(sent))
+            claimed = any(said not in (None, src) and dc is not None and any(
+                          src2 == said and abs((d2 - dc).days) <= rules.MIRROR_WAIT_DAYS for src2, d2, *_ in sent)
+                          for src, d0, dc, named, said in sent)
+            if not lost and not passed and not claimed:
+                break
+        return txs, truth, cfg
+
+    def draw(self, rnd, hard):
+        import test_rules as TR
+        mine = {"priv.giro": self.GIRO, "priv.tr": self.BROKER, "gb.kk": self.KK}
+        txs, truth = [], {}
+        x = rnd.choice([4000.0, 1500.0])
+        base = date(2026, 9, 18)
+        dense = rnd.random() < 0.6
+        gone = []                                   # (account, day) of a payment to it whose money never came
+        sent = []                                   # (from, its day, its credit's day or None, the credit names it, the
+                                                    # account of yours the credit names or None)
+        for i in range(rnd.randint(1, 6 if hard else 4)):
+            inward = rnd.random() < 0.65
+            acct = rnd.choice(["priv.giro", "priv.tr"])
+            src, dst = (acct, "gb.kk") if inward else ("gb.kk", acct)
+            d0 = base + timedelta(days=rnd.randint(9, 16) if dense else rnd.randint(0, 40))
+            dc = d0 + timedelta(days=rnd.choice([0, 1, 1, 2, 3, 4, 5, -1, -2]))
+            arrives = not hard or rnd.random() < 0.85
+            bare = hard and rnd.random() < 0.05
+            # wide: the payment's IBAN apart from the credit's -- a payment without one, its credit naming the payer, none, a
+            # stranger's bank or another account of the payer's area (the bank named the main account)
+            pay_bare = bare or bool(self.wide and hard and rnd.random() < self.pay_bare)
+            word = "Einlage" if inward else "Entnahme"
+            key = "%s %d" % (word, i)
+            txs.append(F.tx(src, d0, -x, "Beta GbR", word, "", "" if pay_bare else mine[dst]))
+            if arrives:
+                said = rnd.random()
+                sib = {"priv.giro": "priv.tr", "priv.tr": "priv.giro"}.get(src)
+                iban = ("" if bare else mine[src] if not hard or said < 0.6 else "" if said < 0.9 else F.SELLER_IBAN) if not self.wide \
+                    else mine[src] if not hard or said < 0.4 else "" if said < 0.65 else F.SELLER_IBAN if said < 0.85 or not sib else mine[sib]
+                txs.append(F.tx(dst, dc, x, "Ich", word, "", iban))
+                sent.append((src, d0, dc, iban == mine[src], {v: k for k, v in mine.items()}.get(iban)))
+                lo, hi = sorted((d0, dc))
+                day = rnd.choice([d0, dc, lo + timedelta(days=rnd.randint(0, (hi - lo).days))])
+            else:
+                day = d0
+                sent.append((src, d0, None, False, None))
+                gone.append((dst, d0))
+            txs.append(F.tx("priv.bet.gb", day, x if inward else -x, "Beta GbR", key))
+            truth[key] = ((dc if inward else d0) if arrives else day, -x if inward else x)
+        # strangers' credits of the amount -- not within the days of a payment naming that account whose money never came: it
+        # would count as arrived (the model: lost money comes back as a return -- then it is no stranger's)
+        for _ in range(rnd.randint(0, 3) if hard else 0):
+            to = "gb.kk" if rnd.random() < 0.6 else rnd.choice(["priv.giro", "priv.tr"])
+            for _ in range(20):
+                d = base + timedelta(days=rnd.randint(-3, 44))
+                if not any(a == to and abs((d - g).days) <= rules.MIRROR_WAIT_DAYS for a, g in gone):
+                    txs.append(F.tx(to, d, x, "Fremde GmbH", "Rechnung", "", rnd.choice(["", "", F.SELLER_IBAN])))
+                    break
+        cfg = TR.company_cfg(companies=[{"area": "b", "retroactive_from": "all"}], account_mirrors=[
+            {"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Konto", "from_date": "all"}])
+        return txs, truth, cfg, gone, sent
+
+    def check(self, seed, cautious=False):
+        import re
+        import test_rules as TR
+        from i18n import tr
+        name = lambda p: re.search(r"(Einlage|Entnahme) \d+", p.purpose).group(0)
+        month = lambda d: (d.year, d.month)
+        rnd = random.Random(seed)
+        hard = rnd.random() < 0.8
+        txs, truth, cfg = self.world(rnd, hard)
+        res = rules.plan_all(TR.make_ledger({}, txs), cfg, self.today)
+        mir = [p for p in res.proposals if p.kind == "mirror"]
+        self.assertEqual(sorted(name(p) for p in mir), sorted(truth), "each stake once")
+        asked = [p for p in mir if p.days]
+        for p in asked:
+            self.assertIn(truth[name(p)][0].isoformat(), p.days, "the true day among the days")
+            self.assertIn(p.booking_date.isoformat(), p.days)
+            self.assertIn(tr("s_spiegel_tag_offen").split("%s")[0], p.note)
+        if not hard and not cautious:
+            self.assertEqual(asked, [], "a question where every credit names its payer")
+        # Kontor books what has no note on its own -- before you answer (what it booked holds the rest to it); then you choose
+        # the true day of each question and approve; in the end nothing is left, no warning, every month as in the truth
+        said = [tr("s_spiegel_tag_nicht_mehr").split("%s")[0].strip(), tr("s_spiegel_tage_widerspruch")]
+        write = lambda ps: [dict(F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose), accountUuid=p.account_uuid) for p in ps]
+        booked, now = [], mir
+        for _ in range(len(truth) + 1):
+            auto = [p for p in now if not p.note]
+            if not auto:
+                break
+            booked += write(auto)
+            now = [p for p in rules.plan_all(TR.make_ledger({}, txs + booked), cfg, self.today).proposals if p.kind == "mirror"]
+        for p in now:
+            self.assertTrue(p.days, "a note without a question: " + p.note)
+            self.assertIn(truth[name(p)][0].isoformat(), p.days, "the true day among the days, after Kontor booked the rest")
+        edits = {p.key: {"date": truth[name(p)][0].isoformat()} for p in now}
+        last = [p for p in rules.plan_all(TR.make_ledger({}, txs + booked), cfg, self.today, edits=edits).proposals if p.kind == "mirror"]
+        for p in last:
+            self.assertEqual(p.booking_date.isoformat(), edits[p.key]["date"], "your day kept")
+            self.assertFalse([z for z in said if z in p.note], "a note after the true choice")
+        booked += write(last)
+        again = rules.plan_all(TR.make_ledger({}, txs + booked), cfg, self.today)
+        self.assertEqual([name(p) for p in again.proposals if p.kind == "mirror"], [], "proposed again")
+        moved = tr("s_s_spiegel_geaendert").split("%s")[1].strip()[:25]
+        self.assertFalse([w for w in again.warnings if moved in w or "doppelt" in w or "zu viel" in w], "warnings")
+        day = lambda t: (t["bookingDate"] + timedelta(hours=1)).date()              # (fixtures: local midnight, as MoneyMoney's UTC)
+        self.assertEqual(Counter((round(t["amount"], 2), month(day(t))) for t in booked), Counter((a, month(d)) for d, a in truth.values()),
+                         "the month sums of the truth")
+        other = rules.plan_all(TR.make_ledger({}, rnd.sample(txs, len(txs))), cfg, self.today)
+        sig = lambda ps: (sorted((name(p), tuple(p.days)) for p in ps if p.kind == "mirror" and p.days),
+                          sorted(Counter((p.amount, p.booking_date) for p in ps if p.kind == "mirror" and not p.days).items()))
+        self.assertEqual(sig(res.proposals), sig(other.proposals), "another order of the bookings, another result")
+        # day by day, each booking there from its day on (a credit still on its way is not there yet): what has no note
+        # Kontor books the day it is proposed; a question you answer that day with the true day -- never a question without
+        # the true day, in the end the month sums of the truth, nothing left, no warning
+        first, last = min(map(day, txs)), max(map(day, txs)) + timedelta(days=rules.MIRROR_WAIT_DAYS + 2)
+        flow, d, came = [], first, {}
+        while d <= last:
+            seen = [t for t in txs if day(t) <= d]
+            now = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d).proposals if p.kind == "mirror"]
+            for p in now:
+                came.setdefault(name(p), d)
+                if p.days:
+                    self.assertIn(truth[name(p)][0].isoformat(), p.days, "day by day (%s): the true day among the days" % d)
+                else:
+                    self.assertFalse(p.note, "day by day (%s): a note without a question" % d)
+            edits = {p.key: {"date": truth[name(p)][0].isoformat()} for p in now if p.days}
+            if edits:
+                now = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, edits=edits).proposals if p.kind == "mirror"]
+                for p in now:
+                    if p.key in edits:
+                        self.assertEqual(p.booking_date.isoformat(), edits[p.key]["date"], "day by day: your day kept")
+            flow += write(now)
+            d += timedelta(days=1)
+        again = rules.plan_all(TR.make_ledger({}, txs + flow), cfg, last)
+        self.assertEqual([name(p) for p in again.proposals if p.kind == "mirror"], [], "day by day: proposed again")
+        self.assertFalse([w for w in again.warnings if moved in w or "doppelt" in w or "zu viel" in w], "day by day: warnings")
+        self.assertEqual(Counter((round(t["amount"], 2), month(day(t))) for t in flow), Counter((a, month(d_)) for d_, a in truth.values()),
+                         "day by day: the month sums of the truth")
+        # waiting has an end: a stake waits at most MIRROR_WAIT_DAYS after the latest booking of a transfer it may stand for
+        # (a leg within LEG_DAYS, its other end within MIRROR_WAIT_DAYS of that) -- never as long as a series goes on
+        own = {t["purpose"]: day(t) for t in txs if t["accountUuid"] == F.uid("priv.bet.gb")}
+        bound = rules.LEG_DAYS + 2 * rules.MIRROR_WAIT_DAYS + 1
+        self.assertFalse({k: (d_ - own[k]).days for k, d_ in came.items() if (d_ - own[k]).days > bound}, "day by day: waited too long")
+        # ... and so booking fully automatically, Kontor checking each day as it keeps its mark (Seen; numbers as MoneyMoney
+        # gives them, in the order the bookings come in): what has no note it books on its own -- also what waited, once its
+        # waiting is over (never left to you as "older": nothing here is backdated); a question you answer that day with the
+        # true day: in the end nothing left, the month sums of the truth
+        rank = {id(t): i for i, t in enumerate(sorted(txs, key=day))}
+        rn = [dict(t, id=10 ** 6 + rank[id(t)]) for t in txs]
+        flow, d, top, waited = [], first, 0, []
+        while d <= max(map(day, txs)) + timedelta(days=bound + 1):
+            seen = [t for t in rn if day(t) <= d]
+            mark = rules.Seen(top, d - timedelta(days=1), waited)
+            run = rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark, auto=True)
+            flow += write([p for p in run.proposals if p.kind == "mirror" and not p.note])
+            waited = run.waited                                              # (kept with the mark, as core.run_once does)
+            left = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark).proposals if p.kind == "mirror"]
+            self.assertEqual([(name(p), d) for p in left if p.retro], [], "each day, fully automatically: left to you as older")
+            self.assertEqual([p.note for p in left if not p.days], [], "each day, fully automatically: not booked on its own")
+            edits = {p.key: {"date": truth[name(p)][0].isoformat()} for p in left}
+            if edits:
+                flow += write([p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark, edits=edits).proposals
+                               if p.kind == "mirror"])
+            top = max([top] + [t["id"] for t in seen])
+            d += timedelta(days=1)
+        again = rules.plan_all(TR.make_ledger({}, rn + flow), cfg, d)
+        self.assertEqual([name(p) for p in again.proposals if p.kind == "mirror"], [], "each day, fully automatically: proposed again")
+        self.assertEqual(Counter((round(t["amount"], 2), month(day(t))) for t in flow), Counter((a, month(d_)) for d_, a in truth.values()),
+                         "each day, fully automatically: the month sums of the truth")
+        # too many explanations to look at each (cautious): answers that cannot all be (each one of the days offered, drawn at
+        # random) -- what looking at every one calls impossible is said here too: never booked without a word (said to clash,
+        # or that it could not be checked)
+        if cautious:
+            asked = [p for p in rules.plan_all(TR.make_ledger({}, txs), cfg, self.today).proposals if p.kind == "mirror" and p.days]
+            pick = random.Random(seed + 99)
+            edits = {p.key: {"date": pick.choice(p.days)} for p in asked}
+            clash, unsure = tr("s_spiegel_tage_widerspruch"), tr("s_spiegel_tage_ungeprueft")
+            if len(edits) >= 2:
+                got = [p for p in rules.plan_all(TR.make_ledger({}, txs), cfg, self.today, edits=edits).proposals if p.key in edits]
+                with mock.patch.object(mirror_worlds, "WORLDS", ALL_WORLDS):
+                    full = rules.plan_all(TR.make_ledger({}, txs), cfg, self.today, edits=edits).proposals
+                if any(clash in p.note for p in full if p.key in edits):
+                    self.assertTrue([p for p in got if clash in p.note or unsure in p.note], "cautiously: impossible days booked silently")
+
+    def test_random_transfer_truth(self):
+        for seed in F.fuzz_seeds("Gutschriften mit Wahrheit"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.check(seed)
+
+    def test_random_cautious_transfer_truth(self):
+        with mock.patch.object(mirror_worlds, "WORLDS", 1):
+            for seed in F.fuzz_seeds("Gutschriften mit Wahrheit, vorsichtig"):
+                with self.subTest(seed=seed), F.case(seed):
+                    self.check(seed, cautious=True)
+
+
+class WideTransferTruth(TransferTruth):
+    """As TransferTruth, with the payment's IBAN drawn apart from its credit's: a payment without IBAN (one in five, in hard
+    worlds) whose credit names the payer, none, a stranger's bank or another account of the payer's area -- Kontor may pair
+    it with any of them (never with a credit naming an account that paid the amount in its days). Also cautiously."""
+    wide = True
+
+    def test_random_wide_transfer_truth(self):
+        for seed in F.fuzz_seeds("Gutschriften mit Wahrheit, Zahlung ohne IBAN"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.check(seed)
+
+    def test_random_wide_cautious_transfer_truth(self):
+        with mock.patch.object(mirror_worlds, "WORLDS", 1):
+            for seed in F.fuzz_seeds("Gutschriften mit Wahrheit, Zahlung ohne IBAN, vorsichtig"):
+                with self.subTest(seed=seed), F.case(seed):
+                    self.check(seed, cautious=True)
+
+    test_random_transfer_truth = test_random_cautious_transfer_truth = None
 
 
 if __name__ == "__main__":

@@ -44,7 +44,11 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      615027881,                   # night of 3.18.146 (property calculation): an IRR of −99.98 % -- the test's own check reached −100 %
                      104664012, 214763346,        # night of 3.18.146 (property calculation): the same two, another world each
                      561853769,                   # night of 3.18.146 (suggestions): a city, then "Kauf" of the card payments' text taken as the reason
-                     630483385]                   # night of 3.18.146 (rule worlds): a small credit without an account taken as the transfer's counterpart
+                     630483385,                   # night of 3.18.146 (rule worlds): a small credit without an account taken as the transfer's counterpart
+                     1189, 1211, 1417, 1440,      # account mirror worlds (transfer truth): a booking of the next month's transfer, a far named
+                     1457, 1888, 7046,            # leg before a same-day bare one, lost money, a booking made while another's credit was on its way
+                     273, 4624,                   # ... payment without IBAN: a waiting one booked on its own day; lost money ruled out by a credit days before
+                     101, 281]                    # ... cautiously: what waited left as older; days that cannot all be booked without a word
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

@@ -325,6 +325,61 @@ class CoreTests(unittest.TestCase):
         r = core.run_once(self.store, cfg, TODAY, dry=True, force=True, bridge_factory=MockBridge)
         self.assertEqual([(p["amount"], p["date"]) for p in r["proposals"]], [(-50.0, p["date"])])
 
+    def test_mirror_days_that_cannot_all_be_write_nothing(self):
+        """Days you chose for mirrored bookings that cannot all be (two stakes on one credit): planned by the bank data as if
+        none were chosen -- approved with those days shown, nothing is written, said as that (not as a change in MoneyMoney)."""
+        cfg = core.merged_config(self.store.load("config.json")); cfg["dry_run"] = True
+        cfg["companies"][1] = {"area": F.uid("gb"), "retroactive_from": "all"}
+        cfg["account_mirrors"] = [{"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Kapitalkonto A", "from_date": "all"}]
+        giro, kk = "DE02120300000000202051", "DE02701500000000594938"
+        txs = MockBridge.state["txs"]
+        txs += [F.tx("priv.giro", date(2026, 9, 29), -4321.0, "Beta", "Einlage", "", kk), F.tx("priv.giro", date(2026, 10, 1), -4321.0, "Beta", "Einlage", "", kk),
+                F.tx("gb.kk", date(2026, 10, 2), 4321.0, "Ich", "Einlage", "", giro),
+                F.tx("priv.bet.gb", date(2026, 9, 29), 4321.0, "Beta GbR", "Einlage 1"), F.tx("priv.bet.gb", date(2026, 10, 1), 4321.0, "Beta GbR", "Einlage 2")]
+        r = core.run_once(self.store, cfg, TODAY, dry=True, force=True, bridge_factory=MockBridge)
+        mir = [p for p in r["proposals"] if p["kind"] == "mirror" and abs(p["amount"]) == 4321.0]
+        self.assertEqual([len(p["days"]) for p in mir], [2, 2], mir)
+        both = {p["key"]: {"date": "2026-10-02", "shown": p["amount"], "shown_day": "2026-10-02"} for p in mir}
+        r2 = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge, approve=both)
+        self.assertEqual(r2["written"], 0)
+        self.assertIn(core.tr("s_spiegel_tage_nichts"), r2["warnings"]); self.assertNotIn(core.tr("s_betraege_geaendert"), r2["warnings"])
+        self.assertEqual([t for t in txs if "#kontor-gk-" in (t.get("purpose") or "")], [])
+        # one of them chosen (possible): booked on it, the other by it
+        one = {mir[0]["key"]: {"date": mir[0]["days"][0], "shown": mir[0]["amount"], "shown_day": mir[0]["days"][0]}}
+        r3 = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge, approve=one)
+        self.assertEqual(r3["written"], 1, r3["warnings"])
+
+    def test_mirror_that_waits_is_kept_with_the_mark(self):
+        """Booking fully automatically: mirrored payments whose transfer is not clear yet wait -- kept with Kontor's mark (the
+        mirrored bookings whose original waited at that check: rules.Seen), so each is booked on its own once its waiting is over,
+        also one whose credit was there before (not left to you as older); then no longer kept."""
+        cfg = core.merged_config(self.store.load("config.json")); cfg["dry_run"] = False
+        self.store.save("state.json", {})
+        cfg["companies"][1] = {"area": F.uid("gb"), "retroactive_from": "all"}
+        cfg["account_mirrors"] = [{"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Kapitalkonto A", "from_date": "all"}]
+        txs, d0 = MockBridge.state["txs"], TODAY - timedelta(days=6)
+        kk, giro = "DE02701500000000594938", "DE02120300000000202051"
+        day = lambda n: d0 + timedelta(days=n)
+        self.assertEqual(core.run_once(self.store, cfg, day(2), dry=False, force=True, bridge_factory=MockBridge)["status"], "ok")
+        # two payments of one amount, a credit naming the Giro for one of them (either): the other's is on its way
+        mine = []
+        for n in (0, 1):
+            txs.append(F.tx("priv.giro", day(n), -4321.0, "Beta GbR", "Einlage", "", kk))
+            mine.append(F.tx("priv.bet.gb", day(n), 4321.0, "Beta GbR", "Einlage %d" % n)); txs.append(mine[-1])
+        txs.append(F.tx("gb.kk", day(1), 4321.0, "Ich", "Einlage", "", giro))
+        r = core.run_once(self.store, cfg, day(2), dry=False, force=True, bridge_factory=MockBridge)
+        made = lambda: sorted((t["purpose"].split(" · ")[0], t["amount"]) for t in txs if "#kontor-gk-" in (t.get("purpose") or "") and t["accountUuid"] == F.uid("gb.kap.a"))
+        self.assertEqual(made(), [])
+        self.assertEqual(len([w for w in r["warnings"] if "wartet, bis klar ist, zu welcher Überweisung" in w]), 2, r["warnings"])
+        keys = [F.uid("gb.kap.a") + "|#kontor-gk-%d" % t["id"] for t in mine]
+        self.assertEqual(self.store.load("state.json")["seen"]["waited"], sorted(keys))
+        # the second credit comes in: both booked on their own -- also the first, whose credit was there at the last check
+        txs.append(F.tx("gb.kk", day(3), 4321.0, "Ich", "Einlage", "", giro))
+        r = core.run_once(self.store, cfg, day(3), dry=False, force=True, bridge_factory=MockBridge)
+        self.assertEqual(made(), [("Einlage 0", -4321.0), ("Einlage 1", -4321.0)])
+        self.assertFalse([p for p in r["proposals"] if p["kind"] == "mirror"])
+        self.assertEqual(self.store.load("state.json")["seen"]["waited"], [])
+
     def test_mirror_books_new_at_once_but_older_only_with_approval(self):
         """Account mirror with "Book fully automatically": what was there before the mirror was set up waits for your approval
         (it may be in the other account by hand already, on another day); what is booked afterwards is mirrored at once."""
@@ -348,8 +403,14 @@ class CoreTests(unittest.TestCase):
         self.assertEqual([(t["amount"], t["accountUuid"], t["name"]) for t in gk], [(-300.0, F.uid("priv.bet.gb"), "Beta GbR")])
         self.assertIn("Entnahme neu · gespiegelt von Kapitalkonto A · #kontor-gk-%d" % new["id"], gk[0]["purpose"])
         self.assertEqual([p["amount"] for p in r["proposals"] if p["kind"] == "mirror"], [5000.0])
-        # approved: booked; nothing mirrored back, nothing twice
+        # approved with a day shown that is not the one planned now (MoneyMoney changed meanwhile): nothing written
         key = next(p["key"] for p in r["proposals"] if p["kind"] == "mirror")
+        shown = next(p for p in r["proposals"] if p["key"] == key)
+        r2 = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge,
+                           approve={key: {"shown": shown["amount"], "shown_day": "2026-08-31"}})
+        self.assertEqual(r2["written"], 0); self.assertIn(core.tr("s_betraege_geaendert"), r2["warnings"])
+        self.assertEqual(len([t for t in txs if "#kontor-gk-" in (t.get("purpose") or "")]), 1)
+        # approved: booked; nothing mirrored back, nothing twice
         r = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge, approve={key: {}})
         self.assertEqual(len([t for t in txs if "#kontor-gk-" in (t.get("purpose") or "")]), 2)
         r = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge)
@@ -5317,7 +5378,8 @@ class SecurityHttpTests(_AppBase):
         import service as MA
         key = F.uid("priv.dl") + "|#kontor-z-2026-10"
         self.assertEqual(MA.approval({key: {"shown": 12.5, "amount": "100,50"}})[0], {key: {"shown": 12.5, "amount": 100.5}})
-        for odd in ({"shown": float("nan")}, {"shown": "nan"}, {"shown": float("inf")}, {"shown": "-inf"}, {"shown": "1e999"}, {"shown": "x"}, {"shown": [1]},
+        self.assertEqual(MA.approval({key: {"shown": 1, "shown_day": "2026-10-01"}})[0], {key: {"shown": 1.0, "shown_day": "2026-10-01"}})
+        for odd in ({"shown_day": "1.10.2026"}, {"shown_day": "x"}, {"shown_day": [1]}, {"shown": float("nan")}, {"shown": "nan"}, {"shown": float("inf")}, {"shown": "-inf"}, {"shown": "1e999"}, {"shown": "x"}, {"shown": [1]},
                     {"amount": float("nan")}, {"amount": "nan"}, {"amount": "inf"}, {"amount": 0}, {"amount": 2e9}):
             got, err = MA.approval({key: odd})
             self.assertIsNone(got, odd); self.assertTrue(err, odd)
@@ -9884,6 +9946,41 @@ class BrowserTest(unittest.TestCase):
                       return out; } finally { api = a0; window.confirm = c0; } }""")
                 self.assertEqual([k for _, k in sent], [["aaaaaaaa-1|#kontor-gk-1", "bbbbbbbb-2|#kontor-gk-2"], ["cccccccc-3|#kontor-gk-3"]])
                 self.assertIn("Beide Seiten", sent[0][0]); self.assertNotIn("Beide Seiten", sent[1][0])
+                # a mirrored booking whose credit is unclear: its day chosen from its possible days only (✎), sent as your change --
+                # also the day proposed (it holds the others); another one's day, note and days as recalculated for your choice;
+                # approved with the days shown
+                day = pg.evaluate("""async () => { const a0 = api, s0_ = startRun, out = [], run = [];
+                    const P = {key: 'aaaaaaaa-1|#kontor-gk-9', kind: 'mirror', date: '2026-10-01', amount: -5, text: 't', account: 'X', account_name: 'X',
+                               note: 'Prüfen: … mögliche Tage: 30.09.2026, 01.10.2026.', days: ['2026-09-30', '2026-10-01']};
+                    const Q = {...P, key: 'aaaaaaaa-1|#kontor-gk-10', date: '2026-10-02', days: ['2026-09-29', '2026-10-02']};
+                    const fake = {last_run: {time: 'T-days', dry_run: true, proposals: [P, Q]}, history_source: [], created_at: [], not_book: []};
+                    api = async (path, body) => { if (path === '/api/runs') return fake; if (path === '/api/bookings/plan') { out.push(body.changes);
+                        const bound = Object.keys(body.changes || {}).length > 0;
+                        return {proposals: [P, bound ? {...Q, date: '2026-09-29', note: '', days: null} : Q]}; } return a0(path, body); };
+                    startRun = (dry, fr) => { run.push([dry, fr]); };
+                    try { if (location.hash !== '#bookings') go('#bookings'); await new Promise(r => setTimeout(r, 300)); await route(); await new Promise(r => setTimeout(r, 300));
+                      const K = 'tr[data-key="aaaaaaaa-1|#kontor-gk-9"]', KQ = 'tr[data-key="aaaaaaaa-1|#kontor-gk-10"]', first = document.querySelector(K), s0 = first.querySelector('select.bk-d');
+                      const shown = [[...s0.options].map(o => [o.value, o.textContent]), s0.value, s0.getAttribute('aria-label'), !!first.querySelector('input.bk-d'), first.querySelector('.bk-on').checked];
+                      first.querySelector('.bk-on').click(); await new Promise(r => setTimeout(r, 400));           // (to check: starts not chosen)
+                      document.querySelector(KQ).querySelector('.bk-on').click(); await new Promise(r => setTimeout(r, 400));
+                      let row = document.querySelector(K), sel = row.querySelector('select.bk-d');
+                      row.querySelector('.bk-edit').click(); await new Promise(r => setTimeout(r, 100));
+                      const open = getComputedStyle(sel).display !== 'none';
+                      sel.value = '2026-10-01'; sel.dispatchEvent(new Event('change', {bubbles: true})); await new Promise(r => setTimeout(r, 400));
+                      const same = out[out.length - 1];
+                      row = document.querySelector(K); sel = row.querySelector('select.bk-d');
+                      sel.value = '2026-09-30'; sel.dispatchEvent(new Event('change', {bubbles: true})); await new Promise(r => setTimeout(r, 400));
+                      const q = document.querySelector(KQ);
+                      const bound = [q.querySelector('td:nth-child(2) span').textContent, !!q.querySelector('select.bk-d'), !!q.querySelector('.bk-note')];
+                      window.confirm = () => true; document.querySelector('#run-live').click(); await new Promise(r => setTimeout(r, 100));
+                      return [shown, open, same, out, bound, run]; } finally { api = a0; startRun = s0_; } }""")
+                self.assertEqual(day[0], [[["2026-09-30", "30.09.2026"], ["2026-10-01", "01.10.2026"]], "2026-10-01", "Tag wählen", False, False])
+                self.assertTrue(day[1]); self.assertEqual({k: v.get("date") for k, v in day[2].items()}, {"aaaaaaaa-1|#kontor-gk-9": "2026-10-01"})
+                self.assertEqual({k: v.get("date") for k, v in day[3][-1].items()}, {"aaaaaaaa-1|#kontor-gk-9": "2026-09-30"})
+                self.assertEqual(day[4], ["29.09.2026", False, False])
+                self.assertEqual(len(day[5]), 1); self.assertFalse(day[5][0][0])
+                self.assertEqual({k: (v.get("date"), v.get("shown_day")) for k, v in day[5][0][1].items()},
+                                 {"aaaaaaaa-1|#kontor-gk-9": ("2026-09-30", "2026-09-30"), "aaaaaaaa-1|#kontor-gk-10": (None, "2026-09-29")})
                 # none chosen (also what a recalculation had added): nothing to work out, no new booking chosen by itself
                 none = pg.evaluate("""async () => { const sv = {...BOOK}, r0 = route, a0 = api; let asked = 0;
                     route = () => {}; api = async () => { asked++; return {proposals: [{key: 'x', amount: 1}]}; };
@@ -9891,6 +9988,32 @@ class BrowserTest(unittest.TestCase):
                     try { await bkRecalc(); return [asked, BOOK.calc, Object.keys(BOOK.extra), bkRows(BOOK.runs.last_run).filter(x => !x.off).length]; }
                     finally { route = r0; api = a0; Object.assign(BOOK, sv); } }""")
                 self.assertEqual(none, [0, None, [], 0])
+                # a change in a row left out is not worked out (the approval sends only the ticked rows' changes: a day chosen
+                # there would hold another row to it, then booked with another day than shown -- nothing written)
+                left = pg.evaluate("""async () => { const sv = {...BOOK}, r0 = route, a0 = api, sent = [];
+                    route = () => {}; api = async (path, body) => { sent.push(JSON.parse(JSON.stringify(body))); return {proposals: []}; };
+                    Object.assign(BOOK, {runs: {last_run: {dry_run: true, proposals: [{key: 'a', amount: 1}, {key: 'b', amount: 2}]}}, off: new Set(['a']), extra: {}, calc: null,
+                                         edits: {a: {date: '2026-09-30'}, b: {date: '2026-10-01'}}});
+                    try { await bkRecalc(); return sent; } finally { route = r0; api = a0; Object.assign(BOOK, sv); } }""")
+                self.assertEqual(left, [{"hold": ["a"], "changes": {"b": {"date": "2026-10-01"}}}])
+                # a new check: a mirrored booking's day you chose stays only while it is still one of its possible days -- the
+                # bank data decided it (no question any more) or no longer allow it: shown and sent with the day they give
+                stale = pg.evaluate("""async () => { const a0 = api, sv = {...BOOK}, sent = [];
+                    const M = (n, days) => ({key: 'aaaaaaaa-1|#kontor-gk-2' + n, kind: 'mirror', date: '2026-10-02', amount: -5, text: 't', account: 'X', account_name: 'X',
+                                             note: days ? 'Prüfen' : '', days});
+                    const fake = {last_run: {time: 'T-stale', dry_run: true, proposals: [M(1, null), M(2, ['2026-09-30', '2026-10-02']), M(3, ['2026-10-01', '2026-10-02'])]},
+                                  history_source: [], created_at: [], not_book: []};
+                    api = async (path, body) => { if (path === '/api/runs') return fake; if (path === '/api/bookings/plan') { sent.push(JSON.parse(JSON.stringify(body.changes || {})));
+                        return {proposals: fake.last_run.proposals}; } return a0(path, body); };
+                    Object.assign(BOOK, {time: 'T-before', notes: {}, off: new Set(), extra: {}, calc: null,
+                                         edits: {'aaaaaaaa-1|#kontor-gk-21': {date: '2026-09-30'}, 'aaaaaaaa-1|#kontor-gk-22': {date: '2026-09-30'},
+                                                 'aaaaaaaa-1|#kontor-gk-23': {date: '2026-09-30', purpose: 'p'}}});
+                    try { if (location.hash !== '#bookings') go('#bookings'); await route(); await new Promise(r => setTimeout(r, 500));
+                      const shown = n => document.querySelector('tr[data-key="aaaaaaaa-1|#kontor-gk-2' + n + '"] td:nth-child(2) span').textContent;
+                      return [JSON.parse(JSON.stringify(BOOK.edits)), [1, 2, 3].map(shown), sent]; } finally { api = a0; Object.assign(BOOK, sv); } }""")
+                self.assertEqual(stale[0], {"aaaaaaaa-1|#kontor-gk-22": {"date": "2026-09-30"}, "aaaaaaaa-1|#kontor-gk-23": {"purpose": "p"}})
+                self.assertEqual(stale[1], ["02.10.2026", "30.09.2026", "02.10.2026"])
+                self.assertTrue(all("2026-09-30" != v.get("date") or k.endswith("22") for c in stale[2] for k, v in c.items()), stale[2])
                 # folded sections stay open when the page is drawn again (e.g. "Not booked" while booking several again); no
                 # explanations the button at the top already gives on hover
                 pg.click("details[data-keep='bk-hist'] summary"); pg.evaluate("routeKeeping(\"details[data-keep='bk-hist']\")"); pg.wait_for_timeout(500)

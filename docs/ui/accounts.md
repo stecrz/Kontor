@@ -293,7 +293,20 @@ it): every booking of one comes into the other with the opposite sign on the sam
 between the two areas (a transfer between their bank accounts, the counter IBAN naming the other) on the day its money came into
 the other side's bank account (never a credit naming another of the user's accounts that paid the amount within those days;
 of several of the amount: as many payments as can with a credit, then those naming the payment's account, then in their order;
-each credit one payment's); until then it waits, at most 5 days after the payment. Each row: account A ⇄ account B (each chosen
+each credit one payment's; a payment without IBAN may be any credit's of the amount that does not name another account of the
+user's than the payer's area's); until then it waits (how long: below). Where the bank data leave open which credit
+is whose (every explanation they allow looked at; of alike bookings only how many fall in each month counts), a mirrored booking
+whose day differs between explanations is never booked by itself: it waits with "prüfen" and all its possible days (the true one
+among them; chosen via ✎, at the Mac or on an added iPhone, the others then held to it). In each explanation a booking stands on
+the transfer whose day, sent or arrived, is nearest it (equally near: both possible); what is mirrored already stays as it is.
+Assumed: payments from one account arrive in order – a credit naming the user's account belongs to a payment from there
+already in, not a later one.
+Where in an explanation a booking of a transfer it may belong to (or of that transfer's possible other end) may still be missing
+on a bank account, a booking whose day is not certain waits instead of a question or booking it by itself on one of its days – at
+most 5 days after the latest of them; then what the bank data give, or a question. A payment naming the other account, or none,
+whose money never showed counts as arrived after those 5 days (lost money would come back as a return): mirrored into the
+receiving side on the original's day, the paying side on the payment's – not where a credit of the amount within its days can be its money (one booked more than 2 days before the
+payment only possibly: then both are possible). Each row: account A ⇄ account B (each chosen
 by area, then account), "Buchen ab" (a day, or "alles" = every booking of both), and its state: "in beide Richtungen" or "nur in
 <Konto> (das andere ist ein Bankkonto)", "N gespiegelt" (pairs already matched), then "✓ aktuell" or "N Buchungen offen".
 

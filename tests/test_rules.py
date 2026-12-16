@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import program  # noqa: E402
 
 from model import Ledger, accounts_from_export, tx_from_export  # noqa: E402
-from rules import MIRROR_MOVED_DAYS, MIRROR_TAG, Seen, bkey, plan_loan, plan_all  # noqa: E402
+from rules import MIRROR_MOVED_DAYS, MIRROR_TAG, MIRROR_WAIT_DAYS, Seen, bkey, plan_loan, plan_all  # noqa: E402
 from rules import mirrors as rules_mirrors  # noqa: E402
 import fixtures as F  # noqa: E402
 
@@ -1956,7 +1956,7 @@ class MirrorTests(unittest.TestCase):
         for today in (date(2026, 9, 30), date(2026, 10, 3), date(2026, 10, 5)):
             res = plan_all(led(False), self.cfg(), today)
             self.assertEqual([p for p in res.proposals if p.kind == "mirror"], [], today)
-            self.assertEqual(len([w for w in res.warnings if "wartet, bis die Überweisung" in w]), 1, (today, res.warnings))
+            self.assertEqual(len([w for w in res.warnings if "wartet, bis klar ist, zu welcher Überweisung" in w]), 1, (today, res.warnings))
             self.assertIn("05.10.2026", res.warnings[0]); self.assertEqual(res.preview[0]["waiting"], 1)
         res = plan_all(led(False), self.cfg(), date(2026, 10, 6))
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), -4000.0)])
@@ -1970,6 +1970,22 @@ class MirrorTests(unittest.TestCase):
         # ... both there at the last check: older, it waits for you
         res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2)))
         self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 10, 2), True)])
+        # ... unless it waited at that check (kept with the mark: what came since may have made its wait shorter) -- booked on
+        # its own; the mark as kept, an older one without what waited (none), one unreadable (none: older, left to you)
+        mkey = bkey(F.uid("gb.kap.a"), MIRROR_TAG + str(mine["id"]))         # (its mirrored booking: this mirror's -- not another's)
+        res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2), [mkey]), auto=True)
+        self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 10, 2), False)])
+        led, d = make_ledger({}, first), date(2026, 10, 3)
+        res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2), [mkey + "x"]), auto=True)
+        self.assertEqual([p for p in res.proposals if p.kind == "mirror"], [])                 # (another's waiting: not this one's)
+        self.assertEqual(Seen.from_state(Seen(7, date(2026, 10, 2), ["b|#kontor-gk-5", "a|#kontor-gk-3"]).dump(), led, d).waited, {"a|#kontor-gk-3", "b|#kontor-gk-5"})
+        self.assertEqual(Seen(7, date(2026, 10, 2), ["b", "a"]).dump(), {"id": 7, "tag": "2026-10-02", "waited": ["a", "b"]})
+        for raw in ({"id": 7, "tag": "2026-10-02"}, {"id": 7, "tag": "2026-10-02", "waited": "57"}, {"id": 7, "tag": "2026-10-02", "waited": 5},
+                    {"id": 7, "tag": "2026-10-02", "waited": [5, 7]}, {"id": 7, "tag": "2026-10-02", "waited": {"a": 1}}):
+            mark = Seen.from_state(raw, led, d)
+            self.assertEqual((mark.max_id, mark.day, mark.waited), (7, date(2026, 10, 2), frozenset()), raw)
+        # waiting now: kept with the mark of this check
+        self.assertEqual(plan_all(led, self.cfg(), date(2026, 10, 1), seen=before, auto=True).waited, [mkey])
 
     def test_both_ends_of_a_transfer_booked_by_hand_are_a_pair(self):
         """Booked by hand on both sides, each on the day its bank account moved (yours on 30.09., the company's on 02.10.): the
@@ -2009,7 +2025,7 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["paare"], 1)
         # ... also where the one that waits lies before "Buchen ab" (not mirrored itself): once the credit is there, the two are
         # a pair -- mirrored meanwhile, the amount would be there twice; with no credit by the end of the waiting, proposed to
-        # check (night of 3.18.97)
+        # check (night of 3.18.97) -- on the day the money left your Giro (counted as arrived)
         late = self.cfg("2026-10-01")
         res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 1))
         self.assertEqual((res.proposals, res.preview[0]["waiting"]), ([], 1))
@@ -2017,7 +2033,7 @@ class MirrorTests(unittest.TestCase):
         res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), late, date(2026, 10, 2))
         self.assertEqual((res.proposals, res.preview[0]["paare"]), ([], 1))
         res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 6))
-        self.assertEqual([(p.account_uuid, p.booking_date, p.amount, bool(p.note)) for p in res.proposals], [(F.uid("priv.bet.gb"), date(2026, 10, 1), 4000.0, True)])
+        self.assertEqual([(p.account_uuid, p.booking_date, p.amount, bool(p.note)) for p in res.proposals], [(F.uid("priv.bet.gb"), date(2026, 9, 30), 4000.0, True)])
         # ... not where the booking by hand is on a bank account (a mirror into one side only): it is never one end of such a
         # pair -- waiting would only put it off (proposed at once, its counterpart named)
         bank = self.cfg("all", source="gb.kk")
@@ -2042,8 +2058,10 @@ class MirrorTests(unittest.TestCase):
         credit = [F.tx("gb.kk", date(2026, 10, 2), 4000.0, "Ich", "Einlage", "", self.GIRO)]
         res = plan_all(make_ledger({}, credit + [F.tx("gb.kap.a", date(2026, 10, 2), -4000.0, "Ich", "von Hand")]), self.cfg(), date(2026, 10, 3))
         self.assertEqual(res.proposals, [])
-        self.assertTrue(res.warnings[0].endswith("kommt bis 07.10.2026 nichts, den Tag des Originals."), res.warnings)
-        self.assertIn("wartet, bis die Überweisung auch auf dem anderen Bankkonto steht", res.warnings[0])
+        # (the text: not "until the transfer is on the other bank account" -- also where the credit is there and the payment
+        # missing, or another one's end may decide; after that day, what the bank data give -- the original's day or a question)
+        self.assertTrue(res.warnings[0].endswith("längstens bis 07.10.2026 – dann mit dem Tag, den die Bankdaten ergeben, oder als Rückfrage."), res.warnings)
+        self.assertIn("wartet, bis klar ist, zu welcher Überweisung sie gehört", res.warnings[0])
 
     def test_which_transfer_is_whose(self):
         """Found by the review: (5) two payments of one amount, the first arriving after four days, the second after three: each
@@ -2184,6 +2202,38 @@ class MirrorTests(unittest.TestCase):
                                                       came(date(2026, 9, 29) - timedelta(days=days - 1 - i), self.GIRO))]
             got = [z for z in mirrored(plan_all(make_ledger({}, chain + end), self.cfg(), date(2027, 1, 20))) if z[1].startswith("Einlage P")]
             self.assertEqual(got, [(date(2026, 9, 30), "Einlage P0"), (date(2026, 10, 5), "Einlage P1")], days)
+
+    def test_money_that_never_showed_counts_as_arrived(self):
+        """A payment from your Giro naming Beta's account -- or none -- whose money never showed there: for five days its stake
+        waits (the credit may still come); then the money counts as arrived (lost money would come back as a return) -- the
+        stake on its own day, in September, not on the broker's transfer five days later, in October. A credit there in those
+        days without IBAN: that payment's money, not counted as arrived beside it -- the stake on the day it came (the
+        payment without IBAN: waiting while the credit's own payment may still be fetched). As on each day the bank data
+        come in; the two waiting times are one."""
+        import mirror_worlds
+        from rules import EARLY_DAYS
+        self.assertEqual((mirror_worlds.WAIT, mirror_worlds.EARLY), (MIRROR_WAIT_DAYS, EARLY_DAYS))
+        mirrored = lambda res: sorted((p.booking_date, p.purpose.split(" · ")[0]) for p in res.proposals if p.kind == "mirror")
+        waits = lambda res: len([w for w in res.warnings if "wartet, bis klar ist, zu welcher Überweisung" in w])
+        upto = lambda txs, today: [t for t in txs if t["bookingDate"].date() <= today]
+        stake = lambda d, text: F.tx("priv.bet.gb", d, 4000.0, "Beta GbR", text)
+        giro, broker = (date(2026, 9, 27), "Einlage Giro"), (date(2026, 10, 7), "Einlage Broker")
+        for iban_ in (self.KK, ""):
+            txs = [F.tx("priv.giro", date(2026, 9, 27), -4000.0, "Beta GbR", "Einlage", "", iban_), stake(*giro),
+                   F.tx("priv.tr", date(2026, 10, 2), -4000.0, "Beta GbR", "Einlage", "", self.KK),
+                   F.tx("gb.kk", date(2026, 10, 7), 4000.0, "Ich", "Einlage", "", "DE02100500000054540402"), stake(*broker)]
+            for today, want, n in ((date(2026, 9, 27), [], 1), (date(2026, 10, 2), [], 1), (date(2026, 10, 3), [giro], 0),
+                                   (date(2026, 10, 7), [giro, broker], 0), (date(2027, 1, 20), [giro, broker], 0)):
+                for order in (1, -1):
+                    res = plan_all(make_ledger({}, upto(txs, today)[::order]), self.cfg(), today)
+                    self.assertEqual((mirrored(res), waits(res)), (want, n), (iban_, today))
+                    self.assertFalse([p for p in res.proposals if p.days], (iban_, today))
+            came = F.tx("gb.kk", date(2026, 9, 29), 4000.0, "Ich", "Einlage")
+            for today, want in ((date(2026, 9, 30), []), (date(2026, 10, 3), [] if not iban_ else [(date(2026, 9, 29), "Einlage Giro")]),
+                                (date(2026, 10, 8), [(date(2026, 9, 29), "Einlage Giro"), broker])):
+                res = plan_all(make_ledger({}, upto(txs + [came], today)), self.cfg(), today)
+                self.assertEqual(mirrored(res), want, (iban_, today))
+                self.assertEqual(waits(res), 0 if want else 1, (iban_, today))
 
     def test_a_payment_over_a_month_end_leaves_the_participation(self):
         """Paid into a company on 30.09., in its account on 02.10., your capital account booked on 30.09. and mirrored into the
@@ -2375,6 +2425,228 @@ class MirrorTests(unittest.TestCase):
         led2 = make_ledger({}, [o])
         again = plan_all(led2, self.cfg(), self.today, seen=Seen(Seen.top_id(led2), self.today))
         self.assertEqual([(q.key, q.retro) for q in again.proposals], [(p.key, True)])
+
+    def asked(self, txs, today=date(2026, 12, 1), edits=None):
+        """The mirrored bookings: (day, text, possible days where Kontor asks, with a note)."""
+        res = plan_all(make_ledger({}, txs), self.cfg(), today, edits=edits)
+        return res, [(p.booking_date, p.purpose.split(" · ")[0], [date.fromisoformat(d) for d in p.days], bool(p.note))
+                     for p in res.proposals if p.kind == "mirror"]
+
+    def test_an_unclear_payment_is_a_question_with_every_day(self):
+        """Which payment is which booking's, where the bank data leave it open: Kontor does not guess -- the booking is a
+        question with every day it may have (the true one among them), never booked on its own; what is the same in every
+        explanation is booked without one; where the payer's money may still be on its way, it waits. Bewusst schwere Fälle
+        (each one an explanation a guess got wrong)."""
+        D, BROKER = (lambda m, d: date(2026, m, d)), "DE02100500000054540402"
+        pay = lambda acc, d: F.tx(acc, d, -4000.0, "Beta GbR", "Einlage", "", self.KK)
+        came = lambda d, iban="": F.tx("gb.kk", d, 4000.0, "Ich", "Einlage", "", iban)
+        stake = lambda d, text: F.tx("priv.bet.gb", d, 4000.0, "Beta GbR", text)
+        # (1) the credit names no payer, the payment names Beta's account: while the payer's money may still be on its way (up
+        # to 5 days after the payment), the stake waits -- a stranger's credit may be in between -- then the credit's day. The
+        # day the note names is the latest it may wait: 5 days after the latest booking of a transfer it may stand for -- the
+        # credit without IBAN (its own payment, too, may still be fetched); not the payment's (05.10.: a promise the waiting
+        # could break where that credit's other end decides)
+        once = [pay("priv.giro", D(9, 30)), stake(D(9, 30), "Einlage"), came(D(10, 1))]
+        for today in (D(10, 1), D(10, 5)):
+            res, got = self.asked(once, today)
+            self.assertEqual(got, []); self.assertTrue(any("06.10.2026" in w for w in res.warnings), today)
+        self.assertEqual(self.asked(once, D(10, 6))[1], [(D(10, 1), "Einlage", [], False)])
+        # ... the credit naming the payer: at once, no question
+        self.assertEqual(self.asked([pay("priv.giro", D(9, 30)), stake(D(9, 30), "Einlage"), came(D(10, 1), self.GIRO)], D(10, 1))[1], [(D(10, 1), "Einlage", [], False)])
+        self.assertEqual(self.asked([pay("priv.giro", D(9, 21)), stake(D(9, 21), "Einlage"), came(D(9, 22))])[1], [(D(9, 22), "Einlage", [], False)])
+        # ... a stranger's credit there, the payer's still on its way: waits; it comes, naming the payer -- its day, at once
+        stranger = [pay("priv.giro", D(9, 29)), came(D(10, 1)), stake(D(9, 29), "Einlage")]
+        self.assertEqual(self.asked(stranger, D(10, 2))[1], [])
+        self.assertEqual(self.asked(stranger + [came(D(10, 3), self.GIRO)], D(10, 3))[1], [(D(10, 3), "Einlage", [], False)])
+        # (2) two payments, one stake, one credit naming the payer, a stranger's without IBAN in November: whose money is which,
+        # open -- the stake asked with both days
+        res, got = self.asked([pay("priv.giro", D(10, 28)), pay("priv.giro", D(10, 29)), came(D(10, 30), self.GIRO), came(D(11, 1)),
+                               stake(D(10, 28), "Einlage")])
+        self.assertEqual(got, [(D(10, 30), "Einlage", [D(10, 30), D(11, 1)], True)])
+        self.assertIn("30.10.2026, 01.11.2026", res.proposals[0].note)
+        # ... with a stake for each: whichever is whose, one in October, one in November -- no question
+        self.assertEqual(self.asked([pay("priv.giro", D(10, 28)), pay("priv.giro", D(10, 29)), came(D(10, 30), self.GIRO), came(D(11, 1)),
+                                     stake(D(10, 28), "Einlage 1"), stake(D(10, 29), "Einlage 2")])[1],
+                         [(D(10, 30), "Einlage 1", [], False), (D(11, 1), "Einlage 2", [], False)])
+        # (3) two payments, both credits naming the payer: whichever is whose, the same days in the same months -- no question
+        self.assertEqual(self.asked([pay("priv.giro", D(9, 29)), pay("priv.giro", D(9, 30)), came(D(9, 30), self.GIRO), came(D(10, 2), self.GIRO),
+                                     stake(D(9, 29), "Einlage 1"), stake(D(9, 30), "Einlage 2")])[1],
+                         [(D(9, 30), "Einlage 1", [], False), (D(10, 2), "Einlage 2", [], False)])
+        # (4) one credit for two payments: either one's -- asked both, even the one whose days are both in October (holding one
+        # to its day decides the other's month); booked until you answer by the older payment's (the other's money counted as
+        # arrived: on its own day)
+        self.assertEqual(self.asked([pay("priv.giro", D(9, 29)), pay("priv.giro", D(10, 1)), came(D(10, 2), self.GIRO),
+                                     stake(D(9, 29), "Einlage 1"), stake(D(10, 1), "Einlage 2")])[1],
+                         [(D(10, 2), "Einlage 1", [D(9, 29), D(10, 2)], True), (D(10, 1), "Einlage 2", [D(10, 1), D(10, 2)], True)])
+        # (5) withdrawals: the broker's credit naming Beta's account a week after the first, a stranger's credit there the day
+        # after: each stake on its nearest -- the first has none (its own day), the second the credit's
+        out = lambda d: F.tx("gb.kk", d, -1500.0, "Ich", "Entnahme", "", BROKER)
+        took = lambda d, text: F.tx("priv.bet.gb", d, -1500.0, "Beta GbR", text)
+        self.assertEqual(self.asked([out(D(9, 30)), took(D(9, 30), "Entnahme 1"), out(D(10, 7)), F.tx("priv.tr", D(10, 7), 1500.0, "Beta GbR", "Entnahme", "", self.KK),
+                                     took(D(10, 7), "Entnahme 2"), F.tx("priv.tr", D(10, 8), 1500.0, "Fremd", "x")])[1],
+                         [(D(9, 30), "Entnahme 1", [], False), (D(10, 7), "Entnahme 2", [], False)])
+        # (6) two withdrawals on one day, one credit naming Beta's on 01.11., the other withdrawal's money counted as arrived:
+        # each stake on its withdrawal -- the day the money left Beta, 28.10. both, whichever is whose: no question (while the
+        # other's money may still be on its way, the one that may stand on it waits)
+        twice = [F.tx("gb.kk", D(10, 28), -4000.0, "Ich", "Entnahme", "", self.GIRO) for _ in range(2)]
+        took2 = twice + [F.tx("priv.giro", D(11, 1), 4000.0, "Beta GbR", "Entnahme", "", self.KK),
+                         F.tx("priv.bet.gb", D(10, 28), -4000.0, "Beta GbR", "Entnahme 1"), F.tx("priv.bet.gb", D(11, 1), -4000.0, "Beta GbR", "Entnahme 2")]
+        self.assertEqual(self.asked(took2)[1], [(D(10, 28), "Entnahme 1", [], False), (D(10, 28), "Entnahme 2", [], False)])
+        self.assertEqual(self.asked(took2, D(11, 1))[1], [])
+        # (7) a payment from the broker account and two from the Giro, a credit without IBAN two days before the first Giro
+        # payment (four before the second: no sure end of that one), the second Giro payment's money counted as arrived: each
+        # stake its own transfer -- the third 01.10. in each, of the two of 29.09. one on the broker's credit, one on the one
+        # without IBAN: whichever is whose, one in September, one in October -- no question (with the second Giro payment's
+        # money still on its way: they wait, then the same)
+        txs = [pay("priv.tr", D(9, 29)), came(D(10, 1), BROKER), pay("priv.giro", D(9, 29)), came(D(9, 27)), pay("priv.giro", D(10, 1)),
+               stake(D(9, 29), "Einlage Broker"), stake(D(9, 29), "Einlage Giro 1"), stake(D(10, 1), "Einlage Giro 2")]
+        got = self.asked(txs)[1]
+        self.assertEqual([x[2] for x in got], [[], [], []])
+        self.assertEqual(sorted(x[0] for x in got), [D(9, 27), D(10, 1), D(10, 1)])
+        self.assertEqual(got[2][:2], (D(10, 1), "Einlage Giro 2"))
+        self.assertEqual(self.asked(txs, D(10, 2))[1], [])
+        # (8) both ends booked by hand: a pair, nothing to ask
+        self.assertEqual(self.asked([pay("priv.giro", D(9, 30)), came(D(10, 1), self.GIRO), stake(D(9, 30), "Einlage"),
+                                     F.tx("gb.kap.a", D(10, 2), -4000.0, "Ich", "Einlage von Hand"), came(D(10, 2))])[1], [])
+
+    def test_a_series_never_waits_long(self):
+        """Payments of one amount every few days, each credit a day later without IBAN (any could be any payment's): what may
+        still be on its way makes a stake wait only where it may decide that stake's day -- at most MIRROR_WAIT_DAYS after the
+        latest booking of a transfer it may stand for, never as long as the series goes on; and never in the wrong month."""
+        from rules import LEG_DAYS
+        D = lambda m, d: date(2026, m, d)
+        for step in (1, 3):
+            txs, truth = [], {}
+            for i in range(12):
+                d0 = D(9, 20) + timedelta(days=step * i)
+                txs += [F.tx("priv.giro", d0, -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", d0 + timedelta(days=1), 4000.0, "Ich", "Einlage"),
+                        F.tx("priv.bet.gb", d0, 4000.0, "Beta GbR", "Einlage %d" % i)]
+                truth["Einlage %d" % i] = d0 + timedelta(days=1)
+            day = lambda t: (t["bookingDate"] + timedelta(hours=1)).date()          # (fixtures: local midnight, as MoneyMoney's UTC)
+            came, flow, d = {}, [], D(9, 20)
+            while d <= D(11, 30):
+                seen = [t for t in txs if day(t) <= d]
+                res = plan_all(make_ledger({}, seen + flow), self.cfg(), d)
+                now = [p for p in res.proposals if p.kind == "mirror"]
+                edits = {p.key: {"date": truth[p.purpose.split(" · ")[0]].isoformat()} for p in now if p.days}
+                for p in now:
+                    if p.days:
+                        self.assertIn(truth[p.purpose.split(" · ")[0]].isoformat(), p.days, (step, d))
+                if edits:
+                    now = [p for p in plan_all(make_ledger({}, seen + flow), self.cfg(), d, edits=edits).proposals if p.kind == "mirror"]
+                for p in now:
+                    came.setdefault(p.purpose.split(" · ")[0], d)
+                flow += [dict(F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose), accountUuid=p.account_uuid) for p in now]
+                d += timedelta(days=1)
+            own = {t["purpose"]: day(t) for t in txs if t["accountUuid"] == F.uid("priv.bet.gb")}
+            self.assertEqual(sorted(came), sorted(truth), step)
+            waited = {k: (came[k] - own[k]).days for k in came}
+            self.assertLessEqual(max(waited.values()), LEG_DAYS + 2 * MIRROR_WAIT_DAYS + 1, (step, waited))
+            self.assertEqual(sorted((day(t).month, t["amount"]) for t in flow), sorted((v.month, -4000.0) for v in truth.values()), step)
+
+    def test_too_many_to_check_your_days_hold(self):
+        """A long series with too many explanations to look at each (cautious): every stake a question; answered with the true
+        days, they are booked on them -- the few worlds tried may not find yours, which does not make your days clash (nothing
+        could be booked); in the right month each."""
+        import random
+        import mirror_worlds
+        from i18n import tr
+        D, BROKER = (lambda m, d: date(2026, m, d)), "DE02100500000054540402"
+        clash, used = tr("s_spiegel_tage_widerspruch"), []
+        spy = mock.patch.object(mirror_worlds, "_cautious", side_effect=lambda *a, **k: used.append(1) or real(*a, **k))
+        real = mirror_worlds._cautious
+        with spy:
+            for seed in range(101, 106):
+                rnd = random.Random(seed)
+                txs, truth = [], {}
+                for i in range(rnd.randint(8, 20)):
+                    src = rnd.choice(["priv.giro", "priv.tr"])
+                    d0 = D(9, 10) + timedelta(days=rnd.randint(0, 40))
+                    dc = d0 + timedelta(days=rnd.choice([0, 1, 1, 2, 3]))
+                    txs += [F.tx(src, d0, -4000.0, "Beta GbR", "Einlage", "", rnd.choice([self.KK, self.KK, ""])),
+                            F.tx("gb.kk", dc, 4000.0, "Ich", "Einlage", "", rnd.choice(["", F.SELLER_IBAN, self.GIRO if src == "priv.giro" else BROKER])),
+                            F.tx("priv.bet.gb", d0, 4000.0, "Beta GbR", "Einlage %d" % i)]
+                    truth["Einlage %d" % i] = dc
+                name = lambda p: p.purpose.split(" · ")[0]
+                mir = [p for p in plan_all(make_ledger({}, txs), self.cfg(), D(12, 20)).proposals if p.kind == "mirror"]
+                for p in mir:
+                    if p.days:
+                        self.assertIn(truth[name(p)].isoformat(), p.days, seed)
+                edits = {p.key: {"date": truth[name(p)].isoformat()} for p in mir if p.days}
+                got = [p for p in plan_all(make_ledger({}, txs), self.cfg(), D(12, 20), edits=edits).proposals if p.kind == "mirror"]
+                self.assertEqual([name(p) for p in got if clash in p.note], [], seed)
+                self.assertEqual(sorted((name(p), p.booking_date.month) for p in got), sorted((k, v.month) for k, v in truth.items()), seed)
+                flow = [dict(F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose), accountUuid=p.account_uuid) for p in got]
+                self.assertEqual([p for p in plan_all(make_ledger({}, txs + flow), self.cfg(), D(12, 20)).proposals if p.kind == "mirror"], [], seed)
+        self.assertTrue(used, "the series is long enough for the cautious search")
+
+    def test_your_day_holds(self):
+        """Your answer: one of the days, chosen in the approval (✎) -- booked on it, the other booking by it, and every later
+        check holds them to it (nothing proposed again, no warning). A day that is no longer possible, or days that cannot all
+        be (two stakes on one credit), are said; the booking keeps its question."""
+        from i18n import tr
+        D = lambda m, d: date(2026, m, d)
+        # one credit naming the Giro for two payments of it: either one's
+        txs = [F.tx("priv.giro", D(9, 29), -4000.0, "Beta", "Einlage", "", self.KK), F.tx("priv.giro", D(10, 1), -4000.0, "Beta", "Einlage", "", self.KK),
+               F.tx("gb.kk", D(10, 2), 4000.0, "Ich", "Einlage", "", self.GIRO),
+               F.tx("priv.bet.gb", D(9, 29), 4000.0, "Beta GbR", "Einlage 1"), F.tx("priv.bet.gb", D(10, 1), 4000.0, "Beta GbR", "Einlage 2")]
+        first, _ = self.asked(txs)
+        key = {p.purpose.split(" · ")[0]: p.key for p in first.proposals}
+        nothing_more = tr("s_spiegel_tag_nicht_mehr").split("%s")[0].strip()
+        clash = tr("s_spiegel_tage_widerspruch")
+        for chosen, want in (({"Einlage 1": D(9, 29), "Einlage 2": D(10, 2)}, {"Einlage 1": D(9, 29), "Einlage 2": D(10, 2)}),
+                             ({"Einlage 2": D(10, 1)}, {"Einlage 1": D(10, 2), "Einlage 2": D(10, 1)}),     # the payment's money never came
+                             ({"Einlage 1": D(9, 29)}, {"Einlage 1": D(9, 29), "Einlage 2": D(10, 2)}),
+                             ({"Einlage 2": D(10, 2)}, {"Einlage 1": D(9, 29), "Einlage 2": D(10, 2)})):
+            res, got = self.asked(txs, edits={key[k]: {"date": d.isoformat()} for k, d in chosen.items()})
+            self.assertEqual({x[1]: x[0] for x in got}, want, chosen)
+            self.assertFalse([p.note for p in res.proposals if nothing_more in p.note or clash in p.note], chosen)
+            mirrors = []
+            for p in res.proposals:
+                t = F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose)
+                mirrors.append(dict(t, accountUuid=p.account_uuid))
+            again = plan_all(make_ledger({}, txs + mirrors), self.cfg(), date(2026, 12, 1))
+            self.assertEqual((again.proposals, again.warnings), ([], []), chosen)
+        # a day not among them: not taken, said
+        res, got = self.asked(txs, edits={key["Einlage 1"]: {"date": "2026-09-15"}})
+        self.assertEqual([x[0] for x in got], [D(10, 2), D(10, 1)])
+        self.assertIn(nothing_more, res.proposals[0].note); self.assertNotIn(nothing_more, res.proposals[1].note)
+        # both on the one credit: cannot be -- said on both, neither booked on its own, and planned by the bank data as if
+        # none were chosen (never on the days that cannot be: approved, the day shown is not the one planned -- nothing written)
+        res, got = self.asked(txs, edits={key["Einlage 1"]: {"date": "2026-10-02"}, key["Einlage 2"]: {"date": "2026-10-02"}})
+        self.assertTrue(all(clash in p.note for p in res.proposals))
+        self.assertEqual([p.booking_date for p in res.proposals], [p.booking_date for p in first.proposals])
+        self.assertNotEqual([p.booking_date for p in res.proposals], [D(10, 2), D(10, 2)])
+        # ... also where there are too many explanations to look at each (cautious): plainly not two on one credit -- said
+        import mirror_worlds
+        with mock.patch.object(mirror_worlds, "WORLDS", 1):
+            res, got = self.asked(txs, edits={key["Einlage 1"]: {"date": "2026-10-02"}, key["Einlage 2"]: {"date": "2026-10-02"}})
+            self.assertTrue(all(clash in p.note for p in res.proposals), [p.note for p in res.proposals])
+            self.assertNotEqual([p.booking_date for p in res.proposals], [D(10, 2), D(10, 2)])
+            res, got = self.asked(txs, edits={key["Einlage 1"]: {"date": "2026-09-29"}, key["Einlage 2"]: {"date": "2026-10-02"}})
+            self.assertFalse([p.note for p in res.proposals if clash in p.note])
+            self.assertEqual([p.booking_date for p in res.proposals], [D(9, 29), D(10, 2)])
+        # the interface gets the days (the choice in the approval)
+        import core
+        rows = core.proposal_rows(make_ledger({}, txs), first.proposals)
+        self.assertEqual([r["days"] for r in rows], [["2026-09-29", "2026-10-02"], ["2026-10-01", "2026-10-02"]])
+
+    def test_a_long_series_of_one_amount(self):
+        """Four years of weekly contributions of one amount (the credit one to five days later, naming the payer) and four years
+        monthly: every explanation looked at, quickly; nothing to ask."""
+        import time
+        for step, n, late in ((30, 48, 1), (7, 208, 1), (7, 208, 3), (7, 208, 5)):
+            txs = []
+            for i in range(n):
+                d0 = date(2023, 1, 2) + timedelta(days=step * i)
+                txs += self.paid(d0, d0 + timedelta(days=late), 1000.0) + [F.tx("priv.bet.gb", d0, 1000.0, "Beta GbR", "Einlage %d" % i)]
+            t0 = time.monotonic()
+            res = plan_all(make_ledger({}, txs), self.cfg(), date(2027, 6, 1))
+            took = time.monotonic() - t0
+            mir = [p for p in res.proposals if p.kind == "mirror"]
+            self.assertEqual((len(mir), [p for p in mir if p.days or p.note]), (n, []), (step, late))
+            self.assertEqual(sorted(p.booking_date for p in mir), [date(2023, 1, 2) + timedelta(days=step * i + late) for i in range(n)])
+            self.assertLess(took, 10, (step, late))
 
     def test_new_account_shown_before_its_first_booking(self):
         from report import inactive_accounts

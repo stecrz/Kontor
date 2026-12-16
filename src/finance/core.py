@@ -1276,7 +1276,7 @@ def proposal_rows(ledger: Ledger, proposals: List[Proposal]) -> List[dict]:
     """Bookings waiting for approval, as the interface shows them."""
     return [{"kind": x.kind, "account": x.account_path, "account_name": ledger.accounts[x.account_uuid].name if x.account_uuid in ledger.accounts else "",
              "account_id": x.account_uuid, "key": x.key, "date": x.booking_date.isoformat(), "amount": x.amount, "text": x.purpose,
-             "category": x.category, "tag": x.tag, "rule": x.rule, "retroactive": x.retro, "counterparty": x.payee, "note": x.note, "pair": x.pair}
+             "category": x.category, "tag": x.tag, "rule": x.rule, "retroactive": x.retro, "counterparty": x.payee, "note": x.note, "pair": x.pair, "days": x.days}
             for x in proposals]
 
 
@@ -2262,7 +2262,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
     """approve (a live run from "Approve" under Auto bookings): account|mark -> changes (amount, date, purpose) of the
     bookings you approved; only these are written, the others keep waiting. None: booking fully automatically, what is new
     since the last check (see wanted). What you chose not to book (settings: not_book) is never proposed.
-    "shown" in an approval: the amount the page showed (another one now: nothing is written) -- or, from the assistant's card,
+    "shown" in an approval: the amount the page showed, "shown_day" a mirrored booking's day (another one now: nothing is
+    written) -- or, from the assistant's card,
     the whole booking as shown (amount, date, counterparty, text, category): each is booked only if it waits exactly so and
     carries no note (not_as_shown); the others are left out like bookings not approved, with the reason in _refused.
     report=False: no report here (the service builds it in the background, so the page is up to date at once).
@@ -2362,6 +2363,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                 # planned and booked must be the same: what does not settle is not written this time
                 moved = [p.key for p in result.proposals if not wanted(p)]
             # booked is exactly what you saw: if an amount is different now (MoneyMoney changed meanwhile), nothing is written
+            crossed = False
             if approving:
                 now = {p.key: p for p in result.proposals}
                 for k, ch in approve.items():
@@ -2369,13 +2371,16 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                     if isinstance(shown, dict):          # the assistant's card: settled above -- still not as shown: nothing
                         if k not in refused and not_as_shown(now.get(k), shown):
                             moved.append(k)
-                    elif shown is not None and (k not in now or abs(now[k].amount - float(shown)) >= 0.005):
+                    elif shown is not None and (k not in now or abs(now[k].amount - float(shown)) >= 0.005
+                                                or (ch.get("shown_day") and now[k].booking_date.isoformat() != str(ch["shown_day"]))):
                         moved.append(k)
+                # (days you chose for mirrored bookings that cannot all be: planned as if none were chosen -- said as that)
+                crossed = any(k in now and tr("s_spiegel_tage_widerspruch") in (now[k].note or "") for k in moved)
             if moved:
                 log.info("%d planned booking(s) not settled or changed since shown, nothing written", len(moved))
                 ledger = ledger.without_planned()
                 result = _plan_round(ledger, config, today, seen)
-                result.warnings.insert(0, tr("s_betraege_geaendert"))
+                result.warnings.insert(0, tr("s_spiegel_tage_nichts") if crossed else tr("s_betraege_geaendert"))
         except Exception as e:      # the rules met something unexpected: nothing is booked, everything else goes on
             where = traceback.extract_tb(e.__traceback__)[-1]
             log.error("Booking rules failed (%s at %s:%d) -- nothing booked", type(e).__name__, os.path.basename(where.filename), where.lineno)
@@ -2425,7 +2430,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
             left = []
         waiting = left if dry or moved or err is None else []
         if not dry and not approving and err is None and not failed and not moved and not prefetched:
-            new_seen = rules.Seen(top, today).dump()        # booked on its own what was new: from here on the next is new
+            new_seen = rules.Seen(top, today, result.waited).dump()   # booked on its own what was new: from here on the next is
+                                                                        # new (and what waits now, once its waiting is over)
 
         warnings = list(result.warnings)
         if dry and bookings:

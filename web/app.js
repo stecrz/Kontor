@@ -5995,6 +5995,8 @@ function bkRows(l) {
   return base.concat(Object.values(BOOK.extra).filter(x => !inBase.has(x.key))).map(v => {
     const k = v.key || '', off = BOOK.off.has(k), e = BOOK.edits[k] || {}, cur = calc && !off ? calc.get(k) : null;
     const gone = !!(calc && k && !off && !cur), b = e.amount ?? (cur ? cur.amount : v.amount);
+    // a mirrored booking: its day, note and possible days as recalculated (a day you chose for another holds it to that one)
+    if (cur && v.kind === 'mirror') v = {...v, date: cur.date ?? v.date, note: cur.note ?? '', days: cur.days ?? null};
     return {v, k, off, e, gone, waits: gone && BOOK.waits.has(k), b, new: !inBase.has(k), adjusted: !!(cur && e.amount == null && inBase.has(k) && Math.abs(cur.amount - v.amount) >= 0.005)};
   });
 }
@@ -6117,7 +6119,8 @@ async function rulesFollowUp(after) {
 async function bkRecalc(depth = 0) {
   const l = (BOOK.runs || {}).last_run || {}, my = ++BOOK.seq;
   if (!l.dry_run) return;
-  const edits = {}; Object.entries(BOOK.edits).forEach(([k, e]) => { if (e.amount != null || e.date) edits[k] = {amount: e.amount, date: e.date}; });
+  // (as the approval sends them: the changes of the ticked rows only -- a day chosen in one left out holds no other to it)
+  const edits = {}; Object.entries(BOOK.edits).forEach(([k, e]) => { if (!BOOK.off.has(k) && (e.amount != null || e.date)) edits[k] = {amount: e.amount, date: e.date}; });
   if (!BOOK.off.size && !Object.keys(edits).length) { BOOK.calc = null; BOOK.extra = {}; return route(); }
   // everything left out: nothing is booked, nothing to work out (holding all would only bring recalculated ones, chosen by default)
   const keys = (l.proposals || []).map(v => v.key).concat(Object.keys(BOOK.extra)).filter(Boolean);
@@ -6159,21 +6162,25 @@ function vBuchungen(runs) {
       const pick = pending && local, ed = pending;          // choose and change only while waiting; booking only at the Mac or an added iPhone
       // a new list: what carries a note (a possible counterpart entered by hand) starts not chosen -- you tick it yourself
       // a new check with bookings still listed (the next sync): what you held back or changed stays as you left it
-      // -- but one with a note it did not have before (now new, or another: "already booked by hand") starts not chosen again
+      // -- but one with a note it did not have before (now new, or another: "already booked by hand") starts not chosen again;
+      // a mirrored booking's day you chose only while it is still one of its possible days (else: what the bank data give now)
       if (BOOK.time !== l.time) { const keys = new Set((l.proposals || []).map(v => v.key).filter(Boolean)), was = BOOK.notes || {};
         const notes = Object.fromEntries((l.proposals || []).filter(v => v.key).map(v => [v.key, v.note || '']));
-        const noted = Object.keys(notes).filter(k => notes[k] && notes[k] !== was[k]);
-        const off = new Set([...BOOK.off].filter(k => keys.has(k)).concat(noted)), edits = Object.fromEntries(Object.entries(BOOK.edits).filter(([k]) => keys.has(k)));
+        const noted = Object.keys(notes).filter(k => notes[k] && notes[k] !== was[k]), mir = Object.fromEntries((l.proposals || []).filter(v => v.key && v.kind === 'mirror').map(v => [v.key, v.days || []]));
+        const kept = ([k, e]) => [k, k in mir && e.date && !mir[k].includes(e.date) ? Object.fromEntries(Object.entries(e).filter(([f]) => f !== 'date')) : e];
+        const off = new Set([...BOOK.off].filter(k => keys.has(k)).concat(noted)), edits = Object.fromEntries(Object.entries(BOOK.edits).filter(([k]) => keys.has(k)).map(kept).filter(([, e]) => Object.keys(e).length));
         Object.assign(BOOK, {time: l.time, notes, edits, off, calc: null, extra: {}, editing: new Set(), needCalc: off.size > 0 || Object.keys(edits).length > 0}); }
       const plain = txt => String(txt || '').replace(/\s*·?\s*#kontor-[a-z]+-[A-Za-z0-9-]+/g, '').trim();
       h += `<div class="wrap auto" data-ex="bookings.list"><table class="plain bk-table"><thead><tr>${pick ? `<th class="c"><input type="checkbox" id="bk-all" title="${esc(t('bk_alle_tip'))}" ${BOOK.off.size || bkRows(l).some(r => r.gone) ? '' : 'checked'} aria-label="${esc(t('alle'))}"></th>` : ''}<th>${t('datum')}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>`
         + bkRows(l).map(({v, k, off, e, gone, waits, b, new: neu, adjusted}) => {
           const d = e.date ?? v.date, z = e.purpose ?? plain(v.text), changed = Object.keys(e).length > 0, loan = v.kind === 'repayment' || v.kind === 'interest';
+          const days = !loan && (v.days || []).length > 1 ? v.days : null;          // a mirrored booking whose credit is unclear: one of its possible days
           const pills = (changed ? ` <span class="pill info">${t('geaendert')}</span>` : '') + (adjusted ? ` <span class="pill info" title="${esc(t('angepasst_tip'))}">${t('angepasst')}</span>` : '')
             + (neu ? ` <span class="pill info" title="${esc(t('neu_dazu_tip'))}">${t('neu_dazu')}</span>` : '')
             + (!ask && v.retroactive ? ` <span class="pill neutral" title="${esc(t('aelter_tip'))}">${t('aelter')}</span>` : '') + (v.note ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '') + (gone ? ` <span class="pill neutral" title="${esc(t(waits ? 'bk_wartet_tip' : 'entfaellt_tip'))}">${t(waits ? 'bk_wartet' : 'entfaellt')}</span>` : '');
           return `<tr data-key="${esc(k)}" class="${off || gone ? 'off' : ''}${gone ? ' gone' : ''}${BOOK.editing.has(k) ? ' editing' : ''}">${pick ? `<td class="c">${k ? `<input type="checkbox" class="bk-on" title="${esc(t('bk_on_tip'))}" ${off || gone ? '' : 'checked'}${gone ? ' disabled' : ''}>` : ''}</td>` : ''}`
-            + `<td style="white-space:nowrap"><span class="${loan ? 'v' : ''}">${FD(d)}</span>${loan ? `<input type="date" class="bk-d e" value="${esc(d)}">` : ''}</td><td>${bkAcct(v.account_name || v.account, v.account_id, artL[v.kind] || v.kind)}</td><td class="bk-art">${esc(artL[v.kind] || v.kind)}</td>`
+            + `<td style="white-space:nowrap"><span class="${loan || days ? 'v' : ''}">${FD(d)}</span>${loan ? `<input type="date" class="bk-d e" value="${esc(d)}">` : ''}`
+            + `${days ? `<select class="bk-d e" title="${esc(t('bk_tag_waehlen'))}" aria-label="${esc(t('bk_tag_waehlen'))}">${days.map(x => `<option value="${esc(x)}"${x === d ? ' selected' : ''}>${FD(x)}</option>`).join('')}</select>` : ''}</td><td>${bkAcct(v.account_name || v.account, v.account_id, artL[v.kind] || v.kind)}</td><td class="bk-art">${esc(artL[v.kind] || v.kind)}</td>`
             + `<td class="num ${b < 0 ? 'neg' : 'pos'}"><span class="${loan ? 'v' : ''}">${F(b)}</span>${loan ? `<input type="number" step="0.01" class="bk-b e" value="${b}">` : ''}</td>`
             + `<td data-ex="bookings.list.text"><span class="v">${esc(z)}</span><input type="text" class="bk-z e" value="${esc(z)}">${pills}<div class="small muted">${esc(v.rule || '')}${v.category ? ' · ' + esc(v.category) : ''}</div>${v.note ? `<div class="small bk-note">${esc(v.note)}</div>` : ''}</td>`
             + (ed ? `<td class="nowrap">${k ? (local ? `<button class="icon bk-edit" title="${esc(t('bearbeiten'))}" aria-label="${esc(t('bearbeiten'))}">${ICON.pencil}</button>` : '') + `<button class="icon bk-rej" title="${esc(t('verwerfen'))}" aria-label="${esc(t('verwerfen'))}">✕</button>` : ''}</td>` : '') + `</tr>`;
@@ -10142,7 +10149,8 @@ function bind(main) {
       if (e.target.classList.contains('bk-on')) { r.classList.toggle('off', !e.target.checked); if (e.target.checked) BOOK.off.delete(key); else BOOK.off.add(key); count(); return bkRecalc(); }
       const l = BOOK.runs.last_run || {}, v = (l.proposals || []).find(x => x.key === key) || BOOK.extra[key] || {}, ch = BOOK.edits[key] = BOOK.edits[key] || {};
       const now = (bkRows(l).find(x => x.k === key) || {}).b ?? v.amount;          // the amount without your change
-      if (e.target.classList.contains('bk-d')) { if (e.target.value && e.target.value !== v.date) ch.date = e.target.value; else delete ch.date; }
+      // (a mirrored booking's day chosen from its possible days: kept even where it is the one proposed -- it holds the others)
+      if (e.target.classList.contains('bk-d')) { if (e.target.value && (e.target.value !== v.date || e.target.tagName === 'SELECT')) ch.date = e.target.value; else delete ch.date; }
       if (e.target.classList.contains('bk-b')) { const n = parseFloat(e.target.value); if (!isNaN(n) && Math.abs(n) >= 0.01 && (ch.amount != null || Math.abs(n - now) >= 0.005)) ch.amount = Math.round(n * 100) / 100; else delete ch.amount; }
       if (e.target.classList.contains('bk-z')) { const z = String(v.text || '').replace(/\s*·?\s*#kontor-[a-z]+-[A-Za-z0-9-]+/g, '').trim(); if (e.target.value.trim() !== z) ch.purpose = e.target.value.trim(); else delete ch.purpose; }
       if (!Object.keys(ch).length) delete BOOK.edits[key];
@@ -10189,7 +10197,8 @@ function bind(main) {
     // what is ticked, with the amount shown: booked only if it is still the same
     const pick = bkRows((BOOK.runs || {}).last_run || {}).filter(r => r.k && !r.off && !r.gone);
     if (!pick.length || !confirm(t('jetzt_buchen_buchungen_werden_jetzt'))) return;
-    const freigabe = {}; pick.forEach(r => { freigabe[r.k] = {...(BOOK.edits[r.k] || {}), shown: r.b}; });
+    // (a mirrored booking: also the day shown -- another one now, nothing is written)
+    const freigabe = {}; pick.forEach(r => { freigabe[r.k] = {...(BOOK.edits[r.k] || {}), shown: r.b, ...(r.v.kind === 'mirror' ? {shown_day: r.e.date ?? r.v.date} : {})}; });
     BOOK.time = null;                 // what stays waiting starts a new round (all ticked, no changes)
     startRun(false, freigabe);
   });

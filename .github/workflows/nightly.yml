@@ -60,6 +60,11 @@ jobs:
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 1 · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "1000"}
           - {name: "Regelwelten (Beteiligung, Darlehen, Kontenspiegel) 2 · neue Fälle", tests: "tests/test_rule_worlds.py -k random_rule_worlds", fixed: "0"}
           - {name: "Gutschriften zu Überweisungen (Kontenspiegel: welche Gutschrift zu welcher Zahlung, Vollsuche) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_credits", fixed: "1000", minutes: "30"}
+          - {name: "Gutschriften mit bekannter Wahrheit (Kontenspiegel: ohne Rückfrage nie im falschen Monat, sonst fragen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_transfer_truth", fixed: "1000", minutes: "30"}
+          - {name: "Gutschriften mit bekannter Wahrheit, vorsichtig (Kontenspiegel mit zu vielen Erklärungen, erzwungen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_cautious_transfer_truth", fixed: "1000", minutes: "20"}
+          - {name: "Gutschriften mit bekannter Wahrheit, Zahlung ohne IBAN (Gutschrift vom Zahler, ohne IBAN, von fremder Bank oder anderem eigenen Konto) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_wide_transfer_truth", fixed: "1000", minutes: "15"}
+          - {name: "Gutschriften mit bekannter Wahrheit, Zahlung ohne IBAN, vorsichtig (zu viele Erklärungen, erzwungen; auch Tage, die nicht zusammenpassen) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_wide_cautious_transfer_truth", fixed: "1000", minutes: "15"}
+          - {name: "Spiegelwelten gegen Durchprobieren (Kontenspiegel: Tage, Rückfrage, gebuchte Welt) · feste + neue Fälle", tests: "tests/test_rule_worlds.py -k random_mirror_worlds", fixed: "1000", minutes: "20"}
           - {name: "Bearbeitungsfolgen (zuordnen, zurücknehmen, Regeln, Bereiche, Einstellungen, Abgleiche) · feste + neue Fälle", tests: tests/test_sequences.py, fixed: "20"}
           - {name: "Einstellungen 1 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "1/3"}
           - {name: "Einstellungen 2 (jeder Wert jeder Einstellung, ein Drittel) · feste + neue Welten", tests: "tests/test_settings_values.py -k every_value", fixed: "0", shard: "2/3"}

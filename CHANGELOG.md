@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.177 (2026-12-16 06:27)
+- Kontenspiegel: Lassen die Bankdaten offen, zu welcher Überweisung eine Buchung im Kapitalkonto gehört (keine IBAN, eine fremde Gutschrift gleichen Betrags, Geld, das nicht ankam), und hängt der Monat davon ab, bucht Kontor nicht mehr selbst: Die Spiegelbuchung wartet mit „prüfen“ und allen möglichen Tagen – der richtige ist immer darunter, wählbar über ✎; die übrigen richten sich danach.
+- Kontenspiegel: Kann auf einem der Bankkonten noch eine Buchung fehlen, die darüber entscheidet, wartet die Spiegelbuchung, statt zu fragen – längstens 5 Tage nach dem letzten Tag einer Überweisung, zu der sie gehören kann. Vollautomatisch bucht Kontor sie danach selbst.
+- Kontenspiegel: Eine Zahlung ohne IBAN wird auch mit einer Gutschrift ohne IBAN, von fremder Bank oder von einem anderen eigenen Konto zusammengeführt. Kommt zu einer Zahlung nichts an, gilt sie nach 5 Tagen als angekommen (die Spiegelbuchung beim Empfänger am Tag des Originals, beim Zahler am Tag der Zahlung).
+- Kontenspiegel: Gewählte Tage, die nicht zusammenpassen (zwei Buchungen auf eine Gutschrift), bucht Kontor nicht und sagt es. Bei sehr vielen gleichen Überweisungen gelten die gewählten Tage, wo Kontor es nicht prüfen kann, mit Hinweis. Ein früher gewählter Tag fällt weg, sobald die Bankdaten ihn nicht mehr zulassen.
+- Entwicklung: Zufallswelten mit bekannter Wahrheit (auch Zahlungen ohne IBAN, auch vorsichtig und vollautomatisch Tag für Tag mit Kontors Marke), je eigener Nachtjob; Abgleich gegen das Durchprobieren aller Erklärungen.
+
 ## 3.18.176 (2026-12-16 03:40)
 - Abgleich: beim Wechsel zu Kontor am Mac (letztes Lesen über eine Minute her), auch ohne neuen Kontostand – etwa eine in MoneyMoney geänderte Kategorie
 - Abgleich: Zeiten unten links stimmen nach einem Abruf ohne Neues und nach einem Neustart

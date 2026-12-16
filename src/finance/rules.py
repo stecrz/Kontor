@@ -15,8 +15,9 @@ from bisect import bisect_right
 from itertools import accumulate
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Hashable, Iterable, List, Optional, Tuple
 
+import mirror_worlds
 from model import MARK, TAG_RE, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, part
 from i18n import tr, trn
 
@@ -42,6 +43,7 @@ class Proposal:
     retro: bool = False       # older than the last check (backdated, or missing again): never booked without your approval
     note: str = ""            # something to look at before booking (a possible counterpart booked by hand): never booked on its own
     pair: str = ""            # the other half of such a hand-made pair: the key of its own proposal (turned down together)
+    days: List[str] = field(default_factory=list)    # a mirrored booking whose payment the bank data leave open: its possible days
 
     @property
     def key(self) -> str:
@@ -55,16 +57,19 @@ class RuleResult:
     info: List[str] = field(default_factory=list)
     preview: List[dict] = field(default_factory=list)     # per rule: target, actual, what is open (interface)
     waiting: List[str] = field(default_factory=list)     # keys left out with a booking you left out (a loan's interest after it)
+    waited: List[str] = field(default_factory=list)      # mirrored bookings (keys) whose original waits for a transfer: Seen
 
 
 class Seen:
     """Up to where Kontor had looked when it last booked on its own: the highest transaction number in MoneyMoney (a new
     transaction gets a higher one) and the day. What arose after that is new; everything else -- backdated, or missing again
     because it was deleted in MoneyMoney -- is never booked without your approval, also when booking fully automatically.
-    Without a mark (lost, first run) it starts now: nothing older is booked on its own. Seen() (tests): everything is new."""
+    Without a mark (lost, first run) it starts now: nothing older is booked on its own. Seen() (tests): everything is new.
+    waited: the mirrored bookings (keys) whose original waited at that check -- booked on their own once their waiting is over, as booking fully
+    automatically would have booked them at once (also where what came since makes their wait shorter)."""
 
-    def __init__(self, max_id: Optional[int] = None, day: Optional[date] = None):
-        self.max_id, self.day = max_id, day
+    def __init__(self, max_id: Optional[int] = None, day: Optional[date] = None, waited=()):
+        self.max_id, self.day, self.waited = max_id, day, frozenset(waited)
 
     def new_tx(self, t: Tx) -> bool:
         """A transaction that came after the last check (or a new booking planned in this run)."""
@@ -83,12 +88,16 @@ class Seen:
     @classmethod
     def from_state(cls, raw, ledger: Ledger, today: date) -> "Seen":
         try:
-            return cls(int(raw["id"]), date.fromisoformat(str(raw["tag"])))
+            mark = cls(int(raw["id"]), date.fromisoformat(str(raw["tag"])))
         except (TypeError, KeyError, ValueError):
             return cls(cls.top_id(ledger), today)
+        w = raw.get("waited") if isinstance(raw, dict) else None
+        if isinstance(w, list) and all(isinstance(x, str) for x in w):
+            mark.waited = frozenset(w)                      # (else unreadable: none waited -- older, left to you)
+        return mark
 
     def dump(self) -> dict:
-        return {"id": self.max_id, "tag": self.day.isoformat() if self.day else None}
+        return {"id": self.max_id, "tag": self.day.isoformat() if self.day else None, "waited": sorted(self.waited)}
 
 
 VALUE_TAGS = (MARK + "wert-",)
@@ -118,7 +127,8 @@ def not_booked_keys(config: Optional[dict]) -> set:
 
 def apply_edit(p: "Proposal", ch: Optional[dict]) -> None:
     """Your changes to a booking before approving it: the purpose always (its mark stays, so it is never made twice); amount
-    and date only for a loan's repayment or interest -- a value adjustment or a mirrored booking follows MoneyMoney exactly."""
+    and date only for a loan's repayment or interest -- a value adjustment or a mirrored booking follows MoneyMoney exactly;
+    a mirrored booking whose payment the bank data leave open one of its possible days (Proposal.days)."""
     if not ch:
         return
     if p.kind in EDIT_AMOUNT:
@@ -126,6 +136,8 @@ def apply_edit(p: "Proposal", ch: Optional[dict]) -> None:
             p.amount = round(float(ch["amount"]), 2)
         if ch.get("date"):
             p.booking_date = date.fromisoformat(str(ch["date"]))
+    elif p.kind == "mirror" and ch.get("date") and str(ch["date"]) in p.days:
+        p.booking_date = date.fromisoformat(str(ch["date"]))
     if ch.get("purpose") is not None:
         text = TAG_RE.sub("", str(ch["purpose"])).strip(" ·")
         p.purpose = ("%s · %s" % (text, p.tag)) if text else p.tag
@@ -864,26 +876,31 @@ def _transfer_pairs(cand: list, named: set) -> List[Tuple[Tx, Tx]]:
 
 
 def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: Optional[Dict[str, dict]],
-                  config: Optional[dict], mirrored: Optional[Dict[int, set]] = None) -> Tuple[Dict[int, Tuple[Tx, Tx]], Dict[int, Tx]]:
+                  config: Optional[dict], mirrored: Optional[Dict[int, set]] = None, chosen: Optional[Dict[int, date]] = None,
+                  today: Optional[date] = None) -> Tuple[Dict[int, Tuple[Tx, Tx]], Dict[int, Tx], "mirror_worlds.Result"]:
     """The bank payment behind a booking of a mirror's offline side (a contribution booked against a capital account): a
     transfer between the bank accounts (fetched by MoneyMoney, no portfolio) of two different areas -- the same amount out of
-    one and into the other, the counter IBAN of one naming the other account, at most MIRROR_WAIT_DAYS apart, paired as the
-    balance sheet pairs transfers (report.best_pairs: two payments of one amount each with its own credit) -- whose leg on the
-    booking's side has the opposite amount, at most LEG_DAYS away. A booking Kontor mirrored already keeps the transfer whose
-    credit day its mirrored booking has; the others are paired the same way, each transfer with one booking per side.
+    one and into the other, the counter IBAN of one naming the other account, at most MIRROR_WAIT_DAYS apart -- whose leg on
+    the booking's side has the opposite amount, at most LEG_DAYS away. Which credit is which payment's, and which payment
+    which booking's, where the bank data leave it open: every explanation they allow (mirror_worlds) -- what is the same in
+    all is certain, the rest a question to you with its possible days; the world booked by is the best transfers
+    (_transfer_pairs) and each booking on the leg nearest by either end (booked on the day the money left or came in), held to
+    the days of what is mirrored already (mirrored: original -> days) and to the days you chose (chosen). A leg naming a bank
+    account of the other area, or none, may, until MIRROR_WAIT_DAYS after its day (today), have its other end still on its way;
+    after that, a payment's money counts as arrived where no credit can be its (its booking on its own day).
     Returns (linked: original -> (its own leg, the leg on the other side), pending: original -> its own leg, booked or
-    pending in MoneyMoney, a payment naming a bank account of the other area whose other end is not there yet)."""
-    from report import best_pairs                      # imported late (report imports rules)
+    pending in MoneyMoney, naming a bank account of the other area, whose other end may not be there yet, worlds:
+    mirror_worlds.Result -- ask: original -> its possible days where Kontor asks)."""
     area_a, area_b = _area_of(a, areas), _area_of(b, areas)
     if area_a is None or area_b is None or area_a is area_b:
-        return {}, {}                                  # a payment between the areas: within one area there is none
+        return {}, {}, mirror_worlds.Result()          # a payment between the areas: within one area there is none
     c = lambda t: int(round(t.amount * 100))
     bank = lambda area: {y.uuid for y in area.get("leaves") or [] if not y.group and not y.portfolio and not ledger.writable(y.uuid, config)}
     banks = {a.uuid: bank(area_a), b.uuid: bank(area_b)}
     offline = [x for x in (a, b) if banks[x.uuid] and ledger.writable(x.uuid, config)]
     amounts = {abs(c(t)) for x in offline for t in originals[x.uuid]}
     if not offline or not amounts or not banks[a.uuid] or not banks[b.uuid]:
-        return {}, {}
+        return {}, {}, mirror_worlds.Result()
     own = ledger.own_ibans()
     iban = lambda t: (t.counter_iban or "").replace(" ", "").upper()
     other = {a.uuid: b, b.uuid: a}
@@ -931,57 +948,117 @@ def _payment_legs(ledger: Ledger, a, b, originals: Dict[str, List[Tx]], areas: O
                     s_, u_ = (t, o) if t.amount < 0 else (o, t)
                     if iban(u_) == mine[s_.account_uuid]:
                         named.add(key)
-    transfers = _transfer_pairs(cand, named)                          # (money out, money in)
-    used = {t.id for z in transfers for t in z}
-    by_leg: Dict[Tuple[str, int], List[Tuple[Tx, Tx]]] = {}           # (side, cents of the leg there) -> (that leg, the far one)
-    for s, u in transfers:
-        for leg, far in ((s, u), (u, s)):
-            by_leg.setdefault((side[leg.account_uuid].uuid, c(leg)), []).append((leg, far))
-    linked: Dict[int, Tuple[Tx, Tx]] = {}
-    slot: set = set()                                                 # (leg id): each leg of a transfer for one booking
-    for v in by_leg.values():
-        v.sort(key=lambda z: (z[0].booking_date, z[0].id))
-    leg_days = {k: [z[0].booking_date for z in v] for k, v in by_leg.items()}
-
-    def near(t: Tx, x) -> List[Tuple[Tx, Tx]]:
-        """The transfers whose leg on side x could stand behind booking t (opposite amount, at most LEG_DAYS away)."""
-        k = (x.uuid, -c(t))
-        days = leg_days.get(k, [])
-        lo = bisect_right(days, t.booking_date - timedelta(days=LEG_DAYS + 1))
-        hi = bisect_right(days, t.booking_date + timedelta(days=LEG_DAYS))
-        return by_leg[k][lo:hi] if days else []
-    rest: Dict[str, List[Tx]] = {}
-    for x in offline:
-        for t in sorted(originals[x.uuid], key=lambda t: (t.booking_date, t.id)):
-            days = (mirrored or {}).get(t.id)
-            if days is None:
-                rest.setdefault(x.uuid, []).append(t)
+    transfers = _transfer_pairs(cand, named)                          # (money out, money in): the best choice
+    # every explanation the bank data allow (mirror_worlds): bank bookings of the transfers possible, each serving the
+    # originals of its side with the opposite amount; an original's legs: on its side, the opposite amount, LEG_DAYS away
+    sign = lambda k: 1 if k > 0 else -1
+    order = lambda t: (t.booking_date, c(t), t.account_uuid, iban(t), t.purpose or "", t.name or "", t.id)
+    tx: Dict[int, Tx] = {}
+    w_legs, w_pairs = {}, []
+    claims = lambda t: own.get(iban(t)) in banks[other[side[t.account_uuid].uuid].uuid]     # it names the other area's account
+    for cd in cand:
+        s_, u_ = (cd[3], cd[4]) if cd[3].amount < 0 else (cd[4], cd[3])
+        for t in (s_, u_):
+            tx[t.id] = t
+            w_legs[t.id] = ((side[t.account_uuid].uuid, -sign(c(t))), t.booking_date, order(t))
+        early = (s_.booking_date - u_.booking_date).days > EARLY_DAYS                 # (then no sure end of that payment)
+        w_pairs.append((s_.id, u_.id, mirror_worlds.NAMED * ((cd[1], cd[2]) in named) + (0 if early else claims(s_) + claims(u_))))
+    # ... and where the payment names no account (without IBAN): by amount alone, a world may pair it with any credit of the
+    # amount on the other side within the days that does not say it came from elsewhere -- naming none, a stranger's bank
+    # (your account under another IBAN), or another account of the payer's area (unless that one paid it: rival). Never the
+    # best choice on that alone: only the credit says where it came from (a credit naming the payer's area: as claims)
+    for (u, k), v in booked.items():
+        if k > 0:
+            continue
+        x_, y_ = side[u].uuid, other[side[u].uuid].uuid
+        for s_ in v:
+            if iban(s_):
                 continue
-            hit = next(((leg, far) for leg, far in near(t, x) if far.booking_date in days and leg.id not in slot), None)
-            if hit is not None:                                        # mirrored on the day its money came in: that transfer
-                slot.add(hit[0].id); linked[t.id] = hit
+            for w in banks[y_]:
+                row = booked.get((w, -k), [])
+                i = bisect_right(days_of.get((w, -k), []), s_.booking_date - timedelta(days=MIRROR_WAIT_DAYS + 1))
+                for u_ in row[i:]:
+                    if (u_.booking_date - s_.booking_date).days > MIRROR_WAIT_DAYS:
+                        break
+                    q = own.get(iban(u_))
+                    key = (min(s_.id, u_.id), max(s_.id, u_.id))
+                    if key in seen_pair or (q is not None and (q not in banks[x_] or rival(u_, s_))):
+                        continue                                      # (from your own area, a third one, or another payer)
+                    seen_pair.add(key)
+                    for t in (s_, u_):
+                        tx[t.id] = t
+                        w_legs[t.id] = ((side[t.account_uuid].uuid, -sign(c(t))), t.booking_date, order(t))
+                    early = (s_.booking_date - u_.booking_date).days > EARLY_DAYS
+                    w_pairs.append((s_.id, u_.id, 0 if early else int(claims(u_))))
+    # ... and a bank booking naming an account of the other area (or none of yours: none, a credit from a stranger's bank) within
+    # MIRROR_WAIT_DAYS of its day: its other end may still be on its way (a credit not there yet, a payment fetched later) --
+    # in a world, paired with that one (LATER): an original whose own leg it is, or may be that other end, waits for it;
+    # naming none of the other area's, only possibly (as by amount alone). Once that time is over, a payment naming the other
+    # area's account, or none, counts as arrived (SOMEDAY: lost money would come back as a return) where no credit can be
+    # its -- an original on it keeps its own day and takes that transfer, no other one's (a credit's payment did happen:
+    # from where the bank data show, else from an account they do not)
+    want = {(x.uuid, -c(t)) for x in offline for t in originals[x.uuid]}
+    named_in = {i for key in named for i in key}
+    ahead: Dict[str, List[Tuple[Tx, Hashable]]] = {}                  # side -> (booking, the other end on its way there)
+    for (u, k), v in booked.items():
+        x = side[u]
+        z = other[x.uuid]
+        mine_, theirs_ = (x.uuid, k) in want, (z.uuid, -k) in want
+        if today is None or not (mine_ or theirs_):
+            continue
+        for t in v:
+            late = today > t.booking_date + timedelta(days=MIRROR_WAIT_DAYS)
+            loose = not iban(t) or (k > 0 and own.get(iban(t)) is None)   # (by amount alone: no IBAN, a credit from an
+            if not ((claims(t) or loose) and (k < 0 or not late)):           # account not shown -- a payment to a stranger
+                continue                                                      # went to the stranger)
+            tx[t.id] = t
+            w_legs[t.id] = ((x.uuid, -sign(k)), t.booking_date, order(t))
+            vid = ("later", t.id)
+            when = mirror_worlds.SOMEDAY if late else mirror_worlds.LATER
+            w_legs[vid] = ((z.uuid, sign(k)) if theirs_ else None, when, (when,) + order(t)[1:])
+            if w_legs[vid][0] is not None:
+                ahead.setdefault(z.uuid, []).append((t, vid))
+            # (a credit names its payment's account: its payment still to come, unless one from there is already in)
+            kind = (1 + (mirror_worlds.NAMED if k > 0 and t.id not in named_in else 0)) if claims(t) else 0
+            w_pairs.append((t.id, vid, kind) if k < 0 else (vid, t.id, kind))
+    by_sc: Dict[Tuple[str, int], List[Tx]] = {}
+    for t in tx.values():
+        by_sc.setdefault((side[t.account_uuid].uuid, c(t)), []).append(t)
+    for v in by_sc.values():
+        v.sort(key=lambda t: (t.booking_date, t.id))
+    sc_days = {k: [t.booking_date for t in v] for k, v in by_sc.items()}
+    w_orig, w_links = {}, {}
     for x in offline:
-        cands, pair_of = [], {}
-        for t in rest.get(x.uuid, []):
-            for leg, far in near(t, x):
-                if leg.id not in slot:
-                    cands.append((abs((leg.booking_date - t.booking_date).days), min(t.id, leg.id), max(t.id, leg.id), t, leg))
-                    pair_of[leg.id] = far
-        for t1, t2 in best_pairs(cands):
-            t, leg = (t1, t2) if t1.account_uuid == x.uuid else (t2, t1)
-            slot.add(leg.id); linked[t.id] = (leg, pair_of[leg.id])
-    pending: Dict[int, Tx] = {}
+        for t in originals[x.uuid]:
+            k = (x.uuid, -c(t))
+            ds = sc_days.get(k, [])
+            lo = bisect_right(ds, t.booking_date - timedelta(days=LEG_DAYS + 1))
+            hi = bisect_right(ds, t.booking_date + timedelta(days=LEG_DAYS))
+            w_orig[t.id] = ((x.uuid, sign(c(t))), t.booking_date, order(t))
+            w_links[t.id] = [z.id for z in by_sc[k][lo:hi]] if ds else []
+            w_links[t.id] += [vid for z, vid in ahead.get(x.uuid, ()) if c(z) == c(t)          # (its own leg may come yet)
+                              and abs((z.booking_date - t.booking_date).days) <= LEG_DAYS + MIRROR_WAIT_DAYS]
+    held = {o: set(d) for o, d in (mirrored or {}).items() if o in w_orig and d}
+    worlds = mirror_worlds.solve(w_legs, w_pairs, w_orig, w_links, held, {o: d for o, d in (chosen or {}).items() if o in w_orig},
+                                 {(s_.id, u_.id) for s_, u_ in transfers})
+    other_leg = {x: y for d, u in worlds.pairs for x, y in ((d, u), (u, d))}
+    used = set(other_leg)
+    linked: Dict[int, Tuple[Optional[Tx], Tx]] = {o: (tx[l], tx[other_leg[l]]) for o, l in worlds.leg.items()}
+    linked.update((o, (None, tx[x])) for o, x in worlds.ahead.items())   # (its own leg not there yet: the other end's day)
+    pending: Dict[int, Tx] = {o: tx[l] for o, l in worlds.wait.items()}     # (its other end may be on its way: it waits)
+    pending.update((o, tx[l]) for o, l in worlds.own.items() if o not in worlds.wait)   # (... its time over: on its own day --
+                                                                    # not while it waits: what comes may give another)
     for x in offline:
         theirs = banks[other[x.uuid].uuid]
         for t in originals[x.uuid]:
-            if t.id in linked or (mirrored or {}).get(t.id):
+            if t.id in linked or t.id in pending or (mirrored or {}).get(t.id):
                 continue
             leg = min((s for s in legs.get((x.uuid, -c(t)), []) if s.id not in used and own.get(iban(s)) in theirs
                        and abs((s.booking_date - t.booking_date).days) <= LEG_DAYS),
                       key=lambda s: (abs((s.booking_date - t.booking_date).days), s.id), default=None)
             if leg is not None:
                 pending[t.id] = leg
-    return linked, pending
+    return linked, pending, worlds
 
 
 def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, config: Optional[dict], pv: dict,
@@ -994,7 +1071,9 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     naming the original (#kontor-gk-<id>) -- into each side that is an offline account. A payment (_payment_legs: the booking
     stands for a transfer between the bank accounts of the two areas) is mirrored on the day its money came into the other
     side's bank account -- what is on its way is in neither company, also over a month end; until the credit is there it waits,
-    at most MIRROR_WAIT_DAYS after the payment (a note), then on the day of the original as before. A mirrored booking is never
+    at most MIRROR_WAIT_DAYS after the payment (a note), then on the day of the original as before (its money counts as
+    arrived). Where the bank data leave open which payment is which booking's and the month depends on it: a question with
+    every possible day (the note, days of the proposal). A mirrored booking is never
     mirrored back, a value adjustment never mirrored. Mirrored is what has its counterpart: by the mark, or booked by hand on
     both sides (same day, same amount, opposite sign; days apart only as the two ends of one such transfer -- else, up to a
     month apart, the proposal names the possible counterpart and waits for you); a mirrored booking whose original got a new number in
@@ -1024,15 +1103,24 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
         for m in real[x.uuid]:
             if _mirror_of(m) is not None:
                 mirror_days.setdefault(_mirror_of(m), set()).add(m.booking_date)
-    linked, pending = _payment_legs(ledger, a, b, originals, areas, config, mirror_days)
+    chosen: Dict[int, date] = {}                     # original -> the day you chose for its mirrored booking (approval)
+    for x in (a, b):
+        for t in originals[x.uuid]:
+            ch = (edits or {}).get(bkey(other[x.uuid].uuid, MIRROR_TAG + str(t.id))) or {}
+            try:
+                chosen[t.id] = date.fromisoformat(str(ch["date"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+    linked, pending, worlds = _payment_legs(ledger, a, b, originals, areas, config, mirror_days, chosen, today)
     due = lambda t: linked[t.id][1].booking_date if t.id in linked else t.booking_date      # the day the money came in there
     mate: Dict[int, Tx] = {}                         # a booking by hand -> its counterpart that waits for its transfer (below)
     wait_end = lambda t: pending[(mate[t.id] if t.id in mate else t).id].booking_date + timedelta(days=MIRROR_WAIT_DAYS)
     waiting = lambda t: (t.id in pending or t.id in mate) and today is not None and today <= wait_end(t)
-    # new: the original, or its credit came in since the last check, or its waiting ended since then -- what booking fully
-    # automatically would have booked at once, it books when it is due
+    # new: the original, or its credit came in since the last check, or its waiting ended since then, or it waited then --
+    # what booking fully automatically would have booked at once, it books when it is due
     fresh = lambda t: (seen.new_tx(t) or (t.id in linked and seen.new_tx(linked[t.id][1]))
-                       or ((t.id in pending or t.id in mate) and seen.since(wait_end(t))))
+                       or ((t.id in pending or t.id in mate) and seen.since(wait_end(t))) or mkey(t) in seen.waited)
+    mkey = lambda t: bkey(other[t.account_uuid].uuid, MIRROR_TAG + str(t.id))          # (its mirrored booking: this mirror's)
     known_from = getattr(ledger, "since", None)
     done_ids: set = set()
     marked = 0
@@ -1088,10 +1176,10 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     # account and came into the other's): the same payment, each side on its day
     ends = {}
     for t in originals[b.uuid]:
-        if t.id in linked and t.id not in done_ids and free(t, b):
+        if t.id in linked and linked[t.id][0] is not None and t.id not in done_ids and free(t, b):
             ends[(linked[t.id][0].id, linked[t.id][1].id)] = t
     for t in sorted(originals[a.uuid], key=lambda t: (t.booking_date, t.id)):
-        if t.id in linked and t.id not in done_ids and free(t, a):
+        if t.id in linked and linked[t.id][0] is not None and t.id not in done_ids and free(t, a):
             u = ends.pop((linked[t.id][1].id, linked[t.id][0].id), None)
             if u is not None:
                 done_ids.update((t.id, u.id)); pairs += 1
@@ -1143,7 +1231,8 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     for x in (a, b):
         for t in left[x.uuid]:
             n = near_of.get(t.id)
-            if n is not None and n.id in pending and t.id not in pending and near_of.get(n.id) is t and t.id not in twin:
+            if n is not None and n.id in pending and (t.id not in pending or pending[t.id] is pending[n.id]) and near_of.get(n.id) is t \
+                    and t.id not in twin:                             # (also where it waits for that one's transfer itself)
                 mate[t.id] = n
     side_of = {t.id: x for x in (a, b) for t in originals[x.uuid]}
     eligible = lambda t: (other[side_of[t.id].uuid] in sides and t.id not in done_ids and counts(t)
@@ -1152,6 +1241,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     # credit is there, the two are a pair; mirrored meanwhile, the amount would be there twice. Only where its own side is an
     # offline account: the ends of a transfer are paired there only -- a bank account's booking never becomes such a pair)
     held = {t.id for x in (a, b) for t in originals[x.uuid] if eligible(t) and waiting(t) and (t.id not in mate or x in sides)}
+    res.waited += sorted(mkey(by_id[o]) for o in held)
     booked = waits = 0
     for x in (a, b):
         target = other[x.uuid]
@@ -1177,11 +1267,29 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
             pair = bkey(x.uuid, MIRROR_TAG + str(near.id)) if mutual else ""          # the other half: its own proposal, mirrored here
             note = (tr("s_spiegel_doppelt_note") % (x.name, twin[t.id].booking_date.strftime("%d.%m.%Y")) if t.id in twin
                     else tr("s_spiegel_gegenstueck" if mutual else "s_spiegel_gegenstueck_1") % (target.name, near.booking_date.strftime("%d.%m.%Y")) if near else "")
+            # which payment is this booking's the bank data leave open: a question, with every day it may have (the true one
+            # among them) -- your choice of one of them holds the others to it; a day chosen that is no longer possible, or
+            # days chosen that cannot all be, are said
+            days = worlds.ask.get(t.id) or []
+            extra = []
+            if days:
+                extra.append(tr("s_spiegel_tag_offen") % ", ".join(d.strftime("%d.%m.%Y") for d in days))
+            if t.id in chosen and chosen[t.id] not in days and chosen[t.id] != due(t):
+                extra.append(tr("s_spiegel_tag_nicht_mehr") % chosen[t.id].strftime("%d.%m.%Y"))
+            if t.id in worlds.clash:
+                extra.append(tr("s_spiegel_tage_widerspruch"))
+            elif t.id in worlds.unchecked and t.id in chosen:
+                extra.append(tr("s_spiegel_tage_ungeprueft"))           # (too many worlds to tell: your days hold)
+            note = " ".join(z for z in [note] + extra if z)
             p = Proposal(rule, "mirror", target.uuid, target.path, due(t), round(-t.amount, 2), (owner or {}).get(x.uuid) or x.name,
                          _fill(DEFAULT_TEXTS["mirror_text"], source=x.name, text=text, tag=tag), cfg.get("category") or "", tag,
                          group=group, retro=not fresh(t),
-                         note=note, pair=pair)
-            _emit(res, ledger, p, edits)
+                         note=note, pair=pair, days=[d.isoformat() for d in days] if len(days) > 1 else [])
+            # days you chose that cannot all be: booked by the bank data as if you had chosen none (a note) -- never on them
+            ed = edits
+            if t.id in worlds.clash and p.key in (edits or {}):
+                ed = {**edits, p.key: {k: v for k, v in edits[p.key].items() if k != "date"}}
+            _emit(res, ledger, p, ed)
             booked += 1
     pv.update(direction="both" if len(sides) == 2 else ("to_a" if sides[0] is a else "to_b"), mirrored=marked + pairs, open=booked, waiting=waits,
               paare=pairs, saldo_a=round(a.balance, 2), saldo_b=round(b.balance, 2),
@@ -1193,6 +1301,8 @@ MIRROR_WAIT_DAYS = 5    # a transfer's credit at most this many days after its d
                         # report.PAIR_DAYS_IBAN) -- a mirrored payment waits this long for it
 TRANSFER_EXACT = 200    # bookings of one group of transfers up to which the best choice is searched (a second at most)
 LEG_DAYS = 7            # a booking in a capital account and the bank payment it stands for (as report.COUNTER_DAYS)
+EARLY_DAYS = 2          # a credit booked up to this many days before its payment (an instant payment over a weekend) is a sure
+                        # end of it; earlier, only possibly its (mirror_worlds: as by amount alone)
 MIRROR_MOVED_DAYS = 3   # a mirrored booking you moved this far still counts for its original entered again (a new number)
 NEAR_DAYS = 31      # a booking by hand on the other side up to a month apart: the proposal says so and waits for you
 
@@ -1348,7 +1458,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
         for pv in r.preview:                          # what the rule would book (shown in the interface on a click), at most 300
             pv.setdefault("items", [{"date": p.booking_date.isoformat(), "account": p.account_path, "amount": round(p.amount, 2),
                                      "purpose": p.purpose, "older": bool(p.retro)} for p in r.proposals[:300]])
-        total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting
+        total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting; total.waited += r.waited
         total.warnings += [w for w in r.warnings if w not in total.warnings]          # a waiting company: named once
     # order: loans first (they change the values of the companies), then mirrors and participations
     for i, cfg in enumerate(config.get("loans", []) or []):
