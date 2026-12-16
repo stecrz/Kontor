@@ -585,6 +585,8 @@ class Sequence:
         after = self.receipt_entries()
         sent = body.get("tx_ids") if "tx_ids" in body else [body.get("tx_id")]
         known = all(isinstance(i, int) and not isinstance(i, bool) and i in listed for i in sent)
+        if "tx_id" in body and body["tx_id"] is None:   # one transaction named as none: filed without one (as the page does)
+            known = True
         if not known or not sent:
             self.t.assertEqual(code, 400, r)
             self.t.assertEqual(after, before, "a refused receipt changed the index")

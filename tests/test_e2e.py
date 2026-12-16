@@ -11907,7 +11907,9 @@ class BackForwardBrowserTest(unittest.TestCase):
         written as "#overview" -- a link to it from there was a new entry in the browser's history, which dropped its "forward"
         while Kontor kept it: forward went nowhere. (2) A page left at 0 stands at 0 when gone forward to again -- Safari keeps
         scrollRestoration "manual" per history entry and scrolled to the step gone back to before Kontor noted where the one
-        left stood: gone forward again, it stood where the other one had been."""
+        left stood: gone forward again, it stood where the other one had been. (3) ... also where the page draws the step gone to
+        long after the browser said so (many tasks ahead: an answer of the assistant just written) -- it took where the page stood
+        only within 1.5 s, and the help was left as at the top (a night of 3.18.163, Safari's engine)."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -11949,6 +11951,14 @@ class BackForwardBrowserTest(unittest.TestCase):
                     pg.evaluate("go('#settings')"); at("#settings"); pg.evaluate("pageTo(0)"); pg.wait_for_timeout(200)
                     pg.go_back(); at("#help"); pg.wait_for_timeout(300)
                     self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
+                    pg.go_forward(); at("#settings"); pg.wait_for_timeout(300)
+                    self.assertEqual(pg.evaluate("Math.round(pageY())"), 0, engine)
+                    pg.go_back(); at("#help"); pg.wait_for_timeout(300)
+                    self.assertLessEqual(abs(pg.evaluate("Math.round(pageY())") - y), 2, engine)
+                    # (3) the browser at the other step's place right after it says "back" or "forward" (as Safari), the page
+                    # drawing it 2 s later
+                    pg.evaluate("""() => { removeEventListener('hashchange', route); window.__late = () => setTimeout(route, 2000);
+                        addEventListener('hashchange', window.__late); addEventListener('popstate', () => pageTo(0)); }""")
                     pg.go_forward(); at("#settings"); pg.wait_for_timeout(300)
                     self.assertEqual(pg.evaluate("Math.round(pageY())"), 0, engine)
                     pg.go_back(); at("#help"); pg.wait_for_timeout(300)
@@ -13602,6 +13612,16 @@ class PageLogicBrowserTest(unittest.TestCase):
                     return {open: d.open, toggled, top: r.top, bottom: r.bottom, high: innerHeight, scrolls: p.scrollHeight > p.clientHeight + 1}; }""")
                 self.assertTrue(now["open"] and not now["toggled"], now)
                 self.assertTrue(now["bottom"] <= now["high"] or now["scrolls"], now); self.assertGreaterEqual(now["top"], pg.evaluate("document.querySelector('.topbar').getBoundingClientRect().bottom"), now)
+                # ... opened with its button under the bar on top (the page moved up under it a moment before: a box above it gone --
+                # a night of 3.18.163): the page scrolls it out first, the panel at its button below the bar
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#uf-f-cols[open]')")
+                now = pg.evaluate("""async () => { const d = document.querySelector('#uf-f-cols'), p = d.querySelector('.fpop-p'), s = d.querySelector('summary'), bar = document.querySelector('.topbar');
+                    p.style.cssText = ''; pageBy(s.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom + 14); const was = s.getBoundingClientRect().bottom;
+                    s.click(); await null; const r = p.getBoundingClientRect(), sr = s.getBoundingClientRect();
+                    return {was, bar: bar.getBoundingClientRect().bottom, top: r.top, button: sr.top, gap: r.top - sr.bottom}; }""")
+                self.assertLess(now["was"], now["bar"], now)
+                self.assertGreaterEqual(now["button"], now["bar"] - 0.5, now); self.assertGreaterEqual(now["top"], now["bar"], now)
+                self.assertAlmostEqual(now["gap"], 6, delta=1.5, msg=now)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

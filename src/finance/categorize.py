@@ -404,6 +404,8 @@ COUNTER_DAYS = 5                 # a counter-booking at most this many days apar
 PAYPAL_BIC = "PPLX"              # PayPal (Europe)'s bank codes (PPLXLULL, PPLXLUL2)
 _PAYPAL_IBAN = re.compile(r"LU\d\d751")      # ... and its accounts in Luxembourg (bank 751)
 STUMP_TEXTS = 2000               # transactions of a counterparty whose amounts are split (the latest)
+STUMP_APART = 1.5                # ... only where the sides lie clearly apart: the smallest above at least this times the largest
+                                 # below (rent and service charges; amounts of all sizes at one shop part anywhere by chance)
 WORDS_TEXTS = 50                 # texts of a counterparty per category whose words count (the latest)
 GUESS = 0.5                      # the most common category, where nothing else is known: at most this (a guess, whatever its share)
 CATNAME = 0.45                   # a word of the name of one of your categories (nothing better known): a guess
@@ -1129,7 +1131,9 @@ def _stump(same: list) -> Optional[tuple]:
     """Where the counterparty's categories part by the size of the amount (service charges below, rent above): the split
     between two amounts that leaves the most on the side of their side's category -- (split, the categories below counted,
     those above, the largest amount below, the smallest above, the transactions it was made of); None where no split leaves
-    at least two on each side with different categories. Its latest STUMP_TEXTS transactions."""
+    at least two on each side with different categories, or where that split's sides do not lie clearly apart (STUMP_APART:
+    Amazon's purchases of every size, three of six above 88 € by chance in one category, were taken as sure; night of
+    3.18.163). Its latest STUMP_TEXTS transactions."""
     xs = sorted(sorted(same, key=lambda s: (s[4].booking_date, s[4].id))[-STUMP_TEXTS:], key=lambda s: s[2])
     best = None
     left: Counter = Counter()
@@ -1146,6 +1150,8 @@ def _stump(same: list) -> Optional[tuple]:
     if not best:
         return None
     i = best[1]
+    if xs[i][2] < STUMP_APART * xs[i - 1][2]:
+        return None
     return ((xs[i - 1][2] + xs[i][2]) / 2, Counter(s[3] for s in xs[:i]), Counter(s[3] for s in xs[i:]), xs[i - 1][2], xs[i][2],
             frozenset(s[4].id for s in xs))
 

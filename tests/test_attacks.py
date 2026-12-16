@@ -1460,10 +1460,17 @@ class Attack:
                 self.t.assertEqual(r.code, 400, what)
                 self.t.assertEqual(own(), before, what)
             return
-        if "path" in body or not doc_links.name_ok(name):
+        try:                                          # a text that is no Unicode: refused as the request is read (400), before any right
+            service.plain_json(body)
+            bad = False
+        except ValueError:
+            bad = True
+        if bad:
+            self.t.assertEqual(r.code, 400, what)
+        elif "path" in body or not doc_links.name_ok(name):
             self.t.assertEqual(r.code, 403, what)     # never by a path, never a name that is none
         if r.code != 200:
-            self.t.assertIn(r.code, (403, 404), what)
+            self.t.assertIn(r.code, (400,) if bad else (403, 404), what)
             self.unchanged(snap, what)                # (nothing saved: it was, and answered twice)
             self.t.assertEqual(own(), before, what)
             self.t.assertNotIn(self.home.encode(), r.body, what)

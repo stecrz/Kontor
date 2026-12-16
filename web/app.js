@@ -453,9 +453,12 @@ histPlace(); NARROW.addEventListener('change', histPlace);
 window.addEventListener('popstate', () => {
   if (APP_MODE) return;
   // where the page stood: Safari (WebKit) scrolls it to the place it had at the entry gone to before the hashchange comes, also
-  // with scrollRestoration 'manual' -- route() takes this, not where the page then stands (a night of 3.18.146)
-  NAV.pop = {y: pageY(), h: location.hash, at: performance.now()};
+  // with scrollRestoration 'manual' -- route() takes this, not where the page then stands (a night of 3.18.146). Kept only
+  // where a route() follows (another address: its hashchange; the same, another step: below), which takes it first thing --
+  // no time limit: with many tasks ahead of the hashchange (an answer of the assistant just written) it came after 1.5 s, and
+  // the overview was left as scrolled to the top (a night of 3.18.163, Safari's engine)
   const same = (history.state || {}).kontorNav === (NAV.list[NAV.i] || {}).id;
+  NAV.pop = location.hash !== NAV.at || !same ? {y: pageY(), h: location.hash} : null;
   if (NAV.undo && NAV.undo.from === location.hash) NAV.undo = null;          // (no hashchange follows)
   if (!same && NAV.at !== null && location.hash === NAV.at) route();
 });
@@ -6005,7 +6008,7 @@ const KEEP_OPEN = new Set();
 const keepOpen = k => KEEP_OPEN.has(k) ? ' open' : '';
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-keep]')) { if (d.open) KEEP_OPEN.add(d.dataset.keep); else KEEP_OPEN.delete(d.dataset.keep); } }, true);
 // a pop-up button (details.fpop): one open at a time; a click elsewhere closes it, Esc too (back on its button)
-document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) { $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); fpopPlace(d); fpopWatch(d); } else if (d.matches && d.matches('details.fpop') && FPOP_RO && !$('details.fpop[open]')) FPOP_RO.disconnect(); }, true);
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details.fpop') && d.open) { $$('details.fpop[open]').forEach(o => { if (o !== d) o.open = false; }); fpopPlace(d, true); fpopWatch(d); } else if (d.matches && d.matches('details.fpop') && FPOP_RO && !$('details.fpop[open]')) FPOP_RO.disconnect(); }, true);
 // the page moving under an open panel -- something above its button drawn late (the chart over the transactions on a slow
 // machine), its own content growing -- puts it at its button again: it went with the row out of the window (CI, 3.18.44). Watched:
 // the panel and the boxes around its button up to the page (one of them changes its size whenever something above moves)
@@ -6030,13 +6033,17 @@ function fpopWatch(d) {
 // page would jump back under that click and it would miss: the menu beside the page in a low window, a night, 3.18.40). A panel
 // that stands against a wider row (the iPhone: "Spalten" across the toolbar) is put at its button itself -- "above" against that
 // row went above the whole row, under the bar on top
-function fpopPlace(d) {
+function fpopPlace(d, opening = false) {
   const p = $('.fpop-p', d), sm = $('summary', d); if (!p || !sm) return;
+  const bar = $('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+  // opened with its button under the bar on top (the page moved up under it a moment before: a box above it gone): the page
+  // scrolls it out first -- below it, its panel stood under the bar (a night of 3.18.163, the iPhone). Only as it opens: a
+  // scroll of yours with it open is not undone
+  const under = opening ? top - sm.getBoundingClientRect().top : 0; if (under > 0.5) scrollParentY(d).scrollTop -= Math.ceil(under);
   // measured as it stands, its button and the row it is put against at once: undone first, its old place could make the page
   // longer -- at the page's end the page moved under it then, and the two were measured apart (a night of 3.18.146: 18 px, the
   // panel over its button on the iPhone). Its own height: all of it (scrollHeight), whatever room it was given before
   const o = p.offsetParent, s = sm.getBoundingClientRect(), ot = o && o !== d ? o.getBoundingClientRect().top + o.clientTop : 0;
-  const bar = $('.topbar'), top = bar && !d.closest('#drawer') ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
   FPOP_AT.set(d, s.top);
   const below = innerHeight - s.bottom - 14, above = s.top - top - 14, h = p.scrollHeight + p.offsetHeight - p.clientHeight, up = h > below && above > below;
   const room = h > below ? Math.max(120, Math.floor(Math.max(above, below))) : 0;
@@ -6066,10 +6073,10 @@ function fpopTrack() {
     if (Math.abs(fpopOff(d)) < 1) FPOP_TRIES.set(d, 0); else if (n < 5) { FPOP_TRIES.set(d, n + 1); fpopPlace(d); } });
   if (!FPOP_FRAME) FPOP_FRAME = requestAnimationFrame(fpopTrack);
 }
-window.addEventListener('resize', () => $$('details.fpop[open]').forEach(fpopPlace));
+window.addEventListener('resize', () => $$('details.fpop[open]').forEach(d => fpopPlace(d)));
 // ... placed the moment it opens: the toggle event comes a task later -- a frame where it stood below the window unplaced, and a
 // look in between saw it there (a test at the iPhone, 3.18.44); the toggle still places one drawn anew already open (keepOpen)
-new MutationObserver(rs => rs.forEach(r => { const d = r.target; if (d.open && d.matches('details.fpop')) fpopPlace(d); })).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ['open']});
+new MutationObserver(rs => rs.forEach(r => { const d = r.target; if (d.open && d.matches('details.fpop')) fpopPlace(d, true); })).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ['open']});
 document.addEventListener('pointerdown', e => $$('details.fpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }), true);
 document.addEventListener('keydown', e => {
   const d = e.key === 'Escape' && !$('.dlg-back, #ctx') ? $('details.fpop[open]') : null; if (!d) return;
@@ -9686,6 +9693,7 @@ function bindHilfe(main) {
 // ---------------------------------------------------------------- Steuerung
 const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 async function route() {
+  const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
   { const u = NAV.undo; NAV.undo = null; if (u && location.hash === u.h && navAt(u.h) === NAV.i) return; }          // (navStay: back where it was)
   if (DIRTY.on && location.hash !== DIRTY.hash) {
     if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
@@ -9696,8 +9704,7 @@ async function route() {
   // address (no new entry in the browser's history, which would drop the steps forward that Kontor still keeps -- a night of 3.18.146)
   if (!location.hash && !APP_MODE) try { history.replaceState(history.state, '', '#overview'); } catch (e) { /* (too often: Safari) */ }
   const raw = (location.hash || '#overview').slice(1), [path, qs] = raw.split('?'), [tab, sub] = path.split('/');
-  const pop = NAV.pop; NAV.pop = null;
-  const y0 = pop && pop.h === location.hash && performance.now() - pop.at < 1500 ? pop.y : pageY();
+  const y0 = pop && pop.h === location.hash ? pop.y : pageY();
   freePlace();
   if (SCROLL.key) SCROLL.pos[SCROLL.key] = y0;                 // Position des bisherigen Reiters merken
   S.tab = Object.prototype.hasOwnProperty.call(TITLES, tab) && !(demoOn() && DEMO_OFF.has(tab)) ? tab : 'overview'; S.sub = S.tab === tab ? sub || '' : '';

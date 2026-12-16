@@ -99,9 +99,9 @@ of another of the user's areas) assigns that category – for a contribution or 
 The tag beside a suggestion; its tooltip: percentage and reasons. From 80 % "wahrscheinlich", from 60 % "möglich", else "unsicher";
 only categories that exist in MoneyMoney. From the user's categories (MoneyMoney's and waiting ones), in the area where it has any:
 - Counterparty (IBAN, else name), same direction: (k + 1) / (n + 2) for k of its n earlier transactions. Its categories differ: of
-  those like this one (this amount; the same side of the amount that best splits them, "unter/ab X €", latest 2,000; a word of this
-  purpose) (k + p) / (n + 1), p = its share of its whole past; another category from 50 % stands against it. Only the
-  other way: × 0.85.
+  those like this one (this amount; the same side of the amount that best splits them, "unter/ab X €", latest 2,000, sides
+  1.5× apart; a word of this purpose) (k + p) / (n + 1), p = its share of its whole past; another category from 50 % stands
+  against it. Only the other way: × 0.85.
 - Counter-booking (transfer category): the opposite amount on another own account within 5 days, same currency, no category (70 % if
   the only one within 2 days, else 60 %) or a transfer one (85 %); the counter IBAN the user's: 60 %. Never: someone else's IBAN,
   two names, amount 0. PayPal (IBAN LU..751, PPLX…, name): on the user's PayPal account under any name; a tie 60 %, the closer wins.

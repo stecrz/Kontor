@@ -366,6 +366,26 @@ class Suggestions(unittest.TestCase):
         got, _ = suggestions(L)
         self.assertNotIn("party_below", got[5][2])              # dollars below, euros above: no split in euros
 
+    def test_a_split_by_amount_only_where_the_sides_lie_apart(self):
+        """A shop for everything (Amazon, amounts of every size): three of six above 88 € in one category by chance is no
+        split by amount -- its purchases above stay a guess (night of 3.18.163); a split counts from 1.5 times apart."""
+        iban = "DE02100100100006820101"
+        past = [(30.47, "Kleidung"), (74.2, "Medien"), (84.82, "Medien"), (91.98, "Haushalt"), (99.33, "Haushalt"), (121.23, "Haushalt")]
+        rows = [(i + 1, "giro", i + 1, "AMAZON PAYMENTS", "Amazon.de", -a, c, iban) for i, (a, c) in enumerate(past)]
+        got, _ = suggestions(world(rows + [(20, "giro", 20, "AMAZON PAYMENTS", "Amazon.de", -134.72, "", iban)]))
+        self.assertEqual(got[20], ("Haushalt", "low", ["party"]))                 # its whole past: 3 of 6
+        for top, split in ((90.0, True), (89.99, False)):                       # the smallest above 1.5 times the largest below, or not
+            rows = [(1, "giro", 1, "Verwaltung", "Zahlung", -40.0, "Wohnen / Nebenkosten", iban), (2, "giro", 2, "Verwaltung", "Zahlung", -60.0, "Wohnen / Nebenkosten", iban),
+                    (3, "giro", 3, "Verwaltung", "Zahlung", -top, "Wohnen / Miete", iban), (4, "giro", 4, "Verwaltung", "Zahlung", -95.0, "Wohnen / Miete", iban),
+                    (5, "giro", 9, "Verwaltung", "Zahlung", -100.0, "", iban), (6, "giro", 9, "Verwaltung", "Zahlung", -45.0, "", iban)]
+            got, _ = suggestions(world(rows))
+            if split:
+                self.assertEqual(got[5], ("Wohnen / Miete", "high", ["party_above"]), top)
+                self.assertEqual(got[6], ("Wohnen / Nebenkosten", "high", ["party_below"]), top)
+            else:
+                self.assertEqual(got[5][1:], ("low", ["party"]), top)
+                self.assertEqual(got[6][1:], ("low", ["party"]), top)
+
     def test_words_other_counterparties_had_count_once_each(self):
         rows = [(1, "giro", 1, "Huk Versicherung", "Beitrag", -50.0, "Versicherungen", "DE02100100100006820101"),
                 (2, "giro", 2, "Allianz Versicherung", "Beitrag", -10.0, "Versicherungen", "DE02100100100006820102"),
