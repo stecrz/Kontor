@@ -8237,7 +8237,7 @@ class Browser(unittest.TestCase):
                 pg.wait_for_selector("#shell:not(.hidden)"); pg.goto(url + "#cashflow"); pg.wait_for_selector("#main .cf-tbl"); pg.wait_for_timeout(600)
                 pg.evaluate("document.scrollingElement.scrollTop = 600"); pg.wait_for_timeout(200)
                 y0 = pg.evaluate("document.scrollingElement.scrollTop"); self.assertGreater(y0, 300)
-                pg.evaluate("asShow(true)"); pg.wait_for_timeout(600)
+                pg.evaluate("asShow(true)"); pg.wait_for_timeout(600); T.quiet(pg)          # (its conversations loaded: nothing drawn anew under the wheel)
                 doc, main, over, h, vh = pg.evaluate("[document.scrollingElement.scrollTop, document.querySelector('main').scrollTop, getComputedStyle(document.querySelector('main')).overflowY, document.querySelector('main').clientHeight, innerHeight]")
                 self.assertEqual((doc, over, h), (0, "auto", vh)); self.assertLessEqual(abs(main - y0), 150, (main, y0))
                 pg.mouse.move(500, 500); pg.mouse.wheel(0, 400); pg.wait_for_timeout(500)

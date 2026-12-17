@@ -10329,13 +10329,16 @@ class BrowserTest(unittest.TestCase):
                 pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules")
                 auto = pg.evaluate("S.CFG.dry_run === false"); self.assertEqual(pg.is_checked("#auto-book"), auto)      # the setting as a switch at the top
                 # what a rule would book: a click on "… offen" lists it in the side panel, with the way to the approval
+                # the page's own preview first (it comes 450 ms after the page and later than the made-up one would otherwise)
+                own_preview = "document.querySelector('#loans .item .r-pv').textContent.trim() !== ''"
                 if pg.query_selector("#loans .item"):
+                    until(pg, own_preview)
                     pg.evaluate("""() => rulesPreviewShow(document.querySelector('#main'), {preview: [{kind: 'loans', i: 0, bookings: 2, items: [
                         {date: '2026-03-31', account: 'X / Darlehen', amount: -100, purpose: 'Tilgung', older: false}, {date: '2026-04-30', account: 'X / Darlehen', amount: -100, purpose: 'Tilgung', older: true}]}]})""")
                     pg.click(".pv-open"); pg.wait_for_selector("#drawer.open #pv-go")
                     self.assertEqual(len(pg.query_selector_all("#drawer tbody tr")), 2); self.assertIn("2 Buchungen", pg.inner_text("#drawer .note"))
                     pg.click("#pv-go"); pg.wait_for_selector(".mode-chip"); self.assertEqual(pg.evaluate("location.hash"), "#bookings")
-                    pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules")
+                    pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules"); until(pg, own_preview)
                     # ... and what it counts as booked: "n gebucht" before it, a click lists them (newest first, yours "von Hand",
                     # one planned "vorgeschlagen"); the folded row stays folded; a second click closes the panel; none: no link
                     pg.evaluate("""() => rulesPreviewShow(document.querySelector('#main'), {preview: [{kind: 'loans', i: 0, bookings: 0, booked: 3, booked_items: [
@@ -13842,6 +13845,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 vertrag = os.path.join(home, "Gesellschaftsvertrag.pdf")
                 with open(vertrag, "wb") as f:
                     f.write(b"%PDF-1.4 erfunden")
+                quiet(pg)                       # (the page drawn anew once the report is rebuilt after the change: the fields typed into lost)
                 self.assertIn("Noch keine Dokumente", pg.inner_text("[data-ex='properties.documents']"))
                 pg.fill("#doc-titel", "Gesellschaftsvertrag"); pg.fill("#doc-art", "Vertrag"); pg.fill("#doc-pfad", vertrag); pg.click("#doc-add")
                 pg.wait_for_selector(".doc:has-text('Gesellschaftsvertrag') a")

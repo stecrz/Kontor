@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.220 (2026-12-17 23:23)
+- Entwicklung: Seiten-Tests warten, bis die Seite fertig gezeichnet ist
+
 ## 3.18.219 (2026-12-17 22:28)
 - Sync: liest immer alle Umsätze neu, auch geänderte Kategorien älterer Umsätze; „Alles neu lesen“ entfällt
 - Sync: dreht sich nur noch beim eigenen Lesen, nicht beim automatischen Abgleich
