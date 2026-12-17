@@ -263,7 +263,7 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 - Name; Aktiv. **Konten**: Darlehenskonto (offline account), Zahlungen von (paying account), Art – Verbindlichkeit (the user pays)
   or Forderung (the user receives). "Weitere Konten: …" below Zahlungen von: further paying accounts the rule holds (from a
   package or the assistant) – they stay with it while an account is chosen above; set to none, the rule has no paying account.
-- **Rate erkennen**: IBAN der Gegenpartei, oder Text enthält (text in the purpose), Ausschließen, wenn Text enthält.
+- **Rate erkennen**: IBAN der Gegenpartei (spaces drop out, capitals, as typed or pasted), oder Text enthält (text in the purpose), Ausschließen, wenn Text enthält.
 - **Zinsen**: Zinsmodell – Jahresbasis (rate × balance on 31 Dec of the year before, 1/12 per month), Restschuld monatlich (rate/12 ×
   balance of the month before), or keine Zinsen (instalments only); Zinssätze with start dates ("2026-01-01: 3,3"); Zinsbuchung (on
   the instalment's day or Ultimo); Zinsbasis erzwingen (a base per year).
@@ -339,7 +339,8 @@ each such booking counts for one payment only. Each rule is one folded row (acco
 Folded: its name (empty: the account's) → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
 drawer.booked) and "✓ aktuell" or "N Buchungen
 offen" (proposed; a click lists them). Unfolded: Name (its name here and under Auto-Buchungen; empty: the account's, shown grey), Konto, Gegen-IBANs (one per field;
-typing into the last one adds the next, an emptied one goes, several pasted at once become one field each), Zahlungen (Ein- und Ausgänge, nur
+typing into the last one adds the next, an emptied one goes, several pasted at once become one field each -- one per line, too;
+spaces drop out and small letters become capitals as typed or pasted, as Kontor compares them), Zahlungen (Ein- und Ausgänge, nur
 Eingänge, nur Ausgänge), Gegenbuchung in (offline accounts only), Buchen ab (a day, or "alles" = every payment read), Kategorie.
 
 ## accounts.tax — Steuer

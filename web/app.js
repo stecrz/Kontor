@@ -8038,6 +8038,12 @@ function counterForm(c, i) {
     + `</div>`, !!c.review, '');
 }
 const ibansIn = v => String(v || '').split(/[;,\n]/).map(x => x.replace(/\s+/g, '').toUpperCase()).filter(Boolean);
+// an IBAN field as typed or pasted: no spaces, in capitals -- as Kontor compares it; the caret stays behind what was typed
+function ibanTidy(el) {
+  const v = el.value, w = v.replace(/\s+/g, '').toUpperCase(); if (w === v) return;
+  const at = v.slice(0, el.selectionStart == null ? v.length : el.selectionStart).replace(/\s+/g, '').length;
+  el.value = w; try { el.setSelectionRange(at, at); } catch (e) { /* not focused */ }
+}
 // a counter booking rule's head: your name for it, else its account's; its IBANs one field each, an empty one always last
 const gbTitle = (name, account) => String(name || '').trim() || refName(account) || t('neue_gegenbuchung');
 const ibanField = v => `<input type="text" class="b-ibans" value="${esc(v)}" placeholder="${esc(t('gb_ibans_ph'))}" aria-label="${esc(t('gb_ibans'))}" autocomplete="off" spellcheck="false">`;
@@ -10546,10 +10552,17 @@ function bind(main) {
     });
     rp.addEventListener('input', e => {
       if (!e.target.closest('.rule, .co-card, #mirrors')) return;
+      if (e.target.matches('.b-ibans, .f-iban')) ibanTidy(e.target);
       changed();
       const r = e.target.closest('.rule'); if (r && e.target.classList.contains('f-name')) $('.r-name', r).textContent = e.target.value || t('ohne_namen');
       if (r && e.target.classList.contains('b-name')) $('.r-name', r).textContent = gbTitle(e.target.value, $('.b-konto', r).value);
       if (e.target.classList.contains('b-ibans')) ibanFields(e.target.closest('.gb-ibans'), false);
+    });
+    rp.addEventListener('paste', e => {          // IBANs pasted one per line: kept apart (a field joins the lines), split when left
+      const el = e.target; if (!el.classList || !el.classList.contains('b-ibans')) return;
+      const s = (e.clipboardData && e.clipboardData.getData('text/plain')) || ''; if (!/\S\s*[\r\n]\s*\S/.test(s)) return;
+      e.preventDefault(); el.setRangeText(s.trim().split(/\s*[\r\n]+\s*/).join(';'), el.selectionStart, el.selectionEnd, 'end');
+      el.dispatchEvent(new Event('input', {bubbles: true}));
     });
     rp.addEventListener('focusout', e => {          // an IBAN field left: split what was pasted, an emptied one goes (not the one now in use)
       const box = e.target.classList && e.target.classList.contains('b-ibans') && e.target.closest('.gb-ibans');

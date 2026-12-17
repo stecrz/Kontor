@@ -683,6 +683,7 @@ class Walk:
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.count["✕ auf neuer Zeile"] = 0
+        self.count["IBAN mit Leerzeichen eingegeben"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -2376,6 +2377,7 @@ class Walk:
             self.pg.keyboard.press("Meta+s"); self.pg.wait_for_timeout(150)
             if self.js("window.__saves") or self.js("window.__kept") is not True:
                 self.problem("⌘S ohne Änderung: %s" % ("gespeichert" if self.js("window.__saves") else "nicht abgefangen (Browser würde die Seite sichern)"))
+        self.iban_typed()
         # a company's card is folded as a loan's row: its head unfolds it (and it stays so when the page is drawn anew)
         if self.js("(() => { const d = document.querySelector('.co-card'); return !!d && !d.open; })()"):
             self.pg.locator(".co-card summary h3").first.click()
@@ -2407,6 +2409,54 @@ class Walk:
             self.ref["stale"] = True                     # ... and what a reference points to may be gone
         if self.settle():
             self.check()
+
+    def iban_typed(self):
+        """A loan's or a counter booking's IBAN typed anew -- in pieces with spaces, in small letters, now and then pasted whole; then a
+        space put somewhere in it: the field shows it at once without spaces, in capitals, the caret where it was; the rules stay as
+        they were (the same IBAN again, or one typed into an empty field and taken out)."""
+        rules = [s for s in ("#loans .item", "#counters .item") if self.js("s => !!document.querySelector(s)", s)]
+        if not rules:
+            return
+        rule = self.rnd.choice(rules)
+        if not self.js("s => document.querySelector(s).open", rule):
+            self.pg.locator(rule + " summary .r-name").first.click()
+            if not self.until("s => document.querySelector(s).open", 3, rule):
+                return self.problem("ein Klick auf den Kopf einer Regel klappt sie nicht auf")
+        field = rule + (" .f-iban" if rule.startswith("#loans") else " .b-ibans")
+        if not self.js("s => { const f = document.querySelector(s); return !!f && f.getClientRects().length > 0; }", field):
+            return
+        clean = self.js("document.querySelector('#save-rules').disabled")
+        was = self.pg.locator(field).first.input_value()
+        rnd = self.rnd
+        want = was or (rnd.choice(["DE", "AT", "NL", "GB", "FR"]) + "%02d" % rnd.randint(2, 98)
+                       + "".join(rnd.choice("0123456789ABCDEFGHJKLMNPQRSTUVWXYZ" if i % 7 == 3 else "0123456789") for i in range(rnd.randint(10, 26))))
+        typed, i = " " * rnd.randint(0, 2), 0
+        while i < len(want):
+            n = rnd.randint(1, 5)
+            typed += "".join(ch.lower() if rnd.random() < 0.4 else ch for ch in want[i:i + n]) + " " * rnd.randint(0, 2)
+            i += n
+        pasted = rnd.random() < 0.4
+        self.js("s => { const f = document.querySelector(s); f.focus(); f.select(); }", field)
+        if pasted:
+            self.pg.keyboard.insert_text(typed)
+        else:
+            self.pg.keyboard.type(typed)
+        self.note("IBAN %s mit Leerzeichen%s" % ("eingefügt" if pasted else "getippt", " (Darlehen)" if rule.startswith("#loans") else ""))
+        self.count["IBAN mit Leerzeichen eingegeben"] += 1
+        got = self.js("s => document.querySelector(s).value", field)
+        if got != want:
+            return self.problem("IBAN %r %s: im Feld steht %r statt %r" % (typed, "eingefügt" if pasted else "getippt", got, want))
+        at = rnd.randint(0, len(want))
+        self.js("([s, k]) => document.querySelector(s).setSelectionRange(k, k)", [field, at])
+        self.pg.keyboard.type(" ")
+        got = self.js("s => { const f = document.querySelector(s); return [f.value, f.selectionStart]; }", field)
+        if got != [want, at]:
+            return self.problem("ein Leerzeichen an Stelle %d der IBAN: %r statt %r" % (at, got, [want, at]))
+        if not was:
+            self.js("s => { const f = document.querySelector(s); f.select(); }", field); self.pg.keyboard.press("Backspace")
+        self.pg.keyboard.press("Tab")
+        if clean and not self.until("document.querySelector('#save-rules').disabled", 3):
+            self.problem("eine IBAN mit Leerzeichen eingegeben, wie sie war: die Regeln gelten als geändert")
 
 
 class _Kontor:

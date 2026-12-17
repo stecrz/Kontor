@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.221 (2026-12-17 23:48)
+- Buchungsregeln: IBAN-Felder entfernen Leerzeichen sofort beim Tippen und Einfügen, Kleinbuchstaben werden groß
+- Gegenbuchungsregeln: zeilenweise eingefügte IBANs bleiben getrennt
+
 ## 3.18.220 (2026-12-17 23:23)
 - Entwicklung: Seiten-Tests warten, bis die Seite fertig gezeichnet ist
 

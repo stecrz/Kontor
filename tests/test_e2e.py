@@ -10570,6 +10570,29 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Neue Gegenbuchung", pg.inner_text("#counters .item summary"))
                 ibans = lambda: pg.eval_on_selector_all("#counters .b-ibans", "e => e.map(x => x.value)")
                 self.assertEqual(ibans(), [""])                                 # one IBAN per field: an empty one to begin with
+                # spaces typed or pasted drop out at once, small letters become capitals, the caret stays behind what was typed;
+                # several pasted one per line stay apart (a field joins lines) -- split when the field is left
+                pg.click("#counters .b-ibans"); pg.keyboard.type(" de02 1001")
+                self.assertEqual(ibans()[0], "DE021001"); self.assertEqual(pg.evaluate("document.activeElement.selectionStart"), 8)
+                pg.evaluate("document.activeElement.setSelectionRange(4, 4)"); pg.keyboard.type(" x ")
+                self.assertEqual(ibans()[0], "DE02X1001"); self.assertEqual(pg.evaluate("document.activeElement.selectionStart"), 5)
+                pg.evaluate("document.activeElement.select()"); pg.keyboard.insert_text("DE02 1001 0010 0006 8201 01 ")
+                self.assertEqual(ibans()[0], "DE02100100100006820101")
+                pg.evaluate("""() => { const f = document.activeElement, dt = new DataTransfer(); f.select();
+                    dt.setData('text/plain', ' DE02 1001 0010 0006 8201 01\\r\\nde02 1001 0010 0006 8201 02 \\n');
+                    f.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
+                self.assertEqual(ibans(), ["DE02100100100006820101;DE02100100100006820102", ""])
+                pg.keyboard.press("Tab"); until(pg, "document.querySelectorAll('#counters .b-ibans').length === 3")
+                self.assertEqual(ibans(), ["DE02100100100006820101", "DE02100100100006820102", ""])
+                if pg.query_selector("#loans .item"):          # a loan's IBAN the same (as it was: the rules unchanged)
+                    pg.evaluate("document.querySelector('#loans .item').open = true")
+                    was = pg.input_value("#loans .f-iban"); pg.fill("#loans .f-iban", "")
+                    pg.click("#loans .f-iban"); pg.keyboard.type(" ".join(was[i:i + 4] for i in range(0, len(was), 4)).lower())
+                    self.assertEqual(pg.input_value("#loans .f-iban"), was.upper())
+                    pg.evaluate("document.querySelector('#loans .item').open = false")
+                for _ in range(2):
+                    pg.fill("#counters .b-ibans >> nth=0", ""); pg.keyboard.press("Tab")
+                until(pg, "document.querySelectorAll('#counters .b-ibans').length === 1"); self.assertEqual(ibans(), [""])
                 pg.fill("#counters .b-ibans", "de02 1001 0010 0006 8201 01; DE02100100100006820102"); pg.click("#save-rules")
                 pg.wait_for_selector("#counters .item.invalid"); until(pg, "document.querySelector('#toast').textContent.includes('Gegen-IBANs')")
                 # typed into the last field: the next one appears; left, two pasted at once are two fields (an empty one last)
