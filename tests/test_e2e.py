@@ -10676,6 +10676,64 @@ class DemoBrowserTest(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class ChartScrollBarBrowserTest(unittest.TestCase):
+    """Umsätze & Belege with scroll bars as on a Mac set to show them: the chart shown above the list takes no room of a scroll bar
+    of the page where the list still fits below it (its rows scroll in their own frame) -- the chart and the list as wide as with
+    the chart folded; only where the window is too low for the list's least height (300 px) the page scrolls, with its bar. The
+    chart's height is its own, never its width's (with height:auto the bar gone made it taller by a hair, the page too tall, the
+    bar came back: everything narrower by it, nothing to scroll)."""
+
+    def test_chart_takes_no_scroll_bar(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        geo = """(() => { const w = document.querySelector('#ums-table').closest('.wrap').getBoundingClientRect(), s = document.querySelector('#uc-svg');
+            return {bar: innerWidth - document.documentElement.clientWidth, over: document.scrollingElement.scrollHeight - innerHeight,
+                    right: Math.round(w.right), svg: s ? [Math.round(s.getBoundingClientRect().height), +s.getAttribute('viewBox').split(' ')[3]] : null}; })()"""
+        drawn = "!!document.querySelector('#ums-table tbody tr[data-i]') && (!document.querySelector('#uc-plot') || !!document.querySelector('#uc-svg path'))"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(ignore_default_args=["--hide-scrollbars"])          # scroll bars as on a Mac set to show them
+                pg = b.new_page(viewport={"width": 1512, "height": 945})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.wait_for_selector("#login-pw")
+                pg.evaluate("localStorage.setItem('kontor.umsChart', 'off')")
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.goto(url + "#transactions"); until(pg, drawn); quiet(pg); pg.wait_for_timeout(300)
+                off = pg.evaluate(geo)
+                self.assertEqual((off["bar"], off["svg"]), (0, None), off)
+                for h in (945, 760):
+                    pg.set_viewport_size({"width": 1512, "height": h}); pg.wait_for_timeout(300); quiet(pg)
+                    folded = pg.evaluate(geo)
+                    for _ in range(2):                                          # shown, folded, shown again: never a bar, never narrower
+                        pg.click("#uc-toggle"); until(pg, drawn); quiet(pg); pg.wait_for_timeout(400)
+                        g = pg.evaluate(geo)
+                        if g["svg"]:
+                            self.assertEqual(g["svg"][0], g["svg"][1], g)          # as tall as drawn
+                        self.assertEqual((g["bar"], g["over"], g["right"]), (0, 0, folded["right"]), (h, g, folded))
+                # too low for the list below the chart: the page scrolls, with its bar -- only then
+                pg.set_viewport_size({"width": 1512, "height": 560}); pg.wait_for_timeout(300); quiet(pg)
+                if not pg.evaluate("!!document.querySelector('#uc-plot')"):
+                    pg.click("#uc-toggle"); until(pg, drawn); quiet(pg)
+                pg.wait_for_timeout(400)
+                low = pg.evaluate(geo)
+                self.assertGreater(low["over"], 0, low); self.assertGreater(low["bar"], 0, low)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
+            shutil.rmtree(d, ignore_errors=True)
+
+
 class TouchIdDemoBrowserTest(unittest.TestCase):
     """The sign-in page with Touch ID: the demo link works while the macOS window is open -- the card says the demo, that
     window closes and a new one asks for the demo; confirmed, the page is in the demo and the real Kontor has no session."""

@@ -234,6 +234,10 @@ UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!
 UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t || !UMSC.geo || document.querySelector('#main .loading') || !t.isConnected) return [];
   const out = [], w = t.closest('.wrap'), g = UMSC.geo, hs = [...t.querySelectorAll('thead th[class*="c-"]:not(.c-sel)')], th = hs.map(x => x.className.match(/c-(\w+)/)[1]);
   const want = umsColsShown().map(c => c.k), hl = document.querySelector('.ums-hits');
+  // the chart above it as tall as drawn, whatever its width (with height:auto one width more made it taller: a scroll bar of the
+  // page came and stayed, the chart and the list narrower by it with nothing to scroll)
+  const us = document.querySelector('#uc-svg'), ub = us && us.getAttribute('viewBox');
+  if (ub && us.getClientRects().length && Math.abs(us.getBoundingClientRect().height - +ub.split(' ')[3]) > 0.6) out.push('Diagramm ' + Math.round(us.getBoundingClientRect().height) + ' px hoch, gezeichnet ' + ub.split(' ')[3]);
   if (hl && /€|\bEUR\b/.test(hl.textContent)) out.push('Trefferzeile mit Summe: ' + hl.textContent.trim().slice(0, 80));          // no sum of the matches there (3.18.50)
   if (hl) { const k = hl.querySelector('.uh-k'), x = hl.querySelector('#uf-chip-x'), noun = s => s.replace(/[\d.,\s]/g, '');          // "N Umsätze", with a filter "N Suchergebnisse" -- no "?"; "Filter aufheben" right beside the count
     const want = ufSet(S.uf) ? tn('n_suchergebnisse', UMS.hits, F0(UMS.hits)) : tn('n_umsaetze_f', UMS.hits, F0(UMS.hits));

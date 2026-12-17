@@ -7440,7 +7440,9 @@ function ucDraw() {
   g += `<clipPath id="uc-up"><rect x="${P.l}" y="${P.t}" width="${cw}" height="${f(Math.max(0, y0 - P.t))}"/></clipPath><clipPath id="uc-dn"><rect x="${P.l}" y="${f(y0)}" width="${cw}" height="${f(Math.max(0, H - P.b - y0))}"/></clipPath>`
     + `<path class="uc-area" d="${line}V${f(y0)}H${f(x(d0))}Z"/><path class="uc-line" clip-path="url(#uc-up)" d="${line}"/><path class="uc-line neg" clip-path="url(#uc-dn)" d="${line}"/>`
     + `<g class="uc-hover"></g><rect class="bch-hit" x="${P.l}" y="0" width="${cw}" height="${H - P.b}"/>`;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  // its height its own, not its width's (height:auto): one width more -- the page's scroll bar gone -- made it taller until drawn
+  // anew, the page too tall by a hair, and the bar came back: the chart and the list narrower by the bar, with nothing to scroll
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px'; svg.innerHTML = g;
   svg.setAttribute('aria-label', t('uc_aria', FD(r.start), FD(r.end), F(r.opening) + cur, F(vals[vals.length - 1]) + cur));
   UC.geo = {W, H, P, x, y, d0, d1, span, cur};
 }

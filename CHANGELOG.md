@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.182 (2026-12-17 13:58)
+- Umsätze & Belege: Diagramm aufklappen macht Diagramm und Liste nicht mehr schmaler – eine Scrollleiste erst, wenn die Liste nicht mehr passt
+
 ## 3.18.181 (2026-12-17 13:29)
 - Kontenspiegel: was ein Lauf selbst bucht, legt die übrigen Gutschriften im selben Lauf fest
 - Kontenspiegel: Tag nur sicher, wenn er auch ohne die noch erwartete Zahlung hält – keine Buchung auf fremder Gutschrift
