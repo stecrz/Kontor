@@ -89,6 +89,9 @@ class FuzzTests(unittest.TestCase):
         r = core.run_once(self.store, cfg, self.today, dry=dry, force=True, bridge_factory=MockBridge, approve=approve, with_report=False)
         self.assertEqual(r["status"], "ok", r)
         self.assertFalse([w for w in r["warnings"] if "nach Buchung" in w], r["warnings"])        # balances after booking as planned
+        # what only waits for its transfer is apart from the warnings: nothing to do, no dot beside Auto bookings
+        self.assertFalse([w for w in r["warnings"] if "zu welcher Überweisung" in w or "auf deren Überweisung" in w], r["warnings"])
+        self.assertTrue(all("Spiegelbuchung" in w for w in r["waits"]), r["waits"])
         return r
 
     def approve(self, cfg, rnd, part=True):

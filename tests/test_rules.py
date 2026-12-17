@@ -1966,8 +1966,9 @@ class MirrorTests(unittest.TestCase):
         for today in (date(2026, 9, 30), date(2026, 10, 3), date(2026, 10, 5)):
             res = plan_all(led(False), self.cfg(), today)
             self.assertEqual([p for p in res.proposals if p.kind == "mirror"], [], today)
-            self.assertEqual(len([w for w in res.warnings if "wartet, bis klar ist, zu welcher Überweisung" in w]), 1, (today, res.warnings))
-            self.assertIn("05.10.2026", res.warnings[0]); self.assertEqual(res.preview[0]["waiting"], 1)
+            self.assertEqual(len([w for w in res.waits if "wartet, bis klar ist, zu welcher Überweisung" in w]), 1, (today, res.waits))
+            self.assertIn("05.10.2026", res.waits[0]); self.assertEqual(res.preview[0]["waiting"], 1)
+            self.assertEqual(res.warnings, [], today)          # only waiting: nothing to do, no dot beside Auto bookings
         res = plan_all(led(False), self.cfg(), date(2026, 10, 6))
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), -4000.0)])
         self.assertEqual(res.warnings, [])
@@ -2025,7 +2026,8 @@ class MirrorTests(unittest.TestCase):
         theirs = F.tx("gb.kap.a", date(2026, 10, 1), -4000.0, "Ich", "von Hand, vor dem Eingang")
         res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs]), self.cfg(), date(2026, 10, 1))
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["waiting"], 2)
-        self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.warnings))
+        self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.waits))
+        self.assertEqual(res.warnings, [])
         # ... only the counterpart (each the other's nearest): another booking of that amount further away is proposed to check
         far = F.tx("gb.kap.a", date(2026, 9, 15), -4000.0, "Ich", "etwas anderes")
         for back in ("all", ""):
@@ -2039,7 +2041,7 @@ class MirrorTests(unittest.TestCase):
         late = self.cfg("2026-10-01")
         res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 1))
         self.assertEqual((res.proposals, res.preview[0]["waiting"]), ([], 1))
-        self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.warnings))
+        self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.waits))
         res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), late, date(2026, 10, 2))
         self.assertEqual((res.proposals, res.preview[0]["paare"]), ([], 1))
         res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 6))
@@ -2070,8 +2072,8 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(res.proposals, [])
         # (the text: not "until the transfer is on the other bank account" -- also where the credit is there and the payment
         # missing, or another one's end may decide; after that day, what the bank data give -- the original's day or a question)
-        self.assertTrue(res.warnings[0].endswith("längstens bis 07.10.2026 – dann mit dem Tag, den die Bankdaten ergeben, oder als Rückfrage."), res.warnings)
-        self.assertIn("wartet, bis klar ist, zu welcher Überweisung sie gehört", res.warnings[0])
+        self.assertTrue(res.waits[0].endswith("längstens bis 07.10.2026 – dann mit dem Tag, den die Bankdaten ergeben, oder als Rückfrage."), res.waits)
+        self.assertIn("wartet, bis klar ist, zu welcher Überweisung sie gehört", res.waits[0])
 
     def test_which_transfer_is_whose(self):
         """Found by the review: (5) two payments of one amount, the first arriving after four days, the second after three: each
@@ -2262,7 +2264,7 @@ class MirrorTests(unittest.TestCase):
         from rules import EARLY_DAYS
         self.assertEqual((mirror_worlds.WAIT, mirror_worlds.EARLY), (MIRROR_WAIT_DAYS, EARLY_DAYS))
         mirrored = lambda res: sorted((p.booking_date, p.purpose.split(" · ")[0]) for p in res.proposals if p.kind == "mirror")
-        waits = lambda res: len([w for w in res.warnings if "wartet, bis klar ist, zu welcher Überweisung" in w])
+        waits = lambda res: len([w for w in res.waits if "wartet, bis klar ist, zu welcher Überweisung" in w])
         upto = lambda txs, today: [t for t in txs if t["bookingDate"].date() <= today]
         stake = lambda d, text: F.tx("priv.bet.gb", d, 4000.0, "Beta GbR", text)
         giro, broker = (date(2026, 9, 27), "Einlage Giro"), (date(2026, 10, 7), "Einlage Broker")
@@ -2500,7 +2502,7 @@ class MirrorTests(unittest.TestCase):
         once = [pay("priv.giro", D(9, 30)), stake(D(9, 30), "Einlage"), came(D(10, 1))]
         for today in (D(10, 1), D(10, 5)):
             res, got = self.asked(once, today)
-            self.assertEqual(got, []); self.assertTrue(any("06.10.2026" in w for w in res.warnings), today)
+            self.assertEqual(got, []); self.assertTrue(any("06.10.2026" in w for w in res.waits), today)
         self.assertEqual(self.asked(once, D(10, 6))[1], [(D(10, 1), "Einlage", [], False)])
         # ... the credit naming the payer: at once, no question
         self.assertEqual(self.asked([pay("priv.giro", D(9, 30)), stake(D(9, 30), "Einlage"), came(D(10, 1), self.GIRO)], D(10, 1))[1], [(D(10, 1), "Einlage", [], False)])

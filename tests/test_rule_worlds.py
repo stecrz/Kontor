@@ -562,6 +562,7 @@ class RuleWorlds(test_fuzz.FuzzTests):
         self.mirrors_complete(where, ())
         self.payments_right(where)
         self.assertFalse([x for x in self.end["warnings"] if "Spiegelbuchung" in x or "gespiegelte" in x], where)
+        self.assertFalse(self.end["waits"], where)          # nothing waits any more (what waits is kept apart: no dot)
         self.loans_exact(led, where)
         self.assertFalse([w for w in self.end["warnings"] if "passen nicht mehr" in w], where)      # no interest on a changed debt
 

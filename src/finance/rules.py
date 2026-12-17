@@ -56,6 +56,7 @@ class RuleResult:
     proposals: List[Proposal] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     info: List[str] = field(default_factory=list)
+    waits: List[str] = field(default_factory=list)       # what Kontor waits for (a mirrored booking's transfer): nothing to do -- no dot
     preview: List[dict] = field(default_factory=list)     # per rule: target, actual, what is open (interface)
     waiting: List[str] = field(default_factory=list)     # keys left out with a booking you left out (a loan's interest after it)
     waited: List[str] = field(default_factory=list)      # mirrored bookings (keys) whose original waits for a transfer: Seen
@@ -1280,7 +1281,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                     continue
                 if t.id in held:
                     day, until = t.booking_date.strftime("%d.%m.%Y"), wait_end(t).strftime("%d.%m.%Y")
-                    sub.warnings.append(tr("s_spiegel_wartet_mit") % (target.name, fmt_eur(-t.amount), day, mate[t.id].booking_date.strftime("%d.%m.%Y"), until)
+                    sub.waits.append(tr("s_spiegel_wartet_mit") % (target.name, fmt_eur(-t.amount), day, mate[t.id].booking_date.strftime("%d.%m.%Y"), until)
                                         if t.id in mate else tr("s_spiegel_wartet") % (target.name, fmt_eur(-t.amount), day, until))
                     waits += 1
                     owed -= cents(t)
@@ -1332,6 +1333,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
             break
         extra.update(new)
     res.warnings += sub.warnings
+    res.waits += sub.waits
     res.waited += sub.waited
     for _, p, ed in out:
         _emit(res, ledger, p, ed)
@@ -1684,6 +1686,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
             pv.setdefault("items", [{"date": p.booking_date.isoformat(), "account": p.account_path, "amount": round(p.amount, 2),
                                      "purpose": p.purpose, "older": bool(p.retro)} for p in r.proposals[:300]])
         total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting; total.waited += r.waited
+        total.waits += r.waits
         total.warnings += [w for w in r.warnings if w not in total.warnings]          # a waiting company: named once
     # order: loans first (they change the values of the companies), then mirrors, counter bookings and participations
     for i, cfg in enumerate(config.get("loans", []) or []):

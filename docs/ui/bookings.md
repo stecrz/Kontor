@@ -44,17 +44,18 @@ for an unticked booking before it (it is computed from the balance before), come
 Warnings of the last check, one per banner, in words with their own figures: e.g. no matching loan payment for 35 days or since a
 date, a repayment of Kontor's whose payment is gone, interest booked twice or not matching the debt or rate any more (with the right
 amounts per month), a company's value unknown (foreign currency), a balance after booking other than expected, MoneyMoney changed
-meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed, a mirrored booking that
+meanwhile so nothing was booked, a category missing in MoneyMoney (booked without it), a rule that failed. Also, beginning with
+"Kategorisieren:", category assignments that waited for this sync and were not entered: the transaction under that number is
+another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
+(named) – dropped, to be assigned again. These stay through every further sync until the user has opened Kategorisieren (which
+shows them above its list as well) at the Mac or on an added iPhone that may change things; the first sync after that lets them go.
+Below them, in blue, what only waits – nothing to do, so no dot beside "Autobuchungen" in the sidebar: a mirrored booking that
 waits until it is clear which transfer it belongs to ("wartet, bis klar ist, zu welcher Überweisung sie gehört … längstens bis
 <day> …": a payment between two areas, mirrored on the day its money comes into the other bank account; a booking of a transfer it
 may belong to may still be missing on one of the bank accounts – at most five days after the latest of them (a later booking of the
 amount near it moves that day on); then the day the bank data give – a payment whose money never showed: on the receiving side the
 original's day, on the paying side the payment's – or a question with the possible days – a booking by hand that may be its
-counterpart waits with it). Also, beginning with
-"Kategorisieren:", category assignments that waited for this sync and were not entered: the transaction under that number is
-another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
-(named) – dropped, to be assigned again. These stay through every further sync until the user has opened Kategorisieren (which
-shows them above its list as well) at the Mac or on an added iPhone that may change things; the first sync after that lets them go.
+counterpart waits with it).
 
 ## bookings.calc — Rechenwege (N)
 N = number of lines: how the rules computed, without warnings. E.g. "<rule>: Zinsbasis 2026 = 1.200.000,00 €, 3 % p.a. =

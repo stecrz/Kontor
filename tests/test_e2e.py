@@ -370,7 +370,8 @@ class CoreTests(unittest.TestCase):
         r = core.run_once(self.store, cfg, day(2), dry=False, force=True, bridge_factory=MockBridge)
         made = lambda: sorted((t["purpose"].split(" · ")[0], t["amount"]) for t in txs if "#kontor-gk-" in (t.get("purpose") or "") and t["accountUuid"] == F.uid("gb.kap.a"))
         self.assertEqual(made(), [])
-        self.assertEqual(len([w for w in r["warnings"] if "wartet, bis klar ist, zu welcher Überweisung" in w]), 2, r["warnings"])
+        self.assertEqual(len([w for w in r["waits"] if "wartet, bis klar ist, zu welcher Überweisung" in w]), 2, r["waits"])
+        self.assertFalse([w for w in r["warnings"] if "zu welcher Überweisung" in w], r["warnings"])      # only waits: no dot beside Auto bookings
         keys = [F.uid("gb.kap.a") + "|#kontor-gk-%d" % t["id"] for t in mine]
         self.assertEqual(self.store.load("state.json")["seen"]["waited"], sorted(keys))
         # the second credit comes in: both booked on their own -- also the first, whose credit was there at the last check
@@ -10858,6 +10859,60 @@ class RunningMonthHeadBrowserTest(unittest.TestCase):
                 h = pg.evaluate("(() => { const keep = S.STATUS, D = B(), today = D.today; S.STATUS = null; D.today = null; const h = thead('', cols(D, true)); S.STATUS = keep; D.today = today; return h; })()")
                 self.assertIn(">%s</th>" % pg.evaluate("ML('2026-11')"), h)
                 self.assertNotIn("02.11.26", h)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
+
+
+class WaitsBrowserTest(unittest.TestCase):
+    """Auto bookings: a mirrored booking that only waits for its transfer is no note to act on -- no dot beside "Autobuchungen"
+    (nor on the menu button), shown in blue under Hinweise below the warnings; a warning beside it brings the dot back."""
+
+    def test_waiting_is_no_dot(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["loans"] = []
+        cfg["companies"][1] = {"area": F.uid("gb"), "retroactive_from": "all"}
+        cfg["account_mirrors"] = [{"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Kapitalkonto A", "from_date": "all"}]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        txs = MockBridge.state["txs"]          # paid from the Giro, the credit not in Beta's bank account yet: the mirror waits
+        txs.append(F.tx("priv.giro", TODAY - timedelta(days=1), -4321.0, "Beta GbR", "Einlage", "", "DE02701500000000594938"))
+        txs.append(F.tx("priv.bet.gb", TODAY - timedelta(days=1), 4321.0, "Beta GbR", "Einlage"))
+        for acc in MockBridge.state["accounts"]:           # the two offline accounts' balances as MoneyMoney shows them: their bookings
+            if acc["uuid"] in (F.uid("priv.bet.gb"), F.uid("gb.kap.a")):          # (else the mirror says they do not add up)
+                acc["balance"] = [[round(sum(t["amount"] for t in txs if t["accountUuid"] == acc["uuid"]), 2), "EUR"]]
+        app.do_run(False, True)
+        last = store.load("state.json")["last_run"]
+        self.assertEqual((last["warnings"], len(last["waits"]), last["proposals"]), ([], 1, []), last)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        dot = "!!document.querySelector('#nav a[href=\"#bookings\"] .nbadge')"          # (the plain dot has no text)
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.goto("http://127.0.0.1:%d/#bookings" % port); pg.wait_for_selector("[data-ex='bookings.notes'] .banner.info")
+                self.assertFalse(pg.evaluate(dot))
+                notes = pg.eval_on_selector_all("[data-ex='bookings.notes'] .banner", "a => a.map(x => [x.className, x.textContent])")
+                self.assertEqual(len(notes), 1); self.assertEqual(notes[0][0], "banner info"); self.assertIn("zu welcher Überweisung", notes[0][1])
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)          # narrow: the menu button has no dot either
+                self.assertFalse(pg.evaluate("document.querySelector('#menu-btn').classList.contains('has-badge')"))
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                # a warning beside it: the dot, the warning first and amber, the waiting below it in blue
+                pg.evaluate("S.STATUS = Object.assign({}, S.STATUS, {last_run: Object.assign({}, S.STATUS.last_run, {warnings: ['Warnung']})}); statusMini()")
+                self.assertTrue(pg.evaluate(dot)); self.assertEqual(pg.inner_text("#nav a[href='#bookings'] .nbadge"), "")
+                self.assertTrue(pg.evaluate("document.querySelector('#menu-btn').classList.contains('has-badge')"))
                 self.assertEqual(errors, [])
                 b.close()
         finally:

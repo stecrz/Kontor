@@ -6250,7 +6250,9 @@ function vBuchungen(runs) {
         }).join('') + '</tbody></table></div>';
       if (l.dry_run && l.proposals.some(v => !v.key)) h += `<div class="note">${t('einmal_sync_fuer_auswahl')}</div>`;
     } else h += `<div class="note" data-ex="bookings.list">${t('keine_buchungen_noetig')}</div>`;
-    if (l.warnings && l.warnings.length) h += `<h3>${t('hinweise')}</h3><div data-ex="bookings.notes">` + l.warnings.map(x => `<div class="banner">${esc(x)}</div>`).join('') + '</div>';
+    // what Kontor only waits for (a mirrored booking's transfer): shown in blue below the warnings, no dot in the sidebar
+    if ((l.warnings || []).length || (l.waits || []).length) h += `<h3>${t('hinweise')}</h3><div data-ex="bookings.notes">` + (l.warnings || []).map(x => `<div class="banner">${esc(x)}</div>`).join('')
+      + (l.waits || []).map(x => `<div class="banner info">${esc(x)}</div>`).join('') + '</div>';
     if (l.hints && l.hints.length) h += `<details class="calc" data-keep="bk-calc" data-ex="bookings.calc"${keepOpen('bk-calc')}><summary title="${esc(t('rechenwege_tip'))}">${t('rechenwege')} (${l.hints.length})</summary>` + l.hints.map(x => `<div class="small muted">${esc(x)}</div>`).join('') + '</details>';
   }
   // not booked: the proposals you chose not to book (kept in the settings) -- "Propose again" takes one off the list
@@ -8101,7 +8103,7 @@ function rulesPreviewShow(rp, r) {
     const head = $('summary .r-pv', card);          // ... and folded, in its head as a loan's: up to date or what is open
     if (head) head.innerHTML = p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`;
   }
-  showFindings($('#rules-warn', rp), (r.warnings || []).map(w => ({severity: 'warning', text: w})));
+  showFindings($('#rules-warn', rp), (r.warnings || []).map(w => ({severity: 'warning', text: w})).concat((r.waits || []).map(w => ({severity: 'hint', text: w}))));
 }
 // a rule as one collapsible row: name, what it books into, what is open, whether it is on; the details below
 const refName = ref => String(ref || '').split(' | ').slice(1).join(' | ') || '';

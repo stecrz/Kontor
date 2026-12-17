@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.210 (2026-12-17 19:52)
+- Auto-Buchungen: kein Punkt in der Seitenleiste, wenn eine Spiegelbuchung nur auf ihre Überweisung wartet
+- Auto-Buchungen: wartende Spiegelbuchung unter Hinweise neutral statt als Warnung
+
 ## 3.18.209 (2026-12-17 19:26)
 - Tempo: Bericht nach einem Abgleich schneller neu berechnet
 - Tempo: Status während eines Abgleichs 1 KB statt Megabytes – Seiten reagieren schneller

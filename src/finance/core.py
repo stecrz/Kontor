@@ -2573,7 +2573,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         # shown: what waits for approval, otherwise what was just booked
         summary = {"status": "error" if err else "ok", "time": datetime.now().strftime("%Y-%m-%d %H:%M"), "dry_run": dry or bool(waiting) or bool(moved),
                    "proposals": proposal_rows(ledger, waiting or bookings),
-                   "written": written, "booked_count": len(made), "warnings": result.warnings, "hints": result.info,
+                   "written": written, "booked_count": len(made), "warnings": result.warnings, "waits": result.waits, "hints": result.info,
                    "error": str(err) if err else None}
 
         def _merge(cur: dict) -> None:
