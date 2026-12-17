@@ -849,7 +849,7 @@ def kontor_bookings(ledger) -> List[dict]:
     out: List[dict] = []
     if ledger is None:
         return out
-    kinds = {"tx": "repayment", "zins": "interest", "wert": "value", "gk": "mirror"}
+    kinds = {"tx": "repayment", "zins": "interest", "wert": "value", "gk": "mirror", "gb": "counter"}
     for t in ledger.txs:                                 # the ledger holds no planned bookings (Ledger.without_planned)
         ms = own_marks(t)
         if not ms or getattr(t, "planned", False):
@@ -1314,7 +1314,7 @@ class App:
         self.store.save("config.json", new)             # stored first, in use only then: settings that could not be saved never hold
         self.config = new
         log.info("Configuration saved (changed: %s)", ", ".join(changed) or "nothing")
-        if any(k in changed for k in RULE_SECTIONS):          # a rule saved: what waits for approval is planned again from it
+        if any(k in changed for k in RULE_SECTIONS + ("counter_bookings",)):          # a rule saved: what waits for approval is planned again from it
             replan_waiting(self)
         access.write_start(self.data_dir, self.config)          # what the service needs before the next sign-in
         if "ui" in changed:
@@ -3416,7 +3416,7 @@ class App:
             return None
         n_inakt = int((self.config.get("balance") or {}).get("inactive_months", 12) or 12)
         # (ledger_time: a read without new data keeps the ledger and takes over only the banks' fetch times, in place)
-        key = (id(led), self.ledger_time, n_inakt, json.dumps([self.config.get(k) for k in ("fetch", "loans", "companies", "account_mirrors")], sort_keys=True, default=str))
+        key = (id(led), self.ledger_time, n_inakt, json.dumps([self.config.get(k) for k in ("fetch", "loans", "companies", "account_mirrors", "counter_bookings")], sort_keys=True, default=str))
         if self._bankabruf_cache[0] == key:
             return self._bankabruf_cache[1]
         kinds = abruf_arten(led, self.config)

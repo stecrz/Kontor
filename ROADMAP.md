@@ -1469,6 +1469,30 @@ anhängen – nie löschen.
   Unterschied – sie lässt die Stände auseinander, das wird gesagt; mit einem Bankkonto auf einer Seite (nur in eine Richtung) kein
   Vergleich, denn sein Stand enthält, was vor der ersten gelesenen Buchung lag; ist eine Buchung schon als doppelt, verschwunden
   oder geändert genannt, nicht noch einmal als Unterschied. (umgesetzt in 3.18.197)
+- **Gegenbuchungen** (Nutzer, 2026-12-17 – „immer wenn … ein Umsatz auf meinem GbR-Konto landet, und das von einer gewissen IBAN
+  kommt, … soll ein Vorschlag erzeugt werden, dass daraus eine Gegenbuchung im Kapitalkonto erstellt wird“; „nie vollautomatisch
+  buchen, auch wenn vollautomatisch buchen aktiv ist“; auch für fremde Konten, etwa das Kapitalkonto des Mitgesellschafters mit
+  allen seinen IBANs; die zirkuläre Verbindung mit dem Kontenspiegel beachten): eigene Regelart unter Buchungsregeln, losgelöst vom
+  Kontenspiegel. Eine Regel: Konto, Gegen-IBANs, Zahlungen (alle, nur Eingänge, nur Ausgänge), „Gegenbuchung in“ (ein Offline-Konto),
+  „Buchen ab“, Kategorie. Für jede Zahlung des Kontos mit einer dieser IBANs schlägt Kontor im Zielkonto denselben Betrag mit
+  umgekehrtem Vorzeichen vor – am Tag der Zahlung, Gegenpartei wie in der Zahlung, markiert `#kontor-gb-<Nummer der Zahlung>`.
+  Nur IBANs, keine Namen (vom Nutzer bevorzugt; eindeutig). Nie vollautomatisch: vollautomatisch plant Kontor für sie nichts, auch
+  nicht beim Freigeben anderer Vorschläge. Zirkularität, selbst entschieden: erst die Kontenspiegel, dann die Gegenbuchungen; eine
+  Zahlung gilt als gegengebucht, wenn im Zielkonto eine Buchung über den umgekehrten Betrag bis 7 Tage entfernt steht (von Hand, aus
+  einem Spiegel, auch ein Spiegelvorschlag desselben Laufs; jede nur für eine Zahlung) – so verschwindet der zweite Vorschlag, sobald
+  der Spiegel den freigegebenen ersten auf die andere Seite bringt, und zwei Regeln mit demselben Zielkonto schlagen eine Zahlung nie
+  zweimal vor. Zielkonto kein Darlehens- und kein Beteiligungskonto (Seiten eines Kontenspiegels erlaubt); dieselbe IBAN in zwei
+  Regeln eines Kontos und derselben Richtung ist ein Fehler, eine IBAN, die auch ein Darlehen dieses Kontos erkennt, ein Hinweis.
+  Kontor ändert und löscht nichts: verschwundene, doppelte oder geänderte Zahlungen werden gemeldet. Die Steuer zählt Gegenbuchungen
+  wie Umbuchungen. Der Kontostandsvergleich des Spiegels zählt geschriebene, noch nicht zurückgelesene Buchungen als gebucht.
+  Nach der unabhängigen Prüfung, selbst entschieden: Buchungen im Zielkonto gehen an die nächstgelegene Zahlung (alle Paare, die
+  nächsten zuerst; auch ältere und abgelehnte Zahlungen nehmen teil, damit keine die Buchung einer anderen nimmt); eine Buchung über
+  den Betrag, die zu keiner Zahlung gehört, bis 31 Tage entfernt, nennt der Vorschlag (etwa beide Enden einer Überweisung über 7 Tage
+  auseinander); eine von MoneyMoney neu eingelesene Zahlung (neue Nummer, bis 3 Tage verschoben) behält ihre Gegenbuchung; eine
+  Kontor-Markierung im Text des Absenders schließt eine Zahlung nicht aus; „Ergänzen“ eines Einstellungspakets ersetzt eine Regel nur
+  bei gleichem Konto und Zielkonto (die Gegen-IBANs reisen im Paket mit – die Hilfe sagt es). Abgelehnt: ein Hinweis, wenn sich nur der
+  Tag der Zahlung verschiebt – den Tag kann man beim Freigeben ändern, der Hinweis wäre dann falsch.
+  (umgesetzt in 3.18.206)
 - **Bilanz, Cashflow, Planung: der laufende Monat trägt seinen Stand im Kopf** (Nutzer, 2026-12-17): Über dem laufenden Monat stand
   nur „Dez 26“ – missverständlich, ob Planwerte darin sind. Gewünscht: das Datum, mindestens als Tooltip, besser im Kopf, kurz
   (tt.mm.jj). Umgesetzt: der Kopf zeigt statt des Monats den Tag (etwa „17.12.26“), der Tooltip „Ist bis 17.12.26 (Stand der Daten

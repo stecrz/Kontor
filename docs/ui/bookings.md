@@ -1,5 +1,5 @@
 # bookings — Auto-Buchungen
-What the booking rules (loans, participations, account mirrors) want to book into the user's offline accounts in MoneyMoney and
+What the booking rules (loans, participations, account mirrors, counter bookings) want to book into the user's offline accounts in MoneyMoney and
 what they have booked. The chip at the top right says which mode applies: "Mit Freigabe" (every booking waits here for the user's
 approval) or "Vollautomatisch" (each sync books what is new since the last check; older ones still wait). "Freigeben (N)": N =
 bookings ticked for booking. Every amount on this page is a booking into an offline account, signed as in that account: positive
@@ -17,7 +17,9 @@ Art (on a narrow screen: small below the area, not a column of its own): "Rate (
 reversed sign); "Zinsen" = one month's interest on the loan account (negative for a debt: it grows; positive for a receivable);
 "Wertanpassung" = participation account: the difference between its target (share × the company's net worth) and its balance on
 that day; "Kontenspiegel" = a booking of the source account copied with reversed sign (a payment between two areas: dated on
-the day its money came into the other side's bank account). Betrag = € with cents, green positive, red
+the day its money came into the other side's bank account); "Gegenbuchung" = a payment with one of a counter rule's IBANs booked
+with reversed sign into the rule's offline account on the payment's day (e.g. a contribution into a capital account) – never
+booked by Kontor on its own, also in "Vollautomatisch": it always waits here. Betrag = € with cents, green positive, red
 negative; struck through when "entfällt". Last column: pencil (change) and ✕ (do not book – moves it to "Nicht gebucht").
 Leaving out or changing a booking moves every later balance of that account, so Kontor recalculates the list at once (nothing is
 booked by that) and books exactly the amounts shown; if MoneyMoney changed meanwhile, it books nothing and shows the new ones.
@@ -28,12 +30,13 @@ The purpose the booking gets in MoneyMoney, shown without Kontor's mark (#kontor
 (month, rate, base = the debt the interest is computed on: yearly model the debt on 31 Dec of the year before, monthly model the
 debt at the end of the month before); value "Anteilswertanpassung: 40 % × 133.000,00 € (Wert <company>) = 53.200,00 €" (share ×
 company value = the target balance – the amount booked is only the difference to the current balance); mirror "<original text> ·
-gespiegelt von <account>". Grey line below: the rule's name · the category the booking gets.
+gespiegelt von <account>"; counter booking "<payment's text> · Gegenbuchung zu <account the payment is on>". Grey line below: the rule's name · the category the booking gets.
 Tags: "geändert" = changed here, not booked yet; "angepasst" = amount recalculated because another booking was left out or changed
 (the next value adjustment, for loans the later interest, makes up for it); "neu" = added by that recalculation (the difference that
 would otherwise stay open); "älter" (fully automatic mode only) = dated before the last check – backdated, or deleted again in
 MoneyMoney – or interest building on it: booked only with approval; "prüfen" = Kontor wants a look first, the line below says why
-(a rule from the assistant or a backup not yet confirmed, or a hand-entered booking that may be the counterpart of a mirror) –
+(a rule from the assistant or a backup not yet confirmed, a hand-entered booking that may be the counterpart of a mirror, or a
+booking of the amount in a counter booking's target that belongs to no payment, up to 31 days away) –
 starts unticked; "entfällt" = not needed any more with the selection (the balance is right already); "wartet" = interest waiting
 for an unticked booking before it (it is computed from the balance before), comes back with it. A pale row: unticked or "entfällt".
 
@@ -72,7 +75,7 @@ first; N = how many (at most 500; the table shows 300). Columns: Datum, Konto (a
 below the account, as in the list above), Betrag (as it stands
 in MoneyMoney now – a change made there counts), Text (purpose without the mark, else the counterparty), Markierung: #kontor-tx-<id>
 = repayment for the payment with that MoneyMoney id; #kontor-zins-2026-10 = interest for that month; #kontor-wert-20261104-1 = value
-adjustment of that day; #kontor-gk-<id> = mirror of the booking with that id.
+adjustment of that day; #kontor-gk-<id> = mirror of the booking with that id; #kontor-gb-<id> = counter booking of the payment with that id.
 
 ## bookings.history — Verlauf (N)
 One row per check of the rules, newest first (at most 100; N = how many): Zeit = date and time; Vorschläge = bookings the rules

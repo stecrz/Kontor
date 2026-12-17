@@ -323,6 +323,20 @@ still to mirror counted as booked (proposed, waiting, left for approval), do not
 booking before "Buchen ab" on one side only, or a mirrored booking turned down; a warning below names the two accounts and the
 difference (not where a booking is already named twice, gone or changed).
 
+### accounts.rules.counters — Gegenbuchungen
+Rules that propose the booking on the other side of a payment: every payment of one account (bank or offline) whose counter IBAN is
+one of the rule's – in and out, or one way only – from "Buchen ab" on gets a proposal in an offline account: the opposite amount
+on the payment's day, its text with "Gegenbuchung zu <Konto>" and the mark #kontor-gb-<payment>, the payment's counterparty, the
+rule's category. Never booked by Kontor itself, also with "Vollautomatisch buchen" – each waits under Auto-Buchungen. A payment
+has its counter booking by the mark, or where the target holds a booking of the opposite amount up to 7 days away without such a
+mark (by hand, or mirrored there by an account mirror – the mirrors are planned first, also what they propose in the same run);
+each such booking counts for one payment only. Each rule is one folded row (accounts.rules.counters.rule).
+
+### accounts.rules.counters.rule — Gegenbuchung
+Folded: the account → the target, then "N gegengebucht" (payments that have their counter booking) and "✓ aktuell" or "N Buchungen
+offen" (proposed; a click lists them). Unfolded: Konto, Gegen-IBANs (several with ";"), Zahlungen (Ein- und Ausgänge, nur
+Eingänge, nur Ausgänge), Gegenbuchung in (offline accounts only), Buchen ab (a day, or "alles" = every payment read), Kategorie.
+
 ## accounts.tax — Steuer
 The basis of the tax overview (page Steuer), for all areas:
 - **Vermietungs-Oberkategorie** (default "Vermietung"): the MoneyMoney category whose subcategories are the rental properties, each

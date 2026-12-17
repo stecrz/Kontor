@@ -380,6 +380,32 @@ class CoreTests(unittest.TestCase):
         self.assertFalse([p for p in r["proposals"] if p["kind"] == "mirror"])
         self.assertEqual(self.store.load("state.json")["seen"]["waited"], [])
 
+    def test_counter_booking_waits_also_fully_automatic(self):
+        """Booking fully automatically: a new payment of your partner with a counter rule is never booked on its own -- it waits
+        as a proposal (new, not older), also while other bookings are approved; approved, exactly it is written, once."""
+        cfg = core.merged_config(self.store.load("config.json")); cfg["dry_run"] = False
+        self.store.save("state.json", {})
+        cfg["companies"][1] = {"area": F.uid("gb"), "retroactive_from": "all"}
+        cfg["counter_bookings"] = [{"account": F.uid("gb.kk") + " | Stadtbank Kontokorrent", "target": F.uid("gb.kap.b") + " | Kapitalkonto B",
+                                    "ibans": ["DE02100100100006820101"], "direction": "both", "from_date": "all"}]
+        txs = MockBridge.state["txs"]
+        self.assertEqual(core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge)["status"], "ok")   # the first look
+        pay = F.tx("gb.kk", TODAY, 5000.0, "Hanna Beispiel", "Einlage", "", "DE02100100100006820101"); txs.append(pay)
+        gb = lambda: [(t["accountUuid"], t["amount"]) for t in txs if "#kontor-gb-" in (t.get("purpose") or "")]
+        r = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge)
+        self.assertEqual(r["status"], "ok", r); self.assertEqual(gb(), [])
+        wait = [p for p in r["proposals"] if p["kind"] == "counter"]
+        self.assertEqual([(p["amount"], p["retroactive"], p["tag"]) for p in wait], [(-5000.0, False, "#kontor-gb-%d" % pay["id"])])
+        others = {p["key"]: {"shown": p["amount"]} for p in r["proposals"] if p["kind"] != "counter"}
+        if others:
+            r = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge, approve=others)
+            self.assertEqual(r["status"], "ok", r); self.assertEqual(gb(), [])
+            self.assertEqual([p["key"] for p in r["proposals"] if p["kind"] == "counter"], [wait[0]["key"]])
+        r = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge, approve={wait[0]["key"]: {"shown": wait[0]["amount"]}})
+        self.assertEqual(r["status"], "ok", r); self.assertEqual(gb(), [(F.uid("gb.kap.b"), -5000.0)])
+        r = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge)
+        self.assertEqual(gb(), [(F.uid("gb.kap.b"), -5000.0)]); self.assertFalse([p for p in r["proposals"] if p["kind"] == "counter"])
+
     def test_mirror_books_new_at_once_but_older_only_with_approval(self):
         """Account mirror with "Book fully automatically": what was there before the mirror was set up waits for your approval
         (it may be in the other account by hand already, on another day); what is booked afterwards is mirrored at once."""
@@ -826,11 +852,13 @@ class CoreTests(unittest.TestCase):
 
     def test_diagnose_masks(self):
         cfg = core.merged_config(self.store.load("config.json"))
+        cfg["counter_bookings"] = [{"account": F.uid("ga.kk") + " | Stadtbank Kontokorrent", "target": F.uid("ga.vd") + " | Verkäuferdarlehen",
+                                    "ibans": ["DE02100100100006820101"]}]     # a counter booking's IBANs are masked too
         core.run_once(self.store, cfg, TODAY, dry=True, force=True, bridge_factory=MockBridge)
         with open(os.path.join(self.dir, "kontor.log"), "w") as f:
             f.write("2026-11-04 INFO Lauf fuer Stadtbank Kontokorrent IBAN DE02701500000000594937 Saldo 1234567\n")
         txt = core.diagnose(self.store, self.dir, cfg, {"version": "x"}, mask_names=True)
-        self.assertNotIn("DE02701500000000594937", txt); self.assertNotIn(F.SELLER_IBAN, txt)
+        self.assertNotIn("DE02701500000000594937", txt); self.assertNotIn(F.SELLER_IBAN, txt); self.assertNotIn("DE02100100100006820101", txt)
         self.assertNotIn("Stadtbank Kontokorrent", txt); self.assertIn("Konto", txt)
         self.assertNotIn("1234567", txt)
 
@@ -10343,10 +10371,33 @@ class BrowserTest(unittest.TestCase):
                 ms = stored(pg, lambda: store.load("config.json")["account_mirrors"])
                 self.assertEqual([(m["a"].split(" | ")[0], m["b"].split(" | ")[0], m["from_date"], "area" in m) for m in ms],
                                  [(F.uid("priv.immo"), F.uid("ga.kap.b"), "all", False)])
+                # counter bookings: a section of their own, a rule folded as a loan's; an incomplete one is not saved; the IBANs as
+                # Kontor keeps them (no spaces, capitals); the head names the account and the target
+                pg.click("#add-counter"); self.assertTrue(pg.evaluate("document.querySelector('#counters .item').open"))
+                self.assertIn("Neue Gegenbuchung", pg.inner_text("#counters .item summary"))
+                pg.fill("#counters .b-ibans", "de02 1001 0010 0006 8201 01; DE02100100100006820102"); pg.click("#save-rules")
+                pg.wait_for_selector("#counters .item.invalid"); until(pg, "document.querySelector('#toast').textContent.includes('Gegen-IBANs')")
+                self.assertEqual(store.load("config.json").get("counter_bookings") or [], [])
+                area_of = "([cls, txt]) => { const s = document.querySelector('#counters .' + cls).parentElement.querySelector('.ap-area'); if (!s) return; const o = [...s.options].find(o => o.textContent.includes(txt)); s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); }"
+                pg.evaluate(area_of, ["b-konto", "Alpha GbR"]); pg.evaluate(pick, ["#counters .b-konto", "Stadtbank Kontokorrent"])
+                self.assertIn("Stadtbank Kontokorrent", pg.inner_text("#counters .item summary .r-name"))
+                pg.evaluate(area_of, ["b-ziel", "Alpha GbR"])
+                ziel = pg.eval_on_selector_all("#counters .b-ziel option", "e => e.map(o => o.textContent)")
+                self.assertIn("Kapitalkonto B", ziel); self.assertNotIn("Stadtbank Kontokorrent", ziel)        # into an offline account only
+                pg.evaluate(pick, ["#counters .b-ziel", "Kapitalkonto B"]); self.assertIn("Kapitalkonto B", pg.inner_text("#counters .item summary .r-target"))
+                pg.select_option("#counters .b-richtung", "in"); pg.select_option("#counters .c-rmode", "all")
+                pg.click("#save-rules")
+                cs = stored(pg, lambda: store.load("config.json")["counter_bookings"])
+                self.assertEqual([(c["account"].split(" | ")[0], c["target"].split(" | ")[0], c["ibans"], c["direction"], c["from_date"]) for c in cs],
+                                 [(F.uid("ga.kk"), F.uid("ga.kap.b"), ["DE02100100100006820101", "DE02100100100006820102"], "in", "all")])
+                until(pg, "/aktuell|gegengebucht|offen/.test((document.querySelector('#counters .item summary .r-pv') || {}).textContent || '')", 8)
+                pg.click("#counters .item summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#counters .item').open"))
+                pg.click("#counters .item summary .r-name"); pg.click("#counters .item .del")
                 pg.click("#mirrors .gk-row .gk-del")
                 pg.fill(".co-card .c-sw", "1")
                 pg.keyboard.press("Meta+s")                                     # ⌘S saves
-                stored(pg, lambda: store.load("config.json")["companies"][0]["threshold"] == 1 and store.load("config.json")["account_mirrors"] == [])   # the mirror removed again
+                stored(pg, lambda: store.load("config.json")["companies"][0]["threshold"] == 1 and store.load("config.json")["account_mirrors"] == []
+                       and store.load("config.json")["counter_bookings"] == [])   # the mirror and the counter booking removed again
                 until(pg, "document.querySelector('#save-rules').disabled && document.querySelector('#findings').innerText.includes('Gespeichert')")
                 # Sync: online or offline per account as a menu; offline accounts recognised as "Offline-Konto"
                 self.assertFalse(pg.evaluate("DIRTY.on"))

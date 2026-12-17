@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import program  # noqa: E402
 
 from model import Ledger, accounts_from_export, tx_from_export  # noqa: E402
-from rules import MIRROR_MOVED_DAYS, MIRROR_TAG, MIRROR_WAIT_DAYS, Seen, bkey, plan_loan, plan_all  # noqa: E402
+from rules import COUNTER_TAG, MIRROR_MOVED_DAYS, MIRROR_TAG, MIRROR_WAIT_DAYS, Seen, bkey, plan_loan, plan_all  # noqa: E402
 from rules import mirrors as rules_mirrors  # noqa: E402
 import fixtures as F  # noqa: E402
 
@@ -2758,6 +2758,311 @@ class MirrorTests(unittest.TestCase):
         written = done.without_planned(keep=[p.key for p in res.proposals])
         again = plan_all(written.fork(), self.cfg(), self.today)
         self.assertEqual((again.proposals, again.warnings, gap(again)), ([], [], [0.0]))
+
+
+class CounterTests(unittest.TestCase):
+    """Counter bookings ("Gegenbuchungen"): a payment of one account with one of the other side's IBANs gets its counter booking
+    in an offline account -- the opposite amount on its day, its mark #kontor-gb-<payment> -- only ever proposed, never booked
+    on its own; one in the target already (by its mark, by hand, mirrored there) is enough. Both ends of a payment between two
+    areas with a counter rule each and a mirror between the two targets: the one approved is mirrored, the other's proposal goes."""
+    today = date(2026, 11, 4)
+    GIRO, KK = "DE02120300000000202051", "DE02701500000000594938"          # Hausbank Giro (yours), Beta's Kontokorrent
+    PARTNER = ["DE02100100100006820101", "DE02100100100006820102"]          # your partner's two accounts (not in MoneyMoney)
+
+    @staticmethod
+    def ref(key, name):
+        return F.uid(key) + " | " + name
+
+    def mine_priv(self, **over):
+        return dict({"account": self.ref("priv.giro", "Hausbank Giro"), "ibans": [self.KK], "target": self.ref("priv.bet.gb", "Beteiligung an Beta GbR"),
+                     "direction": "both", "from_date": "2026-01-01"}, **over)
+
+    def mine_gb(self, **over):
+        return dict({"account": self.ref("gb.kk", "Stadtbank Kontokorrent"), "ibans": [self.GIRO], "target": self.ref("gb.kap.a", "Kapitalkonto A"),
+                     "direction": "both", "from_date": "2026-01-01"}, **over)
+
+    def partner(self, **over):
+        return dict({"account": self.ref("gb.kk", "Stadtbank Kontokorrent"), "ibans": ["de02 1001 0010 0006 8201 01", self.PARTNER[1]],
+                     "target": self.ref("gb.kap.b", "Kapitalkonto B"), "direction": "both", "from_date": "2026-01-01"}, **over)
+
+    def cfg(self, counters, mirror=False, **over):
+        extra = {"account_mirrors": [{"a": self.ref("priv.bet.gb", "Beteiligung an Beta GbR"), "b": self.ref("gb.kap.a", "Kapitalkonto A"),
+                                      "from_date": "2026-01-01"}]} if mirror else {}
+        return company_cfg(companies=[], counter_bookings=counters, **dict(extra, **over))
+
+    @staticmethod
+    def read_back(*props):
+        """Proposals as MoneyMoney has them once written and read again: transactions with numbers of their own."""
+        out = []
+        for p in props:
+            d = F.tx("priv.giro", p.booking_date, p.amount, p.payee, p.purpose, p.category)
+            d["accountUuid"] = p.account_uuid
+            out.append(d)
+        return out
+
+    def paid(self, out_day=date(2026, 9, 30), in_day=date(2026, 10, 2), amount=4000.0):
+        """A transfer from your Giro to Beta's Kontokorrent: money out on one day, in on the other."""
+        return [F.tx("priv.giro", out_day, -amount, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", in_day, amount, "Ich", "Einlage", "", self.GIRO)]
+
+    @staticmethod
+    def rows(res):
+        return sorted((p.kind, p.account_uuid, p.booking_date, p.amount) for p in res.proposals)
+
+    def test_a_partners_payments_get_their_counter_booking(self):
+        """Contribution and withdrawal of your partner (two IBANs, typed with blanks and small letters): each its counter booking
+        in his capital account, its text and the payment's counterparty; another IBAN or a payment before "Buchen ab": none.
+        Kontor's mark in the text the sender wrote does not make a payment one of Kontor's bookings: its counter booking too,
+        without that mark. Direction in or out: only those. "all": also the older ones."""
+        txs = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage Q4", "", self.PARTNER[0]),
+               F.tx("gb.kk", date(2026, 10, 15), -1200.0, "Hanna Beispiel", "Entnahme", "", self.PARTNER[1]),
+               F.tx("gb.kk", date(2026, 10, 16), 300.0, "Mieter", "Miete", "", "DE02300209000106531065"),
+               F.tx("gb.kk", date(2025, 12, 30), 50.0, "Hanna Beispiel", "alt", "", self.PARTNER[0]),
+               F.tx("gb.kk", date(2026, 10, 20), 70.0, "Hanna Beispiel", "Erstattung · #kontor-gk-1", "", self.PARTNER[0])]
+        led = booked_ledger(txs)
+        res = plan_all(led, self.cfg([self.partner()]), self.today)
+        kb = F.uid("gb.kap.b")
+        self.assertEqual(self.rows(res), [("counter", kb, date(2026, 10, 1), -5000.0), ("counter", kb, date(2026, 10, 15), 1200.0),
+                                          ("counter", kb, date(2026, 10, 20), -70.0)])
+        last = max(res.proposals, key=lambda p: p.booking_date)
+        self.assertEqual(last.purpose, "Erstattung · Gegenbuchung zu Stadtbank Kontokorrent · " + COUNTER_TAG + str(txs[4]["id"]))
+        first = min(res.proposals, key=lambda p: p.booking_date)
+        self.assertEqual(first.tag, COUNTER_TAG + str(txs[0]["id"])); self.assertEqual(first.payee, "Hanna Beispiel")
+        self.assertEqual(first.purpose, "Einlage Q4 · Gegenbuchung zu Stadtbank Kontokorrent · " + first.tag)
+        self.assertEqual(res.warnings, [])
+        self.assertEqual([(p["kind"], p["open"], p["done"]) for p in res.preview], [("counter", 3, 0)])
+        for way, want in (("in", [5000.0, 70.0]), ("out", [-1200.0])):
+            got = plan_all(booked_ledger(txs), self.cfg([self.partner(direction=way)]), self.today)
+            self.assertEqual([-p.amount for p in got.proposals], want, way)
+        got = plan_all(booked_ledger(txs), self.cfg([self.partner(from_date="all")]), self.today)
+        self.assertEqual(sorted(p.booking_date for p in got.proposals), [date(2025, 12, 30), date(2026, 10, 1), date(2026, 10, 15), date(2026, 10, 20)])
+        # with its category; "Don't book" one: only the others
+        got = plan_all(booked_ledger(txs), self.cfg([self.partner(category="Einlagen")], not_book=[{"key": first.key}]), self.today)
+        self.assertEqual([(p.amount, p.category) for p in got.proposals], [(1200.0, "Einlagen"), (-70.0, "Einlagen")])
+
+    def test_never_booked_on_its_own(self):
+        """Booking fully automatically books what is new -- never a counter booking: planned with auto, nothing (it waits for your
+        approval; the plan without auto shows it); as run_once decides it (wanted), a counter booking is never one it books."""
+        txs = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0])]
+        seen = Seen(min(t["id"] for t in txs) - 1, date(2026, 9, 30))
+        auto = plan_all(booked_ledger(txs), self.cfg([self.partner()]), self.today, seen=seen, auto=True)
+        self.assertEqual(auto.proposals, []); self.assertEqual(auto.preview[0]["open"], 1)
+        shown = plan_all(booked_ledger(txs), self.cfg([self.partner()]), self.today, seen=seen)
+        self.assertEqual([(p.kind, p.retro, p.note) for p in shown.proposals], [("counter", False, "")])        # new, no note -- and still not booked
+        import inspect
+        import core
+        self.assertIn('p.kind != "counter"', inspect.getsource(core.run_once))
+
+    def test_what_has_its_counter_booking(self):
+        """By its mark (written: kept until read back, then with its number), by hand up to COUNTER_DAYS away (the nearest, each
+        booking for one payment only), not further; Kontor's mark changed there, gone, twice: a note, nothing proposed again."""
+        pay = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0]),
+               F.tx("gb.kk", date(2026, 10, 8), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0])]
+        cfg = self.cfg([self.partner()])
+        led = booked_ledger(pay)
+        res = plan_all(led, cfg, self.today)
+        self.assertEqual(len(res.proposals), 2)
+        written = led.without_planned(keep=[p.key for p in res.proposals])
+        again = plan_all(written.fork(), cfg, self.today)
+        self.assertEqual((again.proposals, again.warnings, again.preview[0]["done"]), ([], [], 2))
+        back = self.read_back(*res.proposals)
+        again = plan_all(booked_ledger(pay + back), cfg, self.today)
+        self.assertEqual((again.proposals, again.warnings), ([], []))
+        # by hand: one booking 3 days after the first covers one payment (the nearest), the other is proposed
+        hand = [F.tx("gb.kap.b", date(2026, 10, 4), -5000.0, "Hanna", "Einlage von Hand")]
+        got = plan_all(booked_ledger(pay + hand), cfg, self.today)
+        self.assertEqual([p.booking_date for p in got.proposals], [date(2026, 10, 8)]); self.assertEqual(got.preview[0]["done"], 1)
+        far = [F.tx("gb.kap.b", date(2026, 9, 22), -5000.0, "Hanna", "zu früh")]             # 9 days before: another one
+        self.assertEqual(len(plan_all(booked_ledger(pay + far), cfg, self.today).proposals), 2)
+        other = [F.tx("gb.kap.b", date(2026, 10, 2), -4999.0, "Hanna", "anderer Betrag")]
+        self.assertEqual(len(plan_all(booked_ledger(pay + other), cfg, self.today).proposals), 2)
+        # changed in MoneyMoney (another amount), its payment gone, twice: said -- nothing proposed again
+        import i18n
+        first = min(res.proposals, key=lambda p: p.booking_date)
+        changed = self.read_back(*res.proposals)
+        for d in changed:
+            if first.tag in d["purpose"]:
+                d["amount"] = -4999.0
+        got = plan_all(booked_ledger(pay + changed), cfg, self.today)
+        self.assertEqual(got.proposals, [])
+        self.assertEqual(got.warnings, [i18n.tr("s_gb_geaendert") % ("Kapitalkonto B", "01.10.2026", "-4.999,00 €", "Stadtbank Kontokorrent", "01.10.2026", "5.000,00 €")])
+        got = plan_all(booked_ledger(pay[1:] + back), cfg, self.today)
+        self.assertEqual(got.proposals, [])
+        self.assertEqual(got.warnings, [i18n.tr("s_gb_original_weg") % ("Kapitalkonto B", "01.10.2026", "-5.000,00 €")])
+        twice = back + self.read_back(first)
+        got = plan_all(booked_ledger(pay + twice), cfg, self.today)
+        self.assertEqual(got.proposals, [])
+        self.assertEqual(got.warnings, [i18n.tr("s_gb_doppelt") % ("Kapitalkonto B", "01.10.2026", "-5.000,00 €")])
+
+    def test_two_rules_never_twice(self):
+        """Two rules of one account with the same IBAN into the same target (check_config says it): one proposal per payment;
+        a booking by hand serves one payment of one rule only."""
+        pay = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0]),
+               F.tx("gb.kk", date(2026, 10, 2), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[1])]
+        both = [self.partner(ibans=[self.PARTNER[0]]), self.partner(ibans=self.PARTNER)]
+        res = plan_all(booked_ledger(pay), self.cfg(both), self.today)
+        self.assertEqual(len(res.proposals), 2); self.assertEqual(len({p.key for p in res.proposals}), 2)
+        hand = [F.tx("gb.kap.b", date(2026, 10, 1), -5000.0, "Hanna", "von Hand")]
+        res = plan_all(booked_ledger(pay + hand), self.cfg(both), self.today)
+        self.assertEqual([p.booking_date for p in res.proposals], [date(2026, 10, 2)])
+
+    def test_approved_on_one_side_the_mirror_brings_the_other(self):
+        """Your transfer from your Giro to the company: a counter rule on each end (your stake privately, your capital account in
+        the company) and a mirror between the two targets. Both proposed; one approved -- written, it is held to the balances
+        (no note) and the other still waits until it is read back; then the mirror brings it (on the day the money came in
+        there) and the other proposal goes -- also booking fully automatically, where the mirror books on its own. Either side
+        first; both approved at once: the mirror pairs them as the two ends of the transfer. Each time: the balances add up."""
+        txs = self.paid()
+        cfg = self.cfg([self.mine_priv(), self.mine_gb()], mirror=True)
+        pb, ka = F.uid("priv.bet.gb"), F.uid("gb.kap.a")
+        res = plan_all(booked_ledger(txs), cfg, self.today)
+        self.assertEqual(self.rows(res), sorted([("counter", pb, date(2026, 9, 30), 4000.0), ("counter", ka, date(2026, 10, 2), -4000.0)]))
+        self.assertEqual(res.warnings, [])
+        gap = lambda r: [p["gap"] for p in r.preview if p["kind"] == "mirror"]
+        mine = {p.account_uuid: p for p in res.proposals}
+        for first, other, mirrored in ((pb, ka, (ka, date(2026, 10, 2), -4000.0)), (ka, pb, (pb, date(2026, 9, 30), 4000.0))):
+            app = mine[first]
+            # the approving run: the other held, this one written
+            held = plan_all(booked_ledger(txs), cfg, self.today, hold={mine[other].key})
+            self.assertEqual([p.key for p in held.proposals], [app.key])
+            written = booked_ledger(txs).without_planned()
+            written.post(app.account_uuid, app.booking_date, app.amount, app.payee, app.purpose)
+            written = written.without_planned(keep=[app.key])
+            left = plan_all(written.fork(), cfg, self.today)
+            self.assertEqual([p.key for p in left.proposals], [mine[other].key]); self.assertEqual(left.warnings, []); self.assertEqual(gap(left), [0.0])
+            # read back: the mirror brings the other side, the other counter booking goes
+            seen = Seen(max(t["id"] for t in txs), self.today)
+            back = txs + self.read_back(app)
+            for auto in (False, True):
+                got = plan_all(booked_ledger(back), cfg, self.today, seen=seen, auto=auto)
+                self.assertEqual([(p.kind, p.account_uuid, p.booking_date, p.amount) for p in got.proposals], [("mirror",) + mirrored], auto)
+                self.assertEqual(got.warnings, []); self.assertEqual(gap(got), [0.0])
+                self.assertEqual([p["done"] for p in got.preview if p["kind"] == "counter" and p["target"] == other], [1])
+            done = back + self.read_back(*got.proposals)
+            end = plan_all(booked_ledger(done), cfg, self.today)
+            self.assertEqual((end.proposals, end.warnings, gap(end)), ([], [], [0.0]))
+        # both approved at once: the two ends of one transfer -- a pair for the mirror, nothing more
+        both = txs + self.read_back(*res.proposals)
+        end = plan_all(booked_ledger(both), cfg, self.today)
+        self.assertEqual((end.proposals, end.warnings, gap(end)), ([], [], [0.0]))
+        self.assertEqual([p["paare"] for p in end.preview if p["kind"] == "mirror"], [1])
+
+    def test_the_nearest_payment_takes_the_booking(self):
+        """A booking by hand in the target covers the payment nearest to it -- of all pairs the nearest first, every payment
+        taking part (also one before "Buchen ab" or turned down): none takes the booking that is another's, else one day would
+        get the amount twice and the other none."""
+        kb = F.uid("gb.kap.b")
+        pay = lambda d: F.tx("gb.kk", d, 500.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0])
+        hand = lambda d: F.tx("gb.kap.b", d, -500.0, "Hanna Beispiel", "Einlage von Hand", "")
+        # an older payment (before "Buchen ab") does not take the booking of the newer one
+        txs = [pay(date(2026, 9, 28)), pay(date(2026, 10, 2)), hand(date(2026, 10, 2))]
+        res = plan_all(booked_ledger(txs), self.cfg([self.partner(from_date="2026-10-01")]), self.today)
+        self.assertEqual((self.rows(res), res.preview[0]["open"], res.preview[0]["done"]), ([], 0, 1))
+        # ... nor the newer one the older's: the older has its own, the newer is proposed
+        txs = [pay(date(2026, 9, 28)), hand(date(2026, 9, 28)), pay(date(2026, 10, 2))]
+        res = plan_all(booked_ledger(txs), self.cfg([self.partner(from_date="2026-10-01")]), self.today)
+        self.assertEqual(self.rows(res), [("counter", kb, date(2026, 10, 2), -500.0)])
+        # both counting: the one of 03.10. has its booking, the one of 29.09. is proposed on its own day
+        txs = [pay(date(2026, 9, 29)), pay(date(2026, 10, 3)), hand(date(2026, 10, 3))]
+        res = plan_all(booked_ledger(txs), self.cfg([self.partner()]), self.today)
+        self.assertEqual(self.rows(res), [("counter", kb, date(2026, 9, 29), -500.0)]); self.assertEqual(res.proposals[0].note, "")
+        # turned down: nothing for the other either (it has its booking)
+        res = plan_all(booked_ledger(txs), self.cfg([self.partner()], not_book=[{"key": res.proposals[0].key}]), self.today)
+        self.assertEqual(self.rows(res), [])
+        # the same amount every few days, the bookings by hand a day later each: each its own, the last one proposed
+        txs = [pay(date(2026, 10, d)) for d in (1, 4, 7, 10)] + [hand(date(2026, 10, d)) for d in (2, 5, 8)]
+        res = plan_all(booked_ledger(txs), self.cfg([self.partner()]), self.today)
+        self.assertEqual(self.rows(res), [("counter", kb, date(2026, 10, 10), -500.0)])
+
+    def test_a_payment_entered_anew(self):
+        """MoneyMoney replaced a payment (a new number, the same amount, up to 3 days away): the counter booking of the old one
+        counts for it -- no second proposal, no note. Gone without a new one: a note, nothing proposed (Kontor deletes
+        nothing); one further away is another payment: proposed, and the old counter booking has no payment."""
+        kb = F.uid("gb.kap.b")
+        pay = lambda d: F.tx("gb.kk", d, 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0])
+        old = pay(date(2026, 10, 1))
+        written = self.read_back(*plan_all(booked_ledger([old]), self.cfg([self.partner()]), self.today).proposals)
+        self.assertEqual(len(written), 1)
+        for day in (date(2026, 10, 1), date(2026, 10, 4)):
+            res = plan_all(booked_ledger([pay(day)] + written), self.cfg([self.partner()]), self.today)
+            self.assertEqual((self.rows(res), res.warnings, res.preview[0]["done"]), ([], [], 1), day)
+        res = plan_all(booked_ledger(written), self.cfg([self.partner()]), self.today)
+        self.assertEqual(self.rows(res), []); self.assertEqual(len(res.warnings), 1); self.assertIn("01.10.2026", res.warnings[0])
+        res = plan_all(booked_ledger([pay(date(2026, 10, 9))] + written), self.cfg([self.partner()]), self.today)
+        self.assertEqual(self.rows(res), [("counter", kb, date(2026, 10, 9), -5000.0)])
+        self.assertEqual(len(res.warnings), 1); self.assertIn("01.10.2026", res.warnings[0])
+        # two rules into one target: one note, not one per rule
+        two = [self.partner(ibans=[self.PARTNER[0]], direction="in"), self.partner(ibans=[self.PARTNER[1]])]
+        self.assertEqual(len(plan_all(booked_ledger(written), self.cfg(two), self.today).warnings), 1)
+
+    def test_far_apart_named_at_the_proposal(self):
+        """A booking of the amount in the target that no payment took, more than 7 days away: no counter booking (the money of
+        a weekly payment is the same amount, another one), but the proposal names it to check -- also both ends of your
+        transfer more than 7 days apart, approved on one side and mirrored to the other; further than 31 days: nothing said."""
+        ka, pb = F.uid("gb.kap.a"), F.uid("priv.bet.gb")
+        pay = F.tx("gb.kk", date(2026, 10, 9), 4000.0, "Ich", "Einlage", "", self.GIRO)
+        for day, said in ((date(2026, 10, 1), True), (date(2026, 9, 7), False)):
+            hand = F.tx("gb.kap.a", day, -4000.0, "Ich", "Einlage von Hand", "")
+            res = plan_all(booked_ledger([pay, hand]), self.cfg([self.mine_gb()]), self.today)
+            self.assertEqual(self.rows(res), [("counter", ka, date(2026, 10, 9), -4000.0)])
+            self.assertEqual(day.strftime("%d.%m.%Y") in res.proposals[0].note, said, day)
+        # both ends of a transfer 8 days apart, a counter rule on each and a mirror between: yours approved, the mirror books it
+        # into the GbR; its own proposal stays, naming that booking
+        txs = self.paid(out_day=date(2026, 10, 1), in_day=date(2026, 10, 9))
+        cfg = self.cfg([self.mine_priv(), self.mine_gb()], mirror=True)
+        mine = [p for p in plan_all(booked_ledger(txs), cfg, self.today).proposals if p.account_uuid == pb]
+        back = txs + self.read_back(*mine)
+        got = plan_all(booked_ledger(back), cfg, self.today)
+        mirrored = [p for p in got.proposals if p.kind == "mirror"]
+        self.assertEqual([(p.account_uuid, p.amount) for p in mirrored], [(ka, -4000.0)])
+        back += self.read_back(*mirrored)
+        got = plan_all(booked_ledger(back), cfg, self.today)
+        self.assertEqual(self.rows(got), [("counter", ka, date(2026, 10, 9), -4000.0)])
+        self.assertIn(mirrored[0].booking_date.strftime("%d.%m.%Y"), got.proposals[0].note)
+
+    def test_settings_checked(self):
+        """check_config: an IBAN missing or wrong, the target a bank account or booked by a loan or participation (a mirror's side
+        is fine: that is what they are for), the same account twice, a rule without its accounts, one IBAN in two rules of an
+        account, an IBAN a loan of that account recognises too. merged_config: IBANs as compared (no blanks, capitals), one
+        way of three."""
+        import core
+        import i18n
+        led = booked_ledger([])
+        check = lambda cs, **over: [(f["severity"], f["text"]) for f in core.check_config(led, [], core.merged_config(self.cfg(cs, **over)))
+                                    if f["severity"] != "ok" and "Gegenbuchung" in f["text"]]
+        n = i18n.tr("s_regel_gegenbuchung") % "Stadtbank Kontokorrent"
+        self.assertEqual(check([self.partner()]), [])
+        self.assertEqual(check([self.mine_priv(), self.mine_gb()], mirror=True), [])
+        self.assertEqual(check([self.partner(ibans=[])]), [("error", i18n.tr("s_gb_iban_fehlt") % n)])
+        self.assertEqual(check([self.partner(ibans=["DE02 7015"])]), [("error", i18n.tr("s_gb_keine_iban") % (n, "DE027015"))])
+        self.assertEqual(check([self.partner(target=self.ref("gb.kk", "Stadtbank Kontokorrent"))]),
+                         [("error", i18n.tr("s_s_s_hat_eine_bankanbindung") % (i18n.tr("s_regel_gegenbuchung") % "1", led.accounts[F.uid("gb.kk")].path)),
+                          ("error", i18n.tr("s_gb_selbst") % n)])
+        self.assertEqual(check([{"account": "", "target": self.ref("gb.kap.b", "Kapitalkonto B"), "ibans": self.PARTNER}]), [("error", i18n.tr("s_gb_fehlt") % "1")])
+        loan = self.cfg([self.partner(target=self.ref("ga.vd", "Verkäuferdarlehen"))], loans=[loan_cfg()])
+        self.assertIn(("error", i18n.tr("s_konto_s_mehrfach_ziel") % (led.accounts[F.uid("ga.vd")].path, "Verkäuferdarlehen", n)),
+                      [(f["severity"], f["text"]) for f in core.check_config(led, [], core.merged_config(loan))])
+        stake = company_cfg(counter_bookings=[self.mine_priv(target=self.ref("priv.bet.ga", "Beteiligung an Alpha GbR"))])
+        self.assertIn(i18n.tr("s_konto_s_mehrfach_ziel") % (led.accounts[F.uid("priv.bet.ga")].path, "Alpha GbR", i18n.tr("s_regel_gegenbuchung") % "Hausbank Giro"),
+                      [f["text"] for f in core.check_config(led, [], core.merged_config(stake))])
+        self.assertEqual(check([self.partner(), self.partner(ibans=[self.PARTNER[1]], direction="out", target=self.ref("gb.kap.a", "Kapitalkonto A"))]),
+                         [("error", i18n.tr("s_gb_ueberschneidung") % (n, self.PARTNER[1]))])
+        self.assertEqual(check([self.partner(ibans=[self.PARTNER[0]], direction="in"), self.partner(ibans=[self.PARTNER[0]], direction="out")]), [])
+        lent = self.cfg([self.partner(ibans=[F.SELLER_IBAN])], loans=[loan_cfg(source_accounts=[self.ref("gb.kk", "Stadtbank Kontokorrent")])])
+        self.assertIn(("warning", i18n.tr("s_gb_darlehen") % (n, F.SELLER_IBAN, "Verkäuferdarlehen")),
+                      [(f["severity"], f["text"]) for f in core.check_config(led, [], core.merged_config(lent))])
+        grp = plan_all(booked_ledger([]), self.cfg([self.partner(target=self.ref("priv.liq", "Liquidität"))]), self.today)
+        self.assertEqual(grp.warnings, [i18n.tr("s_s_s_ist_eine_gruppe") % (n, "Liquidität")])          # (the target: named so)
+        # a package added to the rules ("Ergänzen"): the same account into the same target is the same rule, the others stay
+        cur = core.merged_config(self.cfg([self.partner(), self.mine_gb()]))
+        pkg = core.export_package(core.merged_config(self.cfg([])), "Test", ledger=led)
+        self.assertEqual(len(core.import_package(cur, pkg, led, "merge")[0]["counter_bookings"]), 2)
+        pkg = core.export_package(core.merged_config(self.cfg([self.partner(direction="in"), self.mine_priv()])), "Test", ledger=led)
+        got = core.import_package(cur, pkg, led, "merge")[0]["counter_bookings"]
+        self.assertEqual([(c["account"].split(" | ")[0], c["target"].split(" | ")[0], c["direction"]) for c in got],
+                         [(F.uid("gb.kk"), F.uid("gb.kap.b"), "in"), (F.uid("gb.kk"), F.uid("gb.kap.a"), "both"), (F.uid("priv.giro"), F.uid("priv.bet.gb"), "both")])
+        got = core.merged_config({"counter_bookings": [dict(self.partner(), direction="quer", ibans=["de02 1001 0010 0006 8201 01", 7, ""]), "kaputt"]})
+        self.assertEqual(got["counter_bookings"], [{"account": self.partner()["account"], "target": self.partner()["target"], "ibans": [self.PARTNER[0]],
+                                                    "direction": "both", "from_date": "2026-01-01"}])
 
 
 class CapitalAccountRoleTests(unittest.TestCase):

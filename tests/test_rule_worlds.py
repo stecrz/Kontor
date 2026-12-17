@@ -1284,5 +1284,185 @@ class WideTransferTruth(TransferTruth):
     test_random_transfer_truth = test_random_cautious_transfer_truth = None
 
 
+class CounterWorlds(unittest.TestCase):
+    """Counter bookings with the truth known: transfers between your Giro and Beta's Kontokorrent (both ends, a counter rule on
+    each and an account mirror between the two targets), your partner's contributions and withdrawals (two IBANs, a rule of
+    their own), strangers' payments in between; round by round some of what is proposed approved in any order, sometimes
+    booking fully automatically. Checked: a booking fully automatic never a counter booking; what is approved is booked as
+    proposed; at the end nothing proposed, no note, every transfer once in each capital account and every partner payment
+    once in theirs (the opposite amount), the mirror's balances add up to nothing."""
+    GIRO, KK = "DE02120300000000202051", "DE02701500000000594938"
+    PARTNER = ["DE02100100100006820101", "DE02100100100006820102"]
+    today = date(2026, 12, 20)
+
+    def world(self, rnd):
+        base = date(2026, 9, 1)
+        txs, mine, theirs = [], [], []
+        amounts = rnd.sample(range(10000, 900000), 12)              # cents, each its own: which booking is whose stays clear
+        for i in range(rnd.randint(1, 5)):
+            x = amounts.pop() / 100.0
+            inward = rnd.random() < 0.6
+            src, dst = ("priv.giro", "gb.kk") if inward else ("gb.kk", "priv.giro")
+            d0 = base + timedelta(days=rnd.randint(0, 60))
+            dc = d0 + timedelta(days=rnd.choice([0, 1, 1, 2, 3]))
+            txs.append(F.tx(src, d0, -x, "Beta GbR" if inward else "Ich", "Einlage %d" % i if inward else "Entnahme %d" % i, "", self.KK if inward else self.GIRO))
+            txs.append(F.tx(dst, dc, x, "Ich" if inward else "Beta GbR", "Einlage %d" % i if inward else "Entnahme %d" % i, "", self.GIRO if inward else self.KK))
+            mine.append(x if inward else -x)                         # into your stake (+: you put money in)
+        for i in range(rnd.randint(0, 4)):
+            x = amounts.pop() / 100.0 * (1 if rnd.random() < 0.6 else -1)
+            txs.append(F.tx("gb.kk", base + timedelta(days=rnd.randint(0, 60)), x, "Hanna Beispiel", "Partner %d" % i, "", rnd.choice(self.PARTNER)))
+            theirs.append(x)
+        for i in range(rnd.randint(0, 3)):
+            txs.append(F.tx("gb.kk", base + timedelta(days=rnd.randint(0, 60)), amounts.pop() / 100.0, "Fremde GmbH", "Rechnung", "", F.SELLER_IBAN))
+        ref = lambda k, n: F.uid(k) + " | " + n
+        start = rnd.choice(["all", "2026-01-01"])
+        counters = [{"account": ref("priv.giro", "Hausbank Giro"), "ibans": [self.KK], "target": ref("priv.bet.gb", "Beteiligung an Beta GbR"), "from_date": start},
+                    {"account": ref("gb.kk", "Stadtbank Kontokorrent"), "ibans": [self.GIRO], "target": ref("gb.kap.a", "Kapitalkonto A"), "from_date": start},
+                    {"account": ref("gb.kk", "Stadtbank Kontokorrent"), "ibans": [p.lower() for p in self.PARTNER], "target": ref("gb.kap.b", "Kapitalkonto B"),
+                     "from_date": start}]
+        rnd.shuffle(counters)
+        import test_rules as TR
+        cfg = TR.company_cfg(companies=[], counter_bookings=counters, account_mirrors=[
+            {"a": ref("priv.bet.gb", "Beteiligung an Beta GbR"), "b": ref("gb.kap.a", "Kapitalkonto A"), "from_date": start}])
+        return txs, mine, theirs, cfg
+
+    def check(self, seed):
+        import test_rules as TR
+        rnd = random.Random(seed)
+        txs, mine, theirs, cfg = self.world(rnd)
+        cfg = core.merged_config(cfg)
+        where = "seed %d" % seed
+
+        def read_back(props):
+            for p in props:
+                d = F.tx("priv.giro", p.booking_date, p.amount, p.payee, p.purpose, p.category)
+                d["accountUuid"] = p.account_uuid
+                txs.append(d)
+        for _ in range(30):
+            top = max(t["id"] for t in txs)
+            res = rules.plan_all(TR.booked_ledger(txs), cfg, self.today)
+            self.assertEqual([p.note for p in res.proposals if p.note], [], where)
+            if not res.proposals:
+                break
+            if rnd.random() < 0.3:                   # booking fully automatically: only what is new -- never a counter booking
+                seen = rules.Seen(rnd.randint(min(t["id"] for t in txs) - 1, top), self.today)
+                auto = rules.plan_all(TR.booked_ledger(txs), cfg, self.today, seen=seen, auto=True).proposals
+                self.assertEqual([p.kind for p in auto if p.kind == "counter"], [], where)
+                read_back([p for p in auto if not p.retro and not p.note])
+                continue
+            pick = [p for p in res.proposals if rnd.random() < 0.5] or [rnd.choice(res.proposals)]
+            keys = {p.key for p in pick}
+            hold = {p.key for p in res.proposals} - keys
+            for _ in range(8):                       # as run_once: what is not approved is held, until nothing more follows (a
+                held = rules.plan_all(TR.booked_ledger(txs), cfg, self.today, hold=hold)       # counter booking a held mirror
+                more = {p.key for p in held.proposals} - keys - hold                           # booking covered comes back)
+                if not more:
+                    break
+                hold |= more
+            got = {p.key: p for p in held.proposals}
+            self.assertEqual(sorted(keys), sorted(got), where)                     # approved: as proposed
+            for p in pick:
+                self.assertEqual((got[p.key].amount, got[p.key].booking_date), (p.amount, p.booking_date), where)
+            read_back([got[k] for k in sorted(keys)])
+        else:
+            self.fail("%s: still proposing after 30 rounds" % where)
+        end = rules.plan_all(TR.booked_ledger(txs), cfg, self.today)
+        self.assertEqual((end.proposals, end.warnings), ([], []), where)
+        self.assertEqual([p["gap"] for p in end.preview if p["kind"] == "mirror"], [0.0], where)
+        led = TR.booked_ledger(txs)
+        booked = lambda key: Counter(round(t.amount, 2) for t in led.transactions(F.uid(key)))
+        stake, cap_a, cap_b = booked("priv.bet.gb"), booked("gb.kap.a"), booked("gb.kap.b")
+        self.assertEqual(stake, Counter(round(x, 2) for x in mine), where)                 # each transfer once on each side
+        self.assertEqual(cap_a, Counter(round(-x, 2) for x in mine), where)
+        self.assertEqual(cap_b, Counter(round(-x, 2) for x in theirs), where)              # each partner payment once
+
+    def test_random_counter_worlds(self):
+        for seed in F.fuzz_seeds("Gegenbuchungen"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.check(seed)
+
+    def partner_world(self, rnd):
+        """Your partner's payments only, with what makes it hard: the same amounts again (at least 12 days apart -- closer, which
+        booking is whose could not be told), some booked by hand in his capital account (on the day or up to 2 days later),
+        "Buchen ab" amid them; his payments as truth, each with its fate: counted or older, by hand, turned down (by you, when
+        proposed), replaced by MoneyMoney (a new number, up to 3 days away) or deleted once its counter booking is there."""
+        base = date(2026, 9, 1)
+        pool = {c: rnd.choice((1, -1)) for c in rnd.sample(range(10000, 900000), rnd.randint(1, 3))}
+        pays = []
+        for _ in range(rnd.randint(2, 9)):
+            c = rnd.choice(list(pool))
+            for _ in range(20):
+                d = base + timedelta(days=rnd.randint(0, 90))
+                if all(abs((d - q["day"]).days) >= 12 for q in pays if q["cents"] == c):
+                    pays.append({"cents": c, "x": pool[c] * c / 100.0, "day": d})
+                    break
+        start = rnd.choice(["all", None]) or (base + timedelta(days=rnd.randint(0, 90))).isoformat()
+        txs = []
+        for q in pays:
+            q["counts"] = start == "all" or q["day"].isoformat() >= start
+            q["hand"] = rnd.random() < 0.3
+            q["down"] = q["counts"] and not q["hand"] and rnd.random() < 0.2
+            q["gone"] = False
+            t = F.tx("gb.kk", q["day"], q["x"], "Hanna Beispiel", "Partner", "", rnd.choice(self.PARTNER)); txs.append(t); q["id"] = t["id"]
+            if q["hand"]:
+                txs.append(F.tx("gb.kap.b", q["day"] + timedelta(days=rnd.choice([0, 0, 1, 2])), -q["x"], "Hanna Beispiel", "von Hand"))
+        import test_rules as TR
+        ref = lambda k, n: F.uid(k) + " | " + n
+        cfg = TR.company_cfg(companies=[], counter_bookings=[{"account": ref("gb.kk", "Stadtbank Kontokorrent"), "ibans": [p.lower() for p in self.PARTNER],
+                                                              "target": ref("gb.kap.b", "Kapitalkonto B"), "from_date": start}])
+        return txs, pays, cfg
+
+    def check_partner(self, seed):
+        import test_rules as TR
+        rnd = random.Random(seed)
+        txs, pays, cfg = self.partner_world(rnd)
+        cfg = core.merged_config(cfg); cfg["not_book"] = []
+        where = "seed %d" % seed
+        kb = F.uid("gb.kap.b")
+        marked = lambda q: any(t["accountUuid"] == kb and rules.COUNTER_TAG + str(q["id"]) in (t.get("purpose") or "") for t in txs)
+        for _ in range(30):
+            # MoneyMoney: a payment with its counter booking entered anew (a new number) or deleted
+            for q in pays:
+                if not q["gone"] and marked(q) and rnd.random() < 0.15:
+                    t = next(t for t in txs if t["id"] == q["id"]); txs.remove(t)
+                    if rnd.random() < 0.7:
+                        q["day"] += timedelta(days=rnd.choice([0, 0, 1, 3]))
+                        n = F.tx("gb.kk", q["day"], q["x"], "Hanna Beispiel", "Partner", "", t["accountNumber"])
+                        txs.append(n); q["id"] = n["id"]
+                    else:
+                        q["gone"] = True
+            res = rules.plan_all(TR.booked_ledger(txs), cfg, self.today)
+            self.assertEqual([p.note for p in res.proposals if p.note], [], where)
+            self.assertEqual([p.kind for p in rules.plan_all(TR.booked_ledger(txs), cfg, self.today, seen=rules.Seen(0, self.today), auto=True).proposals
+                              if p.kind == "counter"], [], where)                 # booking fully automatically: never
+            by_tag = {p.tag: p for p in res.proposals}
+            down = [by_tag.pop(rules.COUNTER_TAG + str(q["id"])) for q in pays if q["down"] and rules.COUNTER_TAG + str(q["id"]) in by_tag]
+            cfg["not_book"] += [{"key": p.key} for p in down]                     # "Don't book": the ones you never want
+            if not by_tag:
+                if not down:
+                    break
+                continue
+            pick = [p for p in by_tag.values() if rnd.random() < 0.5] or [rnd.choice(list(by_tag.values()))]
+            keys = {p.key for p in pick}
+            held = rules.plan_all(TR.booked_ledger(txs), cfg, self.today, hold={p.key for p in by_tag.values()} - keys)
+            got = {p.key: p for p in held.proposals}
+            self.assertEqual(sorted(keys), sorted(got), where)
+            for p in sorted(pick, key=lambda p: p.key):
+                self.assertEqual((got[p.key].amount, got[p.key].booking_date), (p.amount, p.booking_date), where)
+                d = F.tx("priv.giro", p.booking_date, p.amount, p.payee, p.purpose, p.category); d["accountUuid"] = p.account_uuid; txs.append(d)
+        else:
+            self.fail("%s: still proposing after 30 rounds" % where)
+        end = rules.plan_all(TR.booked_ledger(txs), cfg, self.today)
+        self.assertEqual(end.proposals, [], where)
+        self.assertEqual(len(end.warnings), sum(q["gone"] for q in pays), (where, end.warnings))           # a deleted payment: said
+        want = Counter(round(-q["x"], 2) for q in pays if q["hand"] or (q["counts"] and not q["down"]))
+        self.assertEqual(Counter(round(t.amount, 2) for t in TR.booked_ledger(txs).transactions(kb)), want, where)   # each once
+
+    def test_random_partner_worlds(self):
+        for seed in F.fuzz_seeds("Gegenbuchungen des Partners"):
+            with self.subTest(seed=seed), F.case(seed):
+                self.check_partner(seed)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

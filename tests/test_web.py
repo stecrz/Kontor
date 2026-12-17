@@ -2872,16 +2872,20 @@ class Privacy(unittest.TestCase):
                        "booking": {"counterparty": "Hildegard Sommerfeld", "category_interest": "Zinsen Tantendarlehen", "repayment_text": "Tilgung {date} · Vertrag VTR7Q2K9 · {tag}"},
                        "interest": {"base_override": {"2026": 118300}}}],
             "companies": [{"area": "b1", "participation": "u6 | Anteil Nordlicht", "counterparty": "Nordlicht Beteiligungen", "category": "Wertanpassung Polarstern"}],
-            "account_mirrors": [{"a": "u8 | Treuhand Tannenhof", "b": "u9 | Mietkonto Lindenweg", "from_date": "2026-01-01", "category": "Spiegelung Seerose"}]})
-        loan, mirror = cfg["loans"][0], cfg["account_mirrors"][0]
+            "account_mirrors": [{"a": "u8 | Treuhand Tannenhof", "b": "u9 | Mietkonto Lindenweg", "from_date": "2026-01-01", "category": "Spiegelung Seerose"}],
+            "counter_bookings": [{"account": "u3 | Konto Wiesengrund GbR", "target": "u4 | Kapital Fliederbusch", "ibans": ["de02 1001 0010 0006 8201 01"],
+                                  "category": "Einlage Ahornhain"}]})
+        loan, mirror, counter = cfg["loans"][0], cfg["account_mirrors"][0], cfg["counter_bookings"][0]
+        self.assertEqual(counter["ibans"], ["DE02100100100006820101"])
         self.assertEqual((loan["booking"]["counterparty"], loan["detection"]["text_contains"][0], mirror["a"], mirror["b"]),
                          ("Hildegard Sommerfeld", "Abschlag Quittenhain", "u8 | Treuhand Tannenhof", "u9 | Mietkonto Lindenweg"))       # (as Kontor keeps them)
         idx = W.own_index(None, cfg, {})
         for q in ("Hildegard Sommerfeld", "Bonität Hildegard Sommerfeld", "Treuhand Tannenhof", "Tannenhof", "Mietkonto Lindenweg", "Lindenweg", "Abschlag Quittenhain",
                   "Vertrag SF-2291X", "2291X", "Sonderzahlung Birkenmoor", "Zinsen Tantendarlehen", "Nordlicht Beteiligungen", "Wertanpassung Polarstern", "Spiegelung Seerose",
-                  "Erlengrund", "Zinsbasis 118300", "Vertrag VTR7Q2K9"):
+                  "Erlengrund", "Zinsbasis 118300", "Vertrag VTR7Q2K9", "Konto Wiesengrund GbR", "Wiesengrund", "Kapital Fliederbusch", "Einlage Ahornhain"):
             self.assertTrue(W.privacy_problem(q, idx), q)
         self.assertIn("DE02120300000000202051", idx["ibans"])
+        self.assertIn("DE02100100100006820101", idx["ibans"])           # a counter booking's IBANs (Gegenbuchungen)
         for q in ("Hildegard von Bingen", "Sommerfeld Physiker", "Abschlag Stromrechnung", "Sonderzahlung Steuer"):       # a counterparty as a whole, never word by word
             self.assertEqual(W.privacy_problem(q, idx), "", q)
 

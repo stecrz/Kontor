@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_CONFIG: Dict[str, Any] = {
     "dry_run": True,
     "schedule": {"interval_minutes": 30, "automatic": True, "full_read_days": 30},
-    "loans": [], "companies": [], "account_mirrors": [],
+    "loans": [], "companies": [], "account_mirrors": [], "counter_bookings": [],
     "assign_without": None,        # areas whose transactions you do not categorise (their ids): left out under Kategorisieren;
                                    # None: not chosen yet -- all but the private areas (assign_skipped)
     "assign_from": None,           # Kategorisieren lists and counts transactions booked from this day (ISO); "": no start;
@@ -68,6 +68,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 # Felder mit Kontoreferenzen in Listen (fuer Pakete und Pruefung)
 REF_FIELDS = [
     ("loans", "loan_account"), ("loans", "source_accounts"), ("companies", "participation"),
+    ("counter_bookings", "account"), ("counter_bookings", "target"),
     ("investments", "accounts"), ("investments", "loans"), ("real_estate", "accounts"), ("real_estate", "loans"),
 ]
 
@@ -263,6 +264,13 @@ def _shape(cfg: dict) -> dict:
         cfg["account_mirrors"] = [dict({"a": text(m.get("a")), "b": text(m.get("b")), "from_date": text(m.get("from_date"))},
                                      **{f: text(m[f]) for f in ("category",) if text(m.get(f))}, **({"review": True} if m.get("review") is True else {}))
                                   for m in dicts(cfg["account_mirrors"])]
+    if "counter_bookings" in cfg:                       # IBANs as Kontor compares them (no spaces, capitals); one way of the three
+        cfg["counter_bookings"] = [dict({"account": text(c.get("account")), "target": text(c.get("target")),
+                                         "ibans": [rules.norm_iban(x) for x in texts(c.get("ibans")) if rules.norm_iban(x)],
+                                         "direction": c["direction"] if c.get("direction") in rules.COUNTER_DIRECTIONS else "both",
+                                         "from_date": text(c.get("from_date"))},
+                                        **{f: text(c[f]) for f in ("category",) if text(c.get(f))}, **({"review": True} if c.get("review") is True else {}))
+                                   for c in dicts(cfg["counter_bookings"])]
     for sec in ("loans", "companies"):                  # a rule from the assistant not confirmed yet (rules._review): only ever True
         for r in cfg.get(sec) or []:
             if r.get("review") is not True:
@@ -414,7 +422,8 @@ def earliest_needed(config: dict, today: date) -> date:
             start = min(start, date(ab.year - 1, 1, 1))
         except Exception:
             pass
-    for ab in [(g or {}).get("retroactive_from") for g in config.get("companies", []) or []] + [m["from_date"] for m in rules.mirrors(config)]:
+    for ab in [(g or {}).get("retroactive_from") for g in config.get("companies", []) or []] + [m["from_date"] for m in rules.mirrors(config)] \
+            + [c["from_date"] for c in rules.counters(config)]:
         rs = parse_start(ab)
         if rs == "all":
             start = min(start, date(2000, 1, 1))
@@ -1151,6 +1160,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
     for x, ix in in_mirrors.values():
         if len(ix) > 1:
             add("error", tr("s_spiegel_mehrfach") % (x.name, len(ix)))
+    pre_mirror = set(used)
     for i, m in enumerate(rules.mirrors(config)):
         label = tr("s_regel_gegenkonto") % str(i + 1)
         a = ref(label, m["a"], group_ok=False)
@@ -1176,6 +1186,69 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         for x in (a, q):
             if x.uuid in with_stake and roles.get(x.uuid) in rules.VALUE_OFF:
                 add("warning", tr("s_s_doppelt_gezaehlt") % (with_stake[x.uuid], x.name))
+    # counter bookings: into an offline account no loan or participation books (a mirror's side may be one: that is what they
+    # are for), with the other side's IBANs -- each in one rule of an account only (else a payment gets two counter bookings),
+    # none a loan of that account recognises too (booked twice)
+    mirror_sides = set(used) - pre_mirror
+    loan_ibans, loan_accs = [], {}
+    for l in config.get("loans") or []:
+        if not isinstance(l, dict) or l.get("active") is False:
+            continue
+        try:
+            loan_accs.setdefault(ledger.resolve(str(l.get("loan_account") or "")).uuid, l.get("name") or "?")
+        except KeyError:
+            pass
+        ib = (l.get("detection") or {}).get("counter_iban") or []
+        for r in l.get("source_accounts") or []:
+            try:
+                su = ledger.resolve(r).uuid
+            except KeyError:
+                continue
+            loan_ibans += [(su, rules.norm_iban(x), l.get("name") or "?") for x in ([ib] if isinstance(ib, str) else ib) if x]
+    first_rule: Dict[tuple, int] = {}
+    said: set = set()
+    for i, c in enumerate(config.get("counter_bookings") or []):
+        if not isinstance(c, dict):
+            continue
+        if not c.get("account") or not c.get("target"):
+            add("error", tr("s_gb_fehlt") % str(i + 1))
+            continue
+        label = tr("s_regel_gegenbuchung") % str(i + 1)
+        src = ref(label, c["account"], group_ok=False)
+        tgt = ref(label, c["target"], want_offline=True, group_ok=False)
+        n = tr("s_regel_gegenbuchung") % (src.name if src is not None else str(i + 1))
+        rs = parse_start(c.get("from_date")) if c.get("from_date") else ""
+        if rs is None or (rs not in ("", "all") and rs > date.today()):
+            add("error", tr("s_s_rueckwirkend_ungueltig") % (n, c["from_date"]))
+        cat(n, c.get("category"))
+        ib = c.get("ibans")
+        ibans = [rules.norm_iban(x) for x in ([ib] if isinstance(ib, str) else ib if isinstance(ib, list) else []) if rules.norm_iban(x)]
+        if not ibans:
+            add("error", tr("s_gb_iban_fehlt") % n)
+        for x in ibans:
+            if not re.match(r"^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$", x):
+                add("error", tr("s_gb_keine_iban") % (n, x))
+        if src is None or tgt is None:
+            continue
+        if src.uuid == tgt.uuid:
+            add("error", tr("s_gb_selbst") % n)
+            continue
+        if (src.currency or "EUR").upper() != (tgt.currency or "EUR").upper():
+            add("warning", tr("s_gb_waehrung") % n)
+        if tgt.uuid in used and tgt.uuid not in mirror_sides:
+            add("error", tr("s_konto_s_mehrfach_ziel") % (tgt.path, used[tgt.uuid], n))
+        elif tgt.uuid in loan_accs:
+            add("error", tr("s_konto_s_mehrfach_ziel") % (tgt.path, loan_accs[tgt.uuid], n))
+        ways = {"in": ("in",), "out": ("out",)}.get(c.get("direction"), ("in", "out"))
+        for x in ibans:
+            for w in ways:
+                j = first_rule.setdefault((src.uuid, x, w), i)
+                if j != i and (i, x) not in said:
+                    said.add((i, x))
+                    add("error", tr("s_gb_ueberschneidung") % (n, x))
+            for su, li, ln in loan_ibans:
+                if su == src.uuid and li == x:
+                    add("warning", tr("s_gb_darlehen") % (n, x, ln))
     for k, v in (bil.get("roles") or {}).items():
         if not k.startswith("_"):
             setting(tr("s_position_fuer"), k)
@@ -2328,7 +2401,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
             return {"status": "error", "text": tr("s_moneymoney_fehler_s") % e}
         # a new version builds the report again (new figures, e.g. after an update); the rules run again when their basis
         # changed: their settings (your "Don't book" among them) and the day (interest at month end, values)
-        basis = json.dumps([[config.get(k) for k in ("loans", "companies", "account_mirrors", "areas", "fetch", "dry_run", "balance", "not_book")],
+        basis = json.dumps([[config.get(k) for k in ("loans", "companies", "account_mirrors", "counter_bookings", "areas", "fetch", "dry_run", "balance",
+                                                     "not_book")],
                             today.isoformat()], sort_keys=True, default=str)
         fp = "%s@%s#%s" % (ledger_fp(ledger), version(), hashlib.sha256(basis.encode()).hexdigest()[:16])
         if fp == state.get("fingerprint") and not force:
@@ -2360,8 +2434,9 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
 
         def wanted(p: Proposal) -> bool:
             """Booked in this run: what you approved; booking fully automatically what is new since the last check -- what is
-            backdated or missing again (deleted in MoneyMoney) waits for you, and a loan's interest after it too."""
-            return (p.key in approve and p.key not in refused) if approving else not p.retro and not p.note
+            backdated or missing again (deleted in MoneyMoney) waits for you, and a loan's interest after it too; a counter
+            booking always waits for you (rules.plan_counter)."""
+            return (p.key in approve and p.key not in refused) if approving else not p.retro and not p.note and p.kind != "counter"
 
         def check_shown() -> None:
             now = {p.key: p for p in result.proposals}
@@ -2719,6 +2794,21 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
                         base[k].append(item)
                         report.append(tr("s_s_s_hinzugefuegt") % (k, ""))
                 continue
+            if k == "counter_bookings":                  # rule by rule: the same account into the same target is the same rule
+                ends = lambda c: tuple(str(c.get(f) or "").split("|")[0].strip() for f in ("account", "target"))
+                base[k] = [x for x in base.get(k) or [] if isinstance(x, dict)]
+                have = {ends(x): i for i, x in enumerate(base[k])}
+                for item in v or []:
+                    if not isinstance(item, dict) or not item.get("account") or not item.get("target"):
+                        continue
+                    if ends(item) in have:
+                        base[k][have[ends(item)]] = item
+                        report.append(tr("s_s_s_aktualisiert") % (k, ""))
+                    else:
+                        have[ends(item)] = len(base[k])
+                        base[k].append(item)
+                        report.append(tr("s_s_s_hinzugefuegt") % (k, ""))
+                continue
             if k == "investments_hidden":                # each once, yours and the package's
                 base[k] = list(dict.fromkeys((base.get(k) if isinstance(base.get(k), list) else []) + list(v or [])))
                 report.append(tr("s_s_ergaenzt") % k)
@@ -2795,6 +2885,9 @@ def diagnose(store: Store, data_dir: str, config: dict, status: dict, mask_names
         for l in cfg.get("loans") or []:
             if (l.get("detection") or {}).get("counter_iban"):
                 l["detection"]["counter_iban"] = tr("s_iban")
+        for c in cfg.get("counter_bookings") or []:
+            if isinstance(c, dict) and c.get("ibans"):
+                c["ibans"] = [tr("s_iban")] * len(c["ibans"]) if isinstance(c["ibans"], list) else tr("s_iban")
     _walk_refs(cfg, lambda f, r: ((r.split("|", 1)[0].strip()[:8] + " | " + mask_text(r.split("|", 1)[1].strip(), names))
                                   if "|" in r else mask_text(r, names)))
     state = store.load("state.json", {}) or {}

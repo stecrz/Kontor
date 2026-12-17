@@ -38,6 +38,7 @@
  "rules-loans": ["Darlehen", "Kredit", "Zinsen Darlehen buchen", "Tilgung Darlehen buchen"],
  "rules-companies": ["Beteiligung", "Gesellschaftsanteil", "Anteil an der GbR"],
  "rules-mirrors": ["Kontenspiegel", "Konto spiegeln"],
+ "rules-counter": ["Gegenbuchung", "Kapitalkonto des Mitgesellschafters"],
  "rules-back": ["Buchen ab", "rückwirkend buchen"],
  "assistant": ["Assistent", "KI", "Chat", "Fragen stellen"],
  "assistant-dictation": ["Diktieren", "Spracheingabe", "Mikrofon"],

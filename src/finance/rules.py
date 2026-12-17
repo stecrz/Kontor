@@ -1,7 +1,8 @@
-"""Booking rules: loans (repayment and interest), and per company the value of your participation and account mirrors.
+"""Booking rules: loans (repayment and interest), and per company the value of your participation, account mirrors and
+counter bookings.
 
 Stateless: every run derives everything from MoneyMoney and the settings. What is booked already is recognised by the mark in
-its purpose (#kontor-tx-<id>, #kontor-zins-YYYY-MM, #kontor-wert-..., #kontor-gk-<id>) or by an equal
+its purpose (#kontor-tx-<id>, #kontor-zins-YYYY-MM, #kontor-wert-..., #kontor-gk-<id>, #kontor-gb-<id>) or by an equal
 booking you made yourself. Kontor keeps no list of its own bookings, so nothing can get out of step with MoneyMoney: a booking
 deleted there is simply missing again, one changed there (with its mark) counts as it is now. Kept are only your decisions
 "Don't book" (settings: not_book) and up to where Kontor had looked when it last booked on its own (Seen).
@@ -18,7 +19,7 @@ from datetime import date, timedelta
 from typing import Dict, Hashable, Iterable, List, Optional, Tuple
 
 import mirror_worlds
-from model import MARK, TAG_RE, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, part
+from model import MARK, TAG_RE, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, own_marks, part
 from i18n import tr, trn
 
 
@@ -30,7 +31,7 @@ def bkey(account_uuid: str, tag: str) -> str:
 @dataclass
 class Proposal:
     rule: str
-    kind: str                 # repayment | interest | value | mirror
+    kind: str                 # repayment | interest | value | mirror | counter
     account_uuid: str
     account_path: str
     booking_date: date
@@ -102,6 +103,7 @@ class Seen:
 
 VALUE_TAGS = (MARK + "wert-",)
 MIRROR_TAG = MARK + "gk-"
+COUNTER_TAG = MARK + "gb-"
 EDIT_AMOUNT = ("repayment", "interest")       # kinds whose amount and date you may change before approving (the others follow MoneyMoney)
 
 
@@ -292,6 +294,7 @@ DEFAULT_TEXTS = {
     "interest_text": "Zinsen {month} · {percent} % p.a. auf {base} · {tag}",
     "value_text": "Anteilswertanpassung: {share} % × {value} (Wert {source}) = {target} · {tag}",
     "mirror_text": "{text} · gespiegelt von {source} · {tag}",
+    "counter_text": "{text} · Gegenbuchung zu {source} · {tag}",
 }
 
 SAME_PAYMENT_DAYS = 7       # a repayment you booked yourself (or one whose payment MoneyMoney replaced) counts within these days
@@ -1342,7 +1345,12 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     if len(sides) == 2:
         value = sum(int(round(t.amount * 100)) for x in (a, b) for t in ledger.transactions(x.uuid, booked_only=False)
                     if any(is_value_tag(m) for m in marks_in(t.purpose)))
-        gap = int(round(a.balance * 100)) + int(round(b.balance * 100)) - value + n["owed"]
+        # booked into a side by a rule planned before (a loan) or written by Kontor and not read back yet (no number in
+        # MoneyMoney yet): mirrored once it has one -- still to mirror, as above
+        unread = sum(int(round(t.amount * 100)) for x in (a, b) for t in real[x.uuid] if t.id <= 0 and _mirror_of(t) is None
+                     and not any(is_value_tag(m) for m in marks_in(t.purpose))
+                     and (not isinstance(start, date) or t.booking_date >= start))
+        gap = int(round(a.balance * 100)) + int(round(b.balance * 100)) - value + n["owed"] - unread
         if gap and not n["named"]:                   # (a booking named gone, changed or twice: said already, by it)
             res.warnings.append(tr("s_spiegel_saldo") % (a.name, b.name, fmt_eur(abs(gap) / 100.0)))
     pv.update(gap=None if gap is None else round(gap / 100.0, 2), direction="both" if len(sides) == 2 else ("to_a" if sides[0] is a else "to_b"), mirrored=marked + pairs, open=booked, waiting=waits,
@@ -1447,6 +1455,168 @@ def plan_account_mirror(ledger: Ledger, m: dict, i: int, today: date, config: Op
     return res
 
 
+# ---------------------------------------------------------------------------
+# Counter bookings
+# ---------------------------------------------------------------------------
+
+COUNTER_DIRECTIONS = ("both", "in", "out")
+COUNTER_MOVED_DAYS = 3      # a counter booking whose payment MoneyMoney replaced (a new number) still counts this far away
+COUNTER_NOTE_DAYS = 31      # a booking of the amount this far away that no payment took: said at the proposal
+COUNTER_DAYS = LEG_DAYS     # a booking in the target this close, of the opposite amount, is the payment's counter booking
+
+
+def norm_iban(v) -> str:
+    return re.sub(r"\s+", "", str(v or "")).upper()
+
+
+def counters(config: dict) -> List[dict]:
+    """The counter bookings (config counter_bookings), each with its place in the list (i): {"account" (where the payments are),
+    "ibans" (the other side's accounts), "target" (an offline account: the counter booking), "direction" (both | in | out),
+    "from_date" (Buchen ab: a day, "all"), "category"} -- only complete ones."""
+    out: List[dict] = []
+    for i, c in enumerate(config.get("counter_bookings") or []):
+        if not isinstance(c, dict) or not c.get("account") or not c.get("target"):
+            continue
+        ib = c.get("ibans")
+        ibans = [norm_iban(x) for x in ([ib] if isinstance(ib, str) else ib if isinstance(ib, list) else []) if norm_iban(x)]
+        out.append(dict({"i": i, "account": str(c["account"]), "target": str(c["target"]), "ibans": ibans,
+                         "direction": c.get("direction") if c.get("direction") in COUNTER_DIRECTIONS else "both",
+                         "from_date": str(c.get("from_date") or ""), "category": str(c.get("category") or "")},
+                        **({"review": True} if c.get("review") else {})))
+    return out
+
+
+def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = None, skip: Optional[set] = None,
+                 edits: Optional[Dict[str, dict]] = None, owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None,
+                 auto: bool = False, shared: Optional[dict] = None) -> RuleResult:
+    """One counter booking rule ("Gegenbuchung"): every payment of `account` with one of the other side's accounts (ibans; in,
+    out or both) from its "Buchen ab" on gets its counter booking in `target` -- the opposite amount on the payment's day, its
+    text and a mark naming it (#kontor-gb-<id>). Only ever proposed, never booked on its own (also booking fully
+    automatically: an IBAN tells whose account it is, not what the payment was for -- auto: nothing planned, it waits).
+    Booked already is a payment with its counter booking: by the mark (or the mark of a payment MoneyMoney replaced, up to
+    COUNTER_MOVED_DAYS away), or a booking in the target of the opposite amount up to COUNTER_DAYS away without a counter
+    booking's mark -- by hand, or mirrored there by an account mirror (planned before, also in this plan); the nearest pairs
+    first, each booking for one payment only (shared["used"], across all counter rules; shared["paid"]: a payment one rule
+    took care of into this target, no other rule again). So where both ends of a payment between two of your areas have a
+    counter rule and their two targets an account mirror, the one you approve is mirrored to the other side and the other's
+    proposal goes; further apart than COUNTER_DAYS, the proposal names the booking (a note). Kontor never changes or deletes:
+    a counter booking whose payment is gone or no longer of its amount is a note -- one whose payment moved to another day is
+    not (the day may be yours, changed when you approved it)."""
+    seen = seen or Seen()
+    shared = shared if shared is not None else {}
+    used, paid = shared.setdefault("used", set()), shared.setdefault("paid", set())
+    res = RuleResult()
+    i = int(c.get("i") or 0)
+    pv = {"kind": "counter", "i": i}
+    try:
+        src, target = ledger.resolve(c["account"]), ledger.resolve(c["target"])
+    except KeyError as e:
+        res.warnings.append("%s: %s" % (tr("s_regel_gegenbuchung") % str(i + 1), e))
+        return res
+    rule = tr("s_regel_gegenbuchung") % src.name
+    pv.update(account=src.uuid, target=target.uuid)
+    if src.group or target.group:
+        res.warnings.append(tr("s_s_s_ist_eine_gruppe") % (rule, (src if src.group else target).name))
+        return res
+    if src.uuid == target.uuid:
+        res.warnings.append(tr("s_gb_selbst") % rule)
+        return res
+    if not ledger.writable(target.uuid, config):
+        res.warnings.append(tr("s_gb_kein_offline") % (rule, target.name))
+        return res
+    if (src.currency or "EUR").upper() != (target.currency or "EUR").upper():       # Kontor does not convert
+        res.warnings.append(tr("s_gb_waehrung") % rule)
+        return res
+    ibans = set(c.get("ibans") or [])
+    want = c.get("direction") or "both"
+    start = parse_start(c.get("from_date"))
+    if start is None:                                  # no day (not written by the interface): since Kontor's first, else what is new
+        start = _first_mark(ledger, [target.uuid], (COUNTER_TAG,))
+    counts = lambda t: start == "all" or (t.booking_date >= start if isinstance(start, date) else seen.new_tx(t))
+    cents = lambda t: int(round(t.amount * 100))
+    # the payments: booked in MoneyMoney (their number is known), with one of the IBANs, in the direction -- a mark in the
+    # sender's text does not make one Kontor's (own_marks: a payment never is)
+    originals = sorted((t for t in ledger.transactions(src.uuid) if t.id > 0 and norm_iban(t.counter_iban) in ibans
+                        and abs(t.amount) >= 0.005 and not own_marks(t)
+                        and (want == "both" or (want == "in") == (t.amount > 0))), key=lambda t: (t.booking_date, t.id))
+    by_id = {t.id: t for t in originals}
+    in_target = ledger.transactions(target.uuid)
+    known_from = getattr(ledger, "since", None)
+    done: set = set()
+    gone: List[Tx] = []
+    for m in in_target:                                # by the mark
+        for mk in marks_in(m.purpose):
+            if not mk.startswith(COUNTER_TAG) or not mk[len(COUNTER_TAG):].isdigit():
+                continue
+            oid = int(mk[len(COUNTER_TAG):])
+            o = by_id.get(oid)
+            day = m.booking_date.strftime("%d.%m.%Y")
+            if o is None:                              # gone from MoneyMoney (within what was read) -- another one is not this rule's
+                if oid not in _all_ids(ledger) and not getattr(m, "planned", False) and not (known_from and m.booking_date < known_from):
+                    gone.append(m)
+                continue
+            if oid in done:
+                res.warnings.append(tr("s_gb_doppelt") % (target.name, day, fmt_eur(m.amount)))
+                continue
+            done.add(oid)
+            if abs(m.amount + o.amount) >= 0.005:
+                res.warnings.append(tr("s_gb_geaendert") % (target.name, day, fmt_eur(m.amount), src.name,
+                                                            o.booking_date.strftime("%d.%m.%Y"), fmt_eur(o.amount)))
+    # by hand or mirrored: the nearest booking of the opposite amount without a counter booking's mark (no value adjustment)
+    free: Dict[int, List[Tx]] = {}
+    for m in in_target:
+        ms = marks_in(m.purpose)
+        if m.id not in used and not any(x.startswith(COUNTER_TAG) or is_value_tag(x) for x in ms):
+            free.setdefault(cents(m), []).append(m)
+    todo = [t for t in originals if t.id not in done and (target.uuid, t.id) not in paid]
+    paid.update((target.uuid, t.id) for t in todo)
+    gap = lambda m, t: abs((m.booking_date - t.booking_date).days)
+
+    def pair(pool, days: int) -> set:
+        """Which payments the bookings of pool cover: of all pairs of opposite amounts up to days apart the nearest first
+        (then the older payment), each booking and each payment once -- every payment takes part, also one before "Buchen ab"
+        or turned down, so that none takes the booking that is another's."""
+        got: set = set()
+        for _, _, tid, mid in sorted((gap(m, t), t.booking_date, t.id, m.id) for t in todo if t.id not in done
+                                     for m in pool if cents(m) == -cents(t) and m.id not in used and gap(m, t) <= days):
+            if tid not in got and mid not in used:
+                got.add(tid); used.add(mid)
+        return got
+    # a payment MoneyMoney replaced (a new number: entered again, booked anew): the counter booking of the old one still counts
+    # for it, up to COUNTER_MOVED_DAYS away -- else Kontor would propose it again and the amount would be there twice
+    again = pair(gone, COUNTER_MOVED_DAYS)
+    done |= again
+    for m in gone:
+        if m.id not in used:
+            res.warnings.append(tr("s_gb_original_weg") % (target.name, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount)))
+    # by hand or mirrored: a booking of the opposite amount without a counter booking's mark, the nearest pairs first
+    hit = pair([m for ms in free.values() for m in ms], COUNTER_DAYS)
+    covered = len(hit)
+    n_open = 0
+    for t in todo:
+        if t.id in done or t.id in hit:
+            continue
+        tag = COUNTER_TAG + str(t.id)
+        if not counts(t) or _skipped(skip, target.uuid, tag):
+            continue
+        n_open += 1
+        if auto:                                       # never booked on its own: it waits for you (planned without auto)
+            continue
+        # a booking of that amount further away, that no payment took: the same money with a long way between its two ends?
+        far = min((m for m in free.get(-cents(t), ()) if m.id not in used and gap(m, t) <= COUNTER_NOTE_DAYS),
+                  key=lambda m: (gap(m, t), m.id), default=None)
+        text = TAG_RE.sub("", t.purpose or "").strip(" ·") or (t.name or "").strip() or "-"
+        _emit(res, ledger, Proposal(rule, "counter", target.uuid, target.path, t.booking_date, round(-t.amount, 2),
+                                    (t.name or "").strip() or (owner or {}).get(src.uuid) or src.name,
+                                    _fill(DEFAULT_TEXTS["counter_text"], text=text, source=src.name, tag=tag),
+                                    c.get("category") or "", tag, retro=not seen.new_tx(t),
+                                    note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), fmt_eur(far.amount)) if far else ""), edits)
+    pv.update(open=n_open, done=len(done) + covered,
+              begin=start.isoformat() if isinstance(start, date) else start if start == "all" else None)
+    res.preview.append(pv)
+    return res
+
+
 def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Optional[Dict[str, str]] = None,
                  config: Optional[dict] = None, skip: Optional[set] = None, edits: Optional[Dict[str, dict]] = None,
                  owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None, auto: bool = False) -> RuleResult:
@@ -1515,14 +1685,14 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
                                      "purpose": p.purpose, "older": bool(p.retro)} for p in r.proposals[:300]])
         total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting; total.waited += r.waited
         total.warnings += [w for w in r.warnings if w not in total.warnings]          # a waiting company: named once
-    # order: loans first (they change the values of the companies), then mirrors and participations
+    # order: loans first (they change the values of the companies), then mirrors, counter bookings and participations
     for i, cfg in enumerate(config.get("loans", []) or []):
         if cfg.get("active", True):
             r = _review(plan_loan(ledger, cfg, today, config, skip, edits, seen, hold, auto), cfg)
             r.preview.append({"kind": "loans", "i": i, "bookings": len(r.proposals)})
             add(r)
-    ms = mirrors(config)
-    if config.get("companies") or ms:
+    ms, cs = mirrors(config), counters(config)
+    if config.get("companies") or ms or cs:
         from report import account_roles          # imported late (report/core import rules)
         from core import bereiche_for
         roles = account_roles(ledger, config)
@@ -1531,6 +1701,9 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
         companies = [c for c in config.get("companies") or [] if isinstance(c, dict)]
         for i, m in enumerate(ms):                    # mirrors first: what they bring into a company counts in its value
             add(_review(plan_account_mirror(ledger, m, i, today, config, skip | hold, edits, owner, seen, auto, areas), m))
+        shared: dict = {}                             # then counter bookings: what a mirror brings into a target is one there
+        for c in cs:
+            add(_review(plan_counter(ledger, c, today, config, skip | hold, edits, owner, seen, auto, shared), c))
         for cfg in companies:
             if not cfg.get("participation"):
                 continue

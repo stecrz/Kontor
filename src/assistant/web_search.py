@@ -620,6 +620,12 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         ref(m.get("a"))
         ref(m.get("b"))
         name(m.get("category"), own=False)
+    for c in dicts(cfg.get("counter_bookings")):         # {"account", "ibans", "target", "direction", "from_date", "category"}
+        ref(c.get("account"))
+        ref(c.get("target"))
+        for x in texts(c.get("ibans")):                  # the other side's accounts: your partner's among them
+            number(x)
+        name(c.get("category"), own=False)
     for k in ("real_estate", "loans", "companies", "tax", "not_book"):       # the figures you typed in: purchase price, rent, loans, a year's interest base ...
         figures(cfg.get(k), typed=True)
     ds = ds if isinstance(ds, dict) else {}

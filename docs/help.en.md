@@ -614,6 +614,11 @@ Bookings you made on both sides by hand (same day, same amount, opposite sign) c
 
 Kontor cannot change or delete anything: if the original of a mirrored booking is gone or has another amount or day, Kontor reports it under “Auto bookings” and you correct it yourself; if you delete a mirrored booking, Kontor proposes it again – if you do not want it, “Don't book”.
 
+<a id="rules-counter"></a>
+### Counter bookings
+
+For every payment of an account whose counter IBAN is in the rule, Kontor proposes the same amount with the opposite sign on the same day in the offline account chosen – only ever for your approval, never booked by itself, and nothing where that account already has such a booking up to 7 days apart (by hand or from an account mirror).
+
 <a id="rules-back"></a>
 ### Book from
 

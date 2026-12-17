@@ -133,7 +133,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
                               (bool(t.category_path) and transfer_cat(t.category_path)) or \
                               any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
-                              any(tag.startswith((MARK + "wert-", MARK + "gk-")) for tag in own_marks(t))
+                              any(tag.startswith((MARK + "wert-", MARK + "gk-", MARK + "gb-")) for tag in own_marks(t))
                 if acc.portfolio:
                     continue
                 if role in ("liabilities", "receivables"):
