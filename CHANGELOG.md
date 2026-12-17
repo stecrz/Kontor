@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.195 (2026-12-17 16:28)
+- KI-Assistent: Chat scrollt beim Antworten nur mit, wenn er ganz unten steht
+
 ## 3.18.194 (2026-12-17 16:13)
 - Cashflow: angeklickte Zahl bleibt umrandet, solange die Seitenleiste sie zeigt (auch in „Ausgaben je Monat“)
 

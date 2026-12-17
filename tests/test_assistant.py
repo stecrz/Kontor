@@ -8126,6 +8126,26 @@ class Browser(unittest.TestCase):
                     pg.evaluate("(() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('#as-body .as-msg.me .as-b')].pop()); getSelection().removeAllRanges(); getSelection().addRange(r); })()")
                     n0 = pg.evaluate("%s.text.length" % part); until(pg, "%s.text.length > %d + 40" % (part, n0))
                     self.assertEqual(pg.evaluate("getSelection().toString()"), "muse 60", engine)
+                    # scrolled up a little with the wheel to read while it thinks: the chat stays there while the words come (a
+                    # margin of 80 px pulled it back down with every word); scrolled to the end again, it follows them
+                    gap = "(b => b.scrollHeight - b.scrollTop - b.clientHeight)(document.querySelector('#as-body'))"
+                    pg.mouse.move(*pg.evaluate("(r => [r.left + 4, r.top + 8])(document.querySelector('#as-body').getBoundingClientRect())"))
+                    pg.evaluate("AS.tapped = null")          # (the line clicked just now is held 2 s where it is -- past)
+                    pg.evaluate("(b => { b.scrollTop = b.scrollHeight; })(document.querySelector('#as-body'))"); pg.wait_for_timeout(200)
+                    pg.mouse.wheel(0, -30); until(pg, gap + " >= 20", 5); pg.wait_for_timeout(250)          # (scrolled to its end)
+                    self.assertLess(pg.evaluate(gap), 80, engine)          # (a little: within the old margin)
+                    y0 = pg.evaluate("document.querySelector('#as-body').scrollTop")
+                    n0 = pg.evaluate("%s.text.length" % part); until(pg, "%s.text.length > %d + 40" % (part, n0))
+                    self.assertEqual(pg.evaluate("document.querySelector('#as-body').scrollTop"), y0, engine)
+                    self.assertGreaterEqual(pg.evaluate(gap), 20, engine)          # (where it was left: not pulled down)
+                    self.assertTrue(pg.evaluate(box + ".classList.contains('now')"), engine)          # (still thinking)
+                    for _ in range(30):          # (the Safari engine takes a long turn of the wheel not at once)
+                        if pg.evaluate(gap + " < 1"):
+                            break
+                        pg.mouse.wheel(0, 120); pg.wait_for_timeout(80)
+                    until(pg, gap + " < 1", 5)
+                    n0 = pg.evaluate("%s.text.length" % part); until(pg, "%s.text.length > %d + 40" % (part, n0))
+                    self.assertTrue(pg.evaluate("AS.follow && %s < 1" % gap), engine)
                     # stopped -- pressed and held while the next words came, as a person presses: the button keeps the text under
                     # the pointer (the Safari engine dropped the click when its text was written anew with every word: the
                     # answer went on); then the box still folds and unfolds
@@ -8136,6 +8156,32 @@ class Browser(unittest.TestCase):
                     until(pg, "!AS.busy")
                     was = pg.evaluate(box + ".open"); pg.click("#as-body .as-msg:last-child .as-think summary")
                     self.assertEqual(pg.evaluate(box + ".open"), not was, engine)
+                    # step by step, each line drawn as a word is (the place in px): at the end it follows; 1 px up (seen with the
+                    # next word, before the scrollbar told it) -- it stays, also with the next ones; at the end again -- it follows;
+                    # 40 px up (the scrollbar told it) -- it stays; a chat grown shorter that takes the bar along: still at the end,
+                    # it follows; a question sent -- down, whatever the place
+                    pg.mouse.move(1, 1); pg.evaluate("AS.tapped = null")          # (the line clicked just now: held 2 s, then no more)
+                    got = pg.evaluate("""async () => { const b = document.querySelector('#as-body'), m = AS.msgs[AS.msgs.length - 1], out = [];
+                      const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                      const gap = () => b.scrollHeight - b.scrollTop - b.clientHeight, add = () => { m.parts.push({k: 'text', text: 'Zeile\\n\\nZeile'}); asMsgs(); };
+                      asMsgs(true); add(); out.push(gap() < 1);
+                      b.scrollTop -= 1; let y = b.scrollTop; add(); out.push(b.scrollTop === y && gap() > 20); add(); await frame(); add(); out.push(b.scrollTop === y);
+                      b.scrollTop = b.scrollHeight; await frame(); add(); out.push(gap() < 1);
+                      b.scrollTop -= 40; await frame(); y = b.scrollTop; add(); add(); out.push(b.scrollTop === y);
+                      b.scrollTop = b.scrollHeight; await frame(); b.style.paddingBottom = '300px'; add(); out.push(gap() < 1);
+                      b.style.paddingBottom = ''; await frame(); add(); out.push(gap() < 1 && AS.follow);
+                      b.scrollTop -= 60; await frame(); asMsgs(true); out.push(gap() < 1 && AS.follow);
+                      // a turn of the wheel upwards, its move not there yet: it stays (else a word drawn meanwhile put it back to the
+                      // end); in the box of thoughts that still scrolls up, or with the chat at its top: it follows on
+                      const wheel = el => el.dispatchEvent(new WheelEvent('wheel', {deltaY: -10, bubbles: true}));
+                      y = b.scrollTop; wheel(b); add(); out.push(b.scrollTop === y && !AS.follow);
+                      const d = b.querySelector('.as-msg:last-child .as-think'); AS.msgs[+d.dataset.m].parts[+d.dataset.p].open = true;
+                      b.scrollTop = b.scrollHeight; await new Promise(r => setTimeout(r, 600)); add();
+                      const x = d.querySelector(':scope > div'); x.scrollTop = 30; wheel(x); add(); out.push(x.scrollTop === 30 && gap() < 1 && AS.follow);
+                      b.scrollTop = 0; await frame(); const u = AS.up; wheel(b); out.push(AS.up === u);
+                      b.scrollTop = b.scrollHeight; await new Promise(r => setTimeout(r, 600)); add(); out.push(gap() < 1 && AS.follow);
+                      return out; }""")
+                    self.assertEqual(got, [True] * 12, engine)
                     self.assertEqual(errors, [], engine)
                     pg.evaluate("asNew()"); b.close()
                 self.assertGreaterEqual(engines, 1)
@@ -9599,6 +9645,10 @@ class Browser(unittest.TestCase):
                 self.assertEqual(pg.evaluate("document.querySelector('#as-body .as-think > div').scrollTop"), 120)
                 pg.evaluate("const d = document.querySelector('#as-body .as-think > div'); d.scrollTop = d.scrollHeight; AS.msgs[1].parts[2].text += '\\nnoch mehr\\nund mehr'; asMsgs(true)")
                 self.assertTrue(pg.evaluate("(d => d.scrollHeight - d.scrollTop - d.clientHeight < 12)(document.querySelector('#as-body .as-think > div'))"))
+                # 2 px above its end: that is up too -- it stays (a margin of 12 px pulled it down with every word)
+                y = pg.evaluate("(d => { d.scrollTop = d.scrollHeight - d.clientHeight - 2; return d.scrollTop; })(document.querySelector('#as-body .as-think > div'))")
+                pg.evaluate("AS.msgs[1].parts[2].text += '\\nweiter\\nund weiter'; asMsgs(true)")
+                self.assertEqual(pg.evaluate("document.querySelector('#as-body .as-think > div').scrollTop"), y)
                 pg.click("#as-body .as-think summary"); pg.evaluate("asMsgs(true)")
                 self.assertFalse(pg.evaluate("document.querySelector('#as-body .as-think').open"))
                 pg.evaluate("AS.msgs[1].parts.push({k: 'text', text: 'Fer'}); asMsgs(true)")          # the answer is being written: thoughts done

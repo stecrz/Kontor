@@ -650,7 +650,8 @@ class Walk:
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
-                      "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0}
+                      "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
+                      "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1913,6 +1914,7 @@ class Walk:
                     "zu" if was else "auf", "" if self.mobile else ", %d ms gedrückt" % hold, abs(moved), "tiefer" if moved >= 0 else "höher"))
                 break
             self.count["Gedanken auf-/zugeklappt"] += 1
+        self.follow_case()
         line = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-think.now summary'))")          # as Claude: time · tokens · what it does
         if line and not re.match(r"^\d+:\d\d(:\d\d)? · (\d[\d.,]* (Token|tokens?) · )?\S", line):
             self.problem("die Zeile, während er nachdenkt, nennt nicht Zeit · Token · was er tut: " + line[:80])
@@ -1944,6 +1946,46 @@ class Walk:
                 self.problem("die fertigen Gedanken nennen nicht ihre Token: " + done[:80])
         if self.settle():
             self.check()
+
+    def follow_case(self):
+        """Now and then, while the answer streams in (a stream of its own: the rest walks as it did): the chat scrolled up to read
+        -- a little, or more; by the wheel or the bar -- it stays there while the words come; scrolled to the end again, it follows
+        them. (A margin of 80 px pulled it back down with every word.)"""
+        r = random.Random("follow %d %d" % (self.c.seed, self.n))
+        if r.random() >= 0.4 or not self.js("AS.busy && AS.open && !AS.list"):
+            return
+        up = r.choice((1, 2, 5, 30, 120))
+        wheel = not self.mobile and up >= 30 and r.random() < 0.5
+        self.note("Chat %d px nach oben%s, während er antwortet; dann wieder ans Ende" % (up, " (Mausrad)" if wheel else ""))
+        gap = "(b => b.scrollHeight - b.scrollTop - b.clientHeight)(document.querySelector('#as-body'))"
+        # room to scroll: a long answer before (the question asked stays the last)
+        self.js("""() => { const b = document.querySelector('#as-body'); if (b.scrollHeight - b.clientHeight < 300) {
+            AS.msgs.splice(AS.msgs.length - 2, 0, {role: 'user', text: 'vorher'}, {role: 'assistant', state: 'done', parts: [{k: 'text', text: Array.from({length: 30}, (_, k) => 'Absatz ' + k).join('\\n\\n')}]});
+            asMsgs(true); } }""")
+        if not self.mobile:
+            self.pg.mouse.move(*self.js("(r => [r.left + 4, r.top + 8])(document.querySelector('#as-body').getBoundingClientRect())"))          # (on no line of thoughts: one under the pointer stays where it is)
+        self.js("(b => { b.scrollTop = b.scrollHeight; })(document.querySelector('#as-body'))"); self.pg.wait_for_timeout(60)
+        if wheel:
+            self.pg.mouse.wheel(0, -up); self.until(gap + " >= %d" % (up // 2), 3); self.pg.wait_for_timeout(250)
+        else:
+            self.js("d => { const b = document.querySelector('#as-body'); b.scrollTop -= d; }", up)
+        y0, busy = self.js("[document.querySelector('#as-body').scrollTop, AS.busy]")
+        if not busy:
+            return
+        self.pg.wait_for_timeout(r.choice((300, 600)))
+        y1, held = self.js("[document.querySelector('#as-body').scrollTop, !!asHeld(document.querySelector('#as-body'))]")
+        if abs(y1 - y0) >= 1 and not held:
+            return self.problem("der Chat springt beim Antworten wieder nach unten, %d px nach oben geschoben (steht bei %d statt %d)" % (up, y1, y0))
+        if wheel:
+            self.pg.mouse.wheel(0, 5000)
+        else:
+            self.js("(b => { b.scrollTop = b.scrollHeight; })(document.querySelector('#as-body'))")
+        if not self.until(gap + " < 1 && AS.follow", 3):
+            return self.problem("wieder ans Ende geschoben, folgt der Chat der Antwort nicht")
+        self.pg.wait_for_timeout(300)
+        if self.js("AS.busy && !asHeld(document.querySelector('#as-body')) && %s >= 1" % gap):
+            return self.problem("am Ende folgt der Chat den neuen Worten nicht (%d px darunter)" % self.js(gap))
+        self.count["Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er"] += 1
 
     def stop_it(self):
         """Now and then the answer stopped with ■ while it is written (a stream of its own): under it "Gestoppt", when it ran and

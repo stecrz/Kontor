@@ -10623,7 +10623,7 @@ async function startRun(dry, freigabe, anchor) {
 // A language model on this Mac (assistant.py) beside every page: its panel stands at the right like the side panel and the page
 // makes room for it (a narrow window: it lies over the page); "#assistant" shows the same conversation as a page. What it may
 // do is set under Einstellungen -> Assistent, at the Mac only; an entry it proposes is made only by a click on its card.
-const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: '', left: '', rejoin: false};
+const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: '', left: '', rejoin: false, follow: true, y: 0, max: 0, up: 0};
 const AS_HIDDEN = ['settings', 'log', 'setup', 'assistant'];          // pages the assistant never reads
 // the thinking effort: chosen only at the top of the panel and remembered on this device (like the theme); before the first choice
 // balanced
@@ -11136,6 +11136,11 @@ function asDraw() {
     <input type="file" id="as-file" multiple hidden accept="${AS_ACCEPT}"></form>`;
   asHead(); asMsgs(true); asMicDraw(); asRefsDraw();
   const body = $('#as-body');
+  body.addEventListener('scroll', () => { if (!AS.list) asFollowSeen(body); }, {passive: true});
+  body.addEventListener('wheel', e => { if (e.deltaY < 0) asReadUp(body, e.target); }, {passive: true});
+  let fy = null;          // (the finger downwards: the chat up)
+  body.addEventListener('touchstart', e => { fy = e.touches.length === 1 ? e.touches[0].clientY : null; }, {passive: true});
+  body.addEventListener('touchmove', e => { const y = e.touches.length === 1 ? e.touches[0].clientY : null; if (fy != null && y != null && y > fy + 2) asReadUp(body, e.target); fy = y; }, {passive: true});
   if (window.ResizeObserver) { let w = body.clientWidth;          // another width (the panel became a page, the window changed): the charts drawn to it
     if (AS.ro) AS.ro.disconnect();
     AS.ro = new ResizeObserver(onResizeFrame(() => { const nw = body.clientWidth; if (Math.abs(nw - w) < 24 || PRINT.on || document.body.classList.contains('print-one')) return;          /* printing a chart alone: drawn as it is */ w = nw; if (!AS.list && AS.msgs.some(m => (m.parts || []).some(p => p.k === 'chart'))) asMsgs(); }));
@@ -11489,12 +11494,29 @@ function asHeld(b) {
   const tp = AS.tapped && performance.now() < AS.tapped.until ? $(`.as-think[data-m="${AS.tapped.m}"][data-p="${AS.tapped.p}"] > summary`, b) : null;
   return tp || $('.as-think > summary:hover', b);
 }
+// The chat follows the answer's end only while it is scrolled all the way down: moved up, even a little (to read while it writes), it
+// stays where it is until scrolled to the end again (a margin of 80 px pulled it back with every word); a question sent, a
+// conversation opened: down. Seen from the scrollbar -- the place last left (AS.y) -- and, at once, from a turn of the wheel or a
+// finger upwards: the place they move to reaches the page a moment later (the Safari engine: a word drawn meanwhile put the chat
+// back to its end, the turn was lost)
+const asAtEnd = b => b.scrollHeight - b.scrollTop - b.clientHeight < 1;          // (scrollTop has fractions, the heights not: below 1 px)
+function asFollowSeen(b) {
+  const y = b.scrollTop, max = b.scrollHeight - b.clientHeight, end = asAtEnd(b);
+  if (y < AS.y - 0.5 && !(end && max < AS.max - 0.5)) AS.follow = false;          // moved up -- not taken along by a chat grown shorter
+  else if (end && performance.now() - AS.up > 500) AS.follow = true;          // (a turn upwards that moved nothing -- an inner box, no room: follows again)
+  AS.y = y; AS.max = max;
+}
+// (only where the chat itself moves: not at its top, not in a box of its own that still scrolls up -- the thoughts)
+const asReadUp = (b, el) => { for (; el && el !== b; el = el.parentElement) if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1) return;
+  if (b.scrollTop > 0) { AS.follow = false; AS.up = performance.now(); } };
+const asFollowKeep = b => { AS.y = b.scrollTop; AS.max = b.scrollHeight - b.clientHeight; };          // a place Kontor set: not moved by hand
 function asMsgs(bottom) {
   const b = $('#as-body'); if (!b) return;
   const held = !bottom && !AS.list && AS.msgs.length ? asHeld(b) : null, top = held && held.getBoundingClientRect().top;
-  const near = bottom || b.scrollHeight - b.scrollTop - b.clientHeight < 80, a = AS.st || {};
+  if (bottom) AS.follow = true; else if (!AS.list) asFollowSeen(b);
+  const a = AS.st || {};
   AS.cw = Math.max(240, b.clientWidth - 32);          // charts drawn to the width there is (1 unit = 1 px: their text as on the pages)
-  if (AS.list) { b.innerHTML = asHistDraw(); if (bottom) b.scrollTop = 0; asGo(); return; }
+  if (AS.list) { b.innerHTML = asHistDraw(); if (bottom) b.scrollTop = 0; asFollowKeep(b); asGo(); return; }
   if (!AS.msgs.length) {
     b.innerHTML = (!a.ready ? `<div class="as-empty"><div class="muted">${t('ki_einrichten')}</div>${a.local ? `<a class="more" href="#settings/assistant">${t('ki_zu_einstellungen')}</a>` : `<div class="muted small">${t('ki_nur_am_mac')}</div>`}</div>`
       : `<div class="as-empty">${[1, 2, 3].filter(i => i < 3 || (((a.settings || {}).rights || {}).page && !AS_HIDDEN.includes(S.tab))).map(i => `<button class="as-sug" type="button">${t(`ki_bsp_${i}`)}</button>`).join('')}</div>`)
@@ -11503,13 +11525,13 @@ function asMsgs(bottom) {
   } else {
     // an unfolded box of thoughts keeps where it was scrolled while the answer streams in (drawn anew with every word) -- read to its
     // end, it follows the new text
-    const kept = new Map($$('.as-think[open] > div', b).map(x => [x.parentElement.dataset.m + '/' + x.parentElement.dataset.p, {top: x.scrollTop, end: x.scrollHeight - x.scrollTop - x.clientHeight < 12}]));
+    const kept = new Map($$('.as-think[open] > div', b).map(x => [x.parentElement.dataset.m + '/' + x.parentElement.dataset.p, {top: x.scrollTop, end: asAtEnd(x)}]));
     morph(b, AS.msgs.map(asMsg).join('')); spinKeep(b); asChKeep();          // in place: a click on the thoughts' line while they stream in is not lost
     $$('.as-think[open] > div', b).forEach(x => { const k = kept.get(x.parentElement.dataset.m + '/' + x.parentElement.dataset.p); if (k) x.scrollTop = k.end ? x.scrollHeight : k.top; });
   }
-  if (held && held.isConnected) b.scrollTop += held.getBoundingClientRect().top - top;
-  else if (near) b.scrollTop = b.scrollHeight;
-  asGo();
+  if (held && held.isConnected) { b.scrollTop += held.getBoundingClientRect().top - top; AS.follow = asAtEnd(b); }          // (left there: follows no more)
+  else if (AS.follow) b.scrollTop = b.scrollHeight;
+  asFollowKeep(b); asGo();
 }
 // written only where it changes: drawn with every word of an answer, and the Safari engine drops a click whose button lost the
 // text under the pointer between press and release (the stop pressed while the answer streamed in did nothing)

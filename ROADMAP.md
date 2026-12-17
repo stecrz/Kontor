@@ -1460,6 +1460,10 @@ anhängen – nie löschen.
   ihre Zahlungen so in verschiedene Konten, nennt sie keines. Dazu: Der Assistent erwähnt eine fehlgeschlagene Markierung nicht
   mehr in der Antwort, und die Beschreibung der Empfänger sagt ihm, dass ein Firmenname bei einem Broker meist ein Wertpapier ist,
   keine Ausgabe. (umgesetzt in 3.18.192)
+- **Assistent: mitscrollen nur, wenn ganz unten** (Nutzer, 2026-12-17): Während der Assistent antwortet, folgt der Chat dem neuen
+  Text nur, solange der Balken ganz unten steht; nach oben geschoben – auch nur ein Stück, zum Mitlesen – bleibt er stehen, bis man
+  wieder ans Ende scrollt. Beim Absenden einer Frage (Beginn der Antwort) geht es nach unten. Grund: jedes neue Wort zog den Chat
+  zurück, solange er weniger als 80 px über dem Ende stand. Ebenso der Kasten der Gedanken (vorher 12 px). (umgesetzt in 3.18.195)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
