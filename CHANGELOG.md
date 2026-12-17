@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.192 (2026-12-17 16:01)
+- Cashflow: Sparplan oder Order vom Konto bei der Depotbank – Zielkonto auch bei mehreren Depots automatisch
+- KI-Assistent: keine Meldung mehr über eine nicht gefundene Markierung
+- Hilfe: Depotkäufe – Kategorie, Zielkonto, mehrere Depots
+
 ## 3.18.191 (2026-12-17 15:51)
 - Bilanz: in Klammern nur die angezeigte Anzahl (Gesamtzahl im Tooltip)
 

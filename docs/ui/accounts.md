@@ -223,23 +223,22 @@ cash flow). Per area (its name above when several): the open rows -- where the m
 account chosen takes none -- and, folded, "Zugeordnet (N)": rows with a target (found by Kontor or chosen). The
 pill "N offen" counts open rows of all areas. A recipient paid under several categories is open once one of them has
 no target.
-- **Empfänger** (with IBAN; the booking's name -- a security's for a bank's savings plan), **Kategorie** (at the
-  iPhone under the name).
+- **Empfänger** (with IBAN; the booking's name -- at a broker mostly the security's: a company's name is then a trade, not
+  an expense), **Kategorie** (at the iPhone under the name).
 - **Umsätze**: their number; **Summe**: their total in whole euros (outflows negative) over all months of the area's cash
   flow; a click lists them.
 - **Zielkonto**: "Bitte wählen" (no target known), "automatisch: <Konto>" (Kontor's choice: the category's
-  account, else the area's only portfolio; for an estimated move the account without bookings of that kind -- a depot for a
-  trade, a fixed-investment account for a fixed deposit -- at the bank the booking names (its own bank without a counter IBAN),
-  else the one its words name, else the only one of its kind; "automatisch: Kein Konto in MoneyMoney" where the category is set
-  so, or for the costs of a purchase), "je nach Kategorie", an asset account of the area, or "Kein Konto in MoneyMoney" (the
+  account, else the area's only portfolio, else the one account without bookings of the kind its words say (a trade: a
+  depot; a fixed deposit: its account) at the counter IBAN's bank, without one the paying account's (under a category only
+  then); without a category else the one its words name, else the only one of its kind; "automatisch: Kein Konto in MoneyMoney" where the category is set so, or for the costs of a purchase), "je nach Kategorie", an asset account of the area, or "Kein Konto in MoneyMoney" (the
   money leaves the wealth Kontor sees; an estimated row counts as income or an expense again). "Vorschlag: <Konto>" counts only
   once taken and saved.
 Without a target the net worth is still right; the payment then shows in the cash flow as value change "Anlage ohne Zielkonto"
 instead of being split into payment and gain. A target takes the money when it is an asset: a depot, an asset whose balances are
-entered, or one kept by its bookings (a property, a participation -- the payment is an investment in it, and since its
-bookings alone say its worth, the same amount stands against its change in value). Price, purchase costs and building work raising the value (modernisation, extension) below a property's
+entered, or one kept by its bookings (a property, a participation -- the payment is an investment in it; its bookings
+alone say its worth, so the payment stands against its change in value). Price, purchase costs and building work raising the value (modernisation, extension) below a property's
 category go into its account by themselves ("automatisch: <Konto>") once that account is named at the property. A bank account or a loan takes nothing without a booking of
-its own, so a choice of it counts as no target.
+its own (a choice of it counts as none).
 
 ## accounts.rules — Buchungsregeln
 What Kontor books by itself into the user's offline (manual) accounts in MoneyMoney – never into bank accounts, never transfers.

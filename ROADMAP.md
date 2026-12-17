@@ -1447,6 +1447,19 @@ anhängen – nie löschen.
   aus MoneyMoney), ohne Plan“; der Tooltip des laufenden Jahres nennt den Tag ebenfalls. Selbst entschieden: der Tag ist der letzte
   Abruf der Banken in MoneyMoney, den Kontor gelesen hat (ohne Bankkonten: der Abgleich), nie später als der Tag der Zahlen –
   so viel enthalten sie wirklich, nicht bloß „heute“. Der Monat ergibt sich aus der Stellung der Spalte. (umgesetzt in 3.18.190)
+- **Depotkäufe: eine Spar-Kategorie für mehrere Depots** (Nutzer, 2026-12-17 – „muss ich überhaupt kategorisieren? … muss ich
+  ein Zielkonto angeben? … Soll ich eine Kategorie pro Konto anlegen?“; Anlass: eine Antwort des Assistenten, die ein Zielkonto für
+  die ganze Kategorie empfahl, obwohl darin auch eine Rentenversicherung lief): Kauf und Verkauf zwischen Verrechnungskonto und
+  Depot (nur Kontostände) sollen im Cashflow sauber zählen, auch kurzfristig. Es bleibt: Kategorie mit Sparen & Anlegen ist der
+  sichere Weg (Kauf −, Verkauf + in derselben); ohne erkennt Kontor nur Umsätze, die ein Wertpapiergeschäft nennen. Selbst
+  entschieden (zurückzunehmen auf Wunsch): Nimmt nicht schon das einzige Depot des Bereichs das Geld, geht eine Zahlung unter
+  einer Spar-Kategorie ohne Gegen-IBAN (Sparplan oder Order, die die Bank vom Konto bei ihr ausführt) von selbst in das eine
+  Konto ohne Umsätze bei der Bank des zahlenden Kontos (Depot bzw. Festgeld, wo der Text es sagt) – dieselbe Regel wie ohne
+  Kategorie; damit reicht eine Kategorie für alle Depots, keine je Depot nötig. Mit Gegen-IBAN bleibt es ein Vorschlag (Geld an
+  eine andere Bank kann mehr sein als das Depot dort). Die Zeile der Kategorie bleibt eine (Schlüssel von Plan und Budget); gehen
+  ihre Zahlungen so in verschiedene Konten, nennt sie keines. Dazu: Der Assistent erwähnt eine fehlgeschlagene Markierung nicht
+  mehr in der Antwort, und die Beschreibung der Empfänger sagt ihm, dass ein Firmenname bei einem Broker meist ein Wertpapier ist,
+  keine Ausgabe. (umgesetzt in 3.18.192)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

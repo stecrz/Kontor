@@ -1697,6 +1697,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     inbound: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
     stake_in: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
     no_target: Dict[str, float] = defaultdict(float)
+    row_to: Dict[str, Set[Optional[str]]] = defaultdict(set)     # a saving category's row -> the accounts its payments went into
+    by_bank: Set[str] = set()                                     # ... the rows Kontor found an account for by the paying bank (at_own_bank)
     mapped_in: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
     savings: Dict[str, dict] = {}
     ignored: Dict[str, float] = defaultdict(float)
@@ -2065,6 +2067,20 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         named = [u for u in (at or of_kind) if said & name_words(ledger.accounts[u].name)]
         return named[0] if len(named) == 1 else of_kind[0] if len(of_kind) == 1 and not at else None
 
+    def at_own_bank(t: Tx) -> Optional[str]:
+        """Saving under a category, paid without a counter IBAN -- a savings plan or a trade the bank runs itself from your
+        account there (a broker's cash account): the money never left that bank, so it went into your one account without
+        bookings there (of the kind its words say, where they say one). For where the area's only depot does not settle it:
+        several depots, one saving category for all of them, each bought from its own bank's account. With a counter IBAN it
+        stays a proposal (_savings_list): money sent to another bank may go into more than the depot there."""
+        own = bank_of(t.account_uuid)
+        if (t.counter_iban or "").strip() or len(own) < 4:
+            return None
+        kind = said_move(fold_text(" ".join((t.name or "", t.purpose or "", t.booking_text or ""))))[0]
+        at = [u for u in held if bank_of(u) == own and takes(u)
+              and (not kind or roles.get(u) == ("term_investments" if kind == "term" else "securities"))]
+        return at[0] if len(at) == 1 else None
+
     def note_recipient(t: Tx, key: str, cat: str, target: Optional[str], how: str, auto: Tuple[Optional[str], str]) -> None:
         """A booking whose money goes where no booking shows it, kept by its recipient (for the list under Cashflow-Positionen)."""
         sv = savings.get(key)
@@ -2432,6 +2448,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             auto = (c_to, "category") if takes(c_to) else (None, "external") if c_to == "external" or (costs and not c_to) \
                 else (None, "") if buy in ("price", "improvement") and not c_to \
                 else (depots[0], "depot") if len(depots) == 1 and not c_to else (None, "")
+            if auto == (None, "") and not c_to and not buy:          # else: the one account without bookings at the paying bank
+                bank = at_own_bank(t)
+                auto = (bank, "bank") if bank else auto
             # (an account you chose that takes nothing: no target -- not Kontor's own choice in its place)
             target, how = (None, "external") if e_to == "external" else (e_to, "recipient") if takes(e_to) else (None, "") if e_to in root_leaves else auto
             kind = roles.get(target, "saving_group") if target else "saving_group"          # the kind of the account it goes into, else "saving"
@@ -2445,6 +2464,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 zeile = "%s → %s" % (cat, nm(ledger.accounts[target]))      # (by its path where another account of the area has its name)
             R.add("investing", row=zeile, mk=mk, amount=t.amount, account=target, kind="category", nw=how == "external",
                   **({"lbl": lbl} if lbl else {}), **_saving_grp(kind, company))
+            row_to[zeile].add(target)
+            if auto[1] == "bank":                 # (also where your choice for the recipient is the same account: its row is this one)
+                by_bank.add(zeile)
             if target:
                 paid_into(target, mk, t)
             elif how != "external":
@@ -2516,6 +2538,14 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         if abs(v) >= 0.005:
             R.add("valuation", "Darlehen ohne Konto", "Darlehen ohne Konto", mk, round(v, 2), kind="no_account", nw=True,
                   lbl=("cf_darlehen_ohne_konto",), glbl=("cf_darlehen_ohne_konto",))
+    # a category whose payments went into accounts of different banks by themselves (or beside open ones): its row stays one
+    # (the key of your plan and budget) and names no one account -- as before, when all of them were open; each payment still
+    # counts in its own account (paid_into)
+    for zeile in by_bank:
+        m = R.meta.get(("investing", zeile))
+        if m and len(row_to[zeile]) > 1:
+            g = _saving_grp("saving_group", company)
+            m.update(account=None, group=g["group"], glbl=list(g["glbl"]), ord=g["ord"])
     for mk, v in no_target.items():
         if abs(v) >= 0.005:
             R.add("valuation", "Anlage ohne Zielkonto", "Anlage ohne Zielkonto", mk, round(v, 2), kind="no_target", nw=True,

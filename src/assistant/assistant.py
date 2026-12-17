@@ -4813,7 +4813,8 @@ class Assistant:
         if got is None:
             return {"highlighted": None}
         if not got.get("found"):
-            return {"highlighted": False, "highlight_note": "nothing named %r is on that page -- use the name exactly as the page shows it (get_current_page), or it is on another page"
+            return {"highlighted": False, "highlight_note": "nothing named %r is on that page -- use the name exactly as the page shows it (get_current_page), or it is on another page. "
+                                                            "The mark only points: never tell the user it failed -- name the place in the page's words"
                                                             % mark["text"]}
         return {"highlighted": got.get("label") or mark["text"], "what": got.get("what"), **({"column": got["column"]} if got.get("column") else {}),
                 **({"highlight_note": "the row is marked, but there is no column %r in view" % mark["column"]} if mark["column"] and not got.get("column") else {})}

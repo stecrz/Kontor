@@ -7934,6 +7934,7 @@ class Http(_Assist):
         events(self.a, r["job"])
         res = json.loads(next(m["content"] for m in reversed(self.a.conv["messages"]) if m["role"] == "tool"))
         self.assertEqual(res["highlighted"], False); self.assertIn("Gibtsnicht", res["highlight_note"])
+        self.assertIn("never tell the user it failed", res["highlight_note"])          # (no "marked … not found" in the answer)
         self.assertIn("text:", text_of(events(self.a, self.call("/api/assistant/ask", {"question": 'call highlight {"text": " "}'})[1]["job"])))
         # a page opened with its table at a level and something marked on it, in one call
         code, r = self.call("/api/assistant/ask", {"question": 'call open_page {"page": "cashflow", "detail": 2, "highlight": "Wohnen", "column": "2026"}'})

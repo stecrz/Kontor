@@ -3236,13 +3236,154 @@ class SavingByRecipient(Reconciles):
                 (3, "giro", date(2026, 6, 4), -300.0, {"cat": "Sparen / ETF", "name": "Broker Eins", "iban": self.ONE}),
                 (9, "depot2", date(2026, 1, 1), 1000.0, {})]          # depot two: worth 1000 today, 0 before (history below)
 
-    def unseen(self, txs, cfg=None, giro_bank="10010010"):
-        """As data(), the giro account at a bank of its own choice (default: the first depot's)."""
+    def unseen(self, txs, cfg=None, giro_bank="10010010", hist=None, banks=None):
+        """As data(), the giro account at a bank of its own choice (default: the first depot's); banks: more accounts' banks."""
         led = make_ledger(txs)
         led.accounts["depot"].bank_code, led.accounts["depot2"].bank_code, led.accounts["giro"].bank_code = "10010010", "12030000", giro_bank
+        for u, code in (banks or {}).items():
+            led.accounts[u].bank_code = code
         config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **(cfg or {})))
         b = next(x for x in core.bereiche_for(led, config) if x["name"] == "Privat")
-        return b["id"], report.build_dataset(led, config, {}, TODAY, b, {k: v[2] for k, v in ACCOUNTS.items()})
+        return b["id"], report.build_dataset(led, config, {"history": hist} if hist else {}, TODAY, b, {k: v[2] for k, v in ACCOUNTS.items()})
+
+    def test_saving_from_a_brokers_own_account_goes_into_its_depot(self):
+        """Several depots, one saving category for all of them: a savings plan or a trade the bank runs from your account there
+        has no counter IBAN -- the money never left that bank, so it goes into your one depot there by itself, the sale back
+        the other way, and the depot's change in value is only what prices did; nothing to choose, per category or per
+        security. A fixed deposit at that bank goes into its own account, where the words say so. Open as before: a counter
+        IBAN (a proposal only), a bank without such an account of yours, two of them there and no word to tell them apart.
+        Your choice comes first; the area's only depot takes it as before."""
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        G = lambda i, day, amount, **x: (i, "giro", day, amount, dict({"cat": "Sparen"}, **x))
+        cfg = {"cashflow": {"positions": {"Sparen": "saving"}}}
+        base = [(1, "giro", date(2026, 1, 5), 9000.0, {"cat": "Gehalt"})]
+        trades = [G(2, date(2026, 2, 3), -1000.0, name="Welt-Aktien ETF", purpose="Sparplan ausgeführt"),
+                  G(3, date(2026, 3, 3), -400.0, name="Muster Motoren AG", purpose="Kauforder"),
+                  G(4, date(2026, 4, 10), 450.0, name="Muster Motoren AG", purpose="Verkaufsorder")]
+        hist = {"depot": {"2026-01": 0.0, "2026-02": 1020.0, "2026-03": 1450.0, "2026-04": 1010.0}}
+        area, ds = self.unseen(base + trades, cfg, hist=hist)
+        self.assertAddsUp({"Privat": ds})
+        inv = rows(ds, "investing")
+        self.assertEqual((nz(inv["Sparen"]), inv["Sparen"]["account"], inv["Sparen"]["nw"], inv["Sparen"]["group"]),
+                         ({"2026-02": -1000.0, "2026-03": -400.0, "2026-04": 450.0}, "depot", False, "Wertpapiere & Geldanlagen"))
+        val = rows(ds, "valuation")["Depot"]["amounts"]
+        self.assertEqual([val[m] for m in ("2026-02", "2026-03", "2026-04")], [20.0, 30.0, 10.0])          # prices only
+        self.assertNotIn("Anlage ohne Zielkonto", rows(ds))
+        self.assertEqual({a["name"]: (a["target"], a["how"], a["open"]) for a in ds["cashflow"]["saving_recipients"]},
+                         {"Welt-Aktien ETF": ("depot", "bank", 0), "Muster Motoren AG": ("depot", "bank", 0)})
+        # open as before: a counter IBAN (Kontor proposes the depot at its bank), the giro at a bank without a depot of yours
+        _, ds = self.unseen(base + [G(2, date(2026, 2, 3), -1000.0, name="Welt-Aktien ETF", purpose="Sparplan", iban=self.ONE)], cfg)
+        self.assertEqual([(a["target"], a["how"], a["proposal"]) for a in ds["cashflow"]["saving_recipients"]], [(None, "", "depot")])
+        _, ds = self.unseen(base + trades, cfg, giro_bank="50010517")
+        self.assertAddsUp({"Privat": ds})
+        self.assertEqual(nz(rows(ds)["Anlage ohne Zielkonto"]), {"2026-02": -1000.0, "2026-03": -400.0, "2026-04": 450.0})
+        self.assertEqual({(a["how"], a["open"]) for a in ds["cashflow"]["saving_recipients"]}, {("", 1), ("", 2)})
+        # your choice first: the category's account, then the recipient's
+        _, ds = self.unseen(base + trades, {"cashflow": {"positions": {"Sparen": "saving"}, "category_to_account": {"Sparen": "Depot Zwei"}}})
+        self.assertEqual({(a["target"], a["how"]) for a in ds["cashflow"]["saving_recipients"]}, {("depot2", "category")})
+        key = next(a["key"] for a in ds["cashflow"]["saving_recipients"] if a["name"] == "Welt-Aktien ETF")
+        _, ds = self.unseen(base + trades, {"cashflow": {"positions": {"Sparen": "saving"}, "recipient_to_account": {area: {key: "Depot Zwei"}}}})
+        self.assertAddsUp({"Privat": ds})
+        inv = rows(ds, "investing")
+        self.assertEqual({a["name"]: (a["target"], a["how"]) for a in ds["cashflow"]["saving_recipients"]},
+                         {"Welt-Aktien ETF": ("depot2", "recipient"), "Muster Motoren AG": ("depot", "bank")})
+        self.assertEqual([(n, inv[n]["account"], nz(inv[n])) for n in ("Sparen", "Sparen → Depot Zwei")],
+                         [("Sparen", "depot", {"2026-03": -400.0, "2026-04": 450.0}), ("Sparen → Depot Zwei", "depot2", {"2026-02": -1000.0})])
+        # a fixed-deposit account at the same bank: the words tell them apart; where they say nothing, it stays open -- and the
+        # category's row, its payments gone into two accounts and none, names no one account (each counts in its own)
+        ACCOUNTS["fest"] = ("Festgeld Eins", "Privat", "term_investments", None, "offline")
+        more = trades + [G(5, date(2026, 5, 4), -5000.0, name="Hausbank", purpose="Anlage Festgeld 12 Monate")]
+        _, ds = self.unseen(base + more, {"cashflow": {"positions": {"Sparen": "saving"}}, "balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()},
+                            "history_source": {"Festgeld Eins": "balances"}}}, banks={"fest": "10010010"})
+        self.assertAddsUp({"Privat": ds})
+        self.assertEqual({a["name"]: (a["target"], a["how"]) for a in ds["cashflow"]["saving_recipients"]},
+                         {"Welt-Aktien ETF": ("depot", "bank"), "Muster Motoren AG": (None, ""), "Hausbank": ("fest", "bank")})
+        sp = rows(ds, "investing")["Sparen"]
+        self.assertEqual((sp["account"], sp["nw"], sp["group"], nz(sp)), (None, False, "Sparen & Anlegen",
+                         {"2026-02": -1000.0, "2026-03": -400.0, "2026-04": 450.0, "2026-05": -5000.0}))
+        self.assertEqual(nz(rows(ds)["Anlage ohne Zielkonto"]), {"2026-03": -400.0, "2026-04": 450.0})
+        # the area's only depot: takes it as before, wherever the giro account is
+        del ACCOUNTS["depot2"], ACCOUNTS["fest"]
+        led = make_ledger(base + trades)
+        led.accounts["giro"].bank_code = "50010517"
+        config = core.merged_config(dict({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}}, **cfg))
+        b = next(x for x in core.bereiche_for(led, config) if x["name"] == "Privat")
+        ds = report.build_dataset(led, config, {}, TODAY, b, {k: v[2] for k, v in ACCOUNTS.items()})
+        self.assertEqual({(a["target"], a["how"]) for a in ds["cashflow"]["saving_recipients"]}, {("depot", "depot")})
+
+    def test_random_months_saving_by_bank(self):
+        """Random worlds (nightly: in the job of random_months): two or three depots and perhaps a fixed-deposit account kept by
+        balances, each at one of three banks, the giro account at one of them; saving under one category over random months,
+        with or without a counter IBAN, saying a savings plan, a fixed deposit or nothing, bought and sold; now and then an
+        account chosen for the category or for a recipient. Every payment goes where the order says -- your choice for its
+        recipient, the category's, then (no counter IBAN) the one account without bookings of its kind at the giro's bank --
+        else it is open and stands as "without target account", to the cent; both checks add up, and a category row names an
+        account only where all its payments went there."""
+        iban = {"10010010": self.ONE, "12030000": self.TWO, "50010517": "DE02500105170137075030"}
+        says = {"": ("Kauforder", "Verkaufsorder"), "securities": ("Sparplan ausgeführt", "Wertpapierverkauf"),
+                "term": ("Anlage Festgeld", "Festgeld Rückzahlung")}
+        kind_of = {"depot": "securities", "depot2": "securities", "depot3": "securities", "fest": "term"}
+        for seed in F.fuzz_seeds("Sparen je Bank"):
+            with self.subTest(seed=seed), F.case(seed):
+                rnd = random.Random(seed)
+                for u in ("depot3", "fest"):
+                    ACCOUNTS.pop(u, None)
+                if rnd.random() < 0.4:
+                    ACCOUNTS["depot3"] = ("Depot Drei", "Privat", "securities", None, "portfolio")
+                if rnd.random() < 0.5:
+                    ACCOUNTS["fest"] = ("Festgeld Eins", "Privat", "term_investments", None, "offline")
+                held = [u for u in ("depot", "depot2", "depot3", "fest") if u in ACCOUNTS]
+                bank = {u: rnd.choice(sorted(iban)) for u in held + ["giro"]}
+                bank["depot"], bank["depot2"] = "10010010", "12030000"            # (as unseen() sets them)
+                txs = [(1, "giro", date(2026, 1, 2), 100000.0, {"cat": "Gehalt"})]
+                pays = []
+                for i in range(rnd.randint(1, 9)):
+                    kind, sell = rnd.choice(sorted(says)), rnd.random() < 0.3
+                    x = {"cat": "Sparen", "name": "Empfänger %d" % i, "purpose": says[kind][sell]}
+                    if rnd.random() < 0.3:
+                        x["iban"] = iban[rnd.choice(sorted(iban))]
+                    pays.append((10 + i, "giro", date(2026, rnd.randint(2, 6), rnd.randint(1, 28)), round((1 if sell else -1) * rnd.uniform(1, 5000), 2), x))
+                led = make_ledger(txs + pays)
+                keys = {t.id: report.party_key(t) for t in led.txs}
+                cf = {"positions": {"Sparen": "saving"}}
+                r = rnd.random()
+                cat_to = rnd.choice(held) if r < 0.15 else None
+                rec_to = (rnd.choice(pays), rnd.choice(held)) if 0.15 <= r < 0.35 else None
+                if cat_to:
+                    cf["category_to_account"] = {"Sparen": ACCOUNTS[cat_to][0]}
+                if rec_to:
+                    cf["recipient_to_account"] = {"g-Privat": {keys[rec_to[0][0]]: ACCOUNTS[rec_to[1]][0]}}
+                cfg = {"cashflow": cf, "balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}, "history_source": {"Festgeld Eins": "balances"}}}
+                _, ds = self.unseen(txs + pays, cfg, giro_bank=bank["giro"], banks={u: bank[u] for u in held if u not in ("depot", "depot2")})
+                msg = "seed %d: banks %s, category %s, recipient %s" % (seed, bank, cat_to, rec_to and (rec_to[0][4]["name"], rec_to[1]))
+
+                def auto(p):                                  # the order, written out once more: the category's account, else the bank's
+                    if cat_to:
+                        return cat_to
+                    if p[4].get("iban"):
+                        return None
+                    k = next(k for k, w in says.items() if p[4]["purpose"] in w)
+                    at = [u for u in held if bank[u] == bank["giro"] and (not k or kind_of[u] == k)]
+                    return at[0] if len(at) == 1 else None
+                chosen = lambda p: bool(rec_to) and keys[p[0]] == keys[rec_to[0][0]]
+                goes = {p[0]: rec_to[1] if chosen(p) else auto(p) for p in pays}
+                self.assertAddsUp({"Privat": ds})
+                lost = defaultdict(float)
+                for p in pays:
+                    if goes[p[0]] is None:
+                        lost["%04d-%02d" % (p[2].year, p[2].month)] += p[3]
+                stands = {m: v for m, v in rows(ds).get("Anlage ohne Zielkonto", {"amounts": {}})["amounts"].items() if abs(v) >= 0.005}
+                self.assertEqual(stands, {m: round(v, 2) for m, v in lost.items() if abs(round(v, 2)) >= 0.005}, msg)
+                recs = {a["key"]: a for a in ds["cashflow"]["saving_recipients"]}
+                for p in pays:
+                    a = recs[keys[p[0]]]
+                    if a["how"] != "mixed":
+                        self.assertEqual(a["target"], goes[p[0]], "%s: %s" % (msg, p[4]))
+                inv = [z for z in rows(ds, "investing").values() if z["row"] == "Sparen" or z["row"].startswith("Sparen → ")]
+                self.assertAlmostEqual(sum(sum(z["amounts"].values()) for z in inv), sum(p[3] for p in pays), 2, msg)
+                plain = {goes[p[0]] for p in pays if not (chosen(p) and goes[p[0]] != auto(p))}     # (the rest: rows "Sparen → …")
+                if plain:
+                    self.assertEqual(rows(ds, "investing")["Sparen"]["account"], plain.pop() if len(plain) == 1 else None, msg)
 
     def test_money_into_an_account_without_bookings_is_recognised(self):
         """The user, 2026-11-25: a securities purchase from the broker's cash account raises the depot, which has balances only
