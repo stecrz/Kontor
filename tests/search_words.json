@@ -40,7 +40,7 @@
  "rules-mirrors": ["Kontenspiegel", "Konto spiegeln"],
  "rules-counter": ["Gegenbuchung", "Kapitalkonto des Mitgesellschafters"],
  "rules-back": ["Buchen ab", "rückwirkend buchen"],
- "assistant": ["Assistent", "KI", "Chat", "Fragen stellen"],
+ "assistant": ["Assistent", "KI", "Chat", "Fragen stellen", "Mitteilung wenn Antwort fertig"],
  "assistant-dictation": ["Diktieren", "Spracheingabe", "Mikrofon"],
  "assistant-setup": ["Assistent einrichten", "Modell laden", "llama"],
  "assistant-rights": ["was darf der Assistent", "Rechte Assistent", "Assistent Zugriff erlauben"],

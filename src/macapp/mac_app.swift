@@ -11,6 +11,7 @@
 // http://127.0.0.1:<port>/. `--check <url>`: loads it, prints what the page sees of the app, quits (the tests on GitHub's Mac).
 import AppKit
 import AVFoundation
+import UserNotifications
 import WebKit
 
 let prefs = UserDefaults.standard
@@ -55,7 +56,7 @@ final class Web: WKWebView {
     }
 }
 
-final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply {
+final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
     private var window: NSWindow!
     private var web: Web!
     private var home = kontorAddress()
@@ -65,6 +66,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     private var popups: [NSWindow] = []
     private var watches: [NSKeyValueObservation] = []
     private var printed: (() -> Void)?
+    private var told = false          // a notice posted since Kontor was last in front (notify)
     private let check: String?
 
     init(check: String?) {
@@ -102,6 +104,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             if let t = w.title, !t.isEmpty { self?.window.title = t }
         })
         buildMenu()
+        if check == nil && Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }      // a notice clicked: back to the page (notify)
 
         if let c = check {          // only Kontor's own address -- no other page ever gets in here (shown too: WebKit gives the microphone to a page on screen only)
             guard URL(string: c) == home else { Shell.report("{\"error\": \"not Kontor's address\"}", ok: false) }
@@ -265,11 +268,12 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard check != nil, webView === web, isHome(webView.url) else { return }
         // after a message's answer the page's earlier ones (the menu's words, the theme) are through: then what both sides see
-        // and the microphone: given without asking (a question would hang until the time is up); a Mac without one says so
+        // and the microphone: given without asking (a question would hang until the time is up); a Mac without one says so; a
+        // notice: the test mode asks for nothing ("off")
         let js = "await window.webkit.messageHandlers.kontor.postMessage({}); let capture = 'stream'; "
             + "try { const m = await Promise.race([navigator.mediaDevices.getUserMedia({audio: true}), new Promise((_, no) => setTimeout(() => no({name: 'timeout'}), 15000))]); "
-            + "m.getTracks().forEach(t => t.stop()); } catch (e) { capture = e.name || String(e); } "
-            + "return JSON.stringify({capture, title: document.title, "
+            + "m.getTracks().forEach(t => t.stop()); } catch (e) { capture = e.name || String(e); } const notice = await window.webkit.messageHandlers.kontor.postMessage({notify: 'ask'}); "
+            + "return JSON.stringify({capture, notice, title: document.title, "
             + "bridge: !!window.webkit.messageHandlers.kontor, shell: typeof SHELL !== 'undefined' && SHELL, app: typeof APP_MODE !== 'undefined' && APP_MODE, "
             + "agent: navigator.userAgent.indexOf('KontorApp/') >= 0, print: String(window.print).indexOf('postMessage') >= 0, "
             + "badge: String(navigator.setAppBadge).indexOf('postMessage') >= 0})"
@@ -452,6 +456,10 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             printPage(v) { replyHandler(true, nil) }
             return
         }
+        if let n = body["notify"], message.webView === web {         // a notice: Kontor's window only
+            notify(n) { replyHandler($0, nil) }
+            return
+        }
         if let m = body["mic"] as? String {
             if m == "ask" && AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
                 AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { replyHandler(Shell.micState(), nil) } }
@@ -462,6 +470,92 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         }
         replyHandler(true, nil)
     }
+
+    // MARK: notices (macOS's Mitteilungen)
+
+    // The page says when and with which words -- the app has none of its own, and the page sends only its fixed texts (never a
+    // question, an answer or a conversation's name: a notice shows on the lock screen too). "ask": macOS asks you once whether
+    // Kontor may send them (the page at your first question); a notice itself never asks. Shown only while Kontor's window is
+    // not in front; clicked, the window comes to the front and the page gets the notice's name back (kontorNotice). The test
+    // mode asks for nothing and posts nothing. Answer: "on", "off" or "ask" (not decided yet).
+    private func notify(_ what: Any, _ done: @escaping (String) -> Void) {
+        guard check == nil, Bundle.main.bundleIdentifier != nil else { done("off"); return }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            let st = settings.authorizationStatus
+            if st == .notDetermined && what as? String == "ask" {
+                center.requestAuthorization(options: [.alert, .sound]) { ok, _ in DispatchQueue.main.async { done(ok ? "on" : "off") } }
+                return
+            }
+            let state = st == .notDetermined ? "ask" : st == .denied ? "off" : "on"
+            guard state == "on", let n = what as? [String: Any], let id = (n["id"] as? String).flatMap({ Shell.noticeName($0) }),
+                  let title = Shell.noticeText(n["title"], 80), let text = Shell.noticeText(n["text"], 200) else {
+                DispatchQueue.main.async { done(state) }
+                return
+            }
+            let c = UNMutableNotificationContent()
+            c.title = title
+            c.body = text
+            c.sound = .default
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) { e in       // (the same name: the one before replaced)
+                DispatchQueue.main.async {
+                    if e == nil { self.told = true }
+                    done(e == nil ? "on" : "off")
+                }
+            }
+        }
+    }
+
+    // a notice's name: a short word of letters, digits and "-" (it goes back into the page as it is)
+    static func noticeName(_ s: String) -> String? {
+        return !s.isEmpty && s.count <= 40 && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } ? s : nil
+    }
+
+    // its words: text only (no control or invisible characters), not empty, not too long
+    static func noticeText(_ v: Any?, _ most: Int) -> String? {
+        guard let s = v as? String else { return nil }
+        var kept = String.UnicodeScalarView()
+        for u in s.unicodeScalars where !CharacterSet.controlCharacters.contains(u) { kept.append(u) }
+        let clean = String(kept).trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || clean.count > most ? nil : clean
+    }
+
+    // Kontor in front: the page shows it itself (its mark beside "KI-Assistent"), no notice
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async {
+            if NSApp.isActive && self.window.isKeyWindow && self.window.isVisible {
+                completionHandler([])
+            } else if #available(macOS 11.0, *) {
+                completionHandler([.banner, .list, .sound])
+            } else {
+                completionHandler([.alert, .sound])
+            }
+        }
+    }
+
+    // clicked: the window in front, the page told which notice (it opens the assistant with that answer's conversation)
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = Shell.noticeName(response.notification.request.identifier)
+        let open = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        DispatchQueue.main.async {
+            self.showWindow()
+            if open, let id = id, self.isHome(self.web.url) {
+                self.web.evaluateJavaScript("typeof kontorNotice === 'function' && kontorNotice('\(id)')", completionHandler: nil)
+            }
+            completionHandler()
+        }
+    }
+
+    // back in front (the app, or its window opened again from the Dock): what the notices said, the page shows now -- they go
+    // from the Mitteilungszentrale
+    private func noticesSeen() {
+        guard told else { return }
+        told = false
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) { if window?.isKeyWindow == true { noticesSeen() } }
+    func windowDidBecomeKey(_ notification: Notification) { if (notification.object as? NSWindow) === window && NSApp.isActive { noticesSeen() } }
 
     // the menus that take the page's commands (the page reads them before its first script: Shell.bridge, kontorMenus)
     static let menus = ["file", "find", "view", "go"]

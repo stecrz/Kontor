@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.212 (2026-12-17 20:13)
+- KI-Assistent: Mitteilung am Mac, wenn eine Antwort fertig ist, abgebrochen wurde oder auf deine Freigabe wartet und Kontor nicht vorne ist – nur mit festem Text, ein Klick öffnet die Unterhaltung
+- Mac-App: neu gebaut – macOS fragt einmal neu nach dem Mikrofon und bei der ersten Frage an den Assistenten, ob Kontor Mitteilungen senden darf
+- Entwicklung: Nachtlauf prüft Mitteilungen (nur feste Texte, keine auf dem iPhone oder in der Demo)
+
 ## 3.18.211 (2026-12-17 20:00)
 - Entwicklung: Test zum Speichern von Einstellungen auf GitHub stabil
 

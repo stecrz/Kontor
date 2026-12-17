@@ -120,6 +120,16 @@ MARKS = "[...document.querySelectorAll('.asb')].map(d => d.parentElement.id + ':
 MARK_OFF = """(() => { if (typeof asbNow !== 'function') return null; const k = asbNow(), d = [...document.querySelectorAll('.asb')];
     const ok = k ? d.length === 2 && d.every(x => x.classList.contains(k)) && !!document.querySelector('#nav-assist .asb') && !!document.querySelector('#assist-btn .asb') : !d.length;
     return ok ? null : (k || 'keins') + ' / ' + d.map(x => x.parentElement.id + ':' + x.className).join(', '); })()"""
+# notices of macOS (asbTell): a browser's web notices, allowed, kept like the Mac app's (SHELL) -- each with Kontor's own words
+# only (never the question, the answer or a conversation's name), none on the iPhone or in the demo
+NOTICES = """window.Notification = class { constructor(t, o) { (window.__told = window.__told || []).push({id: 'assistant', title: t, text: (o || {}).body, tag: (o || {}).tag}); }
+    close() {} static requestPermission() { return Promise.resolve('granted'); } };
+  window.Notification.permission = 'granted';"""
+NOTICE_OFF = """(() => { if (typeof ASB_NOTICE === 'undefined') return null; const all = window.__told || [], got = all.filter(x => typeof x === 'object');
+    if ((IS_IOS || DEMO_PAGE) && all.length) return 'auf dem iPhone oder in der Demo: ' + JSON.stringify(all);
+    const words = new Set(Object.values(ASB_NOTICE).map(k => t(k)));
+    const bad = got.filter(x => x.id !== 'assistant' || x.title !== t('ki_assistent') || !words.has(x.text));
+    return bad.length ? JSON.stringify(bad) : null; })()"""
 TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#diag2, #diag3, "          # Protokoll: the diagnostics file saved (fetched, the button turns; in the Mac app a note where it is)
@@ -141,7 +151,8 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
 PLACES = """window.__places = {}; addEventListener('hashchange', () => { try { const c = NAV.list[NAV.i];
     if (c && NAV.shown === c) window.__places[c.id] = Math.round(pageY()); } catch (e) { /* (before Kontor is loaded) */ } });"""
 SHELL = """window.webkit = {messageHandlers: {kontor: {postMessage: m => { if (m.commands) window.__menu = m.commands;
-    return Promise.resolve(m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};
+    if (m.notify) (window.__told = window.__told || []).push(m.notify);
+    return Promise.resolve(m.notify ? 'on' : m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true); }}}};
   window.kontorMenus = Object.freeze(['file', 'find', 'view', 'go']);          // (the menus it takes the page's commands into)
   document.addEventListener('keydown', e => { if (!e.metaKey || e.altKey || e.ctrlKey) return;
     const k = (e.key || '').toLowerCase(), c = (window.__menu || []).find(x => x.key === k && !!x.shift === e.shiftKey);
@@ -664,7 +675,7 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
+                      "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
@@ -869,6 +880,9 @@ class Walk:
             self.pg.wait_for_timeout(400)
             if self.js(MARK_OFF):
                 self.problem("Zeichen am KI-Assistenten passt nicht: %s" % self.js(MARK_OFF))
+        bad = self.js(NOTICE_OFF)          # the notices: Kontor's own words only, none on the iPhone or in the demo
+        if bad:
+            self.problem("Mitteilung mit anderem Text oder am falschen Ort: %s" % bad[:200])
         # the mode under Auto bookings: its tooltip names the setting it tells ("Aus" alone read as approval being off)
         chip = self.js("""(() => { const c = document.querySelector('#main .mode-chip'); if (!c) return null;
             const want = t('auto_buchen') + ': ' + t(c.classList.contains('auto') ? 'auto_buchen_an' : 'auto_buchen_aus');
@@ -2068,13 +2082,25 @@ class Walk:
         dots while it works (mark_after: a dot once it is there, gone when the panel shows it again)."""
         if random.Random("mark %d %d" % (self.c.seed, self.n)).random() >= 0.3 or not self.js("AS.busy && !!AS.job && AS.open && S.tab !== 'assistant'"):
             return False
-        self.note("Fenster zu, während er antwortet: Zeichen am KI-Assistenten")
+        self.away = random.Random("away %d %d" % (self.c.seed, self.n)).random() < 0.5          # (a stream of its own)
+        self.note("Fenster zu, während er antwortet: Zeichen am KI-Assistenten" + (", Kontor im Hintergrund" if self.away else ""))
+        if self.away:          # another app in front: a notice once it is there (as macOS shows it: mark_after)
+            self.told = self.js("(window.__told || []).filter(x => typeof x === 'object').length")
+            self.js("document.hasFocus = () => false")
         self.js("asShow(false)")
         if not self.until("document.querySelectorAll('#nav-assist .asb.working, #assist-btn .asb.working').length === 2 || !AS.busy", 4):
             self.problem("keine Punkte am KI-Assistenten, während er bei geschlossenem Fenster arbeitet: %s" % self.js(MARKS))
         return True
 
     def mark_after(self, came):
+        if getattr(self, "away", False):
+            self.away = False
+            want = self.js("(w => w && asbCanTell() ? t(ASB_NOTICE[w]) : '')(asbTold(''))") if came else ""
+            if want and not self.until("(window.__told || []).filter(x => typeof x === 'object').slice(%d).some(x => x.text === %s)" % (self.told, json.dumps(want)), 4):
+                self.problem("keine Mitteilung „%s“, als die Antwort kam, während Kontor im Hintergrund war: %s" % (want, self.js("JSON.stringify(window.__told || [])")[:200]))
+            elif want:
+                self.count["Mitteilung, Kontor im Hintergrund"] += 1
+            self.js("delete document.hasFocus")
         if came and not self.until("document.querySelectorAll('#nav-assist .asb.new, #assist-btn .asb.new').length === 2", 4):
             self.problem("kein Punkt am KI-Assistenten, als die Antwort bei geschlossenem Fenster kam: %s" % self.js(MARKS))
         self.js("asShow(true)")
@@ -2401,6 +2427,7 @@ class ClickPathTest(_Kontor, unittest.TestCase):
             ctx.add_init_script("try { localStorage.setItem('kontor.theme', %s); localStorage.setItem('kontor.lang', %s); } catch (e) {}" % (json.dumps(c.theme), json.dumps(c.lang)))
             if c.shell:
                 ctx.add_init_script(SHELL)
+            ctx.add_init_script(NOTICES)
             if c.backs:
                 ctx.add_init_script(PLACES)
             try:

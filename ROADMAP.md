@@ -261,6 +261,17 @@ anhängen – nie löschen.
   oder ✦ öffnet sie; keiner für eine selbst gestoppte Antwort oder für „Kurz erklären“ (steht am Mauszeiger). Jedes Gerät merkt
   sich, was es gesehen hat (nur Nummern). Nicht gewählt: eine Zahl am App-Symbol (Dock) – die steht für wartende Auto-Buchungen.
   (umgesetzt in 3.18.203)
+- **Assistent: Mitteilung, wenn eine Antwort fertig ist** (Nutzer, 2026-12-17): Auf die Frage, ob Kontor zusätzlich zum Zeichen
+  eine Mac-Mitteilung schicken soll, wenn eine Antwort fertig ist und Kontor nicht vorne ist: „Mitteilung einbauen“. Umsetzung:
+  nur am Mac (Kontors Mac-App über macOS, im Browser dessen Web-Mitteilungen), nur wenn Kontor nicht vorne ist (anderes Programm,
+  Fenster im Dock oder geschlossen); für eine fertige Antwort, eine abgebrochene und eine Karte, die auf die Freigabe wartet – nicht
+  für eine selbst gestoppte; je Antwort und Zustand einmal, nur auf dem Gerät, das sie laufen sah. Nur Kontors feste Texte („Die
+  Antwort ist da.“), nie Frage, Antwort oder Name der Unterhaltung: Mitteilungen stehen auch auf dem Sperrbildschirm. Ein Klick
+  öffnet die Unterhaltung. Die Erlaubnis fragt macOS einmal bei der ersten Frage an den Assistenten; kein eigener Schalter in Kontor
+  (ein- und ausschalten unter Systemeinstellungen → Mitteilungen). Kein iPhone (dort bräuchte es Web-Push über einen fremden Dienst).
+  Die Mac-App wird dafür neu gebaut: macOS fragt danach einmal neu nach dem Mikrofon. Grenze: hat sich Kontor inzwischen gesperrt
+  (eingestellte Zeit ohne Bedienung), kommt keine – gesperrt weiß die Seite nichts von der Antwort; eine Abfrage ohne Anmeldung
+  widerspräche „Daten erst nach Anmeldung“. (umgesetzt in 3.18.212)
 - **Assistent: wann eine Nachricht gesendet und wann sie gestoppt wurde** (Nutzer, 2026-12-14): Immer zu sehen, wann eine Frage
   gesendet wurde und wann ihre Antwort lief oder gestoppt wurde – mindestens über einen Rechtsklick auf die Nachricht. Umsetzung:
   Unter jeder Antwort ihre Zeit von der Frage bis zum Ende („heute 21:04–21:31“); eine gestoppte nennt dazu, nach wie langer Zeit

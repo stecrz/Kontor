@@ -13,6 +13,11 @@ The mark beside "KI-Assistent" in the menu and on ✦ (also with the window clos
 "!" while its card waits for the user's click (changes, a search on the internet), a dot when an answer is there that has not
 been seen on this device – a click on "KI-Assistent" or ✦ opens its conversation and the dot goes; none for an answer the user
 stopped. A quick explanation (right click) never shows there.
+While Kontor is not in front at the Mac (another app, the window in the Dock or closed), macOS shows a notice when an
+answer is there ("Die Antwort ist da.", "Die Antwort wurde abgebrochen.") or its card waits ("Wartet auf deine Freigabe.") –
+Kontor's fixed words only, never the question, the answer or the conversation's name; once per answer; a click opens that
+conversation. Allowed or not decides macOS (asked at the first question); none on the iPhone, none once Kontor has locked
+itself meanwhile.
 
 ## assistant.chart — Diagramm im Chat
 A chart Kontor draws in the conversation from its own figures – the same data as Bilanz and Cashflow; the model only chose what to

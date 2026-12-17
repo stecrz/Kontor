@@ -1954,7 +1954,7 @@ class NothingGoesOut(unittest.TestCase):
     def test_the_mac_app_shows_kontor_only(self):
         """Kontor's own Mac app (mac_app.swift): Kontor's address on this Mac only, nothing it fetches itself, no other program;
         the microphone only for Kontor's own page (its address, the main frame); every other address goes to the browser; the
-        page's messages count only from Kontor's own page."""
+        page's messages count only from Kontor's own page; a notice only from its window, with the page's words, checked."""
         with open(program.path("mac_app.swift"), encoding="utf-8") as f:
             src = f.read()
         code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("//"))
@@ -1971,6 +1971,13 @@ class NothingGoesOut(unittest.TestCase):
         msg = code[code.index("func userContentController"):]
         self.assertIn("guard message.frameInfo.isMainFrame, isHome(message.frameInfo.securityOrigin)", msg)
         self.assertIn('body["drag"] as? [[Double]], message.webView === web', msg)                       # the window's strip: Kontor's window only
+        # notices (Mitteilungen): from Kontor's window only, words from the page (checked: a short name, text only), the test mode
+        # asks for nothing; clicked, only the checked name goes back into the page
+        self.assertIn('if let n = body["notify"], message.webView === web', msg)
+        self.assertIn("guard check == nil, Bundle.main.bundleIdentifier != nil else { done(\"off\"); return }", code)
+        self.assertIn("let id = (n[\"id\"] as? String).flatMap({ Shell.noticeName($0) })", code)
+        self.assertIn("let title = Shell.noticeText(n[\"title\"], 80), let text = Shell.noticeText(n[\"text\"], 200)", code)
+        self.assertIn("if open, let id = id, self.isHome(self.web.url)", code)
 
     def test_the_pages_talk_to_kontor_only(self):
         for path in sorted(glob.glob(os.path.join(ROOT, "web", "*"))):

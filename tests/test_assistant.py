@@ -8449,6 +8449,130 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_notice_when_kontor_is_not_in_front(self):
+        """A notice of macOS once an answer is there or its card waits, while Kontor is not in front -- in the Mac app (through it)
+        and in a browser (its web notices): Kontor's own words only, once per answer and state (a reload: none again); asked
+        whether it may at the first question; none while Kontor is in front (not later either), none for one stopped by you;
+        clicked, the assistant opens with that conversation."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asnotice-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app, rights={"enter_values": True})
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        shell = """window.__shell = []; window.webkit = {messageHandlers: {kontor: {postMessage: m => { window.__shell.push(m);
+            return Promise.resolve(m.notify ? 'on' : m.mic ? 'prompt' : m.chrome ? {tb: 0, tl: 0, ly: 0, lb: 0} : true); }}}};"""
+        web = """window.__notes = []; window.__asked = 0;
+            window.Notification = class { constructor(t, o) { window.__notes.push(t + '|' + (o || {}).body + '|' + (o || {}).tag); window.__last = this; }
+              close() {} static requestPermission() { window.__asked++; window.Notification.permission = 'granted'; return Promise.resolve('granted'); } };
+            window.Notification.permission = 'default';"""
+        told = "window.__shell.filter(m => m.notify && typeof m.notify === 'object').map(m => m.notify.id + '|' + m.notify.title + '|' + m.notify.text)"
+        asks = "window.__shell.filter(m => m.notify === 'ask').length"
+        away, back = "document.hasFocus = () => false", "delete document.hasFocus"
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(50)
+            self.fail("not reached: %s" % js)
+
+        def ask(pg, text):
+            pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
+            pg.fill("#as-in", text); pg.keyboard.press("Enter")
+            until(pg, "AS.busy && !!AS.job")
+            return pg.evaluate("AS.job")
+
+        def signed_in(pg, first):
+            pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+            if first:
+                pg.fill("#login-pw2", "sehr-geheimes-passwort")
+            pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)"); pg.wait_for_timeout(500)
+
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                # the Mac app: through it (mac_app.swift posts the notice; macOS asks once)
+                mac = b.new_context(viewport={"width": 1440, "height": 900}); mac.add_init_script(shell)
+                pg = mac.new_page(); errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                signed_in(pg, True)
+                self.assertEqual(pg.evaluate(asks), 0)
+                ask(pg, "muse 3")
+                self.assertEqual(pg.evaluate(asks), 1)                             # asked at the first question
+                conv = pg.evaluate("AS.conv")
+                pg.evaluate("asShow(false)"); pg.evaluate(away)
+                until(pg, "!AS.busy", 20); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(told), ["assistant|KI-Assistent|Die Antwort ist da."])
+                pg.reload(); pg.wait_for_selector("#shell:not(.hidden)"); pg.wait_for_timeout(800)
+                self.assertEqual(pg.evaluate(told), [])                            # told once: not again after a reload
+                self.assertTrue(pg.evaluate("kontorNotice('assistant')"))          # clicked: the assistant with that conversation
+                until(pg, "AS.open && AS.conv === %s && AS.msgs.length >= 2 && asText(AS.msgs[AS.msgs.length - 1]) === 'Fertig.'" % json.dumps(conv))
+                self.assertFalse(pg.evaluate("kontorNotice('other')"))
+                # in front at its end: none -- not later either
+                ask(pg, "muse 2"); pg.evaluate("asShow(false)")
+                until(pg, "!AS.busy", 20); pg.wait_for_timeout(300)
+                pg.evaluate(away); pg.evaluate("asBadge()"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(told), [])
+                pg.evaluate(back)
+                # a card waits: told -- answered in front, nothing more
+                pg.evaluate(away)
+                ask(pg, 'call enter_balances {"account": "Depot", "values": [{"month": "2025-03", "amount": 98765.43}]}')
+                pg.evaluate("asShow(false)")
+                until(pg, "%s.length === 1" % told)
+                self.assertEqual(pg.evaluate(told), ["assistant|KI-Assistent|Wartet auf deine Freigabe."])
+                pg.evaluate(back); pg.evaluate("asShow(true)"); pg.click(".as-b-no")
+                until(pg, "!AS.busy"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate("%s.length" % told), 1)
+                # stopped by you: none
+                pg.evaluate(away); ask(pg, "muse 6"); pg.evaluate("asShow(false)")
+                pg.wait_for_timeout(300); pg.evaluate("asStop()"); until(pg, "!AS.busy"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate("%s.length" % told), 1)
+                self.assertEqual(pg.evaluate(asks), 3)                             # (each question since the reload: macOS asks only once)
+                # a second card of the same answer: told again once the first was answered; cut short: told so; not at the Mac
+                # (another device's browser): none
+                self.assertEqual(pg.evaluate("""(() => { const keep = Object.assign({}, ASB), at = window.__shell.length, local = S.STATUS.local;
+                    document.hasFocus = () => false;
+                    Object.assign(ASB, {job: 'x1', state: 'asks', live: 'x1', why: ''}); asbTell('asks'); asbTell('asks');
+                    ASB.state = 'working'; asbTell('working'); ASB.state = 'asks'; asbTell('asks');
+                    ASB.state = 'error'; asbTell(''); asbTell('');
+                    S.STATUS.local = false; Object.assign(ASB, {job: 'x2', state: 'asks', live: 'x2'}); asbTell('asks');
+                    S.STATUS.local = local; Object.assign(ASB, keep); delete document.hasFocus;
+                    return window.__shell.slice(at).filter(m => m.notify && typeof m.notify === 'object').map(m => m.notify.text); })()"""),
+                                 ["Wartet auf deine Freigabe.", "Wartet auf deine Freigabe.", "Die Antwort wurde abgebrochen."])
+                self.assertEqual(errors, [])
+                mac.close()
+                # a browser: its web notices, allowed at the first question; clicked: the conversation
+                br = b.new_context(viewport={"width": 1440, "height": 900}); br.add_init_script(web)
+                pg = br.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                signed_in(pg, False)
+                ask(pg, "muse 2")
+                self.assertEqual(pg.evaluate("window.__asked"), 1)
+                conv = pg.evaluate("AS.conv")
+                pg.evaluate(away); pg.evaluate("asShow(false)")
+                until(pg, "!AS.busy", 20); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate("window.__notes"), ["KI-Assistent|Die Antwort ist da.|kontor-assistant"])
+                pg.evaluate("asNew()"); pg.evaluate("window.__last.onclick()")
+                until(pg, "AS.open && AS.conv === %s" % json.dumps(conv))
+                ask(pg, "muse 2"); until(pg, "!AS.busy", 20)
+                self.assertEqual(pg.evaluate("window.__asked"), 1)                 # allowed: not asked again
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_thoughts_fold_while_they_stream_in(self):
         """The box of thoughts unfolds and folds with every click while the thoughts still stream in (the panel drawn anew many
         times a second) -- also a press held a moment, released after the next words came, in Chrome and in the Safari engine;

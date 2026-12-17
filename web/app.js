@@ -10861,7 +10861,7 @@ function asChrome() {
 // Known from the answer this page follows (asPoll), else from Kontor's status -- then followed every few seconds (asbWatch).
 // This device keeps which answer it saw running and which it saw at its end (numbers only): the mark outlasts a reload and the
 // lock, and a device that never saw the answer running gets none.
-const ASB = {job: '', conv: '', state: '', why: '', from: null, t: null};
+const ASB = {job: '', conv: '', state: '', why: '', from: null, t: null, live: '', told: ''};          // live: the answer this page saw running, told: what it said of it (asbTell)
 const ASB_RUN = ['working', 'asks'], ASB_END = ['done', 'error', 'stopped'];
 const ASB_QUIET = ['user', 'deleted', 'off'];          // stopped by you, its conversation deleted, the assistant switched off: nothing new to read
 const ASB_TIP = {working: 'ki_zeichen_arbeitet', asks: 'ki_zeichen_wartet', new: 'ki_zeichen_neu'};
@@ -10878,7 +10878,7 @@ function asbTake(o) {
 // an answer this page followed has ended (its last event, or Kontor no longer knows it)
 function asbEnded(job, m) {
   if (!job || !ASB_END.includes(m.state)) return;
-  Object.assign(ASB, {job, conv: AS.conv, state: m.state, why: (m.meta || {}).why || ''});
+  Object.assign(ASB, {job, conv: AS.conv, state: m.state, why: (m.meta || {}).why || '', live: job});
   asbSet('ran', job);
 }
 const asbShown = conv => (AS.open || S.tab === 'assistant') && !AS.list && !document.hidden && !!conv && AS.conv === conv;
@@ -10888,10 +10888,10 @@ function asbNow() {
   const m = AS.busy ? [...AS.msgs].reverse().find(x => x.role === 'assistant') : null;
   if (m && m.state === 'run') {          // the one this page follows: as it is (over -- its end told, its last look still on the way: asbEnded)
     const asks = (m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask');
-    if (AS.job) { Object.assign(ASB, {job: AS.job, conv: AS.conv, state: asks ? 'asks' : 'working', why: ''}); asbSet('ran', AS.job); }          // (another conversation opened next: followed from here)
+    if (AS.job) { Object.assign(ASB, {job: AS.job, conv: AS.conv, state: asks ? 'asks' : 'working', why: '', live: AS.job}); asbSet('ran', AS.job); }          // (another conversation opened next: followed from here)
     return asks ? 'asks' : 'working';
   }
-  if (ASB_RUN.includes(ASB.state)) { if (ASB.job) asbSet('ran', ASB.job); return ASB.state; }
+  if (ASB_RUN.includes(ASB.state)) { if (ASB.job) { asbSet('ran', ASB.job); ASB.live = ASB.job; } return ASB.state; }
   if (!ASB.job || !ASB_END.includes(ASB.state) || (ASB.state === 'stopped' && ASB_QUIET.includes(ASB.why))) return '';
   if (asbGet('ran') !== ASB.job || asbGet('seen') === ASB.job) return '';
   if (asbShown(ASB.conv)) { asbSet('seen', ASB.job); return ''; }
@@ -10909,6 +10909,7 @@ function asBadge() {
     if (!d.classList.contains(k)) { d.className = 'asb ' + k; d.innerHTML = k === 'working' ? '<i></i><i></i><i></i>' : k === 'asks' ? '!' : ''; }
     if (d.title !== tip) { d.title = tip; d.setAttribute('aria-label', tip); }
   });
+  asbTell(k);
   asbWatch(k);
 }
 // an answer this page does not follow itself (asked from another device, the page loaded anew, another conversation on screen):
@@ -10937,6 +10938,52 @@ function asbOpen() {
   if (!asbNow() || !ASB.conv || AS.conv === ASB.conv || AS.busy || AS.rejoin) return;
   AS.rejoin = true;
   asOpenChat(ASB.conv, true).finally(() => { AS.rejoin = false; asBadge(); });
+}
+// A notice of macOS (Mitteilung) once an answer is there, or its card waits for your click, while Kontor is not in front (another
+// app, the window in the Dock or closed): at the Mac only -- in Kontor's Mac app, else in a browser that shows web notices. Its
+// words are Kontor's own, never the question, the answer or the conversation's name (a notice shows on the lock screen too);
+// one per answer and state, on the device that saw the answer running (a reload, a second tab: none again). Allowed or not
+// decides macOS (asked at the first question: asbAsk); clicked, the window comes to the front with that conversation (kontorNotice).
+const ASB_NOTICE = {asks: 'ki_mitteilung_wartet', done: 'ki_mitteilung_fertig', error: 'ki_mitteilung_abgebrochen', stopped: 'ki_mitteilung_abgebrochen'};
+const asbFront = () => !document.hidden && document.hasFocus();
+const asbCanTell = () => !!(S.STATUS || {}).local && !IS_IOS && !DEMO_PAGE && (SHELL || typeof Notification === 'function');
+// what there is to tell now (a key of ASB_NOTICE): the card waiting, or the end of an answer this page saw running -- not one you
+// stopped yourself, deleted or switched off with the assistant
+function asbTold(k) {
+  if (!ASB.job) return '';
+  if (k === 'asks') return 'asks';
+  if (ASB.live !== ASB.job || !ASB_END.includes(ASB.state) || (ASB.state === 'stopped' && ASB_QUIET.includes(ASB.why))) return '';
+  return ASB.state;
+}
+function asbTell(k) {
+  const told = asbGet('told') || ASB.told;          // (kept in this page too: storage full, it says it once all the same)
+  if (k === 'working' && ASB.job && told === ASB.job + ':asks') { asbSet('told', ASB.job + ':working'); ASB.told = ASB.job + ':working'; }          // (the card answered: the next one of this answer told again)
+  const what = asbTold(k);
+  if (!what || !asbCanTell()) return;
+  const key = ASB.job + ':' + what;
+  if (told === key) return;
+  asbSet('told', key); ASB.told = key;          // (seen in front: the mark says it, no notice later either)
+  if (asbFront()) return;
+  const title = t('ki_assistent'), text = t(ASB_NOTICE[what]);
+  if (SHELL) { shellPost({notify: {id: 'assistant', title, text}}); return; }
+  try {
+    if (Notification.permission !== 'granted') return;
+    const n = new Notification(title, {body: text, tag: 'kontor-assistant'});
+    n.onclick = () => { try { window.focus(); } catch (e) { /* (the browser decides) */ } n.close(); kontorNotice('assistant'); };
+  } catch (e) { /* no notice: the mark is there */ }
+}
+// asked once, at a question (your click or Enter -- a browser asks only then): may Kontor tell you? macOS keeps the answer
+// (Systemeinstellungen → Mitteilungen); asked no more once given
+function asbAsk() {
+  if (!asbCanTell()) return;
+  if (SHELL) { shellPost({notify: 'ask'}); return; }
+  try { if (Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).catch(() => {}); } catch (e) { /* (an old browser: no notices) */ }
+}
+// a notice clicked (the Mac app: mac_app.swift; a browser's): the assistant with that answer's conversation
+function kontorNotice(id) {
+  if (id !== 'assistant' || !asOn() || !S.csrf) return false;
+  if (S.tab !== 'assistant' && !AS.open) asShow(true); else asbOpen();
+  return true;
 }
 function asLayout() {
   pageKeep();                     // where the page stands, before the panel docks or goes
@@ -11814,6 +11861,7 @@ async function asSend(text) {
   const refs = (AS.refs || []).slice(0, REF_MAX).map(refSend), files = (AS.files || []).slice(0, AS_FILES_MAX), gen = AS.gen;          // gen: the conversation on screen (another one since: asNew, asOpenChat)
   text = (text || '').trim(); if (!text && !files.length && refs.length) text = t('ki_ref_frage');          // a file alone: no question, it is looked at for itself
   if ((!text && !files.length) || AS.busy) return;
+  asbAsk();          // (still within your click or Enter: a browser asks only then)
   if (AS.list) { AS.list = false; asHead(); }
   const hist = AS.msgs.map(x => ({role: x.role, text: x.role === 'user' ? asRefPre(x.refs) + (x.files || []).map(f => `[${f.name}]\n`).join('') + x.text : asText(x)})).filter(x => x.text).slice(-12);
   const m = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0};
