@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.204 (2026-12-17 18:04)
+- Entwicklung: Browser-Test des Assistenten meldet fehlenden Browser wie alle anderen
+
 ## 3.18.203 (2026-12-17 17:59)
 - KI-Assistent: Zeichen neben „KI-Assistent“ und am ✦ – Punkte, solange er arbeitet, „!“, solange eine Karte auf Freigabe wartet, Punkt bei neuer Antwort
 

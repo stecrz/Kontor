@@ -8286,13 +8286,13 @@ class Browser(unittest.TestCase):
         tok = "(AS.msgs.length ? AS.msgs[AS.msgs.length - 1].tok || 0 : 0)"
         try:
             with sync_playwright() as p:
-                engines = 0
+                missing = []                                 # (a skip names the browser: on GitHub, where both have to be there, a failure -- conftest)
                 for engine in ("chromium", "webkit"):
                     try:
                         b = getattr(p, engine).launch()
                     except Exception:
+                        missing.append(engine)
                         continue
-                    engines += 1
                     pg = b.new_page(viewport={"width": 1440, "height": 900})
                     errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
                     pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
@@ -8339,8 +8339,8 @@ class Browser(unittest.TestCase):
                     self.assertEqual(pg.inner_text(".as-hi .as-hi-tok"), "7 Token")
                     self.assertEqual(errors, [], engine)
                     b.close()
-                if not engines:
-                    self.skipTest("kein Browser")
+                if missing:
+                    self.skipTest("playwright fehlt" if "chromium" in missing else "WebKit nicht installiert")
         finally:
             L._open = orig
             app.assistant_stop(); srv.shutdown(); srv.server_close()
