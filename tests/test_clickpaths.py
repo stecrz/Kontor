@@ -656,7 +656,7 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "laufende Antwort zurückgeholt": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
+                      "laufende Antwort zurückgeholt": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
@@ -1909,6 +1909,7 @@ class Walk:
         self.asked = "muse %d" % secs + (" und dann noch eine etwas längere Frage zu meinen Versicherungen" if long_q else "")
         self.note("Frage mit %d s Gedanken (%s)%s, dabei auf- und zuklappen" % (secs, eff, ", lang" if long_q else ""))
         self.pg.fill("#as-in", self.asked); self.pg.keyboard.press("Enter")
+        self.ends = time.time() + secs                                         # (its thoughts end no sooner: ■ only while some are left)
         box = "document.querySelector('#as-body .as-msg:last-child .as-think')"
         if not self.until("!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')", 8):
             self.problem("keine Gedanken, während der Assistent nachdenkt")
@@ -1960,8 +1961,10 @@ class Walk:
             done = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-msg:last-child .as-think summary'))")
             if not re.match(r"^\S+ · \d[\d.,]* (Token|tokens?)$", done):          # the tokens of its thoughts, not a count of steps
                 self.problem("die fertigen Gedanken nennen nicht ihre Token: " + done[:80])
+            c = self.settled()
             if long_q:
-                self.title_case(eff)
+                self.title_case(eff, c)
+            self.size_case(c)
         if self.settle():
             self.check()
 
@@ -2010,6 +2013,8 @@ class Walk:
         why ("von dir"), the question with the time it was sent."""
         if random.Random("stop %d %d" % (self.c.seed, self.n)).random() >= 0.2 or not self.js("AS.busy && !!AS.job"):
             return False
+        if time.time() > getattr(self, "ends", 0) - 1.5:
+            return False          # (its last second: over before the press is -- Verläufe opened before it and the chat moved take their time)
         hold = random.Random("stop hold %d %d" % (self.c.seed, self.n)).choice((30, 120, 220))          # (a stream of its own: the rest walks as it did)
         self.note("■ während er antwortet" + ("" if self.mobile else ", %d ms gedrückt" % hold))
         if self.mobile:
@@ -2073,6 +2078,8 @@ class Walk:
             self.js("AS.list && asHist(false)")
             return False
         self.js("window.__hi = [document.querySelector('.as-hi.run .as-hi-open'), document.querySelector('.as-hi.run .spin')]")
+        if self.js("(e => !!e && !(+e.textContent.replace(/\\D/g, '') > 0 && e.title))(document.querySelector('.as-hi.run .as-hi-tok'))"):
+            self.problem("der Umfang der laufenden Unterhaltung unter Verläufe ist leer oder ohne Tooltip")
         tok = "(AS.msgs.length ? AS.msgs[AS.msgs.length - 1].tok || 0 : 0)"
         n0 = self.js(tok)
         self.until("%s > %d + 10 || !AS.busy" % (tok, n0), 4)
@@ -2094,16 +2101,30 @@ class Walk:
         self.count["Verläufe während der Antwort"] += 1
         return True
 
-    def title_case(self, eff):
-        """A first question longer than its line: once the answer is there, Verläufe names it in the model's words with Ausgewogen and
-        Gründlich -- with Zügig its start stays (naming would cost time there)."""
-        got = self.js("""async id => { for (let i = 0; i < 60; i++) {
+    def settled(self):
+        """This panel's conversation as Verläufe lists it once its answer is saved -- False: Verläufe are not saved in this world,
+        None: not there."""
+        return self.js("""async id => { for (let i = 0; i < 60; i++) {
               const r = await api('/api/assistant/chats'), c = (r.chats || []).find(x => x.id === id);
               if (r.save === false) return false;
-              if (c && !c.running) return c.title;
+              if (c && !c.running) return c;
               await new Promise(x => setTimeout(x, 150)); } return null; }""", self.js("AS.conv"))
-        if got is False:
+
+    def size_case(self, c):
+        """Verläufe names each conversation's size: the tokens its answers wrote (the stand-in writes some with every answer)."""
+        if c is False:
+            return
+        if not isinstance(c, dict) or not isinstance(c.get("tokens"), int) or c["tokens"] <= 0:
+            self.problem("Verläufe nennen den Umfang der Unterhaltung nicht (Token): %s" % (str((c or {}).get("tokens")) if isinstance(c, dict) else "fehlt"))
+        else:
+            self.count["Umfang unter Verläufe"] += 1
+
+    def title_case(self, eff, c):
+        """A first question longer than its line: once the answer is there, Verläufe names it in the model's words with Ausgewogen and
+        Gründlich -- with Zügig its start stays (naming would cost time there)."""
+        if c is False:
             return                                                             # (Verläufe are not saved in this world)
+        got = c.get("title") if isinstance(c, dict) else None
         want = "Kurz: muse" if eff in ("balanced", "thorough") else self.asked
         if got is None or not got.startswith(want):
             self.problem("der Name der Unterhaltung (%s) ist „%s“, erwartet „%s…“" % (eff, (got or "")[:60], want[:40]))

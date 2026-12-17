@@ -96,7 +96,10 @@ stopped) and copies its text.
 
 ## assistant.history — Verläufe
 The saved conversations (encrypted in Kontor's data folder, with "Verläufe speichern" on), newest first: title, time (today) or
-date of the last change, "N Fragen"; a click opens and continues one, the bin deletes it, "Alle Verläufe löschen". The title is the
+date of the last change, "N Fragen", then its size, "N Token": what the model wrote in it, thoughts and answers together, as
+llama.cpp counts them (a stopped answer: until it stopped) -- kept with the conversation, so its oldest turns going (over 200) take
+nothing off; while an answer runs, what it wrote so far is added (fetched anew every 2 s while the list is open). None yet: not
+shown. A click opens and continues one, the bin deletes it, "Alle Verläufe löschen". The title is the
 first question -- one longer than its line (over 44 characters) is named by the model in a few words after its answer, only with
 "Ausgewogen" or "Gründlich" (with "Schnell" and "Zügig" the start of the question stays, named with a later answer that thinks).
 The conversation an answer is being written in stands first, marked "arbeitet" with a spinner (also before it is saved; its time is

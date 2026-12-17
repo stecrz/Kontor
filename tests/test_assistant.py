@@ -4367,6 +4367,46 @@ class Chats(_Assist):
         with open(os.path.join(os.path.dirname(rec), "request.json")) as f:
             self.assertNotIn("[Reference", json.load(f)["messages"][-1]["content"])
 
+    def test_size_in_tokens(self):
+        """Verläufe shows each conversation's size: the tokens its answers wrote (thoughts and text, as llama.cpp counts them) --
+        kept with the conversation (its oldest turns may go, what was written stays counted), a stopped answer's too; while one
+        runs, what it wrote so far is added; one saved before the size was kept is counted once from its file."""
+        r = self.a.ask({"question": "Hallo Kontor"}); evs = events(self.a, r["job"])
+        cid = r["conversation"]
+        self.assertEqual((evs[-1]["type"], evs[-1]["tokens"]), ("done", 7))           # (the stand-in writes 7 per answer)
+        self.assertEqual(self.a.chats()[0]["tokens"], 7)
+        with mock.patch.object(A, "CHAT_TURNS", 2):                                   # the oldest turns go: what they wrote stays counted
+            self.ask("Weiter", conversation=cid)
+        self.assertEqual(len(self.app.store.load(A.CHAT_FILE % cid)["turns"]), 2)
+        self.assertEqual((self.a.chats()[0]["tokens"], self.app.store.load(A.CHAT_FILE % cid)["tokens"], self.a.chat(cid)["tokens"]), (14, 14, 14))
+        self.a.conv = A._new_conv()                                                     # Kontor restarted: the saved one goes on with its size
+        self.ask("Und dann?", conversation=cid)
+        self.assertEqual(self.a.chats()[0]["tokens"], 21)
+        # one running: what it wrote so far is added (its pieces, until llama.cpp counts them at the end of a step) -- stopped,
+        # what it wrote until then is part of the conversation
+        r = self.a.ask({"question": "slow", "conversation": cid})
+        events(self.a, r["job"], until="delta")
+        t0 = time.time()
+        while self.a.chats()[0]["tokens"] < 21 + 3 and time.time() - t0 < 20:
+            time.sleep(0.05)
+        top = self.a.chats()[0]
+        self.assertEqual((top["id"], top.get("running")), (cid, True)); self.assertGreaterEqual(top["tokens"], 24)
+        self.a.stop(r["job"])
+        evs = events(self.a, r["job"])
+        self.assertEqual(evs[-1]["type"], "stopped"); self.assertGreaterEqual(evs[-1]["tokens"], 3)
+        wrote = evs[-1]["tokens"]
+        self.assertEqual(self.a.chat(cid)["turns"][-1]["meta"]["tokens"], wrote)
+        self.assertEqual((self.a.chats()[0].get("running"), self.a.chats()[0]["tokens"]), (None, 21 + wrote))
+        # saved before the size was kept: counted once from its file (its turns), the list saved with it
+        rec = self.app.store.load(A.CHAT_FILE % cid); rec.pop("tokens"); self.app.store.save(A.CHAT_FILE % cid, rec)
+        self.app.store.update(A.CHATS_FILE, lambda idx: idx[cid].pop("tokens"), {})
+        self.assertEqual(self.a.chats()[0]["tokens"], 14 + wrote)                      # (the turns still there: two answers and the stopped one)
+        self.assertEqual(self.app.store.load(A.CHATS_FILE)[cid]["tokens"], 14 + wrote)
+        # what is no count: none
+        self.assertEqual(A._tokens_of([{"meta": {"tokens": True}}, {"meta": {"tokens": -3}}, {"meta": {"tokens": "9"}}, {"meta": None}, "x", {"meta": {"tokens": 4}}]), 4)
+        self.assertEqual((A._conv_tokens({"tokens": True, "turns": [{"meta": {"tokens": 5}}]}), A._conv_tokens(None), A._conv_tokens({"tokens": 0, "turns": [{"meta": {"tokens": 5}}]})), (5, 0, 0))
+        self.assertEqual(A._shown([{"type": "delta", "text": "halb"}, {"type": "stopped", "why": "user", "tokens": 12}])["meta"], {"why": "user", "tokens": 12})
+
     def test_named_in_a_few_words(self):
         """A first question longer than its line in Verläufe: the model names the conversation in a few words after the answer, as
         Claude and ChatGPT do -- only with "Ausgewogen" or "Gründlich" (with "Schnell" and "Zügig" it would cost time: the start of
@@ -8190,6 +8230,12 @@ class Browser(unittest.TestCase):
                     pg.evaluate("window._hi = [document.querySelector('.as-hi.run .as-hi-open'), document.querySelector('.as-hi.run .spin')]")
                     n0 = pg.evaluate(tok); until(pg, "%s > %d + 20" % (tok, n0))          # (many words came meanwhile: drawn as often)
                     self.assertTrue(pg.evaluate("AS.list && window._hi[0] === document.querySelector('.as-hi.run .as-hi-open') && window._hi[1] === document.querySelector('.as-hi.run .spin')"), engine)
+                    # its size (the tokens written so far) grows while it runs -- the list fetched anew by itself, drawn in place
+                    size = "+document.querySelector('.as-hi.run .as-hi-tok').textContent.replace(/\\D/g, '')"
+                    t1 = pg.evaluate(size); self.assertGreater(t1, 0, engine)
+                    self.assertEqual(pg.get_attribute(".as-hi.run .as-hi-tok", "title"), pg.evaluate("t('ki_verlauf_token_tip')"))
+                    until(pg, "%s > %d" % (size, t1), 8)
+                    self.assertTrue(pg.evaluate("window._hi[0] === document.querySelector('.as-hi.run .as-hi-open') && window._hi[1] === document.querySelector('.as-hi.run .spin')"), engine)
                     # pressed a moment, as a person does -- the next words come meanwhile: it opens
                     x, y = pg.evaluate("(r => [r.left + 40, r.top + r.height / 2])(document.querySelector('.as-hi.run .as-hi-open').getBoundingClientRect())")
                     pg.mouse.move(x, y); n0 = pg.evaluate(tok); pg.mouse.down(); pg.wait_for_timeout(200)
@@ -8202,6 +8248,7 @@ class Browser(unittest.TestCase):
                     pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi.run")
                     pg.evaluate("api('/api/assistant/stop', {job: %s})" % json.dumps(job))
                     until(pg, "AS.list && !document.querySelector('.as-hi.run') && !document.querySelector('#as-body .spin')", 10)
+                    self.assertRegex(pg.inner_text(".as-hi-open[data-id='%s'] .as-hi-tok" % conv), r"^[1-9][\d.]* Token$")      # (stopped: what it wrote until then)
                     # a long first question (Ausgewogen): "arbeitet" under its start, then the name the model gave -- without opening the list anew
                     pg.click(".as-hist-btn"); until(pg, "!AS.list")
                     q = "muse 2 und dann noch eine etwas längere Frage zu meinen Versicherungen"
@@ -8210,6 +8257,7 @@ class Browser(unittest.TestCase):
                     pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi.run")
                     self.assertEqual(pg.inner_text(".as-hi.run .as-hi-t"), q)
                     until(pg, "!document.querySelector('.as-hi.run') && document.querySelector('.as-hi .as-hi-t').textContent === 'Kurz: muse 2 und'", 20)
+                    self.assertEqual(pg.inner_text(".as-hi .as-hi-tok"), "7 Token")
                     self.assertEqual(errors, [], engine)
                     b.close()
                 if not engines:

@@ -12197,7 +12197,7 @@ function asHistDraw() {
   if (L == null) return `<div class="as-run"><span class="spin"></span>${t('wird_geladen')}</div>`;
   const when = s => (s || '').slice(0, 10) === isoToday() ? s.slice(11, 16) : FD(s);
   const item = c => `<div class="as-hi${c.id === AS.conv ? ' on' : ''}${c.running ? ' run' : ''}"><button type="button" class="as-hi-open" data-id="${esc(c.id)}"${c.running ? ` title="${esc(t('ki_verlauf_laeuft_tip'))}"` : ''}><span class="as-hi-t">${esc(c.title || '…')}</span>`
-    + `<span class="as-hi-m">${c.running ? `<span class="spin"></span>${t('ki_verlauf_laeuft')} · ` : ''}${esc(when(c.updated))} · ${t(c.questions === 1 ? 'ki_verlauf_frage1' : 'ki_verlauf_fragen', c.questions)}</span></button>`
+    + `<span class="as-hi-m">${c.running ? `<span class="spin"></span>${t('ki_verlauf_laeuft')} · ` : ''}${esc(when(c.updated))} · ${t(c.questions === 1 ? 'ki_verlauf_frage1' : 'ki_verlauf_fragen', c.questions)}${c.tokens > 0 ? ` · <span class="as-hi-tok" title="${esc(t('ki_verlauf_token_tip'))}">${esc(tn('ki_token', c.tokens, asN(c.tokens)))}</span>` : ''}</span></button>`
     + `<button type="button" class="icon as-hi-del" data-id="${esc(c.id)}" title="${esc(t('ki_verlauf_loeschen'))}" aria-label="${esc(t('ki_verlauf_loeschen'))}">${ICON.trash}</button></div>`;
   return `<div class="as-hist" data-ex="assistant.history"><div class="as-hist-h"><b>${t('ki_verlaeufe')}</b>${L.length ? `<button type="button" class="ghost small as-hi-all">${t('ki_verlaeufe_alle_loeschen')}</button>` : ''}</div>`
     + (AS.save ? '' : `<div class="muted small as-hist-off">${t('ki_verlaeufe_aus')}</div>`)

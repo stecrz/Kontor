@@ -3771,6 +3771,7 @@ const I18N = {
 "ki_verlauf_fragen":["{0} Fragen", "{0} questions"],
 "ki_verlauf_frage1":["1 Frage", "1 question"],
 "ki_verlauf_laeuft":["arbeitet", "working"],
+"ki_verlauf_token_tip":["Umfang: so viele Token hat das Modell in dieser Unterhaltung geschrieben – Gedanken und Antworten zusammen; ein Maß dafür, wie viel es gerechnet hat.", "Size: the tokens the model wrote in this conversation – thoughts and answers together; a measure of how much it worked."],
 "ki_verlauf_laeuft_tip":["Der Assistent arbeitet gerade an dieser Unterhaltung – öffnen zeigt den Stand.", "The assistant is working on this conversation right now – open it to see how far it is."],
 "ki_speichern":["Verläufe speichern", "Save conversations"],
 "ki_gedaechtnis":["Gedächtnis", "Memory"],

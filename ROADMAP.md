@@ -271,6 +271,11 @@ anhängen – nie löschen.
   nicht in die Zeile, fasst das Modell sie nach der Antwort in wenigen Worten zusammen (wie bei Claude und ChatGPT) – nur bei
   „Ausgewogen“ und „Gründlich“, nie bei „Schnell“ und „Zügig“. Grund: dort soll die Zusammenfassung keine Zeit kosten.
   (umgesetzt in 3.18.200)
+- **KI-Assistent: Umfang je Verlauf** (Nutzer, 2026-12-17): Unter Verläufe steht bei jeder Unterhaltung außer Zeit und Anzahl der
+  Fragen ihr Umfang – die Token, die das Modell in ihr geschrieben hat (Gedanken und Antworten, auch die einer gestoppten Antwort;
+  bei der laufenden mit dem bisher Geschriebenen). Grund: man sieht grob, wie viel gerechnet wurde, also ob eine Unterhaltung eher
+  eine gründliche Antwort enthält. Gezählt die geschriebenen, nicht die gelesenen Token – sie messen die Arbeit des Modells; was
+  es liest, hängt vor allem an der Länge der Unterhaltung. (umgesetzt in 3.18.202)
 - **Assistent: versteht Kontor selbst** (Nutzer, 2026-12-15): Der Assistent weiß über Kontor mindestens so viel wie ein Mensch –
   wie es funktioniert, wo was gebucht wird, was Kontors Buchungstexte bedeuten, wann was eingeführt wurde –, ohne dass der Nutzer
   Claude fragen muss. Dafür liest er außer der Hilfe und den Seitenbeschreibungen auch Kontors Programm und Dokumente (Code,

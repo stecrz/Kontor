@@ -749,6 +749,7 @@ class Job:
         self.asked: Optional[dict] = None             # the question as the page showed it ({text, refs, files}: names only) -- a page that lost it (locked,
                                                       # loaded anew, another conversation opened) shows it again with the answer so far (Assistant.chat)
         self.told = ""                                # what the page was told it is at (status): "loading" or "thinking"
+        self.tokens = 0                               # what the model wrote for it so far (thoughts and answer): Verläufe adds it to its conversation while it runs
 
     def status(self, state: str) -> None:
         """What the answer is at, for the page: "loading" while the model that answers starts ("Modell wird gestartet …"),
@@ -2231,7 +2232,7 @@ class Assistant:
     @staticmethod
     def _chat_meta(rec: dict) -> dict:
         return {"title": str(rec.get("title") or "")[:120], "created": str(rec.get("created") or ""), "updated": str(rec.get("updated") or ""),
-                "questions": sum(1 for m in rec.get("turns") or [] if isinstance(m, dict) and m.get("role") == "user")}
+                "questions": sum(1 for m in rec.get("turns") or [] if isinstance(m, dict) and m.get("role") == "user"), "tokens": _conv_tokens(rec)}
 
     def chats(self) -> List[dict]:
         """The saved conversations, the latest first: [{id, title, created, updated, questions}] -- from their list, mended where
@@ -2243,12 +2244,16 @@ class Assistant:
                 idx = {}
             idx = idx if isinstance(idx, dict) else {}
             files = self._chat_files()
-            if set(idx) != set(files):
+            sized = [c for c, v in idx.items() if c in files and isinstance(v, dict) and not v.get("broken") and "tokens" not in v]
+            if set(idx) != set(files) or sized:
                 for cid in [c for c in idx if c not in files]:
                     idx.pop(cid)
                 for cid in [c for c in files if c not in idx]:
                     rec = self._chat_read(cid)
                     idx[cid] = self._chat_meta(rec) if rec else {"broken": True}
+                for cid in sized:                        # saved before their size was kept in the list: counted once from their files
+                    rec = self._chat_read(cid)
+                    idx[cid] = dict(idx[cid], tokens=self._chat_meta(rec)["tokens"] if rec else 0)
                 self.app.store.save(CHATS_FILE, idx)
         out = [dict(v, id=k) for k, v in idx.items() if isinstance(v, dict) and not v.get("broken")]
         out = sorted(out, key=lambda c: (c.get("updated") or "", c["id"]), reverse=True)
@@ -2258,7 +2263,8 @@ class Assistant:
         j, conv = live                                   # the conversation an answer runs in: always at the top, also before it is saved
         had = next((c for c in out if c["id"] == conv["id"]), None)
         row = dict(had or {"created": conv.get("created") or j.at}, id=conv["id"], title=_live_title(j), updated=j.at, running=True,
-                   questions=sum(1 for m in conv.get("turns") or [] if isinstance(m, dict) and m.get("role") == "user") + 1)
+                   questions=sum(1 for m in conv.get("turns") or [] if isinstance(m, dict) and m.get("role") == "user") + 1,
+                   tokens=_conv_tokens(conv) + max(0, int(j.tokens or 0)))
         return [row] + [c for c in out if c is not had]
 
     def _live(self) -> Optional[Tuple["Job", dict]]:
@@ -2316,9 +2322,11 @@ class Assistant:
         """A question (with what it referred to, the names of the receipts given with it -- never the files) and its answer, as
         the page showed them, to the conversation -- and saved, while the setting is on."""
         turns = conv.setdefault("turns", [])
+        before, shown = _conv_tokens(conv), _shown(job.events)
+        conv["tokens"] = before + _tokens_of([shown])      # (kept apart from the turns: the oldest of a long conversation go, what was written stays counted)
         job.filed = True                                 # (from here on its conversation holds it: Verläufe and the page take it from there)
         turns += [dict({"role": "user", "text": question[:CHAT_TEXT], "at": job.at}, **({"refs": refs} if refs else {}),
-                       **({"files": [{"name": f["name"]} for f in files]} if files else {})), _shown(job.events)]
+                       **({"files": [{"name": f["name"]} for f in files]} if files else {})), shown]
         del turns[:max(0, len(turns) - CHAT_TURNS)]
         if not conv.get("title"):
             conv["title"] = _title(turns)
@@ -2328,7 +2336,7 @@ class Assistant:
         conv["created"] = conv.get("created") or now
         rec = dict({"id": conv["id"], "title": conv["title"], "created": conv["created"], "updated": now, "turns": turns}, **({"web": True} if conv.get("web") else {}),
                    **({"receipt_text": True} if conv.get("receipt_text") else {}), **({"web_ok": True} if conv.get("web_ok") else {}),
-                   **({"named": True} if conv.get("named") else {}))      # (named by the model, or asked to: not again when it goes on)
+                   **({"named": True} if conv.get("named") else {}), tokens=conv["tokens"])      # (named by the model, or asked to: not again when it goes on)
         with self.chat_lock:
             if conv.get("deleted"):                      # deleted while it was being answered: stays deleted
                 return
@@ -6183,7 +6191,7 @@ class Assistant:
                 if saved is not None:
                     self.conv = _new_conv(cid, _history(saved["turns"]), saved["turns"], title=saved.get("title"), created=saved.get("created"),
                                           since=str(saved.get("updated") or "")[:10], web=saved.get("web") is True, receipt_text=saved.get("receipt_text") is True,
-                                          web_ok=saved.get("web_ok") is True, named=saved.get("named") is True)
+                                          web_ok=saved.get("web_ok") is True, named=saved.get("named") is True, tokens=_conv_tokens(saved))
                 else:                                        # a new one (or one not saved, Kontor restarted): what the page still shows
                     given = body.get("history") if isinstance(body.get("history"), list) else []
                     hist = [{"role": m.get("role"), "content": str(m.get("text") or "")[:6000]} for m in given[-12:]
@@ -6518,6 +6526,7 @@ class Assistant:
                         body["tool_choice"] = "none"
                 text, mind, calls, cut = "", "", {}, False
                 think_n, think_told = 0, None                    # this step's thinking: pieces counted / as llama.cpp reports it
+                wrote = 0                                        # this step's pieces of thought and text, until llama.cpp says how many tokens it wrote
                 read = -1                                        # how far this step's request is read (percent), as last shown
                 try:
                     for piece in ai.chat(body, job.cancel):
@@ -6525,6 +6534,7 @@ class Assistant:
                         t = piece.get("timings")
                         if isinstance(t, dict):
                             tokens += int(t.get("predicted_n") or 0)
+                            wrote = 0
                             if isinstance(t.get("prompt_n"), int):           # llama.cpp: read now / kept from the request before (cache)
                                 fresh += max(0, t["prompt_n"])
                                 size = max(size, max(0, t["prompt_n"]) + max(0, int(t.get("cache_n") or 0)))
@@ -6538,11 +6548,14 @@ class Assistant:
                         d = ch.get("delta") if isinstance(ch.get("delta"), dict) else {}
                         if isinstance(d.get("reasoning_content"), str) and d["reasoning_content"]:
                             think_n += 1                             # llama.cpp streams one token per piece
+                            wrote += 1
                             mind += d["reasoning_content"]
                             job.emit("think", text=d["reasoning_content"])
                         if isinstance(d.get("content"), str) and d["content"]:
+                            wrote += 1
                             text += d["content"]
                             job.emit("delta", text=d["content"])
+                        job.tokens = tokens + wrote
                         for tc in d.get("tool_calls") or []:
                             if not isinstance(tc, dict):
                                 continue
@@ -6657,7 +6670,8 @@ class Assistant:
                      fresh=fresh, size=size, model=self._model_name(st))
             answered = True
         except Cancelled:
-            job.emit("stopped", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), why=job.why or "user")
+            job.emit("stopped", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), why=job.why or "user",
+                     **({"tokens": job.tokens} if job.tokens else {}))     # (what it wrote until then: part of its conversation's size in Verläufe)
         except ModelError as e:
             full = re.search(r"context|too long|exceed", str(e), re.I)       # more than the model keeps in view
             job.emit("error", text=tr("s_ki_kontext_voll") if full else str(e)[:500], at=datetime.now().strftime("%Y-%m-%d %H:%M"))
@@ -6884,6 +6898,22 @@ def _speech(wav: bytes, longest: float = SPEECH_PART, level: bool = False, info:
             w.writeframes(part.tobytes())
         out.append(buf.getvalue())
     return out
+
+
+def _tokens_of(turns: Any) -> int:
+    """What the model wrote for these answers (thoughts and text), as each one said when it was over or stopped."""
+    n = 0
+    for m in turns if isinstance(turns, list) else []:
+        v = (m.get("meta") if isinstance(m, dict) and isinstance(m.get("meta"), dict) else {}).get("tokens")
+        n += v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+    return n
+
+
+def _conv_tokens(conv: Any) -> int:
+    """The size of a conversation in Verläufe: the tokens its answers wrote -- kept with it (its oldest turns may be gone), else
+    counted from its turns (saved before it was kept)."""
+    v = conv.get("tokens") if isinstance(conv, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else _tokens_of(conv.get("turns") if isinstance(conv, dict) else None)
 
 
 def _new_conv(cid: str = "", messages: Optional[list] = None, turns: Optional[list] = None, **more) -> Dict[str, Any]:
@@ -7251,7 +7281,7 @@ def _shown(events: List[dict]) -> dict:
         elif t == "done":
             m["state"], m["meta"] = "done", {x: ev.get(x) for x in ("at", "seconds", "tokens", "tps", "cut", "thought", "reads", "limit", "fresh", "size", "model")}
         elif t == "stopped":                             # when, after how long and why (STOP_WHY)
-            m["state"], m["meta"] = "stopped", {x: ev.get(x) for x in ("at", "seconds", "why") if ev.get(x) is not None}
+            m["state"], m["meta"] = "stopped", {x: ev.get(x) for x in ("at", "seconds", "why", "tokens") if ev.get(x) is not None}
         elif t == "error":
             m["state"] = "error"
             if ev.get("at"):

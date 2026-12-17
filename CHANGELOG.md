@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.202 (2026-12-17 17:39)
+- KI-Assistent: Verläufe zeigen den Umfang jeder Unterhaltung – die Token, die das Modell in ihr geschrieben hat (Gedanken und Antworten, auch bei gestoppten Antworten; die laufende mit dem bisher Geschriebenen)
+
 ## 3.18.201 (2026-12-17 17:20)
 - Cashflow und Planung: Zeilenlinien neben den Namen wie bei den Zahlen (Safari)
 
