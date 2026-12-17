@@ -679,6 +679,7 @@ class Walk:
                       "Seitenfenster gewechselt": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
+        self.count["✕ auf neuer Zeile"] = 0
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1049,10 +1050,29 @@ class Walk:
     def reject_case(self):
         """✕ on a booking waiting for approval: done at the click, no question -- the note says it is under "Nicht gebucht" (a pair:
         both sides), it is no longer proposed and is listed there; now and then proposed again from there: gone from "Nicht
-        gebucht" (3.18.182: the question before it gone)."""
-        key = self.js("(() => { const b = [...document.querySelectorAll('#main tr[data-key] .bk-rej')].find(x => x.getClientRects().length); return b ? b.closest('tr').dataset.key : null; })()")
-        if not key:
+        gebucht" (3.18.184: the question before it gone). Listed there as shown -- day, account, kind, amount -- also a row the
+        list showed only after a booking left out (recalculated, "new": the last check's list does not hold it -- an empty row
+        there before): such a row chosen first, now and then one left out first to bring one."""
+        pick = """() => { const rs = bkRows((BOOK.runs || {}).last_run || {}), neu = new Set(rs.filter(x => x.new && !x.gone).map(x => x.k));
+            const bs = [...document.querySelectorAll('#main tr[data-key] .bk-rej')].filter(x => x.getClientRects().length);
+            const b = bs.find(x => neu.has(x.closest('tr').dataset.key)) || bs[0]; if (!b) return null;
+            const k = b.closest('tr').dataset.key, r = rs.find(x => x.k === k) || {v: {}};
+            return [k, r.v.account_name || r.v.account || '', r.v.kind || '', !!r.new, rs.filter(x => x.k && !x.off && !x.gone && x.k !== k).map(x => x.k)]; }"""
+        got = self.js("(%s)()" % pick)
+        if not got:
             return
+        if not got[3] and got[4] and random.Random("rej off %d %d" % (self.c.seed, self.n)).random() < 0.5:
+            off = got[4][random.Random("rej which %d %d" % (self.c.seed, self.n)).randrange(len(got[4]))]
+            box = self.pg.locator("#main tr[data-key=%s] .bk-on" % json.dumps(off)).first
+            try:
+                if box.is_visible():
+                    self.note("abgewählt, dann ✕")
+                    box.tap(timeout=4000) if self.mobile else box.click(timeout=4000)
+                    self.settle()
+                    got = self.js("(%s)()" % pick) or got
+            except Exception:
+                pass
+        key, acct, kind, new = got[:4]
         asked = sum("Rückfrage" in x for x in self.log)
         self.note("✕ auf einer wartenden Buchung")
         self.count["✕ ohne Rückfrage"] += 1
@@ -1070,6 +1090,13 @@ class Walk:
         if not self.until("k => !((BOOK.runs || {}).last_run || {}).proposals.some(p => p.key === k) && (BOOK.runs.not_book || []).some(x => x.key === k)", 10, key):
             self.problem("✕: %s noch vorgeschlagen oder nicht unter „Nicht gebucht“" % key[-30:])
             return
+        if new:
+            self.count["✕ auf neuer Zeile"] += 1
+        e = self.js("k => (BOOK.runs.not_book || []).find(x => x.key === k) || {}", key)
+        miss = [n for n, ok in (("Tag", e.get("date")), ("Konto", e.get("account") and (not acct or e.get("account") == acct)),
+                                ("Art", e.get("kind") == kind), ("Betrag", e.get("amount") is not None)) if not ok]
+        if miss:
+            self.problem("✕: unter „Nicht gebucht“ ohne %s (%s%s)" % (", ".join(miss), "neue Zeile, " if new else "", key[-30:]))
         self.settle()
         if not self.js("k => !!document.querySelector('#nb-list .re-book[data-key=' + JSON.stringify(k) + ']')", key):
             self.problem("✕: unter „Nicht gebucht“ fehlt %s" % key[-30:])

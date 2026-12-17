@@ -76,7 +76,7 @@ import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
 from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
-                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
+                     follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
@@ -807,14 +807,28 @@ def undo_assistant_rule(app: "App", section: str, old: Optional[dict], saved: di
     app.request_rebuild("booking rule taken back")
 
 
-def hold_back_bookings(app: "App", keys: List[str]) -> int:
+def hold_back_bookings(app: "App", keys: List[str], hold: Optional[List[str]] = None, edits: Optional[Dict[str, dict]] = None) -> int:
     """Bookings you do not want: never proposed again (settings: not_book) until "Propose again"; what still waits is planned again
-    without them (from the last state read, nothing is written)."""
-    lr = (app.store.load("state.json", {}) or {}).get("last_run") or {}
+    without them (from the last state read, nothing is written). Each listed as the list showed it: from the last check's list,
+    else -- a row the list showed only after your selection (hold, edits: as /api/bookings/plan has them), "new" -- as that
+    recalculation has it; what neither holds, by what its key says (account, kind, a value adjustment's day)."""
+    st = app.store.load("state.json", {}) or {}
+    lr = st.get("last_run") or {}
+    shown = {x["key"]: x for x in lr.get("proposals") or [] if x.get("key") in keys}
+    if hold is not None and app.ledger is not None and any(k not in shown for k in keys):
+        try:
+            for x in plan_pending(app.ledger, app.config, st, date.today(), set(hold) - set(keys), edits):
+                if x.get("key") in keys:
+                    shown.setdefault(x["key"], x)
+        except Exception as e:          # named by its key alone
+            log.warning("Rows turned down not recalculated (%s)", type(e).__name__)
+    rows = []
+    for key in keys:
+        row = not_booked_entry(shown.get(key) or {}, key)
+        rows.append(dict(row, **{k: v for k, v in not_booked_known(key, app.ledger).items() if not row.get(k)}))
     with RULES_LOCK:
         cfg = copy.deepcopy(app.config)
-        cfg["not_book"] = [x for x in cfg.get("not_book") or [] if x.get("key") not in keys] + [
-            not_booked_entry(next((x for x in lr.get("proposals") or [] if x.get("key") == key), None) or {"account_name": "", "text": ""}, key) for key in keys]
+        cfg["not_book"] = [x for x in cfg.get("not_book") or [] if x.get("key") not in keys] + rows
         app.save_config(cfg)
 
     def upd(cur: dict) -> None:
@@ -830,6 +844,14 @@ def hold_back_bookings(app: "App", keys: List[str]) -> int:
     app.store.update("state.json", upd, {})
     log.info("%d booking(s) set to not be booked", len(keys))
     return len(keys)
+
+
+def held_keys(raw: Any) -> Optional[List[str]]:
+    """The bookings left out of the approval list, as the page sends them (None: not such a list)."""
+    if not isinstance(raw, list) or len(raw) > 2000 or not all(
+            isinstance(k, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", k.partition("|")[0]) and TAG_RE.fullmatch(k.partition("|")[2]) for k in raw):
+        return None
+    return [rules_bkey(k.partition("|")[0], k.partition("|")[2]) for k in raw]
 
 
 def restore_bookings(app: "App", keys: List[str]) -> int:
@@ -5704,7 +5726,10 @@ def make_handler(app: App):
             if path == "/api/runs":
                 st = app.store.load("state.json", {}) or {}
                 return self._json(200, {"last_run": st.get("last_run"), "history_source": list(reversed(st.get("history_source", []))),
-                                        "created_at": kontor_bookings(app.ledger)[:500], "not_book": list(reversed(app.config.get("not_book") or [])),
+                                        "created_at": kontor_bookings(app.ledger)[:500],
+                                        # (one kept with its key alone: named by what the key says -- account, kind, a value adjustment's day)
+                                        "not_book": [dict(x, **{k: v for k, v in not_booked_known(x.get("key"), app.ledger).items() if not x.get(k)})
+                                                     for x in reversed(app.config.get("not_book") or [])],
                                         "local": self._may_change(s)})
             if path == "/api/log":
                 n = max(1, min(2000, int(q.get("n", "300"))))
@@ -6789,19 +6814,27 @@ def make_handler(app: App):
                     keys.append(rules_bkey(acc, tag))
                 if not keys:
                     return self._json(400, {"error": tr("s_markierung_ungueltig")})
-                hold_back_bookings(app, keys)
+                # the selection the list was shown with (as for /api/bookings/plan): a row it brought only with it ("new") is
+                # kept as shown -- the last check's list does not hold it
+                hold, edits = None, None
+                if "hold" in body:
+                    hold = held_keys(body.get("hold") or [])
+                    if hold is None:
+                        return self._json(400, {"error": tr("s_markierung_ungueltig")})
+                    edits, err = approval(body.get("changes") or {})
+                    if err:
+                        return self._json(400, {"error": err})
+                hold_back_bookings(app, keys, hold, edits)
                 return self._json(200, {"ok": True})
             if path == "/api/bookings/plan":
                 # the approval list for your selection: what you leave out (halten) or change (aenderungen) and everything
                 # planned after it, recalculated from the last state read -- nothing is saved or written
-                hold = body.get("hold") or []
-                if not isinstance(hold, list) or len(hold) > 2000 or not all(
-                        isinstance(k, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", k.partition("|")[0]) and TAG_RE.fullmatch(k.partition("|")[2]) for k in hold):
+                hold = held_keys(body.get("hold") or [])
+                if hold is None:
                     return self._json(400, {"error": tr("s_markierung_ungueltig")})
                 edits, err = approval(body.get("changes") or {})
                 if err:
                     return self._json(400, {"error": err})
-                hold = [rules_bkey(k.partition("|")[0], k.partition("|")[2]) for k in hold]
                 if app.ledger is None:
                     return self._json(200, {"proposals": None})
                 st = app.store.load("state.json", {}) or {}

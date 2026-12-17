@@ -1783,6 +1783,52 @@ class AppTests(_AppBase):
         self.assertEqual(self.call("/api/bookings/reject", {"keys": ["rm -rf"]})[0], 400); self.assertEqual(self.call("/api/bookings/reject", {"keys": []})[0], 400)
         self.assertEqual(self.call("/api/bookings/reject", {"keys": [two[0]] * 21})[0], 400)          # more than 20: refused, nothing cut off
 
+    def test_turned_down_as_shown(self):
+        """A row the approval list shows only after your selection (recalculated, "new": the next value adjustment, taking up
+        one left out) turned down with its ✕: under "Not booked" as it was shown -- day, account, kind, amount, text, rule --
+        not by its key alone (an empty row there); without the selection, by what its key says (no amount made up); one kept
+        with its key alone named so on the page."""
+        self.login()
+        self.app.config["dry_run"] = True
+        self.app.config["companies"][0].update(retroactive_from="2026-03-01", cycle="monthly", threshold=3000)
+        self.app.do_run(True, True)
+        props = self.store.load("state.json")["last_run"]["proposals"]
+        held = next(p["key"] for p in props if "#kontor-wert-20260831-" in p["key"])
+        code, r = self.call("/api/bookings/plan", {"hold": [held], "changes": {}})
+        self.assertEqual(code, 200)
+        new = [x for x in r["proposals"] if x["key"] not in {p["key"] for p in props}]
+        self.assertEqual([(x["kind"], x["date"]) for x in new], [("value", "2026-09-30")])          # below the threshold before
+        x = new[0]
+        self.assertEqual(self.call("/api/bookings/reject", {"keys": [x["key"]], "hold": [held, x["key"]], "changes": {}})[0], 200)
+        e = next(v for v in self.app.config["not_book"] if v["key"] == x["key"])
+        self.assertEqual((e["date"], e["amount"], e["kind"], e["account"], e["rule"]), (x["date"], x["amount"], "value", x["account_name"], x["rule"]))
+        self.assertTrue(x["account_name"]); self.assertTrue(e["text"]); self.assertNotIn("#kontor-", e["text"])
+        # without the selection: by its key -- account, kind and a value adjustment's day
+        acc = x["key"].split("|")[0]
+        k2 = acc + "|#kontor-wert-20260115-7"
+        self.assertEqual(self.call("/api/bookings/reject", {"keys": [k2]})[0], 200)
+        e = next(v for v in self.app.config["not_book"] if v["key"] == k2)
+        self.assertEqual((e["date"], e["kind"], e["account"]), ("2026-01-15", "value", x["account_name"])); self.assertNotIn("amount", e)
+        # nonsense in the selection refused, nothing kept
+        n = len(self.app.config["not_book"])
+        k3 = acc + "|#kontor-wert-20260116-1"
+        self.assertEqual(self.call("/api/bookings/reject", {"keys": [k3], "hold": ["rm -rf"]})[0], 400)
+        self.assertEqual(self.call("/api/bookings/reject", {"keys": [k3], "hold": "x"})[0], 400)
+        self.assertEqual(self.call("/api/bookings/reject", {"keys": [k3], "hold": [], "changes": {k3: {"amount": "0"}}})[0], 400)
+        self.assertEqual(len(self.app.config["not_book"]), n)
+        # kept with its key alone (turned down so before): the page names it by its key; an account unknown: no name made up
+        self.app.config["not_book"] += [{"key": acc + "|#kontor-zins-2026-02", "since": "2026-12-01 10:00"},
+                                        {"key": "erfunden1|#kontor-gk-12", "since": "2026-12-01 10:00"},
+                                        {"key": acc + "|#kontor-wert-20261399-1", "since": "2026-12-01 10:00"}]
+        code, runs = self.call("/api/runs")
+        self.assertEqual(code, 200)
+        nb = {v["key"]: v for v in runs["not_book"]}
+        self.assertEqual((nb[acc + "|#kontor-zins-2026-02"]["kind"], nb[acc + "|#kontor-zins-2026-02"]["account"]), ("interest", x["account_name"]))
+        self.assertNotIn("date", nb[acc + "|#kontor-zins-2026-02"])
+        self.assertEqual(nb["erfunden1|#kontor-gk-12"]["kind"], "mirror"); self.assertNotIn("account", nb["erfunden1|#kontor-gk-12"])
+        self.assertNotIn("date", nb[acc + "|#kontor-wert-20261399-1"])                                 # no such day
+        self.assertEqual(nb[x["key"]]["amount"], x["amount"])                                          # what it holds stays as it is
+
     def test_refresh_reads_only_the_accounts_of_the_rules(self):
         """"Aktualisieren" under Auto bookings: only the accounts the rules read or book are read again, the approval list
         planned again; nothing is written, and the next sync still sees what changed in MoneyMoney."""
@@ -10285,6 +10331,27 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(sent[1], [])                                                              # (no question)
                 self.assertEqual([k for k, _ in sent[0]], [["aaaaaaaa-1|#kontor-gk-1", "bbbbbbbb-2|#kontor-gk-2"], ["cccccccc-3|#kontor-gk-3"]])
                 self.assertEqual([m for _, m in sent[0]], ["Beide Seiten stehen unter „Nicht gebucht“.", "Steht unter „Nicht gebucht“."])
+                # a row the recalculation brought ("new") turned down: sent with the selection the list is shown with, so Kontor keeps
+                # it as shown (the last check's list does not hold it -- an empty row under "Not booked" before); none recalculated:
+                # the keys alone
+                body = pg.evaluate("""async () => { const a0 = api, t0 = toast, sv = {...BOOK}, out = [];
+                    const A = 'aaaaaaaa-1|#kontor-wert-20260831-1', B = 'aaaaaaaa-1|#kontor-wert-20260930-1', Z = 'bbbbbbbb-2|#kontor-tx-5';
+                    const P = (k, kind, n) => ({key: k, kind, date: '2026-10-01', amount: n, text: 't', account: 'X', account_name: 'X'});
+                    const fake = {last_run: {time: 'T-new', dry_run: true, proposals: [P(A, 'value', 50), P(Z, 'repayment', 9)]}, history_source: [], created_at: [], not_book: []};
+                    api = async (path, b) => { if (path === '/api/runs') return fake; if (path === '/api/bookings/reject') { out.push(b); return {ok: true}; }
+                      if (path === '/api/bookings/plan') return {proposals: b.hold.includes(A) ? [P(B, 'value', 80), P(Z, 'repayment', 8)] : [P(A, 'value', 50), P(Z, 'repayment', 9)], waiting: []};
+                      return a0(path, b); };
+                    toast = () => {};
+                    const wait = () => new Promise(r => setTimeout(r, 400));
+                    try { if (location.hash !== '#bookings') go('#bookings'); await wait(); await route(); await wait();
+                      BOOK.off.add(A); BOOK.edits[Z] = {amount: 8}; await bkRecalc(); await wait();
+                      const nb = document.querySelector('tr[data-key="' + B + '"] .bk-rej'); if (!nb) return 'no row ' + B;
+                      nb.click(); await wait();
+                      Object.assign(BOOK, {off: new Set(), edits: {}, calc: null, extra: {}}); await route(); await wait();
+                      document.querySelector('tr[data-key="' + Z + '"] .bk-rej').click(); await wait();
+                      return out; } finally { api = a0; toast = t0; Object.assign(BOOK, sv); } }""")
+                self.assertEqual(body, [{"keys": ["aaaaaaaa-1|#kontor-wert-20260930-1"], "hold": ["aaaaaaaa-1|#kontor-wert-20260831-1"],
+                                         "changes": {"bbbbbbbb-2|#kontor-tx-5": {"amount": 8, "date": None}}}, {"keys": ["bbbbbbbb-2|#kontor-tx-5"]}])   # (no day: left out when sent)
                 # a mirrored booking whose credit is unclear: its day chosen from its possible days only (✎), sent as your change --
                 # also the day proposed (it holds the others); another one's day, note and days as recalculated for your choice;
                 # approved with the days shown

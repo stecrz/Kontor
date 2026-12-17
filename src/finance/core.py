@@ -1338,6 +1338,29 @@ def not_booked_entry(row: dict, key: str) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
+NOT_BOOKED_KINDS = {"wert": "value", "zins": "interest", "gk": "mirror", "tx": "repayment"}     # a mark's kind, as its rule names it
+
+
+def not_booked_known(key: str, ledger: Optional[Ledger]) -> dict:
+    """What the key of a booking not to book says by itself: its account (by name, from the ledger), its kind and -- a value
+    adjustment's, whose mark holds it -- its day. For an entry that holds nothing more (one turned down from a row the list
+    showed only after your selection, "new", before such rows were kept as shown) and where no recalculation names it."""
+    acc, _, tag = str(key or "").partition("|")
+    m = re.fullmatch(r"#kontor-([a-z]+)-([A-Za-z0-9-]+)", tag)
+    out: Dict[str, str] = {}
+    if ledger is not None and acc in ledger.accounts:
+        out["account"] = str(ledger.accounts[acc].name or "")[:120]
+    if m and m.group(1) in NOT_BOOKED_KINDS:
+        out["kind"] = NOT_BOOKED_KINDS[m.group(1)]
+    d = re.match(r"(\d{4})(\d{2})(\d{2})-", m.group(2)) if m and m.group(1) == "wert" else None
+    if d:
+        try:
+            out["date"] = date(int(d.group(1)), int(d.group(2)), int(d.group(3))).isoformat()
+        except ValueError:
+            pass
+    return {k: v for k, v in out.items() if v}
+
+
 def _plan_round(ledger: Ledger, config: dict, today: date, seen: "rules.Seen", hold: Optional[set] = None,
                 edits: Optional[Dict[str, dict]] = None, auto: bool = False) -> "rules.RuleResult":
     """The rules once: hold = left out of this run (planned as not booked: what follows makes up for it, a loan's interest

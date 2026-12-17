@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.215 (2026-12-17 20:45)
+- „Nicht gebucht“: keine leeren Zeilen mehr
+
 ## 3.18.214 (2026-12-17 20:32)
 - Auto-Buchungen: „0 gebucht“ neben „Zuletzt geprüft“ entfällt – die Zahl steht nur, wenn diese Prüfung etwas gebucht hat
 

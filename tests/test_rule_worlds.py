@@ -585,6 +585,9 @@ class RuleWorlds(test_fuzz.FuzzTests):
                 if rows:
                     p = rnd.choice(rows)
                     self.cfg["not_book"] = [x for x in self.cfg.get("not_book") or [] if x["key"] != p["key"]] + [core.not_booked_entry(p, p["key"])]
+                xr = random.Random("reject new %d %d" % (seed, i))     # (drawn apart: the world's own draws stay as they were)
+                if rows and xr.random() < 0.5:
+                    self.reject_new(rows, xr, at)
             elif act == "again" and self.cfg.get("not_book"):
                 self.cfg["not_book"].remove(rnd.choice(self.cfg["not_book"]))
             elif act == "delete" and self.kontor_txs():
@@ -633,6 +636,30 @@ class RuleWorlds(test_fuzz.FuzzTests):
         led = self.settle(rnd, where)
         self.participations_right(led, where)
         self.mirrors_complete(where, touched)
+
+    def reject_new(self, rows, xr, where):
+        """✕ on a row the approval list showed only after bookings left out ("new": the last check's list does not hold it):
+        under "Not booked" as it was shown -- day, account, kind, amount --, not by its key alone (an empty row there before);
+        the values right in the end all the same (settle: the participations to the cent)."""
+        import service
+        st = self.store.load("state.json") or {}
+        led = core.fetch(MockBridge(True), self.cfg, self.today)
+        base = {p["key"] for p in (st.get("last_run") or {}).get("proposals") or []}
+        hold = sorted(p["key"] for p in rows if xr.random() < 0.5)
+        new = [x for x in core.plan_pending(led, self.cfg, st, self.today, set(hold)) if x["key"] not in base]
+        if not new:
+            return
+        p = xr.choice(new)
+        app = mock.Mock(store=self.store, config=copy.deepcopy(self.cfg), ledger=led)
+        app.save_config = lambda c: app.config.update(c)
+        with mock.patch.object(service, "date", _Day):
+            service.hold_back_bookings(app, [p["key"]], hold)
+        self.cfg["not_book"] = app.config["not_book"]
+        e = next(x for x in self.cfg["not_book"] if x["key"] == p["key"])
+        self.assertEqual((e.get("date"), e.get("amount"), e.get("kind"), e.get("account")),
+                         (p["date"], round(p["amount"], 2), p["kind"], (p["account_name"] or p["account"])[:120]), "%s: new row %s" % (where, p["key"]))
+        if os.environ.get("KONTOR_REJECT_NEW_LOG"):
+            print("reject new", where, p["kind"], p["key"][-24:])
 
     def test_random_rule_worlds(self):
         for seed in F.fuzz_seeds("Regel-Welten"):

@@ -6179,11 +6179,15 @@ async function rulesFollowUp(after) {
     if (r.status === 'ok' && r.wartend) toast(r.wartend === 1 ? t('aktualisiert_1') : t('aktualisiert_n', r.wartend), 4500);
   } catch (e) { /* the next sync plans it */ }
 }
+// your changes as the approval sends them: of the ticked rows only -- a day chosen in one left out holds no other to it
+function bkChanges() {
+  const edits = {}; Object.entries(BOOK.edits).forEach(([k, e]) => { if (!BOOK.off.has(k) && (e.amount != null || e.date)) edits[k] = {amount: e.amount, date: e.date}; });
+  return edits;
+}
 async function bkRecalc(depth = 0) {
   const l = (BOOK.runs || {}).last_run || {}, my = ++BOOK.seq;
   if (!l.dry_run) return;
-  // (as the approval sends them: the changes of the ticked rows only -- a day chosen in one left out holds no other to it)
-  const edits = {}; Object.entries(BOOK.edits).forEach(([k, e]) => { if (!BOOK.off.has(k) && (e.amount != null || e.date)) edits[k] = {amount: e.amount, date: e.date}; });
+  const edits = bkChanges();
   if (!BOOK.off.size && !Object.keys(edits).length) { BOOK.calc = null; BOOK.extra = {}; return route(); }
   // everything left out: nothing is booked, nothing to work out (holding all would only bring recalculated ones, chosen by default)
   const keys = (l.proposals || []).map(v => v.key).concat(Object.keys(BOOK.extra)).filter(Boolean);
@@ -10375,7 +10379,8 @@ function bind(main) {
         // (no question: the click is the answer -- it can be proposed again under "Not booked", which the note names)
         const keys = other ? [r.dataset.key, other] : [r.dataset.key];
         try {
-          await api('/api/bookings/reject', {keys}); keys.forEach(k => { BOOK.off.delete(k); delete BOOK.edits[k]; delete BOOK.extra[k]; });
+          // (with the selection the list is shown with: a row it brought only with it, "new", is kept as shown)
+          await api('/api/bookings/reject', BOOK.calc ? {keys, hold: [...BOOK.off], changes: bkChanges()} : {keys}); keys.forEach(k => { BOOK.off.delete(k); delete BOOK.edits[k]; delete BOOK.extra[k]; });
           toast(t(other ? 'verworfen_paar_ok' : 'verworfen_ok')); BOOK.calc = null; await route();
           if (BOOK.off.size || Object.keys(BOOK.edits).length) bkRecalc();
         } catch (er) { toast(er.message, 5000); }

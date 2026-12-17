@@ -68,7 +68,10 @@ in MoneyMoney (found by its number).
 ## bookings.rejected — Nicht gebucht (N)
 Bookings the user decided not to book (✕), newest first; N = how many. Kept in the settings (so also in backups), never booked
 while listed. Columns: Datum, Konto (area below), Art, Betrag (€ as shown when rejected), text without mark with the rule's name
-below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again).
+below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again). A row the list showed only
+after other bookings were left out ("neu") is kept as that recalculation showed it. An entry kept with its mark alone (rejected so
+in earlier versions) is named by what the mark says: account, kind and – for a value adjustment – its day; its amount and text
+stay empty (unknown, not estimated).
 
 ## bookings.created — Von Kontor angelegt N
 The bookings in MoneyMoney that carry Kontor's mark (bookings as Kontor makes them: no counterparty account, no booking text – not a
