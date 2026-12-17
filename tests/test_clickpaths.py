@@ -899,6 +899,9 @@ class Walk:
                 self.problem("Zuletzt geprüft: %s (gebucht: %s)" % (head[0][:120], head[1]))
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
+        # the strip at the top for iOS: over whatever a step opened, in the colours it chose (test_e2e.test_top_edge_for_ios)
+        for x in self.js(T.EDGE_TOP):
+            self.problem("Streifen oben für iOS: %s" % x)
         # the balance table's counts: in brackets only the number shown; "shown of all" only in the tooltip, the same number
         for x in self.js("""[...document.querySelectorAll('#main .bil-tbl .cnt')].map(c => { const m = c.textContent.match(/^\\((\\d+)\\)$/);
             const n = (c.title.match(/\\d+/g) || []).map(Number);

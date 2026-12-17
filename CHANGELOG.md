@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.216 (2026-12-17 20:56)
+- iPhone: Titelleiste schon beim Öffnen scharf, nicht erst nach dem ersten Scrollen
+
 ## 3.18.215 (2026-12-17 20:45)
 - „Nicht gebucht“: keine leeren Zeilen mehr
 

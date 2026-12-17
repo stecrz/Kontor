@@ -40,6 +40,20 @@ from tax import build_tax  # noqa: E402
 TODAY = date(2026, 11, 4)
 
 
+# the strip at the top for iOS (app.css: #edge-top): exactly one, fixed, the whole width, more than 10 px high, the topmost
+# where WebKit looks (4 px down in the middle, pointer-events aside), the page's colour, nothing in it, no tap -- [] or problems
+EDGE_TOP = r"""(() => {
+  const all = document.querySelectorAll('#edge-top'), e = all[0], p = [];
+  if (all.length !== 1) return ['nicht genau einmal: ' + all.length];
+  const s = getComputedStyle(e), r = e.getBoundingClientRect(), vw = document.documentElement.clientWidth, bg = getComputedStyle(document.documentElement).backgroundColor;
+  if (s.position !== 'fixed' || Math.abs(r.top) > 0.5 || Math.abs(r.left) > 0.5 || Math.abs(r.width - vw) > 1 || r.height <= 10) p.push('Lage: ' + [s.position, r.top, r.left, r.width, vw, r.height].join(' '));
+  if (s.pointerEvents !== 'none' || e.childNodes.length || !/text/.test(s.backgroundClip + ' ' + s.webkitBackgroundClip) || s.visibility !== 'visible' || +s.opacity < 1) p.push('nicht unsichtbar oder nimmt Taps');
+  if (s.backgroundColor !== bg) p.push('Farbe ' + s.backgroundColor + ' statt ' + bg);
+  e.style.pointerEvents = 'auto'; const hit = document.elementFromPoint(vw / 2, 4); e.style.pointerEvents = '';
+  if (hit !== e) p.push('nicht zuoberst: ' + (hit ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + (typeof hit.className === 'string' && hit.className ? '.' + hit.className.split(' ')[0] : '') : 'nichts'));
+  return p; })()"""
+
+
 def until(pg, js, seconds=15.0):
     """Waits for a state of the page (never a fixed time; asked from here: the page's rules allow no evaluating of strings)."""
     t0 = time.time()
@@ -13133,6 +13147,43 @@ class PageFlowsBrowserTest(unittest.TestCase):
                     self.assertEqual(pg.get_attribute("#file-input", "capture"), capture, (how, btn))
                     self.assertTrue((pg.get_attribute("#file-input", "accept") or "").startswith(accept), (how, btn))
                 pg.evaluate("closeDrawer()")
+        self._page(check, phone=True)
+
+    def test_top_edge_for_ios(self):
+        """iOS (26 on) blurs the page's top under the status bar unless a fixed bar lies there -- the title bar, sticky, counted
+        only after the first scroll (the user saw the title blurred until then): a strip, fixed, the whole width, over everything
+        where WebKit looks (4 px down in the middle, taps aside), in the page's colour, painting nothing and taking no tap -- on
+        every page and over whatever opens (boot cover, menu, side window); other colours (light, a scheme): a new strip, so that
+        WebKit reads them; the same colours: the same strip."""
+        def check(pg, app, store, dialogs):
+            def edge(state):
+                self.assertEqual(pg.evaluate(EDGE_TOP), [], state)
+            pg.evaluate("location.hash = '#overview'"); quiet(pg); edge("Übersicht")
+            for h in ("#tax", "#transactions", "#settings/moneymoney"):
+                pg.evaluate("h => { location.hash = h; }", h); quiet(pg); edge(h)
+            pg.evaluate("location.hash = '#tax'"); quiet(pg)
+            pg.evaluate("window.scrollTo(0, 400)"); pg.wait_for_timeout(100); edge("gescrollt")
+            pg.evaluate("window.scrollTo(0, 0)"); pg.wait_for_timeout(100); edge("wieder oben")
+            # nothing painted: the top of the page looks the same with the strip and without it
+            shot = lambda: pg.screenshot(clip={"x": 0, "y": 0, "width": 390, "height": 16}, animations="disabled")
+            with_strip = shot(); pg.evaluate("document.getElementById('edge-top').style.display = 'none'"); without = shot()
+            pg.evaluate("document.getElementById('edge-top').style.display = ''")
+            self.assertEqual(with_strip, without)
+            # a tap at the top reaches what lies beneath
+            self.assertNotEqual(pg.evaluate("document.elementFromPoint(195, 4).id"), "edge-top")
+            pg.click("#menu-btn"); until(pg, "document.querySelector('.side').classList.contains('open')"); edge("Menü offen")
+            pg.evaluate("sideOpen(false)")
+            pg.evaluate("bootShow('…')"); edge("Ladeanzeige"); pg.evaluate("document.getElementById('boot').classList.remove('on')")
+            # other colours: a new strip in them; the same again: the same strip
+            first = pg.evaluate_handle("document.getElementById('edge-top')")
+            pg.evaluate("applyTheme('dark')"); self.assertTrue(pg.evaluate("e => e === document.getElementById('edge-top')", first))
+            pg.evaluate("applyTheme('light')"); edge("hell"); self.assertFalse(pg.evaluate("e => e.isConnected", first))
+            self.assertEqual(pg.evaluate("getComputedStyle(document.getElementById('edge-top')).backgroundColor"),
+                             pg.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
+            for pal in ("cobalt", "bordeaux", "neutral"):
+                pg.evaluate("p => { LS.set('kontor.palette', p); applyTheme('dark'); }", pal); edge(pal)
+            self.assertEqual(pg.evaluate("document.querySelectorAll('#edge-top').length"), 1)
+            self.assertEqual(dialogs, [])
         self._page(check, phone=True)
 
     def test_single_places(self):

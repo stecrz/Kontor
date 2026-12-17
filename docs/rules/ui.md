@@ -100,6 +100,13 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Titelleiste – überall außer auf den Stellen, die ein Klick bleiben (`chromeIn`, Klasse `in-band` am `<html>`; dieselbe Prüfung wie
   `mac_app.swift`). `test_clickpaths` hält es nach jedem Schritt fest (`LAYOUT` 6., `BAND`), `test_e2e` (`test_mac_app_in_the_interface`)
   den Streifen.
+- Oberer Rand am iPhone (iOS ab 26, App vom Home-Bildschirm und Safari): iOS macht den oberen Seitenrand unscharf, solange dort keine
+  feste Leiste liegt – die Titelleiste (sticky) erkannte es erst nach dem ersten Scrollen. Deshalb liegt `#edge-top` (index.html,
+  app.css) von Anfang an über allem: fest, ganze Breite, über 10 px hoch (WebKit sucht 4 px unter der Mitte des oberen Rands und
+  liest die Farbe ab 10 px aus dem Stil), in `--bg`, malt nichts (`background-clip:text` ohne Text), nimmt keinen Tap; neue Farben
+  (hell/dunkel, Farbschema): ein neues Element (`edgeTop`), sonst liest WebKit sie nicht. Nichts darf dort höher liegen. `test_e2e`
+  (`test_top_edge_for_ios`), der Nachtlauf nach jedem Schritt (`EDGE_TOP`). Ein Zeichen für die Statusleiste
+  (`apple-mobile-web-app-status-bar-style`) gibt es bewusst nicht: mit `black-translucent` bleibt die Unschärfe (so andere Web-Apps).
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).

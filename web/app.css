@@ -204,6 +204,12 @@ html.in-band, html.in-band * { cursor:default !important; }          /* the stri
 @media (max-width: 900px) { body.mac-chrome .topbar { padding-top:max(14px, calc(var(--lb) + 6px)); } }
 
 #menu-btn { display:none; }
+/* the top edge for iOS (26 on, the Home Screen app and Safari): the system blurs the page's top under the status bar unless a
+   fixed bar lies there -- the title bar (sticky) it took for one only after the first scroll, the title blurred until then (the
+   user saw it). This strip says so from the first paint and on every page, over everything: as high as WebKit needs (more than
+   10 px: the colour from its style, 4 px down in the middle where it looks), in the page's colour, painting nothing (the colour
+   clipped to its text, of which it has none), no tap on it (app.js: edgeTop) */
+#edge-top { position:fixed; top:0; left:0; right:0; height:12px; z-index:2147483647; pointer-events:none; background-color:var(--bg); -webkit-background-clip:text; background-clip:text; }
 .banner { padding:10px 14px; border-radius:10px; margin:0 0 12px; background:var(--warn-bg); color:var(--warn-fg); }
 .banner.err { background:var(--err-bg); color:var(--err-fg); } .banner.ok { background:var(--ok-bg); color:var(--ok-fg); } .banner.info { background:var(--accent-soft); color:var(--accent-fg); } .banner.warn { background:var(--warn-bg); color:var(--warn-fg); }
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 18px; border-radius:12px; z-index:50; box-shadow:0 8px 30px rgba(0,0,0,.3); font-size:13px; animation:up .18s ease-out; }

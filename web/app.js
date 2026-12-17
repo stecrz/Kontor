@@ -98,7 +98,16 @@ function applyTheme(v) {
   root.dataset.theme = dark ? 'dark' : 'light';
   if (p === 'neutral' || PRINT.on) delete root.dataset.palette; else root.dataset.palette = p;          // (on paper: neutral)
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(root).getPropertyValue('--bg').trim() || (dark ? '#000000' : '#f5f5f7');
+  edgeTop();
   shellPost({theme: ['light', 'auto'].includes(v) ? v : 'dark'});          // the setting: "auto" lets the Mac app's window follow macOS
+}
+// the strip at the top for iOS (app.css: #edge-top): WebKit reads its colour when a fixed element comes or goes, not when a colour
+// changes -- other colours (light, dark, a scheme): the strip anew, so that the status bar takes them
+function edgeTop() {
+  const e = document.getElementById('edge-top'), bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (!e || e.dataset.bg === bg) return;
+  const first = !('bg' in e.dataset); e.dataset.bg = bg;
+  if (!first) { const n = e.cloneNode(); e.replaceWith(n); }          // (a new element: a new box for WebKit to find)
 }
 applyTheme(themeGet());
 // macOS switches between light and dark ("like the system"): the page anew in the other colours -- but never over something typed
