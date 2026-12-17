@@ -550,10 +550,11 @@ main { transition:margin-right .22s ease; }
 /* the bookings behind a figure: fit the panel's width -- date and amount fixed, name and purpose wrap (also long references) */
 .drawer table.dr-tx { table-layout:fixed; width:100%; min-width:0; } .dr-tx col.c-d { width:92px; } .dr-tx col.c-a { width:104px; } .dr-tx td:first-child { white-space:nowrap; overflow-wrap:normal; }
 .drawer td { overflow-wrap:anywhere; } .drawer .dr-wrap { overflow-x:hidden; }
-/* the figure the panel shows: marked while it is open */
-.dr-src { outline:2px solid var(--accent); outline-offset:-2px; border-radius:4px; }
+/* the figure the panel shows: marked while it is open -- above any "no ring" of its own (the cell clicked has the focus, whose
+   ring a mouse does not show: [data-kc]:focus; a heat-map cell), or the mark showed only as the next figure was pressed */
+.dr-src { outline:2px solid var(--accent) !important; outline-offset:-2px; border-radius:4px; }
 /* a whole row (a booking): a frame around all its cells -- drawn by the cells (an outline on a row is not drawn everywhere) */
-tr.dr-src { outline:0; } tr.dr-src > td { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+tr.dr-src { outline:0 !important; } tr.dr-src > td { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
 tr.dr-src > td:first-child { box-shadow:inset 2px 0 0 var(--accent), inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); border-radius:4px 0 0 4px; }
 tr.dr-src > td:last-child { box-shadow:inset -2px 0 0 var(--accent), inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); border-radius:0 4px 4px 0; }
 .drawer .close { position:absolute; top:12px; right:14px; }

@@ -8626,6 +8626,17 @@ class BrowserTest(unittest.TestCase):
                 pg.click(F_ + " tr.sec[data-tog='s:investing'] td.tx >> nth=-1"); pg.wait_for_selector("#drawer.open #cftx-page")
                 got = len(pg.query_selector_all("#drawer tbody tr")); self.assertGreater(got, 0); self.assertLessEqual(got, exp)     # fetched on the click (each booking once)
                 self.assertTrue(pg.inner_text("#drawer h2").startswith("Investitionen · "))                # named as the row, without its abbreviation
+                # the figure clicked: framed as long as the panel shows it -- though it has the focus (a click focuses the cell, and the
+                # ring of a focused cell, which a mouse does not show, hid the frame until the next figure was pressed); another
+                # figure of that column: only that one framed
+                mark = "[...document.querySelectorAll('.dr-src')].map(e => [e.parentNode.dataset.zs || '', e.cellIndex, e === document.activeElement, getComputedStyle(e).outlineStyle, getComputedStyle(e).outlineWidth])"
+                inv, col = pg.evaluate("(td => [td.parentNode.dataset.zs, td.cellIndex])([...document.querySelectorAll('%s tr.sec[data-tog=\"s:investing\"] td.tx')].pop())" % F_)
+                self.assertEqual(pg.evaluate(mark), [[inv, col, True, "solid", "2px"]])
+                other = pg.evaluate("[...document.querySelectorAll('%s tr[data-zs]')].map(r => r.dataset.zs).find(z => z !== '%s' && document.querySelector('%s tr[data-zs=\"' + z + '\"] > td.tx:nth-child(%d)'))" % (F_, inv, F_, col + 1))
+                pg.click(F_ + " tr[data-zs='%s'] > td.tx:nth-child(%d)" % (other, col + 1)); pg.wait_for_selector("#drawer.open #cftx-page"); pg.wait_for_timeout(400)
+                self.assertEqual(pg.evaluate(mark), [[other, col, True, "solid", "2px"]])
+                pg.click(F_ + " tr.sec[data-tog='s:investing'] td.tx >> nth=-1"); pg.wait_for_selector("#drawer.open #cftx-page")
+                self.assertEqual(pg.evaluate(mark), [[inv, col, True, "solid", "2px"]])
                 self.assertTrue(pg.query_selector(F_ + " tr[data-key^='investing/']")); pg.click("#drawer .close"); pg.wait_for_timeout(200)       # still open
                 pg.click(N_ + " tr.sec[data-tog='s:investing'] td"); pg.wait_for_timeout(250)
                 self.assertIsNone(pg.query_selector(F_ + " tr[data-key^='investing/']"))
@@ -9002,6 +9013,7 @@ class BrowserTest(unittest.TestCase):
                     pg.wait_for_timeout(450)                                                     # a wide window: the panel always beside the page
                     self.assertTrue(pg.evaluate("document.body.classList.contains('dock') && getComputedStyle(document.querySelector('main')).marginRight === '400px'"))
                     self.assertTrue(pg.evaluate("(() => { const s = document.querySelector('.dr-src'); if (!s) return true; return s.getBoundingClientRect().right <= innerWidth - 400 + 2; })()"))   # what you clicked: in view
+                    self.assertEqual(pg.evaluate("[...document.querySelectorAll('.dr-src')].map(e => getComputedStyle(e).outlineStyle)"), ["solid"])     # ... and framed (a heat-map cell has no ring of its own)
                     pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
                 until(pg, "!document.body.classList.contains('dock')"); pg.wait_for_timeout(600)      # the page takes its width back (charts drawn anew)
                 # a window too narrow for both: the panel lies over the page

@@ -1652,15 +1652,17 @@ class Walk:
     def drawer_mark(self, path, booking=None):
         """What the side window shows is marked on the page, and only that: opened from a row that stands for one thing (a
         booking, data-dr-row), the whole row with a frame of all its cells -- never the cell clicked; the row of that booking,
-        wherever it stands now."""
+        wherever it stands now. A figure (a cell, a heat-map cell) with a frame that is seen -- also with the focus on it."""
         bad = self.js("""([p, b]) => { const el = document.querySelector(p), m = [...document.querySelectorAll('.dr-src')],
                 row = b != null ? [...document.querySelectorAll('#main tr[data-dr-row]')].find(r => r.dataset.id === b) || null : el && el.closest('tr[data-dr-row]');
             if (m.length > 1) return 'mehrere: ' + m.map(e => e.tagName + '.' + e.className).join(', ');
-            if (!row) return '';
+            if (!row) return m.length && getComputedStyle(m[0]).outlineStyle === 'none' ? 'Zahl: ' + m[0].tagName + '.' + m[0].className : '';
             if (m[0] !== row) return m.length ? 'markiert ist ' + m[0].tagName + '.' + m[0].className + ', nicht die Zeile' : 'nichts markiert';
             const td = row.querySelector('td.c-name, td:nth-child(2)');
             return td && !getComputedStyle(td).boxShadow.includes('inset') ? 'ohne Rahmen' : ''; }""", [path, booking])
-        if bad:
+        if bad.startswith("Zahl: "):
+            self.problem("was das Seitenfenster zeigt, ist markiert, aber ohne sichtbaren Rahmen (%s)" % bad[6:])
+        elif bad:
             self.problem("die Zeile des Seitenfensters ist nicht markiert (%s)" % bad)
 
     def do_dialog(self):

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.194 (2026-12-17 16:13)
+- Cashflow: angeklickte Zahl bleibt umrandet, solange die Seitenleiste sie zeigt (auch in „Ausgaben je Monat“)
+
 ## 3.18.193 (2026-12-17 16:10)
 - Entwicklung: Test zum Fortsetzen der Bedeutungssuche ohne Wartezeiten – auf GitHub zu langsam
 
