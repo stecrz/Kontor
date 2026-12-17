@@ -86,6 +86,8 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
 - Tastatur: klickbare Tabellenzellen macht `keyCells` (app.js) von selbst erreichbar – je Tabelle ein Halt für Tab, Pfeiltasten
   zwischen den Zellen, Enter/Leertaste wie der Klick; alles andere Klickbare ist ein Knopf oder Link oder bekommt `tabindex="0"` und
   Enter. `test_tour` (`KEYS`) prüft jede Seite. Nie „öffnet die Tastatur“ schreiben: der Nutzer las es als Bildschirmtastatur.
+  Steht ein Umsatz der Liste unter Umsätze & Belege im Seitenfenster, gehen ↑/↓ durch die Liste wie in Mail (`umsStep`: Zeile
+  markiert und im Bild, der Fokus wandert mit; nicht beim Tippen, mit Fokus im Seitenfenster oder mit ⇧).
 - Filter, deren Wahl man selten ändert (unter Kategorisieren: Bereiche, Zeitraum, Betrag; unter Umsätze & Belege: Zeitraum,
   Kategorien, Betrag): Auswahlknopf `details.fpop` (`fpop`/`kzPop` in app.js; der Betrag auf beiden Seiten gleich: `amtPop`,
   `amtBind` – Ausgaben/Einnahmen und von–bis ohne Vorzeichen) – zeigt, was gilt, die Wahl in einem Feld darunter mit Name und „?“; eins zugleich offen, ein Klick daneben

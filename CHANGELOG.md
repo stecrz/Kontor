@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.222 (2026-12-18 00:08)
+- Umsätze & Belege: bei offenem Seitenfenster wechseln ↑ und ↓ zum Umsatz darüber bzw. darunter
+
 ## 3.18.221 (2026-12-17 23:48)
 - Buchungsregeln: IBAN-Felder entfernen Leerzeichen sofort beim Tippen und Einfügen, Kleinbuchstaben werden groß
 - Gegenbuchungsregeln: zeilenweise eingefügte IBANs bleiben getrennt

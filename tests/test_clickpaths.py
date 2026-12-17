@@ -679,7 +679,7 @@ class Walk:
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
-                      "Seitenfenster gewechselt": 0,
+                      "Seitenfenster gewechselt": 0, "Seitenfenster mit Pfeiltaste": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
         self.count["✕ auf neuer Zeile"] = 0
@@ -1655,9 +1655,14 @@ class Walk:
             same, path = True, cell(booking)
         others = [b for b in (self.js("[...document.querySelectorAll('#ums-rows tr[data-dr-row]')].map(r => r.dataset.id)") if mine and not self.mobile else [])
                   if b != booking and self.js(REACHED, cell(b))]
-        how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"] + (["dieselbe Stelle"] * 2 if same else []) + (["andere Zeile"] * 2 if others else []))
+        # ... or ↓ / ↑ (at the Mac): the booking below / above it in its place
+        arrows = mine and not self.mobile and self.js("b => umsIndex(+b) >= 0", booking)
+        how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"] + (["dieselbe Stelle"] * 2 if same else []) + (["andere Zeile"] * 2 if others else [])
+                              + (["Pfeiltaste"] * 2 if arrows else []))
         if how == "andere Zeile":
             return self.drawer_other(self.rnd.choice(others), cell)
+        if how == "Pfeiltaste":
+            return self.drawer_arrow(booking, cell)
         if how == "Esc":
             self.pg.keyboard.press("Escape")
         elif how == "dieselbe Stelle":
@@ -1744,6 +1749,43 @@ class Walk:
         self.count["Seitenfenster gewechselt"] += 1
         self.settle()
         self.drawer_mark(cell(other), other)
+        self.check()
+        self.pg.keyboard.press("Escape")
+        self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
+
+    def drawer_arrow(self, booking, cell):
+        """Umsätze & Belege, a booking in the side window: ↓ or ↑, now and then several at once (as held) -- the side window
+        shows the booking that far below or above it in the list (the list's first or last: it stays there), never closed
+        meanwhile, its row marked and in view below the list's heading; then closed with Esc."""
+        k, down = self.rnd.choice([1, 1, 1, 2, 5, 12]), self.rnd.random() < 0.6
+        i0, n = self.js("b => [umsIndex(+b), UMS.hits]", booking)
+        j = max(0, min(n - 1, i0 + (k if down else -k)))
+        self.note("Pfeiltaste %s × %d (Zeile %d → %d)" % ("↓" if down else "↑", k, i0, j))
+        self.js("""() => { window.__shut = 0; window.__shutMo = new MutationObserver(() => { if (!document.querySelector('#drawer').classList.contains('open')) __shut++; });
+            __shutMo.observe(document.querySelector('#drawer'), {attributes: true, attributeFilter: ['class']}); }""")
+        self.note_state()
+        self.js("() => { const a = document.activeElement; if (a && a.closest && a.closest('#drawer, #assist, input, textarea, select')) a.blur(); }")          # (the keys of a field or of the panel stay theirs)
+        for _ in range(k):
+            self.pg.keyboard.press("ArrowDown" if down else "ArrowUp")
+        ok = self.until("j => !UMS_STEP.busy && UV.rows.has(j) && DRW.key === 'tx:' + UV.rows.get(j).id && (%s)" % DRAWER_READY, 6, j)
+        shut = self.js("() => { __shutMo.disconnect(); return __shut; }")
+        if not ok:
+            self.problem("Pfeiltaste bei offenem Seitenfenster: zeigt nicht den Umsatz %d Zeilen %s (%s)" % (
+                abs(j - i0), "darunter" if down else "darüber", json.dumps(self.js("[document.querySelector('#drawer').classList.contains('open'), DRW.key, UMS_STEP]"))))
+            return
+        if shut:
+            self.problem("Pfeiltaste bei offenem Seitenfenster: es schloss sich dazwischen")
+        self.count["Seitenfenster mit Pfeiltaste"] += 1
+        self.settle(); self.pg.wait_for_timeout(400)          # (the panel's own reveal, 320 ms after it)
+        other = str(self.js("j => UV.rows.get(j).id", j))
+        self.drawer_mark(cell(other), other)
+        seen = self.js("""j => { const tr = document.querySelector("#ums-rows tr[data-i='" + j + "']"); if (!tr) return 'nicht gezeichnet';
+            const w = tr.closest('.wrap'), r = tr.getBoundingClientRect(), own = w.scrollHeight > w.clientHeight + 1;
+            const top = own ? w.getBoundingClientRect().top + w.clientTop + document.querySelector('#ums-table thead').getBoundingClientRect().height : Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
+            const bottom = own ? w.getBoundingClientRect().top + w.clientTop + w.clientHeight : (pageScroller() === document.scrollingElement ? innerHeight : pageScroller().getBoundingClientRect().bottom);
+            return r.top >= top - 1 && r.bottom <= bottom + 1 ? '' : [Math.round(r.top), Math.round(r.bottom), Math.round(top), Math.round(bottom)].join(' '); }""", j)
+        if seen:
+            self.problem("Pfeiltaste bei offenem Seitenfenster: die Zeile des Umsatzes nicht im Bild (%s)" % seen)
         self.check()
         self.pg.keyboard.press("Escape")
         self.until("!document.querySelector('#drawer').classList.contains('open')", 3)

@@ -14052,6 +14052,73 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_arrow_keys_go_through_the_list_beside_the_panel(self):
+        """A booking shown in the side panel: ↓ / ↑ show the one below / above it in its place -- never closed in between, its row
+        marked (only it) and in view below the list's heading, the keyboard's focus along in its column; held: as far as pressed;
+        the list's first: it stays. Scrolled far away from the row shown, a row not loaded: still the next one. Not while typing
+        (the search, the panel's category), nor with ⇧ or the panel closed: the keys as ever."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-rows tr[data-id]"); quiet(pg)
+                n = pg.evaluate("UMS.hits"); self.assertGreater(n, 60)
+                row = lambda i: "#ums-rows tr[data-i='%d']" % i
+                ids, names = pg.evaluate("[[...Array(40).keys()].map(i => UV.rows.get(i).id), [...Array(40).keys()].map(i => UV.rows.get(i).name)]")
+                pg.evaluate("""window.SHUT = 0; new MutationObserver(() => { if (!document.querySelector('#drawer').classList.contains('open')) SHUT++; })
+                    .observe(document.querySelector('#drawer'), {attributes: true, attributeFilter: ['class']})""")
+
+                def at(i):          # shown, marked, in view below the heading (the list scrolls in its own frame here)
+                    until(pg, "DRW.key === 'tx:%d' && !UMS_STEP.busy && !!document.querySelector('#drawer.open [data-ex=\"transactions.detail\"]')" % ids[i])
+                    self.assertIn(names[i], pg.inner_text("#drawer h2"))
+                    pg.wait_for_timeout(450)          # (the panel's own reveal after it, 320 ms)
+                    self.assertEqual(pg.evaluate("[...document.querySelectorAll('.dr-src')].map(r => +r.dataset.i)"), [i])
+                    self.assertTrue(pg.evaluate("""i => { const tr = document.querySelector("#ums-rows tr[data-i='" + i + "']"), w = tr.closest('.wrap'), r = tr.getBoundingClientRect(),
+                        top = w.getBoundingClientRect().top + w.clientTop + document.querySelector('#ums-table thead').getBoundingClientRect().height, bottom = w.getBoundingClientRect().top + w.clientTop + w.clientHeight;
+                        return r.top >= top - 1 && r.bottom <= bottom + 1; }""", i), "row %d not in view" % i)
+                pg.click(row(2) + " td.c-name"); at(2)
+                self.assertEqual(pg.evaluate("document.activeElement.closest('tr').dataset.i"), "2")
+                pg.keyboard.press("ArrowDown"); at(3)
+                self.assertEqual(pg.evaluate("[document.activeElement.closest('tr').dataset.i, document.activeElement.classList.contains('c-name')]"), ["3", True])
+                pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp"); at(1)
+                pg.keyboard.press("ArrowUp"); at(0); pg.keyboard.press("ArrowUp"); pg.wait_for_timeout(300); at(0)          # (the first: it stays)
+                for _ in range(25):          # held: as far as pressed -- the list scrolled with it
+                    pg.keyboard.press("ArrowDown")
+                at(25); self.assertGreater(pg.evaluate("document.querySelector('#ums-table').closest('.wrap').scrollTop"), 0)
+                for _ in range(5):
+                    pg.keyboard.press("ArrowUp")
+                at(20)
+                # focus on the page itself (no cell): the same
+                pg.evaluate("document.activeElement.blur()"); pg.keyboard.press("ArrowDown"); at(21)
+                # the list scrolled far away from the row shown (not drawn any more), the next one not loaded: still the next one
+                pg.evaluate("document.querySelector('#ums-table').closest('.wrap').scrollTop = 1e7"); pg.wait_for_timeout(400)
+                until(pg, "!document.querySelector(\"#ums-rows tr[data-i='21']\")")
+                pg.evaluate("() => { const u = UV.rows.get(22); UV.rows.delete(22); UV.byId.delete(u.id); }")
+                pg.keyboard.press("ArrowDown"); at(22)
+                # typing: the search field, the panel's category -- the keys stay theirs
+                pg.focus("#main input[data-find]"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(300); at(22)
+                if pg.query_selector("#drawer #dr-kat"):
+                    pg.focus("#drawer #dr-kat"); pg.keyboard.press("ArrowUp"); pg.wait_for_timeout(300); at(22)
+                # with ⇧: not a step
+                pg.focus(row(22) + " td.c-name"); pg.keyboard.press("Shift+ArrowDown"); pg.wait_for_timeout(300); at(22)
+                self.assertEqual(pg.evaluate("SHUT"), 0)          # (never closed meanwhile)
+                # closed: the keys as ever (nothing opens)
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(300)
+                self.assertFalse(pg.evaluate("document.querySelector('#drawer').classList.contains('open')"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of

@@ -1067,7 +1067,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -7681,6 +7681,61 @@ function umsOpen(id, e) {
   if (open && drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
   openDrawer(id);
 }
+// ↑ / ↓ while a booking of the list is shown in the side panel: the one above (below) it in its place, its row marked and in view
+// -- as Mail or the Finder go through a list beside what they show. Not while typing, nor with the focus in the panel, the
+// assistant or a menu; the list's first or last: it stays. Pressed (or held) while a panel is on its way: from the one asked for
+// last, and only that one shown next (one on its way at a time). A row not loaded yet (scrolled far away): its part asked for first
+const UMS_STEP = {id: null, busy: false};
+const umsIndex = id => { const tr = $(`#ums-rows tr[data-id="${id}"]`); if (tr) return +tr.dataset.i; for (const [i, u] of UV.rows) if (u.id === id) return i; return -1; };
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+  if (!$('#drawer').classList.contains('open') || !/^tx:/.test(DRW.key || '') || !$('#ums-rows') || $('.dlg-back, #ctx')) return;
+  const a = document.activeElement;
+  if (a && a !== document.body && (!$('#main').contains(a) || a.isContentEditable || a.matches('textarea, select, input:not([type=checkbox]):not([type=radio])'))) return;
+  const i = umsIndex(UMS_STEP.busy ? UMS_STEP.id : +DRW.key.slice(3)); if (i < 0) return;          // (a booking not in this list: the keys as ever)
+  e.preventDefault(); e.stopPropagation();          // (not the cell below with the keyboard's focus: the row follows -- umsStep)
+  umsStep(i + (e.key === 'ArrowDown' ? 1 : -1));
+}, true);
+async function umsStep(j) {
+  if (j < 0 || j >= UMS.hits) return;
+  if (!UMS_STEP.busy && drawerDirty() && !confirm(t('ungespeicherte_aenderungen_verwerfen'))) return;
+  const list = UV.list;
+  if (!UV.rows.has(j)) {
+    const p = Math.floor(j / UMS_PART), r = await umsAsk(new URLSearchParams(UV.key), p * UMS_PART, UMS_PART, list).catch(() => null);
+    if (!r || UV.list !== list) return;
+    if (r.list !== list) return umsChanged(r);          // (the bookings changed meanwhile: the list anew)
+    umsKeep(r);
+  }
+  const u = UV.rows.get(j); if (!u) return;
+  UMS_STEP.id = u.id; SELA.id = u.id;          // (a ⇧-click goes from it, as from a row clicked)
+  const tr = umsReveal(j);
+  if (tr) {
+    DRW.src = tr; $$('.dr-src').forEach(x => x.classList.remove('dr-src')); tr.classList.add('dr-src');          // (marked at once, before its panel comes)
+    const f = document.activeElement, c = f && f.hasAttribute('data-kc') && f.closest('#ums-rows') ? tr.cells[f.cellIndex] : null;
+    if (c && c.hasAttribute('data-kc')) { f.tabIndex = -1; c.tabIndex = 0; c.focus({preventScroll: true}); }          // (the keyboard's focus along, in its column)
+  }
+  if (UMS_STEP.busy) return;          // (the panel on its way first, then the one asked for last)
+  UMS_STEP.busy = true;
+  try {
+    for (let id = null; id !== UMS_STEP.id && $('#drawer').classList.contains('open') && /^tx:/.test(DRW.key || '');) { id = UMS_STEP.id; await openDrawer(id); }
+  } catch (e) { toast(e.message, 5000); } finally { UMS_STEP.busy = false; }
+}
+// row j of the list in view, below the list's heading -- drawn first, where the list stands far from it; the row (null: none)
+function umsReveal(j) {
+  const tbl = $('#ums-table'), wrap = tbl && tbl.closest('.wrap'); if (!wrap) return null;
+  umsVirt();          // (its part just come: the row in place of its place-holder)
+  const own = wrap.scrollHeight > wrap.clientHeight + 1, sc = own ? wrap : pageScroller(), row = () => $(`#ums-rows tr[data-i="${j}"][data-id]`);
+  const port = () => { if (!own) return [Math.max(0, $('.topbar').getBoundingClientRect().bottom), sc === document.scrollingElement ? innerHeight : sc.getBoundingClientRect().bottom];
+    const w = wrap.getBoundingClientRect().top + wrap.clientTop; return [w + $('thead', tbl).getBoundingClientRect().height, w + wrap.clientHeight]; };
+  let tr = row();
+  if (!tr) {
+    const [p0, p1] = port(), top = ($('#ums-pad-top', tbl) || $('#ums-rows', tbl)).getBoundingClientRect().top;
+    sc.scrollTop += top + j * umsSlot() - (p0 + p1) / 2; umsVirt(); tr = row(); if (!tr) return null;
+  }
+  const r = tr.getBoundingClientRect(), [p0, p1] = port();
+  if (r.top < p0) sc.scrollTop -= p0 - r.top; else if (r.bottom > p1) sc.scrollTop += r.bottom - p1;
+  return tr;
+}
 async function openDrawer(txId) {
   // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
   const u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
@@ -7778,7 +7833,7 @@ async function openSelDrawer() {
 }
 function closeDrawer() { $('#drawer').classList.remove('open'); DRW.key = null; }
 // which drawer is open; a click on the row that opened it closes it (the click outside closes it first -- it must not reopen)
-const DRW = {key: null, closed: null, src: null, shown: null, key2: null, away: null};          // away: the panel pressed beside (closed as the press ends)
+const DRW = {key: null, closed: null, src: null, shown: null, key2: null, away: null, rv: 0};          // away: the panel pressed beside (closed as the press ends); rv: drawerReveal's count
 // The side panel stands beside the page, like an inspector on the Mac: the page makes room for it whenever it is open (a window too
 // narrow for both: it lies over the page -- CSS). The figure behind it is marked while it is open and stays in view; a row that
 // stands for one thing (data-dr-row: a booking) is marked whole, whichever of its cells was clicked -- the panel is about all of it.
@@ -7792,11 +7847,12 @@ function drawerReveal() {
   if (!open) { $$('.dr-src').forEach(x => x.classList.remove('dr-src')); DRW.shown = null; return; }
   const src = DRW.src && document.contains(DRW.src) ? DRW.src : null;
   if (!src || src === DRW.shown) return;
-  DRW.shown = src; DRW.key2 = srcKey(src);
+  DRW.shown = src; DRW.key2 = srcKey(src); const rv = ++DRW.rv;
   const mark = el => { $$('.dr-src').forEach(x => x.classList.remove('dr-src')); if (el && !(el instanceof SVGElement)) el.classList.add('dr-src'); };
   mark(src);
   // the narrower page (a chart drawn anew): the same figure, found again by its marks, in view
-  setTimeout(() => { const el = document.contains(src) ? src : srcFind(DRW.key2); if (!el || !$('#drawer').classList.contains('open')) return;
+  // (another figure shown meanwhile -- ↑/↓ held in the list: not this one marked again, nor scrolled back to)
+  setTimeout(() => { const el = document.contains(src) ? src : srcFind(DRW.key2); if (rv !== DRW.rv || !el || !$('#drawer').classList.contains('open')) return;
     if (DRW.src === src) DRW.src = el; DRW.shown = el; mark(el); el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'}); }, 320);
 }
 // a figure by what marks it (the nearest element with an id, its tag and data marks) -- to find it again after a redraw
