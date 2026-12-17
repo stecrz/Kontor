@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.193 (2026-12-17 16:10)
+- Entwicklung: Test zum Fortsetzen der Bedeutungssuche ohne Wartezeiten – auf GitHub zu langsam
+
 ## 3.18.192 (2026-12-17 16:01)
 - Cashflow: Sparplan oder Order vom Konto bei der Depotbank – Zielkonto auch bei mehreren Depots automatisch
 - KI-Assistent: keine Meldung mehr über eine nicht gefundene Markierung

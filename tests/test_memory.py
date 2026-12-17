@@ -2453,7 +2453,9 @@ class HelpAndTransactions(_Assist):
         def counted():
             runs.append(self.a._indexing)
             return orig()
-        with mock.patch.object(self.a, "_embed", held), mock.patch.object(self.a, "index_notes", counted):
+        # (the pause after each batch -- twice its time -- is not what is tested here: a moment, so a slow machine is no matter)
+        with mock.patch.object(self.a, "_embed", held), mock.patch.object(self.a, "index_notes", counted), \
+                mock.patch.object(self.a, "_index_rest", lambda took, left, worked: (0.01, 0.0, False)):
             self.a.index_notes()
             self.assertTrue(inside.wait(10))
             self.a.set({"meaning_paused": True})
