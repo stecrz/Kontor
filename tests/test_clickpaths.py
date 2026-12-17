@@ -889,6 +889,13 @@ class Walk:
             return c.title === want ? null : c.title; })()""")
         if chip is not None:
             self.problem("Tooltip des Modus unter Auto-Buchungen ohne „Vollautomatisch buchen“: %s" % chip[:120])
+        # beside "Zuletzt geprüft": what that check booked, only above 0 ("0 gebucht" read as if nothing had been booked at all)
+        head = self.js("""(() => { const h = document.querySelector('#main h2[data-ex="bookings.list"]'), l = ((typeof BOOK === 'object' && BOOK.runs) || {}).last_run;
+            return h && l && !h.textContent.startsWith(t('wartet_freigabe')) ? [h.textContent, l.written ?? null] : null; })()""")
+        if head:
+            n = re.findall(r"(\d+) (?:gebucht|booked)", head[0])
+            if n != ([str(head[1])] if (head[1] or 0) > 0 else []):
+                self.problem("Zuletzt geprüft: %s (gebucht: %s)" % (head[0][:120], head[1]))
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
         # the balance table's counts: in brackets only the number shown; "shown of all" only in the tooltip, the same number

@@ -10867,7 +10867,8 @@ class RunningMonthHeadBrowserTest(unittest.TestCase):
 
 class WaitsBrowserTest(unittest.TestCase):
     """Auto bookings: a mirrored booking that only waits for its transfer is no note to act on -- no dot beside "Autobuchungen"
-    (nor on the menu button), shown in blue under Hinweise below the warnings; a warning beside it brings the dot back."""
+    (nor on the menu button), shown in blue under Hinweise below the warnings; a warning beside it brings the dot back. Beside
+    "Zuletzt geprüft" what that check booked, only when it booked something ("0 gebucht" read as if nothing was ever booked)."""
 
     def test_waiting_is_no_dot(self):
         try:
@@ -10891,7 +10892,7 @@ class WaitsBrowserTest(unittest.TestCase):
                 acc["balance"] = [[round(sum(t["amount"] for t in txs if t["accountUuid"] == acc["uuid"]), 2), "EUR"]]
         app.do_run(False, True)
         last = store.load("state.json")["last_run"]
-        self.assertEqual((last["warnings"], len(last["waits"]), last["proposals"]), ([], 1, []), last)
+        self.assertEqual((last["warnings"], len(last["waits"]), last["proposals"], last["written"]), ([], 1, [], 0), last)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         dot = "!!document.querySelector('#nav a[href=\"#bookings\"] .nbadge')"          # (the plain dot has no text)
@@ -10906,6 +10907,14 @@ class WaitsBrowserTest(unittest.TestCase):
                 self.assertFalse(pg.evaluate(dot))
                 notes = pg.eval_on_selector_all("[data-ex='bookings.notes'] .banner", "a => a.map(x => [x.className, x.textContent])")
                 self.assertEqual(len(notes), 1); self.assertEqual(notes[0][0], "banner info"); self.assertIn("zu welcher Überweisung", notes[0][1])
+                # the heading: when it was checked, and no "0 gebucht"; with bookings written, their number
+                head = "h2[data-ex='bookings.list']"
+                self.assertTrue(pg.inner_text(head).startswith("Zuletzt geprüft")); self.assertNotIn("gebucht", pg.inner_text(head))
+                drawn = lambda n: pg.evaluate("""n => { const d = document.createElement('div');
+                    d.innerHTML = vBuchungen(Object.assign({}, BOOK.runs, {last_run: Object.assign({}, BOOK.runs.last_run, {written: n})}));
+                    return d.querySelector('h2[data-ex="bookings.list"]').textContent; }""", n)
+                self.assertTrue(drawn(2).endswith(" · 2 gebucht"), drawn(2)); self.assertTrue(drawn(1).endswith(" · 1 gebucht"), drawn(1))
+                self.assertNotIn("gebucht", drawn(0)); self.assertNotIn("gebucht", drawn(None)); self.assertNotIn("undefined", drawn(None))
                 pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)          # narrow: the menu button has no dot either
                 self.assertFalse(pg.evaluate("document.querySelector('#menu-btn').classList.contains('has-badge')"))
                 pg.set_viewport_size({"width": 1440, "height": 900})

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.214 (2026-12-17 20:32)
+- Auto-Buchungen: „0 gebucht“ neben „Zuletzt geprüft“ entfällt – die Zahl steht nur, wenn diese Prüfung etwas gebucht hat
+
 ## 3.18.213 (2026-12-17 20:21)
 - Fahrplan: Text der Gegenbuchung bleibt ungekürzt (entschieden)
 

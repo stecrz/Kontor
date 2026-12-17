@@ -8,8 +8,9 @@ user's bank transactions are never changed here.
 
 ## bookings.list — Wartet auf Freigabe / Zuletzt geprüft
 Heading "Wartet auf Freigabe N": N bookings from the last check wait for approval – not in MoneyMoney yet. Otherwise "Zuletzt
-geprüft <date, time> · N gebucht": when the rules were last checked and how many bookings that check wrote; the table then lists
-what it booked ("Keine Buchungen nötig." when nothing). A red pill beside the heading: writing stopped with this error.
+geprüft <date, time>": when the rules were last checked, with "· N gebucht" when that check wrote N bookings (none: no count –
+what earlier checks or an approval booked stands under "Angelegt" and "Verlauf"); the table then lists what it booked ("Keine
+Buchungen nötig." when nothing). A red pill beside the heading: writing stopped with this error.
 Columns: checkbox (only while waiting, at the Mac or on an added iPhone: ticked = booked on approval, unticked = left out this time and keeps
 waiting); Datum = the booking date it gets (for loans editable; for a mirrored booking whose credit the bank data leave open, one of its possible days to choose via ✎ – see the note; a day
 chosen holds the others, whose days are shown as recalculated for it; approved, it is booked only on the day shown); Konto = the offline account booked into, its area small below;

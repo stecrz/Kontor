@@ -6219,7 +6219,9 @@ function vBuchungen(runs) {
     <a class="mode-chip${ask ? '' : ' auto'}" href="#accounts/rules" title="${esc(t('auto_buchen') + ': ' + t(ask ? 'auto_buchen_aus' : 'auto_buchen_an'))}">${ask ? ICON.hand : ICON.bolt}${t(ask ? 'modus_freigabe' : 'modus_automatisch')}</a>
   </div>`;
   if (l) {
-    const head = pending ? `${t('wartet_freigabe')} <span class="x">${pending}</span>` : `${t('zuletzt_geprueft')} <span class="x">${esc(fmtZeit(l.time))} · ${l.written} ${t('gebucht')}</span>`;
+    // beside "Zuletzt geprüft" what that check booked -- only when it booked something: "0 gebucht" read as if nothing had been
+    // booked at all (what earlier checks booked stands under Angelegt and Verlauf)
+    const head = pending ? `${t('wartet_freigabe')} <span class="x">${pending}</span>` : `${t('zuletzt_geprueft')} <span class="x">${esc(fmtZeit(l.time))}${l.written > 0 ? ` · ${l.written} ${t('gebucht')}` : ''}</span>`;
     h += `<h2 data-ex="bookings.list">${head}${l.error ? ' <span class="pill err">' + esc(l.error) + '</span>' : ''}</h2>`;
     if ((l.proposals || []).length) {
       const pick = pending && local, ed = pending;          // choose and change only while waiting; booking only at the Mac or an added iPhone
