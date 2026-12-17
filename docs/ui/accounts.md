@@ -336,9 +336,10 @@ mark (by hand, or mirrored there by an account mirror – the mirrors are planne
 each such booking counts for one payment only. Each rule is one folded row (accounts.rules.counters.rule).
 
 ### accounts.rules.counters.rule — Gegenbuchungsregel
-Folded: the account → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
+Folded: its name (empty: the account's) → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
 drawer.booked) and "✓ aktuell" or "N Buchungen
-offen" (proposed; a click lists them). Unfolded: Konto, Gegen-IBANs (several with ";"), Zahlungen (Ein- und Ausgänge, nur
+offen" (proposed; a click lists them). Unfolded: Name (its name here and under Auto-Buchungen; empty: the account's, shown grey), Konto, Gegen-IBANs (one per field;
+typing into the last one adds the next, an emptied one goes, several pasted at once become one field each), Zahlungen (Ein- und Ausgänge, nur
 Eingänge, nur Ausgänge), Gegenbuchung in (offline accounts only), Buchen ab (a day, or "alles" = every payment read), Kategorie.
 
 ## accounts.tax — Steuer

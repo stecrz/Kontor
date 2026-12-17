@@ -2874,15 +2874,16 @@ class Privacy(unittest.TestCase):
             "companies": [{"area": "b1", "participation": "u6 | Anteil Nordlicht", "counterparty": "Nordlicht Beteiligungen", "category": "Wertanpassung Polarstern"}],
             "account_mirrors": [{"a": "u8 | Treuhand Tannenhof", "b": "u9 | Mietkonto Lindenweg", "from_date": "2026-01-01", "category": "Spiegelung Seerose"}],
             "counter_bookings": [{"account": "u3 | Konto Wiesengrund GbR", "target": "u4 | Kapital Fliederbusch", "ibans": ["de02 1001 0010 0006 8201 01"],
-                                  "category": "Einlage Ahornhain"}]})
+                                  "category": "Einlage Ahornhain", "name": " Einlagen Mirabellenhof "}]})
         loan, mirror, counter = cfg["loans"][0], cfg["account_mirrors"][0], cfg["counter_bookings"][0]
-        self.assertEqual(counter["ibans"], ["DE02100100100006820101"])
+        self.assertEqual((counter["ibans"], counter["name"]), (["DE02100100100006820101"], "Einlagen Mirabellenhof"))
         self.assertEqual((loan["booking"]["counterparty"], loan["detection"]["text_contains"][0], mirror["a"], mirror["b"]),
                          ("Hildegard Sommerfeld", "Abschlag Quittenhain", "u8 | Treuhand Tannenhof", "u9 | Mietkonto Lindenweg"))       # (as Kontor keeps them)
         idx = W.own_index(None, cfg, {})
         for q in ("Hildegard Sommerfeld", "Bonität Hildegard Sommerfeld", "Treuhand Tannenhof", "Tannenhof", "Mietkonto Lindenweg", "Lindenweg", "Abschlag Quittenhain",
                   "Vertrag SF-2291X", "2291X", "Sonderzahlung Birkenmoor", "Zinsen Tantendarlehen", "Nordlicht Beteiligungen", "Wertanpassung Polarstern", "Spiegelung Seerose",
-                  "Erlengrund", "Zinsbasis 118300", "Vertrag VTR7Q2K9", "Konto Wiesengrund GbR", "Wiesengrund", "Kapital Fliederbusch", "Einlage Ahornhain"):
+                  "Erlengrund", "Zinsbasis 118300", "Vertrag VTR7Q2K9", "Konto Wiesengrund GbR", "Wiesengrund", "Kapital Fliederbusch", "Einlage Ahornhain",
+                  "Einlagen Mirabellenhof", "Mirabellenhof"):          # (a counter booking rule's name, as a loan's)
             self.assertTrue(W.privacy_problem(q, idx), q)
         self.assertIn("DE02120300000000202051", idx["ibans"])
         self.assertIn("DE02100100100006820101", idx["ibans"])           # a counter booking's IBANs (Gegenbuchungen)

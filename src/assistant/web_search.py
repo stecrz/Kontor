@@ -620,7 +620,8 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         ref(m.get("a"))
         ref(m.get("b"))
         name(m.get("category"), own=False)
-    for c in dicts(cfg.get("counter_bookings")):         # {"account", "ibans", "target", "direction", "from_date", "category"}
+    for c in dicts(cfg.get("counter_bookings")):         # {"name", "account", "ibans", "target", "direction", "from_date", "category"}
+        name(c.get("name"))
         ref(c.get("account"))
         ref(c.get("target"))
         for x in texts(c.get("ibans")):                  # the other side's accounts: your partner's among them

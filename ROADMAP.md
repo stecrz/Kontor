@@ -1561,6 +1561,13 @@ anhängen – nie löschen.
   gebuchtes Paar eines Spiegels mit der Buchung im zweiten Konto. Name „Gegenbuchungsregeln“ (der erste Vorschlag; „Gegenbuchung“
   bleibt die einzelne Buchung), der Knopf daneben „Regel hinzufügen“ (passt am iPhone in die Zeile). Am iPhone steht der Zustand
   einer zugeklappten Regel in einer eigenen Zeile unter dem Namen, damit der Name lesbar bleibt. (umgesetzt in 3.18.217)
+- **Gegenbuchungsregeln: Name und mehrere IBANs sichtbar** (Nutzer, 2026-12-17 – „sollten mehrere mögliche IBANs pro Regel
+  erlauben (sonst muss ich für dieselbe Regel mehrere anlegen). Und die Regeln sollten jeweils benannt werden können (wie bei
+  Darlehen auch)“): Mehrere IBANs gingen schon (mit Semikolon in einem Feld), das war nur nicht zu sehen. Jetzt je IBAN ein Feld,
+  ein leeres steht immer am Ende und ein neues erscheint, sobald man in das letzte tippt; ein geleertes Feld verschwindet beim
+  Verlassen, mehrere auf einmal eingefügte werden je ein Feld. Dazu ein frei wählbarer Name wie beim Darlehen (leer: der Name des
+  Kontos, grau im Feld) – im Kopf der Regel, unter „Auto-Buchungen“ („Gegenbuchungsregel „…““) und in den Hinweisen der Prüfung.
+  Der Name hält, wie der eines Darlehens, die Internetsuche fern (Filter gegen eigene Daten). (umgesetzt in 3.18.218)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

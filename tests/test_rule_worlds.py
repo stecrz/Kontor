@@ -1381,7 +1381,15 @@ class CounterWorlds(unittest.TestCase):
         import test_rules as TR
         rnd = random.Random(seed)
         txs, mine, theirs, cfg = self.world(rnd)
+        # a name of your own for some (drawn apart from the world: a seed keeps its world) -- of the wrong kind or blank: none
+        nr = random.Random("counter names %d" % seed)
+        for c in cfg["counter_bookings"]:
+            c["name"] = nr.choice([None, "", "  ", "Einlagen", " Partner B ", 5, ["x"], "Gegenbuchung „Hanna“"])
+        want = [c["name"].strip() if isinstance(c["name"], str) and c["name"].strip() else None for c in cfg["counter_bookings"]]
         cfg = core.merged_config(cfg)
+        self.assertEqual([c.get("name") for c in cfg["counter_bookings"]], want)
+        named = {c["target"].split(" | ")[0]: (rules.tr("s_regel_gegenbuchung_name") % n if n else rules.tr("s_regel_gegenbuchung") % c["account"].split(" | ")[1])
+                 for c, n in zip(cfg["counter_bookings"], want)}          # (each rule its own target: its proposals' rule)
         where = "seed %d" % seed
 
         def read_back(props):
@@ -1393,6 +1401,7 @@ class CounterWorlds(unittest.TestCase):
             top = max(t["id"] for t in txs)
             res = rules.plan_all(TR.booked_ledger(txs), cfg, self.today)
             self.assertEqual([p.note for p in res.proposals if p.note], [], where)
+            self.assertEqual([p.rule for p in res.proposals if p.kind == "counter"], [named[p.account_uuid] for p in res.proposals if p.kind == "counter"], where)
             if not res.proposals:
                 break
             if rnd.random() < 0.3:                   # booking fully automatically: only what is new -- never a counter booking

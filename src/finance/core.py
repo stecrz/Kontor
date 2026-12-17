@@ -270,6 +270,7 @@ def _shape(cfg: dict) -> dict:
                                          "ibans": [rules.norm_iban(x) for x in texts(c.get("ibans")) if rules.norm_iban(x)],
                                          "direction": c["direction"] if c.get("direction") in rules.COUNTER_DIRECTIONS else "both",
                                          "from_date": text(c.get("from_date"))},
+                                        **({"name": text(c["name"]).strip()} if text(c.get("name")).strip() else {}),
                                         **{f: text(c[f]) for f in ("category",) if text(c.get(f))}, **({"review": True} if c.get("review") is True else {}))
                                    for c in dicts(cfg["counter_bookings"])]
     for sec in ("loans", "companies"):                  # a rule from the assistant not confirmed yet (rules._review): only ever True
@@ -1214,10 +1215,11 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         if not c.get("account") or not c.get("target"):
             add("error", tr("s_gb_fehlt") % str(i + 1))
             continue
-        label = tr("s_regel_gegenbuchung") % str(i + 1)
+        named = str(c.get("name") or "").strip()
+        label = tr("s_regel_gegenbuchung_name") % named if named else tr("s_regel_gegenbuchung") % str(i + 1)
         src = ref(label, c["account"], group_ok=False)
         tgt = ref(label, c["target"], want_offline=True, group_ok=False)
-        n = tr("s_regel_gegenbuchung") % (src.name if src is not None else str(i + 1))
+        n = label if named else tr("s_regel_gegenbuchung") % (src.name if src is not None else str(i + 1))
         rs = parse_start(c.get("from_date")) if c.get("from_date") else ""
         if rs is None or (rs not in ("", "all") and rs > date.today()):
             add("error", tr("s_s_rueckwirkend_ungueltig") % (n, c["from_date"]))

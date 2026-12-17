@@ -1480,7 +1480,7 @@ def norm_iban(v) -> str:
 def counters(config: dict) -> List[dict]:
     """The counter bookings (config counter_bookings), each with its place in the list (i): {"account" (where the payments are),
     "ibans" (the other side's accounts), "target" (an offline account: the counter booking), "direction" (both | in | out),
-    "from_date" (Buchen ab: a day, "all"), "category"} -- only complete ones."""
+    "from_date" (Buchen ab: a day, "all"), "category", "name" (yours; "": named by its account)} -- only complete ones."""
     out: List[dict] = []
     for i, c in enumerate(config.get("counter_bookings") or []):
         if not isinstance(c, dict) or not c.get("account") or not c.get("target"):
@@ -1489,7 +1489,8 @@ def counters(config: dict) -> List[dict]:
         ibans = [norm_iban(x) for x in ([ib] if isinstance(ib, str) else ib if isinstance(ib, list) else []) if norm_iban(x)]
         out.append(dict({"i": i, "account": str(c["account"]), "target": str(c["target"]), "ibans": ibans,
                          "direction": c.get("direction") if c.get("direction") in COUNTER_DIRECTIONS else "both",
-                         "from_date": str(c.get("from_date") or ""), "category": str(c.get("category") or "")},
+                         "from_date": str(c.get("from_date") or ""), "category": str(c.get("category") or ""),
+                         "name": c["name"].strip() if isinstance(c.get("name"), str) else ""},
                         **({"review": True} if c.get("review") else {})))
     return out
 
@@ -1516,12 +1517,13 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     res = RuleResult()
     i = int(c.get("i") or 0)
     pv = {"kind": "counter", "i": i}
+    named = (tr("s_regel_gegenbuchung_name") % c["name"]) if c.get("name") else ""          # your name for it, else its account's
     try:
         src, target = ledger.resolve(c["account"]), ledger.resolve(c["target"])
     except KeyError as e:
-        res.warnings.append("%s: %s" % (tr("s_regel_gegenbuchung") % str(i + 1), e))
+        res.warnings.append("%s: %s" % (named or tr("s_regel_gegenbuchung") % str(i + 1), e))
         return res
-    rule = tr("s_regel_gegenbuchung") % src.name
+    rule = named or tr("s_regel_gegenbuchung") % src.name
     pv.update(account=src.uuid, target=target.uuid)
     if src.group or target.group:
         res.warnings.append(tr("s_s_s_ist_eine_gruppe") % (rule, (src if src.group else target).name))

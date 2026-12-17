@@ -276,7 +276,7 @@ const H = {
   regel_darlehen_h: t('regel_darlehen_h'), regel_gesellschaften_h: t('regel_gesellschaften_h'),
   h_l_name: t('h_l_name'), h_l_aktiv: t('h_l_aktiv'), h_l_art: t('h_l_art'), h_l_text: t('h_l_text'), h_l_excl: t('h_l_excl'), h_l_zinstag: t('h_l_zinstag'),
   h_l_ab: t('h_l_ab'), h_l_gp: t('h_l_gp'), h_l_kt: t('h_l_kt'), h_l_kz: t('h_l_kz'),
-  h_co_anteil: t('h_co_anteil'), h_co_bet: t('h_co_bet'), h_co_gk: t('h_co_gk'), h_gegenbuchungen: t('h_gegenbuchungen'), h_gb_konto: t('h_gb_konto'), h_gb_ibans: t('h_gb_ibans'), h_gb_richtung: t('h_gb_richtung'), h_gb_ziel: t('h_gb_ziel'), h_gb_rueck: t('h_gb_rueck'), h_gb_kat: t('h_gb_kat'), h_co_rueck: t('h_co_rueck'), h_co_takt: t('h_co_takt'), h_gk_rueck: t('h_gk_rueck'), h_co_schwelle: t('h_co_schwelle'), h_co_gp: t('h_co_gp'),
+  h_co_anteil: t('h_co_anteil'), h_co_bet: t('h_co_bet'), h_co_gk: t('h_co_gk'), h_gegenbuchungen: t('h_gegenbuchungen'), h_gb_name: t('h_gb_name'), h_gb_konto: t('h_gb_konto'), h_gb_ibans: t('h_gb_ibans'), h_gb_richtung: t('h_gb_richtung'), h_gb_ziel: t('h_gb_ziel'), h_gb_rueck: t('h_gb_rueck'), h_gb_kat: t('h_gb_kat'), h_co_rueck: t('h_co_rueck'), h_co_takt: t('h_co_takt'), h_gk_rueck: t('h_gk_rueck'), h_co_schwelle: t('h_co_schwelle'), h_co_gp: t('h_co_gp'),
   method: t('12_6_monate_durchschnitt_der'), plan_modell: t('h_plan_modell'),
   inflation: t('ausgaben_steigen_standardmaessig_mit_d'),
   steig_ein: t('jaehrliche_steigerung_der_einnahmen_z'),
@@ -336,7 +336,7 @@ const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'inve
   bch: 'balance-sheet-chart', bilanz_tabelle: 'balance-sheet-table', geld_unterwegs: 'balance-sheet-table', regel_darlehen_h: 'rules-loans', regel_gesellschaften_h: 'rules-companies',
   darlehen_iban: 'rules-loans', darlehen_konto: 'rules-loans', darlehen_quelle: 'rules-loans', zinsmodell: 'rules-loans', rate_list: 'rules-loans', base_override: 'rules-loans',
   h_l_name: 'rules-loans', h_l_aktiv: 'rules-loans', h_l_art: 'rules-loans', h_l_text: 'rules-loans', h_l_excl: 'rules-loans', h_l_zinstag: 'rules-loans', h_l_ab: 'rules-loans',
-  h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors', h_gegenbuchungen: 'rules-counter', h_gb_konto: 'rules-counter', h_gb_ibans: 'rules-counter', h_gb_richtung: 'rules-counter', h_gb_ziel: 'rules-counter', h_gb_rueck: 'rules-counter', h_gb_kat: 'rules-counter',
+  h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors', h_gegenbuchungen: 'rules-counter', h_gb_name: 'rules-counter', h_gb_konto: 'rules-counter', h_gb_ibans: 'rules-counter', h_gb_richtung: 'rules-counter', h_gb_ziel: 'rules-counter', h_gb_rueck: 'rules-counter', h_gb_kat: 'rules-counter',
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components', gehaertet: 'hardened',
@@ -8027,9 +8027,10 @@ function mirrorRow(m) {
 // only ever proposed (never booked on its own); folded like a loan: account -> target, what is open
 function counterForm(c, i) {
   const f = (label, key, ctl) => `<label>${label}${hq(key)}</label><div>${ctl}</div>`, d = c.direction || 'both';
-  return ruleShell(i, refName(c.account) || t('neue_gegenbuchung'), refName(c.target), true, c._new, `<div class="form gb-form" data-ex="accounts.rules.counters.rule">`
+  return ruleShell(i, gbTitle(c.name, c.account), refName(c.target), true, c._new, `<div class="form gb-form" data-ex="accounts.rules.counters.rule">`
+    + f(t('name'), 'h_gb_name', `<input type="text" class="b-name" value="${esc(c.name || '')}" placeholder="${esc(refName(c.account))}">`)
     + f(t('gb_konto'), 'h_gb_konto', acctPick('b-konto', c.account, onlyLeaves, t('waehlen')))
-    + f(t('gb_ibans'), 'h_gb_ibans', `<input type="text" class="b-ibans" value="${esc((c.ibans || []).join('; '))}" placeholder="${esc(t('gb_ibans_ph'))}" autocomplete="off" spellcheck="false">`)
+    + f(t('gb_ibans'), 'h_gb_ibans', `<div class="gb-ibans">${(c.ibans || []).concat(['']).map(ibanField).join('')}</div>`)
     + f(t('gb_richtung'), 'h_gb_richtung', `<select class="b-richtung">${[['both', t('gb_r_both')], ['in', t('gb_r_in')], ['out', t('gb_r_out')]].map(([x, l]) => `<option value="${x}"${x === d ? ' selected' : ''}>${l}</option>`).join('')}</select>`)
     + f(t('gb_ziel'), 'h_gb_ziel', acctPick('b-ziel', c.target, onlyManual, t('waehlen')))
     + f(t('co_rueck'), 'h_gb_rueck', backField(c.from_date, 'rueck_alles_gb'))
@@ -8037,6 +8038,16 @@ function counterForm(c, i) {
     + `</div>`, !!c.review, '');
 }
 const ibansIn = v => String(v || '').split(/[;,\n]/).map(x => x.replace(/\s+/g, '').toUpperCase()).filter(Boolean);
+// a counter booking rule's head: your name for it, else its account's; its IBANs one field each, an empty one always last
+const gbTitle = (name, account) => String(name || '').trim() || refName(account) || t('neue_gegenbuchung');
+const ibanField = v => `<input type="text" class="b-ibans" value="${esc(v)}" placeholder="${esc(t('gb_ibans_ph'))}" aria-label="${esc(t('gb_ibans'))}" autocomplete="off" spellcheck="false">`;
+// typing into the last field adds the next; left, a field holding several (pasted) is split, an emptied one goes
+function ibanFields(box, settle) {
+  if (settle) $$('.b-ibans', box).forEach(x => { const v = ibansIn(x.value); if (v.length > 1) { x.value = v[0]; x.insertAdjacentHTML('afterend', v.slice(1).map(ibanField).join('')); } });
+  if (settle) $$('.b-ibans', box).slice(0, -1).filter(x => !x.value.trim() && x !== document.activeElement).forEach(x => x.remove());
+  const last = $$('.b-ibans', box).pop();
+  if (!last || last.value.trim()) box.insertAdjacentHTML('beforeend', ibanField(''));
+}
 // "Buchen ab": from a day (new: today) or everything since the company exists
 const isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 function backField(v, allKey = 'rueck_alles') {
@@ -8224,7 +8235,7 @@ function collectRules(strict) {
     retroactive_from: backValue(c), cycle: $('.c-takt', c).value, threshold: parseFloat($('.c-sw', c).value) || 0.01, counterparty: $('.c-gp', c).value.trim(),
     ...(c.dataset.review ? {review: true} : {}) }))
     .filter(g => g.participation || g.counterparty);          // a counterparty alone: the name on mirrored bookings
-  cfg.counter_bookings = $$('#counters .item').map(it => Object.assign({account: $('.b-konto', it).value, ibans: ibansIn($('.b-ibans', it).value),
+  cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {account: $('.b-konto', it).value, ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
     direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value} : {}, it.dataset.review ? {review: true} : {}));
   cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, r.dataset.kat ? {category: r.dataset.kat} : {}, r.dataset.review ? {review: true} : {}))
     .filter(m => m.a && m.b);
@@ -10538,13 +10549,20 @@ function bind(main) {
       if (!e.target.closest('.rule, .co-card, #mirrors')) return;
       changed();
       const r = e.target.closest('.rule'); if (r && e.target.classList.contains('f-name')) $('.r-name', r).textContent = e.target.value || t('ohne_namen');
+      if (r && e.target.classList.contains('b-name')) $('.r-name', r).textContent = gbTitle(e.target.value, $('.b-konto', r).value);
+      if (e.target.classList.contains('b-ibans')) ibanFields(e.target.closest('.gb-ibans'), false);
+    });
+    rp.addEventListener('focusout', e => {          // an IBAN field left: split what was pasted, an emptied one goes (not the one now in use)
+      const box = e.target.classList && e.target.classList.contains('b-ibans') && e.target.closest('.gb-ibans');
+      if (box) setTimeout(() => { if (box.isConnected) ibanFields(box, true); });
     });
     rp.addEventListener('change', e => {
       if (!e.target.closest('.rule, .co-card, #mirrors')) return;
       if (e.target.classList.contains('f-modell')) e.target.closest('.form').classList.toggle('no-zins', !e.target.value);
       if (e.target.classList.contains('c-takt')) $('.c-takt-tip', e.target.closest('.co-card')).textContent = taktTip(e.target.value);
       if (e.target.classList.contains('c-bet')) $('summary .r-target', e.target.closest('.co-card')).textContent = e.target.value ? '→ ' + refName(e.target.value) : '';
-      if (e.target.classList.contains('b-konto')) $('summary .r-name', e.target.closest('.rule')).textContent = refName(e.target.value) || t('neue_gegenbuchung');
+      if (e.target.classList.contains('b-konto')) { const it = e.target.closest('.rule'); $('summary .r-name', it).textContent = gbTitle($('.b-name', it).value, e.target.value); $('.b-name', it).placeholder = refName(e.target.value); }
+      if (e.target.classList.contains('b-ibans')) ibanFields(e.target.closest('.gb-ibans'), true);
       if (e.target.classList.contains('b-ziel')) $('summary .r-target', e.target.closest('.rule')).textContent = e.target.value ? '→ ' + refName(e.target.value) : '';
       if (e.target.closest('#counters')) e.target.closest('.rule').classList.remove('invalid');
       if (e.target.classList.contains('c-rmode')) { const f = $('.c-ab', e.target.closest('.co-card, .gk-row, .rule')); f.classList.toggle('hidden', e.target.value !== 'date'); if (e.target.value === 'date') { if (!f.value) f.value = isoToday(); f.focus(); } }
@@ -10580,8 +10598,8 @@ function bind(main) {
       const bad = live.filter(r => !$('.g-a', r).value || !$('.g-b', r).value || same(r) || twice(r));
       if (bad.length) { bad.forEach(r => r.classList.add('invalid')); bad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
       // a counter booking with nothing chosen goes; one without its account, the other side's IBANs or its target stops the save
-      const gbOf = r => [$('.b-konto', r).value, $('.b-ibans', r).value.trim(), $('.b-ziel', r).value];
-      $$('#counters .item', rp).filter(r => !gbOf(r).some(Boolean)).forEach(r => r.remove());
+      const gbOf = r => [$('.b-konto', r).value, $$('.b-ibans', r).map(x => x.value.trim()).join(''), $('.b-ziel', r).value];
+      $$('#counters .item', rp).filter(r => !gbOf(r).some(Boolean) && !$('.b-name', r).value.trim()).forEach(r => r.remove());
       const gbBad = $$('#counters .item', rp).filter(r => !gbOf(r).every(Boolean));
       if (gbBad.length) { gbBad.forEach(r => { r.open = true; r.classList.add('invalid'); }); gbBad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t('gb_unvollstaendig'), 5000); return; }
       let rules; try { rules = collectRules(true); } catch (e) { toast(e.message, 6000); return; }

@@ -10526,8 +10526,13 @@ class BrowserTest(unittest.TestCase):
                 # Kontor keeps them (no spaces, capitals); the head names the account and the target
                 pg.click("#add-counter"); self.assertTrue(pg.evaluate("document.querySelector('#counters .item').open"))
                 self.assertIn("Neue Gegenbuchung", pg.inner_text("#counters .item summary"))
+                ibans = lambda: pg.eval_on_selector_all("#counters .b-ibans", "e => e.map(x => x.value)")
+                self.assertEqual(ibans(), [""])                                 # one IBAN per field: an empty one to begin with
                 pg.fill("#counters .b-ibans", "de02 1001 0010 0006 8201 01; DE02100100100006820102"); pg.click("#save-rules")
                 pg.wait_for_selector("#counters .item.invalid"); until(pg, "document.querySelector('#toast').textContent.includes('Gegen-IBANs')")
+                # typed into the last field: the next one appears; left, two pasted at once are two fields (an empty one last)
+                until(pg, "document.querySelectorAll('#counters .b-ibans').length === 3")
+                self.assertEqual(ibans(), ["DE02100100100006820101", "DE02100100100006820102", ""])
                 self.assertEqual(store.load("config.json").get("counter_bookings") or [], [])
                 area_of = "([cls, txt]) => { const s = document.querySelector('#counters .' + cls).parentElement.querySelector('.ap-area'); if (!s) return; const o = [...s.options].find(o => o.textContent.includes(txt)); s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); }"
                 pg.evaluate(area_of, ["b-konto", "Alpha GbR"]); pg.evaluate(pick, ["#counters .b-konto", "Stadtbank Kontokorrent"])
@@ -10537,10 +10542,16 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("Kapitalkonto B", ziel); self.assertNotIn("Stadtbank Kontokorrent", ziel)        # into an offline account only
                 pg.evaluate(pick, ["#counters .b-ziel", "Kapitalkonto B"]); self.assertIn("Kapitalkonto B", pg.inner_text("#counters .item summary .r-target"))
                 pg.select_option("#counters .b-richtung", "in"); pg.select_option("#counters .c-rmode", "all")
+                # a name of its own: in the head (empty: the account's, as its placeholder says)
+                self.assertEqual(pg.get_attribute("#counters .b-name", "placeholder"), "Stadtbank Kontokorrent")
+                pg.fill("#counters .b-name", "Einlagen Partner"); self.assertEqual(pg.inner_text("#counters .item summary .r-name"), "Einlagen Partner")
+                pg.fill("#counters .b-ibans >> nth=1", ""); pg.fill("#counters .b-ibans >> nth=2", "DE02 1001 0010 0006 8201 02")
                 pg.click("#save-rules")
                 cs = stored(pg, lambda: store.load("config.json")["counter_bookings"])
                 self.assertEqual([(c["account"].split(" | ")[0], c["target"].split(" | ")[0], c["ibans"], c["direction"], c["from_date"]) for c in cs],
                                  [(F.uid("ga.kk"), F.uid("ga.kap.b"), ["DE02100100100006820101", "DE02100100100006820102"], "in", "all")])
+                self.assertEqual([c.get("name") for c in cs], ["Einlagen Partner"])
+                until(pg, "document.querySelectorAll('#counters .b-ibans').length === 3")      # the emptied field gone, an empty one last
                 until(pg, "/aktuell|gegengebucht|offen/.test((document.querySelector('#counters .item summary .r-pv') || {}).textContent || '')", 8)
                 pg.click("#counters .item summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#counters .item').open"))
                 pg.click("#counters .item summary .r-name"); pg.click("#counters .item .del")

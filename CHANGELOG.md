@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.218 (2026-12-17 21:56)
+- Buchungsregeln: Gegenbuchungsregeln mit eigenem Namen (wie Darlehen)
+- Buchungsregeln: je Gegen-IBAN ein Feld, neues erscheint automatisch
+
 ## 3.18.217 (2026-12-17 21:16)
 - Buchungsregeln: Anzahl gebuchter Buchungen bei jeder Regel, Klick zeigt sie in der Seitenansicht
 - Buchungsregeln: „Gegenbuchungen“ heißen jetzt „Gegenbuchungsregeln“
