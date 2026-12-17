@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.207 (2026-12-17 19:06)
+- Entwicklung: Nachtlauf – Gegenbuchungswelten als eigene Läufe
+
 ## 3.18.206 (2026-12-17 18:40)
 - Buchungsregeln: Gegenbuchungen – für Zahlungen mit bestimmten Gegen-IBANs schlägt Kontor die Buchung im Kapitalkonto vor (nie vollautomatisch); ein Kontenspiegel erledigt den zweiten Vorschlag
 
