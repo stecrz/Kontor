@@ -1578,6 +1578,14 @@ anhängen – nie löschen.
   nächste Lesen gleich in Teilen); sie hätte auch jedes fällige komplette Lesen des automatischen Abgleichs scheitern lassen.
   Nicht gewählt (vorgeschlagen): komplett lesen bei jeder Rückkehr zu Kontor oder täglich – ihm reicht der Knopf. (umgesetzt in
   dieser Version)
+- **Gegenbuchungsregeln: IBAN aus einem Konto** (Nutzer, 2026-12-17 – „dass man da so einen kleinen Pfeil … hat, wo sich eine
+  Liste öffnet, wo ich dann ein Konto wählen kann“; „wenn die IBAN … zu einem … Konto … gehört, dann soll das immer … neben der
+  IBAN ausgegraut angezeigt werden“): Rechts in jedem IBAN-Feld ein Pfeil; er listet die Konten mit IBAN, je Bereich unter dessen
+  Namen (Reihenfolge der Bereiche, darin die von MoneyMoney), und setzt die IBAN des gewählten Kontos in dieses Feld. Gehört eine
+  eingetragene IBAN zu einem deiner Konten, steht dessen Name grau im Feld neben ihr. Selbst entschieden: das eigene Konto der Regel
+  und IBANs, die schon in einem anderen Feld stehen, fehlen in der Liste; ohne Konto mit IBAN kein Pfeil; ↓ im leeren Feld oder
+  ⌥↓ öffnet die Liste, ↑/↓ wählen darin, Esc zurück zum Pfeil; eine IBAN wird beim Verlassen des Felds so geschrieben, wie Kontor
+  sie vergleicht (ohne Leerzeichen, Großbuchstaben). (umgesetzt in 3.18.223)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

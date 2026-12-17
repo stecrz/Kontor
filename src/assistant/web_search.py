@@ -634,6 +634,7 @@ def own_index(ledger, config: dict, ds: dict, txs: Optional[list] = None, catego
         name(v)
     for a in dicts(ds.get("accounts")):
         name(a.get("name"))
+        number(a.get("iban"))                            # (the list of accounts carries their IBANs: also without MoneyMoney's data)
         for part in str(a.get("path") or "").split(" / "):
             name(part)
     for im in dicts(ds.get("real_estate")):

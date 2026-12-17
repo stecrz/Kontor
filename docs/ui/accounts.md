@@ -342,6 +342,9 @@ offen" (proposed; a click lists them). Unfolded: Name (its name here and under A
 typing into the last one adds the next, an emptied one goes, several pasted at once become one field each -- one per line, too;
 spaces drop out and small letters become capitals as typed or pasted, as Kontor compares them), Zahlungen (Ein- und Ausgänge, nur
 Eingänge, nur Ausgänge), Gegenbuchung in (offline accounts only), Buchen ab (a day, or "alles" = every payment read), Kategorie.
+Gegen-IBANs: the arrow at a field's right, or ⌥↓ / ↓ in an empty field, lists your accounts with an IBAN under their area's name –
+not the rule's own account, nor an IBAN another field holds – and puts the chosen one's IBAN into that field; an IBAN of one of your
+accounts shows that account's name grey beside it.
 
 ## accounts.tax — Steuer
 The basis of the tax overview (page Steuer), for all areas:

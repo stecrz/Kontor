@@ -1368,6 +1368,8 @@ const I18N = {
 "h_gb_konto":["Das Konto, auf dem die Zahlungen ein- und ausgehen – etwa das Bankkonto der GbR oder dein Girokonto.", "The account the payments arrive on and leave from – e.g. the partnership's bank account or your current account."],
 "gb_ibans":["Gegen-IBANs", "Counter IBANs"],
 "gb_ibans_ph":["DE…", "DE…"],
+"gb_iban_konto":["IBAN eines Kontos einsetzen", "Insert an account's IBAN"],
+"gb_keine_konten_iban":["Kein weiteres Konto mit IBAN.", "No other account with an IBAN."],
 "h_gb_ibans":["Die IBANs, von denen die Zahlungen kommen oder an die sie gehen – je Feld eine, ein neues erscheint, sobald du eine einträgst; z. B. alle Konten deines Mitgesellschafters. Nur Zahlungen mit einer dieser IBANs bekommen eine Gegenbuchung.", "The IBANs the payments come from or go to – one per field, a new one appears as soon as you enter one; e.g. all of your partner's accounts. Only payments with one of these IBANs get a counter booking."],
 "gb_richtung":["Zahlungen", "Payments"],
 "h_gb_richtung":["Welche Zahlungen: Ein- und Ausgänge (Einlage und Entnahme), nur Eingänge oder nur Ausgänge.", "Which payments: in and out (contribution and withdrawal), incoming only or outgoing only."],

@@ -2442,7 +2442,7 @@ def account_tree(ledger: Ledger, config: dict, roles: Optional[Dict[str, str]] =
             continue
         out.append({"uuid": a.uuid, "name": a.name, "path": a.path, "depth": a.path.count(" / "), "group": a.group,
                     "depot": a.portfolio, "manual": ledger.writable(a.uuid, config), "role": roles.get(a.uuid, "") if not a.group else "",
-                    "balance_amount": None if a.group else a.balance, "currency": a.currency, "type_name": a.type, "inactive": a.uuid in inactive, "inactive_auto": a.uuid in inactive_auto, "active_limit": limits.get(a.uuid, 0),
+                    "balance_amount": None if a.group else a.balance, "currency": a.currency, "iban": (rules.norm_iban(a.iban) or None) if not a.group else None, "type_name": a.type, "inactive": a.uuid in inactive, "inactive_auto": a.uuid in inactive_auto, "active_limit": limits.get(a.uuid, 0),
                     "role_proposal": suggested.get(a.uuid, "") if not a.group else "", "fetch": kinds.get(a.uuid, {}).get("kind") if not a.group else None,
                     "history_source": verlauf.get(a.uuid) or ("balances" if a.portfolio else "transactions"), "area": bereich_of.get(a.uuid, ""),
                     "area_id": bereich_id.get(a.uuid, ""), "confirmed": a.uuid in confirmed,

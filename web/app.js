@@ -800,18 +800,23 @@ function printOne(card) {
 // a small menu of its own at the pointer (a right click, see below); CTX.close: closes the one that is open -- its entries hold
 // what was under the pointer (a figure to copy, a reference for the assistant), so the lock closes it too (lockWipe)
 const CTX = {close: null};
-function ctxMenu(x, y, items) {          // items: [label, action], '-' (a line between groups) or {head} (a group's name)
+function ctxMenu(x, y, items, from) {          // items: [label, action], '-' (a line between groups) or {head} (a group's name); from: Esc back to it
   if (CTX.close) CTX.close();
   const old = $('#ctx'); if (old) old.remove();
   const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.head ? `<div class="ctx-h" role="presentation"${it.row ? ' data-ex="transactions.rowmenu"' : ''}>${esc(it.head)}</div>` : `<button role="menuitem" data-i="${i}">${esc(it[0])}</button>`).join(''); document.body.appendChild(m);
-  const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+  const r = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
   const t0 = performance.now(), scrolled = () => { if (performance.now() - t0 > 250) close(); };          // a scroll still on its way from before the click: not one
   const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); if (CTX.close === close) CTX.close = null; };
-  const away = e => { if (!m.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') close(); };
+  const away = e => { if (!m.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') { close(); if (from && from.isConnected) from.focus(); } };
   CTX.close = close;
   document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc_, true); window.addEventListener('scroll', scrolled); $('main').addEventListener('scroll', scrolled);          // the page scrolled (not a table inside it)
   m.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; close(); items[+b.dataset.i][1](); });
+  m.addEventListener('keydown', e => {          // up and down between the entries (as a menu of macOS)
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const bs = $$('button', m), i = bs.indexOf(document.activeElement); e.preventDefault();
+    bs[e.key === 'ArrowDown' ? (i + 1) % bs.length : (i - 1 + bs.length) % bs.length].focus();
+  });
   $('button', m).focus();
 }
 // a right click (or ctrl-click) on the page: the assistant explains what is under the pointer at once, or it goes into the chat
@@ -8049,10 +8054,14 @@ function acctSel(cls, selected, filter, empty) {
 // (one area only: one select)
 const AP = new Map(); let apN = 0;
 const apAreaName = id => id ? (((S.CFG.areas || []).find(b => String(b.id) === id) || {}).name || BN(id) || id) : t('ohne_bereich');
-function acctPick(cls, selected, filter, empty) {
-  const sel = (selected || '').split('|')[0].trim(), list = S.KONTEN.filter(filter), areaOf = k => String(k.area_id || '');
+// the areas of these accounts in the order of the areas (without one: last)
+const apAreaOf = k => String(k.area_id || '');
+function apAreas(list) {
   const order = (S.CFG.areas || []).map(b => String(b.id)), rank = id => id === '' ? 1e6 : (order.indexOf(id) + 1 || 1e5);
-  const ids = [...new Set(list.map(areaOf))].sort((a, b) => rank(a) - rank(b));
+  return [...new Set(list.map(apAreaOf))].sort((a, b) => rank(a) - rank(b));
+}
+function acctPick(cls, selected, filter, empty) {
+  const sel = (selected || '').split('|')[0].trim(), list = S.KONTEN.filter(filter), areaOf = apAreaOf, ids = apAreas(list);
   if (ids.length < 2) return acctSel(cls, selected, filter, empty);
   // names told apart within the area chosen first (its name is not repeated): only two of one name there get more
   const lab = new Map(); ids.forEach(id => acctLabels(list.filter(k => areaOf(k) === id)).forEach((l, u) => lab.set(u, l)));
@@ -8102,13 +8111,42 @@ function ibanTidy(el) {
 }
 // a counter booking rule's head: your name for it, else its account's; its IBANs one field each, an empty one always last
 const gbTitle = (name, account) => String(name || '').trim() || refName(account) || t('neue_gegenbuchung');
-const ibanField = v => `<input type="text" class="b-ibans" value="${esc(v)}" placeholder="${esc(t('gb_ibans_ph'))}" aria-label="${esc(t('gb_ibans'))}" autocomplete="off" spellcheck="false">`;
-// typing into the last field adds the next; left, a field holding several (pasted) is split, an emptied one goes
+// (the arrow at its right: the IBAN of one of your accounts -- only where an account has one)
+// (beside the IBAN, grey: the account of yours it belongs to)
+const ibanField = v => { const n = ibanName(v);
+  return `<span class="gb-iban"><input type="text" class="b-ibans" value="${esc(v)}" placeholder="${esc(t('gb_ibans_ph'))}" aria-label="${esc(t('gb_ibans'))}" autocomplete="off" spellcheck="false">`
+    + `<span class="gb-acct" title="${esc(n)}">${esc(n)}</span>`
+    + (ibanAccounts().length ? `<button type="button" class="gb-pick" title="${esc(t('gb_iban_konto'))}" aria-label="${esc(t('gb_iban_konto'))}" aria-haspopup="menu"></button>` : '') + `</span>`; };
+// typing into the last field adds the next; left, a field holding several (pasted) is split, one as Kontor keeps it (no
+// spaces, capitals), an emptied one goes (not while it or its arrow is in use); each with the name of its account
 function ibanFields(box, settle) {
-  if (settle) $$('.b-ibans', box).forEach(x => { const v = ibansIn(x.value); if (v.length > 1) { x.value = v[0]; x.insertAdjacentHTML('afterend', v.slice(1).map(ibanField).join('')); } });
-  if (settle) $$('.b-ibans', box).slice(0, -1).filter(x => !x.value.trim() && x !== document.activeElement).forEach(x => x.remove());
+  const wrap = x => x.closest('.gb-iban') || x;
+  if (settle) $$('.b-ibans', box).forEach(x => { const v = ibansIn(x.value); if (v.length > 1) wrap(x).insertAdjacentHTML('afterend', v.slice(1).map(ibanField).join('')); if (v.length && x.value !== v[0]) x.value = v[0]; });
+  if (settle) $$('.b-ibans', box).slice(0, -1).filter(x => !x.value.trim() && !wrap(x).contains(document.activeElement)).forEach(x => wrap(x).remove());
   const last = $$('.b-ibans', box).pop();
   if (!last || last.value.trim()) box.insertAdjacentHTML('beforeend', ibanField(''));
+  $$('.b-ibans', box).forEach(x => { const a = $('.gb-acct', wrap(x)), n = ibanName(x.value); if (a && a.textContent !== n) { a.textContent = n; a.title = n; } });
+}
+// your accounts with an IBAN (as Kontor keeps one: no spaces, capitals), in MoneyMoney's order
+const ibanOf = k => ibansIn(k.iban)[0] || '';
+const ibanAccounts = () => S.KONTEN.filter(k => !k.group && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(ibanOf(k)));
+// the account an IBAN belongs to (one of the same name elsewhere: with its area), else ''
+function ibanName(v) {
+  const x = ibansIn(v); if (x.length !== 1) return '';
+  const ks = ibanAccounts(), k = ks.find(k => ibanOf(k) === x[0]);
+  return k ? acctLabels(ks).get(k.uuid) : '';
+}
+// the arrow of an IBAN field: the accounts with an IBAN under their area's name -- the one chosen puts its IBAN into this field;
+// not the rule's own account, nor one whose IBAN another field of the rule holds already
+function ibanMenu(btn) {
+  const input = $('.b-ibans', btn.closest('.gb-iban')), rule = btn.closest('.rule'), own = (($('.b-konto', rule) || {}).value || '').split('|')[0].trim();
+  const taken = new Set($$('.b-ibans', rule).filter(x => x !== input).flatMap(x => ibansIn(x.value)));
+  const list = ibanAccounts().filter(k => k.uuid !== own && !taken.has(ibanOf(k)));
+  if (!list.length) { toast(t('gb_keine_konten_iban'), 4000); return; }
+  const take = k => { input.value = ibanOf(k); ['input', 'change'].forEach(n => input.dispatchEvent(new Event(n, {bubbles: true}))); input.focus(); };
+  const items = apAreas(list).flatMap(id => { const ks = list.filter(k => apAreaOf(k) === id), lab = acctLabels(ks);
+    return [{head: apAreaName(id)}, ...ks.map(k => [lab.get(k.uuid), () => take(k)])]; });
+  const r = btn.closest('.gb-iban').getBoundingClientRect(); ctxMenu(r.left, r.bottom + 4, items, btn);
 }
 // "Buchen ab": from a day (new: today) or everything since the company exists
 const isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -10655,6 +10693,12 @@ function bind(main) {
         bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('select', $('.gb-form', it)).focus(); return; }
       if (e.target.closest('#add-mirror')) { $('#mirrors', rp).insertAdjacentHTML('beforeend', mirrorRow({})); $('#mirrors .gk-row:last-child .g-a', rp).focus(); changed(); return; }
       const del = e.target.closest('.gk-del'); if (del) { del.closest('.gk-row').remove(); changed(); return; }
+      const gp = e.target.closest('.gb-pick'); if (gp) { ibanMenu(gp); return; }
+      const ga = e.target.closest('.gb-acct'); if (ga) { $('.b-ibans', ga.parentElement).focus(); return; }          // the account's name: as the field
+    });
+    rp.addEventListener('keydown', e => {          // an IBAN field: ⌥↓ (or ↓ while empty) opens its arrow's list
+      const gp = e.key === 'ArrowDown' && e.target.classList.contains('b-ibans') && (e.altKey || !e.target.value) && $('.gb-pick', e.target.closest('.gb-iban'));
+      if (gp) { e.preventDefault(); ibanMenu(gp); }
     });
     sr.addEventListener('click', async () => {
       const rows = $$('.gk-row', rp);

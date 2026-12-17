@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.223 (2026-12-18 00:39)
+- Buchungsregeln: Gegenbuchungsregel – Pfeil im IBAN-Feld setzt die IBAN eines Kontos ein (Konten nach Bereich)
+- Buchungsregeln: Gegenbuchungsregel – Name des eigenen Kontos grau neben einer bekannten IBAN
+
 ## 3.18.222 (2026-12-18 00:08)
 - Umsätze & Belege: bei offenem Seitenfenster wechseln ↑ und ↓ zum Umsatz darüber bzw. darunter
 

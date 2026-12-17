@@ -10618,6 +10618,45 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual([c.get("name") for c in cs], ["Einlagen Partner"])
                 until(pg, "document.querySelectorAll('#counters .b-ibans').length === 3")      # the emptied field gone, an empty one last
                 until(pg, "/aktuell|gegengebucht|offen/.test((document.querySelector('#counters .item summary .r-pv') || {}).textContent || '')", 8)
+                # the arrow in an IBAN field: your accounts with an IBAN under their area's name, in MoneyMoney's order -- not the
+                # rule's own account (Alpha GbR has no other); the one chosen puts its IBAN into the field, the next field appears
+                menu = lambda: pg.evaluate("[...document.querySelectorAll('#ctx > *')].map(e => (e.matches('.ctx-h') ? '# ' : '') + e.textContent.trim())")
+                self.assertEqual(pg.get_attribute("#counters .gb-pick >> nth=2", "aria-haspopup"), "menu")
+                pg.click("#counters .gb-pick >> nth=2"); pg.wait_for_selector("#ctx")
+                self.assertEqual(menu(), ["# Privat", "Hausbank Giro", "Broker Giro", "Darlehen Lindenstraße",
+                                          "# Beta GbR", "Stadtbank Kontokorrent", "Darlehen Beta fest", "Darlehen Beta variabel"])
+                self.assertTrue(pg.evaluate("document.activeElement.closest('#ctx') !== null"))          # the first entry in focus
+                pg.click("#ctx button:text-is('Hausbank Giro')"); until(pg, "!document.querySelector('#ctx')")
+                until(pg, "document.querySelectorAll('#counters .b-ibans').length === 4")
+                self.assertEqual(ibans(), ["DE02100100100006820101", "DE02100100100006820102", "DE02120300000000202051", ""])   # (left: as Kontor keeps them)
+                names = lambda: pg.eval_on_selector_all("#counters .gb-acct", "e => e.map(x => x.textContent)")
+                self.assertEqual(names(), ["", "", "Hausbank Giro", ""])                     # the account an IBAN belongs to, grey beside it
+                self.assertFalse(pg.is_disabled("#save-rules"))                              # a change of the rule, to save
+                # ↓ in the empty field: the same list, without the IBAN held already; ↓ moves through it, Esc back to the arrow
+                pg.focus("#counters .b-ibans >> nth=3"); pg.keyboard.press("ArrowDown"); pg.wait_for_selector("#ctx")
+                self.assertEqual(menu(), ["# Privat", "Broker Giro", "Darlehen Lindenstraße", "# Beta GbR", "Stadtbank Kontokorrent", "Darlehen Beta fest", "Darlehen Beta variabel"])
+                pg.keyboard.press("ArrowDown"); self.assertEqual(pg.evaluate("document.activeElement.textContent"), "Darlehen Lindenstraße")
+                pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp"); self.assertEqual(pg.evaluate("document.activeElement.textContent"), "Darlehen Beta variabel")
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#ctx')")
+                self.assertTrue(pg.evaluate("document.activeElement === document.querySelectorAll('#counters .gb-pick')[3]"))
+                # typed (as the bank writes it): its account at once -- one of the same name elsewhere with its area
+                pg.fill("#counters .b-ibans >> nth=3", pg.evaluate("u => S.KONTEN.find(k => k.uuid === u).iban.toLowerCase().replace(/(.{4})/g, '$1 ')", F.uid("gb.kk")))
+                self.assertEqual(names(), ["", "", "Hausbank Giro", "Stadtbank Kontokorrent · Beta GbR", ""])
+                pg.click("#counters .gb-acct >> nth=3"); self.assertTrue(pg.evaluate("document.activeElement === document.querySelectorAll('#counters .b-ibans')[3]"))
+                # filled: ↓ stays in the field (⌥↓ opens it); the rule's own account changed: offered then -- Alpha's account too
+                pg.focus("#counters .b-ibans >> nth=0"); pg.keyboard.press("ArrowDown"); self.assertIsNone(pg.query_selector("#ctx"))
+                pg.keyboard.press("Alt+ArrowDown"); pg.wait_for_selector("#ctx"); self.assertNotIn("Hausbank Giro", menu()); pg.keyboard.press("Escape")
+                pg.evaluate(area_of, ["b-konto", "Beta GbR"]); pg.evaluate(pick, ["#counters .b-konto", "Stadtbank Kontokorrent"])
+                pg.click("#counters .gb-pick >> nth=3"); pg.wait_for_selector("#ctx")
+                self.assertEqual(menu(), ["# Privat", "Broker Giro", "Darlehen Lindenstraße", "# Alpha GbR", "Stadtbank Kontokorrent", "# Beta GbR", "Darlehen Beta fest", "Darlehen Beta variabel"])
+                pg.keyboard.press("Escape")
+                # no account with an IBAN: no arrow; every one held already: said so (no empty menu)
+                self.assertEqual(pg.evaluate("""() => { const k = S.KONTEN; S.KONTEN = k.map(x => Object.assign({}, x, {iban: null}));
+                    try { return [ibanField('').includes('gb-pick'), ibanAccounts().length]; } finally { S.KONTEN = k; } }"""), [False, 0])
+                pg.evaluate("""() => { const k = S.KONTEN, own = document.querySelector('#counters .b-konto').value.split(' | ')[0];
+                    S.KONTEN = k.filter(x => x.group || x.name === 'Hausbank Giro' || x.uuid === own);
+                    try { ibanMenu(document.querySelectorAll('#counters .gb-pick')[1]); } finally { S.KONTEN = k; } }""")
+                self.assertIsNone(pg.query_selector("#ctx")); until(pg, "document.querySelector('#toast').textContent.includes('Kein weiteres Konto mit IBAN')")
                 pg.click("#counters .item summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#counters .item').open"))
                 pg.click("#counters .item summary .r-name"); pg.click("#counters .item .del")
                 pg.click("#mirrors .gk-row .gk-del")
