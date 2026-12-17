@@ -1727,6 +1727,8 @@ function morphKids(a, b) {
   });
   for (let i = xs.length - 1; i >= ys.length; i--) xs[i].remove();
 }
+// bookings waiting for approval in a sync's result: the status carries only their number (proposals_n), /api/runs the bookings
+const proposalsN = l => !l ? 0 : Array.isArray(l.proposals) ? l.proposals.length : (+l.proposals_n || 0);
 function statusMini() {
   const st = S.STATUS; if (!st) return;
   const mm = mmState(st), m = st.moneymoney || {}, b = st.report || {}, l = st.last_run, ba = m.bank_fetch;
@@ -1760,7 +1762,7 @@ function statusMini() {
   }
   keysShow();
   // something to do: bookings waiting for approval (count) or a failed run (!), an update (dot) -- in the sidebar and on the app icon
-  const waiting = l && l.dry_run && !l.error ? (l.proposals || []).length : 0, notes = l && !l.error && !waiting ? (l.warnings || []).length : 0;
+  const waiting = l && l.dry_run && !l.error ? proposalsN(l) : 0, notes = l && !l.error && !waiting ? (l.warnings || []).length : 0;
   navBadge('#bookings', l && l.error ? '!' : waiting ? (waiting > 99 ? '99+' : String(waiting)) : notes ? '•' : '', l && l.error ? t('letzter_abgleich_mit_fehler') : waiting ? tn('0_buchungsvorschlaege', waiting) : tn('n_hinweise_auto', notes));
   catBadge();
   const due = settingsDue(st), first = due.updates || due.assistant;
@@ -1951,7 +1953,7 @@ async function openItems(D) {
   const ob = await api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({}));
   const open = ((S.DATA.categories || {}).total || {}).without || 0;           // as in the sidebar: the areas and the period chosen under Kategorisieren
   const lastRun = S.STATUS.last_run, items = [];
-  if (lastRun && lastRun.dry_run && lastRun.proposals && lastRun.proposals.length) items.push(['warn', tn('0_buchungsvorschlaege', lastRun.proposals.length), '#bookings', 'bookings']);
+  if (lastRun && lastRun.dry_run && proposalsN(lastRun)) items.push(['warn', tn('0_buchungsvorschlaege', proposalsN(lastRun)), '#bookings', 'bookings']);
   if (open) items.push(['warn', tn('n_umsaetze', open) + t('ohne_kategorie_zuordnen'), '#categories', 'categorize']);
   if (S.STATUS.category_conflicts) items.push(['warn', tn('ov_konflikte', S.STATUS.category_conflicts, S.STATUS.category_conflicts), '#categories/conflicts', 'categorize']);
   if ((S.DATA.accounts_new || []).length) items.push(['warn', nKonten(S.DATA.accounts_new.length) + t('ohne_bestaetigte_zuordnung_bereich_pos'), '#accounts', '']);
@@ -7938,7 +7940,7 @@ function vRegeln() {
   // "Gesellschaft") with its participation and counter accounts; target, actual and difference live; one save bar for all
   const C = S.CFG;
   AP.clear();          // the account choices of the page drawn before (acctPick): gone with it
-  const lr = (S.STATUS || {}).last_run, pend = lr && lr.dry_run ? (lr.proposals || []).length : 0, auto = C.dry_run === false, loc = !!(S.STATUS || {}).trusted;          // switched at the Mac or from an added iPhone (Face ID)
+  const lr = (S.STATUS || {}).last_run, pend = lr && lr.dry_run ? proposalsN(lr) : 0, auto = C.dry_run === false, loc = !!(S.STATUS || {}).trusted;          // switched at the Mac or from an added iPhone (Face ID)
   let h = `<div class="rules-page" data-ex="accounts.rules"><p class="lead">${t('regeln_lead')} <a href="#bookings">${pend ? tn('0_buchungsvorschlaege', pend) : t('nav_auto_buchungen')} →</a></p>`
     + (S.KONTEN.length ? '' : `<div class="note"><b>${t('noch_keine_konten_geladen_unter')}</b></div>`);
   h += `<div class="group" data-ex="accounts.rules.auto"><div class="set-row"><div class="grow"><b>${t('auto_buchen')}</b><div class="small muted">${t(auto ? 'auto_buchen_an' : 'auto_buchen_aus')}${loc ? '' : ' ' + t('nur_am_mac_klammer')}</div></div>`
@@ -10754,7 +10756,7 @@ async function syncNow(voll, page) {
     let tries = 0;
     do { await new Promise(r => setTimeout(r, tries ? 1000 : 600)); S.STATUS = await api('/api/status'); statusMini(); } while (S.STATUS.service.running && tries++ < 300);
     const r = S.STATUS.last_result || {};
-    const n = (r.proposals || []).length;
+    const n = proposalsN(r);
     const msg = r.status === 'unchanged' ? t('synchronisiert_keine_aenderung_in_mone')
       : r.status === 'ok' ? t('synchronisiert') + (r.booked_count ? ' – ' + r.booked_count + ' ' + t('gebucht') : '') + (r.dry_run && n ? ' – ' + tn('0_buchungsvorschlaege', n) : '') + ((r.warnings || []).length ? ' – ' + tn('n_hinweise_unter_buchungen', r.warnings.length) : '')
       : (r.text || r.error || t('synchronisiert'));

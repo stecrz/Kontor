@@ -308,6 +308,29 @@ class Suggestions(unittest.TestCase):
     """Every open transaction gets Kontor's likeliest category and how sure it is: (k + 1) / (n + 2) for k of n comparable
     earlier cases -- from 80 % sure, from 60 % probable, below unsure (made-up names and amounts)."""
 
+    def test_words_kept_follow_a_changed_text(self):
+        """A transaction's words are kept from one state read to the next (the hints are made anew after each assignment and each
+        read): the same id with another text has the other text's words -- the same suggestions as with nothing kept; what is
+        kept grows no larger than the transactions read."""
+        rows = [(1, "giro", 1, "Bäckerei Korn", "Brot", -4.5, "Lebensmittel", ""), (2, "giro", 2, "Bäckerei Korn", "Brot", -3.2, "Lebensmittel", ""),
+                (3, "giro", 3, "Tankstelle Ost", "Benzin", -50.0, "Auto", ""), (4, "giro", 4, "Tankstelle Ost", "Diesel", -60.0, "Auto", ""),
+                (5, "giro", 9, "Markt", "Brot Benzin", -12.0, "", "")]
+        got, _ = suggestions(world(rows))
+        self.assertEqual(C._all_words(world(rows).txs[4]), C.text_words("Markt") | C.text_words("Brot Benzin"))
+        # the same ids, the texts swapped: the open one's words now say "Diesel"
+        swapped = [(1, "giro", 1, "Tankstelle Ost", "Benzin", -4.5, "Auto", ""), (2, "giro", 2, "Tankstelle Ost", "Diesel", -3.2, "Auto", ""),
+                   (3, "giro", 3, "Bäckerei Korn", "Brot", -50.0, "Lebensmittel", ""), (4, "giro", 4, "Bäckerei Korn", "Brot", -60.0, "Lebensmittel", ""),
+                   (5, "giro", 9, "Markt", "Diesel", -12.0, "", "")]
+        warm, _ = suggestions(world(swapped))
+        self.assertEqual(C._all_words(world(swapped).txs[4]), C.text_words("Markt") | C.text_words("Diesel"))
+        C._TX_WORDS.clear()
+        cold, _ = suggestions(world(swapped))
+        self.assertEqual(warm, cold)
+        self.assertEqual(warm[5][0], "Auto")
+        C._TX_WORDS.update({i: ("x", "y", "z", frozenset()) for i in range(100, 2200)})
+        suggestions(world(swapped))
+        self.assertLessEqual(set(C._TX_WORDS), {1, 2, 3, 4, 5})
+
     def test_chance_and_levels(self):
         self.assertEqual((C.chance(1, 1), C.chance(3, 3), C.chance(9, 10), C.chance(0, 0)), (2 / 3, 0.8, 10 / 12, 0.5))
         self.assertEqual([C.level_of(p) for p in (0.8, 0.7999, 0.6, 0.5999)], ["high", "medium", "medium", "low"])
@@ -922,6 +945,21 @@ def check_world(test, w, at):
     for g in d["groups"]:
         for u in g["transactions"]:
             test.assertNotEqual(g["category"], u["proposal"], at)
+    # the words kept per transaction from one state read to the next (categorize._TX_WORDS, _TXT) follow a text changed under
+    # the same id: with every name and purpose moved on by one, the suggestions and the rules proposed are those made with nothing kept
+    import dataclasses
+    txs = w.ledger.txs
+    moved = Ledger(w.ledger.accounts, [dataclasses.replace(t, name=txs[i - 1].name, purpose=txs[i - 1].purpose) for i, t in enumerate(txs)])
+    written = {str(t.id): {"new": t.category_path} for t in txs if t.category_path}
+
+    def made():
+        hm = C.Hints(C.empty(), moved, area, None, set(w.assignable))
+        return ([(u["id"], u["proposal"], u["level"], u["chance"]) for g in C.open_items(C.empty(), moved, area, hints=hm, limit=100000)["groups"]
+                 for u in g["transactions"]], C.rule_proposals(C.empty(), moved, written))
+    C.rule_proposals(C.empty(), w.ledger, written)          # (the words of the texts before kept)
+    warm = made()
+    C._TX_WORDS.clear(); C._TXT.clear()
+    test.assertEqual(warm, made(), at)
     return out
 
 
@@ -982,6 +1020,27 @@ class SuggestionsByMeaning(unittest.TestCase):
 class Proposals(unittest.TestCase):
     def setUp(self):
         C._TXT.clear()
+
+    def test_texts_kept_follow_a_changed_text(self):
+        """The words of each transaction are kept from one proposal to the next (a state read makes every transaction anew,
+        mostly with the same texts) -- a text changed under the same id is taken apart anew: the same proposals as with nothing
+        kept. And what is kept grows no larger than the transactions read."""
+        rows = [(1, "Baumarkt Nord 4711", "Kauf", -5.0, "Haushalt", ""), (2, "Baumarkt Nord 0815", "Kauf", -6.0, "Haushalt", ""),
+                (3, "Baumarkt Nord 1234", "Kauf", -7.0, "", "")]
+        written = {"1": {"new": "Haushalt"}, "2": {"new": "Haushalt"}}
+        first = C.rule_proposals(C.empty(), ledger(rows), written)
+        self.assertEqual([x["phrase"] for x in first], ['name:"Baumarkt Nord*"'])
+        self.assertEqual(len(C._TXT), 3)
+        # the same ids, other texts: a florist now -- nothing of the hardware store may stay
+        other = [(i, n.replace("Baumarkt Nord", "Blumen Sued"), "Strauss", a, c, ib) for i, n, _, a, c, ib in rows]
+        again = C.rule_proposals(C.empty(), ledger(other), written)
+        C._TXT.clear()
+        self.assertEqual(again, C.rule_proposals(C.empty(), ledger(other), written))
+        self.assertEqual([x["phrase"] for x in again], ['name:"Blumen Sued*"'])
+        # a state with far fewer transactions: the others are let go
+        C._TXT.update({i: ("x", "y", "x", set()) for i in range(100, 2200)})
+        C.rule_proposals(C.empty(), ledger(other), written)
+        self.assertLessEqual(set(C._TXT), {1, 2, 3})
 
     def test_counterparty_assigned_twice(self):
         L = ledger([(1, "Baumarkt Nord 4711", "Kauf", -5.0, "Haushalt", ""), (2, "Baumarkt Nord 0815", "Kauf", -6.0, "Haushalt", ""),

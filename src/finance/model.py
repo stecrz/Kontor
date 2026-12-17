@@ -553,14 +553,18 @@ def ledger_to_bytes(ledger: "Ledger", saved_at: Optional[datetime] = None) -> by
     accounts = []
     for a in ledger.accounts.values():
         accounts.append([enc(getattr(a, n)) for n in afields])
+    # all fields of a booking at once, only its dates written out (a hundred thousand bookings and more: field by field cost seconds)
+    from operator import attrgetter
+    get = attrgetter(*tfields)
+    i_cat = tfields.index("category_path")
+    i_dates = [i for i, n in enumerate(tfields) if n in ("booking_date", "value_date")]
     txs = []
     for t in ledger.txs:
-        row = []
-        for n in tfields:
-            v = getattr(t, n)
-            if n == "category_path" and t.mm_category_path is not None:
-                v = t.mm_category_path
-            row.append(enc(v))
+        row = list(get(t))
+        if t.mm_category_path is not None:
+            row[i_cat] = t.mm_category_path
+        for i in i_dates:
+            row[i] = enc(row[i])
         txs.append(row)
     data = {"format": LEDGER_CACHE_FORMAT, "saved": (saved_at or datetime.now()).isoformat(), "account_fields": afields, "accounts": accounts,
             "tx_fields": tfields, "txs": txs, "portfolios": getattr(ledger, "portfolios", {}) or {}, "fp": getattr(ledger, "fp", None),

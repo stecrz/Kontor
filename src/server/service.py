@@ -5654,6 +5654,10 @@ def make_handler(app: App):
                 st["trusted"] = self._may_change(s)              # the page offers what is Mac-like (booking, taking back ...): at the Mac or an added iPhone
                 st["exposed"] = app.exposed()                     # "tailscale serve"/Funnel passes Kontor on (Einstellungen -> Zugang says how to stop it)
                 st["python"] = "" if app.DEMO else app.python_hint()       # what there is to do about Python (Einstellungen -> Updates)
+                for k in ("last_run", "last_result"):           # the page asks this every second while a sync runs: of the bookings
+                    lr = st.get(k)                               # waiting only their number (Auto-Buchungen reads them: /api/runs) -- not megabytes
+                    if isinstance(lr, dict) and "proposals" in lr:
+                        st[k] = dict({x: v for x, v in lr.items() if x != "proposals"}, proposals_n=len(lr.get("proposals") or []))
                 return self._json(200, st)
             if path == "/api/dataset":
                 return self._json(200, app.dataset())

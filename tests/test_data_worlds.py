@@ -466,6 +466,14 @@ def check_requests(t, run, ds):
             t.assertGreater(len(body), 100, path)
         else:
             finite(body, path)
+    # the status (asked every second while a sync runs): of the bookings waiting only their number -- the bookings themselves
+    # with Auto-Buchungen (/api/runs), as many as the status says
+    st, lr = run.call("/api/status")[1], (run.call("/api/runs")[1].get("last_run") or {})
+    for key in ("last_run", "last_result"):
+        if isinstance(st.get(key), dict):
+            t.assertNotIn("proposals", st[key], key)
+    if isinstance(st.get("last_run"), dict) and "proposals" in lr:
+        t.assertEqual(st["last_run"]["proposals_n"], len(lr["proposals"]))
     # transactions: each in its account's currency, the sum in euros only, other currencies apart
     cur = {a["uuid"]: a["currency"] for a in run.w.accounts}
     code, r = run.call("/api/transactions?limit=5000")

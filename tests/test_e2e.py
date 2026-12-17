@@ -605,6 +605,54 @@ class CoreTests(unittest.TestCase):
         self.assertTrue([t for t in said if t.startswith("Area ") and ": " in t], said[:6])
         self.assertFalse([t for t in said if "Bereich" in t])
 
+    def test_report_times_in_the_log(self):
+        """Where a report's time goes stands in the log (each area, the categories, the rest, saving, the list of transactions,
+        the service's memory at most so far) -- without a name of an area, an account or an amount."""
+        cfg = core.merged_config(self.store.load("config.json"))
+        led = core.fetch(MockBridge(True), cfg, TODAY)
+        with self.assertLogs("kontor.core", level="DEBUG") as cm:
+            ds = core.build_report(self.store, led, cfg, {}, TODAY, [])
+        times = [m for m in cm.output if "Report times: " in m]
+        self.assertEqual(len(times), 1, cm.output)
+        self.assertRegex(times[0], r"categories \d+\.\d s, areas \d+\.\d s, the rest \d+\.\d s, saved \d+\.\d s, list of transactions "
+                                   r"\d+\.\d s \(%d bookings\); the service's memory at most \d+ MB so far" % len(led.txs))
+        self.assertGreater(core.peak_memory_mb(), 0)
+        areas = [m for m in cm.output if re.search(r"Area \w+: \d+ months", m)]
+        self.assertEqual(len(areas), len([a for a in ds["areas"].values() if "error" not in a]))
+        for m in areas:
+            self.assertRegex(m, r", \d+ bookings, \d+\.\d s$")
+        said = "\n".join(cm.output)
+        for name in [a.name for a in led.accounts.values()] + [b["name"] for b in core.bereiche_for(led, cfg)]:
+            self.assertNotIn(name, said)
+        for t in led.txs[:50]:
+            self.assertNotIn(("%.2f" % abs(t.amount)), said)
+
+    def test_ledger_cache_written_as_before(self):
+        """The state from MoneyMoney kept for a restart: the same bytes as field by field (all fields at once is only quicker) --
+        MoneyMoney's own category where Kontor put another on top, dates written out, a booking without a value date."""
+        import dataclasses
+        import gzip
+        from datetime import datetime
+        from model import Tx, ledger_from_bytes, ledger_to_bytes
+        cfg = core.merged_config(self.store.load("config.json"))
+        led = core.fetch(MockBridge(True), cfg, TODAY)
+        t0, t1 = led.txs[0], led.txs[1]
+        t0.mm_category_path, t0.category_path = "Aus MoneyMoney", "Von Kontor"
+        t1.value_date = None
+        at = datetime(2026, 11, 4, 12, 0)
+        raw = ledger_to_bytes(led, at)
+        data = json.loads(gzip.decompress(raw))
+        names = [f.name for f in dataclasses.fields(Tx) if f.name != "mm_category_path"]
+        def old(t):                                   # as it was written before
+            return [(t.mm_category_path if n == "category_path" and t.mm_category_path is not None else getattr(t, n)) for n in names]
+        want = [[v.isoformat() if isinstance(v, (date, datetime)) else v for v in old(t)] for t in led.txs]
+        self.assertEqual(data["tx_fields"], names)
+        self.assertEqual(data["txs"], json.loads(json.dumps(want, default=str)))
+        back, saved = ledger_from_bytes(raw)
+        b0, b1 = back.txs[0], back.txs[1]
+        self.assertEqual((b0.category_path, b0.booking_date, b1.value_date, saved), ("Aus MoneyMoney", t0.booking_date, None, at))
+        self.assertEqual([(t.id, t.amount, t.booking_date, t.purpose) for t in back.txs], [(t.id, t.amount, t.booking_date, t.purpose) for t in led.txs])
+
     def test_run_twice_then_dataset(self):
         cfg = core.merged_config(self.store.load("config.json"))
         res = core.run_once(self.store, cfg, TODAY, dry=False, force=True, bridge_factory=MockBridge)
@@ -1706,6 +1754,11 @@ class AppTests(_AppBase):
         self.app.config["dry_run"] = True
         self.app.do_run(True, True)
         props = self.store.load("state.json")["last_run"]["proposals"]
+        # the status (asked every second while a sync runs) carries only their number -- the bookings come with /api/runs
+        st = self.call("/api/status")[1]
+        for key in ("last_run", "last_result"):
+            self.assertNotIn("proposals", st[key]); self.assertEqual(st[key]["proposals_n"], len(props))
+        self.assertEqual(self.call("/api/runs")[1]["last_run"]["proposals"], props)
         k = next(p["key"] for p in props if p["kind"] == "repayment")
         n_txs = len(MockBridge.state["txs"])
         code, r = self.call("/api/bookings/plan", {"hold": [k], "changes": {}})
@@ -10305,7 +10358,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click("details[data-keep='bk-hist'] summary"); pg.evaluate("routeKeeping(\"details[data-keep='bk-hist']\")"); pg.wait_for_timeout(500)
                 self.assertTrue(pg.evaluate("document.querySelector(\"details[data-keep='bk-hist']\").open"))
                 self.assertNotIn("Buchungsregeln bearbeiten", pg.inner_text("#main")); self.assertNotIn("bei jedem Abgleich", pg.inner_text("#main"))
-                n_wait = pg.evaluate("((S.STATUS.last_run || {}).dry_run && (S.STATUS.last_run.proposals || []).length) || 0")
+                n_wait = pg.evaluate("((S.STATUS.last_run || {}).dry_run && S.STATUS.last_run.proposals_n) || 0")
                 self.assertEqual(pg.evaluate("(document.querySelector('#nav a[href=\"#bookings\"] .nbadge') || {}).textContent || ''"), str(n_wait) if n_wait else "")
                 pg.evaluate("window.__st = S.STATUS; S.STATUS = Object.assign({}, S.STATUS, {last_run: {dry_run: true, time: 'x', proposals: [{}, {}, {}]}, update: {newer: true, available: '9.9.9'}}); statusMini()")
                 self.assertEqual(pg.inner_text("#nav a[href='#bookings'] .nbadge"), "3"); self.assertTrue(pg.query_selector("#nav a[href='#settings'] .nbadge"))

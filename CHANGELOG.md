@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.209 (2026-12-17 19:26)
+- Tempo: Bericht nach einem Abgleich schneller neu berechnet
+- Tempo: Status während eines Abgleichs 1 KB statt Megabytes – Seiten reagieren schneller
+- Tempo: Kategorisieren nach einem Abgleich schneller (Regelvorschläge, Vorschläge)
+- Diagnose: Protokoll nennt je Bericht die Zeit je Bereich und den höchsten Speicherbedarf des Dienstes
+
 ## 3.18.208 (2026-12-17 19:15)
 - Oberfläche: unten auf jeder Seite so viel Abstand wie zur Seitenleiste – Scrollleiste nur, wenn es etwas zu scrollen gibt
 - Steuer: Fußzeile „Keine Steuerberatung.“ entfernt

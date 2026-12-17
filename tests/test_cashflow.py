@@ -4221,6 +4221,13 @@ class FormPositions(Reconciles):
                             self.assertEqual((pos, yours), (near, True), (path, f))
                         else:
                             self.assertFalse(yours, (path, f, near))
+                        # Kontor's reading of a category's words is kept (asked for every category of every area at each
+                        # report): what is kept is what it reads anew, however it is asked
+                        for income in (True, False):
+                            for inp in (False, True):
+                                fresh = report.recognised_position.__wrapped__(path, income, company, f or "", inp)
+                                self.assertEqual(report.recognised_position(path, income, company, f or "", inp), fresh, (path, f))
+                                self.assertEqual(report.recognised_position(path, income, company=company, form=f or "", in_property=inp), fresh)
 
 
 class MockData(Reconciles):

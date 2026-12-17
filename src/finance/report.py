@@ -32,6 +32,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import categorize
@@ -1379,6 +1380,7 @@ def propose_position(path: str, income: bool, company: bool = False, form: str =
     return recognised_position(path, income, company, form, in_property) or ("other_income" if income else "other_expenses")
 
 
+@lru_cache(maxsize=8192)                     # by its words alone: asked for every category of every area at each report
 def recognised_position(path: str, income: bool, company: bool = False, form: str = "", in_property: bool = False) -> Optional[str]:
     """The position a category's words name -- None when none of them is known (then it is "other" income or expenses).
     company: in a company's area (a hint may name one position for a company, another for a person); form: its legal form as
@@ -1731,14 +1733,19 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         """A bank booking that may be the other side of a booking in an offline account: no category, or one for saving or a
         repayment -- never income or an expense."""
         return not t.category_path or place(norm_cat(t.category_path))[0] in ("saving", "repayment")
+    between_memo: Dict[str, Tuple[Optional[str], bool]] = {}      # per category: it is asked for every payment between areas
+
     def between_position(t: Tx) -> Tuple[str, Optional[str], bool]:
         """A payment between two of your areas: (its category, the position it counts in, chosen by you)."""
         c0 = norm_cat(t.category_path)
         if not c0:
             return c0, guess_position(t, company, by_name=False), False
-        inp = any(c0 == c or c0.startswith(c + " / ") for c in objekte)
-        g0, yours = position_of(c0, config, totals, company, form, inp)
-        return c0, (g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company, form, inp)), yours
+        r = between_memo.get(c0)
+        if r is None:
+            inp = any(c0 == c or c0.startswith(c + " / ") for c in objekte)
+            g0, yours = position_of(c0, config, totals, company, form, inp)
+            r = between_memo[c0] = ((g0 if yours else recognised_position(c0, totals.get(c0, 0.0) > 0, company, form, inp)), yours)
+        return c0, r[0], r[1]
 
     def paid_for(g0: Optional[str]) -> bool:
         return earned(g0) or g0 == "loan_interest"      # interest paid is a cost as well

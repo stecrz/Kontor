@@ -465,8 +465,28 @@ STOP = frozenset("eref mref cred svwz abwa abwe kref iban bic sepa lastschrift b
                  "jan feb mrz apr jun jul aug sep sept okt nov dez".split()) | PLACES
 
 
+# a transaction's words, kept from one state read to the next while its texts stay the same (a state read makes every
+# transaction anew; the suggestions are made anew after each assignment): id -> (name, purpose, booking text, words)
+_TX_WORDS: Dict[int, tuple] = {}
+
+
 def _all_words(t: Tx) -> frozenset:
-    return (text_words(t.name) | text_words(t.purpose) | text_words(t.booking_text)) - STOP
+    v = _TX_WORDS.get(t.id)
+    if v is not None and v[1] == t.purpose and v[0] == t.name and v[2] == t.booking_text:
+        return v[3]
+    ws = (text_words(t.name) | text_words(t.purpose) | text_words(t.booking_text)) - STOP
+    if t.id > 0:
+        _TX_WORDS[t.id] = (t.name, t.purpose, t.booking_text, ws)
+    return ws
+
+
+def _keep_only(cache: Dict[int, tuple], ledger: Ledger) -> None:
+    """A cache by transaction id: the transactions no longer there let go (it grows no larger than the transactions read)."""
+    if len(cache) <= len(ledger.txs) + 1000:
+        return
+    ids = {t.id for t in ledger.txs}
+    for i in [i for i in list(cache) if i not in ids]:
+        cache.pop(i, None)
 
 
 # What a word of a transaction is known to stand for -- shops, brands and words as banks write them (folded) -- and the words of a
@@ -603,10 +623,12 @@ class Hints:
             if not t.booked or t.id <= 0 or own_booking(t):
                 continue
             path = effective(d, t)[0]
+            cents = _cents(t.amount)
             if counter_accounts is None or t.account_uuid in counter_accounts:
-                self.cents[_cents(t.amount)].append((t, path))
+                self.cents[cents].append((t, path))
             area, sign = str(self.area_of.get(t.account_uuid, "")), (-1 if t.amount < 0 else 1)
             ws = _all_words(t)
+            party = None
             if ws:
                 party = _party(t) or "purpose:" + purpose_key(t.purpose, 4)
                 every[party] |= ws
@@ -614,14 +636,15 @@ class Hints:
                     still[(area, sign, party)] |= ws
             if not path or (assignable is not None and path not in assignable):
                 continue
-            s = (area, sign, abs(_cents(t.amount)), path, t, self.currency(t))
+            s = (area, sign, abs(cents), path, t, self.currency(t))
             iban = (t.counter_iban or "").replace(" ", "").upper()
             if len(iban) >= 8:
                 self.by_iban[iban].append(s)
             nm = norm_name(t.name)
             if nm:
                 self.by_name[nm].append(s)
-            party = _party(t) or "purpose:" + purpose_key(t.purpose, 4)
+            if party is None:
+                party = _party(t) or "purpose:" + purpose_key(t.purpose, 4)
             self.names[party] = (t.name or t.purpose or "")[:60]
             if not self.is_transfer(path) and (everyday is None or everyday(path)):      # (the most common: of income or spending only)
                 self.common[(area, sign)][path] += 1
@@ -691,6 +714,7 @@ class Hints:
                            if any(_fits_name(cw, kw) for kw in names.split())), default=0)
                 if fit:
                     self.known[c].append((fit, path))
+        _keep_only(_TX_WORDS, ledger)
 
     def currency(self, t: Tx) -> str:
         a = self.accounts.get(t.account_uuid)
@@ -1554,7 +1578,8 @@ def stats(d: dict, ledger: Ledger, banks: Optional[set] = None, area_of: Optiona
 def _fold(s: str) -> str:
     """Text as MoneyMoney compares it: lower case, umlauts as ae/oe/ue, ß as ss, accents dropped, spaces collapsed."""
     s = (s or "").lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
-    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    if not s.isascii():                              # (most bank texts are: nothing to take apart)
+        s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     return _WS.sub(" ", s).strip()
 
 
@@ -1575,15 +1600,16 @@ def _name_phrase(names: List[str]) -> Tuple[str, bool]:
     return " ".join(common), any(len(t) > len(common) for t in toks)
 
 
-_TXT: Dict[int, Tuple[str, set]] = {}
+_TXT: Dict[int, tuple] = {}
 
 
 def _txt(t: Tx) -> Tuple[str, set]:
-    """(name, words of the purpose) of a transaction as MoneyMoney compares them (kept while proposing)."""
+    """(name, words of the purpose) of a transaction as MoneyMoney compares them (kept from one proposal to the next while its
+    name and purpose stay the same: id -> (name, purpose, folded name, words))."""
     v = _TXT.get(t.id)
-    if v is None:
-        v = _TXT[t.id] = (_fold(t.name), _words(t.purpose))          # purpose: only the purpose, as MoneyMoney's purpose:
-    return v
+    if v is None or v[1] != t.purpose or v[0] != t.name:
+        v = _TXT[t.id] = (t.name, t.purpose, _fold(t.name), {sys.intern(w) for w in _words(t.purpose)})     # purpose: only the purpose, as MoneyMoney's purpose:
+    return v[2], v[3]
 
 
 def _tokens(s: str) -> List[str]:
@@ -1635,7 +1661,6 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
     counterparty (IBAN, else the start of the name); where the same counterparty also has other categories, words of the
     purpose (or the direction of the payment) that only this category has. Proposed only if it catches nothing of another
     category. assignable: categories that exist in MoneyMoney (others are left out)."""
-    _TXT.clear()
     by_id = {t.id: t for t in ledger.txs if t.id > 0 and t.booked and not own_booking(t)}
     cats = {i: effective(d, t)[0] for i, t in by_id.items()}
     cat_of = lambda t: cats.get(t.id, "")
@@ -1708,7 +1733,7 @@ def rule_proposals(d: dict, ledger: Ledger, written: Dict[str, Any], assignable:
         out.append({"key": key, "category": cat, "phrase": ausdruck, "name": mine[0].name[:80],
                     "yours": len(mine), "hits": len(hits), "open": sum(1 for t in hits if not cat_of(t))})
     out.sort(key=lambda x: (-x["open"], -x["yours"], x["category"]))
-    _TXT.clear()
+    _keep_only(_TXT, ledger)
     return out[:limit]
 
 

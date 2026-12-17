@@ -1528,6 +1528,15 @@ anhängen – nie löschen.
   nachvollziehbar, und jede Anlage hat ihre eigene Zeile im Cashflow und in der Planung – eine gemeinsame Zeile nennt kein Konto,
   wenn ihre Zahlungen in verschiedene gehen. Wo „fehlt – bitte wählen“ steht, wählen. Die Erkennung über die Bank des zahlenden
   Kontos (3.18.192) bleibt für alle, die nur eine Kategorie führen. (umgesetzt in 3.18.196)
+- **Kontor schnell, auch beim Blattwechsel** (Nutzer, 2026-12-17): Kontor soll schnell reagieren; wer das Blatt wechselt, soll
+  nicht erst warten. Erster Schritt, gemessen an einer erfundenen Welt seiner Größe (190 000 Umsätze): Neuberechnung nach einem
+  Abgleich ohne die Zuordnung je Zahlung zwischen Bereichen und ohne das Lesen der Kategorienamen je Buchung (einmal je Kategorie);
+  der Status, den die Seite während eines Abgleichs jede Sekunde holt, nennt die wartenden Buchungen nur noch als Zahl (2,2 MB →
+  1 KB); Kategorisieren behält die Wörter jedes Umsatzes von Lesen zu Lesen, solange sein Text gleich bleibt; das Protokoll nennt
+  je Bericht die Zeit je Bereich und Teil und den höchsten Speicher des Dienstes. (umgesetzt in 3.18.209) Weiter, sobald eine
+  Diagnosedatei zeigt, wo es auf seinen Daten hängt (dort 12–19 s je Bericht, fast alles im Hauptbereich mit 300 Monaten; die
+  erfundene Welt braucht 5 s): dort ansetzen; außerdem baut jede Zuordnung unter Kategorisieren den ganzen Bericht und die
+  Vorschläge neu.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

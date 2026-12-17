@@ -12,6 +12,7 @@ import logging
 import os
 import platform
 import re
+import resource
 import threading
 import traceback
 from collections import Counter, defaultdict
@@ -2149,9 +2150,11 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     # Fortschritt grob nach Laufzeit eines Laufs ohne Zwischenergebnisse gewichtet: Kategorien 5-25 %, Bereiche 25-75 % (nach
     # Umsatzzahl), Steuer bis 85 %, Kategorienstatistik und Umsatzliste bis 95 %, Speichern
     step = progress or (lambda f, t: None)
+    t0 = time.time()                                 # where the time goes, in the log (no names, no amounts): what makes a report slow
     config = with_property_categories(config, ledger)
     step(0.05, tr("s_schritt_kategorien"))
     kat = prepare_categories(store, ledger, config, categories, lambda f, t: step(0.05 + 0.2 * f, t))
+    t_cat = time.time()
     if kat.get("_sig_of") is not kat.get("rules"):          # the learned patterns (cash flow estimates; "_..." is not stored)
         kat["_sig"], kat["_sig_of"] = categorize.digest({"rules": kat.get("rules") or []})["rules"], kat.get("rules")
     record_snapshot(state.setdefault("snapshots", {}), ledger.accounts.values(), today)
@@ -2172,7 +2175,9 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     datasets: Dict[str, dict] = {}
     weights = [1 + sum(len(ledger.transactions(a.uuid)) for a in b["leaves"]) for b in bereiche]
     total_w, done_w = float(sum(weights) or 1), 0.0
+    took: Dict[str, float] = {}
     for i, b in enumerate(bereiche):
+        t_area = time.time()
         lo, hi = 0.25 + 0.5 * done_w / total_w, 0.25 + 0.5 * (done_w + weights[i]) / total_w
         done_w += weights[i]
         step(lo, tr("s_bereich_n") % b["name"])
@@ -2184,6 +2189,8 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         except Exception as e:
             log.exception("Area %s: report failed", str(b["id"])[:8])
             datasets[b["id"]] = {"error": str(e), "root_name": b["name"]}
+        took[b["id"]] = time.time() - t_area
+    t_areas = time.time()
     try:
         equity_ratio(ledger, config, roles, bereiche, datasets)
     except Exception:  # pragma: no cover
@@ -2216,9 +2223,10 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         anlagen = []
     for bid, ds in datasets.items():
         if "error" not in ds:
-            log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s)", str(bid)[:8],
+            log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s), %d bookings, %.1f s", str(bid)[:8],
                       len(ds["months"]), ds["months"][0] if ds["months"] else "-", ds["months"][-1] if ds["months"] else "-",
-                      sum(1 for r in ds["balance"]["rows"] if not r["group"]), len(ds.get("accounts_inactive") or []), len(ds.get("warnings") or []))
+                      sum(1 for r in ds["balance"]["rows"] if not r["group"]), len(ds.get("accounts_inactive") or []), len(ds.get("warnings") or []),
+                      weights[next(i for i, b in enumerate(bereiche) if b["id"] == bid)] - 1, took.get(bid, 0.0))
     # bank bookings that are transfers (no category needed): within an area, or paired by the cash flow just built
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     if isinstance(getattr(ledger, "_paired", None), dict):
@@ -2259,10 +2267,12 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "accounts_new": neu,
     }
     step(0.88, "Speichern")
+    t_rest = time.time()
     # the bookings behind each cash flow row: in a file of their own (large; fetched on a click, not sent with every page)
     ids = {bid: (b.get("cashflow") or {}).pop("cf_ids", {}) for bid, b in (dataset.get("areas") or {}).items() if isinstance(b, dict)}
     store.save("cf-ids.json", ids)
     store.save("dataset.json", dataset)
+    t_saved = time.time()
     sig = (ledger._kat_sig, _bereiche_sig(bereiche), tuple(sorted(bank_accounts(roles))), transfer_sig)
     cached = getattr(ledger, "_ums_cache", None)
     if cached and cached[0] == sig and store.exists("transactions.json"):
@@ -2273,7 +2283,20 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         store.save("transactions.json", ums)
         ledger._ums_cache = (sig, ums)
     dataset["_transactions"] = ums        # fuer den Dienst: Liste im Speicher behalten (teilt die Strings mit dem Ledger), nicht Teil der Datei
+    now = time.time()
+    log.debug("Report times: categories %.1f s, areas %.1f s, the rest %.1f s, saved %.1f s, list of transactions %.1f s (%d bookings); "
+              "the service's memory at most %d MB so far", t_cat - t0, t_areas - t_cat, t_rest - t_areas, t_saved - t_rest, now - t_saved,
+              len(ledger.txs), peak_memory_mb())
     return dataset
+
+
+def peak_memory_mb() -> int:
+    """The most memory Kontor's service has held since its start (MB; 0: not known) -- in the log beside the report's times."""
+    try:
+        m = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return int(m / (1 << 20) if platform.system() == "Darwin" else m / 1024)        # (bytes at the Mac, kilobytes elsewhere)
+    except Exception:  # pragma: no cover - no such figure here
+        return 0
 
 
 def _bereiche_sig(bereiche: List[dict]) -> tuple:
