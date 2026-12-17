@@ -60,6 +60,7 @@ class RuleResult:
     preview: List[dict] = field(default_factory=list)     # per rule: target, actual, what is open (interface)
     waiting: List[str] = field(default_factory=list)     # keys left out with a booking you left out (a loan's interest after it)
     waited: List[str] = field(default_factory=list)      # mirrored bookings (keys) whose original waits for a transfer: Seen
+    booked: List[Tx] = field(default_factory=list)       # what the rule counts as booked (its count on the page, listed on a click)
 
 
 class Seen:
@@ -369,7 +370,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
     for t in matched:
         hit = marks.get(MARK + "tx-%d" % t.id)
         if hit is not None:
-            claimed.add(id(hit))
+            claimed.add(id(hit)); res.booked.append(hit)
         else:
             open_pay.append(t)
     # Kontor's repayments whose payment is gone (deleted, or replaced by MoneyMoney) or no longer recognised
@@ -383,7 +384,8 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
         near = [x for x in orphans + plain if id(x) not in claimed and abs(x.amount - amount) < 0.005
                 and abs((x.booking_date - t.booking_date).days) <= SAME_PAYMENT_DAYS]
         if near:                                         # booked already: by you, or by Kontor for the payment it replaced
-            claimed.add(id(min(near, key=lambda x: abs((x.booking_date - t.booking_date).days))))
+            x = min(near, key=lambda x: abs((x.booking_date - t.booking_date).days))
+            claimed.add(id(x)); res.booked.append(x)
             continue
         tag = MARK + "tx-%d" % t.id
         if _skipped(skip, loan.uuid, tag):
@@ -514,6 +516,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
             continue
         tag = MARK + "zins-%04d-%02d" % (y, m)
         mine = own.get((y, m))
+        res.booked += [marks[tag]] if tag in marks else mine or []          # its interest: Kontor's, else yours (left to you)
         if tag in marks:
             twice = [t for t in loan_txs if tag in marks_in(t.purpose + " " + t.comment)][1:]
             if mine or twice:           # Kontor's and yours in the same month, or Kontor's twice: one of them is too much
@@ -727,6 +730,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
     if again:
         txs = [t for t in txs if not any(t is x for x in again)]
     twice = round(sum(t.amount for t in again), 2)
+    res.booked += [t for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose))]          # its value adjustments (once each)
     mine = sorted((t.booking_date, _seq(t)) for t in txs if any(is_value_tag(m) for m in marks_in(t.purpose)))
     mine_days, mine_top = [x for x, _ in mine], list(accumulate((n for _, n in mine), max))
 
@@ -1144,6 +1148,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
         known_from = getattr(ledger, "since", None)
         done_ids: set = set()
         marked = named = 0                           # named: a booking said to be gone, changed or twice (the balances differ by it)
+        got_txs: List[Tx] = []                       # what counts as mirrored (marked + pairs): its mirrored booking, or one of a pair
         orphans: List[Tuple] = []
         for x in (a, b):
             src = other[x.uuid]
@@ -1158,7 +1163,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                 if oid in done_ids:                          # mirrored a second time (its mark twice in MoneyMoney): one is too many
                     named += 1; sub.warnings.append(tr("s_buchung_doppelt") % (rule, m.booking_date.strftime("%d.%m.%Y"), fmt_eur(m.amount), x.name))
                     continue
-                done_ids.add(oid); marked += 1
+                done_ids.add(oid); marked += 1; got_txs.append(m)
                 # (judged cautiously -- too many worlds to look at each: a day it may have holds, though none of the
                 # worlds tried keeps it -- what is mirrored is not worked out anew)
                 if abs(m.amount + o.amount) >= 0.005 or (m.booking_date not in (o.booking_date, due(o)) and not (
@@ -1176,7 +1181,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
             hit = next((o for o in originals[src.uuid] if o.id not in done_ids and free(o, src) and m.booking_date in (o.booking_date, due(o))
                         and abs(o.amount + m.amount) < 0.005), None)
             if hit is not None:
-                done_ids.add(hit.id); marked += 1
+                done_ids.add(hit.id); marked += 1; got_txs.append(m)
             else:
                 rest.append((x, src, m))
         # pairs booked by hand on both sides: the same day, the same amount with the opposite sign, each booking in one pair only;
@@ -1194,7 +1199,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
             hit = free_b.get((t.booking_date, -cents(t)))
             if hit:
                 u = hit.pop(0)
-                done_ids.update((t.id, u.id)); pairs += 1
+                done_ids.update((t.id, u.id)); pairs += 1; got_txs.append(u if b in sides else t)
         # ... and days apart, where the two are booked against the two ends of one transfer (the money left one area's bank
         # account and came into the other's): the same payment, each side on its day
         ends = {}
@@ -1205,7 +1210,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
             if t.id in linked and linked[t.id][0] is not None and t.id not in done_ids and free(t, a):
                 u = ends.pop((linked[t.id][1].id, linked[t.id][0].id), None)
                 if u is not None:
-                    done_ids.update((t.id, u.id)); pairs += 1
+                    done_ids.update((t.id, u.id)); pairs += 1; got_txs.append(u if b in sides else t)
         # ... then, if you moved the mirrored booking, the nearest original of that amount up to MIRROR_MOVED_DAYS away, the
         # closest of all first (a note: the days differ) -- else Kontor would mirror the new one again and the amount would be
         # there twice; further away it is another booking (a weekly payment): mirrored, and the old one has no original
@@ -1216,7 +1221,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
         for d, i, oid2 in cand:
             if i in got or oid2 in done_ids:
                 continue
-            got[i] = by_id[oid2]; done_ids.add(oid2); marked += 1
+            got[i] = by_id[oid2]; done_ids.add(oid2); marked += 1; got_txs.append(rest[i][2])
         for i, (x, src, m) in enumerate(rest):
             hit = got.get(i)
             if hit is not None:
@@ -1320,7 +1325,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                 out.append((t.id, p, ed))
                 booked += 1
         return sub, out, {"marked": marked, "pairs": pairs, "booked": booked, "waits": waits, "owed": owed, "named": named,
-                          "asked": any(p.days for _, p, _ in out)}
+                          "asked": any(p.days for _, p, _ in out), "got": got_txs}
 
     # what this plan books without a note holds the rest to it, as once mirrored (what it booked by the best of several worlds
     # alike in their month sums fixes the others' days): planned again with it until nothing more follows -- in one plan, not
@@ -1338,6 +1343,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     for _, p, ed in out:
         _emit(res, ledger, p, ed)
     marked, pairs, booked, waits = n["marked"], n["pairs"], n["booked"], n["waits"]
+    res.booked += n["got"]
     # mirrored both ways, the two accounts show the same from two sides: their balances in MoneyMoney (without value adjustments)
     # add up to nothing once everything is mirrored -- what is still to mirror counts as booked (planned here, waiting, left for
     # your approval). Not explained: a booking on one side only (before "Buchen ab", or its mirror turned down), a start balance
@@ -1545,6 +1551,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     in_target = ledger.transactions(target.uuid)
     known_from = getattr(ledger, "since", None)
     done: set = set()
+    got: Dict[int, Tx] = {}                            # payment -> the booking that counts as its counter booking (listed)
     gone: List[Tx] = []
     for m in in_target:                                # by the mark
         for mk in marks_in(m.purpose):
@@ -1560,7 +1567,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
             if oid in done:
                 res.warnings.append(tr("s_gb_doppelt") % (target.name, day, fmt_eur(m.amount)))
                 continue
-            done.add(oid)
+            done.add(oid); got[oid] = m
             if abs(m.amount + o.amount) >= 0.005:
                 res.warnings.append(tr("s_gb_geaendert") % (target.name, day, fmt_eur(m.amount), src.name,
                                                             o.booking_date.strftime("%d.%m.%Y"), fmt_eur(o.amount)))
@@ -1578,12 +1585,13 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
         """Which payments the bookings of pool cover: of all pairs of opposite amounts up to days apart the nearest first
         (then the older payment), each booking and each payment once -- every payment takes part, also one before "Buchen ab"
         or turned down, so that none takes the booking that is another's."""
-        got: set = set()
+        hit: set = set()
+        by_mid = {m.id: m for m in pool}
         for _, _, tid, mid in sorted((gap(m, t), t.booking_date, t.id, m.id) for t in todo if t.id not in done
                                      for m in pool if cents(m) == -cents(t) and m.id not in used and gap(m, t) <= days):
-            if tid not in got and mid not in used:
-                got.add(tid); used.add(mid)
-        return got
+            if tid not in hit and mid not in used:
+                hit.add(tid); used.add(mid); got[tid] = by_mid[mid]
+        return hit
     # a payment MoneyMoney replaced (a new number: entered again, booked anew): the counter booking of the old one still counts
     # for it, up to COUNTER_MOVED_DAYS away -- else Kontor would propose it again and the amount would be there twice
     again = pair(gone, COUNTER_MOVED_DAYS)
@@ -1613,6 +1621,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
                                     _fill(DEFAULT_TEXTS["counter_text"], text=text, source=src.name, tag=tag),
                                     c.get("category") or "", tag, retro=not seen.new_tx(t),
                                     note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), fmt_eur(far.amount)) if far else ""), edits)
+    res.booked += list(got.values())                   # (as many as done + covered: each payment with its booking)
     pv.update(open=n_open, done=len(done) + covered,
               begin=start.isoformat() if isinstance(start, date) else start if start == "all" else None)
     res.preview.append(pv)
@@ -1663,6 +1672,24 @@ def plan_company(ledger: Ledger, cfg: dict, area: dict, today: date, roles: Opti
 # All rules of a configuration
 # ---------------------------------------------------------------------------
 
+def _unique(txs: Iterable[Tx]) -> List[Tx]:
+    seen_ids: set = set()
+    return [t for t in txs if not (id(t) in seen_ids or seen_ids.add(id(t)))]
+
+
+def booked_items(ledger: Ledger, txs: Iterable[Tx], limit: int = 300) -> List[dict]:
+    """What a rule counts as booked, for the page (newest first, at most limit): Kontor's bookings by their mark; hand: one
+    without a mark of Kontor's (yours, counted for the rule); planned: one planned in this run, not yet in MoneyMoney (a
+    mirror's proposal a counter booking counts as there)."""
+    out = []
+    for t in sorted(_unique(txs), key=lambda t: (t.booking_date, t.id > 0, t.id), reverse=True)[:limit]:
+        acc = ledger.accounts.get(t.account_uuid)
+        out.append({"date": t.booking_date.isoformat(), "account": acc.path if acc else "", "amount": round(t.amount, 2),
+                    "purpose": TAG_RE.sub("", t.purpose or "").strip(" ·") or (t.name or "").strip(),
+                    "hand": not has_mark((t.purpose or "") + " " + (t.comment or "")), "planned": bool(getattr(t, "planned", False))})
+    return out
+
+
 def _review(r: RuleResult, cfg: dict) -> RuleResult:
     """A rule the assistant made or changed, not yet confirmed by the user (review): each of its bookings waits for approval."""
     if cfg.get("review"):
@@ -1685,6 +1712,8 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
         for pv in r.preview:                          # what the rule would book (shown in the interface on a click), at most 300
             pv.setdefault("items", [{"date": p.booking_date.isoformat(), "account": p.account_path, "amount": round(p.amount, 2),
                                      "purpose": p.purpose, "older": bool(p.retro)} for p in r.proposals[:300]])
+            pv.setdefault("booked", len(_unique(r.booked)))          # ... and what it counts as booked: the newest 300
+            pv.setdefault("booked_items", booked_items(ledger, r.booked))
         total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting; total.waited += r.waited
         total.waits += r.waits
         total.warnings += [w for w in r.warnings if w not in total.warnings]          # a waiting company: named once

@@ -10297,6 +10297,22 @@ class BrowserTest(unittest.TestCase):
                     self.assertEqual(len(pg.query_selector_all("#drawer tbody tr")), 2); self.assertIn("2 Buchungen", pg.inner_text("#drawer .note"))
                     pg.click("#pv-go"); pg.wait_for_selector(".mode-chip"); self.assertEqual(pg.evaluate("location.hash"), "#bookings")
                     pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules")
+                    # ... and what it counts as booked: "n gebucht" before it, a click lists them (newest first, yours "von Hand",
+                    # one planned "vorgeschlagen"); the folded row stays folded; a second click closes the panel; none: no link
+                    pg.evaluate("""() => rulesPreviewShow(document.querySelector('#main'), {preview: [{kind: 'loans', i: 0, bookings: 0, booked: 3, booked_items: [
+                        {date: '2026-04-30', account: 'X / Darlehen', amount: -100, purpose: 'Zinsen 04/2026', hand: false, planned: false},
+                        {date: '2026-03-31', account: 'X / Darlehen', amount: 500, purpose: 'Rate von Hand', hand: true, planned: false},
+                        {date: '2026-03-01', account: 'X / Darlehen', amount: 400, purpose: 'Rate', hand: false, planned: true}]}]})""")
+                    self.assertEqual(pg.inner_text("#loans .item .r-pv").replace("\n", " "), "3 gebucht · ✓ aktuell")
+                    was = pg.evaluate("document.querySelector('#loans .item').open")
+                    pg.click("#loans .item .pv-booked"); pg.wait_for_selector("#drawer.open [data-ex='drawer.booked']")
+                    self.assertEqual(pg.evaluate("document.querySelector('#loans .item').open"), was)
+                    self.assertEqual(pg.inner_text("#drawer .note"), "3 gebucht")
+                    rows = pg.eval_on_selector_all("#drawer tbody tr", "rs => rs.map(r => [r.cells[0].textContent, [...r.querySelectorAll('.tag')].map(x => x.textContent).join(), r.cells[2].textContent])")
+                    self.assertEqual(rows, [["30.04.2026", "", "-100,00"], ["31.03.2026", "von Hand", "500,00"], ["01.03.2026", "vorgeschlagen", "400,00"]])
+                    pg.click("#loans .item .pv-booked"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                    pg.evaluate("""() => rulesPreviewShow(document.querySelector('#main'), {preview: [{kind: 'loans', i: 0, bookings: 0, booked: 0, booked_items: []}]})""")
+                    self.assertIsNone(pg.query_selector("#loans .item .pv-booked"))
                 self.assertIn("Kontor bucht" if auto else "Freigabe", pg.inner_text(".set-row"))
                 pg.click("#nav a[href='#bookings']"); pg.wait_for_selector(".mode-chip"); self.assertIn("Vollautomatisch" if auto else "Mit Freigabe", pg.inner_text(".mode-chip"))
                 # its tooltip names the setting it tells ("Aus" alone read as approval being off)

@@ -627,11 +627,11 @@ Buchungsregeln legen fest, was Kontor automatisch in deine Offline-Konten in Mon
 - **Darlehen** – Rate erkennen, als Tilgung auf das Darlehenskonto buchen, Zinsen dazu.
 - **Beteiligungen** – je Gesellschaft dein Beteiligungskonto auf ihrem Wert halten.
 - **Kontenspiegel** – jede Buchung eines Kontos mit umgekehrtem Vorzeichen in ein anderes übernehmen, zwischen beliebigen Konten.
-- **Gegenbuchungen** – für Zahlungen mit bestimmten Gegen-IBANs die Buchung auf der anderen Seite vorschlagen, etwa ins Kapitalkonto (nur zum Freigeben).
+- **Gegenbuchungsregeln** – für Zahlungen mit bestimmten Gegen-IBANs die Buchung auf der anderen Seite vorschlagen, etwa ins Kapitalkonto (nur zum Freigeben).
 
 ![Buchungsregeln](img/de/rules.png)
 
-Jedes Darlehen, jede Gesellschaft und jede Gegenbuchung ist eine Zeile (Name bzw. Konto → Darlehens-, Beteiligungs- bzw. Zielkonto, rechts was offen ist); ein Klick klappt die Einzelheiten auf. Neben jedem Feld erklärt ein **?** kurz, was es bewirkt (Klick: dieser Abschnitt). Neben jeder Regel stehen **Soll** und **Ist** und ob sie aktuell ist oder wie viele Buchungen offen sind – schon während du änderst. **„Speichern und prüfen“** (⌘S) unten gilt für alle Änderungen der Seite und prüft sie gegen MoneyMoney. Haben sich die Regeln inzwischen geändert (etwa durch den Assistenten), speichert Kontor nichts und bittet, die Seite neu zu laden. Eine Regel, die der Assistent angelegt oder geändert hat, trägt den Hinweis „Noch nicht bestätigt – Buchungen erst nach Freigabe“: Ihre Buchungen warten auf deine Freigabe – auch vollautomatisch –, bis du sie mit **Bestätigen** abnimmst und speicherst.
+Jedes Darlehen, jede Gesellschaft und jede Gegenbuchungsregel ist eine Zeile (Name bzw. Konto → Darlehens-, Beteiligungs- bzw. Zielkonto, rechts was offen ist); ein Klick klappt die Einzelheiten auf. Neben jedem Feld erklärt ein **?** kurz, was es bewirkt (Klick: dieser Abschnitt). Neben jeder Regel stehen **Soll** und **Ist** und ob sie aktuell ist oder wie viele Buchungen offen sind – schon während du änderst. Davor steht, wie viele sie schon gebucht hat („12 gebucht“, beim Kontenspiegel „gespiegelt“, bei Gegenbuchungsregeln „gegengebucht“); ein Klick darauf zeigt diese Buchungen in der Seitenansicht, die neuesten zuerst – auch die von Hand eingetragenen, die die Regel mitzählt („von Hand“). **„Speichern und prüfen“** (⌘S) unten gilt für alle Änderungen der Seite und prüft sie gegen MoneyMoney. Haben sich die Regeln inzwischen geändert (etwa durch den Assistenten), speichert Kontor nichts und bittet, die Seite neu zu laden. Eine Regel, die der Assistent angelegt oder geändert hat, trägt den Hinweis „Noch nicht bestätigt – Buchungen erst nach Freigabe“: Ihre Buchungen warten auf deine Freigabe – auch vollautomatisch –, bis du sie mit **Bestätigen** abnimmst und speicherst.
 
 <a id="auto-bookings"></a>
 ### Auto-Buchungen
@@ -701,7 +701,7 @@ Buchungen, die du auf beiden Seiten von Hand angelegt hast (gleicher Tag, gleich
 Ändern oder löschen kann Kontor nichts: Fehlt das Original einer gespiegelten Buchung oder hat es einen anderen Betrag oder Tag, meldet Kontor das unter „Auto-Buchungen“, und du korrigierst sie selbst; löschst du eine gespiegelte Buchung, schlägt Kontor sie wieder vor – willst du sie nicht, „Nicht buchen“.
 
 <a id="rules-counter"></a>
-### Gegenbuchungen
+### Gegenbuchungsregeln
 
 Eine Gegenbuchung macht aus einer Zahlung die Buchung auf der anderen Seite: Für jede Zahlung eines Kontos, deren Gegen-IBAN in der Regel steht, schlägt Kontor im gewählten Offline-Konto denselben Betrag mit umgekehrtem Vorzeichen am selben Tag vor – Text der Zahlung mit „Gegenbuchung zu <Konto>“ und der Markierung „#kontor-gb-…“ (mit der Nummer der Zahlung), Gegenpartei wie in der Zahlung. Beispiele: Überweist du vom Girokonto an die GbR, wächst privat dein Kapitalkonto; kommt das Geld auf dem Konto der GbR an, sinkt dort dein Kapitalkonto. Für deinen Mitgesellschafter trägst du alle seine IBANs ein und wählst sein Kapitalkonto in der GbR. „Zahlungen“ grenzt auf Eingänge oder Ausgänge ein; „Buchen ab“ wie beim Kontenspiegel.
 

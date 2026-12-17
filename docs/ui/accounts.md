@@ -257,7 +257,8 @@ Auto-Buchungen for the user's approval.
 ### accounts.rules.loans — Darlehen
 For loans kept in MoneyMoney as an offline account: Kontor recognises each instalment on the paying account and books it as
 repayment on the loan account, plus interest each month. Each loan is one foldable row: its name, "→ <Darlehenskonto>", then its
-state – "✓ aktuell" (nothing to book) or "N Buchungen offen" (bookings the rule would make now; a click lists them in the side
+state – "N gebucht" (its repayments and interest in the loan account, Kontor's and those entered by hand that it counts; a click
+lists them: drawer.booked), "✓ aktuell" (nothing to book) or "N Buchungen offen" (bookings the rule would make now; a click lists them in the side
 panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 - Name; Aktiv. **Konten**: Darlehenskonto (offline account), Zahlungen von (paying account), Art – Verbindlichkeit (the user pays)
   or Forderung (the user receives). "Weitere Konten: …" below Zahlungen von: further paying accounts the rule holds (from a
@@ -272,7 +273,9 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 One card per area with a legal form other than "Privatperson". It keeps the user's participation account at share × value of the company; Kontor
 books only the difference to the balance in MoneyMoney. Each card folds like a loan's row (folded at first; kept open or folded
 when the page is drawn anew). Head: the company's name, a pill "Anteil 49 %" (from Bereiche; "Anteil fehlt": nothing is valued),
-"→ <Beteiligungskonto>", then its state – "✓ aktuell" or "N Buchungen offen" (a click lists them). Unfolded:
+"→ <Beteiligungskonto>", then its state – "N gebucht" (its value adjustments in the participation account; a click lists them:
+drawer.booked), "✓ aktuell" or "N Buchungen offen" (a click lists them). On the iPhone the state stands on a line of its own below
+the name, for loans and counter booking rules alike. Unfolded:
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).
 - **Buchungshäufigkeit**: täglich (the difference at every sync, dated today) or monatlich (one booking at each month-end); a hint
   says which fits "Vollautomatisch buchen".
@@ -317,13 +320,13 @@ payment only possibly: then both are possible). Each pair is one row (accounts.r
 ### accounts.rules.mirrors.row — Kontenspiegel-Zeile
 One pair of the account mirror: account A ⇄ account B (each chosen by area, then account), "Buchen ab" (a day, or "alles" = every
 booking of both), and its state: "in beide Richtungen" or "nur in <Konto> (das andere ist ein Bankkonto)", "N gespiegelt" (pairs
-already matched), then "✓ aktuell" or "N Buchungen offen" (what is still to mirror, waiting or to check; how: accounts.rules.mirrors);
+already matched; a click lists them: drawer.booked), then "✓ aktuell" or "N Buchungen offen" (what is still to mirror, waiting or to check; how: accounts.rules.mirrors);
 "Kontostände X € auseinander" (both ways only): the two balances in MoneyMoney, without value adjustments and with everything
 still to mirror counted as booked (proposed, waiting, left for approval), do not add up to nothing – e.g. a start balance or a
 booking before "Buchen ab" on one side only, or a mirrored booking turned down; a warning below names the two accounts and the
 difference (not where a booking is already named twice, gone or changed).
 
-### accounts.rules.counters — Gegenbuchungen
+### accounts.rules.counters — Gegenbuchungsregeln
 Rules that propose the booking on the other side of a payment: every payment of one account (bank or offline) whose counter IBAN is
 one of the rule's – in and out, or one way only – from "Buchen ab" on gets a proposal in an offline account: the opposite amount
 on the payment's day, its text with "Gegenbuchung zu <Konto>" and the mark #kontor-gb-<payment>, the payment's counterparty, the
@@ -332,8 +335,9 @@ has its counter booking by the mark, or where the target holds a booking of the 
 mark (by hand, or mirrored there by an account mirror – the mirrors are planned first, also what they propose in the same run);
 each such booking counts for one payment only. Each rule is one folded row (accounts.rules.counters.rule).
 
-### accounts.rules.counters.rule — Gegenbuchung
-Folded: the account → the target, then "N gegengebucht" (payments that have their counter booking) and "✓ aktuell" or "N Buchungen
+### accounts.rules.counters.rule — Gegenbuchungsregel
+Folded: the account → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
+drawer.booked) and "✓ aktuell" or "N Buchungen
 offen" (proposed; a click lists them). Unfolded: Konto, Gegen-IBANs (several with ";"), Zahlungen (Ein- und Ausgänge, nur
 Eingänge, nur Ausgänge), Gegenbuchung in (offline accounts only), Buchen ab (a day, or "alles" = every payment read), Kategorie.
 

@@ -497,8 +497,12 @@ class CompanyTests(unittest.TestCase):
         self.assertEqual([(x["date"], x["amount"]) for x in items[0]], [(today.isoformat(), round(want + 90000.0, 2))])
         self.assertEqual([{k: v for k, v in pv.items() if k != "items"} for pv in res.preview], [{"kind": "participation", "area": "a", "target": F.uid("priv.bet.ga"), "ist": -90000.0, "retro_count": 0, "open": 1,
                                         "back_sum": 0.0, "unknown": [], "cycle": "daily", "soll": want, "source": float(ga_value), "diff": want + 90000.0,
-                                        "begin": None}])
-        self.assertEqual(plan_all(led, company_cfg(), today).proposals, [])        # again: nothing
+                                        "begin": None, "booked": 0, "booked_items": []}])
+        again = plan_all(led, company_cfg(), today)
+        self.assertEqual(again.proposals, [])        # again: nothing
+        # ... and the one planned before counts as booked (listed on a click: Kontor's, planned in this run, not yet in MoneyMoney)
+        self.assertEqual((again.preview[0]["booked"], [(x["date"], x["amount"], x["hand"], x["planned"]) for x in again.preview[0]["booked_items"]]),
+                         (1, [(today.isoformat(), round(want + 90000.0, 2), False, True)]))
         # an account of the company in another currency: Kontor does not convert, so the value is unknown -- nothing is booked
         # (not its amount taken as euros), and it says why; out of the value (your choice), the rest is booked as before
         raw = F.accounts_raw({})

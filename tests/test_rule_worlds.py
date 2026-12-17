@@ -455,6 +455,28 @@ class RuleWorlds(test_fuzz.FuzzTests):
                 self.assertAlmostEqual(led.balance_at(F.uid(cs["stake"]), end_of), exact(then, cs["share"]), 2,
                                        "%s: %s participation at the end of last month" % (where, c))
 
+    def booked_right(self, led, where):
+        """Behind each count on the rules page (a click lists them): what the rule counts as booked, newest first, nothing
+        planned (everything is booked) -- every value adjustment of a participation once, every booking of a loan Kontor made
+        (its repayments and interest), a mirror's count its mirrored."""
+        res = rules.plan_all(led, core.merged_config(self.cfg), self.today)
+        for pv in res.preview:
+            items, at = pv["booked_items"], "%s: %s %s booked" % (where, pv["kind"], pv.get("i", pv.get("area")))
+            self.assertEqual(len(items), min(pv["booked"], 300), at)
+            self.assertEqual([x["date"] for x in items], sorted((x["date"] for x in items), reverse=True), at)
+            self.assertFalse([x for x in items if x["planned"]], at)
+            kontor = Counter(round(x["amount"], 2) for x in items if not x["hand"])
+            if pv["kind"] == "participation":
+                self.assertEqual(kontor, Counter(round(t.amount, 2) for t in led.transactions(pv["target"])
+                                                 if any(rules.is_value_tag(m) for m in marks_in(t.purpose))), at)
+                self.assertEqual(sum(kontor.values()), pv["booked"], at)
+            elif pv["kind"] == "loans":
+                acc = led.resolve(self.cfg["loans"][pv["i"]]["loan_account"])
+                self.assertEqual(kontor, Counter(round(t.amount, 2) for t in led.transactions(acc.uuid)
+                                                 if any(m.startswith(("#kontor-tx-", "#kontor-zins-")) for m in marks_in(t.purpose))), at)
+            elif pv["kind"] == "mirror":
+                self.assertEqual(pv["booked"], pv["mirrored"], at)
+
     def mirrors_complete(self, where, touched):
         for c, cs in self.w.co.items():
             if cs["kind"] != "mirror" or cs["mirror_from"] != "all" or c in touched:
@@ -559,6 +581,7 @@ class RuleWorlds(test_fuzz.FuzzTests):
         self.arrive_all()
         led = self.settle(rnd, where)
         self.participations_right(led, where)
+        self.booked_right(led, where)
         self.mirrors_complete(where, ())
         self.payments_right(where)
         self.assertFalse([x for x in self.end["warnings"] if "Spiegelbuchung" in x or "gespiegelte" in x], where)
@@ -1403,6 +1426,15 @@ class CounterWorlds(unittest.TestCase):
         self.assertEqual(stake, Counter(round(x, 2) for x in mine), where)                 # each transfer once on each side
         self.assertEqual(cap_a, Counter(round(-x, 2) for x in mine), where)
         self.assertEqual(cap_b, Counter(round(-x, 2) for x in theirs), where)              # each partner payment once
+        # behind each count on the page (a click lists them): every booking of its target, each once -- every transfer mirrored once
+        for pv in end.preview:
+            items = Counter(x["amount"] for x in pv["booked_items"])
+            self.assertEqual(pv["booked"], sum(items.values()), where)
+            self.assertEqual([x["planned"] for x in pv["booked_items"]], [False] * pv["booked"], where)
+            if pv["kind"] == "counter":
+                self.assertEqual((pv["booked"], items), (pv["done"], booked({F.uid(k): k for k in ("priv.bet.gb", "gb.kap.a", "gb.kap.b")}[pv["target"]])), where)
+            else:
+                self.assertEqual((pv["booked"], pv["mirrored"]), (len(mine), len(mine)), where)
 
     def test_random_counter_worlds(self):
         for seed in F.fuzz_seeds("Gegenbuchungen"):

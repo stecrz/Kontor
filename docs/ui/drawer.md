@@ -98,3 +98,13 @@ What a booking rule would book (title: the rule), opened from Konten & Regeln �
 buchen würde" – bookings not made yet, computed from the rule as currently edited (nothing is saved or booked by it). Each line:
 date, the account it books into, its purpose, amount in €; "älter" = dated before the last check (backdated, or missing again) –
 never booked without approval. At most 300 are listed; all of them wait for approval under Auto-Buchungen.
+
+## drawer.booked — Gebuchte Buchungen einer Regel
+What a booking rule counts as booked (title: the rule), opened from its count on Konten & Regeln → Buchungsregeln ("12 gebucht",
+"16 gespiegelt", "5 gegengebucht"), newest first: a loan's repayments and interest in its loan account, a participation's value
+adjustments, a mirror's mirrored bookings (one per mirrored pair: the booking on the side it was mirrored into; of a pair entered
+by hand on both sides, the one in the second account – mirrored one way only, the one in the account mirrored into), a counter booking rule's counter bookings in its target. Each line: date,
+account, purpose (without Kontor's mark), amount in €. "von Hand" = entered by the user, no booking of Kontor's – the rule counts
+it and books nothing for it (a repayment of the same amount within a few days, a month's interest, a pair, a counter booking up to
+7 days away). "vorgeschlagen" = not in MoneyMoney yet: a proposal of the same run (e.g. of an account mirror) that counts already.
+The count above is the rule's ("… gebucht"); at most the newest 300 are listed ("die neuesten 300").

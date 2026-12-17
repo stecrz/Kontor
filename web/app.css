@@ -375,12 +375,16 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .gk-del { background:none; color:var(--muted); font-size:17px; line-height:1; padding:4px 6px; } .gk-del:hover { color:var(--neg); }
 .pv { margin-top:5px; color:var(--muted); font-variant-numeric:tabular-nums; line-height:1.5; } .pv:empty { display:none; }
 .pv b { color:var(--fg); font-weight:600; }
-.pv-ok { color:var(--pos); } .pv-diff { color:var(--fg); font-weight:600; } .pv-unk { color:var(--warn-fg); } .pv-calc { color:var(--muted); }
+.pv-ok { color:var(--pos); } .pv-diff { color:var(--fg); font-weight:600; } a.pv-booked { color:var(--muted); } a.pv-booked:hover { text-decoration:underline; } .pv-unk { color:var(--warn-fg); } .pv-calc { color:var(--muted); }
 @media (max-width:700px) {
   .co-row { grid-template-columns:1fr; }
   .gk-row { grid-template-columns:minmax(0, 1fr) auto; } .gk-row .gk-arrow { grid-column:1; justify-self:start; transform:rotate(-90deg); }
   .gk-row .g-b, .gk-row .gk-arrow + .acct-pick { grid-column:1; } .gk-row .gk-del { grid-column:2; grid-row:1; }
   .gk-ab .row { flex-wrap:wrap; min-width:0; } .gk-ab select { max-width:100%; }
+  /* a folded rule: its state ("12 gebucht · ✓ aktuell") on a line of its own below the name -- the name stays readable */
+  details.rule > summary, details.co-card > summary { flex-wrap:wrap; row-gap:2px; } .co-head .pill { white-space:nowrap; }
+  details.rule > summary .r-pv, details.co-card > summary .r-pv { order:9; flex-basis:100%; padding-left:20px; }
+  details.rule > summary .r-pv:empty, details.co-card > summary .r-pv:empty { display:none; }
 }
 /* approval: leave out (unticked rows fade), change inline (pencil), reject (cross) */
 .bk-table tr.off td:not(:first-child) { opacity:.45; } .bk-table tr.gone td.num .v { text-decoration:line-through; }

@@ -1552,6 +1552,15 @@ anhängen – nie löschen.
   Diagnosedatei zeigt, wo es auf seinen Daten hängt (dort 12–19 s je Bericht, fast alles im Hauptbereich mit 300 Monaten; die
   erfundene Welt braucht 5 s): dort ansetzen; außerdem baut jede Zuordnung unter Kategorisieren den ganzen Bericht und die
   Vorschläge neu.
+- **Buchungsregeln: was gebucht ist, auf einen Klick** (Nutzer, 2026-12-17 – „diese kleine hellgraue Zeile überall klickbar
+  machen“; die Gegenbuchungen „sollte auch so heißen“: Gegenbuchungsregeln oder Auto-Gegenbuchungen): Jede Regel nennt, wie viele
+  Buchungen sie schon gebucht hat – Darlehen und Beteiligungen „N gebucht“, Kontenspiegel „N gespiegelt“, Gegenbuchungsregeln
+  „N gegengebucht“ –, und ein Klick darauf zeigt sie in der Seitenansicht, die neuesten zuerst (höchstens 300). Selbst entschieden:
+  gezählt und gelistet ist genau, was die Regel als gebucht zählt – Kontors Buchungen und die von Hand eingetragenen, für die sie
+  deshalb nichts bucht (gekennzeichnet „von Hand“; ein Vorschlag desselben Laufs, der schon zählt: „vorgeschlagen“); ein von Hand
+  gebuchtes Paar eines Spiegels mit der Buchung im zweiten Konto. Name „Gegenbuchungsregeln“ (der erste Vorschlag; „Gegenbuchung“
+  bleibt die einzelne Buchung), der Knopf daneben „Regel hinzufügen“ (passt am iPhone in die Zeile). Am iPhone steht der Zustand
+  einer zugeklappten Regel in einer eigenen Zeile unter dem Namen, damit der Name lesbar bleibt. (umgesetzt in 3.18.217)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.217 (2026-12-17 21:16)
+- Buchungsregeln: Anzahl gebuchter Buchungen bei jeder Regel, Klick zeigt sie in der Seitenansicht
+- Buchungsregeln: „Gegenbuchungen“ heißen jetzt „Gegenbuchungsregeln“
+- Buchungsregeln: am iPhone Zustand einer Regel in eigener Zeile unter dem Namen
+
 ## 3.18.216 (2026-12-17 20:56)
 - iPhone: Titelleiste schon beim Öffnen scharf, nicht erst nach dem ersten Scrollen
 

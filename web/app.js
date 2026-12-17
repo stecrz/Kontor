@@ -8068,6 +8068,19 @@ function companyCard(b, g) {
 // what a rule would book, behind its count: a click opens it in the side panel (with the way to approve it)
 const RPV = {list: []};
 const pvOpen = (p, n) => { RPV.list.push(p); return `<a href="#" class="pv-diff pv-open" data-pv="${RPV.list.length - 1}">${n === 1 ? t('buchung_offen_1') : t('buchungen_offen_n', n)}</a>`; };
+// ... and what it counts as booked ("12 gebucht", "16 gespiegelt", "5 gegengebucht"): a click lists them, newest first (none: nothing)
+const pvBooked = (p, key) => { if (!p.booked) return ''; RPV.list.push(Object.assign({}, p, {label: t(key, p.booked)}));
+  return `<a href="#" class="pv-booked" data-pv="${RPV.list.length - 1}" title="${esc(t('pv_gebucht_tip'))}">${t(key, p.booked)}</a> · `; };
+function bookedDrawer(p, title, i = '') {
+  const d = $('#drawer'), items = p.booked_items || [], n = Math.max(items.length, p.booked || 0);          // the list ends after 300
+  if (drawerAgain('pvb|' + i + '|' + title)) return;
+  const tag = (on, k, tip) => on ? ` <span class="tag" title="${esc(t(tip))}">${t(k)}</span>` : '';
+  d.innerHTML = `${CLOSE_BTN}<h2>${esc(title)}</h2><div data-ex="drawer.booked"><div class="note">${esc(p.label || '')}${items.length < n ? ' · ' + t('pv_neueste', items.length) : ''}</div>`
+    + `<div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
+    + items.map(x => `<tr><td>${FD(x.date)}</td><td>${esc(String(x.account || '').split(' / ').pop())}${tag(x.hand, 'pv_von_hand', 'h_pv_von_hand')}${tag(x.planned, 'pv_vorgeschlagen', 'h_pv_vorgeschlagen')}<div class="muted">${esc(x.purpose || '')}</div></td><td class="num">${F(x.amount)}</td></tr>`).join('')
+    + `</tbody></table></div></div>`;
+  d.classList.add('open'); $('.close', d).onclick = closeDrawer;
+}
 function pvDrawer(p, title, i = '') {
   const d = $('#drawer'), items = p.items || [], n = Math.max(items.length, p.bookings || p.open || 0);          // the list ends after 300
   if (drawerAgain('pv|' + i + '|' + title)) return;          // a second click on the same: closed, not opened again
@@ -8085,12 +8098,12 @@ function rulesPreviewShow(rp, r) {
   for (const p of r.preview || []) {
     if (p.kind === 'loans') {
       const it = $$('#loans .item', rp)[p.i], el = it && $('.r-pv', it);
-      if (el) el.innerHTML = p.bookings ? pvOpen(p, p.bookings) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`;
+      if (el) el.innerHTML = pvBooked(p, 'gebucht_n') + (p.bookings ? pvOpen(p, p.bookings) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`);
       continue;
     }
     if (p.kind === 'counter') {          // counter booking: how many have one, what is open (its row, as the list is sent)
       const it = $$('#counters .item', rp)[p.i], el = it && $('.r-pv', it);
-      if (el) el.innerHTML = (p.done ? t('gb_erledigt_n', p.done) + ' · ' : '') + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`);
+      if (el) el.innerHTML = pvBooked(p, 'gb_erledigt_n') + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`);
       continue;
     }
     if (p.kind === 'mirror') {          // mirror: which way, how many mirrored, what is open (the i-th complete row, as saved)
@@ -8099,7 +8112,7 @@ function rulesPreviewShow(rp, r) {
       const row = (p.a && rows.find(r => accId(r, '.g-a') === p.a && accId(r, '.g-b') === p.b)) || rows[p.i], el = row && $('.pv', row);
       if (!el || !p.direction) continue;
       const nm = c => { const o = $(c, row).selectedOptions[0]; return o ? o.textContent.trim() : ''; };
-      el.innerHTML = (p.direction === 'both' ? t('gk_beide') : t('gk_nur_in', esc(nm(p.direction === 'to_a' ? '.g-a' : '.g-b')))) + (p.mirrored ? ` · ${t('gk_gespiegelt_n', p.mirrored)}` : '') + ' · '
+      el.innerHTML = (p.direction === 'both' ? t('gk_beide') : t('gk_nur_in', esc(nm(p.direction === 'to_a' ? '.g-a' : '.g-b')))) + ' · ' + pvBooked(p, 'gk_gespiegelt_n')
         + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`)
         + (p.gap ? ` · <span class="pv-unk">${t('gk_saldo_ab', esc(F(Math.abs(p.gap))) + ' €')}</span>` : '');          // (the balances do not match: the warning below says it)
       continue;
@@ -8115,8 +8128,8 @@ function rulesPreviewShow(rp, r) {
     if (p.open) h += ` · ${pvOpen(p, p.open)}`;
     if ((p.unknown || []).length) h += ` · <span class="pv-unk">${t('monate_unbekannt_0', p.unknown.join(', '))}</span>`;
     el.innerHTML = h;
-    const head = $('summary .r-pv', card);          // ... and folded, in its head as a loan's: up to date or what is open
-    if (head) head.innerHTML = p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`;
+    const head = $('summary .r-pv', card);          // ... and folded, in its head as a loan's: what is booked, up to date or what is open
+    if (head) head.innerHTML = pvBooked(p, 'gebucht_n') + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`);
   }
   showFindings($('#rules-warn', rp), (r.warnings || []).map(w => ({severity: 'warning', text: w})).concat((r.waits || []).map(w => ({severity: 'hint', text: w}))));
 }
@@ -10544,12 +10557,12 @@ function bind(main) {
       changed();
     });
     rp.addEventListener('click', e => {
-      const po = e.target.closest('.pv-open');
+      const po = e.target.closest('.pv-open, .pv-booked');
       if (po) { e.preventDefault(); e.stopPropagation(); const box = po.closest('.rule, .co-card, .gk-row');
         // a mirror: its two accounts (all mirrors share one heading)
         const gk = box && box.classList.contains('gk-row') ? [$('.g-a', box), $('.g-b', box)].map(x => x && x.selectedIndex >= 0 ? x.options[x.selectedIndex].textContent.trim() : '').filter(Boolean).join(' ↔ ') : '';
         const title = gk ? t('co_gegenkonten') + ': ' + gk : box ? (($('.r-name', box) || $('h3', box) || {}).textContent || '') : t('nav_auto_buchungen');
-        pvDrawer(RPV.list[+po.dataset.pv] || {}, title, po.dataset.pv); return; }
+        (po.classList.contains('pv-booked') ? bookedDrawer : pvDrawer)(RPV.list[+po.dataset.pv] || {}, title, po.dataset.pv); return; }
       if (e.target.closest('.rule .del')) { setTimeout(changed); return; }
       if (e.target.closest('#add-counter')) {
         $('#counters', rp).insertAdjacentHTML('beforeend', counterForm({_new: true, from_date: isoToday(), direction: 'both'}, $$('#counters .item', rp).length));
