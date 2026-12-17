@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.211 (2026-12-17 20:00)
+- Entwicklung: Test zum Speichern von Einstellungen auf GitHub stabil
+
 ## 3.18.210 (2026-12-17 19:52)
 - Auto-Buchungen: kein Punkt in der Seitenleiste, wenn eine Spiegelbuchung nur auf ihre Überweisung wartet
 - Auto-Buchungen: wartende Spiegelbuchung unter Hinweise neutral statt als Warnung

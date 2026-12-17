@@ -12780,14 +12780,16 @@ class PageFlowsBrowserTest(unittest.TestCase):
         def check(pg, app, store, dialogs):
             cfg = lambda: store.load("config.json")
             drawn = lambda tab: until(pg, "S.tab === '%s' && SCROLL.key.startsWith('%s/') && !document.querySelector('#main .loading')" % (tab, tab))
-            # the status a save asks for after its PUT was answered: held back for the first save, until __free()
+            # the status a save asks for after its PUT was answered: held back for the first save, until __free(); __after the
+            # latest answer a status was asked after (a status asked earlier -- the page's own while the report is rebuilt -- may
+            # end later: on GitHub it set 1 after 2, and nothing asked again)
             hold = """(() => { const a0 = window.__api0 || api; window.__api0 = a0; Object.assign(window, {__puts: 0, __answered: 0, __held: false, __after: 0, __freed: false, __free: null});
                 api = async (p, b, m, ...r) => {
                   if (p === '/api/config' && m === 'PUT') { const n = ++window.__puts, res = await a0(p, b, m, ...r); window.__answered = n; return res; }
                   if (p !== '/api/status') return a0(p, b, m, ...r);
                   const n = window.__answered, mine = n === 1 && !window.__held;
                   if (mine) { window.__held = true; await new Promise(go => { window.__free = go; }); }
-                  const res = await a0(p, b, m, ...r); if (mine) window.__freed = true; else window.__after = n; return res; }; })()"""
+                  const res = await a0(p, b, m, ...r); if (mine) window.__freed = true; else window.__after = Math.max(window.__after, n); return res; }; })()"""
             pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-intervall"); quiet(pg)
             pg.evaluate(hold)
             pg.fill("#e-intervall", "45"); pg.press("#e-intervall", "Tab"); until(pg, "window.__held")
