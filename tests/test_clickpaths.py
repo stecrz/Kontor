@@ -115,6 +115,11 @@ LOW_HEIGHTS = (560, 620, 680)          # now and then at night a window lower th
 # pages that only show (a click there opens, folds or picks a view -- never changes data); the others hold forms
 SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "categories", "bookings")
 # switches of a view, safe to click anywhere (the choice of an area, months or years, levels, periods, ranges ...)
+# the mark beside "KI-Assistent" (asBadge): what is drawn, and whether it is what the assistant is at now
+MARKS = "[...document.querySelectorAll('.asb')].map(d => d.parentElement.id + ':' + d.className).join(', ')"
+MARK_OFF = """(() => { if (typeof asbNow !== 'function') return null; const k = asbNow(), d = [...document.querySelectorAll('.asb')];
+    const ok = k ? d.length === 2 && d.every(x => x.classList.contains(k)) && !!document.querySelector('#nav-assist .asb') && !!document.querySelector('#assist-btn .asb') : !d.length;
+    return ok ? null : (k || 'keins') + ' / ' + d.map(x => x.parentElement.id + ':' + x.className).join(', '); })()"""
 TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#diag2, #diag3, "          # Protokoll: the diagnostics file saved (fetched, the button turns; in the Mac app a note where it is)
@@ -656,7 +661,7 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "laufende Antwort zurückgeholt": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
+                      "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
@@ -856,6 +861,11 @@ class Walk:
         # a link into the help that leads where the "?" beside the page's title leads says nothing more (a warning may link on)
         for x in self.js(SAME_HELP):
             self.problem("Link in die Hilfe wie das „?“ am Seitentitel: %s" % x)
+        # the mark beside "KI-Assistent" and on ✦: as the assistant is now (asbNow) -- in both places, none while it is off
+        if self.js(MARK_OFF):          # (an answer's state changing just now: drawn with the next word or look -- looked at once more)
+            self.pg.wait_for_timeout(400)
+            if self.js(MARK_OFF):
+                self.problem("Zeichen am KI-Assistenten passt nicht: %s" % self.js(MARK_OFF))
         # the mode under Auto bookings: its tooltip names the setting it tells ("Aus" alone read as approval being off)
         chip = self.js("""(() => { const c = document.querySelector('#main .mode-chip'); if (!c) return null;
             const want = t('auto_buchen') + ': ' + t(c.classList.contains('auto') ? 'auto_buchen_an' : 'auto_buchen_aus');
@@ -1949,7 +1959,11 @@ class Walk:
             if self.settle():
                 self.check()
             return
-        if not self.until("!AS.busy", secs + 15):
+        closed = self.mark_case()
+        came = self.until("!AS.busy", secs + 15)
+        if closed:
+            self.mark_after(came)
+        if not came:
             self.problem("die Antwort kommt nicht"); self.js("asStop()")
         elif self.js("asText(AS.msgs[AS.msgs.length - 1])") != "Fertig.":
             self.problem("die Antwort nach den Gedanken fehlt: %s" % self.js("asText(AS.msgs[AS.msgs.length - 1])")[:80])
@@ -2033,6 +2047,26 @@ class Walk:
             return self.problem("gestoppt ohne Zeit oder Grund: %s" % self.js("(document.querySelector('#as-body .as-msg:last-child .as-meta') || {}).innerText || ''")[:80]) or True
         self.count["gestoppt, mit Zeit und Grund"] += 1
         return True
+
+    def mark_case(self):
+        """Now and then (a stream of its own) the panel closed while the answer is written: beside "KI-Assistent" and on ✦ three
+        dots while it works (mark_after: a dot once it is there, gone when the panel shows it again)."""
+        if random.Random("mark %d %d" % (self.c.seed, self.n)).random() >= 0.3 or not self.js("AS.busy && !!AS.job && AS.open && S.tab !== 'assistant'"):
+            return False
+        self.note("Fenster zu, während er antwortet: Zeichen am KI-Assistenten")
+        self.js("asShow(false)")
+        if not self.until("document.querySelectorAll('#nav-assist .asb.working, #assist-btn .asb.working').length === 2 || !AS.busy", 4):
+            self.problem("keine Punkte am KI-Assistenten, während er bei geschlossenem Fenster arbeitet: %s" % self.js(MARKS))
+        return True
+
+    def mark_after(self, came):
+        if came and not self.until("document.querySelectorAll('#nav-assist .asb.new, #assist-btn .asb.new').length === 2", 4):
+            self.problem("kein Punkt am KI-Assistenten, als die Antwort bei geschlossenem Fenster kam: %s" % self.js(MARKS))
+        self.js("asShow(true)")
+        if not self.until("!document.querySelector('.asb.new')", 4):
+            self.problem("der Punkt am KI-Assistenten bleibt, obwohl die Antwort zu sehen ist")
+        elif came:
+            self.count["Zeichen am KI-Assistenten"] += 1
 
     def leave_running(self, secs):
         """Now and then, while the answer is still written (drawn from a stream of its own: every other case walks as it did): a new

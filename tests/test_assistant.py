@@ -7775,6 +7775,85 @@ class AutoUpdate(_Assist):
             self.assertEqual(f.read(), new)
 
 
+class Mark(_Assist):
+    """The mark beside "KI-Assistent" with the panel closed: what Kontor tells of its last answer -- its number and conversation,
+    "working" while it is written, "asks" while its card waits for the click, then how it ended -- in the status and in the
+    poll of the page that does not follow it (Job.activity). Numbers only, never a text; a quick explanation never."""
+
+    def test_what_the_last_answer_is_at(self):
+        self.assertEqual(self.a.activity(), {})                                   # none asked since the start
+        r = self.a.ask({"question": "muse 2"})
+        mk = self.a.activity()
+        self.assertEqual(mk, {"job": r["job"], "conv": r["conversation"], "state": "working"})
+        self.assertEqual(self.a.poll(r["job"], 10 ** 9)["mark"], mk)               # (followed without its events: none sent)
+        self.assertEqual(self.a.poll(r["job"], 10 ** 9)["events"], [])
+        evs = events(self.a, r["job"])
+        self.assertEqual(evs[-1]["type"], "done")
+        self.assertEqual(self.a.activity(), {"job": r["job"], "conv": r["conversation"], "state": "done"})
+        self.assertNotIn("muse", json.dumps(self.a.activity()))
+        # a card of changes waits for the click: "asks" -- answered, the answer goes on and ends
+        self.a.set({"rights": {"enter_values": True}})
+        r = self.a.ask({"question": 'call enter_balances {"account": "Depot", "values": [{"month": "2025-03", "amount": 98765.43}]}', "conversation": r["conversation"]})
+        ev = events(self.a, r["job"], until="batch")
+        self.assertEqual(self.a.activity()["state"], "asks")
+        self.assertEqual(self.a.poll(r["job"], 10 ** 9)["mark"]["state"], "asks")
+        self.a.confirm(r["job"], next(e["id"] for e in ev if e["type"] == "batch"), False)
+        self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")
+        self.assertEqual(self.a.activity()["state"], "done")
+        # stopped: by you -- and why; a quick explanation after it is not the chat's answer
+        r = self.a.ask({"question": "muse 6"})
+        self.a.stop(r["job"])
+        self.assertEqual(events(self.a, r["job"])[-1]["type"], "stopped")
+        self.assertEqual(self.a.activity(), {"job": r["job"], "conv": r["conversation"], "state": "stopped", "why": "user"})
+        q = self.a.ask({"question": "kurz", "quick": True})          # (on the chat's model: in the place of its answer)
+        self.assertNotIn("mark", self.a.poll(q["job"], 10 ** 9))
+        self.assertEqual(self.a.activity()["state"], "stopped")
+        events(self.a, q["job"])
+        self.assertEqual(self.a.activity(), {"job": r["job"], "conv": r["conversation"], "state": "stopped", "why": "user"})
+        self.assertEqual(self.a.poll("nope", 10 ** 9), {"events": [], "done": True, "gone": True})          # none of its own: no mark either
+
+    def test_how_an_answer_ended(self):
+        """The first end it told is how it ended; over without one (Kontor ended it): stopped; a card of the page's own (it marks
+        something there, at once) asks nothing of you."""
+        j = A.Job()
+        j.conv = {"id": "c1"}
+        self.assertEqual(j.activity(), {"job": j.id, "conv": "c1", "state": "working"})
+        j.waiting["a"] = {"kind": "ui"}
+        self.assertEqual(j.activity()["state"], "working")
+        j.waiting["b"] = {"kind": "web"}
+        self.assertEqual(j.activity()["state"], "asks")
+        j.waiting.clear()
+        j.emit("error", text="kaputt")
+        j.emit("stopped", why="user")
+        self.assertEqual(j.activity(), {"job": j.id, "conv": "c1", "state": "error"})
+        k = A.Job(); k.finish()
+        self.assertEqual(k.activity(), {"job": k.id, "conv": "", "state": "stopped", "why": "user"})
+        k = A.Job(); k.why = "settings"; k.emit("stopped", why="settings"); k.waiting["x"] = {"kind": "batch"}
+        self.assertEqual(k.activity(), {"job": k.id, "conv": "", "state": "stopped", "why": "settings"})          # (over: its card asks no more)
+
+    def test_in_the_status_only_where_one_may_ask(self):
+        code, st = self.call("/api/status")
+        self.assertEqual((code, st["assistant"]), (200, {}))
+        code, r = self.call("/api/assistant/ask", {"question": "muse 2"})
+        self.assertEqual(self.call("/api/status")[1]["assistant"], {"job": r["job"], "conv": r["conversation"], "state": "working"})
+        code, p = self.call("/api/assistant/poll?job=%s&after=999999999" % r["job"])
+        self.assertEqual((code, p["events"], p["mark"]["state"]), (200, [], "working"))
+        events(self.a, r["job"])
+        self.assertEqual(self.call("/api/status")[1]["assistant"]["state"], "done")
+        # from another device: only with the right "remote" (as asking itself)
+        cfg = copy.deepcopy(self.app.config); cfg["ui"]["remote_read_only"] = False; self.app.save_config(cfg)
+        loop = MA.auth.is_loopback
+        MA.auth.is_loopback = lambda remote: False
+        try:
+            self.assertIsNone(self.call("/api/status")[1]["assistant"])
+            cfg = copy.deepcopy(self.app.config); cfg.setdefault("assistant", {}).setdefault("rights", {})["remote"] = True; self.app.save_config(cfg)
+            self.assertEqual(self.call("/api/status")[1]["assistant"]["job"], r["job"])
+        finally:
+            MA.auth.is_loopback = loop
+        self.a.set({"enabled": False})
+        self.assertIsNone(self.call("/api/status")[1]["assistant"])          # switched off: no mark
+
+
 class Http(_Assist):
     """Over the service: signed in, with the page's token; setting up only at the Mac."""
 
@@ -8262,6 +8341,107 @@ class Browser(unittest.TestCase):
                     b.close()
                 if not engines:
                     self.skipTest("kein Browser")
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_mark_beside_the_assistant(self):
+        """With the panel closed: beside "KI-Assistent" and on ✦ three dots while an answer is written, "!" while its card waits for
+        the click, a dot once it is there -- after a reload too; the assistant opened (✦, the menu entry), its conversation is on
+        screen and the mark goes. An answer the page no longer follows (another conversation opened) is followed from Kontor;
+        one stopped by you gets no dot, one seen at its end neither, and none stays under the lock."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asmark-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app, rights={"enter_values": True})
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        marks = "[...document.querySelectorAll('.asb')].map(d => d.parentElement.id + ':' + d.className.replace('asb ', '')).join()"
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(50)
+            self.fail("not reached: %s -- %s" % (js, pg.evaluate(marks)))
+
+        def shown(pg, kind, seconds=15.0):
+            until(pg, "%s === 'nav-assist:%s,assist-btn:%s'" % (marks, kind, kind), seconds)
+
+        def ask(pg, text):
+            pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
+            pg.fill("#as-in", text); pg.keyboard.press("Enter")
+            until(pg, "AS.busy && !!AS.job")
+            return pg.evaluate("AS.job")
+
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                pg.wait_for_selector("#shell:not(.hidden)"); pg.wait_for_timeout(500)
+                self.assertEqual(pg.evaluate(marks), "")
+                # written while the panel is closed: dots -- there: a dot, also after loading the page anew
+                ask(pg, "muse 3")
+                pg.evaluate("asShow(false)")
+                shown(pg, "working")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.asb')].map(d => d.getAttribute('aria-label') + '|' + d.title)"), ["Arbeitet an einer Antwort|Arbeitet an einer Antwort"] * 2)
+                shown(pg, "new", 20)
+                self.assertEqual(pg.evaluate("document.querySelector('#nav-assist .asb').title"), "Neue Antwort")
+                conv = pg.evaluate("AS.conv")
+                pg.reload(); pg.wait_for_selector("#shell:not(.hidden)")
+                shown(pg, "new")
+                pg.click("#assist-btn")                                            # opened: its conversation on screen -- seen
+                until(pg, "AS.conv === %s && AS.msgs.length >= 2 && asText(AS.msgs[AS.msgs.length - 1]) === 'Fertig.' && %s === ''" % (json.dumps(conv), marks))
+                pg.evaluate("asShow(false)"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(marks), "")
+                # another conversation opened while it runs: followed from Kontor (its state only) -- the menu entry leads to it
+                ask(pg, "muse 4")
+                pg.click(".as-new"); until(pg, "!AS.busy && AS.msgs.length === 0")
+                pg.evaluate("asShow(false)")
+                shown(pg, "working")
+                shown(pg, "new", 25)
+                pg.click("#nav-assist")
+                until(pg, "location.hash === '#assistant' && AS.conv === %s && AS.msgs.length >= 4 && %s === ''" % (json.dumps(conv), marks))
+                pg.goto(url + "#overview"); pg.wait_for_selector("#shell:not(.hidden)"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(marks), "")
+                # a card waits for the click: "!" -- answered with the conversation on screen, nothing new to see
+                ask(pg, 'call enter_balances {"account": "Depot", "values": [{"month": "2025-03", "amount": 98765.43}]}')
+                pg.evaluate("asShow(false)")
+                shown(pg, "asks")
+                self.assertEqual(pg.evaluate("document.querySelector('#assist-btn .asb').textContent + '|' + document.querySelector('#assist-btn .asb').title"), "!|Wartet auf deine Freigabe")
+                pg.evaluate("asShow(true)"); pg.click(".as-b-no")
+                until(pg, "!AS.busy")
+                pg.evaluate("asShow(false)"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(marks), "")
+                # stopped by you: no dot
+                ask(pg, "muse 6")
+                pg.evaluate("asShow(false)"); shown(pg, "working")
+                pg.evaluate("asStop()"); until(pg, "!AS.busy")
+                pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(marks), "")
+                # locked: none stays -- signed in again, the answer it saw running is there to see
+                ask(pg, "muse 2")
+                pg.evaluate("asShow(false)"); shown(pg, "working")
+                pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)")
+                self.assertEqual(pg.evaluate("document.querySelectorAll('.asb').length"), 0)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); pg.wait_for_selector("#shell:not(.hidden)")
+                shown(pg, "new", 20)
+                self.assertEqual(errors, [])
+                b.close()
         finally:
             L._open = orig
             app.assistant_stop(); srv.shutdown(); srv.server_close()

@@ -252,6 +252,15 @@ anhängen – nie löschen.
   Davor steht „Modell wird gestartet …“ – im Chat und im Kasten von „Kurz erklären“, auch wenn das Modell mitten in einer Antwort
   neu startet oder sein Prozess von selbst endete.
   (umgesetzt in 3.18.174)
+- **Assistent: sehen, dass er arbeitet, auch bei geschlossenem Fenster** (Nutzer, 2026-12-17): Ob der Assistent arbeitet, auf eine
+  Rückmeldung wartet oder eine Antwort geliefert hat, war nur mit offenem Seitenfenster oder auf seiner Seite zu sehen. Gewünscht
+  wie bei Claude: pulsierende Punkte, solange er arbeitet, ein fester Punkt, wenn eine Antwort da ist, ein eigenes Zeichen, wenn er
+  eine Rückmeldung braucht – in der Seitenleiste neben „KI-Assistent“. Umsetzung: dort und zusätzlich am ✦ oben (am iPhone und bei
+  schmalem Fenster ist die Seitenleiste zu); „!“ für eine Karte, die auf die Freigabe wartet (wie „!“ an Einstellungen für ein
+  Update, das die Freigabe braucht); der Punkt bleibt, bis die Unterhaltung der Antwort zu sehen war – ein Klick auf „KI-Assistent“
+  oder ✦ öffnet sie; keiner für eine selbst gestoppte Antwort oder für „Kurz erklären“ (steht am Mauszeiger). Jedes Gerät merkt
+  sich, was es gesehen hat (nur Nummern). Nicht gewählt: eine Zahl am App-Symbol (Dock) – die steht für wartende Auto-Buchungen.
+  (umgesetzt in 3.18.203)
 - **Assistent: wann eine Nachricht gesendet und wann sie gestoppt wurde** (Nutzer, 2026-12-14): Immer zu sehen, wann eine Frage
   gesendet wurde und wann ihre Antwort lief oder gestoppt wurde – mindestens über einen Rechtsklick auf die Nachricht. Umsetzung:
   Unter jeder Antwort ihre Zeit von der Frage bis zum Ende („heute 21:04–21:31“); eine gestoppte nennt dazu, nach wie langer Zeit

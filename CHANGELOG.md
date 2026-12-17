@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.203 (2026-12-17 17:59)
+- KI-Assistent: Zeichen neben „KI-Assistent“ und am ✦ – Punkte, solange er arbeitet, „!“, solange eine Karte auf Freigabe wartet, Punkt bei neuer Antwort
+
 ## 3.18.202 (2026-12-17 17:39)
 - KI-Assistent: Verläufe zeigen den Umfang jeder Unterhaltung – die Token, die das Modell in ihr geschrieben hat (Gedanken und Antworten, auch bei gestoppten Antworten; die laufende mit dem bisher Geschriebenen)
 

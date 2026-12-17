@@ -5515,6 +5515,8 @@ def make_handler(app: App):
             if path == "/api/status":
                 st = app.status(self._loopback(), frisch=q.get("fresh") == "1")
                 st["storage"]["damaged"] = app.set_aside()       # files that did not read at a sign-in and were set aside (App.unlock)
+                a = getattr(app, "_assistant", None)            # the mark beside "KI-Assistent": its last answer (never started: none)
+                st["assistant"] = a.activity() if a is not None and self._assistant_ok(s) and assistant_mod.settings(app.config)["enabled"] else None
                 if self._is_local(s):
                     st["read_only"], st["confirm"] = False, False
                 else:                                    # from another device: changes only from an added iPhone, each with Face ID (also in the demo)

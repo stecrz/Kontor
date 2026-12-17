@@ -1058,7 +1058,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1099,7 +1099,7 @@ function lockWipe() {
   freePlace(); mainSet(''); closeDrawer(); $('#drawer').innerHTML = ''; $('#assist').innerHTML = '';
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = '';
   { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
-  ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, ''));
+  ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove());
   [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer].forEach(x => clearTimeout(x)); [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
   const parts = wipeParts();
@@ -1751,6 +1751,7 @@ function statusMini() {
   if (m.gaps) h += `<div><a href="#settings/moneymoney">${t('depotstaende_pruefen')}</a></div>`;
   if (m.problem_text) h += `<div><a href="#settings/moneymoney" title="${esc(m.problem_text.text)}">${t('moneymoney_lief_kontor_konnte_nicht')}</a></div>`;
   $('#status-mini').innerHTML = h; spinKeep($('#status-mini'));
+  asBadge();
   const sb = $('#sync-btn');
   if (sb) {
     const busy = !!(st.service.running || SYNC.busy);
@@ -10709,6 +10710,89 @@ function asChrome() {
   if (!on && AS.open) AS.open = false;
   asLayout();
 }
+// The mark beside "KI-Assistent" (sidebar) and on ✦ (title bar): what the assistant does while its panel is closed -- three dots
+// while an answer is being written, "!" while its card waits for your click (changes, a search on the internet), a dot once an
+// answer is there that you have not seen (gone as soon as its conversation is on screen; one you stopped yourself gets none).
+// Known from the answer this page follows (asPoll), else from Kontor's status -- then followed every few seconds (asbWatch).
+// This device keeps which answer it saw running and which it saw at its end (numbers only): the mark outlasts a reload and the
+// lock, and a device that never saw the answer running gets none.
+const ASB = {job: '', conv: '', state: '', why: '', from: null, t: null};
+const ASB_RUN = ['working', 'asks'], ASB_END = ['done', 'error', 'stopped'];
+const ASB_QUIET = ['user', 'deleted', 'off'];          // stopped by you, its conversation deleted, the assistant switched off: nothing new to read
+const ASB_TIP = {working: 'ki_zeichen_arbeitet', asks: 'ki_zeichen_wartet', new: 'ki_zeichen_neu'};
+const asbGet = k => { try { return LS.get('kontor.as.' + k) || ''; } catch (e) { return ''; } };
+const asbSet = (k, v) => { try { if (asbGet(k) !== v) LS.set('kontor.as.' + k, v); } catch (e) { /* kept in this page only */ } };
+// what Kontor says of its last answer (the status, the watch) -- not while this page follows one itself (it knows it as it
+// happens), and an answer over stays over (a status asked for before its end, answered after it)
+function asbTake(o) {
+  if (AS.busy) return;
+  o = o || {};
+  if (o.job && o.job === ASB.job && ASB_END.includes(ASB.state) && !ASB_END.includes(o.state)) return;
+  Object.assign(ASB, {job: o.job || '', conv: o.conv || '', state: o.state || '', why: o.why || ''});
+}
+// an answer this page followed has ended (its last event, or Kontor no longer knows it)
+function asbEnded(job, m) {
+  if (!job || !ASB_END.includes(m.state)) return;
+  Object.assign(ASB, {job, conv: AS.conv, state: m.state, why: (m.meta || {}).why || ''});
+  asbSet('ran', job);
+}
+const asbShown = conv => (AS.open || S.tab === 'assistant') && !AS.list && !document.hidden && !!conv && AS.conv === conv;
+// what the mark shows now: "working", "asks", "new" or nothing -- an answer over is seen once its conversation is on screen
+function asbNow() {
+  if (!asOn()) return '';
+  const m = AS.busy ? [...AS.msgs].reverse().find(x => x.role === 'assistant') : null;
+  if (m && m.state === 'run') {          // the one this page follows: as it is (over -- its end told, its last look still on the way: asbEnded)
+    const asks = (m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask');
+    if (AS.job) { Object.assign(ASB, {job: AS.job, conv: AS.conv, state: asks ? 'asks' : 'working', why: ''}); asbSet('ran', AS.job); }          // (another conversation opened next: followed from here)
+    return asks ? 'asks' : 'working';
+  }
+  if (ASB_RUN.includes(ASB.state)) { if (ASB.job) asbSet('ran', ASB.job); return ASB.state; }
+  if (!ASB.job || !ASB_END.includes(ASB.state) || (ASB.state === 'stopped' && ASB_QUIET.includes(ASB.why))) return '';
+  if (asbGet('ran') !== ASB.job || asbGet('seen') === ASB.job) return '';
+  if (asbShown(ASB.conv)) { asbSet('seen', ASB.job); return ''; }
+  return 'new';
+}
+function asBadge() {
+  const st = S.STATUS;
+  if (st && st !== ASB.from) { ASB.from = st; asbTake(st.assistant); }          // (a status new since: what it says)
+  const k = asbNow(), tip = k ? t(ASB_TIP[k]) : '';
+  [$('#nav-assist'), $('#assist-btn')].forEach(el => {
+    if (!el) return;
+    let d = el.querySelector('.asb');
+    if (!k) { if (d) d.remove(); return; }
+    if (!d) { d = document.createElement('span'); d.setAttribute('role', 'img'); el.appendChild(d); }
+    if (!d.classList.contains(k)) { d.className = 'asb ' + k; d.innerHTML = k === 'working' ? '<i></i><i></i><i></i>' : k === 'asks' ? '!' : ''; }
+    if (d.title !== tip) { d.title = tip; d.setAttribute('aria-label', tip); }
+  });
+  asbWatch(k);
+}
+// an answer this page does not follow itself (asked from another device, the page loaded anew, another conversation on screen):
+// asked after every few seconds while it runs -- its state only, none of what it writes (Assistant.poll: "mark")
+function asbWatch(k) {
+  if (!ASB_RUN.includes(k) || AS.busy || !ASB.job || ASB.t || !S.csrf) return;
+  const me = ASB.t = {}, job = ASB.job;
+  (async () => {
+    try {
+      while (ASB.t === me && !AS.busy && ASB.job === job && ASB_RUN.includes(ASB.state) && asOn() && S.csrf) {
+        await new Promise(x => setTimeout(x, 2500));
+        if (ASB.t !== me || AS.busy) break;
+        let r = null;
+        try { r = await api('/api/assistant/poll?job=' + encodeURIComponent(job) + '&after=999999999'); } catch (e) { if (e.status === 401 || e.status === 403) break; }
+        if (ASB.t !== me) return;
+        if (r && r.gone) { asbTake({}); pollStatus().catch(() => {}); }          // (Kontor restarted, or another answer since: the status says which -- watched anew from there)
+        else if (r && r.mark) asbTake(r.mark);
+        asBadge();
+      }
+    } finally { if (ASB.t === me) ASB.t = null; }
+  })();
+}
+// the assistant opened (its panel, its page, the menu entry) while the mark shows: that answer's conversation on screen -- one
+// still running, or one there that you have not seen (asRejoin does the same for one running, when the panel opens)
+function asbOpen() {
+  if (!asbNow() || !ASB.conv || AS.conv === ASB.conv || AS.busy || AS.rejoin) return;
+  AS.rejoin = true;
+  asOpenChat(ASB.conv, true).finally(() => { AS.rejoin = false; asBadge(); });
+}
 function asLayout() {
   pageKeep();                     // where the page stands, before the panel docks or goes
   const page = S.tab === 'assistant' && asOn(), open = (AS.open && asOn()) || page, as = $('#assist');
@@ -10718,8 +10802,9 @@ function asLayout() {
   else { as.style.left = as.style.top = ''; }
   pageHandover();
   const opened = open && !AS_SHOWN; AS_SHOWN = open;          // (opened now -- the panel or its page --, not drawn anew while open)
-  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(opened); }
+  if (open) { if (!$('#as-body')) asDraw(); else { asHead(); asMicSync(); } asWarm(opened); if (opened) asbOpen(); }
   else asMicStop(false);          // the question field is gone (another page, switched off): a recording ends with it, unsent
+  asBadge();          // (its conversation on screen now: seen; switched off: gone)
 }
 // the speech model ready at once (Einstellungen -> KI-Assistent -> Diktieren): started as soon as the question field is on screen,
 // so that a dictation starts without waiting -- asked again at most every minute (it then stays as long as the model that answers).
@@ -11537,6 +11622,7 @@ const asReadUp = (b, el) => { for (; el && el !== b; el = el.parentElement) if (
   if (b.scrollTop > 0) { AS.follow = false; AS.up = performance.now(); } };
 const asFollowKeep = b => { AS.y = b.scrollTop; AS.max = b.scrollHeight - b.clientHeight; };          // a place Kontor set: not moved by hand
 function asMsgs(bottom) {
+  asBadge();
   const b = $('#as-body'); if (!b) return;
   const held = !bottom && !AS.list && AS.msgs.length ? asHeld(b) : null, top = held && held.getBoundingClientRect().top;
   if (bottom) AS.follow = true; else if (!AS.list) asFollowSeen(b);
@@ -11647,7 +11733,7 @@ async function asPoll(m, job, replay) {
   if (!AS.msgs.includes(m)) return;
   if (lost) { m.lost = true; if (AS.job === job) { AS.job = null; AS.busy = false; } asMsgs(); return; }          // (no end of its own: not "done")
   (m.parts || []).forEach(p => { if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // the answer is gone (Kontor restarted, no connection): nothing more is fetched
-  if (m.state === 'run') { m.state = gone ? 'stopped' : 'done'; if (gone) m.meta = {at: asNow().slice(0, 16), why: 'gone'}; }          // (gone: Kontor no longer knows it -- restarted meanwhile)
+  if (m.state === 'run') { m.state = gone ? 'stopped' : 'done'; if (gone) m.meta = {at: asNow().slice(0, 16), why: 'gone'}; asbEnded(job, m); }          // (gone: Kontor no longer knows it -- restarted meanwhile)
   if (AS.job === job) { AS.job = null; AS.busy = false; }
   asMsgs(); asLoad();
 }
@@ -11674,6 +11760,7 @@ function asEvent(m, ev, job, old) {
   else if (ev.type === 'done') { m.state = 'done'; m.meta = ev; if (AS.job === job) AS.busy = false; }          // the answer is there: the next question may come (Kontor may still note what was said -- that shows under the answer)
   else if (ev.type === 'stopped') { m.state = 'stopped'; m.meta = ev; }
   else if (ev.type === 'error') { m.state = 'error'; m.meta = {at: ev.at}; m.parts.push({k: 'err', text: ev.text || ''}); }
+  if (ev.type === 'done' || ev.type === 'stopped' || ev.type === 'error') asbEnded(job, m);
   if (ev.type === 'stopped' || ev.type === 'error') m.parts.forEach(p => { if (p.k === 'entry' && p.state === 'queued') p.state = 'declined'; else if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // never decided: nothing was made or fetched
 }
 // a value was entered (or taken back): the figures on the page follow
@@ -12234,6 +12321,7 @@ async function asDelChats(id) {
   if (AS.list) asHist(true);
 }
 $('#assist-btn').addEventListener('click', () => { if (S.tab !== 'assistant') asShow(!AS.open); });
+$('#nav-assist').addEventListener('click', () => asbOpen());          // (the mark beside it: its answer on the page it opens)
 $('#assist').addEventListener('click', async e => {
   const b = e.target.closest('button, a'); if (!b) return;
   if (b.classList.contains('as-file-go')) return;          // a file given: opened (or downloaded) as the link says

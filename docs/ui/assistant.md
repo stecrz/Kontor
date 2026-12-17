@@ -9,6 +9,10 @@ Neue Unterhaltung, wider/narrower, close. Below the answers: the question field 
 "Seite · Stelle"), attached files (in a question sent: a click on the name opens the file again from Kontor's memory – PDF, picture, CSV in a window of its own, Excel as a download – while Kontor still holds it for this conversation; before sending and in a reopened saved conversation only the name), + for files, the microphone (with a dictation model) and send/stop. An empty conversation shows
 what is open (as on the overview) and example questions. What the model says about money it reads from Kontor; it can be wrong –
 the page it points to is the reference.
+The mark beside "KI-Assistent" in the menu and on ✦ (also with the window closed): three dots while an answer is being written,
+"!" while its card waits for the user's click (changes, a search on the internet), a dot when an answer is there that has not
+been seen on this device – a click on "KI-Assistent" or ✦ opens its conversation and the dot goes; none for an answer the user
+stopped. A quick explanation (right click) never shows there.
 
 ## assistant.chart — Diagramm im Chat
 A chart Kontor draws in the conversation from its own figures – the same data as Bilanz and Cashflow; the model only chose what to
