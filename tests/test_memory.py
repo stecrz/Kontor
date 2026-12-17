@@ -2453,7 +2453,7 @@ class HelpAndTransactions(_Assist):
         def counted():
             runs.append(self.a._indexing)
             return orig()
-        # (the pause after each batch -- twice its time -- is not what is tested here: a moment, so a slow machine is no matter)
+        # (the pause after each batch -- twice its time -- is not what is tested here: a moment)
         with mock.patch.object(self.a, "_embed", held), mock.patch.object(self.a, "index_notes", counted), \
                 mock.patch.object(self.a, "_index_rest", lambda took, left, worked: (0.01, 0.0, False)):
             self.a.index_notes()
@@ -2464,9 +2464,11 @@ class HelpAndTransactions(_Assist):
             self.assertTrue(self.a._indexing)
             go.set()
             t0 = time.time()
+            # a new run only while something is still missing: begun after each wait, the loop saw that run going and waited
+            # again -- runs one after the other, ended only by chance (on GitHub not within 30 s)
             while self.a._indexing or self.a._index_again or any(self.a.tx_vecs.missing(key, self.a._tx_texts())[:1]):
                 self.assertLess(time.time() - t0, 30); time.sleep(0.05)
-                if not self.a._indexing and not self.a._index_again:
+                if not self.a._indexing and not self.a._index_again and any(self.a.tx_vecs.missing(key, self.a._tx_texts())[:1]):
                     self.a.index_notes()                                              # (what a run left for another one)
         self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
         self.assertIs(self.a.settings()["meaning_paused"], False)

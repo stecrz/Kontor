@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.199 (2026-12-17 17:09)
+- Entwicklung: Test zum Fortsetzen der Bedeutungssuche endet zuverlässig
+
 ## 3.18.198 (2026-12-17 16:54)
 - Entwicklung: Nachtlauf – Sparen je Bank als eigener Lauf
 
