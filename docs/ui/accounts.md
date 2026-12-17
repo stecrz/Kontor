@@ -317,7 +317,11 @@ payment only possibly: then both are possible). Each pair is one row (accounts.r
 ### accounts.rules.mirrors.row — Kontenspiegel-Zeile
 One pair of the account mirror: account A ⇄ account B (each chosen by area, then account), "Buchen ab" (a day, or "alles" = every
 booking of both), and its state: "in beide Richtungen" or "nur in <Konto> (das andere ist ein Bankkonto)", "N gespiegelt" (pairs
-already matched), then "✓ aktuell" or "N Buchungen offen" (what is still to mirror, waiting or to check; how: accounts.rules.mirrors).
+already matched), then "✓ aktuell" or "N Buchungen offen" (what is still to mirror, waiting or to check; how: accounts.rules.mirrors);
+"Kontostände X € auseinander" (both ways only): the two balances in MoneyMoney, without value adjustments and with everything
+still to mirror counted as booked (proposed, waiting, left for approval), do not add up to nothing – e.g. a start balance or a
+booking before "Buchen ab" on one side only, or a mirrored booking turned down; a warning below names the two accounts and the
+difference (not where a booking is already named twice, gone or changed).
 
 ## accounts.tax — Steuer
 The basis of the tax overview (page Steuer), for all areas:

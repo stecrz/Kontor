@@ -1441,6 +1441,14 @@ anhängen – nie löschen.
   Gesellschaft ist eine zugeklappte Zeile wie ein Darlehen – Name, Anteil, → Beteiligungskonto, rechts „✓ aktuell“ bzw. „N Buchungen
   offen“; ein Klick klappt die Felder auf, und so bleibt sie, wenn die Seite neu gezeichnet wird. Ersetzt die Karte, in der alles
   offen stand. (umgesetzt in 3.18.189)
+- **Kontenspiegel: Kontostände prüfen** (Nutzer, 2026-12-17 – „wenn Konten gespiegelt werden, sollte ja auch der Kontostand gleich
+  sein“): Ein Spiegel in beide Richtungen meldet, wenn sich die beiden Kontostände in MoneyMoney nicht zu null ergänzen – mit beiden
+  Konten und dem Unterschied auf den Cent, unter „Auto-Buchungen“ und an der Zeile des Spiegels. Daraus abgeleitet, ohne eigene
+  Entscheidung des Nutzers: Was noch zu spiegeln ist (vorgeschlagen, wartend, aus dieser Freigabe genommen, älter und ihm überlassen),
+  zählt als gebucht; Wertanpassungen einer Beteiligung zählen nicht; eine abgelehnte Spiegelbuchung („Nicht buchen“) erklärt keinen
+  Unterschied – sie lässt die Stände auseinander, das wird gesagt; mit einem Bankkonto auf einer Seite (nur in eine Richtung) kein
+  Vergleich, denn sein Stand enthält, was vor der ersten gelesenen Buchung lag; ist eine Buchung schon als doppelt, verschwunden
+  oder geändert genannt, nicht noch einmal als Unterschied. (umgesetzt in 3.18.197)
 - **Bilanz, Cashflow, Planung: der laufende Monat trägt seinen Stand im Kopf** (Nutzer, 2026-12-17): Über dem laufenden Monat stand
   nur „Dez 26“ – missverständlich, ob Planwerte darin sind. Gewünscht: das Datum, mindestens als Tooltip, besser im Kopf, kurz
   (tt.mm.jj). Umgesetzt: der Kopf zeigt statt des Monats den Tag (etwa „17.12.26“), der Tooltip „Ist bis 17.12.26 (Stand der Daten

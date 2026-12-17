@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.197 (2026-12-17 16:47)
+- Kontenspiegel: Hinweis, wenn sich die beiden Kontostände nicht zu null ergänzen – mit dem Unterschied auf den Cent; was noch zu spiegeln ist, zählt mit
+
 ## 3.18.196 (2026-12-17 16:37)
 - Konten & Regeln: Empfohlene Kategorien raten je Anlage zu einer Unterkategorie unter Sparen & Anlegen (je Depot, je Rentenversicherung)
 - Hilfe: Mehrere Anlagen – je Anlage eine Kategorie mit ihrem Zielkonto

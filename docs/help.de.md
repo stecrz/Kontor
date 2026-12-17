@@ -695,6 +695,8 @@ Gespiegelt wird ab dem „Buchen ab“ des Spiegels; was vor der letzten Prüfun
 
 Buchungen, die du auf beiden Seiten von Hand angelegt hast (gleicher Tag, gleicher Betrag, umgekehrtes Vorzeichen), gelten als Paar und werden nicht doppelt angelegt – an verschiedenen Tagen auch, wenn jede auf dem Tag ihres Bankkontos steht, an dem diese Überweisung ab- bzw. einging. Liegt das Gegenstück sonst einige Tage daneben (gleicher Betrag, bis zu einem Monat), schlägt Kontor die Spiegelbuchung mit dem Hinweis „prüfen“ vor und nennt das Gegenstück: Sie ist anfangs abgewählt und wird nie von selbst gebucht – ist es dasselbe, verwirft ✕ beide Seiten auf einmal. Bekommt ein Original in MoneyMoney eine neue Nummer (gelöscht und neu erfasst), zählt seine gespiegelte Buchung weiter, solange Betrag und Tag gleich sind; hast du die gespiegelte Buchung verschoben, auch bis zu drei Tage daneben (mit Hinweis). So spiegelt Kontor nichts doppelt.
 
+**Kontostände**: In beide Richtungen gespiegelt, ergänzen sich die zwei Stände zu null (ohne Wertanpassungen; was noch zu spiegeln ist, zählt mit). Weichen sie ab – etwa durch einen Anfangsbestand nur auf einer Seite oder eine Ablehnung mit ✕ –, nennt Kontor den Unterschied; ausgleichen musst du ihn selbst.
+
 Ändern oder löschen kann Kontor nichts: Fehlt das Original einer gespiegelten Buchung oder hat es einen anderen Betrag oder Tag, meldet Kontor das unter „Auto-Buchungen“, und du korrigierst sie selbst; löschst du eine gespiegelte Buchung, schlägt Kontor sie wieder vor – willst du sie nicht, „Nicht buchen“.
 
 <a id="rules-back"></a>

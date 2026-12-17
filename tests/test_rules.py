@@ -34,6 +34,16 @@ def make_ledger(balances, txs):
     return Ledger(accounts_from_export(F.accounts_raw(balances)), tx_from_export(txs))
 
 
+def booked_ledger(txs):
+    """A ledger whose offline accounts hold only the bookings given: each one's balance is the sum of them, as MoneyMoney shows
+    it -- what an account mirror compares (the fixture's own balances would differ by what was never booked)."""
+    led = make_ledger({}, txs)
+    for a in led.accounts.values():
+        if a.offline and not a.group:
+            a.balance = round(sum(t.amount for t in led.transactions(a.uuid, booked_only=False)), 2)
+    return led
+
+
 class TreeTests(unittest.TestCase):
     def test_tree_and_paths(self):
         led = make_ledger({}, [])
@@ -1722,7 +1732,7 @@ class TwiceTests(unittest.TestCase):
     def test_mirrored_booking_twice(self):
         cfg = company_cfg(companies=[{"area": "b"}], account_mirrors=[
             {"a": F.uid("priv.bet.gb") + " | Beteiligung an Beta GbR", "b": F.uid("gb.kap.a") + " | Kapitalkonto A", "from_date": "all"}])
-        led = make_ledger({}, [F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage"), F.tx("gb.kap.a", date(2026, 10, 1), -70.0, "Ich", "Nachschuss")])
+        led = booked_ledger([F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage"), F.tx("gb.kap.a", date(2026, 10, 1), -70.0, "Ich", "Nachschuss")])
         res = plan_all(led, cfg, self.today)
         real = led.without_planned(keep=[p.key for p in res.proposals])
         ok = plan_all(real.fork(), cfg, self.today)
@@ -1851,7 +1861,7 @@ class MirrorTests(unittest.TestCase):
         txs = [F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage"), F.tx("priv.bet.gb", date(2026, 10, 2), 1200.0, "Beta GbR", "Entnahme"),
                F.tx("gb.kap.a", date(2026, 10, 1), 1000.0, "Ich", "Entnahme Okt"), F.tx("priv.bet.gb", date(2026, 10, 1), -1000.0, "Beta GbR", "von Hand"),
                F.tx("gb.kap.a", date(2026, 10, 20), 70.0, "Ich", "Gebühr"), F.tx("priv.bet.gb", date(2026, 10, 21), -70.0, "Beta GbR", "einen Tag später")]
-        led = make_ledger({}, txs)
+        led = booked_ledger(txs)
         res = plan_all(led, self.cfg(), self.today)
         got = sorted((p.account_uuid, p.booking_date, p.amount) for p in res.proposals)
         self.assertEqual(got, sorted([(F.uid("gb.kap.a"), date(2026, 10, 2), -1200.0), (F.uid("priv.bet.gb"), date(2026, 9, 1), 5000.0),
@@ -1871,7 +1881,7 @@ class MirrorTests(unittest.TestCase):
         txs = [F.tx("priv.bet.gb", date(2026, 9, 29), 3000.0, "Beta GbR", "Einlage von Hand"), F.tx("gb.kap.a", date(2026, 10, 2), -3000.0, "Ich", "Eingang +3 Tage"),
                F.tx("priv.bet.gb", date(2026, 8, 1), 800.0, "Beta GbR", "Einlage"), F.tx("gb.kap.a", date(2026, 9, 20), -800.0, "Ich", "50 Tage später"),
                F.tx("priv.bet.gb", date(2026, 10, 25), 250.0, "Beta GbR", "ohne Gegenstück")]
-        led = make_ledger({}, txs)
+        led = booked_ledger(txs)
         res = plan_all(led, self.cfg(), self.today)
         by = {(p.account_uuid, p.booking_date, p.amount): p for p in res.proposals}
         a, b = by[(F.uid("gb.kap.a"), date(2026, 9, 29), -3000.0)], by[(F.uid("priv.bet.gb"), date(2026, 10, 2), 3000.0)]
@@ -1890,18 +1900,18 @@ class MirrorTests(unittest.TestCase):
         (it must not swallow a new one)."""
         cfg = self.cfg()
         orig = F.tx("priv.bet.gb", date(2026, 9, 29), 3000.0, "Beta GbR", "Einlage von Hand")
-        first = plan_all(make_ledger({}, [orig]), cfg, self.today)
+        first = plan_all(booked_ledger([orig]), cfg, self.today)
         mirrored = F.tx("gb.kap.a", date(2026, 9, 29), -3000.0, "Ich", first.proposals[0].purpose)          # Kontor mirrored: GbR −3000 on 29.09.
-        again = plan_all(make_ledger({}, [orig, mirrored, F.tx("gb.kap.a", date(2026, 10, 2), -3000.0, "Ich", "Eingang von Hand")]), cfg, self.today)
+        again = plan_all(booked_ledger([orig, mirrored, F.tx("gb.kap.a", date(2026, 10, 2), -3000.0, "Ich", "Eingang von Hand")]), cfg, self.today)
         p = [x for x in again.proposals if x.kind == "mirror"]
         self.assertEqual([(x.account_uuid, x.booking_date, x.amount) for x in p], [(F.uid("priv.bet.gb"), date(2026, 10, 2), 3000.0)])
         self.assertIn("29.09.2026", p[0].note); self.assertTrue(any("zu viel" in w or "too many" in w for w in again.warnings))
         # turned down: the 500 of 21.09. and 01.10. (10 days apart) were not mirrored; a new 500 on 04.10. is mirrored all the same
         old = [F.tx("priv.bet.gb", date(2026, 9, 21), 500.0, "Beta GbR", "alt"), F.tx("gb.kap.a", date(2026, 10, 1), -500.0, "Ich", "alt")]
-        refuse = plan_all(make_ledger({}, old), cfg, self.today).proposals
+        refuse = plan_all(booked_ledger(old), cfg, self.today).proposals
         self.assertEqual(len(refuse), 2); self.assertTrue(all(x.note for x in refuse))
         cfg2 = dict(cfg, not_book=[{"key": x.key} for x in refuse])
-        res = plan_all(make_ledger({}, old + [F.tx("priv.bet.gb", date(2026, 10, 4), 500.0, "Beta GbR", "neu")]), cfg2, self.today, set(x.key for x in refuse))
+        res = plan_all(booked_ledger(old + [F.tx("priv.bet.gb", date(2026, 10, 4), 500.0, "Beta GbR", "neu")]), cfg2, self.today, set(x.key for x in refuse))
         self.assertEqual([(x.booking_date, x.amount) for x in res.proposals if x.kind == "mirror"], [(date(2026, 10, 4), -500.0)])
         self.assertFalse(res.proposals[0].note)                  # what you turned down is no counterpart (it would hold the new one back)
 
@@ -1920,30 +1930,30 @@ class MirrorTests(unittest.TestCase):
         receive from yours (no IBAN naming it) and a booking without a payment behind it: on its own day, as before."""
         mirrored = lambda res: [(p.account_uuid, p.booking_date, p.amount, p.retro) for p in res.proposals if p.kind == "mirror"]
         mine = F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage von Hand")
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine]), self.cfg(), self.today)
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine]), self.cfg(), self.today)
         self.assertEqual(mirrored(res), [(F.uid("gb.kap.a"), date(2026, 10, 2), -4000.0, False)])
         self.assertEqual(res.warnings, [])
         # booked by hand in the company (on the day it came in): into your stake on the day it left your Giro
         theirs = F.tx("gb.kap.a", date(2026, 10, 2), -4000.0, "Ich", "Einlage von Hand")
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [theirs]), self.cfg(), self.today)
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [theirs]), self.cfg(), self.today)
         self.assertEqual(mirrored(res), [(F.uid("priv.bet.gb"), date(2026, 9, 30), 4000.0, False)])
         # a withdrawal: out of the company on 30.10., on your Giro on 03.11.; booked against the capital account on its day
         back = F.tx("gb.kap.a", date(2026, 10, 30), 1500.0, "Ich", "Entnahme von Hand")
-        res = plan_all(make_ledger({}, self.paid(date(2026, 10, 30), date(2026, 11, 3), 1500.0, inward=False) + [back]), self.cfg(), self.today)
+        res = plan_all(booked_ledger(self.paid(date(2026, 10, 30), date(2026, 11, 3), 1500.0, inward=False) + [back]), self.cfg(), self.today)
         self.assertEqual(mirrored(res), [(F.uid("priv.bet.gb"), date(2026, 11, 3), -1500.0, False)])
         # the credit from elsewhere (no IBAN naming the other account) or no payment behind the booking: its own day
         foreign = [F.tx("priv.giro", date(2026, 9, 30), -4000.0, "Beta GbR", "Einlage", "", F.SELLER_IBAN),
                    F.tx("gb.kk", date(2026, 10, 2), 4000.0, "Ich", "Einlage", "", F.SELLER_IBAN)]
         for txs in (foreign, []):
-            res = plan_all(make_ledger({}, txs + [mine]), self.cfg(), self.today)
+            res = plan_all(booked_ledger(txs + [mine]), self.cfg(), self.today)
             self.assertEqual(mirrored(res), [(F.uid("gb.kap.a"), date(2026, 9, 30), -4000.0, False)])
             self.assertEqual(res.warnings, [])
         # booked: nothing again, no note -- also a booking mirrored on the original's day before (as Kontor did up to now);
         # moved to any other day: a note to adjust it
         for day, note in ((date(2026, 10, 2), False), (date(2026, 9, 30), False), (date(2026, 10, 5), True)):
-            p = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine]), self.cfg(), self.today).proposals[0]
+            p = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine]), self.cfg(), self.today).proposals[0]
             done = F.tx("gb.kap.a", day, p.amount, p.payee, p.purpose)
-            again = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, done]), self.cfg(), self.today)
+            again = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, done]), self.cfg(), self.today)
             self.assertEqual(again.proposals, [], day)
             self.assertEqual(any("passt nicht mehr" in w for w in again.warnings), note, (day, again.warnings))
 
@@ -1952,7 +1962,7 @@ class MirrorTests(unittest.TestCase):
         the waiting is a note, up to five days after the payment (over Easter it takes that long); then on the original's day,
         as before. Booking fully automatically, it is booked as soon as its credit is new, though the original is older."""
         mine = F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage von Hand")
-        led = lambda credit: make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2) if credit else None) + [mine])
+        led = lambda credit: booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2) if credit else None) + [mine])
         for today in (date(2026, 9, 30), date(2026, 10, 3), date(2026, 10, 5)):
             res = plan_all(led(False), self.cfg(), today)
             self.assertEqual([p for p in res.proposals if p.kind == "mirror"], [], today)
@@ -1965,18 +1975,18 @@ class MirrorTests(unittest.TestCase):
         first = self.paid(date(2026, 9, 30), None) + [mine]
         credit = F.tx("gb.kk", date(2026, 10, 2), 4000.0, "Ich", "Einlage", "", self.GIRO)          # came last: the highest number
         before = Seen(max(t["id"] for t in first), date(2026, 10, 1))
-        res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=before, auto=True)
+        res = plan_all(booked_ledger(first + [credit]), self.cfg(), date(2026, 10, 3), seen=before, auto=True)
         self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 10, 2), False)])
         # ... both there at the last check: older, it waits for you
-        res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2)))
+        res = plan_all(booked_ledger(first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2)))
         self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 10, 2), True)])
         # ... unless it waited at that check (kept with the mark: what came since may have made its wait shorter) -- booked on
         # its own; the mark as kept, an older one without what waited (none), one unreadable (none: older, left to you)
         mkey = bkey(F.uid("gb.kap.a"), MIRROR_TAG + str(mine["id"]))         # (its mirrored booking: this mirror's -- not another's)
-        res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2), [mkey]), auto=True)
+        res = plan_all(booked_ledger(first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2), [mkey]), auto=True)
         self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 10, 2), False)])
-        led, d = make_ledger({}, first), date(2026, 10, 3)
-        res = plan_all(make_ledger({}, first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2), [mkey + "x"]), auto=True)
+        led, d = booked_ledger(first), date(2026, 10, 3)
+        res = plan_all(booked_ledger(first + [credit]), self.cfg(), date(2026, 10, 3), seen=Seen(credit["id"], date(2026, 10, 2), [mkey + "x"]), auto=True)
         self.assertEqual([p for p in res.proposals if p.kind == "mirror"], [])                 # (another's waiting: not this one's)
         self.assertEqual(Seen.from_state(Seen(7, date(2026, 10, 2), ["b|#kontor-gk-5", "a|#kontor-gk-3"]).dump(), led, d).waited, {"a|#kontor-gk-3", "b|#kontor-gk-5"})
         self.assertEqual(Seen(7, date(2026, 10, 2), ["b", "a"]).dump(), {"id": 7, "tag": "2026-10-02", "waited": ["a", "b"]})
@@ -1992,15 +2002,15 @@ class MirrorTests(unittest.TestCase):
         two ends of one transfer -- a pair, nothing proposed, nothing to check. Without the transfer behind them (or with one of
         another amount) the two stay what they were: proposals that name each other."""
         hand = [F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage von Hand"), F.tx("gb.kap.a", date(2026, 10, 2), -4000.0, "Ich", "Eingang von Hand")]
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + hand), self.cfg(), self.today)
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + hand), self.cfg(), self.today)
         self.assertEqual(res.proposals, []); self.assertEqual(res.warnings, [])
         self.assertEqual((res.preview[0]["paare"], res.preview[0]["mirrored"]), (1, 1))
         for txs in ([], self.paid(date(2026, 9, 30), date(2026, 10, 2), 3999.0)):
-            res = plan_all(make_ledger({}, txs + hand), self.cfg(), self.today)
+            res = plan_all(booked_ledger(txs + hand), self.cfg(), self.today)
             self.assertEqual(len(res.proposals), 2); self.assertTrue(all(p.note for p in res.proposals))
         # two such transfers of one amount a week apart, each booked on both sides: each end with its own
         hand2 = [F.tx("priv.bet.gb", date(2026, 10, 7), 4000.0, "Beta GbR", "zweite"), F.tx("gb.kap.a", date(2026, 10, 8), -4000.0, "Ich", "zweite")]
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + self.paid(date(2026, 10, 7), date(2026, 10, 8)) + hand + hand2),
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + self.paid(date(2026, 10, 7), date(2026, 10, 8)) + hand + hand2),
                        self.cfg(), self.today)
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["paare"], 2)
 
@@ -2013,50 +2023,50 @@ class MirrorTests(unittest.TestCase):
         there and the debit missing."""
         mine = F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage von Hand")
         theirs = F.tx("gb.kap.a", date(2026, 10, 1), -4000.0, "Ich", "von Hand, vor dem Eingang")
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), self.cfg(), date(2026, 10, 1))
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs]), self.cfg(), date(2026, 10, 1))
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["waiting"], 2)
         self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.warnings))
         # ... only the counterpart (each the other's nearest): another booking of that amount further away is proposed to check
         far = F.tx("gb.kap.a", date(2026, 9, 15), -4000.0, "Ich", "etwas anderes")
         for back in ("all", ""):
-            res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs, far]), self.cfg(back), date(2026, 10, 1))
+            res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs, far]), self.cfg(back), date(2026, 10, 1))
             self.assertEqual([(p.booking_date, bool(p.note)) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 15), True)], back)
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), self.cfg(), date(2026, 10, 2))
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), self.cfg(), date(2026, 10, 2))
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["paare"], 1)
         # ... also where the one that waits lies before "Buchen ab" (not mirrored itself): once the credit is there, the two are
         # a pair -- mirrored meanwhile, the amount would be there twice; with no credit by the end of the waiting, proposed to
         # check (night of 3.18.97) -- on the day the money left your Giro (counted as arrived)
         late = self.cfg("2026-10-01")
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 1))
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 1))
         self.assertEqual((res.proposals, res.preview[0]["waiting"]), ([], 1))
         self.assertIn("wartet mit der Buchung vom 30.09.2026 auf deren Überweisung, längstens bis 05.10.2026", " ".join(res.warnings))
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), late, date(2026, 10, 2))
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), date(2026, 10, 2)) + [mine, theirs]), late, date(2026, 10, 2))
         self.assertEqual((res.proposals, res.preview[0]["paare"]), ([], 1))
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 6))
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, theirs]), late, date(2026, 10, 6))
         self.assertEqual([(p.account_uuid, p.booking_date, p.amount, bool(p.note)) for p in res.proposals], [(F.uid("priv.bet.gb"), date(2026, 9, 30), 4000.0, True)])
         # ... not where the booking by hand is on a bank account (a mirror into one side only): it is never one end of such a
         # pair -- waiting would only put it off (proposed at once, its counterpart named)
         bank = self.cfg("all", source="gb.kk")
         other = F.tx("gb.kk", date(2026, 10, 1), -4000.0, "Ich", "etwas")
-        res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine, other]), bank, date(2026, 10, 1))
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine, other]), bank, date(2026, 10, 1))
         self.assertEqual([(p.account_uuid, p.booking_date, p.amount, bool(p.note)) for p in res.proposals], [(F.uid("priv.bet.gb"), date(2026, 10, 1), 4000.0, True)])
         self.assertEqual(res.preview[0]["waiting"], 0)
         # (2) the last check on 05.10. (still waiting), now 06.10.: new -- booked fully automatically, as before at once
         for back in ("all", ""):
-            ledger = make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine])
+            ledger = booked_ledger(self.paid(date(2026, 9, 30), None) + [mine])
             top = max(t.id for t in ledger.txs)
             res = plan_all(ledger, self.cfg(back), date(2026, 10, 6), seen=Seen(top, date(2026, 10, 5)), auto=True)
             self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), False)], back)
             # the check before was after it: it waits for you (an older one, as every older booking)
-            res = plan_all(make_ledger({}, self.paid(date(2026, 9, 30), None) + [mine]), self.cfg(), date(2026, 10, 8), seen=Seen(top, date(2026, 10, 7)))
+            res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine]), self.cfg(), date(2026, 10, 8), seen=Seen(top, date(2026, 10, 7)))
             self.assertEqual([(p.booking_date, p.retro) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), True)])
         # (3) the debit still pending (vorgemerkt) in MoneyMoney
         pend = [F.tx("priv.giro", date(2026, 9, 30), -4000.0, "Beta GbR", "Einlage", "", self.KK, booked=False)]
-        res = plan_all(make_ledger({}, pend + [mine]), self.cfg(), date(2026, 10, 1))
+        res = plan_all(booked_ledger(pend + [mine]), self.cfg(), date(2026, 10, 1))
         self.assertEqual(res.proposals, []); self.assertEqual(res.preview[0]["waiting"], 1)
         # (8) the credit in the company there, booked against the capital account, your debit missing: it waits as well
         credit = [F.tx("gb.kk", date(2026, 10, 2), 4000.0, "Ich", "Einlage", "", self.GIRO)]
-        res = plan_all(make_ledger({}, credit + [F.tx("gb.kap.a", date(2026, 10, 2), -4000.0, "Ich", "von Hand")]), self.cfg(), date(2026, 10, 3))
+        res = plan_all(booked_ledger(credit + [F.tx("gb.kap.a", date(2026, 10, 2), -4000.0, "Ich", "von Hand")]), self.cfg(), date(2026, 10, 3))
         self.assertEqual(res.proposals, [])
         # (the text: not "until the transfer is on the other bank account" -- also where the credit is there and the payment
         # missing, or another one's end may decide; after that day, what the bank data give -- the original's day or a question)
@@ -2070,18 +2080,18 @@ class MirrorTests(unittest.TestCase):
         (7) A mirror within one area: a transfer between your own accounts is no payment between areas -- as before."""
         two = self.paid(date(2026, 9, 25), date(2026, 9, 29)) + self.paid(date(2026, 9, 29), date(2026, 10, 2))
         hand = [F.tx("priv.bet.gb", date(2026, 9, 25), 4000.0, "Beta GbR", "erste"), F.tx("priv.bet.gb", date(2026, 9, 29), 4000.0, "Beta GbR", "zweite")]
-        res = plan_all(make_ledger({}, two + hand), self.cfg(), self.today)
+        res = plan_all(booked_ledger(two + hand), self.cfg(), self.today)
         self.assertEqual(sorted(p.booking_date for p in res.proposals if p.kind == "mirror"), [date(2026, 9, 29), date(2026, 10, 2)])
         # ... with only the first credit there (01.10.): it is the first payment's -- the second waits for its own
-        res = plan_all(make_ledger({}, two[:3] + hand), self.cfg(), date(2026, 10, 1))
+        res = plan_all(booked_ledger(two[:3] + hand), self.cfg(), date(2026, 10, 1))
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 29), -4000.0)])
         self.assertEqual(res.preview[0]["waiting"], 1)
         # (6) the old one mirrored on its day; the new one, on 03.10., belongs to the transfer of 29.09./02.10.
         old = F.tx("priv.bet.gb", date(2026, 9, 25), 4000.0, "Beta GbR", "Sacheinlage")
-        first = plan_all(make_ledger({}, [old]), self.cfg(), self.today).proposals[0]
+        first = plan_all(booked_ledger([old]), self.cfg(), self.today).proposals[0]
         done = F.tx("gb.kap.a", first.booking_date, first.amount, first.payee, first.purpose)
         new = F.tx("priv.bet.gb", date(2026, 10, 3), 4000.0, "Beta GbR", "Einlage")
-        res = plan_all(make_ledger({}, [old, done, new] + self.paid(date(2026, 9, 29), date(2026, 10, 2))), self.cfg(), self.today)
+        res = plan_all(booked_ledger([old, done, new] + self.paid(date(2026, 9, 29), date(2026, 10, 2))), self.cfg(), self.today)
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 10, 2), -4000.0)])
         self.assertEqual(res.warnings, [])
         # (7) your stake and your property mirrored (both private), Giro -> Broker in between: on the original's day, no waiting
@@ -2090,7 +2100,7 @@ class MirrorTests(unittest.TestCase):
         for credit in (True, False):
             txs = [F.tx("priv.giro", date(2026, 9, 30), -4000.0, "Ich", "Umbuchung", "", broker), F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "x", "y")]
             txs += [F.tx("priv.tr", date(2026, 10, 2), 4000.0, "Ich", "Umbuchung", "", self.GIRO)] if credit else []
-            res = plan_all(make_ledger({}, txs), cfg, date(2026, 10, 1))
+            res = plan_all(booked_ledger(txs), cfg, date(2026, 10, 1))
             self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), -4000.0)], credit)
             self.assertEqual(res.warnings, [], credit)
 
@@ -2101,9 +2111,9 @@ class MirrorTests(unittest.TestCase):
         mine = F.tx("priv.bet.gb", date(2026, 9, 25), 4000.0, "Beta GbR", "Einlage von Hand")
         stranger = F.tx("gb.kk", date(2026, 9, 27), 4000.0, "Fremde GmbH", "Rechnung 17")
         own = self.paid(date(2026, 9, 25), date(2026, 9, 30))
-        res = plan_all(make_ledger({}, own + [stranger, mine]), self.cfg(), self.today)
+        res = plan_all(booked_ledger(own + [stranger, mine]), self.cfg(), self.today)
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 30), -4000.0)])
-        res = plan_all(make_ledger({}, own[:1] + [stranger, mine]), self.cfg(), self.today)
+        res = plan_all(booked_ledger(own[:1] + [stranger, mine]), self.cfg(), self.today)
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 27), -4000.0)])
 
     def test_what_a_plan_books_holds_the_rest_to_it(self):
@@ -2117,12 +2127,12 @@ class MirrorTests(unittest.TestCase):
             txs += [F.tx("priv.tr", d, -1500.0, "Beta GbR", "Einlage", "", self.KK), F.tx("priv.bet.gb", d, 1500.0, "Beta GbR", "Einlage %d.%d." % (d.day, d.month))]
         txs += [F.tx("gb.kk", date(2026, 9, 30), 1500.0, "Ich", "Einlage", "", F.SELLER_IBAN), F.tx("gb.kk", date(2026, 10, 1), 1500.0, "Ich", "Einlage")]
         mirrored = lambda res: sorted((p.purpose.split(" · ")[0], p.booking_date, p.note) for p in res.proposals if p.kind == "mirror")
-        res = plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 8))
+        res = plan_all(booked_ledger(txs), self.cfg(), date(2026, 10, 8))
         self.assertEqual(mirrored(res), [("Einlage 2.10.", date(2026, 10, 1), ""), ("Einlage 24.9.", date(2026, 9, 22), ""), ("Einlage 26.9.", date(2026, 9, 30), "")])
         self.assertEqual(res.preview[0]["waiting"], 1)
         with mock.patch("rules.MIRROR_ROUNDS", 1):          # (planned once, as before: the third waited a run longer)
-            self.assertEqual(plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 8)).preview[0]["waiting"], 2)
-        res = plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 10))
+            self.assertEqual(plan_all(booked_ledger(txs), self.cfg(), date(2026, 10, 8)).preview[0]["waiting"], 2)
+        res = plan_all(booked_ledger(txs), self.cfg(), date(2026, 10, 10))
         self.assertEqual(mirrored(res)[-1], ("Einlage 4.10.", date(2026, 10, 4), ""))
         self.assertEqual(res.preview[0]["waiting"], 0)
 
@@ -2137,10 +2147,10 @@ class MirrorTests(unittest.TestCase):
                F.tx("priv.giro", date(2026, 9, 29), -1500.0, "Beta GbR", "Einlage"), F.tx("priv.bet.gb", date(2026, 10, 1), 1500.0, "Beta GbR", "Einlage zwei"),
                F.tx("gb.kk", date(2026, 10, 2), 1500.0, "Ich", "Einlage", "", "DE02100500000054540402"), F.tx("gb.kk", date(2026, 10, 4), 1500.0, "Ich", "Einlage")]
         for day in (date(2026, 10, 4), date(2026, 10, 8)):
-            res = plan_all(make_ledger({}, txs), self.cfg(), day)
+            res = plan_all(booked_ledger(txs), self.cfg(), day)
             self.assertEqual([p.booking_date for p in res.proposals if p.kind == "mirror"], [], day)
             self.assertEqual(res.preview[0]["waiting"], 2, day)
-        res = plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 10))
+        res = plan_all(booked_ledger(txs), self.cfg(), date(2026, 10, 10))
         self.assertEqual({p.purpose.split(" · ")[0]: p.days for p in res.proposals if p.kind == "mirror"},
                          {"Einlage eins": ["2026-09-26", "2026-10-02"], "Einlage zwei": ["2026-10-01", "2026-10-02", "2026-10-04"]})
 
@@ -2155,17 +2165,17 @@ class MirrorTests(unittest.TestCase):
         txs = [F.tx("priv.giro", date(2026, 9, 30), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage"),
                F.tx("priv.giro", date(2026, 10, 3), -4000.0, "Beta GbR", "Einlage"), F.tx("gb.kk", date(2026, 10, 4), 4000.0, "Ich", "Einlage", "", self.GIRO),
                F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage eins"), F.tx("priv.bet.gb", date(2026, 10, 3), 4000.0, "Beta GbR", "Einlage zwei")]
-        self.assertEqual(mirrored(plan_all(make_ledger({}, txs), self.cfg(), self.today)), [(date(2026, 9, 30), "Einlage eins"), (date(2026, 10, 4), "Einlage zwei")])
+        self.assertEqual(mirrored(plan_all(booked_ledger(txs), self.cfg(), self.today)), [(date(2026, 9, 30), "Einlage eins"), (date(2026, 10, 4), "Einlage zwei")])
         txs = [F.tx("priv.giro", date(2026, 12, 29), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", date(2026, 12, 30), 4000.0, "Fremde GmbH", "Rechnung"),
                F.tx("priv.giro", date(2026, 12, 31), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("gb.kk", date(2027, 1, 2), 4000.0, "Ich", "Einlage", "", self.GIRO),
                F.tx("priv.bet.gb", date(2026, 12, 29), 4000.0, "Beta GbR", "Einlage eins"), F.tx("priv.bet.gb", date(2026, 12, 31), 4000.0, "Beta GbR", "Einlage zwei")]
-        self.assertEqual(mirrored(plan_all(make_ledger({}, txs), self.cfg(), date(2027, 1, 20))), [(date(2026, 12, 30), "Einlage eins"), (date(2027, 1, 2), "Einlage zwei")])
+        self.assertEqual(mirrored(plan_all(booked_ledger(txs), self.cfg(), date(2027, 1, 20))), [(date(2026, 12, 30), "Einlage eins"), (date(2027, 1, 2), "Einlage zwei")])
         broker = "DE02100500000054540402"
         for other in (True, False):
             txs = [F.tx("gb.kk", date(2026, 10, 26), -1500.0, "Ich", "Entnahme", "", broker), F.tx("priv.tr", date(2026, 10, 30), 1500.0, "Beta GbR", "Entnahme", "", self.KK),
                    F.tx("gb.kap.a", date(2026, 10, 26), 1500.0, "Ich", "Entnahme von Hand")]
             txs += [F.tx("priv.giro", date(2026, 10, 28), 1500.0, "Beta GbR", "Erstattung", "", self.KK)] if other else []
-            res = plan_all(make_ledger({}, txs), self.cfg(), self.today)
+            res = plan_all(booked_ledger(txs), self.cfg(), self.today)
             self.assertEqual(mirrored(res), [(date(2026, 10, 30), "Entnahme von Hand")], other)
             self.assertEqual(res.warnings, [], other)
 
@@ -2178,16 +2188,16 @@ class MirrorTests(unittest.TestCase):
         broker = "DE02100500000054540402"
         paid = [F.tx("priv.giro", date(2026, 9, 28), -4000.0, "Beta GbR", "Einlage", "", self.KK), F.tx("priv.tr", date(2026, 9, 29), -4000.0, "Beta GbR", "Einlage", "", self.KK),
                 F.tx("priv.bet.gb", date(2026, 9, 28), 4000.0, "Beta GbR", "Einlage Giro"), F.tx("priv.bet.gb", date(2026, 9, 29), 4000.0, "Beta GbR", "Einlage Broker")]
-        res = plan_all(make_ledger({}, paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", self.GIRO)]), self.cfg(), date(2026, 10, 1))
+        res = plan_all(booked_ledger(paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", self.GIRO)]), self.cfg(), date(2026, 10, 1))
         self.assertEqual(mirrored(res), [(date(2026, 9, 30), "Einlage Giro")])
         txs = paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", broker), F.tx("gb.kk", date(2026, 10, 1), 4000.0, "Fremde GmbH", "Rechnung"),
                       F.tx("gb.kk", date(2026, 10, 3), 4000.0, "Ich", "Einlage", "", self.GIRO)]
-        res = plan_all(make_ledger({}, txs), self.cfg(), date(2027, 1, 20))
+        res = plan_all(booked_ledger(txs), self.cfg(), date(2027, 1, 20))
         self.assertEqual(mirrored(res), [(date(2026, 9, 30), "Einlage Broker"), (date(2026, 10, 3), "Einlage Giro")])
         # (3) without the Giro's own: the stranger's for it, the next month -- the credit naming one of the two that one's (the
         # two pairs of the order exchanged, if it gave them the other way round)
         for name, iban_ in (("Einlage Broker", broker), ("Einlage Giro", self.GIRO)):
-            res = plan_all(make_ledger({}, paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", iban_), txs[-2]]), self.cfg(), date(2027, 1, 20))
+            res = plan_all(booked_ledger(paid + [F.tx("gb.kk", date(2026, 9, 30), 4000.0, "Ich", "Einlage", "", iban_), txs[-2]]), self.cfg(), date(2027, 1, 20))
             got = mirrored(res)
             self.assertEqual(got[0], (date(2026, 9, 30), name), got)
             self.assertEqual(len(got), 2, got)
@@ -2213,9 +2223,9 @@ class MirrorTests(unittest.TestCase):
                 ([pay("priv.tr", date(2026, 9, 29)), pay("priv.tr", date(2026, 9, 30)), came(date(2026, 9, 29)), came(date(2026, 9, 30), name="Fremde GmbH"),
                   came(date(2026, 10, 1), broker), stake(date(2026, 9, 29), "Einlage 1"), stake(date(2026, 9, 30), "Einlage 2")],
                  [(date(2026, 9, 29), "Einlage 1"), (date(2026, 10, 1), "Einlage 2")])):
-            res = plan_all(make_ledger({}, txs), self.cfg(), date(2027, 1, 20))
+            res = plan_all(booked_ledger(txs), self.cfg(), date(2027, 1, 20))
             self.assertEqual(mirrored(res), want)
-            self.assertEqual(mirrored(plan_all(make_ledger({}, txs[::-1]), self.cfg(), date(2027, 1, 20))), want)
+            self.assertEqual(mirrored(plan_all(booked_ledger(txs[::-1]), self.cfg(), date(2027, 1, 20))), want)
         # (8) paid from a sub-account (in MoneyMoney without IBAN, or its own), the company's bank shows your Giro's IBAN, the
         # Giro paid nothing of that amount then: still that payment's credit -- the stake on the day it came
         txs = [pay("priv.tr", date(2026, 9, 29)), came(date(2026, 10, 2), self.GIRO), stake(date(2026, 9, 29), "Einlage")]
@@ -2228,7 +2238,7 @@ class MirrorTests(unittest.TestCase):
             self.assertEqual(mirrored(res), [(date(2026, 10, 2), "Einlage")], sub)
         # ... the Giro paid that amount the day before (a stake of its own): the credit is the Giro's, the sub-account's stake on
         # its own day
-        res = plan_all(make_ledger({}, txs + [pay("priv.giro", date(2026, 10, 1)), stake(date(2026, 10, 1), "Einlage Giro")]), self.cfg(), date(2027, 1, 20))
+        res = plan_all(booked_ledger(txs + [pay("priv.giro", date(2026, 10, 1)), stake(date(2026, 10, 1), "Einlage Giro")]), self.cfg(), date(2027, 1, 20))
         self.assertEqual(mirrored(res), [(date(2026, 9, 29), "Einlage"), (date(2026, 10, 2), "Einlage Giro")])
         # (9) a long chain of the amount, a transfer each day (each with its credit that day), then a payment whose credit came
         # that day without IBAN and one whose credit names the Giro: each its own -- also with more than TRANSFER_EXACT bookings
@@ -2238,7 +2248,7 @@ class MirrorTests(unittest.TestCase):
         for days in (30, 110):
             chain = [x for i in range(days) for x in (pay("priv.giro", date(2026, 9, 29) - timedelta(days=days - 1 - i)),
                                                       came(date(2026, 9, 29) - timedelta(days=days - 1 - i), self.GIRO))]
-            got = [z for z in mirrored(plan_all(make_ledger({}, chain + end), self.cfg(), date(2027, 1, 20))) if z[1].startswith("Einlage P")]
+            got = [z for z in mirrored(plan_all(booked_ledger(chain + end), self.cfg(), date(2027, 1, 20))) if z[1].startswith("Einlage P")]
             self.assertEqual(got, [(date(2026, 9, 30), "Einlage P0"), (date(2026, 10, 5), "Einlage P1")], days)
 
     def test_money_that_never_showed_counts_as_arrived(self):
@@ -2263,13 +2273,13 @@ class MirrorTests(unittest.TestCase):
             for today, want, n in ((date(2026, 9, 27), [], 1), (date(2026, 10, 2), [], 1), (date(2026, 10, 3), [giro], 0),
                                    (date(2026, 10, 7), [giro, broker], 0), (date(2027, 1, 20), [giro, broker], 0)):
                 for order in (1, -1):
-                    res = plan_all(make_ledger({}, upto(txs, today)[::order]), self.cfg(), today)
+                    res = plan_all(booked_ledger(upto(txs, today)[::order]), self.cfg(), today)
                     self.assertEqual((mirrored(res), waits(res)), (want, n), (iban_, today))
                     self.assertFalse([p for p in res.proposals if p.days], (iban_, today))
             came = F.tx("gb.kk", date(2026, 9, 29), 4000.0, "Ich", "Einlage")
             for today, want in ((date(2026, 9, 30), []), (date(2026, 10, 3), [] if not iban_ else [(date(2026, 9, 29), "Einlage Giro")]),
                                 (date(2026, 10, 8), [(date(2026, 9, 29), "Einlage Giro"), broker])):
-                res = plan_all(make_ledger({}, upto(txs + [came], today)), self.cfg(), today)
+                res = plan_all(booked_ledger(upto(txs + [came], today)), self.cfg(), today)
                 self.assertEqual(mirrored(res), want, (iban_, today))
                 self.assertEqual(waits(res), 0 if want else 1, (iban_, today))
 
@@ -2297,14 +2307,14 @@ class MirrorTests(unittest.TestCase):
         is proposed there, so no other half."""
         txs = [F.tx("priv.bet.gb", date(2026, 10, 1), 100.0, "Beta GbR", "a"), F.tx("priv.bet.gb", date(2026, 10, 10), 100.0, "Beta GbR", "b"),
                F.tx("gb.kap.a", date(2026, 10, 8), -100.0, "Ich", "zu b")]
-        res = plan_all(make_ledger({}, txs), self.cfg(), self.today)
+        res = plan_all(booked_ledger(txs), self.cfg(), self.today)
         by = {(p.account_uuid, p.booking_date): p for p in res.proposals}
         a, b, c = by[(F.uid("gb.kap.a"), date(2026, 10, 1))], by[(F.uid("gb.kap.a"), date(2026, 10, 10))], by[(F.uid("priv.bet.gb"), date(2026, 10, 8))]
         self.assertEqual((b.pair, c.pair), (c.key, b.key)); self.assertEqual(a.pair, ""); self.assertIn("08.10.2026", a.note)
         self.assertNotIn("beide Seiten", a.note); self.assertIn("beide Seiten", b.note)
         cfg = company_cfg(companies=[{"area": "b", "retroactive_from": "all"}], account_mirrors=[
             {"a": F.uid("priv.giro") + " | Giro", "b": F.uid("gb.kap.a") + " | Konto", "from_date": "all"}])
-        res = plan_all(make_ledger({}, [F.tx("priv.giro", date(2026, 10, 1), -100.0, "x", "y"), F.tx("gb.kap.a", date(2026, 10, 3), 100.0, "Ich", "z")]), cfg, self.today)
+        res = plan_all(booked_ledger([F.tx("priv.giro", date(2026, 10, 1), -100.0, "x", "y"), F.tx("gb.kap.a", date(2026, 10, 3), 100.0, "Ich", "z")]), cfg, self.today)
         self.assertTrue(res.proposals); self.assertTrue(all(p.pair == "" for p in res.proposals))
 
     def test_mirror_of_its_own_without_a_company(self):
@@ -2315,18 +2325,21 @@ class MirrorTests(unittest.TestCase):
                "account_mirrors": [{"a": a + " | A", "b": b + " | B", "from_date": "2026-10-01"}]}
         txs = [F.tx("priv.immo", date(2026, 9, 1), 900.0, "x", "vor Buchen ab"), F.tx("priv.immo", date(2026, 10, 5), 500.0, "x", "Zugang"),
                F.tx("priv.bet.ga", date(2026, 10, 9), -40.0, "y", "Abgang")]
-        led = make_ledger({}, txs)
+        led = booked_ledger(txs)
         res = plan_all(led, cfg, self.today)
         self.assertEqual(sorted((p.account_uuid, p.booking_date, p.amount, p.kind) for p in res.proposals),
                          sorted([(b, date(2026, 10, 5), -500.0, "mirror"), (a, date(2026, 10, 9), 40.0, "mirror")]))
-        self.assertEqual(res.warnings, [])
+        # the 900 before "Buchen ab" is on one side only: the two balances differ by it (said, also with all mirrored)
+        import i18n
+        self.assertEqual(res.warnings, [i18n.tr("s_spiegel_saldo") % ("Immobilie Lindenstraße", "Beteiligung an Alpha GbR", "900,00 €")])
+        self.assertEqual(res.preview[0]["gap"], 900.0)
         self.assertEqual([(v["kind"], v["i"], v["direction"]) for v in res.preview], [("mirror", 0, "both")])
         self.assertEqual({p.payee for p in res.proposals}, {"Privat"})                     # whose account the original is in
         real = led.without_planned(keep=[p.key for p in res.proposals])
         self.assertEqual(plan_all(real.fork(), cfg, self.today).proposals, [])            # written: nothing again
         # the same account on both sides, a group: a note, nothing booked
-        self.assertTrue(plan_all(make_ledger({}, txs), dict(cfg, account_mirrors=[{"a": a, "b": a, "from_date": "all"}]), self.today).warnings)
-        self.assertEqual(plan_all(make_ledger({}, txs), dict(cfg, account_mirrors=[{"a": a, "b": a, "from_date": "all"}]), self.today).proposals, [])
+        self.assertTrue(plan_all(booked_ledger(txs), dict(cfg, account_mirrors=[{"a": a, "b": a, "from_date": "all"}]), self.today).warnings)
+        self.assertEqual(plan_all(booked_ledger(txs), dict(cfg, account_mirrors=[{"a": a, "b": a, "from_date": "all"}]), self.today).proposals, [])
         # kept with a company before: the same list (once), the company's "Buchen ab", the same bookings
         old = self.cfg()
         import rules as R
@@ -2334,8 +2347,8 @@ class MirrorTests(unittest.TestCase):
         new = dict(company_cfg(), account_mirrors=[{"a": F.uid("priv.bet.gb"), "b": F.uid("gb.kap.a"), "from_date": "all"}])
         new["companies"] = []
         tx2 = [F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage"), F.tx("priv.bet.gb", date(2026, 10, 2), 1200.0, "Beta GbR", "Entnahme")]
-        want = sorted((p.account_uuid, p.booking_date, p.amount, p.payee, p.tag) for p in plan_all(make_ledger({}, tx2), old, self.today).proposals)
-        got = sorted((p.account_uuid, p.booking_date, p.amount, p.payee, p.tag) for p in plan_all(make_ledger({}, tx2), new, self.today).proposals)
+        want = sorted((p.account_uuid, p.booking_date, p.amount, p.payee, p.tag) for p in plan_all(booked_ledger(tx2), old, self.today).proposals)
+        got = sorted((p.account_uuid, p.booking_date, p.amount, p.payee, p.tag) for p in plan_all(booked_ledger(tx2), new, self.today).proposals)
         self.assertTrue(want); self.assertEqual(got, want)
 
     def test_company_with_only_a_mirror(self):
@@ -2343,7 +2356,7 @@ class MirrorTests(unittest.TestCase):
         your own accounts makes no company."""
         import report
         cfg = dict(self.cfg()); cfg["companies"] = [dict(g, participation="") for g in cfg["companies"]]
-        led = make_ledger({}, [])
+        led = booked_ledger([])
         self.assertTrue(report.company_accounts(led, cfg))
         own = dict(cfg, account_mirrors=[{"a": F.uid("priv.immo"), "b": F.uid("priv.bet.ga"), "from_date": "all"}])
         self.assertEqual(report.company_accounts(led, own), {})
@@ -2352,7 +2365,7 @@ class MirrorTests(unittest.TestCase):
         mirror is read that far back."""
         import core
         A, B, C = F.uid("priv.immo"), F.uid("priv.bet.ga"), F.uid("priv.bet.gb")
-        led = make_ledger({}, [])
+        led = booked_ledger([])
         base = {"areas": company_cfg()["areas"]}
         errors = lambda ms, **over: [f["text"] for f in core.check_config(led, [], core.merged_config(dict(base, account_mirrors=ms, **over))) if f["severity"] == "error"]
         warns = lambda ms: [f["text"] for f in core.check_config(led, [], core.merged_config(dict(base, account_mirrors=ms))) if f["severity"] == "warning"]
@@ -2394,11 +2407,11 @@ class MirrorTests(unittest.TestCase):
         txs = [F.tx("priv.immo", date(2026, 10, 5), 500.0, "x", "Zugang")]
         self.assertEqual(len(rules_mirrors({"account_mirrors": [{"a": A, "b": B}, {"a": B + " | x", "b": A}, {"a": A, "b": K}]})), 2)
         base = {"areas": company_cfg()["areas"]}
-        errors = lambda cfg: [f["text"] for f in core.check_config(make_ledger({}, []), [], core.merged_config(dict(base, **cfg))) if f["severity"] == "error"]
+        errors = lambda cfg: [f["text"] for f in core.check_config(booked_ledger([]), [], core.merged_config(dict(base, **cfg))) if f["severity"] == "error"]
         self.assertEqual(len(errors({"account_mirrors": [{"a": A, "b": B, "from_date": "all"}], "companies": [{"area": "a", "participation": B}]})), 1)
         self.assertEqual(len(errors({"account_mirrors": [{"a": B, "b": A, "from_date": "all"}, {"a": F.uid("priv.bet.gb"), "b": A, "from_date": "all"}]})), 1)
         cur = core.merged_config(dict(base, account_mirrors=[{"a": A, "b": B, "from_date": "all"}]))
-        led = make_ledger({}, txs)
+        led = booked_ledger(txs)
         led.accounts[B].currency = "USD"
         res = plan_all(led, cur, self.today)
         self.assertEqual(res.proposals, []); self.assertEqual(len(res.warnings), 1)
@@ -2406,67 +2419,67 @@ class MirrorTests(unittest.TestCase):
     def test_from_a_day_and_bank_account_one_way(self):
         old = F.tx("gb.kk", date(2026, 10, 1), -300.0, "Ich", "vor dem Start")
         cfg = self.cfg(back="2026-10-15", source="gb.kk")        # the company's side is a bank account: only into yours
-        res = plan_all(make_ledger({}, [old]), cfg, self.today)
+        res = plan_all(booked_ledger([old]), cfg, self.today)
         self.assertEqual(res.proposals, [])
         new = F.tx("gb.kk", date(2026, 10, 20), 800.0, "Ich", "ab dem Start")
-        res2 = plan_all(make_ledger({}, [old, new]), cfg, self.today)
+        res2 = plan_all(booked_ledger([old, new]), cfg, self.today)
         self.assertEqual([(p.account_uuid, p.amount) for p in res2.proposals], [(F.uid("priv.bet.gb"), -800.0)])
         self.assertEqual((res2.preview[0]["direction"], res2.preview[0]["begin"]), ("to_a", "2026-10-15"))
         # without a day (not written by the interface): since Kontor's first mirrored booking, else what is new since the last check
-        led = make_ledger({}, [old, new])
+        led = booked_ledger([old, new])
         res3 = plan_all(led, self.cfg(back="", source="gb.kk"), self.today, seen=Seen(old["id"], self.today))
         self.assertEqual([p.amount for p in res3.proposals], [-800.0])
         # mine is a bank account too: nothing can be mirrored
         cfg3 = company_cfg(account_mirrors=[{"a": F.uid("priv.giro") + " | Giro", "b": F.uid("gb.kk") + " | KK", "from_date": "all"}])
-        self.assertTrue(any("Offline-Konto" in w for w in plan_all(make_ledger({}, []), cfg3, self.today).warnings))
+        self.assertTrue(any("Offline-Konto" in w for w in plan_all(booked_ledger([]), cfg3, self.today).warnings))
 
     def test_gone_changed_renumbered_original_and_deleted_mirror(self):
         o = F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage")
-        led = make_ledger({}, [o])
+        led = booked_ledger([o])
         res = plan_all(led, self.cfg(), self.today)
         p = res.proposals[0]
         mirror = F.tx("priv.bet.gb", p.booking_date, p.amount, p.payee, p.purpose)
         # the original deleted: a note to delete the mirrored booking too
-        gone = plan_all(make_ledger({}, [mirror]), self.cfg(), self.today)
+        gone = plan_all(booked_ledger([mirror]), self.cfg(), self.today)
         self.assertEqual(gone.proposals, []); self.assertTrue(any("kein Original mehr" in w for w in gone.warnings))
         # the original entered again (a new number, same day and amount): the mirrored booking counts for it
         again_o = dict(o, id=o["id"] + 50000)
-        r = plan_all(make_ledger({}, [again_o, mirror]), self.cfg(), self.today)
+        r = plan_all(booked_ledger([again_o, mirror]), self.cfg(), self.today)
         self.assertEqual(r.proposals, []); self.assertEqual(r.warnings, []); self.assertEqual(r.preview[0]["mirrored"], 1)
         # ... also when you had moved the mirrored booking by a day before (found by the random runs, seed 763175317): it
         # counts for the original of the same amount nearest to it (a note that the days differ) -- nothing mirrored twice;
         # more than MIRROR_DAYS away it is another booking: mirrored, and the old one has no original
         on = lambda t, days: dict(t, bookingDate=t["bookingDate"] + timedelta(days=days), valueDate=t["bookingDate"] + timedelta(days=days))
         moved = on(mirror, -1)
-        r = plan_all(make_ledger({}, [again_o, moved]), self.cfg(), self.today)
+        r = plan_all(booked_ledger([again_o, moved]), self.cfg(), self.today)
         self.assertEqual(r.proposals, []); self.assertEqual(r.preview[0]["mirrored"], 1); self.assertTrue(any("passt nicht mehr" in w for w in r.warnings))
         # up to MIRROR_MOVED_DAYS: counts; one day more is another booking (a weekly payment): mirrored, the old one has no original
         for days, counts in ((MIRROR_MOVED_DAYS, True), (MIRROR_MOVED_DAYS + 1, False), (7, False)):
-            r = plan_all(make_ledger({}, [on(again_o, days), mirror]), self.cfg(), self.today)
+            r = plan_all(booked_ledger([on(again_o, days), mirror]), self.cfg(), self.today)
             self.assertEqual((len(r.proposals), any("kein Original mehr" in w for w in r.warnings)), (0, False) if counts else (1, True), days)
         # two of that amount near it: the nearer one; the other is mirrored
-        r = plan_all(make_ledger({}, [on(again_o, 1), dict(on(o, 3), id=o["id"] + 60000), mirror]), self.cfg(), self.today)
+        r = plan_all(booked_ledger([on(again_o, 1), dict(on(o, 3), id=o["id"] + 60000), mirror]), self.cfg(), self.today)
         self.assertEqual([q.booking_date for q in r.proposals], [date(2026, 9, 4)])
         # a booking whose mirror you turned down is never taken for it (it stays turned down, and no note invites mirroring it)
         refused = dict(on(o, 1), id=o["id"] + 70000)
         key = bkey(F.uid("priv.bet.gb"), MIRROR_TAG + str(refused["id"]))
-        r = plan_all(make_ledger({}, [refused, mirror]), dict(self.cfg(), not_book=[{"key": key}]), self.today, {key})
+        r = plan_all(booked_ledger([refused, mirror]), dict(self.cfg(), not_book=[{"key": key}]), self.today, {key})
         self.assertEqual(r.proposals, []); self.assertTrue(any("kein Original mehr" in w for w in r.warnings)); self.assertFalse(any("passt nicht mehr" in w for w in r.warnings))
         # a pair booked by hand on both sides two days later keeps its original: the mirrored booking has none (as before)
         u, v = dict(on(o, 2), id=o["id"] + 80000), F.tx("priv.bet.gb", date(2026, 9, 3), 5000.0, "Beta", "von Hand")
-        r = plan_all(make_ledger({}, [mirror, u, v]), self.cfg(), self.today)
+        r = plan_all(booked_ledger([mirror, u, v]), self.cfg(), self.today)
         self.assertEqual(r.proposals, []); self.assertEqual(r.preview[0]["paare"], 1); self.assertTrue(any("kein Original mehr" in w for w in r.warnings))
         # the original changed: a note to adjust it
-        changed = plan_all(make_ledger({}, [dict(o, amount=-5500.0), mirror]), self.cfg(), self.today)
+        changed = plan_all(booked_ledger([dict(o, amount=-5500.0), mirror]), self.cfg(), self.today)
         self.assertEqual(changed.proposals, []); self.assertTrue(any("passt nicht mehr" in w for w in changed.warnings))
         # the mirrored booking deleted in MoneyMoney: proposed again -- older than the last check, so only with your approval
-        led2 = make_ledger({}, [o])
+        led2 = booked_ledger([o])
         again = plan_all(led2, self.cfg(), self.today, seen=Seen(Seen.top_id(led2), self.today))
         self.assertEqual([(q.key, q.retro) for q in again.proposals], [(p.key, True)])
 
     def asked(self, txs, today=date(2026, 12, 1), edits=None):
         """The mirrored bookings: (day, text, possible days where Kontor asks, with a note)."""
-        res = plan_all(make_ledger({}, txs), self.cfg(), today, edits=edits)
+        res = plan_all(booked_ledger(txs), self.cfg(), today, edits=edits)
         return res, [(p.booking_date, p.purpose.split(" · ")[0], [date.fromisoformat(d) for d in p.days], bool(p.note))
                      for p in res.proposals if p.kind == "mirror"]
 
@@ -2564,14 +2577,14 @@ class MirrorTests(unittest.TestCase):
             came, flow, d = {}, [], D(9, 20)
             while d <= D(11, 30):
                 seen = [t for t in txs if day(t) <= d]
-                res = plan_all(make_ledger({}, seen + flow), self.cfg(), d)
+                res = plan_all(booked_ledger(seen + flow), self.cfg(), d)
                 now = [p for p in res.proposals if p.kind == "mirror"]
                 edits = {p.key: {"date": truth[p.purpose.split(" · ")[0]].isoformat()} for p in now if p.days}
                 for p in now:
                     if p.days:
                         self.assertIn(truth[p.purpose.split(" · ")[0]].isoformat(), p.days, (step, d))
                 if edits:
-                    now = [p for p in plan_all(make_ledger({}, seen + flow), self.cfg(), d, edits=edits).proposals if p.kind == "mirror"]
+                    now = [p for p in plan_all(booked_ledger(seen + flow), self.cfg(), d, edits=edits).proposals if p.kind == "mirror"]
                 for p in now:
                     came.setdefault(p.purpose.split(" · ")[0], d)
                 flow += [dict(F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose), accountUuid=p.account_uuid) for p in now]
@@ -2606,16 +2619,16 @@ class MirrorTests(unittest.TestCase):
                             F.tx("priv.bet.gb", d0, 4000.0, "Beta GbR", "Einlage %d" % i)]
                     truth["Einlage %d" % i] = dc
                 name = lambda p: p.purpose.split(" · ")[0]
-                mir = [p for p in plan_all(make_ledger({}, txs), self.cfg(), D(12, 20)).proposals if p.kind == "mirror"]
+                mir = [p for p in plan_all(booked_ledger(txs), self.cfg(), D(12, 20)).proposals if p.kind == "mirror"]
                 for p in mir:
                     if p.days:
                         self.assertIn(truth[name(p)].isoformat(), p.days, seed)
                 edits = {p.key: {"date": truth[name(p)].isoformat()} for p in mir if p.days}
-                got = [p for p in plan_all(make_ledger({}, txs), self.cfg(), D(12, 20), edits=edits).proposals if p.kind == "mirror"]
+                got = [p for p in plan_all(booked_ledger(txs), self.cfg(), D(12, 20), edits=edits).proposals if p.kind == "mirror"]
                 self.assertEqual([name(p) for p in got if clash in p.note], [], seed)
                 self.assertEqual(sorted((name(p), p.booking_date.month) for p in got), sorted((k, v.month) for k, v in truth.items()), seed)
                 flow = [dict(F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose), accountUuid=p.account_uuid) for p in got]
-                self.assertEqual([p for p in plan_all(make_ledger({}, txs + flow), self.cfg(), D(12, 20)).proposals if p.kind == "mirror"], [], seed)
+                self.assertEqual([p for p in plan_all(booked_ledger(txs + flow), self.cfg(), D(12, 20)).proposals if p.kind == "mirror"], [], seed)
         self.assertTrue(used, "the series is long enough for the cautious search")
 
     def test_your_day_holds(self):
@@ -2643,7 +2656,7 @@ class MirrorTests(unittest.TestCase):
             for p in res.proposals:
                 t = F.tx("gb.kap.a", p.booking_date, p.amount, p.payee, p.purpose)
                 mirrors.append(dict(t, accountUuid=p.account_uuid))
-            again = plan_all(make_ledger({}, txs + mirrors), self.cfg(), date(2026, 12, 1))
+            again = plan_all(booked_ledger(txs + mirrors), self.cfg(), date(2026, 12, 1))
             self.assertEqual((again.proposals, again.warnings), ([], []), chosen)
         # a day not among them: not taken, said
         res, got = self.asked(txs, edits={key["Einlage 1"]: {"date": "2026-09-15"}})
@@ -2666,7 +2679,7 @@ class MirrorTests(unittest.TestCase):
             self.assertEqual([p.booking_date for p in res.proposals], [D(9, 29), D(10, 2)])
         # the interface gets the days (the choice in the approval)
         import core
-        rows = core.proposal_rows(make_ledger({}, txs), first.proposals)
+        rows = core.proposal_rows(booked_ledger(txs), first.proposals)
         self.assertEqual([r["days"] for r in rows], [["2026-09-29", "2026-10-02"], ["2026-10-01", "2026-10-02"]])
 
     def test_a_long_series_of_one_amount(self):
@@ -2679,7 +2692,7 @@ class MirrorTests(unittest.TestCase):
                 d0 = date(2023, 1, 2) + timedelta(days=step * i)
                 txs += self.paid(d0, d0 + timedelta(days=late), 1000.0) + [F.tx("priv.bet.gb", d0, 1000.0, "Beta GbR", "Einlage %d" % i)]
             t0 = time.monotonic()
-            res = plan_all(make_ledger({}, txs), self.cfg(), date(2027, 6, 1))
+            res = plan_all(booked_ledger(txs), self.cfg(), date(2027, 6, 1))
             took = time.monotonic() - t0
             mir = [p for p in res.proposals if p.kind == "mirror"]
             self.assertEqual((len(mir), [p for p in mir if p.days or p.note]), (n, []), (step, late))
@@ -2694,6 +2707,57 @@ class MirrorTests(unittest.TestCase):
         self.assertIn(acc.uuid, auto)                                   # empty and long known: hidden by activity
         hidden, auto = inactive_accounts(led, [acc], {}, [], {"balance": {"inactive_months": 12}}, self.today, {acc.uuid: "2026-11-03"})
         self.assertNotIn(acc.uuid, auto)                                # new in MoneyMoney: shown at once
+
+    def test_the_two_balances_add_up_to_nothing(self):
+        """Mirrored both ways, the two accounts show the same from two sides: once everything is mirrored their balances in
+        MoneyMoney add up to nothing (without value adjustments). What is still to mirror counts as booked -- proposed now,
+        left out of this approval, waiting for its credit, older and left to you when booking fully automatically; what is
+        not explained is said with the difference, to the cent: a start balance on one side, a booking turned down. Not with
+        a bank account on one side (its balance holds what came before its first booking read); not twice where a booking is
+        named already (twice, gone, changed)."""
+        import i18n
+        apart = lambda r: [w for w in r.warnings if w.startswith(i18n.tr("s_spiegel_saldo").split("%s")[0])]
+        gap = lambda r: [v.get("gap") for v in r.preview if v["kind"] == "mirror"]
+        txs = [F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage"), F.tx("priv.bet.gb", date(2026, 10, 2), 1200.0, "Beta GbR", "Entnahme")]
+        res = plan_all(booked_ledger(txs), self.cfg(), self.today)
+        self.assertEqual((len(res.proposals), apart(res), gap(res)), (2, [], [0.0]))                     # proposed: counts as booked
+        real = booked_ledger(txs).without_planned()
+        res2 = plan_all(real, self.cfg(), self.today, hold={p.key for p in res.proposals})
+        self.assertEqual((res2.proposals, apart(res2), gap(res2)), ([], [], [0.0]))                       # left out of this approval
+        later = Seen(max(t["id"] for t in txs), self.today)                                              # fully automatically: older
+        res3 = plan_all(booked_ledger(txs), self.cfg(), self.today, seen=later, auto=True)
+        self.assertEqual((res3.proposals, apart(res3), gap(res3)), ([], [], [0.0]))
+        # a start balance on one side: said, with the difference
+        led = booked_ledger(txs)
+        led.accounts[F.uid("gb.kap.a")].balance -= 300.0
+        res = plan_all(led, self.cfg(), self.today)
+        self.assertEqual(apart(res), [i18n.tr("s_spiegel_saldo") % ("Beteiligung an Beta GbR", "Kapitalkonto A", "300,00 €")])
+        self.assertEqual(gap(res), [-300.0])
+        # a mirrored booking turned down ("Don't book"): the balances differ by it -- said (nothing is mirrored for it)
+        refused = next(p.key for p in plan_all(booked_ledger(txs), self.cfg(), self.today).proposals if p.amount == -1200.0)
+        res = plan_all(booked_ledger(txs), dict(self.cfg(), not_book=[{"key": refused}]), self.today)
+        self.assertEqual(([p.amount for p in res.proposals], gap(res)), ([5000.0], [1200.0]))
+        self.assertEqual(apart(res), [i18n.tr("s_spiegel_saldo") % ("Beteiligung an Beta GbR", "Kapitalkonto A", "1.200,00 €")])
+        # value adjustments of a participation are no mirrored bookings: left out of the comparison
+        val = F.tx("priv.bet.gb", date(2026, 10, 31), 750.0, "Beta GbR", "Anteilswertanpassung · #kontor-wert-20261031-1")
+        res = plan_all(booked_ledger(txs + [val]), self.cfg(), self.today)
+        self.assertEqual((len(res.proposals), apart(res), gap(res)), (2, [], [0.0]))
+        # waiting for its credit: counts as booked
+        mine = F.tx("priv.bet.gb", date(2026, 9, 30), 4000.0, "Beta GbR", "Einlage von Hand")
+        res = plan_all(booked_ledger(self.paid(date(2026, 9, 30), None) + [mine]), self.cfg(), date(2026, 10, 2))
+        self.assertEqual((res.preview[0]["waiting"], apart(res), gap(res)), (1, [], [0.0]))
+        # a bank account on one side (mirrored one way only): no comparison
+        one = dict(self.cfg(), account_mirrors=[{"a": F.uid("priv.giro") + " | Giro", "b": F.uid("gb.kap.b") + " | K", "from_date": "all"}])
+        res = plan_all(booked_ledger([F.tx("priv.giro", date(2026, 10, 1), -80.0, "x", "Gebühr")]), one, self.today)
+        self.assertEqual((res.preview[0]["direction"], apart(res), gap(res)), ("to_b", [], [None]))
+        # written: nothing proposed, nothing said
+        res = plan_all(booked_ledger(txs), self.cfg(), self.today)
+        done = booked_ledger(txs).without_planned()
+        for p in res.proposals:
+            done.post(p.account_uuid, p.booking_date, p.amount, p.payee, p.purpose)
+        written = done.without_planned(keep=[p.key for p in res.proposals])
+        again = plan_all(written.fork(), self.cfg(), self.today)
+        self.assertEqual((again.proposals, again.warnings, gap(again)), ([], [], [0.0]))
 
 
 class CapitalAccountRoleTests(unittest.TestCase):
@@ -3124,7 +3188,7 @@ class MarkTests(unittest.TestCase):
         o = F.tx("gb.kap.a", date(2026, 9, 1), -5000.0, "Ich", "Einlage")
         m = F.tx("priv.bet.gb", date(2026, 9, 1), 5000.0, "Beta GbR", "Einlage · #mm-gk-%d" % o["id"])
         mc = company_cfg(companies=[], account_mirrors=[{"a": F.uid("priv.bet.gb") + " | B", "b": F.uid("gb.kap.a") + " | K", "from_date": "all"}])
-        r = plan_all(make_ledger({}, [o, m]), mc, today)
+        r = plan_all(booked_ledger([o, m]), mc, today)
         self.assertEqual(r.proposals, []); self.assertEqual(r.warnings, [])
         import service
         self.assertEqual(service.kontor_bookings(other), [])                                # not in the list of Kontor's bookings either

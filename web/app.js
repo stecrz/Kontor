@@ -8025,7 +8025,8 @@ function rulesPreviewShow(rp, r) {
       if (!el || !p.direction) continue;
       const nm = c => { const o = $(c, row).selectedOptions[0]; return o ? o.textContent.trim() : ''; };
       el.innerHTML = (p.direction === 'both' ? t('gk_beide') : t('gk_nur_in', esc(nm(p.direction === 'to_a' ? '.g-a' : '.g-b')))) + (p.mirrored ? ` · ${t('gk_gespiegelt_n', p.mirrored)}` : '') + ' · '
-        + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`);
+        + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`)
+        + (p.gap ? ` · <span class="pv-unk">${t('gk_saldo_ab', esc(F(Math.abs(p.gap))) + ' €')}</span>` : '');          // (the balances do not match: the warning below says it)
       continue;
     }
     const card = $$('.co-card', rp).find(c => c.dataset.b === String(p.area));

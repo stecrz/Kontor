@@ -50,7 +50,7 @@ import mm_bridge  # noqa: E402
 import core  # noqa: E402
 import rules  # noqa: E402
 import mirror_worlds  # noqa: E402
-from model import TAG_RE, marks_in  # noqa: E402
+from model import TAG_RE, fmt_eur, marks_in  # noqa: E402
 from test_e2e import TODAY, MockBridge, config_for_test, patch_today, reset_mock  # noqa: E402
 import test_fuzz  # noqa: E402  (the module, not its class: pytest would run test_fuzz's own cases here again)
 import test_worlds as W  # noqa: E402  (the module, as test_fuzz)
@@ -1207,7 +1207,9 @@ class TransferTruth(unittest.TestCase):
         while d <= max(map(day, txs)) + timedelta(days=bound + 1):
             seen = [t for t in rn if day(t) <= d]
             mark = rules.Seen(top, d - timedelta(days=1), waited)
-            run = rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark, auto=True)
+            run = rules.plan_all(TR.booked_ledger(seen + flow), cfg, d, seen=mark, auto=True)
+            # the two balances add up to nothing every day: what is still to mirror counts (planned, waiting, left to you)
+            self.assertEqual([v.get("gap") for v in run.preview if v["kind"] == "mirror"], [0.0], "each day, fully automatically: balances apart")
             flow += write([p for p in run.proposals if p.kind == "mirror" and not p.note])
             waited = run.waited                                              # (kept with the mark, as core.run_once does)
             left = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark).proposals if p.kind == "mirror"]
@@ -1223,6 +1225,18 @@ class TransferTruth(unittest.TestCase):
         self.assertEqual([name(p) for p in again.proposals if p.kind == "mirror"], [], "each day, fully automatically: proposed again")
         self.assertEqual(Counter((round(t["amount"], 2), month(day(t))) for t in flow), Counter((a, month(d_)) for d_, a in truth.values()),
                          "each day, fully automatically: the month sums of the truth")
+        # everything mirrored: the balances add up to nothing, no word -- a start balance on one side only is said, to the cent
+        apart = tr("s_spiegel_saldo").split("%s")[0]
+        led = TR.booked_ledger(rn + flow)
+        fin = rules.plan_all(led, cfg, d)
+        self.assertEqual(([v.get("gap") for v in fin.preview if v["kind"] == "mirror"], [w for w in fin.warnings if w.startswith(apart)]), ([0.0], []),
+                         "everything mirrored: balances apart")
+        extra = random.Random(seed + 7).choice([0.01, 250.0, -1234.56])
+        led = TR.booked_ledger(rn + flow)
+        led.accounts[F.uid("gb.kap.a")].balance = round(led.accounts[F.uid("gb.kap.a")].balance + extra, 2)
+        fin = rules.plan_all(led, cfg, d)
+        self.assertEqual([v.get("gap") for v in fin.preview if v["kind"] == "mirror"], [extra], "a start balance on one side")
+        self.assertEqual([w for w in fin.warnings if w.startswith(apart)], [tr("s_spiegel_saldo") % ("Beteiligung an Beta GbR", "Kapitalkonto A", fmt_eur(abs(extra)))])
         # too many explanations to look at each (cautious): answers that cannot all be (each one of the days offered, drawn at
         # random) -- what looking at every one calls impossible is said here too: never booked without a word (said to clash,
         # or that it could not be checked)
