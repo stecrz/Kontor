@@ -3808,6 +3808,21 @@ EXPORT_FILE_KEYS = {"balance": "xf_balance", "cashflow": "xf_cashflow", "plannin
                     "holdings": "xf_holdings", "receipts": "xf_receipts", "accounts": "xf_accounts"}       # Dateiname je Export (Sprachkatalog)
 
 
+def is_combination(uuid: str) -> bool:
+    """The id of accounts you combined, as the balance sheet names their row (report.merged_accounts: "m:<id>[:<position>]") --
+    no account of MoneyMoney has one like it."""
+    return str(uuid).startswith("m:")
+
+
+def single_account(app: "App", uuid: str) -> bool:
+    """Is this one account of MoneyMoney (not a group, not accounts you combined -- those have no balances of their own)?
+    Without MoneyMoney read: as the last report knew it."""
+    if app.ledger is not None:
+        acc = app.ledger.accounts.get(uuid)
+        return acc is not None and not acc.group
+    return any(x.get("uuid") == uuid and not x.get("group") for x in (app.store.load_shared("dataset.json", {}) or {}).get("accounts", []))
+
+
 def account_history(app: "App", uuid: str, quelle: Optional[str] = None) -> dict:
     """Verlauf eines Kontos fuer das Verlauf-Fenster. Mit MoneyMoney-Stand im Speicher direkt fuer dieses eine Konto
     gerechnet (Millisekunden, unabhaengig vom Neubau der gesamten Auswertung), sonst aus dem letzten Bericht."""
@@ -3824,6 +3839,8 @@ def account_history(app: "App", uuid: str, quelle: Optional[str] = None) -> dict
         raise ValueError(tr("s_verlauf_nur_konto"))
     ds = app.store.load_shared("dataset.json", {}) or {}
     kinfo = next((x for x in ds.get("accounts", []) if x.get("uuid") == uuid), {})
+    if is_combination(uuid):                             # accounts you combined are only their sum, never a history of their own
+        raise ValueError(tr("s_verlauf_nicht_zusammengefasst"))
     depot = bool(acc.portfolio) if acc else bool(kinfo.get("depot"))
     q = quelle or explizit or ("balances" if depot else "transactions")
     out = {"account": uuid, "name": acc.name if acc else kinfo.get("name", ""), "source": q, "source_explicit": bool(explizit or quelle),
@@ -3939,6 +3956,9 @@ def account_history_set(app: "App", body: dict) -> dict:
     uuid = str(body.get("account") or "")
     if not uuid:
         raise ValueError(tr("s_konto_fehlt"))
+    if not single_account(app, uuid):                    # month-end balances only of a single account -- never of accounts you
+        raise ValueError(tr("s_verlauf_nur_konto" if not is_combination(uuid) and app.ledger is not None and uuid in app.ledger.accounts
+                            else "s_verlauf_nicht_zusammengefasst"))          # combined (only their sum), nor of a group
     n = 0
     sent: Dict[str, Optional[float]] = {}          # read before anything is changed: one value that is no number, and nothing is saved
     for key, v in _named(body.get("amounts"), "amounts").items():
@@ -7090,6 +7110,8 @@ def make_handler(app: App):
             uuid_name = {v: k for k, v in konten.items()}
             preview = []
             assign: Dict[str, Dict[str, float]] = {}
+            if konto and konto not in uuid_name:           # balances go to single accounts only (never accounts you combined)
+                raise ValueError(tr("s_verlauf_nicht_zusammengefasst" if is_combination(konto) else "s_verlauf_nur_konto"))
             for name, months in sorted(parsed.items()):
                 if konto and (name == "" or len(parsed) == 1):
                     target = konto
@@ -7097,6 +7119,8 @@ def make_handler(app: App):
                     target = (mapping.get(name) or "").split("|", 1)[0].strip() or None
                 else:
                     target = konten.get(name) or history_import.match_account(name, konten)
+                if target not in uuid_name:
+                    target = None
                 preview.append({"name": name or tr("s_ohne_konto"), "uuid": target, "account": uuid_name.get(target or "", ""), "count": len(months), "date_from": min(months), "date_to": max(months),
                                 "certain": bool(name in konten or name in mapping or (konto and (name == "" or len(parsed) == 1)))})
                 if target:

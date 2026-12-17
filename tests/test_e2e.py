@@ -7915,6 +7915,49 @@ class FeatureTests(_AppBase):
         self.assertEqual(code, 200, r)
         self.assertEqual(self.store.load("plan.json"), good["plan"]); self.assertEqual(categorize.load(self.store)["rules"], good["categories"]["rules"])
 
+    def test_combined_accounts_have_no_history_of_their_own(self):
+        """Accounts you combined (Konten & Regeln -> Konten) are only their sum: the history stays per account -- read from
+        MoneyMoney, entered or imported --, the combined row adds its accounts month by month, and nothing takes or gives a
+        history of its own: not entered for it, not imported into it, not shown for it -- also when it carries the name of
+        one of its accounts (a depot combined with an old account under the depot's name)."""
+        from core import MM_HISTORY_FILE
+        self.login(); self.run_and_wait()
+        depot, old = F.uid("priv.depot"), F.uid("priv.bet.gb")
+        months = {"2025-%02d" % m: 70000.0 + m * 100 for m in range(1, 13)}
+        self.app.store.save(MM_HISTORY_FILE, {"accounts": {depot: months}, "opening": {depot: 0.0}})
+        accts = {k["uuid"]: k for k in self.call("/api/accounts")[1]["accounts"]}
+        cfg = copy.deepcopy(self.app.config)
+        b = cfg.setdefault("balance", {})
+        for u in (depot, old):
+            ref = "%s | %s" % (u, accts[u]["name"])
+            b.setdefault("accounts_mapping", {})[ref] = {"area": accts[depot]["area_id"], "position": "securities", "confirmed": True}
+            b.setdefault("roles", {})[ref] = "securities"
+        b["merged"] = [{"id": "g1", "name": "Depot", "accounts": ["%s | Depot" % depot, "%s | %s" % (old, accts[old]["name"])]}]
+        self.app.save_config(cfg)
+        self.app.rebuild_report(wait=True)
+        area = next(x for x in self.call("/api/dataset")[1]["areas"].values() if any(r.get("id") == depot for r in x["balance"]["rows"]))
+        rows = {r["id"]: r for r in area["balance"]["rows"]}
+        m = next(x for x in area["balance"]["merged"] if x["id"] == "m:g1")
+        self.assertEqual(m["members"], [depot, old])
+        for k, v in months.items():                                       # the depot's own row as read from MoneyMoney ...
+            self.assertEqual(rows[depot]["amounts"][k], v, k)
+            self.assertEqual(m["amounts"][k], round(v + rows[old]["amounts"][k], 2), k)       # ... the combined row only the sum
+        for path in ("/api/history?account=m:g1", "/api/history?account=m%3Ag1"):
+            self.assertEqual(self.call(path)[0], 400, path)
+        code, r = self.call("/api/history", {"account": "m:g1", "amounts": {"2025-03": 1.0}})
+        self.assertEqual((code, r), (400, {"error": "Zusammengefasste Konten haben keine eigenen Kontostände – nur ihre einzelnen Konten."}))
+        code, r = self.call("/api/history/import", {"account": "m:g1", "csv": "Datum;Saldo\n31.03.2025;1,00\n", "take_over": True})
+        self.assertEqual(code, 400)
+        csv = "Datum;Konto;Saldo\n31.03.2025;Depot;1.234,00\n"
+        code, r = self.call("/api/history/import", {"csv": csv, "assignment": {"Depot": "m:g1 | Depot"}, "take_over": True})
+        self.assertEqual(code, 200); self.assertEqual(r["taken_over"], 0)      # a combination is no target
+        code, r = self.call("/api/history/import", {"csv": csv})              # by name: the depot itself, never its combination
+        self.assertEqual([v["uuid"] for v in r["preview"]], [depot])
+        hist = self.app.store.load("state.json").get("history") or {}
+        self.assertFalse([u for u in hist if u.startswith("m:")])
+        self.assertNotIn("m:g1", self.app.store.load(MM_HISTORY_FILE)["accounts"])
+        self.assertEqual(self.call("/api/history?account=" + depot)[1]["moneymoney"], months)
+
     def test_history_of_a_group_of_accounts(self):
         """/api/history asked for a group (e.g. "All accounts"): a clear answer instead of an internal error -- and no balance
         is saved for a group."""

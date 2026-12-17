@@ -360,6 +360,7 @@ const I18N = {
 "s_monat_unlesbar":["Kein Monat: %s (JJJJ-MM, Monat 01 bis 12).", "Not a month: %s (YYYY-MM, month 01 to 12)."],
 "s_konto_fehlt":["Konto fehlt.", "Account missing."],
 "s_verlauf_nur_konto":["Einen Verlauf gibt es nur für einzelne Konten, nicht für Gruppen.", "A history exists only for single accounts, not for groups."],
+"s_verlauf_nicht_zusammengefasst":["Zusammengefasste Konten haben keine eigenen Kontostände – nur ihre einzelnen Konten.", "Combined accounts have no balances of their own – only their single accounts do."],
 "s_dateiinhalt_unlesbar":["Dateiinhalt unlesbar (Base64).", "File content unreadable (Base64)."],
 "s_grund_depot":["Depot", "Portfolio"],
 "s_grund_offline_konto":["Offline-Konto", "Offline account"],

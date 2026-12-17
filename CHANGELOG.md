@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.183 (2026-12-17 14:11)
+- Kontostände: Zusammengefasste Konten nehmen keine eigenen Stände an – weder eingetragen noch importiert, nur je Konto
+
 ## 3.18.182 (2026-12-17 13:58)
 - Umsätze & Belege: Diagramm aufklappen macht Diagramm und Liste nicht mehr schmaler – eine Scrollleiste erst, wenn die Liste nicht mehr passt
 

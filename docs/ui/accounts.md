@@ -74,7 +74,8 @@ in the balance sheet (empty: the grey text is the name it gets, that of its newe
 one out), a menu to add an account (only accounts in no other combination, of the same area and position as those in it, as
 chosen in the table above), ✕ at the end separates them again. "getrennt" (yellow) = its accounts are in different areas or
 positions now: the balance sheet shows each part apart. Display only – figures, cash flow, rules and MoneyMoney stay per
-account; saved with the page.
+account; saved with the page. A combination has no balances of its own: month-end balances (read from MoneyMoney, entered,
+imported from a table) belong to its accounts only, also when it carries the name of one of them; its row is their sum.
 
 ## accounts.history — Kontostände
 Where the history of balances comes from beyond what MoneyMoney's interface gives: once from MoneyMoney's database file, for

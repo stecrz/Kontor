@@ -246,6 +246,7 @@ def check_figures(t, run):
             now = max(m for m in nw if m <= w.today.strftime("%Y-%m"))
             t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (at, now))
         check_merged(t, w, area, at)
+        check_merged_no_history(t, run, area, at)
         out = (area.get("balance") or {}).get("outside") or []
         for r in out:
             if accounts.get(r.get("id"), {}).get("currency", "EUR") != "EUR":
@@ -295,6 +296,22 @@ def check_merged(t, w, area, at):
                     t.assertAlmostEqual(m[key][k], round(sum(known), 2), 2, "%s %s %s %s" % (at, m["id"], key, k))
                 else:
                     t.assertIsNone(m[key][k], "%s %s %s %s: unknown" % (at, m["id"], key, k))
+
+
+def check_merged_no_history(t, run, area, at):
+    """Accounts shown as one are only their sum (3.18.181): no history is shown for the combination, none entered for it,
+    none imported into it -- by its id or by a mapping --, and none ever stored under its id; its accounts keep theirs."""
+    import urllib.parse
+    for m in (area.get("balance") or {}).get("merged") or []:
+        q = urllib.parse.quote(m["id"])
+        t.assertEqual(run.call("/api/history?account=" + q)[0], 400, "%s %s: history shown" % (at, m["id"]))
+        t.assertEqual(run.call("/api/history", {"account": m["id"], "amounts": {"2020-01": 1.0}, "wait": True})[0], 400, "%s %s: entered" % (at, m["id"]))
+        t.assertEqual(run.call("/api/history/import", {"account": m["id"], "csv": "Datum;Saldo\n31.01.2020;1,00\n", "take_over": True})[0], 400, at)
+        code, r = run.call("/api/history/import", {"csv": "Datum;Konto;Saldo\n31.01.2020;Zusammen;1,00\n", "assignment": {"Zusammen": m["id"] + " | x"}, "take_over": True, "wait": True})
+        t.assertEqual((code, r.get("taken_over")), (200, 0), "%s %s: imported" % (at, m["id"]))
+        t.assertEqual(run.call("/api/history?account=" + urllib.parse.quote(m["members"][0]))[0], 200, at)
+    st = run.app.store.load("state.json", {}) or {}
+    t.assertFalse([u for u in (st.get("history") or {}) if str(u).startswith("m:")], "%s: a combination stored" % at)
 
 
 def uid_area(w, key):
