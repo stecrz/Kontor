@@ -673,6 +673,8 @@ const I18N = {
 "mon":[" Mon.", " mo."],
 "ist_plan":["Ist + Plan", "Actual + plan"],
 "ist":["Ist", "Actual"],
+"ist_bis":["Ist bis {0} (Stand der Daten aus MoneyMoney), ohne Plan", "Actual up to {0} (as of the data from MoneyMoney), no plan"],
+"ist_bis_plan":["Ist bis {0} (Stand der Daten aus MoneyMoney), danach Plan", "Actual up to {0} (as of the data from MoneyMoney), plan after"],
 "noch_keine_daten":["Noch keine Daten", "No data yet"],
 "unter_einrichtung_den_bericht_erstelle":["Unter „Einrichtung“ die Auswertung erstellen (MoneyMoney muss laufen und entsperrt sein) – danach erscheinen Übersicht, Bilanz, Cashflow und Planung.", "Create the report under “Setup” (MoneyMoney must be running and unlocked) – then Overview, Balance sheet, Cash flow and Planning appear."],
 "nettovermoegen":["Nettovermögen", "Net worth"],

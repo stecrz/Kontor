@@ -10502,6 +10502,87 @@ class GroupHeadBrowserTest(unittest.TestCase):
             MockBridge.extra_cats = []
 
 
+class RunningMonthHeadBrowserTest(unittest.TestCase):
+    """Bilanz, Cashflow, Planung: the running month's column head shows the day its figures stand at ("02.11.26": the newest bank
+    fetch in MoneyMoney, never after the read nor the day of the figures), its tooltip "Ist bis …"; the running year's tooltip names
+    the day too; no other column shows a day; without any day known the month stays "Nov 26" with "Ist"."""
+
+    def test_running_month_shows_its_day(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from datetime import datetime
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        reset_mock(); patch_today()
+        for a in MockBridge.state["accounts"]:                       # every bank fetched on 2 November (noon UTC: the same day anywhere)
+            if a.get("refreshTimestamp"):
+                a["refreshTimestamp"] = datetime(2026, 11, 2, 12, 0)
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        heads = """(() => [...document.querySelectorAll('#main .bil-tbl thead th[data-key], #main table.cf-tbl thead th[data-key]')]
+          .map(th => [th.dataset.key, th.textContent.trim(), th.title]))()"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                until(pg, "!!(S.STATUS && S.STATUS.moneymoney && S.STATUS.moneymoney.bank_fetch)")
+                # the day: the earliest of the figures' day, the read and the newest bank fetch; anything not a day left out
+                got = pg.evaluate("""() => { const keep = S.STATUS, out = [];
+                  const at = (st, D) => { S.STATUS = st; return standDay(D); };
+                  out.push(at({moneymoney: {as_of: '2026-11-20 10:00', bank_fetch: {newest: '2026-11-02 12:00'}}}, {today: '2026-11-04'}));
+                  out.push(at({moneymoney: {as_of: '2026-11-20 10:00', bank_fetch: null}}, {today: '2026-11-04'}));
+                  out.push(at({moneymoney: {as_of: '2026-11-03 09:00', bank_fetch: {newest: '2026-11-03 08:00'}}}, {today: '2026-11-04'}));
+                  out.push(at({moneymoney: {as_of: 'x', bank_fetch: {newest: ''}}}, {today: '2026-11-04'}));
+                  out.push(at(null, {}), at(null, null));
+                  S.STATUS = keep; return out; }""")
+                self.assertEqual(got, ["2026-11-02", "2026-11-04", "2026-11-03", "2026-11-04", None, None])
+                self.assertEqual(pg.evaluate("[FDS('2026-11-02'), FDS(''), FDS(null)]"), ["02.11.26", "", ""])
+                day = pg.evaluate("standDay(B())")
+                self.assertEqual(day, "2026-11-02")
+                for route in ("#balance", "#cashflow", "#planning"):
+                    pg.goto("http://127.0.0.1:%d/%s" % (port, route)); pg.wait_for_selector("#main thead th[data-key='2026-11']")
+                    hs = pg.evaluate(heads)
+                    cur = [h for h in hs if h[0] == "2026-11"]
+                    self.assertEqual([h[:2] for h in cur], [["2026-11", "02.11.26"]], route)          # (Cashflow: the click's hint after the tooltip)
+                    self.assertTrue(cur[0][2].startswith(pg.evaluate("t('ist_bis', '02.11.26')")), (route, cur))
+                    self.assertEqual([h for h in hs if re.fullmatch(r"\d\d[./]\d\d[./]\d\d", h[1]) and h[0] != "2026-11"], [], route)
+                    self.assertTrue(all(h[2].startswith(pg.evaluate("t('plan')")) and "Ist" not in h[2] for h in hs if h[0] > "2026-11" and len(h[0]) == 7), route)
+                    self.assertEqual([h[1] for h in hs if h[0] == "2026-10"], [pg.evaluate("ML('2026-10')")], route)
+                    year = [h for h in hs if h[0] == "2026"]
+                    self.assertTrue(all("02.11.26" in h[2] and not re.search(r"\d\d\.\d\d\.\d\d", h[1]) for h in year), (route, year))
+                    if route != "#balance":                 # (the balance sheet's month view has no year columns)
+                        self.assertEqual(len(year), 1, (route, hs))
+                    # years: the running year names its day in the tooltip, its head stays the year
+                    pg.click("#modus-seg button[data-m='years']"); pg.wait_for_timeout(300)
+                    year = [h for h in pg.evaluate(heads) if h[0] == "2026"]
+                    self.assertEqual(len(year), 1, route); self.assertEqual(year[0][1], "2026", route); self.assertIn("02.11.26", year[0][2], route)
+                    pg.click("#modus-seg button[data-m='months']"); pg.wait_for_timeout(300)
+                # English: the day as the English write it, the tooltip in English
+                pg.goto("http://127.0.0.1:%d/#balance" % port); pg.wait_for_selector("#main thead th[data-key='2026-11']")
+                pg.evaluate("api('/api/language', {language: 'en'}).then(() => localStorage.setItem('kontor.lang', 'en'))"); pg.reload()
+                until(pg, "!!document.querySelector(\"#main thead th[data-key='2026-11']\") && !!(S.STATUS && S.STATUS.moneymoney)")
+                th = pg.evaluate("(() => { const th = document.querySelector(\"#main thead th[data-key='2026-11']\"); return [LANG, th.textContent.trim(), th.title]; })()")
+                self.assertEqual(th, ["en", "02/11/26", "Actual up to 02/11/26 (as of the data from MoneyMoney), no plan"])
+                pg.evaluate("api('/api/language', {language: 'de'}).then(() => localStorage.setItem('kontor.lang', 'de'))"); pg.reload()
+                until(pg, "!!document.querySelector(\"#main thead th[data-key='2026-11']\") && !!(S.STATUS && S.STATUS.moneymoney)")
+                # no day known: the month as before, "Ist"
+                pg.goto("http://127.0.0.1:%d/#balance" % port); pg.wait_for_selector("#main thead th[data-key='2026-11']")
+                h = pg.evaluate("(() => { const keep = S.STATUS, D = B(), today = D.today; S.STATUS = null; D.today = null; const h = thead('', cols(D, true)); S.STATUS = keep; D.today = today; return h; })()")
+                self.assertIn(">%s</th>" % pg.evaluate("ML('2026-11')"), h)
+                self.assertNotIn("02.11.26", h)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
+
+
 class TargetAccountsBrowserTest(unittest.TestCase):
     """Cashflow-Positionen in the browser: money that arrives as a booking on none of your accounts ("Umschichtungen ohne
     Gegenbuchung"). Only what is open stands there to see -- what has its account is folded away under "Zugeordnet (n)"; an

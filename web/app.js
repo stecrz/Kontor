@@ -194,6 +194,7 @@ const MONATE = LANG === 'en' ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug',
 const ML = m => t('monat_jahr', MONATE[+m.slice(5) - 1], m.slice(2, 4));          // "Okt 26", "Oct ’26" (an English "Oct 26" reads as a day)
 const MLL = m => new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString(LOCALE, {month: 'long', year: 'numeric'});          // "November 2025"
 const FD = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(0, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');
+const FDS = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // "17.12.26": a day in a column head
 const FDT = d => FD(d) + (d && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(d) ? t('um_0_uhr', d.slice(11, 16)) : '');      // date, with time if known (changelog headings)
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -1868,7 +1869,19 @@ const lastOf = (vals, months) => { for (let i = months.length - 1; i >= 0; i--) 
 function cls(v, c) { let s = ''; if (c.plan) s += ' plan'; else if (c.part) s += ' part'; if (c.cur && S.mode !== 'years') s += ' cur'; if (c.year && S.mode !== 'years') s += ' year'; if (c.jan) s += ' ystart'; if (v == null || Math.abs(v) < 0.005) s += ' zero'; else s += v < 0 ? ' neg' : ' pos'; return s; }
 const cells = (C, fn) => C.map(c => { const v = fn(c); return `<td class="${cls(v, c)}">${FC(v)}</td>`; }).join('');
 const isCurCol = c => { const D = B(), ib = (D && D.actual_until) || ''; return c.year ? c.key === ib.slice(0, 4) && S.mode === 'years' : c.key === ib; };
-const thead = (first, C) => `<thead><tr><th>${first}</th>${C.map(c => `<th data-key="${c.key}" class="${c.year && S.mode !== 'years' ? 'year' : ''}${c.jan ? ' ystart' : ''}${c.plan ? ' plan' : ''}"${isCurCol(c) ? ' data-cur="1"' : ''} title="${c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist')}">${c.label}</th>`).join('')}</tr></thead>`;
+// the day the running month stands at (its column head, the running year's tooltip): the newest bank fetch in MoneyMoney as last
+// read -- never later than that read nor than the day the figures were made (figures from before the last read: their own day)
+function standDay(D) {
+  const m = (S.STATUS || {}).moneymoney || {}, ds = [D && D.today, m.as_of, (m.bank_fetch || {}).newest].map(x => String(x || '').slice(0, 10));
+  return ds.filter(x => /^\d{4}-\d\d-\d\d$/.test(x)).sort()[0] || null;
+}
+// a column's head: the running month shows its day ("17.12.26": actual up to then, no plan), a year holding it says so in its tooltip
+function thCell(c, day) {
+  const now = day && !c.plan && c.part, label = now && !c.year ? `<span class="th-day">${FDS(day)}</span>` : c.label;
+  const tip = now ? t(c.mixed ? 'ist_bis_plan' : 'ist_bis', FDS(day)) : c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist');
+  return `<th data-key="${c.key}" class="${c.year && S.mode !== 'years' ? 'year' : ''}${c.jan ? ' ystart' : ''}${c.plan ? ' plan' : ''}"${isCurCol(c) ? ' data-cur="1"' : ''} title="${esc(tip)}">${label}</th>`;
+}
+const thead = (first, C) => { const day = standDay(B()); return `<thead><tr><th>${first}</th>${C.map(c => thCell(c, day)).join('')}</tr></thead>`; };
 const noData = `<div class="card"><div class="v s">${t('noch_keine_daten')}</div><div class="d">${t('unter_einrichtung_den_bericht_erstelle')}</div></div>`;
 // An area that cannot be shown at all (its figures could not be built, or not be planned even by Kontor's standard): its message
 // in place of "no data yet", on every page -- and nothing more: no event deleted and no plan reset helps there, so none is advised

@@ -1441,6 +1441,12 @@ anhängen – nie löschen.
   Gesellschaft ist eine zugeklappte Zeile wie ein Darlehen – Name, Anteil, → Beteiligungskonto, rechts „✓ aktuell“ bzw. „N Buchungen
   offen“; ein Klick klappt die Felder auf, und so bleibt sie, wenn die Seite neu gezeichnet wird. Ersetzt die Karte, in der alles
   offen stand. (umgesetzt in 3.18.189)
+- **Bilanz, Cashflow, Planung: der laufende Monat trägt seinen Stand im Kopf** (Nutzer, 2026-12-17): Über dem laufenden Monat stand
+  nur „Dez 26“ – missverständlich, ob Planwerte darin sind. Gewünscht: das Datum, mindestens als Tooltip, besser im Kopf, kurz
+  (tt.mm.jj). Umgesetzt: der Kopf zeigt statt des Monats den Tag (etwa „17.12.26“), der Tooltip „Ist bis 17.12.26 (Stand der Daten
+  aus MoneyMoney), ohne Plan“; der Tooltip des laufenden Jahres nennt den Tag ebenfalls. Selbst entschieden: der Tag ist der letzte
+  Abruf der Banken in MoneyMoney, den Kontor gelesen hat (ohne Bankkonten: der Abgleich), nie später als der Tag der Zahlen –
+  so viel enthalten sie wirklich, nicht bloß „heute“. Der Monat ergibt sich aus der Stellung der Spalte. (umgesetzt in 3.18.190)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

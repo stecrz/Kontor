@@ -377,6 +377,21 @@ WHEN = ("(q => !!q && /^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d$/.test(AS.msgs
 ARMED = "typeof CF !== 'undefined' && !!CF.armed && !document.querySelector('#drawer').classList.contains('open')"
 TIP_SHOWN = "(() => { const b = document.querySelector('#cf-tip'); return !!b && !b.classList.contains('hidden') && b.textContent.trim() !== ''; })()"
 # a reference clicked: what it points to is marked, in view -- or Kontor says that the place is no longer on the page
+# Bilanz, Cashflow, Planung: the running month's head shows the day its figures stand at (never after the figures' own day), its
+# tooltip "Ist bis …"; no other column shows a day; a plan column's tooltip says "Plan"
+DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [...document.querySelectorAll('#main .bil-tbl thead th[data-key], #main table.cf-tbl thead th[data-key]')];
+  if (!D || !D.actual_until || !ths.length || document.querySelector('#main .loading')) return [];
+  const out = [], day = standDay(D), today = String(D.today || '').slice(0, 10);
+  if (day && today && day > today) out.push('Stand ' + day + ' nach dem Tag der Zahlen ' + today);
+  for (const th of ths) {
+    const k = th.dataset.key, txt = th.textContent.trim();
+    if (k === D.actual_until) {
+      if (day ? txt !== FDS(day) || !th.title.startsWith(t('ist_bis', FDS(day))) : txt !== ML(k)) out.push(k + ': „' + txt + '“ · ' + th.title.slice(0, 80));
+    } else if (/^\d\d[./]\d\d[./]\d\d$/.test(txt)) out.push(k + ' zeigt einen Tag: ' + txt);
+    else if (th.classList.contains('plan') && !th.title.startsWith(t('plan'))) out.push(k + ' (Plan): ' + th.title.slice(0, 80));
+    else if (day && k === D.actual_until.slice(0, 4) && !th.title.includes(FDS(day))) out.push(k + ' ohne Stand: ' + th.title.slice(0, 80));
+  }
+  return out; })()"""
 MARKED = "[...document.querySelectorAll('.as-mark')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })"
 # an element standing still in the window: the same place two frames apart, inside it (a press at a point measured before)
 STILL = """sel => new Promise(ok => { const at = () => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; }, a = at();
@@ -836,6 +851,8 @@ class Walk:
             return c.title === want ? null : c.title; })()""")
         if chip is not None:
             self.problem("Tooltip des Modus unter Auto-Buchungen ohne „Vollautomatisch buchen“: %s" % chip[:120])
+        for x in self.js(DAY_HEAD)[:3]:
+            self.problem("Kopf des laufenden Monats: %s" % x)
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
         h, plain, self.plain = self.js("location.hash"), self.plain, False
         if not self.stable():

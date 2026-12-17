@@ -16,7 +16,9 @@ Finanzierung, green Einnahmen, red Ausgaben, beige Umschichtungen, grey-blue Wer
 Columns: one per month ("Okt 26" = the flows of October 2026); after each December and after the last column a year column "Σ 2026"
 = the sum of all months of that year in the table (" · 10 Mon." when fewer than 12) – for the running year this includes the running
 month (booked so far) and, with "Plan" on, its plan months: then it is "Ist + Plan" (its tooltip, faded), not a pure actual figure;
-with "Plan" off it holds the actual months up to today. The running month is faded (not finished; its heading underlined); plan
+with "Plan" off it holds the actual months up to today. The running month is faded (not finished; its heading underlined) and headed by the day its figures stand at ("17.12.26": the
+flows from the 1st up to that day – the newest bank fetch in MoneyMoney as last read; tooltip "Ist bis 17.12.26 …"; the running
+year's tooltip names the day too); plan
 months and pure plan years (switch "Plan") faded and hatched, holding the planned values of the page Planung. The month view starts
 at the year shown in "‹ ab 2025 ›" (default: the year before the running one); "Jahre": one column per year (sum of its months, the
 same rules). The heading of the last month of the charts' period is coloured.
