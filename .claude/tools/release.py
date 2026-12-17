@@ -211,19 +211,26 @@ def changed_files():
 def files_key(extra, new_files=None):
     """The state of all files (changed or not, new ones too -- or only `new_files` of the new ones) and the extra tests:
     checks are kept per key. Returns (key, the new files counted, the tree of that state)."""
-    idx = os.path.join(STATE, "index")
+    # one copy per call: the check in the background and a new call of the script reckon at the same time -- one shared copy,
+    # written by the one while the other read it, gave another key ("Dateien während der Prüfung geändert")
+    idx = os.path.join(STATE, "index.%d" % os.getpid())
     os.makedirs(STATE, exist_ok=True)
-    if os.path.exists(os.path.join(GIT_DIR, "index")):
-        # with its time: Git reads a file anew only when it was written in the index's own second or later -- a copy dated now
-        # took a change of the same length, made in the second of the checkout, for none ("Dateien während der Prüfung geändert")
-        shutil.copy2(os.path.join(GIT_DIR, "index"), idx)
-    env = dict(os.environ, GIT_INDEX_FILE=idx)
-    if new_files is None:
-        new_files = sorted(out("ls-files", "--others", "--exclude-standard").split())
-    git("add", "-u", env=env)
-    for i in range(0, len(new_files), 200):
-        git("add", "--", *[f for f in new_files[i:i + 200] if os.path.exists(os.path.join(ROOT, f))], env=env)
-    tree = git("write-tree", env=env).stdout.strip()
+    try:
+        if os.path.exists(os.path.join(GIT_DIR, "index")):
+            # with its time: Git reads a file anew only when it was written in the index's own second or later -- a copy dated
+            # now took a change of the same length, made in the second of the checkout, for none
+            shutil.copy2(os.path.join(GIT_DIR, "index"), idx)
+        env = dict(os.environ, GIT_INDEX_FILE=idx)
+        if new_files is None:
+            new_files = sorted(out("ls-files", "--others", "--exclude-standard").split())
+        git("add", "-u", env=env)
+        for i in range(0, len(new_files), 200):
+            git("add", "--", *[f for f in new_files[i:i + 200] if os.path.exists(os.path.join(ROOT, f))], env=env)
+        tree = git("write-tree", env=env).stdout.strip()
+    finally:
+        for f in (idx, idx + ".lock"):
+            if os.path.exists(f):
+                os.remove(f)
     return hashlib.sha1((tree + "\0" + "\0".join(extra)).encode()).hexdigest()[:16], new_files, tree
 
 

@@ -1892,6 +1892,26 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(self.runs(runs), ["slow"])
         self.assertEqual((self.main_file("app.py"), self.main_file("other.py")), ("A = 1\nB = 7", "C = 3"))
 
+    def test_the_state_reckoned_at_the_same_time_is_the_same(self):
+        # the check in the background ends while a new call reckons the state: one shared copy of the index, written by the one
+        # while the other read it, gave another key -- "Dateien während der Prüfung geändert" for files nobody had touched
+        self.write(self.a, {"app.py": "A = 1\nB = 9\n", "new.py": "N = 1\n"})
+        reckon = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('release', sys.argv[1])\n"
+                  "m = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\n"
+                  "print(' '.join(sorted({m.files_key([], ['new.py'])[0] for _ in range(25)})))\n")
+        script = os.path.join(self.dir, "reckon.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(reckon)
+        ps = [subprocess.Popen([sys.executable, script, os.path.join(self.a, ".claude", "tools", "release.py")], cwd=self.a, env=ENV,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(5)]
+        keys = set()
+        for p in ps:
+            o, e = p.communicate(timeout=120)
+            self.assertEqual(p.returncode, 0, e)
+            keys.update(o.split())
+        self.assertEqual(len(keys), 1, keys)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.a, ".git", "kontor-checks"))), [])     # each copy taken away again
+
 
 class Affected(unittest.TestCase):
     """tests/affected.py: which test files a change touches -- what reads a file runs with it (release.py runs only these, the

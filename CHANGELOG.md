@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.224 (2026-12-18 00:50)
+- Entwicklung: Veröffentlichen – laufende Prüfung und neuer Aufruf gleichzeitig ergaben fälschlich „Dateien geändert“
+
 ## 3.18.223 (2026-12-18 00:39)
 - Buchungsregeln: Gegenbuchungsregel – Pfeil im IBAN-Feld setzt die IBAN eines Kontos ein (Konten nach Bereich)
 - Buchungsregeln: Gegenbuchungsregel – Name des eigenen Kontos grau neben einer bekannten IBAN
