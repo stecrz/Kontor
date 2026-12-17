@@ -12554,6 +12554,60 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual(got, []); self.assertFalse(pg.evaluate("['busy', 'dl-done'].some(c => document.querySelector('#bulk-xlsx').classList.contains(c))"))
         self._page(check)
 
+    def test_diagnostics_file(self):
+        """Protokoll, "Diagnosedatei (ohne/mit Kontonamen)": a click fetches the file and saves it (the button turns while it is
+        made) -- never a link to the address, which Kontor's Mac app saved without a sign or not at all (a click "did nothing");
+        without names the accounts are Konto01 …, with names as they are. The service fails: why, no file. In the Mac
+        app (no list of downloads there) a note says the file is in Downloads -- as for every file saved there."""
+        def check(pg, app, store, dialogs):
+            import service as MS
+            pg.evaluate("location.hash = '#log'"); pg.wait_for_selector("#diag2"); quiet(pg)
+            asked = []
+            pg.on("request", lambda r: asked.append((r.url, r.resource_type)) if "/api/diagnostics" in r.url else None)
+            texts, made = {}, MS.diagnose
+
+            def slow(*a, **k):          # (made in the service's own thread -- the page goes on, the button turns)
+                time.sleep(0.6)
+                return made(*a, **k)
+            patch = mock.patch.object(MS, "diagnose", slow); patch.start()
+            for btn in ("#diag2", "#diag3"):
+                with pg.expect_download() as dl:
+                    pg.click(btn)
+                    until(pg, "document.querySelector('%s').classList.contains('busy')" % btn, 5)
+                self.assertRegex(dl.value.suggested_filename, r"^Kontor-Diagnose-\d{4}-\d\d-\d\d\.txt$")
+                with open(dl.value.path(), encoding="utf-8") as f:
+                    texts[btn] = f.read()
+                until(pg, "!document.querySelector('%s').classList.contains('busy')" % btn, 5)
+            patch.stop()
+            self.assertEqual([(u.split("/", 3)[3], k) for u, k in asked], [("api/diagnostics", "fetch"), ("api/diagnostics?names=1", "fetch")])
+            name = next(a["name"] for a in store.load("dataset.json")["accounts"] if a["name"] in texts["#diag3"])
+            self.assertTrue(texts["#diag2"].startswith("Kontor-Diagnose ")); self.assertIn("Konto0", texts["#diag2"])
+            self.assertNotIn(name, texts["#diag2"]); self.assertIn("(Namen im Klartext)", texts["#diag3"])
+            self.assertEqual(pg.evaluate("document.querySelector('#toast').classList.contains('hidden') ? '' : document.querySelector('#toast').textContent"), "")
+            # the service says no: why, no file
+            got = []
+            pg.on("download", lambda d: got.append(d))
+            with mock.patch.object(MS, "diagnose", mock.Mock(side_effect=ValueError("Kaputt."))):
+                pg.click("#diag2")
+                until(pg, "document.querySelector('#toast').textContent === 'Kaputt.'", 5)
+                pg.wait_for_timeout(300)
+            self.assertEqual(got, []); self.assertFalse(pg.evaluate("document.querySelector('#diag2').classList.contains('busy')"))
+            # in Kontor's Mac app: where the file is (the backup, saved by the page itself, too)
+            mac = pg.context.new_page()
+            mac.add_init_script("window.webkit = {messageHandlers: {kontor: {postMessage: m => Promise.resolve(m.mic ? 'prompt' : m.chrome ? {tb: 46, tl: 66, ly: 14, lb: 21} : true)}}};")
+            mac.goto(pg.url.split("#")[0] + "#log")
+            if mac.evaluate("!document.querySelector('#login').classList.contains('hidden')"):
+                mac.fill("#login-pw", "sehr-geheimes-passwort"); mac.click("#login-btn")
+            wait_shell(mac); self.assertTrue(mac.evaluate("SHELL"))
+            mac.evaluate("location.replace('#log')"); mac.wait_for_selector("#diag2"); quiet(mac)
+            with mac.expect_download() as dl:
+                mac.click("#diag2")
+            until(mac, "document.querySelector('#toast').textContent === '„%s“ liegt im Ordner „Downloads“.'" % dl.value.suggested_filename, 5)
+            self.assertEqual(mac.evaluate("savedNote(t('sicherung_erstellt'), 'B.json')"), "Sicherung gespeichert (verschlüsselt). „B.json“ liegt im Ordner „Downloads“.")
+            self.assertEqual(pg.evaluate("savedNote(t('sicherung_erstellt'), 'B.json') + '|' + savedNote('', 'B.json')"), "Sicherung gespeichert (verschlüsselt).|")
+            mac.close()
+        self._page(check)
+
     def test_receipt_photo_on_iphone(self):
         """At the iPhone "Foto aufnehmen" opens the camera (the file field asks for a picture taken with the back camera),
         "Datei wählen" beside it the file window as before -- for one transaction and for a selection; no hint to paste (⌘V)."""

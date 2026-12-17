@@ -541,6 +541,8 @@ function askPassword(msg) {
     document.body.appendChild(bg); bg.querySelector('.dlg-pw').focus();
   });
 }
+// what is said once a file is saved: the caller's note -- and in the Mac app, which has no list of downloads, where the file is
+const savedNote = (said, name) => [said, SHELL ? t('dl_in_downloads', name) : ''].filter(Boolean).join(' ');
 function saveJson(obj, name) {
   // Antwort als Datei speichern (Download ohne Umweg ueber eine Adresse)
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], {type: 'application/json'})); a.download = name;
@@ -701,13 +703,14 @@ async function faceConfirm(method, path, bodyText) {
   const r = cred.response;
   return [cred.rawId, r.clientDataJSON, r.authenticatorData, r.signature].map(b64uOf).join('.');
 }
-// a file from Kontor itself: only one of its own addresses (/api/...), never another place
-function download(url) { if (!/^\/(?!\/)/.test(String(url))) return; const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }
-// ... the same, by the button that asked for it: it turns while the file is made and read (a large export takes a while), then
-// shows a tick for a moment -- the file is saved. A file the service could not make: why, instead of an empty or broken file.
+// a file from Kontor itself (only one of its own addresses, /api/..., never another place), by the button that asked for it: it
+// turns while the file is made and read (a large export takes a while), then shows a tick for a moment -- the file is saved. A
+// file the service could not make: why, instead of an empty or broken file. Always fetched and handed over as a blob, never a
+// link to the address (Kontor's Mac app saved such a link without a sign -- or not at all). said: the caller's own note once
+// saved (savedNote). True once the file was handed over.
 const dispName = h => { const m = /filename\*=UTF-8''([^;]+)/i.exec(h || '') || /filename="([^"]*)"/i.exec(h || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return m[1]; } };
-async function downloadBy(btn, url) {
-  if (!/^\/(?!\/)/.test(String(url)) || btn.classList.contains('busy')) return;
+async function downloadBy(btn, url, said = '') {
+  if (!/^\/(?!\/)/.test(String(url)) || btn.classList.contains('busy')) return false;
   clearTimeout(btn._done); btn.classList.remove('dl-done'); btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
   try {
     const r = await fetch(url, {credentials: 'same-origin'});
@@ -716,7 +719,9 @@ async function downloadBy(btn, url) {
     a.href = URL.createObjectURL(blob); a.download = dispName(r.headers.get('Content-Disposition')) || 'Kontor.xlsx';
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     btn.classList.add('dl-done'); btn._done = setTimeout(() => btn.classList.remove('dl-done'), 1400);
-  } catch (e) { toast(e.status === 401 ? NOT_SIGNED_IN : e.status ? e.message : IS_LOCAL ? t('err_dienst_lokal') : t('err_mac_weg'), 6000); }          // (no answer at all: as api says it)
+    const note = savedNote(said, a.download); if (note) toast(note, 6000);
+    return true;
+  } catch (e) { toast(e.status === 401 ? NOT_SIGNED_IN : e.status ? e.message : IS_LOCAL ? t('err_dienst_lokal') : t('err_mac_weg'), 6000); return false; }          // (no answer at all: as api says it)
   finally { btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); }
 }
 const xlsxBtn =(was, extra = '') => `<button class="xlsx small" data-xlsx="${was}" ${/\btitle=/.test(extra) ? extra : `${extra} title="${esc(t('excel_tip'))}"`}>Excel</button>`;
@@ -10458,10 +10463,10 @@ function bind(main) {
     api('/api/timemachine').then(r => show(r.status)).catch(() => show('unknown'));
     $('#tm-toggle', main).addEventListener('click', async e => { const aus = e.target.dataset.st !== 'excluded'; if (aus && !confirm(t('tm_ausschliessen_frage'))) return; try { const r = await api('/api/timemachine-exclusion', {exclude: aus}); if (!r.ok) toast(t('fehler_3') + r.text, 5000); show(r.status); } catch (er) { toast(er.message, 5000); } });
   }
-  for (const [id, url] of [['#diag2', '/api/diagnostics'], ['#diag3', '/api/diagnostics?names=1']]) { const d = $(id, main); if (d) d.addEventListener('click', () => download(url)); }
+  for (const [id, url] of [['#diag2', '/api/diagnostics'], ['#diag3', '/api/diagnostics?names=1']]) { const d = $(id, main); if (d) d.addEventListener('click', () => downloadBy(d, url)); }
   const bks = $('#bk-save', main); if (bks) bks.addEventListener('click', async () => {
     const pw = $('#bk-pw', main).value; if (pw.length < 8) return toast(t('sicherungspasswort_mind_8'), 5000); if (pw !== $('#bk-pw2', main).value) return toast(t('passwoerter_ungleich'), 5000);
-    try { const r = await api('/api/backup', {password: pw}); saveJson(r, t('sicherung_datei', isoToday())); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(t('sicherung_erstellt'), 5000); } catch (e) { toast(e.message, 6000); }
+    try { const r = await api('/api/backup', {password: pw}); const name = t('sicherung_datei', isoToday()); saveJson(r, name); $('#bk-pw', main).value = $('#bk-pw2', main).value = ''; toast(savedNote(t('sicherung_erstellt'), name), 6000); } catch (e) { toast(e.message, 6000); }
   });
   // Kontor beenden (only at the Mac): asked first; the service ends once nothing is half done -- then this page says so
   const qg = $('#quit-go', main); if (qg) qg.addEventListener('click', async () => {
@@ -10497,7 +10502,7 @@ function bind(main) {
     catch (e) { showFindings($('#rs-report'), [], e.message, 'error'); } });
 
   // Pakete
-  const pe = $('#pk-export', main); if (pe) pe.addEventListener('click', () => download(`/api/package/export?name=${encodeURIComponent($('#pk-name').value || t('paket_name'))}`));
+  const pe = $('#pk-export', main); if (pe) pe.addEventListener('click', () => downloadBy(pe, `/api/package/export?name=${encodeURIComponent($('#pk-name').value || t('paket_name'))}`));
   const pp = $('#pk-pick', main); if (pp) pp.addEventListener('click', () => { const inp = $('#file-input'); inp.value = ''; inp.setAttribute('accept', '.json'); inp.removeAttribute('capture'); inp.onchange = () => { if (inp.files[0]) readPkgFile(inp.files[0]); }; inp.click(); });
   const pd = $('#pk-drop', main); if (pd) { pd.addEventListener('dragover', e => { e.preventDefault(); pd.classList.add('over'); }); pd.addEventListener('dragleave', () => pd.classList.remove('over')); pd.addEventListener('drop', e => { e.preventDefault(); pd.classList.remove('over'); if (e.dataTransfer.files[0]) readPkgFile(e.dataTransfer.files[0]); }); if (PKG) pkgPreview(); }
 
@@ -12535,7 +12540,7 @@ function bindAssistent(main) {
   on('#as-mem-new', 'keydown', (el, e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); memAdd(); } });
   on('#as-mem-add', 'click', memAdd);
   on('#as-mem-q', 'input', el => { clearTimeout(AS.memT); AS.memT = setTimeout(() => { AS.memQ = el.value.trim(); AS.mem = null; memEnd(); asMemLoad(); }, 200); });
-  on('#as-mem-export', 'click', () => { download('/api/assistant/memory/export'); toast(t('ki_g_exportiert'), 5000); });
+  on('#as-mem-export', 'click', el => downloadBy(el, '/api/assistant/memory/export', t('ki_g_exportiert')));
   // (its label opens the file window; emptied: the same file can be chosen again -- one import at a time)
   on('#as-mem-file', 'change', el => { const f = el.files[0]; el.value = ''; if (f && !AS.memIn) { AS.memIn = true; asMemImport(f).finally(() => { AS.memIn = false; }); } });
   on('#as-mem-unimport', 'click', async () => {

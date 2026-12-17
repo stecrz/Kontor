@@ -117,6 +117,7 @@ SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "
 # switches of a view, safe to click anywhere (the choice of an area, months or years, levels, periods, ranges ...)
 TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
+           "#diag2, #diag3, "          # Protokoll: the diagnostics file saved (fetched, the button turns; in the Mac app a note where it is)
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; an account of the list (its rows as scrolled: do_scroll)

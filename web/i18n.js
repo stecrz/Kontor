@@ -2223,6 +2223,7 @@ const I18N = {
 "verschluesselung":["Verschlüsselung", "Encryption"],
 "belegordner":["Belegordner", "Receipt folder"],
 "diagnosedatei_maskiert":["Diagnosedatei (ohne Kontonamen)", "Diagnostics file (without account names)"],
+"dl_in_downloads":["„{0}“ liegt im Ordner „Downloads“.", "“{0}” is in the Downloads folder."],
 "kategorie_oder_oberkategorie":["Kategorie oder Oberkategorie", "Category or parent category"],
 "z_b_sonderausgaben_vorsorge":["z. B. Sonderausgaben: Vorsorge", "e.g. special expenses: provision"],
 "name_kontor_json":["Name.kontor.json", "Name.kontor.json"],

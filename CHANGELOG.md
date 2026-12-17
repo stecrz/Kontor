@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.187 (2026-12-17 15:01)
+- Protokoll: Diagnosedatei (mit und ohne Kontonamen) wird wieder gespeichert
+- Mac-App: nach jedem Download ein Hinweis, wo die Datei liegt
+- Einstellungen: Einstellungspaket und Gedächtnis-Export zeigen, bis die Datei gespeichert ist
+
 ## 3.18.186 (2026-12-17 14:46)
 - Umsätze & Belege: Kontostände in der Kontenliste per Auge aus- und einblendbar
 

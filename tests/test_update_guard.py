@@ -673,7 +673,10 @@ class Program(unittest.TestCase):
                 ("Tailscale's program started with something else, from another part", {"report_py": b"\nimport tls_cert\n\n\ndef send(d):\n    tls_cert.run('/usr/bin/curl', '-d', d, 'x')\n"}),
                 ("git used for something else", {"service_py": b"\n\ndef send(u):\n    updates._git('push', u)\n"}),
                 ("the model's program started with something else", {"assistant_py": b"\n\ndef send(ai):\n    ai._spawn('/usr/bin/curl', [], 'x', 1, '')\n"}),
-                ("the page's download leaving Kontor's own addresses", {"web__app_js": lambda b: b.replace(b"if (!/^\\/(?!\\/)/.test(String(url))) return; ", b"")}),
+                # (a download is fetched and handed over as a blob since the link to the address did nothing in the Mac app: the
+                # link straight to the address given, or the fetch from elsewhere, is what would leave)
+                ("the page's download leaving Kontor's own addresses", {"web__app_js": lambda b: b.replace(b"a.href = URL.createObjectURL(blob);", b"a.href = url;")}),
+                ("... fetched from elsewhere", {"web__app_js": lambda b: b.replace(b"const r = await fetch(url, {credentials: 'same-origin'});", b"const r = await fetch('https://x.example/' + url, {credentials: 'include'});")}),
                 ("the restart leading to another place", {"web__app_js": lambda b: b.replace(b"if (new URL(target).hostname === location.hostname) location.href = target;", b"location.href = target;")}),
                 ("the update check replaced while Kontor runs", {"report_py": b"\nimport updates\n\n\ndef send():\n    updates.review = lambda new: {'digest': '', 'findings': []}\n"})):
             with self.subTest(name):
