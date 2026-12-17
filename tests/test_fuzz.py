@@ -241,6 +241,56 @@ class FetchRounds(unittest.TestCase):
             with self.subTest(seed=seed), F.case(seed):
                 self.rounds(seed)
                 self.reads(seed)
+                self.pieces(seed)
+
+    def pieces(self, seed: int) -> None:
+        """MoneyMoney answering nothing when asked for too much at once (core.read_transactions): read in pieces, every
+        transaction since the start comes back exactly once -- whether MoneyMoney's end date counts its day or not, with rows
+        without an id, the next read starting in pieces; a single month still too much: an error naming the period, nothing
+        read is used."""
+        from mm_bridge import MoneyMoneyEmpty
+        r = random.Random("pieces %d" % seed)
+        today = date(2026, 1, 1) + timedelta(r.randrange(400))
+        start = today - timedelta(days=r.choice((20, 200, 800, 3000, 9500)))
+        rows = []
+        for i in range(r.choice((0, 5, 60, 400, 1500))):
+            d = start - timedelta(days=30) + timedelta(days=r.randrange((today - start).days + 60))       # some before the start, some after today
+            rows.append({"id": 0 if r.random() < 0.03 else 1000 + i, "accountUuid": r.choice("ab"), "bookingDate": d,
+                         "amount": round(r.uniform(-500, 500), 2), "purpose": "row %d" % i})
+            if not rows[-1]["id"] and r.random() < 0.3:
+                rows.append(dict(rows[-1]))                      # the same twice without an id: both stay
+        def day(x):
+            return x["bookingDate"]
+        inclusive, limit = r.random() < 0.5, r.choice((None, 3, 20, 100, 700))
+        calls = []
+
+        class Limited:
+            def export_transactions(self, from_date, to_date=None, account=None):
+                got = [dict(x) for x in rows if day(x) >= from_date and (to_date is None or (day(x) <= to_date if inclusive else day(x) < to_date))
+                       and (not account or x["accountUuid"] == account)]
+                calls.append((from_date, to_date))
+                if limit is not None and len(got) > limit:
+                    raise MoneyMoneyEmpty("empty")
+                return got
+        core._SPAN.clear()
+        for account in (None, "a"):
+            want = sorted(repr(sorted(x.items())) for x in rows if day(x) >= start and (not account or x["accountUuid"] == account))
+            for again in range(2):
+                calls.clear()
+                try:
+                    got = core.read_transactions(Limited(), start, today, account=account)
+                except MoneyMoneyEmpty as e:
+                    lo, hi = calls[-1]
+                    crowded = [x for x in rows if day(x) >= lo and (hi is None or day(x) <= hi)]
+                    self.assertGreater(len(crowded), limit or 0, "seed %d: given up although each piece fits" % seed)
+                    self.assertLessEqual(((hi or today) - lo).days, core.SPLIT_DAYS, "seed %d: given up on a long piece" % seed)
+                    self.assertIn(lo.strftime("%d.%m.%Y"), str(e))
+                    continue
+                self.assertEqual(sorted(repr(sorted(x.items())) for x in got), want,
+                                 "seed %d: %s (%s end date, at most %s rows, read %s)" % (seed, account, "inclusive" if inclusive else "exclusive", limit, again))
+                if again == 0 and (limit is None or len(want) <= limit):
+                    self.assertEqual(len(calls), 1, "seed %d: split without need" % seed)
+        core._SPAN.clear()
 
     def rounds(self, seed: int) -> None:
         """Through exactly once the last account still waited for is fetched -- never before, whatever the order, however long

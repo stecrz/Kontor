@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.219 (2026-12-17 22:28)
+- Sync: liest immer alle Umsätze neu, auch geänderte Kategorien älterer Umsätze; „Alles neu lesen“ entfällt
+- Sync: dreht sich nur noch beim eigenen Lesen, nicht beim automatischen Abgleich
+- MoneyMoney-Sync: komplettes Lesen scheiterte bei vielen Umsätzen („Leere Antwort“) – liest jetzt in Teilen
+
 ## 3.18.218 (2026-12-17 21:56)
 - Buchungsregeln: Gegenbuchungsregeln mit eigenem Namen (wie Darlehen)
 - Buchungsregeln: je Gegen-IBAN ein Feld, neues erscheint automatisch

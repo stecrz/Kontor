@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
+from mm_bridge import Bridge, MoneyMoneyEmpty, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning
 from model import MARK, UUID_RE, Account, Ledger, Tx, accounts_from_export, add_months, fmt_eur, marks_in, month_key, own_booking, tx_from_export, norm_cat
 import mm_categories
 import investments
@@ -639,7 +639,7 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
     if not full and base is not None and getattr(base, "since", None) == since and getattr(base, "full_at", None):
         inc = max(since, today - timedelta(days=INCREMENT_DAYS))
     step("transactions")
-    raw = bridge.export_transactions(inc or since)
+    raw = read_transactions(bridge, inc or since, today)
     step("parse")
     txs = tx_from_export(raw)
     del raw
@@ -649,7 +649,7 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
         if bad and datetime.now() - base.full_at >= timedelta(hours=RECHECK_HOURS):
             log.info("Quick read does not explain the balance of %d account(s) -- reading all transactions", len(bad))
             step("transactions")
-            raw = bridge.export_transactions(since)
+            raw = read_transactions(bridge, since, today)
             step("parse")
             txs = tx_from_export(raw)
             del raw
@@ -662,7 +662,7 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
         if moved:
             log.info("%d transaction(s) moved to another category in MoneyMoney -- reading all transactions", moved)
             step("transactions")
-            raw = bridge.export_transactions(since)
+            raw = read_transactions(bridge, since, today)
             step("parse")
             txs = tx_from_export(raw)
             del raw
@@ -677,7 +677,7 @@ def _fetch_once(bridge: Bridge, config: dict, today: date, with_portfolio: bool,
             uu = set()
         if uu:
             step("transactions")
-            fresh, got = _read_accounts(bridge, since, uu)
+            fresh, got = _read_accounts(bridge, since, uu, today)
             txs = [t for t in txs if t.account_uuid not in got] + fresh
             n_read += len(fresh)
         txs.sort(key=lambda t: (t.booking_date, t.id))
@@ -731,7 +731,60 @@ def rule_accounts(ledger: Ledger, config: dict) -> set:
     return out
 
 
-def _read_accounts(bridge: Bridge, since: date, uuids: set) -> Tuple[List[Tx], set]:
+SPLIT_DAYS = 31           # MoneyMoney answering nothing for a period: read in halves -- a piece this short is not split again
+_SPAN: Dict[Optional[str], int] = {}       # after a split: the longest piece that worked (by account; None: all) -- where the next read starts
+
+
+def read_transactions(bridge: Bridge, since: date, today: date, account: Optional[str] = None) -> List[Dict[str, Any]]:
+    """All transactions since `since` (of one account) as MoneyMoney exports them: in one go -- where it answers nothing
+    (MoneyMoneyEmpty: too much at once), the period in halves, as often as needed, down to SPLIT_DAYS; still nothing then: an
+    error naming the period (nothing read is used). Each piece starts on the last day of the one before, so whether MoneyMoney's
+    end date counts its day or not, none is missed; a row read twice counts once (one without an id: as often as the piece that
+    has it most often). After a split the next read starts in pieces of the longest one that worked."""
+    pieces: List[List[Dict[str, Any]]] = []
+
+    def part(lo: date, hi: Optional[date]) -> None:
+        try:
+            got = bridge.export_transactions(lo, hi, account=account)
+        except MoneyMoneyEmpty:
+            end = hi or max(today, lo)
+            if (end - lo).days <= SPLIT_DAYS:
+                raise MoneyMoneyEmpty(tr("s_moneymoney_liefert_zeitraum_nicht") % (lo.strftime("%d.%m.%Y"), end.strftime("%d.%m.%Y")))
+            mid = lo + timedelta(days=(end - lo).days // 2)
+            if not split[0]:
+                log.info("MoneyMoney answered nothing for %d days at once -- reading in pieces", (end - lo).days)
+                split[0] = True
+            part(lo, mid)
+            part(mid, hi)
+            return
+        if split[0] or span is not None:
+            worked[0] = max(worked[0], ((hi or today) - lo).days)
+        pieces.append(got)
+    split, worked = [False], [0]
+    span = _SPAN.get(account)
+    lo = since
+    while span is not None and (today - lo).days > span:
+        part(lo, lo + timedelta(days=span))
+        lo += timedelta(days=span)
+    part(lo, None)
+    if split[0] and worked[0] > 0:
+        _SPAN[account] = worked[0]
+    if len(pieces) == 1:
+        return pieces[0]
+    seen: Dict[tuple, int] = {}
+    out: List[Dict[str, Any]] = []
+    for got in pieces:
+        here: Dict[tuple, int] = {}
+        for r in got:
+            key = ("id", r.get("id")) if r.get("id") else ("row", repr(sorted(r.items(), key=lambda kv: kv[0])))
+            here[key] = here.get(key, 0) + 1
+            if here[key] > seen.get(key, 0):
+                seen[key] = here[key]
+                out.append(r)
+    return out
+
+
+def _read_accounts(bridge: Bridge, since: date, uuids: set, today: date) -> Tuple[List[Tx], set]:
     """All transactions of some accounts since `since`, one account at a time (only what belongs to it): (transactions, the
     accounts read). An account MoneyMoney does not export on its own keeps what was read before (the rest is still read);
     MoneyMoney locked or gone stops everything as usual."""
@@ -739,7 +792,7 @@ def _read_accounts(bridge: Bridge, since: date, uuids: set) -> Tuple[List[Tx], s
     read: set = set()
     for u in sorted(uuids):
         try:
-            rows = bridge.export_transactions(since, account=u)
+            rows = read_transactions(bridge, since, today, account=u)
         except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted):
             raise
         except MoneyMoneyError as e:
@@ -756,7 +809,7 @@ def refresh_accounts(bridge: Bridge, base: Ledger, config: dict, today: date, uu
     since = getattr(base, "since", None) or earliest_needed(config, today)
     for n in range(SETTLE_TRIES):                 # as fetch: only a read MoneyMoney did not change meanwhile
         now = accounts_from_export(bridge.export_accounts())
-        fresh, got = _read_accounts(bridge, since, uuids)
+        fresh, got = _read_accounts(bridge, since, uuids, today)
         if account_sig(accounts_from_export(bridge.export_accounts())) == account_sig(now):
             break
         log.info("MoneyMoney changed while Kontor read it (%d of %d)", n + 1, SETTLE_TRIES)

@@ -1433,6 +1433,39 @@ class IncrementalReadTests(unittest.TestCase):
         finally:
             categorize.STANDARD = std
 
+    def test_full_read_in_pieces(self):
+        """MoneyMoney answering nothing for all transactions at once (seen with many years of them): read in pieces, the same
+        state as in one go; the next read starts in pieces at once. A month still too much: the sync names the period."""
+        from mm_bridge import MoneyMoneyEmpty
+        ref = core.fetch(MockBridge(True), self.cfg, TODAY)
+        asked = []
+
+        class Crowded(MockBridge):
+            most = 60
+
+            def export_transactions(self, from_date, to_date=None, account=None):
+                rows = [t for t in super().export_transactions(from_date, None, account) if to_date is None or mm_bridge.local_date(t["bookingDate"]) <= to_date]
+                asked.append((from_date, to_date))
+                if len(rows) > Crowded.most:
+                    raise MoneyMoneyEmpty("leer")
+                return rows
+        core._SPAN.clear()
+        try:
+            led = core.fetch(Crowded(True), self.cfg, TODAY)
+            self.assertGreater(len(asked), 2)
+            self.assertEqual([t.id for t in led.txs], [t.id for t in ref.txs])
+            self.assertEqual(core.fingerprint(led), core.fingerprint(ref))
+            first, asked[:] = len(asked), []
+            self.assertEqual(core.fingerprint(core.fetch(Crowded(True), self.cfg, TODAY)), core.fingerprint(ref))
+            self.assertLess(len(asked), first)                                  # no try at all at once again
+            Crowded.most = 5
+            core._SPAN.clear()
+            with self.assertRaises(MoneyMoneyEmpty) as e:
+                core.fetch(Crowded(True), self.cfg, TODAY)
+            self.assertRegex(str(e.exception), r"\d\d\.\d\d\.\d{4}.*\d\d\.\d\d\.\d{4}")
+        finally:
+            core._SPAN.clear()
+
     def test_settings_of_deleted_accounts_go(self):
         led = core.fetch(MockBridge(True), self.cfg, TODAY)
         cfg = copy.deepcopy(self.cfg)
@@ -8673,6 +8706,11 @@ class BrowserTest(unittest.TestCase):
                 self.assertIn("keine Änderung", sync())
                 self.assertEqual(len(store.load("state.json").get("history_source", [])), runs_vorher)      # ohne Änderung kein neuer Regellauf
                 self.assertFalse(pg.query_selector("#sync-btn").is_disabled())
+                self.assertFalse(app.ledger.incremental)          # "Sync" reads everything (older categories changed in MoneyMoney too)
+                # an automatic sync running: shown above it -- the button does not turn and can be clicked (it reads everything after it)
+                self.assertEqual(pg.evaluate("""(() => { const st = S.STATUS, was = st.service.running, b = document.querySelector('#sync-btn');
+                    st.service.running = true; statusMini(); const r = [b.classList.contains('busy'), b.disabled, !!document.querySelector('#status-mini .sm-busy')];
+                    st.service.running = was; statusMini(); return r; })()"""), [False, False, True])
                 # the automatic sync off: said at the bottom left (on: nothing)
                 self.assertEqual(pg.evaluate("""(() => { const st = S.STATUS, was = st.service.automatic, said = () => document.querySelector('#status-mini').innerText.includes(t('automatischer_abgleich_ist_aus'));
                     st.service.automatic = false; statusMini(); const r = [said()];
@@ -8693,6 +8731,7 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#nav a[href='#overview']"); pg.wait_for_selector(".ov-grid")
                 # Status unten links fuehrt zur Seite Synchronisierung
                 pg.click("#status-mini .sm-link"); pg.wait_for_selector("#sync-now")
+                self.assertFalse(pg.query_selector("#sync-full"))          # one button: it reads everything, as "Sync"
                 main = pg.query_selector("#main").inner_text()
                 self.assertFalse(pg.query_selector(".sync-table")); self.assertNotIn("Verkäuferdarlehen", main)      # no list of accounts: only what lags
                 self.assertNotIn("Depots: Wertverlauf", main); self.assertFalse(pg.query_selector(".ab-sel"))

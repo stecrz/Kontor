@@ -1568,6 +1568,16 @@ anhängen – nie löschen.
   Verlassen, mehrere auf einmal eingefügte werden je ein Feld. Dazu ein frei wählbarer Name wie beim Darlehen (leer: der Name des
   Kontos, grau im Feld) – im Kopf der Regel, unter „Auto-Buchungen“ („Gegenbuchungsregel „…““) und in den Hinweisen der Prüfung.
   Der Name hält, wie der eines Darlehens, die Internetsuche fern (Filter gegen eigene Daten). (umgesetzt in 3.18.218)
+- **„Sync“ liest alles neu, dreht sich nur dabei** (Nutzer, 2026-12-17): Eine in MoneyMoney geänderte Kategorie eines Umsatzes,
+  der älter als 30 Tage ist, erschien nicht in Kontor (ein Abgleich liest nur die letzten 30 Tage, komplett erst alle 30 Tage),
+  und „Alles neu lesen“ scheiterte mit „Leere Antwort von MoneyMoney“. Seine Entscheidung: Neben dem automatischen Abgleich
+  braucht man den Sync-Knopf kaum noch, also liest er künftig immer alles neu (ebenso ⇧⌘R und „Jetzt synchronisieren“; „Alles
+  neu lesen“ als eigener Knopf entfällt) und dreht sich nur bei diesem eigenen Lesen, nicht mehr mit jedem automatischen Abgleich
+  (der steht weiter unten links). Läuft gerade ein Abgleich, folgt das komplette Lesen gleich danach. Die leere Antwort: MoneyMoney
+  gibt sehr viele Umsätze auf einmal nicht heraus – Kontor liest dann in Teilen (Zeitraum halbiert, bis auf einen Monat; das
+  nächste Lesen gleich in Teilen); sie hätte auch jedes fällige komplette Lesen des automatischen Abgleichs scheitern lassen.
+  Nicht gewählt (vorgeschlagen): komplett lesen bei jeder Rückkehr zu Kontor oder täglich – ihm reicht der Knopf. (umgesetzt in
+  dieser Version)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
@@ -1644,6 +1654,8 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
 - Mac-App: Diagnosedatei, Export des Gedächtnisses, Excel und Einstellungspaket landen unter „Downloads“, ein Hinweis nennt dort
   die Datei (seit alle Downloads über die Seite geholt werden: ein Link auf die Adresse tat dort nichts); „Importieren …“ öffnet das Dateifenster.
 - PDF-Tabellen mit echten Auswertungen (BWA, SuSa, Wertenachweis).
+- „Sync“ mit seinen Daten: geht das komplette Lesen in Teilen durch (Protokoll: „reading in pieces“), wie lange dauert es, und
+  bleibt MoneyMoney dabei bedienbar.
 - Internet: Abschirmung des Abrufs und Antworten der Quellen mit echtem Netz; einmal echt jede amtliche Quelle; Claude als Stufe 4 mit
   echtem Schlüssel aus der mit dem Abo verknüpften Console-Organisation – Grenzen (Antwort höchstens 8.192 Token, 5 Websuchen,
   5 Minuten), Antwortzeit, Kosten je Frage.

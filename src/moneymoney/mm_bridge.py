@@ -53,6 +53,10 @@ class MoneyMoneyNotPermitted(MoneyMoneyError):
     pass
 
 
+class MoneyMoneyEmpty(MoneyMoneyError):
+    """MoneyMoney answered nothing (seen when it exports too much at once): core.read_transactions reads in smaller pieces."""
+
+
 class MoneyMoneyTimeout(MoneyMoneyError):
     """No answer in time: for a write it is unknown whether MoneyMoney carried it out -- never tried again blindly."""
 
@@ -173,7 +177,7 @@ class Bridge:
     def _plist(text: str) -> Any:
         text = text.strip()
         if not text:
-            raise MoneyMoneyError(tr("s_leere_antwort_von_moneymoney"))
+            raise MoneyMoneyEmpty(tr("s_leere_antwort_von_moneymoney"))
         try:
             return plistlib.loads(text.encode("utf-8"))
         except Exception as e:

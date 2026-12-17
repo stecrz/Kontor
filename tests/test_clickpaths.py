@@ -656,6 +656,9 @@ class Case:
         # Kategorisieren → Zuordnen: now and then at night a step of its own after the others, drawn from the number and the step
         # alone as above (Walk.walk, do_assign)
         self.assigns = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("assign %d" % seed).random() < 0.4
+        # "Sync" at the Mac: now and then at night a step of its own after the others, drawn from the number and the step alone as
+        # above (Walk.walk, do_sync)
+        self.syncs = not fixed and seed not in FOUND_CLICKS and self.device == "mac" and random.Random("sync %d" % seed).random() < 0.3
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
@@ -974,6 +977,14 @@ class Walk:
                 try:                                     # (in the step's line: the numbers of the steps stay as they were)
                     self.tidy()
                     self.do_assign(random.Random("assign way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if self.c.syncs and len(self.problems) < 8 and random.Random("sync %d %d" % (self.c.seed, self.n)).random() < 0.15:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_sync()
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2242,6 +2253,35 @@ class Walk:
             self.problem("der Name der Unterhaltung (%s) ist „%s“, erwartet „%s…“" % (eff, (got or "")[:60], want[:40]))
         else:
             self.count["Unterhaltung benannt" if eff != "light" else "lange Frage, nicht benannt (Zügig)"] += 1
+
+    def do_sync(self):
+        """"Sync" in the sidebar: an automatic sync running does not turn it (that one shows above it) and leaves it to be
+        clicked; a click reads everything (full_read), the button turns while it does and is free again after it."""
+        if self.mobile or self.js("SYNC.busy || OFFLINE.mode || !document.querySelector('#sync-btn')"):
+            return
+        self.note("Sync")
+        self.count["Sync"] = self.count.get("Sync", 0) + 1
+        idle = self.js("""(() => { const st = S.STATUS, was = st.service.running, b = document.querySelector('#sync-btn');
+            st.service.running = true; statusMini(); const r = [b.classList.contains('busy'), b.disabled];
+            st.service.running = was; statusMini(); return r; })()""")
+        if idle != [False, False]:
+            self.problem("Sync dreht sich oder ist gesperrt, während ein automatischer Abgleich läuft: %s" % idle)
+        self.js("""(() => { window.__sync = {turned: false, full: null}; const b = document.querySelector('#sync-btn');
+            const o = new MutationObserver(() => { if (b.classList.contains('busy')) window.__sync.turned = true; }); o.observe(b, {attributes: true});
+            window.__sync.stop = () => o.disconnect();
+            if (!window.__apiKept) { window.__apiKept = api; }
+            window.api = (path, body, ...rest) => { if (path === '/api/run' && window.__sync) window.__sync.full = !!(body && body.full_read); return window.__apiKept(path, body, ...rest); };
+            })()""")
+        try:
+            self.pg.click("#sync-btn", timeout=4000)
+            if not self.until("!SYNC.busy && !document.querySelector('#sync-btn').classList.contains('busy')", 40):
+                return self.problem("Sync: nach 40 s noch nicht fertig")
+            got = self.js("({turned: window.__sync.turned, full: window.__sync.full, disabled: document.querySelector('#sync-btn').disabled})")
+            if got != {"turned": True, "full": True, "disabled": False}:
+                self.problem("Sync: %s (erwartet: dreht sich, liest alles, danach wieder frei)" % got)
+        finally:
+            self.js("(() => { if (window.__sync) window.__sync.stop(); window.__sync = null; if (window.__apiKept) window.api = window.__apiKept; })()")
+        self.settle()
 
     def do_assign(self, rnd):
         """Kategorisieren → Zuordnen: a group -- now and then only some of its transactions, now and then clicked twice at once --

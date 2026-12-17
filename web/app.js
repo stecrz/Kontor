@@ -1346,7 +1346,7 @@ $('#tid-box .tid-icon').addEventListener('click', () => tryTouchId(false));     
 $('#lang-sel').addEventListener('change', e => setLang(e.target.value, true));
 $('#pw-instead').addEventListener('click', () => { LOGIN.pw = true; showLogin(); });
 $('#tid-instead').addEventListener('click', () => { LOGIN.pw = false; showLogin(); });
-$('#sync-btn').addEventListener('click', () => syncNow(false, true));
+$('#sync-btn').addEventListener('click', () => syncNow(true, true));          // reads everything: the automatic sync reads the last 30 days (core.fetch)
 $('.side .brand').addEventListener('click', e => { go(e.target.closest('#ver') && !demoOn() ? '#settings/updates' : '#overview'); });
 async function lockNow() {
   AUTH.n++; const was = S.csrf;
@@ -1382,7 +1382,7 @@ function cmds() {
   const inside = !!S.csrf && $('#login').classList.contains('hidden'), save = $('#main [data-cmd-s]');
   const nav = $$('#nav a[href^="#"]').filter(a => !a.classList.contains('hidden') && !a.closest('.hidden') && a.id !== 'nav-assist').slice(0, 9), goMenu = !SHELL || CHROME.go ? 'go' : 'view';
   return [
-    {id: 'sync', menu: 'file', key: 'r', shift: true, where: 'app', t: t('mac_m_sync'), on: inside && !OFFLINE.mode && !SYNC.busy, run: () => syncNow(false, true)},
+    {id: 'sync', menu: 'file', key: 'r', shift: true, where: 'app', t: t('mac_m_sync'), on: inside && !OFFLINE.mode && !SYNC.busy, run: () => syncNow(true, true)},
     {id: 'save', menu: 'file', key: 's', where: 'all', t: t('mac_m_sichern'), on: !!save && !save.disabled, run: () => { const b = $('#main [data-cmd-s]'); if (b && !b.disabled) b.click(); }},
     {id: 'lock', menu: 'file', key: 'l', where: 'all', shown: 'app', t: t('btn_sperren'), on: inside, run: lockNow},          // (a browser mostly keeps ⌘L: not shown there)
     {id: 'find', menu: 'find', key: 'f', where: 'all', t: t('mac_m_suchen'), on: true, run: findOpen},
@@ -1765,7 +1765,7 @@ function statusMini() {
   asBadge();
   const sb = $('#sync-btn');
   if (sb) {
-    const busy = !!(st.service.running || SYNC.busy);
+    const busy = !!SYNC.busy;          // only its own reading turns: an automatic sync shows above (sm-busy), a click waits for its end
     sb.classList.toggle('busy', busy); sb.disabled = busy || OFFLINE.mode;
     sb.title = OFFLINE.mode ? t('offline_ansicht_der_mac_ist_2') : t('jetzt_aus_moneymoney_lesen_regeln') + keyHint('sync');
   }
@@ -6036,7 +6036,7 @@ async function vSync() {
     ${card(t('moneymoney_kontor'), r.read_at ? esc(fmtZeit(r.read_at)) : '–', (z.automatic ? t('automatisch_nach_neuen_daten_alle_0', esc(z.interval_minutes)) : t('automatischer_abgleich_ist_aus')) + '.')}
     ${hasRules() ? card(t('regeln_zuletzt_angewendet'), l ? esc(fmtZeit(l.time)) : '–', `${t('nur_wenn_sich_in_moneymoney')} <a href="#bookings">${t('nav_auto_buchungen')}</a>`) : ''}
   </div>
-  <div class="toolbar"><button id="sync-now" ${OFFLINE.mode ? 'disabled' : ''}>${t('jetzt_synchronisieren')}</button><button id="sync-full" class="secondary" ${OFFLINE.mode ? 'disabled' : ''}>${t('alles_neu_lesen')}</button>${hq('sync_knoepfe')}<span class="sp"></span><a class="small" href="#log">${t('protokoll')}</a></div>
+  <div class="toolbar"><button id="sync-now" ${OFFLINE.mode ? 'disabled' : ''}>${t('jetzt_synchronisieren')}</button>${hq('sync_knoepfe')}<span class="sp"></span><a class="small" href="#log">${t('protokoll')}</a></div>
   <div class="small muted sync-full-info">${t('voll_lesen_info', r.full_read && r.full_read.last ? esc(fmtZeit(r.full_read.last)) : '–')}</div>`;
   if (stale.length) h += `<div class="banner">${t('0_mehr_als_einen_tag', stale.length === 1 ? t('1_konto_liegt') : stale.length + t('konten_liegen'), esc(stale.map(k => { const d = tage(k.time); return d ? `${k.name} (${d} ${d === 1 ? t('tag') : t('tage')})` : k.name; }).join(', ')))}</div>`;
   if (m.problem_text) h += `<div class="banner err">${t('moneymoney_lief_am_0_kontor', esc(fmtZeit(m.problem_text.time)), esc(m.problem_text.text))}</div>`;
@@ -10300,8 +10300,7 @@ function bind(main) {
   }
   const gapOk = $('#gap-ok', main); if (gapOk) gapOk.addEventListener('click', async () => { try { await api('/api/sync/gaps', {}); S.STATUS = await api('/api/status'); statusMini(); softRoute(); } catch (e) { toast(e.message, 5000); } });
   $$('.dep-hist', main).forEach(b => b.addEventListener('click', async () => { b.classList.add('busy'); try { await openHistDrawer(b.closest('tr').dataset.uuid); } catch (e) { toast(e.message, 6000); } finally { b.classList.remove('busy'); } }));
-  const sn = $('#sync-now', main); if (sn) sn.addEventListener('click', async () => { sn.classList.add('busy'); try { await syncNow(); } finally { sn.classList.remove('busy'); } });
-  const sf = $('#sync-full', main); if (sf) sf.addEventListener('click', async () => { sf.classList.add('busy'); try { await syncNow(true); } finally { sf.classList.remove('busy'); } });
+  const sn = $('#sync-now', main); if (sn) sn.addEventListener('click', async () => { sn.classList.add('busy'); try { await syncNow(true); } finally { sn.classList.remove('busy'); } });
   $$('.ab-sel', main).forEach(sel => sel.addEventListener('change', async () => {
     try { await api('/api/sync', {account: sel.closest('tr').dataset.uuid, fetched: sel.value === 'online'}); S.STATUS = await api('/api/status'); S.KONTEN = (await api('/api/accounts')).accounts || S.KONTEN; statusMini(); softRoute(); }
     catch (e) { toast(e.message, 5000); sel.value = sel.value === 'online' ? 'offline' : 'online'; }
@@ -10796,12 +10795,16 @@ async function planRule(body) {
 async function syncNow(voll, page) {
   // page: asked for by you (the Sync button): the open page is drawn again when something changed
   // Wie der automatische Abgleich, nur sofort: MoneyMoney lesen, Regeln anwenden (Testmodus laut Einstellung), Auswertung bauen.
-  // voll: read all transactions instead of only the last 30 days
+  // voll: read all transactions instead of only the last 30 days (the Sync button) -- a sync running meanwhile: after it
   if (SYNC.busy) return;
   SYNC.busy = true; statusMini();
   try {
-    try { await api('/api/run', voll ? {force: false, full_read: true} : {force: false}); }
-    catch (e) { if (e.status !== 409) throw e; }          // a check is running already: wait for it
+    const go = () => api('/api/run', voll ? {force: false, full_read: true} : {force: false});
+    try { await go(); }
+    catch (e) {                                          // a check is running already: wait for it (at the Mac api did: one started since)
+      if (e.status !== 409) throw e;
+      if (voll) { await syncEnd(); try { await go(); } catch (e2) { if (e2.status !== 409) throw e2; } }
+    }
     let tries = 0;
     do { await new Promise(r => setTimeout(r, tries ? 1000 : 600)); S.STATUS = await api('/api/status'); statusMini(); } while (S.STATUS.service.running && tries++ < 300);
     const r = S.STATUS.last_result || {};
