@@ -1464,6 +1464,13 @@ anhängen – nie löschen.
   Text nur, solange der Balken ganz unten steht; nach oben geschoben – auch nur ein Stück, zum Mitlesen – bleibt er stehen, bis man
   wieder ans Ende scrollt. Beim Absenden einer Frage (Beginn der Antwort) geht es nach unten. Grund: jedes neue Wort zog den Chat
   zurück, solange er weniger als 80 px über dem Ende stand. Ebenso der Kasten der Gedanken (vorher 12 px). (umgesetzt in 3.18.195)
+- **Empfehlung: je Anlage eine Spar-Kategorie** (Nutzer, 2026-12-17 – „Dann wäre der optimale Vorschlag doch ‚Depotbewegungen
+  TR‘ – also man braucht eine Kategorie pro Depot … ERGO ist ja wie ein Depot“): Die empfohlenen Kategorien und die Hilfe raten
+  zu je einer Unterkategorie unter Sparen & Anlegen je Anlage (je Depot, je Rentenversicherung, Bausparvertrag) mit ihrem Konto
+  als Zielkonto, statt „eine Kategorie reicht“. Grund: eindeutig ohne Raten (keine Bankleitzahl, IBAN oder Wörter nötig),
+  nachvollziehbar, und jede Anlage hat ihre eigene Zeile im Cashflow und in der Planung – eine gemeinsame Zeile nennt kein Konto,
+  wenn ihre Zahlungen in verschiedene gehen. Wo „fehlt – bitte wählen“ steht, wählen. Die Erkennung über die Bank des zahlenden
+  Kontos (3.18.192) bleibt für alle, die nur eine Kategorie führen. (umgesetzt in 3.18.196)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

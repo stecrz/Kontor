@@ -9300,6 +9300,8 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-help"), "categories-tree")
                 self.assertIn("Mindestanforderung", pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-tip"))
                 self.assertIn("Immobilie", pg.evaluate("[...document.querySelectorAll('.kb-table tr')].find(r => r.cells[1] && r.cells[1].childNodes[0].textContent.trim() === 'Sparen & Anlegen').querySelector('.hq').dataset.tip"))   # its purchase there
+                sav = pg.evaluate("(r => [r.cells[1].textContent, r.querySelector('.hq').dataset.tip])([...document.querySelectorAll('.kb-table tr')].find(r => r.cells[1] && r.cells[1].childNodes[0].textContent.trim() === 'Sparen & Anlegen'))")
+                self.assertIn("› Depot ‹Bank› · Rentenversicherung ‹Anbieter›", sav[0]); self.assertIn("je Anlage eine Unterkategorie", sav[1])   # one per investment, its account as target
                 self.assertTrue(all(r["mark"] for r in kr if not r["sec"] and r["name"] != "Darlehen"))    # every other row: a category
                 self.assertNotIn("keine für", pg.inner_text(".kb-table"))
                 self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(2) .hq", "data-help"), "categories-tree")

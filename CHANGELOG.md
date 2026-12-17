@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.196 (2026-12-17 16:37)
+- Konten & Regeln: Empfohlene Kategorien raten je Anlage zu einer Unterkategorie unter Sparen & Anlegen (je Depot, je Rentenversicherung)
+- Hilfe: Mehrere Anlagen – je Anlage eine Kategorie mit ihrem Zielkonto
+
 ## 3.18.195 (2026-12-17 16:28)
 - KI-Assistent: Chat scrollt beim Antworten nur mit, wenn er ganz unten steht
 

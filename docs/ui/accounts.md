@@ -156,7 +156,8 @@ its page under Investitionen, row "‹Name der Anlage›"; indented below it one
 distributions), Kosten, Kaufpreis, Kaufnebenkosten, Zinsen and Tilgung (only for a loan without an account). Rent and costs count
 under Einnahmen and Ausgaben (own rows per property; without subcategories by the sign of each booking, a subcategory by its
 total), the purchase under Investitionen, a loan under Finanzierung -- the same for a property and a company bought.
-Investitionen and Finanzierung: best every investment and loan as an account in MoneyMoney. Darlehen: a parent row without a
+Investitionen and Finanzierung: best every investment and loan as an account in MoneyMoney; Sparen & Anlegen best one
+subcategory per investment (grey: "Depot ‹Bank› · Rentenversicherung ‹Anbieter›"), each with its account as Zielkonto. Darlehen: a parent row without a
 mark, Tilgung and Zinsen indented below it (two positions, two categories; only for loans without an account).
 Column **Empfohlen in MoneyMoney** (tooltip): every row with ✓ or ○ is one category to create; indented rows are subcategories
 counting in another position; grey names after "›" are only examples of finer subcategories, never required.
