@@ -11081,7 +11081,7 @@ function asMsg(m, i) {
   });
   // while it runs: the thoughts' own line says "Thinking …" (and opens), the answer's text shows itself growing -- no second line then
   const end = parts[parts.length - 1], busy = end && (end.k === 'text' || ((end.k === 'think' || end.k === 'tool') && (() => { let b = parts.length; while (b && (parts[b - 1].k === 'think' || parts[b - 1].k === 'tool')) b--; return parts.slice(b).some(p => p.k === 'think'); })()));
-  if (m.state === 'run' && !(m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask') && (m.status === 'loading' || !busy)) h += `<div class="as-run"><span class="spin"></span>${asRunLine(m, asBusy(m))}</div>`;          // the card of changes waiting for the click: nothing is being thought
+  if (m.state === 'run' && !(m.parts || []).some(p => (p.k === 'batch' || p.k === 'web') && p.state === 'ask') && (m.status === 'loading' || !busy)) h += `<div class="as-run">${asRunLine(m, asBusy(m))}</div>`;          // the card of changes waiting for the click: nothing is being thought (no spinner: the clock says it runs)
   else if (m.state === 'stopped') h += m.meta || asked ? `<div class="as-meta" data-ex="assistant.steps">${asStopped(m, asked).map(b => `<span>${esc(b)}</span>`).join(' · ')}</div>` : `<div class="as-meta">${t('ki_gestoppt')}</div>`;
   else if (m.state === 'error' && (asked || (m.meta || {}).at)) h += `<div class="as-meta">${esc(asSpan(asked, (m.meta || {}).at))}</div>`;
   else if (m.meta && m.meta.seconds != null) {
@@ -11113,7 +11113,7 @@ function asSteps(run, i, j, now, m) {
   // after a step (a lookup): its name -- and while the model reads what it brought (many seconds with a slow model, no token
   // written meanwhile), how far it has read
   const n = run.reduce((a, p) => a + (p.k === 'think' && p.n || 0), 0), what = now && last.k === 'tool' ? esc(last.label || '') + (m && m.read != null && m.read < 100 ? ' · ' + t('ki_liest', m.read) : '') : '';
-  return `<details class="as-think${now ? ' now' : ''}" data-ex="assistant.steps" data-m="${i}" data-p="${j}"${run[0].open ? ' open' : ''}><summary>${now ? `<span class="spin"></span>${m ? asRunLine(m, what || asBusy(m)) : t('ki_denkt')}`
+  return `<details class="as-think${now ? ' now' : ''}" data-ex="assistant.steps" data-m="${i}" data-p="${j}"${run[0].open ? ' open' : ''}><summary>${now ? `${m ? asRunLine(m, what || asBusy(m)) : t('ki_denkt')}`
     : t('ki_gedanken') + (n ? `<span class="as-think-s"> · ${esc(tn('ki_token', n, asN(n)))}</span>` : '')}</summary>`
     + `<div>${run.map(p => p.k === 'tool' ? step(p) : `<p>${asFmt(esc(p.text)).replace(/\n/g, '<br>')}</p>`).join('')}</div></details>`;
 }
@@ -11517,7 +11517,9 @@ function asMsgs(bottom) {
   if (bottom) AS.follow = true; else if (!AS.list) asFollowSeen(b);
   const a = AS.st || {};
   AS.cw = Math.max(240, b.clientWidth - 32);          // charts drawn to the width there is (1 unit = 1 px: their text as on the pages)
-  if (AS.list) { b.innerHTML = asHistDraw(); if (bottom) b.scrollTop = 0; asFollowKeep(b); asGo(); return; }
+  // Verläufe: drawn in place, as the answer streams in (asPoll draws with every word) -- drawn anew, the spinner of the conversation
+  // at work started over many times a second, and a click whose press and release fell on either side of a redraw was lost
+  if (AS.list) { if (bottom) { b.innerHTML = asHistDraw(); b.scrollTop = 0; } else morph(b, asHistDraw()); spinKeep(b); asFollowKeep(b); asGo(); return; }
   if (!AS.msgs.length) {
     b.innerHTML = (!a.ready ? `<div class="as-empty"><div class="muted">${t('ki_einrichten')}</div>${a.local ? `<a class="more" href="#settings/assistant">${t('ki_zu_einstellungen')}</a>` : `<div class="muted small">${t('ki_nur_am_mac')}</div>`}</div>`
       : `<div class="as-empty">${[1, 2, 3].filter(i => i < 3 || (((a.settings || {}).rights || {}).page && !AS_HIDDEN.includes(S.tab))).map(i => `<button class="as-sug" type="button">${t(`ki_bsp_${i}`)}</button>`).join('')}</div>`)
@@ -12074,7 +12076,7 @@ async function asQuick(ref, x, y) {
   place();
   document.addEventListener('pointerdown', asQuickAway, true); document.addEventListener('keydown', asQuickKey, true);
   let text = '';
-  const body = () => $('.as-pop-b', box), show = (h) => { if (QK.box === box) { body().innerHTML = h; place(); } };
+  const body = () => $('.as-pop-b', box), show = (h) => { if (QK.box === box) { body().innerHTML = h; spinKeep(body()); place(); } };          // (its spinner turns on where it stood: drawn anew with every step it reads)
   $('.as-pop-x', box).addEventListener('click', asQuickClose);
   $('.as-pop-chat', box).addEventListener('click', () => {
     const said = text.trim(); asQuickClose();
@@ -12148,10 +12150,22 @@ function asStop() { if (AS.busy && !AS.job) AS.stopEarly = true; api('/api/assis
 async function asNew() { AS.left = AS.job || (AS.st || {}).job || ''; AS.gen++; AS.job = null; AS.busy = false; AS.msgs = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
 // Saved conversations (Verläufe): kept by Kontor, encrypted, while the setting is on -- opened again here, and they go on where they stood
 async function asHist(open) {
-  AS.list = !!open; AS.hover = AS.sel = null;
+  AS.list = !!open; AS.hover = AS.sel = null; AS.histSeq = (AS.histSeq || 0) + 1;
   if (open) { AS.chats = null; AS.histN = 100; asHead(); asMsgs(true);
     try { const r = await api('/api/assistant/chats'); AS.chats = r.chats || []; AS.save = r.save !== false; } catch (e) { AS.chats = []; toast(e.message, 5000); } }
-  asHead(); asMsgs(true);
+  asHead(); asMsgs(true); asHistWatch();
+}
+// Verläufe open while an answer runs in one of them: the list follows -- its name once the model has named it, "arbeitet" until it
+// is done -- fetched every two seconds and drawn in place
+function asHistWatch() {
+  clearTimeout(AS.histT);
+  if (!AS.list || !(AS.chats || []).some(c => c.running)) return;
+  const seq = AS.histSeq;          // (closed or opened anew meanwhile: that one's list stands)
+  AS.histT = setTimeout(async () => {
+    if (!AS.list || seq !== AS.histSeq) return;
+    try { const r = await api('/api/assistant/chats'); if (!AS.list || seq !== AS.histSeq) return; AS.chats = r.chats || []; AS.save = r.save !== false; asMsgs(); } catch (e) {}
+    if (seq === AS.histSeq) asHistWatch();
+  }, 2000);
 }
 function asHistDraw() {
   const L = AS.chats;

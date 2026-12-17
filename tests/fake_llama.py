@@ -34,6 +34,8 @@ first of each, and a made-up "Erfunden" that is in none; record: to names.json):
   otherwise              -> nothing to note
 (files beside it: notice-says -> answers with that file's text, whatever it is; notice-slow -> takes a minute (the next question, a stop or a deletion ends it), saying so with notice-slowing;
 notice-fails -> the server answers with an error)
+Naming a conversation (a schema with "title"): {"title": "Kurz: <the first three words of the message>"}; title-says, title-slow
+(saying so with title-slowing), title-fails as above; record: each request to titles.jsonl.
 
 Asked with return_progress (as Kontor asks): before its answer, how far it has read the request, as llama.cpp says it (pieces
 with prompt_progress: total, cache, processed) -- the request in tokens (a token for three characters, the tools first, as the
@@ -299,7 +301,20 @@ def main():
             msgs = body.get("messages") or []
             noticed = None
             primed = body.get("max_tokens") == 1 and bool(msgs) and msgs[-1].get("content") == "…"      # Kontor's base package read ahead (prime)
-            if isinstance((body.get("response_format") or {}).get("schema"), dict):       # the look at what to remember: answered from what it holds
+            naming = "title" in (((body.get("response_format") or {}).get("schema") or {}).get("properties") or {})
+            if naming:                                      # naming a conversation by its first message: answered from what it holds
+                given = json.loads(str((msgs[-1] if msgs else {}).get("content") or "{}"))
+                if os.path.exists(os.path.join(here, "record")):
+                    with open(os.path.join(here, "titles.jsonl"), "a") as f:
+                        f.write(json.dumps(body) + "\n")
+                if os.path.exists(os.path.join(here, "title-fails")):
+                    return self._json(500, {"error": {"message": "broken on purpose"}})
+                if os.path.exists(os.path.join(here, "title-says")):
+                    with open(os.path.join(here, "title-says"), encoding="utf-8") as f:
+                        noticed = f.read()
+                else:
+                    noticed = {"title": "Kurz: " + " ".join(re.findall(r"\w+", str(given.get("message") or ""))[:3])}
+            elif isinstance((body.get("response_format") or {}).get("schema"), dict):       # the look at what to remember: answered from what it holds
                 given = json.loads(str((msgs[-1] if msgs else {}).get("content") or "{}"))
                 if os.path.exists(os.path.join(here, "record")) and not isinstance(given.get("notes"), list):
                     with open(os.path.join(here, "notice.json"), "w") as f:
@@ -398,7 +413,12 @@ def main():
                             time.sleep(1)
                 names = {t["function"]["name"] for t in body.get("tools") or []}
                 if noticed is not None:
-                    if os.path.exists(os.path.join(here, "notice-slow")):
+                    if naming and os.path.exists(os.path.join(here, "title-slow")):          # naming that takes a minute (the next question ends it)
+                        open(os.path.join(here, "title-slowing"), "w").close()
+                        for _ in range(1200):
+                            self._send(delta({"content": " "}))
+                            time.sleep(0.05)
+                    if not naming and os.path.exists(os.path.join(here, "notice-slow")):
                         open(os.path.join(here, "notice-slowing"), "w").close()          # (the tests wait for it: slow now, whatever comes)
                         # (a minute, not five seconds: every test ends this look by its next question, a stop or a deletion --
                         #  on a slow machine the look was over before the next question came, and nothing was left to end)

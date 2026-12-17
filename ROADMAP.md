@@ -265,6 +265,12 @@ anhängen – nie löschen.
   nur ■ in ihr oder das Löschen ihrer Unterhaltung. Grund: Nach dem Sperren war das Fenster leer, die Unterhaltung erst nach ihrem Ende wieder unter Verläufe, und eine
   neue Frage beendete die „verwaiste“ Antwort ohne Klick („Gestoppt“). Folge: Eine neue Frage geht erst, wenn die laufende fertig ist
   (die Meldung nennt sie) – Kontor rechnet ohnehin nur eine Antwort zugleich. (umgesetzt in 3.18.131)
+- **KI-Assistent: kein Spinner im Chat, Kurztitel unter Verläufe** (Nutzer, 2026-12-17): (1) Im Chat selbst kein Spinner – die
+  laufende Zeit und die Token zeigen, dass er arbeitet; nur unter Verläufe dreht einer bei der Unterhaltung, an der er gerade
+  arbeitet. Grund: im Chat hing er sichtbar, die Uhr sagt dasselbe. (2) Eine Unterhaltung heißt nach ihrer ersten Frage; passt die
+  nicht in die Zeile, fasst das Modell sie nach der Antwort in wenigen Worten zusammen (wie bei Claude und ChatGPT) – nur bei
+  „Ausgewogen“ und „Gründlich“, nie bei „Schnell“ und „Zügig“. Grund: dort soll die Zusammenfassung keine Zeit kosten.
+  (umgesetzt in 3.18.200)
 - **Assistent: versteht Kontor selbst** (Nutzer, 2026-12-15): Der Assistent weiß über Kontor mindestens so viel wie ein Mensch –
   wie es funktioniert, wo was gebucht wird, was Kontors Buchungstexte bedeuten, wann was eingeführt wurde –, ohne dass der Nutzer
   Claude fragen muss. Dafür liest er außer der Hilfe und den Seitenbeschreibungen auch Kontors Programm und Dokumente (Code,

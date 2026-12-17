@@ -4367,6 +4367,96 @@ class Chats(_Assist):
         with open(os.path.join(os.path.dirname(rec), "request.json")) as f:
             self.assertNotIn("[Reference", json.load(f)["messages"][-1]["content"])
 
+    def test_named_in_a_few_words(self):
+        """A first question longer than its line in Verläufe: the model names the conversation in a few words after the answer, as
+        Claude and ChatGPT do -- only with "Ausgewogen" or "Gründlich" (with "Schnell" and "Zügig" it would cost time: the start of
+        the question stays), once, given only the question as data; a short one keeps its words. What the model gives is taken
+        only as a name; the next question ends the naming, a later answer names it."""
+        here = os.path.dirname(self.a.ai.runtime()["path"])
+        rec, log = os.path.join(here, "record"), os.path.join(here, "titles.jsonl")
+        open(rec, "w").close()
+        asked = lambda: sum(1 for _ in open(log)) if os.path.exists(log) else 0
+        long_q = "Wie viel habe ich letztes Jahr für Versicherungen ausgegeben?"          # (61 characters: longer than its line, not cut)
+        title = lambda cid: self.store.load(A.CHATS_FILE)[cid]["title"]
+        # Ausgewogen (the standard): named once, saved as named -- going on does not ask again
+        r = self.a.ask({"question": long_q, "effort": "balanced"}); self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")          # (to its very end: named and saved)
+        cid = r["conversation"]
+        self.assertEqual((title(cid), self.a.chats()[0]["title"], self.a.chat(cid)["title"]), ("Kurz: Wie viel habe",) * 3)
+        self.assertTrue(self.store.load(A.CHAT_FILE % cid)["named"])
+        with open(log) as f:
+            body = json.loads(f.readline())
+        self.assertEqual(json.loads(body["messages"][1]["content"]), {"message": long_q})          # only the question, as data
+        self.assertEqual((body["messages"][0]["content"], body["chat_template_kwargs"], body["max_tokens"]), (A.TITLE_SYSTEM, {"enable_thinking": False}, 48))
+        self.assertNotIn("tools", body)
+        self.ask("Und dieses Jahr bisher, nach Monaten aufgeteilt und mit dem Vorjahr verglichen?", conversation=cid, effort="thorough")
+        self.assertEqual((asked(), title(cid)), (1, "Kurz: Wie viel habe"))
+        # ... continued after a restart (the conversation in memory gone): still named
+        self.a.conv = A._new_conv(); self.a.stop_all()
+        self.ask("Und was davon ist steuerlich absetzbar und in welcher Anlage trage ich es ein?", conversation=cid, effort="balanced")
+        self.assertEqual((asked(), title(cid)), (1, "Kurz: Wie viel habe"))
+        # Schnell and Zügig: not named -- the start of the question, as before
+        for eff in ("fast", "light"):
+            r = self.a.ask({"question": long_q, "effort": eff, "conversation": ""}); events(self.a, r["job"])
+            self.assertEqual((asked(), title(r["conversation"])), (1, long_q))
+        # ... and named with a later answer that thinks (Ausgewogen)
+        light = r["conversation"]
+        self.ask("Danke", conversation=light, effort="balanced")
+        self.assertEqual((asked(), title(light)), (2, "Kurz: Wie viel habe"))
+        # a short question fits its line: never asked, whatever the effort
+        r = self.a.ask({"question": "Wie hoch ist mein Vermögen?", "effort": "thorough", "conversation": ""}); events(self.a, r["job"])
+        self.ask("Und warum ist es im letzten halben Jahr so stark gestiegen, obwohl ich weniger verdient habe?", conversation=r["conversation"], effort="thorough")
+        self.assertEqual((asked(), title(r["conversation"])), (2, "Wie hoch ist mein Vermögen?"))
+        # a quick explanation (right click) is in no conversation: never named
+        r = self.a.ask({"question": long_q, "quick": True}); events(self.a, r["job"])
+        self.assertEqual(asked(), 2)
+        # what the model gives is taken only as a name: no JSON, nothing usable -- the question's start stays, asked once
+        for said, want in (("kein JSON", long_q), ('{"title": "  \\u201eTitel: Versicherungen \\u200esparen.\\u201c\\n zweite Zeile"}', "Versicherungen sparen"),
+                           ('{"title": ""}', long_q), ('{"title": "<b>Sparen</b>"}', "<b>Sparen</b>")):
+            with open(os.path.join(here, "title-says"), "w", encoding="utf-8") as f:
+                f.write(said)
+            n = asked()
+            r = self.a.ask({"question": long_q, "effort": "balanced", "conversation": ""}); events(self.a, r["job"])
+            self.assertEqual((asked(), title(r["conversation"])), (n + 1, want), said)
+            self.ask("Und sonst?", conversation=r["conversation"])
+            self.assertEqual(asked(), n + 1, said)                                # (tried to its end: not asked again)
+        os.remove(os.path.join(here, "title-says"))
+        # the model fails: the start stays, asked again with the next answer
+        open(os.path.join(here, "title-fails"), "w").close()
+        n = asked()
+        r = self.a.ask({"question": long_q, "conversation": ""}); events(self.a, r["job"])
+        self.assertEqual((asked(), title(r["conversation"])), (n + 1, long_q))
+        os.remove(os.path.join(here, "title-fails"))
+        self.ask("Und sonst?", conversation=r["conversation"])
+        self.assertEqual((asked(), title(r["conversation"])), (n + 2, "Kurz: Wie viel habe"))
+        # the next question comes while it is named: it goes first, the naming ends -- a later answer names it
+        open(os.path.join(here, "title-slow"), "w").close()
+        r = self.a.ask({"question": long_q, "conversation": ""}); events(self.a, r["job"], until="done")
+        t0 = time.time()
+        while not os.path.exists(os.path.join(here, "title-slowing")) and time.time() - t0 < 10:
+            time.sleep(0.05)
+        self.assertTrue(self.a.chats()[0]["running"])                             # (still at work: "arbeitet" in Verläufe, under the question's start)
+        self.assertEqual(self.a.chats()[0]["title"], long_q)
+        os.remove(os.path.join(here, "title-slow"))
+        t0 = time.time()
+        evs = self.ask("Weiter", conversation=r["conversation"])
+        self.assertLess(time.time() - t0, 15); self.assertEqual(evs[-1]["type"], "done")
+        self.assertEqual(title(r["conversation"]), "Kurz: Wie viel habe")
+        # a conversation saved before, with a long name: named when it goes on with an effort that thinks
+        old = self.a.ask({"question": long_q, "effort": "fast", "conversation": ""}); events(self.a, old["job"])
+        rec_ = self.store.load(A.CHAT_FILE % old["conversation"]); rec_.pop("named", None); self.store.save(A.CHAT_FILE % old["conversation"], rec_)
+        self.a.conv = A._new_conv(); self.a.stop_all()
+        self.ask("Noch eine Frage", conversation=old["conversation"])
+        self.assertEqual(title(old["conversation"]), "Kurz: Wie viel habe")
+
+    def test_a_name_cleaned(self):
+        """What the model gives as a conversation's name: one line, no quotes, no "Titel:", no full stop, no invisible characters."""
+        for given, want in (("Versicherungen sparen", "Versicherungen sparen"), ("„Versicherungen sparen.“", "Versicherungen sparen"),
+                            ("Titel: Kosten 2025", "Kosten 2025"), ("Title: Taxes", "Taxes"), ("Rente\u202e berechnen", "Rente berechnen"),
+                            ("Erste Zeile\nZweite", "Erste Zeile"), ("  **Depot**  ", "Depot"), ("Warum so hoch?", "Warum so hoch"),
+                            ("x", ""), ("", ""), (None, ""), (5, ""), ("a" * (A.TITLE_MAX + 1), ""), ("a" * A.TITLE_MAX, "a" * A.TITLE_MAX),
+                            ("Miete\tund Kosten", "Miete und Kosten"), ("'Steuer'", "Steuer")):
+            self.assertEqual(A._clean_title(given), want, given)
+
     def test_files_of_conversations_deleted_by_age_go_too(self):
         """Conversations deleted because they were not continued for long: the files given in them leave the memory with them,
         as with a conversation deleted by itself -- the file of a recent one stays."""
@@ -8046,10 +8136,96 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_conversations_while_an_answer_streams_in(self):
+        """Verläufe opened while the answer streams in (the panel drawn with every word): the list is drawn in place -- the spinner
+        of the conversation at work stays the same element (drawn anew it started over many times a second and looked stuck), and
+        a press on it held a moment, released after the next words came, opens it (drawn anew, the click was lost) -- in Chrome and
+        in the Safari engine. Left open while an answer runs elsewhere, the list follows by itself: the name the model gave once
+        the answer is there, no longer "arbeitet" once it is over."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-ashist-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(50)
+            self.fail("not reached: " + js)
+        tok = "(AS.msgs.length ? AS.msgs[AS.msgs.length - 1].tok || 0 : 0)"
+        try:
+            with sync_playwright() as p:
+                engines = 0
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        continue
+                    engines += 1
+                    pg = b.new_page(viewport={"width": 1440, "height": 900})
+                    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); T.wait_shell(pg); pg.wait_for_timeout(300)
+                    pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    until(pg, "(r => Math.abs(r.right - innerWidth) < 0.5 && r.width > 300)(document.querySelector('#assist').getBoundingClientRect())")
+                    pg.select_option("#as-eff", "balanced")
+                    pg.fill("#as-in", "muse 60"); pg.keyboard.press("Enter")
+                    until(pg, "!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary') && %s > 5" % tok)
+                    job, conv = pg.evaluate("[AS.job, AS.conv]")
+                    pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi.run .as-hi-open .spin")
+                    pg.evaluate("window._hi = [document.querySelector('.as-hi.run .as-hi-open'), document.querySelector('.as-hi.run .spin')]")
+                    n0 = pg.evaluate(tok); until(pg, "%s > %d + 20" % (tok, n0))          # (many words came meanwhile: drawn as often)
+                    self.assertTrue(pg.evaluate("AS.list && window._hi[0] === document.querySelector('.as-hi.run .as-hi-open') && window._hi[1] === document.querySelector('.as-hi.run .spin')"), engine)
+                    # pressed a moment, as a person does -- the next words come meanwhile: it opens
+                    x, y = pg.evaluate("(r => [r.left + 40, r.top + r.height / 2])(document.querySelector('.as-hi.run .as-hi-open').getBoundingClientRect())")
+                    pg.mouse.move(x, y); n0 = pg.evaluate(tok); pg.mouse.down(); pg.wait_for_timeout(200)
+                    self.assertGreater(pg.evaluate(tok), n0, engine)          # (words came while it was pressed: the list was drawn meanwhile)
+                    pg.mouse.up()
+                    until(pg, "!AS.list && AS.conv === %s && AS.job === %s && AS.busy" % (json.dumps(conv), json.dumps(job)), 10)
+                    self.assertIsNone(pg.query_selector("#as-body .spin"), engine)          # (in the chat: the clock says it runs)
+                    # a new conversation, the list left open: the answer at work elsewhere ends -- the list follows by itself
+                    pg.click(".as-new"); until(pg, "AS.msgs.length === 0 && !AS.busy")
+                    pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi.run")
+                    pg.evaluate("api('/api/assistant/stop', {job: %s})" % json.dumps(job))
+                    until(pg, "AS.list && !document.querySelector('.as-hi.run') && !document.querySelector('#as-body .spin')", 10)
+                    # a long first question (Ausgewogen): "arbeitet" under its start, then the name the model gave -- without opening the list anew
+                    pg.click(".as-hist-btn"); until(pg, "!AS.list")
+                    q = "muse 2 und dann noch eine etwas längere Frage zu meinen Versicherungen"
+                    pg.fill("#as-in", q); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job")
+                    pg.click(".as-new"); until(pg, "AS.msgs.length === 0 && !AS.busy")
+                    pg.click(".as-hist-btn"); pg.wait_for_selector(".as-hi.run")
+                    self.assertEqual(pg.inner_text(".as-hi.run .as-hi-t"), q)
+                    until(pg, "!document.querySelector('.as-hi.run') && document.querySelector('.as-hi .as-hi-t').textContent === 'Kurz: muse 2 und'", 20)
+                    self.assertEqual(errors, [], engine)
+                    b.close()
+                if not engines:
+                    self.skipTest("kein Browser")
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_thoughts_fold_while_they_stream_in(self):
         """The box of thoughts unfolds and folds with every click while the thoughts still stream in (the panel drawn anew many
         times a second) -- also a press held a moment, released after the next words came, in Chrome and in the Safari engine;
-        meanwhile its line and spinner stay the same elements and a text selected in the question stays selected."""
+        meanwhile its line and clock stay the same elements (no spinner in the chat: the clock says it runs) and a text selected
+        in the question stays selected."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -8097,7 +8273,8 @@ class Browser(unittest.TestCase):
                     pg.evaluate("AS.msgs = [{role: 'user', text: 'vorher'}, {role: 'assistant', state: 'done', parts: [{k: 'text', text: Array.from({length: 40}, (_, k) => 'Absatz ' + k).join('\\n\\n')}]}]; asMsgs(true)")
                     pg.fill("#as-in", "muse 60"); pg.keyboard.press("Enter")
                     until(pg, "!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')")
-                    pg.evaluate("window._sm = %s.querySelector('summary'); window._sp = window._sm.querySelector('.spin')" % box)
+                    pg.evaluate("window._sm = %s.querySelector('summary'); window._sp = window._sm.querySelector('.as-clock')" % box)
+                    self.assertTrue(pg.evaluate("!!window._sp && !document.querySelector('#as-body .spin')"), engine)          # (no spinner in the chat)
                     self.assertGreater(pg.evaluate("document.querySelector('#as-body').scrollTop"), 200)
                     # unfolded with the pointer resting on its line: the line stays under it while the box below grows (following
                     # the end moved it away -- the next click, to fold it again, landed beside it)
@@ -8120,8 +8297,9 @@ class Browser(unittest.TestCase):
                         self.assertEqual(bool(pg.evaluate(part + ".open")), not was, (engine, k))
                         self.assertTrue(pg.evaluate(box + ".classList.contains('now')"), (engine, k))          # still thinking: the test means something
                     self.assertGreaterEqual(grew, 6, engine)          # new words came during the presses
-                    # the line and its spinner: the same elements all the while (a spinner drawn anew would start over)
-                    self.assertTrue(pg.evaluate("window._sm === %s.querySelector('summary') && window._sp === window._sm.querySelector('.spin') && window._sp.isConnected" % box), engine)
+                    # the line and its clock: the same elements all the while -- and no spinner in the chat
+                    self.assertTrue(pg.evaluate("window._sm === %s.querySelector('summary') && window._sp === window._sm.querySelector('.as-clock') && window._sp.isConnected" % box), engine)
+                    self.assertIsNone(pg.query_selector("#as-body .spin"), engine)
                     # a text selected in the question stays selected while the thoughts go on
                     pg.evaluate("(() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('#as-body .as-msg.me .as-b')].pop()); getSelection().removeAllRanges(); getSelection().addRange(r); })()")
                     n0 = pg.evaluate("%s.text.length" % part); until(pg, "%s.text.length > %d + 40" % (part, n0))
@@ -8904,19 +9082,25 @@ class Browser(unittest.TestCase):
                 # what you type as a number: read in the notation of the language, never two ways
                 self.assertEqual(pg.evaluate("[numIn('250.000'), numIn('1.234,56'), numIn('0.500'), numIn('12.5'), numIn('-3.000,5'), numIn(''), String(numIn('1.2.3')), String(numIn('1,2,3'))]"),
                                  [250000, 1234.56, 0.5, 12.5, -3000.5, None, "NaN", "NaN"])
-                # the spinner while it thinks: drawn anew with every bit of text that arrives, it turns on from where it stood (it
-                # does not start over each time and look stuck)
+                # while it thinks, no spinner in the chat (it hung there while the words came): the line's clock says it runs --
+                # under Verläufe the conversation at work has one: drawn with every bit of text that arrives (asPoll), it stays the
+                # same element and turns on from where it stood (it does not start over each time and look stuck)
                 phase = pg.evaluate("""(async () => {
-                    const keep = AS.msgs, out = [];
-                    AS.msgs = [{role: 'assistant', state: 'run', parts: []}];
+                    const keep = [AS.msgs, AS.list, AS.chats], out = [];
+                    AS.msgs = [{role: 'assistant', state: 'run', parts: [], t0: Date.now()}]; asMsgs();
+                    const chat = [!!document.querySelector('#as-body .as-run .as-clock'), document.querySelectorAll('#as-body .spin').length];
+                    AS.list = true; AS.chats = [{id: 'a1', title: 'Läuft', running: true, updated: '2026-01-02 10:00:00', questions: 1}]; asMsgs(true);
+                    const first = document.querySelector('.as-hi.run .spin');
                     for (let i = 0; i < 3; i++) {
                         while (performance.now() % 800 < 250 || performance.now() % 800 > 550) await new Promise(r => setTimeout(r, 5));
-                        asMsgs(); const want = (performance.now() % 800) / 800;
-                        out.push([document.querySelector('.as-run .spin').getAnimations()[0].effect.getComputedTiming().progress, want]);
+                        asMsgs(); const want = (performance.now() % 800) / 800, sp = document.querySelector('.as-hi.run .spin');
+                        out.push([sp.getAnimations()[0].effect.getComputedTiming().progress, want, sp === first]);
                         await new Promise(r => setTimeout(r, 330));
                     }
-                    AS.msgs = keep; asMsgs(); return out; })()""")
-                for got, want in phase:
+                    [AS.msgs, AS.list, AS.chats] = keep; asMsgs(); return {chat, out}; })()""")
+                self.assertEqual(phase["chat"], [True, 0])
+                for got, want, same in phase["out"]:
+                    self.assertTrue(same, phase)
                     self.assertLess(min(abs(got - want), 1 - abs(got - want)), 0.08, phase)
                 # the question field: as high as its text, a scroll bar only once there is more than fits
                 fit = "(() => { const t = document.querySelector('#as-in'); return [getComputedStyle(t).overflowY, t.scrollHeight <= t.clientHeight, Math.round(t.getBoundingClientRect().height)]; })()"
@@ -9634,7 +9818,7 @@ class Browser(unittest.TestCase):
                 pg.evaluate("AS.msgs[1].parts.push({k: 'think', text: 'd', n: 0}); AS.msgs[1].t0 = Date.now() - 5000; asMsgs(true)")
                 self.assertEqual(pg.inner_text("#as-body .as-think summary").strip(), "0:05 · 4.500 Token · Denkt nach …")
                 pg.evaluate("AS.msgs[1].parts.pop(); asMsgs(true)")
-                self.assertEqual(pg.evaluate("[document.querySelectorAll('#as-body .as-think summary .spin').length, document.querySelectorAll('#as-body .as-msg > .as-run').length]"), [1, 0])
+                self.assertEqual(pg.evaluate("[document.querySelectorAll('#as-body .as-think.now summary .as-clock').length, document.querySelectorAll('#as-body .spin').length, document.querySelectorAll('#as-body .as-msg > .as-run').length]"), [1, 0, 0])          # (its clock says it runs: no spinner)
                 # unfolded with a click while it thinks -- and it stays open when the next words draw the entry anew
                 pg.evaluate("document.querySelector('#assist').classList.contains('open') || asShow(true)")
                 pg.click("#as-body .as-think summary"); pg.evaluate("AS.msgs[1].parts[3].label = 'Liest die Seite'; asMsgs(true)")

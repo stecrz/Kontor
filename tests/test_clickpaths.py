@@ -648,7 +648,7 @@ class Walk:
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
-                      "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
+                      "laufende Antwort zurückgeholt": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
                       "Chat beim Antworten hochgeschoben, bleibt; am Ende folgt er": 0}
@@ -1891,8 +1891,14 @@ class Walk:
             self.pg.select_option("#as-eff", eff)
             if self.js("asEffort()") != eff:
                 self.problem("der Denkaufwand %s lässt sich nicht wählen" % eff)
-        self.note("Frage mit %d s Gedanken (%s), dabei auf- und zuklappen" % (secs, eff))
-        self.pg.fill("#as-in", "muse %d" % secs); self.pg.keyboard.press("Enter")
+        # now and then a first question longer than its line in Verläufe: named by the model after the answer -- with Ausgewogen and
+        # Gründlich only (a stream of its own: the rest walks as it did)
+        long_q = random.Random("title %d %d" % (self.c.seed, self.n)).random() < 0.3
+        if long_q and self.js("AS.msgs.length"):                               # (named by its first question: a new conversation)
+            self.pg.click(".as-new"); self.until("AS.msgs.length === 0 && !AS.busy", 4)
+        self.asked = "muse %d" % secs + (" und dann noch eine etwas längere Frage zu meinen Versicherungen" if long_q else "")
+        self.note("Frage mit %d s Gedanken (%s)%s, dabei auf- und zuklappen" % (secs, eff, ", lang" if long_q else ""))
+        self.pg.fill("#as-in", self.asked); self.pg.keyboard.press("Enter")
         box = "document.querySelector('#as-body .as-msg:last-child .as-think')"
         if not self.until("!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')", 8):
             self.problem("keine Gedanken, während der Assistent nachdenkt")
@@ -1944,6 +1950,8 @@ class Walk:
             done = self.js("(s => s ? s.textContent.trim() : '')(document.querySelector('#as-body .as-msg:last-child .as-think summary'))")
             if not re.match(r"^\S+ · \d[\d.,]* (Token|tokens?)$", done):          # the tokens of its thoughts, not a count of steps
                 self.problem("die fertigen Gedanken nennen nicht ihre Token: " + done[:80])
+            if long_q:
+                self.title_case(eff)
         if self.settle():
             self.check()
 
@@ -2016,10 +2024,15 @@ class Walk:
         conversation -- the running one stays, at the top of Verläufe as "arbeitet", and opened there it goes on with what it had;
         or the panel closed while the page lost it (as after a lock or loading anew) -- opened again, it is there by itself."""
         how = random.Random("leave %d %d" % (self.c.seed, self.n)).choice(("", "", "neu", "verloren"))
+        if not how and random.Random("list %d %d" % (self.c.seed, self.n)).random() < 0.4:          # (a stream of its own: the rest walks as it did)
+            how = "liste"
         if not how or not self.js("AS.busy && !!AS.job"):
             return
         job = self.js("AS.job")
-        if how == "neu":
+        if how == "liste":
+            if not self.list_while_running():
+                return
+        elif how == "neu":
             self.note("Neue Unterhaltung, während er antwortet; zurück über Verläufe")
             self.pg.click(".as-new")
             if not self.until("AS.msgs.length === 0 && !AS.busy", 4):
@@ -2033,9 +2046,59 @@ class Walk:
             self.js("asShow(false)"); self.pg.wait_for_timeout(150)
             self.js("Object.assign(AS, {gen: AS.gen + 1, msgs: [], job: null, busy: false, conv: '', list: false})")
             self.js("asShow(true)")
-        if not self.until("AS.job === %s && AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === 'muse %d'" % (json.dumps(job), secs), 8):
+        if not self.until("AS.job === %s && AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === %s" % (json.dumps(job), json.dumps(self.asked)), 8):
             return self.problem("die laufende Antwort kommt nicht zurück (%s)" % how)
+        if self.js("!AS.list && !!document.querySelector('#as-body .as-run .spin, #as-body .as-think summary .spin')"):
+            self.problem("ein Spinner im Chat, während er antwortet (die Uhr zeigt, dass er läuft)")
         self.count["laufende Antwort zurückgeholt"] += 1
+
+    def list_while_running(self):
+        """Verläufe opened while the answer is written in this conversation (the panel drawn with every word): the conversation at
+        work is there with its spinner, which stays the same element while the words come (drawn anew it started over and looked
+        stuck), and a click on it -- a press held a moment, the next words coming meanwhile -- opens it again."""
+        self.note("Verläufe, während er antwortet; dort wieder geöffnet")
+        self.pg.click(".as-hist-btn")
+        if not self.until("AS.list && !!document.querySelector('.as-hi.run .as-hi-open .spin')", 6):
+            self.problem("die laufende Antwort fehlt unter Verläufe (mit Spinner)")
+            self.js("AS.list && asHist(false)")
+            return False
+        self.js("window.__hi = [document.querySelector('.as-hi.run .as-hi-open'), document.querySelector('.as-hi.run .spin')]")
+        tok = "(AS.msgs.length ? AS.msgs[AS.msgs.length - 1].tok || 0 : 0)"
+        n0 = self.js(tok)
+        self.until("%s > %d + 10 || !AS.busy" % (tok, n0), 4)
+        if self.js("AS.busy && AS.list && !(window.__hi[0] === document.querySelector('.as-hi.run .as-hi-open') && window.__hi[1] === document.querySelector('.as-hi.run .spin'))"):
+            self.problem("Verläufe werden bei jedem Wort neu gezeichnet (der Spinner beginnt von vorn, ein Klick geht verloren)")
+        if not self.js("AS.list && !!document.querySelector('.as-hi.run .as-hi-open')"):
+            self.js("AS.list && asHist(false)")
+            return False                                                       # (over meanwhile: back to the conversation)
+        hold = random.Random("list hold %d %d" % (self.c.seed, self.n)).choice((30, 120, 220))
+        if self.mobile:
+            self.pg.click(".as-hi.run .as-hi-open")
+        else:
+            x, y = self.js("(r => [r.left + Math.min(40, r.width / 2), r.top + r.height / 2])(document.querySelector('.as-hi.run .as-hi-open').getBoundingClientRect())")
+            self.pg.mouse.move(x, y); self.pg.mouse.down(); self.pg.wait_for_timeout(hold); self.pg.mouse.up()
+        if not self.until("!AS.list", 6):
+            self.problem("ein Klick auf die laufende Unterhaltung unter Verläufe öffnet sie nicht%s" % ("" if self.mobile else " (%d ms gedrückt)" % hold))
+            self.js("AS.list && asHist(false)")
+            return False
+        self.count["Verläufe während der Antwort"] += 1
+        return True
+
+    def title_case(self, eff):
+        """A first question longer than its line: once the answer is there, Verläufe names it in the model's words with Ausgewogen and
+        Gründlich -- with Zügig its start stays (naming would cost time there)."""
+        got = self.js("""async id => { for (let i = 0; i < 60; i++) {
+              const r = await api('/api/assistant/chats'), c = (r.chats || []).find(x => x.id === id);
+              if (r.save === false) return false;
+              if (c && !c.running) return c.title;
+              await new Promise(x => setTimeout(x, 150)); } return null; }""", self.js("AS.conv"))
+        if got is False:
+            return                                                             # (Verläufe are not saved in this world)
+        want = "Kurz: muse" if eff in ("balanced", "thorough") else self.asked
+        if got is None or not got.startswith(want):
+            self.problem("der Name der Unterhaltung (%s) ist „%s“, erwartet „%s…“" % (eff, (got or "")[:60], want[:40]))
+        else:
+            self.count["Unterhaltung benannt" if eff != "light" else "lange Frage, nicht benannt (Zügig)"] += 1
 
     def do_save(self):
         """⌘S on the booking rules: nothing changed -- nothing saved (and not the browser's "save page"); a change -- saved."""

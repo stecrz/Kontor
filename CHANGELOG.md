@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.200 (2026-12-17 17:11)
+- KI-Assistent: Verläufe – Spinner dreht sauber, Klick öffnet zuverlässig
+- KI-Assistent: kein Spinner mehr im Chat
+- KI-Assistent: lange Fragen als Kurztitel (Ausgewogen, Gründlich)
+
 ## 3.18.199 (2026-12-17 17:09)
 - Entwicklung: Test zum Fortsetzen der Bedeutungssuche endet zuverlässig
 
