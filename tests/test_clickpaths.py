@@ -426,7 +426,7 @@ SNAP = r"""(root => {
 
 # layout of what is on screen now: sideways, outside the window, cut off, spilling, covered
 LAYOUT = r"""(() => {
-  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: [], ragged: [], offcenter: []};
+  const out = {wide: null, outside: [], cut: [], over: [], narrow: [], hand: [], ragged: [], offcenter: [], offpx: []};
   const de = document.documentElement, vw = de.clientWidth, vh = de.clientHeight;
   const CS = new Map(), cs = el => { let s = CS.get(el); if (!s) { s = getComputedStyle(el); CS.set(el, s); } return s; };
   const shown = el => el.checkVisibility ? el.checkVisibility({opacityProperty: true, visibilityProperty: true}) && el.getClientRects().length > 0 : el.getClientRects().length > 0;
@@ -564,6 +564,14 @@ LAYOUT = r"""(() => {
     const b = p.getBoundingClientRect(), r = el.getBoundingClientRect(), bl = parseFloat(ps.borderLeftWidth), br = parseFloat(ps.borderRightWidth);
     const l = b.left + bl + parseFloat(ps.paddingLeft), rt = b.right - br - parseFloat(ps.paddingRight) - (p.offsetWidth - p.clientWidth - bl - br);          // (less its scroll bar)
     if (r.width < rt - l - 2 && Math.abs((r.left - l) - (rt - r.right)) > 2) out.offcenter.push(desc(el) + ' „' + words(el) + '“: ' + Math.round(r.left - l) + ' | ' + Math.round(rt - r.right) + ' px');
+  }
+  // 10. a table with its names pinned (Cashflow, Planung) stands on whole screen pixels: on a fraction Safari rounds the names'
+  // layer apart from the figures by one, and a name's background covers part of the row line beside it (snapPair)
+  for (const p of document.querySelectorAll('.cf-pair')) {
+    if (!shown(p)) continue;
+    let y = p.getBoundingClientRect().top;
+    for (let e = p.parentElement; e; e = e.parentElement) { y += e.scrollTop; const m = cs(e).transform; if (m && m !== 'none') y -= new DOMMatrixReadOnly(m).m42; }
+    const v = y * devicePixelRatio; if (Math.abs(v - Math.round(v)) >= 0.05) out.offpx.push(desc(p) + ' bei ' + v.toFixed(3) + ' Bildschirmpixeln');
   }
   return out;
 })()"""
@@ -804,7 +812,7 @@ class Walk:
             self.problem(e)
         self.errors.clear()
         r = self.js(LAYOUT)
-        if r["outside"]:          # still sliding in (a busy machine draws no frame between two looks, so it seemed at rest): looked at once more
+        if r["outside"] or r["offpx"]:          # still sliding in (a busy machine draws no frame between two looks, so it seemed at rest) -- a table snapped anew in the next frame: looked at once more
             self.pg.wait_for_timeout(400)
             r = self.js(LAYOUT)
         if r["wide"]:
@@ -823,6 +831,8 @@ class Walk:
             self.problem("Auffällig nicht in einer Linie: %s" % x)
         for x in r["offcenter"][:3]:
             self.problem("nicht mittig: %s" % x)
+        for x in r["offpx"][:2]:
+            self.problem("Tabelle nicht auf ganzen Bildschirmpixeln (Zeilenlinien neben den Namen in Safari halb verdeckt): %s" % x)
         got = self.js(UMS_TABLE)
         if got:          # its room changing just now (a side window sliding in or out): the table follows in the next frame -- looked at once more (a night, 3.18.40)
             self.pg.wait_for_timeout(400)

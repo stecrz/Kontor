@@ -4344,7 +4344,32 @@ function freezeNames(t) {
   }
   t.dataset.frozen = '1';
   t.parentNode.insertBefore(pair, t); pair.append(t, left);
-  syncRows(t, left);
+  syncRows(t, left); snapPairs();
+}
+// Safari draws the pinned names on a layer of their own and, where the table stands on a fraction of a screen pixel (the heights
+// above it: 56.625 px the title bar, 32.125 px the toolbar), rounds that layer apart from the figures by one: a name's background
+// covered part of the row line beside it (above a total only one of its two lines). So the table stands on whole screen pixels --
+// moved down by less than one, anew when what stands above it changes its height (a toolbar on two lines)
+const NAMES_PX = {ro: null};
+function snapPair(p) {
+  if (!p.isConnected) return;
+  p.style.marginTop = '';
+  let y = p.getBoundingClientRect().top;
+  for (let e = p.parentElement; e; e = e.parentElement) { y += e.scrollTop; const m = getComputedStyle(e).transform; if (m && m !== 'none') y -= new DOMMatrixReadOnly(m).m42; }          // its place in the page: unscrolled (the page, the table's box), not moved by the page fading in
+  const d = window.devicePixelRatio || 1, f = ((y * d) % 1 + 1) % 1;
+  if (f > 0.01 && f < 0.99) p.style.marginTop = (1 - f) / d + 'px';
+}
+function snapPairs() {
+  $$('.cf-pair').forEach(snapPair);
+  if (typeof ResizeObserver !== 'function') return;
+  if (NAMES_PX.ro) { NAMES_PX.ro.disconnect(); NAMES_PX.ro = null; }
+  // watched from the next frame, snapped in the frame after a change: a page drawn while the browser delivers sizes (WebKit) and
+  // a style set then reported "ResizeObserver loop completed with undelivered notifications" (mainSet ends the watch)
+  requestAnimationFrame(() => {
+    const ps = $$('.cf-pair'); if (!ps.length || NAMES_PX.ro) return;
+    NAMES_PX.ro = new ResizeObserver(onResizeFrame(() => $$('.cf-pair').forEach(snapPair)));
+    for (const p of ps) for (let e = p; e && e !== document.body; e = e.parentElement) for (let s = e.previousElementSibling; s; s = s.previousElementSibling) NAMES_PX.ro.observe(s, {box: 'border-box'});
+  });
 }
 function syncRows(t, left) {
   // widths: the names' column as wide as the wider of the names and the corner; then every row as high as the higher side
@@ -4366,7 +4391,7 @@ let OV_T = null;
 window.addEventListener('resize', () => { clearTimeout(OV_T); OV_T = setTimeout(() => { if (S.tab === 'overview' && !PRINT.on) ovDraw(); }, 120); });
 window.addEventListener('resize', () => {            // another width can break names onto two lines (or back)
   const w = window.innerWidth; if (PRINT.on || Math.abs(w - FROZEN_W) < 2) return; FROZEN_W = w;
-  clearTimeout(syncRows.t); syncRows.t = setTimeout(() => $$('.cf-pair').forEach(p => { const a = $(':scope > table:not(.cf-names)', p), b = $(':scope > .cf-names', p); if (a && b) syncRows(a, b); }), 120);
+  clearTimeout(syncRows.t); syncRows.t = setTimeout(() => $$('.cf-pair').forEach(p => { const a = $(':scope > table:not(.cf-names)', p), b = $(':scope > .cf-names', p); if (a && b) syncRows(a, b); snapPair(p); }), 120);
 });
 // The cash flow opens on the last finished month, the most important one: as many columns as fit -- one: that month; two: and the
 // running month; three: and the month before it; four or more: and the first plan month at the right; eight or more: two plan months
@@ -9841,7 +9866,7 @@ let ROUTE_SEQ = 0;
 // longer in the page, and when the page is swapped while the browser delivers sizes (WebKit runs what a finished request
 // resolved then, inside the first observer's callback), those parts sit above it and the browser reports "ResizeObserver loop
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
-function mainSet(html) { [BCH, LC, CF].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
+function mainSet(html) { [BCH, LC, CF, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
 const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
 const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking

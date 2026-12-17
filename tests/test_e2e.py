@@ -8523,6 +8523,16 @@ class BrowserTest(unittest.TestCase):
                 F_ = "#main table.cf-tbl:not(.cf-names)"; N_ = "#main table.cf-names"        # the figures; the names pinned as one piece over them
                 # the row lines beside the names are the figures' own, seen through (Safari may place the pinned table a fraction apart)
                 self.assertTrue(pg.evaluate("[...document.querySelectorAll('.cf-pair > .cf-names tbody td')].every(c => { const s = getComputedStyle(c); return s.backgroundClip === 'padding-box' && s.borderBottomColor === 'rgba(0, 0, 0, 0)'; })"))
+                # ... and the table on whole screen pixels: Safari rounds the pinned names' layer apart from the figures by one where the
+                # table stands on a fraction (the heights above it) -- a name's background covered half a line, above a total one of
+                # its two; snapped anew when what stands above it grows by a fraction (a toolbar on two lines)
+                on_px = """(() => { const p = document.querySelector('#main .cf-pair'); let y = p.getBoundingClientRect().top;
+                    for (let e = p.parentElement; e; e = e.parentElement) { y += e.scrollTop; const m = getComputedStyle(e).transform; if (m && m !== 'none') y -= new DOMMatrixReadOnly(m).m42; }
+                    const v = y * devicePixelRatio; return Math.abs(v - Math.round(v)) < 0.05; })()"""
+                until(pg, on_px)
+                above = "document.querySelector('#main .cf-pair').closest('.wrap').previousElementSibling.style.paddingBottom"
+                for v in ("0.3px", "5.625px", ""):
+                    pg.evaluate("%s = '%s'" % (above, v)); until(pg, on_px)
                 # it opens on the last finished month, the running one beside it and (four columns or more) the first plan month
                 vis = pg.evaluate("""(() => { const w = document.querySelector('#main .wrap'), sw = w.querySelector('thead th').offsetWidth, x0 = w.scrollLeft + sw - 1, x1 = w.scrollLeft + w.clientWidth + 1;
                   const ths = [...w.querySelectorAll('thead th[data-key]')], cur = ths.findIndex(th => th.dataset.cur), real = ths.filter(th => !(S.mode !== 'years' && th.classList.contains('year')));
@@ -14826,7 +14836,7 @@ class LockEmptiesTest(unittest.TestCase):
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",
         "the microphone: ended and emptied by asMicStop before the lock": "REC",
-        "per element of the page, gone with it (the overview's grid watched for its width)": "STACK_ORD KEY_SEEN OV_RO"}.items() for n in names.split()}
+        "per element of the page, gone with it (the overview's grid watched for its width, what stands above a table with pinned names for its height)": "STACK_ORD KEY_SEEN OV_RO NAMES_PX"}.items() for n in names.split()}
     # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
     KEEP = {"S": ["csrf", "bye", "tab", "sub", "area", "steuerEnt", "mode", "plan", "real", "realB", "all", "alleB", "proposal", "cfEbene", "planEbene", "cfZeit", "cfVon", "cfBis", "cfPieArt",
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",

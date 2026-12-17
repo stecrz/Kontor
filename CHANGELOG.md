@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.201 (2026-12-17 17:20)
+- Cashflow und Planung: Zeilenlinien neben den Namen wie bei den Zahlen (Safari)
+
 ## 3.18.200 (2026-12-17 17:11)
 - KI-Assistent: Verläufe – Spinner dreht sauber, Klick öffnet zuverlässig
 - KI-Assistent: kein Spinner mehr im Chat
