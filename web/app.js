@@ -3008,16 +3008,16 @@ function vBilanz() {
     if (r.merged) {
       // combined: its name and how many accounts (the tooltip: when which of them); a click on the name opens it
       const open = !!S.mrgOpen[r.id], n = r.members.length, nv = r.members.filter(x => !skip(x)).length;
-      const mcnt = ` <span class="small muted cnt"${nv < n ? ` title="${t('n_von_m_konten', nv, n)}"` : ''}>(${nv < n ? nv + '/' + n : n})</span>`;
+      const mcnt = ` <span class="small muted cnt"${nv < n ? ` title="${t('n_von_m_konten', nv, n)}"` : ''}>(${nv})</span>`;
       h += row(r, 'clickable acct mrgr ind1', `<span class="caret dep mrg" data-mrg="${esc(r.id)}" title="${t(open ? 'mrg_zuklappen' : 'mrg_aufklappen')}">${open ? '▾' : '▸'}</span>` + dot
         + `<span class="nm">${esc(mrgName(r, C, werte))}</span>` + mcnt + tag(r), 'data-ex="balance.table.merged"');
       if (open) r.members.forEach(x => { if (!skip(x)) acct(x, true); });
       return;
     }
     const wp = r.securities && r.securities.length ? r.securities : null, dOpen = wp && S.depOpen[r.id];
-    // a portfolio: number of its securities, like the accounts of a position ("shown/all" when some are hidden)
+    // a portfolio: number of its securities shown, like the accounts of a position ("of all" in the tooltip when some are hidden)
     const wn = wp ? wp.filter(w => !w.rest).length : 0, wv = wp ? wp.filter(w => !w.rest && !(!S.alleB && secHidden(w))).length : 0;
-    const wcnt = wp ? ` <span class="small muted cnt"${wv < wn ? ` title="${t('n_von_m_wp', wv, wn)}"` : ''}>(${wv < wn ? wv + '/' + wn : wn})</span>` : '';
+    const wcnt = wp ? ` <span class="small muted cnt"${wv < wn ? ` title="${t('n_von_m_wp', wv, wn)}"` : ''}>(${wv})</span>` : '';
     h += row(r, `clickable acct ${mem ? 'mem ind2' : 'ind1'}`, (wp ? `<span class="caret dep" data-dep="${esc(r.id)}" title="${t(dOpen ? 'wp_zuklappen' : 'wp_aufklappen')}">${dOpen ? '▾' : '▸'}</span>` : '') + dot + `<span class="nm">${esc(r.name)}</span>` + wcnt + tag(r), 'data-ex="balance.table.account"');
     // securities of an expanded portfolio (shades of the account colour, as in the charts); long names shortened, full on hover
     if (dOpen) wp.forEach((w, j) => { if (!S.alleB && secHidden(w)) return; const ws = accShade(sh.color, j + 1);
@@ -3026,10 +3026,10 @@ function vBilanz() {
   for (const r of D.balance.rows) {
     if (!r.group) continue;
     const [label, color] = ROLE[r.role] || [r.name, 'var(--c-neutral)'], open = !!S.posOpen[r.role];
-    // number of accounts (combined ones as one); "shown/all" when empty or hidden ones are left out (explained in the help of the header cell)
+    // number of accounts shown (combined ones as one); "of all" in the tooltip when empty or hidden ones are left out
     const accs = accsOf(r.role), shown = accs.filter(x => !skip(x)).length;
     if (!S.alleB && accs.length && !shown && empty(r)) continue;          // nothing in it in the months shown: the position too
-    const cnt = shown < accs.length ? `<span class="small muted cnt" title="${t('n_von_m_konten', shown, accs.length)}">(${shown}/${accs.length})</span>` : `<span class="small muted cnt">(${accs.length})</span>`;
+    const cnt = shown < accs.length ? `<span class="small muted cnt" title="${t('n_von_m_konten', shown, accs.length)}">(${shown})</span>` : `<span class="small muted cnt">(${accs.length})</span>`;
     h += row(r, 'group pos', `<span class="caret">${open ? '▾' : '▸'}</span><i class="pos-dot" style="background:${color}"></i>${label} ${cnt}`, 'data-ex="balance.table.pos"').replace('<tr ', `<tr data-pos="${r.role}" `).replace(` data-id="${r.id}"`, '');
     if (!open) continue;
     accs.forEach(a => { if (!skip(a)) acct(a, false); });

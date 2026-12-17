@@ -853,6 +853,11 @@ class Walk:
             self.problem("Tooltip des Modus unter Auto-Buchungen ohne „Vollautomatisch buchen“: %s" % chip[:120])
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
+        # the balance table's counts: in brackets only the number shown; "shown of all" only in the tooltip, the same number
+        for x in self.js("""[...document.querySelectorAll('#main .bil-tbl .cnt')].map(c => { const m = c.textContent.match(/^\\((\\d+)\\)$/);
+            const n = (c.title.match(/\\d+/g) || []).map(Number);
+            return !m || (n.length && !(n[0] === +m[1] && n[0] < n[1])) ? c.textContent + ' ' + c.title : null; }).filter(Boolean).slice(0, 3)"""):
+            self.problem("Anzahl in der Bilanztabelle: %s" % x[:120])
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
         h, plain, self.plain = self.js("location.hash"), self.plain, False
         if not self.stable():

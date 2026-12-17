@@ -125,7 +125,7 @@ net worth (balance.table.outside).
 ### balance.table.pos — Position
 A balance sheet position (Zahlungsmittel, Wertpapiere, Festanlagen, Immobilien, Beteiligungen, Sachwerte, Forderungen, Sonstiges,
 Verbindlichkeiten) with its colour dot: each value is the sum of all its accounts at that month end – hidden and empty ones
-included. "(2)" = its number of accounts; "(9/12)" = 9 of 12 shown, the others empty or hidden but counted. A position with
+included. "(9)" = its number of accounts shown; when some are empty or hidden (counted all the same), the hover text says "9 von 12". A position with
 nothing in the columns shown is left out (unless the eye is on). Zahlungsmittel includes the money in transit. Plan columns: Zahlungsmittel from the
 planned cash flow, the other positions from their accounts' planned values.
 
@@ -135,7 +135,7 @@ month end – computed from MoneyMoney (today's balance minus all later bookings
 (drawer.hist). Tags: "offline" = an offline account in MoneyMoney; "ausgeblendet" = hidden or empty in all columns shown (listed
 only with the eye); "vor Nov 26 unbekannt" (yellow, portfolios) = no balance known before that month – the months before show
 the first known value carried backwards (flat), not real balances – how the value changed before that month is not known,
-the flat line there is no "unchanged". A portfolio has ▸ for its securities and their number ("(3)", "(2/3)" = 2 of 3 shown).
+the flat line there is no "unchanged". A portfolio has ▸ for its securities and the number shown ("(2)"; the hover text "2 von 3" when some are hidden).
 Plan columns: the account's planned values from Planung where it has some; accounts of Zahlungsmittel have none (the position
 takes the planned cash).
 
@@ -145,7 +145,7 @@ after a change of bank, or an account kept by hand before MoneyMoney fetched it)
 worked out per account, the cash flow keeps its rows per account, nothing is left out or counted twice. Values: per month end
 the sum of its accounts' balances (each from its own source, transactions or balances); "–" where none of them has a balance;
 plan columns: the sum of their planned values. Name: the one set for it, else that of its newest account with a balance in
-the last column shown (a view of an earlier year names the account of then). "(2)" = its number of accounts. Its hover text:
+the last column shown (a view of an earlier year names the account of then). "(2)" = its number of accounts shown. Its hover text:
 when each account had a balance ("Jan 19 – Jun 24", "seit Jul 24" = until today). Opened (▸), its accounts stand below it as
 balance.table.account rows, a step further in. The position's sum and the net worth are the same either way.
 

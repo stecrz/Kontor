@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.191 (2026-12-17 15:51)
+- Bilanz: in Klammern nur die angezeigte Anzahl (Gesamtzahl im Tooltip)
+
 ## 3.18.190 (2026-12-17 15:39)
 - Bilanz, Cashflow, Planung: laufender Monat zeigt im Kopf den Stand (z. B. 17.12.26), Tooltip „Ist bis …, ohne Plan“
 - Entwicklung: Test des Kopfs, Prüfung im Nachtlauf (Klickpfade)

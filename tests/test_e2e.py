@@ -9643,8 +9643,16 @@ class BrowserTest(unittest.TestCase):
                 self.assertIsNone(pg.query_selector("#main thead th.year")); self.assertTrue(pg.query_selector("#main thead th.ystart")); self.assertIsNone(pg.query_selector("#top-ctl"))
                 self.assertIsNone(pg.query_selector("#main .toolbar #planan")); self.assertTrue(pg.query_selector("#main thead th.plan"))   # Bilanz immer mit Plan
                 if pg.query_selector("#alle-zeilen"):        # only offered when empty or hidden accounts exist
+                    # in brackets only the number shown, "shown of all" in the tooltip; the eye on: all counted shown
+                    cnts = "Object.fromEntries([...document.querySelectorAll('tr.pos[data-pos]')].map(r => [r.dataset.pos, [r.querySelector('.cnt').textContent, r.querySelector('.cnt').title]]))"
+                    hid = {k: v for k, v in pg.evaluate(cnts).items() if v[1]}
+                    self.assertTrue(hid)
+                    for txt, tip in hid.values():
+                        n = re.findall(r"\d+", tip); self.assertEqual(txt, "(%s)" % n[0]); self.assertLess(int(n[0]), int(n[1]))
                     n_rows = len(pg.query_selector_all("tr.acct")); pg.click("#main label:has(#alle-zeilen)"); pg.wait_for_timeout(300)
                     self.assertGreaterEqual(len(pg.query_selector_all("tr.acct")), n_rows)
+                    now = pg.evaluate(cnts)
+                    self.assertEqual({k: now[k] for k in hid}, {k: ["(%s)" % re.findall(r"\d+", v[1])[1], ""] for k, v in hid.items()})
                     pg.click("#main label:has(#alle-zeilen)"); pg.wait_for_timeout(300)
                 pg.click("tr.acct[data-id='%s'] td" % F.uid("priv.depot")); pg.wait_for_selector("#drawer.open #h-grid")
                 self.assertIn("Monatsstände", pg.query_selector("#drawer").inner_text())
