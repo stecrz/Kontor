@@ -149,7 +149,10 @@ first question, for thousands of transactions a while), a grey line under it say
 about how many are left. While more than 500 are left (the first time, a new model) it runs at half speed -- batches for about 8
 seconds, then a pause as long; the graphics chip works half the time, the fans may be heard --, and the sidebar shows a line too
 ("Suche nach Bedeutung · 25 %", on hover why the Mac is busy); else, and while an answer runs, throttled (after each batch a pause
-twice as long). "Stoppen" under Betrieb ends it until the next question or "Starten".
+twice as long). "Stoppen" under Betrieb ends it until the next question or "Starten". "Pausieren" beside the line ends it after the
+batch under way until "Fortsetzen" -- also across a restart of Kontor; the line then says "Pausiert" with how far it came (after a
+restart only "Pausiert."), and "Fortsetzen" counts on from there. Meanwhile questions still use what is searchable by meaning; the
+rest (and anything new) is found by words only.
 
 ### settings.assistant.updates — Aktualisierung und Ablage
 **Automatisch prüfen**: how often Kontor asks GitHub and Hugging Face for a newer llama.cpp or newer files of the models loaded –

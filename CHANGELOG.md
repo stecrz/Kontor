@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.188 (2026-12-17 15:12)
+- KI-Assistent: Suche nach Bedeutung pausierbar (Einstellungen, hält bis Fortsetzen – auch nach Neustart)
+- Einstellungen: Fortschrittszeile der Suche nach Bedeutung mit Abstand zur Liste
+
 ## 3.18.187 (2026-12-17 15:01)
 - Protokoll: Diagnosedatei (mit und ohne Kontonamen) wird wieder gespeichert
 - Mac-App: nach jedem Download ein Hinweis, wo die Datei liegt

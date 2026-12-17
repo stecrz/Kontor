@@ -8561,6 +8561,79 @@ class Browser(unittest.TestCase):
             L._open = orig
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_meaning_paused_in_the_settings(self):
+        """Settings -> Assistant, "Suche nach Bedeutung": the grey line of what is made in the background stands apart from the
+        list above it, with "Pausieren" beside it (its tooltip says until when); a click keeps it paused -- the line then says so,
+        the button "Fortsetzen" --, a second goes on. The button stays the same element while the page asks anew (a click on it
+        is never lost); on an iPhone the line wraps, nothing sticks out."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asmeaning-")
+        store = new_store(d)
+        store.save("config.json", T.config_for_test(os.path.join(d, "Belege"))); store.save("state.json", dict(T.ALL_NEW))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge)
+        app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app, embed=True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def until(pg, js, seconds=15.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(80)
+            self.fail("not reached: " + js)
+        line = "document.querySelector('#as-meaning-work')"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                T.wait_shell(pg)
+                pg.evaluate("location.hash = '#settings/assistant'"); pg.wait_for_selector('[data-ex="settings.assistant.meaning"]')
+                self.assertTrue(pg.evaluate(line + ".hidden"))                                  # nothing under way: no line
+                pg.evaluate("AS.st.meaning_work = {made: 1234, left: 3702, bulk: true}; asMeaningShow(%s, AS.st.meaning_work)" % line)
+                self.assertEqual(pg.inner_text("#as-meaning-t"), "Im Hintergrund, mit halber Leistung: 1.234 Texte durchsuchbar gemacht, noch etwa 3.702.")
+                self.assertEqual(pg.inner_text("#as-meaning-pause"), "Pausieren")
+                self.assertIn("bis du fortsetzt", pg.get_attribute("#as-meaning-pause", "title"))
+                gap = pg.evaluate("%s.getBoundingClientRect().top - %s.previousElementSibling.getBoundingClientRect().bottom" % (line, line))
+                self.assertGreaterEqual(gap, 8)                                                # apart from the list above it
+                same = pg.evaluate("(() => { const b = document.querySelector('#as-meaning-pause'); asMeaningShow(%s, {made: 1250, left: 3686, bulk: true}); "
+                                   "return b === document.querySelector('#as-meaning-pause'); })()" % line)
+                self.assertTrue(same)                                                            # asked anew: the same button
+                self.assertIn("1.250", pg.inner_text("#as-meaning-t"))
+                pg.click("#as-meaning-pause")                                                    # "Pausieren"
+                until(pg, "AS.st.settings.meaning_paused === true && !!document.querySelector('#as-meaning-pause:not([disabled])')")
+                self.assertIs(app.assistant.settings()["meaning_paused"], True)
+                self.assertEqual(pg.inner_text("#as-meaning-t"), "Pausiert.")
+                self.assertEqual(pg.inner_text("#as-meaning-pause"), "Fortsetzen")
+                pg.evaluate("asMeaningShow(%s, {paused: true, made: 1250, left: 3686, bulk: false})" % line)
+                self.assertEqual(pg.inner_text("#as-meaning-t"), "Pausiert: 1.250 Texte durchsuchbar gemacht, noch etwa 3.686.")
+                pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(200)       # an iPhone: wraps, nothing sticks out
+                self.assertTrue(pg.evaluate("(() => { const r = %s.getBoundingClientRect(), k = document.querySelector('#as-meaning-pause').getBoundingClientRect(); "
+                                            "return k.right <= r.right + 0.5 && r.right <= innerWidth; })()" % line))
+                pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(100)
+                pg.click("#as-meaning-pause")                                                    # "Fortsetzen"
+                until(pg, "AS.st.settings.meaning_paused === false")
+                self.assertIs(app.assistant.settings()["meaning_paused"], False)
+                until(pg, "%s.hidden || document.querySelector('#as-meaning-pause').textContent === 'Pausieren'" % line)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            srv.shutdown()
+            L._open = orig
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_panel(self):
         try:
             from playwright.sync_api import sync_playwright

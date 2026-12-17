@@ -10624,7 +10624,15 @@ const asDur = s => {
   return t('ki_dauer_h', Math.floor(m / 60)) + (m % 60 ? ' ' + t('ki_dauer_m', m % 60) : '');
 };
 // texts made searchable by meaning in the background (throttled): how many so far, how many left where known
-const asMeaningWork = w => !w || !w.made ? '' : w.left != null ? tn(w.bulk ? 'ki_bedeutung_arbeit_halb' : 'ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn(w.bulk ? 'ki_bedeutung_arbeit_halb_kurz' : 'ki_bedeutung_arbeit_kurz', w.made, asN(w.made));          // (at half speed: many still to go -- the first time)
+const asMeaningWork = w => !w ? '' : w.paused ? (!w.made ? t('ki_bedeutung_pausiert_leer') : w.left ? tn('ki_bedeutung_pausiert', w.made, asN(w.made), asN(w.left)) : tn('ki_bedeutung_pausiert_kurz', w.made, asN(w.made)))          // your "Pause": how far it came
+  : !w.made ? '' : w.left != null ? tn(w.bulk ? 'ki_bedeutung_arbeit_halb' : 'ki_bedeutung_arbeit', w.made, asN(w.made), asN(w.left)) : tn(w.bulk ? 'ki_bedeutung_arbeit_halb_kurz' : 'ki_bedeutung_arbeit_kurz', w.made, asN(w.made));          // (at half speed: many still to go -- the first time)
+const asMeaningKnob = w => { const p = !!(w && w.paused); return `<button class="small secondary" id="as-meaning-pause" data-paused="${p ? 1 : 0}" title="${esc(t(p ? 'ki_bedeutung_fortsetzen_tip' : 'ki_bedeutung_pausieren_tip'))}">${t(p ? 'ki_bedeutung_fortsetzen' : 'ki_bedeutung_pausieren')}</button>`; };     // "Pause" (the fans, a MacBook's whine) / "Resume"
+const asMeaningShow = (box, w) => {          // the line under "Suche nach Bedeutung" as the service says it now (the button only anew when pause changes: a click on it is not lost)
+  if (!box) return;
+  const text = asMeaningWork(w), b = $('#as-meaning-pause', box);
+  box.hidden = !text; $('#as-meaning-t', box).textContent = text;
+  if (!b || b.dataset.paused !== (w && w.paused ? '1' : '0')) { if (b) b.remove(); box.insertAdjacentHTML('beforeend', asMeaningKnob(w)); }
+};
 const asMeaningShort = w => t('ki_sm_bedeutung') + (w.left != null ? ' · ' + Math.floor(100 * w.made / (w.made + w.left)) + PCT : '');          // the sidebar's line ...
 const asMeaningTip = w => w.left != null ? t('ki_sm_bedeutung_tip', asN(w.made), asN(w.left)) : t('ki_sm_bedeutung_tip_kurz', asN(w.made));      // ... and on hover: why the fans may be heard
 const asRAM = b => (b / 2 ** 30).toLocaleString(LOCALE, {maximumFractionDigits: b >= 10 * 2 ** 30 ? 0 : 1}) + ' GB';          // memory as the Mac names it (64 GB)
@@ -12316,7 +12324,7 @@ async function vEinstellungenAssistent() {
     <span class="as-act">${m.newer ? `<span class="pill info">${t('ki_neuere_datei')}</span>` : m.installed ? `<span class="pill ok">${t('ki_geladen')}</span>` : ''}
       ${!m.installed || m.newer ? `<button class="small secondary as-dl" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-fit="" ${busy}>${t(m.installed ? 'ki_aktualisieren' : 'ki_laden')}</button>` : ''}
       ${m.installed ? `<button class="small secondary as-del" data-id="${esc(m.id)}" data-name="${esc(m.name)}" ${busy}>${t('ki_loeschen')}</button>` : ''}</span></div>`).join('')}</div>
-  <div class="muted small" id="as-meaning-work">${esc(asMeaningWork(a.meaning_work))}</div>
+  <div class="row tight as-meaning" id="as-meaning-work"${asMeaningWork(a.meaning_work) ? '' : ' hidden'}><span class="muted small" id="as-meaning-t">${esc(asMeaningWork(a.meaning_work))}</span>${asMeaningKnob(a.meaning_work)}</div>
   ${a.embed_state === 'error' && a.embed_error ? `<div class="banner err small">${esc(a.embed_error)}</div>` : ''}${prog('embed')}${err('embed')}
   </div><div data-ex="settings.assistant.updates"><h2>${t('ki_aktualisierung')}${hq('ki_auto_suchen')}</h2>
   <div class="form">
@@ -12527,6 +12535,7 @@ function bindAssistent(main) {
   on('#as-speech-start', 'change', el => set({speech_start: el.value}));
   on('#as-quick-model', 'change', el => set({quick_model: el.value}));
   on('#as-speech-filter', 'change', el => set({speech_filter: el.value === '1'}));
+  on('#as-meaning-work', 'click', (box, e) => { const b = e.target.closest('#as-meaning-pause'); if (b && !b.disabled) { b.disabled = true; set({meaning_paused: b.dataset.paused !== '1'}); } });         // (on the line: its button is drawn anew while the page stays)
   on('#as-context', 'change', el => set({context: +el.value}));
   on('#as-idle', 'change', el => set({idle_minutes: +el.value}));
   on('#as-save', 'change', el => set({save_chats: el.checked}));
@@ -12647,7 +12656,7 @@ function bindAssistent(main) {
     if (l && l.state === 'running' && p) { $('.prog i', p).style.width = (l.total ? Math.round(100 * l.done / l.total) : 0) + '%'; $('.prog-l', p).textContent = asLoadText(l); }
     const sv = AS.st.server || {}, u = $('#as-use', main);
     if (u) u.textContent = sv.state === 'ready' && sv.tps ? t('ki_tempo', asN(sv.tps)) : '';
-    const mw = $('#as-meaning-work', main); if (mw) mw.textContent = asMeaningWork(AS.st.meaning_work);          // texts made searchable in the background: how far
+    asMeaningShow($('#as-meaning-work', main), AS.st.meaning_work);          // texts made searchable in the background: how far
     AS.setT = setTimeout(tick, moving() ? 1000 : 5000);
   };
   AS.setT = setTimeout(tick, moving() ? 1000 : 5000);

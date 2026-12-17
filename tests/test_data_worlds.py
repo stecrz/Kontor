@@ -1377,17 +1377,21 @@ def check_meaning_work(t, run):
     (shown so): within a stretch of INDEX_STRETCH seconds no pause after a batch, at its end one as long -- else a pause after
     each batch (twice the batch's time, at most INDEX_REST_MAX). Both drawn from the world: the limit none, half, all or more
     than all of its texts; the stretch none (a pause after each batch, as long) or longer than the run. Then made anew beside
-    an answer: every batch with its pause."""
+    an answer: every batch with its pause. Then your "Pausieren" after a batch drawn from the world: nothing more is made until
+    "Fortsetzen" (not by a note or a question), the line says how far it came; then it counts on, to the end."""
     import random
     import test_assistant as TA
     from unittest import mock
     a, keep, halt = run.app.assistant, TA.L._open, run.app.assistant._index_halt
-    seen = []
+    seen, made_seen, pause_at = [], [], [0]
 
     class Seen(threading.Event):                         # each pause noted (with what was left, shown, and whether an answer ran)
         def wait(self, timeout=None):
             w = dict(a._index_work)
             seen.append((timeout, w.get("left"), w.get("bulk"), a._in_use()))
+            made_seen.append(int(w.get("made") or 0))
+            if pause_at[0] and len(seen) == pause_at[0]:
+                a.set({"meaning_paused": True})          # "Pausieren" -- right after this batch
             return halt.wait(0)
         def set(self):
             halt.set()
@@ -1438,9 +1442,36 @@ def check_meaning_work(t, run):
                 a.job.done = True
             t.assertTrue(all(x[0] > 0 and not x[2] for x in seen), seen[:5])
             t.assertGreaterEqual(len([x for x in seen if x[1] is not None]), (n + 15) // 16, (n, len(seen)))
+            # paused after a batch drawn from the world, then resumed
+            key = a._meaning_key(memory=False)
+            del seen[:], made_seen[:]
+            a.tx_vecs.drop_all()
+            pause_at[0] = rnd.randint(1, max(1, (n + 15) // 16))
+            a.index_notes()
+            t0 = time.time()
+            while a._indexing:
+                t.assertLess(time.time() - t0, 120); time.sleep(0.02)
+            pause_at[0] = 0
+            if seen:                                                         # (a world without transactions: nothing to pause)
+                t.assertTrue(a.settings()["meaning_paused"]); t.assertEqual(len(seen), len(made_seen))
+                work, left = a.meaning_work(), len(a.tx_vecs.missing(key, a._tx_texts()))
+                t.assertEqual((work["paused"], work["bulk"]), (True, False), work); t.assertEqual(work["made"], made_seen[-1])
+                t.assertGreater(work["made"], 0)
+                a.index_notes()                                              # a note typed, the memory opened: not begun again
+                t.assertFalse(a._indexing)
+                t.assertEqual(len(a.tx_vecs.missing(key, a._tx_texts())), left)
+                start = len(made_seen)
+                a.set({"meaning_paused": False})                             # "Fortsetzen"
+                to_end()
+                if left:
+                    t.assertGreater(made_seen[start], work["made"], (start, made_seen[:start + 2]))      # counted on
+            t.assertFalse(a.settings()["meaning_paused"])
+            t.assertEqual(a.tx_vecs.missing(key, a._tx_texts()), [])
     finally:
         a._index_halt = halt
         TA.L._open = keep
+        if a.settings()["meaning_paused"]:
+            a.set({"meaning_paused": False})
 
 
 class Shortened(unittest.TestCase):

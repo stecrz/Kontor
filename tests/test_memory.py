@@ -2371,6 +2371,104 @@ class HelpAndTransactions(_Assist):
         self.done()
         self.assertEqual(self.a.tx_vecs.missing(self.a._meaning_key(memory=False), self.a._tx_texts()), [])
 
+    def test_paused_until_resumed_also_across_a_restart(self):
+        """Your "Pausieren" (the setting meaning_paused): what is made in the background ends after the batch under way and does
+        not begin again -- not with a question, a note, a new model, nor after a restart --, the line says how far it came; the
+        model stays for the questions. "Fortsetzen" goes on, counting on, to its end."""
+        self.rows = [{"id": i, "date": "2026-03-01", "amount": -1.0 - i, "name": "Händler %d" % i, "purpose": "Kauf Nummer %d" % i,
+                      "account_name": "Giro", "entity": ""} for i in range(200)]
+        halt = self.a._index_halt
+        class Slow(threading.Event):                     # each pause long enough to look in between
+            def wait(self, timeout=None):
+                return halt.wait(0.3) if timeout else halt.wait(timeout)
+            def set(self):
+                halt.set()
+            def clear(self):
+                halt.clear()
+            def is_set(self):
+                return halt.is_set()
+        self.a._index_halt = Slow()
+        self.addCleanup(setattr, self.a, "_index_halt", halt)
+        key = self.a._meaning_key(memory=False)
+        self.a.index_notes()
+        t0 = time.time()
+        while not (self.a.status(True).get("meaning_work") or {}).get("left"):
+            self.assertLess(time.time() - t0, 30); time.sleep(0.02)
+        self.assertIs(self.a.settings()["meaning_paused"], False)
+        st = self.a.set({"meaning_paused": True})                                     # "Pausieren"
+        self.assertIs(st["meaning_paused"], True)
+        self.assertIs(A.settings(self.app.config)["meaning_paused"], True)           # kept in the configuration (a restart)
+        t0 = time.time()
+        while self.a._indexing:
+            self.assertLess(time.time() - t0, 5); time.sleep(0.02)
+        work = self.a.status(True)["meaning_work"]
+        self.assertIs(work["paused"], True); self.assertIs(work["bulk"], False)
+        self.assertGreater(work["made"], 0); self.assertGreater(work["left"], 0)
+        self.assertIsNone(MA.App.meaning_work(type("S", (), {"_assistant": self.a})()).get("bulk") or None)      # the sidebar: nothing busy
+        left = len(self.a.tx_vecs.missing(key, self.a._tx_texts()))
+        self.assertGreater(left, 0)
+        self.a.index_notes()                                                          # a note typed, the memory opened: not begun again
+        self.assertFalse(self.a._indexing)
+        self.ask("Hallo")                                                             # nor with a question (its own search still asks the model)
+        self.assertFalse(self.a._indexing)
+        self.a._loaded("qwen3-embedding-0.6b")                                        # nor with a model loaded anew
+        self.assertFalse(self.a._indexing)
+        self.assertEqual(len(self.a.tx_vecs.missing(key, self.a._tx_texts())), left)
+        made = work["made"]
+        self.a._index_work, self.a._index_carry = {}, 0                               # a restart of Kontor: the setting stays, the count is gone
+        self.assertEqual(self.a.meaning_work(), {"paused": True, "made": 0, "left": None, "bulk": False})
+        self.a.index_notes()
+        self.assertFalse(self.a._indexing)
+        self.a._index_carry = made                                                    # (as before the restart: counted on)
+        self.a._index_work = {"made": made, "left": left, "bulk": False}
+        st = self.a.set({"meaning_paused": False})                                    # "Fortsetzen"
+        self.assertIs(st["meaning_paused"], False)
+        self.assertTrue(self.a._indexing)
+        self.assertGreaterEqual((self.a.meaning_work() or {"made": made})["made"], made)
+        self.a._index_halt = halt
+        self.done()
+        self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
+        self.assertIsNone(self.a.meaning_work())                                      # all done: no line
+        self.a.set({"meaning_paused": True})                                          # paused with nothing under way: no count of the run before
+        self.assertEqual(self.a.meaning_work(), {"paused": True, "made": 0, "left": None, "bulk": False})
+        self.a.set({"meaning_paused": False})
+        self.done()
+        self.assertIsNone(self.a.meaning_work())
+
+    def test_resumed_while_the_paused_run_still_ends(self):
+        """"Fortsetzen" right after "Pausieren", while the batch under way still runs: it is begun anew once that run has ended
+        -- never two runs at once, never none."""
+        self.rows = [{"id": i, "date": "2026-03-01", "amount": -1.0 - i, "name": "Laden %d" % i, "purpose": "Posten %d" % i,
+                      "account_name": "Giro", "entity": ""} for i in range(60)]
+        key = self.a._meaning_key(memory=False)
+        inside, go, real = threading.Event(), threading.Event(), self.a._embed
+        runs = []
+
+        def held(texts, *a, **kw):                       # the first batch of the background waits until let go
+            if texts and not go.is_set():
+                inside.set(); go.wait(10)
+            return real(texts, *a, **kw)
+        orig = self.a.index_notes
+
+        def counted():
+            runs.append(self.a._indexing)
+            return orig()
+        with mock.patch.object(self.a, "_embed", held), mock.patch.object(self.a, "index_notes", counted):
+            self.a.index_notes()
+            self.assertTrue(inside.wait(10))
+            self.a.set({"meaning_paused": True})
+            self.a.set({"meaning_paused": False})                                     # the paused run has not ended yet
+            self.assertTrue(self.a._index_again)
+            self.assertTrue(self.a._indexing)
+            go.set()
+            t0 = time.time()
+            while self.a._indexing or self.a._index_again or any(self.a.tx_vecs.missing(key, self.a._tx_texts())[:1]):
+                self.assertLess(time.time() - t0, 30); time.sleep(0.05)
+                if not self.a._indexing and not self.a._index_again:
+                    self.a.index_notes()                                              # (what a run left for another one)
+        self.assertEqual(self.a.tx_vecs.missing(key, self.a._tx_texts()), [])
+        self.assertIs(self.a.settings()["meaning_paused"], False)
+
     def test_at_half_speed_a_pause_as_long_as_each_stretch(self):
         """_index_rest: while at least INDEX_BULK are to go and nothing else of the assistant runs, batches one after the other
         until INDEX_STRETCH seconds are worked, then a pause as long as they took -- half the time at work, to the end; with few

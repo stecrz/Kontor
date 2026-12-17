@@ -1332,6 +1332,11 @@ anhängen – nie löschen.
   dann ebenso lange Pause (Wechsel alle paar Sekunden statt im Sekundentakt wie die alte Drosselung – das Pfeifen kam vom
   Sekundentakt); dazu eine Zeile unten in der Seitenleiste mit Fortschritt, beim Zeigen der Grund (Grafikchip, Lüfter). Nachträge
   und neben einer Antwort weiter gedrosselt wie bisher. Keine Einstellung dafür. (umgesetzt in 3.18.172)
+- **Suche nach Bedeutung pausieren** (Nutzer, 2026-12-17): Das erste Durchsuchbarmachen stört beim Arbeiten (Spulenfiepen);
+  gewünscht: ein Knopf zum Pausieren an der Zeile in den Einstellungen, die Zeile mit etwas Abstand zur Liste darüber. Jetzt
+  „Pausieren“/„Fortsetzen“ neben der Zeile; die Pause hält bis „Fortsetzen“, auch über einen Neustart oder ein Update (Annahme,
+  nicht vom Nutzer entschieden: er hat bewusst angehalten, ein Update soll das nicht aufheben); Fragen nutzen weiter, was schon
+  durchsuchbar ist, der Rest nach Wörtern. (umgesetzt in 3.18.188)
 - **Beleg für eine Auswahl: Wege oben, Foto nur mit Kamera** (Nutzer, 2026-12-15): Bei vielen gewählten Umsätzen stand im
   Seitenfenster erst die lange Liste, die Wege für den Beleg (Datei, Foto, Belegordner, Pfad am Mac) weit unten. Seine zwei Wege:
   die Wege nach oben (seine Wahl) oder die Liste mit eigener Bildlaufleiste – abgelehnt: eine Bildlaufleiste in der Bildlaufleiste.

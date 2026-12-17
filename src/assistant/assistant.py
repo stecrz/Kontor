@@ -127,6 +127,7 @@ NEWS_FILE = "news.json"                            # the last look and what it f
 DEFAULTS["web_trusted"] = web_search.trusted_default()      # lookups there need no card once a conversation allows the internet
 DEFAULTS["claude"] = web_search.claude_settings()           # questions to Claude (tier 4 of the internet search): the model, the most of them a day
 DEFAULTS["memory"] = True                          # what it was told to remember (memory.py): used with every question
+DEFAULTS["meaning_paused"] = False                 # your "Pause" of what is made searchable by meaning in the background: kept until "Resume" (a restart too)
 DEMO_SETTINGS = ("enabled", "rights", "speech_filter", "save_chats", "memory")       # what the demo's panel is told of the settings (status)
 PAGES = ("overview", "balance", "cashflow", "planning", "properties", "tax", "transactions", "bookings", "categories", "accounts", "help")
 # its text is read only from these pages -- never settings, log, setup (nor its own conversation under "assistant")
@@ -484,6 +485,7 @@ def settings(config: dict) -> dict:
     out["check_mode"] = raw["check_mode"] if isinstance(raw.get("check_mode"), str) and raw["check_mode"] in CHECK_MODES else DEFAULTS["check_mode"]
     out["auto_update"] = raw["auto_update"] if isinstance(raw.get("auto_update"), bool) else DEFAULTS["auto_update"]
     out["memory"] = raw["memory"] if isinstance(raw.get("memory"), bool) else DEFAULTS["memory"]
+    out["meaning_paused"] = raw.get("meaning_paused") is True
     out["web_trusted"] = web_search.trusted(raw["web_trusted"]) if "web_trusted" in raw else web_search.trusted_default()
     out["claude"] = web_search.claude_settings(raw.get("claude"))
     rights = raw.get("rights") if isinstance(raw.get("rights"), dict) else {}
@@ -801,6 +803,8 @@ class Assistant:
         self._index_halt = threading.Event()           # ... to end now (your "Stop")
         self._index_held = False                       # ... not begun again after your "Stop" until the next question or "Start"
         self._index_work: Dict[str, Any] = {}          # ... how far: made so far, left (where known) -- for the settings page
+        self._index_again = False                      # ... "Resume" while the paused run still ends: begun anew after it
+        self._index_carry = 0                          # ... made before your "Pause": counted on after "Resume"
         self._qvecs: Dict[Tuple[str, str], Any] = {}   # embeddings of the last questions (the look at what to remember asks again): memory only
         self._embed_failed = 0.0                       # when the model for finding by meaning last failed to start
         self.lock = threading.Lock()
@@ -1149,7 +1153,7 @@ class Assistant:
         claude{model, per_day} (the model asked and the most questions a day)."""
         cur = self.settings()
         new = json.loads(json.dumps(stored(cur)))        # a copy: nothing of the settings in use changes before all is checked
-        for k in ("enabled", "model", "quick_model", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update"):
+        for k in ("enabled", "model", "quick_model", "speech", "speech_start", "speech_filter", "context", "idle_minutes", "sandbox", "save_chats", "check_mode", "auto_update", "meaning_paused"):
             if k in body:
                 if body[k] is not None and not isinstance(body[k], (str, int, float, bool)):
                     raise ValueError(tr("s_ungueltige_anfrage_s") % k)      # one value each, never a list or a table
@@ -1210,6 +1214,8 @@ class Assistant:
             self.speech_warm()                           # ready at once from now on: started now
         if not (new["enabled"] and new["rights"].get("transactions")):
             self._tx_forget()                            # reading transactions (or the assistant) off: the embeddings of their texts go
+        if "meaning_paused" in changed:
+            self._index_pause(new["meaning_paused"])
         self._ages()
         return self.settings()
 
@@ -1608,8 +1614,31 @@ class Assistant:
     def meaning_work(self) -> Optional[dict]:
         """How far texts are being made searchable by meaning in the background: made so far, left (where known), bulk (many
         to go: at half speed -- the sidebar says so, the graphics chip busy and the fans perhaps to be heard) -- None while
-        nothing is made (for the settings page and, at the Mac, the sidebar: /api/status)."""
+        nothing is made (for the settings page and, at the Mac, the sidebar: /api/status). Paused (your "Pause", kept until
+        "Resume"): paused, and how far it came before (nothing after a restart) -- while there is a model to make them with."""
+        if self.settings()["meaning_paused"]:
+            if not self._meaning_key(memory=False):
+                return None
+            w = self._index_work
+            return {"paused": True, "made": int(w.get("made") or 0), "left": w.get("left"), "bulk": False}
         return dict(self._index_work) if self._indexing and self._index_work.get("made") else None
+
+    def _index_pause(self, paused: bool) -> None:
+        """Your "Pause" (the settings: meaning_paused) ends what is made searchable by meaning in the background after the batch
+        under way -- the graphics chip rests (a MacBook can be heard working); the model stays for the questions' search.
+        "Resume" goes on, counting on from where it stopped (once the paused run has ended: begun anew after it)."""
+        with self.lock:                                  # (index_notes looks at the setting and begins under it: none begins unseen)
+            if paused:
+                self._index_again = False
+                self._index_halt.set()
+                if not self._indexing:
+                    self._index_work = {}                # (nothing under way: no count of a run that ended long ago)
+                return
+            if self._indexing:
+                self._index_again = True
+                return
+        self._index_held = False                         # (your "Resume" after a "Stop": goes on all the same)
+        self.index_notes()
 
     def _in_use(self) -> bool:
         """An answer is under way (or the look at what to remember after it), or the model that answers or the one for dictating
@@ -1627,11 +1656,13 @@ class Assistant:
         if not self._tx_readable():
             self._tx_forget()
         with self.lock:
-            if self._indexing or self._index_held or not self._meaning_key(memory=False) or not getattr(self.app.store, "is_open", True):
+            if (self._indexing or self._index_held or self.settings()["meaning_paused"] or not self._meaning_key(memory=False)
+                    or not getattr(self.app.store, "is_open", True)):
                 return
             self._indexing = True
             self._index_halt.clear()
-            self._index_work = {"made": 0, "left": None}
+            carry, self._index_carry = self._index_carry, 0          # (made before your "Pause": counted on)
+            self._index_work = {"made": carry, "left": None}
         stretch = [0.0]                                  # seconds worked since the last pause at half speed
 
         def rest(began: float, left: int) -> None:       # the pause after a batch (_index_rest) -- your "Stop" ends it at once
@@ -1670,7 +1701,7 @@ class Assistant:
                                 if not lib.put(any_key, dict(zip(keys, vecs)), gen=gens[lib.kind], flush=made % 512 < 16):
                                     raise Cancelled()            # (Kontor was reset meanwhile: nothing of it stays)
                                 made += len(keys)
-                                self._index_work = {"made": made, "left": len(miss) - len(keys), "bulk": self._index_work.get("bulk", False)}
+                                self._index_work = {"made": carry + made, "left": len(miss) - len(keys), "bulk": self._index_work.get("bulk", False)}
                                 rest(began, len(miss) - len(keys))
                                 break
                             lib.prune(set(lib_texts[lib.kind]), gens[lib.kind])          # what is gone (a deleted transaction, an old help section): out
@@ -1685,7 +1716,7 @@ class Assistant:
                     if not kept:                         # nothing could be kept (changed meanwhile): tried again another time, not in a loop
                         break
                     made += kept
-                    self._index_work = {"made": made, "left": None, "bulk": self._index_work.get("bulk", False)}
+                    self._index_work = {"made": carry + made, "left": None, "bulk": self._index_work.get("bulk", False)}
                     rest(began, left)
             except Cancelled:
                 pass
@@ -1697,9 +1728,15 @@ class Assistant:
                         lib.flush()
                     except Exception as e:
                         log.warning("Assistant: embeddings not written (%s)", type(e).__name__)
-                self._indexing = False
+                with self.lock:
+                    self._indexing = False
+                    again, self._index_again = self._index_again, False
+                    if again or self.settings()["meaning_paused"]:
+                        self._index_carry = int(self._index_work.get("made") or 0)     # (your "Pause": counted on after "Resume")
                 if made:
                     log.info("Assistant: %d text(s) made searchable by meaning", made)
+                if again:                                # your "Resume" came while this run still ended
+                    self.index_notes()
         threading.Thread(target=run, name="kontor-ai-index", daemon=True).start()
 
     # -- dictating ---------------------------------------------------------------------------------------------------------
