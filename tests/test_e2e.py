@@ -9980,6 +9980,8 @@ class BrowserTest(unittest.TestCase):
                     pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules")
                 self.assertIn("Kontor bucht" if auto else "Freigabe", pg.inner_text(".set-row"))
                 pg.click("#nav a[href='#bookings']"); pg.wait_for_selector(".mode-chip"); self.assertIn("Vollautomatisch" if auto else "Mit Freigabe", pg.inner_text(".mode-chip"))
+                # its tooltip names the setting it tells ("Aus" alone read as approval being off)
+                self.assertTrue(pg.get_attribute(".mode-chip", "title").startswith("Vollautomatisch buchen: " + ("An" if auto else "Aus")))
                 cells = pg.evaluate("""[...document.querySelectorAll('#main table.plain')].flatMap(tb => { const i = [...tb.querySelectorAll('thead th')].findIndex(th => th.textContent.trim() === 'Konto');
                     return i < 0 ? [] : [...tb.querySelectorAll('tbody tr')].map(r => r.cells[i]).filter(Boolean).map(c => [c.firstChild && c.firstChild.textContent, (c.querySelector('.small.muted') || {}).textContent || '']); })""")
                 self.assertTrue(cells and all(a in ("Privat", "Alpha GbR", "Beta GbR") for _, a in cells[:5]), cells[:5])      # each account with its area below it

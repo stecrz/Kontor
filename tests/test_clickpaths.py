@@ -824,6 +824,12 @@ class Walk:
         # a link into the help that leads where the "?" beside the page's title leads says nothing more (a warning may link on)
         for x in self.js(SAME_HELP):
             self.problem("Link in die Hilfe wie das „?“ am Seitentitel: %s" % x)
+        # the mode under Auto bookings: its tooltip names the setting it tells ("Aus" alone read as approval being off)
+        chip = self.js("""(() => { const c = document.querySelector('#main .mode-chip'); if (!c) return null;
+            const want = t('auto_buchen') + ': ' + t(c.classList.contains('auto') ? 'auto_buchen_an' : 'auto_buchen_aus');
+            return c.title === want ? null : c.title; })()""")
+        if chip is not None:
+            self.problem("Tooltip des Modus unter Auto-Buchungen ohne „Vollautomatisch buchen“: %s" % chip[:120])
         # the same view of the same data opened again: it shows what it showed (opened, chosen, scrolled)
         h, plain, self.plain = self.js("location.hash"), self.plain, False
         if not self.stable():

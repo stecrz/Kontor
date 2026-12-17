@@ -6160,7 +6160,7 @@ function vBuchungen(runs) {
     ${pending ? `<button id="run-live" class="ico" ${local ? `title="${esc(t('jetzt_buchen_tip'))}"` : t('disabled_title_mac_oder_iphone')}>${ICON.check}<span>${t('jetzt_buchen')} (<span id="sel-n">${bkChosen(l)}</span>)</span></button>` : ''}
     ${ask ? `<button id="bk-refresh" class="secondary ico" title="${esc(t('freigabe_aktualisieren_tip'))}" ${OFFLINE.mode ? 'disabled' : ''}>${ICON.refresh}<span>${t('aktualisieren')}</span></button>` : ''}
     <span class="sp"></span><a class="small" href="#accounts/rules" title="${esc(t('zu_den_regeln_tip'))}">${t('zu_den_regeln')}</a>
-    <a class="mode-chip${ask ? '' : ' auto'}" href="#accounts/rules" title="${t(ask ? 'auto_buchen_aus' : 'auto_buchen_an')}">${ask ? ICON.hand : ICON.bolt}${t(ask ? 'modus_freigabe' : 'modus_automatisch')}</a>
+    <a class="mode-chip${ask ? '' : ' auto'}" href="#accounts/rules" title="${esc(t('auto_buchen') + ': ' + t(ask ? 'auto_buchen_aus' : 'auto_buchen_an'))}">${ask ? ICON.hand : ICON.bolt}${t(ask ? 'modus_freigabe' : 'modus_automatisch')}</a>
   </div>`;
   if (l) {
     const head = pending ? `${t('wartet_freigabe')} <span class="x">${pending}</span>` : `${t('zuletzt_geprueft')} <span class="x">${esc(fmtZeit(l.time))} · ${l.written} ${t('gebucht')}</span>`;

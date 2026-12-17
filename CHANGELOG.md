@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.185 (2026-12-17 14:35)
+- Auto-Buchungen: Tooltip von „Mit Freigabe“/„Vollautomatisch“ nennt die Einstellung „Vollautomatisch buchen“
+
 ## 3.18.184 (2026-12-17 14:23)
 - Auto-Buchungen: ✕ und Freigeben ohne Rückfrage
 
