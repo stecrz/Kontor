@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.198 (2026-12-17 16:54)
+- Entwicklung: Nachtlauf – Sparen je Bank als eigener Lauf
+
 ## 3.18.197 (2026-12-17 16:47)
 - Kontenspiegel: Hinweis, wenn sich die beiden Kontostände nicht zu null ergänzen – mit dem Unterschied auf den Cent; was noch zu spiegeln ist, zählt mit
 

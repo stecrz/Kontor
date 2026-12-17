@@ -3312,7 +3312,7 @@ class SavingByRecipient(Reconciles):
         self.assertEqual({(a["target"], a["how"]) for a in ds["cashflow"]["saving_recipients"]}, {("depot", "depot")})
 
     def test_random_months_saving_by_bank(self):
-        """Random worlds (nightly: in the job of random_months): two or three depots and perhaps a fixed-deposit account kept by
+        """Random worlds (nightly: a job of its own -- one random test per job, test_workflows): two or three depots and perhaps a fixed-deposit account kept by
         balances, each at one of three banks, the giro account at one of them; saving under one category over random months,
         with or without a counter IBAN, saying a savings plan, a fixed deposit or nothing, bought and sold; now and then an
         account chosen for the category or for a recipient. Every payment goes where the order says -- your choice for its
