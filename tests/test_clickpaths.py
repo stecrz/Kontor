@@ -1468,7 +1468,11 @@ class Walk:
 
     def do_scroll(self):
         """Scrolled down the page (and a wide table sideways, a list in its own frame -- Umsätze & Belege: its rows drawn as they
-        come into view, UMS_TABLE): what comes into view is checked too."""
+        come into view, UMS_TABLE): what comes into view is checked too. First to its end and back: below its last content as
+        much room as beside it, whatever the state (TT.END_ROOM -- it scrolls back, nothing drawn from the case's stream)."""
+        end = self.js(TT.END_ROOM)
+        if end:
+            self.problem("Raum unter der Seite %s px statt %s px (wie neben ihr) – zuletzt %s in %s" % (end["room"], end["want"], end["last"], end["parent"]))
         y = self.js("f => { const sc = pageScroller(); pageTo(Math.round((sc.scrollHeight - sc.clientHeight) * f)); return Math.round(pageY()); }", self.rnd.random())
         v = self.js("f => { const w = [...document.querySelectorAll('#main .wrap')].find(w => w.scrollHeight > w.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(w).overflowY)); if (!w) return null; w.scrollTop = Math.round((w.scrollHeight - w.clientHeight) * f); return Math.round(w.scrollTop); }",
                     self.rnd.choice([0, 1, self.rnd.random(), self.rnd.random()]))

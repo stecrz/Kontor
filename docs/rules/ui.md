@@ -75,6 +75,11 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Ansehen: `python3 tests/preview.py <ordner> '#overview' --palette <name>`.
 
 ## Bedienung: Namen, Tastatur, Tippflächen
+- Rand der Seite: unten so viel Raum wie zur Seitenleiste (`main`: 24 px, am iPhone 12 px, dazu der Rand des Geräts) – gleich,
+  was die Seite beendet (Karte, Tabelle, Textzeile, zugeklappter Abschnitt); kein Außenabstand des letzten Elements kommt dazu
+  (die Regel unter `main` in app.css), keine Zeile Text als Fußnote am Ende. Eine Liste, die das Fenster füllt, endet ebenso
+  (`fillWin`); Raum, den `routeKeeping` unten lässt, geht, sobald er nicht mehr zu sehen ist. Eine Scrollleiste nur, wo es
+  wirklich etwas zu scrollen gibt. `test_tour` (`END_ROOM`) prüft jede Seite, der Nachtlauf jeden Zustand beim Scrollen.
 - Namen für VoiceOver und Sprachsteuerung: Text, `<label>`, `aria-label` oder `title`. Felder und Menüs in Tabellen und Formularen
   benennt `nameControls` (app.js) von selbst nach Spalte und Zeile bzw. dem Label daneben; ein Knopf nur aus einem Icon oder ein
   fokussierbares Diagrammteil braucht `aria-label`. `test_tour` (`NAMED`) prüft jede Seite.

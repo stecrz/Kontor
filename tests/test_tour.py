@@ -218,6 +218,57 @@ CHECKS = r"""(() => {
 })()"""
 
 
+# at the page's end, below its last content as much room as beside it -- main's padding (24 px from the menu, 12 px at the
+# iPhone), whatever ends the page (a card, a table, a line of text, a closed disclosure): no margin of the last block adds to it,
+# and a page that fits has no scroll bar for room with nothing in it. Looked at scrolled to the end (where a bar stuck to the
+# window's bottom stands in its place), then scrolled back. None: nothing to scroll, room kept on purpose (routeKeeping: what was
+# clicked stays in its place), something laid over the page reaching into that room (a menu open) -- else what is wrong.
+END_ROOM = r"""(async () => {
+  const main = document.querySelector('main'), sec = document.querySelector('#main');
+  const sc = typeof pageScroller === 'function' ? pageScroller() : document.scrollingElement;
+  if (!main || !sec || !sec.firstElementChild || sc.scrollHeight <= sc.clientHeight) return null;
+  if (sec.style.paddingBottom || sec.classList.contains('busy') || sec.querySelector('.loading, details.fpop[open]')) return null;
+  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // a page drawn anew (a key tried on it, a reload) fades in from 3 px lower: measured mid-fade, its end looks too close
+  for (const t = performance.now(); performance.now() - t < 3000 && document.getAnimations().some(a => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime)); ) await frame();
+  const y0 = sc.scrollTop; sc.scrollTop = sc.scrollHeight; await frame();
+  const doc = sc === document.scrollingElement, bottom = doc ? document.documentElement.clientHeight : sc.getBoundingClientRect().top + sc.clientTop + sc.clientHeight;
+  const want = parseFloat(getComputedStyle(main).paddingBottom), lim = bottom - want - 60;
+  const clear = c => !c || c === 'transparent' || /^rgba\([^)]*,\s*0\)$|\/\s*0\)$/.test(c);          // (rgb(0, 0, 0) is black, not clear)
+  // where its own frames and closed disclosures let it be seen (null: not at all, or in a column that stays at the top -- the
+  // help's contents, the list of accounts: its end follows the scrolling, not the page's)
+  const seen = el => { let b = Infinity;
+    for (let a = el; a && a !== sec; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.position === 'sticky' && cs.top !== 'auto') return null; }
+    for (let a = el.parentElement; a && a !== sec.parentElement; a = a.parentElement) {
+      if (a.tagName === 'DETAILS' && !a.open && !(el.closest('summary') && el.closest('summary').parentElement === a)) return null;
+      const cs = getComputedStyle(a); if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') b = Math.min(b, a.getBoundingClientRect().bottom); }
+    return b; };
+  const name = el => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '')
+    + (el.dataset && el.dataset.ex ? '[' + el.dataset.ex + ']' : '');
+  let ink = -Infinity, last = null, lastText = false, over = false;
+  for (const el of sec.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect(); if (r.bottom < lim || (!r.width && !r.height)) continue;
+    const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed') continue;
+    const c = seen(el); if (c === null) continue;
+    if (cs.position === 'absolute') { if (Math.min(r.bottom, c) > bottom - want + 1) over = true; continue; }          // laid over the page, not its end
+    let b = -Infinity;
+    if (parseFloat(cs.borderBottomWidth) > 0 || !clear(cs.backgroundColor) || cs.boxShadow !== 'none' || /^(img|svg|canvas|video|input|select|textarea|button|hr)$/i.test(el.tagName)) b = r.bottom;
+    // a box in a line of text, or in a row or grid that sets it in its line (centred): its line ends a little below it
+    let text = /^inline/.test(cs.display) || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el.parentElement).display);
+    for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) { const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); if (q.height && q.bottom > b) { b = q.bottom; text = true; } }
+    b = Math.min(b, c);
+    if (b > ink) { ink = b; last = el; lastText = text; }
+  }
+  // against the page's end, not the window's edge: the page still drawing something (taller since it was scrolled) moves both
+  const end = bottom + sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+  sc.scrollTop = y0; await frame();
+  if (over || !last) return null;
+  // a page's height in parts of a pixel: its end up to one pixel off; a line of text: its letters end a little above its line
+  // (half the line's leading, a summary's own padding) -- a block ends where it ends (a pixel more: a scroll bar for nothing)
+  const room = Math.round((end - ink) * 10) / 10;
+  return room >= want - 1.5 && room <= want + (lastText ? 6 : 1.5) ? null : {room, want, last: name(last), parent: last.parentElement ? name(last.parentElement) : ''};
+})()"""
+
 def _playwright():
     try:
         from playwright.sync_api import sync_playwright
@@ -279,6 +330,39 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(r["junk"], ["Summe: NaN €", "Hallo {0}"])
         self.assertEqual([c["text"] for c in r["contrast"]], ["kaum lesbar", "gemischt kaum lesbar"])
 
+
+    def test_finds_room_below_the_page(self):
+        """END_ROOM: the room below the last content of a page that scrolls is main's padding -- a margin of the last block (also
+        one behind an empty box after it) or blank room is found; a line of text, a closed disclosure and a page that fits pass,
+        as does room kept on purpose, a menu reaching into it and a page still fading in (measured once it stands)."""
+        sync_playwright = _playwright()
+        def page(end, fits=False, keep=False):
+            return """<!doctype html><html><body style="margin:0"><main style="display:block;padding:0 24px 24px"><section id="main"%s><div>
+              <div style="height:%dpx;background:#888"></div>%s</div></section></main></body></html>""" % (' style="padding-bottom:30px"' if keep else "", 200 if fits else 900, end)
+        cases = {"card": '<div style="height:40px;border:1px solid #000;margin-bottom:14px"></div>',
+                 "card0": '<div style="height:40px;border:1px solid #000"></div>',
+                 "behind": '<div><button style="margin-bottom:14px">Fertig</button><div class="findings"></div></div>',
+                 "text": '<p style="margin:0;line-height:1.45">Zeile</p>',
+                 "summary": '<details><summary>Verlauf</summary><div>innen</div></details>',
+                 "blank": '<div style="height:40px;border:1px solid #000"></div><div style="height:30px"></div>',
+                 "menu": '<div style="position:relative;height:40px;border:1px solid #000"><div style="position:absolute;top:30px;height:80px;width:50px;background:#000"></div></div>'}
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(viewport={"width": 800, "height": 600})
+            got = {}
+            for k, end in cases.items():
+                pg.set_content(page(end)); got[k] = pg.evaluate(END_ROOM)
+            pg.set_content(page(cases["card"], fits=True)); got["fits"] = pg.evaluate(END_ROOM)
+            pg.set_content(page(cases["card0"], keep=True)); got["kept"] = pg.evaluate(END_ROOM)
+            pg.set_content(page(cases["card0"]).replace("<div>\n", '<div style="animation:fade .8s ease-out"><style>@keyframes fade { from { transform:translateY(3px) } to { transform:none } }</style>\n', 1))
+            got["fading"] = pg.evaluate(END_ROOM)          # (measured once the page stands: not 3 px short of it)
+            y = pg.evaluate("() => { scrollTo(0, 120); return scrollY; }"); pg.set_content(page(cases["card"])); pg.evaluate("scrollTo(0, 120)")
+            pg.evaluate(END_ROOM); back = pg.evaluate("scrollY")
+            b.close()
+        self.assertEqual(got["card"], {"room": 38, "want": 24, "last": "div", "parent": "div"})
+        self.assertEqual((got["behind"] or {}).get("room"), 38, got["behind"]); self.assertEqual(got["blank"]["room"], 54)
+        for k in ("card0", "text", "summary", "menu", "fits", "kept", "fading"):
+            self.assertIsNone(got[k], k)
+        self.assertEqual((y, back), (120, 120))          # scrolled back where it stood
 
     def test_finds_what_has_no_name(self):
         """A control without a name is found: a button of an icon alone, a field and a menu without a label (their value and
@@ -607,6 +691,9 @@ class PageTourTest(unittest.TestCase):
                     problems.append("%s %s: Bedienelement ohne Namen (VoiceOver): %s" % (view, h, miss))
                 for miss in pg.evaluate(KEYS):
                     problems.append("%s %s: mit der Tastatur nicht zu erreichen: %s" % (view, h, miss))
+                room = pg.evaluate(END_ROOM)
+                if room:
+                    problems.append("%s %s: Raum unter der Seite %s px statt %s px (wie neben ihr) – zuletzt %s in %s" % (view, h, room["room"], room["want"], room["last"], room["parent"]))
                 if (device, theme, lang) == VIEWS[0] and tab not in HIDDEN:
                     for miss in pg.evaluate(PLACES, known):
                         problems.append("%s %s: nicht beschrieben (data-ex, docs/ui): %s" % (view, h, miss))

@@ -1445,6 +1445,11 @@ anhängen – nie löschen.
   Hinweis unten sagt, dass sie unter „Nicht gebucht“ steht (bei einem Paar: beide Seiten); „Freigeben“ bucht die markierten sofort.
   Grund: ✕ lässt sich unter „Nicht gebucht“ zurücknehmen, und „Freigeben“ ist schon die Freigabe – eigentlich sollte ohnehin
   automatisch gebucht werden. Vom iPhone bleibt Face ID wie bei jeder Änderung. (umgesetzt in 3.18.184)
+- **Raum unter der Seite wie neben ihr; Scrollleiste nur mit Inhalt** (Nutzer, 2026-12-17): Unten auf jeder Seite so viel Abstand
+  zum Fensterrand wie links zur Seitenleiste – gleich, ob eine Karte, eine Tabelle oder eine Textzeile die Seite beendet (vorher
+  20 px plus der Außenabstand des letzten Elements: auf der Bilanz zu viel, im Cashflow eher zu wenig, unter Auto-Buchungen eine
+  Scrollleiste, mit der sich kaum scrollen ließ). Eine Scrollleiste nur, wenn das Fenster für die Seite nicht mehr hoch genug
+  ist. Die Fußzeile „Keine Steuerberatung.“ unter Steuer entfällt (sie steht in der Hilfe). (umgesetzt in 3.18.208)
 - **Von Kontor angelegte Buchungen in Kontor löschen: abgelehnt** (Nutzer, 2026-12-17 – nur gewünscht, wenn sauber umsetzbar): Grund:
   MoneyMoneys AppleScript-Schnittstelle kennt kein Löschen von Umsätzen, und Ändern und Löschen von Buchungen bleibt in MoneyMoney
   (2026-12-11). Der Weg bleibt, ausdrücklich bestätigt: in MoneyMoney löschen → Kontor schlägt sie wieder vor (was wieder fehlt,

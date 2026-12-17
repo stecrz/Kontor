@@ -1633,7 +1633,6 @@ const I18N = {
 "steuerpositionen":["Steuerpositionen", "Tax positions"],
 "oberkategorien":["Oberkategorien", "Parent categories"],
 "oberkategorie":["Oberkategorie", "Parent category"],
-"keine_steuerberatung":["Keine Steuerberatung.", "No tax advice."],
 "neues_objekt":["Neues Objekt", "New property"],
 "in_planung":["in Planung", "in planning"],
 "immobilie_nicht_gefunden":["Immobilie nicht gefunden.", "Property not found."],

@@ -11083,7 +11083,7 @@ class ChartScrollBarBrowserTest(unittest.TestCase):
                 pg.goto(url + "#transactions"); until(pg, drawn); quiet(pg); pg.wait_for_timeout(300)
                 off = pg.evaluate(geo)
                 self.assertEqual((off["bar"], off["svg"]), (0, None), off)
-                for h in (945, 760):
+                for h in (945, 780):          # (780: the list's least height still fits below the chart -- 760 did, until each page got 4 px more room below it, as beside it)
                     pg.set_viewport_size({"width": 1512, "height": h}); pg.wait_for_timeout(300); quiet(pg)
                     folded = pg.evaluate(geo)
                     for _ in range(2):                                          # shown, folded, shown again: never a bar, never narrower
@@ -15571,8 +15571,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(loose, ["(Darlehen ohne Objekt)"])              # (what the report gives: the loan's interest, no object)
                 main = pg.inner_text("#main")
                 self.assertIsNone(pg.query_selector('[data-ex="tax.rental"]')); self.assertIsNone(pg.query_selector(".depreciation, #afa-save"))
-                self.assertNotIn("Entität", main); self.assertIn("11 Umsätze", main); self.assertIn("Keine Steuerberatung.", main)
-                self.assertLess(len(pg.eval_on_selector_all("#main .note", "ns => ns[ns.length - 1].textContent")), 40)          # the long footer went into the tooltips
+                self.assertNotIn("Entität", main); self.assertIn("11 Umsätze", main); self.assertNotIn("Keine Steuerberatung", main)
+                # no footer below the last table (the long one went into the tooltips, the short "Keine Steuerberatung." stands in the help)
+                self.assertEqual(pg.evaluate("document.querySelector('#main > .fade, #main > div').lastElementChild.dataset.ex"), "tax.positions")
                 # no rental: one short line with its "?" (four lines of explanation at the iPhone), and one name for the export
                 self.assertEqual(pg.eval_on_selector_all("#main .note", "ns => [ns[0].textContent.trim().replace(/\\s*\\?$/, ''), !!ns[0].querySelector('.nw .hq')]"), ["Keine Vermietungskategorien in diesem Bereich.", True])
                 self.assertEqual(pg.inner_text("#st-belege"), "Belege exportieren")

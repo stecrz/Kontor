@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.208 (2026-12-17 19:15)
+- Oberfläche: unten auf jeder Seite so viel Abstand wie zur Seitenleiste – Scrollleiste nur, wenn es etwas zu scrollen gibt
+- Steuer: Fußzeile „Keine Steuerberatung.“ entfernt
+- Entwicklung: Rundgang und Nachtlauf prüfen den Abstand unter jeder Seite
+
 ## 3.18.207 (2026-12-17 19:06)
 - Entwicklung: Nachtlauf – Gegenbuchungswelten als eigene Läufe
 

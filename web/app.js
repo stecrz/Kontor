@@ -6139,7 +6139,15 @@ async function routeKeeping(sel) {
   if (!now || top == null) return;
   pageBy(now.getBoundingClientRect().top - top);
   const miss = now.getBoundingClientRect().top - top;          // the page ends below: room there, so it stays in place
-  if (miss > 1) { main.style.paddingBottom = Math.ceil(miss) + 'px'; pageBy(miss); }
+  if (miss > 1) { main.style.paddingBottom = Math.ceil(miss) + 'px'; pageBy(miss); roomOff(main); }
+}
+// that room again gone once it is out of view (scrolled back up): the page then ends where every page does -- no scroll bar for
+// room with nothing in it (a new drawing of the page takes it away too: route)
+function roomOff(main) {
+  const go = () => { const room = parseFloat(main.style.paddingBottom) || 0, sc = pageScroller();
+    if (!room || !main.isConnected) return removeEventListener('scroll', go, true);
+    if (sc.scrollTop + sc.clientHeight <= sc.scrollHeight - room + 1) { main.style.paddingBottom = ''; removeEventListener('scroll', go, true); } };
+  addEventListener('scroll', go, {capture: true, passive: true});
 }
 // "Book again" with approval: the list waiting planned again (only the accounts of the rules read), one after the other
 const NB = {busy: false, again: false};
@@ -6310,7 +6318,7 @@ function vSteuer() {
   for (const [pos, p] of Object.entries(J.positions)) {
     h += `<tr class="sub"><td>${esc(posName(pos))}</td><td class="num ${sg(p.amount)}">${F(p.amount)}</td><td></td></tr>` + p.categories.map(k => `<tr class="ind1"><td>${esc(CP(below(pos, k.path)))}</td><td class="num${k.amount < -0.005 ? ' neg' : ''}">${F(k.amount)}</td><td class="num">${k.count}</td></tr>`).join('');
   }
-  h += `</tbody></table></div><div class="note">${t('keine_steuerberatung')}</div>`;
+  h += `</tbody></table></div>`;
   return h;
 }
 
@@ -6958,7 +6966,7 @@ function umsChanged(r) {
 function umsVirt(full) {
   const tbl = $('#ums-table'), box = $('#ums-rows'), wrap = tbl && tbl.closest('.wrap'); if (!box || !wrap || !UV.cols) return;
   if (tbl.dataset.list !== UV.list) return;          // (another list on its way: this one stays as drawn until the page shows that one)
-  umsFill(wrap);
+  fillWin(wrap);
   const n = UMS.hits, ctx = [Math.round(wrap.clientWidth), UV.cols.map(c => c.k).join(), umsNarrow()].join('|');
   if (ctx !== UV.ctx) { UV.ctx = ctx; UV.h = 0; tbl.style.removeProperty('--ums-rh'); }          // another width or other columns: the rows' height measured anew
   let a = 0, b = -1;
@@ -6995,9 +7003,9 @@ function umsVirt(full) {
   drawerKeep();
 }
 // On a wide screen the list fills the window below what stands above it, as MoneyMoney's does: its rows scroll in its own frame,
-// nothing of it lies below the window's edge (the page would have to be scrolled first) -- at least 300 px; narrow (the iPhone)
-// and printed: the page scrolls, the list with it
-function umsFill(wrap) {
+// nothing of it lies below the window's edge (the page would have to be scrolled first) and it ends where every page does (main's
+// room below) -- at least 300 px; narrow (the iPhone) and printed: the page scrolls, the list with it. The transactions and the log.
+function fillWin(wrap) {
   if (PRINT.on || matchMedia('(max-width: 900px)').matches) { if (wrap.style.maxHeight) wrap.style.maxHeight = ''; return; }
   const sc = pageScroller(), r = wrap.getBoundingClientRect(), m = $('main'), own = sc === document.scrollingElement;
   const below = $('#main').getBoundingClientRect().bottom - r.bottom + parseFloat(getComputedStyle(m).paddingBottom);          // (what follows it in the page)
@@ -7023,6 +7031,7 @@ document.addEventListener('scroll', e => {
   if (!UV.raf) UV.raf = requestAnimationFrame(() => { UV.raf = 0; umsVirt(); });
 }, {capture: true, passive: true});
 window.addEventListener('resize', () => { if (S.tab === 'transactions' && UV.cols && !UV.raf) UV.raf = requestAnimationFrame(() => { UV.raf = 0; umsVirt(); }); });
+window.addEventListener('resize', () => { const lg = S.tab === 'log' && $('#main pre.log'); if (lg) fillWin(lg); });
 // a column's heading: a click orders the list by it (again: the other way round) -- as in MoneyMoney and Finder
 const UMS_DIR = {date: 'desc', amount: 'asc', name: 'asc', account: 'asc', category: 'asc'};
 function umsTh(key, label) {
@@ -10697,6 +10706,7 @@ function bind(main) {
   const ui = $('#up-install', main); if (ui) ui.addEventListener('click', () => upInstall(ui));
   pyBind();
   const lr = $('#log-refresh', main); if (lr) lr.addEventListener('click', route);
+  const lg = $('pre.log', main); if (lg) fillWin(lg);
   $$('#log-min button', main).forEach(bt => bt.addEventListener('click', () => { S.logMin = bt.dataset.min === 'net' ? 'net' : +bt.dataset.min; route(); }));
   const ls = $('#log-show', main); if (ls) ls.addEventListener('click', async () => { try { await api('/api/file/reveal', {path: ((S.STATUS.storage || {}).folder || '') + '/kontor.log'}); } catch (e) { toast(e.message, 5000); } });
 }
