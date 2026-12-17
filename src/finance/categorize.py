@@ -596,6 +596,7 @@ class Hints:
         self._party: dict = {}
         self._mean: Optional[tuple] = None
         self._meant: Dict[int, Any] = {}
+        self._meaning_rest = 0                                  # (_by_meaning: left for the next call)
         every: Dict[str, set] = defaultdict(set)                # counterparty -> the words of all its texts (with a category or not)
         still: Dict[tuple, set] = defaultdict(set)              # (area, sign, counterparty) -> the words of its texts without a category
         for t in ledger.txs:
@@ -1306,6 +1307,7 @@ def open_items(d: dict, ledger: Ledger, bereich_of: Dict[str, str], jahr: Option
         acc = ledger.accounts[t.account_uuid].name if t.account_uuid in ledger.accounts else ""
         g["count"] += 1
         g["sum"] = round(g["sum"] + t.amount, 2)
+        g["_abs"] = g.get("_abs", 0) + cents
         g["ids"].append(t.id)
         g["_txs"].append(t)
         if acc not in g["accounts"]:
@@ -1317,6 +1319,7 @@ def open_items(d: dict, ledger: Ledger, bereich_of: Dict[str, str], jahr: Option
     levels: Counter = Counter()
     for g in out:
         sug = g.pop("_sug")
+        g["abs"] = g.pop("_abs", 0) / 100                # (its share of open_sum: the amounts without their signs, in euros only)
         txs = sorted(g.pop("_txs"), key=lambda u: (u.booking_date, u.id), reverse=True)
         for t in txs[:300]:                              # the transactions of the group: choose some of them (e.g. a shop that sells many things)
             s = sug.get(t.id) or {}
@@ -1344,15 +1347,18 @@ def open_items(d: dict, ledger: Ledger, bereich_of: Dict[str, str], jahr: Option
 def _by_meaning(hints: Hints, meaning: Meaning, groups: List[dict]) -> None:
     """Where nothing is sure yet: the suggestion also by meaning -- the most alike other counterparties by the embeddings of
     their texts (the assistant's; none are made here). In the order shown, MEANING_MAX new transactions per call; what was
-    compared stays with the hints (a state of the embeddings: meaning.sig)."""
+    compared stays with the hints (a state of the embeddings: meaning.sig); how many are left for the next call: _meaning_rest."""
+    hints._meaning_rest = 1                              # (how many are left for the next call -- not known yet: not done)
     try:
         means = hints._means(meaning)
     except Exception as e:                               # (locked, a file not readable: the other hints stay)
         log.warning("Categories: no suggestions by meaning (%s)", type(e).__name__)
         return
     if not means:
+        hints._meaning_rest = 0
         return
-    todo = [t for g in groups for t in g["_txs"] if t.id not in hints._meant and (g["_sug"].get(t.id) or {}).get("level") != "high"][:MEANING_MAX]
+    rest = [t for g in groups for t in g["_txs"] if t.id not in hints._meant and (g["_sug"].get(t.id) or {}).get("level") != "high"]
+    todo = rest[:MEANING_MAX]
     if todo:
         try:
             vecs = meaning.vectors(todo) or {}
@@ -1363,6 +1369,7 @@ def _by_meaning(hints: Hints, meaning: Meaning, groups: List[dict]) -> None:
             v = vecs.get(t.id)
             area, sign = str(hints.area_of.get(t.account_uuid, "")), (-1 if t.amount < 0 else 1)
             hints._meant[t.id] = hints._meaning_hint(t, v, area, sign, _own(t), means) if v is not None else None
+    hints._meaning_rest = len(rest) - len(todo)
     for g in groups:
         for t in g["_txs"]:
             m = hints._meant.get(t.id)

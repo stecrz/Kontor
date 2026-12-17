@@ -385,7 +385,7 @@ document.addEventListener('click', e => {
 // arrows and keys; each entry carries its step's id), the app in a list of its own (‹ › before the title, ⌘[ ⌘], the Mac app's
 // menu "Gehe zu"): no step there in the browser's history. route() asks navArrive which step its address is. The list holds
 // filters (search words): emptied with the lock (wipeParts, but the counter -- an id is never given twice in one page's life).
-const NAV = {list: [], i: -1, n: 0, to: null, back: null, shown: null, at: null, undo: null, pop: null, run: Math.random().toString(36).slice(2, 8)};
+const NAV = {list: [], i: -1, n: 0, to: null, back: null, shown: null, at: null, undo: null, pop: null, quiet: false, run: Math.random().toString(36).slice(2, 8)};
 // (a browser tab: the place is Kontor's to set -- the browser's own would scroll the page left to the entry gone to, before
 // route() can note where it stood)
 if (!APP_MODE) try { history.scrollRestoration = 'manual'; } catch (e) { /* (older browsers: theirs) */ }
@@ -1799,8 +1799,8 @@ async function pollStatus(all) {
     await loadAll();
     const dr = $('#drawer');
     if (dr.classList.contains('open') && HD.uuid && $('#hq-seg', dr)) { if (!HD.live && !drawerDirty()) { try { await openHistDrawer(HD.uuid); } catch (e) {} } }
-    else if (S.tab === 'categories' && S.sub === 'doubts' && !all) kzTabsAgain($('#main'));
-    else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) route();
+    else if (S.tab === 'categories' && (S.sub === 'doubts' || (!S.sub && KZ.worked)) && !all) kzTabsAgain($('#main'));          // (working through the list: it stays)
+    else if ((DATA_TABS.includes(S.tab) || DATA_TABS.includes(S.tab + '/' + S.sub) || all) && !dr.classList.contains('open') && !DIRTY.on) quietRoute();
     toastQuiet(t('auswertung_aktualisiert'));
   }
 }
@@ -8735,7 +8735,8 @@ function bindPositionen(main) {
 }
 
 // ---------------------------------------------------------------- Zuordnen: Kategorien kommen aus MoneyMoney, Kontor trägt dort ein
-const KZ = {area: '', min: '', max: '', level: '', expanded: {}, aus: {}, open: null, rules: null, written: null, w: null, wsel: new Set(), conflicts: null, c: null, csel: new Set()};
+const KZ = {area: '', min: '', max: '', level: '', expanded: {}, aus: {}, open: null, rules: null, written: null, w: null, wsel: new Set(), conflicts: null, c: null, csel: new Set(),
+  fly: new Set(), landed: [], n: 0, worked: false, local: false, rt: 0, said: ''};          // (kzSend, kzLocal, kzRulesLater)
 async function assignCats(ids, kat, extra = {}) {
   // Kontor merkt sich die Kategorie (sie zählt sofort) und trägt sie im Hintergrund in MoneyMoney ein, sobald es gefragt werden
   // kann – vorher frisch gelesen, nur über das, was dort stand, als du zugeordnet hast. In Teilen zu höchstens 2000 Umsätzen.
@@ -8780,6 +8781,78 @@ function assignMsg(r) {
   if (m.error) p.push(t('0_in_moneymoney_abweichend', m.error));
   if (m.waiting) p.push(t('0_in_moneymoney_abweichend', m.waiting));
   return p.join(' · ') || t('nichts_eingetragen');
+}
+// Zuordnen at once: what you assign leaves the list the moment you click -- the service keeps it and enters it in MoneyMoney in
+// the background, the report follows. KZ.fly: on its way to the service; KZ.landed: [n, ids] taken by it (numbered, KZ.n) -- a
+// list the service sent before it had them leaves them out all the same (kzOnTheWay)
+async function kzSend(ids, kat) {
+  ids.forEach(i => KZ.fly.add(i));
+  try {
+    const r = await assignCats(ids, kat);
+    KZ.landed.push([++KZ.n, ids]); if (KZ.landed.length > 200) KZ.landed.shift();
+    return r;
+  } finally { ids.forEach(i => KZ.fly.delete(i)); kzExactLater(); }
+}
+const kzOnTheWay = n0 => new Set([...KZ.fly, ...KZ.landed.filter(([n]) => n > n0).flatMap(([, ids]) => ids)]);
+// the counts of a list that could only be followed near enough (kzDrop: inexact) -- once nothing is on its way, as the service has them
+function kzExactLater() {
+  if (KZ.fly.size || !KZ.open || !KZ.open.inexact || S.tab !== 'categories' || S.sub) return;
+  setTimeout(() => {          // (the next of several categories sent meanwhile: after it -- the mark stays until then)
+    if (S.tab === 'categories' && !S.sub && !KZ.fly.size && KZ.open && KZ.open.inexact) { KZ.open.inexact = false; quietRoute(); }
+  }, 0);
+}
+// the list without transactions assigned meanwhile: a group without any left goes, one with some left keeps them (its count, sum,
+// days and suggestions follow); the counts above follow too -- how far it is, by number and by amount (in euros, as the service
+// counts them), the levels, the groups
+function kzDrop(off, ids) {
+  const s = ids instanceof Set ? ids : new Set(ids); if (!off || !off.groups || !s.size) return;
+  const r2 = x => Math.round(x * 100) / 100;
+  off.groups = off.groups.filter(g => {
+    const all = g.ids || [], left = all.filter(i => !s.has(i)), n = all.length - left.length;
+    if (!n) return true;
+    // what leaves, with and without signs: from its rows -- or, where some of them are not on the page (it shows at most 300 of a
+    // group; you take out only rows it shows), from what stays; neither known (a fresh list): near enough, asked for anew later
+    const txs = g.transactions || [], seen = new Map(txs.map(u => [u.id, u.amount])), out = all.filter(i => s.has(i));
+    const sum = l => l.reduce((a, i) => a + seen.get(i), 0), abs = l => l.reduce((a, i) => a + Math.abs(seen.get(i)), 0);
+    let gone, goneAbs;
+    if (out.every(i => seen.has(i))) { gone = sum(out); goneAbs = abs(out); }
+    else if (left.every(i => seen.has(i)) && g.abs != null) { gone = (g.sum || 0) - sum(left); goneAbs = g.abs - abs(left); }
+    else { const o = out.filter(i => seen.has(i)); gone = sum(o); goneAbs = abs(o); off.inexact = true; }
+    off.open = Math.max(0, (off.open || 0) - n); off.assigned = (off.assigned || 0) + n;
+    if (!g.currency) { off.open_sum = Math.max(0, r2((off.open_sum || 0) - goneAbs)); off.assigned_sum = r2((off.assigned_sum || 0) + goneAbs); }
+    if (!left.length) {
+      off.groups_total = Math.max(0, (off.groups_total || 0) - 1); off.groups_shown = Math.max(0, (off.groups_shown || 0) - 1);
+      if (off.levels && off.levels[g.level]) off.levels[g.level]--;
+      return false;
+    }
+    g.ids = left; g.count = left.length; g.sum = r2((g.sum || 0) - gone); if (g.abs != null) g.abs = r2(g.abs - goneAbs); g.transactions = txs.filter(u => !s.has(u.id));
+    if (g.transactions.length === left.length) { const ds = g.transactions.map(u => u.date).sort(); g.date_from = ds[0]; g.date_to = ds[ds.length - 1]; }
+    for (const i of s) { delete (g.proposals || {})[i]; delete (g.levels || {})[i]; }
+    return true;
+  });
+}
+// the list drawn anew from what the page holds (no request: at once) -- what you typed in another group's field and where you
+// were stay
+async function kzLocal() {
+  if (S.tab !== 'categories' || S.sub) return;
+  const main = $('#main'), typed = {}, f = document.activeElement, box = k => $(`.kz-group[data-key="${CSS.escape(k)}"] .kz-kat`, main);
+  $$('.kz-group', main).forEach(b => { const i = $('.kz-kat', b); if (i && i.value !== i.defaultValue) typed[b.dataset.key] = i.value; });
+  const fk = f && f.classList && f.classList.contains('kz-kat') && f.closest('.kz-group') ? f.closest('.kz-group').dataset.key : null;
+  KZ.local = true; try { await route(); } finally { KZ.local = false; }
+  for (const [k, v] of Object.entries(typed)) { const i = box(k); if (i) i.value = v; }
+  if (fk) { const i = box(fk); if (i) i.focus({preventScroll: true}); }
+}
+// after your assignments: did they make a rule worth adding in MoneyMoney? Asked once they rest a moment (the service works it out
+// in the background meanwhile) -- said, and the tab follows; the list stays as it is
+function kzRulesLater() {
+  clearTimeout(KZ.rt);
+  KZ.rt = setTimeout(async () => {
+    let n; try { n = ((await api('/api/categories/proposals')).proposals || []).length; } catch (e) { return; }
+    if (!KZ.open || S.tab !== 'categories') return;
+    const was = KZ.open.rule_proposals || 0; KZ.open.rule_proposals = n; KZ.rules = null;
+    if (n > was) toast((KZ.said ? KZ.said + ' · ' : '') + t('regel_vorgeschlagen'), 7000);
+    kzTabsAgain($('#main'));
+  }, 1500);
 }
 // Kategorien zum Zuordnen: die aus MoneyMoney (keine Ordner, nicht „Unkategorisiert“)
 const katList = id => `<datalist id="${id}">${(S.KATS || []).filter(k => !k.group && !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>`;
@@ -8857,9 +8930,13 @@ const kzAmt = () => ({min: KZ.min || '', max: KZ.max || ''});
 const kzAmount = () => amtPop('kz', 'data-ex="categories.amount"', 'kz_ab', kzAmt(), false);
 async function vZuordnen() {
   if (!S.DATA) return noData;
-  const seq = ROUTE_SEQ, off = await api(`/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=${KZ.level || ''}`);
+  // (KZ.local: drawn anew from what the page holds, kzLocal; else asked -- without what is on its way meanwhile, kzOnTheWay)
+  const seq = ROUTE_SEQ, mine = KZ.local && KZ.open, n0 = KZ.n; KZ.local = false;
+  const off = mine || await api(`/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=${KZ.level || ''}`);
   if (seq !== ROUTE_SEQ) return '';          // (old by now: see vAuffaellig -- else "Zuordnen" would take the groups of another answer than the one shown)
+  if (!mine) { kzDrop(off, kzOnTheWay(n0)); KZ.worked = false; }
   KZ.open = off; KZ.rules = null; KZ.doubts = null; KZ.written = off.written; KZ.conflicts = off.conflicts;
+  if (!mine) setTimeout(kzExactLater, 0);          // (once this list is drawn)
   for (const g of off.groups) if (KZ.aus[g.key]) { const ids = new Set(g.ids); for (const i of [...KZ.aus[g.key]]) if (!ids.has(i)) KZ.aus[g.key].delete(i); }
   const mitVorschlag = vorschlagIds(off), lvs = off.levels || {}, shown = kzShown(off);
   // a level's button: dot, name and its count (a little smaller) on one line; nothing in it: its name alone, as a tab without a count
@@ -8957,14 +9034,25 @@ function bindZuordnen(main) {
     if (e.target.checked) aus.delete(id); else aus.add(id);
     updGroup(box);
   }));
+  // the group -- or the transactions chosen of it -- fades out at once, the rows below move up, you go on with the next; the list
+  // is then drawn from what the page holds (nothing waits for the service, nothing else moves). Not all taken (a question answered
+  // "no", an error): the list as the service has it
   const assign = async (box, kat) => {
+    if (box.dataset.sent) return;          // (a second click before the list is drawn anew: the rows taken out would go with it)
     const g = KZ.open.groups.find(x => x.key === box.dataset.key); if (!g || !kat) return toast(t('kategorie_fehlt'));
-    const aus = KZ.aus[g.key] || new Set(), ids = g.ids.filter(i => !aus.has(i)), vorher = KZ.open.rule_proposals || 0;
+    const aus = KZ.aus[g.key] || new Set(), ids = g.ids.filter(i => !aus.has(i));
     if (!ids.length) return;
-    try {
-      const r = await assignCats(ids, kat); delete KZ.aus[g.key]; await loadAll(); await route();
-      toast(assignMsg(r) + ((KZ.open.rule_proposals || 0) > vorher ? ' · ' + t('regel_vorgeschlagen') : ''), 7000);
-    } catch (e) { toast(e.message, 6000); }
+    box.dataset.sent = '1'; box.inert = true;
+    const rows = ids.length === g.ids.length ? [box] : $$('.kz-sel', box).filter(cb => !aus.has(+cb.dataset.id)).map(cb => cb.closest('tr'));
+    const gone = Promise.all(rows.map(rowDone));
+    delete KZ.aus[g.key]; kzDrop(KZ.open, ids); KZ.worked = true;
+    const sent = kzSend(ids, kat);
+    await gone; await kzLocal();
+    let r; try { r = await sent; } catch (e) { toast(e.message, 6000); return quietRoute(); }
+    KZ.said = assignMsg(r); toast(KZ.said, 7000);
+    const m = r.mm || {}; afterRebuild(r);
+    if (m.planned || m.kept || m.error || m.mac_only || m.unreachable) return quietRoute();
+    kzRulesLater();
   };
   $$('.kz-save', main).forEach(b => b.addEventListener('click', e => { const box = e.target.closest('.kz-group'); assign(box, $('.kz-kat', box).value.trim()); }));
   // between two of your areas: a contribution or withdrawal gets your transfer category in one click
@@ -8975,11 +9063,16 @@ function bindZuordnen(main) {
     const items = vorschlagIds(KZ.open), by = {};
     for (const [i, k] of items) (by[k] = by[k] || []).push(i);
     if (!items.length || !confirm(tn('alle_vorschlaege_frage', items.length))) return;
+    // they leave the list at once, as one by one; entered in the background
+    kzDrop(KZ.open, items.map(x => x[0])); KZ.aus = {}; KZ.worked = true; const drawn = kzLocal();
     const sum = {written: 0, later: 0, error: 0, kept: 0, planned: 0, mac_only: 0, unreachable: 0, waiting: 0};
-    let err = '';          // one category failed (gone in MoneyMoney meanwhile): said with what the others came to, not replaced by it
-    try { for (const [k, ids] of Object.entries(by)) { const r = (await assignCats(ids, k)).mm || {}; for (const x in sum) sum[x] += r[x] || 0; sum.queued = sum.queued || r.queued; sum.running = r.running; } }
+    let err = '', last = null;          // one category failed (gone in MoneyMoney meanwhile): said with what the others came to, not replaced by it
+    try { for (const [k, ids] of Object.entries(by)) { last = await kzSend(ids, k); const r = last.mm || {}; for (const x in sum) sum[x] += r[x] || 0; sum.queued = sum.queued || r.queued; sum.running = r.running; } }
     catch (e) { err = e.message; }
-    KZ.aus = {}; toast((err ? err + ' · ' : '') + assignMsg({mm: sum}), err ? 9000 : 6000); await loadAll(); route();
+    await drawn;
+    KZ.said = assignMsg({mm: sum}); toast((err ? err + ' · ' : '') + KZ.said, err ? 9000 : 6000); afterRebuild(last);
+    if (err || sum.planned || sum.kept || sum.error || sum.mac_only || sum.unreachable) return quietRoute();
+    kzRulesLater();
   });
 }
 // Regeln für MoneyMoney: Kontor schlägt sie vor (in MoneyMoneys Schreibweise), angelegt werden sie dort
@@ -9760,6 +9853,7 @@ function bindHilfe(main) {
 const TITLES = {overview: t('uebersicht'), balance: t('bilanz'), cashflow: t('kapitalfluss'), planning: t('planung'), bookings: t('nav_auto_buchungen'), tax: t('steuer'), properties: t('investitionen'), transactions: t('umsaetze_belege'), setup: t('einrichtung'), accounts: t('konten_regeln'), categories: t('nav_zuordnen'), settings: t('einstellungen'), log: t('protokoll'), help: t('hilfe'), assistant: t('ki_assistent')};
 async function route() {
   const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
+  const quiet = NAV.quiet; NAV.quiet = false;   // (quietRoute: drawn anew in the background -- no note while it is worked out)
   { const u = NAV.undo; NAV.undo = null; if (u && location.hash === u.h && navAt(u.h) === NAV.i) return; }          // (navStay: back where it was)
   if (DIRTY.on && location.hash !== DIRTY.hash) {
     if (DIRTY.leave) await DIRTY.leave();          // a page that saves itself: what was typed is saved now, before it goes -- nothing to ask
@@ -9803,7 +9897,7 @@ async function route() {
   const myRoute = ++ROUTE_SEQ;
   // the service slow to answer: what it is waiting for -- the same page drawn anew (a filter or order changed, a row changed) keeps
   // standing, dimmed and still, with it on top (blanked, it read as a black screen with thousands of rows); another page: it alone
-  const slow = setTimeout(() => { if (ROUTE_SEQ !== myRoute) return;
+  const slow = setTimeout(() => { if (ROUTE_SEQ !== myRoute || (quiet && sameTab)) return;
     const says = `<span class="spin"></span>${t('0_wird_geladen', esc(TITLES[S.tab] || ''))}<div class="note">${t('der_dienst_antwortet_noch_nicht')}</div>`;
     if (sameTab && main.firstElementChild && !$('.loading:not(.over)', main)) { if (!main.classList.contains('busy')) { main.classList.add('busy'); main.insertAdjacentHTML('beforeend', `<div class="loading over" role="status">${says}</div>`); } }          // (one asked anew meanwhile: the same)
     else mainSet(`<div class="loading">${says}</div>`); }, 400);
@@ -9869,6 +9963,9 @@ let ROUTE_SEQ = 0;
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
 function mainSet(html) { [BCH, LC, CF, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); m.innerHTML = html; }
 const softRoute = () => DIRTY.on ? statusMini() : route();      // redraw unless something on the page is not saved yet
+// figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
+// ready -- then it takes its place
+const quietRoute = () => { NAV.quiet = true; return route(); };
 const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking
 // rules, pictures): they change heights above that place, or only they make the page long enough for it. Until the user

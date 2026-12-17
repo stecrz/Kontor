@@ -642,6 +642,9 @@ class Case:
         # back and forward (NAV: the Mac app's arrows and keys, a browser's own history): now and then at night a step of its own
         # between the others, drawn from the number and the step alone as above (Walk.walk, do_back)
         self.backs = not fixed and seed not in FOUND_CLICKS and random.Random("back %d" % seed).random() < 0.5
+        # Kategorisieren → Zuordnen: now and then at night a step of its own after the others, drawn from the number and the step
+        # alone as above (Walk.walk, do_assign)
+        self.assigns = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("assign %d" % seed).random() < 0.4
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
@@ -942,6 +945,14 @@ class Walk:
                 self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if len(self.problems) >= 8:
                 break
+            if self.c.assigns and len(self.problems) < 8 and random.Random("assign %d %d" % (self.c.seed, self.n)).random() < 0.2:
+                try:                                     # (in the step's line: the numbers of the steps stay as they were)
+                    self.tidy()
+                    self.do_assign(random.Random("assign way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
             if self.c.backs and random.Random("back %d %d" % (self.c.seed, self.n)).random() < 0.2:          # (drawn from a stream of its own: do_back takes nothing from the case's)
                 self.n += 1
                 self.log.append("%d." % self.n); self.cur = len(self.log) - 1
@@ -2164,6 +2175,82 @@ class Walk:
             self.problem("der Name der Unterhaltung (%s) ist „%s“, erwartet „%s…“" % (eff, (got or "")[:60], want[:40]))
         else:
             self.count["Unterhaltung benannt" if eff != "light" else "lange Frage, nicht benannt (Zügig)"] += 1
+
+    def do_assign(self, rnd):
+        """Kategorisieren → Zuordnen: a group -- now and then only some of its transactions, now and then clicked twice at once --
+        leaves at once, before the service answers, and no "wird geladen" comes; once the service has it, what the page holds is
+        what the service says (the counts and sums above, each group's transactions and sum; a transaction taken out stays open,
+        a second click takes nothing more). Not what the page shows: its suggestions and how sure they are (they learn from it)."""
+        if self.js("location.hash") != "#categories":
+            self.js("location.hash = '#categories'")
+        if not self.until("S.tab === 'categories' && !S.sub && !!KZ.open && !!document.querySelector('#kz-f-amount > summary')", 12) or not self.settle():
+            return
+        keys = self.js("[...document.querySelectorAll('#main .kz-group')].filter(b => b.querySelector('.kz-save') && b.getClientRects().length).map(b => b.dataset.key)")
+        cats = self.js("[...document.querySelectorAll('#kz-kats option')].map(o => o.value)")
+        if not keys or not cats:
+            return
+        key, cat = rnd.choice(keys), rnd.choice(cats)
+        box = ".kz-group[data-key=%s]" % json.dumps(key)
+        tap = (lambda sel: self.pg.locator(sel).first.tap(timeout=5000)) if self.mobile else (lambda sel: self.pg.locator(sel).first.click(timeout=5000))
+        out = None
+        if self.js("k => KZ.open.groups.find(g => g.key === k).ids.length", key) >= 2 and rnd.random() < 0.4:
+            if not self.js("b => !!document.querySelector(b + ' .kz-sel')", box):
+                tap(box + " .kz-toggle")
+                if not self.until("b => !!document.querySelector(b + ' .kz-sel')", 10, box) or not self.settle():
+                    return
+            rows = self.js("b => [...document.querySelectorAll(b + ' .kz-sel')].map(c => +c.dataset.id)", box)
+            out = rnd.choice(rows)
+            tap(box + " .kz-sel[data-id='%d']" % out)
+            if not self.until("([k, i]) => (KZ.aus[k] || new Set()).has(i)", 3, [key, out]):
+                self.problem("Zuordnen: Umsatz lässt sich nicht abwählen")
+                return
+        chosen = self.js("([k, o]) => KZ.open.groups.find(g => g.key === k).ids.filter(i => i !== o)", [key, out])
+        twice = rnd.random() < 0.3
+        self.note("Zuordnen %s%s%s → %s" % (key[:24], " ohne 1" if out else "", " (doppelt)" if twice else "", cat))
+        self.js("""() => { const m = document.querySelector('#main'), slow = t('der_dienst_antwortet_noch_nicht'); window.__slow = false;
+            if (window.__slowWatch) window.__slowWatch.disconnect();
+            window.__slowWatch = new MutationObserver(() => { if (m.innerText.includes(slow)) window.__slow = true; });
+            window.__slowWatch.observe(m, {childList: true, subtree: true}); }""")
+        self.pg.locator(box + " .kz-kat").first.fill(cat)
+        if twice and not self.mobile:
+            self.pg.locator(box + " .kz-save").first.dblclick(timeout=5000)
+        else:
+            tap(box + " .kz-save")
+            if twice:
+                try:
+                    self.pg.locator(box + " .kz-save").first.tap(timeout=300, force=True)
+                except Exception:
+                    pass                                 # (gone or inert already: as it should be)
+        self.snaps.clear(); self.latest.clear()          # what the pages show changes with it
+        if self.ref:
+            self.ref["stale"] = True
+        if not self.until("c => !KZ.open.groups.some(g => g.ids.some(i => c.includes(i)))", 3, chosen):
+            self.problem("Zuordnen: die Gruppe bleibt stehen, bis der Dienst antwortet")
+        if not self.until("KZ.fly.size === 0 && S.tab === 'categories' && !S.sub", 30):
+            self.problem("Zuordnen: keine Antwort des Dienstes")
+            return
+        self.pg.wait_for_timeout(300)                    # (a list asked for again after an error or a question: drawn by now)
+        self.settle()
+        if self.js("(() => { window.__slowWatch.disconnect(); return window.__slow; })()"):
+            self.problem("Zuordnen: „wird geladen“ erschien")
+        # (the service's list for every level: what is sure changes as it learns -- a group may leave the level filter's list)
+        got = self.js("""async () => { const here = KZ.open, q = `/api/categories/unassigned?min=${encodeURIComponent(KZ.min)}&max=${encodeURIComponent(KZ.max)}&level=`;
+            const there = await api(q), g = o => Object.fromEntries(o.groups.map(x => [x.key, [x.count, Math.round(x.sum * 100), [...x.ids].sort((a, b) => a - b)]]));
+            const top = o => [o.open, o.assigned, Math.round((o.open_sum || 0) * 100), Math.round((o.assigned_sum || 0) * 100), o.groups_total];
+            return {here: top(here), there: top(there), gh: g(here), gt: g(there), cut: there.groups_shown > there.groups.length}; }""")
+        if got["here"] != got["there"]:
+            self.problem("Zuordnen: Zähler/Summen der Seite %s, des Dienstes %s (offen, zugeordnet, offen €, zugeordnet € in Cent, Gruppen)" % (got["here"], got["there"]))
+        for k, v in got["gh"].items():
+            if k not in got["gt"] and not got["cut"]:
+                self.problem("Zuordnen: Gruppe %s nur auf der Seite" % k[:30])
+            elif k in got["gt"] and got["gt"][k] != v:
+                self.problem("Zuordnen: Gruppe %s auf der Seite %s, beim Dienst %s (Anzahl, Summe in Cent)" % (k[:30], v[:2], got["gt"][k][:2]))
+        still = {i for v in got["gt"].values() for i in v[2]}
+        if still & set(chosen):
+            self.problem("Zuordnen: zugeordnete Umsätze noch offen: %s" % sorted(still & set(chosen))[:5])
+        if out and out not in still and (not got["cut"] or key in got["gt"]):
+            self.problem("Zuordnen: der abgewählte Umsatz wurde mit zugeordnet")
+        self.check()
 
     def do_save(self):
         """⌘S on the booking rules: nothing changed -- nothing saved (and not the browser's "save page"); a change -- saved."""

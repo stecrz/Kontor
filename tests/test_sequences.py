@@ -26,6 +26,7 @@ import random
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from datetime import date, timedelta
 
@@ -94,6 +95,7 @@ class Sequence:
         self.outside = None                         # a folder outside the receipts folder (files linked at the Mac)
         self.back_rnd = random.Random("back %d" % seed)         # its own as well: back to Kontor at the Mac, a fetch without news
         self.run = Running(self.w)
+        self.run.app.mm_ready = lambda: not self.offline_mm     # (as at the Mac: closed, its process is not there)
         self.check_writes(sync=True)
 
     def close(self):
@@ -171,12 +173,30 @@ class Sequence:
         shows exactly what waits as "ausstehend"."""
         self.note("write what waits")
         res = self.run.app.flush_pending_categories()
-        waits = {k for k, z in categorize.load(self.run.app.store)["assignment"].items() if categorize.waiting(z)}
+        waiting = lambda: {k for k, z in categorize.load(self.run.app.store)["assignment"].items() if categorize.waiting(z)}
+        waits = waiting()
         if not self.offline_mm and not res["open"]:
             self.t.assertEqual(waits, set(), "left waiting with MoneyMoney running: %s" % res)
-        code, r = self.call("/api/categories/written")
+        for _ in range(50):                        # (MoneyMoney running again, the look writes by itself meanwhile: a state that holds)
+            self.done_writing()
+            waits = waiting()
+            code, r = self.call("/api/categories/written")
+            if waiting() == waits:
+                break
         self.t.assertEqual({str(x["id"]) for x in r["items"] if x.get("pending")}, waits, "Eingetragen: not what waits")
         self.t.assertEqual(r["pending"], len(waits))
+
+    def written_by_itself(self):
+        """MoneyMoney runs again after it was closed while something of yours waited for it: tried within seconds by itself
+        (_write_watch) -- not only at the next sync or after minutes."""
+        app = self.run.app
+        if self.offline_mm or app._write_retry is None or app._write_waits_for != "start":
+            return
+        end = time.time() + 4 * service.WRITE_LOOK + 10
+        while time.time() < end and app._write_retry is not None and app._write_waits_for == "start":
+            time.sleep(0.05)
+        self.t.assertFalse(app._write_retry is not None and app._write_waits_for == "start", "MoneyMoney runs again: what waited was not tried")
+        self.done_writing()
 
     def remember(self, ids, cat):
         if isinstance(ids, list):
@@ -272,6 +292,8 @@ class Sequence:
             elif kind == "offline":
                 self.offline_mm = not self.offline_mm
                 self.note("MoneyMoney %s" % ("not running" if self.offline_mm else "running again"))
+        if kind == "offline":
+            self.written_by_itself()
 
     def back_to_kontor(self):
         """You come back to Kontor at the Mac (/api/sync/look) -- now and then after a fetch in MoneyMoney that brought nothing new,
@@ -658,6 +680,7 @@ class Sequence:
                 now = max((m for m in nw if m <= self.w.today.strftime("%Y-%m")), default=None)
                 if now is not None:
                     self.t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (key, now))
+        self.check_open_list()
         paths = get_requests(self.w, ds)
         for path in paths if every_request else ["/api/status", "/api/dataset", "/api/config", "/api/categories/written",
                                                  "/api/categories/unassigned?min="] + self.rnd.sample(paths, min(5, len(paths))):
@@ -666,6 +689,31 @@ class Sequence:
             self.t.assertEqual(code, 200, "%s: %s" % (path, body if not raw else body[:300]))
             if not raw:
                 finite(body, path)
+
+    def check_open_list(self):
+        """Kategorisieren as the service keeps it -- worked out ahead in the background, kept while nothing it rests on changed --
+        is what it works out fresh now, whatever the steps changed (assignments, MoneyMoney, areas, settings, a sync)."""
+        app = self.run.app
+        if app.ledger is None:
+            return
+        app.writing_done(60)
+        q = "/api/categories/unassigned?min=&max=&level=" + self.rnd.choice(["", "", "high", "low"])
+        same = ("groups", "groups_total", "groups_shown", "levels", "open", "assigned", "assigned_sum", "open_sum", "period", "rule_proposals", "doubts")
+        # (what it rests on: the look writing by itself or a report finishing meanwhile changes it -- then once more)
+        state = lambda: (json.dumps(categorize.load(app.store), sort_keys=True, default=str), id(app.ledger), app.rebuild_running,
+                         tuple((t.id, t.mm_category_path) for t in app.ledger.txs), app.bericht_status().get("as_of"))
+        for _ in range(20):
+            before = state()
+            code, kept = self.call(q)
+            with app._open_lock, app._hints_lock, app._proposals_lock:
+                app._open_items = app._hints = app._proposals = app._doubts = None
+            code2, fresh = self.call(q)
+            if state() != before:
+                app.writing_done(60); self.run.wait_report()
+                continue
+            self.t.assertEqual((code, {k: kept.get(k) for k in same}), (code2, {k: fresh.get(k) for k in same}), "Kategorisieren kept is not what it is now")
+            return
+        self.t.fail("Kategorisieren: what the list rests on never stood still for a comparison")
 
     def play(self, n):
         edits = [(self.assign, 5), (self.undo, 2), (self.conflicts, 1), (self.sync, 3), (self.moneymoney, 3), (self.areas, 2),

@@ -144,7 +144,8 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
     (changed in MoneyMoney since you assigned; Kontor's own entry from before your decision too).
     Returns {written: [{id, old, new, t (the transaction, categorize.tx_sig)}], waiting: [id] (the category is not in
     MoneyMoney), foreign: [{id, mm}] (another category there, not confirmed), equal: [id], error: [{id, reason}], open: [id] (they
-    keep waiting: MoneyMoney stopped answering -- abort: why --, or their account could not be read on its own), tried: [{id,
+    keep waiting: MoneyMoney stopped answering -- abort: why, waits_for "start" where it is closed or locked --, or their account
+    could not be read on its own), tried: [{id,
     old, new, t}] (among the open ones: sent, but no answer in time, and the read right after did not show it either --
     MoneyMoney may still carry it out; the caller keeps it, note_tried, and the next sync finds out, settle_tried)}
     -- what was written before it stopped is in written. allow_default: MoneyMoney's default category
@@ -194,6 +195,8 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
                 fresh = _fresh(bridge, acc, [it["tx"] for it in its])
             except (MoneyMoneyNotRunning, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyTimeout) as e:
                 res["abort"] = str(e)                        # MoneyMoney itself cannot be asked now: everything else waits
+                if isinstance(e, (MoneyMoneyNotRunning, MoneyMoneyLocked)):
+                    res["waits_for"] = "start"               # (closed or locked: tried again as soon as it runs unlocked)
                 res["open"] += [it["tx"].id for _, rest in accounts[n:] for it in rest]
                 break
             except MoneyMoneyError as e:                     # only this account is not exported on its own (core._read_accounts
@@ -229,6 +232,8 @@ def write(bridge, ledger: Ledger, items: List[Dict[str, Any]], idx: Dict[str, Di
                     elif isinstance(e, MoneyMoneyTimeout):       # not (yet) there, or MoneyMoney does not answer the read either
                         res["tried"].append({"id": t.id, "old": cur, "new": neu, "t": tx_sig(t)})
                     res["abort"] = str(e)
+                    if isinstance(e, (MoneyMoneyNotRunning, MoneyMoneyLocked)):
+                        res["waits_for"] = "start"
                     res["open"] += [x["tx"].id for x in rest] + [x["tx"].id for _, more in accounts[n + 1:] for x in more]
                     break
                 wrote(t, cur, neu)

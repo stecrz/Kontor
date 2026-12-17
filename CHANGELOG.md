@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.205 (2026-12-17 18:23)
+- Kategorisieren: Zuordnen wirkt sofort – kein Ladebildschirm, die Auswertung rechnet im Hintergrund
+- Kategorisieren: öffnet schneller (im Hintergrund vorbereitet)
+- Kategorisieren: Vorgemerktes steht wenige Sekunden nach dem Öffnen oder Entsperren von MoneyMoney dort, auch nach einem Update
+
 ## 3.18.204 (2026-12-17 18:04)
 - Entwicklung: Browser-Test des Assistenten meldet fehlenden Browser wie alle anderen
 

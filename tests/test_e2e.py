@@ -2282,13 +2282,124 @@ class AppTests(_AppBase):
             self.assertEqual([(x["id"], x["waits"], x["undo"]) for x in written()["items"] if not x["pending"]], [(a, True, False)])
             # a second change for it before that is written: asked first too
             self.assertEqual(assign([a], "Haushalt / Werkzeug")["pending"], [{"id": a, "mm": "Haushalt / Garten", "k": ""}])
+            n = len(sets())                                                          # (before it runs: written by itself within seconds then)
             closed(False)
-            n = len(sets())
             self.app.write_waiting(); self.assertTrue(self.app.writing_done(30))
             self.assertEqual(sets()[n:], [("set", a, F.uid("cat:Unkategorisiert"))])
             self.assertEqual((pending(), [x["id"] for x in written()["items"]]), ([], []))
         finally:
             closed(False)
+
+    def test_written_within_seconds_of_opening_moneymoney(self):
+        """What you assign while MoneyMoney is closed or locked is entered by itself within seconds of opening or unlocking it --
+        no sync, no click, not minutes later (the user, 2026-12-17: "maximal einige Sekunden später, aber jetzt nicht Minuten").
+        Closed: only its process is looked at; locked: asked whether it is unlocked every few seconds, left locked for long less
+        often; after a start anew (an update): what waited is looked after the same way; it ran and did not answer (a dialog
+        there): again only after WRITE_RETRY -- never asked over and over."""
+        import mm_bridge
+        import service as MA
+        tid, raw, sets = self._categories_world([F.tx("priv.giro", date(2026, 10, 20), -80.0, "Eisenkrause", "Werkzeug"),
+                                                 F.tx("priv.giro", date(2026, 10, 21), -81.0, "Zangenmeier", "Zange"),
+                                                 F.tx("priv.giro", date(2026, 10, 22), -82.0, "Hammerhaus", "Hammer")])
+        a, b, c = tid["Eisenkrause"], tid["Zangenmeier"], tid["Hammerhaus"]
+        keep = (MockBridge.export_transactions, MockBridge.export_accounts, MockBridge.set_transaction, MA.WRITE_LOOK, MA.WRITE_UNLOCK_LOOK, MA.is_running,
+                MA.WRITE_UNLOCK_SLOW)
+        state, asked = {"mm": "closed"}, []
+        fail = lambda kind: (lambda self, *x, **k: (_ for _ in ()).throw(kind("locked" if kind is mm_bridge.MoneyMoneyLocked else "not running")))
+
+        def locked_accounts(bridge, *x, **k):
+            asked.append(time.time())
+            raise mm_bridge.MoneyMoneyLocked("locked")
+
+        def mm(now):
+            state["mm"] = now
+            MockBridge.export_transactions = fail(mm_bridge.MoneyMoneyNotRunning if now == "closed" else mm_bridge.MoneyMoneyLocked) if now != "open" else keep[0]
+            MockBridge.export_accounts = locked_accounts if now == "locked" else keep[1]
+        assign = lambda ids: self.call("/api/categories/assign", {"ids": ids, "category": "Haushalt / Werkzeug", "background": True})[1]["mm"]
+        waiting = lambda: {int(k) for k, z in categorize.load(self.store)["assignment"].items() if categorize.waiting(z)}
+
+        def until(cond, seconds):
+            end = time.time() + seconds
+            while time.time() < end and not cond():
+                time.sleep(0.02)
+            return cond()
+        try:
+            MA.WRITE_LOOK, MA.WRITE_UNLOCK_LOOK = 0.1, 0.3
+            MA.is_running = lambda: state["mm"] != "closed"
+            self.app.mm_ready = lambda: state["mm"] != "closed"
+            mm("closed")
+            n = len(sets())
+            self.assertEqual(assign([a])["later"], 1)
+            self.assertTrue(self.app.writing_done(30))
+            self.assertEqual((len(sets()), waiting(), self.app._write_waits_for), (n, {a}, "start"))
+            time.sleep(0.5)
+            self.assertEqual((len(sets()), waiting()), (n, {a}))                     # closed: nothing asked, it waits
+            mm("locked")                                                             # opened, still locked: asked only whether it is unlocked --
+            MA.WRITE_UNLOCK_SLOW = (0.5, 30.0)                                       # every WRITE_UNLOCK_LOOK, locked for long less often
+            time.sleep(1.5)
+            self.assertEqual((len(sets()), waiting()), (n, {a}))
+            self.assertTrue(1 <= len(asked) <= 4, asked)                             # (0.3 s apart in its first 0.5 s, then 30 s)
+            MA.WRITE_UNLOCK_SLOW = keep[6]
+            mm("open")                                                               # unlocked: entered by itself within seconds
+            self.assertTrue(until(lambda: not waiting() and self.app.writing_done(0.05), 5), "not written within seconds of unlocking MoneyMoney")
+            self.assertEqual(sets()[n:], [("set", a, F.uid("cat:Werkzeug"))])
+            self.assertIsNone(self.app._write_retry)
+            # after a start anew (an update, the Mac started again: nothing of it is remembered): what waited is looked after once
+            # Kontor's data are read -- written within seconds of opening MoneyMoney, not only at the next sync
+            mm("closed"); n = len(sets())
+            assign([c]); self.assertTrue(self.app.writing_done(30))
+            self.app._write_retry = None
+            self.assertTrue(until(lambda: not self.app._watch_on, 5))
+            self.app._write_waits_for, self.app._write_boot = None, False
+            self.app._write_watch_alive()                                            # (the scheduler's pass)
+            self.assertTrue(self.app._watch_on and self.app._write_retry is not None)
+            mm("open")
+            self.assertTrue(until(lambda: not waiting() and self.app.writing_done(0.05), 5), "what waited before the start is not written")
+            self.assertEqual(sets()[n:], [("set", c, F.uid("cat:Werkzeug"))])
+            self.app._write_watch_alive()                                            # once only: nothing waits, nothing looks
+            self.assertIsNone(self.app._write_retry)
+            # it runs and does not answer (a dialog open there): again only after WRITE_RETRY, not over and over
+            MockBridge.set_transaction = lambda self, *x, **k: (_ for _ in ()).throw(mm_bridge.MoneyMoneyTimeout("no answer"))
+            MockBridge.export_transactions = keep[0]
+            t0 = time.time()
+            assign([b])
+            self.assertTrue(self.app.writing_done(30))
+            self.assertIsNone(self.app._write_waits_for)
+            self.assertGreaterEqual(self.app._write_retry, t0 + MA.WRITE_RETRY - 1)
+        finally:
+            (MockBridge.export_transactions, MockBridge.export_accounts, MockBridge.set_transaction, MA.WRITE_LOOK, MA.WRITE_UNLOCK_LOOK, MA.is_running,
+             MA.WRITE_UNLOCK_SLOW) = keep
+            self.app._write_retry = None
+            self.app.writing_done(30)
+
+    def test_the_kept_list_goes_on_comparing_by_meaning(self):
+        """Kategorisieren is kept while nothing it rests on changed -- but the suggestions by meaning are worked out part by part
+        (MEANING_MAX a call): asked again, the next part is compared, until all are; only then is the list kept as it is."""
+        import service as MA
+        self.login(); self.run_and_wait()
+        end = time.time() + 30
+        while time.time() < end and (self.app._warm_on or self.app.rebuild_running):         # (worked out ahead in the background: done)
+            time.sleep(0.02)
+        keep = (categorize.MEANING_MAX, categorize.Hints._means, categorize.Hints._meaning_hint, self.app.tx_meaning)
+        meaning = categorize.Meaning(("model", 1), lambda txs: {t.id: [1.0, 0.0] for t in txs}, {})
+        try:
+            categorize.MEANING_MAX = 2
+            categorize.Hints._means = lambda h, m: {"x": 1}                      # (something to compare with: not what is under test)
+            categorize.Hints._meaning_hint = lambda h, *x: None
+            self.app.tx_meaning = lambda: meaning
+            seen = []
+            for _ in range(40):
+                MA.open_category_items(self.app, None, None)
+                seen.append(len(self.app._hints[1]._meant))
+                if len(seen) > 2 and seen[-1] == seen[-2] == seen[-3]:
+                    break
+            self.assertGreaterEqual(seen[-1], 3, seen)                               # (more than one part to compare)
+            self.assertEqual(seen, [min(2 * (k + 1), seen[-1]) for k in range(len(seen))])
+            kept = self.app._open_items[2]
+            MA.open_category_items(self.app, None, None)
+            self.assertIs(self.app._open_items[2], kept)                             # all compared: kept
+        finally:
+            categorize.MEANING_MAX, categorize.Hints._means, categorize.Hints._meaning_hint, self.app.tx_meaning = keep
 
     def test_while_moneymoney_is_being_written(self):
         """What you do while the background writes into MoneyMoney (each case found by the independent review): withdrawing the
@@ -9935,9 +10046,43 @@ class BrowserTest(unittest.TestCase):
                 pg.click(".kz-lvs button[data-lv='']")
                 until(pg, "KZ.level === '' && document.querySelector('.kz-lvs button.on').dataset.lv === ''")
                 pg.wait_for_selector(".kz-save:not([disabled])")
+                # some of a group's transactions taken out, "n Zuordnen" clicked twice at once: only those chosen -- the second click
+                # comes before the list is drawn anew and takes nothing (else it took the ones taken out)
+                key = pg.evaluate("(KZ.open.groups.find(g => g.count >= 2 && !g.currency) || {}).key")
+                self.assertTrue(key)
+                sel = ".kz-group[data-key=%s]" % json.dumps(key)
+                pg.click(sel + " .kz-toggle"); pg.wait_for_selector(sel + " .kz-sel")
+                out = pg.evaluate("s => +document.querySelector(s + ' .kz-sel').dataset.id", sel)
+                ids = pg.evaluate("k => KZ.open.groups.find(g => g.key === k).ids", key)
+                pg.click(sel + " .kz-sel[data-id='%d']" % out); self.assertTrue(pg.evaluate("([k, i]) => KZ.aus[k].has(i)", [key, out]))
+                pg.fill(sel + " .kz-kat", "Haushalt / Werkzeug"); pg.dblclick(sel + " .kz-save")
+                until(pg, "KZ.fly.size === 0 && KZ.open.groups.some(g => g.key === %s && g.ids.length === 1 && g.ids[0] === %d) && !document.querySelector('.kz-group[data-sent]')" % (json.dumps(key), out))
+                self.assertTrue(app.writing_done(30))
+                put = {w[1] for b in MockBridge.instances for w in b.written if w[0] == "set"}
+                self.assertNotIn(out, put); self.assertNotIn(str(out), categorize.load(store)["assignment"])
+                self.assertTrue(set(ids) - {out} <= put | {int(k) for k in categorize.load(store)["assignment"]})
                 n_before = len(pg.query_selector_all(".kz-group"))
+                # Zuordnen: the group leaves at once -- before the service has even answered --, no "wird geladen", the list not asked
+                # for again (drawn from what the page holds; a report done meanwhile only brings its figures); entered in MoneyMoney in
+                # the background
+                pg.evaluate("""(() => { const a0 = api, c0 = assignCats; window.__keep = [a0, c0]; window.__asked = [];
+                    window.__gate = new Promise(r => { window.__go = r; });
+                    api = async (p, ...r) => { window.__asked.push(String(p)); return a0(p, ...r); };
+                    assignCats = async (...x) => { await window.__gate; return c0(...x); };
+                    const m = document.querySelector('#main'), slow = t('der_dienst_antwortet_noch_nicht'); window.__slow = false;
+                    window.__watch = new MutationObserver(() => { if (m.innerText.includes(slow)) window.__slow = true; });
+                    window.__watch.observe(m, {childList: true, subtree: true}); })()""")
+                key = pg.get_attribute(".kz-group", "data-key")
                 box = pg.query_selector(".kz-group"); box.query_selector(".kz-kat").fill("Haushalt / Werkzeug"); box.query_selector(".kz-save").click()
-                until(pg, "document.querySelectorAll('.kz-group').length < %d" % n_before)
+                until(pg, "document.querySelectorAll('.kz-group').length < %d && !KZ.open.groups.some(g => g.key === %s)" % (n_before, json.dumps(key)), 3.0)
+                pg.wait_for_timeout(700)                                            # (past the 400 ms after which a slow page says so)
+                self.assertEqual(pg.evaluate("[KZ.fly.size > 0, window.__slow, window.__asked.filter(p => p.startsWith('/api/categories/unassigned')).length]"), [True, False, 0])
+                pg.evaluate("(() => { [api, assignCats] = window.__keep; window.__go(); })()")
+                until(pg, "KZ.fly.size === 0 && !KZ.open.groups.some(g => g.key === %s)" % json.dumps(key))
+                self.assertFalse(pg.evaluate("(() => { window.__watch.disconnect(); return window.__slow; })()"))
+                end = time.time() + 15
+                while time.time() < end and not any(w[0] == "set" and w[2] == F.uid("cat:Werkzeug") for b in MockBridge.instances for w in b.written):
+                    time.sleep(0.05)
                 self.assertTrue(any(w[0] == "set" and w[2] == F.uid("cat:Werkzeug") for b in MockBridge.instances for w in b.written))
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_zuordnen.png"), full_page=True)
                 # Eingetragen: the entry listed; taken back (with the question), it leaves the list
@@ -12800,12 +12945,47 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertIn("Noch kein Lauf", hint); self.assertNotIn(pg.evaluate("t('nichts_offen_2')"), hint)
             said = run("""const keep = [assignCats, loadAll, route, window.confirm, KZ.open, KZ.level, KZ.aus]; let n = 0, done;
                 const fin = new Promise(r => { done = r; });
-                assignCats = async () => { if (++n === 2) throw new Error('Kategorie fehlt'); return {mm: {written: 3}}; }; loadAll = async () => {}; route = async () => { done(); }; window.confirm = () => true;
+                // (the list leaves at once, drawn from what the page holds -- KZ.local; the error then: the list as the service has it)
+                assignCats = async () => { if (++n === 2) throw new Error('Kategorie fehlt'); return {mm: {written: 3}}; }; loadAll = async () => {};
+                route = async () => { const local = KZ.local; KZ.local = NAV.quiet = false; if (!local) done(); }; window.confirm = () => true;
                 Object.assign(KZ, {level: '', aus: {}, open: {groups: [{key: 'g', level: 'high', count: 2, ids: [1, 2], proposals: {1: 'A', 2: 'B'}, levels: {1: 'high', 2: 'high'}}]}});
                 const box = document.createElement('div'); box.innerHTML = '<button id="kz-alle"></button>'; bindZuordnen(box);
                 try { box.querySelector('#kz-alle').click(); await fin; return document.querySelector('#toast').textContent; }
                 finally { [assignCats, loadAll, route, window.confirm, KZ.open, KZ.level, KZ.aus] = keep; }""")
             self.assertIn("Kategorie fehlt", said); self.assertIn(pg.evaluate("t('0_in_moneymoney_gesetzt', 3)"), said)
+            # the list follows what leaves it without asking (kzDrop): counts and sums -- in euros without their signs, as the
+            # service counts them --, also of a group with more transactions than the page holds (300), refunds among them
+            drop = run("""const tx = (n, a, from = 1) => Array.from({length: n}, (_, i) => ({id: from + i, amount: a, date: '2026-01-' + String(1 + i % 28).padStart(2, '0')}));
+                const grp = (key, ids, txs, sum, abs, more = {}) => Object.assign({key, level: 'low', count: ids.length, ids, transactions: txs, sum, abs, proposals: {}, levels: {}}, more);
+                const top = (o, g) => ({open: o.open, assigned: o.assigned, open_sum: o.open_sum, assigned_sum: o.assigned_sum, groups_total: o.groups_total, levels: o.levels,
+                  g: o.groups.map(x => [x.key, x.count, x.sum, x.abs, x.ids.length, x.transactions.length]), inexact: !!o.inexact});
+                const off = (gs, open, open_sum) => ({open, assigned: 0, open_sum, assigned_sum: 0, groups: gs, groups_total: gs.length, groups_shown: gs.length, levels: {low: gs.length}});
+                const ids = n => Array.from({length: n}, (_, i) => i + 1), out = [];
+                // 350 x -10, the newest 300 on the page, one of them taken out
+                let o = off([grp('a', ids(350), tx(300, -10), -3500, 3500)], 350, 3500); kzDrop(o, ids(350).filter(i => i !== 1)); out.push(top(o));
+                // 390 x -10 and 10 refunds of +10 among the 100 not on the page: all of it
+                o = off([grp('b', ids(400), tx(300, -10), -3800, 4000)], 400, 4000); kzDrop(o, ids(400)); out.push(top(o));
+                // all on the page, some: a refund and a payment leave
+                o = off([grp('c', [1, 2, 3], [{id: 1, amount: -20, date: '2026-01-03'}, {id: 2, amount: 5.5, date: '2026-01-02'}, {id: 3, amount: -7.25, date: '2026-01-01'}], -21.75, 32.75)], 3, 32.75);
+                kzDrop(o, [1, 2]); out.push(top(o));
+                // another currency: its sum in it, the euros above untouched
+                o = off([grp('d', [1], [{id: 1, amount: -9, date: '2026-01-01'}], -9, 0, {currency: 'USD'})], 1, 0); kzDrop(o, [1]); out.push(top(o));
+                // neither what leaves nor what stays all on the page (a fresh list, a newer transaction beyond the 300): near enough, asked anew
+                o = off([grp('e', ids(400), tx(300, -10), -4000, 4000)], 400, 4000); kzDrop(o, ids(400).filter(i => i !== 1 && i !== 350)); out.push(top(o));
+                return out;""")
+            self.assertEqual(drop[0], {"open": 1, "assigned": 349, "open_sum": 10, "assigned_sum": 3490, "groups_total": 1, "levels": {"low": 1}, "g": [["a", 1, -10, 10, 1, 1]], "inexact": False})
+            self.assertEqual(drop[1], {"open": 0, "assigned": 400, "open_sum": 0, "assigned_sum": 4000, "groups_total": 0, "levels": {"low": 0}, "g": [], "inexact": False})
+            self.assertEqual(drop[2], {"open": 1, "assigned": 2, "open_sum": 7.25, "assigned_sum": 25.5, "groups_total": 1, "levels": {"low": 1}, "g": [["c", 1, -7.25, 7.25, 1, 1]], "inexact": False})
+            self.assertEqual(drop[3], {"open": 0, "assigned": 1, "open_sum": 0, "assigned_sum": 0, "groups_total": 0, "levels": {"low": 0}, "g": [], "inexact": False})
+            self.assertEqual((drop[4]["open"], drop[4]["g"][0][1], drop[4]["inexact"]), (2, 2, True))
+            # ... asked for anew once nothing is on its way -- also when several categories go one after the other (in between
+            # nothing is on its way for a moment: not yet)
+            exact = run("""const keep = [assignCats, route, KZ.open]; let n = 0;
+                assignCats = async () => { await new Promise(r => setTimeout(r, 5)); return {mm: {written: 1}}; };
+                route = async () => { if (NAV.quiet) n++; NAV.quiet = false; }; KZ.open = {inexact: true, groups: []};
+                try { const seen = []; for (const k of ['A', 'B']) { await kzSend([900001], k); seen.push(n); } await new Promise(r => setTimeout(r, 60)); return [seen, n, KZ.open.inexact]; }
+                finally { [assignCats, route, KZ.open] = keep; }""")
+            self.assertEqual(exact[1:], [1, False])
             # "Wieder vorschlagen": tried again only while a check is running (409) -- any other error is said once
             again = run("""const keep = [api, routeKeeping]; let n = 0, m = 0; routeKeeping = async () => {};
                 try {

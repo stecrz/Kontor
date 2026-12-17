@@ -143,6 +143,9 @@ SCHEDULE_AFTER_ERROR = 30          # a pass of the schedule failed: the next thi
 RETURN_SYNC = 60                   # back to Kontor: a sync when MoneyMoney was last read longer ago than this -- what the look cannot
                                    # see (a category or a text changed there, no balance moved) is there when you look
 WRITE_RETRY = 120                  # what waits to be written in MoneyMoney and could not be: tried again this much later, once it runs
+WRITE_LOOK = 2.0                   # ... found MoneyMoney closed or locked: looked at this often (only whether its process runs) --
+WRITE_UNLOCK_LOOK = 5.0            # written within seconds of opening it; while it runs locked, asked this often whether it is unlocked --
+WRITE_UNLOCK_SLOW = (600.0, 30.0)  # locked longer than this (left locked, a night): only this often (each question is an Apple event)
 PLAN_PARAMS = ("horizon_months", "inflation_percent_pa", "income_increase_percent_pa",
                "expense_increase_percent_pa", "return_percent_pa", "fi_real_return_percent")
 
@@ -206,9 +209,24 @@ def open_category_items(app: "App", year: Optional[int], area: Optional[str], mi
     bereich_of = {a.uuid: b["id"] for b in areas for a in b["leaves"]}
     roles = account_roles(app.ledger, app.config)
     period = (date(year, 1, 1), date(year, 12, 31)) if year and 1 <= year <= 9999 else assign_period(app.config)
-    res = categorize.open_items(kat, app.ledger, bereich_of, None, area, minimum, limit, bank_accounts(roles), assign_skipped(app.config, areas),
-                                period, app.category_hints(kat, bereich_of, roles), app.tx_meaning(), level, maximum, direction)
-    res["period"] = {"from": period[0].isoformat() if period[0] else "", "to": period[1].isoformat() if period[1] else ""}
+    hints, meaning = app.category_hints(kat, bereich_of, roles), app.tx_meaning()
+    banks, skipped = bank_accounts(roles), assign_skipped(app.config, areas)
+    # kept while nothing it rests on changed -- the hints (the transactions, your assignments, MoneyMoney's categories, the
+    # areas ...), the filters, the transfers the report paired, the embeddings: switching to the page answers at once. The
+    # answer is shared: its callers only read it (a copy of the top, for what they add)
+    key = (year, area, minimum, limit, level, maximum, direction, period, tuple(sorted(banks)), tuple(sorted(skipped)),
+           json.dumps(bereich_of, sort_keys=True), meaning.sig if meaning is not None else None,
+           hash(frozenset(categorize.transfers(app.ledger, bereich_of))), id(app.ledger),
+           hash(tuple((u, a.name, a.iban, a.currency) for u, a in app.ledger.accounts.items())))     # (the accounts' names it shows)
+    with app._open_lock:
+        cached = getattr(app, "_open_items", None)
+        if cached and cached[0] is hints and cached[1] == key and not cached[3]:   # (the hints themselves: a new object may get
+            res = cached[2]                                                      # an old one's id; by meaning only part per call:
+        else:                                                                    # worked out anew until all are compared)
+            res = categorize.open_items(kat, app.ledger, bereich_of, None, area, minimum, limit, banks, skipped, period, hints, meaning,
+                                        level, maximum, direction)
+            app._open_items = (hints, key, res, getattr(hints, "_meaning_rest", 0) if meaning is not None else 0)
+    res = dict(res, period={"from": period[0].isoformat() if period[0] else "", "to": period[1].isoformat() if period[1] else ""})
     return res
 
 
@@ -223,11 +241,12 @@ def category_doubts(app: "App", limit: int = 300) -> dict:
     skipped, cut, banks = assign_skipped(app.config, areas), assign_period(app.config), bank_accounts(roles)
     paired = hash(frozenset(categorize.transfers(app.ledger, bereich_of)))
     key = (json.dumps(kat.get("doubt_ok") or {}, sort_keys=True), tuple(sorted(skipped)), cut, limit, tuple(sorted(banks)), paired)
-    cached = getattr(app, "_doubts", None)
-    if cached and cached[0] is hints and cached[1] == key:   # (the hints themselves: a new object may get an old one's id)
-        return cached[2]
-    res = categorize.doubts(kat, app.ledger, bereich_of, hints, None, None, banks, skipped, cut, limit)
-    app._doubts = (hints, key, res)
+    with app._open_lock:                                     # (worked out once: a page asking while the background does, waits for it)
+        cached = getattr(app, "_doubts", None)
+        if cached and cached[0] is hints and cached[1] == key:   # (the hints themselves: a new object may get an old one's id)
+            return cached[2]
+        res = categorize.doubts(kat, app.ledger, bereich_of, hints, None, None, banks, skipped, cut, limit)
+        app._doubts = (hints, key, res)
     return res
 
 
@@ -998,7 +1017,15 @@ class App:
         self._writer_guard = threading.Lock()            # the writer in the background (write_waiting): whether it runs, whether due
         self._writer_on, self._write_due = False, False
         self._inflight: set = set()                      # the transactions being written right now (writing_now)
-        self._write_retry: Optional[float] = None        # what waits could not be written: tried again from then on (scheduler)
+        self._write_retry: Optional[float] = None        # what waits could not be written: tried again from then on (_write_watch)
+        self._write_waits_for: Optional[str] = None      # ... and why: MoneyMoney not running or locked ("start") -- else None
+        self._watch_on = False                           # the look whether MoneyMoney runs again (_write_watch) is on its way
+        self._write_boot = False                         # (_write_watch_alive: what waited before the start, looked after once)
+        # Kategorisieren worked out in the background after a change (warm_categories), each once at a time
+        self._hints_lock, self._proposals_lock, self._open_lock = threading.Lock(), threading.Lock(), threading.Lock()
+        self._warm_guard = threading.Lock()
+        self._warm_on, self._warm_due = False, False
+        self._kz_query: Dict[str, Any] = {}              # the list as the page last asked for it (its filters)
 
     def _read_prev_seen(self) -> None:
         try:
@@ -1578,9 +1605,13 @@ class App:
                 self.bericht = {"as_of": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f"), "duration": round(time.time() - t0, 1),
                                 "error": None if ok else err, "reason": ", ".join(reasons)}
                 self.rebuild_cv.notify_all()
+            if ok:
+                self.warm_categories()                   # (the transfers it paired: the list under Kategorisieren follows)
 
     def request_rebuild(self, grund: str = "") -> None:
-        """Berichtsneubau anstossen (kehrt sofort zurueck). Mehrere Anstoesse waehrend eines Laufs ergeben genau einen weiteren Lauf."""
+        """Berichtsneubau anstossen (kehrt sofort zurueck). Mehrere Anstoesse waehrend eines Laufs ergeben genau einen weiteren Lauf.
+        Kategorisieren is worked out anew beside it (a change of yours, a sync: warm_categories)."""
+        self.warm_categories()
         with self.rebuild_cv:
             self.rebuild_pending = True
             if grund and grund not in self.rebuild_reasons:
@@ -2694,9 +2725,7 @@ class App:
                 self.capture()
         except Exception:  # pragma: no cover
             log.exception("Quick capture")
-        if self._write_retry is not None and time.time() >= self._write_retry and not self.running and self.mm_ready():
-            self._write_retry = None                 # what waits could not be written before: MoneyMoney runs -- again now
-            self.write_waiting()
+        self._write_watch_alive()                    # what waits could not be written before: its look runs (written once MoneyMoney does)
         self.stop.wait(self._next_look())
         return False
 
@@ -2918,9 +2947,6 @@ class App:
         key = (id(self.ledger), hash(tuple((t.id, t.mm_category_path, t.amount, t.booked) for t in self.ledger.txs)), json.dumps(
             [kat.get("assignment"), None if ok is None else sorted(ok), transfer, area_of, sorted(counter), sorted(categorize.STANDARD),
              self.config.get("cashflow") or {}], sort_keys=True, default=str))
-        cached = getattr(self, "_hints", None)
-        if cached and cached[0] == key:
-            return cached[1]
         from report import POS, position_of
         sections: Dict[str, bool] = {}
 
@@ -2928,8 +2954,12 @@ class App:
             if path not in sections:
                 sections[path] = (POS.get(position_of(path, self.config, {})[0]) or ("",))[0] in ("income", "expenses")
             return sections[path]
-        hints = categorize.Hints(kat, self.ledger, area_of, counter, ok, transfer, is_transfer, everyday)
-        self._hints = (key, hints)
+        with self._hints_lock:                           # (made once: a page asking while the background makes them, waits for them)
+            cached = getattr(self, "_hints", None)
+            if cached and cached[0] == key:
+                return cached[1]
+            hints = categorize.Hints(kat, self.ledger, area_of, counter, ok, transfer, is_transfer, everyday)
+            self._hints = (key, hints)
         return hints
 
     def tx_meaning(self) -> Optional["categorize.Meaning"]:
@@ -2957,17 +2987,18 @@ class App:
         ok = {p for p in idx if mm_categories.assignable(idx, p) is None}
         key = (id(self.ledger), hash(tuple((t.id, t.category_path) for t in self.ledger.txs)), json.dumps(
             [own, kat.get("assignment"), kat.get("rule_done"), sorted(ok)], sort_keys=True, default=str))
-        cached = getattr(self, "_proposals", None)
-        if cached and cached[0] == key:
-            return cached[1]
-        res = categorize.rule_proposals(kat, self.ledger, own, ok)
-        self._proposals = (key, res)
+        with self._proposals_lock:                       # (as the hints)
+            cached = getattr(self, "_proposals", None)
+            if cached and cached[0] == key:
+                return cached[1]
+            res = categorize.rule_proposals(kat, self.ledger, own, ok)
+            self._proposals = (key, res)
         return res
 
     def write_waiting(self) -> None:
         """Write what waits, in the background (a thread of its own, one at a time): you go on working meanwhile. Asked again
-        while it writes, it goes once more after that. MoneyMoney not reachable: it waits for the next sync, or for MoneyMoney to
-        run again (the scheduler looks, WRITE_RETRY)."""
+        while it writes, it goes once more after that. MoneyMoney not reachable: written within seconds of it running unlocked
+        (_write_watch), at the latest with the next sync."""
         self._write_due = True
         with self._writer_guard:
             if self._writer_on:
@@ -2994,6 +3025,96 @@ class App:
             with self._writer_guard:
                 self._writer_on = False
             raise
+
+    def _write_later(self) -> None:
+        """What waits could not be written. MoneyMoney not running or locked: written as soon as it runs unlocked -- within
+        seconds of opening it, not only at the scheduler's next look; it ran and did not answer (a dialog open there): again
+        after WRITE_RETRY. A light look of its own (_write_watch) while anything waits so."""
+        self._write_retry = time.time() + (0 if self._write_waits_for == "start" else WRITE_RETRY)
+        with self._writer_guard:
+            if self._watch_on:
+                return
+            self._watch_on = True
+        threading.Thread(target=self._write_watch, name="kontor-mm-watch", daemon=True).start()
+
+    def _write_watch(self) -> None:
+        """Every WRITE_LOOK seconds: is it time, does MoneyMoney run (its process only), is it unlocked (asked at most every
+        WRITE_UNLOCK_LOOK seconds, only while it runs; locked for long, less often: WRITE_UNLOCK_SLOW)? Then what waits is
+        written (write_waiting). Never during a sync (it writes what waits at its end), never while Kontor is locked. Ends once
+        nothing waits to be tried again."""
+        locked_since = None
+        try:
+            while not self.stop.wait(WRITE_LOOK):
+                with self._writer_guard:
+                    if self._write_retry is None:
+                        self._watch_on = False
+                        return
+                due = self._write_retry
+                if due is None or time.time() < due or self.running or not self.store.is_open or not self.mm_ready():
+                    locked_since = None
+                    continue
+                slow, every = WRITE_UNLOCK_SLOW
+                if self.moneymoney_gesperrt(max_age=every if locked_since is not None and time.time() - locked_since > slow
+                                            else WRITE_UNLOCK_LOOK) is True:
+                    locked_since = locked_since or time.time()
+                    continue
+                locked_since = None
+                self._write_retry = None
+                self.write_waiting()
+        except Exception:  # pragma: no cover - the scheduler starts it again (_write_watch_alive)
+            log.exception("Waiting categories: look whether MoneyMoney runs")
+        with self._writer_guard:
+            self._watch_on = False
+
+    def _write_watch_alive(self) -> None:
+        """The scheduler: something waits to be tried again, but nothing looks (_write_watch fell over) -- it looks again. Once
+        after the start (an update, the Mac started anew), as soon as Kontor's data are read: what waited before is looked after
+        the same way -- written within seconds of MoneyMoney running unlocked, not only at the next sync."""
+        if not self._write_boot and self._write_retry is None and self.store.is_open and self.ledger is not None:
+            self._write_boot = True
+            try:
+                waits = any(categorize.waiting(z) for z in categorize.load(self.store)["assignment"].values())
+            except Exception as e:  # pragma: no cover - the next sync writes it
+                log.debug("Waiting categories not looked at (%s)", type(e).__name__)
+                waits = False
+            if waits:
+                self._write_waits_for = "start"
+                self._write_later()
+                return
+        if self._write_retry is not None and not self._watch_on:
+            with self._writer_guard:
+                if self._watch_on:
+                    return
+                self._watch_on = True
+            threading.Thread(target=self._write_watch, name="kontor-mm-watch", daemon=True).start()
+
+    def warm_categories(self) -> None:
+        """After a change (an assignment, a sync, a new report): what Kategorisieren shows is worked out in the background --
+        the suggestions, the list as the page last asked for it, the rule proposals, the doubts -- so the page opens at once
+        (each kept while nothing it rests on changes). One at a time; asked again meanwhile, once more after it."""
+        with self._warm_guard:
+            self._warm_due = True
+            if self._warm_on:
+                return
+            self._warm_on = True
+        threading.Thread(target=self._warm, name="kontor-categorize", daemon=True).start()
+
+    def _warm(self) -> None:
+        while True:
+            with self._warm_guard:
+                if not self._warm_due:
+                    self._warm_on = False
+                    return
+                self._warm_due = False
+            try:
+                if self.ledger is None or not self.store.is_open or self.stop.is_set():
+                    continue
+                q = dict(self._kz_query)
+                open_category_items(self, None, None, q.get("minimum"), q.get("limit", 300), q.get("level"), q.get("maximum"), q.get("direction", ""))
+                self.rule_proposals(categorize.load(self.store))
+                category_doubts(self)
+            except Exception as e:                       # (locked meanwhile, a file that does not open): the page works it out itself
+                log.debug("Categories not worked out ahead: %s", type(e).__name__)
 
     def writing_now(self) -> set:
         """The transactions whose waiting change is being written into MoneyMoney right now (asked under categorize.LOCK: set and
@@ -3038,9 +3159,10 @@ class App:
         if self.ledger is None or not self.categories_raw:
             return out                                   # no categories known yet: nothing is written (nor dropped)
         with self._writing:
+            self._write_waits_for = None
             self._flush_pending(out, only, ask)
         if out["open"]:
-            self._write_retry = time.time() + WRITE_RETRY
+            self._write_later()
         return out
 
     def _flush_pending(self, out: Dict[str, list], only: Optional[set], ask: bool) -> None:
@@ -3118,6 +3240,7 @@ class App:
                 log.info("Categories wait for MoneyMoney: %s", e)
                 bridge = None
                 out["open"] += [i for zs in todo.values() for i in zs]
+                self._write_waits_for = "start"
             groups = list(todo.items())
             for n, ((path, mode), zs) in enumerate(groups if bridge is not None else []):
                 items = [{"id": i, "new": path, "old": categorize.expected(z), "expect": None if mode == "empty" else categorize.expected(z)}
@@ -3131,6 +3254,8 @@ class App:
                 results.append((path, mode, zs, res))
                 if res.get("abort"):
                     log.info("Categories: MoneyMoney stopped, the rest waits")
+                    if res.get("waits_for") == "start":   # closed or locked: written as soon as it runs unlocked (_write_later)
+                        self._write_waits_for = "start"
                     out["open"] += [i for _, more in groups[n + 1:] for i in more]
                     break
         # 3) what came of it -- only where what waits is still what was written (a newer decision of yours stays, for next time)
@@ -5777,9 +5902,11 @@ def make_handler(app: App):
                     return self._json(200, {"open": 0, "groups": [], "groups_total": 0, "hint": tr("s_noch_kein_lauf_moneymoney_lesen")})
                 kat = categorize.load(app.store)
                 areas = bereiche_for(app.ledger, app.config)
-                res = open_category_items(app, int(q["year"]) if q.get("year") else None, q.get("area") or None, categorize.amount_bound(q.get("min")),
-                                          max(1, min(5000, int(q.get("limit") or 300))), q.get("level") or None, categorize.amount_bound(q.get("max")),
-                                          q.get("direction") if q.get("direction") in ("in", "out") else "")
+                ask = dict(minimum=categorize.amount_bound(q.get("min")), limit=max(1, min(5000, int(q.get("limit") or 300))), level=q.get("level") or None,
+                           maximum=categorize.amount_bound(q.get("max")), direction=q.get("direction") if q.get("direction") in ("in", "out") else "")
+                if not q.get("year") and not q.get("area"):
+                    app._kz_query = ask                   # the page's filters: worked out ahead with them after the next change
+                res = open_category_items(app, int(q["year"]) if q.get("year") else None, q.get("area") or None, **ask)
                 res["skipped"] = sorted(assign_skipped(app.config, areas))
                 res["period_chosen"] = app.config.get("assign_from") is not None         # else the running year (not chosen yet)
                 if getattr(app.ledger, "_paired", None) is None:
