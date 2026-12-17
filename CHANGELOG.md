@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.213 (2026-12-17 20:21)
+- Fahrplan: Text der Gegenbuchung bleibt ungekürzt (entschieden)
+
 ## 3.18.212 (2026-12-17 20:13)
 - KI-Assistent: Mitteilung am Mac, wenn eine Antwort fertig ist, abgebrochen wurde oder auf deine Freigabe wartet und Kontor nicht vorne ist – nur mit festem Text, ein Klick öffnet die Unterhaltung
 - Mac-App: neu gebaut – macOS fragt einmal neu nach dem Mikrofon und bei der ersten Frage an den Assistenten, ob Kontor Mitteilungen senden darf

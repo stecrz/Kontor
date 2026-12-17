@@ -1509,6 +1509,10 @@ anhängen – nie löschen.
   bei gleichem Konto und Zielkonto (die Gegen-IBANs reisen im Paket mit – die Hilfe sagt es). Abgelehnt: ein Hinweis, wenn sich nur der
   Tag der Zahlung verschiebt – den Tag kann man beim Freigeben ändern, der Hinweis wäre dann falsch.
   (umgesetzt in 3.18.206)
+- **Gegenbuchungen: Text der Zahlung nicht kürzen** (Nutzer, 2026-12-17 – „Nicht nötig“): Abgelehnt, den Text einer
+  Gegenbuchung auf die erste Zeile der Zahlung zu kürzen. Anlass war, dass die Markierung `#kontor-gb-…` am Ende eines langen
+  Banktexts in MoneyMoneys Umsatzliste außer Sicht gerät; sie wirkt dort trotzdem. Die Vorschlagsliste unter „Auto-Buchungen“ zeigt
+  die Markierung bei keiner Art, gebucht wird nie ohne sie.
 - **Bilanz, Cashflow, Planung: der laufende Monat trägt seinen Stand im Kopf** (Nutzer, 2026-12-17): Über dem laufenden Monat stand
   nur „Dez 26“ – missverständlich, ob Planwerte darin sind. Gewünscht: das Datum, mindestens als Tooltip, besser im Kopf, kurz
   (tt.mm.jj). Umgesetzt: der Kopf zeigt statt des Monats den Tag (etwa „17.12.26“), der Tooltip „Ist bis 17.12.26 (Stand der Daten
