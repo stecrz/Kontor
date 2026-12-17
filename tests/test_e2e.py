@@ -10007,19 +10007,23 @@ class BrowserTest(unittest.TestCase):
                       {key: 'cccccccc-3|#kontor-gk-3', kind: 'mirror', date: '2026-10-03', amount: 7, text: 'z'}]}, history_source: [], created_at: [], not_book: []});
                     return [[...BOOK.off].sort(), BOOK.needCalc, (h.match(/bk-note/g) || []).length]; } finally { Object.assign(BOOK, sv); } }""")
                 self.assertEqual(ini, [["aaaaaaaa-1|#kontor-gk-1", "bbbbbbbb-2|#kontor-gk-2"], True, 2])
-                # discarding one half: both at once (one question naming both sides); without the other half in the list: one
-                sent = pg.evaluate("""async () => { const a0 = api, c0 = window.confirm, out = []; let asked = '';
-                    window.confirm = q => { asked = q; return true; };
+                # discarding one half: both at once, at the click -- no question (the note names both sides and where they went);
+                # without the other half in the list: one
+                sent = pg.evaluate("""async () => { const a0 = api, c0 = window.confirm, t0 = toast, out = [], asked = []; let told = '';
+                    window.confirm = q => { asked.push(q); return false; }; toast = m => { told = m; };
                     const P = (k, d, n, pair) => ({key: k, kind: 'mirror', date: d, amount: n, text: 't', account: 'X', account_name: 'X', note: 'Prüfen', pair});
                     const fake = {last_run: {time: 'T-pair', dry_run: true, proposals: [P('aaaaaaaa-1|#kontor-gk-1', '2026-10-01', 5, 'bbbbbbbb-2|#kontor-gk-2'),
                       P('bbbbbbbb-2|#kontor-gk-2', '2026-10-03', -5, 'aaaaaaaa-1|#kontor-gk-1'), P('cccccccc-3|#kontor-gk-3', '2026-10-05', 7, 'dddddddd-4|#kontor-gk-4')]}, history_source: [], created_at: [], not_book: []};
-                    api = async (path, body) => { if (path === '/api/runs') return fake; if (path === '/api/bookings/reject') { out.push([asked, body.keys]); return {ok: true}; } if (path === '/api/bookings/plan') return {proposals: []}; return a0(path, body); };
+                    api = async (path, body) => { if (path === '/api/runs') return fake; if (path === '/api/bookings/reject') { out.push([body.keys]); return {ok: true}; } if (path === '/api/bookings/plan') return {proposals: []}; return a0(path, body); };
                     try { if (location.hash !== '#bookings') go('#bookings'); await new Promise(r => setTimeout(r, 300)); await route(); await new Promise(r => setTimeout(r, 300));
                       document.querySelector('tr[data-key="aaaaaaaa-1|#kontor-gk-1"] .bk-rej').click(); await new Promise(r => setTimeout(r, 400));
+                      out[0].push(told);
                       document.querySelector('tr[data-key="cccccccc-3|#kontor-gk-3"] .bk-rej').click(); await new Promise(r => setTimeout(r, 400));
-                      return out; } finally { api = a0; window.confirm = c0; } }""")
-                self.assertEqual([k for _, k in sent], [["aaaaaaaa-1|#kontor-gk-1", "bbbbbbbb-2|#kontor-gk-2"], ["cccccccc-3|#kontor-gk-3"]])
-                self.assertIn("Beide Seiten", sent[0][0]); self.assertNotIn("Beide Seiten", sent[1][0])
+                      out[1].push(told);
+                      return [out, asked]; } finally { api = a0; window.confirm = c0; toast = t0; } }""")
+                self.assertEqual(sent[1], [])                                                              # (no question)
+                self.assertEqual([k for k, _ in sent[0]], [["aaaaaaaa-1|#kontor-gk-1", "bbbbbbbb-2|#kontor-gk-2"], ["cccccccc-3|#kontor-gk-3"]])
+                self.assertEqual([m for _, m in sent[0]], ["Beide Seiten stehen unter „Nicht gebucht“.", "Steht unter „Nicht gebucht“."])
                 # a mirrored booking whose credit is unclear: its day chosen from its possible days only (✎), sent as your change --
                 # also the day proposed (it holds the others); another one's day, note and days as recalculated for your choice;
                 # approved with the days shown
@@ -10046,7 +10050,8 @@ class BrowserTest(unittest.TestCase):
                       sel.value = '2026-09-30'; sel.dispatchEvent(new Event('change', {bubbles: true})); await new Promise(r => setTimeout(r, 400));
                       const q = document.querySelector(KQ);
                       const bound = [q.querySelector('td:nth-child(2) span').textContent, !!q.querySelector('select.bk-d'), !!q.querySelector('.bk-note')];
-                      window.confirm = () => true; document.querySelector('#run-live').click(); await new Promise(r => setTimeout(r, 100));
+                      const c0 = window.confirm; window.confirm = () => false;          // (approved at the click: no question)
+                      try { document.querySelector('#run-live').click(); await new Promise(r => setTimeout(r, 100)); } finally { window.confirm = c0; }
                       return [shown, open, same, out, bound, run]; } finally { api = a0; startRun = s0_; } }""")
                 self.assertEqual(day[0], [[["2026-09-30", "30.09.2026"], ["2026-10-01", "01.10.2026"]], "2026-10-01", "Tag wählen", False, False])
                 self.assertTrue(day[1]); self.assertEqual({k: v.get("date") for k, v in day[2].items()}, {"aaaaaaaa-1|#kontor-gk-9": "2026-10-01"})

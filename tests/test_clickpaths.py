@@ -629,7 +629,7 @@ class Walk:
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
-                      "Zeile beim Einlesen geprüft": 0}
+                      "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -952,6 +952,45 @@ class Walk:
                 self.problem("Demo: %s führt nicht zur Übersicht (steht auf %s)" % (what, self.js("location.hash")))
         elif not self.until("location.hash.split('?')[0] === %s || S.tab === %s.slice(1).split('/')[0]" % (json.dumps(what), json.dumps(what)), 6):
             self.problem("Seite %s nicht erreicht (steht auf %s)" % (what, self.js("location.hash")))
+        if self.settle():
+            self.check()
+            # now and then, under Auto-Buchungen: ✕ on a booking that waits -- drawn apart from the walk (every other case walks as it did)
+            if (self.c.seed not in FOUND_CLICKS and self.c.kind in ("test", "random") and self.tab() == "bookings"
+                    and random.Random("rej %d %d" % (self.c.seed, self.n)).random() < 0.5):
+                self.reject_case()
+
+    def reject_case(self):
+        """✕ on a booking waiting for approval: done at the click, no question -- the note says it is under "Nicht gebucht" (a pair:
+        both sides), it is no longer proposed and is listed there; now and then proposed again from there: gone from "Nicht
+        gebucht" (3.18.182: the question before it gone)."""
+        key = self.js("(() => { const b = [...document.querySelectorAll('#main tr[data-key] .bk-rej')].find(x => x.getClientRects().length); return b ? b.closest('tr').dataset.key : null; })()")
+        if not key:
+            return
+        asked = sum("Rückfrage" in x for x in self.log)
+        self.note("✕ auf einer wartenden Buchung")
+        self.count["✕ ohne Rückfrage"] += 1
+        btn = self.pg.locator("#main tr[data-key=%s] .bk-rej" % json.dumps(key)).first
+        try:
+            btn.tap(timeout=4000) if self.mobile else btn.click(timeout=4000)
+        except Exception as e:
+            self.problem("✕ nicht anklickbar: %s" % str(e).splitlines()[0][:120])
+            return
+        if not self.until("[t('verworfen_ok'), t('verworfen_paar_ok')].includes(document.querySelector('#toast').textContent)", 8):
+            self.problem("✕: kein Hinweis auf „Nicht gebucht“ (%s)" % self.js("document.querySelector('#toast').textContent")[:80])
+            return
+        if sum("Rückfrage" in x for x in self.log) > asked:
+            self.problem("✕ fragt nach")
+        if not self.until("k => !((BOOK.runs || {}).last_run || {}).proposals.some(p => p.key === k) && (BOOK.runs.not_book || []).some(x => x.key === k)", 10, key):
+            self.problem("✕: %s noch vorgeschlagen oder nicht unter „Nicht gebucht“" % key[-30:])
+            return
+        self.settle()
+        if not self.js("k => !!document.querySelector('#nb-list .re-book[data-key=' + JSON.stringify(k) + ']')", key):
+            self.problem("✕: unter „Nicht gebucht“ fehlt %s" % key[-30:])
+        if random.Random("rej again %d %d" % (self.c.seed, self.n)).random() < 0.5:
+            self.note("wieder vorschlagen")
+            self.js("k => { const d = document.querySelector('#nb-list'); if (d) d.open = true; document.querySelector('#nb-list .re-book[data-key=' + JSON.stringify(k) + ']').click(); }", key)
+            if not self.until("k => !(BOOK.runs.not_book || []).some(x => x.key === k)", 20, key):
+                self.problem("wieder vorschlagen: %s bleibt unter „Nicht gebucht“" % key[-30:])
         if self.settle():
             self.check()
 

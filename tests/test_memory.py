@@ -2233,6 +2233,10 @@ class HelpAndTransactions(_Assist):
         self.a.ai.download_model("qwen3-embedding-0.6b")
         self.assertEqual(TA.wait_job(self.a.ai)["state"], "done")
         self.record()
+        t0 = time.time()
+        while self.a._indexing:                          # (a run begun by the model's loading reads the real help if it has none yet --
+            self.assertLess(time.time() - t0, 30)        # to its end first, else it may put it back over the one below)
+            time.sleep(0.05)
         import i18n
         for lang in i18n.LANGS:                          # (both: the language is the whole process's -- set by any Kontor of the tests)
             self.a._help[lang] = [{"title": "Urlaub planen", "anchor": "x-urlaub", "parts": ["Wie du deine Reise im Kalender einträgst."]},

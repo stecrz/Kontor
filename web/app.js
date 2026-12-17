@@ -10175,11 +10175,11 @@ function bind(main) {
       if (e.target.closest('.bk-rej')) {
         // half of a pair entered by hand (days apart): both halves at once
         const l = (BOOK.runs || {}).last_run || {}, v = (l.proposals || []).find(x => x.key === r.dataset.key) || {}, other = v.pair && (l.proposals || []).some(x => x.key === v.pair) ? v.pair : null;
-        if (!confirm(t(other ? 'verwerfen_paar_frage' : 'verwerfen_frage'))) return;
+        // (no question: the click is the answer -- it can be proposed again under "Not booked", which the note names)
         const keys = other ? [r.dataset.key, other] : [r.dataset.key];
         try {
           await api('/api/bookings/reject', {keys}); keys.forEach(k => { BOOK.off.delete(k); delete BOOK.edits[k]; delete BOOK.extra[k]; });
-          toast(t('verworfen_ok')); BOOK.calc = null; await route();
+          toast(t(other ? 'verworfen_paar_ok' : 'verworfen_ok')); BOOK.calc = null; await route();
           if (BOOK.off.size || Object.keys(BOOK.edits).length) bkRecalc();
         } catch (er) { toast(er.message, 5000); }
       }
@@ -10207,7 +10207,7 @@ function bind(main) {
   const rl = $('#run-live', main); if (rl) rl.addEventListener('click', () => {
     // what is ticked, with the amount shown: booked only if it is still the same
     const pick = bkRows((BOOK.runs || {}).last_run || {}).filter(r => r.k && !r.off && !r.gone);
-    if (!pick.length || !confirm(t('jetzt_buchen_buchungen_werden_jetzt'))) return;
+    if (!pick.length) return;          // (no question: the click is the approval -- from an iPhone with Face ID, as every change there)
     // (a mirrored booking: also the day shown -- another one now, nothing is written)
     const freigabe = {}; pick.forEach(r => { freigabe[r.k] = {...(BOOK.edits[r.k] || {}), shown: r.b, ...(r.v.kind === 'mirror' ? {shown_day: r.e.date ?? r.v.date} : {})}; });
     BOOK.time = null;                 // what stays waiting starts a new round (all ticked, no changes)

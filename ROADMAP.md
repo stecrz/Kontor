@@ -1416,6 +1416,17 @@ anhängen – nie löschen.
   Geprüft gegen Durchprobieren aller Erklärungen und gegen Zufallswelten mit
   bekannter Wahrheit (bewusst schwer, auch Zahlungen ohne IBAN), je eigener Nachtjob.
   (umgesetzt in 3.18.177)
+- **Auto-Buchungen: ✕ und „Freigeben“ ohne Rückfrage** (Nutzer, 2026-12-17): Ein Klick reicht – ✕ legt die Buchung nicht an, der
+  Hinweis unten sagt, dass sie unter „Nicht gebucht“ steht (bei einem Paar: beide Seiten); „Freigeben“ bucht die markierten sofort.
+  Grund: ✕ lässt sich unter „Nicht gebucht“ zurücknehmen, und „Freigeben“ ist schon die Freigabe – eigentlich sollte ohnehin
+  automatisch gebucht werden. Vom iPhone bleibt Face ID wie bei jeder Änderung. (umgesetzt in 3.18.184)
+- **Von Kontor angelegte Buchungen in Kontor löschen: abgelehnt** (Nutzer, 2026-12-17 – nur gewünscht, wenn sauber umsetzbar): Grund:
+  MoneyMoneys AppleScript-Schnittstelle kennt kein Löschen von Umsätzen, und Ändern und Löschen von Buchungen bleibt in MoneyMoney
+  (2026-12-11). Der Weg bleibt, ausdrücklich bestätigt: in MoneyMoney löschen → Kontor schlägt sie wieder vor (was wieder fehlt,
+  bucht es nie ohne Freigabe) → ✕; danach gleicht die nächste Wertanpassung den Beteiligungswert aus. Richtig so, weil nach dem
+  Löschen Folgebuchungen (Wertanpassungen, auch rückwirkend) neu stimmen müssen – lieber zu viel vorschlagen als zu wenig, der Wert
+  der Beteiligung muss immer stimmen. Ebenso bestätigt: eine abgelehnte Wertanpassung lässt die Differenz offen, sie kommt im
+  nächsten Monat erneut als Vorschlag, bis der Wert stimmt.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.184 (2026-12-17 14:23)
+- Auto-Buchungen: ✕ und Freigeben ohne Rückfrage
+
 ## 3.18.183 (2026-12-17 14:11)
 - Kontostände: Zusammengefasste Konten nehmen keine eigenen Stände an – weder eingetragen noch importiert, nur je Konto
 
