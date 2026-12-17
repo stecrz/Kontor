@@ -27,7 +27,9 @@ them: the best worlds that keep them.
 Kontor books on its own what has the same day in every world -- or, where only which booking is which differs, the same number
 of bookings in each month (two alike stakes and two credits: whichever is whose, the month sums are the same). An original
 whose day is not certain waits where a leg it may stand on, or a possible other end of one, has in a world its own other end
-still on its way -- for the latest of them, at most MIRROR_WAIT_DAYS after that one's day (then nothing of it is on its way). A
+still on its way -- for the latest of them, at most MIRROR_WAIT_DAYS after that one's day (then nothing of it is on its way). Nor
+is a day certain that would be no possible day, or a question, if nothing of what is on its way came (future: the worlds as after
+those days -- a credit naming an account whose payment may still come stands for that payment in every world until then). A
 payment naming no account may be any credit's of the amount there that does not say it came from elsewhere (rules._payment_legs:
 by amount alone). Otherwise each original whose day differs is a question to you, with all its possible days (the true one is
 among them). Your answer -- the day chosen in the
@@ -479,12 +481,14 @@ def _join(up: Dict, a, b) -> None:
 
 def solve(legs: Dict[Id, Tuple[Hashable, date, tuple]], pairs: List[Tuple[Id, Id, int]],
           originals: Dict[Id, Tuple[Hashable, date, tuple]], links: Dict[Id, List[Id]], held: Dict[Id, Set[date]],
-          chosen: Dict[Id, date], prefer: Set[Tuple[Id, Id]]) -> Result:
+          chosen: Dict[Id, date], prefer: Set[Tuple[Id, Id]], future: Optional[Result] = None) -> Result:
     """legs: bank booking -> (the group of originals it may stand for: side and sign, its day -- LATER: one still on its way --,
     its place in a fixed order); pairs: the possible transfers (payment, credit, kind: NAMED, claims); originals: booking ->
     (its group, its day, its place); links: original -> the legs it may stand on; held: original -> the days of its mirrored
     bookings; chosen: original -> the day you chose in the approval; prefer: the best transfers (rules._transfer_pairs: most
-    pairs, credits naming their payment, older payments first, closest days) -- the world booked by keeps them where it can.
+    pairs, credits naming their payment, older payments first, closest days) -- the world booked by keeps them where it can;
+    future: the result once nothing of what is on its way comes (solved as after WAIT days) -- what is booked on its own now
+    only where that is a world then too, and no question then: else it is not certain yet (it waits).
     A transfer with one still on its way is never in `pairs` or `leg` of the result."""
     res = Result()
     up: Dict = {}
@@ -510,12 +514,13 @@ def solve(legs: Dict[Id, Tuple[Hashable, date, tuple]], pairs: List[Tuple[Id, Id
         if not links[o]:
             res.days[o] = {originals[o][1]}
     for os_, ps in comps.values():
-        _component(res, legs, ps, originals, os_, links, held, chosen, prefer, rank_o, rank_l, most_t)
+        _component(res, legs, ps, originals, os_, links, held, chosen, prefer, rank_o, rank_l, most_t, future)
     res.pairs.extend((d, c) for d, c, _ in pairs if (d, c) in prefer and _top(up, ("l", d)) not in comps)   # (no original near)
     return res
 
 
-def _component(res: Result, legs, ps, originals, os_, links, held, chosen, prefer, rank_o, rank_l, most_t) -> None:
+def _component(res: Result, legs, ps, originals, os_, links, held, chosen, prefer, rank_o, rank_l, most_t,
+               future: Optional[Result] = None) -> None:
     own = {o: originals[o][1] for o in os_}
     partners: Dict[Id, List[Id]] = {}
     for d, c, _ in ps:
@@ -635,7 +640,7 @@ def _component(res: Result, legs, ps, originals, os_, links, held, chosen, prefe
         return
     res.days.update(days)
     come = set().union(*(coming[k][i] for w in found for k, i in enumerate(w[2])))      # (in a world: still to come)
-    _decide(res, os_, held, chosen, days, not same, waits_for, come)
+    _decide(res, os_, held, chosen, days, not same, waits_for, come, future)
     # the world booked by: your choices where they fit together (else as if you had chosen nothing -- a note), then the best
     # transfers, then the originals each on the nearest leg
     use = found
@@ -679,17 +684,23 @@ def _later(legs, p) -> bool:
     return bool({LATER, SOMEDAY} & {legs[p[0]][1], legs[p[1]][1]})
 
 
-def _decide(res: Result, os_, held, chosen, days, open_question: bool, waits_for, come: Set[Id]) -> None:
+def _decide(res: Result, os_, held, chosen, days, open_question: bool, waits_for, come: Set[Id],
+            future: Optional[Result] = None) -> None:
     """Asked: an original not mirrored yet with more than one possible day, where the month sums are not the same in all worlds.
     Where something near it may still be on its way (waits_for: a leg it may stand on, or that leg's other end, of a transfer
     whose other end is still to come in a world -- come; LATER among its days), an original whose day is not certain waits
     for it -- what comes may decide which world it is (a credit naming its payer leaves fewer), so one booked now on a day of
-    the same month might no longer fit; not one whose day you chose (of the days offered)."""
+    the same month might no longer fit; not one whose day you chose (of the days offered). Nor is a day certain that might not
+    be if nothing of what is on its way came (future: one of its days then no possible day, or a question then): a credit
+    naming an account whose payment may still come stands for that payment in every world now -- if it never comes, the
+    credit may be another one's (the bank named the main account), and the day of what is booked on that one's transfer
+    another."""
     for o in os_:
         if o in held:
             continue
         ds = days[o] - {LATER}
-        unsure = LATER in days[o] or len(days[o]) > 1
+        unsure = LATER in days[o] or len(days[o]) > 1 or (future is not None and o in future.days and (
+            o in future.ask or not days[o] <= future.days[o]))
         leg = waits_for(o, come) if unsure and not (o in chosen and chosen[o] in ds) else None
         if leg is not None:
             res.wait[o] = leg

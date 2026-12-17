@@ -1219,13 +1219,17 @@ def transfers(ledger: Ledger, area_of: Optional[Dict[str, str]] = None) -> set:
     return ids
 
 
+AMOUNT_BOUND = 1e12     # a limit of the amount filter beyond any amount: held to this (the same bookings; in cents still a number)
+
+
 def amount_bound(v: Any) -> Optional[float]:
-    """A limit of the amount filter as a page sends it, with its sign (expenses below 0); None -- empty or not a number (no limit)."""
+    """A limit of the amount filter as a page sends it, with its sign (expenses below 0); None -- empty or not a number (no limit).
+    Beyond ±AMOUNT_BOUND: that (-1e308 in cents would be no number)."""
     try:
         x = float(str(v).replace(",", ".")) + 0.0          # (-0 is 0)
     except (TypeError, ValueError):
         return None
-    return x if math.isfinite(x) and str(v).strip() else None
+    return max(-AMOUNT_BOUND, min(AMOUNT_BOUND, x)) if math.isfinite(x) and str(v).strip() else None
 
 
 def amount_fits(amount: float, low: Optional[float] = None, high: Optional[float] = None, direction: str = "") -> bool:

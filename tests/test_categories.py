@@ -240,7 +240,10 @@ class Progress(unittest.TestCase):
         self.assertEqual([b(""), b(None), b("abc"), b("nan"), b("inf"), b("-inf"), b("  ")], [None] * 7)
         self.assertEqual([b("0"), b("-0"), b("50"), b("-50"), b("99,5"), b("-99,5"), b(12.25), b(-12.25)], [0.0, 0.0, 50.0, -50.0, 99.5, -99.5, 12.25, -12.25])
         self.assertEqual(str(b("-0")), "0.0")
+        self.assertEqual([b("-1e308"), b("1e308"), b("-1e+300"), b(1e13)], [-C.AMOUNT_BOUND, C.AMOUNT_BOUND, -C.AMOUNT_BOUND, C.AMOUNT_BOUND])
         f = C.amount_fits
+        self.assertEqual([f(a, None, b("-1e308")) for a in (-1e9, 0.0)], [False, False])          # beyond every amount: none
+        self.assertEqual([f(a, b("-1e308"), b("1e308")) for a in (-1e9, 0.0, 99999999.99)], [True, True, True])   # every one
         self.assertTrue(f(-50.0) and f(0.0) and f(12.0))                                        # nothing set: all
         self.assertEqual([f(a, direction="out") for a in (-0.01, 0.0, 5.0)], [True, False, False])   # expenses: below 0
         self.assertEqual([f(a, direction="in") for a in (-0.01, 0.0, 5.0)], [False, True, True])     # income: 0 and more

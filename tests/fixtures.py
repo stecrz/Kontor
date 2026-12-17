@@ -48,7 +48,13 @@ FOUND: List[int] = [377654401, 357881360,     # 3.16.58: two payments of one amo
                      1189, 1211, 1417, 1440,      # account mirror worlds (transfer truth): a booking of the next month's transfer, a far named
                      1457, 1888, 7046,            # leg before a same-day bare one, lost money, a booking made while another's credit was on its way
                      273, 4624,                   # ... payment without IBAN: a waiting one booked on its own day; lost money ruled out by a credit days before
-                     101, 281]                    # ... cautiously: what waited left as older; days that cannot all be booked without a word
+                     101, 281,                    # ... cautiously: what waited left as older; days that cannot all be booked without a word
+                     48387054, 109167954,         # night of 3.18.178 (transfer truth): what waited only for a booking of the same run left to the next
+                     20401171,                    # ... payment without IBAN: the same
+                     226209378, 834765290,        # ... a stranger's credit taken as certain while a credit naming another account of the payer waited for its payment
+                     820784452, 630064323,        # ... cautiously: a day you chose, mirrored, said to no longer fit (no world tried kept it)
+       29778002, 706577175, 917800502, 945601656, 350396990, 504986684,   # night of 3.18.180: the same as 48387054
+       431646130]                   # ... a day booked in the run before (the order fixed it) said to no longer fit
 
 
 def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_default: int = 40, found: List[int] = None) -> Iterator[int]:

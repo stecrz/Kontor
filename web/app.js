@@ -1098,7 +1098,7 @@ function lockWipe() {
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
   UMS = copyOf(WIPE.fresh.UMS); umsForget(); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
-  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); SELA.id = null; for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: '', ids: []});
+  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); SELA.id = null; for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: null, ids: [], has: null});
 }
 // ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)
 async function lockConvBack() {
@@ -6795,7 +6795,7 @@ function bindImmo(main) {
 let UMS = {transactions: [], hits: 0, total: 0, years: []};
 // what is known of each booking chosen -- [amount, currency, date] of the rows loaded and of all matches once the heading's
 // checkbox chose them -- for the selection's sum and order beyond the rows on the page; UMSALL: the ids of all matches then
-const SELAMT = new Map(), UMSALL = {key: '', ids: []};
+const SELAMT = new Map(), UMSALL = {key: null, ids: [], has: null};          // (key: the filter -- '' none; null: nothing kept)
 const QUELLE_TIP = {moneymoney: t('aus_moneymoney_2'), waiting: t('wartet_auf_moneymoney')};
 // the filter of the page as a query -- the same for the list and its Excel export
 function umsQuery(f = S.uf) {
@@ -6840,6 +6840,8 @@ function umsAsk(q, offset, limit, list) {
 // the rows of an answer to those loaded (and what the selection's sum needs of them); too many: the parts farthest from the
 // rows drawn go (never those drawn)
 function umsKeep(r) {
+  const all = UMSALL.key !== null && UMSALL.key === umsMatchKey() && UMSALL.has;          // (a row not among all the matches chosen: they changed
+  if (all && r.transactions.some(u => !all.has(u.id))) { Object.assign(UMSALL, {key: null, ids: [], has: null}); const tb = $('#ums-table'); if (tb) selAllSays(tb); }          // meanwhile, as many as before -- a booking planned anew has a new number)
   r.transactions.forEach((u, k) => { const i = r.offset + k, was = UV.rows.get(i); if (was) UV.byId.delete(was.id);
     UV.rows.set(i, u); UV.byId.set(u.id, u); SELAMT.set(u.id, [u.amount, u.currency || '', u.date]); });
   if (UV.rows.size > UMS_KEEP) {
@@ -6865,7 +6867,7 @@ async function loadUms() {
   if (!keep) Object.assign(UV, {first: at.first, last: at.last, y: at.y});
   clearTimeout(UV.timer); Object.assign(UV, {key, timer: 0, busy: 0, miss: 0}); UV.rows.clear(); UV.byId.clear(); UV.asked.clear();
   UMS = r; UV.list = r.list; umsKeep(r);
-  if (UMSALL.key && UMSALL.key === umsMatchKey(q) && r.hits !== UMSALL.ids.length) Object.assign(UMSALL, {key: '', ids: []});          // (the matches changed meanwhile)
+  if (UMSALL.key !== null && UMSALL.key === umsMatchKey(q) && r.hits !== UMSALL.ids.length) Object.assign(UMSALL, {key: null, ids: [], has: null});          // (the matches changed meanwhile)
 }
 // the parts of the rows drawn and of those just beyond them that are not loaded yet nor asked for -- the nearest to the view first
 function umsWant() {
@@ -7062,7 +7064,7 @@ async function selAllMatches() {
   const key = umsMatchKey(), q = new URLSearchParams(key); q.set('select', '1');
   const r = await api('/api/transactions?' + q.toString()); if (key !== umsMatchKey()) return;          // (the filter changed meanwhile)
   S.sel.clear(); r.selection.forEach(([id, a, c, d]) => { S.sel.add(id); SELAMT.set(id, [a, c, d]); });
-  UMSALL.key = key; UMSALL.ids = r.selection.map(x => x[0]);
+  UMSALL.key = key; UMSALL.ids = r.selection.map(x => x[0]); UMSALL.has = new Set(UMSALL.ids);
 }
 // the selection for its exports, exactly the bookings chosen, in the list's order (null: none chosen): by their ids -- or, for many
 // (the heading's checkbox), the filter they were chosen with and those taken out since, once the service says that filter matches
@@ -7072,7 +7074,7 @@ async function umsSelQuery() {
   const cur = umsQuery(), ids = [...S.sel], o = new URLSearchParams(); if (!ids.length) return null;
   for (const k of ['sort', 'dir']) if (cur.get(k)) o.set(k, cur.get(k));
   if (ids.length > UMS_SEL_IDS) {
-    const key = UMSALL.key || umsMatchKey(cur), q = new URLSearchParams(key); q.set('select', '1');
+    const key = UMSALL.key !== null ? UMSALL.key : umsMatchKey(cur), q = new URLSearchParams(key); q.set('select', '1');
     const now = (await api('/api/transactions?' + q.toString())).selection.map(x => x[0]), there = new Set(now);
     const out = now.filter(i => !S.sel.has(i));
     if (ids.every(i => there.has(i)) && out.length < ids.length) {
@@ -7928,7 +7930,7 @@ document.addEventListener('change', e => {
 // an account mirror: any two accounts (your own, a company's, two companies'), booked from its own day on
 function mirrorRow(m) {
   const pick = k => !k.group;
-  return `<div class="gk-row" data-kat="${esc(m.category || '')}"${m.review ? ' data-review="1"' : ''}>${reviewMark(m)}${acctPick('g-a', m.a, pick, t('konto_waehlen'))}`
+  return `<div class="gk-row" data-ex="accounts.rules.mirrors.row" data-kat="${esc(m.category || '')}"${m.review ? ' data-review="1"' : ''}>${reviewMark(m)}${acctPick('g-a', m.a, pick, t('konto_waehlen'))}`
     + `<span class="gk-arrow" title="${esc(t('gk_spiegel'))}" aria-label="${esc(t('gk_spiegel'))}">⇄</span>${acctPick('g-b', m.b, pick, t('konto_waehlen'))}`
     + `<button class="ico gk-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">×</button>`
     + `<div class="gk-ab"><span class="small muted">${t('co_rueck')}${hq('h_gk_rueck')}</span>${backField(m.from_date, 'rueck_alles_spiegel')}</div><div class="pv small"></div></div>`;

@@ -2106,6 +2106,44 @@ class MirrorTests(unittest.TestCase):
         res = plan_all(make_ledger({}, own[:1] + [stranger, mine]), self.cfg(), self.today)
         self.assertEqual([(p.booking_date, p.amount) for p in res.proposals if p.kind == "mirror"], [(date(2026, 9, 27), -4000.0)])
 
+    def test_what_a_plan_books_holds_the_rest_to_it(self):
+        """Night of 3.18.178: four contributions from your broker account to Beta's (naming it), its credits there saying
+        nothing of whose (one naming the broker account before them, one from a stranger's bank, one without IBAN): the first
+        three stakes on them in some order -- booked on their own where only which is whose differs, and the one whose day
+        that fixes in the same plan (as once mirrored -- not a run later, waiting meanwhile); the fourth waits for its credit,
+        which never comes: then on its own day."""
+        txs = [F.tx("gb.kk", date(2026, 9, 22), 1500.0, "Ich", "Einlage", "", "DE02100500000054540402")]          # names your broker account
+        for d in (date(2026, 9, 24), date(2026, 9, 26), date(2026, 10, 2), date(2026, 10, 4)):
+            txs += [F.tx("priv.tr", d, -1500.0, "Beta GbR", "Einlage", "", self.KK), F.tx("priv.bet.gb", d, 1500.0, "Beta GbR", "Einlage %d.%d." % (d.day, d.month))]
+        txs += [F.tx("gb.kk", date(2026, 9, 30), 1500.0, "Ich", "Einlage", "", F.SELLER_IBAN), F.tx("gb.kk", date(2026, 10, 1), 1500.0, "Ich", "Einlage")]
+        mirrored = lambda res: sorted((p.purpose.split(" · ")[0], p.booking_date, p.note) for p in res.proposals if p.kind == "mirror")
+        res = plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 8))
+        self.assertEqual(mirrored(res), [("Einlage 2.10.", date(2026, 10, 1), ""), ("Einlage 24.9.", date(2026, 9, 22), ""), ("Einlage 26.9.", date(2026, 9, 30), "")])
+        self.assertEqual(res.preview[0]["waiting"], 1)
+        with mock.patch("rules.MIRROR_ROUNDS", 1):          # (planned once, as before: the third waited a run longer)
+            self.assertEqual(plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 8)).preview[0]["waiting"], 2)
+        res = plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 10))
+        self.assertEqual(mirrored(res)[-1], ("Einlage 4.10.", date(2026, 10, 4), ""))
+        self.assertEqual(res.preview[0]["waiting"], 0)
+
+    def test_a_day_is_certain_only_if_it_holds_should_nothing_more_come(self):
+        """Night of 3.18.178: a payment from your Giro naming Beta's account, a stranger's credit there two days before it, and
+        four days after it a credit naming your broker account (the bank named another account of yours) -- beside a payment
+        without IBAN and a credit without one. While the broker's own payment may still come, the credit naming it is that
+        one's in every world, the stranger's the Giro's -- but should it never come, the credit may be the Giro's (October,
+        not September): not certain. It waits (it was booked on the stranger's credit in September), then asks with every day."""
+        txs = [F.tx("gb.kk", date(2026, 9, 26), 1500.0, "Fremde GmbH", "Rechnung"),
+               F.tx("priv.giro", date(2026, 9, 28), -1500.0, "Beta GbR", "Einlage", "", self.KK), F.tx("priv.bet.gb", date(2026, 9, 28), 1500.0, "Beta GbR", "Einlage eins"),
+               F.tx("priv.giro", date(2026, 9, 29), -1500.0, "Beta GbR", "Einlage"), F.tx("priv.bet.gb", date(2026, 10, 1), 1500.0, "Beta GbR", "Einlage zwei"),
+               F.tx("gb.kk", date(2026, 10, 2), 1500.0, "Ich", "Einlage", "", "DE02100500000054540402"), F.tx("gb.kk", date(2026, 10, 4), 1500.0, "Ich", "Einlage")]
+        for day in (date(2026, 10, 4), date(2026, 10, 8)):
+            res = plan_all(make_ledger({}, txs), self.cfg(), day)
+            self.assertEqual([p.booking_date for p in res.proposals if p.kind == "mirror"], [], day)
+            self.assertEqual(res.preview[0]["waiting"], 2, day)
+        res = plan_all(make_ledger({}, txs), self.cfg(), date(2026, 10, 10))
+        self.assertEqual({p.purpose.split(" · ")[0]: p.days for p in res.proposals if p.kind == "mirror"},
+                         {"Einlage eins": ["2026-09-26", "2026-10-02"], "Einlage zwei": ["2026-10-01", "2026-10-02", "2026-10-04"]})
+
     def test_a_pair_naming_each_other_takes_nothing_the_order_gave(self):
         """Found by the review of the night's fix: payments of one amount keep their order, the oldest open first -- (1) a credit
         naming your Giro takes no payment whose only credit (one without IBAN) came the same day from a later payment, which then

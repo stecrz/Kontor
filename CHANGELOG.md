@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.181 (2026-12-17 13:29)
+- Kontenspiegel: was ein Lauf selbst bucht, legt die übrigen Gutschriften im selben Lauf fest
+- Kontenspiegel: Tag nur sicher, wenn er auch ohne die noch erwartete Zahlung hält – keine Buchung auf fremder Gutschrift
+- Kontenspiegel: kein falscher Hinweis „passt nicht mehr zum Original“
+- Umsätze: „Alle“ nicht mehr angehakt, nachdem sich die Treffer geändert haben
+- Umsätze: Betragsfilter mit extremen Werten kein Fehler mehr
+- Entwicklung: Klickpfade prüfen die Einlesezeile in der Sprache der Oberfläche, neu gezeichnete Zeilen übersprungen
+
 ## 3.18.180 (2026-12-16 21:59)
 - Kontostände: Erneutes Einlesen aus MoneyMoney behält die bisherigen Stände nicht erkannter Konten, nennt sie
 - Kontostände: Beschädigte frühere Datei wird beiseitegelegt und gemeldet statt überschrieben

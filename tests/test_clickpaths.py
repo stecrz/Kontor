@@ -105,6 +105,8 @@ FOUND_CLICKS += [198859429, 284836918, 106905644, 303962223, 642074976, 81340766
                                 # row found by its place in a list drawn as it scrolls; a box's edge rounded up; a rounded corner of a filter's
                                 # panel taken for covered; the first receipt's question for its folder (409) taken for a fault; the stop pressed
                                 # where the assistant's button stood while its panel slid in (as 335551980 since 3.18.156)
+FOUND_CLICKS += [718022418, 816984016, 590389522]     # the night of 3.18.178: "All" still on after the matches changed (no filter);
+                                # the reading line in English checked in German; a row redrawn (scrolled) while clicked taken for covered
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -193,7 +195,7 @@ FREE = r"""(() => {
 # a thing -- Playwright retries a caught click scrolled to the edges (start, end), a cell of the cash flow then lies under its
 # names; a user does not tap there (a night, iPhone, 3.17.148). Caught by anything else: a problem, as before.
 STAYING = r"""(() => {
-  const el = document.querySelector('[data-cp]'); if (!el) return false;
+  const el = document.querySelector('[data-cp]'); if (!el || !el.isConnected) return 'gone';          // (drawn anew meanwhile: not to be judged)
   const r = el.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   if (!e || e === el || el.contains(e) || e.contains(el)) return false;
   for (let a = e; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return true; }
@@ -741,7 +743,11 @@ class Walk:
         except Exception as e:
             msg = str(e).split("\n")
             hit = [m for m in msg if "intercepts pointer events" in m]
-            if hit and self.js(STAYING):     # free when looked at; Playwright's retries scroll it to an edge -- under what stays
+            staying = self.js(STAYING) if hit else False
+            if staying == "gone":            # Playwright's retries scrolled it, the list drew its rows anew meanwhile (umsVirt)
+                self.note("beim Klicken neu gezeichnet (gescrollt), übersprungen")
+                self.note_state()
+            elif staying:                    # free when looked at; Playwright's retries scroll it to an edge -- under what stays
                 self.note("verdeckt (beim Klicken unter eine stehenbleibende Spalte oder Leiste gescrollt), übersprungen")
                 self.note_state()
             elif hit:
@@ -1780,11 +1786,12 @@ class Walk:
               else out.push([asBusy(m), '']);
             }
             return out; }""", seq)
+        head, tail = self.js("t('ki_liest', '@@')").split("@@")          # in the page's language ("Reading… N%" in English)
         for ev, (line, step) in zip(seq, got):
             reading = ev["pct"] if ev["type"] == "reading" and ev["pct"] < 100 else None
-            liest = "Liest ein … %d %%" % reading if reading is not None else ""
+            liest = head + str(reading) + tail if reading is not None else ""
             want = step + (" · " + liest if liest else "") if step else liest
-            if (reading is None and "Liest ein" in line) or (want and not line.endswith(want)):
+            if (reading is None and head in line) or (want and not line.endswith(want)):
                 self.problem("die Zeile beim Einlesen stimmt nicht: „%s“ nach %s (erwartet am Ende „%s“)" % (
                     line[-70:], json.dumps(ev, ensure_ascii=False), want or "keine Prozent"))
                 return
@@ -2798,7 +2805,8 @@ class CheckerTest(unittest.TestCase):
 
     def test_a_click_caught_by_what_stays(self):
         """A click caught by something sticky or fixed over the marked element (Playwright's retries scroll it to an edge, under the
-        names that stay): skipped -- caught by anything else: a problem (a night, iPhone, 3.17.148)."""
+        names that stay): skipped -- caught by anything else: a problem (a night, iPhone, 3.17.148). Drawn anew meanwhile (the
+        list's rows as the retries scroll it): not to be judged, skipped too (the night of 3.18.178)."""
         sync_playwright = TT._playwright()
         page = """<html><body style="margin:0;font:14px sans-serif"><div style="padding:40px">
           <div style="position:relative;height:30px"><span id="a" style="position:absolute;left:0;width:80px">unter fest</span>
@@ -2811,8 +2819,9 @@ class CheckerTest(unittest.TestCase):
             pg.set_content(page)
             got = [pg.evaluate("id => { document.querySelectorAll('[data-cp]').forEach(e => delete e.dataset.cp); document.getElementById(id).dataset.cp = '1'; return %s; }" % STAYING, i)
                    for i in ("a", "b", "c")]
+            got.append(pg.evaluate("() => { document.getElementById('c').remove(); return %s; }" % STAYING))
             b.close()
-        self.assertEqual(got, [True, False, False])
+        self.assertEqual(got, [True, False, False, "gone"])
 
     def test_a_hairline_shape_has_no_point_to_tap(self):
         """A band thinner than a pixel beside a thick one (a small amount in the flow chart): no point to tap -- WebKit taps on
