@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.186 (2026-12-17 14:46)
+- Umsätze & Belege: Kontostände in der Kontenliste per Auge aus- und einblendbar
+
 ## 3.18.185 (2026-12-17 14:35)
 - Auto-Buchungen: Tooltip von „Mit Freigabe“/„Vollautomatisch“ nennt die Einstellung „Vollautomatisch buchen“
 

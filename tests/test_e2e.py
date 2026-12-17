@@ -13935,7 +13935,8 @@ class PageLogicBrowserTest(unittest.TestCase):
         """Umsätze & Belege, the account list: by default wide enough for a long name with a six-figure balance (a width only once
         dragged: 250 kept before 3.18.58 was the default then); hidden by a double click or Enter on its edge it leaves no edge --
         the list starts where the page's title starts -- and a button left of the area menu shows it again (the keyboard's place goes
-        along); in a narrow window no button. "Filter aufheben" also while an account is chosen: it clears the account, not the area."""
+        along); in a narrow window no button. "Filter aufheben" also while an account is chosen: it clears the account, not the area.
+        The eye right of "Konten" hides the balances and shows them again, kept on this device."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -13961,6 +13962,20 @@ class PageLogicBrowserTest(unittest.TestCase):
                     const r = document.querySelector(`.ua-row[data-acc="${k.uuid}"]`), n = r.querySelector('.ua-name'), m = r.querySelector('.ua-sum');
                     return [k.depth, n.scrollWidth > n.clientWidth, m.textContent, m.getBoundingClientRect().right <= r.getBoundingClientRect().right + 0.5]; }""")
                 self.assertGreaterEqual(cut[0], 2); self.assertFalse(cut[1], cut); self.assertIn("123.456,78", cut[2]); self.assertTrue(cut[3], cut)
+                # the eye right of "Konten": the balances hidden -- in place (the keyboard stays on it), kept on this device and after a
+                # new drawing; shown again by a second click (nothing kept: the default). Hidden, a long name has the list's width
+                sums = "[...document.querySelectorAll('.ums-accounts .ua-sum')].filter(e => e.getClientRects().length).length"
+                n = pg.evaluate(sums); self.assertGreater(n, 3)
+                self.assertEqual(pg.get_attribute("#ua-sums", "aria-label"), "Kontostände ausblenden")
+                self.assertAlmostEqual(pg.evaluate("document.querySelector('.ua-head').getBoundingClientRect().right - document.querySelector('#ua-sums').getBoundingClientRect().right"), 6, delta=1)    # (right, above the balances)
+                pg.focus("#ua-sums"); pg.keyboard.press("Enter")
+                self.assertEqual(pg.evaluate(sums), 0); self.assertEqual(pg.evaluate("LS.get('kontor.umsSums')"), "off")
+                self.assertEqual(pg.evaluate("document.activeElement.id"), "ua-sums"); self.assertEqual(pg.get_attribute("#ua-sums", "aria-label"), "Kontostände einblenden")
+                pg.evaluate("route()"); quiet(pg)
+                self.assertEqual(pg.evaluate(sums), 0); self.assertEqual(pg.get_attribute("#ua-sums", "title"), "Kontostände einblenden")
+                self.assertTrue(pg.evaluate("[...document.querySelectorAll('.ums-accounts .ua-name')].every(e => e.scrollWidth <= e.clientWidth)"))
+                pg.click("#ua-sums"); self.assertEqual(pg.evaluate(sums), n); self.assertIsNone(pg.evaluate("LS.get('kontor.umsSums')"))
+                self.assertEqual(pg.get_attribute("#ua-sums", "aria-label"), "Kontostände ausblenden")
                 # hidden by a double click on the edge: no edge, the list below the title, the button left of the area menu
                 pg.dblclick(".ua-split"); until(pg, "!document.querySelector('.ums-layout.ua-anim')"); pg.wait_for_timeout(100)
                 self.assertEqual(pg.evaluate(side), {"w": None, "hidden": True})                            # (the width: never dragged)

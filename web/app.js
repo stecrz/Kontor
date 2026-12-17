@@ -7252,7 +7252,7 @@ function umsAccounts() {
   const money = s => [!Object.keys(s.other).length || s.eur ? `<span class="${s.eur < 0 ? 'neg' : ''}">${F(s.eur)} €</span>` : '', ...Object.entries(s.other).map(([c, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(c)} ${F(v)}</span>`)].filter(Boolean).join(' ');
   const row = (k, kids) => { const on = (f.account || '') === k.uuid, s = kids ? total(kids) : {eur: (k.currency || 'EUR').toUpperCase() === 'EUR' ? k.balance_amount || 0 : 0, other: (k.currency || 'EUR').toUpperCase() === 'EUR' ? {} : {[(k.currency || '').toUpperCase()]: k.balance_amount || 0}};
     return `<button class="ua-row${kids ? ' grp' : ''}${on ? ' on' : ''}" data-acc="${esc(k.uuid)}" style="--d:${k.depth}" title="${esc(k.path)}" ${on ? 'aria-current="true"' : ''}><span class="ua-name">${esc(k.name)}</span><span class="num ua-sum">${money(s)}</span></button>`; };
-  let h = `<nav class="ums-accounts" id="ua-nav" data-ex="transactions.accounts" aria-label="${esc(t('ums_konten'))}"><div class="ua-head small muted">${t('ums_konten')}${hq('ums_konten')}</div>`
+  let h = `<nav class="ums-accounts${uaSums() ? '' : ' ua-nosums'}" id="ua-nav" data-ex="transactions.accounts" aria-label="${esc(t('ums_konten'))}"><div class="ua-head small muted">${t('ums_konten')}${hq('ums_konten')}${uaSumsBtn()}</div>`
     + `<button class="ua-row all${!f.account ? ' on' : ''}" data-acc="" ${!f.account ? 'aria-current="true"' : ''}><span class="ua-name">${esc(t('alle_konten'))}</span><span class="num ua-sum">${money(total(leaves))}</span></button>`;
   for (const k of all) { if (k.group) { const kids = under(k); if (kids.length) h += row(k, kids); } else if (leaves.includes(k)) h += row(k); }
   return h + '</nav>';
@@ -7327,6 +7327,16 @@ const umsAreaKept = () => { try { return LS.get('kontor.umsArea') || ''; } catch
 const umsAreaKeep = v => { try { if (v) LS.set('kontor.umsArea', v); else LS.del('kontor.umsArea'); } catch (e) { /* storage blocked: this view only */ } };
 const uaSplit = s => `<div class="ua-split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="ua-nav" aria-valuemin="0" aria-valuemax="${UA.max}" aria-valuenow="${s.hidden ? 0 : s.w}" aria-label="${esc(t('ua_breite'))}" title="${esc(t('ua_tip'))}"></div>`;
 const UA_ICON = '<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><rect x=".65" y=".65" width="16.7" height="12.7" rx="2.6"/><path d="M6.3 .65v12.7M2.6 3.7h1.7M2.6 5.9h1.7M2.6 8.1h1.7"/></svg>';
+// the balances in the list: shown, or hidden by the eye right of "Konten" (the names alone, as wide as the list) -- kept on this device
+const uaSums = () => { try { return LS.get('kontor.umsSums') !== 'off'; } catch (e) { return true; } };
+const uaSumsBtn = (on = uaSums()) => `<button class="ua-sums" id="ua-sums" aria-label="${esc(t(on ? 'ua_summen_aus' : 'ua_summen_ein'))}" title="${esc(t(on ? 'ua_summen_aus' : 'ua_summen_ein'))}">${on ? ICON.eye : ICON.eyeOff}</button>`;
+function uaSumsBind(main) {
+  const b = $('#ua-sums', main); if (!b) return;
+  b.addEventListener('click', () => { const on = !uaSums(), nav = b.closest('.ums-accounts');
+    try { if (on) LS.del('kontor.umsSums'); else LS.set('kontor.umsSums', 'off'); } catch (e) { /* storage blocked: this view only */ }
+    if (nav) nav.classList.toggle('ua-nosums', !on);          // (in place: the list keeps its place, the keyboard stays on the eye)
+    const tip = t(on ? 'ua_summen_aus' : 'ua_summen_ein'); b.title = tip; b.setAttribute('aria-label', tip); b.innerHTML = on ? ICON.eye : ICON.eyeOff; });
+}
 const uaShowBtn = () => `<button class="ua-show" id="ua-show" aria-controls="ua-nav" aria-expanded="false" aria-label="${esc(t('ua_einblenden'))}" title="${esc(t('ua_einblenden'))}">${UA_ICON}</button>`;
 function uaBind(sp) {
   const lay = sp.closest('.ums-layout'), btn = $('#ua-show', lay); let s = uaGet(), drag = null;
@@ -10238,7 +10248,7 @@ function bind(main) {
   { const ok = $('#uf-ok', main); if (ok) ok.addEventListener('change', () => { uf.uncategorized_flag = ok.checked; fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); }); }          // (its button says it at once, as under Kategorisieren)
   const ob = $('#uf-ob', main); if (ob) ob.addEventListener('click', () => { [uf.ohne_beleg, uf.mit_beleg] = uf.ohne_beleg ? [false, true] : uf.mit_beleg ? [false, false] : [true, false]; S.sel.clear(); route(); });      // without -> with -> all
   const usp = $('.ua-split', main); if (usp) uaBind(usp);
-  ucBind(main);
+  uaSumsBind(main); ucBind(main);
   const q = $('#uf-q', main); if (q) { let t; q.addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { uf.q = e.target.value; route().then(() => { const n = $('#uf-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }); }
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;

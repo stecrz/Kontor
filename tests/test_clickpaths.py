@@ -120,7 +120,7 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; an account of the list (its rows as scrolled: do_scroll)
-           "#uc-toggle, .ua-split, #ua-show, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden; without receipt; "Filter aufheben"
+           "#uc-toggle, .ua-split, #ua-show, #ua-sums, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden, its eye (the balances); without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #ums-rows tr:nth-child(-n+6) td.c-sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row (its box, or its column beside it), none
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
@@ -203,7 +203,7 @@ STAYING = r"""(() => {
 })()"""
 # Umsätze & Belege, the account list beside the transactions: hidden as the device keeps it; hidden, no edge before the list (it starts
 # where the page's title starts), the button left of the area menu instead -- only then and only where the list can be shown (a wide
-# window); "Filter aufheben" exactly while a filter is set, the account chosen too (3.18.58)
+# window); "Filter aufheben" exactly while a filter is set, the account chosen too (3.18.58); the balances as its eye keeps them
 UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!lay || lay.classList.contains('ua-anim') || document.querySelector('.ua-split.drag') || document.querySelector('#main .loading')) return [];
   const out = [], vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden', hid = lay.classList.contains('ua-hidden');
   const wide = getComputedStyle(lay).display === 'grid', btn = document.querySelector('#ua-show'), sp = document.querySelector('.ua-split');
@@ -213,6 +213,11 @@ UMS_SIDE = r"""(() => { const lay = document.querySelector('.ums-layout'); if (!
   if (wide && hid) { const dx = document.querySelector('.ums-body').getBoundingClientRect().left - lay.getBoundingClientRect().left;
     if (Math.abs(dx) > 1) out.push('ausgeblendet: Liste ' + Math.round(dx) + ' px neben dem Seitenrand'); if (vis(sp)) out.push('ausgeblendet: Rand noch sichtbar'); }
   if (wide && !hid && !vis(document.querySelector('.ums-accounts'))) out.push('eingeblendet, aber ohne Kontenliste');
+  // its eye: the balances shown exactly while the device keeps them so (a click: hidden or shown again), the eye's name says what a click does
+  const eye = document.querySelector('#ua-sums'), on = LS.get('kontor.umsSums') !== 'off';
+  if (wide && !hid && eye) { const n = [...document.querySelectorAll('.ums-accounts .ua-sum')].filter(vis).length, rows = document.querySelectorAll('.ums-accounts .ua-row').length;
+    if (on ? n !== rows : n) out.push('Kontostände ' + (on ? 'gemerkt eingeblendet, ' + n + ' von ' + rows + ' gezeigt' : 'gemerkt ausgeblendet, ' + n + ' gezeigt'));
+    if (eye.getAttribute('aria-label') !== t(on ? 'ua_summen_aus' : 'ua_summen_ein')) out.push('Auge sagt „' + eye.getAttribute('aria-label') + '“ bei ' + (on ? 'gezeigten' : 'ausgeblendeten') + ' Kontoständen'); }
   const ent = document.querySelector('#uf-ent');          // the area menu says the area that holds -- one there, or all
   if (S.DATA && ent && ent.value !== (S.uf.entity || '')) out.push('Bereich im Menü ' + (ent.value || 'alle') + ', es gilt ' + (S.uf.entity || 'alle'));
   if (S.DATA && S.uf.entity && !(S.DATA.areas || {})[S.uf.entity]) out.push('Bereich ' + S.uf.entity + ' gibt es nicht');

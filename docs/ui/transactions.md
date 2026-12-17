@@ -12,8 +12,9 @@ the total of its accounts below it, in euros, other currencies each with their o
 total of all accounts shown. A click shows only that account's transactions – with the column Saldo, when chosen – or, on a group, those of all
 accounts below it (beside the list there is no account menu above; where the list is hidden, the menu shows the choice). Its right edge can be dragged wider or narrower (170 px up to half the
 page; 290 px until dragged) or, dragged far to the left, a double click or Enter on it, hides the list. Hidden, it leaves no edge
-(the filters and the list start below the page's title) and a small button left of the area menu shows it again. Width and whether
-it is hidden are kept on this device.
+(the filters and the list start below the page's title) and a small button left of the area menu shows it again. The eye right of
+"Konten" hides every balance and total of the list (the names alone) or shows them again – the list only, not the table's amounts,
+the column Saldo or the chart. Width, whether it is hidden and whether its balances are shown are kept on this device.
 
 ## transactions.filters — Filter
 All filters work together; what is set stands out (tinted). One row: Bereich (one area or all; the choice in the menu is kept on this device – an area set by a figure clicked elsewhere is not), Konto (accounts of the chosen

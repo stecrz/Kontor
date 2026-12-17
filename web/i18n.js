@@ -1965,6 +1965,8 @@ const I18N = {
 "ua_breite":["Breite der Kontenliste", "Width of the account list"],
 "ua_tip":["Ziehen ändert die Breite, ganz nach links blendet die Kontenliste aus – Doppelklick ebenso", "Drag to change the width, all the way left hides the account list – a double-click too"],
 "ua_einblenden":["Kontenliste einblenden", "Show the account list"],
+"ua_summen_aus":["Kontostände ausblenden", "Hide balances"],
+"ua_summen_ein":["Kontostände einblenden", "Show balances"],
 "uf_spalten":["Spalten", "Columns"],
 "uf_spalten_tip":["Angezeigte Spalten", "Columns shown"],
 "uf_spalten_standard":["Standard wiederherstellen", "Restore default"],

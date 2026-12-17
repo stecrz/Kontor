@@ -1427,6 +1427,11 @@ anhängen – nie löschen.
   Löschen Folgebuchungen (Wertanpassungen, auch rückwirkend) neu stimmen müssen – lieber zu viel vorschlagen als zu wenig, der Wert
   der Beteiligung muss immer stimmen. Ebenso bestätigt: eine abgelehnte Wertanpassung lässt die Differenz offen, sie kommt im
   nächsten Monat erneut als Vorschlag, bis der Wert stimmt.
+- **Umsätze & Belege: Kontostände in der Kontenliste ausblendbar** (Nutzer, 2026-12-17): Die Kontostände neben den Konten sind
+  gut und bleiben der Standard, sollen sich aber ausblenden lassen – über einen Knopf rechts neben „Konten“. Umgesetzt als Auge
+  (wie das Auge der Bilanz für ausgeblendete Zeilen): ein Klick blendet alle Kontostände und Gruppensummen der Liste aus, ein zweiter
+  wieder ein; Tooltip und Name sagen, was der Klick tut; jedes Gerät merkt es sich. Nur die Liste – Tabelle, Saldo und Diagramm
+  bleiben. (umgesetzt in 3.18.186)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

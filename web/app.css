@@ -1257,6 +1257,10 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .ua-show { display:none; align-items:center; justify-content:center; width:30px; height:30px; box-sizing:border-box; padding:0; border:1px solid var(--line-2); border-radius:var(--radius-s); background:var(--head); color:var(--muted); box-shadow:none; }
 .ums-layout.ua-hidden .ua-show { display:inline-flex; } .ua-show:hover { border-color:var(--faint); color:var(--fg); filter:none; }
 .ua-head { display:flex; align-items:center; gap:4px; padding:4px 6px 6px; }
+/* the eye right of "Konten": the balances hidden or shown (as the toolbar buttons of a Mac app's sidebar: no frame until hovered) */
+.ua-sums { display:inline-flex; align-items:center; justify-content:center; margin:-4px 0 -4px auto; width:24px; height:22px; padding:0; border:1px solid transparent; border-radius:var(--radius-s); background:none; color:var(--muted); box-shadow:none; }
+.ua-sums:hover { border-color:var(--line-2); color:var(--fg); filter:none; } .ua-sums:focus-visible { outline:2px solid var(--accent); outline-offset:-1px; }
+.ums-accounts.ua-nosums .ua-sum { display:none; }          /* hidden: the names alone, as wide as the list */
 .ua-row { all:unset; box-sizing:border-box; display:flex; gap:8px; align-items:baseline; width:100%; padding:3px 6px 3px calc(6px + var(--d, 0) * 12px); border-radius:6px; font-size:12.5px; cursor:pointer; }
 .ua-row .ua-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ua-row .ua-sum { flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; } .ua-row .ua-sum .neg { color:var(--neg); }
