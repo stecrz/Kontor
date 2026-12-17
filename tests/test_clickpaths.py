@@ -635,7 +635,7 @@ class Walk:
         self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0,
-                      "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0}
+                      "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0}
         self.stepped = False                # the last step went back or forward: the page stands as that step was left, not as its view was noted last
         self.mobile = case.device == "iphone"
         self.ref = None                     # a reference waiting in the assistant's panel: where it points to
@@ -1988,6 +1988,12 @@ class Walk:
             self.pg.keyboard.press("Meta+s"); self.pg.wait_for_timeout(150)
             if self.js("window.__saves") or self.js("window.__kept") is not True:
                 self.problem("⌘S ohne Änderung: %s" % ("gespeichert" if self.js("window.__saves") else "nicht abgefangen (Browser würde die Seite sichern)"))
+        # a company's card is folded as a loan's row: its head unfolds it (and it stays so when the page is drawn anew)
+        if self.js("(() => { const d = document.querySelector('.co-card'); return !!d && !d.open; })()"):
+            self.pg.locator(".co-card summary h3").first.click()
+            if not self.until("document.querySelector('.co-card').open && document.querySelector('.co-card .c-sw').getClientRects().length > 0", 3):
+                return self.problem("ein Klick auf den Kopf einer Beteiligung klappt sie nicht auf")
+            self.count["Beteiligung aufgeklappt"] += 1
         sw = self.js("(() => { const f = document.querySelector('.co-card .c-sw'); return f && f.getClientRects().length ? f.value : null; })()")
         if sw is None:
             self.check()

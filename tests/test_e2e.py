@@ -10115,12 +10115,25 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(pg.eval_on_selector(".co-card .c-bet", "e => e.value").split(" | ")[0], F.uid("priv.bet.ga"))
                 until(pg, "!!(document.querySelector('.co-card [data-pv=\"b\"]') || {}).textContent?.includes('Soll')", 8)      # (a string polled by Playwright breaks on the page's rules: until asks from here)
                 self.assertGreaterEqual(len(pg.query_selector_all(".co-card .hq")), 6); self.assertGreaterEqual(len(pg.query_selector_all("#loans .hq")), 15)
+                # folded as a loan's row: the head names the participation account and what is open; a click unfolds it
+                self.assertFalse(pg.evaluate("document.querySelector('.co-card').open")); self.assertTrue(pg.is_hidden(".co-card .c-bet"))
+                self.assertIn("Alpha GbR", pg.inner_text(".co-card summary .r-target"))
+                until(pg, "/aktuell|offen/.test((document.querySelector('.co-card summary .r-pv') || {}).textContent || '')", 8)
+                folded = pg.evaluate("() => { const q = document.querySelector('.co-card summary .hq'), d = q.closest('details'); q.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true})); return d.open; }")
+                self.assertFalse(folded)                                    # its "?" (the help; a tap: its tip) leaves the fold as it is
+                if pg.evaluate("location.hash") != "#accounts/rules":
+                    pg.evaluate("location.hash = '#accounts/rules'")
+                pg.wait_for_selector("#save-rules"); pg.wait_for_timeout(300)
+                pg.click(".co-card summary h3"); self.assertTrue(pg.is_visible(".co-card .c-bet"))
+                pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".mode-chip")
+                pg.go_back(); pg.wait_for_selector("#save-rules")
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.co-card')].map(d => d.open)"), [True, False])   # gone back to: as it was left
                 self.assertTrue(pg.is_disabled("#save-rules"))
                 # participation account: only offline accounts with the position "Beteiligungen", nothing chosen in advance
                 opts = pg.eval_on_selector_all(".co-card:first-child .c-bet option", "e => e.map(o => o.textContent)")
                 self.assertEqual(opts[1:], ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"])
-                card = """n => { const d = document.createElement('div'); d.innerHTML = companyCard({id: 'x', name: n, share: 0.5}, {}); return [d.querySelector('.c-bet').value, d.querySelector('.c-rmode').value, !!d.querySelector('details')]; }"""
-                self.assertEqual(pg.evaluate(card, "Beta GbR"), ["", "date", False])          # no preselection, from a day (today), nothing folded
+                card = """n => { const d = document.createElement('div'); d.innerHTML = companyCard({id: 'x', name: n, share: 0.5}, {}); return [d.querySelector('.c-bet').value, d.querySelector('.c-rmode').value, !!d.querySelector('details.co-card:not([open]) > summary h3')]; }"""
+                self.assertEqual(pg.evaluate(card, "Beta GbR"), ["", "date", True])          # no preselection, from a day (today), folded (as a loan)
                 # an incomplete counter account is not saved
                 # account mirrors: a section of their own (no company needed); an incomplete one is not saved
                 self.assertIsNone(pg.query_selector(".co-card .gk-row")); self.assertIsNone(pg.query_selector(".co-card .opt"))

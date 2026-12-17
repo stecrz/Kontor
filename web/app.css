@@ -314,9 +314,9 @@ div.group { background:var(--head); border:1px solid var(--line); border-radius:
 .rule-sec .list:not(:empty) + .empty { display:none; } .rule-sec .empty { padding:12px 16px; border:1px dashed var(--line); border-radius:12px; }
 details.item.rule { display:block; padding:0; }
 details.rule > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:11px 16px; cursor:pointer; }
-details.rule > summary::-webkit-details-marker { display:none; }
-details.rule > summary::before { content:"▸"; color:var(--muted); font-size:11px; width:10px; transition:transform .15s; }
-details.rule[open] > summary::before { transform:rotate(90deg); }
+details.rule > summary::-webkit-details-marker, details.co-card > summary::-webkit-details-marker { display:none; }
+details.rule > summary::before, details.co-card > summary::before { content:"▸"; color:var(--muted); font-size:11px; width:10px; flex:none; transition:transform .15s; }
+details.rule[open] > summary::before, details.co-card[open] > summary::before { transform:rotate(90deg); }
 details.rule .r-name { font-weight:600; } details.rule .r-target { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 details.rule .rule-body { padding:4px 16px 14px 36px; border-top:1px solid var(--line); }
 details.rule .rule-body .form { margin-top:12px; }
@@ -327,7 +327,9 @@ details.rule .r-pv { white-space:nowrap; }
 /* a company: head with its share; rows for participation and counter accounts (label | fields, live numbers below) */
 .co-card { background:var(--head); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); margin-bottom:14px; }
 .co-head { display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--line); }
-.co-head h3 { margin:0 4px 0 0; font-size:15px; }
+details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:11px 16px; } details.co-card:not([open]) > .co-head { border-bottom:0; }          /* folded as a loan's row */
+.co-head h3 { margin:0 4px 0 0; font-size:15px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.co-head .r-target { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .co-head .r-pv { white-space:nowrap; }
 .co-head a.pill { text-decoration:none; }
 .co-card > .co-row:last-child { border-bottom:0; }
 .co-row { display:grid; grid-template-columns:170px minmax(0, 1fr); gap:6px 14px; padding:12px 16px; border-bottom:1px solid var(--line); }

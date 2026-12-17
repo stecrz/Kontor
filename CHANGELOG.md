@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.189 (2026-12-17 15:23)
+- Buchungsregeln: Beteiligungen auf- und zuklappbar wie Darlehen – Kopf mit Anteil, Beteiligungskonto und Stand
+
 ## 3.18.188 (2026-12-17 15:12)
 - KI-Assistent: Suche nach Bedeutung pausierbar (Einstellungen, hält bis Fortsetzen – auch nach Neustart)
 - Einstellungen: Fortschrittszeile der Suche nach Bedeutung mit Abstand zur Liste

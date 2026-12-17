@@ -1437,6 +1437,10 @@ anhängen – nie löschen.
   (wie das Auge der Bilanz für ausgeblendete Zeilen): ein Klick blendet alle Kontostände und Gruppensummen der Liste aus, ein zweiter
   wieder ein; Tooltip und Name sagen, was der Klick tut; jedes Gerät merkt es sich. Nur die Liste – Tabelle, Saldo und Diagramm
   bleiben. (umgesetzt in 3.18.186)
+- **Beteiligungen auf- und zuklappbar wie Darlehen** (Nutzer, 2026-12-17): Damit „Konten & Regeln“ übersichtlich bleibt. Jede
+  Gesellschaft ist eine zugeklappte Zeile wie ein Darlehen – Name, Anteil, → Beteiligungskonto, rechts „✓ aktuell“ bzw. „N Buchungen
+  offen“; ein Klick klappt die Felder auf, und so bleibt sie, wenn die Seite neu gezeichnet wird. Ersetzt die Karte, in der alles
+  offen stand. (umgesetzt in 3.18.189)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

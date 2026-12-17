@@ -477,6 +477,8 @@ document.addEventListener('click', e => {
   const q = e.target.closest('.hq[data-help]'); if (!q || !matchMedia('(hover: hover)').matches) return;
   e.preventDefault(); e.stopPropagation(); go('#help/' + q.dataset.help);
 }, true);
+// a "?" in a fold's head (a company's card): a tap shows its tip and leaves the fold as it is
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('summary .hq')) e.preventDefault(); });
 // Tooltip als eigenes Element: unterhalb, wenn oben kein Platz ist; nie ueber den Fensterrand hinaus (for "?" and other .tipped elements)
 const TIP = {hide: () => {}};
 (function tooltips() {
@@ -7965,17 +7967,20 @@ const betCandidate = (bid) => k => !k.group && k.manual && k.role === 'participa
 // rhythm: daily fits booking fully automatically, monthly fits approval (else a booking waits every day) -- a hint only when it does not fit
 const taktTip = takt => { const auto = S.CFG.dry_run === false, monthly = takt === 'monthly'; return auto && monthly ? t('takt_tipp_taeglich') : !auto && !monthly ? t('takt_tipp_monatlich') : ''; };
 function companyCard(b, g) {
-  // all settings of a company in one card, nothing folded away; no account chosen in advance (choosing one starts the bookings)
+  // all settings of a company in one card, folded as a loan's row: its head names the company, its share, the participation account
+  // and what is open (rulesPreviewShow); a click unfolds the rest (kept open when the page is drawn anew). No account chosen in
+  // advance (choosing one starts the bookings)
   const has = b.share != null && b.share !== '', ok = typeof b.share === 'number' && b.share > 0 && b.share <= 1, bid = String(b.id);          // (a wrong one: named by the check)
   const row = (label, help, field) => `<div class="co-row"><div class="co-l">${label}${hq(help)}</div><div class="co-f">${field}</div></div>`;
-  return `<div class="co-card" data-b="${esc(bid)}"${g.review ? ' data-review="1"' : ''}><div class="co-head"><h3>${esc(b.name)}</h3>${reviewMark(g)}`
-    + (has ? `<a class="pill ${ok ? 'neutral' : 'warn'}" href="#accounts/areas">${t('anteil_0', pctText(b.share))}</a>` : `<a class="pill warn" href="#accounts/areas">${t('anteil_fehlt')}</a>`) + hq('h_co_anteil') + `</div>`
+  return `<details class="co-card" data-b="${esc(bid)}" data-keep="co-${esc(bid)}"${g.review ? ' data-review="1"' : ''}${keepOpen('co-' + bid)}><summary class="co-head"><h3>${esc(b.name)}</h3>${reviewMark(g)}`
+    + (has ? `<a class="pill ${ok ? 'neutral' : 'warn'}" href="#accounts/areas">${t('anteil_0', pctText(b.share))}</a>` : `<a class="pill warn" href="#accounts/areas">${t('anteil_fehlt')}</a>`) + hq('h_co_anteil')
+    + `<span class="r-target small muted">${g.participation ? '→ ' + esc(refName(g.participation)) : ''}</span><span class="r-pv small"></span></summary>`
     + row(t('co_beteiligung'), 'h_co_bet', `${acctSel('c-bet', g.participation, betCandidate(bid), t('keine_2'))}<div class="pv small" data-pv="b" data-ex="accounts.rules.companies.preview"></div>`)
     + row(t('co_takt'), 'h_co_takt', `<select class="c-takt"><option value="daily" ${g.cycle !== 'monthly' ? 'selected' : ''}>${t('takt_taeglich')}</option><option value="monthly" ${g.cycle === 'monthly' ? 'selected' : ''}>${t('takt_monatlich')}</option></select><div class="small muted c-takt-tip">${taktTip(g.cycle)}</div>`)
     + row(t('co_rueck'), 'h_co_rueck', backField(g.retroactive_from))
     + row(t('co_schwelle'), 'h_co_schwelle', `<div class="row tight"><input type="number" step="0.01" min="0.01" class="c-sw" value="${g.threshold ?? 0.01}" style="width:110px"> €</div>`)
     + row(t('gegenpartei'), 'h_co_gp', `<input type="text" class="c-gp" value="${esc(g.counterparty || '')}" placeholder="${esc(b.name)}">`)
-    + `</div>`;
+    + `</details>`;
 }
 // what a rule would book, behind its count: a click opens it in the side panel (with the way to approve it)
 const RPV = {list: []};
@@ -8021,6 +8026,8 @@ function rulesPreviewShow(rp, r) {
     if (p.open) h += ` · ${pvOpen(p, p.open)}`;
     if ((p.unknown || []).length) h += ` · <span class="pv-unk">${t('monate_unbekannt_0', p.unknown.join(', '))}</span>`;
     el.innerHTML = h;
+    const head = $('summary .r-pv', card);          // ... and folded, in its head as a loan's: up to date or what is open
+    if (head) head.innerHTML = p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`;
   }
   showFindings($('#rules-warn', rp), (r.warnings || []).map(w => ({severity: 'warning', text: w})));
 }
@@ -10334,6 +10341,7 @@ function bind(main) {
       if (!e.target.closest('.rule, .co-card, #mirrors')) return;
       if (e.target.classList.contains('f-modell')) e.target.closest('.form').classList.toggle('no-zins', !e.target.value);
       if (e.target.classList.contains('c-takt')) $('.c-takt-tip', e.target.closest('.co-card')).textContent = taktTip(e.target.value);
+      if (e.target.classList.contains('c-bet')) $('summary .r-target', e.target.closest('.co-card')).textContent = e.target.value ? '→ ' + refName(e.target.value) : '';
       if (e.target.classList.contains('c-rmode')) { const f = $('.c-ab', e.target.closest('.co-card, .gk-row')); f.classList.toggle('hidden', e.target.value !== 'date'); if (e.target.value === 'date') { if (!f.value) f.value = isoToday(); f.focus(); } }
       const gk = e.target.closest('.gk-row');
       if (gk) gk.classList.remove('invalid');

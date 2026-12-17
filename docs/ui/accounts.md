@@ -270,8 +270,9 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 
 ### accounts.rules.companies — Beteiligungen
 One card per area with a legal form other than "Privatperson". It keeps the user's participation account at share × value of the company; Kontor
-books only the difference to the balance in MoneyMoney. Head: the company's name and a pill "Anteil 49 %" (from Bereiche; "Anteil
-fehlt": nothing is valued).
+books only the difference to the balance in MoneyMoney. Each card folds like a loan's row (folded at first; kept open or folded
+when the page is drawn anew). Head: the company's name, a pill "Anteil 49 %" (from Bereiche; "Anteil fehlt": nothing is valued),
+"→ <Beteiligungskonto>", then its state – "✓ aktuell" or "N Buchungen offen" (a click lists them). Unfolded:
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).
 - **Buchungshäufigkeit**: täglich (the difference at every sync, dated today) or monatlich (one booking at each month-end); a hint
   says which fits "Vollautomatisch buchen".
