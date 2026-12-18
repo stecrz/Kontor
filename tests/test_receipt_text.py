@@ -401,5 +401,341 @@ class Recognition(unittest.TestCase):
                 self.assertEqual(run.call_args[0][0][-1], "pictures")
 
 
+
+# What kind of paper a receipt is, and the day it was written (invoice_hint) -- a proposal only, entered by the user's click
+INVOICE_TITLES = ["Rechnung", "RECHNUNG", "Schlussrechnung", "Abschlagsrechnung", "Beitragsrechnung", "Nebenkostenabrechnung",
+                  "Heizkostenabrechnung", "Grundsteuerbescheid", "Bescheid über Abwassergebühren", "Quittung", "Kassenbon", "Invoice", "Gutschrift"]
+PAPER_TITLES = ["Mietvertrag", "Darlehensvertrag", "Vereinbarung über Nebenkosten", "Versicherungsschein", "Kontoauszug", "Angebot",
+                "Kostenvoranschlag", "Exposé", "Protokoll der Eigentümerversammlung", "Wichtige Informationen", "Contract"]
+MONTHS_DE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def written(d, rnd) -> str:
+    """A day as receipts write it."""
+    return rnd.choice(["%02d.%02d.%d" % (d.day, d.month, d.year), "%d.%d.%d" % (d.day, d.month, d.year), "%02d.%02d.%02d" % (d.day, d.month, d.year % 100),
+                       d.isoformat(), "%d. %s %d" % (d.day, MONTHS_DE[d.month - 1], d.year), "%s %d, %d" % (MONTHS_EN[d.month - 1], d.day, d.year)])
+
+
+class InvoiceHint(unittest.TestCase):
+    def test_kind_from_the_title(self):
+        for title in INVOICE_TITLES:
+            self.assertEqual(R.invoice_hint("Muster GmbH\nMusterweg 1\n%s Nr. 17\nSumme 10,00" % title)["kind"], "invoice", title)
+        for title in PAPER_TITLES:
+            self.assertEqual(R.invoice_hint("Muster GmbH\n%s\nDie Miete wird ohne Rechnung gezahlt.\nSumme 10,00" % title)["kind"], "document", title)
+        # a word that only begins like one (Vertragsnummer, Berechnung) names nothing; the title below it does
+        self.assertEqual(R.invoice_hint("Versicherung AG\nVertragsnummer 4711\nBeitragsrechnung 2026\nBeitrag 401,17")["kind"], "invoice")
+        self.assertEqual(R.invoice_hint("Berechnung der Zinsen\nZeitraum 01.01.2026 bis 31.12.2026")["kind"], "")
+        # a paper named above an invoice's title is only a reference: the title starting its line wins (in doubt an invoice --
+        # a paper taken for one stays in the list; an invoice taken for a paper would vanish from it)
+        for text in ["Versicherung AG\nVersicherungsschein-Nr. 123\nBeitragsrechnung 2026", "Vertrag 4711\nBeitragsrechnung",
+                     "Mietvertrag vom 01.01.2020\nNebenkostenabrechnung 2025", "unser Angebot Nr. 88\nRechnung Nr. 17", "Policy number 55\nInvoice",
+                     "Ihr Vertrag: 4711\nIhre Rechnung Nr. 5", "Kundennummer 4711\nAngebot vom 01.02.2026\n- Gutschrift -"]:
+            self.assertEqual(R.invoice_hint(text)["kind"], "invoice", text)
+        # ... but not such a word inside a sentence, behind a number, or on a line with an amount (a statement's entries)
+        for text in ["Mietvertrag\nDie Miete wird ohne Rechnung gezahlt.", "Mietvertrag\n§ 4 Abrechnung der Nebenkosten",
+                     "Kontoauszug Nr. 3\nGutschrift Muster GmbH 1.000,00", "Depotauszug\nGutschrift 12,50 EUR", "Angebot\n4. Rechnung nach Abnahme"]:
+            self.assertEqual(R.invoice_hint(text)["kind"], "document", text)
+        # no title: an invoice where it names one and has a total, a document where it names only a paper
+        body = "\n".join(["Muster GmbH"] * 16)
+        self.assertEqual(R.invoice_hint(body + "\nRechnungsnummer 17\nGesamtbetrag 119,00 EUR")["kind"], "invoice")
+        self.assertEqual(R.invoice_hint(body + "\nRechnungsnummer 17")["kind"], "")
+        self.assertEqual(R.invoice_hint(body + "\nAnlage zum Mietvertrag")["kind"], "document")
+        self.assertEqual(R.invoice_hint("")["kind"], "")
+        self.assertEqual(R.invoice_hint(RECEIPT), {"kind": "invoice", "date": "2026-10-03"})       # (the only date it has)
+
+    def test_the_invoice_date(self):
+        h = lambda text: R.invoice_hint(text)["date"]
+        self.assertEqual(h("Rechnung\nLieferdatum: 28.09.2026\nRechnungsdatum: 03.10.2026\nFälligkeitsdatum 17.10.2026"), "2026-10-03")
+        self.assertEqual(h("Rechnung\nRechnungs-Datum 3.10.26\nZahlbar bis 17.10.2026"), "2026-10-03")
+        self.assertEqual(h("INVOICE\nDue date: 2026-10-17\nInvoice date: October 3, 2026"), "2026-10-03")
+        self.assertEqual(h("Rechnung Nr. 5\nRechnungsdatum\n03.10.2026\nLeistung 01.09.2026"), "2026-10-03")          # (a table read by columns)
+        self.assertEqual(h("Grundsteuerbescheid\nDatum\n15.02.2026\nFällig am 15.05.2026"), "2026-02-15")
+        self.assertEqual(h("Datum Ihres Schreibens 01.09.2026\nRechnung\nDatum: 04.09.2026"), "2026-09-04")
+        self.assertEqual(h("Rechnung\nDatum: 04.09.2026\nRechnungsdatum: 05.09.2026"), "2026-09-05")       # the invoice date before a plain one
+        self.assertEqual(h("Rechnung\nDue date 2026-10-17\nLeistungsdatum 01.10.2026\nZahlbar bis 17.10.2026"), "")            # none named
+        self.assertEqual(h("Rechnung\nRechnungsdatum 03.10.2026\nRechnungsdatum 04.10.2026"), "")         # two named: rather none
+        self.assertEqual(h("Rechnung\nZeitraum 01.01.2026 bis 31.12.2026"), "")
+        self.assertEqual(h("Kassenbon\n12.03.2026 14:31\nSumme 23,40"), "2026-03-12")                       # the only one
+        self.assertEqual(h("Rechnung\nRechnungsdatum: 31.02.2026"), "")                                    # no such day
+        self.assertEqual(h("Rechnung\nRechnungsdatum: 03.10.1985"), "")                                    # (too old: as read_fields)
+        self.assertEqual(h("Rechnung\nRechnungsdatum vom 01.03.2026"), "2026-03-01")
+        self.assertEqual(h("Rechnung\nBerlin, den 01.03.2026"), "2026-03-01")                              # (the only one, nothing else told)
+        # a date further on than right behind the word, or in another column, names nothing; nor one where another day is told
+        for text in ["Berlin, 01.03.2026\nRechnung\nZahlbar innerhalb von 14 Tagen nach Rechnungsdatum bis zum 15.03.2026",
+                     "Rechnung\nLeistungsdatum Rechnungsdatum Kundennummer\n28.02.2026 01.03.2026 4711",
+                     "Rechnung\nKundennummer Lieferdatum Datum\n4711 20.02.2026 01.03.2026",
+                     "Rechnung\nDatum der Bestellung: 20.02.2026", "Rechnung\nDatum der Leistungserbringung: 15.02.2026",
+                     "Invoice\nDate of delivery: 2026-02-20", "Rechnung\nRechnungsdatum siehe unten\n01.03.2026\nLieferung 28.02.2026",
+                     "Rechnung\nLieferdatum: 20.02.2026", "Rechnung\nFällig am 15.03.2026", "Rechnung\nZahlbar bis 15.03.2026",
+                     "Rechnung\nIhr Auftrag vom 10.02.2026", "Rechnung\nDer Betrag wird am 15.03.2026 per Lastschrift eingezogen.",
+                     "Rechnung\nBitte überweisen Sie bis 15.03.2026.", "Mietvertrag vom 01.01.2020\nNebenkostenabrechnung 2025",
+                     "Invoice\nPayment due 2026-03-15", "Rechnung\nGültig bis 31.03.2026"]:
+            self.assertEqual(h(text), "", text)
+
+    def test_random_receipt_hints(self):
+        """Random invoices and papers -- a letterhead, a title, lines with other days (delivery, due, period), the invoice date
+        named in one of many ways or not at all, written in any of the usual ways: the kind is the title's; the day is the
+        invoice date where one is named, else the only date the paper has -- and never another (several: none)."""
+        import random
+        import fixtures as F
+        from datetime import date, timedelta
+        for seed in F.fuzz_seeds("Rechnungsdatum aus dem Beleg"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                invoice = rnd.random() < 0.6
+                lines = rnd.sample(["Muster Bau GmbH", "Hausverwaltung Beispiel", "Musterweg 12", "12345 Beispielstadt", "Tel. 0123 456789",
+                                    "www.beispiel.invalid", "Herrn Max Muster"], rnd.randrange(0, 6))
+                truth = date(2020, 1, 1) + timedelta(days=rnd.randrange(0, 2500))
+                day = lambda: truth + timedelta(days=rnd.choice([-1, 1]) * rnd.randrange(1, 60))
+                others = []
+                if rnd.random() < 0.3:           # a reference to another paper above the title (only a reference: the title counts)
+                    ref = rnd.choice(["Versicherungsschein-Nr. %d" % rnd.randrange(1, 9999), "Vertrag %d" % rnd.randrange(1, 9999), "unser Angebot Nr. 88",
+                                      "Policy number 55", "Mietvertrag vom %s", "Ihr Auftrag vom %s"])
+                    if "%s" in ref:
+                        others.append(day())
+                        ref = ref % written(others[-1], rnd)
+                    lines.append(ref)
+                lines.append(rnd.choice(INVOICE_TITLES if invoice else PAPER_TITLES) + rnd.choice(["", " Nr. %d" % rnd.randrange(1, 99999), " 2026"]))
+                top = len(lines)
+                for _ in range(rnd.randrange(0, 4)):
+                    others.append(day())
+                    lines.append(rnd.choice(["Lieferdatum: %s", "Leistungsdatum %s", "Fälligkeitsdatum: %s", "Zahlbar bis %s", "Due date: %s",
+                                             "Leistungszeitraum ab %s", "Vertragsbeginn %s", "Datum der Bestellung: %s", "Datum der Leistungserbringung: %s",
+                                             "Date of delivery: %s", "Zahlbar innerhalb von 14 Tagen nach Rechnungsdatum bis zum %s",
+                                             "Der Betrag wird am %s abgebucht.", "Ihr Auftrag vom %s"]) % written(others[-1], rnd))
+                lines.insert(rnd.randrange(top, len(lines) + 1), rnd.choice(["Schrauben 12,99 €", "Miete 900,00", "Kundennummer 4711"]))
+                named = rnd.choice(["Rechnungsdatum: %s", "Rechnungsdatum %s", "Rechnungs-Datum: %s", "Belegdatum %s", "Invoice date: %s",
+                                    "Ausstellungsdatum: %s", "Rechnungsdatum\n%s", "Datum: %s", "Datum\n%s", "Rechnungsdatum vom %s", None, None])
+                if named:
+                    lines.insert(rnd.randrange(top, len(lines) + 1), named % written(truth, rnd))
+                elif rnd.random() < 0.5:         # a header read by columns: the invoice date not first -- it names nothing
+                    others.append(day())
+                    lines.insert(rnd.randrange(top, len(lines) + 1), rnd.choice(["Leistungsdatum Rechnungsdatum Kundennummer\n%s %s 4711",
+                                                                                 "Lieferdatum Datum\n%s %s"]) % (written(others[-1], rnd), written(truth, rnd)))
+                elif rnd.random() < 0.5:         # the place and day of the letter, and nothing else of a day on its line
+                    lines.insert(rnd.randrange(top - 1, len(lines) + 1), "Beispielstadt, den %s" % written(truth, rnd))
+                    named = "only"
+                if rnd.random() < 0.5:
+                    lines.append(rnd.choice(["Summe 119,00 EUR", "Gesamtbetrag 1.190,00 €", "Total 45.50"]))
+                text = "\n".join(lines)
+                got = R.invoice_hint(text)
+                self.assertEqual(got["kind"], "invoice" if invoice else "document", text)
+                # the day named, else the only day, in a line telling of nothing else -- a delivery's, a due day, an order's never
+                want = truth if named and (named != "only" or not others) else None
+                self.assertEqual(got["date"], want.isoformat() if want else "", text)
+
+
+
+class _Store:
+    """The encrypted store, as far as the receipts use it: named files, each a copy (as written to disk and read back)."""
+    def __init__(self, d):
+        self.data_dir, self._d = d, {}
+
+    def load(self, name, default=None):
+        import copy
+        return copy.deepcopy(self._d.get(name, default))
+
+    def save(self, name, obj):
+        import copy
+        self._d[name] = copy.deepcopy(obj)
+
+
+class ReceiptKindAndDate(unittest.TestCase):
+    """A receipt's kind (invoice, document) and invoice date: yours, checked; what its text proposes, read once in the background
+    (read_hints) and kept apart from the index -- only the proposal, for the file it was read from."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        from receipts import Belege
+        self.base = tempfile.mkdtemp(prefix="kontor-rk-")
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.store = _Store(os.path.join(self.base, "data"))
+        self.bl = lambda: Belege(self.store, {"receipts": {"folder": os.path.join(self.base, "Belege")}})
+        self.tx = lambda i: {"id": i, "date": "2026-03-%02d" % i, "amount": -10.0 * i, "name": "Firma %d" % i, "account": "a", "entity": "e"}
+
+    def add(self, i, name="Rechnung.pdf", data=None):
+        return self.bl().add_bytes(self.tx(i) if i else None, name, data or ("%%PDF-1.4 %d" % i).encode())
+
+    def test_yours_checked(self):
+        import receipts
+        e = self.add(1)
+        self.assertEqual(receipts.kind_of(e), "invoice")                       # of a transaction, without anything else: an invoice
+        self.assertEqual(receipts.kind_of(self.add(0, "Info.pdf")), "document")
+        bl = self.bl()
+        bl.update(e["id"], kind="document", invoice_date="2026-02-27")
+        got = self.bl()._one(e["id"])
+        self.assertEqual((got["kind"], got["invoice_date"], receipts.kind_of(got)), ("document", "2026-02-27", "document"))
+        for bad in ({"kind": "Rechnung"}, {"kind": 1}, {"invoice_date": "27.02.2026"}, {"invoice_date": "2026-02-30"}, {"invoice_date": "1989-12-31"},
+                    {"invoice_date": "2099-01-01"}, {"invoice_date": 20260227}, {"kind": "invoice", "invoice_date": "x"}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.bl().update(e["id"], **bad)
+            self.assertEqual({k: self.bl()._one(e["id"]).get(k) for k in ("kind", "invoice_date")}, {"kind": "document", "invoice_date": "2026-02-27"}, bad)
+        self.bl().update(e["id"], kind="", invoice_date="")                   # back to the proposal, no date
+        got = self.bl()._one(e["id"])
+        self.assertNotIn("kind", got); self.assertNotIn("invoice_date", got)
+        self.assertEqual(receipts.kind_of(got, {"kind": "document", "date": ""}), "document")
+        self.assertEqual(receipts.kind_of(dict(got, kind="invoice"), {"kind": "document", "date": ""}), "invoice")
+
+    def test_several_at_once_or_none(self):
+        a, b = self.add(1), self.add(2, data=b"%PDF-1.4 other")
+        with self.assertRaises(ValueError):
+            self.bl().update_many([{"id": a["id"], "invoice_date": "2026-03-01"}, {"id": b["id"], "invoice_date": "nope"}])
+        with self.assertRaises(ValueError):
+            self.bl().update_many([{"id": a["id"], "invoice_date": "2026-03-01"}, {"id": "unknown", "invoice_date": "2026-03-01"}])
+        with self.assertRaises(ValueError):
+            self.bl().update_many({"id": a["id"]})
+        self.assertNotIn("invoice_date", self.bl()._one(a["id"]))
+        self.assertEqual(self.bl().update_many([{"id": a["id"], "invoice_date": "2026-03-01", "note": "x", "tx_id": 9},
+                                                {"id": b["id"], "kind": "document"}]), 2)
+        got = {e["id"]: e for e in self.bl().entries()}
+        self.assertEqual((got[a["id"]]["invoice_date"], got[a["id"]]["tx_id"], got[a["id"]].get("note")), ("2026-03-01", 1, ""))      # (only kind and date)
+        self.assertEqual(got[b["id"]]["kind"], "document")
+        # "Vorschläge übernehmen" (was: the date the user saw): one entered meanwhile on another device is kept, the rest set
+        c = self.add(3, data=b"%PDF-1.4 third")
+        self.assertEqual(self.bl().update_many([{"id": a["id"], "invoice_date": "2026-02-01", "was": ""}, {"id": c["id"], "invoice_date": "2026-02-02", "was": ""}]), 1)
+        got = {e["id"]: e for e in self.bl().entries()}
+        self.assertEqual((got[a["id"]]["invoice_date"], got[c["id"]]["invoice_date"]), ("2026-03-01", "2026-02-02"))
+        self.assertEqual(self.bl().update_many([{"id": a["id"], "invoice_date": "2026-02-01", "was": "2026-03-01"}]), 1)
+        for bad in (5, None, ["x"]):
+            with self.assertRaises(ValueError):
+                self.bl().update_many([{"id": a["id"], "invoice_date": "2026-01-01", "was": bad}])
+        self.assertEqual(self.bl()._one(a["id"])["invoice_date"], "2026-02-01")
+
+    def test_removed_while_read(self):
+        """A receipt removed while its text is read: no proposal is kept for it."""
+        import receipts
+        a, b = self.add(1), self.add(2)
+
+        def reader(data):
+            if data.endswith(b"1"):
+                self.bl().remove(a["id"], delete_file=False)
+            return "Rechnung\nDatum: 01.03.2026"
+        self.assertEqual(self.bl().read_hints(reader), 2)
+        self.assertEqual(set(self.store._d[receipts.HINTS]["by_id"]), {b["id"]})
+
+    def test_read_once_in_the_background(self):
+        import receipts
+        texts = {b"%PDF-1.4 1": "Rechnung\nRechnungsdatum 01.03.2026\nSumme 10,00", b"%PDF-1.4 2": "Mietvertrag\nBeginn 01.01.2024\nEnde 31.12.2026"}
+        read = []
+
+        def reader(data):
+            read.append(data)
+            if data == b"broken":
+                raise R.TextFailed("x")
+            return texts.get(data, "")
+        a, b = self.add(1), self.add(2)
+        c = self.add(3, "Tabelle.xlsx", b"PK xlsx")                          # not what the reader reads: never read, nothing waits
+        self.assertEqual([e["id"] for e in self.bl().unread()], [a["id"], b["id"]])
+        self.assertEqual(self.bl().read_hints(reader), 2)
+        self.assertEqual(self.bl().hints(), {a["id"]: {"kind": "invoice", "date": "2026-03-01"}, b["id"]: {"kind": "document", "date": ""}})
+        self.assertEqual(self.bl().unread(), []); self.assertEqual(self.bl().read_hints(reader), 0); self.assertEqual(len(read), 2)
+        self.assertNotIn(c["id"], self.bl().hints())
+        # only the proposal is kept -- never the text; the index itself is not touched
+        self.assertNotIn("Rechnungsdatum", str(self.store._d[receipts.HINTS])); self.assertNotIn("hint", str(self.store._d["receipts.json"]))
+        # yours counts over the proposal; a proposed date is never entered by itself
+        e = self.bl()._one(a["id"])
+        self.assertNotIn("invoice_date", e); self.assertEqual(receipts.kind_of(self.bl()._one(b["id"]), self.bl().hints()[b["id"]]), "document")
+        # a file the reader fails on (too long while the Mac was busy, its error -- maybe not the file's fault): proposes nothing
+        # yet and is not counted as waiting; read again on another day, at most TRIES times, then given up (it proposes nothing)
+        from datetime import date, timedelta
+        d, day = self.add(4, data=b"broken"), date(2026, 3, 10)
+        self.assertEqual(self.bl().read_hints(reader, day), 1); self.assertNotIn(d["id"], self.bl().hints())
+        self.assertEqual(self.bl().to_read(day), []); self.assertEqual(self.bl().read_hints(reader, day), 0)          # (not again that day)
+        for k in range(1, receipts.TRIES):
+            self.assertEqual([e["id"] for e in self.bl().to_read(day + timedelta(days=k))], [d["id"]], k)
+            self.assertEqual(self.bl().read_hints(reader, day + timedelta(days=k)), 1)
+        self.assertEqual(self.bl().unread(day + timedelta(days=30)), []); self.assertNotIn(d["id"], self.bl().hints())
+        self.assertEqual(read.count(b"broken"), receipts.TRIES)
+        # ... one that fails once and reads the next day: proposes then
+        flaky = self.add(9, data=b"flaky")
+        texts[b"flaky"] = "Quittung\nDatum: 02.03.2026"
+        fails = [1]
+
+        def once(data):
+            if data == b"flaky" and fails:
+                fails.pop()
+                raise R.TextFailed("busy")
+            return reader(data)
+        self.bl().read_hints(once, day); self.assertNotIn(flaky["id"], self.bl().hints())
+        self.bl().read_hints(once, day + timedelta(days=1)); self.assertEqual(self.bl().hints()[flaky["id"]], {"kind": "invoice", "date": "2026-03-02"})
+        # no reader here: stops, the rest waits for the next time
+        f, g = self.add(5), self.add(6)
+
+        def none_here(data):
+            raise R.TextUnavailable("not a Mac")
+        self.assertEqual(self.bl().read_hints(none_here), 0); self.assertEqual({e["id"] for e in self.bl().unread()}, {f["id"], g["id"]})
+        # a file not there now (iCloud, not loaded): left for the next time -- and not counted as waiting meanwhile (to_read)
+        os.remove(self.bl().full_path(f))
+        self.assertEqual([e["id"] for e in self.bl().to_read()], [g["id"]])
+        self.assertEqual(self.bl().read_hints(reader), 1); self.assertEqual([e["id"] for e in self.bl().unread()], [f["id"]])
+        self.assertEqual(self.bl().to_read(), [])
+        # another file for the same receipt: read anew; a receipt removed: its proposal goes with the next reading
+        bl = self.bl(); bl.update(b["id"], name="neu"); bl._one(b["id"])["path"] = self.bl()._one(a["id"])["path"]; bl._save()
+        self.assertNotIn(b["id"], self.bl().hints())
+        self.bl().remove(g["id"], delete_file=True)
+        self.bl().read_hints(reader)
+        self.assertIn(b["id"], self.bl().hints()); self.assertNotIn(g["id"], self.store._d[receipts.HINTS]["by_id"])
+        # one reading at a time
+        with receipts._READING:
+            self.add(7); self.assertEqual(self.bl().read_hints(reader), 0)
+
+    def test_random_receipt_edits(self):
+        """Random runs of receipts added, removed, their kind and invoice date set -- one by one or several at once, right or
+        wrong -- and read in between: a wrong change changes nothing; every kind and date stays one Kontor knows; a proposal
+        only for a receipt there, for its file."""
+        import random
+        import receipts
+        import fixtures as F
+        from datetime import date, timedelta
+        for seed in F.fuzz_seeds("Belegart und Rechnungsdatum"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                self.store._d.clear()
+                n = 0
+                for _ in range(rnd.randrange(5, 30)):
+                    ids = [e["id"] for e in self.bl().entries()]
+                    act = rnd.choice(["add", "add", "one", "one", "many", "remove", "read"]) if ids else "add"
+                    before = self.store.load("receipts.json")
+                    value = lambda: rnd.choice([{"kind": rnd.choice(["invoice", "document", "", "Rechnung", None])},
+                                                {"invoice_date": rnd.choice(["2026-03-0%d" % rnd.randrange(1, 9), "", "2026-13-01", "03.10.2026", None, 5])},
+                                                {"kind": rnd.choice(["invoice", "document"]), "invoice_date": rnd.choice(["2025-12-31", "x"])}])
+                    try:
+                        if act == "add":
+                            n += 1
+                            self.add(rnd.choice([0, n]), rnd.choice(["R.pdf", "Foto.jpg", "Liste.csv"]), ("%%PDF %d" % rnd.randrange(4)).encode())
+                        elif act == "one":
+                            self.bl().update(rnd.choice(ids + ["weg"]), **value())
+                        elif act == "many":
+                            items = [dict(value(), id=rnd.choice(ids + ["weg"] * (rnd.random() < 0.2)), **({"was": rnd.choice(["", "2026-03-01", 7])} if rnd.random() < 0.3 else {}))
+                                     for _ in range(rnd.randrange(1, 4))]
+                            self.bl().update_many(items)
+                            for it in items:                    # one entered meanwhile: kept
+                                was = next((x.get("invoice_date", "") for x in before["entry_list"] if x["id"] == it["id"]), None)
+                                if "was" in it and was != it["was"] and not any(o is not it and o["id"] == it["id"] for o in items):
+                                    self.assertEqual(self.bl()._one(it["id"]).get("invoice_date", ""), was, it)
+                        elif act == "remove":
+                            self.bl().remove(rnd.choice(ids), delete_file=rnd.random() < 0.5)
+                        else:
+                            def reader(data):
+                                if rnd.random() < 0.2:
+                                    raise R.TextFailed("busy")
+                                return rnd.choice(["Rechnung\nDatum 01.02.2026", "Mietvertrag", "", "Kassenbon 03.03.2026"])
+                            self.bl().read_hints(reader, date(2026, 3, 1) + timedelta(days=rnd.randrange(6)))
+                    except ValueError:
+                        self.assertEqual(self.store.load("receipts.json"), before, act)          # wrong: nothing changed
+                    for e in self.bl().entries():
+                        self.assertIn(e.get("kind", "invoice"), receipts.KINDS, e)
+                        if "invoice_date" in e:
+                            self.assertEqual(receipts.invoice_day(e["invoice_date"]), e["invoice_date"])
+                        self.assertIn(receipts.kind_of(e, self.bl().hints().get(e["id"])), receipts.KINDS)
+                    there = {e["id"]: e["path"] for e in self.bl().entries()}
+                    for k, h in self.bl().hints().items():
+                        self.assertIn(k, there); self.assertIn(h["kind"], ("",) + receipts.KINDS); self.assertIn(h["date"], ("", "2026-02-01", "2026-03-03"))
+                    for k, v in ((self.store.load(receipts.HINTS) or {}).get("by_id") or {}).items():         # a failed one: at most TRIES times
+                        self.assertLessEqual(int(v.get("failed") or 0), receipts.TRIES, v)
+
+
 if __name__ == "__main__":
     unittest.main()

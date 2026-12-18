@@ -70,7 +70,7 @@ import demo
 import devices as devices_mod
 import qr
 import webauthn
-from receipts import Belege, file_status, own_ids, pattern_problem
+from receipts import Belege, HINTS as RECEIPT_HINTS, KINDS as RECEIPT_KINDS, file_status, invoice_day, own_ids, pattern_problem, reads_here
 import receipt_text
 import doc_links
 from mm_bridge import Bridge, MoneyMoneyError, MoneyMoneyLocked, MoneyMoneyNotPermitted, MoneyMoneyNotRunning, is_running
@@ -574,6 +574,7 @@ def assistant_file_receipt(app: "App", data: bytes, name: str, tid: Optional[int
         raise ValueError(str(ex))
     log.info("Receipt %s after the user's click on the assistant's card (%d KB)", "linked to the same file in the folder" if e.get("same") else "stored",
              len(data) // 1024)
+    app.read_receipts_later()
     return dict(e)
 
 
@@ -923,8 +924,8 @@ CORE_DOCS = ("config.json", "state.json", "auth.json")      # read at every sign
 # anew closed: no devices, "Nur mit Face ID" on; gone, the password alone would do from elsewhere) and the keys and counts of
 # the internet search (web_search.py: while it does not read, nothing goes out -- gone, the counts would start at 0)
 OWN_DAMAGE = frozenset((devices_mod.DEVICES_FILE, web_search.WEB_FILE))
-# what Kontor builds anew by itself (from MoneyMoney, the notes): set aside without a note on the page -- nothing to restore
-REBUILT = re.compile(r"(?:dataset|transactions|cf-ids)\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
+# what Kontor builds anew by itself (from MoneyMoney, the notes, the receipts' text): set aside without a note on the page -- nothing to restore
+REBUILT = re.compile(r"(?:dataset|transactions|cf-ids|receipt-hints)\.json|moneymoney-ledger\.bin|memory-(?:vectors|help|tx)-\d+\.json")
 TID_RE = re.compile(r"[0-9a-f]{32}")          # the id of the sign-in page's Touch ID request (random, made by the page)
 TID_LOCK = threading.Lock()
 SETUP_LOCK = threading.Lock()                        # the first password is set once: a second click meanwhile waits for nothing
@@ -3353,6 +3354,26 @@ class App:
             log.info("%d waiting categor(y/ies) written to MoneyMoney", len(out["written"]))
         if changed or forget:                             # (what was only written changes no figure: it counted already)
             self.request_rebuild("categories filled in")
+
+    def read_receipts_later(self) -> None:
+        """Reads in the background what the text of each receipt not read yet proposes -- its kind and invoice date
+        (Belege.read_hints) -- with the receipt reader on this Mac (receipt_text: in its sandbox, nothing goes out); only the
+        proposal is kept, never the text. Never in the demo (its receipts are made up) and only with the data open."""
+        if self.DEMO or not self.store.is_open or not reads_here():
+            return
+        bl = Belege(self.store, self.config)
+        if bl.reading_now() or not bl.to_read():         # (one reading at a time; none while nothing is here to read)
+            return
+        read = {"text": lambda data: receipt_text.text_of(data, self.store.data_dir)["text"]}
+
+        def run() -> None:
+            try:
+                n = bl.read_hints(read["text"])
+                if n:
+                    log.info("Receipts read for their kind and invoice date: %d", n)
+            except Exception as e:                   # (locked meanwhile, the folder gone): the rest the next time
+                log.info("Receipts not read for their kind and invoice date: %s", type(e).__name__)
+        threading.Thread(target=run, name="receipt-hints", daemon=True).start()
 
     def umsatzliste(self) -> list:
         """Kompakte Umsatzliste des aktuellen Berichts (schreibgeschuetzt): aus dem Speicher, sonst aus transactions.json."""
@@ -5815,8 +5836,12 @@ def make_handler(app: App):
                 return self._json(200, got) if got else self._json(404, {"error": tr("s_umsatz_weg")})
             if path == "/api/receipts":
                 bl = Belege(app.store, app.config)
-                return self._json(200, {"entry_list": [dict(e, status=file_status(bl.full_path(e))) if e.get("external") else e for e in reversed(bl.entries())],
-                                        "missing": bl.check(), "folder": "" if app.DEMO else bl.folder, "files": bl.listing() if q.get("files") == "1" else []})
+                hints, waiting = bl.hints(), (len(bl.to_read()) if reads_here() and not app.DEMO else 0)
+                app.read_receipts_later()                    # (what their text proposes: read in the background, there the next time)
+                return self._json(200, {"entry_list": [dict(e, **({"status": file_status(bl.full_path(e))} if e.get("external") else {}),
+                                                            **({"hint": hints[e["id"]]} if e.get("id") in hints else {})) for e in reversed(bl.entries())],
+                                        "missing": bl.check(), "folder": "" if app.DEMO else bl.folder, "files": bl.listing() if q.get("files") == "1" else [],
+                                        "reading": waiting})
             if path == "/api/receipts/file":
                 bl = Belege(app.store, app.config)
                 e = next((x for x in bl.entries() if x["id"] == q.get("id")), None)
@@ -7093,7 +7118,7 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
                 if self._wrong_password(body.get("password")):
                     return
-                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", "moneymoney-ledger.bin", "mm-history.json"]
+                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json"]
                 if body.get("with_password"):
                     dateien.append("auth.json")
                 for name in dateien:
@@ -7260,6 +7285,7 @@ def make_handler(app: App):
                 # linked in Kontor only -- a receipt's path is never written into MoneyMoney (decided 22.11.2026)
                 log.info("Receipt %s (%d KB)%s", "linked to the same file in the folder" if got[0].get("same") else "stored", len(data) // 1024,
                          ", linked to %d transactions" % len(got) if len(got) > 1 else "")
+                app.read_receipts_later()
                 return self._json(200, {"ok": True, "entry": got[0], **({"entries": got} if txs is not None else {})})
             if path == "/api/receipts/link":
                 if body.get("external") and not local:            # a file outside the receipts folder: only chosen at the Mac
@@ -7278,7 +7304,9 @@ def make_handler(app: App):
                 ok = bl.remove(str(body.get("id") or ""), bool(body.get("delete_file")))
                 return self._json(200, {"ok": ok})
             if path == "/api/receipts/update":
-                fields = {k: v for k, v in body.items() if k in ("note", "name", "date", "amount")}
+                if "items" in body:                      # several at once: their kind and invoice date (the tax page's proposals taken)
+                    return self._json(200, {"ok": True, "changed": bl.update_many(body.get("items"))})
+                fields = {k: v for k, v in body.items() if k in ("note", "name", "date", "amount", "kind", "invoice_date")}
                 if "tx_id" in body:
                     t = tx_of(body)
                     fields.update({"tx_id": t["id"], "account": t["account"], "entity": t["entity"]} if t else {"tx_id": None})
@@ -8120,9 +8148,18 @@ def _receipts_form(d: Any) -> bool:
         if not isinstance(e, dict) or not (isinstance(e.get("id"), str) and e["id"]) or not (isinstance(e.get("path"), str) and e["path"]) \
                 or not (e.get("tx_id") is None or (isinstance(e["tx_id"], int) and not isinstance(e["tx_id"], bool))) \
                 or not all(_opt(e.get(k), str) for k in ("account", "entity", "date", "name", "note", "original", "added")) \
-                or not all(e.get(k) is None or _is_num(e[k]) for k in ("amount", "size_bytes")) or not _opt(e.get("external"), bool):
+                or not all(e.get(k) is None or _is_num(e[k]) for k in ("amount", "size_bytes")) or not _opt(e.get("external"), bool) \
+                or e.get("kind") not in (None,) + RECEIPT_KINDS or not (e.get("invoice_date") is None or _invoice_day_ok(e["invoice_date"])):
             return False
     return True
+
+
+def _invoice_day_ok(v: Any) -> bool:
+    """A receipt's invoice date as Kontor enters it (receipts.invoice_day) -- not one put past it into a backup."""
+    try:
+        return bool(invoice_day(v))
+    except ValueError:
+        return False
 
 
 def _per_day_of(v: Any) -> bool:

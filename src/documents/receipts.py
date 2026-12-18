@@ -4,6 +4,12 @@ They are plain files in the receipts folder (by default ~/Documents/Kontor-Beleg
 default "{year}"), named "YYYY-MM-DD_amount_name_id.ext". The index (which file belongs to which transaction) lies
 encrypted in the data folder (receipts.json). Should the index be lost, the files stay -- the id in a file's name tells
 which entry it was.
+
+For the tax each receipt has a kind -- an invoice (it proves a payment) or a document (a contract, information) -- and may have
+the day the invoice was written: both yours to set (update), both proposed from the receipt's text (read_hints: read once in the
+background by the receipt reader on this Mac, only the proposal kept, in receipt-hints.json -- never the text). Without your
+choice the proposal's kind counts (a receipt of a transaction without one: an invoice); an invoice date is only ever yours --
+left empty, it stays empty, and the tax page says where one is missing.
 """
 from __future__ import annotations
 
@@ -13,9 +19,10 @@ import os
 import sys
 import re
 import secrets
+import threading
 import zipfile
-from datetime import date, datetime
-from typing import Dict, List, Optional
+from datetime import date, datetime, timedelta
+from typing import Callable, Dict, List, Optional
 
 from storage import Store
 from i18n import tr
@@ -87,6 +94,40 @@ def own_ids(entries: List[dict]) -> List[dict]:
         seen.add(e.get("id"))
         out.append(e)
     return out
+
+
+KINDS = ("invoice", "document")          # a receipt's kind: it proves a payment -- or goes with one (a contract, information)
+READABLE = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".gif"}      # what the receipt reader reads (receipt_text: a PDF, a picture)
+HINTS = "receipt-hints.json"             # what their text proposes, by the entry's id (with its path: another file, read anew)
+_READING = threading.Lock()              # one reading at a time; only it writes HINTS
+READS_HERE = sys.platform == "darwin"    # the receipt reader is macOS's (elsewhere nothing is read: no proposals, nothing waits)
+TRIES = 3                                # a file the reader failed on (too long while the Mac was busy, its error): again on another day
+
+
+def reads_here() -> bool:
+    return READS_HERE
+
+
+def invoice_day(v) -> str:
+    """An invoice date as given ("YYYY-MM-DD"; "" or None: none) -- a real day from 1990 to a year from today, else ValueError."""
+    if v in (None, ""):
+        return ""
+    try:
+        d = date.fromisoformat(str(v)) if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", str(v)) else None
+    except ValueError:
+        d = None
+    if d is None or not date(1990, 1, 1) <= d <= date.today() + timedelta(days=366):
+        raise ValueError(tr("s_beleg_rechnungsdatum_ungueltig"))
+    return d.isoformat()
+
+
+def kind_of(e: dict, hint: Optional[dict] = None) -> str:
+    """The kind that counts: yours, else the one its text proposes, else -- linked to a transaction -- an invoice."""
+    if e.get("kind") in KINDS:
+        return e["kind"]
+    if (hint or {}).get("kind") in KINDS:
+        return hint["kind"]
+    return "invoice" if e.get("tx_id") is not None else "document"
 
 
 def _plain(v) -> str:
@@ -401,15 +442,122 @@ class Belege:
         self._save()
         return True
 
+    @staticmethod
+    def _checked(fields: dict) -> dict:
+        """The fields to set, checked: a kind ("invoice", "document"; "": back to Kontor's proposal), an invoice date ("": none)
+        -- a wrong one raises ValueError."""
+        out = {k: v for k, v in fields.items() if k in ("note", "tx_id", "account", "entity", "date", "amount", "name")}
+        if "kind" in fields:
+            if fields["kind"] not in ("", None) + KINDS:
+                raise ValueError(tr("s_beleg_art_ungueltig"))
+            out["kind"] = fields["kind"] or ""
+        if "invoice_date" in fields:
+            out["invoice_date"] = invoice_day(fields["invoice_date"])
+        return out
+
+    @staticmethod
+    def _set(e: dict, fields: dict) -> None:
+        for k, v in fields.items():
+            if k in ("kind", "invoice_date") and not v:
+                e.pop(k, None)                       # (none: Kontor's proposal counts, no date)
+            else:
+                e[k] = v
+
     def update(self, entry_id: str, **fields) -> Optional[dict]:
+        """Changes an entry's fields -- all checked first (_checked): a wrong one changes nothing."""
         e = self._one(entry_id)
         if e is None:
             return None
-        for k, v in fields.items():
-            if k in ("note", "tx_id", "account", "entity", "date", "amount", "name"):
-                e[k] = v
+        self._set(e, self._checked(fields))
         self._save()
         return e
+
+    def update_many(self, changes: List[dict]) -> int:
+        """The kind and invoice date of several receipts at once (each {"id", "kind"?, "invoice_date"?, "was"?}; "Vorschläge
+        übernehmen"): all checked first -- one unknown or wrong, none changed. "was": the invoice date the user saw ("": none) --
+        one entered meanwhile (on another device) is kept, that receipt left as it is. Returns how many were changed."""
+        if not isinstance(changes, list) or len(changes) > 5000:
+            raise ValueError(tr("s_beleg_nicht_im_index"))
+        plan = []
+        for c in changes:
+            e = self._one(str((c or {}).get("id") or "")) if isinstance(c, dict) else None
+            if e is None or not isinstance(c.get("was", ""), str):
+                raise ValueError(tr("s_beleg_nicht_im_index"))
+            fields = self._checked({k: v for k, v in c.items() if k in ("kind", "invoice_date")})
+            if "was" not in c or (e.get("invoice_date") or "") == c["was"]:
+                plan.append((e, fields))
+        for e, fields in plan:
+            self._set(e, fields)
+        if plan:
+            self._save()
+        return len(plan)
+
+    # -- what a receipt's text proposes (its kind, its invoice date) ----------------------------------------------------
+    def _kept(self) -> Dict[str, dict]:
+        """What the reading kept (HINTS), by entry id -- only where it was for the file the entry has now."""
+        got = (self.store.load(HINTS, {}) or {}).get("by_id") or {}
+        paths = {e.get("id"): e.get("path") for e in self.entries()}
+        return {k: v for k, v in got.items() if isinstance(v, dict) and k in paths and v.get("path") == paths[k]}
+
+    def hints(self) -> Dict[str, dict]:
+        """{entry id: {"kind", "date"}} -- what the text of each receipt proposes, as read for the file it has now."""
+        return {k: {"kind": v.get("kind") or "", "date": v.get("date") or ""} for k, v in self._kept().items() if not v.get("failed")}
+
+    def unread(self, today: Optional[date] = None) -> List[dict]:
+        """The receipts whose text is still to be read: a PDF or a picture (what the reader reads), not read yet -- or one the
+        reader failed on, on fewer than TRIES days and not today."""
+        kept, day = self._kept(), (today or date.today()).isoformat()
+        due = lambda v: v is None or (bool(v.get("failed")) and int(v.get("failed") or 0) < TRIES and str(v.get("at") or "") < day)
+        return [e for e in self.entries() if due(kept.get(e.get("id"))) and os.path.splitext(str(e.get("path") or ""))[1].lower() in READABLE]
+
+    def to_read(self, today: Optional[date] = None) -> List[dict]:
+        """Of those, the ones whose file is here now (servable: not one iCloud has not loaded, not one moved away) -- what a
+        reading would read now ("Kontor liest noch ..." counts these alone)."""
+        return [e for e in self.unread(today) if self.servable(e)]
+
+    @staticmethod
+    def reading_now() -> bool:
+        return _READING.locked()
+
+    def read_hints(self, reader: Callable[[bytes], str], today: Optional[date] = None) -> int:
+        """Reads the text of each receipt to read (to_read; reader: its bytes -> its text) and keeps what it proposes
+        (invoice_hint) -- one after the other, each kept at once. One the reader cannot read (empty, too large): kept as proposing
+        nothing. One it failed on (TextFailed: too long, its error): kept as failed, read again on another day, at most TRIES
+        times. No reader here (TextUnavailable: not a Mac, no developer tools): stops, the rest is read the next time. Only one
+        reading at a time; returns how many were read."""
+        from receipt_text import invoice_hint, TextFailed, TextUnavailable
+        if not _READING.acquire(blocking=False):
+            return 0
+        n, day = 0, (today or date.today()).isoformat()
+        try:
+            for e in self.to_read(today):
+                full = self.servable(e)
+                if not full:
+                    continue
+                before = self._kept().get(e["id"]) or {}
+                try:
+                    with open(full, "rb") as f:
+                        data = f.read(MAX_FILE + 1)
+                    got = {"kind": "", "date": ""}
+                    if 0 < len(data) <= MAX_FILE:
+                        got = invoice_hint(reader(data))
+                    got = {"kind": got["kind"], "date": got["date"]}
+                except TextFailed:
+                    got = {"failed": int(before.get("failed") or 0) + 1, "at": day}
+                except TextUnavailable:
+                    break
+                except (OSError, ValueError):
+                    continue
+                kept = self.store.load(HINTS, {}) or {}
+                live = {x.get("id") for x in (self.store.load("receipts.json", {}) or {}).get("entry_list") or []}
+                by_id = {k: v for k, v in (kept.get("by_id") or {}).items() if k in live}         # (a receipt removed meanwhile: its proposal goes)
+                if e["id"] in live:
+                    by_id[e["id"]] = dict(got, path=e.get("path"))
+                self.store.save(HINTS, {"by_id": by_id})
+                n += 1
+        finally:
+            _READING.release()
+        return n
 
     # -- what is in the folder ---------------------------------------------
     def listing(self) -> List[dict]:

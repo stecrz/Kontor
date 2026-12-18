@@ -54,6 +54,12 @@ POSITION_HINTS = [
 GENERIC = {"nicht abziehbar (privat)": "tax_nicht_abziehbar", "Umschichtung (nicht relevant)": "tax_umschichtung"}   # shown in the user's language
 
 
+def _NO_TAX() -> Tuple[str, ...]:
+    """The positions that count nowhere in a private tax return -- as Kontor names them in the language set, and as written in
+    a position of yours (German)."""
+    return tuple(GENERIC) + (tr("tax_nicht_abziehbar"), tr("tax_umschichtung"), tr("tax_ohne_zuordnung"))
+
+
 # ---------------------------------------------------------------------------
 # Jahreswechsel: § 11 Abs. 1 S. 2 / Abs. 2 S. 2 EStG
 # ---------------------------------------------------------------------------
@@ -211,7 +217,7 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
                     continue
             elif kind == "private":
                 pos = _position_for(path, pos_map)
-                if pos.startswith(_TURN_SKIP) or pos in (tr("tax_nicht_abziehbar"), tr("tax_umschichtung"), tr("tax_ohne_zuordnung")):
+                if pos.startswith(_TURN_SKIP) or pos in _NO_TAX():
                     continue
             elif _partner_money(path):
                 continue
@@ -336,6 +342,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         work.append((e, ent, by_year, leaves))
     years = sorted(all_years)
     out["years"] = years
+    no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
     for e, ent, by_year, leaves in work:
         for y in years:
             cats: Dict[str, Dict[str, float]] = defaultdict(lambda: {"amount": 0.0, "count": 0})
@@ -343,7 +350,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             no_cat = {"amount": 0.0, "count": 0}
             objekte: Dict[str, dict] = {}
             schuldzinsen: Dict[str, float] = defaultdict(float)
+            counted: List[int] = []                          # the payments that count for the tax (their receipts: the tax page's)
             for t, what, path in by_year.get(y, ()):
+                if e["kind"] != "private" or what == "interest" or (what == "cat" and (path.split(" / ")[0].lower() == verm
+                                                                                       or _position_for(path, pos_map) not in no_tax)):
+                    counted.append(t.id)
                 if what == "interest":
                     schuldzinsen[path] += t.amount
                     continue
@@ -413,6 +424,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 "categories": sorted([{"path": k, "amount": round(v["amount"], 2), "count": v["count"]} for k, v in cats.items()],
                                      key=lambda c: -abs(c["amount"])),
                 "uncategorized_flag": {"amount": round(no_cat["amount"], 2), "count": no_cat["count"]},
+                "tx_ids": sorted(counted),
                 "properties_list": obj_out,
                 "debt_interest": {k: round(v, 2) for k, v in schuldzinsen.items()},
                 "positions": dict(sorted(positionen.items())),

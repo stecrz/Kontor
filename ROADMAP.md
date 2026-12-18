@@ -1662,7 +1662,11 @@ anhängen – nie löschen.
      kein Fall (Anfang Dezember fällig); kein Fall: Lohn, Kapitalerträge, Spenden, Kirchensteuer, Steuern, Geld an oder von
      Gesellschaftern. (umgesetzt in 3.18.235)
   2. Belegart „Rechnung“ oder „Unterlage“ (Vertrag, Info), von Kontor vorgeschlagen; Rechnungsdatum freiwillig – leer bleibt leer,
-     Kontor schlägt eins aus dem Beleg vor, und die Steuerseite meldet deutlich, wo es noch fehlt (Aufarbeitungsbedarf).
+     Kontor schlägt eins aus dem Beleg vor, und die Steuerseite meldet deutlich, wo es noch fehlt (Aufarbeitungsbedarf). Selbst
+     entschieden (zurückzunehmen auf Wunsch): ohne Wahl ist der Beleg eines Umsatzes eine Rechnung, im Zweifel auch der gelesene
+     (eine Unterlage bleibt sichtbar in der Liste, eine verkannte Rechnung fiele still heraus); ein Datum schlägt Kontor nur vor, wo
+     der Beleg es direkt hinter „Rechnungsdatum“ (oder „Datum“) nennt oder nur eines hat, ohne Liefer-, Fälligkeits- oder
+     Auftragsangabe daneben – lieber keins als ein falsches. (umgesetzt in 3.18.243)
   3. Umsatzsteuer-Voranmeldung monatlich für die GbR, die zur Umsatzsteuer optiert (die andere nicht): Werte je ELSTER-Kennzahl zum
      Übertragen; die Vorsteuer nach Rechnungsdatum, ohne eines nach Buchungstag mit Hinweis.
   4. Steuerpaket für den Steuerberater: je Jahr erst die GbR, dann privat mit dem GbR-Anteil; Excel-Übersicht (Zusammenfassung,

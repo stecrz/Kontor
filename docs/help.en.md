@@ -531,6 +531,11 @@ The figures for the tax return (income and income-related expenses per property,
 
 A recurring payment made and due between 22 December and 10 January counts in the year it belongs to (§ 11 EStG): Kontor proposes the year, and it moves only once you choose.
 
+<a id="tax-invoice-date"></a>
+### Invoice date and receipt type
+
+Each receipt is an invoice or a document; the invoice date is optional, Kontor suggests it from the receipt's text, and the tax page lists the invoices still without one.
+
 <a id="receipts"></a>
 ## Transactions & receipts
 

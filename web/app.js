@@ -323,7 +323,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -477,7 +477,7 @@ $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6507,6 +6507,37 @@ function vBuchungen(runs) {
 }
 
 // ---------------------------------------------------------------- Steuer
+// The invoices among the receipts of the payments that count in the year shown, without an invoice date: Aufarbeitungsbedarf --
+// for the advance VAT and the tax adviser (the income tax counts the day paid). Each with Kontor's proposal from its text, entered
+// with a click (one, or all at once: one request -- from an iPhone one Face ID); a document (contract, information) needs none.
+// Receipts still being read (on the Mac, in the background): drawn again as they come, not while you are in one of its fields.
+async function steuerRd(box, tries = 0) {
+  clearTimeout(box._rdTimer); box._stale = false;            // (one asking at a time, whoever asked last)
+  const ent = ((S.DATA.tax || {}).entities || []).find(e => e.uuid === S.steuerEnt), J = ent && ent.years[S.steuerJahr];
+  const r = J ? await api('/api/receipts').catch(() => null) : null; if (!r || !box.isConnected) return;
+  const want = new Set(J.tx_ids || []), rows = r.entry_list.filter(e => want.has(e.tx_id) && blKind(e) === 'invoice' && !e.invoice_date)
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.path).localeCompare(String(b.path)));
+  const props = rows.filter(blHint), file = e => e.path.split('/').pop();
+  box.innerHTML = !rows.length ? '' : `<h2>${t('strd_titel')} <span class="pill warn">${tn('strd_n', rows.length)}</span> ${hq('steuer_rechnungsdatum')}</h2>`
+    + (r.reading ? `<div class="small muted">${tn('strd_liest', r.reading)}</div>` : '')
+    + (props.length ? `<div class="actions"><button id="strd-all" class="secondary small" title="${esc(t('strd_alle_tip'))}">${t('strd_alle')}</button></div>` : '')
+    + `<div class="wrap auto"><table class="plain st10-t strd-t"><thead><tr><th class="st10-d">${t('datum')}</th><th>${t('beleg')}</th><th class="num">${t('betrag')}</th><th>${t('bl_rdatum')}</th></tr></thead><tbody>`
+    + rows.map(e => `<tr data-id="${esc(e.id)}"><td class="nowrap st10-d">${FD(e.date)}</td><td><a href="/api/receipts/file?id=${encodeURIComponent(e.id)}" target="_blank" title="${esc(t('ansehen'))}">${esc(file(e))}</a><div class="small muted"><span class="st10-dm">${FD(e.date)} · </span>${esc(e.name || '')}</div></td>`
+      + `<td class="num${e.amount < 0 ? ' neg' : ''}">${typeof e.amount === 'number' ? F(e.amount) : ''}</td><td class="nowrap st10-y"><div class="bl-meta">${blKindSel(e)}${blDate(e)}</div></td></tr>`).join('')
+    + `</tbody></table></div>`;
+  // drawn anew once saved -- while you are on in another row (tabbed on from the date), only when you leave the list
+  blMetaBind(box, el => { const a = document.activeElement, row = el && el.closest('tr');
+    if (a && box.contains(a) && !(row && row.contains(a))) box._stale = true; else steuerRd(box); });
+  if (!box._rdBound) { box._rdBound = true; box.addEventListener('focusout', ev => { if (box._stale && !box.contains(ev.relatedTarget)) steuerRd(box); }); }
+  const all = $('#strd-all', box);
+  if (all) all.addEventListener('click', async () => { all.disabled = true;           // (one entered meanwhile elsewhere stays: was)
+    try { await api('/api/receipts/update', {items: props.map(e => ({id: e.id, invoice_date: blHint(e), was: ''}))}); } catch (er) { toast(er.message, 5000); }
+    steuerRd(box); });
+  if (r.reading && tries < 60) {
+    const again = () => { if (!box.isConnected) return; if (box.contains(document.activeElement)) { box._rdTimer = setTimeout(again, 5000); return; } steuerRd(box, tries + 1); };
+    box._rdTimer = setTimeout(again, 5000);
+  }
+}
 // the payments at a turn of the year that touch the year shown: paid in it (22.-31.12. or 1.-10.01.), or paid at its edge in the year
 // next to it (a payment of 30.12. last year may count in this one)
 // (the years from the day: paid in, and the other one it may count in -- 22.-31.12. the next, 1.-10.01. the last; Kontor's proposal is always that other one)
@@ -6549,6 +6580,8 @@ function vSteuer() {
           + `<td class="nowrap st10-y"><select class="st10${r.year == null ? ' open' : ''}" data-id="${esc(String(r.id))}" aria-label="${esc(t('st10_jahr') + ', ' + r.name + ', ' + FD(r.date))}" title="${esc(t('st10_jahr_tip'))}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`;
       }).join('') + `</tbody></table></div><div id="findings-turn" class="findings"></div>`;
   }
+  // the invoices among the receipts of this year's payments that count, still without an invoice date (drawn when they are read: steuerRd)
+  if ((J.tx_ids || []).length) h += `<div id="st-rd" data-ex="tax.invoicedate"></div>`;
   if (real.length) {
     const P = J.properties_list, neg = v => v < -0.005 ? ' neg' : '';
     h += `<h2>${t('vermietung_je_objekt')} ${hq('steuer_verm')}</h2><div class="wrap auto" data-ex="tax.rental"><table class="plain"><thead><tr><th>${t('position')}</th>${objs.map(o => `<th class="num">${esc(o)}</th>`).join('')}</tr></thead><tbody>`;
@@ -8022,6 +8055,40 @@ function umsReveal(j) {
   if (r.top < p0) sc.scrollTop -= p0 - r.top; else if (r.bottom > p1) sc.scrollTop += r.bottom - p1;
   return tr;
 }
+// A receipt for the tax: its kind -- an invoice (it proves a payment) or a document (a contract, information): yours, else what its
+// text proposes, else (of a transaction) an invoice -- and its invoice date, only ever yours: Kontor's proposal from its text stands
+// beside the empty field, entered with a click; left empty, the tax page names it (tax.invoicedate)
+const blKind = e => e.kind || (e.hint && e.hint.kind) || (e.tx_id != null ? 'invoice' : 'document');
+const blHint = e => (!e.invoice_date && e.hint && e.hint.date) || '';
+function blKindSel(e) {
+  const k = blKind(e);
+  return `<select class="bl-kind" data-id="${esc(e.id)}" aria-label="${esc(t('bl_art') + ', ' + e.path.split('/').pop())}" title="${esc(t('bl_art_tip'))}">${[['invoice', t('bl_rechnung')], ['document', t('bl_unterlage')]].map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+}
+function blDate(e) {
+  if (blKind(e) !== 'invoice') return '';
+  const p = blHint(e);
+  return `<input type="date" class="bl-date${e.invoice_date ? '' : ' open'}" data-id="${esc(e.id)}" value="${esc(e.invoice_date || '')}" aria-label="${esc(t('bl_rdatum') + ', ' + e.path.split('/').pop())}" title="${esc(t('bl_rdatum_tip'))}">`
+    + (p ? `<button class="ghost small bl-hint" data-id="${esc(e.id)}" data-d="${esc(p)}" title="${esc(t('bl_vorschlag_tip'))}">${t('bl_vorschlag', FD(p))}</button>` : '');
+}
+const blMeta = e => `<div class="bl-meta small" data-ex="transactions.receiptkind">${blKindSel(e)}${blDate(e)}</div>`;
+// saved as soon as chosen (kind, a proposal taken) -- a date typed once the field is left (or with ↩): a date field reports each
+// digit as a change while typed (the first of the year: 0002), and one half typed reads as none; then `after(el)` draws anew what shows it
+function blMetaBind(root, after) {
+  const save = async (el, fields, keep) => { if (!keep) el.disabled = true;
+    try { await api('/api/receipts/update', Object.assign({id: el.dataset.id}, fields)); } catch (er) { el.disabled = false; toast(er.message, 5000); return false; }
+    await after(el); return true; };
+  $$('select.bl-kind', root).forEach(el => el.addEventListener('change', () => save(el, {kind: el.value})));
+  $$('input.bl-date', root).forEach(el => {
+    el.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } });
+    el.addEventListener('blur', () => {
+      if (el.validity.badInput) { el.value = el.defaultValue; return; }          // (half typed: as it was)
+      if (el.value === el.defaultValue || (el.value && !/^\d{4}-\d{2}-\d{2}$/.test(el.value))) return;
+      const was = el.defaultValue; el.defaultValue = el.value;
+      save(el, {invoice_date: el.value}, true).then(ok => { if (!ok) el.defaultValue = was; });
+    });
+  });
+  $$('button.bl-hint', root).forEach(el => el.addEventListener('click', () => save(el, {invoice_date: el.dataset.d})));
+}
 async function openDrawer(txId) {
   // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
   const u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
@@ -8034,7 +8101,7 @@ async function openDrawer(txId) {
     <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div class="pre">${esc(u.purpose) || '–'}</div>${txDetails(more)}<div>${t('kategorie')}</div><div>${u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`}${u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : ''}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
     ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
     <h3>${t('belege_n', mine.length)}</h3>
-    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
+    ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.external ? (e.status === 'icloud' ? `<span class="pill warn">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span><a href="/api/receipts/file?id=${e.id}" target="_blank" class="small">${t('ansehen')}</a>${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
     ${attachHTML(free)}</div>`;
   d.classList.add('open'); DRW.key = 'tx:' + txId; SEL_DR.seq++;          // (a selection's panel asked for just before: this one stays)
   $('.close', d).onclick = closeDrawer;
@@ -8042,6 +8109,7 @@ async function openDrawer(txId) {
   $$('.bl-del', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const del = ent && ent.external ? false : confirm(t('zuordnung_entfernen_datei_auch_loesche')); try { await api('/api/receipts/remove', {id, delete_file: del}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   $$('.bl-note', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); const n = prompt(t('notiz_zum_beleg'), ent.note || ''); if (n === null) return; try { await api('/api/receipts/update', {id, note: n}); await refreshUms(txId); } catch (er) { toast(er.message, 5000); } });
   $$('.bl-show', d).forEach(b => b.onclick = async e => { const id = e.target.closest('.beleg').dataset.id, ent = mine.find(x => x.id === id); try { await api('/api/receipts/open', {path: ent.path}); } catch (er) { toast(er.message, 4000); } });
+  blMetaBind(d, () => refreshUms(txId));
   const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat, {wait: true}); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
 }
 // What a receipt goes to: one transaction (its id) or a selection (their ids -- one file for all: stored once, linked to each)
@@ -10900,6 +10968,7 @@ function bind(main) {
       $$('select.st10', main).forEach(sel => { const r = open.find(x => String(x.id) === sel.dataset.id); if (r) sel.value = String(r.suggest); });
       turnSave(open.map(r => [r, String(r.suggest)])).finally(() => { all.disabled = false; }); });
   }
+  const rd = $('#st-rd', main); if (rd) steuerRd(rd);
   const sb = $('#st-belege', main); if (sb) sb.addEventListener('click', async () => { try { const r = await belegeApi('/api/receipts/export', {year: S.steuerJahr, entity: S.steuerEnt}); toast(t('export_erstellt') + r.file, 8000); } catch (e) { toast(e.message, 6000); } });
   // (the AfA saves itself: below, after the settings' own saving -- it sets DIRTY.leave as they do)
 

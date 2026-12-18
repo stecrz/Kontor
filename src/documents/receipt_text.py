@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import base64
 import binascii
 from datetime import date, timedelta
@@ -45,6 +46,10 @@ class TextUnavailable(Exception):
     """No text recognition here (not a Mac, Apple's developer tools missing): the reason, in the user's words."""
 
 
+class TextFailed(TextUnavailable):
+    """The reader ran, but this one file gave no text (it failed on it, or took too long): the reason, in the user's words."""
+
+
 def _profile(home: str, data_dir: str, work: str) -> str:
     """The sandbox of the helper: as llm_local's "strict", no connection at all, and writing only into its own folder of this run
     and the system's caches (text recognition keeps its models there) -- never into Kontor's temporary folders (kontor-..., where
@@ -69,8 +74,16 @@ def _sha(path: str) -> str:
         return hashlib.sha256(f.read()).hexdigest()
 
 
+_BUILDING = threading.Lock()           # one at a time builds and signs the helper (the reading in the background, the assistant)
+
+
 def _helper() -> str:
     """The compiled helper, built once (again when its source changed) -- Apple's Swift compiler, as for Touch ID."""
+    with _BUILDING:
+        return _built()
+
+
+def _built() -> str:
     if sys.platform != "darwin":
         raise TextUnavailable(tr("s_beleg_text_nur_mac"))
     want = _sha(HELPER_SRC)
@@ -139,7 +152,7 @@ def _ask(data: bytes, data_dir: str, layout: bool = False, word: str = "") -> Op
                            input=data, capture_output=True, timeout=LAYOUT_SECONDS if word else SECONDS, cwd=work,
                            env={"PATH": "/usr/bin:/bin", "TMPDIR": work})
     except subprocess.TimeoutExpired:
-        raise TextUnavailable(tr("s_beleg_text_zeit"))
+        raise TextFailed(tr("s_beleg_text_zeit"))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return r.stdout if r.returncode == 0 else None
@@ -154,7 +167,7 @@ def text_of(data: bytes, data_dir: str) -> Dict[str, str]:
     except (ValueError, UnicodeDecodeError):
         out = None
     if not isinstance(out, dict) or not isinstance(out.get("text"), str) or out.get("how") not in ("pdf", "ocr", "none"):
-        raise TextUnavailable(tr("s_beleg_text_fehler"))
+        raise TextFailed(tr("s_beleg_text_fehler"))
     return {"text": out["text"][:MAX_TEXT], "how": out["how"]}
 
 
@@ -521,6 +534,117 @@ def read_fields(text: str) -> Dict[str, Any]:
     if issuer:
         out["issuer"] = issuer
     return out
+
+
+# What kind of paper a receipt is, and the day it was written (invoice_hint). "invoice": it proves a payment -- an invoice, a
+# receipt from a till, a notice to pay (Bescheid), a statement of charges (Abrechnung); "document": what goes with it -- a contract,
+# a policy, an account statement, an offer, information. The words a title is made of: a word that ends in one of them (Mietvertrag,
+# Schlussrechnung, Nebenkostenabrechnung, Grundsteuerbescheid) -- not one that only begins with it (Vertragsnummer, Berechnung).
+_L = "a-zäöüß"
+_INVOICE = re.compile(r"(?i)(?<![%s])(?:(?:schluss|abschlags|teil|beitrags|jahres|sammel|end|honorar|gut)?rechnung|rechnungs(?:nummer|nr|datum|betrag)"
+                      r"|[%s]*abrechnung|[%s]*bescheid|quittung|kassenbon|kassenbeleg|zahlungsbeleg|honorarnote|gutschrift|invoice|receipt)(?![%s])"
+                      % (_L, _L, _L, _L))
+_PAPER = re.compile(r"(?i)(?<![%s])(?:[%s]*vertrag|[%s]*vereinbarung|police|versicherungsschein|kontoauszug|depotauszug|expos[ée]|protokoll|satzung"
+                    r"|urkunde|grundbuchauszug|angebot|kostenvoranschlag|vollmacht|merkblatt|informationen|widerrufsbelehrung|datenschutzhinweise"
+                    r"|allgemeine geschäftsbedingungen|contract|agreement|policy|statement|quotation|offer)(?![%s])" % (_L, _L, _L, _L))
+_TITLE_LINES = 15                    # where a paper says what it is
+# a title of an invoice: such a word at the start of its line (nothing but marks before it, or "Ihre"/"Unsere"; no amount on it) --
+# it wins over a paper named above it, which is then only a reference (Versicherungsschein-Nr., Vertrag 4711, unser Angebot Nr. 88)
+_INVOICE_TITLE = re.compile(r"(?i)^[^\w]*(?:(?:ihre|unsere|your|our)\s+)?(?:(?:schluss|abschlags|teil|beitrags|jahres|sammel|end|honorar|gut)?rechnung"
+                            r"|[%s]*abrechnung|[%s]*bescheid|quittung|kassenbon|kassenbeleg|zahlungsbeleg|honorarnote|gutschrift|invoice|receipt)(?![%s])"
+                            r"(?!\s*[-:]?\s*(?:date|datum|total|amount|betrag|summe|due|period|zeitraum)\b)" % (_L, _L, _L))
+_MONEY_ON = re.compile(r"\d,\d\d(?!\d)|€|\bEUR\b|\bUSD\b")
+# the day an invoice was written: named by these words -- a date right behind them ("Rechnungsdatum: 03.10.2026", "... vom 3.10."),
+# else, where the word stands first in its line with nothing behind it, a date at the start of the next line (a table read column
+# by column); a plain "Datum" or "Date" only where no such word names one, and never the day something else happens
+# (Lieferdatum, Fälligkeitsdatum, due date, Datum Ihres Schreibens, Datum der Bestellung)
+_DAY_NAMED = re.compile(r"(?i)(?<![%s])(?:rechnungs-?datum|datum der rechnung|invoice date|date of invoice|belegdatum|ausstellungsdatum|ausgestellt am"
+                        r"|bescheiddatum|datum des bescheids|abrechnungsdatum)(?![%s])" % (_L, _L))
+_DAY_PLAIN = re.compile(r"(?i)(?<![%s-])(?:datum|date)(?![%s])" % (_L, _L))
+_NOT_THE_DAY = re.compile(r"(?i)(?:\b(?:due|delivery|service|order|payment|shipping|shipment|value|booking|print|start|end)\s*$)"
+                          r"|^\W*(?:ihres|ihrer|der lieferung|der leistung|des schreibens|der bestellung|des auftrags|of (?:delivery|order|service|payment|shipment))")
+_RIGHT_BEHIND = re.compile(r"(?i)[\s:=.\-–/|]*(?:(?:vom|am|from|of|on)\s+)?")
+# a line that tells of another day (delivery, service, due, payment, order, contract, a period) -- its date is never the invoice's
+_OTHER_DAY = re.compile(r"(?i)(?<![%s])(?:[%s]*(?:liefer|leistung|fällig|faellig|zahlbar|zahlungsziel|zahlungseingang|bestell|auftrag|angebot|vertrag"
+                        r"|zeitraum|gültig|gueltig|beginn|kündig|kuendig|überweis|ueberweis|spätestens|spaetestens|abbuch|lastschrift|eingezogen|einzug"
+                        r"|valuta|wertstellung|versand|versendet|schreiben)|bis|ab|seit|due|deliver\w*|order\w*|payable|payment|period|valid\w*|service\w*"
+                        r"|ship\w*|expir\w*|until|from|since|debit\w*)" % (_L, _L))
+
+
+def _dates_in(s: str) -> List[Tuple[int, date]]:
+    """The dates written in a piece of text, each with where it stands -- as read_fields reads them (day first)."""
+    out = []
+    for m in _DATE.finditer(s):
+        y, mo, dd = (int(m.group(4)), int(m.group(5)), int(m.group(6))) if m.group(4) else (int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        out.append((m.start(), y, mo, dd))
+    out += [(m.start(), int(m.group(3)), _MONTHS[m.group(2).lower()], int(m.group(1))) for m in _DATE_DM.finditer(s)]
+    out += [(m.start(), int(m.group(3)), _MONTHS[m.group(1).lower()], int(m.group(2))) for m in _DATE_MD.finditer(s)]
+    days = []
+    for at, y, mo, dd in sorted(out):
+        try:
+            d = date(y + 2000 if y < 100 else y, mo, dd)
+        except ValueError:
+            continue
+        if date(1990, 1, 1) <= d <= date.today() + timedelta(days=366):
+            days.append((at, d))
+    return days
+
+
+def _named_day(lines: List[str], label: "re.Pattern") -> List[date]:
+    """The days the label names: a date right behind it on its line; else, where the label stands first in its line with
+    nothing behind it, a date at the very start of the next line. A date further on ("... nach Rechnungsdatum bis zum 15.03.")
+    or in another column ("Leistungsdatum Rechnungsdatum" above "28.02. 01.03.") names nothing."""
+    got = []
+    for n, ln in enumerate(lines):
+        for m in label.finditer(ln):
+            if label is _DAY_PLAIN and (_NOT_THE_DAY.search(ln[:m.start()]) or _NOT_THE_DAY.match(ln[m.end():])):
+                continue
+            rest = ln[m.end():]
+            behind = _dates_in(rest)
+            if behind:
+                if behind[0][0] == _RIGHT_BEHIND.match(rest).end():
+                    got.append(behind[0][1])
+            elif not re.search(r"\w", rest) and not re.search(r"\w", ln[:m.start()]) and n + 1 < len(lines):
+                nxt = _dates_in(lines[n + 1])
+                if nxt and nxt[0][0] == 0:
+                    got.append(nxt[0][1])
+    return got
+
+
+def invoice_hint(text: str) -> Dict[str, str]:
+    """{"kind": "invoice" | "document" | "", "date": "YYYY-MM-DD" | ""} -- what a receipt's text says it is and when it was
+    written, by fixed rules; only a proposal (entered by the user's click). The kind: an invoice where one of its first lines
+    starts with an invoice's title (_INVOICE_TITLE), else what the first of these words in its first lines names, else
+    "invoice" where it names an invoice anywhere and has a total, "document" where it names only a paper of that kind -- in
+    doubt an invoice (it is listed until it has a date; a paper taken for one would vanish from that list). The day: the one its
+    invoice date names (Rechnungsdatum, Invoice date, Belegdatum ...), else the one a plain "Datum" names, else the only date it
+    has, where no other day is told on its line (_OTHER_DAY) -- several different ones of the same rank: none (rather none than
+    a wrong one)."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    kind = "invoice" if any(_INVOICE_TITLE.match(ln) and not _MONEY_ON.search(ln) for ln in lines[:_TITLE_LINES]) else ""
+    for ln in ([] if kind else lines[:_TITLE_LINES]):
+        a, b = _INVOICE.search(ln), _PAPER.search(ln)
+        if a or b:
+            kind = "invoice" if a and (not b or a.start() <= b.start()) else "document"
+            break
+    if not kind:
+        whole = "\n".join(lines)
+        if _INVOICE.search(whole) and "total" in read_fields(whole):
+            kind = "invoice"
+        elif _PAPER.search(whole) and not _INVOICE.search(whole):
+            kind = "document"
+    day = ""
+    for label in (_DAY_NAMED, _DAY_PLAIN):
+        named = set(_named_day(lines, label))
+        if named:
+            day = named.pop().isoformat() if len(named) == 1 else ""
+            break
+    else:
+        dated = [(ln, {d for _, d in _dates_in(ln)}) for ln in lines]
+        every = set().union(*(ds for _, ds in dated)) if dated else set()
+        if len(every) == 1 and not any(ds and _OTHER_DAY.search(ln) for ln, ds in dated):
+            day = every.pop().isoformat()
+    return {"kind": kind, "date": day}
 
 
 def _words(s: str) -> set:

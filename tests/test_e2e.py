@@ -4810,6 +4810,73 @@ class AppTests(_AppBase):
         code, r = self.call("/api/moneymoney/refresh", {}); self.assertEqual(code, 404)
         code, r = self.call("/api/update/check", {}); self.assertEqual(code, 200); self.assertIn("info", r)
 
+    def test_receipt_kind_and_invoice_date(self):
+        """A receipt's kind and invoice date over the service: one by one or several at once -- a wrong one changes nothing, one
+        entered meanwhile is kept; what the reading proposes comes with the list; "Kontor liest noch" counts only receipts whose
+        file is here; nothing is read in the demo, with the data closed or off a Mac; a reset takes the proposals too; a backup
+        cannot bring back a kind or date Kontor would not take."""
+        import receipts as RC
+        import service as SV
+        self.login(); self.run_and_wait()
+        txs = self.call("/api/transactions?limit=100000")[1]["transactions"][:3]
+        ids = []
+        for i, t in enumerate(txs):
+            code, r = self.call("/api/receipts/upload", {"tx_id": t["id"], "file_name": "r%d.pdf" % i, "content": base64.b64encode(b"%%PDF-1.4 %d" % i).decode(),
+                                                         "create_folder": True})
+            self.assertEqual(code, 200, r); ids.append(r["entry"]["id"])
+        entry = lambda i: next(e for e in self.call("/api/receipts")[1]["entry_list"] if e["id"] == i)
+        # one: checked; several: all or none
+        self.assertEqual(self.call("/api/receipts/update", {"id": ids[0], "kind": "document", "invoice_date": "2026-02-27"})[0], 200)
+        self.assertEqual(self.call("/api/receipts/update", {"id": ids[0], "invoice_date": "27.02.2026"})[0], 400)
+        self.assertEqual((entry(ids[0])["kind"], entry(ids[0])["invoice_date"]), ("document", "2026-02-27"))
+        for bad in ([{"id": ids[1], "invoice_date": "2026-03-01"}, {"id": "weg", "invoice_date": "2026-03-01"}],
+                    [{"id": ids[1], "invoice_date": "2026-03-01"}, {"id": ids[2], "kind": "Rechnung"}], {"id": ids[1]}, [{"id": ids[1], "was": 5}]):
+            self.assertEqual(self.call("/api/receipts/update", {"items": bad})[0], 400, bad)
+            self.assertNotIn("invoice_date", entry(ids[1])); self.assertNotIn("kind", entry(ids[2]))
+        code, r = self.call("/api/receipts/update", {"items": [{"id": ids[0], "invoice_date": "2026-03-05", "was": ""},       # (entered meanwhile: kept)
+                                                               {"id": ids[1], "invoice_date": "2026-03-01", "was": ""}]})
+        self.assertEqual((code, r["changed"]), (200, 1))
+        self.assertEqual((entry(ids[0])["invoice_date"], entry(ids[1])["invoice_date"]), ("2026-02-27", "2026-03-01"))
+        # the proposals read: with the list, never entered by themselves; counted while waiting only where the file is here
+        started = []
+        with mock.patch.object(RC, "READS_HERE", True), mock.patch.object(SV.App, "read_receipts_later", lambda app: started.append(1)):
+            self.assertEqual(self.call("/api/receipts")[1]["reading"], 3)
+            os.remove(os.path.join(self.belege, entry(ids[2])["path"]))
+            self.assertEqual(self.call("/api/receipts")[1]["reading"], 2)
+        self.assertTrue(started)
+        self.assertEqual(self.call("/api/receipts")[1]["reading"], 0)                   # (not a Mac: nothing waits)
+
+        class AtOnce:                                    # the background thread, run right away
+            def __init__(self, target, name, daemon):
+                self.target, self.name = target, name
+
+            def start(self):
+                ran.append(self.name); self.target()
+        ran = []
+        text = lambda data, d: {"text": "Rechnung\nRechnungsdatum: 03.03.2026" if data.endswith(b"1") else "Mietvertrag", "how": "pdf"}
+        with mock.patch.object(SV.threading, "Thread", AtOnce), mock.patch.object(SV.receipt_text, "text_of", text):
+            self.app.read_receipts_later(); self.assertEqual(ran, [])                   # off a Mac: nothing
+            with mock.patch.object(RC, "READS_HERE", True):
+                with mock.patch.object(self.app, "DEMO", True):
+                    self.app.read_receipts_later()
+                with mock.patch.object(type(self.app.store), "is_open", new_callable=mock.PropertyMock, return_value=False):
+                    self.app.read_receipts_later()
+                self.assertEqual(ran, [])                                               # the demo, the data closed: nothing
+                self.app.read_receipts_later(); self.assertEqual(ran, ["receipt-hints"])
+                self.app.read_receipts_later(); self.assertEqual(ran, ["receipt-hints"])          # all read: no reading again
+        self.assertEqual(entry(ids[1])["hint"], {"kind": "invoice", "date": "2026-03-03"}); self.assertEqual(entry(ids[0])["hint"]["kind"], "document")
+        self.assertEqual(entry(ids[1])["invoice_date"], "2026-03-01")                    # (yours stays; the proposal is only one)
+        self.assertNotIn("Rechnungsdatum", json.dumps(self.store.load(RC.HINTS)))        # (never the text)
+        # a backup with a kind or date Kontor would not take: refused as a whole
+        for bad in ({"kind": "Rechnung"}, {"invoice_date": "27.02.2026"}, {"invoice_date": "2026-02-30"}, {"invoice_date": 5}):
+            idx = self.store.load("receipts.json"); idx["entry_list"][0].update(bad)
+            self.assertFalse(SV._receipts_form(idx), bad)
+        self.assertTrue(SV._receipts_form(self.store.load("receipts.json")))
+        # a reset takes the proposals with the receipts
+        self.assertIsNotNone(self.store.load(RC.HINTS, None))
+        self.assertEqual(self.call("/api/reset", {"password": "sehr-geheimes-passwort"})[0], 200)
+        self.assertIsNone(self.store.load(RC.HINTS, None)); self.assertIsNone(self.store.load("receipts.json", None))
+
 
 GA_EINGABEN = {          # invented figures (round on purpose): a commercial property bought with a seller's loan
     "name": "Parkweg", "kind": "commercial", "purchase_price": 1500000, "transfer_date": "2026-01-01", "horizon_years": 24,
@@ -16714,6 +16781,86 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 got = ph.evaluate("""(() => { const t = document.querySelector('.wrap[data-ex="tax.turn"]'), r = t.getBoundingClientRect(), tr = t.querySelector('tbody tr');
                     const inside = el => { const q = el.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; };
                     return [t.scrollWidth <= t.clientWidth + 1, inside(tr.cells[2]), inside(tr.querySelector('select')), tr.cells[1].querySelector('.small').innerText.startsWith('30.12.2025 · '), getComputedStyle(tr.cells[0]).display]; })()""")
+                self.assertEqual(got, [True, True, True, True, "none"])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_invoice_dates_on_the_tax_page(self):
+        """Steuer → Rechnungsdatum fehlt: the invoices among the receipts of the year's payments that count, without an invoice
+        date -- a document (contract, information) not among them; each with Kontor's proposal from its text, entered with its
+        click; a date typed in saves at once; "Vorschläge übernehmen" enters every proposed one in one request; nothing entered by
+        itself. In a transaction's panel the kind and the date under each receipt, saved as changed. iPhone: in view."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import receipts as RC
+        d, store, app, srv = self._open(ALL_NEW)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                # (the data open: receipts of the GbR's first payments of 2026, each with what its text proposed)
+                txs = sorted((t for t in app.umsatzliste() if t["account"] == F.uid("ga.kk") and t["date"].startswith("2026") and str(t.get("category") or "").startswith("Vermietung")),
+                             key=lambda t: (t["date"], t["id"]))[:4]
+                self.assertEqual(len({t["date"] for t in txs}), 4)
+                bl = RC.Belege(app.store, app.config)
+                a = [bl.add_bytes(t, "Beleg%d.pdf" % i, b"%PDF-1.4 " + bytes([65 + i])) for i, t in enumerate(txs)]
+                hints = [("invoice", "2026-01-28"), ("invoice", ""), ("document", ""), ("", "2026-02-02")]
+                app.store.save(RC.HINTS, {"by_id": {e["id"]: {"path": e["path"], "kind": k, "date": dd} for e, (k, dd) in zip(a, hints)}})
+                entry = lambda i: next(e for e in app.store.load("receipts.json")["entry_list"] if e["id"] == a[i]["id"])
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+                pg.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); pg.wait_for_selector("#st-rd h2"); quiet(pg)
+                rows = lambda: pg.eval_on_selector_all("#st-rd tbody tr", "rs => rs.map(r => r.dataset.id)")
+                self.assertEqual(rows(), [a[0]["id"], a[1]["id"], a[3]["id"]])                 # the contract: none needed
+                self.assertIn("3 Rechnungen", pg.inner_text("#st-rd h2")); self.assertTrue(pg.is_visible("#strd-all"))
+                self.assertEqual(pg.eval_on_selector_all("#st-rd button.bl-hint", "bs => bs.map(b => b.textContent)"), ["Vorschlag 28.01.2026", "Vorschlag 02.02.2026"])
+                self.assertEqual(pg.inner_text('#st-rd tbody tr:first-child a'), a[0]["path"].split("/")[-1])
+                self.assertTrue(all("invoice_date" not in entry(i) for i in range(4)))           # a proposal alone enters nothing
+                # one proposal taken with its click
+                pg.click('#st-rd button.bl-hint[data-id="%s"]' % a[0]["id"])
+                stored(pg, lambda: entry(0).get("invoice_date") == "2026-01-28"); until(pg, "document.querySelectorAll('#st-rd tbody tr').length === 2")
+                self.assertIn("2 Rechnungen", pg.inner_text("#st-rd h2"))
+                # a date typed: saved once the field is left -- not while typed (the year's first digit reads as 0002), not one
+                # half typed (it reads as none: as it was); tabbed on into the next row, the list is drawn anew only once you leave it
+                order = pg.evaluate("new Intl.DateTimeFormat().formatToParts(new Date(2026, 1, 11)).filter(p => ['day', 'month', 'year'].includes(p.type)).map(p => p.type)")
+                keys = "".join({"day": "11", "month": "02", "year": "2026"}[k] for k in order)
+                box = '#st-rd input.bl-date[data-id="%s"]'
+                pg.focus(box % a[3]["id"]); pg.keyboard.type(keys[:2]); pg.click("#st-rd h2")
+                self.assertEqual(pg.input_value(box % a[3]["id"]), ""); pg.wait_for_timeout(300); self.assertNotIn("invoice_date", entry(3))
+                pg.focus(box % a[1]["id"]); pg.keyboard.type(keys[:5]); pg.wait_for_timeout(300)
+                self.assertNotIn("invoice_date", entry(1)); self.assertTrue(pg.is_enabled(box % a[1]["id"]))
+                pg.keyboard.type(keys[5:]); pg.focus('#st-rd tbody tr[data-id="%s"] a' % a[3]["id"])             # (on into the next row)
+                stored(pg, lambda: entry(1).get("invoice_date") == "2026-02-11")
+                pg.wait_for_timeout(300); self.assertEqual(len(rows()), 2)                    # (you are on in the list: not drawn anew yet)
+                pg.click("#st-rd h2"); until(pg, "document.querySelectorAll('#st-rd tbody tr').length === 1")
+                # every proposal at once
+                pg.click("#strd-all"); stored(pg, lambda: entry(3).get("invoice_date") == "2026-02-02")
+                until(pg, "document.querySelector('#st-rd').innerHTML === ''")
+                self.assertNotIn("kind", entry(3))                                               # (its kind stays Kontor's)
+                # the contract in its transaction's panel: Unterlage, no date; made an invoice there -- the tax page lists it
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-table tbody tr"); quiet(pg)
+                pg.evaluate("id => openDrawer(id)", txs[2]["id"]); pg.wait_for_selector('#drawer select.bl-kind[data-id="%s"]' % a[2]["id"])
+                self.assertEqual(pg.input_value('#drawer select.bl-kind[data-id="%s"]' % a[2]["id"]), "document")
+                self.assertEqual(pg.locator('#drawer input.bl-date[data-id="%s"]' % a[2]["id"]).count(), 0)
+                pg.select_option('#drawer select.bl-kind[data-id="%s"]' % a[2]["id"], "invoice")
+                stored(pg, lambda: entry(2).get("kind") == "invoice"); pg.wait_for_selector('#drawer input.bl-date.open[data-id="%s"]' % a[2]["id"])
+                pg.keyboard.press("Escape")
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-rd h2"); quiet(pg)
+                self.assertEqual(rows(), [a[2]["id"]]); self.assertIsNone(pg.query_selector("#strd-all"))      # (no date proposed for it)
+                # the iPhone: name, amount, kind and date in view without scrolling sideways
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); ph.wait_for_selector("#st-rd tbody tr"); quiet(ph)
+                got = ph.evaluate("""(() => { const t = document.querySelector('#st-rd .wrap'), r = t.getBoundingClientRect(), tr = t.querySelector('tbody tr');
+                    const inside = el => { const q = el.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; };
+                    return [t.scrollWidth <= t.clientWidth + 1, inside(tr.cells[2]), inside(tr.querySelector('select')), inside(tr.querySelector('input.bl-date')), getComputedStyle(tr.cells[0]).display]; })()""")
                 self.assertEqual(got, [True, True, True, True, "none"])
                 self.assertEqual(errors, [])
                 b.close()

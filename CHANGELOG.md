@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.243 (2026-12-18 16:15)
+- Steuer: Rechnungen ohne Rechnungsdatum mit Vorschlag aus dem Beleg
+- Belege: Belegart Rechnung/Unterlage und Rechnungsdatum im Seitenfenster
+
 ## 3.18.242 (2026-12-18 16:02)
 - Investitionen: „Neue Investition“ öffnet sofort, Name auf der Seite markiert statt im Fenster
 - Seiten: Neuberechnung im Hintergrund nimmt nichts mehr, was gerade getippt wird

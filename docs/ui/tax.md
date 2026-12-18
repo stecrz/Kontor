@@ -38,6 +38,23 @@ of this series at the same turn of the year, later years too). Not proposed: pay
 church tax, taxes, what counts for no tax, a property's price or deposit, a partnership's money to or from its partners.
 Heading: "N offen" = payments not decided yet; "Vorschläge übernehmen" sets each open one to Kontor's proposal.
 
+## tax.invoicedate — Rechnungsdatum fehlt
+Only where there is something to do. The receipts linked to the payments that count in the tax of the year shown (privately: those
+whose category belongs to a tax position, interest of a loan, rental; partnerships and companies: every booked payment of the area)
+that are invoices (Belegart "Rechnung": the user's choice, else Kontor's proposal from the receipt's text, else – linked to a
+transaction – an invoice) and have no invoice date yet. The income tax does not need it (it counts the day paid); the advance VAT
+and the tax adviser do – the list is the work left. Datum = the booking date of the payment the receipt was linked to; Beleg = the
+file name (opens it), below it the payment's name (at the iPhone with its date); Betrag = the payment's amount; Rechnungsdatum =
+the kind (Rechnung / Unterlage – an Unterlage, a contract or information, needs no date and leaves the list) and the date field
+(orange: empty), beside it "Vorschlag <Datum>" where Kontor read one from the receipt's text (the date right behind Rechnungsdatum,
+Invoice date, Belegdatum …, else behind a plain "Datum", else the only date in it where its line tells of no delivery, due day,
+order or period; several different ones: none – rather none than a wrong one). The kind read: an invoice where one of its first
+lines starts with an invoice's title, even below a reference to a contract or policy. Nothing is entered without a click (a typed
+date once the field is left); a date entered leaves the list. Heading: "N Rechnungen" = how many have no invoice date; "Kontor
+liest noch N Belege …" = receipts whose file is on the Mac now and whose text is still to be read (in the background, once each;
+one the reader failed on again on another day, at most three times; only the proposal is kept); "Vorschläge übernehmen" enters
+every proposed date at once (not where one was entered meanwhile).
+
 ## tax.rental — Vermietung je Objekt
 One column per rental object, found only from category names "<rental category> \ <object> \ <kind>" (e.g. Vermietung \
 Musterstraße \ Mieteinnahmen; the rental category is set under Konten & Regeln → Steuer); a category with only two levels counts

@@ -150,6 +150,14 @@ a file already in the receipt folder, or a link to a file on the Mac). The field
 for every transaction in MoneyMoney, with a category or without, as for a selection (not for one Kontor only plans); a category
 MoneyMoney shows that Kontor did not set is replaced only after a question.
 
+## transactions.receiptkind — Belegart und Rechnungsdatum
+Under each receipt in a transaction's side panel. Belegart: "Rechnung" = it proves a payment (invoice, till receipt, notice,
+statement of charges), "Unterlage" = it goes with it but proves nothing (contract, policy, information) – the user's choice, else
+what Kontor read from the receipt's text, else (linked to a transaction) Rechnung. Rechnungsdatum (only for a Rechnung): the day the
+invoice was written, optional and only ever entered by the user – orange while empty; "Vorschlag <Datum>" = the date Kontor read
+from the receipt's text, entered with a click. The income tax counts the day paid; the invoice date is for the advance VAT and the
+tax adviser (missing ones: tax.invoicedate).
+
 ## transactions.rowmenu — Rechtsklick auf einen Umsatz
 The menu of a row (right click or ctrl-click; above the assistant's entries): Details = the row's details (as a click); Auswählen /
 Nicht mehr auswählen = the checkbox; Beleg hinzufügen … = a file for it; Nach diesem Namen suchen = the search for its name, whole,

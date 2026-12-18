@@ -4321,6 +4321,30 @@ class TurnOfYear(unittest.TestCase):
         cfg = core._shape(cfg)
         return {e["name"]: e for e in tax.build_tax(make_ledger(txs), cfg, self.TODAY)["entities"]}
 
+    def test_payments_that_count_for_the_receipts(self):
+        """Per year the payments that count in the tax (tx_ids: whose receipts the tax page looks at for an invoice date) --
+        privately only what belongs to a tax position (not groceries, not without a category), in a partnership every one; a
+        payment moved to the next year by your choice there."""
+        txs = self.rent() + [(40, "giro", date(2026, 5, 3), -80.0, {"cat": "Lebensmittel", "name": "Markt"}),
+                             (41, "giro", date(2026, 6, 3), -50.0, {"cat": "Spenden", "name": "Verein"}),
+                             (42, "giro", date(2026, 7, 3), -30.0, {"cat": "", "name": "Unbekannt"}),
+                             (43, "giro", date(2026, 8, 3), -900.0, {"cat": "Versicherungen\\Berufsunfähigkeit", "name": "Versicherer"}),
+                             (44, "kk", date(2026, 9, 3), -12.0, {"cat": "", "name": "Bank"})]
+        ents = self.tax(txs, st={"year_of": {"13": 2027}})
+        priv, gbr = ents["Privat"]["years"], ents["Muster GbR"]["years"]
+        self.assertEqual(priv["2026"]["tx_ids"], [41, 43])
+        self.assertEqual(gbr["2026"]["tx_ids"], list(range(1, 13)) + [44])           # the rent of 30.12. counts in 2027 by your choice
+        self.assertEqual(gbr["2027"]["tx_ids"], [13, 14, 15])
+        # a position of yours named as the page names it in German: counts nowhere, in either language
+        import i18n
+        for lang in ("de", "en"):
+            i18n.set_lang(lang)
+            try:
+                ents = self.tax(txs, st={"positions": {"Spenden": "nicht abziehbar (privat)"}})
+            finally:
+                i18n.set_lang("de")
+            self.assertEqual(ents["Privat"]["years"]["2026"]["tx_ids"], [43], lang)
+
     def test_january_rent_paid_in_december(self):
         txs = self.rent()
         g = self.tax(txs)["Muster GbR"]
@@ -4501,6 +4525,12 @@ class TurnOfYear(unittest.TestCase):
                         for y, Y in e["years"].items():
                             want = round(sum(x[3] for x in cats if (moved.get(x[0]) or x[2].year) == int(y)), 2)
                             self.assertAlmostEqual(round(sum(c["amount"] for c in Y["categories"]), 2), want, 2, (name, y))
+                        # the payments that count (their receipts: the tax page's list of invoices without a date), each in
+                        # exactly one year -- the one it counts in
+                        where = {i: int(y) for y, Y in e["years"].items() for i in Y["tx_ids"]}
+                        self.assertEqual(sum(len(Y["tx_ids"]) for Y in e["years"].values()), len(where), name)
+                        for x in cats:
+                            self.assertEqual(where.get(x[0]), moved.get(x[0]) or x[2].year, (name, x[0]))
 
 
 class MockData(Reconciles):
