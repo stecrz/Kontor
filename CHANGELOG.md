@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.256 (2026-12-18 22:01)
+- Entwicklung: Browser-Tests warten nur noch mit Funktionen (CSP)
+
 ## 3.18.255 (2026-12-18 20:29)
 - Umsätze & Belege: Suchoptionen über den Knopf rechts im Suchfeld – nur in bestimmten Feldern suchen (Name, Verwendungszweck, Umsatzart, Kommentar, Kategorie, Konto, IBAN & Referenzen, Betrag, Datum), „Ein Wort genügt“, „Nur ganze Wörter“, „Alles außer Treffern“; „Bedingung hinzufügen“ setzt Feld und Text in die Suche, so lassen sich Bedingungen kombinieren (name:rewe -zweck:pfand betrag:>100 datum:03.2026)
 - Umsätze & Belege: die Suche findet auch das Buchungsdatum (Tag oder Monat), Umlaute dürfen fehlen (Mueller = Müller)

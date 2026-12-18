@@ -1132,6 +1132,23 @@ class LayoutTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(program.ROOT, rel)), "update_guard names a file that is not there: " + rel)
 
 
+class BrowserWaitTests(unittest.TestCase):
+    """wait_for_function only with a function: an expression is run with eval on every poll, which Kontor's CSP refuses
+    (default-src 'self') -- the first look passes, a second one fails, so a test turns red only when the page is slow."""
+
+    def test_waits_take_a_function(self):
+        import glob
+        import re
+        wrong = []
+        for path in sorted(glob.glob(os.path.join(program.ROOT, "tests", "*.py"))):
+            with open(path, encoding="utf-8") as f:
+                for n, line in enumerate(f, 1):
+                    for m in re.finditer(r"wait_for_function\(\s*r?([\"'])(.*)", line):
+                        if not re.match(r"\s*(\(\)|\w+|\([^)]*\)|\[[^\]]*\])\s*=>", m.group(2)):
+                            wrong.append("%s:%d" % (os.path.basename(path), n))
+        self.assertEqual(wrong, [], "wait_for_function(\"() => ...\") -- an expression is refused by the CSP once it polls")
+
+
 class GoalTests(unittest.TestCase):
     """The user's goal for Kontor (ROADMAP.md, CLAUDE.md) must survive parallel chats: a version that drops it fails here."""
 

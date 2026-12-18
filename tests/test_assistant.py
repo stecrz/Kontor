@@ -8629,7 +8629,7 @@ class Browser(unittest.TestCase):
                 pg.wait_for_selector("#shell:not(.hidden)"); pg.goto(url + "#cashflow"); pg.wait_for_selector("#main .cf-tbl"); pg.wait_for_timeout(600)
                 pg.evaluate("document.scrollingElement.scrollTop = 600"); pg.wait_for_timeout(200)
                 y0 = pg.evaluate("document.scrollingElement.scrollTop"); self.assertGreater(y0, 300)
-                pg.wait_for_function("asOn()"); T.quiet(pg)          # (quiet counts the requests from here on: asShow's own too)
+                pg.wait_for_function("() => asOn()"); T.quiet(pg)          # (quiet counts the requests from here on: asShow's own too)
                 pg.evaluate("asShow(true)"); pg.wait_for_timeout(600); T.quiet(pg)          # (its conversations loaded: nothing drawn anew under the wheel)
                 doc, main, over, h, vh = pg.evaluate("[document.scrollingElement.scrollTop, document.querySelector('main').scrollTop, getComputedStyle(document.querySelector('main')).overflowY, document.querySelector('main').clientHeight, innerHeight]")
                 self.assertEqual((doc, over, h), (0, "auto", vh)); self.assertLessEqual(abs(main - y0), 150, (main, y0))
@@ -8692,7 +8692,7 @@ class Browser(unittest.TestCase):
                     if pg.is_visible("#login-pw2"):
                         pg.fill("#login-pw2", "sehr-geheimes-passwort")
                     pg.click("#login-btn"); T.wait_shell(pg); pg.wait_for_timeout(300)
-                    pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                     until(pg, "(r => Math.abs(r.right - innerWidth) < 0.5 && r.width > 300)(document.querySelector('#assist').getBoundingClientRect())")
                     pg.select_option("#as-eff", "balanced")
                     pg.fill("#as-in", "muse 60"); pg.keyboard.press("Enter")
@@ -8789,7 +8789,7 @@ class Browser(unittest.TestCase):
                 until(pg, "%s === 'nav-assist:%s,assist-btn:%s' && !%s" % (marks, kind, kind, pulse), seconds)
 
         def ask(pg, text):
-            pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
+            pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
             pg.fill("#as-in", text); pg.keyboard.press("Enter")
             until(pg, "AS.busy && !!AS.job")
             return pg.evaluate("AS.job")
@@ -8903,7 +8903,7 @@ class Browser(unittest.TestCase):
             self.fail("not reached: %s" % js)
 
         def ask(pg, text):
-            pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
+            pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
             pg.fill("#as-in", text); pg.keyboard.press("Enter")
             until(pg, "AS.busy && !!AS.job")
             return pg.evaluate("AS.job")
@@ -9033,7 +9033,7 @@ class Browser(unittest.TestCase):
                     if pg.is_visible("#login-pw2"):
                         pg.fill("#login-pw2", "sehr-geheimes-passwort")
                     pg.click("#login-btn"); T.wait_shell(pg); pg.wait_for_timeout(300)
-                    pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                     # the panel has slid in (0.22 s; the Safari engine begins it a frame or more later) before a place in it is
                     # measured and pressed: the first press went where the line had been on its way -- beside the window
                     until(pg, "(r => Math.abs(r.right - innerWidth) < 0.5 && r.width > 300)(document.querySelector('#assist').getBoundingClientRect())")
@@ -9174,7 +9174,7 @@ class Browser(unittest.TestCase):
                     pg.fill("#login-pw2", "sehr-geheimes-passwort")
                 pg.click("#login-btn"); T.wait_shell(pg)
                 self.assertEqual(pg.evaluate("typeof asAwake"), "undefined")                 # (what held the lock off: gone)
-                pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                 pg.fill("#as-in", "muse 30"); pg.keyboard.press("Enter")
                 until(pg, "!!document.querySelector('#as-body .as-msg:last-child .as-think.now summary')")
                 self.assertFalse(pg.is_visible("#e-sperre-ki"))
@@ -9233,7 +9233,7 @@ class Browser(unittest.TestCase):
                 # it ended (the minutes without a question): opening the assistant starts it again
                 a.stop_all(); self.assertIsNone(a.ai.proc)
                 pg.evaluate("asLoad()"); pg.wait_for_timeout(300); self.assertIsNone(a.ai.proc)                # (a look at its state: nothing)
-                pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                 self.assertTrue(until(lambda: a.ai.state == "ready" and primes() == 2 and a._priming is None))
                 # open all along (the panel drawn anew: another page, a look at its state): not again -- it ends as set
                 a.stop_all()
@@ -9309,7 +9309,7 @@ class Browser(unittest.TestCase):
                 if pg.is_visible("#login-pw2"):
                     pg.fill("#login-pw2", "sehr-geheimes-passwort")
                 pg.click("#login-btn"); T.wait_shell(pg)
-                pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                 self.assertTrue(until(lambda: a.ai.state == "ready" and a._priming is None))        # (opened at the Mac: it started)
                 # it ended meanwhile (the minutes without a question); the panel open all along
                 a.stop_all(); pg.evaluate("asLoad()"); until(lambda: pg.evaluate("((AS.st || {}).server || {}).state") == "stopped")
@@ -9396,7 +9396,7 @@ class Browser(unittest.TestCase):
                     if pg.is_visible("#login-pw2"):
                         pg.fill("#login-pw2", "sehr-geheimes-passwort")
                     pg.click("#login-btn"); T.wait_shell(pg)
-                    pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                     # while the model starts: taken in with the question, shown inside the answer
                     t0 = time.time()
                     while not (a.ai.state == "ready" and a._priming is None) and time.time() - t0 < 20:
@@ -10427,7 +10427,7 @@ class Browser(unittest.TestCase):
                 self.assertEqual(app.assistant.ai.models(), {})
                 # the microphone follows the speech model in the panel as it stands: gone without it, there again once it is
                 # loaded -- without reloading the page, what is typed stays
-                pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                 self.assertIsNone(pg.query_selector("#as-mic"))
                 pg.fill("#as-in", "Angefangen")
                 net.slow = threading.Event()                                                  # a download that takes its time ...
@@ -10636,7 +10636,7 @@ class Browser(unittest.TestCase):
                 # lands on the page at the same spot -- still marked
                 vp = pg.viewport_size
                 pg.set_viewport_size({"width": 800, "height": 900}); pg.goto(url + "#balance"); pg.wait_for_selector("#main .bil-tbl"); pg.evaluate("asDrawnWait()")
-                pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-refs .as-ref-go")
+                pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-refs .as-ref-go")
                 pg.dblclick("#as-refs .as-ref-go"); until(pg, "location.hash === '#overview' && !!document.querySelector('#main #ov-fig-nw .ov-v.as-mark')")
                 pg.set_viewport_size(vp); pg.evaluate("asShow(true)")
                 pg.evaluate("AS.refs = []; asRefsDraw()")
@@ -10745,7 +10745,7 @@ class Browser(unittest.TestCase):
                 with open(slow, "w"):                                       # a model that reads slowly: every request read from its start
                     pass
                 try:
-                    pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in"); until(pg, "!AS.busy", 30)
+                    pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in"); until(pg, "!AS.busy", 30)
                     pg.evaluate("AS.refs = []; asRefsDraw()")                  # (the question alone: no reference left from above)
                     pg.fill("#as-in", 'ponder search_help {"query": "Konten"}'); pg.keyboard.press("Enter")
                     until(pg, "/^\\d+:\\d\\d · (\\d+ Token · )?Schlägt in der Hilfe nach · Konten · Liest ein … \\d+ %$/.test(((document.querySelector('#as-body .as-msg:last-child .as-think.now summary') || {}).textContent || '').trim())", 20)
@@ -10911,7 +10911,7 @@ class Browser(unittest.TestCase):
                     else:
                         pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn")
                     T.wait_shell(pg); pg.goto(url + "#overview"); pg.wait_for_timeout(500)
-                    pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                     if not phone:                                                    # the model's Markdown: numbered on across blank lines, text below an item stays with it
                         md = pg.evaluate("""asMd('Punkte:\\n\\n1. eins\\n\\n1. zwei\\n   weiter\\n   - innen\\n\\n1. drei\\n\\nDann:\\n3. ab drei\\n4. vier\\n\\n- a\\n- b\\n\\nEnde\\n\\n| A | B |\\n|---|---|\\n| x | 1 |')""")
                         self.assertEqual(md.count("<ol"), 2); self.assertIn('<ol class="loose"><li>eins</li><li>zwei<br>weiter<ul><li>innen</li></ul></li><li>drei</li></ol>', md)
@@ -10942,7 +10942,7 @@ class Browser(unittest.TestCase):
                     self.assertIn("Nettovermögen", pg.evaluate("[...document.querySelectorAll('#main .as-mark')].map(e => e.textContent).join(' ')"))
                     if phone:                                                        # the panel covered the page: it stepped aside
                         self.assertFalse(pg.evaluate("document.querySelector('#assist').classList.contains('open')"))
-                        pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                        pg.wait_for_function("() => asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
                     # bars of a breakdown: the parts, the largest first
                     ask(pg, 'call show_chart {"what": "breakdown"}')
                     until(pg, "document.querySelectorAll('.as-chart').length === 2")

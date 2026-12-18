@@ -11289,7 +11289,7 @@ class BrowserTest(unittest.TestCase):
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
                 until(pg, "!!(navigator.serviceWorker && navigator.serviceWorker.controller !== null)", 15)
                 pg.reload(); pg.wait_for_selector(".ov-grid")           # jetzt laufen alle Abrufe durch den Service Worker
-                pg.wait_for_function("caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.some(r => r.url.endsWith('/api/offline/verifier')) && k.some(r => r.url.endsWith('/api/dataset')))", timeout=15000)
+                pg.wait_for_function("() => caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.some(r => r.url.endsWith('/api/offline/verifier')) && k.some(r => r.url.endsWith('/api/dataset')))", timeout=15000)
                 # the stored copy is encrypted (key pair of the device, the private key only with the password): no plain text in it
                 raw = pg.evaluate("caches.open('kontor-data-enc').then(c => c.match(location.origin + '/api/dataset')).then(r => r.arrayBuffer()).then(b => new TextDecoder('latin1').decode(b))")
                 self.assertNotIn("Hausbank", raw); self.assertNotIn("net_worth", raw); self.assertGreater(len(raw), 1000)
@@ -12136,7 +12136,7 @@ class DemoBrowserTest(unittest.TestCase):
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
                 until(pg, "!!(navigator.serviceWorker && navigator.serviceWorker.controller !== null)", 15)
                 pg.reload(); pg.wait_for_selector(".ov-grid")
-                pg.wait_for_function("caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.some(r => r.url.endsWith('/api/dataset')))", timeout=15000)
+                pg.wait_for_function("() => caches.open('kontor-data-enc').then(c => c.keys()).then(k => k.some(r => r.url.endsWith('/api/dataset')))", timeout=15000)
                 copy_js = "caches.open('kontor-data-enc').then(c => c.match(location.origin + '/api/dataset')).then(r => r.arrayBuffer()).then(b => new TextDecoder('latin1').decode(b))"
                 before = pg.evaluate(copy_js)
                 pg.click("#lock-btn"); pg.wait_for_selector("#demo-btn", state="visible"); pg.click("#demo-btn")
@@ -17095,7 +17095,7 @@ class MergedAccountsBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.eval_on_selector_all("tr.acct.mem .nm", "els => els.map(e => e.textContent)"), ["Hausbank Giro", "Broker Giro"])
                 pg.locator("tr.mrgr td:not(:first-child)").nth(3).click(); pg.wait_for_timeout(300)              # a value: its own click, still open
                 self.assertEqual(pg.locator("tr.acct.mem").count(), 2)
-                pg.click("tr.mrgr td:first-child .nm"); pg.wait_for_function("!document.querySelector('tr.acct.mem')")
+                pg.click("tr.mrgr td:first-child .nm"); pg.wait_for_function("() => !document.querySelector('tr.acct.mem')")
                 # the row is the sum of its accounts (each month shown)
                 self.assertTrue(pg.evaluate("""() => { const D = BB(), m = D.balance.merged[0], by = Object.fromEntries(D.balance.rows.map(r => [r.id, r]));
                     return Object.keys(m.amounts).every(k => Math.abs((m.amounts[k] || 0) - m.members.reduce((s, u) => s + (by[u].amounts[k] || 0), 0)) < 0.005); }"""))
@@ -17178,7 +17178,7 @@ class MergedAccountsBrowserTest(unittest.TestCase):
                 for i, v in enumerate(sums):
                     if v is not None:
                         self.assertAlmostEqual(num(shown[i]), round(v, 2), places=2)
-                pg.click(row + " td"); pg.wait_for_function("document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
+                pg.click(row + " td"); pg.wait_for_function("() => document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
                 self.assertEqual(sorted(pg.evaluate(vrows)), ["valuation/Beteiligung an Alpha GbR", "valuation/Beteiligung an Beta GbR"])
                 # the net worth bridge: the changes in value of both as one
                 labels = pg.evaluate("""(() => { const D = B(), ms = D.months.slice(-24), v = cfWealthTree(D, ms, []).find(r => r.id === 'value');
@@ -17188,8 +17188,8 @@ class MergedAccountsBrowserTest(unittest.TestCase):
                 pg.goto(url + "#planning"); pg.wait_for_selector(T_ + " tr.cf-mrg")
                 self.assertIsNone(pg.query_selector(row + " .edit"))
                 self.assertEqual(len(pg.evaluate(vrows)), 2)                                      # opened in the cash flow: open here too
-                pg.click(row + " td"); pg.wait_for_function("!document.querySelector('%s tr[data-key^=\"valuation/Beteiligung\"]')" % T_)
-                pg.click(row + " td"); pg.wait_for_function("document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
+                pg.click(row + " td"); pg.wait_for_function("() => !document.querySelector('%s tr[data-key^=\"valuation/Beteiligung\"]')" % T_)
+                pg.click(row + " td"); pg.wait_for_function("() => document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
                 self.assertEqual(pg.eval_on_selector_all("#main table.cf-names tr[data-key^='valuation/Beteiligung']", "rs => rs.map(r => !!r.querySelector('.edit'))"), [True, True])
                 # Von / Nach: the combination once, named as in the balance sheet
                 opts = pg.eval_on_selector(".ev-row select.ev-von", "s => [...s.options].map(o => [o.value.split('|')[0].trim(), o.textContent])")
