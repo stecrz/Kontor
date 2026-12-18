@@ -311,6 +311,7 @@ const H = {
   immo_kategorie: t('vermietungskategorie_des_objekts_in_mo'),
   immo_objektkonto: t('das_offline_konto_das_den'),
   inv_rechnung: t('h_inv_rechnung'),
+  inv_steuer: t('h_inv_steuer'),
   inv_konten: t('h_inv_konten'),
   inv_darlehen_h: t('h_inv_darlehen'),
   inv_kategorien_h: t('h_inv_kategorien'),
@@ -325,7 +326,7 @@ const H = {
   ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
-const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
+const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
   area: 'areas', main_area: 'areas', rechtsform: 'areas', share: 'areas', b_ges: 'areas', gruppenwahl: 'areas', anzeige: 'accounts', position_kurz: 'accounts', position: 'accounts',
   inactive: 'accounts', zusammenfassen: 'accounts', verlauf_kurz: 'history', history_source: 'history', verlauf_import: 'history', depotverlauf: 'history', mmhist: 'balances',
   kz_sicher: 'categories', kz_bereiche: 'categories', kz_zeitraum: 'categories', kz_ab: 'categories', kz_stufen: 'categories-suggestions', kz_auffaellig: 'categories-doubts', regeln_mm: 'categories-rules', kz_eingetragen: 'categories-write-back', kz_konflikte: 'categories-conflicts', position_kat: 'categories-positions', kb_empfohlen: 'categories-tree', kb_stufe: 'categories-tree', zielkonto: 'positions-recipients', anl_empfaenger: 'positions-recipients', sicherung: 'backup',
@@ -6627,8 +6628,12 @@ function invAccount(inv) {
   h += line(t('inv_eigenes_geld'), inv.own.total, y => inv.own.years[y] || 0, 'sub');
   h += line(t('wert'), inv.value, y => inv.years[y].value) + line(t('restschuld'), invNeg(inv.debt), y => invNeg(inv.years[y].debt)) + line(t('inv_eigenkapital'), inv.equity, y => inv.years[y].equity, 'sub');
   h += line(t('ergebnis'), inv.result, y => inv.results[y], 'sub', true);
+  // after tax (a property with an active calculation): its taxable result under Tax at the calculation's rate -- a loss saves tax
+  const taxed = r => r.replace('<tr', '<tr data-ex="properties.result.tax"');
+  if (inv.tax) h += taxed(line(hqEnd(t('inv_steuer'), 'inv_steuer'), inv.tax.total, y => inv.tax.years[y] || 0, '', true))
+    + taxed(line(t('inv_ergebnis_nach_steuern'), inv.result_after_tax, y => inv.results_after_tax[y], 'sub', true));
   const one = (text, v) => `<tr><td>${t(text)}</td><td class="num">${v}</td>${ys.length ? `<td colspan="${ys.length}"></td>` : ''}</tr>`;
-  h += one('inv_faktor', invTimes(inv.multiple)) + one('inv_rendite', invRate(inv.irr)) + '</tbody></table></div>';
+  h += one('inv_faktor', invTimes(inv.multiple)) + one('inv_rendite', invRate(inv.irr)) + (inv.tax ? taxed(one('inv_rendite_nach_steuern', invRate(inv.irr_after_tax))) : '') + '</tbody></table></div>';
   return h + inv.unknown.map(k => `<div class="note">${INV_UNKNOWN[k]()}</div>`).join('');
 }
 // what an investment counts beside what it names but cannot (gone from MoneyMoney, of another area, already counted elsewhere)

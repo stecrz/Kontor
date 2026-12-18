@@ -2305,8 +2305,15 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         elif r:
             entry["error"] = r["error"]
         immobilien.append(entry)
+    step(0.76, "Steuer")
+    steuer = _cached(ledger, "_tax_cache", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
+                                            json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
+                                                       + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
+                     lambda: build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, immo_res)))
+    # the tax rate of each property's active calculation (all its partners): its account after tax, from the overview's result
+    rates = {pid: r["figures"].get("tax_rate") for pid, r in immo_res.items() if r and "error" not in r and r["figures"].get("tax_rate") is not None}
     try:                                             # every investment's account, from the cash flows just built
-        anlagen = investments.build(ledger, config, datasets, bereiche, roles)
+        anlagen = investments.build(ledger, config, datasets, bereiche, roles, steuer, rates)
     except Exception:  # pragma: no cover
         log.exception("Investments failed")
         anlagen = []
@@ -2341,10 +2348,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "area_info": {b["id"]: {"name": b["name"], "kind": b["kind"], "form": b.get("form") or "", "share": b["share"], "main_area": b["main_area"], "accounts": b["accounts"],
                                    "groups": [g.name for g in b["groups"]], "account_count": len(b["leaves"])} for b in bereiche},
         "accounts": account_tree(ledger, config, roles, datasets),
-        "tax": (step(0.76, "Steuer"), _cached(ledger, "_tax_cache", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
-                                                   json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
-                                                              + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
-                          lambda: build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, immo_res))))[1],
+        "tax": steuer,
         "depots": portfolio_summary(ledger, bereiche),
         "real_estate": immobilien,
         "investments": anlagen,

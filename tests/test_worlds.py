@@ -664,6 +664,24 @@ def check_account(case, inv, msg=""):
     case.assertAlmostEqual(sum(inv["lines"][k]["total"] for k in investments.CASH), inv["own"]["total"], 2, msg)
     case.assertAlmostEqual(sum(inv["own"]["years"].values()), inv["own"]["total"], 2, msg)
     case.assertAlmostEqual(inv["returned"] - inv["paid_in"], inv["own"]["total"], 2, msg)
+    if "tax" in inv:                                    # after tax: the tax line its years, the result and each year's result with it
+        case.assertAlmostEqual(sum(inv["tax"]["years"].values()), inv["tax"]["total"], 2, msg)
+        first = (inv.get("first") or "")[:4]
+        case.assertFalse([y for y in inv["tax"]["years"] if y not in inv["years"] or (first and y < first)], "%s: tax outside its years" % msg)
+        case.assertEqual(sorted(inv["results_after_tax"]), sorted(inv["results"]), msg)
+        for y, r in inv["results"].items():
+            want = None if r is None else round(r + inv["tax"]["years"].get(y, 0.0), 2)
+            case.assertEqual(inv["results_after_tax"][y] is None, want is None, msg)
+            if want is not None:
+                case.assertAlmostEqual(inv["results_after_tax"][y], want, 2, msg)
+        if inv["result"] is None:
+            case.assertEqual((inv["result_after_tax"], inv["irr_after_tax"]), (None, None), msg)
+        else:
+            case.assertAlmostEqual(inv["result_after_tax"], inv["result"] + inv["tax"]["total"], 2, msg)
+            if not inv["tax"]["years"]:
+                case.assertEqual(inv["irr_after_tax"], inv["irr"], msg)
+    else:
+        case.assertFalse([k for k in ("results_after_tax", "result_after_tax", "irr_after_tax") if k in inv], msg)
     if inv["unknown"]:
         case.assertEqual((inv["result"], inv["multiple"], inv["irr"]), (None, None, None), msg)
         return
@@ -870,6 +888,12 @@ class RandomWorlds(unittest.TestCase):
                     reasons = {g[0] for g in u[why]}
                     self.assertTrue(abs(u[check]) < 0.005 or (reasons and reasons <= {"ue_unterwegs"}), "%s %s: %s=%s %s" % (at, m, check, u[check], u[why]))
             self.assertAlmostEqual(section_total(ds, "income", "expenses"), w.income.get(area, 0.0), 2, at + ": income and expenses")
+            # every figure of investing and financing has the bookings behind it -- a click shows them (also a repayment row that
+            # only stands against interest charged to the loan, no money moved)
+            ids = ds["cashflow"].get("cf_ids") or {}
+            bare = [(s["name"], z["row"], m) for s in ds["cashflow"]["sections"] if s["name"] in ("investing", "financing") for z in s["rows"]
+                    for m, v in z["amounts"].items() if abs(v) >= 0.005 and not ((ids.get(s["name"] + "\u001f" + z["row"]) or {}).get(m) and (z.get("n") or {}).get(m))]
+            self.assertEqual(bare, [], at + ": a figure without its bookings")
             unclear = {z["row"]: {m: v for m, v in z["amounts"].items() if v} for s in ds["cashflow"]["sections"] if s["name"] == "unclear"
                        for z in s["rows"] if any(z["amounts"].values())}
             self.assertEqual(unclear, {}, at + ": unclear")
@@ -1080,6 +1104,7 @@ class RandomWorlds(unittest.TestCase):
         for seed in F.fuzz_seeds("Welten"):
             with self.subTest(seed=seed), F.case(seed):
                 w = World(seed)
+                bank_loan(w, seed)
                 data, inv = w.datasets(True)
                 self.check(w, data, "seed %d (%s)" % (seed, w.describe()))
                 check_paypal_hints(self, w, "seed %d" % seed)
@@ -1119,6 +1144,26 @@ def edge_world():
 def transfer(w, a, b, d, lag, x, **extra):
     w.add(a, "bank", d, -x, iban=w.iban(b), to=b, **extra)
     w.add(b, "bank", min(d + timedelta(lag), TODAY), x, iban=w.iban(a), to=a, **extra)
+
+
+def bank_loan(w, seed):
+    """A bank loan whose rate the bank credits to it and charges its interest on at a month's end, the account debited days later
+    (over the month end: money in transit) -- from the seed, not the world's chance (the worlds found stay as they were). In
+    its first month the interest stands against a repayment row with no money moved: that figure too has its booking behind
+    it (check). Only rates already debited: one credited and not yet debited would be a change in value of the loan."""
+    p = w.privates[0]
+    w.account(p, "bankdarl", "Baudarlehen", "liabilities", bank=True)
+    rate = round(400 + seed % 2600 + (seed % 97) / 100, 2)
+    y, m = START.year, START.month + seed % 7
+    for n in range(1 + seed % 4):
+        y2, m2 = y + (m + n - 1) // 12, (m + n - 1) % 12 + 1
+        end = date(y2 + m2 // 12, m2 % 12 + 1, 1) - timedelta(1)
+        debit = end + timedelta(1 + seed % 3)
+        if debit > w.today:
+            break
+        w.add(p, "bankdarl", end, rate, iban=w.iban(p), purpose="Darlehen Tilgung")
+        w.add(p, "bankdarl", end, -round(rate * (0.2 + (seed % 50) / 100) - n * 2.5, 2), purpose="Sollzinsen")
+        w.add(p, "bank", debit, -rate, iban=w.iban(p, "bankdarl"), purpose="Darlehen Tilgung")
 
 
 def loan(w, a, b, d, lag, x):

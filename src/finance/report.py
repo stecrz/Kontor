@@ -2054,7 +2054,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     def own_row(t: Tx, acc: Account, role: str, mk: str) -> None:
         """A booking of an account that is no bank account (loan, receivable, asset): interest, income or an expense by its
         category, or a change of its value. Interest and the category come with the account's other side -- the debt repaid,
-        the receivable paid back, the asset sold -- which lists no booking (it is listed with the interest or the category)."""
+        the receivable paid back, the asset sold -- which holds the booking too: a click on it shows what it stands against (interest
+        the bank added to the loan, no money moved: the repayment row's counter-figure)."""
         nonlocal unclear
         loan = role in ("liabilities", "receivables")
         name = nm(acc)
@@ -2075,13 +2076,13 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             R.add("valuation", name, name, mk, t.amount, account=acc.uuid, kind="account", nw=True)
             return
         if role == "liabilities" and not interest and t.amount < 0:      # a bill booked as owed: a debt taken up (never a negative repayment)
-            R.add("financing", row=name + " / Aufnahme", mk=mk, amount=-t.amount, account=acc.uuid, kind="drawdown", nw=False, lbl=("cf_name", name), tx=-1, **_grp(FIN_GROUPS, "drawdown"))
+            R.add("financing", row=name + " / Aufnahme", mk=mk, amount=-t.amount, account=acc.uuid, kind="drawdown", nw=False, lbl=("cf_name", name), tx=t.id, **_grp(FIN_GROUPS, "drawdown"))
         elif role == "liabilities":
-            R.add("financing", row=name + " / Tilgung", mk=mk, amount=-t.amount, account=acc.uuid, kind="repayment", nw=False, lbl=("cf_name", name), tx=-1, **_grp(FIN_GROUPS, "repayment"))
+            R.add("financing", row=name + " / Tilgung", mk=mk, amount=-t.amount, account=acc.uuid, kind="repayment", nw=False, lbl=("cf_name", name), tx=t.id, **_grp(FIN_GROUPS, "repayment"))
         elif role == "receivables":
-            R.add("investing", row=name + " / Rückzahlung", mk=mk, amount=-t.amount, account=acc.uuid, kind="payback", nw=False, lbl=("cf_name", name), tx=-1, **_grp(INVEST_GROUPS, "receivables"))
+            R.add("investing", row=name + " / Rückzahlung", mk=mk, amount=-t.amount, account=acc.uuid, kind="payback", nw=False, lbl=("cf_name", name), tx=t.id, **_grp(INVEST_GROUPS, "receivables"))
         else:
-            R.add("investing", row=name, mk=mk, amount=-t.amount, account=acc.uuid, kind="account", nw=False, tx=-1, **_grp(INVEST_GROUPS, role))
+            R.add("investing", row=name, mk=mk, amount=-t.amount, account=acc.uuid, kind="account", nw=False, tx=t.id, **_grp(INVEST_GROUPS, role))
 
     # Money moved into (or out of) an account that has balances only -- a depot, a fixed deposit, a P2P account: its other
     # side is no booking, so nothing pairs. A booking without a category of its own (none, or a transfer's without a counterpart)

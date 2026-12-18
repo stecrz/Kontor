@@ -124,12 +124,15 @@ def _by_year(months: Dict[str, float]) -> Dict[str, float]:
 
 
 def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[str]], loans: Iterable[str], branches: List[str],
-            before: Optional[Callable[[str], Optional[float]]] = None, others: Iterable[str] = ()) -> dict:
+            before: Optional[Callable[[str], Optional[float]]] = None, others: Iterable[str] = (),
+            taxes: Optional[Dict[str, float]] = None) -> dict:
     """One investment's account from its area's dataset: the lines with their parts and years, what was paid for it without
     money of yours (a loan paid out to the seller), its worth, debt and equity now and at each year's end, and the result.
     `asset`: the account that holds its worth, or several (a share in a partnership and its capital account: worth together,
     whatever went into either is paid in); none: its worth is not known. `before`: what it was worth before a month began
-    (None: not known). `others`: the branches of the other investments of its area (flows)."""
+    (None: not known). `others`: the branches of the other investments of its area (flows). `taxes`: year -> what its taxable
+    result changed the tax by (a loss saves tax: above zero), worked out with the rate of its calculation (tax_effects) --
+    none: no account after tax."""
     assets = [asset] if isinstance(asset, str) else [u for u in asset or [] if u]
     assets = list(dict.fromkeys(u for u in assets if u))
     held = set(assets)
@@ -230,26 +233,73 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
         eq = years[y]["equity"] if known else None
         results[y] = None if eq is None or before is None else round(eq - before + own_years.get(y, 0.0), 2)
         before = eq
-    return {"lines": lines, "own": {"total": own, "years": own_years}, "results": results, "paid_in": paid_in, "returned": returned, "paid_for": paid_for, "by_loan": by_loan,
+    after = after_tax(taxes, months, ends, series if known and series else None, first, results,
+                      round(now["equity"] + own, 2) if known else None)
+    return dict(after, **{"lines": lines, "own": {"total": own, "years": own_years}, "results": results, "paid_in": paid_in, "returned": returned, "paid_for": paid_for, "by_loan": by_loan,
             "value": now["value"], "debt": now["debt"], "equity": now["equity"], "years": years, "first": first,
             "loans": sorted(loans), "debt_by_category": by_cat,
             "result": round(now["equity"] + own, 2) if known else None,
             "multiple": round((returned + now["equity"]) / paid_in, 2) if known and paid_in > 0 else None,
-            "irr": irr(series) if known else None, "unknown": unknown}
+            "irr": irr(series) if known else None, "unknown": unknown})
+
+
+def after_tax(taxes: Optional[Dict[str, float]], months: List[str], ends: Dict[str, str], series: Optional[List[float]],
+              first: Optional[str], results: Dict[str, Optional[float]], result: Optional[float]) -> dict:
+    """The account after tax: the tax line by year (from the year of its first payment on, only years of the data), the result
+    after it -- in all and by year -- and the return after tax, each year's tax at the year's last month (as the calculation
+    reckons it: in its year). Nothing without taxes; the result and return after tax unknown where they are before it."""
+    if taxes is None:
+        return {}
+    since = first[:4] if first else None
+    tax = {y: round(float(v), 2) for y, v in taxes.items() if y in ends and (since is None or y >= since) and abs(float(v)) >= 0.005}
+    total = round(sum(tax.values()), 2)
+    out: Dict[str, object] = {"tax": {"total": total, "years": dict(sorted(tax.items()))},
+                              "results_after_tax": {y: None if r is None else round(r + tax.get(y, 0.0), 2) for y, r in results.items()}}
+    if series is None or result is None:
+        out.update(result_after_tax=None, irr_after_tax=None)
+        return out
+    at = {mk: i for i, mk in enumerate(months)}
+    s2 = list(series)
+    for y, v in tax.items():
+        s2[at[ends[y]]] = round(s2[at[ends[y]]] + v, 2)
+    out.update(result_after_tax=round(result + total, 2), irr_after_tax=irr(s2))
+    return out
 
 
 def _texts(v) -> List[str]:
     return [x.strip() for x in v if isinstance(x, str) and x.strip()] if isinstance(v, list) else []
 
 
-def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: List[dict], roles: Dict[str, str]) -> List[dict]:
+def tax_effects(tax: Optional[dict], area: str, category: Optional[str], rate: Optional[float]) -> Optional[Dict[str, float]]:
+    """What a property's taxable result (the tax overview: its rent, costs, debt interest and AfA, of its area, by year) changed
+    the tax by, at the rate of its calculation (all its partners: share x tax rate): a loss saves tax (above zero). None
+    without a rate (no calculation) or where the overview knows no such property (its category is not below the rental one)."""
+    if not tax or rate is None or not category:
+        return None
+    parts = norm_cat(category).split(" / ")
+    if len(parts) < 2 or parts[0].casefold() != str(tax.get("rental_category") or "Vermietung").casefold():
+        return None
+    ent = next((e for e in tax.get("entities") or [] if str(e.get("uuid")) == str(area)), None)
+    if ent is None:
+        return None
+    out: Dict[str, float] = {}
+    for y, d in (ent.get("years") or {}).items():
+        o = ((d or {}).get("properties_list") or {}).get(parts[1])
+        if o and o.get("result") is not None:
+            out[str(y)] = round(-float(o["result"]) * float(rate), 2) + 0.0     # (+ 0.0: no "-0.0")
+    return out
+
+
+def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: List[dict], roles: Dict[str, str],
+          tax: Optional[dict] = None, rates: Optional[Dict[str, float]] = None) -> List[dict]:
     """Every investment with its account: the properties (their category, the account that holds their value, their loans, and
     whatever more you named for them), the investments you set up yourself (config "investments": the accounts that hold
     their worth -- together --, their loans, their categories), and every account that is a participation and in none of them
     nor left out (investments_hidden; its branches: the categories whose target account it is). An account and a category
     count in one investment only, the first that names it (a category below another's: where it is named most closely); what
     is named but not counted is said (`skipped`: gone from MoneyMoney, of another area, already counted). In the order of the
-    areas, within one: properties, yours, the participations alone."""
+    areas, within one: properties, yours, the participations alone. tax: the tax overview (tax.build_tax), rates: property id ->
+    the tax rate of its active calculation -- a property with both has its account after tax too (tax_effects)."""
     area_of = {a.uuid: str(b["id"]) for b in bereiche for a in b["leaves"]}
     order = {a.uuid: i for i, a in enumerate(a for b in bereiche for a in b["leaves"])}
     rank = {str(b["id"]): i for i, b in enumerate(bereiche)}
@@ -337,6 +387,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
             out.append(c)
         return out
     plans: List[tuple] = []                             # (area, order, key, assets, loans, categories, what else it shows)
+    taxed: Dict[object, Optional[Dict[str, float]]] = {}      # a property's key -> its tax effect by year
     for n, im in enumerate(config.get("real_estate") or []):
         if not isinstance(im, dict):
             continue
@@ -348,6 +399,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         key = ("property", n)                           # (by its place: two of one id never count one account twice)
         assets, loans, skipped = compose(key, name, bid, worth, owes)
         own = own_cats(key, name, bid, ([str(im["category"])] if im.get("category") else []) + _texts(im.get("categories")), assets, skipped)
+        taxed[key] = tax_effects(tax, bid, im.get("category"), (rates or {}).get(str(im.get("id"))))
         plans.append((bid, (0, n), key, assets, loans, own, dict(id="property:%s" % im.get("id"), kind="property", name=name, area=bid,
                       account=assets[0] if assets else None, accounts=assets, property=im.get("id"), categories=own, skipped=skipped,
                       company=next((firms[u] for u in assets if u in firms), None))))
@@ -382,7 +434,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         if "error" in ds:
             ds = {}                                     # (its area could not be read: listed all the same, nothing known)
         others = [c for c, k, _ in claims.get(bid, []) if k != key and _under(c, [o.casefold() for o in own])]
-        acc = account(ds, roles, assets, loans, own, before(ds, assets), others)
+        acc = account(ds, roles, assets, loans, own, before(ds, assets), others, taxed.get(key))
         if shown.get("auto") and not acc["value"] and not acc["first"]:
             continue                                    # nothing in it and nothing ever paid: no investment (yet)
         found.append((rank.get(bid, len(rank)), at, dict(acc, **shown)))

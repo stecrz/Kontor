@@ -99,7 +99,11 @@ had to come from loans or from cash. Shown from the level "Positionen".
 Finanzierung (CFF): payments to and from lenders and partners. Kinds: Darlehensaufnahme (+, a loan paid out – never a "negative
 repayment"; also interest charged to a loan account in a month in which less than that was credited to it -- deferred, due at the
 end, a rate below its interest: it raises the debt, the same amount stands under Zinsen; a rent deposit received by category
-"Kaution"), Tilgung (−, repayment), Zinsen (−, interest paid – costs net worth, unlike repayment; where a loan account credits
+"Kaution"), Tilgung (−, repayment; interest the bank charges to the loan account counts under Zinsen in its month and, as no money
+moved, the same amount stands against it under Tilgung -- in a month whose rate is credited to the loan but debited from the bank
+account only in the next (money in transit) the Tilgung is then above zero: the interest added to the debt, not a repayment; from
+the next month on Tilgung = the debit less that month's interest; a click on it shows the interest booking behind it too), Zinsen
+(−, interest charged – costs net worth, unlike repayment; where a loan account credits
 only the repayment part of a rate and books no interest, the credit is the Tilgung and the rest of the rate the Zinsen -- the rate
 must say which loan: the loan account's IBAN; else, without a category of its own, the loan's number in its text, or a word for
 a loan ("Darlehen", "Tilgung", "Annuität", "Kreditrate") -- with several loans beside a word of the loan's name no other loan has;

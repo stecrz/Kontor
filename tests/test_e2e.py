@@ -14010,6 +14010,21 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertIn("Kaufpreis unbekannt", pg.inner_text("#main"))
                 self.assertTrue(pg.query_selector(".inv-table .hq"))                      # its "?" leads to the help's section
                 self.assertEqual(pg.get_attribute(".inv-table .hq", "data-help"), "investments")
+                # after tax (a property with an active calculation): the tax line -- a loss saves tax, green --, the result and
+                # the return after it; its "?" says how it is reckoned and leads to the same section of the help
+                taxed = pg.evaluate("""() => { const y = Object.keys(invList().find(x => x.name === 'Parkweg').years).sort(), last = y[y.length - 1];
+                    const inv = Object.assign({}, invList().find(x => x.name === 'Parkweg'), {unknown: [], result: 1000, results: Object.fromEntries(y.map(k => [k, k === last ? 1000 : 0])),
+                      irr: 2.04, tax: {total: 1932, years: {[last]: 1932}}, result_after_tax: 2932, results_after_tax: Object.fromEntries(y.map(k => [k, k === last ? 2932 : 0])), irr_after_tax: 3.71});
+                    const d = document.createElement('div'); d.innerHTML = invAccount(inv); const rows = [...d.querySelectorAll('tbody tr')];
+                    const tr = rows.find(r => r.cells[0].textContent.startsWith(t('inv_steuer')));
+                    return [rows.map(r => r.cells[0].textContent.replace('?', '').trim()), [...tr.cells].map(c => c.className), [...tr.cells].map(c => c.textContent.trim()),
+                            tr.querySelector('.hq').dataset.tip, tr.querySelector('.hq').dataset.help,
+                            rows.find(r => r.cells[0].textContent === t('inv_rendite_nach_steuern')).cells[1].textContent]; }""")
+                self.assertEqual(taxed[0][-6:], ["Ergebnis", "Steuer (gerechnet)", "Ergebnis nach Steuern", "Vervielfachung", "Rendite p. a.", "Rendite p. a. nach Steuern"])
+                self.assertEqual((taxed[1][1], taxed[2][1], taxed[2][-1]), ("num pos", "1.932", "1.932"))
+                self.assertIn("Steuersatz der aktiven Kalkulation", taxed[3]); self.assertEqual(taxed[4], "investments")
+                self.assertEqual(taxed[5], "3,7 %")
+                self.assertNotIn("Steuer (gerechnet)", acc)                                # (without a calculation: no line after tax)
                 pg.click(".toolbar a[href='#properties']"); pg.wait_for_selector(".inv-list")
                 # a stake's account: a page of its own (a company of your own needs no category: no hint)
                 pg.click(".inv-list a >> text=Beteiligung an Alpha GbR"); pg.wait_for_selector(".inv-table")

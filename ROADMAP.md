@@ -1666,6 +1666,23 @@ anhängen – nie löschen.
      wählt, was hinein soll – Rechnungen und Unterlagen, einzeln abwählbar; im Belegexport bleiben auch alle Unterlagen wählbar.
   Gliederung der Steuerseite: Unterreiter für Auswertung, Umsatzsteuer und Steuerberater.
 
+- **Darlehen: Gegenposten anklickbar; Immobilie nach Steuern** (Nutzer, 2026-12-18 – die Bank schreibt die Rate am 30. dem
+  Darlehen gut und belastet dort die Zinsen, das Girokonto erst am 1.: ob Zinsen −747,08 und Tilgung +747,08 im ersten Monat
+  richtig sind, „ich kann auch nicht auf diesen Tilgungsbetrag klicken“; ob Kaufnebenkosten Objektkosten sind; ob sich die
+  Immobilie samt Steuererstattung gesondert rechnen lässt – auf Kontors Vorschlag: „alles umsetzen so wie es sinnvoll ist“):
+  Die Rechnung bleibt – Zinsen im Monat ihrer Belastung (sie mindern das Vermögen dann), der Gegenposten unter Tilgung, weil kein
+  Geld floss; bewusst anders als DRS 21 (nur Zahlungen), damit die Vermögensveränderung je Monat aufgeht – die Aufteilung jeder
+  Abbuchung in Zinsen und Tilgung weicht je Monat um die Differenz zweier Monatszinsen ab, die Summen stimmen. Neu: Jeder solche
+  Gegenposten (Tilgung, Aufnahme, Rückzahlung, Konto einer Anlage) hält die Buchung, gegen die er steht – ein Klick zeigt sie.
+  Kaufnebenkosten: unverändert Investition unter „… › Kaufnebenkosten“ (samt Unterkategorien) oder „… › Grunderwerbsteuer“;
+  „Notar“, „Grundbuch“, „Makler“ allein bleiben Objektkosten (mehrdeutig: Grundschuld, Vermietungsmakler) – Notar und Grundbuch
+  der Grundschuld gehören unter „… › Finanzierungskosten“ (Finanzierung). Investitionen → Immobilie → Ergebnis: „Steuer
+  (gerechnet)“ = steuerliches Ergebnis des Objekts unter Steuer (mit AfA) × Steuersatz der aktiven Kalkulation (alle
+  Gesellschafter: Anteil × Satz), dazu Ergebnis und Rendite p. a. nach Steuern. Selbst entschieden: Grenzsteuersatz statt der
+  Erstattung vom Finanzamt (die mischt alle Einkünfte und Jahre, keinem Objekt zuzuordnen); die Steuer im Jahr ihres Ergebnisses,
+  in der Rendite zum Jahresende (wie die Kalkulation); ohne aktive Kalkulation oder ohne Kategorie unter der Vermietungskategorie
+  keine Zeile; die Liste aller Investitionen bleibt vor Steuern (dicht). (umgesetzt in 3.18.238)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in

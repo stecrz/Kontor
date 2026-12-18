@@ -505,6 +505,41 @@ def check_investment_links(t, run):
         t.assertEqual(invs(), before, "a category taken away from a stake: the investments not as before")
 
 
+def check_after_tax(t, run):
+    """A property with an active calculation has its account after tax: each year's tax is its result in the tax overview (its
+    area, its object: the category's part below the rental one) at the calculation's rate, a loss saving tax; the result after
+    it the result plus the tax, the return after tax unknown where the result is. Without a rate, none of it."""
+    from model import norm_cat
+    d = run.app.dataset()
+    tax = d.get("tax") or {}
+    calc = {im["id"]: (im.get("figures") or {}).get("tax_rate") for im in d.get("real_estate") or []}
+    for x in d.get("investments") or []:
+        if x.get("kind") != "property":
+            t.assertNotIn("tax", x, x["name"])
+            continue
+        im = next(p for p in run.app.config.get("real_estate") or [] if p.get("id") == x["property"])
+        parts = norm_cat(str(im.get("category") or "")).split(" / ")
+        rate = calc.get(x["property"])
+        if rate is None or len(parts) < 2 or parts[0].casefold() != str(tax.get("rental_category") or "").casefold():
+            t.assertNotIn("tax", x, x["name"])
+            continue
+        t.assertTrue(0 <= rate <= 1, rate)
+        ent = next(e for e in tax["entities"] if str(e["uuid"]) == x["area"])
+        first = (x.get("first") or "")[:4]
+        want = {}
+        for y, yd in ent["years"].items():
+            o = (yd.get("properties_list") or {}).get(parts[1])
+            v = round(-o["result"] * rate, 2) if o else 0.0
+            if abs(v) >= 0.005 and y in x["years"] and not (first and y < first):
+                want[y] = v
+        t.assertEqual(x["tax"]["years"], want, x["name"])
+        t.assertAlmostEqual(x["tax"]["total"], sum(want.values()), 2)
+        if x["result"] is None:
+            t.assertEqual((x["result_after_tax"], x["irr_after_tax"]), (None, None))
+        else:
+            t.assertAlmostEqual(x["result_after_tax"], x["result"] + x["tax"]["total"], 2)
+
+
 def check_requests(t, run, ds):
     for path in get_requests(run.w, ds):
         raw = "/export/" in path or "/package/" in path
@@ -552,6 +587,7 @@ def check_requests(t, run, ds):
     check_saving_targets(t, run, ds)
     check_doubt_groups(t, run)
     check_investment_links(t, run)
+    check_after_tax(t, run)
     # what the pages ask with a body (reading only)
     for path, body in (("/api/report", {}), ("/api/rules/preview", {"config": {}}), ("/api/categories/areas", {"without": [], "wait": True}),
                        ("/api/categories/areas", {"period": {"from": "", "to": ""}, "wait": True})):

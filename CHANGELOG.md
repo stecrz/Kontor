@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.238 (2026-12-18 15:04)
+- Cashflow: Tilgung, die nur gegen belastete Zinsen steht, anklickbar (zeigt die Zinsbuchung)
+- Investitionen: Immobilie mit Steuer (gerechnet), Ergebnis und Rendite p. a. nach Steuern
+
 ## 3.18.237 (2026-12-18 14:35)
 - Entwicklung: Nachtlauf – Klickpfad der Regelseite in einem niedrigen Fenster
 

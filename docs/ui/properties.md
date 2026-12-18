@@ -61,11 +61,18 @@ out negative. Every payment row is taken from the rows of the area's cash flow, 
   year: now). A loan without an account (only categories): what was taken up less what was repaid, if the drawdown is booked.
 - Ergebnis: Gesamt = Eigenkapital + Eigenes Geld (= change in value − purchase costs + income − costs − interest); per year =
   change of the Eigenkapital in the year + that year's Eigenes Geld (the years add up to Gesamt).
-- Vervielfachung and Rendite p. a.: as in properties.investments.
+- Vervielfachung and Rendite p. a.: as in properties.investments; after tax: properties.result.tax.
 Notes below when something is "unbekannt" (never estimated): the purchase is not in the data -- no payment for it, or its
 account already held a value before the month of the first payment (bought earlier, topped up later): no Ergebnis,
 Vervielfachung, Rendite --, no account that shows its value, or repayments by category with the loan in no
 account. "Noch nichts zu zeigen": no payment and no value yet.
+
+### properties.result.tax — Nach Steuern
+Only for a property with an active calculation and its category below the rental one. Steuer (gerechnet): per year its taxable
+result under Steuer (rent, costs, debt interest, AfA -- the result of its object there) × the calculation's tax rate (all partners:
+share × rate, summed); a loss above zero (tax saved), a gain below. Not the refund from the tax office (that mixes all income and
+years). Ergebnis nach Steuern = Ergebnis + Steuer, per year too; Rendite p. a. nach Steuern: the same IRR with each year's tax at
+the year's last month (as the calculation does).
 
 ## properties.list — Noch keine Investition
 The card shown when there is no investment yet: "Neue Investition" (top right) sets one up -- a property with its calculation,

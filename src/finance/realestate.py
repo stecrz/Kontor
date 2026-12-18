@@ -604,6 +604,9 @@ def berechne(obj: dict, heute: Optional[date] = None) -> dict:
     kennzahlen["exit_year"] = exit_year
     kennzahlen["sold"] = vk_jahr is not None
     kennzahlen["my_share"] = next((round(g["share"], 6) for g in ges if g["me"]), None)     # your part (the partner marked as you)
+    # what each euro of the property's taxable result costs its partners together (share x tax rate, summed): the rate the booked
+    # result is taxed at in its account (investments: tax effect)
+    kennzahlen["tax_rate"] = round(sum(g["share"] * g["rate_list"] for g in ges), 6)
     if exit_year:
         je = jahre[-1]
         preis = round(vk_faktor * nkm_year[exit_year] * 12, 2) if vk_faktor > 0 else je["value"]

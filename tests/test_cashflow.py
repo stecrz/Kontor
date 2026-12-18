@@ -129,6 +129,34 @@ class CashflowCases(Reconciles):
         self.assertEqual(p["cashflow"]["cf_ids"]["\u001fcheck_cash"], {"2026-01": [2], "2026-02": [3]})
         self.assertEqual([ue[m]["n_liq"] for m in ("2026-01", "2026-02", "2026-03")], [1, 1, 0])
 
+    def test_loan_credited_before_its_debit_interest_charged_to_it(self):
+        # the bank credits the rate to the loan and charges its interest there on the 30th, debits the account on the 1st: in the
+        # first month the interest is charged without money moving -- its counter-figure under Tilgung holds the interest booking
+        # (a click shows what it stands against); from then on each month the debit less that month's interest
+        data = build([(1, "giro", date(2025, 8, 5), 9000.0, {"cat": "Gehalt"}),
+                      (2, "darl", date(2025, 9, 30), 1510.0, {"iban": "DE11", "purpose": "Darlehen Tilgung"}),
+                      (3, "darl", date(2025, 9, 30), -747.08, {"purpose": "Sollzinsen"}),
+                      (4, "giro", date(2025, 10, 1), -1510.0, {"iban": "DE13", "purpose": "Darlehen Tilgung"}),
+                      (5, "darl", date(2025, 10, 31), 1510.0, {"iban": "DE11", "purpose": "Darlehen Tilgung"}),
+                      (6, "darl", date(2025, 10, 31), -744.79, {"purpose": "Sollzinsen"}),
+                      (7, "giro", date(2025, 11, 3), -1510.0, {"iban": "DE13", "purpose": "Darlehen Tilgung"}),
+                      (8, "giro", date(2025, 12, 1), -50.0, {"cat": "Lebensmittel"})])
+        p = data["Privat"]
+        self.assertAddsUp(data, allow=("ue_unterwegs",))
+        r = rows(p, "financing")
+        til, zins = r["Darlehen Hausbau / Tilgung"]["amounts"], r["Darlehen Hausbau / Zinsen"]["amounts"]
+        self.assertEqual((zins["2025-09"], til["2025-09"]), (-747.08, 747.08))
+        self.assertEqual((zins["2025-10"], til["2025-10"]), (-744.79, -765.21))
+        self.assertEqual((zins["2025-11"], til["2025-11"]), (0.0, -1510.0))
+        self.assertNotIn("Darlehen Hausbau / Aufnahme", r)          # the rate was credited in that month: no loan taken up
+        ids = p["cashflow"]["cf_ids"]
+        self.assertEqual(ids["financing\u001fDarlehen Hausbau / Tilgung"], {"2025-09": [3], "2025-10": [4, 6], "2025-11": [7]})
+        self.assertEqual(ids["financing\u001fDarlehen Hausbau / Zinsen"], {"2025-09": [3], "2025-10": [6]})
+        self.assertEqual(r["Darlehen Hausbau / Tilgung"]["n"], {"2025-09": 1, "2025-10": 2, "2025-11": 1})
+        ue = p["cashflow"]["reconciliation"]
+        self.assertEqual(ue["2025-09"]["reasons_cash"], [["ue_unterwegs", -1510.0, ""]])
+        self.assertEqual([ue[m]["reasons_cash"] for m in ("2025-10", "2025-11", "2025-12")], [[], [["ue_unterwegs", 1510.0, ""]], []])          # (no rate credited in November: back to nothing)
+
     def test_kontor_repayment_is_matched_to_the_payment(self):
         # the payment goes to the seller (no own IBAN); Kontor books the repayment and the interest in the offline loan
         data = build([(1, "kk", date(2026, 1, 3), 9500.0, {"cat": "Miete"}),
@@ -2959,6 +2987,40 @@ class Investments(Reconciles):
     def assertAccount(self, inv, msg=""):
         W.check_account(self, inv, msg)          # (what holds for every account: lines, years, own money, result)
 
+    def test_a_property_after_tax(self):
+        """The property's account after tax: each year its result in the tax overview (rent 1.500, costs 300, debt interest 800,
+        AfA 5.000 = a loss of 4.600) at the rate of its calculation (42 %) -- 1.932 tax saved; the result and the return after it.
+        No rate (no calculation) or a category not below the rental one: no account after tax."""
+        import tax as taxmod
+        from unittest import mock
+        cfg = dict(self.CFG, tax={"depreciation": {"Parkweg": {"2025": 5000}}})
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            led = make_ledger(self.TXS)
+            roles = {k: v[2] for k, v in ACCOUNTS.items()}
+            config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+            areas = core.bereiche_for(led, config)
+            dss = {str(b["id"]): report.build_dataset(led, config, {}, TODAY, b, roles) for b in areas}
+            overview = taxmod.build_tax(led, config, TODAY, areas, roles)
+            got = lambda rates, conf=config: {i["name"]: i for i in investments.build(led, conf, dss, areas, roles, overview, rates)}
+            p = got({"p1": 0.42})["Parkweg"]
+            self.assertAccount(p)
+            self.assertEqual(p["tax"], {"total": 1932.0, "years": {"2025": 1932.0}})
+            self.assertEqual((p["result"], p["result_after_tax"]), (6400.0, 8332.0))
+            self.assertEqual(p["results_after_tax"], {"2025": -11668.0, "2026": 20000.0})
+            self.assertGreater(p["irr_after_tax"], p["irr"])
+            self.assertEqual(got({"p1": 0.0})["Parkweg"]["tax"], {"total": 0.0, "years": {}})
+            self.assertEqual(got({"p1": 0.0})["Parkweg"]["irr_after_tax"], p["irr"])
+            for rates, conf in (({}, config), (None, config),
+                                ({"p1": 0.42}, dict(config, real_estate=[dict(config["real_estate"][0], category="Immobilien\\Parkweg")]))):
+                q = got(rates, conf)["Parkweg"]
+                self.assertNotIn("tax", q); self.assertNotIn("irr_after_tax", q)
+            # a gain is taxed: the tax line below zero
+            gain = dict(cfg, tax={"depreciation": {"Parkweg": {"2025": 0}}})
+            config2 = core.merged_config(dict({"balance": {"roles": roles}}, **gain))
+            q = {i["name"]: i for i in investments.build(led, config2, dss, areas, roles, taxmod.build_tax(led, config2, TODAY, areas, roles), {"p1": 0.42})}["Parkweg"]
+            self.assertEqual(q["tax"], {"total": -168.0, "years": {"2025": -168.0}})          # (1.500 - 300 - 800) x 42 %
+            self.assertLess(q["irr_after_tax"], q["irr"])
+
     def test_a_property_and_a_participation_have_the_same_account(self):
         from unittest import mock
         with mock.patch.dict(ACCOUNTS, self.MORE):
@@ -4908,6 +4970,10 @@ class PropertyCalculations(unittest.TestCase):
                     self.assertEqual(j["tax"], round(sum(t["tax"] for t in j["tax_partners"]), 2))
                 me = [g for g in ges if g.get("me")]
                 self.assertEqual(K["my_share"], round(me[0]["share_percent"] / 100, 6) if me else None)
+                # the rate the booked result is taxed at in the property's account (investments): all partners together
+                self.assertEqual(K["tax_rate"], round(sum(g["share_percent"] / 100.0 * rate(g) for g in ges), 6))
+                for j in J:
+                    self.assertAlmostEqual(j["tax"], -j["result"] * K["tax_rate"], delta=0.005 * (len(ges) + 1) + abs(j["result"]) * 1e-6)
                 for j in J:
                     cols = j["rent"] + j["costs"] + j["reserve"] + j["interest"] + j["repayment"] + j["special_repayment"]
                     self.assertAlmostEqual(cols + j["distribution"], j["cashflow"], delta=0.015, msg=j["year"])
