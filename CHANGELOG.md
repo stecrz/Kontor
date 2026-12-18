@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.237 (2026-12-18 14:35)
+- Entwicklung: Nachtlauf – Klickpfad der Regelseite in einem niedrigen Fenster
+
 ## 3.18.236 (2026-12-18 14:32)
 - Entwicklung: Test der Umschalter misst die neue Wahl erst nach dem Wechsel
 

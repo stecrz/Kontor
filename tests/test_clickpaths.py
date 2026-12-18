@@ -3228,11 +3228,14 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                 self.assertEqual(pg.evaluate("document.querySelector('#lc-pos-span').textContent"), pg.evaluate("document.querySelector('#lc-nw-span').textContent"))
                 # 3. the booking rules: their previews arrive after the page is drawn and make it longer -- left at its end, it
                 #    stands there again
+                #    (a low window: the rules folded, as they are since account mirrors fold too, the page is short)
+                pg.set_viewport_size({"width": 1440, "height": 420})
                 go("#accounts/rules"); T.quiet(pg)
                 pg.evaluate("pageTo(pageScroller().scrollHeight)"); y = pg.evaluate("pageY()")
                 self.assertGreater(y, 100)
                 go("#overview"); go("#accounts/rules"); T.quiet(pg); TT.settle(pg)
                 self.assertAlmostEqual(pg.evaluate("pageY()"), y, delta=1)
+                pg.set_viewport_size({"width": 1440, "height": 900})
                 # 4. a card of the overview leads to its place (the balance sheet's table), wherever that page was left
                 go("#balance"); pg.evaluate("pageTo(60)")
                 go("#overview"); pg.evaluate("ovGo('table')")
