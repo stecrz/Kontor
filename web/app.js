@@ -1190,7 +1190,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ});
+const wipeParts = () => ({S, AS, ASB, BOOK, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -8047,8 +8047,11 @@ const ufPeriodSays = f => { const [from, to] = ufRange(f), von = $('#uf-von'), b
   if (von) von.value = from; if (bis) bis.value = to;
   $$('.uf-years button[data-y]').forEach(x => { const [a, b] = kzYear(x.dataset.y), on = a === from && b === to; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
   fpopSays('uf-f-period', kzPeriodValue({from, to})); };
+// one category on its button: its path from the end, as much as about 30 characters hold, "… ›" for the parents left out -- its
+// own name, not the area it is in (the button cuts off at its edge)
+const katTail = p => { const parts = CP(p).split(' › '); let s = parts.pop(); while (parts.length && (parts[parts.length - 1] + ' › ' + s).length <= 30) s = parts.pop() + ' › ' + s; return parts.length ? '… › ' + s : s; };
 function ufKatValue(f) {
-  const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? CP(f.kats[0]) : tn('uf_n_kats', n);
+  const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? katTail(f.kats[0]) : tn('uf_n_kats', n);
   return f.uncategorized_flag ? (kats ? kats + ' · ' + t('ohne_kategorie_2') : t('uf_nur_ohne_kat')) : kats || t('uf_alle_kats_k');
 }
 // accounts combined (Konten & Regeln → Konten) as the balance sheet shows them (bilAccs: its name), of the area chosen or of
@@ -8069,9 +8072,9 @@ const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.acc
 const UFQ = {timer: 0, typed: null, field: 'name', neg: false};          // (field, neg: the condition to add, as chosen last -- ufqPop)
 function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
-const ufqHeld = () => { const a = document.activeElement; return a && a.id === 'uf-q' ? [a.selectionStart, a.selectionEnd, a.selectionDirection] : null; };
+const ufqHeld = () => { const a = document.activeElement; return a && (a.id === 'uf-q' || a.id === 'uf-kat-add') ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.id] : null; };          // (the categories' field too)
 function ufqPut(at) {
-  const n = at && $('#uf-q'); if (!n) return;
+  const n = at && $('#' + at[3]); if (!n) return;
   const l = n.value.length; n.focus({preventScroll: true}); try { n.setSelectionRange(Math.min(at[0], l), Math.min(at[1], l), at[2] || 'none'); } catch (e) { /* (a field without a cursor) */ }
 }
 // the search's options -- the button at the right of its field: where the words are searched (all fields, or those ticked), one
@@ -8135,6 +8138,48 @@ function ufqBind(main, uf) {
   if (add) add.addEventListener('click', put);
   if (txt) txt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } });
 }
+// the categories to choose from, in a list below the field (the browser's own list under the field cut long paths off at its edge,
+// Safari): MoneyMoney's categories whose path holds every word typed (case and accents aside), each on as many lines as it needs,
+// its parents muted before its name; a click (or ↓/↑ and Enter in the field) ticks it or takes it off -- the text typed, the row
+// marked with the keys and where the list was scrolled stay as the page is drawn anew
+const UFK = {q: '', act: '', top: 0};
+const katFold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+function ufkHits(q) {
+  const ws = katFold(q).split(/[\s›/]+/).filter(Boolean);
+  return (S.KATS || []).filter(k => !k.default).map(k => k.path).filter(p => { const x = katFold(p); return ws.every(w => x.includes(w)); });
+}
+function ufkRows(f) {
+  const on = new Set(f.katsLabel ? [] : f.kats || []), hits = ufkHits(UFK.q);
+  if (!hits.length) return `<div class="uf-knone">${t('uf_kat_keine')}</div>`;
+  return hits.map((p, i) => { const parts = CP(p).split(' › '), leaf = parts.pop();
+    return `<button type="button" role="option" tabindex="-1" id="uf-ko-${i}" class="uf-kopt${UFK.act === p ? ' act' : ''}" data-kat="${esc(p)}" aria-selected="${on.has(p)}">${parts.length ? `<span class="uf-kp">${esc(parts.join(' › '))} › </span>` : ''}${esc(leaf)}</button>`; }).join('');
+}
+function ufkBind(main, uf) {
+  const ka = $('#uf-kat-add', main), kl = $('#uf-kat-list', main); if (!ka || !kl) return;
+  const opts = () => $$('.uf-kopt', kl);
+  const mark = (b, show) => { opts().forEach(o => o.classList.toggle('act', o === b)); UFK.act = b ? b.dataset.kat : '';
+    if (b) { ka.setAttribute('aria-activedescendant', b.id); if (show) b.scrollIntoView({block: 'nearest'}); } else ka.removeAttribute('aria-activedescendant'); };
+  const pick = b => { const k = b.dataset.kat, was = uf.katsLabel ? [] : uf.kats || [], got = was.includes(k) ? was.filter(x => x !== k) : [...was, k];
+    UFK.top = kl.scrollTop; UFK.act = k; uf.kats = got.length ? got : null;
+    Object.assign(uf, {title: '', est: false, katsLabel: '', mitOhne: false}, was.includes(k) ? {counted: false} : {}); fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); };
+  kl.scrollTop = UFK.top; const act = $('.uf-kopt.act', kl); if (act) ka.setAttribute('aria-activedescendant', act.id);
+  const d = ka.closest('details');          // closed: the list whole again the next time
+  if (d) d.addEventListener('toggle', () => { if (d.open) return; Object.assign(UFK, {q: '', act: '', top: 0}); ka.value = ''; ka.removeAttribute('aria-activedescendant'); kl.innerHTML = ufkRows(uf); });
+  kl.addEventListener('mousedown', e => { if (e.target.closest('.uf-kopt')) e.preventDefault(); });          // (the field keeps the focus: typing goes on)
+  kl.addEventListener('click', e => { const b = e.target.closest('.uf-kopt'); if (b) pick(b); });
+  ka.addEventListener('input', () => { UFK.q = ka.value; UFK.act = ''; UFK.top = 0; ka.removeAttribute('aria-activedescendant'); kl.innerHTML = ufkRows(uf); kl.scrollTop = 0; });
+  ka.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    const all = opts(), i = all.findIndex(o => o.classList.contains('act'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (!all.length) return;
+      const d = e.key === 'ArrowDown' ? 1 : -1; mark(all[i < 0 ? (d > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, i + d))], true);
+    } else if (e.key === 'Enter') {          // the row marked; none: the one whose name was typed whole, or the only one left
+      e.preventDefault(); const typed = katFold(ka.value.trim());
+      const b = i >= 0 ? all[i] : all.find(o => katFold(CP(o.dataset.kat)) === typed) || (all.length === 1 ? all[0] : null); if (b) pick(b);
+    }
+  });
+}
 function ufBar(f) {
   const konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity)))), [from, to] = ufRange(f);
   // a combination in the place of its first account (MoneyMoney's order); one of its accounts chosen in the list on the left:
@@ -8154,7 +8199,8 @@ function ufBar(f) {
   const chips = f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}${x} data-kat-all="1">✕</button></span>`
     : (f.kats || []).map((k, i) => `<span class="chip">${esc(CP(k))}${x} data-kat-x="${i}">✕</button></span>`).join('');
   const kats = fpop('uf-f-kats', 'data-ex="transactions.categories"', t('kategorien'), ufKatValue(f), 'ums_kategorien',
-    `<input type="text" id="uf-kat-add" list="uf-kats" placeholder="${t('uf_kategorie_hinzu')}" autocomplete="off"><datalist id="uf-kats">${(S.KATS || []).filter(k => !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>
+    `<input type="text" id="uf-kat-add" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="uf-kat-list" placeholder="${t('uf_kategorie_hinzu')}" autocomplete="off" spellcheck="false" value="${esc(UFK.q)}">
+    <div class="uf-klist" id="uf-kat-list" role="listbox" aria-multiselectable="true" aria-label="${esc(t('kategorien'))}">${ufkRows(f)}</div>
     ${chips ? `<div class="uf-kchips">${chips}</div>` : ''}${f.counted && f.kats ? `<div class="small muted" id="uf-counted">${t('uf_nur_gezaehlte')}</div>` : ''}
     <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('uf_nur_ohne_kat')}</label>`, !!(f.kats || f.uncategorized_flag));
   const menu = (id, all, opts, val, name) => `<label class="fsel ${id}-w${val ? ' set' : ''}"><select id="${id}" aria-label="${esc(name)}" title="${esc(name)}"><option value="">${all}</option>${opts}</select></label>`;
@@ -11209,8 +11255,7 @@ function bind(main) {
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
   $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
-  const ka = $('#uf-kat-add', main); if (ka) ka.addEventListener('change', () => { const v = ka.value.trim(); if (!v) return;
-    const k = v.split(' › ').join(' / '); uf.kats = [...new Set([...(uf.katsLabel ? [] : uf.kats || []), k])]; Object.assign(uf, {title: '', est: false, katsLabel: '', mitOhne: false}); fpopSays('uf-f-kats', ufKatValue(uf)); S.sel.clear(); route(); });
+  ufkBind(main, uf);
   $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false, counted: false}, uf.rChart ? {min: uf.min === '0' ? '' : uf.min, max: uf.max === '0' ? '' : uf.max, rChart: false} : {}); S.sel.clear(); route(); }));
   $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; uf.counted = false; S.sel.clear(); route(); }));
   bindF('#uf-ent', 'entity'); bindF('#uf-konto', 'account');

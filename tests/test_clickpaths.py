@@ -387,7 +387,8 @@ FILTER_SAYS = r"""(k => {
   }
   if (k === 'uf-f-kats') {          // ... the categories: all, the one, how many -- "ohne Kategorie" named when only those count
     const only = d.querySelector('#uf-ok').checked, ks = S.uf.kats || [], n = ks.length, lc = s => s.toLowerCase();
-    const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? v.startsWith(CP(ks[0])) : v.includes(String(n)));
+    const one = n === 1 && CP(ks[0]), w = v.split(' · ')[0];          // (one: its path, or its end after "… ›")
+    const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? w === one || w.startsWith('… › ') && one.endsWith(w.slice(1)) : v.includes(String(n)));
     return ok ? '' : '„' + v + '“ bei ' + (only ? 'nur ohne, ' : '') + n + ' Kategorien';
   }
   // the amount (both pages): from .. to with the sign, on its button -- all on one side of 0: expenses or income and the amounts
@@ -1529,10 +1530,22 @@ class Walk:
                 v, end = self.rnd.choice(["", "0", "50", "1500", "99.5", "250000", "-20", "12.34", "-1500", "-0.5", "-0"]), self.rnd.choice(["min", "max"])
                 self.note("%s %s €" % ("von" if end == "min" else "bis", v or "leer"))
                 self.pg.locator("#%s-%s" % (k[:2], end)).fill(v, timeout=4000); self.pg.keyboard.press("Enter")
-            elif k == "uf-f-kats" and self.rnd.random() < 0.4 and self.js("document.querySelectorAll('#uf-kats option').length"):          # a category added (its chip below the field)
-                v = self.rnd.choice(self.js("[...document.querySelectorAll('#uf-kats option')].map(o => o.value)"))          # (the path's own chance: a seed repeats it)
-                self.note("Kategorie " + v)
-                self.pg.locator("#uf-kat-add").fill(v, timeout=4000); self.pg.dispatch_event("#uf-kat-add", "change")
+            elif k == "uf-f-kats" and self.rnd.random() < 0.4 and self.js("document.querySelectorAll('#uf-kat-list .uf-kopt').length"):          # a category ticked or taken off in the list below the field
+                v = self.rnd.choice(self.js("[...document.querySelectorAll('#uf-kat-list .uf-kopt')].map(o => o.dataset.kat)"))          # (the path's own chance: a seed repeats it)
+                w = self.rnd.choice(re.split(r"[\s/›]+", v.strip()) or [""]) if self.rnd.random() < 0.5 else None          # ... or found by a word of it, taken with ↓ and Enter
+                self.note("Kategorie " + v + (" über „%s“, ↓ und Enter" % w if w else ""))
+                if w:
+                    self.pg.locator("#uf-kat-add").fill(w, timeout=4000)
+                    i = self.js("v => [...document.querySelectorAll('#uf-kat-list .uf-kopt')].findIndex(o => o.dataset.kat === v)", v)
+                    if i < 0:
+                        self.problem("Kategorie %s nicht in der Liste zu „%s“" % (v, w))
+                        return
+                    for _ in range(i + 1):
+                        self.pg.keyboard.press("ArrowDown")
+                    self.pg.keyboard.press("Enter")
+                else:
+                    self.pg.locator("#uf-kat-list .uf-kopt[data-kat=%s]" % json.dumps(v, ensure_ascii=False)).click(timeout=4000)
+                self.kat_typed = w
             else:
                 got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std, #%s #ufq-std:not(:disabled), #%s .fpop-p .amt-dir button, #%s .fpop-p .uf-kchips button')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k, k, k, k))
                 if not got:
@@ -1554,6 +1567,14 @@ class Walk:
             if said:
                 self.problem("Filter %s: der Knopf zeigt %s" % (k, said))
             if k == "uf-f-kats":          # the categories chosen stand as chips in it, one each (all of a total: one), none below the bar
+                # each category of the list whole (none cut off at the edge); found by a word and taken with the keys: the word
+                # still in the field, the field still focused, the row marked -- typing goes on
+                cut = self.js("[...document.querySelectorAll('#uf-kat-list .uf-kopt')].filter(o => o.scrollWidth > o.clientWidth + 1).map(o => o.dataset.kat)")
+                if cut:
+                    self.problem("Kategorien abgeschnitten: %s" % ", ".join(cut[:3]))
+                w, self.kat_typed = getattr(self, "kat_typed", None), None
+                if w and self.js("w => { const a = document.activeElement, m = document.querySelector('#uf-kat-list .uf-kopt.act'); return !(a && a.id === 'uf-kat-add' && a.value === w && m && a.getAttribute('aria-activedescendant') === m.id); }", w):
+                    self.problem("Kategorien: nach ↓ und Enter nicht mehr „%s“ im Feld, mit Fokus und markierter Zeile" % w)
                 chips = self.js("[document.querySelectorAll('#uf-f-kats .uf-kchips .chip').length, S.uf.kats ? (S.uf.katsLabel ? 1 : S.uf.kats.length) : 0, document.querySelectorAll('.uf-ext [data-kat-x], .uf-ext [data-kat-all]').length]")
                 if chips[0] != chips[1] or chips[2]:
                     self.problem("Kategorien: %d Chips im Filter für %d gewählte, %d unter der Leiste" % tuple(chips))

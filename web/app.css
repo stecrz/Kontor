@@ -1376,6 +1376,15 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 .uf-years button { background:transparent; color:var(--muted); font-weight:500; padding:4px 8px; border-radius:7px; font-size:12.5px; box-shadow:none; }
 .uf-years button.on { background:var(--head); color:var(--fg); box-shadow:0 1px 3px rgba(0,0,0,.12); font-weight:600; } .uf-years button:hover { filter:none; color:var(--fg); }
 .fpop-p #uf-kat-add { width:100%; min-width:0; box-sizing:border-box; }
+/* the categories to choose from, below their field: each path on as many lines as it needs (nothing cut off), its parents muted, a
+   tick before the ones chosen, the row marked with the keys as a menu marks it; the panel wider than the others on the Mac */
+@media (min-width:701px) { .uf-fb #uf-f-kats .fpop-p { width:min(460px, calc(100vw - 24px)); max-width:none; } }
+.uf-klist { max-height:min(232px, 36vh); overflow-y:auto; overscroll-behavior:contain; margin-top:-4px; padding:3px; border:1px solid var(--line-2); border-radius:8px; background:var(--head); }
+.uf-klist .uf-kopt { display:block; width:100%; position:relative; padding:3px 8px 3px 24px; border-radius:5px; background:transparent; color:var(--fg); font-size:13px; font-weight:400; line-height:1.3; text-align:left; white-space:normal; overflow-wrap:anywhere; box-shadow:none; transition:none; }
+.uf-klist .uf-kopt:hover { background:var(--accent-soft); filter:none; } .uf-klist .uf-kopt:active { transform:none; }
+.uf-kopt .uf-kp { color:var(--muted); } .uf-kopt[aria-selected="true"]::before { content:'✓'; position:absolute; left:8px; top:3px; font-weight:600; }
+.uf-klist .uf-kopt.act { background:var(--accent); color:var(--accent-ink); } .uf-kopt.act .uf-kp { color:inherit; opacity:.75; }
+.uf-knone { padding:4px 8px; font-size:13px; color:var(--muted); }
 /* the amount filter (both pages): expenses or income as wide as the panel, from and to on one line below */
 .fpop-p .seg.amt-dir { display:flex; height:auto; align-items:center; } .fpop-p .seg.amt-dir button { flex:1; padding-top:4px; padding-bottom:4px; }
 .amt-range { display:grid; grid-template-columns:auto minmax(0, 1fr) auto minmax(0, 1fr) auto; gap:6px 8px; align-items:center; } .amt-range label { font-size:12.5px; color:var(--muted); } .amt-range input { width:100%; min-width:64px; box-sizing:border-box; }

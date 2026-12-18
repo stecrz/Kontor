@@ -64,8 +64,10 @@ the limits keep to. The button names it: "Alle Beträge", "Ausgaben", "Ausgaben 
 "Ab -100 €", "-100 – 200 €" … Applies to the list, not to the chart.
 
 ## transactions.categories — Kategorien
-The categories chosen (each with its subcategories), typed or picked from MoneyMoney's categories; the button names one, or how
-many. Below the field each chosen one as a chip, taken off by its ✕; opened from a chart they are set already, a chip "<label> –
+The categories chosen (each with its subcategories), from MoneyMoney's categories in the list below the field – every path whole,
+the words typed narrow it (case and accents aside), ✓ marks the chosen ones, a click (or ↓/↑ and Enter) ticks one or takes it off.
+The button names one by the end of its path ("… › Nebenkosten › Grundsteuer"), or how many. Below the list each chosen one as a
+chip, taken off by its ✕; opened from a chart they are set already, a chip "<label> –
 alle N Kategorien" stands for all categories of a cash flow total ("· ohne Kategorie" = transactions without a category in that
 direction count too). "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten &
 Regeln → Cashflow-Positionen – as counted there, without pending transactions; it goes with the category chip or "Filter

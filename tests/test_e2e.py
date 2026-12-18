@@ -9998,8 +9998,8 @@ class BrowserTest(unittest.TestCase):
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
                 self.assertIsNone(pg.query_selector("#uf-ext"))                                       # every filter always in view
                 pg.click("#uf-f-kats summary"); pg.wait_for_selector("#uf-kat-add")                  # set by hand: a category of MoneyMoney (in its pop-up button)
-                kat = pg.evaluate("document.querySelector('#uf-kats option').value")
-                pg.fill("#uf-kat-add", kat); pg.dispatch_event("#uf-kat-add", "change"); pg.wait_for_selector("#uf-f-kats[open] .uf-kchips .chip"); pg.keyboard.press("Escape")
+                kat = pg.evaluate("CP(document.querySelector('#uf-kat-list .uf-kopt').dataset.kat)")
+                pg.click("#uf-kat-list .uf-kopt"); pg.wait_for_selector("#uf-f-kats[open] .uf-kchips .chip"); pg.keyboard.press("Escape")
                 self.assertTrue(all(norm(k2) == norm(kat) or norm(k2).startswith(norm(kat) + " / ") for k2 in pg.evaluate("UMS.transactions.map(u => u.category)")))
                 pg.click("#uf-chip-x"); pg.wait_for_timeout(300)
                 self.assertIsNone(pg.query_selector("#uf-f-kats .chip")); self.assertEqual(pg.input_value("#uf-von"), "")
@@ -15920,6 +15920,91 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(w, [0, 0, True, True])
                 self.assertEqual(errors, [])
                 b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_category_filter_list(self):
+        """Umsätze & Belege, the categories' filter: MoneyMoney's categories in a list below its field (no list of the browser's
+        own -- Safari cut long paths off at the field's edge, with no way to read the rest): every path whole, on as many lines as
+        it needs; the words typed narrow it (case and accents aside, "strasse" finds "Straße"); a click ticks one or takes it off,
+        ↓/↑ and Enter in the field do the same (the field keeps its text and focus, the row stays marked, the list where it was
+        scrolled); its button names one by the end of its path; Esc closes it, and opened again the list is whole -- in Chrome and
+        in the Safari engine."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        long = "Immobilien & Beteiligungen / Immobilie Lindenstraße / Nebenkosten / Grundsteuer und Abgaben der Gemeinde"
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1100, "height": 800}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); wait_shell(pg)
+                    pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-f-kats > summary"); quiet(pg)
+                    pg.evaluate("p => { S.KATS.push({path: p}); route(); }", long); quiet(pg)          # (a category with a long path, as MoneyMoney's can be)
+                    pg.click("#uf-f-kats > summary"); pg.wait_for_selector("#uf-f-kats[open] #uf-kat-list")
+                    rows = lambda: pg.evaluate("[...document.querySelectorAll('#uf-kat-list .uf-kopt')].map(o => o.dataset.kat)")
+                    every = pg.evaluate("S.KATS.filter(k => !k.default).map(k => k.path)")
+                    self.assertEqual(rows(), every, engine)
+                    self.assertIsNone(pg.query_selector("#uf-f-kats datalist, #uf-kat-add[list]"), engine)
+                    # every path whole: nothing wider than its row, nothing beyond the list's edge; the long one on more lines
+                    fit = """(() => { const l = document.querySelector('#uf-kat-list').getBoundingClientRect();
+                        return [...document.querySelectorAll('#uf-kat-list .uf-kopt')].filter(o => { const r = o.getBoundingClientRect(); return o.scrollWidth > o.clientWidth + 1 || r.right > l.right + 0.5 || r.left < l.left - 0.5; }).length; })()"""
+                    self.assertEqual(pg.evaluate(fit), 0, engine)
+                    h = pg.evaluate("p => [...document.querySelectorAll('#uf-kat-list .uf-kopt')].map(o => [o.dataset.kat === p, o.getBoundingClientRect().height])", long)
+                    one = min(x for _, x in h); self.assertGreater(next(x for lg, x in h if lg), one * 1.6, engine)
+                    self.assertEqual(pg.evaluate("p => document.querySelector('#uf-kat-list .uf-kopt[data-kat=\"' + p + '\"]').textContent", long), long.replace(" / ", " › "), engine)
+                    # the words typed narrow it: case and accents aside, each word anywhere in the path
+                    pg.fill("#uf-kat-add", "LINDENSTRASSE grund"); self.assertEqual(rows(), [long], engine)
+                    pg.fill("#uf-kat-add", "zzzqqq"); self.assertEqual(rows(), [], engine)
+                    self.assertEqual(pg.inner_text("#uf-kat-list"), "Keine passende Kategorie")
+                    # ↓ and Enter: the row marked ticked -- the word stays in the field, the field focused, the row marked
+                    real = next(k for k in every if k != long and pg.evaluate("k => true", k))
+                    word = real.split(" / ")[-1].split()[0]
+                    pg.fill("#uf-kat-add", word.lower()); hits = rows(); self.assertIn(real, hits, engine)
+                    for _ in range(hits.index(real) + 1):
+                        pg.keyboard.press("ArrowDown")
+                    self.assertEqual(pg.evaluate("[document.querySelector('#uf-kat-list .uf-kopt.act').dataset.kat, document.querySelector('#uf-kat-add').getAttribute('aria-activedescendant') === document.querySelector('#uf-kat-list .uf-kopt.act').id]"), [real, True], engine)
+                    pg.keyboard.press("Enter"); quiet(pg)
+                    self.assertEqual(pg.evaluate("S.uf.kats"), [real], engine)
+                    self.assertEqual(pg.evaluate("""[document.activeElement.id, document.activeElement.value, document.querySelector('#uf-f-kats').open,
+                        document.querySelector('#uf-kat-list .uf-kopt.act').dataset.kat, document.querySelector('#uf-kat-list .uf-kopt.act').getAttribute('aria-selected')]"""),
+                        ["uf-kat-add", word.lower(), True, real, "true"], engine)
+                    self.assertEqual(len(pg.query_selector_all("#uf-f-kats .uf-kchips .chip")), 1, engine)
+                    self.assertTrue(all(c == real or c.startswith(real + " / ") for c in pg.evaluate("UMS.transactions.map(u => (u.category || '').split(' › ').join(' / '))")), engine)
+                    # a click on the row ticked: off again; two clicked: both, the list where it was scrolled
+                    pg.click("#uf-kat-list .uf-kopt[aria-selected='true']"); quiet(pg)
+                    self.assertEqual((pg.evaluate("S.uf.kats"), len(pg.query_selector_all("#uf-f-kats .chip"))), (None, 0), engine)
+                    pg.fill("#uf-kat-add", "")
+                    pg.evaluate("document.querySelector('#uf-kat-list').scrollTop = 30"); top = pg.evaluate("document.querySelector('#uf-kat-list').scrollTop")
+                    first = pg.evaluate("[...document.querySelectorAll('#uf-kat-list .uf-kopt')].find(o => o.getBoundingClientRect().top >= document.querySelector('#uf-kat-list').getBoundingClientRect().top).dataset.kat")
+                    pg.click("#uf-kat-list .uf-kopt[data-kat=%s]" % json.dumps(first, ensure_ascii=False)); quiet(pg)
+                    self.assertEqual(pg.evaluate("document.querySelector('#uf-kat-list').scrollTop"), top, engine)
+                    pg.click("#uf-kat-list .uf-kopt[data-kat=%s]" % json.dumps(long, ensure_ascii=False)); quiet(pg)
+                    self.assertEqual(pg.evaluate("S.uf.kats"), [first, long], engine)
+                    self.assertEqual(pg.inner_text("#uf-f-kats .fpop-v"), "2 Kategorien", engine)
+                    # one with a long path: its button names the end of it
+                    pg.click("#uf-kat-list .uf-kopt[data-kat=%s]" % json.dumps(first, ensure_ascii=False)); quiet(pg)
+                    self.assertEqual(pg.inner_text("#uf-f-kats .fpop-v"), "… › Grundsteuer und Abgaben der Gemeinde", engine)
+                    # Esc: closed, back on its button; opened again: the field empty, the list whole
+                    pg.fill("#uf-kat-add", "grund"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#uf-f-kats').open")
+                    self.assertEqual(pg.evaluate("document.activeElement === document.querySelector('#uf-f-kats > summary')"), True, engine)
+                    pg.click("#uf-f-kats > summary"); pg.wait_for_selector("#uf-f-kats[open] #uf-kat-list")
+                    self.assertEqual((pg.input_value("#uf-kat-add"), rows()), ("", every), engine)
+                    self.assertEqual(errors, [], engine)
+                    b.close()
         finally:
             self._close(d, app, srv)
 

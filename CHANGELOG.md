@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.257 (2026-12-18 22:35)
+- Umsätze & Belege: Kategoriefilter zeigt lange Kategorien ganz – Liste unter dem Feld, Wörter grenzen ein, ↓/Enter wählt
+
 ## 3.18.256 (2026-12-18 22:01)
 - Entwicklung: Browser-Tests warten nur noch mit Funktionen (CSP)
 
