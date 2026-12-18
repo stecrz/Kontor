@@ -734,6 +734,91 @@ def check_transaction_list(t, run):
     check_amount_filter(t, run, rows, rnd)
     check_receipt_filter(t, run, rnd)
     check_tax_package(t, run, rnd)
+    check_search_options(t, run, rows, random.Random(len(rows) * 104729 + 11))
+
+
+def _fold(s):
+    """A text as the search reads it (as umlauts are written without them: ä = ae, ß = ss; accents off) -- the test's own."""
+    import unicodedata
+    s = (s or "").lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"), ("\xa0", " ")):
+        s = s.replace(a, b)
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+def check_search_options(t, run, rows, rnd):
+    """The search's options on this world (the button in its field, the word's own field "name:"): limited to a field, a word
+    finds exactly the rows with it in that field (the purpose whole, not as cut in the list); "-name:" the others; a field
+    typed before the word is the same as that field chosen; "one word enough" is the rows of either, "all but the matches" the
+    rest; whole words find fewer, never more; a day, a month, a year in the date; an amount in the amount alone; a name
+    written without its umlauts finds it (ä = ae)."""
+    def ids(q, o=""):                        # the rows a search finds -- o: its options as the page sends them ("q_in=name&q_not=1")
+        return {h["id"] for h in run.call("/api/transactions?limit=100000&q=" + urllib.parse.quote(q) + ("&" + o if o else ""))[1]["transactions"]}
+    raw = {x["id"]: x for x in run.w.txs}
+    every = {x["id"] for x in rows}
+    # name and purpose whole (the list's rows have their start only; a booking Kontor only plans: what its row has)
+    of = lambda x, k: (raw.get(x["id"]) or {}).get(k) if x["id"] > 0 else x.get(k)
+    full = {x["id"]: (_fold(of(x, "name")), _fold(of(x, "purpose"))) for x in rows}
+    for x in rnd.sample(rows, min(8, len(rows))):
+        name, purpose = full[x["id"]]
+        for field, text, key in (("name", name, 0), ("purpose", purpose, 1)):
+            words = [w for w in text.split() if len(w) >= 3 and w.isalnum()]
+            if not words:
+                continue
+            w = rnd.choice(words)
+            want = {i for i, v in full.items() if w in v[key]}
+            got = ids(w, "q_in=" + field)
+            t.assertEqual(got, want, "%s in %s" % (w, field))
+            t.assertIn(x["id"], got, w)
+            pre = {"name": "name:", "purpose": rnd.choice(["zweck:", "verwendungszweck:", "purpose:"])}[field]
+            t.assertEqual(ids(pre + w), want, pre + w)
+            t.assertEqual(ids("-" + pre + w), every - want, "-" + pre + w)
+            t.assertEqual(ids(w, "q_in=" + field + "&q_not=1"), every - want, w + " umgekehrt")
+            whole = ids(w, "q_in=" + field + "&q_whole=1")
+            t.assertTrue(whole <= want and x["id"] in whole, w + " ganze Wörter")          # (a word of its own in the text: found whole too)
+            if len(w) >= 5:
+                part = w[1:-1]
+                t.assertEqual(ids(part, "q_in=" + field + "&q_whole=1"), {i for i, v in full.items() if re.search(r"(?<![^\W_])%s(?![^\W_])" % re.escape(part), v[key])}, part + " ganz")
+            other = rnd.choice(list(full.values()))[0].split() or ["zzzz"]
+            o = rnd.choice(other)
+            if o[:1].isalpha() and '"' not in o and "|" not in o:
+                t.assertEqual(ids(w + " " + o, "q_any=1"), ids(w) | ids(o), w + " oder " + o)
+                t.assertEqual(ids(w + " " + o, "q_any=1&q_not=1"), every - (ids(w) | ids(o)), "weder " + w + " noch " + o)
+        # the day, its month and year -- in the date chosen; the day as written also among all fields
+        d = x["date"]
+        de = "%s.%s.%s" % (d[8:10], d[5:7], d[:4])
+        on = lambda f: {r["id"] for r in rows if f(r["date"])}
+        t.assertEqual(ids("datum:" + de), on(lambda v: v == d), de)
+        t.assertEqual(ids(de, "q_in=date"), on(lambda v: v == d), de)
+        t.assertIn(x["id"], ids(de), de)
+        t.assertEqual(ids("date:" + d[:7]), on(lambda v: v[:7] == d[:7]), d[:7])
+        t.assertEqual(ids("datum:%s.%s" % (d[5:7], d[:4])), on(lambda v: v[:7] == d[:7]), d[:7])
+        t.assertEqual(ids("datum:" + d[:4]), on(lambda v: v[:4] == d[:4]), d[:4])
+        t.assertEqual(ids("datum:>=" + d), on(lambda v: v >= d), ">=" + d)
+        t.assertEqual(ids("datum:<" + de), on(lambda v: v < d), "<" + de)
+        t.assertEqual(ids("datum:%s.%s." % (d[8:10], d[5:7])), on(lambda v: v[5:] == d[5:]), "Tag ohne Jahr")
+        # the amount: there alone, as written; not a word of a text in it
+        a = _de(abs(x["amount"]))
+        t.assertEqual(ids(a, "q_in=amount"), {r["id"] for r in rows if abs(abs(r["amount"]) - abs(x["amount"])) < 0.005}, a)
+        t.assertEqual(ids("betrag:" + a), ids(a, "q_in=amount"), "betrag:" + a)
+        letters = [w for w in name.split() if w.isalpha()]
+        if letters:
+            t.assertEqual(ids(letters[0], "q_in=amount"), set(), "ein Wort im Betrag")
+        # a field chosen and the word's own field: the word's own wins
+        if letters:
+            t.assertEqual(ids("name:" + letters[0], "q_in=purpose"), ids("name:" + letters[0]), "name: vor der Wahl")
+    # a name with an umlaut: found written without it (Müller = Mueller), and the other way round
+    for x in rows:
+        n = (raw.get(x["id"]) or {}).get("name") or ""
+        m = re.search(r"\w*[äöüÄÖÜß]\w*", n)
+        if m:
+            w = m.group(0)
+            plain = w.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+            t.assertIn(x["id"], ids(plain), plain)
+            t.assertEqual(ids(plain), ids(w), w + " = " + plain)
+            break
+    # nonsense for the options: all fields, as without them
+    t.assertEqual(ids("a", "q_in=x,y,,amountx"), ids("a"), "unbekannte Felder")
 
 
 def check_receipt_filter(t, run, rnd):

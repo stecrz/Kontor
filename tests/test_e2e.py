@@ -1179,6 +1179,72 @@ class TransactionSearchTests(unittest.TestCase):
             t0 = time.monotonic(); T(q); self.assertLess(time.monotonic() - t0, 0.5, repr(q[:12]))          # (linear: no run of spaces holds the service up)
 
 
+    def test_fields_days_and_options(self):
+        """The search's options (the button in its field) and a word's own field: "name:rewe", "-zweck:pfand", 'name:"rewe markt"',
+        "betrag:>50", "datum:03.2026" -- German and English names alike; an alternative without one takes the one before it.
+        Each field reads a word its way: the amount as an amount (with a sign, decimals or < > not as text too), the day as a day
+        (a year or a day without its year only where the date is chosen, not among all fields), texts as text -- umlauts as two
+        letters (Müller = Mueller), accents off; whole words; one word enough; all but the matches."""
+        import service
+        P, R, M = service.search_parse, service.SearchRec, service.search_match
+        self.assertEqual(R._fields[:len(service._SEARCH_TEXT)], service._SEARCH_TEXT)          # (the texts read in this order: _word_fits)
+        self.assertEqual(P('name:rewe -zweck:"pfand x" betrag:>50 name:a|b|kategorie:c nix:y iban: de02 3002'),
+                         [("in", (("name",), ("word", ("rewe", False)))), ("not", ("in", (("purpose",), ("word", ("pfand x", True))))),
+                          ("in", (("amount",), ("word", (">50", False)))),
+                          ("any", [("in", (("name",), ("word", ("a", False)))), ("in", (("name",), ("word", ("b", False)))), ("in", (("category",), ("word", ("c", False))))]),
+                          ("word", ("nix:y", False)), ("in", (("refs",), ("word", ("de023002", False))))])
+        self.assertEqual(P("name: | zweck:"), []); self.assertEqual(P("Datum:2026 DATE:3.2026"), [("in", (("date",), ("word", ("2026", False)))), ("in", (("date",), ("word", ("3.2026", False))))])
+        self.assertEqual(service.search_terms("name:75 -betrag:12,50"), [("in", (("name",), ("number", ("75", 75.0)))), ("not", ("in", (("amount",), ("amount", ("", 12.5)))))])
+        D = service._search_date
+        self.assertEqual([D(x) for x in ("2026-03-12", "12.03.2026", "12.3.26", "12/03/2026", "2026-03", "03.2026", "3/2026", "2026", "29.02.", ">=01.03.2026", "<2026")],
+                         [("", "2026-03-12", "2026-03-12", True), ("", "2026-03-12", "2026-03-12", True), ("", "2026-03-12", "2026-03-12", True),
+                          ("", "2026-03-12", "2026-03-12", True), ("", "2026-03-01", "2026-03-31", True), ("", "2026-03-01", "2026-03-31", True),
+                          ("", "2026-03-01", "2026-03-31", True), ("", "2026-01-01", "2026-12-31", False), ("dm", "02-29", "", False),
+                          (">=", "2026-03-01", "2026-03-01", True), ("<", "2026-01-01", "2026-12-31", False)])
+        for bad in ("31.02.2026", "2026-13", "12.50", "1.000", "2026-4711", "0.0.2026", ">29.02.", "1899", "miete", "99.99."):
+            self.assertIsNone(D(bad), bad)
+        self.assertEqual(D("2026-02")[2], "2026-02-28"); self.assertEqual(D("02.2028")[2], "2028-02-29"); self.assertEqual(D("12.2026")[1:3], ("2026-12-01", "2026-12-31"))
+        rec = R(name=service.search_fold("Bäckerei Müller GmbH"), purpose="rechnung 4711 vom 12.03.2026", type="lastschrift", comment="",
+                category=service.search_fold("Lebensmittel / Bäcker"), account="girokonto", refs="de02300209000106531065", amount=-12.5, date="2026-03-14")
+
+        def fits(q, scope=service.SEARCH_ALL, **o):
+            return M(service.search_compile(P(q)), rec, frozenset(scope), **o)
+        # umlauts and accents either way; the fields
+        for q in ("mueller", "Müller", "MUELLER", "baeckerei", "bäck", "Bäckerei Müller", "café|mueller"):
+            self.assertTrue(fits(q), q)
+        self.assertTrue(fits("müller", ["name"])); self.assertFalse(fits("müller", ["purpose", "category"])); self.assertTrue(fits("baecker", ["category"]))
+        self.assertTrue(fits("lastschrift", ["type"])); self.assertFalse(fits("lastschrift", ["name", "purpose"])); self.assertTrue(fits("art:lastschrift"))
+        self.assertTrue(fits("buchungstext:lastschrift")); self.assertTrue(fits("type:lastschrift")); self.assertFalse(fits("name:lastschrift"))
+        self.assertTrue(fits("konto:giro")); self.assertTrue(fits("account:giro", ["name"])); self.assertFalse(fits("giro", ["name"]))
+        self.assertTrue(fits("iban:de02 3002")); self.assertFalse(fits("de02 3002", ["name", "purpose"])); self.assertTrue(fits("ref:0106", ["name"]))
+        # the amount: there alone as an amount, in a text as text
+        self.assertTrue(fits("12,50")); self.assertTrue(fits("-12,50", ["amount"])); self.assertFalse(fits("+12,50", ["amount"])); self.assertTrue(fits("betrag:<20"))
+        self.assertFalse(fits("12,50", ["purpose"])); self.assertTrue(fits("4711", ["purpose"])); self.assertTrue(fits("4711")); self.assertFalse(fits("4711", ["amount"]))
+        self.assertFalse(fits("betrag:4711")); self.assertFalse(fits("betrag:rechnung")); self.assertTrue(fits("zweck:12.03.2026"))
+        # the day: as written, a month, a year -- a year only where the date is chosen (else "2026" would be every booking of it)
+        self.assertTrue(fits("14.03.2026")); self.assertTrue(fits("2026-03-14", ["date"])); self.assertTrue(fits("03.2026")); self.assertTrue(fits("datum:2026"))
+        self.assertTrue(fits("2026", ["date"])); self.assertTrue(fits("2026", ["date", "name"])); self.assertFalse(fits("datum:2025"))
+        plain = rec._replace(purpose="rechnung 4711")          # (no 2026 in its texts: among all fields a year is not read as one)
+        self.assertFalse(M(service.search_compile(P("2026")), plain)); self.assertTrue(M(service.search_compile(P("2026")), plain, frozenset(["date", "amount"])))
+        self.assertFalse(M(service.search_compile(P("14.03.")), plain)); self.assertTrue(M(service.search_compile(P("03.2026")), plain))
+        self.assertTrue(fits("datum:14.03.")); self.assertFalse(fits("datum:15.03.")); self.assertTrue(fits("datum:>=01.03.2026 datum:<2026-04"))
+        self.assertFalse(fits("datum:>14.03.2026")); self.assertTrue(fits("datum:<=2026-03")); self.assertTrue(fits("12.03.2026")); self.assertFalse(fits("12.03.2026", ["date"]))
+        # whole words; one word enough; all but the matches; a field of its own beats the fields chosen
+        self.assertTrue(fits("rechnung", whole=True)); self.assertFalse(fits("rech", whole=True)); self.assertTrue(fits("bäckerei müller", whole=True))
+        self.assertFalse(fits("muell", whole=True)); self.assertTrue(fits("muell")); self.assertTrue(fits("4711", ["purpose"], whole=True)); self.assertFalse(fits("471", whole=True, scope=["purpose"]))
+        self.assertTrue(fits('"de02300209"', ["refs"], whole=True))          # (the numbers: always a part)
+        self.assertFalse(fits("müller otto")); self.assertTrue(fits("müller otto", either=True)); self.assertFalse(fits("otto ebay", either=True))
+        self.assertFalse(fits("müller", invert=True)); self.assertTrue(fits("otto", invert=True)); self.assertTrue(fits("otto müller", invert=True))
+        self.assertTrue(fits("", invert=True)); self.assertTrue(fits("   "))
+        self.assertTrue(fits("name:müller", ["amount"])); self.assertTrue(fits("-name:otto", ["amount"])); self.assertFalse(fits("-name:müller"))
+        self.assertTrue(fits("name:otto|bäckerei")); self.assertFalse(fits("name:otto|lastschrift")); self.assertTrue(fits("otto|art:lastschrift"))
+        self.assertEqual(service.search_scope("name,purpose,x,"), frozenset({"name", "purpose"})); self.assertEqual(service.search_scope("x"), service.SEARCH_ALL)
+        self.assertEqual(service.search_scope(None), service.SEARCH_ALL)
+        # long and odd: read at once, whatever it holds (a field before each of thousands of words, quotes, bars)
+        t0 = time.process_time(); P('name:"a" |' * 20000); P("-zweck:" * 30000); P("datum:" + "1" * 60000); self.assertLess(time.process_time() - t0, 2.0)
+        t0 = time.process_time(); fits("datum:" + "9" * 30000); fits("name:" + "ä" * 30000, whole=True); self.assertLess(time.process_time() - t0, 1.0)
+
+
 class TailscaleTests(unittest.TestCase):
     """Tailscale state with a stand-in CLI: reason when not connected, certificate via stdout (works with the sandboxed App Store variant)."""
     def fake(self, body):
@@ -15545,8 +15611,8 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertFalse(pg.is_visible("#ums-table th.ums-bal"))
                 # the list beside chooses the account: no account menu above; the filters and the search in one row, the search
                 # in the room left (no "?" beside it); the list hidden: the menu back
-                bar = "(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return [Math.round(r('#uf-q').top - r('#uf-f-period summary').top), Math.round(r('#uf-q').width), !!document.querySelector('.uf-search .hq'), Math.round(r('.uf-fb').right - r('#uf-q').right)]; })()"
-                self.assertFalse(pg.is_visible("#uf-konto")); g = pg.evaluate(bar)
+                bar = "(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return [Math.round(r('#uf-q').top - r('#uf-f-period summary').top), Math.round(r('#uf-q').width), !!document.querySelector('.uf-search > .hq, .uf-search > * > .hq'), Math.round(r('.uf-fb').right - r('#uf-q').right)]; })()"
+                self.assertFalse(pg.is_visible("#uf-konto")); g = pg.evaluate(bar)          # ("?" beside the field: none -- the one in the options' panel is inside it)
                 self.assertEqual(g[0], 0); self.assertGreaterEqual(g[1], 160); self.assertFalse(g[2]); self.assertLessEqual(g[3], 1)
                 pg.dblclick(".ua-split"); until(pg, "document.querySelector('.ums-layout').classList.contains('ua-hidden')")
                 self.assertTrue(pg.is_visible("#uf-konto"))
@@ -15751,6 +15817,107 @@ class PageLogicBrowserTest(unittest.TestCase):
                 # "Filter aufheben" with a letter still waiting: all of it gone, nothing searched afterwards
                 pg.keyboard.type("Y"); pg.click("#uf-chip-x"); quiet(pg); pg.wait_for_timeout(450); quiet(pg)
                 self.assertEqual(pg.evaluate("[S.uf.q, document.querySelector('#uf-q').value, UFQ.typed]"), ["", "", None])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_search_options_button(self):
+        """Umsätze & Belege, the search's options: a small button at the right edge inside the search field opens them -- the fields
+        ticked ("Alle Felder": none), one word enough, whole words, all but the matches -- each choice searches anew at once and the
+        button says it (tinted, its name); "Bedingung hinzufügen" puts a word with its field into the search ("betrag:>100",
+        '-name:"…"'), so several combine and the field shows all that is searched; "Standard wiederherstellen" and "Filter aufheben"
+        set them back; Esc closes it, back on its button. Without words the options search nothing anew. At the iPhone: its panel
+        as wide as the field."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1512, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-f-qopt > summary"); quiet(pg)
+                listed = lambda: pg.evaluate("async () => { const q = umsQuery(); q.set('limit', '100000'); return (await api('/api/transactions?' + q)).transactions.map(u => [u.id, u.name || '', u.amount]); }")
+                ids = lambda: {i for i, _, _ in listed()}
+                every = listed(); self.assertGreater(len(every), 20)          # (the list as at first: no words)
+                # the button: inside the field, at its right edge; the field's text does not run under it
+                box = pg.evaluate("""(() => { const q = document.querySelector('#uf-q').getBoundingClientRect(), s = document.querySelector('#uf-f-qopt > summary').getBoundingClientRect();
+                    return [s.left > q.left + q.width / 2, s.right <= q.right + 0.5, s.top >= q.top - 0.5, s.bottom <= q.bottom + 0.5, parseFloat(getComputedStyle(document.querySelector('#uf-q')).paddingRight) >= s.width]; })()""")
+                self.assertEqual(box, [True] * 5)
+                state = "(() => { const d = document.querySelector('#uf-f-qopt'); return [d.classList.contains('set'), d.querySelector('summary').getAttribute('aria-label')]; })()"
+                self.assertEqual(pg.evaluate(state), [False, "Suchoptionen: Alle Felder"])
+                # without words: a choice searches nothing anew, the button says it
+                pg.click("#uf-f-qopt > summary"); pg.wait_for_selector("#uf-f-qopt[open] .fpop-p")
+                self.assertTrue(pg.is_checked("#uf-f-qopt input[data-qin='']"))
+                sw = lambda k: pg.click("label.switch:has(#%s)" % k)          # (a switch: its box hidden, the label clicked)
+                seq = pg.evaluate("ROUTE_SEQ"); sw("ufq-whole"); pg.wait_for_timeout(200)
+                self.assertEqual(pg.evaluate("[ROUTE_SEQ, S.uf.qwhole]"), [seq, True]); self.assertEqual(pg.evaluate(state), [True, "Suchoptionen: Alle Felder · Nur ganze Wörter"])
+                sw("ufq-whole"); self.assertEqual(pg.evaluate(state)[0], False)
+                # a word of a name: in the names only, then all but those
+                word = next(w for _, n, _ in every for w in n.split() if len(w) >= 4 and w.isascii() and w.isalpha())
+                pg.fill("#uf-q", word.lower()); until(pg, "!UFQ.timer"); quiet(pg)
+                anywhere = ids()
+                pg.check("#uf-f-qopt input[data-qin='name']"); quiet(pg)
+                self.assertTrue(pg.evaluate("document.querySelector('#uf-f-qopt').open"))          # (stays open as the list comes)
+                self.assertEqual(pg.evaluate("[S.uf.qin, umsQuery().get('q_in')]"), [["name"], "name"])
+                self.assertFalse(pg.is_checked("#uf-f-qopt input[data-qin='']"))
+                in_name = {i for i, n, _ in every if word.lower() in n.lower()}
+                self.assertEqual(ids(), in_name); self.assertTrue(in_name <= anywhere)
+                self.assertEqual(pg.evaluate(state), [True, "Suchoptionen: Name"])
+                sw("ufq-not"); quiet(pg)
+                self.assertEqual(ids(), {i for i, _, _ in every} - in_name)
+                self.assertEqual(pg.evaluate("UMS.hits"), len(every) - len(in_name))
+                sw("ufq-not"); quiet(pg)
+                # every field ticked: all fields again; "Alle Felder" ticked: the fields off
+                for k in ("purpose", "type", "comment", "category", "account", "refs", "amount"):
+                    pg.check("#uf-f-qopt input[data-qin='%s']" % k)
+                pg.click("#uf-f-qopt input[data-qin='date']"); quiet(pg)          # (the last one: "Alle Felder" ticked in its place)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#uf-f-qopt input[data-qin]:checked')].map(b => b.dataset.qin)"), [""]); self.assertEqual(pg.evaluate("[S.uf.qin.length, document.querySelector('#uf-f-qopt input[data-qin=\"\"]').checked]"), [0, True])
+                pg.check("#uf-f-qopt input[data-qin='amount']"); quiet(pg); self.assertEqual(ids(), set())          # (a word of a name is no amount)
+                pg.check("#uf-f-qopt input[data-qin='']"); quiet(pg); self.assertEqual(pg.evaluate("S.uf.qin"), []); self.assertEqual(ids(), anywhere)
+                # a condition: the amount over 100 -- a word in the search, the field shows it; another one, not in the name
+                pg.select_option("#ufq-field", "amount")
+                self.assertEqual(pg.get_attribute("#ufq-text", "placeholder"), "z. B. 12,50, -75 oder >100")
+                pg.fill("#ufq-text", " > 100 "); pg.click("#ufq-add"); quiet(pg)
+                self.assertEqual(pg.input_value("#uf-q"), word.lower() + " betrag:>100")
+                self.assertEqual(ids(), {i for i, n, a in every if i in anywhere and abs(a) > 100.004})
+                pg.select_option("#ufq-field", "name"); pg.select_option("#ufq-neg", "1"); pg.fill("#ufq-text", "Zum Löwen"); pg.press("#ufq-text", "Enter"); quiet(pg)
+                self.assertEqual(pg.evaluate("S.uf.q"), word.lower() + ' betrag:>100 -name:"Zum Löwen"')
+                self.assertEqual(pg.evaluate("[document.querySelector('#ufq-field').value, document.querySelector('#ufq-neg').value, document.querySelector('#ufq-text').value]"), ["name", "1", ""])          # (as chosen last; the text gone)
+                pg.fill("#ufq-text", "   "); pg.click("#ufq-add"); pg.wait_for_timeout(100)
+                self.assertEqual(pg.evaluate("[S.uf.q.endsWith('\"Zum Löwen\"'), document.activeElement.id]"), [True, "ufq-text"])          # (nothing to add: nothing added)
+                # one word enough: the rows of either word
+                pg.fill("#uf-q", word.lower() + " zzzzqqq"); until(pg, "!UFQ.timer"); quiet(pg); self.assertEqual(ids(), set())
+                sw("ufq-any"); quiet(pg); self.assertEqual(ids(), anywhere)
+                # "Standard wiederherstellen": all as at first (the words stay); Esc closes, back on its button
+                sw("ufq-whole"); quiet(pg); pg.click("#ufq-std"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.qin, S.uf.qany, S.uf.qwhole, S.uf.qnot, S.uf.q]"), [[], False, False, False, word.lower() + " zzzzqqq"])
+                self.assertTrue(pg.is_disabled("#ufq-std")); self.assertEqual(pg.evaluate(state)[0], False)
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#uf-f-qopt').open && document.activeElement === document.querySelector('#uf-f-qopt > summary')")
+                pg.keyboard.press("Enter"); until(pg, "document.querySelector('#uf-f-qopt').open")          # (by the keyboard too)
+                pg.keyboard.press("Escape")
+                # "Filter aufheben": the options too
+                pg.evaluate("Object.assign(S.uf, {qnot: true, qin: ['name']}); route()"); quiet(pg)
+                pg.click("#uf-chip-x"); quiet(pg)
+                self.assertEqual(pg.evaluate("[S.uf.q, S.uf.qin, S.uf.qnot]"), ["", [], False])
+                # in English: the fields' words in English
+                pg.evaluate("S.uf.q = 'x'"); self.assertEqual(pg.evaluate("[ufqWord('purpose', true, 'a b'), ufqWord('date', false, ' 03.2026 '), ufqWord('amount', false, '\"'), ufqWord('name', false, 'a \"b\" c')]"),
+                                                            ['-zweck:"a b"', "datum:03.2026", "", "name:a name:b name:c"])
+                pg.evaluate("S.uf.q = ''")
+                self.assertEqual(errors, [])
+                # the iPhone: its panel as wide as the field, inside the window
+                ph = b.new_page(**p.devices["iPhone 13"]); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#transactions'"); ph.wait_for_selector("#uf-f-qopt > summary"); quiet(ph)
+                ph.tap("#uf-f-qopt > summary"); ph.wait_for_selector("#uf-f-qopt[open] .fpop-p")
+                w = ph.evaluate("""(() => { const p = document.querySelector('#uf-f-qopt .fpop-p').getBoundingClientRect(), q = document.querySelector('.uf-search').getBoundingClientRect();
+                    return [Math.round(p.left - q.left), Math.round(q.right - p.right), p.left >= 0, p.right <= innerWidth]; })()""")
+                self.assertEqual(w, [0, 0, True, True])
                 self.assertEqual(errors, [])
                 b.close()
         finally:
@@ -15971,17 +16138,20 @@ class PageLogicBrowserTest(unittest.TestCase):
                 until(pg, "!document.querySelector('#drawer.open')"); quiet(pg)
                 self.assertEqual(mine(), [(form[0], date.fromisoformat(u["date"]), -u["amount"])])
                 self.assertEqual([w for b in MockBridge.instances for w in b.written if w[0] != "add"], [])          # the row itself unchanged
-                # the same name: the search for it (whole, in quotes) -- a search: the selection kept
+                # the same name: the search for it in the names (whole, in quotes) -- a search: the selection kept; the search's
+                # options as at first (all but the matches set before would find every other row)
                 pg.click(row, button="right"); pg.click("#ctx button:text-is('Auswählen')"); until(pg, "S.sel.has(%d)" % u["id"]); quiet(pg)
-                pg.click(row, button="right"); pg.click("#ctx button:text-is('Nach diesem Namen suchen')"); until(pg, "S.uf.q === %r" % ('"%s"' % u["name"].strip()))
+                pg.evaluate("Object.assign(S.uf, {qnot: true, qin: ['amount']})")
+                pg.click(row, button="right"); pg.click("#ctx button:text-is('Nach diesem Namen suchen')"); until(pg, "S.uf.q === %r" % ('name:"%s"' % u["name"].strip()))
                 self.assertTrue(pg.evaluate("S.sel.has(%d) && S.sel.size === 1" % u["id"]))
-                quiet(pg); self.assertEqual(pg.input_value("#uf-q"), '"%s"' % u["name"].strip())
+                self.assertEqual(pg.evaluate("[S.uf.qnot, S.uf.qin.length, S.uf.qany, S.uf.qwhole]"), [False, 0, False, False])
+                quiet(pg); self.assertEqual(pg.input_value("#uf-q"), 'name:"%s"' % u["name"].strip())
                 self.assertTrue(pg.evaluate("UMS.transactions.some(x => x.id === %d) && UMS.transactions.every(x => x.name.toLowerCase().includes(%r))" % (u["id"], u["name"].lower())))
                 # a name with quotes in it: its parts, each whole (found then, the row too); a booking of Kontor's rules: no counter-booking
                 # (MoneyMoney's side refuses its mark by hand); an amount in another currency than the account chosen: left empty
                 q = pg.evaluate('''id => { const u = UMS.transactions.find(x => x.id === id), was = [u.name, S.uf.q]; u.name = '  Gasthaus "Zum  Löwen" GmbH ';
                   umsRowMenu(id).find(e => e[0] === t('ctx_gleicher_name'))[1](); const q = S.uf.q; u.name = was[0]; S.uf.q = was[1]; route(); return q; }''', u["id"])
-                self.assertEqual(q, '"Gasthaus" "Zum Löwen" "GmbH"'); quiet(pg)
+                self.assertEqual(q, 'name:"Gasthaus" name:"Zum Löwen" name:"GmbH"'); quiet(pg)
                 self.assertTrue(pg.evaluate("id => { const u = UMS.transactions.find(x => x.id === id); u.kontor = true; const m = umsRowMenu(id).map(e => e[0]); delete u.kontor; return !m.includes(t('ctx_gegenbuchung')); }", u["id"]))
                 for cur, filled in (("USD", False), ("EUR", True)):
                     pg.evaluate("([c, not]) => openByHand({date: '2026-01-02', name: 'x', purpose: '', amount: -12.5, currency: c, not})", [cur, u["account"]])

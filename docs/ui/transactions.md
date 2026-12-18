@@ -24,14 +24,33 @@ too – only while the account list beside is hidden), Zeitraum, Kategorien
 and Betrag (pop-up buttons, below), "Ohne Beleg" (a click: only those with no receipt linked; a second: "Mit Beleg", only those with one; a third: all again), then the search in the room left – where less is left, in a
 line of its own as wide as the filters (iPhone: the search on top). Search (every word must fit: name, the whole
 purpose, Umsatzart (booking text), MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
-ID, end-to-end reference; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
+ID, end-to-end reference, amount, booking day; umlauts and accents as written without them – "Mueller" = "Müller"; "text in quotes" = one word; an amount as written – "12,50" or "1.234,50" = exactly this amount in or
 out, "-75" outflows only, "+75" inflows only, ">100"/"<50" compare without the sign, a plain number like "75" = that amount or the
-number in the text); "Filter aufheben" (right beside the count below, shown while a filter is set or an account is chosen) clears every filter and the account
+number in the text; a day "12.03.2026" or a month "03.2026" = the bookings of that day or month, or the text; a field before a
+word – see transactions.searchoptions); "Filter aufheben" (right beside the count below, shown while a filter is set or an account is chosen) clears every filter and the account
 chosen, not the Bereich. Below, only when there is any: a chip
 "Unklar: …" or with the name of a row = exactly the transactions behind a figure clicked elsewhere (a cash flow figure, unclear
 transactions, the payments to a recipient). "ohne geschätzte Umsätze ohne Kategorie": the figure clicked also counted
 transactions without a category that Kontor estimated into it; this list leaves those out, so its sum can differ from that
 figure.
+
+## transactions.searchoptions — Suchoptionen
+The button at the right edge inside the search field (tinted while an option differs from the start; clears with "Filter aufheben"
+or "Standard wiederherstellen"). "Suchen in": the fields the words without a field of their own are searched in – "Alle Felder" (nothing
+ticked) or those ticked: Name, Verwendungszweck (whole), Umsatzart, Kommentar, Kategorie, Konto, IBAN & Referenzen (IBAN, BIC,
+mandate reference, creditor ID, end-to-end reference; without spaces), Betrag, Datum (booking day). Each field reads a word its
+own way: the amount as an amount ("12,50", "-75", ">100"; with a sign, decimals or a comparison only as an amount where Betrag
+is searched), the date as a day ("12.03.2026", "2026-03-12"), a month ("03.2026", "2026-03"), a year ("2026") or a day in any
+year ("12.03.") – also before or after with < > <= >= ("datum:>=01.03.2026") – a year and a day without its year only where
+Datum is ticked or the word's own field, not among all fields (else "2026" would be every booking of the year); the texts as
+text. "Ein Wort genügt": a transaction fits if any word fits (else all must); "Nur ganze Wörter": a word only where no letter or
+digit stands right before or after it (not in IBAN & Referenzen: always a part); "Alles außer Treffern": every transaction the
+search does not fit. Without words to search the options change nothing. A word's own field – "name:rewe", "-zweck:pfand",
+'name:"rewe markt"', "betrag:>50", "datum:03.2026", German or English names (name, zweck/verwendungszweck/purpose,
+art/umsatzart/buchungstext/type, kommentar/comment, kategorie/category, konto/account, iban/ref/referenz, betrag/amount,
+datum/date) – searches only there, whatever is ticked; an alternative without one takes the field before it ("name:rewe|edeka").
+"Bedingung hinzufügen": field, "enthält"/"enthält nicht" and a text put into the search as such a word (in quotes where it holds a
+space; an amount or a day never) – so several conditions combine, and the field shows all that is searched.
 
 ## transactions.period — Zeitraum
 The booking dates shown, both days included; the button names them ("2025", "01.03.2025 – 30.06.2025", "Ab …", "Bis …", "Alle Jahre").
@@ -160,8 +179,8 @@ tax adviser (missing ones: tax.invoicedate).
 
 ## transactions.rowmenu — Rechtsklick auf einen Umsatz
 The menu of a row (right click or ctrl-click; above the assistant's entries): Details = the row's details (as a click); Auswählen /
-Nicht mehr auswählen = the checkbox; Beleg hinzufügen … = a file for it; Nach diesem Namen suchen = the search for its name, whole,
-in quotes (a quote in the name: each part whole; it searches every field, so other rows may fit); Gegenbuchung … = the form of
+Nicht mehr auswählen = the checkbox; Beleg hinzufügen … = a file for it; Nach diesem Namen suchen = the search for its name in the names, whole,
+in quotes, as name:"…" (a quote in the name: each part whole), the search options back to their start; Gegenbuchung … = the form of
 transactions.book, filled in with the row's date, whole name and purpose and its amount the other way round, in an offline account
 other than the row's, in its currency if there is one (else the amount left empty). Only at the Mac or an added iPhone, not in the
 demo, not for a booking of Kontor's own rules; no other offline account: not offered. Nothing of the transaction itself changes.

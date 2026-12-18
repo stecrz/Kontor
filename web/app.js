@@ -323,7 +323,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), ums_suche: t('h_ums_suche'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_rechnungsdatum: t('h_steuer_rechnungsdatum'), steuer_ust: t('h_steuer_ust'), steuer_ust_saetze: t('h_steuer_ust_saetze'), steuer_paket: t('h_steuer_paket'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_steuer: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -477,7 +477,7 @@ $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', ums_suche: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_rechnungsdatum: 'tax-invoice-date', steuer_ust: 'tax-vat', steuer_ust_saetze: 'tax-vat', steuer_paket: 'tax-package', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -526,7 +526,7 @@ const TIP = {hide: () => {}};
 const DEMO_OFF = new Set(['setup', 'settings', 'log']);          // pages the demo does not have (about this Mac and the real Kontor)
 const S = { tab: 'overview', mode: 'months', plan: false, bchPlan: false, real: false, all: false, collapsed: {}, csrf: null, area: null, cfEbene: 0, planEbene: 2, cfTog: {'s:operating': true},          /* at the start: main lines, income and expenses open (a level clicked: exactly that level) */ cfZeit: '12m', cfVon: null, cfBis: null, cfPieArt: 'aus',
             DATA: null, CFG: null, KONTEN: [], KATS: [], STATUS: null, steuerJahr: null, steuerEnt: null, proposal: false,
-            uf: {entity: '', year: '', account: '', q: '', sort: 'date', dir: 'desc', ohne_beleg: false, mit_beleg: false, uncategorized_flag: false, min: '', max: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
+            uf: {entity: '', year: '', account: '', q: '', qin: [], qany: false, qwhole: false, qnot: false, sort: 'date', dir: 'desc', ohne_beleg: false, mit_beleg: false, uncategorized_flag: false, min: '', max: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
 
 function choose(msg, opts) {
   // Rückfrage mit mehreren Antworten (statt confirm): opts = [[wert, text, klasse], ...]; Abbrechen, Escape oder daneben -> null
@@ -946,9 +946,10 @@ function umsRowMenu(id) {
   const st = S.STATUS || {}, on = S.sel.has(id), out = [{head: t('ctx_umsatz'), row: 1}, [t('ctx_details'), () => openDrawer(id)],
     [t(on ? 'ctx_abwaehlen' : 'auswaehlen'), () => { if (on) S.sel.delete(id); else { S.sel.add(id); SELAMT.set(id, [u.amount, u.currency || '', u.date]); } route(); }],
     [t('beleg_hinzufuegen_2'), () => pickFiles(id, false)]];
-  // its name searched for, whole: in quotes -- a quote in it splits it into its parts, each whole (a search keeps the selection)
+  // its name searched for in the names, whole: in quotes -- a quote in it splits it into its parts, each whole (a search keeps
+  // the selection); the search's options as at first (the word's field holds whatever was chosen -- all but the matches would not)
   const said = (u.name || '').split('"').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (said.length) out.push([t('ctx_gleicher_name'), () => { ufqDrop(); S.uf.q = said.map(x => '"' + x + '"').join(' '); route(); }]);
+  if (said.length) out.push([t('ctx_gleicher_name'), () => { ufqDrop(); Object.assign(S.uf, UFQ_STD, {q: said.map(x => ufqPrefix('name') + ':"' + x + '"').join(' ')}); route(); }]);
   // a booking of Kontor's own rules (its mark): none -- MoneyMoney would refuse the mark by hand, and the rule books its other side
   if (id > 0 && !u.kontor && st.trusted && !st.demo && byHandAccounts().some(k => k.uuid !== u.account))
     out.push([t('ctx_gegenbuchung'), async () => {
@@ -7295,6 +7296,7 @@ function umsQuery(f = S.uf) {
   const q = new URLSearchParams();
   const P = {entity: 'entity', year: 'year', account: 'account', q: 'q'};
   for (const k in P) if (f[k]) q.set(P[k], f[k]);
+  if (f.q) { if ((f.qin || []).length) q.set('q_in', f.qin.join(',')); if (f.qany) q.set('q_any', '1'); if (f.qwhole) q.set('q_whole', '1'); if (f.qnot) q.set('q_not', '1'); }          // the search's options (only with words to search)
   if (f.sort && (f.sort !== 'date' || f.dir === 'asc')) { q.set('sort', f.sort); q.set('dir', f.dir === 'asc' ? 'asc' : 'desc'); }      // a column clicked
   if (amtNum(f.min) !== null) q.set('min', f.min); if (amtNum(f.max) !== null) q.set('max', f.max);          // the amount with its sign, from .. to
   if (f.ohne_beleg) q.set('without_receipt', '1'); else if (f.mit_beleg) q.set('with_receipt', '1'); if (f.uncategorized_flag) q.set('uncategorized', '1');
@@ -8064,13 +8066,74 @@ const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.acc
 // the search typed: searched once the typing pauses. Typed while the page is drawn anew (a search on its way, the bookings read
 // anew in the background): the field keeps what was typed since and where its cursor stands -- drawn with the text searched
 // before, it lost letters typed meanwhile --, and a search on its way for an older text is dropped, the newer one follows it
-const UFQ = {timer: 0, typed: null};
+const UFQ = {timer: 0, typed: null, field: 'name', neg: false};          // (field, neg: the condition to add, as chosen last -- ufqPop)
 function ufqDrop() { clearTimeout(UFQ.timer); UFQ.timer = 0; UFQ.typed = null; }          // the search set otherwise (a filter cleared, a link): what waits goes
 // the field focused as the page is drawn anew: its cursor (or selection), put back in the new one
 const ufqHeld = () => { const a = document.activeElement; return a && a.id === 'uf-q' ? [a.selectionStart, a.selectionEnd, a.selectionDirection] : null; };
 function ufqPut(at) {
   const n = at && $('#uf-q'); if (!n) return;
   const l = n.value.length; n.focus({preventScroll: true}); try { n.setSelectionRange(Math.min(at[0], l), Math.min(at[1], l), at[2] || 'none'); } catch (e) { /* (a field without a cursor) */ }
+}
+// the search's options -- the button at the right of its field: where the words are searched (all fields, or those ticked), one
+// word enough instead of all, whole words only, all but the matches; a condition put into the search as a word with its field
+// ("name:rewe", "-zweck:pfand") -- what is searched stands in the field, nothing hidden; "Standard": the options as at first
+const UFQ_STD = {qin: [], qany: false, qwhole: false, qnot: false};
+const UFQ_FIELDS = [['name', 'name'], ['purpose', 'verwendungszweck'], ['type', 'buchungstext'], ['comment', 'kommentar_mm'], ['category', 'kategorie'],
+  ['account', 'konto_2'], ['refs', 'uf_q_refs'], ['amount', 'betrag'], ['date', 'datum']];
+// a field's word before a search word (the service reads German and English alike): in the language of the page
+const ufqPrefix = k => (LANG === 'en' ? {name: 'name', purpose: 'purpose', type: 'type', comment: 'comment', category: 'category', account: 'account', refs: 'ref', amount: 'amount', date: 'date'}
+  : {name: 'name', purpose: 'zweck', type: 'art', comment: 'kommentar', category: 'kategorie', account: 'konto', refs: 'iban', amount: 'betrag', date: 'datum'})[k];
+const ufqSet = f => !!((f.qin || []).length || f.qany || f.qwhole || f.qnot);
+function ufqValue(f) {          // what holds, for the button's name: "Name, Betrag · ein Wort genügt …"
+  const inn = (f.qin || []).length ? UFQ_FIELDS.filter(([k]) => f.qin.includes(k)).map(([, l]) => t(l)).join(', ') : t('uf_q_alle_felder');
+  return [inn, f.qany && t('uf_q_any'), f.qwhole && t('uf_q_whole'), f.qnot && t('uf_q_not')].filter(Boolean).join(' · ');
+}
+// the button says it at once (tinted: an option set; its name: what holds), the panel's boxes too -- the list follows
+function ufqSays(f) {
+  const d = $('#uf-f-qopt'); if (!d) return;
+  d.classList.toggle('set', ufqSet(f)); $('summary', d).setAttribute('aria-label', t('uf_q_optionen') + ': ' + ufqValue(f));
+  $$('input[data-qin]', d).forEach(b => { b.checked = b.dataset.qin ? (f.qin || []).includes(b.dataset.qin) : !(f.qin || []).length; });
+  const std = $('#ufq-std', d); if (std) std.disabled = !ufqSet(f);
+}
+function ufqPop(f) {
+  const set = ufqSet(f), all = !(f.qin || []).length, ph = UFQ.field === 'amount' ? 'uf_q_ph_betrag' : UFQ.field === 'date' ? 'uf_q_ph_datum' : 'uf_q_ph_text';
+  const sw = (id, on, k, tip) => `<label class="switch" title="${esc(t(tip))}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i>${t(k)}</label>`;
+  return `<details class="fpop uf-qopt${set ? ' set' : ''}" id="uf-f-qopt" data-keep="uf-f-qopt" data-ex="transactions.searchoptions"${keepOpen('uf-f-qopt')}><summary title="${esc(t('uf_q_optionen'))}" aria-label="${esc(t('uf_q_optionen') + ': ' + ufqValue(f))}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M4.9 6h6.2M5.9 8.2h4.2M7 10.4h2"/></svg></summary>
+  <div class="fpop-p" role="group" aria-label="${esc(t('uf_q_optionen'))}"><div class="fpop-h">${t('uf_q_optionen')}${hq('ums_suche')}</div>
+  <div class="ufq-sec" role="group" aria-label="${esc(t('uf_q_suchen_in'))}"><div class="ufq-h">${t('uf_q_suchen_in')}</div><div class="ufq-fields">
+    <label class="chk ufq-all"><input type="checkbox" data-qin="" ${all ? 'checked' : ''}><span>${t('uf_q_alle_felder')}</span></label>
+    ${UFQ_FIELDS.map(([k, l]) => `<label class="chk"><input type="checkbox" data-qin="${k}" ${(f.qin || []).includes(k) ? 'checked' : ''}><span>${t(l)}</span></label>`).join('')}</div></div>
+  <div class="ufq-sws">${sw('ufq-any', f.qany, 'uf_q_any', 'uf_q_any_tip')}${sw('ufq-whole', f.qwhole, 'uf_q_whole', 'uf_q_whole_tip')}${sw('ufq-not', f.qnot, 'uf_q_not', 'uf_q_not_tip')}</div>
+  <div class="ufq-sec" role="group" aria-label="${esc(t('uf_q_bedingung'))}"><div class="ufq-h">${t('uf_q_bedingung')}</div><div class="ufq-add">
+    <label class="fsel"><select id="ufq-field" aria-label="${esc(t('uf_q_feld'))}" title="${esc(t('uf_q_feld'))}">${UFQ_FIELDS.map(([k, l]) => `<option value="${k}" ${UFQ.field === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></label>
+    <label class="fsel"><select id="ufq-neg" aria-label="${esc(t('uf_q_wie'))}" title="${esc(t('uf_q_wie'))}"><option value="">${t('uf_q_enthaelt')}</option><option value="1" ${UFQ.neg ? 'selected' : ''}>${t('uf_q_enthaelt_nicht')}</option></select></label>
+    <input type="text" id="ufq-text" placeholder="${esc(t(ph))}" aria-label="${esc(t('uf_q_wert'))}" autocomplete="off" spellcheck="false">
+    <button class="small" id="ufq-add" title="${esc(t('uf_q_hinzu_tip'))}">${t('uf_q_hinzu')}</button></div></div>
+  <button class="ghost small" id="ufq-std" ${set ? '' : 'disabled'}>${t('uf_spalten_standard')}</button></div></details>`;
+}
+// a condition as a word of the search: its field before it, in quotes where it holds a space or a bar (an amount or a day never:
+// in quotes they would be read as text), "-" before it for "enthält nicht"; quotes in a text: its parts, each a word of its own
+function ufqWord(k, neg, v) {
+  const pre = (neg ? '-' : '') + ufqPrefix(k) + ':';
+  if (k === 'amount' || k === 'date') { const x = v.replace(/[\s"|]+/g, ''); return x ? pre + x : ''; }
+  return v.split('"').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).map(x => pre + (/[\s|:]|^-/.test(x) ? '"' + x + '"' : x)).join(' ');
+}
+function ufqBind(main, uf) {
+  const d = $('#uf-f-qopt', main); if (!d) return;
+  const go = () => { ufqSays(uf); if (uf.q || UFQ.typed) route(); };          // (no words: nothing to search anew -- the button says it)
+  $$('input[data-qin]', d).forEach(b => b.addEventListener('change', () => {
+    const k = b.dataset.qin; let got = k ? (b.checked ? [...new Set([...(uf.qin || []), k])] : (uf.qin || []).filter(x => x !== k)) : [];
+    if (got.length === UFQ_FIELDS.length) got = [];          // (every field ticked: all of them)
+    uf.qin = UFQ_FIELDS.map(([x]) => x).filter(x => got.includes(x)); go(); }));
+  [['#ufq-any', 'qany'], ['#ufq-whole', 'qwhole'], ['#ufq-not', 'qnot']].forEach(([id, k]) => { const b = $(id, d); if (b) b.addEventListener('change', () => { uf[k] = b.checked; go(); }); });
+  const std = $('#ufq-std', d); if (std) std.addEventListener('click', () => { $$('.ufq-sws input', d).forEach(b => { b.checked = false; }); Object.assign(uf, UFQ_STD); go(); });
+  const fld = $('#ufq-field', d), neg = $('#ufq-neg', d), txt = $('#ufq-text', d), add = $('#ufq-add', d);
+  if (fld) fld.addEventListener('change', () => { UFQ.field = fld.value; txt.placeholder = t(fld.value === 'amount' ? 'uf_q_ph_betrag' : fld.value === 'date' ? 'uf_q_ph_datum' : 'uf_q_ph_text'); });
+  if (neg) neg.addEventListener('change', () => { UFQ.neg = neg.value === '1'; });
+  const put = () => { const w = ufqWord(fld.value, neg.value === '1', txt.value); if (!w) { txt.focus(); return; }
+    const was = UFQ.typed ?? uf.q ?? ''; ufqDrop(); uf.q = (was.trim() + ' ' + w).trim(); txt.value = ''; const q = $('#uf-q'); if (q) q.value = uf.q; route(); };
+  if (add) add.addEventListener('click', put);
+  if (txt) txt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } });
 }
 function ufBar(f) {
   const konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity)))), [from, to] = ufRange(f);
@@ -8099,7 +8162,7 @@ function ufBar(f) {
     ${menu('uf-konto', t('uf_alle_konten'), kOpts, f.account, t('konto_2'))}
     ${period}${kats}${amtPop('uf', 'data-ex="transactions.amount"', 'ums_betrag', ufAmt(f), true)}
     <button id="uf-ob" class="uf-tog${f.ohne_beleg || f.mit_beleg ? ' on' : ''}" aria-pressed="${!!(f.ohne_beleg || f.mit_beleg)}" title="${esc(t(f.ohne_beleg ? 'uf_ohne_beleg_on_tip' : f.mit_beleg ? 'uf_mit_beleg_tip' : 'uf_ohne_beleg_tip'))}">${t(f.mit_beleg ? 'mit_beleg_2' : 'ohne_beleg_2')}</button>
-    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(UFQ.typed ?? f.q)}"></span></div>`;
+    <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(UFQ.typed ?? f.q)}">${ufqPop(f)}</span></div>`;
 }
 async function vUmsaetze() {
   if (!S.DATA) return noData;
@@ -11142,7 +11205,7 @@ function bind(main) {
   const bindF = (id, key, prop = 'value') => { const el = $(id, main); if (el) el.addEventListener('change', e => { uf[key] = e.target[prop]; S.sel.clear(); route(); }); };
   $$('[data-ids-x]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {ids: null, cfRows: null, title: '', date_from: '', date_to: ''}); S.sel.clear(); route(); }));
   // "Filter aufheben": every filter but the area -- the account chosen (in the list beside it or the menu) too
-  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { ufqDrop(); Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, mit_beleg: false, min: '', max: '', q: '', rChart: false}); S.sel.clear(); route(); });
+  const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { ufqDrop(); Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, mit_beleg: false, min: '', max: '', q: '', rChart: false}, UFQ_STD); S.sel.clear(); route(); });
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
   $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
@@ -11159,6 +11222,7 @@ function bind(main) {
   const q = $('#uf-q', main); if (q) q.addEventListener('input', () => { UFQ.typed = q.value; clearTimeout(UFQ.timer); routeDrop();
     UFQ.timer = setTimeout(() => { UFQ.timer = 0; if (UFQ.typed !== null) uf.q = UFQ.typed; UFQ.typed = null; route(); }, 350); });
   amtBind(main, 'uf', () => ufAmt(uf), a => { Object.assign(uf, {min: a.min, max: a.max}); S.sel.clear(); route(); });
+  ufqBind(main, uf);
   $$('#ums-table .th-sort', main).forEach(b => b.addEventListener('click', () => { const k = b.dataset.sort;
     if ((uf.sort || 'date') === k) uf.dir = uf.dir === 'asc' ? 'desc' : 'asc'; else { uf.sort = k; uf.dir = UMS_DIR[k]; } route(); }));
   $$('.ums-accounts .ua-row', main).forEach(b => b.addEventListener('click', () => { const y = $('.ums-accounts', main).scrollTop;      // (the list keeps its place)
@@ -12913,7 +12977,7 @@ async function asUi(ev) {
       const f = ev.filter || {};
       const kats = Array.isArray(f.categories) && f.categories.length ? f.categories.filter(c => typeof c === 'string').slice(0, 40) : null;
       const yr = /^\d{4}$/.test(String(f.year || '')) ? kzYear(String(f.year)) : ['', ''];          // a year: its days (the period of the page)
-      ufqDrop(); Object.assign(S.uf, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, mit_beleg: !f.without_receipt && !!f.with_receipt, uncategorized_flag: !!f.uncategorized, min: f.direction === 'in' ? '0' : '', max: f.direction === 'out' ? '0' : '',
+      ufqDrop(); Object.assign(S.uf, UFQ_STD, {entity: f.entity || '', year: '', account: f.account || '', q: f.q || '', ohne_beleg: !!f.without_receipt, mit_beleg: !f.without_receipt && !!f.with_receipt, uncategorized_flag: !!f.uncategorized, min: f.direction === 'in' ? '0' : '', max: f.direction === 'out' ? '0' : '',
         kats, date_from: [String(f.from || ''), yr[0]].filter(Boolean).sort().pop() || '', date_to: [String(f.to || ''), yr[1]].filter(Boolean).sort()[0] || '', title: '', est: false, counted: false, ext: false, mitOhne: false, katsLabel: kats ? String(f.label || '') : '', rChart: false, ids: null, cfRows: null});
       S.sel.clear();
       if (S.tab === 'transactions') await route(); else go('#transactions');

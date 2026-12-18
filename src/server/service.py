@@ -41,7 +41,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
 import access
@@ -4786,13 +4786,87 @@ def _search_word(w: str, quoted: bool) -> Tuple[str, Any]:
     return ("number", (w, x))
 
 
-def search_terms(q: str) -> List[Tuple[str, Any]]:
-    """The words of a search on the transactions page, each of which must fit (as in MoneyMoney): "text" in quotes is one word;
-    an amount ("75", "-75", "12,50", ">100", "<=50") -- with a sign or decimals the amount alone, a plain number the amount (either
-    sign) or the text, with < or > the amount without its sign. Beyond MoneyMoney: "-word" (a minus before a letter or a quote) --
-    the word must not fit; "a | b" or "a|b" -- either. No patterns of characters (a regular expression typed could take the service
-    for ages). -> [(kind, value)]: ("text", s), ("amount", (sign, x)), ("number", (s, x)), ("cmp", (op, x)), ("not", term),
-    ("any", [term, ...])."""
+# the fields a search can be limited to (the options beside the search field, a word's prefix "name:"): their keys
+SEARCH_FIELDS = ("name", "purpose", "type", "comment", "category", "account", "refs", "amount", "date")
+SEARCH_ALL = frozenset(SEARCH_FIELDS)
+_SEARCH_TEXT = ("name", "purpose", "type", "comment", "category", "account")          # read as text (refs apart: without spaces)
+# a word's field written before it ("name:rewe", "-zweck:pfand", "betrag:>50") -- German and English alike, whatever the language
+SEARCH_PREFIX = {"name": "name", "zweck": "purpose", "verwendungszweck": "purpose", "purpose": "purpose", "art": "type", "umsatzart": "type",
+                 "buchungstext": "type", "type": "type", "kommentar": "comment", "comment": "comment", "kategorie": "category", "category": "category", "konto": "account",
+                 "account": "account", "iban": "refs", "ref": "refs", "referenz": "refs", "betrag": "amount", "amount": "amount", "datum": "date", "date": "date"}
+_PREFIXES = "|".join(sorted(SEARCH_PREFIX, key=len, reverse=True))
+_PREFIX_RE = re.compile(r"(%s):" % _PREFIXES)
+_FOLD = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "ẞ": "ss", "\xa0": " "})
+
+
+def search_fold(s: str) -> str:
+    """A text as the search reads it: lower case, umlauts as two letters (ä = ae, ß = ss -- banks write "MUELLER" for Müller),
+    accents off (é = e). The same for the words searched and for what they are searched in."""
+    s = (s or "").lower().translate(_FOLD)
+    return s if s.isascii() else "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+_DATE_RE = re.compile(r"^(<=|>=|<|>)?(?:(\d{4})-(\d{1,2})(?:-(\d{1,2}))?|(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})|(\d{1,2})[./](\d{4})|(\d{1,2})\.(\d{1,2})\.|(\d{4}))$")
+
+
+def _search_date(w: str) -> Optional[Tuple[str, str, str, bool]]:
+    """A word as a booking day: "2026-03-12", "12.03.2026", "12.3.26", "12/03/2026" (a day), "2026-03", "03.2026", "3/2026" (a
+    month), "2026" (a year), "12.03." (a day of any year) -- with < > <= >= before it: before or after. -> (op, first, last,
+    plain): the days from first to last (op "dm": the day "MM-DD" in any year); plain: unmistakably a day or a month -- searched
+    as one in every field too, a year or a day without its year only where the date is chosen (else "2026" would find every
+    booking of the year). None: no day (31.02., month 13)."""
+    m = _DATE_RE.match(w)
+    if not m:
+        return None
+    op = m.group(1) or ""
+    y, mo, d, plain = None, None, None, True
+    try:
+        if m.group(2):
+            y, mo, d = int(m.group(2)), int(m.group(3)), int(m.group(4)) if m.group(4) else None
+        elif m.group(5):
+            yy = m.group(7)
+            y = int(yy) if len(yy) == 4 else 2000 + int(yy)
+            y, mo, d = (y if y <= date.today().year + 1 else y - 100), int(m.group(6)), int(m.group(5))
+        elif m.group(8):
+            y, mo = int(m.group(9)), int(m.group(8))
+        elif m.group(10):
+            if op:
+                return None
+            date(2000, int(m.group(11)), int(m.group(10)))          # (a leap year: 29.02. is a day)
+            return ("dm", "%02d-%02d" % (int(m.group(11)), int(m.group(10))), "", False)
+        else:
+            y, plain = int(m.group(12)), False
+            if not 1900 <= y <= 2199:
+                return None
+        if y < 1900 or y > 2199:
+            return None
+        if mo is None:
+            first, last = date(y, 1, 1), date(y, 12, 31)
+        elif d is None:
+            first = date(y, mo, 1)
+            last = date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)
+        else:
+            first = last = date(y, mo, d)
+    except ValueError:
+        return None
+    return (op, first.isoformat(), last.isoformat(), plain)
+
+
+def _date_fits(r: Tuple[str, str, str, bool], day: str) -> bool:
+    op, first, last, _ = r
+    if not day:
+        return False
+    if op == "dm":
+        return day[5:10] == first
+    return {"": first <= day <= last, "<": day < first, "<=": day <= last, ">": day > last, ">=": day >= first}[op]
+
+
+def search_parse(q: str) -> List[Tuple[str, Any]]:
+    """The words of a search on the transactions page, each of which must fit (as in MoneyMoney) -- as typed:
+    ("word", (w, quoted)), ("not", term), ("any", [term, ...]), ("in", (fields, term)). "text" in quotes is one word; "-word"
+    (a minus before a letter or a quote): it must not fit; "a | b" or "a|b": either; "name:rewe", "-zweck:pfand", "betrag:>50",
+    'name:"rewe markt"': the word in that field only (SEARCH_PREFIX) -- an alternative without one takes the field of the one
+    before it ("name:rewe|edeka"). No patterns of characters (a regular expression typed could take the service for ages)."""
     out: List[Tuple[str, Any]] = []
     q = (q or "").lower()
     if q.count('"') % 2:                               # a quote not closed (yet): left out
@@ -4802,18 +4876,28 @@ def search_terms(q: str) -> List[Tuple[str, Any]]:
     def bare(x: str) -> str:                           # outside quotes -- each step linear in the length (a request with a
         x = re.sub(r"\s+", " ", x)                    # long run of spaces stops nothing)
         x = re.sub(r" ?\|[ |]*", "|", x)              # "a | b", "a || b", "a | | b": one word "a|b"
+        x = re.sub(r"\b(%s): (?=[^ |])" % _PREFIXES, r"\1:", x)          # "name: rewe": one word
         return re.sub(r"\b[a-z]{2}\d{2}(?: ?[0-9a-z]{4})+(?: ?[0-9a-z]{1,3})?\b", lambda m: m.group(0).replace(" ", ""), x)     # an IBAN in groups of four: one word
     q = '"'.join(bare(x) if i % 2 == 0 else x for i, x in enumerate(q.split('"')))          # (in quotes: as typed -- a name with "AB12 Shop" in it)
-    for tok in re.findall(r'(?:-?"[^"]*"|[^\s"|]+)(?:\|(?:-?"[^"]*"|[^\s"|]+))*\|?|\|', q):
-        alts = []
-        for part in re.findall(r'-?"[^"]*"|[^"|]+', tok):
+    one = r'-?(?:(?:%s):)?"[^"]*"|[^\s"|]+' % _PREFIXES
+    for tok in re.findall(r'(?:%s)(?:\|(?:%s))*\|?|\|' % (one, one), q):
+        alts: List[Tuple[str, Any]] = []
+        last: Optional[Tuple[str, ...]] = None
+        for part in re.findall(r'-?(?:(?:%s):)?"[^"]*"|[^"|]+' % _PREFIXES, tok):
             neg = part.startswith("-") and len(part) > 1 and (part[1] == '"' or not (part[1].isdigit() or part[1] in ".,"))
             body = part[1:] if neg else part
+            m = _PREFIX_RE.match(body)
+            fields = (SEARCH_PREFIX[m.group(1)],) if m else last
+            if m:
+                body = body[m.end():]
             quoted = body.startswith('"')
             w = (body[1:-1] if quoted else body).strip()
             if not w:
                 continue
-            term = _search_word(w, quoted)
+            last = fields
+            term: Tuple[str, Any] = ("word", (w, quoted))
+            if fields:
+                term = ("in", (fields, term))
             alts.append(("not", term) if neg else term)
         if len(alts) == 1:
             out.append(alts[0])
@@ -4822,42 +4906,163 @@ def search_terms(q: str) -> List[Tuple[str, Any]]:
     return out
 
 
-def _search_fit(kind: str, v: Any, text: str, refs: str, amount: float) -> bool:
+def _legacy(term: Tuple[str, Any]) -> Tuple[str, Any]:
+    k, v = term
+    if k == "word":
+        return _search_word(v[0], v[1])
+    if k == "not":
+        return ("not", _legacy(v))
+    if k == "any":
+        return ("any", [_legacy(x) for x in v])
+    return ("in", (v[0], _legacy(v[1])))
+
+
+def search_terms(q: str) -> List[Tuple[str, Any]]:
+    """search_parse, each word as it is read: ("text", s), ("amount", (sign, x)), ("number", (s, x)), ("cmp", (op, x)) -- an
+    amount ("75", "-75", "12,50", ">100", "<=50"): with a sign or decimals the amount alone, a plain number the amount (either
+    sign) or the text, with < or > the amount without its sign -- in ("not", term), ("any", [term, ...]), ("in", (fields, term))."""
+    return [_legacy(t) for t in search_parse(q)]
+
+
+class SearchRec(NamedTuple):
+    """A transaction as the search reads it: its texts folded (search_fold), its numbers (IBAN, BIC, references) without spaces,
+    its amount and booking day."""
+    name: str = ""
+    purpose: str = ""
+    type: str = ""
+    comment: str = ""
+    category: str = ""
+    account: str = ""
+    refs: str = ""
+    amount: float = 0.0
+    date: str = ""
+
+
+class _Word(NamedTuple):
+    text: Optional[str]          # folded, as text (None: no text -- an amount or a comparison only, as the old kinds were)
+    refs: str                    # ... in the numbers: without spaces
+    amt: Optional[Tuple[str, Any]]          # read as an amount (_search_word's kind amount, number or cmp) -- None: no amount
+    date: Optional[Tuple[str, str, str, bool]]
+    short: bool                  # a plain number under five digits: not in the numbers where the amount is searched too ("75" -- not every IBAN with 75)
+
+
+def _compile(term: Tuple[str, Any]) -> Tuple[str, Any]:
+    k, v = term
+    if k == "not":
+        return ("not", _compile(v))
+    if k == "any":
+        return ("any", [_compile(x) for x in v])
+    if k == "in":
+        return ("in", (frozenset(v[0]), _compile(v[1])))
+    if k == "word":
+        w, quoted = v
+        amt = None if quoted else _search_word(w, False)
+        amt = amt if amt and amt[0] != "text" else None
+        f = search_fold(w)
+        return ("w", _Word(f or None, f.replace(" ", ""), amt, None if quoted else _search_date(w), bool(amt and amt[0] == "number" and len(w) < 5)))
+    if k == "text":                                    # (the old kinds, as search_terms gives them: search_fits)
+        f = search_fold(v)
+        return ("w", _Word(f or None, f.replace(" ", ""), None, None, False))
+    if k == "number":
+        return ("w", _Word(search_fold(v[0]), v[0].replace(" ", ""), term, None, len(v[0]) < 5))
+    return ("w", _Word(None, "", term, None, False))           # amount, cmp
+
+
+def search_compile(terms: List[Tuple[str, Any]]) -> List[Tuple[str, Any]]:
+    """The terms of search_parse (or search_terms) ready to be matched against many transactions (search_match)."""
+    return [_compile(t) for t in terms]
+
+
+def _amount_fits(amt: Tuple[str, Any], amount: float) -> bool:
+    kind, v = amt
     a = abs(round(amount, 2))
-    if kind == "text":
-        return v in text or v.replace(" ", "") in refs
     if kind == "amount":
         sign, x = v
         return not (abs(a - x) >= 0.005 or (sign == "-" and amount >= 0) or (sign == "+" and amount < 0))
     if kind == "cmp":
         op, x = v
         return {"<": a < x - 0.004, "<=": a <= x + 0.004, ">": a > x + 0.004, ">=": a >= x - 0.004}[op]
-    if kind == "not":
-        return not _search_fit(v[0], v[1], text, refs, amount)
-    if kind == "any":
-        return any(_search_fit(k, x, text, refs, amount) for k, x in v)
-    w, x = v
-    return abs(a - x) < 0.005 or w in text or (len(w) >= 5 and w in refs)
+    return abs(a - v[1]) < 0.005
+
+
+def _has(text: str, w: str, whole: bool) -> bool:
+    """w in text -- whole: only where no letter or digit stands right before and after it (a word or words of their own)."""
+    if not whole:
+        return w in text
+    i = text.find(w)
+    while i >= 0:
+        j = i + len(w)
+        if (i == 0 or not text[i - 1].isalnum()) and (j == len(text) or not text[j].isalnum()):
+            return True
+        i = text.find(w, i + 1)
+    return False
+
+
+def _word_fits(w: _Word, r: SearchRec, scope: frozenset, whole: bool) -> bool:
+    """A word in the fields chosen, each reading it its way: the amount as an amount (with a sign, decimals or < > it is
+    then one only -- not text too), the day as a day (a year or a day without its year only where the date is chosen alone or
+    with other fields, not among all), the texts as text, the numbers without spaces."""
+    as_text = w.text is not None
+    if w.amt is not None and "amount" in scope:
+        if _amount_fits(w.amt, r.amount):
+            return True
+        as_text = as_text and w.amt[0] == "number"
+    if w.date is not None and "date" in scope and (w.date[3] or scope != SEARCH_ALL) and _date_fits(w.date, r.date):
+        return True
+    if not as_text:
+        return False
+    for f, text in zip(_SEARCH_TEXT, r):          # (the texts: SearchRec's first fields, in this order -- no getattr: the update check)
+        if f in scope and _has(text, w.text, whole):
+            return True
+    return "refs" in scope and bool(w.refs) and not (w.short and "amount" in scope) and w.refs in r.refs
+
+
+def _fits(c: Tuple[str, Any], r: SearchRec, scope: frozenset, whole: bool) -> bool:
+    k, v = c
+    if k == "w":
+        return _word_fits(v, r, scope, whole)
+    if k == "not":
+        return not _fits(v, r, scope, whole)
+    if k == "any":
+        return any(_fits(x, r, scope, whole) for x in v)
+    return _fits(v[1], r, v[0], whole)                 # ("in"): the word's own field
+
+
+def search_match(compiled: List[Tuple[str, Any]], r: SearchRec, scope: frozenset = SEARCH_ALL, either: bool = False,
+                 whole: bool = False, invert: bool = False) -> bool:
+    """Does a transaction fit the search: every word (either: one of them) in the fields of scope (a word with a field of its
+    own: there); whole: words only whole; invert: all that does not fit. No words: everything fits (also inverted)."""
+    if not compiled:
+        return True
+    got = any(_fits(c, r, scope, whole) for c in compiled) if either else all(_fits(c, r, scope, whole) for c in compiled)
+    return got != invert
 
 
 def search_fits(terms: List[Tuple[str, Any]], text: str, refs: str, amount: float) -> bool:
     """Every word fits: text = what one reads of a transaction (name, purpose, booking text, comment, category, account),
     refs = its numbers (IBAN, BIC, references) -- searched with words and long numbers only, so that "75" finds amounts, not
     every IBAN with a 75 in it."""
-    return all(_search_fit(kind, v, text, refs, amount) for kind, v in terms)
+    return search_match(search_compile(terms), SearchRec(name=search_fold(text), refs=(refs or "").replace(" ", "").lower(), amount=amount))
 
 
-def _search_index(app: "App") -> Dict[int, Tuple[str, str]]:
+def search_scope(v: Any) -> frozenset:
+    """The fields chosen for the words without a field of their own (the page's option, "name,purpose"): none or none known -- all."""
+    got = frozenset(x for x in str(v or "").split(",") if x in SEARCH_ALL)
+    return got or SEARCH_ALL
+
+
+def _search_index(app: "App") -> Dict[int, Tuple[str, str, str, str, str]]:
     """Per transaction the whole of what a search reads in it (the list on the page keeps only the start of a purpose):
-    (text, numbers), lower case -- built once per state read from MoneyMoney."""
+    (name, purpose, booking text, comment, numbers), folded (search_fold; the numbers without spaces, lower case) -- built once
+    per state read from MoneyMoney."""
     led = app.ledger
     got = getattr(app, "_search_idx", None)
     if got is not None and got[0] is led:
         return got[1]
-    idx: Dict[int, Tuple[str, str]] = {}
+    idx: Dict[int, Tuple[str, str, str, str, str]] = {}
     for t in (led.txs if led is not None else []):
         if t.id > 0:
-            idx[t.id] = (" ".join(x for x in (t.name, t.purpose, t.booking_text, t.comment) if x).lower(),
+            idx[t.id] = (search_fold(t.name), search_fold(t.purpose), search_fold(t.booking_text), search_fold(t.comment),
                          " ".join(x for x in (t.counter_iban, t.counter_bic, t.e2e, t.mandate, t.creditor_id) if x).replace(" ", "").lower())
     app._search_idx = (led, idx)
     return idx
@@ -4870,13 +5075,21 @@ SORTS = {"date": day_order, "amount": lambda t: (t["amount"], t["date"], t["id"]
 
 
 def filter_transactions(app: "App", q: dict):
-    """The transactions page's filter (entity, year, account, search, amount -- min, max with their sign, direction --, receipts, categories from a chart, ids,
+    """The transactions page's filter (entity, year, account, search with its options, amount -- min, max with their sign, direction --, receipts, categories from a chart, ids,
     counted: only what the categories' counts count -- booked, MoneyMoney's own category):
     the matching transactions in their order, the receipt counts and all transactions -- for the list and its Excel export."""
     ums = app.umsatzliste()
     counts = Belege(app.store, app.config).counts()
-    terms = search_terms(q.get("q") or "")
-    idx = _search_index(app) if terms else {}
+    words = search_compile(search_parse(q.get("q") or ""))
+    idx = _search_index(app) if words else {}
+    # the search's options (beside its field): the fields its words are searched in, one word enough, whole words, all but its matches
+    scope, either, whole, invert = search_scope(q.get("q_in")), q.get("q_any") == "1", q.get("q_whole") == "1", q.get("q_not") == "1"
+    folded: Dict[str, str] = {}                        # (a category's, an account's name: folded once)
+
+    def fold(x: str) -> str:
+        if x not in folded:
+            folded[x] = search_fold(x)
+        return folded[x]
     # opened from a chart: these categories (and the ones below them) only
     want = None
     if q.get("categories"):
@@ -4936,9 +5149,10 @@ def filter_transactions(app: "App", q: dict):
             continue
         if q.get("to") and t["date"] > q["to"]:
             continue
-        if terms:
-            text, refs = idx.get(t["id"]) or ((t["name"] + " " + t["purpose"]).lower(), "")
-            if not search_fits(terms, text + " " + (t["category"] + " " + t["account_name"]).lower(), refs, t["amount"]):
+        if words:
+            n, p, bt, c, refs = idx.get(t["id"]) or (fold(t["name"] or ""), fold(t["purpose"] or ""), "", "", "")          # (one Kontor only plans: what the list has)
+            r = SearchRec(n, p, bt, c, fold(t["category"] or ""), fold(t["account_name"] or ""), refs, t["amount"], t["date"])
+            if not search_match(words, r, scope, either, whole, invert):
                 continue
         out.append(t)
     key = SORTS.get(str(q.get("sort") or "date"), SORTS["date"])

@@ -367,6 +367,19 @@ FILTER_SAYS = r"""(k => {
     const kept = UMS_COLS.filter(c => umsColChosen(c, umsColState())).map(c => c.k);
     return kept.join() === on.join() ? '' : 'angehakt ' + on.join(', ') + ', gemerkt ' + kept.join(', ');
   }
+  if (k === 'uf-f-qopt') {          // Umsätze & Belege: the search's options -- "Alle Felder" alone or the fields ticked (never all of them), as chosen;
+    // the switches as chosen; the button tinted with an option set, its name what holds
+    const bs = [...d.querySelectorAll('input[data-qin]')], all = bs.find(b => !b.dataset.qin), on = bs.filter(b => b.dataset.qin && b.checked).map(b => b.dataset.qin);
+    const sw = ['any', 'whole', 'not'].filter(i => d.querySelector('#ufq-' + i).checked), qin = S.uf.qin || [], nm = d.querySelector('summary').getAttribute('aria-label') || '';
+    const label = x => d.querySelector('input[data-qin="' + x + '"]').closest('label').textContent.trim(), bad = [];
+    if (all.checked === !!on.length) bad.push((all.checked ? 'Alle Felder und ' : 'weder Alle Felder noch ') + 'Felder angehakt: ' + on.join(', '));
+    if (on.length === bs.length - 1) bad.push('alle Felder einzeln angehakt');
+    if (on.join() !== qin.join()) bad.push('angehakt ' + on.join(', ') + ', gewählt ' + qin.join(', '));
+    if (sw.join() !== ['any', 'whole', 'not'].filter(i => S.uf['q' + i]).join()) bad.push('Schalter ' + sw.join(', '));
+    if (d.classList.contains('set') !== !!(on.length || sw.length)) bad.push(d.classList.contains('set') ? 'getönt ohne Option' : 'nicht getönt bei ' + [...on, ...sw].join(', '));
+    if (!nm.startsWith(t('uf_q_optionen') + ': ') || !(on.length ? on.every(x => nm.includes(label(x))) : nm.includes(t('uf_q_alle_felder'))) || sw.some(i => !nm.includes(t('uf_q_' + i)))) bad.push('Name „' + nm + '“');
+    return bad.join('; ');
+  }
   if (k === 'uf-f-period') {          // Umsätze & Belege: the same period, from its own fields
     const f = d.querySelector('#uf-von').value, e = d.querySelector('#uf-bis').value, y = f.slice(0, 4);
     const ok = !f && !e ? v === t('kz_f_alle_jahre') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
@@ -1521,7 +1534,7 @@ class Walk:
                 self.note("Kategorie " + v)
                 self.pg.locator("#uf-kat-add").fill(v, timeout=4000); self.pg.dispatch_event("#uf-kat-add", "change")
             else:
-                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std, #%s .fpop-p .amt-dir button, #%s .fpop-p .uf-kchips button')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k, k, k))
+                got = self.pick("[...document.querySelectorAll('#%s .fpop-p label.chk, #%s .fpop-p #kz-seg button, #%s #kz-areas-all, #%s .fpop-p .uf-years button, #%s .fpop-p label.switch, #%s #uf-cols-std, #%s #ufq-std:not(:disabled), #%s .fpop-p .amt-dir button, #%s .fpop-p .uf-kchips button')].filter(el => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility()))" % (k, k, k, k, k, k, k, k, k))
                 if not got:
                     return
                 self.note(got)
@@ -2585,9 +2598,50 @@ class Walk:
             if got != [want, want, want]:
                 self.problem("Suche getippt %r: gesucht %r, im Feld %r, gefragt %r" % (want, got[0], got[1], got[2]))
             self.check()
+            if rnd.random() < 0.35:
+                self.search_condition(rnd, want, words)
         finally:
             self.js("q => { window.__cpSlowMs = 0; ufqDrop(); if (S.uf.q !== q) { S.uf.q = q; route(); } }", was)
             self.settle()
+
+    def search_condition(self, rnd, want, words):
+        """Umsätze & Belege, the search's options: a condition added -- a field, "enthält" or "enthält nicht", a text, an amount or
+        a day --, by Enter or its button: the search is the words before and the condition as a word with its field ("betrag:>100",
+        '-name:"zum loewen"'), in the field and asked for; the panel stays open, the text gone, the field and how as chosen."""
+        if not self.js("!!document.querySelector('#uf-f-qopt > summary')"):
+            return
+        k = rnd.choice(["name", "purpose", "type", "comment", "category", "account", "refs", "amount", "date"]); neg = rnd.random() < 0.35
+        v = (rnd.choice(["12,50", " >100", "<=20", "-75", ">= 1.000", "0"]) if k == "amount" else rnd.choice(["2026", "03.2026", ">=01.01.2025", "15.3.", "2025-12"]) if k == "date"
+             else rnd.choice([rnd.choice(words), " ".join(rnd.sample(words, min(2, len(words)))), rnd.choice(words)[:3] + ":x", "-" + rnd.choice(words), '"' + rnd.choice(words) + '" x']))
+        en = self.js("LANG") == "en"
+        pre = ("-" if neg else "") + dict(zip(["name", "purpose", "type", "comment", "category", "account", "refs", "amount", "date"],
+                                              "name purpose type comment category account ref amount date".split() if en
+                                              else "name zweck art kommentar kategorie konto iban betrag datum".split()))[k] + ":"
+        if k in ("amount", "date"):
+            word = pre + "".join(c for c in v if not c.isspace() and c not in '"|')
+        else:
+            word = " ".join(pre + ('"%s"' % x if any(c.isspace() or c in "|:" for c in x) or x.startswith("-") else x) for x in (" ".join(p.split()) for p in v.split('"')) if x)
+        self.note("Suchoption: %s %s %r" % (k, "enthält nicht" if neg else "enthält", v))
+        if not self.js("document.querySelector('#uf-f-qopt').open"):
+            (self.pg.locator("#uf-f-qopt > summary").tap if self.mobile else self.pg.locator("#uf-f-qopt > summary").click)(timeout=5000)
+            if not self.until("document.querySelector('#uf-f-qopt').open", 5):
+                return self.problem("Suchoptionen: öffnen sich nicht")
+        self.pg.select_option("#ufq-field", k, timeout=4000); self.pg.select_option("#ufq-neg", "1" if neg else "", timeout=4000)
+        self.pg.locator("#ufq-text").fill(v, timeout=4000)
+        if rnd.random() < 0.5:
+            self.pg.locator("#ufq-text").press("Enter")
+        else:
+            (self.pg.locator("#ufq-add").tap if self.mobile else self.pg.locator("#ufq-add").click)(timeout=5000)
+        if not self.until("!UFQ.timer && !ROUTE_LIVE", 15) or not self.settle():
+            return
+        then = (want.strip() + " " + word).strip()
+        got = self.js("[S.uf.q, document.querySelector('#uf-q').value, umsQuery().get('q') || '']")
+        if got != [then, then, then]:
+            self.problem("Suchoption %s %r: gesucht %r statt %r, im Feld %r, gefragt %r" % (k, v, got[0], then, got[1], got[2]))
+        got = self.js("(() => { const d = document.querySelector('#uf-f-qopt'); return d ? [d.open, document.querySelector('#ufq-text').value, document.querySelector('#ufq-field').value, document.querySelector('#ufq-neg').value] : null; })()")
+        if got != [True, "", k, "1" if neg else ""]:
+            self.problem("Suchoption %s: danach offen, Text, Feld, wie: %r" % (k, got))
+        self.check()
 
     def do_assign(self, rnd):
         """Kategorisieren → Zuordnen: a group -- now and then only some of its transactions, now and then clicked twice at once --

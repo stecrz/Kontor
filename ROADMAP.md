@@ -1749,6 +1749,13 @@ anhängen – nie löschen.
   viele sinnvolle Möglichkeiten, auch mehrere Bedingungen kombiniert, ohne das Suchfeld groß zu ändern (etwa ein kleiner Knopf am
   rechten Rand, der die Optionen öffnet). Außerdem verschwanden beim Tippen Buchstaben, wenn die Liste zum Text davor gerade lud:
   der neue Text wird nie ersetzt – gesucht wird dann etwas später, die laufende Suche verworfen. (Tippen umgesetzt in 3.18.245)
+  Umgesetzt: ein Knopf rechts im Suchfeld öffnet „Suchoptionen“ – „Suchen in“ (alle Felder oder angehakte: Name, Verwendungszweck,
+  Buchungstext, Kommentar, Kategorie, Konto, IBAN/Referenzen, Betrag, Datum), „Ein Wort genügt“ (oder statt und), „Nur ganze Wörter“,
+  „Alles außer Treffern“; „Bedingung hinzufügen“ setzt ein Wort mit seinem Feld in die Suche (`name:rewe`, `-zweck:pfand`,
+  `betrag:>100`, `datum:03.2026`) – so lassen sich Bedingungen kombinieren, und was gesucht wird, steht immer im Feld. Selbst
+  entschieden: Umlaute gleich (ä = ae, ß = ss, Akzente egal); ein Datum wird auch unter „Alle Felder“ als Tag oder Monat gelesen, ein
+  Jahr nur mit Feld Datum; die Optionen gelten nur mit Suchtext, „Filter aufheben“ setzt sie zurück, nach dem Neuladen gilt wieder
+  der Standard; „Nach diesem Namen suchen“ sucht nur noch in Namen. (Optionen umgesetzt in 3.18.255)
 
 - **Anlage wie ein Depot: ein Gerüst für jede Anlage** (Nutzer, 2026-12-18 – ein Verkauf mit Gewinn unter „Objekt › Kaufpreis“
   zählte als Miete, Verkaufskosten als laufende Kosten: „Letztlich ist eine Immobilie – ob in GbR oder privat – wie ein Depot …

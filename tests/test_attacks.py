@@ -99,7 +99,7 @@ GETS = sorted(service.DEMO_GET | {"/api/log", "/api/offline/verifier", "/api/tim
 POSTS = sorted(p for p in EVERY if p not in service.DEMO_GET or p in service.DEMO_POST)
 QUERY_KEYS = ["account", "after", "all", "area", "base", "calculation", "categories", "cf_area", "cf_months", "cf_rows", "conversation",
               "counted", "dep", "direction", "doc", "entity", "files", "fresh", "from", "id", "ids", "job", "lang", "level", "limit", "max", "min", "mode",
-              "n", "name", "names", "net", "open", "q", "real", "source", "to", "uncategorized", "with_receipt", "with_uncategorized",
+              "n", "name", "names", "net", "open", "q", "q_any", "q_in", "q_not", "q_whole", "real", "source", "to", "uncategorized", "with_receipt", "with_uncategorized",
               "without_receipt", "year"]
 
 
