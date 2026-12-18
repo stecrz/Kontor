@@ -109,6 +109,17 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   (hell/dunkel, Farbschema): ein neues Element (`edgeTop`), sonst liest WebKit sie nicht. Nichts darf dort höher liegen. `test_e2e`
   (`test_top_edge_for_ios`), der Nachtlauf nach jedem Schritt (`EDGE_TOP`). Ein Zeichen für die Statusleiste
   (`apple-mobile-web-app-status-bar-style`) gibt es bewusst nicht: mit `black-translucent` bleibt die Unschärfe (so andere Web-Apps).
+- Gedrückt halten statt Rückfrage: was in MoneyMoney bucht oder viele Umsätze auf einmal ändert, ist ein Knopf mit `class="hold"`
+  und `title="${esc(holdTip(…))}"` (`HELD`/`HOLD_MS` in app.js: der Klick erreicht seine Handler erst nach dem Halten; Leertaste/Enter
+  gehalten wie die Maus; ein Klick ohne Drücken – VoiceOver, Sprachsteuerung, `el.click()` – gilt als gehalten; ein Textfeld mit
+  Fokus wird beim Drücken verlassen, damit es vor dem Auslösen zeigt, was gilt; nach dem Auslösen erreicht kein Klick und keine
+  Taste desselben Drucks das, was inzwischen darunter liegt oder den Fokus hat; wer einen Titel später neu setzt, auch mit
+  `holdTip`). Kein `confirm()` davor. Einzelnes Zuordnen bleibt ein Klick; Rückfragen, die etwas erklären oder eine Wahl lassen, bleiben Fenster. Browser-Tests
+  halten mit `pg.click(sel, delay=HELD)` (`test_e2e`); `test_rules` hält die Liste der Knöpfe, der Nachtlauf hält und klickt sie
+  (`do_hold`, `HALF_DONE`).
+- Übergänge nur, wo Apples Bedienelemente sie selbst haben, kurz (≤ 0,25 s) und bei „Bewegung reduzieren“ ohne: Schalter (`.switch`)
+  streckt den Knopf beim Drücken, Segment-Knöpfe (`.seg`) gleiten zur neuen Wahl (`seg-glide`, auch wenn der Klick neu zeichnet),
+  das Menü eines Rechtsklicks (`ctxMenu`) öffnet aus dem Zeiger. Nichts Verspieltes (kein Magnet-Knopf, keine Neigung).
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).

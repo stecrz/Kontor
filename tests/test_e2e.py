@@ -64,6 +64,10 @@ def until(pg, js, seconds=15.0):
     raise AssertionError("not reached: " + js)
 
 
+# a button to hold (what writes to MoneyMoney: HOLD_MS in app.js) pressed long enough -- pg.click(sel, delay=HELD)
+HELD = 1100
+
+
 def stored(pg, check, seconds=15.0):
     """Waits until what was saved is in the store (a state, never a fixed time); returns what check returned."""
     t0 = time.time()
@@ -10407,12 +10411,12 @@ class BrowserTest(unittest.TestCase):
                     time.sleep(0.05)
                 self.assertTrue(any(w[0] == "set" and w[2] == F.uid("cat:Werkzeug") for b in MockBridge.instances for w in b.written))
                 if shots: pg.screenshot(path=os.path.join(shots, "ui_zuordnen.png"), full_page=True)
-                # Eingetragen: the entry listed; taken back (with the question), it leaves the list
+                # Eingetragen: the entry listed; taken back (held, no question), it leaves the list
                 pg.click("#main .tabs button[data-next='#categories/written']"); pg.wait_for_selector(".kw-table tr[data-id]")
                 self.assertTrue(pg.query_selector("#kw-undo").is_disabled())
                 n_w = len(pg.query_selector_all(".kw-table tr[data-id]")); first_id = pg.get_attribute(".kw-sel:not([disabled])", "data-id")
                 pg.click(".kw-sel:not([disabled])"); self.assertIn("1", pg.inner_text("#kw-undo"))
-                pg.once("dialog", lambda d: d.accept()); pg.click("#kw-undo")
+                pg.click("#kw-undo", delay=HELD)
                 pg.wait_for_selector(".kw-table tr[data-id='%s']" % first_id, state="detached", timeout=15000)
                 self.assertEqual(len(pg.query_selector_all(".kw-table tr[data-id]")), n_w - 1)
                 self.assertTrue(any(w[0] == "set" and w[2] == F.uid("cat:Unkategorisiert") for b in MockBridge.instances for w in b.written))
@@ -11121,9 +11125,9 @@ class PendingBrowserTest(unittest.TestCase):
                 # withdrawn: nothing reaches MoneyMoney, also once it runs again
                 pg.goto("http://127.0.0.1:%d/#categories" % port); pg.goto("http://127.0.0.1:%d/#categories/written" % port)
                 pg.wait_for_selector(".kw-pend")
-                pg.check(".kw-pend .kw-sel"); pg.click("#kw-undo")
+                n_asked = len(asked); pg.check(".kw-pend .kw-sel"); pg.click("#kw-undo", delay=HELD)
                 until(pg, "!document.querySelector('.kw-pend')")
-                self.assertTrue(asked and "verwerfen" in asked[-1], asked)
+                self.assertEqual(len(asked), n_asked, asked)                         # (held: no question)
                 self.assertNotIn(str(tid), categorize.load(store)["assignment"])
                 MockBridge.export_transactions = real_read; app.mm_ready = lambda: True
                 app.write_waiting(); self.assertTrue(app.writing_done(30))
@@ -13357,7 +13361,7 @@ class PageFlowsBrowserTest(unittest.TestCase):
             if planned:
                 pg.evaluate("ids => { S.sel.clear(); S.sel.add(ids[0]); return route(); }", planned)
                 pg.wait_for_selector("#bulk-cat"); pg.fill("#bulk-cat", "Lebensmittel"); del dialogs[:]
-                pg.click("#bulk-cat-btn")
+                pg.click("#bulk-cat-btn", delay=HELD)
                 until(pg, "document.querySelector('#toast').textContent === t('kategorie_nur_mm')")
                 self.assertEqual(dialogs, [])
 
@@ -13642,8 +13646,9 @@ class PageFlowsBrowserTest(unittest.TestCase):
                 try { const first = route(), second = route(); await second; go(); await first; return UMS.tag; } finally { api = a0; }""")
             self.assertEqual(late, "new")                                          # (the list, too, is that of the newest draw)
             pg.click("#ums-table tbody tr:first-child input.sel"); pg.wait_for_selector("#bulk-cat")
-            pg.fill("#bulk-cat", "Wohnen › Miete"); pg.click("#bulk-cat-btn")
-            self.assertEqual(dialogs, ["1 Umsatz die Kategorie „Wohnen › Miete“ zuweisen?"]); del dialogs[:]
+            pg.fill("#bulk-cat", "Wohnen › Miete"); pg.click("#bulk-cat-btn")          # a plain click: no question, nothing assigned -- it says to hold
+            until(pg, "document.querySelector('#toast').textContent === t('halten_tip')")
+            self.assertEqual(dialogs, []); self.assertTrue(pg.evaluate("S.sel.size === 1"))
             # the assistant: a question still on its way when another conversation is opened never becomes that one's
             talk = run("""const a0 = api, asked = []; let go; const gate = new Promise(r => { go = r; });
                 api = async (p, b, ...r) => { if (!String(p).startsWith('/api/assistant/')) return a0(p, b, ...r); asked.push(p);
@@ -15257,8 +15262,10 @@ class PageLogicBrowserTest(unittest.TestCase):
 
     def test_booking_by_hand_form(self):
         """Umsätze & Belege → "＋ Buchung": the form in the side panel (the offline accounts only, the one chosen in the list first),
-        a missing amount said below it (nothing asked, nothing sent); booked only after "In MoneyMoney buchen" in the question --
-        cancelled there: nothing; the list shows it after the report."""
+        a missing amount said below it (nothing asked, nothing sent); the amount shown as read once the field is left -- also when
+        a finger holds the button while the field is still being typed in -- and its currency beside it; booked only when "In
+        MoneyMoney buchen" is held -- a plain click or one let go early: nothing; lifted after it, nothing under it clicked; the
+        list shows it after the report."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -15279,31 +15286,56 @@ class PageLogicBrowserTest(unittest.TestCase):
                 two = pg.evaluate("""() => { const ks = S.DATA.accounts.filter(k => !k.group && k.manual && k.path.startsWith('Alpha GbR / '));
                     const a = ks.find(k => k.path.includes(' / Anlagen / ')), l = ks.find(k => k.path.includes(' / Verbindlichkeiten / ')); a.name = l.name = 'Kasse'; return [a.uuid, l.uuid]; }""")
                 pg.click("#ums-book"); pg.wait_for_selector("#drawer.open #hb-acc"); quiet(pg)
+                # the form puts the focus into its first field a moment after it opens: waited for, else what is typed then can land
+                # there ("Neue Regenrinne" in the name -- now and then since the test began)
+                until(pg, "['hb-name', 'hb-acc'].includes(document.activeElement.id)")
                 opts = pg.evaluate("[...document.querySelectorAll('#hb-acc option')].map(o => o.value)")
                 self.assertEqual(set(opts), {u for u, a in led.accounts.items() if not a.group and led.writable(u, app.config)})
                 shown = pg.evaluate("ids => ids.map(u => document.querySelector(`#hb-acc option[value='${u}']`).textContent)", two)
                 self.assertNotEqual(shown[0], shown[1]); self.assertTrue(all(x.startswith("Kasse") for x in shown), shown)
                 self.assertEqual(pg.input_value("#hb-acc"), off)
-                pg.fill("#hb-name", "Dachdecker"); pg.fill("#hb-purpose", "Neue Regenrinne"); pg.click("#hb-ok")
+                # the currency it books in, at the amount: the account's, another one chosen: its own (the question that said it is gone)
+                amount_l = lambda: pg.evaluate("document.querySelector(\"label[for='hb-amount']\").textContent")
+                cur = pg.evaluate("id => (S.DATA.accounts.find(k => k.uuid === id).currency || 'EUR').toUpperCase()", off); self.assertEqual(amount_l(), "Betrag " + cur)
+                other = next(o for o in opts if o != off)
+                was = pg.evaluate("id => { const k = S.DATA.accounts.find(k => k.uuid === id), w = k.currency; k.currency = 'usd'; return w || null; }", other)
+                pg.select_option("#hb-acc", other); self.assertEqual(amount_l(), "Betrag USD")
+                pg.select_option("#hb-acc", off); self.assertEqual(amount_l(), "Betrag " + cur)
+                pg.evaluate("([id, w]) => { const k = S.DATA.accounts.find(k => k.uuid === id); if (w) k.currency = w; else delete k.currency; }", [other, was])
+                # booked only when held (no question in a window: the form shows all of it, the amount as Kontor read it)
+                self.assertIn("nur dort", pg.get_attribute("#hb-ok", "title")); self.assertIn("gedrückt halten", pg.get_attribute("#hb-ok", "title"))
+                pg.fill("#hb-name", "Dachdecker"); pg.fill("#hb-purpose", "Neue Regenrinne"); pg.click("#hb-ok", delay=HELD)
                 self.assertIn("Betrag", pg.inner_text("#hb-err")); self.assertFalse(pg.is_visible(".dlg"))       # no amount: said, nothing asked
-                pg.fill("#hb-amount", "1,005"); pg.click("#hb-ok")                         # more than cents: said (it would show 1,01 and book 1,00)
+                pg.fill("#hb-amount", "1,005"); pg.click("#hb-ok", delay=HELD)             # more than cents: said (it would show 1,01 and book 1,00)
                 self.assertIn("Cent", pg.inner_text("#hb-err")); self.assertFalse(pg.is_visible(".dlg"))
-                pg.fill("#hb-amount", "664.430.465,69"); pg.click("#hb-ok"); pg.wait_for_selector(".dlg")        # to the cent, any size: asked
-                self.assertIn("664.430.465,69", pg.inner_text(".dlg")); pg.click(".dlg button.secondary"); quiet(pg)
-                pg.fill("#hb-amount", "-1.234,56"); pg.fill("#hb-cat", "Wohnen › Miete"); pg.click("#hb-ok"); pg.wait_for_selector(".dlg")
-                self.assertIn("1.234,56", pg.inner_text(".dlg")); self.assertIn("nur in MoneyMoney", pg.inner_text(".dlg"))
-                pg.click(".dlg button.secondary"); quiet(pg)                             # cancelled: nothing
+                self.assertEqual(pg.input_value("#hb-amount"), "1,005")                    # ... and left as typed, not shown rounded
+                pg.fill("#hb-amount", "664430465,69"); pg.click("#hb-ok")                  # to the cent, any size: read as written; a plain click books nothing
+                self.assertEqual(pg.input_value("#hb-amount"), "664.430.465,69")
+                until(pg, "document.querySelector('#toast').textContent === t('halten_tip')"); self.assertFalse(pg.is_visible(".dlg"))
+                pg.fill("#hb-amount", "-1.234,5"); pg.fill("#hb-cat", "Wohnen › Miete")
+                box = pg.locator("#hb-ok").bounding_box(); pg.mouse.move(box["x"] + 5, box["y"] + 5)
+                pg.mouse.down(); pg.wait_for_timeout(400); pg.mouse.up(); pg.wait_for_timeout(700)          # let go early: nothing
+                self.assertEqual(pg.input_value("#hb-amount"), "-1.234,50"); quiet(pg)
                 self.assertEqual(adds(), [])
                 # the service's answer itself waited for (the panel closing alone once came without a booking on GitHub, 3.18.88 --
                 # what closed it is then said in the message)
                 pg.evaluate("""() => { const a0 = api; api = async (u, ...r) => { const x = await a0(u, ...r).catch(e => { if (u === '/api/transactions/manual') window.__hb = {error: e.message}; throw e; });
                     if (u === '/api/transactions/manual') window.__hb = x; return x; }; }""")
-                pg.click("#hb-ok"); pg.wait_for_selector(".dlg"); pg.click(".dlg button[data-v=ok]")
+                # held by a finger (as on the iPhone) with the amount still being typed: it is left first and shown as read before the
+                # booking; the panel closes while the finger rests -- lifted then, nothing under it is clicked (no row's details open)
+                pg.fill("#hb-amount", "-1234,5"); self.assertEqual(pg.evaluate("document.activeElement.id"), "hb-amount")
+                box = pg.locator("#hb-ok").bounding_box(); cdp = pg.context.new_cdp_session(pg)
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}]})
+                pg.wait_for_timeout(250)
+                self.assertEqual(pg.evaluate("[document.querySelector('#hb-amount').value, document.activeElement.id, window.__hb === undefined]"), ["-1.234,50", "", True])
                 until(pg, "window.__hb !== undefined || !document.querySelector('#drawer.open')"); quiet(pg)
+                until(pg, "!document.querySelector('#drawer.open')")
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); cdp.detach(); pg.wait_for_timeout(500)
+                self.assertFalse(pg.evaluate("!!document.querySelector('#drawer.open')"))
                 said = pg.evaluate("JSON.stringify({answer: window.__hb, tab: S.tab, hash: location.hash, open: !!document.querySelector('#drawer.open'), err: (document.querySelector('#hb-err') || {}).textContent})")
                 self.assertTrue(pg.evaluate("!!(window.__hb && window.__hb.ok)"), said)
                 until(pg, "!document.querySelector('#drawer.open')")
-                self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -1234.56)], said)
+                self.assertEqual([w[1:4] for w in adds()], [(off, date.today(), -1234.5)], said)
                 self.assertEqual(MockBridge.state["txs"][-1]["categoryPath"], "Wohnen\\Miete")
                 until(pg, "UMS.transactions.some(u => u.name === 'Dachdecker')")       # the list after the report
                 self.assertEqual(errors, [])
@@ -15314,7 +15346,7 @@ class PageLogicBrowserTest(unittest.TestCase):
     def test_row_menu_and_counter_booking(self):
         """Umsätze & Belege, a row right-clicked: its own entries as in MoneyMoney (details, chosen or not, a receipt, the same
         name, a counter-booking) above the assistant's; "Gegenbuchung …" fills the form by hand -- the row's date, name and purpose,
-        its amount the other way round, an offline account other than its own -- and books only after the question; a row of an
+        its amount the other way round, an offline account other than its own -- and books only when held; a row of an
         offline account offers no booking into itself; nothing of the row changes."""
         try:
             from playwright.sync_api import sync_playwright
@@ -15350,7 +15382,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(form[4], pg.evaluate("F(%r)" % -u["amount"]))
                 mine = lambda: [w[1:4] for w in adds() if w[1] == form[0] and w[4] == form[3]]          # (Kontor's own bookings by rule come in too)
                 self.assertEqual(mine(), [])                                           # filled in, nothing booked
-                pg.click("#hb-ok"); pg.wait_for_selector(".dlg"); pg.click(".dlg button[data-v=ok]")
+                pg.click("#hb-ok", delay=HELD)
                 until(pg, "!document.querySelector('#drawer.open')"); quiet(pg)
                 self.assertEqual(mine(), [(form[0], date.fromisoformat(u["date"]), -u["amount"])])
                 self.assertEqual([w for b in MockBridge.instances for w in b.written if w[0] != "add"], [])          # the row itself unchanged
@@ -15377,6 +15409,120 @@ class PageLogicBrowserTest(unittest.TestCase):
                 if pg.query_selector("#ums-table tbody tr[data-id] td.c-amount"):
                     pg.click("#ums-table tbody tr[data-id] td.c-amount", button="right"); pg.wait_for_selector("#ctx")
                     self.assertNotIn("Gegenbuchung …", labels()); pg.keyboard.press("Escape")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_hold_to_confirm_and_transitions(self):
+        """Hold to confirm (what writes to MoneyMoney, in place of a question in a window): a plain click does nothing but say to
+        hold; let go early, moved off it, or disabled meanwhile: nothing; held long enough -- mouse, Space, Enter -- it acts exactly
+        once (the release's own click not again), a short key press not at all; a click without any press (VoiceOver, Voice Control)
+        counts as held; a long press opens no menu. The transitions the platform has itself: a segmented control's choice glides over
+        from where it was (also when the click draws it anew) and leaves nothing behind, with reduced motion it jumps; a switch's
+        knob stretches while pressed; the menu of a right click opens out of the pointer, also when moved in from the edge."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                ms = pg.evaluate("HOLD_MS"); self.assertGreaterEqual(ms, 500); self.assertLess(ms, HELD)
+                pg.evaluate("""() => { const b = document.createElement('button'); b.id = 'hx'; b.className = 'hold'; b.textContent = 'Halten';
+                    b.style.cssText = 'position:fixed;left:200px;top:200px;z-index:9999'; window.__n = 0; b.addEventListener('click', () => { window.__n++; });
+                    document.body.appendChild(b); }""")
+                n = lambda: pg.evaluate("window.__n")
+                holding = lambda: pg.evaluate("document.querySelector('#hx').classList.contains('holding')")
+                pg.click("#hx"); until(pg, "document.querySelector('#toast').textContent === t('halten_tip')"); self.assertEqual(n(), 0)
+                pg.click("#hx", delay=HELD); pg.wait_for_timeout(100); self.assertEqual(n(), 1)                  # held: once, the release not again
+                pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(ms // 2); self.assertTrue(holding())
+                pg.mouse.up(); pg.wait_for_timeout(ms); self.assertEqual(n(), 1); self.assertFalse(holding())    # let go early
+                pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.move(700, 600); pg.wait_for_timeout(ms); pg.mouse.up()
+                self.assertEqual(n(), 1)                                                                          # moved off it
+                pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(150); pg.evaluate("document.querySelector('#hx').disabled = true")
+                pg.wait_for_timeout(ms); pg.mouse.up(); self.assertEqual(n(), 1); pg.evaluate("document.querySelector('#hx').disabled = false")
+                pg.focus("#hx"); pg.keyboard.down(" "); pg.wait_for_timeout(ms + 250); pg.keyboard.up(" "); pg.wait_for_timeout(100); self.assertEqual(n(), 2)
+                pg.focus("#hx"); pg.keyboard.down("Enter"); pg.wait_for_timeout(ms + 250); pg.keyboard.up("Enter"); pg.wait_for_timeout(100); self.assertEqual(n(), 3)
+                pg.focus("#hx"); pg.keyboard.press("Enter"); pg.keyboard.press(" "); pg.wait_for_timeout(ms + 100); self.assertEqual(n(), 3)     # a key pressed briefly
+                pg.wait_for_timeout(1100); pg.evaluate("document.querySelector('#hx').click()"); self.assertEqual(n(), 4)                   # no press: VoiceOver
+                # a right click on it: Kontor's menu as on any other button (nothing of the hold in its way); held, a long press opens none
+                menu = """() => { const e = new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 210, clientY: 210});
+                    document.querySelector('#hx').dispatchEvent(e); return e.defaultPrevented; }"""
+                self.assertFalse(pg.evaluate(menu))
+                pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(150); self.assertTrue(pg.evaluate(menu)); pg.mouse.up(); pg.wait_for_timeout(100)
+                self.assertEqual(n(), 4)
+                # the button moved under a pointer held still (on the iPhone the keyboard going down): held on, it acts
+                pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(150); pg.evaluate("document.querySelector('#hx').style.top = '260px'")
+                pg.mouse.move(211, 210); pg.wait_for_timeout(ms + 100); pg.mouse.up(); pg.wait_for_timeout(100); self.assertEqual(n(), 5)
+                pg.evaluate("document.querySelector('#hx').style.top = '200px'")
+                # scrolled away (the browser takes the touch over): nothing, and no note to hold
+                pg.evaluate("document.querySelector('#toast').textContent = ''")
+                pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(100)
+                pg.evaluate("document.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true}))"); pg.wait_for_timeout(ms); pg.mouse.up(); pg.wait_for_timeout(100)
+                self.assertEqual(n(), 5); self.assertFalse(holding()); self.assertEqual(pg.inner_text("#toast"), "")
+                # it acts and is drawn anew: what then lies under the pointer, or has the focus, gets no click from the same press -- the
+                # release (mouse), the key repeating or let go (Enter, Space)
+                swap = """() => { window.__else = 0; const b = document.querySelector('#hx'); b.onclick = () => { const o = document.createElement('button'); o.id = 'hy';
+                    o.textContent = 'Anderes'; o.style.cssText = b.style.cssText; o.onclick = () => { window.__else++; }; b.replaceWith(o); o.focus(); }; }"""
+                back = "() => { const o = document.querySelector('#hy'), b = document.createElement('button'); b.id = 'hx'; b.className = 'hold'; b.textContent = 'Halten'; b.style.cssText = o.style.cssText; b.addEventListener('click', () => { window.__n++; }); o.replaceWith(b); }"
+                for way in ("mouse", "Enter", " "):
+                    pg.evaluate(swap); n0 = n()
+                    if way == "mouse":
+                        pg.mouse.move(210, 210); pg.mouse.down(); pg.wait_for_timeout(ms + 250); pg.mouse.up()
+                    else:
+                        pg.focus("#hx"); pg.keyboard.down(way); pg.wait_for_timeout(ms + 250)
+                        self.assertEqual(pg.evaluate("document.activeElement.id"), "hy", way); pg.keyboard.down(way); pg.keyboard.down(way); pg.keyboard.up(way)
+                    pg.wait_for_timeout(150); self.assertEqual(pg.evaluate("[window.__n, window.__else]"), [n0 + 1, 0], way)
+                    self.assertTrue(pg.evaluate("!!document.querySelector('#hy')"), way); pg.evaluate(back)
+                n0 = n(); pg.click("#hx", delay=HELD); pg.wait_for_timeout(100); self.assertEqual(n(), n0 + 1)          # ... and the next press acts again
+                pg.evaluate("window.__plain = 0; const o = document.createElement('button'); o.id = 'hz'; o.style.cssText = 'position:fixed;left:400px;top:200px;z-index:9999'; o.textContent = 'x'; o.onclick = () => { window.__plain++; }; document.body.appendChild(o)")
+                pg.click("#hz"); self.assertEqual(pg.evaluate("window.__plain"), 1); pg.evaluate("document.querySelector('#hz').remove()")          # ... and a click right after, elsewhere
+                pg.keyboard.press("Escape"); pg.evaluate("document.querySelector('#hx').remove()")
+                # the assistant's card of changes: held when what is ticked books or enters categories in MoneyMoney, else a click
+                got = pg.evaluate("""() => { const x = document.createElement('div'), p = {id: 'b', state: 'ask', ids: ['e0', 'e1']};
+                    return [[['rule', false]], [['rule', false], ['category', false]], [['book', false]], [['rule', false], ['category', true]], [['book', true], ['rule', false]]].map(ks => {
+                      x.innerHTML = asBatch(p, {parts: ks.map((k, i) => ({k: 'entry', id: 'e' + i, kind: k[0], off: k[1]}))}); const b = x.querySelector('.as-b-yes');
+                      return [b.classList.contains('hold'), (b.title || '').includes(t('halten_tip'))]; }); }""")
+                self.assertEqual(got, [[False, False], [True, True], [True, True], [False, False], [False, False]])
+                # a segmented control: drawn anew by the click (as most of them) and changed in place -- the choice glides from the old place
+                pg.evaluate("""() => { const w = document.createElement('div'); w.id = 'segw'; w.style.cssText = 'position:fixed;left:300px;top:300px;z-index:9999';
+                    let on = 0; const draw = () => { w.innerHTML = `<div class="seg">${['Tag', 'Woche', 'Monat', 'Jahr'].map((x, i) => `<button class="${i === on ? 'on' : ''}" data-i="${i}">${x}</button>`).join('')}</div>`; };
+                    w.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; on = +b.dataset.i; if (on === 3) { w.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); } else setTimeout(draw, 30); });
+                    draw(); document.body.appendChild(w); window.__glides = [];
+                    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('seg-glide')) { const a = n.getAnimations()[0];
+                      window.__glides.push({from: a.effect.getKeyframes()[0].transform, w: a.effect.getKeyframes()[0].width, left: n.style.left}); } }))).observe(document.body, {subtree: true, childList: true}); }""")
+                at = lambda i: pg.evaluate("i => { const b = document.querySelectorAll('#segw button')[i], s = b.parentNode; return Math.round(b.getBoundingClientRect().left - s.getBoundingClientRect().left - s.clientLeft); }", i)
+                x0, x2, w0 = at(0), at(2), pg.evaluate("Math.round(document.querySelector('#segw button').getBoundingClientRect().width)")
+                pg.click("#segw button[data-i='2']"); until(pg, "window.__glides.length === 1 && !document.querySelector('.seg-glide, .seg.gliding')", 3)
+                g = pg.evaluate("window.__glides[0]")
+                self.assertEqual(round(float(g["from"].split("(")[1].split("px")[0])), x0 - x2, g); self.assertEqual(round(float(g["w"][:-2])), w0, g)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#segw button.on')].map(b => b.textContent)"), ["Monat"])
+                pg.click("#segw button[data-i='3']"); until(pg, "window.__glides.length === 2 && !document.querySelector('.seg-glide, .seg.gliding')", 3)       # in place
+                pg.click("#segw button[data-i='3']"); pg.wait_for_timeout(400); self.assertEqual(pg.evaluate("window.__glides.length"), 2)                 # the chosen one: nothing
+                pg.emulate_media(reduced_motion="reduce")
+                pg.click("#segw button[data-i='1']"); until(pg, "document.querySelector('#segw button.on').textContent === 'Woche'", 3); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate("window.__glides.length"), 2)
+                pg.emulate_media(reduced_motion="no-preference"); pg.evaluate("document.querySelector('#segw').remove()")
+                # a switch: pressed, its knob stretches toward the other side; let go, it is round again
+                pg.evaluate("""() => { const l = document.createElement('label'); l.className = 'switch'; l.id = 'swx'; l.style.cssText = 'position:fixed;left:300px;top:400px;z-index:9999';
+                    l.innerHTML = '<input type="checkbox"><i></i>'; document.body.appendChild(l); }""")
+                knob = "(() => { const a = getComputedStyle(document.querySelector('#swx i'), '::after'); return [a.width, a.left]; })()"
+                bx = pg.locator("#swx i").bounding_box(); pg.mouse.move(bx["x"] + 5, bx["y"] + 5)
+                pg.mouse.down(); pg.wait_for_timeout(350); self.assertEqual(pg.evaluate(knob), ["18px", "2px"]); pg.mouse.up(); pg.wait_for_timeout(350)
+                self.assertEqual(pg.evaluate(knob), ["14px", "14px"])                                             # now on
+                pg.mouse.down(); pg.wait_for_timeout(350); self.assertEqual(pg.evaluate(knob), ["18px", "10px"]); pg.mouse.up(); pg.wait_for_timeout(350)
+                self.assertEqual(pg.evaluate(knob), ["14px", "2px"]); pg.evaluate("document.querySelector('#swx').remove()")
+                # the menu of a right click: out of the pointer, also moved in from the right edge
+                got = pg.evaluate("""() => { ctxMenu(innerWidth - 10, 300, [['Eins', () => {}], ['Zwei', () => {}]]); const m = document.querySelector('#ctx'), r = m.getBoundingClientRect();
+                    return [m.classList.contains('ctx-in'), m.style.transformOrigin, Math.round(innerWidth - 10 - parseFloat(m.style.left)), Math.round(parseFloat(m.style.left) + m.offsetWidth) <= innerWidth - 8]; }""")
+                self.assertTrue(got[0]); self.assertEqual(got[1], "%dpx 0px" % got[2]); self.assertTrue(got[3])
+                pg.keyboard.press("Escape")
                 self.assertEqual(errors, [])
                 b.close()
         finally:
@@ -15752,7 +15898,7 @@ class LockEmptiesTest(unittest.TestCase):
     NO_DATA = {n: why for why, names in {
         "what this device and browser are (language, window, printing, the app's bar)": "LS LANG CHROME PRINT IS_LOCAL INSTALL_PROMPT SHELL_CMDS FROZEN_W PAGE_DOCKED PAGE_Y",
         "the sign-in itself and the lock (what the service says before a sign-in, counters, flags)": "SESSION AUTH LOGIN PAIR PK TID REVAL OFFLINE WIPE DEMO_PAGE USER_ACT",
-        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME",
+        "work on its way: timers, counters, flags, limits (no content)": "TASK BER SYNC MMH MMHP VB NB DEV PY ROUTE_SEQ STAY HOLD HELD SAVE_NEXT AS_WARM AS_SHOWN AS_WATCH SNAP_T OV_T apN TIP AS_TOUCH UMS_SEL_IDS UMS_PART SEL_DR SELA FPOP_FRAME",
         "whether something is typed and where the pages stand (no content: the page itself is emptied)": "DIRTY SCROLL",
         "Kontor's own texts and tables: the help, where a tooltip leads, the positions each legal form can have": "HELP HELP_AT KP_FITS",
         "a tool to measure the page (a canvas for the width of a text)": "BAR_TEXT",

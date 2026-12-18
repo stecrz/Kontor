@@ -1620,6 +1620,22 @@ anhängen – nie löschen.
   Kategorie der gespiegelten Buchungen (gab es bisher nur über den Assistenten); entfernen wie bei den anderen Regeln unten
   („Regel entfernen“ statt ×); ein neuer Spiegel offen, einer mit Fehler öffnet sich beim Speichern; keine weiteren
   Einstellungen (Name, an/aus, Richtung) – der Kopf benennt ihn eindeutig, die Richtung folgt aus den Konten. (umgesetzt in 3.18.231)
+- **Gedrückt halten statt Rückfrage; Übergänge wie bei Apple** (Nutzer, 2026-12-18, zu einem Video „10 High Craft Transitions“ –
+  „gerade bei solchen Sachen, wo eigentlich man sicherheitshalber nochmal bestätigen sollte, macht zum Beispiel das Hold to Confirm
+  Sinn … Es soll nicht verspielt wirken, nichts Unnötiges“): Was in MoneyMoney bucht oder viele Umsätze auf einmal ändert, löst
+  erst ein Knopf aus, den man knapp eine Sekunde gedrückt hält (er füllt sich; früher losgelassen: nichts) – kein Fenster mit
+  Rückfrage. Ergänzt „Auto-Buchungen: ✕ und „Freigeben“ ohne Rückfrage“ (2026-12-17): Freigeben bleibt ohne Fenster, wird aber
+  gehalten. Selbst entschieden: gehalten werden Freigeben (Auto-Buchungen), In MoneyMoney buchen (Buchung von Hand; der Betrag
+  steht nach dem Verlassen des Felds so im Feld, wie Kontor ihn liest – das ersetzt die Angaben der Rückfrage), Kategorie zuweisen
+  (Auswahl), Wahrscheinliche übernehmen, Meine eintragen (Konflikte), Rückgängig (Eingetragen) und die Karte des Assistenten, wenn
+  sie Buchungen freigibt oder Kategorien einträgt; einzelnes Zuordnen und „Übernehmen“ unter Auffällig bleiben ein Klick
+  (Routinearbeit, unter Eingetragen zurücknehmbar, gewollt flüssig); Rückfragen, die etwas erklären oder eine Wahl lassen (eine
+  Kategorie in MoneyMoney ersetzen, Löschen, Zurücksetzen, Deinstallieren), bleiben Fenster (Apples Richtlinien: Warnung vor
+  Folgenschwerem). Tastatur: Leertaste oder Enter halten; VoiceOver und Sprachsteuerung lösen direkt aus (ohne Drücken kein
+  Versehen). Aus dem Video außerdem, was Apples eigene Bedienelemente ohnehin tun: der Knopf eines Schalters streckt sich beim
+  Drücken, die Wahl eines Segment-Knopfs gleitet hinüber, das Menü eines Rechtsklicks öffnet aus dem Zeiger heraus – alles kurz,
+  bei „Bewegung reduzieren“ ohne. Nicht übernommen: Magnet-Knopf, Neigen beim Ziehen, aufklappende Suche, Platzhalter beim Laden
+  (verspielt oder ohne Nutzen – Kontor lädt lokal). (umgesetzt in 3.18.232)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

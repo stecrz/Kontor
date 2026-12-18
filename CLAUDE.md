@@ -161,6 +161,7 @@ Einzelheiten (Bedienelemente, Farbschemata, Aufbau von `docs/ui`, Auswahl der Mo
 - Zielgeräte: 14-Zoll-MacBook (Kontors Mac-App bzw. Safari, Fenster fast im Vollbild) und iPhone; im Dunkelmodus gut lesbar (keine Pastelltöne).
 - Texte auf Deutsch, kurz, ohne Fachbegriffe, Einzahl/Mehrzahl korrekt. Keine überflüssigen Erklärtexte: was Tooltip oder Hilfe sagt, steht nicht noch einmal auf der Seite.
 - Konten in der Reihenfolge von MoneyMoney.
+- Was in MoneyMoney bucht oder viele Umsätze auf einmal ändert: Knopf gedrückt halten (`class="hold"`), keine Rückfrage im Fenster; Übergänge nur wie bei Apples eigenen Bedienelementen (`docs/rules/ui.md`, „Bedienung“).
 - Einstellungen speichern sich bei jeder Änderung selbst (Feld verlassen, Haken, Auswahl, Zeile entfernt) – kein Speichern-Knopf; Fehler und Hinweise erscheinen darunter (`saveBar`, `data-autosave`).
 - Optionale Felder: was bei Leerlassen gilt, steht grau im Feld (Platzhalter) oder im Tooltip.
 - Jedes Bedienelement hat einen Namen für VoiceOver und Sprachsteuerung (`test_tour`, `NAMED`); was ein Klick öffnet, lässt sich am Mac auch mit der Tastatur öffnen (`KEYS`). Wie: `docs/rules/ui.md`, „Bedienung“.

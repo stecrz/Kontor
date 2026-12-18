@@ -735,7 +735,10 @@ class CatalogTests(unittest.TestCase):
         txt = open(os.path.join(here, "web", "i18n.js"), encoding="utf-8").read()
         cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
         self.assertEqual(cat["ref_zitat"], ["„{0}“", "“{0}”"])
-        self.assertEqual(cat["kategorie_zuweisen_frage_1"][0], "{0} Umsatz die Kategorie „{1}“ zuweisen?")
+        # (the question "{0} Umsatz die Kategorie „{1}“ zuweisen?" came from the catalog -- the button is held instead, it is gone
+        # with its key; what writes to MoneyMoney says how in its tooltip, from the catalog in both languages)
+        self.assertNotIn("kategorie_zuweisen_frage_1", cat); self.assertIn("holdTip(t('kategorie_zuweisen_tip'))", js)
+        self.assertNotEqual(cat["halten_tip"][0], cat["halten_tip"][1])
         # (the hint "only the newest 400 shown" is gone: with another order they were not the newest, and the selection and its
         # exports hold all matches -- the rows load on as the list is scrolled)
         # (nor "N weitere anzeigen": the list draws the rows in view, as tall as all matches -- its scroll bar reaches every one)
@@ -922,6 +925,19 @@ class CatalogTests(unittest.TestCase):
         # approving bookings: at the Mac or from an added iPhone -- the button says so where it rests
         run = js[js.index('<button id="run-live"'):][:400]
         self.assertIn("t('disabled_title_mac_oder_iphone')", run); self.assertNotIn("nur_am_mac", run)
+        # what writes to MoneyMoney is held, not asked in a window (Freigeben, Kategorie zuweisen, Wahrscheinliche übernehmen, Meine
+        # eintragen, Rückgängig, In MoneyMoney buchen; the assistant's card when it approves bookings or enters categories) -- its
+        # tooltip says how; nothing of it asks with confirm() or choose() any more
+        for bid in ("run-live", "bulk-cat-btn", "kz-alle", "kc-mine", "kw-undo", "hb-ok"):
+            tag = js[js.index('<button id="%s"' % bid):][:300]; tag = tag[:tag.index(">")]
+            self.assertRegex(tag, r'class="[^"]*\bhold\b', bid); self.assertIn("holdTip(", tag, bid)
+        self.assertIn("as-b-yes${mm ? ' hold' : ''}", js); self.assertIn("x.kind === 'book' || x.kind === 'category'", js)
+        # ... also where a title is set anew once the choice changes; the form by hand says the currency it books in (the question
+        # that said it is gone)
+        self.assertIn("bk.title = holdTip(t('kz_meine_eintragen_tip'))", js); self.assertNotIn("kz_meine_tip", js + "".join(cat))
+        self.assertIn("t('betrag_in', cur(accs.find(k => k.uuid === e.target.value)))", js); self.assertEqual(cat["betrag_in"], ["Betrag {0}", "Amount {0}"])
+        for gone in ("kategorie_zuweisen_frage_n", "alle_vorschlaege_frage", "kz_meine_frage", "kz_rueckgaengig_frage", "kz_verwerfen_frage", "hand_frage"):
+            self.assertNotIn(gone, js); self.assertNotIn(gone, cat)
         # the same thing by the same word on the pages that set Kontor up (Konten & Regeln, Einstellungen) and in messages
         for k in ("regel_darlehen_h", "das_manuell_gefuehrte_darlehenskonto_i", "h_co_gk", "s_s_s_hat_eine_bankanbindung", "s_verweigert_s_ist_kein_manuell", "kb_how_sek_investitionen"):
             self.assertIn("Offline-Kont", cat[k][0], k); self.assertNotIn("manuell geführt", cat[k][0], k); self.assertNotIn("manuelle Konten", cat[k][0], k)

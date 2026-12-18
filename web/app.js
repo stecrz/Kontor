@@ -564,6 +564,120 @@ const NOT_SIGNED_IN = t('nicht_angemeldet');
 function toast(msg, ms = 2600) { if (!S.csrf && String(msg).includes(NOT_SIGNED_IN)) return;          /* locked: the sign-in says it -- no note over it (a save that came too late) */ const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms); t._until = Date.now() + ms; }
 // a note that may wait: not over one still being read (e.g. the result of a sync when the report follows quickly)
 function toastQuiet(msg, ms) { const t = $('#toast'); if (!t._until || Date.now() > t._until) toast(msg, ms); }
+// Hold to confirm, in place of a question in a window: a button with class "hold" acts only once it has been held down for HOLD_MS
+// -- for what books in MoneyMoney or changes many transactions there at once (assigning one group stays a click: routine, taken
+// back under Eingetragen). Mouse, finger or pen, or Space/Enter held; let go early: the fill runs back and nothing happens
+// (a plain click says to hold). The button's own click handlers stay as they are: its click gets through only after the hold
+// (HELD.ok); a click without any press (VoiceOver, Voice Control, a script of the page) counts as held -- it is no slip of the hand.
+const HOLD_MS = 800;
+const HELD = {btn: null, at: 0, timer: 0, ok: false, keyed: false, keyUntil: 0, downAt: -1e9, after: false, afterUntil: 0, x: 0, y: 0};
+(() => {
+  const of = e => (e.target && e.target.closest) ? e.target.closest('button.hold') : null;
+  const isKey = e => e.key === 'Enter' || e.key === ' ';
+  const stop = (quiet = false) => {
+    const b = HELD.btn; if (!b) return;
+    clearTimeout(HELD.timer); HELD.btn = null; b.classList.remove('holding');
+    if (!quiet && performance.now() - HELD.at < 350) toast(t('halten_tip'), 2600);          // a plain click: how it goes
+  };
+  const fire = () => {
+    const b = HELD.btn; HELD.btn = null; if (!b) return;
+    b.classList.remove('holding');
+    if (!b.isConnected || b.disabled) return;                       // gone or no longer possible meanwhile: nothing
+    b.classList.add('held'); if (!HELD.keyed) HELD.after = true;     // (still pressed: what lies under the finger at the release is no click)
+    HELD.ok = true; try { b.click(); } finally { HELD.ok = false; }
+    setTimeout(() => b.classList.remove('held'), 700);              // (drawn anew by then, mostly; else it runs back)
+  };
+  const begin = b => {
+    if (HELD.btn || b.disabled) return false;
+    // a field still being typed in is left first, as a click would leave it: the amount is shown as Kontor reads it before the
+    // hold ends (on the iPhone the finger on a button keeps the keyboard's field until it is lifted -- after the booking)
+    const a = document.activeElement; if (a && a !== b && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
+    HELD.btn = b; HELD.at = performance.now(); b.style.setProperty('--hold-ms', HOLD_MS + 'ms'); b.classList.add('holding');
+    HELD.timer = setTimeout(fire, HOLD_MS); return true;
+  };
+  document.addEventListener('pointerdown', e => {
+    HELD.afterUntil = 0;                                    // a new press: its own click counts
+    const b = of(e); if (!b || e.button !== 0) return;
+    HELD.downAt = performance.now();
+    if (begin(b)) { HELD.keyed = false; HELD.x = e.clientX; HELD.y = e.clientY; try { b.setPointerCapture(e.pointerId); } catch (er) { /* (no capture: the move out still ends it) */ } }
+  }, true);
+  document.addEventListener('pointermove', e => {          // off the button while held: let go of it, as on iOS (moved itself -- the
+    const b = HELD.btn; if (!b || HELD.keyed) return;       // keyboard going down -- with the finger still: held on)
+    const r = b.getBoundingClientRect(), m = 12;
+    const out = e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + m;
+    if (out && Math.hypot(e.clientX - HELD.x, e.clientY - HELD.y) > m) stop(true);
+  }, true);
+  const lift = () => { if (HELD.after) { HELD.after = false; HELD.afterUntil = performance.now() + 400; } };
+  document.addEventListener('pointerup', () => { lift(); if (!HELD.keyed) stop(); }, true);
+  document.addEventListener('pointercancel', () => { lift(); if (!HELD.keyed) stop(true); }, true);          // (scrolled: no note)
+  document.addEventListener('keydown', e => {
+    if (!isKey(e)) return;
+    if (HELD.keyed) { e.preventDefault(); return; }         // still held after it acted: the key repeating acts on nothing else
+    const b = of(e); if (!b) return;
+    e.preventDefault(); if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (begin(b)) HELD.keyed = true;
+  }, true);
+  document.addEventListener('keyup', e => {
+    if (!isKey(e)) return;
+    if (HELD.keyed || of(e)) e.preventDefault();             // (no click of its own at the key's release -- on whatever has the focus now)
+    HELD.keyUntil = performance.now() + 150;
+    if (HELD.keyed) { HELD.keyed = false; stop(); }
+  }, true);
+  document.addEventListener('click', e => {
+    if (HELD.ok) return;
+    const now = performance.now();
+    // the press that acted, let go: its click lands on what was drawn under it meanwhile -- none, until the next press (a script's
+    // own clicks go through)
+    if (e.isTrusted && (HELD.after || now < HELD.afterUntil)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const b = of(e); if (!b) return;
+    if (e.detail === 0 && !HELD.btn && now > HELD.keyUntil && now - HELD.downAt > 1000) return;          // no press: assistive technology
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  // a long press is no menu -- while held; a right-click on such a button opens Kontor's menu as on any other
+  document.addEventListener('contextmenu', e => { if (HELD.btn || HELD.after) e.preventDefault(); }, true);
+  window.addEventListener('blur', () => { HELD.keyed = false; HELD.after = false; stop(true); });
+})();
+// the tooltip of a button to hold: its own text, then how
+const holdTip = s => (s ? String(s).replace(/[\s.]*$/, '. ') : '') + t('halten_tip');
+// A segmented control (.seg): the chosen one glides over to the one clicked, as in macOS and iOS -- also when the click draws the page
+// anew (the control found again by its number of buttons and its place). Only a look: what is chosen stays the button with "on".
+(() => {
+  let from = null, mo = null, stopT = 0;
+  const quit = () => { if (mo) mo.disconnect(); mo = null; from = null; clearTimeout(stopT); };
+  const at = (el, sg) => { const r = el.getBoundingClientRect(), s = sg.getBoundingClientRect(); return {x: r.left - s.left - sg.clientLeft, y: r.top - s.top - sg.clientTop, w: r.width, h: r.height}; };
+  const btns = sg => sg.querySelectorAll(':scope > button');
+  const glide = (sg, on, a, b) => {
+    const cs = getComputedStyle(on), g = document.createElement('span');
+    g.className = 'seg-glide'; g.setAttribute('aria-hidden', 'true');
+    Object.assign(g.style, {left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px', background: cs.backgroundColor, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow});
+    sg.classList.add('gliding'); sg.appendChild(g);
+    const end = () => { g.remove(); sg.classList.remove('gliding'); };
+    const an = g.animate([{transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)`, width: a.w + 'px'}, {transform: 'none', width: b.w + 'px'}], {duration: 220, easing: 'cubic-bezier(.3,.7,.4,1)'});
+    an.onfinish = end; an.oncancel = end;
+  };
+  const look = () => {
+    if (!from) return;
+    let best = null, bd = 41;
+    document.querySelectorAll('.seg').forEach(sg => {
+      if (btns(sg).length !== from.n) return;
+      const r = sg.getBoundingClientRect(), d = Math.abs(r.left - from.left) + Math.abs(r.top - from.top);
+      if (d < bd) { bd = d; best = sg; }
+    });
+    const on = best && best.querySelector(':scope > button.on'); if (!on) return;
+    const b = at(on, best), a = from.on;
+    if (Math.abs(b.x - a.x) < 1 && Math.abs(b.y - a.y) < 1) return;          // not changed (yet)
+    quit(); if (!best.classList.contains('gliding')) glide(best, on, a, b);
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.seg > button');
+    if (!b || b.classList.contains('on') || b.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const sg = b.parentNode, on = sg.querySelector(':scope > button.on'); if (!on || sg.classList.contains('gliding')) return;
+    quit(); const r = sg.getBoundingClientRect();
+    from = {n: btns(sg).length, left: r.left, top: r.top, on: at(on, sg)};
+    mo = new MutationObserver(look); mo.observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['class']});
+    stopT = setTimeout(quit, 1500);          // (what a click changes shows by then, or not at all)
+  }, true);
+})();
 // what the installed version found in the files of an available update (empty: it installs as always, without a word)
 // an update's findings that need your approval: all but those Kontor judged plain (only stricter, or behind a card in the chat) --
 // one without a level (not judged) counts; the plain ones, for one quiet line
@@ -805,7 +919,9 @@ function ctxMenu(x, y, items, from) {          // items: [label, action], '-' (a
   const old = $('#ctx'); if (old) old.remove();
   const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.head ? `<div class="ctx-h" role="presentation"${it.row ? ' data-ex="transactions.rowmenu"' : ''}>${esc(it.head)}</div>` : `<button role="menuitem" data-i="${i}">${esc(it[0])}</button>`).join(''); document.body.appendChild(m);
-  const r = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  const r = m.getBoundingClientRect(), mx = Math.max(8, Math.min(x, innerWidth - r.width - 8)), my = Math.max(8, Math.min(y, innerHeight - r.height - 8));
+  m.style.left = mx + 'px'; m.style.top = my + 'px';
+  m.style.transformOrigin = `${Math.round(Math.max(0, Math.min(r.width, x - mx)))}px ${Math.round(Math.max(0, Math.min(r.height, y - my)))}px`; m.classList.add('ctx-in');          // it opens out of the pointer, also when moved in from the edge
   const t0 = performance.now(), scrolled = () => { if (performance.now() - t0 > 250) close(); };          // a scroll still on its way from before the click: not one
   const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); if (CTX.close === close) CTX.close = null; };
   const away = e => { if (!m.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') { close(); if (from && from.isConnected) from.focus(); } };
@@ -6313,7 +6429,7 @@ function vBuchungen(runs) {
   const pending = l && l.dry_run && (l.proposals || []).length ? l.proposals.length : 0;
   const artL = {repayment: t('art_tilgung'), interest: t('art_zins'), value: t('art_wert'), mirror: t('art_spiegel'), counter: t('art_gegenbuchung')};
   let h = `<div class="toolbar">
-    ${pending ? `<button id="run-live" class="ico" ${local ? `title="${esc(t('jetzt_buchen_tip'))}"` : t('disabled_title_mac_oder_iphone')}>${ICON.check}<span>${t('jetzt_buchen')} (<span id="sel-n">${bkChosen(l)}</span>)</span></button>` : ''}
+    ${pending ? `<button id="run-live" class="ico hold" ${local ? `title="${esc(holdTip(t('jetzt_buchen_tip')))}"` : t('disabled_title_mac_oder_iphone')}>${ICON.check}<span>${t('jetzt_buchen')} (<span id="sel-n">${bkChosen(l)}</span>)</span></button>` : ''}
     ${ask ? `<button id="bk-refresh" class="secondary ico" title="${esc(t('freigabe_aktualisieren_tip'))}" ${OFFLINE.mode ? 'disabled' : ''}>${ICON.refresh}<span>${t('aktualisieren')}</span></button>` : ''}
     <span class="sp"></span><a class="small" href="#accounts/rules" title="${esc(t('zu_den_regeln_tip'))}">${t('zu_den_regeln')}</a>
     <a class="mode-chip${ask ? '' : ' auto'}" href="#accounts/rules" title="${esc(t('auto_buchen') + ': ' + t(ask ? 'auto_buchen_aus' : 'auto_buchen_an'))}">${ask ? ICON.hand : ICON.bolt}${t(ask ? 'modus_freigabe' : 'modus_automatisch')}</a>
@@ -7450,12 +7566,16 @@ function openByHand(fill = null) {
     <label for="hb-date">${t('datum')}</label><input type="date" id="hb-date" value="${esc((fill && fill.date) || new Date().toLocaleDateString('sv'))}">
     <label for="hb-name">${t('name')}</label><input type="text" id="hb-name" maxlength="120" autocomplete="off"${val(fill && (fill.name || '').slice(0, 120))}>
     <label for="hb-purpose">${t('verwendungszweck')}</label><textarea id="hb-purpose" maxlength="500" rows="2">${esc(fill ? (fill.purpose || '').slice(0, 500) : '')}</textarea>
-    <label for="hb-amount">${t('betrag')}</label><input type="text" id="hb-amount" inputmode="decimal" placeholder="${esc(t('hand_betrag_ph'))}" autocomplete="off"${val(sum != null ? F(sum) : '')}>
+    <label for="hb-amount" id="hb-amount-l">${t('betrag_in', cur(accs.find(k => k.uuid === pre)))}</label><input type="text" id="hb-amount" inputmode="decimal" placeholder="${esc(t('hand_betrag_ph'))}" autocomplete="off"${val(sum != null ? F(sum) : '')}>
     <label for="hb-cat">${t('kategorie')}</label><input type="text" id="hb-cat" list="hb-kats" placeholder="${esc(t('ohne_kategorie_2'))}" autocomplete="off">${katList('hb-kats')}
-  </div><div class="actions" style="margin-top:12px"><button id="hb-ok">${t('hand_buchen')}</button></div><div id="hb-err"></div></div>`;
+  </div><div class="actions" style="margin-top:12px"><button id="hb-ok" class="hold" title="${esc(holdTip(t('hand_buchen_tip')))}">${t('hand_buchen')}</button></div><div id="hb-err"></div></div>`;
   d.classList.add('open'); DRW.key = 'by-hand';
   $('.close', d).onclick = closeDrawer;
   const err = m => { $('#hb-err', d).innerHTML = m ? `<div class="error">${esc(m)}</div>` : ''; };
+  // the amount as Kontor reads it, once the field is left (holding the button leaves it first) -- what has more than cents stays as
+  // typed, the error says it at the button (shown rounded it would read as if it were fine); its currency: the account's
+  const am = $('#hb-amount', d); am.addEventListener('change', () => { const v = numIn(am.value); if (v != null && !Number.isNaN(v) && Math.abs(v) >= 0.005 && Number(v.toFixed(2)) === v) am.value = F(v); });
+  $('#hb-acc', d).addEventListener('change', e => { $('#hb-amount-l', d).textContent = t('betrag_in', cur(accs.find(k => k.uuid === e.target.value))); });
   $('#hb-ok', d).onclick = async () => {
     const acc = accs.find(k => k.uuid === $('#hb-acc', d).value), name = $('#hb-name', d).value.trim(), purpose = $('#hb-purpose', d).value.trim();
     const amount = numIn($('#hb-amount', d).value), day = $('#hb-date', d).value, cat = $('#hb-cat', d).value.trim();
@@ -7465,8 +7585,7 @@ function openByHand(fill = null) {
     if (Number(amount.toFixed(2)) !== amount) return err(t('s_hand_cent'));          // (1,005: shown 1,01, booked 1,00 -- never; exact for any size)
     if (!day) return err(t('s_hand_datum'));
     err('');
-    const ok = await choose(esc(t('hand_frage', name || purpose.split('\n')[0] || t('hand_ohne_name'), lab.get(acc.uuid), `${F(amount)} ${acc.currency && acc.currency !== 'EUR' ? esc(acc.currency) : '€'}`, FD(day))), [['ok', t('hand_buchen'), '']]);
-    if (ok !== 'ok') return;
+    // (no question: held -- the form shows all of it, the amount as Kontor read it)
     const b = $('#hb-ok', d); b.disabled = true;
     try {
       const r = await api('/api/transactions/manual', {key, account: acc.uuid, date: day, name, purpose, amount, category: cat ? cat.split(' › ').join(' / ') : ''});
@@ -7769,7 +7888,7 @@ async function vUmsaetze() {
     ${byHandAccounts().length && st.trusted && !st.demo ? `<button id="ums-book" class="small" title="${esc(t('hand_tip'))}">${t('hand_btn')}</button>` : ''}
     <button id="bl-folder" class="secondary small" ${st.local ? '' : t('disabled_title_nur_am_mac')}>${t('belegordner_oeffnen')}</button>
     ${umsColsPop()}</div>`;          // (the exports: of the selection, in its bar)
-  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', F0(S.sel.size), `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-bl-export" class="small secondary" title="${esc(t('bulk_belege_tip'))}">${t('belege_exportieren')}</button><button id="bulk-xlsx" class="xlsx small secondary" title="${esc(t('uf_excel_tip'))}">Excel</button>${hq('ums_export')}<button id="bulk-clear" class="small secondary" style="margin-left:auto">${t('auswahl_aufheben')}</button></div>`;          // (at the end: the "?" with the exports)
+  if (S.sel.size) h += `<div class="banner info" data-ex="transactions.selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${t('0_ausgewaehlt_1', F0(S.sel.size), `<span class="small muted nowrap" id="sel-sum">${t('ums_summe', selSum())}</span><input type="text" id="bulk-cat" list="bulk-kats" placeholder="${t('kategorie')}" style="min-width:240px">${katList('bulk-kats')}<button id="bulk-cat-btn" class="small hold" title="${esc(holdTip(t('kategorie_zuweisen_tip')))}">${t('kategorie_zuweisen')}</button>`)}<button id="bulk-beleg" class="small secondary" title="${esc(t('bulk_beleg_tip'))}">${t('beleg_hinzufuegen_2')}</button><button id="bulk-bl-export" class="small secondary" title="${esc(t('bulk_belege_tip'))}">${t('belege_exportieren')}</button><button id="bulk-xlsx" class="xlsx small secondary" title="${esc(t('uf_excel_tip'))}">Excel</button>${hq('ums_export')}<button id="bulk-clear" class="small secondary" style="margin-left:auto">${t('auswahl_aufheben')}</button></div>`;          // (at the end: the "?" with the exports)
   h += umsTable(f);
   return h + '</div></div>';
 }
@@ -8661,7 +8780,7 @@ async function vKonflikte() {
   let h = `<div class="note">${t('kz_konflikte_note', hq('kz_konflikte'))}</div>`;
   if (!r.items.length) return h + `<div class="card" data-ex="categories.conflicts"><div class="v s">${t('kz_konflikte_leer')}</div></div>`;
   const off = r.local ? '' : t('disabled_title_mac_oder_iphone'), cat = p => p ? esc(CP(p)) : `<span class="muted">${t('ohne_kategorie_2')}</span>`;
-  h += `<div class="toolbar"><span class="small muted">${tn('kz_konflikte_n', r.total, r.total)}</span><span class="sp"></span><button id="kc-mm" class="secondary" disabled ${off}>${t('kz_mm_behalten')}</button><button id="kc-mine" disabled ${off}>${t('kz_meine_eintragen')}</button></div>`;
+  h += `<div class="toolbar"><span class="small muted">${tn('kz_konflikte_n', r.total, r.total)}</span><span class="sp"></span><button id="kc-mm" class="secondary" disabled ${off}>${t('kz_mm_behalten')}</button><button id="kc-mine" class="hold" disabled ${off || `title="${esc(holdTip(t('kz_meine_eintragen_tip')))}"`}>${t('kz_meine_eintragen')}</button></div>`;
   h += `<div class="wrap auto kc-wrap" data-ex="categories.conflicts"><table class="plain small kc-table"><thead><tr><th><input type="checkbox" id="kc-all" aria-label="${t('alle_2')}" ${r.local ? '' : 'disabled'}></th><th class="kc-d">${t('datum')}</th><th class="kc-a">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kc-x">${t('kz_in_mm')}</th><th class="kc-x">${t('kz_deine_zuordnung')}</th></tr></thead><tbody>`
     // (on the iPhone date, account and both categories stand under the name: the table stays within the screen)
     + r.items.map(x => `<tr data-id="${x.id}"><td><input type="checkbox" class="kc-sel" data-id="${x.id}" ${r.local ? '' : 'disabled'} ${KZ.csel.has(x.id) ? 'checked' : ''}></td>`
@@ -8675,13 +8794,12 @@ function bindKonflikte(main) {
   const bm = $('#kc-mm', main), bk = $('#kc-mine', main); if (!bm || !bk) return;
   const upd = () => { const n = KZ.csel.size; bm.disabled = bk.disabled = !n || !KZ.c.local;
     bm.textContent = n ? tn('kz_mm_behalten_n', n, n) : t('kz_mm_behalten'); bk.textContent = n ? tn('kz_meine_eintragen_n', n, n) : t('kz_meine_eintragen');
-    bm.title = t('kz_mm_behalten_tip'); bk.title = t('kz_meine_eintragen_tip');
+    bm.title = t('kz_mm_behalten_tip'); bk.title = holdTip(t('kz_meine_eintragen_tip'));
     const all = $('#kc-all', main), m = $$('.kc-sel:not(:disabled)', main).length; if (all) { all.checked = n > 0 && n === m; all.indeterminate = n > 0 && n < m; } };
   $$('.kc-sel', main).forEach(cb => cb.addEventListener('change', () => { const i = +cb.dataset.id; if (cb.checked) KZ.csel.add(i); else KZ.csel.delete(i); upd(); }));
   const all = $('#kc-all', main); if (all) all.addEventListener('change', () => { $$('.kc-sel:not(:disabled)', main).forEach(cb => { cb.checked = all.checked; const i = +cb.dataset.id; if (all.checked) KZ.csel.add(i); else KZ.csel.delete(i); }); upd(); });
   const go = async (btn, take) => {
     const ids = [...KZ.csel]; if (!ids.length) return;
-    if (take === 'mine' && !confirm(tn('kz_meine_frage', ids.length, ids.length))) return;
     btn.classList.add('busy'); bm.disabled = bk.disabled = true;
     // replaced only over exactly the category this list showed (shows MoneyMoney another one by now, it stays -- and is shown again)
     const shown = Object.fromEntries(KZ.c.items.filter(x => KZ.csel.has(x.id)).map(x => [x.id, x.mm]));
@@ -8718,7 +8836,7 @@ async function vEingetragen() {
     : x.undo ? '' : x.waits ? `<span class="tag tipped" tabindex="0" data-tip="${esc(t('kz_wartet_tip'))}">${t('kz_wartet')}</span>`
     : `<span class="tag tipped" tabindex="0" data-tip="${esc(t(x.date ? 'kz_geaendert_tip' : 'kz_nicht_gelesen_tip'))}">${t(x.date ? 'kz_geaendert' : 'kz_nicht_gelesen')}</span>`;
   const count = tn('kz_eingetragen_n', r.total) + (r.pending ? ' · ' + tn('kz_ausstehend_n', r.pending) + (r.mm_running ? '' : ' – ' + t('kz_mm_laeuft_nicht')) : '');
-  h += `<div class="toolbar"><span class="small muted">${count}</span><span class="sp"></span><button id="kw-undo" class="secondary" disabled ${r.local ? '' : t('disabled_title_mac_oder_iphone')}>${t('kz_rueckgaengig')}</button></div>`;
+  h += `<div class="toolbar"><span class="small muted">${count}</span><span class="sp"></span><button id="kw-undo" class="secondary hold" ${r.local ? `title="${esc(holdTip(t('kz_rueckgaengig_tip')))}"` : t('disabled_title_mac_oder_iphone')} disabled>${t('kz_rueckgaengig')}</button></div>`;
   // (on the iPhone date, account, both categories and the tag stand under the name, as under Konflikte: the table stays within the screen)
   h += `<div class="wrap auto kw-wrap" data-ex="categories.written"><table class="plain small kw-table"><thead><tr><th><input type="checkbox" id="kw-all" aria-label="${t('alle_2')}" ${n && r.local ? '' : 'disabled'}></th><th class="kw-x">${t('kz_eingetragen_am')}</th><th class="kw-x">${t('datum')}</th><th class="kw-x">${t('konto_2')}</th><th>${t('name')}</th><th class="num">${t('betrag')}</th><th class="kw-x">${t('kz_vorher')}</th><th class="kw-x">${t('kz_eingetragen_col')}</th><th class="kw-x"></th></tr></thead><tbody>`
     + r.items.map(x => `<tr class="${x.pending ? 'kw-pend' : x.undo ? '' : 'off'}" data-id="${x.id}"><td><input type="checkbox" class="kw-sel" data-id="${x.id}" data-pending="${x.pending ? 1 : ''}" ${can(x) && r.local ? '' : 'disabled'} ${can(x) && KZ.wsel.has(x.id) ? 'checked' : ''}></td>`
@@ -8753,8 +8871,7 @@ function bindEingetragen(main) {
   btn.addEventListener('click', async () => {
     // entered: set back in MoneyMoney (in the background, as any change of yours); still waiting: withdrawn, MoneyMoney unchanged
     const ids = sel(p => !p), back = sel(p => p); if (!ids.length && !back.length) return;
-    const q = [ids.length ? tn('kz_rueckgaengig_frage', ids.length, ids.length) : '', back.length ? tn('kz_verwerfen_frage', back.length) : ''].filter(Boolean).join(' ');
-    if (!confirm(q)) return;
+    // (no question: held -- the tooltip says what each of them does, the note afterwards what came of it)
     btn.classList.add('busy'); btn.disabled = true;
     try {
       const r = await api('/api/categories/undo', {ids, withdraw: back, background: true}); KZ.wsel = new Set();
@@ -9273,7 +9390,7 @@ async function vZuordnen() {
   // holds; beside them how sure the suggestions are. Below, how far it is and what to take at once (the list's own line)
   let h = `<div class="toolbar kz-fb"><div class="kz-scope">${kzAreas(off)}${kzPeriod(off.period || {})}${kzAmount()}</div>
     <span class="kz-lvs-w"><div class="seg small kz-lvs" role="group" aria-label="${esc(t('kz_stufen'))}" data-ex="categories.levels">${[''].concat(KZ_LV).map(k => `<button data-lv="${k}" class="${(KZ.level || '') === k ? 'on' : ''}" aria-pressed="${(KZ.level || '') === k}">${k ? lvLabel(`kz_f_${k}`, lvs[k] || 0, `<i class="kz-dot ${k}"></i>`) : lvLabel('kz_f_alle', off.groups_total || 0)}</button>`).join('')}</div>${hq('kz_stufen')}</span></div>`;
-  const prog = kzProgress(off), bulk = mitVorschlag.length ? `<button id="kz-alle" class="secondary small">${kzBulkLabel(mitVorschlag.length)}</button>` : '';
+  const prog = kzProgress(off), bulk = mitVorschlag.length ? `<button id="kz-alle" class="secondary small hold" title="${esc(holdTip(t('kz_alle_vorschlaege_tip')))}">${kzBulkLabel(mitVorschlag.length)}</button>` : '';
   if (prog || bulk) h += `<div class="kz-status">${prog}${bulk}</div>`;          // (the progress takes the room between: the button at the right, below it when it wraps)
   h += katList('kz-kats');
   if (off.waiting) h += `<div class="banner info">${tn('n_warten_auf_mac', off.waiting, off.waiting)}</div>`;
@@ -9390,7 +9507,7 @@ function bindZuordnen(main) {
     // alle Vorschläge auf einmal, je Umsatz sein eigener Vorschlag (dieselben Prüfungen wie einzeln); Abgewähltes bleibt
     const items = vorschlagIds(KZ.open), by = {};
     for (const [i, k] of items) (by[k] = by[k] || []).push(i);
-    if (!items.length || !confirm(tn('alle_vorschlaege_frage', items.length))) return;
+    if (!items.length) return;          // (no question: held -- the button says how many)
     // they leave the list at once, as one by one; entered in the background
     kzDrop(KZ.open, items.map(x => x[0])); KZ.aus = {}; KZ.worked = true; const drawn = kzLocal();
     const sum = {written: 0, later: 0, error: 0, kept: 0, planned: 0, mac_only: 0, unreachable: 0, waiting: 0};
@@ -10694,7 +10811,7 @@ function bind(main) {
   const rl = $('#run-live', main); if (rl) rl.addEventListener('click', () => {
     // what is ticked, with the amount shown: booked only if it is still the same
     const pick = bkRows((BOOK.runs || {}).last_run || {}).filter(r => r.k && !r.off && !r.gone);
-    if (!pick.length) return;          // (no question: the click is the approval -- from an iPhone with Face ID, as every change there)
+    if (!pick.length) return;          // (no question: holding the button is the approval -- from an iPhone with Face ID, as every change there)
     // (a mirrored booking: also the day shown -- another one now, nothing is written)
     const freigabe = {}; pick.forEach(r => { freigabe[r.k] = {...(BOOK.edits[r.k] || {}), shown: r.b, ...(r.v.kind === 'mirror' ? {shown_day: r.e.date ?? r.v.date} : {})}; });
     BOOK.time = null;                 // what stays waiting starts a new round (all ticked, no changes)
@@ -10761,7 +10878,8 @@ function bind(main) {
   const bc = $('#bulk-clear', main); if (bc) bc.addEventListener('click', () => { S.sel.clear(); route(); });
   const bb = $('#bulk-beleg', main); if (bb) bb.addEventListener('click', () => { if (!drawerAgain('sel')) openSelDrawer().catch(e => toast(e.message, 5000)); });          // (a second click closes it, as on a row)
   const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(), ids = [...S.sel].filter(i => i > 0); if (!kat) return toast(t('kategorie_waehlen')); if (!ids.length) return toast(t('kategorie_nur_mm'), 5000);          // (a booking Kontor plans: not in MoneyMoney yet)
-    if (!confirm(t(ids.length === 1 ? 'kategorie_zuweisen_frage_1' : 'kategorie_zuweisen_frage_n', ids.length, kat))) return; try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
+    // (no question: held -- the bar shows how many, the field which category)
+    try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); S.sel.clear(); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } });
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
   // the selection's exports: its receipts as an archive, the bookings as an Excel file (all chosen, also those not on the page)
   const be = $('#bulk-bl-export', main); if (be) be.addEventListener('click', async () => { if (!S.sel.size) return; be.disabled = true; try { const r = await belegeApi('/api/receipts/export', {tx_ids: [...S.sel]}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } finally { be.disabled = false; } });
@@ -11456,8 +11574,10 @@ function asCard(p, ask, kind, body, fin, st) {
 function asBatch(p, m) {
   // the card of all changes of an answer: one click carries out the ticked ones (or none); afterwards what came of them
   const mine = (m.parts || []).filter(x => x.k === 'entry' && (p.ids || []).includes(x.id)), on = mine.filter(x => !x.off).length;
+  // what writes to MoneyMoney (bookings approved, categories entered) is held, as everywhere -- the rest is a click
+  const mm = mine.some(x => !x.off && (x.kind === 'book' || x.kind === 'category'));
   if (p.state === 'ask') return `<div class="as-batch" data-ex="assistant.change"><span class="muted small">${tn('ki_b_frage', mine.length, mine.length)}</span>
-    <div class="as-e-btn"><button class="small as-b-yes" data-id="${esc(p.id)}" ${on ? '' : 'disabled'}>${on === mine.length ? tn('ki_b_alle', on, on) : tn('ki_b_ausgewaehlte', on, on)}</button><button class="small secondary as-b-no" data-id="${esc(p.id)}">${t('ki_b_nichts')}</button></div></div>`;
+    <div class="as-e-btn"><button class="small as-b-yes${mm ? ' hold' : ''}" data-id="${esc(p.id)}" ${mm ? `title="${esc(holdTip(''))}"` : ''} ${on ? '' : 'disabled'}>${on === mine.length ? tn('ki_b_alle', on, on) : tn('ki_b_ausgewaehlte', on, on)}</button><button class="small secondary as-b-no" data-id="${esc(p.id)}">${t('ki_b_nichts')}</button></div></div>`;
   if (p.state === 'declined') return `<div class="as-batch done" data-ex="assistant.change"><span class="muted small">${t('ki_b_nichts_geaendert')}</span></div>`;
   const bits = [p.done ? tn('ki_b_done', p.done, p.done) : '', p.left ? tn('ki_b_left', p.left, p.left) : '', p.failed ? tn('ki_b_failed', p.failed, p.failed) : ''].filter(Boolean);
   return `<div class="as-batch done" data-ex="assistant.change"><span class="muted small">${esc(bits.join(' · '))}</span></div>`;

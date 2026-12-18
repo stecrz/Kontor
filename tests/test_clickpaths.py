@@ -130,6 +130,10 @@ NOTICE_OFF = """(() => { if (typeof ASB_NOTICE === 'undefined') return null; con
     const words = new Set(Object.values(ASB_NOTICE).map(k => t(k)));
     const bad = got.filter(x => x.id !== 'assistant' || x.title !== t('ki_assistent') || !words.has(x.text));
     return bad.length ? JSON.stringify(bad) : null; })()"""
+# the buttons to hold (what writes to MoneyMoney) that can be pressed now
+HOLDABLE = "[...document.querySelectorAll('button.hold')].filter(el => el.getClientRects().length && !el.disabled && (!el.checkVisibility || el.checkVisibility()) && getComputedStyle(el).visibility !== 'hidden')"
+# nothing of a gesture left half done once the page rests: no button half filled, no stand-in of a segmented control still there
+HALF_DONE = "[...document.querySelectorAll('button.hold.holding, .seg.gliding, .seg-glide')].map(e => (e.id ? '#' + e.id : e.className) + ' „' + (e.textContent || '').trim().slice(0, 30) + '“')"
 TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebene button, #cf-zeit button, #cf-heat-mode button, #cf-pie-art button, "
            "#bch-rb button, #log-min button, #von-jahr button, .cf-shift, #pos-all, #bch-plan, #bch-link, .lc .lc-big, "
            "#diag2, #diag3, "          # Protokoll: the diagnostics file saved (fetched, the button turns; in the Mac app a note where it is)
@@ -851,6 +855,8 @@ class Walk:
         for e in self.errors:
             self.problem(e)
         self.errors.clear()
+        for x in self.js(HALF_DONE)[:3]:
+            self.problem("halb fertig geblieben: %s" % x)
         r = self.js(LAYOUT)
         if r["outside"] or r["offpx"]:          # still sliding in (a busy machine draws no frame between two looks, so it seemed at rest) -- a table snapped anew in the next frame: looked at once more
             self.pg.wait_for_timeout(400)
@@ -1004,6 +1010,14 @@ class Walk:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
                     self.do_sync()
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem("%s: %s" % (type(e).__name__, str(e).split("\n")[0][:300]))
+            if len(self.problems) < 8 and random.Random("hold %d %d" % (self.c.seed, self.n)).random() < 0.25 and self.js(HOLDABLE + ".length"):
+                try:                                     # a button to hold on the page (what writes to MoneyMoney): its own stream, in the step's line
+                    self.tidy()
+                    self.do_hold(random.Random("hold way %d %d" % (self.c.seed, self.n)))
                 except Exception as e:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
@@ -2355,6 +2369,53 @@ class Walk:
         finally:
             self.js("(() => { if (window.__sync) window.__sync.stop(); window.__sync = null; if (window.__apiKept) window.api = window.__apiKept; })()")
         self.settle()
+
+    def do_hold(self, rnd):
+        """A button to hold (what writes to MoneyMoney: Freigeben, Kategorie zuweisen, Meine eintragen, Rückgängig, In MoneyMoney
+        buchen, the assistant's card): a plain click or a press let go early does nothing -- the click says how it goes --, held long
+        enough with the mouse, a finger (Chromium: a touch as on the iPhone) or with Space or Enter it acts exactly once, the click of
+        the release not again -- nor on whatever was drawn under it meanwhile; nothing of it stays half filled."""
+        got = self.pick(HOLDABLE)
+        if not got:
+            return
+        way = rnd.choice(("click", "early", "mouse", "space", "enter") + (("touch",) if self.c.engine == "chromium" else ()))
+        self.note("Halten (%s) %s" % ({"click": "nur geklickt", "early": "zu früh losgelassen", "mouse": "gehalten", "touch": "mit dem Finger gehalten", "space": "Leertaste gehalten", "enter": "Enter gehalten"}[way], got))
+        if self.js(FREE) != "ok":
+            self.note("verdeckt oder nicht im Blick, übersprungen")
+            return
+        ms = self.js("HOLD_MS")
+        self.js("""(() => { const b = document.querySelector('[data-cp]'); window.__holdHits = 0; window.__holdElse = [];
+            if (!b.__holdOn) { b.__holdOn = true; b.addEventListener('click', () => { window.__holdHits++; }); }          // (once: a button that stays is held again later)
+            if (!window.__holdElseOn) { window.__holdElseOn = true; addEventListener('click', e => { if (e.isTrusted && window.__holdElse && !(e.target.closest && e.target.closest('[data-cp]'))) window.__holdElse.push((e.target.id ? '#' + e.target.id : e.target.tagName) + ' „' + (e.target.textContent || '').trim().slice(0, 30) + '“'); }); }
+            document.querySelector('#toast').classList.add('hidden'); })()""")
+        loc = self.pg.locator("[data-cp='1']").first
+        if way in ("space", "enter"):
+            key = " " if way == "space" else "Enter"
+            loc.focus(timeout=4000); self.pg.keyboard.down(key); self.pg.wait_for_timeout(ms + 250); self.pg.keyboard.up(key)
+        elif way == "click" and self.mobile:
+            loc.tap(timeout=4000)
+        elif way == "touch":
+            box = loc.bounding_box(); cdp = self.pg.context.new_cdp_session(self.pg)
+            try:
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}]})
+                self.pg.wait_for_timeout(ms + 250); cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            finally:
+                cdp.detach()
+        else:
+            box = loc.bounding_box()
+            self.pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            self.pg.mouse.down(); self.pg.wait_for_timeout({"click": 40, "early": ms // 2}.get(way, ms + 250)); self.pg.mouse.up()
+        self.pg.wait_for_timeout(150 if way != "touch" else 500)
+        hits, held = self.js("window.__holdHits"), way in ("mouse", "touch", "space", "enter")
+        if hits != (1 if held else 0):
+            self.problem("Halten: %s – der Knopf handelte %d-mal (erwartet %d)" % (way, hits, 1 if held else 0))
+        other = self.js("(() => { const x = window.__holdElse || []; window.__holdElse = null; return x; })()")
+        if other:
+            self.problem("Halten: %s – derselbe Druck klickte danach noch auf %s" % (way, ", ".join(other[:3])))
+        if way == "click" and not self.until("!document.querySelector('#toast').classList.contains('hidden') && document.querySelector('#toast').textContent === t('halten_tip')", 3):
+            self.problem("Halten: ein bloßer Klick sagt nicht, dass zu halten ist")
+        if self.settle():
+            self.check()
 
     def do_assign(self, rnd):
         """Kategorisieren → Zuordnen: a group -- now and then only some of its transactions, now and then clicked twice at once --

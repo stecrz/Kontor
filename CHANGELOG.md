@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.232 (2026-12-18 13:13)
+- Auto-Buchungen: Freigeben gedrückt halten statt Rückfrage
+- Umsätze & Belege: In MoneyMoney buchen und Kategorie zuweisen gedrückt halten; Währung am Betrag
+- Kategorisieren: Wahrscheinliche übernehmen, Meine eintragen und Rückgängig gedrückt halten
+- KI-Assistent: Karte, die bucht oder Kategorien einträgt, gedrückt halten
+- Oberfläche: Segment-Knöpfe gleiten, Schalter federn, Menü öffnet am Zeiger
+
 ## 3.18.231 (2026-12-18 03:35)
 - Buchungsregeln: Kontenspiegel zuklappbar wie Darlehen und Gegenbuchungen, mit Kategorie
 

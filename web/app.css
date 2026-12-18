@@ -89,6 +89,13 @@ button.ghost { background:transparent; color:var(--accent-fg); padding:4px 8px; 
 button.small { padding:4px 10px; font-size:12px; }
 button.icon { background:none; color:var(--fg); font-size:18px; padding:4px 8px; }
 button:disabled { opacity:.45; cursor:default; }
+/* hold to confirm (HOLD in app.js): held, the button fills from the left; let go early, it runs back */
+button.hold { position:relative; isolation:isolate; overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+button.hold::before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; background:color-mix(in srgb, currentColor 26%, transparent); transform:scaleX(0); transform-origin:left center; transition:transform .25s ease-out; }
+button.hold.holding::before { transform:scaleX(1); transition:transform var(--hold-ms, .8s) linear; }
+button.hold.held::before { transform:scaleX(1); transition:none; }
+button.hold.holding { transform:scale(.98); }
+@media (prefers-reduced-motion: reduce) { button.hold::before { transition:none; } }
 summary { cursor:pointer; }          /* every disclosure opens with a click: the hand, as on a button (not the text cursor over its words) */
 input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea { border:1px solid var(--line-2); border-radius:var(--radius-s); padding:6px 9px; background:var(--head); color:var(--fg); }
 input:focus, select:focus, textarea:focus { outline:3px solid var(--accent-soft); border-color:var(--accent); }
@@ -105,6 +112,13 @@ input[type=checkbox], input[type=radio] { accent-color:var(--check); }      /* a
 .switch i { width:30px; height:18px; border-radius:9px; background:var(--line-2); position:relative; transition:background .15s; display:inline-block; }
 .switch i::after { content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 2px rgba(0,0,0,.3); }
 .switch input { display:none; } .switch input:checked + i { background:var(--accent); } .switch input:checked + i::after { left:14px; background:var(--accent-ink); }
+/* pressed, the knob stretches toward the other side (as iOS and macOS do): it gives way as soon as it is touched */
+.switch i::after { transition:left .22s cubic-bezier(.3,.7,.4,1), width .22s cubic-bezier(.3,.7,.4,1), background .15s; }
+.switch:not(.off):active i::after { width:18px; border-radius:7px; } .switch:not(.off):active input:checked + i::after { left:10px; }
+@media (prefers-reduced-motion: reduce) { .switch i::after { transition:none; } }
+/* a segmented control: the chosen one glides over to the next (segGlide in app.js) -- a stand-in under the buttons while it moves */
+.seg.gliding { position:relative; } .seg.gliding > button { position:relative; z-index:1; } .seg.gliding > button.on { background:transparent !important; box-shadow:none !important; }
+.seg-glide { position:absolute; z-index:0; pointer-events:none; }
 
 /* Layout */
 .shell { display:flex; min-height:100vh; }
@@ -1434,7 +1448,9 @@ html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-sele
 
 /* the menu of a chart (right click) */
 .ctx { position:fixed; z-index:400; min-width:170px; max-height:calc(100vh - 26px); overflow-y:auto; background:var(--head); border:1px solid var(--line); border-radius:9px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:4px; display:flex; flex-direction:column; }
-.ctx > * { flex-shrink:0; }          /* a long menu scrolls: its entries keep their height */
+.ctx > * { flex-shrink:0; }
+.ctx.ctx-in { animation:ctxin .12s cubic-bezier(.3,.7,.4,1); } @keyframes ctxin { from { opacity:0; transform:scale(.96); } }          /* from the pointer (its transform-origin) */
+@media (prefers-reduced-motion: reduce) { .ctx.ctx-in { animation:none; } }          /* a long menu scrolls: its entries keep their height */
 .ctx hr { border:0; border-top:1px solid var(--line); margin:4px 6px; } .ctx-h { padding:4px 10px 2px; font-size:11px; font-weight:600; color:var(--muted); }
 .ctx button { all:unset; padding:6px 10px; border-radius:6px; font-size:13px; color:var(--fg); cursor:default; } .ctx button:hover, .ctx button:focus-visible { background:var(--accent); color:var(--accent-ink); }
 /* the open points below the overview's charts */

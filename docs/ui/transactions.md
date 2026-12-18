@@ -82,8 +82,9 @@ all N. No sum of the matches here (a selection's sum stands in the bar above the
 A form in the side window (button "＋ Buchung" above the list; only when MoneyMoney has an offline account – one without a bank
 connection and not a depot –, at the Mac or an added iPhone, not in the demo). Konto = the offline account the booking goes into
 (only such accounts are offered; grouped by area; two of the same name carry their area or group); Datum = booking date (today by default); Name = counterparty; Verwendungszweck =
-purpose (a name or a purpose is needed); Betrag = € to the cent (more decimals are refused), signed as in MoneyMoney (negative = outflow); Kategorie = optional,
-only one MoneyMoney has (not a folder, not its "Unkategorisiert"). After a question naming all of it, Kontor reads the account
+purpose (a name or a purpose is needed); Betrag = in the chosen account's currency, named in its label ("Betrag EUR"), to the cent (more decimals are refused), signed as in MoneyMoney (negative = outflow); Kategorie = optional,
+only one MoneyMoney has (not a folder, not its "Unkategorisiert"); Betrag shows, once the field is left, the amount as Kontor reads it
+(more than cents: left as typed) – holding the button leaves the field first, so it shows before anything is booked. Once "In MoneyMoney buchen" is held (no question in a window), Kontor reads the account
 again from MoneyMoney, checks it is still an offline account and adds exactly this one new booking – nothing existing is changed;
 the form books once (sent again: the first answer; with other figures: refused, a new form is needed). A row's right-click menu
 opens it filled in (transactions.rowmenu). Afterwards it counts like a booking typed in MoneyMoney: no Kontor mark, in the
