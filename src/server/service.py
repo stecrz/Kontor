@@ -4194,14 +4194,15 @@ def account_history_set(app: "App", body: dict) -> dict:
     with ENTRY_LOCK:
         app.store.update("state.json", _apply, {})
     if body.get("source") in ("transactions", "balances"):
-        cfg = copy.deepcopy(app.config)
-        cfg.setdefault("balance", {}).setdefault("history_source", {})
-        ref = next((("%s | %s" % (k["uuid"], k["name"])) for k in (app.store.load_shared("dataset.json", {}) or {}).get("accounts", []) if k["uuid"] == uuid), uuid)
-        for k in list(cfg["balance"]["history_source"]):
-            if k.split("|", 1)[0].strip() == uuid:
-                cfg["balance"]["history_source"].pop(k)
-        cfg["balance"]["history_source"][ref] = body["source"]
-        app.save_config(cfg)
+        with RULES_LOCK:
+            cfg = copy.deepcopy(app.config)
+            cfg.setdefault("balance", {}).setdefault("history_source", {})
+            ref = next((("%s | %s" % (k["uuid"], k["name"])) for k in (app.store.load_shared("dataset.json", {}) or {}).get("accounts", []) if k["uuid"] == uuid), uuid)
+            for k in list(cfg["balance"]["history_source"]):
+                if k.split("|", 1)[0].strip() == uuid:
+                    cfg["balance"]["history_source"].pop(k)
+            cfg["balance"]["history_source"][ref] = body["source"]
+            app.save_config(cfg)
     ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="history")
     log.info("History of account %s: %d month(s) changed%s", uuid[:8], n, (", source " + body["source"]) if body.get("source") in ("transactions", "balances") else "")
     return {"ok": True, "report": ok, "text": err, "history": account_history(app, uuid)}
@@ -6242,12 +6243,13 @@ def make_handler(app: App):
                     if self._loopback() and not err:
                         SETUP_LOCK.release()
                 if isinstance(body.get("touchid"), bool) or body.get("language") in i18n.LANGS:
-                    cfg = copy.deepcopy(app.config)
-                    if isinstance(body.get("touchid"), bool):
-                        cfg.setdefault("ui", {})["touchid"] = body["touchid"]
-                    if body.get("language") in i18n.LANGS:
-                        cfg.setdefault("ui", {})["language"] = body["language"]
-                    app.save_config(cfg)
+                    with RULES_LOCK:
+                        cfg = copy.deepcopy(app.config)
+                        if isinstance(body.get("touchid"), bool):
+                            cfg.setdefault("ui", {})["touchid"] = body["touchid"]
+                        if body.get("language") in i18n.LANGS:
+                            cfg.setdefault("ui", {})["language"] = body["language"]
+                        app.save_config(cfg)
                 if app.exposure_block():                 # (looked at again right before the session at this Mac's address)
                     return self._refuse_exposed(app.exposure_block() or "exposed", "setup", read=False)
                 s = app.sessions.create(remote, "password")
@@ -6926,17 +6928,18 @@ def make_handler(app: App):
                 except KeyError as e:
                     return self._json(400, {"error": str(e)})
                 want = body.get("fetched")
-                cfg = copy.deepcopy(app.config)
-                ab = cfg.setdefault("fetch", {})
-                for k in ("online", "offline"):
-                    ab[k] = [r for r in ab.get(k) or [] if r.split("|")[0].strip() != acc.uuid]
-                kinds = abruf_arten(app.ledger, cfg)
-                if acc.uuid not in kinds:                # (a group, a portfolio: nothing is fetched for it on its own)
-                    raise ValueError(tr("s_keine_abrufart"))
-                detected = kinds[acc.uuid]["kind"]
-                if isinstance(want, bool) and (want != (detected == "online")):
-                    ab["online" if want else "offline"].append("%s | %s" % (acc.uuid, acc.name))
-                app.save_config(cfg)
+                with RULES_LOCK:
+                    cfg = copy.deepcopy(app.config)
+                    ab = cfg.setdefault("fetch", {})
+                    for k in ("online", "offline"):
+                        ab[k] = [r for r in ab.get(k) or [] if r.split("|")[0].strip() != acc.uuid]
+                    kinds = abruf_arten(app.ledger, cfg)
+                    if acc.uuid not in kinds:                # (a group, a portfolio: nothing is fetched for it on its own)
+                        raise ValueError(tr("s_keine_abrufart"))
+                    detected = kinds[acc.uuid]["kind"]
+                    if isinstance(want, bool) and (want != (detected == "online")):
+                        ab["online" if want else "offline"].append("%s | %s" % (acc.uuid, acc.name))
+                    app.save_config(cfg)
                 return self._json(200, {"ok": True, "fetch": app.abruf()})
             if path == "/api/bookings/reject":
                 # a proposed booking you do not want: never proposed again (settings: not_book), until "Propose again";
@@ -7083,9 +7086,10 @@ def make_handler(app: App):
             if path == "/api/language":
                 if body.get("language") not in i18n.LANGS:
                     raise ValueError(tr("s_ungueltige_anfrage_s") % "language")
-                cfg = copy.deepcopy(app.config)
-                cfg.setdefault("ui", {})["language"] = body["language"]
-                app.save_config(cfg)
+                with RULES_LOCK:                           # read, changed and saved in one go: what a sync saves meanwhile does not take it back
+                    cfg = copy.deepcopy(app.config)
+                    cfg.setdefault("ui", {})["language"] = body["language"]
+                    app.save_config(cfg)
                 return self._json(200, {"ok": True, "language": i18n.lang()})
             if path == "/api/securities/lookup":
                 # names of securities by their ISIN (OpenFIGI): only on request -- at the Mac or from an added iPhone with Face ID
@@ -7446,17 +7450,18 @@ def make_handler(app: App):
                     total += len(months)
             app.store.update("state.json", _apply, {})
             # importierte Werte sollen gelten -> diese Konten auf "Kontostaende" stellen
-            cfg = copy.deepcopy(app.config)
-            vc = cfg.setdefault("balance", {}).setdefault("history_source", {})
-            umgestellt = 0
-            for uuid in assign:
-                if not any(k.split("|", 1)[0].strip() == uuid and v == "balances" for k, v in vc.items()):
-                    for k in [k for k in vc if k.split("|", 1)[0].strip() == uuid]:
-                        vc.pop(k)
-                    vc["%s | %s" % (uuid, uuid_name.get(uuid, ""))] = "balances"
-                    umgestellt += 1
-            if umgestellt:
-                app.save_config(cfg)
+            with RULES_LOCK:
+                cfg = copy.deepcopy(app.config)
+                vc = cfg.setdefault("balance", {}).setdefault("history_source", {})
+                umgestellt = 0
+                for uuid in assign:
+                    if not any(k.split("|", 1)[0].strip() == uuid and v == "balances" for k, v in vc.items()):
+                        for k in [k for k in vc if k.split("|", 1)[0].strip() == uuid]:
+                            vc.pop(k)
+                        vc["%s | %s" % (uuid, uuid_name.get(uuid, ""))] = "balances"
+                        umgestellt += 1
+                if umgestellt:
+                    app.save_config(cfg)
             ok, err = app.rebuild_report(wait=bool(body.get("wait")), grund="history import")
             log.info("History import: %d values for %d accounts", total, len(assign))
             return {"ok": True, "taken_over": total, "accounts": len(assign), "switched": umgestellt, "report": ok, "text": err, "preview": preview, "hints": hints}
@@ -7526,12 +7531,13 @@ def make_handler(app: App):
                         raise ValueError(tr("s_datum_ungueltig"))
                     if per["from"] and per["to"] and per["from"] > per["to"]:
                         raise ValueError(tr("s_zeitraum_verkehrt"))
-                cfg = copy.deepcopy(app.config)
-                if ohne is not None:
-                    cfg["assign_without"] = sorted(set(ohne))
-                if per is not None:
-                    cfg["assign_from"], cfg["assign_to"] = per["from"], per["to"]
-                app.save_config(cfg)
+                with RULES_LOCK:
+                    cfg = copy.deepcopy(app.config)
+                    if ohne is not None:
+                        cfg["assign_without"] = sorted(set(ohne))
+                    if per is not None:
+                        cfg["assign_from"], cfg["assign_to"] = per["from"], per["to"]
+                    app.save_config(cfg)
                 ok, _err = app.rebuild_report(wait=bool(body.get("wait")), grund="assigning") if app.ledger is not None else (False, None)
                 return self._json(200, {"ok": True, "report": ok, "config": app.config})
             if path == "/api/categories/conflicts":

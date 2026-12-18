@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.252 (2026-12-18 19:14)
+- Einstellungen: gewählte Sprache, Bereiche beim Kategorisieren, Abrufart und Quelle der Kontostände bleiben erhalten, wenn gleichzeitig ein Abgleich speichert
+- Entwicklung: fix ci – Anmeldung am zweiten Gerät nach dem Sperren
+
 ## 3.18.251 (2026-12-18 18:55)
 - Auto-Buchungen: „Von Kontor angelegt“ direkt unter den Buchungen, darunter aufklappbar „Nicht gebucht“
 - Auto-Buchungen: Rechenwege und Verlauf entfernt

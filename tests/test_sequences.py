@@ -26,6 +26,7 @@ import random
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import date, timedelta
@@ -94,6 +95,7 @@ class Sequence:
         #                                                          a change that waits, withdrawing one, MoneyMoney asked by the writer
         self.outside = None                         # a folder outside the receipts folder (files linked at the Mac)
         self.back_rnd = random.Random("back %d" % seed)         # its own as well: back to Kontor at the Mac, a fetch without news
+        self.race_rnd = random.Random("meanwhile %d" % seed)    # its own as well: a small change of the settings while a sync runs
         self.run = Running(self.w)
         self.run.app.mm_ready = lambda: not self.offline_mm     # (as at the Mac: closed, its process is not there)
         self.check_writes(sync=True)
@@ -465,6 +467,47 @@ class Sequence:
             cfg.setdefault("balance", {})["months_back"] = rnd.choice(ODD_NUMBERS + [1, 13, 60, 600])
             self.save_config(cfg)
 
+    def meanwhile(self):
+        """A small change of the settings (the language, the areas you categorise and their period) while the sync follows
+        MoneyMoney (it reads the settings under RULES_LOCK and saves them a moment later): read, changed and saved in one go
+        under the same lock -- the sync's older copy does not take it back (before, the language went back and an iPhone that
+        had chosen English came back to a German sign-in)."""
+        rnd = self.race_rnd
+        ids = [a.get("id") for a in self.run.app.config.get("areas") or [] if isinstance(a.get("id"), str)]
+        without = sorted(set(rnd.sample(ids, rnd.randint(0, len(ids)))))
+        day = date(2026, 1, 1) + timedelta(days=rnd.randrange(300))
+        period = {"from": rnd.choice(["", day.isoformat()]), "to": rnd.choice(["", (day + timedelta(days=rnd.randrange(400))).isoformat()])}
+        lang, hold = rnd.choice(["de", "en"]), rnd.random() * 0.2
+        self.note("meanwhile: language %s, areas left out %d, period %s–%s" % (lang, len(without), period["from"], period["to"]))
+        started, failed = threading.Event(), []
+
+        def follow():                                   # as the sync does when it follows a category renamed in MoneyMoney
+            try:
+                with service.RULES_LOCK:
+                    cfg = copy.deepcopy(self.run.app.config)
+                    started.set()
+                    time.sleep(hold)
+                    self.run.app.save_config(cfg)
+            except BaseException as e:                  # (raised below, where the step is checked)
+                failed.append(e)
+                started.set()
+        th = threading.Thread(target=follow)
+        th.start()
+        self.t.assertTrue(started.wait(60))
+        try:
+            got = [self.call("/api/language", {"language": lang}), self.call("/api/categories/areas", {"without": without, "period": period})]
+            th.join(60)
+            self.t.assertFalse(th.is_alive(), "the save meanwhile did not end")
+            if failed:
+                raise failed[0]
+            self.t.assertEqual([c for c, _r in got], [200, 200], got)
+            for cfg in (self.run.app.config, self.run.app.store.load("config.json")):
+                self.t.assertEqual(((cfg.get("ui") or {}).get("language"), cfg.get("assign_without"), cfg.get("assign_from"), cfg.get("assign_to")),
+                                   (lang, without, period["from"], period["to"]), "a change of the settings saved meanwhile was lost")
+        finally:
+            th.join(60)
+            self.call("/api/language", {"language": "de"})
+
     # -- what must hold after every step ---------------------------------------------------------------------------------
     def plain(self, cat, mm=True):
         """A category to compare: as MoneyMoney has it (its names read as Kontor reads them, mm_bridge.as_read) -- or, mm=False,
@@ -734,6 +777,9 @@ class Sequence:
                     self.check()
                 if self.back_rnd.random() < 0.15:
                     self.check(sync=self.back_to_kontor())
+                if self.race_rnd.random() < 0.1:
+                    self.meanwhile()
+                    self.check()
             except AssertionError as e:
                 raise AssertionError("%s -- %s" % (e, self.where())) from None
         self.offline_mm = False

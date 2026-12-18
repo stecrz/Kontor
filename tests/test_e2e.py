@@ -5794,6 +5794,37 @@ class SecurityHttpTests(_AppBase):
         self.assertEqual(self.call("/api/config", {"config": page, "seen": drawn}, method="PUT")[0], 200)
         self.assertTrue(any("Fonds" in k for k in mapped())); self.assertEqual(len(self.app.config["not_book"]), 1)
 
+    def test_a_small_change_of_the_settings_stays_when_a_sync_saves_meanwhile(self):
+        """The language (from another device's sign-in too), the areas you categorise, an account's way of fetching and its
+        history's source are read, changed and saved in one go (RULES_LOCK), as a page's save is: before, a sync that followed
+        MoneyMoney meanwhile put its older copy over them -- the language went back (an iPhone that had chosen English came back
+        to a German sign-in after the next lock, and the sign-in was lost in the reload)."""
+        import service as MA
+        self.login(); self.run_and_wait()
+        lang = (self.app.config.get("ui") or {}).get("language") or "de"
+        other = "en" if lang == "de" else "de"
+        started, go, out = threading.Event(), threading.Event(), {}
+
+        def sync():                                      # as the sync does: read under the lock, saved a moment later
+            with MA.RULES_LOCK:
+                cfg = copy.deepcopy(self.app.config); started.set(); go.wait(10); self.app.save_config(cfg)
+
+        def change():
+            out["language"] = self.call("/api/language", {"language": other})
+            out["areas"] = self.call("/api/categories/areas", {"without": ["Erfunden"]})
+        s = threading.Thread(target=sync); s.start(); self.assertTrue(started.wait(10))
+        c = threading.Thread(target=change); c.start(); c.join(0.5)
+        try:
+            self.assertTrue(c.is_alive())                # it waits for the save under way ...
+        finally:
+            go.set(); s.join(10); c.join(30)
+        try:
+            self.assertEqual((out["language"][0], out["areas"][0]), (200, 200), out)
+            for cfg in (self.app.config, self.app.store.load("config.json")):          # ... and is not lost after it
+                self.assertEqual(((cfg.get("ui") or {}).get("language"), cfg.get("assign_without")), (other, ["Erfunden"]))
+        finally:
+            self.call("/api/language", {"language": lang}); self.call("/api/categories/areas", {"without": []})
+
     def test_a_renamed_category_is_followed_again_after_a_save_that_failed(self):
         """The sync follows a category renamed in MoneyMoney; saving the settings fails (the disk is full): the tree as it was
         stays the one the next read compares with -- so it follows then. Before, the new tree was already taken over (in
