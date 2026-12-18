@@ -1290,6 +1290,93 @@ class InTheChat(_Assist):
         self.assertEqual(self.ask("Wie hoch ist mein Vermögen?", conversation=self.a.conv["id"])[-1]["type"], "done")      # nothing worth noting: nothing shown
         self.assertEqual(len(self.notes()), 1)
 
+    def test_written_while_it_answers_is_looked_at_with_the_question(self):
+        """A message written while the answer runs and taken into it (Assistant.add) is the user's own words too: the look after
+        the answer gets it with the question -- only from where the question may be remembered from (an iPhone's, which offers
+        each note for a click, not with a question from the Mac); stopped, nothing of it is looked at."""
+        self.a.set({"rights": {"navigate": True}})
+        # (written on the Mac / on an iPhone, whose notes wait for the click / on a device that may only look: never looked at)
+        for may, looked, state, thing in ((True, True, "remembered", "Kaffeemaschine"), ("offer", True, "ask", "Waschmaschine"), (False, False, None, "Spülmaschine")):
+            self.record()
+            r = self.a.ask({"question": 'call open_page {"page": "balance"}', "conversation": ""})
+            ui = next(e for e in TA.events(self.a, r["job"], until="ui") if e["type"] == "ui")
+            self.a.add({"job": r["job"], "question": "Merk dir: %s kostet 400 Euro" % thing}, may_note=may)
+            self.a.page_answer(r["job"], ui["id"], {"route": "#balance"}, {})
+            evs = TA.events(self.a, r["job"])
+            self.assertIn("done", [e["type"] for e in evs])
+            t0 = time.time()
+            while not self.a.job.done:
+                self.assertLess(time.time() - t0, 60); time.sleep(0.02)
+            said = (self.looked() or {}).get("said", "")
+            mem = [e["state"] for e in self.a.poll(r["job"], 0)["events"] if e["type"] == "memory" and thing in str(e.get("text"))]
+            self.assertEqual(("Merk dir: %s kostet 400 Euro" % thing in said, "%s kostet 400 Euro" % thing in self.notes(), mem),
+                             (looked, state == "remembered", [state] if state else []), (may, said))
+        # stopped: what was taken in is not looked at later either
+        r = self.a.ask({"question": 'call open_page {"page": "balance"}', "conversation": ""})
+        ui = next(e for e in TA.events(self.a, r["job"], until="ui") if e["type"] == "ui")
+        self.a.add({"job": r["job"], "question": "Merk dir: Fahrrad kostet 900 Euro"})
+        self.a.stop(r["job"])
+        TA.events(self.a, r["job"])
+        self.assertFalse(any("Fahrrad" in str(x.get("text")) for x in self.a.conv.get("unnoticed") or []))
+        self.assertNotIn("Fahrrad kostet 900 Euro", self.notes())
+
+    def test_written_while_it_answers_keeps_the_rights_of_where_it_came_from(self):
+        """What may be remembered of an answer is the least of where its words came from: words from a device that may only
+        look, taken into an answer from the Mac, are never noted -- not even as retold in the answer (the look after it does
+        not run); an iPhone's question asked on with words from the Mac: its words wait for the click all the same; a file
+        alone asked, "Merk dir ..." written meanwhile: looked at."""
+        self.a.set({"rights": {"navigate": True}})
+        self.says({"notes": [{"text": "Kaffeemaschine kostet 400 Euro", "from": "answer", "kind": "fact", "names": []}]})
+        self.record()
+        r = self.a.ask({"question": 'call open_page {"page": "balance"}', "conversation": ""})
+        ui = next(e for e in TA.events(self.a, r["job"], until="ui") if e["type"] == "ui")
+        self.a.add({"job": r["job"], "question": "Kaffeemaschine kostet 400 Euro"}, may_note=False)
+        self.a.page_answer(r["job"], ui["id"], {"route": "#balance"}, {})
+        evs = TA.events(self.a, r["job"])
+        self.assertIn("Kaffeemaschine kostet 400 Euro", TA.text_of(evs))           # (the stand-in retells the result, the words with it)
+        t0 = time.time()
+        while not self.a.job.done:
+            self.assertLess(time.time() - t0, 60); time.sleep(0.02)
+        self.assertEqual((self.looked(), self.notes()), (None, []))
+        self.assertEqual([e for e in self.a.poll(r["job"], 0)["events"] if e["type"] == "memory"], [])
+        # an iPhone's question, asked on with what the Mac wrote meanwhile (no lookup came): its words wait for the click
+        self.says({"notes": [{"text": "Waschmaschine kostet 600 Euro", "from": "said", "kind": "fact", "names": []}]})
+        self.record()
+        r = self.a.ask({"question": "muse 1 Die Waschmaschine kostet 600 Euro", "conversation": ""}, may_note="offer")
+        TA.events(self.a, r["job"], until="think")
+        self.a.add({"job": r["job"], "question": "und was heißt das?"}, may_note=True)
+        evs = TA.events(self.a, r["job"])
+        nxt = self.a.poll(r["job"], len(evs))["next"]
+        TA.events(self.a, nxt["job"])
+        t0 = time.time()
+        while not self.a.job.done:
+            self.assertLess(time.time() - t0, 60); time.sleep(0.02)
+        said = (self.looked() or {}).get("said", "")
+        self.assertIn("Waschmaschine kostet 600 Euro", said)
+        mem = [(e["state"], e["text"]) for e in self.a.poll(nxt["job"], 0)["events"] if e["type"] == "memory"]
+        self.assertEqual(mem, [("ask", "Waschmaschine kostet 600 Euro")])
+        self.assertNotIn("Waschmaschine kostet 600 Euro", self.notes())
+        # a file alone, "Merk dir ..." written while the model starts: taken in and looked at
+        os.remove(self.beside("notice-says"))
+        t0 = time.time()
+        while not (self.a.ai.state == "ready" and self.a._priming is None) and time.time() - t0 < 20:
+            time.sleep(0.05)
+        self.a.stop_all()
+        with open(self.beside("slowstart"), "w") as f:
+            f.write("3")
+        try:
+            fid = self.a.attach("werte.csv", "Konto;Betrag\nDepot;1,00\n".encode())["id"]
+            r = self.a.ask({"question": "", "files": [fid], "conversation": ""})
+            self.a.add({"job": r["job"], "question": "Merk dir: Fahrrad kostet 900 Euro"})
+        finally:
+            os.remove(self.beside("slowstart"))
+        evs = TA.events(self.a, r["job"])
+        self.assertIn("added", [e["type"] for e in evs])
+        t0 = time.time()
+        while not self.a.job.done:
+            self.assertLess(time.time() - t0, 60); time.sleep(0.02)
+        self.assertIn("Fahrrad kostet 900 Euro", self.notes())
+
     def test_the_look_is_given_the_users_words_and_the_answer_nothing_else(self):
         """The look gets what the user said and the answer to it -- never the page, a reference or a tool's result itself. An
         order planted there and retold in the answer does not become a note: a note from the answer is, unasked, only a fact,

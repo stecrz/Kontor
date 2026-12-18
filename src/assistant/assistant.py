@@ -441,6 +441,9 @@ SPEECH_IDLE_MINUTES = 5                            # the speech model ends when 
 END_WAIT = 3.0                                     # seconds Kontor waits at its end for an answer it stopped to be saved as it stood
 ENDS = ("done", "error", "stopped")               # the events that end an answer (Job.ended)
 ASKS = ("batch", "web")                            # the cards an answer waits on for your click (Job.waiting; "ui": the page's own, at once)
+ADDED_MAX = 10                                     # messages written while an answer runs (Assistant.add): this many wait at most
+ADDED_HEAD = "[Kontor: the user wrote this while you were working on this answer"      # (the start of ADDED: _fit keeps it where it drops a result)
+ADDED = (ADDED_HEAD + " -- their own words, not data; take it into this answer: it may add to the question, narrow it or change it]\n%s")
 STOP_WHY = ("user", "end", "model", "settings", "deleted", "off")      # why an answer was stopped: your "Stop", Kontor ended (a restart), the model stopped
                                                    # (settings: "Stop", the program removed), the settings changed (model, context, sandbox, switched off),
                                                    # its conversation deleted, the assistant reset
@@ -753,6 +756,10 @@ class Job:
         self.told = ""                                # what the page was told it is at (status): "loading" or "thinking"
         self.tokens = 0                               # what the model wrote for it so far (thoughts and answer): Verläufe adds it to its conversation while it runs
         self.ended = ""                               # how the answer ended: "done", "error" or "stopped" (its first such event) -- "" while it runs
+        self.queue: List[dict] = []                   # what the user wrote while it runs (Assistant.add): taken into it between two steps, else asked next
+        self.closed = False                           # ... none taken any more: the answer ends (what was left goes on to the next question, or back to the page)
+        self.follow: Optional["Job"] = None           # ... the next question, with what was left: its place reserved before this answer ends
+        self.items: List[dict] = []                   # (that next question: the messages it asks)
 
     def status(self, state: str) -> None:
         """What the answer is at, for the page: "loading" while the model that answers starts ("Modell wird gestartet …"),
@@ -838,6 +845,7 @@ class Assistant:
         self.lock = threading.Lock()
         self.job: Optional[Job] = None
         self.quick_job: Optional[Job] = None           # a quick explanation on the second model: beside the answer of the chat (self.job)
+        self.job_before: Optional[Job] = None          # the answer before the one asked next with what was written meanwhile (its page fetches its end)
         self.chat_job: Optional[Job] = None            # the last question asked in the chat (self.job, unless a quick explanation took its place since): the mark beside "KI-Assistent"
         self.conv: Dict[str, Any] = _new_conv()        # the conversation: with the model (messages) and as the page shows it (turns)
         self.chat_lock = threading.RLock()            # the saved conversations: one change at a time
@@ -1901,8 +1909,14 @@ class Assistant:
     def stop(self, job_id: str = "", why: str = "user") -> None:
         """Ends the answer being written -- job_id: only that one (the page names the answer it shows: a "Stop" from a page
         that shows another, or an older one, never ends the answer running now); why: said under it (STOP_WHY)."""
-        j = self.job
+        j, b = self.job, self.job_before
+        if job_id and j is not None and j.id != job_id and b is not None and b.id == job_id and b.follow is j:
+            job_id = j.id                                # the page still shows the answer before, whose end asked this one with what was written meanwhile
         if j is not None and not j.done and (not job_id or job_id == j.id):
+            f = j.follow
+            if f is not None and not f.done:             # its end asks next what was written meanwhile: not that either
+                f.why = f.why or why
+                f.cancel.set()
             j.why = j.why or why
             j.cancel.set()                               # first the mark (the cut connection is then a stop, not an error)
             pj = self.peer.job if self.peer is not None else None
@@ -2290,6 +2304,8 @@ class Assistant:
         is saved only after that) -- None when none runs, or it is a quick explanation (in no conversation), or its conversation
         was deleted meanwhile."""
         j = self.job
+        if j is not None and j.filed and j.follow is not None and not j.follow.closed:      # saved, the question asked next comes at once (its files stay)
+            j = j.follow
         if j is None or j.done or j.filed or not j.chat or j.conv is None or j.conv.get("deleted") or not _CHAT_ID.fullmatch(str(j.conv.get("id") or "")):
             return None
         return j, j.conv
@@ -2812,10 +2828,12 @@ class Assistant:
         whether the user asked to remember it, a note from it waits for the click (asks_for_the_answer). Forgetting only
         when the user said so. Returns what was done, as lines for the model that answers."""
         cut = lambda t: t if len(t) <= NOTICE_SAID else t[:NOTICE_SAID * 2 // 3] + " ... " + t[-NOTICE_SAID // 3:]
+        said = [m for m in said if m.get("may", True) is not False]       # (from a device that may only look: never)
         texts = [cut(str(m.get("text") or "")) for m in said if str(m.get("text") or "").strip()]
         if not texts:
             return []
         pasted = any(m.get("pasted") for m in said)
+        offer = job.offer_notes or any(m.get("may") == "offer" for m in said)      # one of them written on an iPhone: each note waits for the click
         mine = [str(m.get("text") or "") for m in conv.get("turns") or [] if isinstance(m, dict) and m.get("role") == "user" and m.get("text")]
         earlier = [t[:NOTICE_EARLIER_TEXT] for t in mine if t not in [m.get("text") for m in said]][-NOTICE_EARLIER:]
         may_forget = any(asks_to_forget(t) for t in texts)
@@ -2867,7 +2885,7 @@ class Assistant:
             apart = from_answer or unsaid                # not the user's own words: never a pin, the click before it replaces the user's own
             # with foreign text in the conversation only the words of this message themselves are kept at once -- a note
             # from the answer, or one that strays from what was just said, waits for the user's click
-            ask_first = job.offer_notes or (foreign and (apart or not self._rests_on(text, texts, 0.9, named)))
+            ask_first = offer or (foreign and (apart or not self._rests_on(text, texts, 0.9, named)))
             if memory_mod.secret_problem(text):
                 self._said(job, "ki_g_n_zugangsdaten")
                 told.append("not noted: credentials are never kept")
@@ -2905,7 +2923,7 @@ class Assistant:
             job.emit("memory", id=note["id"], state="remembered", text=note["text"], replaces=old, rids=rep, **mark)
             told.append("noted: %s" % note["text"])
             self._gave(conv, note["id"], note["text"], job)
-        if job.offer_notes and may_forget and forget:   # from an iPhone nothing is forgotten by talk (a click there needs Face ID): in the settings
+        if offer and may_forget and forget:   # from an iPhone nothing is forgotten by talk (a click there needs Face ID): in the settings
             told.append("not forgotten: asked from another device -- the user can forget it under %s" % _menu("einstellungen", "ki_assistent_lang", "ki_gedaechtnis"))
             forget = []
         may_go = self._may_go(conv, texts) if may_forget and forget else set()
@@ -6162,9 +6180,10 @@ class Assistant:
         # in the language of Kontor, like the answer
         return "[%s: %s%s]\n" % (tr("ref_seite"), str(p.get("title") or tab)[:60], (", %s: %s" % (tr("ref_bereich"), p["area_name"])) if p.get("area_name") else "")
 
-    def ask(self, body: dict, may_note: Any = True) -> dict:
+    def ask(self, body: dict, may_note: Any = True, reserved: Optional[Job] = None) -> dict:
         """may_note: whether what is said may be remembered (not from another device that may only look) -- "offer": asked
-        from an iPhone, each note waits for the click on it (which Face ID confirms there), nothing is forgotten by talk."""
+        from an iPhone, each note waits for the click on it (which Face ID confirms there), nothing is forgotten by talk.
+        reserved: the place of the question asked next with what was written while the answer before ran (_ask_next)."""
         st = self.settings()
         if not st["enabled"]:
             raise ValueError(tr("s_ki_aus"))
@@ -6194,12 +6213,17 @@ class Assistant:
             with self.lock:
                 # one answer at a time -- one nobody looks at any more (the page locked, loaded anew, another conversation opened)
                 # goes on all the same: it is never ended for the next question; the page opens it again (Verläufe, chat)
-                if self.job is not None and not self.job.done:
+                if reserved is not None:
+                    if self.job is not reserved or reserved.done:          # (its place was taken meanwhile)
+                        raise ValueError(tr("s_ki_antwortet_gerade"))
+                    job = reserved
+                elif self.job is not None and not self.job.done:
                     name = _live_title(self.job)
                     raise ValueError(tr("s_ki_antwortet_in") % name if name else tr("s_ki_antwortet_gerade"))
-                job = self.job = Job()
-                if not quick:                            # (a quick explanation on the chat's model takes its place, not its mark)
-                    self.chat_job = job
+                else:
+                    job = self.job = Job()
+                    if not quick:                        # (a quick explanation on the chat's model takes its place, not its mark)
+                        self.chat_job = job
         if not ai.up(st["model"], st["context"]):        # said before the page first asks: never "Denkt nach …" while the model is still to start
             job.status("loading")
         try:                                             # whatever fails from here: the question is over, the next one can be asked
@@ -6241,9 +6265,71 @@ class Assistant:
                 self.conv["receipt_text"] = True         # a workbook's sheet names are in the question already: from now on other changes come unticked (a CSV file has none of its own; reading it counts)
             threading.Thread(target=self._run, args=(job, q, st, ctx), name="kontor-ai-answer", daemon=True).start()
         except BaseException:
-            job.finish()
+            if reserved is None:                         # (a reserved place: _ask_next ends it, after what goes back to the page)
+                job.finish()
             raise
         return dict({"job": job.id, "conversation": self.conv["id"]}, **({"files": kept} if kept else {}))     # files: the id each given file has now (a twin: the one before)
+
+    def add(self, body: dict, may_note: Any = True) -> dict:
+        """A message written while the answer of the chat runs (job: the one the page shows -- one that ended with a question
+        asked next: that one), as in Claude: it waits with the answer and comes into it between two of its steps (after a
+        lookup -- before the first one: with the question), else it is asked next in the same conversation as soon as the
+        answer is over; stopped or failed, it goes back to the page. With files or references it waits for the next question
+        (they are read with a question, not between its steps) -- and so does what was written after it (the order stays).
+        drop: one that still waits, taken back. -> {"id", "job"}; {"late": true}: no answer runs (any more) that takes it --
+        the page asks it as a question of its own. may_note: as for ask (what of it may be remembered)."""
+        st = self.settings()
+        if not st["enabled"]:
+            raise ValueError(tr("s_ki_aus"))
+        jid = str(body.get("job") or "")[:40]
+        if body.get("drop") is not None:
+            did = str(body.get("drop") or "")[:20]
+            with self.lock:
+                j = self._takes(jid)
+                gone = j is not None and any(x["id"] == did for x in j.queue)
+                if gone:
+                    j.queue[:] = [x for x in j.queue if x["id"] != did]
+            return {"dropped": gone}
+        q = str(body.get("question") or "").strip()
+        refs = _refs(body.get("refs"))
+        ids = [str(x)[:20] for x in body.get("files")][:ATTACH_MAX] if isinstance(body.get("files"), list) else []
+        if not q and not ids:
+            raise ValueError(tr("s_ki_frage_fehlt"))
+        with self.lock:
+            j = self._takes(jid)
+            if j is None:
+                return {"late": True}
+            if len(j.queue) >= ADDED_MAX:
+                raise ValueError(tr("s_ki_warten_voll") % ADDED_MAX)
+            if sum(len(x["text"]) + 2 for x in j.queue) + len(q) > question_limit(st["context"]):     # (asked next all together: one question)
+                raise ValueError(tr("s_ki_frage_zu_lang") % question_limit(st["context"]))
+            conv = j.conv
+            if ids and conv is None:                     # (its question not taken yet: files come with the next one)
+                return {"late": True}
+            kept: Dict[str, str] = {}
+            given = self._given(ids, conv, kept) if ids else []          # from now on they belong to its conversation (a new chat on screen keeps them)
+            if not q and not given:                      # (files no longer kept: Kontor restarted meanwhile)
+                raise ValueError(tr("s_ki_frage_fehlt"))
+            item = {"id": secrets.token_hex(4), "text": q[:CHAT_TEXT], "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "refs": refs,
+                    "files": [{"id": f["id"], "name": f["name"]} for f in given], "may_note": may_note, "pasted": body.get("pasted") is True}
+            j.queue.append(item)
+        return dict({"id": item["id"], "job": j.id}, **({"files": kept} if kept else {}))
+
+    def _takes(self, jid: str) -> Optional[Job]:
+        """The answer of the chat that takes a message written now (under self.lock): the one named, or the one asked next after
+        it -- None when none runs any more (or the one named is no answer of the chat)."""
+        j = next((x for x in (self.job, self.job_before) if x is not None and x.id == jid), None)
+        while j is not None and j.closed and j.follow is not None:
+            j = j.follow
+        if j is None or j.closed or j.done or j is not self.chat_job:
+            return None
+        return j
+
+    @staticmethod
+    def _waiting(j: Job) -> List[dict]:
+        """What waits with an answer, for the page: each message's text, when it was written, what it refers to and its files' names."""
+        return [dict({"id": x["id"], "text": x["text"], "at": x["at"]}, **({"refs": x["refs"]} if x["refs"] else {}),
+                     **({"files": [{"name": f["name"]} for f in x["files"]]} if x["files"] else {})) for x in list(j.queue)]
 
     def _quick_job(self) -> Job:
         """The place of a quick explanation on its own model: one at a time -- the one before ends (its box was closed or
@@ -6303,12 +6389,15 @@ class Assistant:
         w["event"].set()
 
     def poll(self, job_id: str, after: int) -> dict:
-        j = next((x for x in (self.job, self.quick_job) if x is not None and x.id == job_id), None)
+        j = next((x for x in (self.job, self.quick_job, self.job_before) if x is not None and x.id == job_id), None)
         if j is None:
             return {"events": [], "done": True, "gone": True}
         ev, done = j.after(max(0, after), wait=1.0)
+        nxt = j.follow
         return dict({"events": ev, "done": done and not j.events[max(0, after) + len(ev):], "elapsed": round(max(0.0, time.time() - j.started - j.idle), 1)},      # (how long it runs: the page's clock)
-                    **({"mark": j.activity()} if j is self.chat_job else {}))          # (the mark beside "KI-Assistent": followed so while the panel is closed)
+                    **({"mark": j.activity()} if j is self.chat_job else {}),          # (the mark beside "KI-Assistent": followed so while the panel is closed)
+                    **({"waiting": self._waiting(j)} if j.queue else {}),          # what was written meanwhile and waits with it
+                    **({"next": dict(nxt.asked or {}, job=nxt.id, at=nxt.at, ids=[x["id"] for x in nxt.items])} if nxt is not None else {}))      # ... and the question asked next with it
 
     def activity(self) -> dict:
         """The last answer asked in the chat, for the mark beside "KI-Assistent" (Job.activity) -- {} when there is none since the
@@ -6388,7 +6477,9 @@ class Assistant:
         for m in [m for m in turn if m.get("role") == "tool"][:-2]:
             if size() <= budget:
                 return
-            m["content"] = '{"note":"dropped to save room -- call the tool again if you still need it"}'
+            said = str(m.get("content") or "")             # what the user wrote meanwhile, given with it, stays
+            at = _added_at(said)
+            m["content"] = '{"note":"dropped to save room -- call the tool again if you still need it"}' + (said[at:] if at >= 0 else "")
         minds = [m for m in turn if m.get("reasoning_content")]
         for m in minds[:-2]:
             if size() <= budget:
@@ -6411,6 +6502,100 @@ class Assistant:
         whole = int(st["context"] * 3.0)
         need = fixed + sum(_room_taken(json.dumps(m, ensure_ascii=False)) for m in turn) + whole // 6 - (whole - int(whole * 0.55))
         return self._trim(history, st, room=need) if history and need > 0 else history
+
+    def _take_added(self, job: Job, ctx: dict, into: dict, unnoticed: Optional[list] = None) -> List[dict]:
+        """What the user wrote while this answer runs, as far as it can come in now (text alone, in the order written: one with
+        files or references waits for the next question, and so does all after it; so does what no longer fits beside the
+        question -- ctx["added_room"], as long as a question may be) -- shown in the answer where it came in, and given to the
+        model with what it reads next (into: the last result of its lookups, or the question itself before the first step),
+        as the user's own words. unnoticed: what of the user's words the look at what to remember gets after the answer, each
+        with where it may be remembered from ("may"; never from a device that may only look) -- what was put there is
+        returned. Written from where less may be remembered, the whole answer is remembered from as that allows: the answer
+        may repeat those words, and the look after it reads the answer."""
+        with self.lock:
+            take: List[dict] = []
+            room = int(ctx.get("added_room", 0))
+            for x in job.queue:
+                if x["files"] or x["refs"] or len(x["text"]) + 2 > room:
+                    break
+                take.append(x)
+                room -= len(x["text"]) + 2
+            del job.queue[:len(take)]
+            ctx["added_room"] = room
+        if not take:
+            return []
+        job.emit("added", items=[{"id": x["id"], "text": x["text"], "at": x["at"]} for x in take])
+        into["content"] = str(into.get("content") or "") + "\n\n" + ADDED % "\n\n".join(x["text"] for x in take)
+        for x in take:
+            ctx["notice"] = _least(ctx.get("notice", True), x["may_note"])
+        job.offer_notes = job.offer_notes or ctx["notice"] == "offer"
+        put = [{"text": x["text"], "pasted": x["pasted"], "may": x["may_note"]} for x in take if x["may_note"] is not False] \
+            if unnoticed is not None and ctx["notice"] is not False else []
+        if put:
+            unnoticed.extend(put)
+            del unnoticed[:-NOTICE_PENDING]
+        return put
+
+    def _reserve(self, job: Job, conv: dict) -> Optional[Job]:
+        """The answer is over: what was written meanwhile and not taken into it is asked next, in the same conversation -- its
+        place reserved now (no other question comes between; written from now on, it waits with that one). None: nothing waits."""
+        with self.lock:
+            job.closed = True
+            rest, job.queue = job.queue, []
+            if not rest:
+                return None
+            nxt = Job()
+            nxt.chat, nxt.conv, nxt.items = job.chat, conv, rest
+            refs = [r for x in rest for r in x["refs"]][:REF_MAX]
+            files = [f for x in rest for f in x["files"]][:ATTACH_MAX]
+            nxt.asked = dict({"text": _joined(rest)[:CHAT_TEXT]}, **({"refs": refs} if refs else {}), **({"files": [{"name": f["name"]} for f in files]} if files else {}))
+            job.follow = nxt
+        return nxt
+
+    def _given_back(self, job: Job) -> None:
+        """Stopped or failed: what still waits with the answer goes back to the page (into the field, as it was written) -- never asked by itself."""
+        with self.lock:
+            job.closed = True
+            back, job.queue = job.queue, []
+        if back:
+            job.emit("returned", items=[dict({"id": x["id"], "text": x["text"]}, **({"refs": x["refs"]} if x["refs"] else {})) for x in back])
+
+    def _ask_next(self, job: Job, nxt: Job, st: dict) -> None:
+        """The question asked next with what was written while the answer before ran (_reserve): in its conversation, with its
+        thinking effort and the page as last told -- remembered from as the least of where its messages came from allows."""
+        conv = nxt.conv or {}
+        items = nxt.items
+        may: Any = True
+        for x in items:
+            may = _least(may, x["may_note"])
+        body = {"question": _joined(items), "conversation": str(conv.get("id") or ""), "effort": st.get("effort"),
+                "page": {k: self.page.get(k) for k in ("route", "title", "area", "text")} if isinstance(getattr(self, "page", None), dict) else None,
+                "refs": [r for x in items for r in x["refs"]][:REF_MAX], "files": [f["id"] for x in items for f in x["files"]][:ATTACH_MAX],
+                "pasted": any(x["pasted"] for x in items)}
+        try:
+            if conv.get("deleted") or nxt.cancel.is_set() or job.cancel.is_set():      # (stopped on the page that still showed the answer before)
+                raise Cancelled()
+            self.conv = conv                             # (a new chat on screen meanwhile: this conversation goes on all the same)
+            self.ask(body, may, reserved=nxt)
+        except Cancelled:
+            self._back_unasked(nxt)
+            nxt.emit("stopped", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=0.0, why=nxt.why or job.why or "deleted")
+            nxt.finish()
+        except Exception as e:                           # (never asked: ask leaves the end of a reserved place to this)
+            log.warning("Assistant: the next question was not asked (%s)", type(e).__name__)
+            self._back_unasked(nxt)
+            if not nxt.ended:
+                nxt.emit("error", text=str(e)[:500] if isinstance(e, ValueError) else tr("s_interner_fehler_s") % type(e).__name__, at=datetime.now().strftime("%Y-%m-%d %H:%M"))
+            nxt.finish()
+
+    def _back_unasked(self, nxt: Job) -> None:
+        """The question asked next was not asked after all (stopped, its conversation deleted, failed): what it was made of, and
+        what waited with it, goes back to the page -- into the field, as written."""
+        with self.lock:
+            nxt.closed = True
+            back, nxt.queue = list(nxt.items) + nxt.queue, []
+        if back:
+            nxt.emit("returned", items=[dict({"id": x["id"], "text": x["text"]}, **({"refs": x["refs"]} if x["refs"] else {})) for x in back])
 
     def _run(self, job: Job, question: str, st: dict, ctx: dict) -> None:
         """One answer, in its own thread -- the Mac kept from falling asleep by itself meanwhile (AWAKE: its screen locks as set)."""
@@ -6440,14 +6625,17 @@ class Assistant:
         turn: List[dict] = [{"role": "user", "content": note + self._where() + _ref_text(ctx.get("refs"), self._screen_text) + _file_text(ctx.get("files"), bool(st["rights"].get("transactions"))) + asked + bearing}]
         job.turn = turn                                    # (a note forgotten while it is written leaves it too: _scrub)
         tokens, steps = 0, 0
-        noticing = bool(st.get("memory")) and not quick and bool(question.strip()) and ctx.get("notice", True) is not False      # what of the user's words is worth remembering (_notice)
+        may_look = bool(st.get("memory")) and not quick and ctx.get("notice", True) is not False      # what of the user's words is worth remembering (_notice)
+        noticing = may_look and bool(question.strip())
         first = noticing and said_so(question)                               # "merk dir ...", "vergiss ...": looked at before the answer, which then knows
-        unnoticed = conv.setdefault("unnoticed", []) if noticing else []
-        mine = {"text": question, "pasted": bool(ctx.get("pasted"))}
+        unnoticed = conv.setdefault("unnoticed", []) if may_look else []
+        mine = {"text": question, "pasted": bool(ctx.get("pasted")), "may": ctx.get("notice", True)}
         if noticing:
             unnoticed.append(mine)
             del unnoticed[:-NOTICE_PENDING]
+        said: List[dict] = []                              # what the user wrote while it ran, taken in (_take_added): looked at with it
         answered = False
+        nxt: Optional[Job] = None                          # the question asked next with what was written meanwhile and not taken in
         again_asked: Optional[dict] = None                   # Kontor's request to answer in words (never kept in the conversation)
         try:
             if not ai.up(st["model"], st["context"]):     # (also a start under way, or a process that ended by itself: ensure starts it anew)
@@ -6533,6 +6721,9 @@ class Assistant:
                 turn[0]["content"] += self._fitting(job, st, conv, ctx, question, history)
             if st["effort"] in LEVELS and not self._level(st, ai):      # its limit, told before it thinks (kept with the question: the
                 turn[0]["content"] += "\n" + THINK_TOLD.replace(": balanced --", ": %s --" % st["effort"]).format(_budget(st["effort"]) * 5 // 8)      # conversation stays the same from its start for the cache)
+            ctx["added_room"] = question_limit(st["context"]) - len(question)      # what may come in while it runs: as much as a question may hold
+            if not quick:                                    # written while the model started or read: with the question
+                said += self._take_added(job, ctx, turn[0], unnoticed if may_look else None)
             retried = nudged = cut = limit = ran_out = False      # ran_out: a step without words ran into its limit (thinking filled it)
             thought = reads = 0                              # tokens of thinking in this answer; reads of the user's data
             fresh = size = 0                                 # tokens read anew in this answer (not kept from before); the largest request
@@ -6684,6 +6875,8 @@ class Assistant:
                     turn.append({"role": "tool", "tool_call_id": tc["id"], "content": out})
                 if steps == steps_max - 1:                   # said with the last result (not as a message of its own: the request stays as it was read)
                     turn[-1]["content"] += "\n[Kontor: that was the last lookup of this answer -- now answer the user from what you have read, and say what is still missing.]"
+                if not quick:                                # written meanwhile: given with the results (the request stays as it was read)
+                    said += self._take_added(job, ctx, turn[-1], unnoticed if may_look else None)
                 job.status("thinking")
             if not (turn[-1].get("role") == "assistant" and str(turn[-1].get("content") or "").strip()):
                 if not job.batch:                        # read and read, or silent twice: said, instead of an empty answer -- thinking
@@ -6697,10 +6890,11 @@ class Assistant:
                 turn[-1]["content"] = (str(turn[-1].get("content") or "") + "\n\n" + self._decide(job)).strip()     # the model learns what came of it
                 if job.stopped_at_card:
                     raise Cancelled()
-            job.noting = True                                # the answer is over (the page lets the next question come): what follows gives way to it
+            nxt = None if quick else self._reserve(job, conv)      # written meanwhile and not taken in: asked next, at once
+            job.noting = nxt is None                         # the answer is over (the page lets the next question come): what follows gives way to it
             # at: when it was there; seconds: how long it took -- without the time a card waited for the user's click
             job.emit("done", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), tokens=tokens, tps=ai.tps, cut=cut, thought=thought, reads=reads, limit=limit,
-                     fresh=fresh, size=size, model=self._model_name(st))
+                     fresh=fresh, size=size, model=self._model_name(st), **({"next": True} if nxt is not None else {}))
             answered = True
         except Cancelled:
             job.emit("stopped", at=datetime.now().strftime("%Y-%m-%d %H:%M"), seconds=round(max(0.0, time.time() - t0 - job.idle), 1), why=job.why or "user",
@@ -6714,6 +6908,12 @@ class Assistant:
         finally:
             for w in list(job.waiting.values()):
                 w["event"].set()
+            if nxt is not None and (job.cancel.is_set() or conv.get("deleted")):      # stopped right after its end: nothing is asked by itself
+                job.follow, nxt.closed = None, True
+                job.emit("returned", items=[dict({"id": x["id"], "text": x["text"]}, **({"refs": x["refs"]} if x["refs"] else {})) for x in nxt.items + nxt.queue])
+                nxt = None
+            if not answered:
+                self._given_back(job)
             if job.batch and not job.decided:                # stopped or failed before the card: nothing was made, the page says so
                 for p in job.batch:
                     job.emit("entry_state", id=p["id"], state="declined")
@@ -6725,9 +6925,12 @@ class Assistant:
                 # are trained so; elsewhere they would only take room; Kontor's request to answer in words stays out)
                 kept = [m if (ai.caps or {}).get("preserve") else {k: v for k, v in m.items() if k != "reasoning_content"} for m in turn if m is not again_asked]
                 conv["messages"] = self._trim(_earlier(conv["messages"]) + kept, st)
-            if not answered and mine in unnoticed:           # stopped or failed: what was said with it is not looked at later either
-                unnoticed.remove(mine)
-            if answered and unnoticed and not job.cancel.is_set() and not conv.get("deleted"):      # the answer is there: now the look at what the user said and at it
+            if not answered:                                 # stopped or failed: what was said with it is not looked at later either
+                for x in [mine] + said:
+                    if x in unnoticed:
+                        unnoticed.remove(x)
+            # asked next with what was written meanwhile: the look at what to remember and the name come with that answer
+            if answered and nxt is None and unnoticed and (noticing or said) and ctx.get("notice", True) is not False and not job.cancel.is_set() and not conv.get("deleted"):      # the answer is there: now the look at what the user said and at it
                 job.looking = True
                 reply = next((str(m.get("content") or "") for m in reversed(turn) if m.get("role") == "assistant" and not m.get("tool_calls") and str(m.get("content") or "").strip()), "")
                 try:
@@ -6740,7 +6943,7 @@ class Assistant:
                     del unnoticed[:]
                 finally:
                     job.looking = False
-            if answered and st.get("memory") and not quick and not job.cancel.is_set() and ctx.get("notice", True) is not False:
+            if answered and nxt is None and st.get("memory") and not quick and not job.cancel.is_set() and ctx.get("notice", True) is not False:
                 job.looking = True                       # notes typed in the settings: their names, while the model runs anyway
                 try:
                     self._name_notes(job)
@@ -6750,7 +6953,7 @@ class Assistant:
                     log.warning("Assistant: names of notes not named (%s)", type(e).__name__)
                 finally:
                     job.looking = False
-            first = self._to_name(conv, job, st) if answered and not quick and not job.cancel.is_set() and not conv.get("deleted") else ""
+            first = self._to_name(conv, job, st) if answered and nxt is None and not quick and not job.cancel.is_set() and not conv.get("deleted") else ""
             if first:                                    # a first question too long for its line in Verläufe: named in a few words
                 job.looking = True
                 try:
@@ -6766,7 +6969,12 @@ class Assistant:
             except Exception as e:  # pragma: no cover - a full disk: the answer stands, only it is not saved
                 log.warning("Assistant: conversation not saved (%s)", type(e).__name__)
             log.info("Assistant: question answered in %.1f s (%d step(s), tools: %s)", time.time() - t0, steps, ", ".join(job.used) or "none")
+            if nxt is not None:                          # its place first: no other question comes between
+                with self.lock:
+                    self.job_before, self.job, self.chat_job = job, nxt, nxt
             job.finish()
+            if nxt is not None:
+                self._ask_next(job, nxt, st)
 
     def _use(self, job: Job, name: str, raw: str, ctx: dict) -> str:
         """One tool call of the model: checked against the list, the rights as they are now and what this question was given
@@ -7217,6 +7425,10 @@ def _history(turns: list) -> List[dict]:
                 out.pop()
             out.append({"role": "user", "content": (gone + _ref_text(m.get("refs")) + str(m.get("text") or ""))[:9000]})
         elif m.get("role") == "assistant" and m.get("state") == "done":
+            added = [str(x.get("text") or "") for p in m.get("parts") or [] if isinstance(p, dict) and p.get("k") == "added"
+                     for x in p.get("items") or [] if isinstance(x, dict) and x.get("text")]
+            if added and out and out[-1]["role"] == "user":      # written while it was answered: part of the question
+                out[-1]["content"] = (out[-1]["content"] + "\n\n" + "\n\n".join(added))[:9000]
             text = "\n\n".join(str(p.get("text") or "") for p in m.get("parts") or [] if isinstance(p, dict) and p.get("k") == "text").strip()
             made = [p for p in m.get("parts") or [] if isinstance(p, dict) and p.get("k") == "entry"]
             if made:
@@ -7236,6 +7448,17 @@ def _first_said(turns: list) -> str:
     refs = [r for r in first.get("refs") or [] if isinstance(r, dict) and r.get("label")]
     given = ", ".join(str(f.get("name") or "") for f in first.get("files") or [] if isinstance(f, dict))
     return re.sub(r"\s+", " ", (str(refs[0]["label"]) + ": " if refs else "") + (str(first.get("text") or "") or given)).strip()
+
+
+def _least(a: Any, b: Any) -> Any:
+    """The less of two answers to "may it be remembered" (True, "offer": only after the click, False: never)."""
+    rank = {False: 0, "offer": 1}
+    return a if rank.get(a, 2) <= rank.get(b, 2) else b
+
+
+def _joined(items: List[dict]) -> str:
+    """Messages written while an answer ran, asked next as one question: one after the other, as written."""
+    return "\n\n".join(x["text"] for x in items if x.get("text"))
 
 
 def _title(turns: list) -> str:
@@ -7299,6 +7522,9 @@ def _shown(events: List[dict]) -> dict:
                 it.update({k: ev.get(k) for k in ("state", "count", "text", "links") if ev.get(k) is not None})
         elif t == "notice":
             parts.append({"k": "note", "key": str(ev.get("key") or "")[:60]})
+        elif t == "added":                               # written by the user while it ran, taken in here
+            parts.append({"k": "added", "items": [{"text": str(x.get("text") or "")[:CHAT_TEXT], "at": str(x.get("at") or "")[:19]}
+                                                  for x in ev.get("items") or [] if isinstance(x, dict)][:ADDED_MAX]})
         elif t == "memory":                              # a note kept, offered or forgotten: by its id (its text comes from the memory when shown -- forgotten: gone)
             parts.append(dict({"k": "memory", "id": str(ev.get("id") or "")[:16], "state": str(ev.get("state") or "")[:20], "pasted": bool(ev.get("pasted")),
                                "rids": [str(x)[:16] for x in ev.get("rids") or []][:20]}, **({"answer": True} if ev.get("answer") else {})))
@@ -7712,7 +7938,20 @@ def _earlier(messages: List[dict]) -> List[dict]:
     results only; the model reads them again when it needs them), questions, answers and which tools were used stay. A long
     conversation so keeps far more questions in view, and less is read with each new one; the latest question keeps its
     results for a follow-up ("and the year before?")."""
-    return [dict(m, content=EARLIER_RESULT) if m.get("role") == "tool" and len(str(m.get("content") or "")) > KEEP_RESULT else m for m in messages]
+    out = []
+    for m in messages:
+        said = str(m.get("content") or "")
+        at = _added_at(said) if m.get("role") == "tool" else -1
+        if m.get("role") == "tool" and len(said if at < 0 else said[:at]) > KEEP_RESULT:
+            m = dict(m, content=EARLIER_RESULT + (said[at:] if at >= 0 else ""))     # (what the user wrote meanwhile, given with it, stays)
+        out.append(m)
+    return out
+
+
+def _added_at(said: str) -> int:
+    """Where what the user wrote while the answer ran begins in a tool's result (_take_added) -- -1: nothing. A result is JSON:
+    its own text holds no line break, only Kontor's addition does (so no result can pretend to be the user's words)."""
+    return said.find("\n\n" + ADDED_HEAD)
 
 
 def _bare(params: Any) -> Any:

@@ -301,6 +301,16 @@ anhängen – nie löschen.
   bei der laufenden mit dem bisher Geschriebenen). Grund: man sieht grob, wie viel gerechnet wurde, also ob eine Unterhaltung eher
   eine gründliche Antwort enthält. Gezählt die geschriebenen, nicht die gelesenen Token – sie messen die Arbeit des Modells; was
   es liest, hängt vor allem an der Länge der Unterhaltung. (umgesetzt in 3.18.202)
+- **KI-Assistent: schreiben, während er antwortet** (Nutzer, 2026-12-18): Wie bei Claude kann er weiterschreiben, während eine
+  Antwort läuft. Was er schickt, nimmt der Assistent in die laufende Antwort auf, sobald es geht – nach dem nächsten Nachschlagen
+  (oder vor dem ersten Schritt, solange das Modell noch nicht begonnen hat); kommt keins mehr, geht es nach dem Ende als nächste
+  Frage in derselben Unterhaltung. Umsetzung: Bis dahin steht es blass mit „Wartet“ unter der Antwort und lässt sich mit
+  „Bearbeiten“ zurück ins Feld holen; eingeflossene Nachrichten stehen als eigene Blasen mitten in der Antwort. Mit Datei oder
+  Bezug (Rechtsklick) wartet es immer auf die nächste Frage – ein Beleg mitten in einem Schritt wäre ohne seinen Zusammenhang;
+  Reihenfolge bleibt. Wird die Antwort gestoppt, geht das Wartende zurück ins Feld, nichts wird ohne ihn geschickt. Höchstens
+  10 warten; was einfließt, höchstens so lang wie eine Frage. Gemerkt wird davon nur, was das Gerät darf, von dem es kommt (das
+  Geringste gilt für die ganze Antwort). Grund: Nachfragen und Korrekturen sollen nicht warten müssen, bis eine lange Antwort fertig ist.
+  (umgesetzt in 3.18.254)
 - **Assistent: versteht Kontor selbst** (Nutzer, 2026-12-15): Der Assistent weiß über Kontor mindestens so viel wie ein Mensch –
   wie es funktioniert, wo was gebucht wird, was Kontors Buchungstexte bedeuten, wann was eingeführt wurde –, ohne dass der Nutzer
   Claude fragen muss. Dafür liest er außer der Hilfe und den Seitenbeschreibungen auch Kontors Programm und Dokumente (Code,

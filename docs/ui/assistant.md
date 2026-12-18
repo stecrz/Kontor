@@ -103,6 +103,16 @@ not in the demo). A stopped answer: "Gestoppt", when it ran, after how long, and
 "Gestoppt.". A question shows when it was sent on hovering; a right click on a question or an answer names its times (and why it
 stopped) and copies its text.
 
+## assistant.waiting — Während der Antwort geschrieben
+A message written while an answer runs (the field stays open; ↑ sends it, ■ only with an empty field) waits under the answer,
+dimmed, marked "Wartet" – "Bearbeiten" takes it back into the field while it still waits. Kontor gives it to the model as soon as
+it can: after the model's next lookup (before its first step: with the question), as the user's own words that may add to the
+question, narrow it or change it – it then stands inside the answer where it came in (hover: when it was sent). If the answer is
+written without another lookup, the waiting messages are asked next, together as one question in the same conversation, as soon as the
+answer is over. One with files or references always waits for that next question (they are read with a question), and so does
+everything written after it. Stopped (■) or failed, the waiting messages come back into the field, never asked by themselves.
+At most 10 wait at a time; also from another device (shown on every device that follows the answer).
+
 ## assistant.history — Verläufe
 The saved conversations (encrypted in Kontor's data folder, with "Verläufe speichern" on), newest first: title, time (today) or
 date of the last change, "N Fragen", then its size, "N Token": what the model wrote in it, thoughts and answers together, as

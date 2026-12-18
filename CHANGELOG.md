@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.254 (2026-12-18 20:03)
+- KI-Assistent: schreiben, während er antwortet – fließt in die laufende Antwort ein oder kommt als nächste Frage
+
 ## 3.18.253 (2026-12-18 19:42)
 - Steuer: Paket für den Steuerberater – Buchungen nach Gruppen, Rechnungen und Unterlagen wählbar, Excel-Übersicht und nummerierte Belege als ZIP
 - Steuer: privat zählen auch Zahlungen eines verknüpften Objekt-Asts

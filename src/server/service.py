@@ -3924,7 +3924,7 @@ DEMO_POST = frozenset(("/api/lock", "/api/config", "/api/rules/preview", "/api/c
                        "/api/plan", "/api/history", "/api/history/import", "/api/receipts/upload", "/api/receipts/remove", "/api/receipts/update",
                        "/api/categories/assign", "/api/categories/proposals", "/api/categories/doubts", "/api/categories/positions", "/api/categories/areas",
                        "/api/categories/undo", "/api/categories/conflicts", "/api/properties", "/api/properties/calculate", "/api/investments",
-                       "/api/assistant/ask", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
+                       "/api/assistant/ask", "/api/assistant/add", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm",
                        "/api/assistant/listen", "/api/assistant/transcribe", "/api/assistant/attach", "/api/assistant/chats/delete", "/api/assistant/undo",
                        "/api/assistant/memory/undo", "/api/assistant/memory/offer",          # (notes of the demo's own memory, under its answers)
                        "/api/confirm"))         # Face ID for a change from the iPhone whose passkey opened it (the real Kontor's devices)
@@ -6876,11 +6876,13 @@ def make_handler(app: App):
             if path in ASSISTANT_ASK:
                 if not remote_ok:
                     return self._json(403, {"error": tr("s_nur_von_diesem_mac_aus")})
+                # what to remember: at the Mac at once; from an added iPhone (changes allowed) each note waits for a click
+                # on it, which Face ID confirms; from a device that may only look nothing is noted or forgotten
+                note = True if mac else "offer" if may_change else False
                 if path == "/api/assistant/ask":
-                    # what to remember: at the Mac at once; from an added iPhone (changes allowed) each note waits for a click
-                    # on it, which Face ID confirms; from a device that may only look nothing is noted or forgotten
-                    note = True if mac else "offer" if may_change else False
                     return self._json(200, a.ask(body, may_note=note))
+                if path == "/api/assistant/add":                 # written while the answer runs: it waits with it (remembered from as a question)
+                    return self._json(200, a.add(body, may_note=note))
                 if path == "/api/assistant/stop":                # the answer the page shows (job: its number -- none: the one running now)
                     a.stop(str(body.get("job") or "")[:40])
                     return self._json(200, {"ok": True})
@@ -8581,7 +8583,7 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
 
 
 # Kontor's own files in its data folder (the store, its log and service files, a key file, the certificate): only these go
-ASSISTANT_ASK = ("/api/assistant/ask", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm", "/api/assistant/listen",
+ASSISTANT_ASK = ("/api/assistant/ask", "/api/assistant/add", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page", "/api/assistant/confirm", "/api/assistant/listen",
                  "/api/assistant/transcribe", "/api/assistant/attach")
 
 # -- From another device (an iPhone over Tailscale) -------------------------------------------------------------------------
@@ -8603,7 +8605,7 @@ MAC_ONLY = frozenset(("/api/sync/look", "/api/password", "/api/remote", "/api/de
 # the assistant, locking, the challenge for a confirmation). Every other request from another device changes something and
 # waits for Face ID on the iPhone it was signed in from (service: _remote_check) -- one not named here is a change.
 CONFIRM_FREE = frozenset(("/api/lock", "/api/confirm", "/api/rules/preview", "/api/bookings/plan", "/api/check", "/api/report", "/api/report/rebuild",
-                          "/api/bookings/refresh", "/api/properties/calculate", "/api/assistant/ask", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page",
+                          "/api/bookings/refresh", "/api/properties/calculate", "/api/assistant/ask", "/api/assistant/add", "/api/assistant/stop", "/api/assistant/reset", "/api/assistant/page",
                           "/api/assistant/listen", "/api/assistant/transcribe", "/api/assistant/attach"))
 # ... and requests that change something only as they are asked: a sync books only when it is not a test run (a test run from
 # another device writes nothing into MoneyMoney, not even waiting categories); a click on the assistant's card counts when it

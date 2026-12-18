@@ -822,7 +822,7 @@ function pkTap(run) {
 // what changes nothing goes from an iPhone without Face ID (service.CONFIRM_FREE, CONFIRM_MAYBE: the service asks if it does)
 const SIGN_IN = ['/api/setup', '/api/login', '/api/touchid', '/api/touchid/switch', '/api/passkey/options', '/api/passkey/login', '/api/pair/begin', '/api/pair/finish'];      // (service.SIGN_IN)
 const NO_CONFIRM = ['/api/lock', '/api/confirm', '/api/rules/preview', '/api/bookings/plan', '/api/check', '/api/report', '/api/report/rebuild', '/api/bookings/refresh', '/api/properties/calculate',
-  '/api/assistant/ask', '/api/assistant/stop', '/api/assistant/reset', '/api/assistant/page', '/api/assistant/listen', '/api/assistant/transcribe', '/api/assistant/attach',
+  '/api/assistant/ask', '/api/assistant/add', '/api/assistant/stop', '/api/assistant/reset', '/api/assistant/page', '/api/assistant/listen', '/api/assistant/transcribe', '/api/assistant/attach',
   '/api/run', '/api/assistant/confirm'];
 async function faceConfirm(method, path, bodyText) {
   const c = await api('/api/confirm', {method, path, body: await sha256Hex(bodyText)});
@@ -11547,7 +11547,7 @@ async function startRun(dry, freigabe, anchor) {
 // A language model on this Mac (assistant.py) beside every page: its panel stands at the right like the side panel and the page
 // makes room for it (a narrow window: it lies over the page); "#assistant" shows the same conversation as a page. What it may
 // do is set under Einstellungen -> Assistent, at the Mac only; an entry it proposes is made only by a click on its card.
-const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: '', left: '', rejoin: false, follow: true, y: 0, max: 0, up: 0};
+const AS = {st: null, open: false, msgs: [], refs: [], files: [], conv: '', job: null, gen: 0, busy: false, prev: '#overview', setT: null, effort: '', list: false, chats: null, save: true, cw: 0, hover: null, sel: null, ptr: '', left: '', rejoin: false, follow: true, y: 0, max: 0, up: 0, wait: [], lid: 0};
 const AS_HIDDEN = ['settings', 'log', 'setup', 'assistant'];          // pages the assistant never reads
 // the thinking effort: chosen only at the top of the panel and remembered on this device (like the theme); before the first choice
 // balanced
@@ -12131,6 +12131,7 @@ function asMsg(m, i) {
     else if (p.k === 'batch') h += asBatch(p, m);
     else if (p.k === 'web') h += asWebCard(p, i, j);
     else if (p.k === 'note') h += `<div class="banner info small">${esc(t(p.key || ''))}</div>`;
+    else if (p.k === 'added') h += (p.items || []).map(x => `<div class="as-mid" data-ex="assistant.waiting"${x.at ? ` title="${esc(t('ki_nachgereicht', fmtZeit(x.at)))}"` : ''}><div class="as-b">${esc(x.text || '')}</div></div>`).join('');          // written while it ran, taken in here
     else if (p.k === 'memory') h += asMemPart(p);
     else if (p.k === 'basis') h += asBasisPart(p);
     else if (p.k === 'chart') h += asChart(p, i, j);
@@ -12207,7 +12208,7 @@ function asDraw() {
   $('#as-add').addEventListener('click', asAdd); $('#as-x').addEventListener('click', asCancel);
   ta.addEventListener('scroll', () => { const g = $('#as-ghost'); if (g) g.scrollTop = ta.scrollTop; });
   $('#as-file').addEventListener('change', e => { const f = [...(e.target.files || [])]; e.target.value = ''; if (f.length) asFiles(f); });
-  asFit(ta); ta.addEventListener('input', () => { asFit(ta); if (!ta.value) AS.pasted = false; });
+  asFit(ta); ta.addEventListener('input', () => { asFit(ta); if (!ta.value) AS.pasted = false; if (AS.busy) asGo(); });          // (while it answers: ↑ with text, ■ without)
   ta.addEventListener('paste', e => { const c = e.clipboardData; if (!c) return;
     // a picture or a document from the clipboard (a screenshot, a copied PDF): given like a file through "+" -- a screenshot is
     // named by when it was pasted (the clipboard calls every picture "image.png")
@@ -12217,7 +12218,7 @@ function asDraw() {
     if ((c.getData('text') || '').trim().length >= 40) AS.pasted = true; });          // pasted text in the question: notes from it say so
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#as-form').requestSubmit(); } else if (e.key === 'Escape' && AS.busy) { e.stopPropagation(); asStop(); } });
   $('#as-form').addEventListener('submit', e => { e.preventDefault(); if (REC.on || REC.starting) { asMicStop(true, true); return; } if (REC.busy) { REC.go = true; return; }          // dictating: ended, written down, then sent
-    if (AS.busy) { asStop(); return; } const v = ta.value; ta.value = ''; asFit(ta); asSend(v); });
+    const v = ta.value; if (AS.busy && !asHas()) { asStop(); return; } ta.value = ''; asFit(ta); if (AS.busy) asQueue(v); else asSend(v); asGo(); });          // (while it answers: waits with it)
   // a text file dropped onto the panel (a table, a script, notes): its text goes into the question, read in the browser -- it is sent
   // with the question to the model on this Mac like anything typed, and stored nowhere
   const box = $('#assist');
@@ -12491,7 +12492,7 @@ async function asMicStop(send, go) {
   } catch (e) { if (!REC.drop) toast(e.message, 7000); }          // (what was shown while speaking stays)
   free(); REC.busy = false; REC.drop = false; REC.go = false; asMicDraw();
   const ta = $('#as-in');
-  if (send_ && ta && !AS.busy) { const v = ta.value; ta.value = ''; asFit(ta); asSend(v); }          // ended with "send": the question goes as it stands now
+  if (send_ && ta) { const v = ta.value; ta.value = ''; asFit(ta); if (AS.busy) asQueue(v); else asSend(v); asGo(); }          // ended with "send": the question goes as it stands now (while it answers: waits with it)
 }
 async function asFiles(files) {
   const ta = $('#as-in'); if (!ta) return;
@@ -12587,7 +12588,7 @@ function asMsgs(bottom) {
     // an unfolded box of thoughts keeps where it was scrolled while the answer streams in (drawn anew with every word) -- read to its
     // end, it follows the new text
     const kept = new Map($$('.as-think[open] > div', b).map(x => [x.parentElement.dataset.m + '/' + x.parentElement.dataset.p, {top: x.scrollTop, end: asAtEnd(x)}]));
-    morph(b, AS.msgs.map(asMsg).join('')); spinKeep(b); asChKeep();          // in place: a click on the thoughts' line while they stream in is not lost
+    morph(b, AS.msgs.map(asMsg).join('') + AS.wait.map(asWaitDraw).join('')); spinKeep(b); asChKeep();          // in place: a click on the thoughts' line while they stream in is not lost
     $$('.as-think[open] > div', b).forEach(x => { const k = kept.get(x.parentElement.dataset.m + '/' + x.parentElement.dataset.p); if (k) x.scrollTop = k.end ? x.scrollHeight : k.top; });
   }
   if (held && held.isConnected) { b.scrollTop += held.getBoundingClientRect().top - top; AS.follow = asAtEnd(b); }          // (left there: follows no more)
@@ -12596,7 +12597,9 @@ function asMsgs(bottom) {
 }
 // written only where it changes: drawn with every word of an answer, and the Safari engine drops a click whose button lost the
 // text under the pointer between press and release (the stop pressed while the answer streamed in did nothing)
-function asGo() { const go = $('#as-go'); if (go) { go.classList.toggle('stop', AS.busy); const tip = t(AS.busy ? 'ki_stopp' : REC.on || REC.busy || REC.starting ? 'ki_diktat_senden' : 'ki_senden'), c = AS.busy ? '■' : '↑';
+const asHas = () => !!(($('#as-in') || {}).value || '').trim() || (AS.files || []).length > 0 || (AS.refs || []).length > 0;          // something in the field to send
+function asGo() { const go = $('#as-go'); if (go) { const stop = AS.busy && !asHas() && !(REC.on || REC.busy || REC.starting); go.classList.toggle('stop', stop);
+  const tip = t(stop ? 'ki_stopp' : AS.busy ? 'ki_nachreichen' : REC.on || REC.busy || REC.starting ? 'ki_diktat_senden' : 'ki_senden'), c = stop ? '■' : '↑';
   if (go.title !== tip) { go.title = tip; go.setAttribute('aria-label', tip); } if (go.textContent !== c) go.textContent = c; } }
 const asDrawn = () => SCROLL.key === S.tab + '/' + S.sub && !$('#main .loading');          // the page the address names is the one drawn (not still the one before)
 function asPage() {
@@ -12612,8 +12615,9 @@ function asPage() {
 }
 const asRefPre = refs => (refs || []).map(r => `[${r.label}]\n${r.text}\n`).join('');          // what a question referred to, for the conversation so far
 const refSend = r => ({label: r.label, page: r.page, text: r.text, go: r.go || null, ex: r.ex || []});          // what goes to Kontor (not what is for the clipboard)
-async function asSend(text) {
-  const refs = (AS.refs || []).slice(0, REF_MAX).map(refSend), files = (AS.files || []).slice(0, AS_FILES_MAX), gen = AS.gen;          // gen: the conversation on screen (another one since: asNew, asOpenChat)
+async function asSend(text, given) {
+  // given: messages that waited on this page (asFlush) -- their references and files instead of those in the field
+  const refs = (given ? given.refs : AS.refs || []).slice(0, REF_MAX).map(refSend), files = (given ? given.files : AS.files || []).slice(0, AS_FILES_MAX), gen = AS.gen;          // gen: the conversation on screen (another one since: asNew, asOpenChat)
   text = (text || '').trim(); if (!text && !files.length && refs.length) text = t('ki_ref_frage');          // a file alone: no question, it is looked at for itself
   if ((!text && !files.length) || AS.busy) return;
   asbAsk();          // (still within your click or Enter: a browser asks only then)
@@ -12623,20 +12627,91 @@ async function asSend(text) {
   const um = Object.assign({role: 'user', text, at: asNow()}, refs.length ? {refs} : {}, files.length ? {files: files.map(f => ({name: f.name}))} : {});
   AS.msgs.push(um, m);
   AS.job = null;          // (an answer that is over while Kontor still notes what was said: its loop no longer speaks for the panel)
-  AS.busy = true; AS.stopEarly = false; AS.refs = []; AS.files = []; asRefsDraw(); asMsgs(true);
+  AS.busy = true; AS.stopEarly = false; if (!given) { AS.refs = []; AS.files = []; } asRefsDraw(); asMsgs(true);
   try {
     const web = AS.msgs.some(x => (x.parts || []).some(p => p.k === 'web' && asWebFetched(p)));          // web text in it: no changes (Kontor knows it; told again after a restart)
     const receipt_text = AS.msgs.slice(0, -2).some(x => (x.files || []).length > 0);          // ... and a file's text (given with an earlier question): a note from an answer waits for the click
     const ids = [];          // the receipts first, each on its own (in memory at Kontor until the question that names them)
     for (const f of files) ids.push((await api('/api/assistant/attach', {name: f.name, content: await asFileB64(f)})).id);
     if (gen !== AS.gen) return;          // another conversation on screen meanwhile (the files were still on their way): not asked
-    const r = await api('/api/assistant/ask', Object.assign({question: text, conversation: AS.conv, history: hist, page: asPage(), effort: asEffort(), refs, web, receipt_text}, AS.pasted ? {pasted: true} : {}, ids.length ? {files: ids} : {})); AS.pasted = false;
+    const pasted = given ? given.pasted : AS.pasted; if (!given) AS.pasted = false;
+    const r = await api('/api/assistant/ask', Object.assign({question: text, conversation: AS.conv, history: hist, page: asPage(), effort: asEffort(), refs, web, receipt_text}, pasted ? {pasted: true} : {}, ids.length ? {files: ids} : {}));
     if (gen !== AS.gen) return;          // ... or while Kontor took the question: it goes on in its own conversation (Verläufe: "arbeitet"), opened there again
     AS.job = r.job; AS.conv = r.conversation;
     if (AS.stopEarly) { AS.stopEarly = false; asStop(); }          // "Stopp" came before the answer had its number
+    else asFlush();          // written before it had its number: now it waits with it
     (um.files || []).forEach((f, k) => { const id = (r.files || {})[ids[k]]; if (id) Object.assign(f, {id, conv: r.conversation}); });          // its name opens it again (from Kontor's memory, in this conversation; the same file given before: by that one's id)
     asPoll(m, r.job);
-  } catch (e) { if (gen !== AS.gen) return; m.parts.push({k: 'err', text: e.message}); m.state = 'error'; AS.busy = false; asMsgs(); }
+  } catch (e) { if (gen !== AS.gen) return; m.parts.push({k: 'err', text: e.message}); m.state = 'error'; AS.busy = false; asBack(AS.wait.filter(w => !w.id)); asMsgs(); }
+}
+// Written while an answer runs (as in Claude): it waits with the answer -- Kontor takes it into the answer after its next lookup,
+// else asks it next, in the same conversation, as soon as the answer is over; stopped or failed, it comes back into the field.
+// Shown under the answer while it waits ("Bearbeiten": back into the field); where Kontor took it in, inside the answer.
+// AS.wait: {lid, id (Kontor's, once it took it), job (the answer it waits with), text, at, refs, files (names), raw (the files
+// themselves, until they are sent), pasted, mine (written here), late (no answer took it: asked once the panel is free)}
+async function asQueue(text) {
+  const refs = (AS.refs || []).slice(0, REF_MAX), raw = (AS.files || []).slice(0, AS_FILES_MAX);
+  text = (text || '').trim(); if (!text && !raw.length && refs.length) text = t('ki_ref_frage');
+  if (!text && !raw.length) return;
+  AS.wait.push({lid: ++AS.lid, text, at: asNow(), refs, files: raw.map(f => ({name: f.name})), raw, pasted: !!AS.pasted, mine: true});
+  AS.refs = []; AS.files = []; AS.pasted = false; asRefsDraw(); asMsgs(true);
+  asFlush();
+}
+// what waits on this page alone goes on: to the answer running (Kontor keeps it there) -- none runs: asked as a question of its own
+function asFlush() {
+  const mine = AS.wait.filter(w => !w.id && !w.going);
+  if (!mine.length) return;
+  if (!AS.busy) {          // the answer is over (it ended before Kontor took them): one question, as written
+    AS.wait = AS.wait.filter(w => !mine.includes(w));
+    asSend(mine.map(w => w.text).filter(Boolean).join('\n\n'), {refs: mine.flatMap(w => w.refs || []), files: mine.flatMap(w => w.raw || []), pasted: mine.some(w => w.pasted)});
+    return;
+  }
+  if (!AS.job) return;          // (the question on its way: sent once it has its number -- asSend)
+  mine.filter(w => w.late !== AS.job).forEach(asQueueSend);
+}
+async function asQueueSend(w) {
+  const job = AS.job, gen = AS.gen;
+  w.going = true;
+  try {
+    const ids = [];
+    for (const f of w.raw || []) ids.push((await api('/api/assistant/attach', {name: f.name, content: await asFileB64(f)})).id);
+    const r = await api('/api/assistant/add', Object.assign({job, question: w.text, refs: (w.refs || []).map(refSend)}, ids.length ? {files: ids} : {}, w.pasted ? {pasted: true} : {}));
+    if (gen !== AS.gen) return;
+    if (r.late) w.late = job;          // that answer is over: asked once the panel is free (asPoll), or with the one asked next
+    else Object.assign(w, {id: r.id, job: r.job, late: ''});          // (its files kept here: stopped, they come back into the field)
+  } catch (e) {
+    if (gen !== AS.gen) return;
+    AS.wait = AS.wait.filter(x => x !== w); asBack([w]); toast(e.message, 6000);
+  } finally { w.going = false; }
+  asMsgs();
+  if (w.late && !AS.busy) asFlush();
+}
+// messages that did not go (the answer stopped or failed, refused): back into the field, before what is there now
+function asBack(ws) {
+  if (!ws.length) return;
+  AS.wait = AS.wait.filter(w => !ws.includes(w));
+  const ta = $('#as-in');
+  if (ta) { ta.value = [...ws.map(w => w.text), ta.value].filter(x => (x || '').trim()).join('\n\n'); asFit(ta); }
+  AS.refs = [...ws.flatMap(w => w.refs || []), ...(AS.refs || [])].slice(0, REF_MAX); AS.files = [...ws.flatMap(w => w.raw || []), ...(AS.files || [])].slice(0, AS_FILES_MAX);
+  AS.pasted = AS.pasted || ws.some(w => w.pasted);
+  asRefsDraw();
+}
+// what Kontor says waits with the answer this page follows (also what another device wrote): as it is there
+function asWaitTake(job, list) {
+  const had = AS.wait.filter(w => w.id && w.job === job);
+  AS.wait = AS.wait.filter(w => !(w.id && w.job === job)).concat((list || []).map(x => Object.assign(had.find(w => w.id === x.id) || {lid: ++AS.lid}, x, {job})));
+  AS.wait.sort((a, b) => (a.id ? 0 : 1) - (b.id ? 0 : 1));          // (Kontor's first, in its order; what is still on its way after them)
+}
+const asWaitDraw = (w, k) => `<div class="as-wait" data-ex="assistant.waiting" title="${esc(t('ki_wartet_tip'))}">${(w.refs || []).length || (w.files || []).length ? `<div class="as-refs">${(w.refs || []).map((r, j) => asRefChip(r, `data-w="${k}" data-r="${j}"`, false)).join('')}${(w.files || []).map(f => asFileChip(f)).join('')}</div>` : ''}`
+  + `${w.text ? `<div class="as-b">${esc(w.text)}</div>` : ''}<div class="as-wait-l"><span>${t('ki_wartet')}</span>${w.id || !w.going ? `<button type="button" class="ghost small as-wait-x" data-k="${k}" title="${esc(t('ki_wartet_bearbeiten_tip'))}">${t('ki_wartet_bearbeiten')}</button>` : ''}</div></div>`;
+// "Bearbeiten": back into the field -- only while it still waits (Kontor took it meanwhile: it is in the answer)
+async function asWaitEdit(k) {
+  const w = AS.wait[k]; if (!w) return;
+  if (w.id) {
+    let r = null; try { r = await api('/api/assistant/add', {job: w.job, drop: w.id}); } catch (e) { toast(e.message, 5000); return; }
+    if (!r.dropped) return;
+  } else if (w.going) return;
+  asBack([w]); asMsgs(); const ta = $('#as-in'); if (ta) ta.focus();
 }
 function asMemPart(p) {
   // a note Kontor kept from what you said or from the answer (or forgot, or offers to keep): one quiet line under the answer, with a way back
@@ -12656,7 +12731,7 @@ function asBasisPart(p) {
 async function asPoll(m, job, replay) {
   // replay: an answer opened again (asOpenChat) -- its events so far come once more; what they did on the page then (a page
   // opened, transactions shown, figures reloaded) is not done again, only what comes after
-  let fails = 0, gone = false, n = 0, since = 0, lost = false, old = !!replay;
+  let fails = 0, gone = false, n = 0, since = 0, lost = false, old = !!replay, next = null;
   const late = () => AS.job !== job && m.state !== 'run';          // the answer is there and the next question is asked: what Kontor still notes of this one arrives here
   // (its message no longer on screen -- another conversation opened, the page locked: the answer goes on at Kontor, the page
   // asks no more; opened again, it is fetched anew from its first event)
@@ -12673,6 +12748,8 @@ async function asPoll(m, job, replay) {
     }
     if (r.elapsed != null && m.state === 'run') m.t0 = Date.now() - r.elapsed * 1000;          // (its clock from Kontor's own count: right after a reload, from an iPhone)
     for (const ev of r.events || []) { n = Math.max(n, ev.n || 0); asEvent(m, ev, job, old); }
+    if (AS.job === job) { const was = JSON.stringify(AS.wait.map(w => w.id || w.lid)); asWaitTake(job, r.waiting); if (!(r.events || []).length && JSON.stringify(AS.wait.map(w => w.id || w.lid)) !== was) asMsgs(); }          // what waits with it (written here or on another device)
+    next = r.next || null;
     old = false;
     if ((r.events || []).length) asMsgs(); else asTick(m);
     if (r.gone) { gone = true; break; }
@@ -12682,8 +12759,17 @@ async function asPoll(m, job, replay) {
   if (lost) { m.lost = true; if (AS.job === job) { AS.job = null; AS.busy = false; } asMsgs(); return; }          // (no end of its own: not "done")
   (m.parts || []).forEach(p => { if (p.k === 'web' && (p.state === 'ask' || p.state === 'run')) asWebState(p, {state: p.state === 'ask' ? 'declined' : 'stopped'}); });          // the answer is gone (Kontor restarted, no connection): nothing more is fetched
   if (m.state === 'run') { m.state = gone ? 'stopped' : 'done'; if (gone) m.meta = {at: asNow().slice(0, 16), why: 'gone'}; asbEnded(job, m); }          // (gone: Kontor no longer knows it -- restarted meanwhile)
-  if (AS.job === job) { AS.job = null; AS.busy = false; }
+  if (AS.job === job && next && next.job && !gone) {          // what was written meanwhile, asked next: followed as if asked here
+    const ids = next.ids || [], um = Object.assign({role: 'user', text: String(next.text || ''), at: next.at || asNow()}, (next.refs || []).length ? {refs: next.refs} : {}, (next.files || []).length ? {files: next.files} : {});
+    const m2 = {role: 'assistant', parts: [], state: 'run', status: '', t0: Date.now(), tok: 0};
+    AS.wait = AS.wait.filter(w => !(w.id && ids.includes(w.id)));
+    AS.msgs.push(um, m2); AS.job = next.job; AS.busy = true; asMsgs(true); asLoad();
+    asPoll(m2, next.job); asFlush();
+    return;
+  }
+  if (AS.job === job) { AS.job = null; AS.busy = false; AS.wait = AS.wait.filter(w => !(w.id && w.job === job)); }
   asMsgs(); asLoad();
+  if (!AS.busy) { if (m.state === 'done') asFlush(); else asBack(AS.wait.filter(w => !w.id)); asGo(); }          // what waited here alone: asked now -- the answer stopped: back into the field
 }
 // the tokens of a piece of text: llama.cpp sends them one by one -- those not fetched yet come as one event, c of them
 const asEvN = ev => Number.isInteger(ev.c) && ev.c > 0 ? ev.c : 1;
@@ -12703,11 +12789,13 @@ function asEvent(m, ev, job, old) {
   else if (ev.type === 'web_state') { const p = m.parts.find(x => x.k === 'web' && x.id === ev.id); if (p) asWebState(p, ev); }
   else if (ev.type === 'web_item') { const p = m.parts.find(x => x.k === 'web' && x.id === ev.id), it = p && (p.items || []).find(x => x.id === ev.item); if (it) Object.assign(it, {state: ev.state, count: ev.count, text: ev.text || '', links: ev.links || []}); }
   else if (ev.type === 'notice') m.parts.push({k: 'note', key: ev.key});
+  else if (ev.type === 'added') { m.read = null; m.parts.push({k: 'added', items: ev.items || []}); const ids = (ev.items || []).map(x => x.id); AS.wait = AS.wait.filter(w => !(w.id && ids.includes(w.id))); }
+  else if (ev.type === 'returned') { if (!old && AS.job === job) asBack((ev.items || []).map(x => AS.wait.find(w => w.id === x.id) || {text: x.text || '', refs: x.refs || []})); else { const ids = (ev.items || []).map(x => x.id); AS.wait = AS.wait.filter(w => !ids.includes(w.id)); } }          // (stopped or failed: back into the field of the page that follows it)
   else if (ev.type === 'memory') m.parts.push(Object.assign({}, ev, {k: 'memory'}));
   else if (ev.type === 'basis') m.parts.push({k: 'basis', notes: ev.notes || []});
   else if (ev.type === 'batch_state') { const p = m.parts.find(x => x.k === 'batch' && x.id === ev.id); if (p) Object.assign(p, {state: ev.state, done: ev.done, failed: ev.failed, left: ev.left}); }
   else if (ev.type === 'reset') { while (m.parts.length && m.parts[m.parts.length - 1].k === 'text') m.parts.pop(); }          // what was shown was a tool call written as text, not an answer
-  else if (ev.type === 'done') { m.state = 'done'; m.meta = ev; if (AS.job === job) AS.busy = false; }          // the answer is there: the next question may come (Kontor may still note what was said -- that shows under the answer)
+  else if (ev.type === 'done') { m.state = 'done'; m.meta = ev; if (AS.job === job && !ev.next) AS.busy = false; }          // the answer is there: the next question may come (Kontor may still note what was said -- that shows under the answer); next: what was written meanwhile is asked next
   else if (ev.type === 'stopped') { m.state = 'stopped'; m.meta = ev; }
   else if (ev.type === 'error') { m.state = 'error'; m.meta = {at: ev.at}; m.parts.push({k: 'err', text: ev.text || ''}); }
   if (ev.type === 'done' || ev.type === 'stopped' || ev.type === 'error') asbEnded(job, m);
@@ -13176,6 +13264,7 @@ function asRefsDraw() {
   const box = $('#as-refs'); if (!box) return;
   const refs = AS.refs || [], files = AS.files || [];
   box.innerHTML = refs.map((r, i) => asRefChip(r, `data-r="${i}"`, true)).join('') + files.map((f, i) => asFileChip({name: f.name}, i)).join(''); box.classList.toggle('hidden', !refs.length && !files.length);
+  asGo();          // (while it answers: ↑ once something is there to send)
 }
 function refMarkCol(col) {          // a column by its heading: the heading and its figures marked
   const want = asNorm(col);
@@ -13209,7 +13298,7 @@ async function asRefOpen(r) {
 function asStop() { if (AS.busy && !AS.job) AS.stopEarly = true; api('/api/assistant/stop', {job: AS.job || 'none'}).catch(() => {}); }          // (only the answer shown here -- none yet: nothing)
 // a new conversation: an answer still running goes on in its own (Verläufe: "arbeitet") -- left on purpose, it is not opened again by
 // itself until the panel is opened anew (AS.left)
-async function asNew() { AS.left = AS.job || (AS.st || {}).job || ''; AS.gen++; AS.job = null; AS.busy = false; AS.msgs = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
+async function asNew() { AS.left = AS.job || (AS.st || {}).job || ''; AS.gen++; AS.job = null; AS.busy = false; AS.msgs = []; AS.wait = []; AS.conv = ''; AS.list = false; AS.hover = AS.sel = null; asHead(); asMsgs(true); try { await api('/api/assistant/reset', {}); } catch (e) {} }
 // Saved conversations (Verläufe): kept by Kontor, encrypted, while the setting is on -- opened again here, and they go on where they stood
 async function asHist(open) {
   AS.list = !!open; AS.hover = AS.sel = null; AS.histSeq = (AS.histSeq || 0) + 1;
@@ -13250,7 +13339,7 @@ async function asOpenChat(id, quiet) {
     if (quiet && (gen !== AS.gen || AS.busy)) return;
     const user = m => Object.assign({role: 'user', text: String(m.text || '')}, typeof m.at === 'string' && m.at ? {at: m.at} : {}, Array.isArray(m.refs) && m.refs.length ? {refs: m.refs} : {}, Array.isArray(m.files) && m.files.length ? {files: m.files} : {});          // a question with files: their names (a file alone has no text)
     // (an answer running in another conversation goes on there -- only "Stopp" in it ends it)
-    Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? user(m) : Object.assign({}, m, {parts: m.parts || []}))});
+    Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, wait: [], conv: r.id, list: false, hover: null, sel: null, msgs: (r.turns || []).map(m => m.role === 'user' ? user(m) : Object.assign({}, m, {parts: m.parts || []}))});
     const L = r.live;
     if (L && L.job) {          // the answer being written: its question, and the answer so far fetched from its first event
       const m = {role: 'assistant', parts: [], state: 'run', status: ''};
@@ -13266,7 +13355,7 @@ async function asDelChats(id) {
   if (!confirm(all ? t('ki_verlaeufe_alle_frage') : t('ki_verlauf_frage', (c && c.title) || ''))) return;
   try {
     await api('/api/assistant/chats/delete', all ? {all: true} : {id});
-    if (AS.conv && (all ? (AS.chats || []).some(x => x.id === AS.conv) : id === AS.conv)) { if (AS.busy) asStop(); Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, msgs: [], conv: ''}); }
+    if (AS.conv && (all ? (AS.chats || []).some(x => x.id === AS.conv) : id === AS.conv)) { if (AS.busy) asStop(); Object.assign(AS, {gen: AS.gen + 1, job: null, busy: false, msgs: [], wait: [], conv: ''}); }
   } catch (e) { toast(e.message, 6000); }
   if (AS.list) asHist(true);
 }
@@ -13276,7 +13365,7 @@ $('#assist').addEventListener('click', async e => {
   const b = e.target.closest('button, a'); if (!b) return;
   if (b.classList.contains('as-file-go')) return;          // a file given: opened (or downloaded) as the link says
   if (b.classList.contains('as-ref-x')) { if (b.dataset.f != null) (AS.files || []).splice(+b.dataset.f, 1); else (AS.refs || []).splice(+b.dataset.r, 1); asRefsDraw(); const ta = $('#as-in'); if (ta) ta.focus(); }
-  else if (b.classList.contains('as-ref-go')) asRefOpen(b.dataset.m != null ? ((AS.msgs[+b.dataset.m] || {}).refs || [])[+b.dataset.r] : (AS.refs || [])[+b.dataset.r]);
+  else if (b.classList.contains('as-ref-go')) asRefOpen(b.dataset.m != null ? ((AS.msgs[+b.dataset.m] || {}).refs || [])[+b.dataset.r] : b.dataset.w != null ? ((AS.wait[+b.dataset.w] || {}).refs || [])[+b.dataset.r] : (AS.refs || [])[+b.dataset.r]);
   else if (b.classList.contains('as-close')) asShow(false);
   else if (b.classList.contains('as-new')) asNew();
   else if (b.classList.contains('as-hist-btn')) asHist(!AS.list);
@@ -13286,6 +13375,7 @@ $('#assist').addEventListener('click', async e => {
   else if (b.classList.contains('as-hi-more')) { AS.histN = (AS.histN || 100) + 100; asMsgs(); }
   else if (b.classList.contains('as-ch-open')) { const h = asChFrom(b); if (h) asChGo(h.c, -1, 0); }
   else if (b.classList.contains('as-big')) { if (S.tab === 'assistant') { AS.open = true; try { LS.set('kontor.assist', '1'); } catch (x) {} go(AS.prev || '#overview'); } else go('#assistant'); }
+  else if (b.classList.contains('as-wait-x')) asWaitEdit(+b.dataset.k);
   else if (b.classList.contains('as-sug')) asSend(b.textContent);
   else if (b.classList.contains('as-do')) { const it = (AS.open_items || [])[+b.dataset.i]; if (it) asSend(t(`ki_do_${it[3]}`)); }
   else if (b.classList.contains('as-copy')) { try { await navigator.clipboard.writeText(b.parentNode.querySelector('pre').textContent); b.textContent = t('ki_kopiert'); setTimeout(() => { b.textContent = t('ki_kopieren'); }, 1500); } catch (x) {} }

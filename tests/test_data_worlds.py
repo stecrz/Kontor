@@ -22,6 +22,7 @@ from collections import Counter
 import json
 import math
 import os
+import random
 import re
 import shutil
 import sys
@@ -1505,6 +1506,10 @@ def check_assistant(t, run, ds):
         a.stop_all()
         evs = TA.events(a, a.ask({"question": q})["job"], seconds=60)
         t.assertEqual(([e["state"] for e in evs if e["type"] == "status"], evs[0].get("state"), evs[-1]["type"]), (["loading", "thinking"], "loading", "done"), evs[-3:])
+        # written while an answer runs, at random in every world: each message once -- inside the answer, asked next or back
+        # in the field --, in the order written (drawn from the world's name: its own figures stay as they were)
+        for k in range(2):
+            TA.check_meanwhile(t, a, random.Random("meanwhile %d %s" % (k, run.w.label)))
         told.check(t)
         a.stop_all()
         t.assertEqual((a.ai.proc, a.quicker.proc), (None, None))

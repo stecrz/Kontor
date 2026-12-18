@@ -136,7 +136,8 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   darüber. Gefunden damit (3.17.134): doppelte Achsenwerte, die Bereichsleiste (27 Bereiche: 26-mal „O…“; ein sehr langer gewählter Name verdrängte am iPhone die anderen), zwei gleichnamige Konten für den Assistenten. Je Welt durch den ganzen Dienst:
   jeder Bereich und Monat geht auf, Nettovermögen = Euro-Konten, Fremdwährung in keiner Euro-Summe (Bilanz, Steuer, Kategorien,
   Umsatzsuche) und überall mit ihrem Kennzeichen, jede Anfrage der Seiten und jeder Download, jedes lesende Werkzeug des Assistenten
-  zu jedem Bereich, Konto und Monat – nie mitten im JSON abgeschnitten –, eine ganze Frage, jede Seite im Browser am Tag der Welt.
+  zu jedem Bereich, Konto und Monat – nie mitten im JSON abgeschnitten –, eine ganze Frage, zwei zufällige Folgen von Nachrichten, die
+  während einer Antwort kommen (`check_meanwhile`: jede genau einmal eingeflossen, als nächste Frage oder zurück ins Feld), jede Seite im Browser am Tag der Welt.
   Je Push die fünfzehn festen Welten (`FIXED`, Seiten in je einer Ansicht – die von `NIGHT_PAGES` nur nachts) und vier zufällige; nachts mehr, siehe oben.
   Neue Sonderfälle gehören als Art in `data_worlds.py` (`MORE`), nicht als einzelner Test: dann laufen sie nachts in jeder Kombination)
 - `test_attacks` (Angriffe und Zerstörungsversuche, Zufallsfälle über den ganzen Dienst auf einer Datenwelt: kaputtes HTTP am Socket

@@ -297,6 +297,93 @@ def text_of(evs):
     return "".join(e["text"] for e in evs if e["type"] == "delta")
 
 
+def text_of_parts(m):
+    """An answer's text as saved (its parts)."""
+    return "".join(p.get("text") or "" for p in m.get("parts") or [] if p.get("k") == "text")
+
+
+def check_meanwhile(t, a, rnd, conversation=""):
+    """Messages written while an answer runs (Assistant.add), at random: a question that looks something up (waiting for the
+    page meanwhile), one written without a lookup, one that is stopped; messages before its first step, during a lookup and
+    while it writes, some with references, some taken back. Whatever happens, each message accepted ends up exactly once --
+    inside the answer (after a lookup or before its first step), in the question asked next, or back for the field when it was
+    stopped --, in the order written; one taken back nowhere; one with references (and all after it) never inside the answer;
+    the question asked next is the messages one after the other; at the end nothing runs and nothing waits. Written from
+    the Mac, an iPhone or a device that may only look (what may be remembered of it); "turn": stopped on the page that still
+    shows the answer before, the moment it is over -- the question asked next is not answered after that (or already was);
+    one not asked after all goes back to the field, not counted twice."""
+    a.set({"rights": {"navigate": True}})
+    kind = rnd.choice(["lookup", "lookup", "plain", "stop", "turn"])
+    q = {"lookup": 'call open_page {"page": "balance"}', "plain": "muse %d" % rnd.randint(2, 3), "stop": "slow", "turn": "muse 2"}[kind]
+    r = a.ask({"question": q, "conversation": conversation})
+    job, sent, dropped, n = r["job"], [], set(), [0]
+
+    def write(at):
+        for _ in range(rnd.randint(0, 3)):
+            n[0] += 1
+            refs = [{"label": "Bezug %d" % n[0], "page": "Bilanz", "text": "Zeile %d" % n[0], "go": {"route": "#balance"}}] if rnd.random() < 0.2 else []
+            got = a.add(dict({"job": job, "question": "Nachtrag %d %s" % (n[0], at)}, **({"refs": refs} if refs else {})),
+                        may_note=rnd.choice([True, True, "offer", False]))
+            if got.get("late"):                          # (the answer was over already: the page asks it itself)
+                continue
+            t.assertTrue(got["id"], got)
+            sent.append((got["id"], "Nachtrag %d %s" % (n[0], at), bool(refs)))
+            if rnd.random() < 0.15:                      # taken back -- if it still waits
+                if a.add({"job": got["job"], "drop": got["id"]})["dropped"]:
+                    dropped.add(got["id"])
+
+    write("vorher")
+    if kind == "lookup":
+        evs = events(a, job, seconds=60, until="ui")
+        write("beim-nachschauen")
+        ui = next((e for e in evs if e["type"] == "ui"), None)
+        if ui is not None:
+            a.page_answer(job, ui["id"], {"route": "#balance"}, {})
+    else:
+        events(a, job, seconds=60, until="think" if kind in ("plain", "turn") else "delta")
+        write("beim-schreiben")
+        if kind == "stop":
+            a.stop(job)
+        if kind == "turn":
+            events(a, job, seconds=60, until="done")
+            a.stop(job)
+    inside, nxt, back, chain, ends = [], [], [], [job], []
+    while chain:                                         # the answer, and each one asked next with what was written meanwhile
+        j = chain.pop(0)
+        evs = events(a, j, seconds=90)
+        ends.append(next((e["type"] for e in reversed(evs) if e["type"] in A.ENDS), ""))
+        for e in evs:
+            if e["type"] == "added":
+                inside += [x["id"] for x in e["items"]]
+            elif e["type"] == "returned":
+                back += [x["id"] for x in e["items"]]
+        p = a.poll(j, len(evs))
+        if p.get("next"):
+            t.assertTrue(evs[-1].get("next"), evs[-1])
+            nxt += p["next"]["ids"]
+            texts = dict((i, x) for i, x, _ in sent)
+            t.assertEqual(p["next"]["text"], "\n\n".join(texts[i] for i in p["next"]["ids"]))
+            chain.append(p["next"]["job"])
+    nxt = [i for i in nxt if i not in back]              # (followed, then not asked after all: back in the field)
+    kept = [(i, x, refs) for i, x, refs in sent if i not in dropped]
+    t.assertEqual(sorted(inside + nxt + back), sorted(i for i, _, _ in kept), (kind, inside, nxt, back, sent, dropped))
+    t.assertEqual(inside + nxt + back, [i for i, _, _ in kept], (kind, "the order written"))
+    first = next((k for k, (_, _, refs) in enumerate(kept) if refs), len(kept))
+    t.assertFalse(set(inside) & {i for i, _, _ in kept[first:]}, "a message with references (or after one) came inside the answer")
+    if kind == "stop":
+        t.assertEqual((ends[0], nxt), ("stopped", []))
+    elif kind == "turn":
+        t.assertEqual(ends[0], "done")
+        t.assertTrue(all(e in ("stopped", "done") for e in ends[1:2]) and all(e == "stopped" for e in ends[2:]), ends)
+    else:
+        t.assertEqual((ends[0], back), ("done", []))
+    t0 = time.time()
+    while not a.job.done:                                # (the look at what to remember after the last one)
+        t.assertLess(time.time() - t0, 60); time.sleep(0.02)
+    t.assertEqual((a.job.queue, a.status(True)["job"]), ([], ""))
+    return {"inside": inside, "next": nxt, "back": back}
+
+
 class _Open(unittest.TestCase):
     def setUp(self):
         self._open = L._open
@@ -4861,6 +4948,260 @@ class Chats(_Assist):
                          [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}])
 
 
+class Meanwhile(_Assist):
+    """Written while an answer runs (as in Claude): it waits with the answer, comes into it after its next lookup, else is asked
+    next in the same conversation; stopped, it goes back to the page."""
+
+    def lookup(self, q='call open_page {"page": "balance"}'):
+        """A question whose lookup waits for the page (open_page): the moment to write meanwhile, for sure."""
+        self.a.set({"rights": {"navigate": True}})
+        r = self.a.ask({"question": q})
+        ui = next(e for e in events(self.a, r["job"], until="ui") if e["type"] == "ui")
+        return r, ui
+
+    def test_taken_in_after_a_lookup(self):
+        r, ui = self.lookup()
+        w = self.a.add({"job": r["job"], "question": "und bitte auch für 2025"})
+        self.assertEqual(w["job"], r["job"])
+        waiting = self.a.poll(r["job"], 10 ** 6)["waiting"]                          # shown under the answer, also on another device
+        self.assertEqual([(x["id"], x["text"]) for x in waiting], [(w["id"], "und bitte auch für 2025")])
+        self.a.page_answer(r["job"], ui["id"], {"route": "#balance"}, {})
+        evs = events(self.a, r["job"])
+        kinds = [e["type"] for e in evs]
+        self.assertEqual((kinds[-1], evs[-1].get("next")), ("done", None))
+        self.assertLess(kinds.index("tool"), kinds.index("added"))                   # where it came in: after the lookup ...
+        self.assertLess(kinds.index("added"), max(i for i, k in enumerate(kinds) if k == "delta"))       # ... before the answer
+        added = next(e for e in evs if e["type"] == "added")
+        self.assertEqual([(x["id"], x["text"]) for x in added["items"]], [(w["id"], "und bitte auch für 2025")])
+        self.assertTrue(added["items"][0]["at"].startswith(datetime.now().strftime("%Y-%m-%d")))
+        # the model was given it with the result, as the user's own words -- kept in the conversation for the next questions
+        tool = next(m for m in self.a.conv["messages"] if m["role"] == "tool")
+        self.assertTrue(tool["content"].endswith("\n\n" + A.ADDED % "und bitte auch für 2025"), tool["content"][-300:])
+        self.assertIn("und bitte auch für 2025", text_of(evs))                       # (the stand-in answers with the result)
+        self.assertNotIn("waiting", self.a.poll(r["job"], 10 ** 6))
+        # saved: inside the answer where it came in; opened again, and for the model of a saved conversation part of the question
+        turns = self.a.chat(r["conversation"])["turns"]
+        self.assertEqual([p.get("items") for p in turns[1]["parts"] if p["k"] == "added"], [[{"text": "und bitte auch für 2025", "at": added["items"][0]["at"]}]])
+        hist = A._history(turns)
+        self.assertEqual((hist[0]["role"], hist[0]["content"].endswith("\n\nund bitte auch für 2025")), ("user", True), hist[0])
+        # dropped to save room later in a long answer: what the user wrote stays with the result
+        turn = [{"role": "user", "content": "q"}] + [{"role": "tool", "tool_call_id": str(i), "content": json.dumps({"rows": "x" * 3000}) + ("\n\n" + A.ADDED % "auch 2025" if i == 0 else "")} for i in range(6)]
+        self.a._fit(turn, dict(self.a.settings(), context=4096))
+        self.assertTrue(turn[1]["content"].startswith('{"note":"dropped') and turn[1]["content"].endswith(A.ADDED % "auch 2025"), turn[1]["content"])
+        self.assertTrue(turn[2]["content"].startswith('{"note":"dropped') and A.ADDED_HEAD not in turn[2]["content"])
+
+    def test_asked_next_when_no_lookup_comes(self):
+        r = self.a.ask({"question": "muse 3"})
+        events(self.a, r["job"], until="think")
+        w1 = self.a.add({"job": r["job"], "question": "Frage zwei"})
+        w2 = self.a.add({"job": r["job"], "question": "Frage drei", "pasted": True})
+        evs = events(self.a, r["job"])
+        self.assertEqual((evs[-1]["type"], evs[-1].get("next"), [e for e in evs if e["type"] in ("added", "returned")]), ("done", True, []))
+        nxt = self.a.poll(r["job"], len(evs))["next"]                                # the page follows it from here
+        self.assertEqual((nxt["text"], nxt["ids"]), ("Frage zwei\n\nFrage drei", [w1["id"], w2["id"]]))
+        evs = events(self.a, nxt["job"])
+        self.assertEqual((evs[-1]["type"], text_of(evs)), ("done", "Antwort: Frage zwei\n\nFrage drei"))
+        # one conversation, the earlier question and answer known to the model; the name from the first question
+        turns = self.a.chat(r["conversation"])["turns"]
+        self.assertEqual([(m["role"], m.get("text") or text_of_parts(m)) for m in turns],
+                         [("user", "muse 3"), ("assistant", "Fertig."), ("user", "Frage zwei\n\nFrage drei"), ("assistant", "Antwort: Frage zwei\n\nFrage drei")])
+        self.assertEqual([m["role"] for m in self.a.conv["messages"]], ["user", "assistant", "user", "assistant"])
+        self.assertEqual(self.a.chats()[0]["title"], "muse 3")
+        # written while the one asked next runs: it waits with that one (named by the answer before, as the page still knows it)
+        r = self.a.ask({"question": "muse 3", "conversation": r["conversation"]})
+        events(self.a, r["job"], until="think")
+        self.a.add({"job": r["job"], "question": "eins"})
+        evs = events(self.a, r["job"])
+        nxt = self.a.poll(r["job"], len(evs))["next"]
+        w = self.a.add({"job": r["job"], "question": "zwei"})
+        self.assertEqual(w["job"], nxt["job"])
+        evs = events(self.a, nxt["job"])
+        took = [x["id"] for e in evs if e["type"] == "added" for x in e["items"]]          # before its first step: with its question --
+        self.assertEqual(took or self.a.poll(nxt["job"], len(evs))["next"]["ids"], [w["id"]])          # its step under way: asked after it
+        t0 = time.time()
+        while not self.a.job.done:
+            self.assertLess(time.time() - t0, 60); time.sleep(0.02)
+
+    def test_references_wait_for_the_next_question(self):
+        r, ui = self.lookup()
+        ref = {"label": "Privat: Nettovermögen", "page": "Bilanz", "text": "Zeile: Nettovermögen", "go": {"route": "#balance"}}
+        w1 = self.a.add({"job": r["job"], "question": "eins"})
+        w2 = self.a.add({"job": r["job"], "question": "was ist das?", "refs": [ref]})
+        w3 = self.a.add({"job": r["job"], "question": "drei"})                    # after it: waits too, the order stays
+        self.assertEqual([x.get("refs", [{}])[0].get("label") for x in self.a.poll(r["job"], 10 ** 6)["waiting"]], [None, "Privat: Nettovermögen", None])
+        self.a.page_answer(r["job"], ui["id"], {"route": "#balance"}, {})
+        evs = events(self.a, r["job"])
+        self.assertEqual([x["id"] for e in evs if e["type"] == "added" for x in e["items"]], [w1["id"]])
+        nxt = self.a.poll(r["job"], len(evs))["next"]
+        self.assertEqual((nxt["ids"], nxt["text"], [x["label"] for x in nxt["refs"]]), ([w2["id"], w3["id"]], "was ist das?\n\ndrei", ["Privat: Nettovermögen"]))
+        evs = events(self.a, nxt["job"])
+        self.assertEqual(evs[-1]["type"], "done")
+        q = self.a.chat(r["conversation"])["turns"][2]
+        self.assertEqual((q["text"], [x["label"] for x in q["refs"]]), ("was ist das?\n\ndrei", ["Privat: Nettovermögen"]))
+        # a file given meanwhile: asked with the next question, kept by its conversation (a new chat on screen leaves it)
+        r, ui = self.lookup()
+        fid = self.a.attach("werte.csv", "Konto;Betrag\nDepot;1,00\n".encode())["id"]
+        w = self.a.add({"job": r["job"], "question": "", "files": [fid]})
+        self.a.reset()
+        self.assertEqual(self.a.files[w["files"][fid]]["conv"], r["conversation"])
+        self.a.page_answer(r["job"], ui["id"], {"route": "#balance"}, {})
+        evs = events(self.a, r["job"])
+        nxt = self.a.poll(r["job"], len(evs))["next"]
+        self.assertEqual((nxt["text"], nxt["files"]), ("", [{"name": "werte.csv"}]))
+        evs = events(self.a, nxt["job"])
+        self.assertEqual(evs[-1]["type"], "done", evs[-3:])
+
+    def test_stopped_it_goes_back(self):
+        r = self.a.ask({"question": "slow"})
+        events(self.a, r["job"], until="delta")
+        w1 = self.a.add({"job": r["job"], "question": "eins"})
+        w2 = self.a.add({"job": r["job"], "question": "zwei"})
+        self.a.stop(r["job"])
+        evs = events(self.a, r["job"])
+        self.assertEqual([e["type"] for e in evs[-2:]], ["stopped", "returned"])
+        self.assertEqual([(x["id"], x["text"]) for x in evs[-1]["items"]], [(w1["id"], "eins"), (w2["id"], "zwei")])
+        self.assertNotIn("next", self.a.poll(r["job"], len(evs)))
+        self.assertEqual(self.a.add({"job": r["job"], "question": "drei"}), {"late": True})       # over: the page asks it itself
+        self.assertEqual(self.a.chat(r["conversation"])["turns"][1]["state"], "stopped")
+        # its conversation deleted while it runs: stopped, nothing asked by itself
+        r = self.a.ask({"question": "slow"})
+        events(self.a, r["job"], until="delta")
+        self.a.add({"job": r["job"], "question": "vier"})
+        self.a.delete_chats(r["conversation"])
+        evs = events(self.a, r["job"])
+        self.assertEqual(([e["type"] for e in evs[-2:]], evs[-2]["why"]), (["stopped", "returned"], "deleted"))
+        self.assertTrue(self.a.job.done)
+
+    def test_taken_back_and_limits(self):
+        r = self.a.ask({"question": "slow"})
+        events(self.a, r["job"], until="delta")
+        w = self.a.add({"job": r["job"], "question": "eins"})
+        self.assertEqual(self.a.add({"job": r["job"], "drop": w["id"]}), {"dropped": True})
+        self.assertEqual(self.a.add({"job": r["job"], "drop": w["id"]}), {"dropped": False})          # (no longer there)
+        self.assertNotIn("waiting", self.a.poll(r["job"], 10 ** 6))
+        with self.assertRaises(ValueError) as e:
+            self.a.add({"job": r["job"], "question": "   "})
+        self.assertEqual(str(e.exception), A.tr("s_ki_frage_fehlt"))
+        with self.assertRaises(ValueError):                                          # all of it together: one question at most so long
+            self.a.add({"job": r["job"], "question": "x" * (A.question_limit(self.a.settings()["context"]) + 1)})
+        for i in range(A.ADDED_MAX):
+            self.a.add({"job": r["job"], "question": "n%d" % i})
+        with self.assertRaises(ValueError) as e:
+            self.a.add({"job": r["job"], "question": "eine zu viel"})
+        self.assertEqual(str(e.exception), A.tr("s_ki_warten_voll") % A.ADDED_MAX)
+        self.assertEqual(self.a.add({"job": "0123456789abcdef", "question": "fremd"}), {"late": True})     # another answer than the one running
+        self.a.stop(r["job"])
+        evs = events(self.a, r["job"])
+        self.assertEqual(len(evs[-1]["items"]), A.ADDED_MAX)
+        # a quick explanation takes none (it is in no conversation)
+        q = self.a.ask({"question": "slow", "quick": True})
+        events(self.a, q["job"], until="delta")
+        self.assertEqual(self.a.add({"job": q["job"], "question": "auch"}), {"late": True})
+        self.a.stop(q["job"]); events(self.a, q["job"])
+        self.a.set({"enabled": False})
+        with self.assertRaises(ValueError):
+            self.a.add({"job": r["job"], "question": "aus"})
+
+    def test_the_turn_to_the_next_question(self):
+        """Between the end of an answer and the question asked next with what was written meanwhile: a "Stop" from the page
+        that still shows the answer before ends the next one too -- while that answer is saved, and after the turn; asking it
+        fails: what it was made of goes back to the field, said before its end; a new chat on screen while the answer before is
+        saved keeps the files of the next question."""
+        def turn(hook, where="_ask_next"):
+            real = getattr(self.a, where)
+            def wrapped(*args):
+                if where == "_ask_next":
+                    hook(args[0])
+                    return real(*args)
+                out = real(*args)
+                hook(args[2])
+                return out
+            setattr(self.a, where, wrapped)
+            return lambda: delattr(self.a, where)
+        for where in ("_chat_add", "_ask_next"):                # (while saved: the answer before still the one running)
+            r = self.a.ask({"question": "muse 1"})
+            events(self.a, r["job"], until="think")
+            w = self.a.add({"job": r["job"], "question": "eins"})
+            undo = turn(lambda job: self.a.stop(job.id), where)
+            try:
+                evs = events(self.a, r["job"])
+            finally:
+                undo()
+            self.assertEqual((evs[-1]["type"], evs[-1].get("next")), ("done", True), where)
+            nxt = self.a.poll(r["job"], len(evs))["next"]
+            evs = events(self.a, nxt["job"])
+            self.assertEqual([e["type"] for e in evs], ["returned", "stopped"], where)
+            self.assertEqual(([(x["id"], x["text"]) for x in evs[0]["items"]], evs[1]["why"]), ([(w["id"], "eins")], "user"), where)
+            self.assertTrue(self.a.job.done, where)
+            self.assertEqual(len(self.a.chat(r["conversation"])["turns"]), 2, where)          # nothing asked by itself
+        # asking it fails: back into the field, said before its end (a page that polls sees both with "done")
+        r = self.a.ask({"question": "muse 1"})
+        events(self.a, r["job"], until="think")
+        self.a.add({"job": r["job"], "question": "zwei"})
+        def fail(job):
+            self.a.set_page = lambda *a: (_ for _ in ()).throw(RuntimeError("kaputt"))
+        undo = turn(fail)
+        try:
+            evs = events(self.a, r["job"])
+            nxt = self.a.poll(r["job"], len(evs))["next"]
+            t0 = time.time()
+            while not self.a.poll(nxt["job"], 0)["done"]:
+                self.assertLess(time.time() - t0, 30); time.sleep(0.01)
+        finally:
+            undo(); del self.a.set_page
+        got = self.a.poll(nxt["job"], 0)
+        self.assertEqual([(e["type"], [x["text"] for x in e.get("items") or []]) for e in got["events"]], [("returned", ["zwei"]), ("error", [])])
+        self.assertEqual(got["events"][1]["text"], A.tr("s_interner_fehler_s") % "RuntimeError")
+        r = self.a.ask({"question": "hallo"}); self.assertEqual(events(self.a, r["job"])[-1]["type"], "done")      # the next one can be asked
+        # a new chat on screen while the answer before is saved: the file of the next question stays with it
+        r, ui = self.lookup()
+        fid = self.a.attach("werte.csv", "Konto;Betrag\nDepot;1,00\n".encode())["id"]
+        w = self.a.add({"job": r["job"], "question": "", "files": [fid]})
+        undo = turn(lambda job: self.a.reset(), "_chat_add")
+        try:
+            self.a.page_answer(r["job"], ui["id"], {"route": "#balance"}, {})
+            evs = events(self.a, r["job"])
+        finally:
+            undo()
+        nxt = self.a.poll(r["job"], len(evs))["next"]
+        evs = events(self.a, nxt["job"])
+        self.assertEqual(evs[-1]["type"], "done", evs[-3:])
+        self.assertEqual(self.a.chat(r["conversation"])["turns"][2]["files"], [{"name": "werte.csv"}])
+
+    def test_what_comes_in_has_its_room(self):
+        """What comes into a running answer: at most what a question may hold beside the question itself -- the rest (and all
+        after it, the order stays) is asked next; kept with the result for later questions, also once the result is left out."""
+        job = A.Job()
+        item = lambda i, n: {"id": "w%d" % i, "text": str(i) * n, "at": "", "refs": [], "files": [], "may_note": True, "pasted": False}
+        job.queue = [item(1, 60), item(2, 60), item(3, 5)]
+        ctx, into = {"notice": True, "added_room": 100}, {"content": "{}"}
+        put = self.a._take_added(job, ctx, into, [])
+        self.assertEqual(([x["id"] for x in job.queue], ctx["added_room"], [x["text"] for x in put]), (["w2", "w3"], 38, ["1" * 60]))
+        self.assertEqual(into["content"], "{}\n\n" + A.ADDED % ("1" * 60))
+        self.assertEqual(self.a._take_added(job, ctx, into, []), [])                 # (nothing more fits: it waits for the next question)
+        # the least of where the words came from
+        self.assertEqual([A._least(a, b) for a, b in ((True, "offer"), ("offer", True), (True, False), ("offer", False), (True, True))],
+                         ["offer", "offer", False, False, True])
+        job.queue, ctx = [dict(item(4, 3), may_note="offer")], {"notice": True, "added_room": 100}
+        self.assertEqual((self.a._take_added(job, ctx, {"content": ""}, []), ctx["notice"], job.offer_notes),
+                         ([{"text": "444", "pasted": False, "may": "offer"}], "offer", True))
+        job.queue = [dict(item(5, 3), may_note=False)]
+        self.assertEqual((self.a._take_added(job, ctx, {"content": ""}, []), ctx["notice"]), ([], False))
+        # later questions: a long result goes, what the user wrote with it stays
+        long = json.dumps({"rows": "x" * 600})
+        msgs = [{"role": "tool", "content": long + "\n\n" + A.ADDED % "nur das Privatkonto"}, {"role": "tool", "content": long},
+                {"role": "tool", "content": '{"ok":1}\n\n' + A.ADDED % "kurz"}]
+        self.assertEqual([m["content"] for m in A._earlier(msgs)],
+                         [A.EARLIER_RESULT + "\n\n" + A.ADDED % "nur das Privatkonto", A.EARLIER_RESULT, msgs[2]["content"]])
+
+    def test_random_meanwhile(self):
+        import fixtures as F
+        for seed in F.fuzz_seeds("Nachrichten während einer Antwort", fixed_default=6):
+            with self.subTest(seed=seed):
+                import random
+                check_meanwhile(self, self.a, random.Random(seed))
+
+
 class QuickModel(_Assist):
     """A second model only for "Kurz erklären" (right click), chosen under Settings -> Assistant among the models loaded that
     answer and fit beside the chat's in this Mac's memory -- "" from the factory: the chat's model explains, as before. It runs
@@ -7917,7 +8258,7 @@ class Http(_Assist):
                                ("/api/assistant/runtime/install", {}), ("/api/assistant/runtime/remove", {}), ("/api/assistant/model/files", {"repo": "a/b"}),
                                ("/api/assistant/model/download", {"id": "qwen3.8-27b"}), ("/api/assistant/model/delete", {"id": "qwen3.6-35b-a3b"}),
                                ("/api/assistant/model/cancel", {}), ("/api/assistant/server", {"action": "stop"}), ("/api/assistant/ask", {"question": "x"}),
-                               ("/api/assistant/stop", {}), ("/api/assistant/reset", {}), ("/api/assistant/undo", {"id": "x"}), ("/api/assistant/confirm", {"job": "x", "id": "y", "ok": True})):
+                               ("/api/assistant/add", {"job": "x", "question": "x"}), ("/api/assistant/stop", {}), ("/api/assistant/reset", {}), ("/api/assistant/undo", {"id": "x"}), ("/api/assistant/confirm", {"job": "x", "id": "y", "ok": True})):
                 self.assertEqual(self.call(path, body)[0], 403, path)
             code, st = self.call("/api/assistant/status")
             self.assertEqual(st, {"settings": {"enabled": False}, "local": False, "remote_off": True})
@@ -7927,6 +8268,31 @@ class Http(_Assist):
         s = self.a.settings()
         self.assertEqual((s["enabled"], s["rights"]["enter_values"]), (True, True))
         self.assertIn("qwen3.6-35b-a3b", self.a.ai.models())
+
+    def test_written_while_it_answers(self):
+        """A message written while the answer runs: signed in, with the page's token; from another device that may ask (the
+        right "remote") without Face ID, like a question -- remembered from as a question from there would be."""
+        code, r = self.call("/api/assistant/ask", {"question": "slow"})
+        events(self.a, r["job"], until="delta")
+        code, w = self.call("/api/assistant/add", {"job": r["job"], "question": "und noch"})
+        self.assertEqual((code, w["job"]), (200, r["job"]))
+        code, p = self.call("/api/assistant/poll?job=%s&after=999999" % r["job"])
+        self.assertEqual([x["text"] for x in p["waiting"]], ["und noch"])
+        csrf, self.csrf = self.csrf, "wrong"
+        self.assertEqual(self.call("/api/assistant/add", {"job": r["job"], "question": "x"})[0], 403)
+        self.csrf = csrf
+        for read_only, note in ((True, False), (False, False)):          # (signed in with the password there: it may only look -- an added iPhone's: "offer", as for ask)
+            cfg = copy.deepcopy(self.app.config); cfg["ui"]["remote_read_only"] = read_only
+            cfg.setdefault("assistant", {}).setdefault("rights", {})["remote"] = True; self.app.save_config(cfg)
+            self.remote()
+            try:
+                code, w = self.call("/api/assistant/add", {"job": r["job"], "question": "vom iPhone"})
+            finally:
+                self.remote(False)
+            self.assertEqual((code, self.a.job.queue[-1]["may_note"]), (200, note), w)
+        self.call("/api/assistant/stop", {"job": r["job"]})
+        evs = events(self.a, r["job"])
+        self.assertEqual([x["text"] for x in evs[-1]["items"]], ["und noch", "vom iPhone", "vom iPhone"])
 
     def test_load_of_the_models_only_at_the_mac(self):
         """The chart "Auslastung": what the running models take of the Mac -- only at the Mac, measured only when asked."""
@@ -8975,6 +9341,108 @@ class Browser(unittest.TestCase):
                 check(pg.evaluate("window._said"), box)
                 self.assertEqual(errors, [])
                 b.close()
+        finally:
+            L._open = orig
+            if os.path.exists(slow):
+                os.remove(slow)
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            with app.rebuild_cv:
+                app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_written_while_it_answers(self):
+        """Written while the answer runs (as in Claude): the field stays open -- with text in it the button sends (↑), ■ only with
+        an empty field; it waits under the answer ("Wartet", "Bearbeiten" back into the field), stands inside the answer where
+        Kontor took it in, or is asked next once the answer is over (followed like a question of its own); stopped, it comes back
+        into the field -- in Chrome and in the Safari engine."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-aswait-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        a = app.assistant
+        slow = os.path.join(os.path.dirname(a.ai.runtime()["path"]), "slowstart")
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+
+        def until(pg, js, seconds=20.0):
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                if pg.evaluate(js):
+                    return True
+                pg.wait_for_timeout(50)
+            self.fail("not reached: " + js)
+        tok = "(AS.msgs.length ? AS.msgs[AS.msgs.length - 1].tok || 0 : 0)"
+        go = "(b => [b.textContent, b.classList.contains('stop'), b.title])(document.querySelector('#as-go'))"
+        try:
+            with sync_playwright() as p:
+                missing = []
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        missing.append(engine)
+                        continue
+                    pg = b.new_page(viewport={"width": 1440, "height": 900})
+                    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); T.wait_shell(pg)
+                    pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                    # while the model starts: taken in with the question, shown inside the answer
+                    t0 = time.time()
+                    while not (a.ai.state == "ready" and a._priming is None) and time.time() - t0 < 20:
+                        time.sleep(0.05)
+                    a.stop_all(); pg.evaluate("asLoad()"); until(pg, "((AS.st || {}).server || {}).state === 'stopped'")
+                    with open(slow, "w") as f:
+                        f.write("4")
+                    pg.fill("#as-in", "muse 1"); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job")
+                    self.assertEqual(pg.evaluate(go)[:2], ["■", True], engine)
+                    pg.fill("#as-in", "und dazu noch")
+                    self.assertEqual(pg.evaluate(go), ["↑", False, pg.evaluate("t('ki_nachreichen')")], engine)
+                    pg.keyboard.press("Enter")
+                    self.assertEqual((pg.input_value("#as-in"), pg.evaluate(go)[:2]), ("", ["■", True]), engine)
+                    pg.wait_for_selector(".as-wait .as-b")
+                    self.assertEqual((pg.inner_text(".as-wait .as-b"), pg.inner_text(".as-wait-l span")), ("und dazu noch", "Wartet"))
+                    until(pg, "(e => !!e && e.textContent === 'und dazu noch')(document.querySelector('#as-body .as-msg:last-child .as-mid .as-b'))", 30)
+                    self.assertIsNone(pg.query_selector(".as-wait"), engine)
+                    os.remove(slow)
+                    until(pg, "!AS.busy", 30)
+                    # no lookup came: asked next once the answer is over -- one taken back into the field first
+                    pg.fill("#as-in", "muse 3"); pg.keyboard.press("Enter"); until(pg, "AS.busy && !!AS.job && %s > 3" % tok)
+                    first = pg.evaluate("AS.job")
+                    pg.fill("#as-in", "Frage zwei"); pg.keyboard.press("Enter")
+                    pg.fill("#as-in", "Tippfehler"); pg.keyboard.press("Enter")
+                    until(pg, "document.querySelectorAll('.as-wait').length === 2 && AS.wait.every(w => w.id)")
+                    pg.locator(".as-wait .as-wait-x").nth(1).click()
+                    until(pg, "document.querySelectorAll('.as-wait').length === 1")
+                    self.assertEqual(pg.input_value("#as-in"), "Tippfehler", engine)
+                    pg.fill("#as-in", ""); pg.evaluate("document.querySelector('#as-in').dispatchEvent(new Event('input'))")
+                    self.assertEqual(pg.evaluate(go)[:2], ["■", True], engine)
+                    until(pg, "AS.job !== %s && AS.msgs.length === 6" % json.dumps(first), 30)          # followed: the question asked next (maybe answered already)
+                    self.assertEqual(pg.evaluate("[AS.msgs[4].role, AS.msgs[4].text, document.querySelectorAll('.as-wait').length]"), ["user", "Frage zwei", 0], engine)
+                    until(pg, "!AS.busy", 30)
+                    self.assertEqual(pg.evaluate("asText(AS.msgs[5])"), "Antwort: Frage zwei", engine)
+                    # stopped: back into the field
+                    pg.fill("#as-in", "slow"); pg.keyboard.press("Enter"); until(pg, "AS.busy && %s > 3" % tok)
+                    pg.fill("#as-in", "zurück bitte"); pg.keyboard.press("Enter")
+                    until(pg, "AS.wait.length === 1 && !!AS.wait[0].id")
+                    pg.click("#as-go")                                    # (the field empty: ■)
+                    until(pg, "!AS.busy", 20)
+                    until(pg, "document.querySelector('#as-in').value === 'zurück bitte' && !document.querySelector('.as-wait')")
+                    self.assertEqual(pg.evaluate(go)[:2], ["↑", False], engine)
+                    self.assertEqual(errors, [], engine)
+                    b.close()
+                if missing:
+                    self.skipTest("playwright fehlt" if "chromium" in missing else "WebKit nicht installiert")
         finally:
             L._open = orig
             if os.path.exists(slow):
