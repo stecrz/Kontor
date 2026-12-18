@@ -2065,6 +2065,11 @@ const ovEmpty = txt => ({svg: `<div class="ov-empty muted small">${esc(txt)}</di
 // investments, the other debts -- what it is worth and how it changed over the twelve months of the bridge: money that went in or
 // out (contributions, purchases, saving, repayment) and the change in value without any money moving. A block with a balance
 // only carried backwards (no known one at the start): its change unknown, not estimated
+// the accounts of a block as the balance sheet shows them (bilAccs): accounts combined as one -- in the block with all of them,
+// else each of those in it
+const ovShown = (D, rs) => { const ids = new Set(rs.map(r => r.id));
+  return [...new Set(rs.map(r => r.role))].flatMap(role => bilAccs(D, role)).flatMap(x => !x.merged ? (ids.has(x.id) ? [x] : [])
+    : x.members.every(y => ids.has(y.id)) ? [x] : x.members.filter(y => ids.has(y.id))); };
 function ovBuild(D) {
   const ms = cfDone(D).slice(-13); if (ms.length < 2) return ovEmpty(t('noch_zu_wenig_monate'));
   const b = ms[0], k = ms[ms.length - 1], span = ms.slice(1);
@@ -2091,7 +2096,7 @@ function ovBuild(D) {
     const sub = x.id === 'debt' ? (unk || Math.abs(x.chg) < 0.5 ? '' : t(x.chg > 0 ? 'ov_b_getilgt' : 'ov_b_neu', F0(Math.abs(x.chg))))
       : unk ? '' : `${t('ov_b_fluss')} ${sg(x.flow)} · ${t('ov_b_wert')} ${sg(x.w)}`;
     // the tooltip: each account now and its change, the two parts, what is not known
-    const lines = x.rs.filter(r => Math.abs(at(r, k)) >= 0.5 || Math.abs(at(r, b)) >= 0.5).sort((p, q) => Math.abs(at(q, k)) - Math.abs(at(p, k)));
+    const lines = ovShown(D, x.rs).filter(r => Math.abs(at(r, k)) >= 0.5 || Math.abs(at(r, b)) >= 0.5).sort((p, q) => Math.abs(at(q, k)) - Math.abs(at(p, k)));
     const tip = cfTip(`<div class="cf-tip-h">${esc(name)} · ${esc(per)}</div>`
       + lines.slice(0, 8).map(r => cfTipRow('none', r.name, F0(at(r, k)) + ' €', known(r) ? (Math.abs(at(r, k) - at(r, b)) >= 0.5 ? {cls: '', txt: esc(sg(at(r, k) - at(r, b)))} : null) : {cls: '', txt: esc(t('vor_0_unbekannt', ML(r.projected_before)))})).join('')
       + (lines.length > 8 ? `<div class="cf-tip-note">${esc(t('cf_uebrige', lines.length - 8))}</div>` : '')
@@ -7253,7 +7258,7 @@ function umsColState() {
 }
 function umsColSave(st) { try { LS.set('kontor.umsCols', JSON.stringify({v: 2, ...(st.on ? {on: st.on} : {}), ...(Object.keys(st.w).length ? {w: st.w, ...(st.over > 1 ? {over: st.over} : {})} : {})})); } catch (x) { /* storage blocked */ } }
 const umsColChosen = (c, st = umsColState()) => !!c.must || (st.on ? st.on.includes(c.k) : !(c.off || (c.narrow && umsNarrow())));
-const umsOneAcc = f => !!(f.account && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);
+const umsOneAcc = f => !!(f.account && !umsMembers(f) && !(S.DATA.accounts.find(k => k.uuid === f.account) || {}).group);          // (accounts combined: which of them, in the column)
 // the columns shown now: chosen, and of use here (the balance only for one account in the order of time, the account not while one is chosen)
 const umsColsShown = (f = S.uf) => { const st = umsColState(); return UMS_COLS.filter(c => umsColChosen(c, st) && (c.k !== 'balance' || (UMS.balance_column && !umsNarrow())) && (c.k !== 'account' || !umsOneAcc(f))); };
 const umsBalBelow = () => !!UMS.balance_column && umsNarrow() && umsColChosen(UMS_COL.balance);          // chosen, on a narrow screen: below the amount
@@ -7556,8 +7561,8 @@ function uaBind(sp) {
 const UC = {key: '', ref: null, data: null, geo: null, ro: null};
 const ucOn = () => { try { return LS.get('kontor.umsChart') !== 'off'; } catch (e) { return true; } };
 function umsScope(f = S.uf) {
-  const leaves = umsLeaves(f), acc = (S.DATA.accounts || []).find(k => k.uuid === f.account);
-  return !acc ? leaves : !acc.group ? [acc] : leaves.filter(k => k.path.startsWith(acc.path + ' / '));
+  const leaves = umsLeaves(f), acc = (S.DATA.accounts || []).find(k => k.uuid === f.account), mine = umsMembers(f);
+  return mine ? leaves.filter(k => mine.has(k.uuid)) : !acc ? leaves : !acc.group ? [acc] : leaves.filter(k => k.path.startsWith(acc.path + ' / '));
 }
 const ufRange = f => f.year && !f.date_from && !f.date_to ? kzYear(f.year) : [f.date_from || '', f.date_to || ''];
 async function loadUmsChart() {
@@ -7708,8 +7713,29 @@ function ufKatValue(f) {
   const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? CP(f.kats[0]) : tn('uf_n_kats', n);
   return f.uncategorized_flag ? (kats ? kats + ' · ' + t('ohne_kategorie_2') : t('uf_nur_ohne_kat')) : kats || t('uf_alle_kats_k');
 }
+// accounts combined (Konten & Regeln → Konten) as the balance sheet shows them (bilAccs: its name), of the area chosen or of
+// all: the account menu of Umsätze & Belege offers each as one -- [{value: 'm:<id>,<id>', name, members: [id]}]
+function umsCombos(entity) {
+  const out = [];
+  for (const [a, D] of Object.entries(S.DATA.areas || {})) {
+    if (entity && a !== entity || !D || D.error || !D.balance) continue;
+    for (const role of [...new Set((D.balance.merged || []).map(m => m.role))])
+      for (const x of bilAccs(D, role)) if (x.merged) out.push({value: 'm:' + x.members.map(y => y.id).join(','), name: x.name, members: x.members.map(y => y.id)});
+  }
+  return out;
+}
+const umsMembers = f => String(f.account || '').startsWith('m:') ? new Set(f.account.slice(2).split(',')) : null;
 function ufBar(f) {
   const konten = S.DATA.accounts.filter(k => !k.group && (!f.entity || k.path.startsWith(BN(f.entity)))), [from, to] = ufRange(f);
+  // a combination in the place of its first account (MoneyMoney's order); one of its accounts chosen in the list on the left:
+  // that one (as a group chosen there); a combination no longer there: its accounts' names
+  const cmb = umsCombos(f.entity), inC = new Map(), seen = new Set(), opt = (v, n, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(n)}</option>`;
+  cmb.forEach(c => c.members.forEach(u => inC.set(u, c)));
+  const mine = umsMembers(f), gone = mine && !cmb.some(c => c.value === f.account)
+    ? opt(f.account, (S.DATA.accounts || []).filter(k => mine.has(k.uuid)).map(k => k.name).join(' + ') || '–', true) : '';
+  const kOpts = gone + (S.DATA.accounts || []).filter(k => k.uuid === f.account && (k.group || inC.has(k.uuid))).map(k => opt(k.uuid, k.name, true)).join('')
+    + konten.map(k => { const c = inC.get(k.uuid); if (!c) return opt(k.uuid, k.name, f.account === k.uuid);
+      if (seen.has(c.value)) return ''; seen.add(c.value); return opt(c.value, c.name, f.account === c.value); }).join('');
   const yOn = y => { const [a, b] = kzYear(y); return from === a && to === b; };
   const period = fpop('uf-f-period', 'data-ex="transactions.period"', t('kz_zeitraum'), kzPeriodValue({from, to}), 'ums_zeitraum',
     `<div class="uf-years">${[''].concat(UMS.years || []).map(y => `<button data-y="${y}" class="${yOn(y) ? 'on' : ''}" aria-pressed="${yOn(y)}">${y || t('alle')}</button>`).join('')}</div>
@@ -7723,7 +7749,7 @@ function ufBar(f) {
     <label class="switch"><input type="checkbox" id="uf-ok" ${f.uncategorized_flag ? 'checked' : ''}><i></i>${t('uf_nur_ohne_kat')}</label>`, !!(f.kats || f.uncategorized_flag));
   const menu = (id, all, opts, val, name) => `<label class="fsel ${id}-w${val ? ' set' : ''}"><select id="${id}" aria-label="${esc(name)}" title="${esc(name)}"><option value="">${all}</option>${opts}</select></label>`;
   return `<div class="toolbar uf-fb">${uaShowBtn()}${menu('uf-ent', t('alle_bereiche'), Object.keys(S.DATA.areas).map(k => `<option value="${esc(k)}" ${f.entity === k ? 'selected' : ''}>${esc(BN(k))}</option>`).join(''), f.entity, t('bereich'))}
-    ${menu('uf-konto', t('uf_alle_konten'), (S.DATA.accounts || []).filter(k => k.group && k.uuid === f.account).map(k => `<option value="${k.uuid}" selected>${esc(k.name)}</option>`).join('') + konten.map(k => `<option value="${k.uuid}" ${f.account === k.uuid ? 'selected' : ''}>${esc(k.name)}</option>`).join(''), f.account, t('konto_2'))}
+    ${menu('uf-konto', t('uf_alle_konten'), kOpts, f.account, t('konto_2'))}
     ${period}${kats}${amtPop('uf', 'data-ex="transactions.amount"', 'ums_betrag', ufAmt(f), true)}
     <button id="uf-ob" class="uf-tog${f.ohne_beleg || f.mit_beleg ? ' on' : ''}" aria-pressed="${!!(f.ohne_beleg || f.mit_beleg)}" title="${esc(t(f.ohne_beleg ? 'uf_ohne_beleg_on_tip' : f.mit_beleg ? 'uf_mit_beleg_tip' : 'uf_ohne_beleg_tip'))}">${t(f.mit_beleg ? 'mit_beleg_2' : 'ohne_beleg_2')}</button>
     <span class="uf-search"><svg class="uf-q-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2 14 14"/></svg><input type="search" id="uf-q" data-find placeholder="${t('uf_suchen')}" title="${esc(t('suche_name_zweck_kategorie_betrag'))}" value="${esc(f.q)}"></span></div>`;

@@ -4641,10 +4641,7 @@ def filter_transactions(app: "App", q: dict):
         only = {i for k in (keys if isinstance(keys, list) else []) if isinstance(k, str) for m in months for i in ((rows.get(k) or {}).get(m) or [])}
     lo, hi = categorize.amount_bound(q.get("min")), categorize.amount_bound(q.get("max"))
     way = q.get("direction") if q.get("direction") in ("in", "out") else ""
-    accs = None
-    if q.get("account"):                               # an account, or a group of them (the account list): all accounts below it
-        a = app.ledger.accounts.get(q["account"]) if app.ledger is not None else None
-        accs = {x.uuid for x in app.ledger.descendants(a.uuid)} if a is not None and a.group else {q["account"]}
+    accs = filter_accounts(app, str(q["account"])) if q.get("account") else None
     out = []
     for t in ums:
         if only is not None and t["id"] not in only:
@@ -4945,26 +4942,44 @@ def balance_curve(app: "App", uuids: List[str], frm: str = "", to: str = "", tod
     return out
 
 
-def running_balances(app: "App", uuid: str) -> Optional[Dict[int, float]]:
+MERGED_MAX = 50          # accounts one filter of combined accounts may name (Konten & Regeln never combines so many)
+
+
+def filter_accounts(app: "App", ref: str) -> Set[str]:
+    """The accounts a filter of Umsätze & Belege names: an account; a group of them (the account list): all accounts below it;
+    accounts combined ("m:<id>,<id>,...": the filter's account menu, a combination as the balance sheet shows it -- Konten &
+    Regeln -> Konten). Ids that are no account match nothing; more than MERGED_MAX: none."""
+    if ref.startswith("m:"):
+        us = {u.strip() for u in ref[2:].split(",") if u.strip()}
+        return us if len(us) <= MERGED_MAX else set()
+    a = app.ledger.accounts.get(ref) if app.ledger is not None else None
+    return {x.uuid for x in app.ledger.descendants(a.uuid)} if a is not None and a.group else {ref}
+
+
+def running_balances(app: "App", ref: str) -> Optional[Dict[int, float]]:
     """An account's balance after each of its booked transactions (id -> balance), as MoneyMoney shows it beside them: from
     today's balance backwards over the bookings, newest first and within a day by id -- as the balance sheet's history from
-    bookings (Ledger.month_end_balances), to the cent. None: no such account, a group, a depot, or an account whose history
-    comes from balances (its bookings do not make up its balance) -- then no balance is shown, never one estimated."""
+    bookings (Ledger.month_end_balances), to the cent. Accounts combined ("m:<id>,<id>", filter_accounts): their balance
+    together, from the sum of today's balances backwards over all their bookings (a move between them changes nothing).
+    None: no such account, a group, a depot, an account whose history comes from balances (its bookings do not make up its
+    balance), accounts in more than one currency -- then no balance is shown, never one estimated."""
     led = app.ledger
-    acc = led.accounts.get(uuid) if led is not None else None
-    if acc is None or acc.group or acc.portfolio:
+    us = sorted(filter_accounts(app, ref)) if ref.startswith("m:") else [ref]
+    accs = [led.accounts.get(u) for u in us] if led is not None else []
+    if not accs or any(a is None or a.group or a.portfolio for a in accs) or len({(a.currency or "EUR").upper() for a in accs}) > 1:
         return None
-    if from_balances(app, uuid):
+    if any(from_balances(app, u) for u in us):
         return None
+    now = tuple(a.balance for a in accs)
     hit = getattr(app, "_running", None)
-    if hit and hit[0] is led and hit[1] == uuid and hit[2] == acc.balance:
+    if hit and hit[0] is led and hit[1] == us and hit[2] == now:
         return hit[3]
     out: Dict[int, float] = {}
-    bal = round(acc.balance, 2)
-    for t in sorted(led.transactions(uuid), key=lambda t: (t.booking_date, t.id), reverse=True):
+    bal = round(sum(round(a.balance, 2) for a in accs), 2)
+    for t in sorted((t for u in us for t in led.transactions(u)), key=lambda t: (t.booking_date, t.id), reverse=True):
         out[t.id] = bal
         bal = round(bal - t.amount, 2)
-    app._running = (led, uuid, acc.balance, out)
+    app._running = (led, us, now, out)
     return out
 
 

@@ -110,7 +110,8 @@ blocks. The small line below starts with the block's **value** (balance at the e
 and then tells how the change splits: "Geldfluss" = money that went in or out (contributions, purchases, saving,
 repayment: the change minus the change in value, both in whole euros – the two parts add up to the change) and "Wert" = changes in value without money moving (the cash flow's
 Wertänderungen of its accounts). The debt block names instead what was repaid or newly borrowed.
-Hover box: block and period; each account (up to eight, largest first) with its value at the end and its change (or "vor …
+Hover box: block and period; each account (accounts combined under Konten & Regeln → Konten as one, named as in the balance
+sheet, with their sum – each alone where only some of them are in the block; up to eight, largest first) with its value at the end and its change (or "vor …
 unbekannt"); "Übrige (n)" for the rest; then Geldfluss, Wert and "= Veränderung", and a note. "unbekannt": for an account of the
 block no balance is known at the start (only carried backwards from a later month) – the change cannot be read, nothing is
 estimated.

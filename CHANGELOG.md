@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.230 (2026-12-18 03:23)
+- Umsätze & Belege: die Kontoauswahl im Filter zeigt zusammengefasste Konten als eines – mit den Umsätzen aller und dem gemeinsamen Saldo; die Kontenliste links bleibt wie in MoneyMoney
+- Übersicht: zusammengefasste Konten im Infofenster der Vermögensblöcke als eines
+
 ## 3.18.229 (2026-12-18 03:04)
 - Buchungsregeln: im Seitenfenster „… gebucht“ oben „In Umsätze & Belege öffnen“ – genau diese Buchungen als Filter
 

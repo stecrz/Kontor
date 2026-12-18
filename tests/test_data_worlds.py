@@ -247,6 +247,7 @@ def check_figures(t, run):
             t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (at, now))
         check_merged(t, w, area, at)
         check_merged_cashflow(t, area, at)
+        check_merged_transactions(t, app, area, at)
         check_merged_no_history(t, run, area, at)
         out = (area.get("balance") or {}).get("outside") or []
         for r in out:
@@ -323,6 +324,26 @@ def check_merged_cashflow(t, area, at):
     for (name, r), i in seen.items():
         lines.setdefault(i, set()).add(name)
     t.assertTrue(all(len(v) == 1 for v in lines.values()), "%s: one line in two sections" % at)
+
+
+def check_merged_transactions(t, app, area, at):
+    """Accounts combined in the account menu of Umsätze & Belege ("m:<id>,<id>", as the balance sheet shows them): the bookings
+    of all of them; their balance together after each booking -- where each of them has one and all in one currency --, from
+    the sum of today's balances backwards over all their bookings, to the cent."""
+    L = app.ledger.accounts
+    for m in (area.get("balance") or {}).get("merged") or []:
+        ref = "m:" + ",".join(m["members"])
+        hits = service.filter_transactions(app, {"account": ref})[0]
+        each = [x["id"] for u in m["members"] for x in service.filter_transactions(app, {"account": u})[0]]
+        t.assertEqual(sorted(x["id"] for x in hits), sorted(each), "%s %s: bookings" % (at, m["id"]))
+        run = service.running_balances(app, ref)
+        one = all(service.running_balances(app, u) is not None for u in m["members"]) and len({(L[u].currency or "EUR").upper() for u in m["members"]}) == 1
+        t.assertEqual(run is not None, one, "%s %s: balance column" % (at, m["id"]))
+        txs = sorted((x for u in m["members"] for x in app.ledger.transactions(u)), key=lambda x: (x.booking_date, x.id), reverse=True)
+        if run and txs:
+            t.assertAlmostEqual(run[txs[0].id], round(sum(round(L[u].balance, 2) for u in m["members"]), 2), 2, "%s %s: today" % (at, m["id"]))
+            for a, b in zip(txs, txs[1:]):
+                t.assertAlmostEqual(run[b.id], round(run[a.id] - a.amount, 2), 2, "%s %s: after %s" % (at, m["id"], a.id))
 
 
 def check_merged_no_history(t, run, area, at):

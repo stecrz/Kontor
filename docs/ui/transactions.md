@@ -18,7 +18,9 @@ the column Saldo or the chart. Width, whether it is hidden and whether its balan
 
 ## transactions.filters — Filter
 All filters work together; what is set stands out (tinted). One row: Bereich (one area or all; the choice in the menu is kept on this device – an area set by a figure clicked elsewhere is not), Konto (accounts of the chosen
-area; a group chosen in the account list stands in it too – only while the account list beside is hidden), Zeitraum, Kategorien
+area; accounts combined under Konten & Regeln → Konten as one entry, named as in the balance sheet, in the place of their first
+account – chosen: the bookings of all of them; a group or one of the combined accounts chosen in the account list stands in it
+too – only while the account list beside is hidden), Zeitraum, Kategorien
 and Betrag (pop-up buttons, below), "Ohne Beleg" (a click: only those with no receipt linked; a second: "Mit Beleg", only those with one; a third: all again), then the search in the room left – where less is left, in a
 line of its own as wide as the filters (iPhone: the search on top). Search (every word must fit: name, the whole
 purpose, Umsatzart (booking text), MoneyMoney's comment, category, account name, the other side's IBAN and BIC, mandate reference, creditor
@@ -118,8 +120,9 @@ of receipts as a whole number; while it is made the button turns, then shows a t
 
 ## transactions.columns — Spalten
 Which columns the list shows, kept on this device: Datum, Name and Betrag always (ticked, fixed); the others as ticked – Wertstellung,
-Bereich, Konto, Verwendungszweck, Umsatzart, Referenz, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account; on a narrow
-screen below the amount), Kategorie, Beleg. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
+Bereich, Konto, Verwendungszweck, Umsatzart, Referenz, IBAN Gegenpartei, Kommentar, Saldo (shown only for one account, or accounts combined chosen in the menu – then their balance together: the sum of today's
+balances less every booked transaction of any of them after it, a move between them changes nothing; none when one of them has
+none or they are in different currencies; on a narrow screen below the amount), Kategorie, Beleg. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
 Kommentar and Saldo; on a narrow screen also without Konto and Verwendungszweck. Every column in one size; the name bold. "Standard wiederherstellen" = those columns and the standard widths again. Widths: each column takes
 its share of the room (as dragged at the right edge of its heading – wider: the columns after it give way down to their least
 width, beyond that the table grows wider than its room; narrower: first the table down to its room, then the next column takes

@@ -4223,6 +4223,50 @@ class AppTests(_AppBase):
         self.app.config.setdefault("balance", {}).setdefault("history_source", {})[giro + " | Hausbank Giro"] = "balances"
         self.assertFalse(rows("account=" + giro)["balance_column"])
 
+    def test_merged_accounts_in_transactions(self):
+        """Accounts combined, as the account menu of Umsätze & Belege offers them ("m:<id>,<id>"): the bookings of all of them,
+        their balance together after each booking (from the sum of today's balances backwards over all their bookings, to the
+        cent; a move between them changes nothing), whatever the order of the ids; with a depot, an unknown id or a history from
+        balances: no balance, never an estimate; an id that is no account matches nothing, more than MERGED_MAX: nothing. The
+        workbook: the same balances."""
+        import service as MS
+        self.login(); self.run_and_wait()
+        giro, tr = F.uid("priv.giro"), F.uid("priv.tr")
+        MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 16), -250.0, "Broker", "Übertrag"),
+                                    F.tx("priv.tr", date(2026, 11, 16), 250.0, "Hausbank", "Übertrag"),
+                                    F.tx("priv.tr", date(2026, 11, 20), -4.99, "Kiosk", "Zeitung", booked=False)]
+        self.app.do_run(True, False, full=True); self.wait_report()
+        rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]
+        ids = lambda q: sorted(x["id"] for x in rows(q)["transactions"])
+        both = rows("account=m:%s,%s" % (giro, tr))
+        txs = both["transactions"]
+        self.assertEqual(sorted(x["id"] for x in txs), sorted(ids("account=" + giro) + ids("account=" + tr)))
+        self.assertTrue(both["balance_column"])
+        L = self.app.ledger.accounts
+        booked = [x for x in txs if x["booked_count"]]
+        self.assertEqual(booked[0]["balance_after"], round(L[giro].balance + L[tr].balance, 2))      # the newest: both today
+        for a, b in zip(booked, booked[1:]):
+            self.assertEqual(b["balance_after"], round(a["balance_after"] - a["amount"], 2))          # each: the one after it less its amount
+        self.assertEqual([x["balance_after"] for x in txs if not x["booked_count"]], [None])         # pending: none
+        move = [x["balance_after"] for x in booked if x["date"] == "2026-11-16" and x["purpose"] == "Übertrag"]
+        self.assertEqual(len(move), 2); self.assertEqual(abs(move[0] - move[1]), 250.0)               # (between the two: one up, one back)
+        self.assertEqual([(x["id"], x["balance_after"]) for x in rows("account=m:%s,%s" % (tr, giro))["transactions"]],
+                         [(x["id"], x["balance_after"]) for x in txs])
+        self.assertEqual(rows("account=m:%s,%s&q=zeitung" % (giro, tr))["hits"], 1)
+        # a depot, an id that is no account: no balance (the bookings of the others all the same)
+        self.assertFalse(rows("account=m:%s,%s" % (giro, F.uid("priv.depot")))["balance_column"])
+        odd = rows("account=m:kaputt,%s" % giro)
+        self.assertEqual((sorted(x["id"] for x in odd["transactions"]), odd["balance_column"]), (ids("account=" + giro), False))
+        self.assertEqual(rows("account=m:")["hits"], 0)
+        self.assertEqual(rows("account=m:" + ",".join([giro] + ["x%d" % i for i in range(MS.MERGED_MAX)]))["hits"], 0)
+        # the workbook: the same balances
+        sh = MS.export_sheets(self.app, "transactions", None, "months", None, {"account": "m:%s,%s" % (giro, tr), "cols": "date,amount,balance"})[0]
+        self.assertEqual(sh.header[-1], "Saldo")
+        self.assertEqual([r[2] for r in sh.rows], [x.get("balance_after") for x in txs])
+        # a history from balances: none
+        self.app.config.setdefault("balance", {}).setdefault("history_source", {})[tr + " | Broker Giro"] = "balances"
+        self.assertFalse(rows("account=m:%s,%s" % (giro, tr))["balance_column"])
+
     def test_pending_above_the_booked_of_its_day(self):
         """Newest first, a pending transaction stands above the booked ones of its day -- also when MoneyMoney read it before them
         (a lower id): it is booked later, and MoneyMoney gives no time of day; oldest first: below them. Within the booked ones of
@@ -16224,6 +16268,63 @@ class MergedAccountsBrowserTest(unittest.TestCase):
                 self.assertEqual(len([x for x in opts if "Beide Stakes" in x[1]]), 1)
                 self.assertFalse([x for x in opts if x[1].startswith("Beteiligung an ")])
                 self.assertIn(next(x for x in opts if "Beide Stakes" in x[1])[0], (ga, gb))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+
+    def test_transactions_and_overview(self):
+        """Umsätze & Belege: the list on the left stays as in MoneyMoney (each account); the account menu offers the combination
+        once, in the place of its first account, named as in the balance sheet -- chosen: the bookings of all of them, the
+        account column, their balance together; an account of it chosen on the left: that one in the menu. Übersicht: the hover
+        box of a block names the combination once, with the sum of its accounts."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-mrg-tx-")
+        store = new_store(d); cfg = config_for_test(os.path.join(d, "Belege"))
+        giro, tr, ga, gb = F.uid("priv.giro"), F.uid("priv.tr"), F.uid("priv.bet.ga"), F.uid("priv.bet.gb")
+        cfg["balance"]["merged"] = [{"id": "mg", "name": "Girokonto", "accounts": [giro + " | Hausbank Giro", tr + " | Broker Giro"]},
+                                    {"id": "mb", "name": "Beide Stakes", "accounts": [ga + " | x", gb + " | y"]}]
+        store.save("config.json", cfg); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 390, "height": 844}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-konto"); quiet(pg)
+                opts = pg.eval_on_selector("#uf-konto", "s => [...s.options].map(o => [o.value, o.textContent])")
+                names = [x[1] for x in opts]
+                self.assertEqual(names.count("Girokonto"), 1); self.assertNotIn("Hausbank Giro", names); self.assertNotIn("Broker Giro", names)
+                self.assertEqual(names.count("Beide Stakes"), 1); self.assertNotIn("Beteiligung an Alpha GbR", names)
+                m = next(v for v, n in opts if n == "Girokonto")
+                self.assertEqual(sorted(m[2:].split(",")), sorted([giro, tr]))
+                pg.select_option("#uf-konto", m); until(pg, "S.uf.account === %r" % m); quiet(pg)
+                self.assertEqual(set(pg.evaluate("UMS.transactions.map(u => u.account)")), {giro, tr})
+                self.assertTrue(pg.evaluate("UMS.balance_column"))
+                first = pg.evaluate("UMS.transactions.find(x => x.booked_count).balance_after")
+                self.assertAlmostEqual(first, round(app.ledger.accounts[giro].balance + app.ledger.accounts[tr].balance, 2), places=2)
+                self.assertFalse(pg.evaluate("umsOneAcc(S.uf)"))                                             # the account column: which of them
+                self.assertEqual(pg.evaluate("umsScope().map(k => k.uuid).sort()"), sorted([giro, tr]))      # the chart: both
+                # an account of it chosen on the left (Mac): that one in the menu
+                pg.evaluate("S.uf.account = %r; route()" % giro); quiet(pg)
+                self.assertEqual(pg.input_value("#uf-konto"), giro)
+                self.assertEqual([o for o in pg.eval_on_selector("#uf-konto", "s => [...s.options].map(o => o.textContent)") if o == "Hausbank Giro"], ["Hausbank Giro"])
+                # Übersicht: the stakes as one in the hover box of their block
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                pg.evaluate("S.area = %r; location.hash = '#overview'" % F.uid("priv")); pg.wait_for_selector("[data-ex='overview.build.bet']"); quiet(pg)
+                tip = pg.evaluate("CF.tips[+document.querySelector(\"[data-ex='overview.build.bet']\").dataset.cftip]")
+                self.assertIn("Beide Stakes", tip); self.assertNotIn("Alpha GbR", tip); self.assertNotIn("Beta GbR", tip)
                 self.assertEqual(errors, [])
                 b.close()
         finally:
