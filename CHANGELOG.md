@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.231 (2026-12-18 03:35)
+- Buchungsregeln: Kontenspiegel zuklappbar wie Darlehen und Gegenbuchungen, mit Kategorie
+
 ## 3.18.230 (2026-12-18 03:23)
 - Umsätze & Belege: die Kontoauswahl im Filter zeigt zusammengefasste Konten als eines – mit den Umsätzen aller und dem gemeinsamen Saldo; die Kontenliste links bleibt wie in MoneyMoney
 - Übersicht: zusammengefasste Konten im Infofenster der Vermögensblöcke als eines

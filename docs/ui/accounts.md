@@ -318,9 +318,12 @@ receiving side on the original's day, the paying side on the payment's – not w
 payment only possibly: then both are possible). Each pair is one row (accounts.rules.mirrors.row).
 
 ### accounts.rules.mirrors.row — Kontenspiegel-Zeile
-One pair of the account mirror: account A ⇄ account B (each chosen by area, then account), "Buchen ab" (a day, or "alles" = every
-booking of both), and its state: "in beide Richtungen" or "nur in <Konto> (das andere ist ein Bankkonto)", "N gespiegelt" (pairs
-already matched; a click lists them: drawer.booked), then "✓ aktuell" or "N Buchungen offen" (what is still to mirror, waiting or to check; how: accounts.rules.mirrors);
+One pair of the account mirror, a rule folded as a loan's (a new one open; one incomplete or wrong when saved opens). Its head:
+"<Konto A> ⇄ <Konto B>" (an account with the name of another with its area; none chosen yet: "Neuer Kontenspiegel"), which way –
+"in beide Richtungen" or "nur in <Konto> (das andere ist ein Bankkonto)" –, "N gespiegelt" (pairs already matched; a click lists
+them: drawer.booked), then "✓ aktuell" or "N Buchungen offen" (what is still to mirror, waiting or to check; how:
+accounts.rules.mirrors). Unfolded: Konto A and Konto B (each chosen by area, then account; which is which makes no difference),
+"Buchen ab" (a day, or "alles" = every booking of both), "Kategorie" (of the mirrored bookings in MoneyMoney; none: without);
 "Kontostände X € auseinander" (both ways only): the two balances in MoneyMoney, without value adjustments and with everything
 still to mirror counted as booked (proposed, waiting, left for approval), do not add up to nothing – e.g. a start balance or a
 booking before "Buchen ab" on one side only, or a mirrored booking turned down; a warning below names the two accounts and the

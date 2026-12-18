@@ -10693,20 +10693,26 @@ class BrowserTest(unittest.TestCase):
                 # an incomplete counter account is not saved
                 # account mirrors: a section of their own (no company needed); an incomplete one is not saved
                 self.assertIsNone(pg.query_selector(".co-card .gk-row")); self.assertIsNone(pg.query_selector(".co-card .opt"))
-                pg.click("#add-mirror"); pg.select_option("#mirrors .gk-row .g-a", index=1); pg.click("#save-rules")
+                # ... a rule folded as a loan's: a new one open, named so in its head until its accounts are chosen
+                pg.click("#add-mirror"); self.assertTrue(pg.evaluate("document.querySelector('#mirrors .gk-row').open"))
+                self.assertEqual(pg.inner_text("#mirrors .gk-row summary .r-name"), "Neuer Kontenspiegel")
+                self.assertTrue(pg.evaluate("document.activeElement.matches('#mirrors .gk-row .ap-area')"))          # its first account's area to begin with
+                pg.select_option("#mirrors .gk-row .g-a", index=1); self.assertIn(" ⇄ –", pg.inner_text("#mirrors .gk-row summary .r-name"))
+                pg.evaluate("document.querySelector('#mirrors .gk-row').open = false"); pg.click("#save-rules")
                 pg.wait_for_selector("#mirrors .gk-row.invalid"); self.assertEqual(store.load("config.json").get("account_mirrors") or [], [])
+                self.assertTrue(pg.evaluate("document.querySelector('#mirrors .gk-row').open"))               # folded, it opens to show what is missing
                 self.assertTrue(pg.query_selector("#mirrors .gk-row .c-rmode"))                    # its own "Buchen ab"
                 pick = """([sel, txt]) => { const s = document.querySelector(sel), o = [...s.options].find(o => o.textContent.includes(txt)); s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); }"""
                 # an account in two steps: the area, then its accounts (only those)
-                self.assertEqual(pg.eval_on_selector_all("#mirrors .gk-row .acct-pick:first-child .ap-area option", "e => e.map(o => o.textContent)")[:3], ["Privat", "Alpha GbR", "Beta GbR"])
+                self.assertEqual(pg.eval_on_selector_all("#mirrors .gk-row .acct-pick:has(.g-a) .ap-area option", "e => e.map(o => o.textContent)")[:3], ["Privat", "Alpha GbR", "Beta GbR"])
                 # accounts of the same name name their company: in the menu and as the chosen entry
-                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:first-child .ap-area", "Alpha GbR"])
+                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:has(.g-a) .ap-area", "Alpha GbR"])
                 self.assertEqual(pg.eval_on_selector("#mirrors .gk-row .g-a", "e => e.value"), "")          # another area: nothing chosen
                 opts = pg.eval_on_selector_all("#mirrors .gk-row .g-a option", "e => e.map(o => o.textContent)")
                 self.assertIn("Kapitalkonto A", opts); self.assertFalse([o for o in opts if " · " in o], opts); self.assertNotIn("Immobilie Lindenstraße", opts)   # the area is chosen: its name not repeated
-                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:first-child .ap-area", "Beta GbR"])
+                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:has(.g-a) .ap-area", "Beta GbR"])
                 self.assertIn("Kapitalkonto A", pg.eval_on_selector_all("#mirrors .gk-row .g-a option", "e => e.map(o => o.textContent)"))
-                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:first-child .ap-area", "Privat"])
+                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:has(.g-a) .ap-area", "Privat"])
                 opts = pg.eval_on_selector_all("#mirrors .gk-row .g-a option", "e => e.map(o => o.textContent)")
                 self.assertIn("Immobilie Lindenstraße", opts); self.assertFalse([o for o in opts if " · " in o], opts)
                 pg.evaluate(pick, ["#mirrors .gk-row .g-a", "Immobilie Lindenstraße"]); pg.evaluate(pick, ["#mirrors .gk-row .g-b", "Immobilie Lindenstraße"])
@@ -10714,14 +10720,24 @@ class BrowserTest(unittest.TestCase):
                 pg.wait_for_selector("#mirrors .gk-row.invalid"); until(pg, "document.querySelector('#toast').textContent.includes('dasselbe Konto')")
                 self.assertEqual(store.load("config.json").get("account_mirrors") or [], [])
                 # two accounts, no company involved: saved as a rule of its own, with what it would book
-                pg.evaluate(pick, ["#mirrors .gk-row .gk-arrow + .acct-pick .ap-area", "Alpha GbR"]); pg.evaluate(pick, ["#mirrors .gk-row .g-b", "Kapitalkonto B"])
+                pg.evaluate(pick, ["#mirrors .gk-row .acct-pick:has(.g-b) .ap-area", "Alpha GbR"]); pg.evaluate(pick, ["#mirrors .gk-row .g-b", "Kapitalkonto B"])
                 pg.select_option("#mirrors .gk-row .c-rmode", "all")                                 # (the test's day is fixed: "today" here would be in its future)
                 self.assertTrue(pg.is_hidden("#mirrors .gk-row .c-ab"))
-                until(pg, "document.querySelector('#mirrors .gk-row .pv').innerText.trim() !== ''")         # what it would book
+                # its head: the two accounts (one of two of that name with its area), which way, what it would book
+                self.assertEqual(pg.inner_text("#mirrors .gk-row summary .r-name"), "Immobilie Lindenstraße ⇄ Kapitalkonto B · Alpha GbR")
+                until(pg, "document.querySelector('#mirrors .gk-row summary .r-pv').innerText.trim() !== ''")
+                self.assertIn(pg.inner_text("#mirrors .gk-row summary .r-target"), ["in beide Richtungen", "nur in Immobilie Lindenstraße (das andere ist ein Bankkonto)",
+                                                                                   "nur in Kapitalkonto B · Alpha GbR (das andere ist ein Bankkonto)"])
+                kat = pg.eval_on_selector("#mirrors .gk-row .g-kat", "e => e.options[1].value"); pg.select_option("#mirrors .gk-row .g-kat", kat)   # the category of its bookings
+                pg.click("#mirrors .gk-row summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#mirrors .gk-row').open"))
+                self.assertTrue(pg.is_visible("#mirrors .gk-row summary .r-pv"))                     # folded: its state stays in sight
                 pg.click("#save-rules")
                 ms = stored(pg, lambda: store.load("config.json")["account_mirrors"])
-                self.assertEqual([(m["a"].split(" | ")[0], m["b"].split(" | ")[0], m["from_date"], "area" in m) for m in ms],
-                                 [(F.uid("priv.immo"), F.uid("ga.kap.b"), "all", False)])
+                self.assertEqual([(m["a"].split(" | ")[0], m["b"].split(" | ")[0], m["from_date"], "area" in m, m.get("category")) for m in ms],
+                                 [(F.uid("priv.immo"), F.uid("ga.kap.b"), "all", False, kat)])
+                until(pg, "document.querySelector('#save-rules').disabled")
+                pg.click("#mirrors .gk-row summary .r-name"); pg.select_option("#mirrors .gk-row .g-kat", ""); self.assertFalse(pg.is_disabled("#save-rules"))   # a change of it: unsaved
+                pg.select_option("#mirrors .gk-row .g-kat", kat); self.assertTrue(pg.is_disabled("#save-rules"))
                 # counter bookings: a section of their own, a rule folded as a loan's; an incomplete one is not saved; the IBANs as
                 # Kontor keeps them (no spaces, capitals); the head names the account and the target
                 pg.click("#add-counter"); self.assertTrue(pg.evaluate("document.querySelector('#counters .item').open"))
@@ -10845,7 +10861,7 @@ class BrowserTest(unittest.TestCase):
                 self.assertIsNone(pg.query_selector("#ctx")); until(pg, "document.querySelector('#toast').textContent.includes('Kein weiteres Konto mit IBAN')")
                 pg.click("#counters .item summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#counters .item').open"))
                 pg.click("#counters .item summary .r-name"); pg.click("#counters .item .del")
-                pg.click("#mirrors .gk-row .gk-del")
+                pg.click("#mirrors .gk-row .del")
                 pg.fill(".co-card .c-sw", "1")
                 pg.keyboard.press("Meta+s")                                     # ⌘S saves
                 stored(pg, lambda: store.load("config.json")["companies"][0]["threshold"] == 1 and store.load("config.json")["account_mirrors"] == []

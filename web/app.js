@@ -276,7 +276,7 @@ const H = {
   regel_darlehen_h: t('regel_darlehen_h'), regel_gesellschaften_h: t('regel_gesellschaften_h'),
   h_l_name: t('h_l_name'), h_l_aktiv: t('h_l_aktiv'), h_l_art: t('h_l_art'), h_l_text: t('h_l_text'), h_l_excl: t('h_l_excl'), h_l_zinstag: t('h_l_zinstag'),
   h_l_ab: t('h_l_ab'), h_l_gp: t('h_l_gp'), h_l_kt: t('h_l_kt'), h_l_kz: t('h_l_kz'),
-  h_co_anteil: t('h_co_anteil'), h_co_bet: t('h_co_bet'), h_co_gk: t('h_co_gk'), h_gegenbuchungen: t('h_gegenbuchungen'), h_gb_name: t('h_gb_name'), h_gb_konto: t('h_gb_konto'), h_gb_ibans: t('h_gb_ibans'), h_gb_richtung: t('h_gb_richtung'), h_gb_ziel: t('h_gb_ziel'), h_gb_rueck: t('h_gb_rueck'), h_gb_kat: t('h_gb_kat'), h_co_rueck: t('h_co_rueck'), h_co_takt: t('h_co_takt'), h_gk_rueck: t('h_gk_rueck'), h_co_schwelle: t('h_co_schwelle'), h_co_gp: t('h_co_gp'),
+  h_co_anteil: t('h_co_anteil'), h_co_bet: t('h_co_bet'), h_co_gk: t('h_co_gk'), h_gegenbuchungen: t('h_gegenbuchungen'), h_gb_name: t('h_gb_name'), h_gb_konto: t('h_gb_konto'), h_gb_ibans: t('h_gb_ibans'), h_gb_richtung: t('h_gb_richtung'), h_gb_ziel: t('h_gb_ziel'), h_gb_rueck: t('h_gb_rueck'), h_gb_kat: t('h_gb_kat'), h_co_rueck: t('h_co_rueck'), h_co_takt: t('h_co_takt'), h_gk_rueck: t('h_gk_rueck'), h_gk_konto: t('h_gk_konto'), h_gk_kat: t('h_gk_kat'), h_co_schwelle: t('h_co_schwelle'), h_co_gp: t('h_co_gp'),
   method: t('12_6_monate_durchschnitt_der'), plan_modell: t('h_plan_modell'),
   inflation: t('ausgaben_steigen_standardmaessig_mit_d'),
   steig_ein: t('jaehrliche_steigerung_der_einnahmen_z'),
@@ -336,7 +336,7 @@ const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'inve
   bch: 'balance-sheet-chart', bilanz_tabelle: 'balance-sheet-table', geld_unterwegs: 'balance-sheet-table', regel_darlehen_h: 'rules-loans', regel_gesellschaften_h: 'rules-companies',
   darlehen_iban: 'rules-loans', darlehen_konto: 'rules-loans', darlehen_quelle: 'rules-loans', zinsmodell: 'rules-loans', rate_list: 'rules-loans', base_override: 'rules-loans',
   h_l_name: 'rules-loans', h_l_aktiv: 'rules-loans', h_l_art: 'rules-loans', h_l_text: 'rules-loans', h_l_excl: 'rules-loans', h_l_zinstag: 'rules-loans', h_l_ab: 'rules-loans',
-  h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors', h_gegenbuchungen: 'rules-counter', h_gb_name: 'rules-counter', h_gb_konto: 'rules-counter', h_gb_ibans: 'rules-counter', h_gb_richtung: 'rules-counter', h_gb_ziel: 'rules-counter', h_gb_rueck: 'rules-counter', h_gb_kat: 'rules-counter',
+  h_l_gp: 'rules-loans', h_l_kt: 'rules-loans', h_l_kz: 'rules-loans', h_co_anteil: 'areas', h_co_bet: 'rules-companies', h_co_gk: 'rules-mirrors', h_gk_rueck: 'rules-mirrors', h_gk_konto: 'rules-mirrors', h_gk_kat: 'rules-mirrors', h_gegenbuchungen: 'rules-counter', h_gb_name: 'rules-counter', h_gb_konto: 'rules-counter', h_gb_ibans: 'rules-counter', h_gb_richtung: 'rules-counter', h_gb_ziel: 'rules-counter', h_gb_rueck: 'rules-counter', h_gb_kat: 'rules-counter',
   h_co_rueck: 'rules-back', h_co_takt: 'rules-companies', h_co_schwelle: 'rules-companies', h_co_gp: 'rules-companies', method: 'planning', plan_modell: 'planning', inflation: 'planning', steig_ein: 'planning',
   rendite: 'planning', darlehensplan: 'planning', wertentwicklung: 'planning', event: 'planning', wert_bereich: 'planning', fern: 'iphone', offline: 'iphone', bind: 'iphone', tls: 'iphone',
   port: 'iphone', touchid: 'security', package: 'backup', timemachine: 'backup', datenschluessel: 'security', diagnose: 'troubleshooting', einrichtung_knoepfe: 'setup', updates: 'updates', python: 'python', programme: 'components', gehaertet: 'hardened',
@@ -8144,7 +8144,7 @@ function vRegeln() {
     + `<div id="companies">${cos.map(b => companyCard(b, (C.companies || []).find(g => String(g.area) === String(b.id)) || {})).join('')}</div>`
     + (cos.length ? '' : `<div class="empty small muted">${t('leer_gesellschaften')} <a href="#accounts/areas">${t('mod_areas')} →</a></div>`) + `</section>`;
   h += `<section class="rule-sec" data-ex="accounts.rules.mirrors"><div class="sec-head"><h2>${t('co_gegenkonten')}${hq('h_co_gk')}</h2><span class="sp"></span><button id="add-mirror" class="secondary small add-rule">${t('gegenkonto_hinzufuegen')}</button></div>`
-    + `<div id="mirrors">${(C.account_mirrors || []).map(mirrorRow).join('')}</div><div class="empty small muted">${t('leer_spiegel')}</div></section>`;
+    + `<div class="list" id="mirrors">${(C.account_mirrors || []).map(mirrorRow).join('')}</div><div class="empty small muted">${t('leer_spiegel')}</div></section>`;
   h += `<section class="rule-sec" data-ex="accounts.rules.counters"><div class="sec-head"><h2>${t('regel_gegenbuchungen')}${hq('h_gegenbuchungen')}</h2><span class="sp"></span><button id="add-counter" class="secondary small add-rule">${t('gegenbuchung_hinzufuegen')}</button></div>`
     + `<div class="list" id="counters">${(C.counter_bookings || []).map((c, i) => counterForm(c, i)).join('')}</div><div class="empty small muted">${t('leer_gegenbuchungen')}</div></section>`;
   h += `<div id="rules-warn" class="findings"></div><div id="findings" class="findings"></div>`
@@ -8219,13 +8219,20 @@ document.addEventListener('change', e => {
   const sm = $('summary', pop); sm.innerHTML = amValue(pop.dataset.am); sm.setAttribute('aria-label', d.name + ': ' + (amText(pop.dataset.am) || d.empty));
 }, true);
 // counter account: a private manual account (outside the company) = counterpart of one account of the company
-// an account mirror: any two accounts (your own, a company's, two companies'), booked from its own day on
+// an account mirror: any two accounts (your own, a company's, two companies'), booked from its own day on -- a rule folded as a
+// loan's: its head names the two accounts (with the area where two of one name), which way it mirrors and its state
+// (rulesPreviewShow); the two accounts, "Buchen ab" and the category of its bookings below
+const gkName = ref => { const u = String(ref || '').split('|')[0].trim(), leaves = S.KONTEN.filter(k => !k.group);
+  return (u && leaves.some(k => k.uuid === u) ? acctLabels(leaves).get(u) : refName(ref)) || ''; };
+const gkTitle = (a, b) => a || b ? `${gkName(a) || '–'} ⇄ ${gkName(b) || '–'}` : t('neuer_spiegel');
 function mirrorRow(m) {
-  const pick = k => !k.group;
-  return `<div class="gk-row" data-ex="accounts.rules.mirrors.row" data-kat="${esc(m.category || '')}"${m.review ? ' data-review="1"' : ''}>${reviewMark(m)}${acctPick('g-a', m.a, pick, t('konto_waehlen'))}`
-    + `<span class="gk-arrow" title="${esc(t('gk_spiegel'))}" aria-label="${esc(t('gk_spiegel'))}">⇄</span>${acctPick('g-b', m.b, pick, t('konto_waehlen'))}`
-    + `<button class="ico gk-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('entfernen'))}">×</button>`
-    + `<div class="gk-ab"><span class="small muted">${t('co_rueck')}${hq('h_gk_rueck')}</span>${backField(m.from_date, 'rueck_alles_spiegel')}</div><div class="pv small"></div></div>`;
+  const pick = k => !k.group, f = (label, key, ctl) => `<label>${label}${hq(key)}</label><div>${ctl}</div>`;
+  return ruleShell('', gkTitle(m.a, m.b), '', true, m._new, `<div class="form gk-form" data-ex="accounts.rules.mirrors.row">`
+    + f(t('gk_konto_a'), 'h_gk_konto', acctPick('g-a', m.a, pick, t('konto_waehlen')))
+    + f(t('gk_konto_b'), 'h_gk_konto', acctPick('g-b', m.b, pick, t('konto_waehlen')))
+    + f(t('co_rueck'), 'h_gk_rueck', backField(m.from_date, 'rueck_alles_spiegel'))
+    + f(t('kategorie'), 'h_gk_kat', `<select class="g-kat">${catOptions(m.category)}</select>`)
+    + `</div>`, !!m.review, '', 'gk-row');
 }
 // a counter booking: the payments of one account with the other side's IBANs -> the opposite amount into an offline account,
 // only ever proposed (never booked on its own); folded like a loan: account -> target, what is open
@@ -8350,7 +8357,7 @@ function pvDrawer(p, title, i = '') {
 function rulesPreviewShow(rp, r) {
   const eur = v => `${F(v)} €`;
   RPV.list = [];
-  $$('.pv, .r-pv', rp).forEach(x => { x.innerHTML = ''; });
+  $$('.pv, .r-pv, #mirrors .r-target', rp).forEach(x => { x.innerHTML = ''; x.title = ''; });
   for (const p of r.preview || []) {
     if (p.kind === 'loans') {
       const it = $$('#loans .item', rp)[p.i], el = it && $('.r-pv', it);
@@ -8365,10 +8372,11 @@ function rulesPreviewShow(rp, r) {
     if (p.kind === 'mirror') {          // mirror: which way, how many mirrored, what is open (the i-th complete row, as saved)
       const accId = (r, c) => $(c, r).value.split('|')[0].trim();
       const rows = $$('#mirrors .gk-row', rp).filter(r => $('.g-a', r).value && $('.g-b', r).value);
-      const row = (p.a && rows.find(r => accId(r, '.g-a') === p.a && accId(r, '.g-b') === p.b)) || rows[p.i], el = row && $('.pv', row);
+      const row = (p.a && rows.find(r => accId(r, '.g-a') === p.a && accId(r, '.g-b') === p.b)) || rows[p.i], el = row && $('summary .r-pv', row);
       if (!el || !p.direction) continue;
-      const nm = c => { const o = $(c, row).selectedOptions[0]; return o ? o.textContent.trim() : ''; };
-      el.innerHTML = (p.direction === 'both' ? t('gk_beide') : t('gk_nur_in', esc(nm(p.direction === 'to_a' ? '.g-a' : '.g-b')))) + ' · ' + pvBooked(p, 'gk_gespiegelt_n')
+      const way = $('summary .r-target', row);          // which way, beside its accounts (folded as well)
+      way.textContent = p.direction === 'both' ? t('gk_beide') : t('gk_nur_in', gkName($(p.direction === 'to_a' ? '.g-a' : '.g-b', row).value)); way.title = way.textContent;
+      el.innerHTML = pvBooked(p, 'gk_gespiegelt_n')
         + (p.open ? pvOpen(p, p.open) : `<span class="pv-ok">✓ ${t('aktuell')}</span>`)
         + (p.gap ? ` · <span class="pv-unk">${t('gk_saldo_ab', esc(F(Math.abs(p.gap))) + ' €')}</span>` : '');          // (the balances do not match: the warning below says it)
       continue;
@@ -8393,8 +8401,8 @@ function rulesPreviewShow(rp, r) {
 const refName = ref => String(ref || '').split(' | ').slice(1).join(' | ') || '';
 // a rule the assistant made or changed: marked until you confirm it (its bookings wait for approval until then)
 const reviewMark = r => r && r.review ? `<span class="pill warn rv-pill">${t('regel_ki_pruefen')}</span><button class="small secondary rv-ok" type="button" title="${esc(t('regel_bestaetigen_tip'))}">${t('regel_bestaetigen')}</button>` : '';
-function ruleShell(i, name, target, on, open, body, review, rest) {
-  return `<details class="item rule" data-i="${i}"${review ? ' data-review="1"' : ''}${rest ? ` data-rest="${esc(rest)}"` : ''}${open ? ' open' : ''}><summary><span class="r-name">${esc(name || t('ohne_namen'))}</span><span class="r-target small muted">${target ? '→ ' + esc(target) : ''}</span><span class="r-pv small"></span>${on ? '' : `<span class="pill neutral">${t('aus')}</span>`}${reviewMark({review})}</summary>`
+function ruleShell(i, name, target, on, open, body, review, rest, cls = '') {
+  return `<details class="item rule${cls ? ' ' + cls : ''}" data-i="${i}"${review ? ' data-review="1"' : ''}${rest ? ` data-rest="${esc(rest)}"` : ''}${open ? ' open' : ''}><summary><span class="r-name">${esc(name || t('ohne_namen'))}</span><span class="r-target small muted">${target ? '→ ' + esc(target) : ''}</span><span class="r-pv small"></span>${on ? '' : `<span class="pill neutral">${t('aus')}</span>`}${reviewMark({review})}</summary>`
     + `<div class="rule-body">${body}<div class="rule-foot"><button class="ghost small del">${t('regel_entfernen')}</button></div></div></details>`;
 }
 // what a loan rule holds that its form does not show (further accounts paid from, "expected_monthly", the texts of its bookings --
@@ -8482,7 +8490,7 @@ function collectRules(strict) {
     .filter(g => g.participation || g.counterparty);          // a counterparty alone: the name on mirrored bookings
   cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {accounts: gbAccts(it), ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
     direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value} : {}, it.dataset.review ? {review: true} : {}));
-  cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, r.dataset.kat ? {category: r.dataset.kat} : {}, r.dataset.review ? {review: true} : {}))
+  cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, $('.g-kat', r).value ? {category: $('.g-kat', r).value} : {}, r.dataset.review ? {review: true} : {}))
     .filter(m => m.a && m.b);
   return cfg;
 }
@@ -10767,7 +10775,7 @@ function bind(main) {
     const sr = $('#save-rules', rp), st = $('#rules-state', rp);
     let pvTimer = null, pvSeq = 0;
     const preview = async () => { const n = ++pvSeq; try { const r = await api('/api/rules/preview', {config: collectRules()}); if (n === pvSeq) rulesPreviewShow(rp, r); } catch (e) { /* preview only */ } };
-    const rulesJson = () => { const c = collectRules(); return JSON.stringify([c.loans, c.companies, $$('#mirrors .gk-row', rp).map(r => [$('.g-a', r).value, $('.g-b', r).value, backValue(r), !!r.dataset.review]), c.counter_bookings]); };   // rows as they stand, also unfinished ones
+    const rulesJson = () => { const c = collectRules(); return JSON.stringify([c.loans, c.companies, $$('#mirrors .gk-row', rp).map(r => [$('.g-a', r).value, $('.g-b', r).value, backValue(r), $('.g-kat', r).value, !!r.dataset.review]), c.counter_bookings]); };   // rows as they stand, also unfinished ones
     let saved = rulesJson();
     // the rules this page was drawn from: sent with its save -- refused if the assistant's card changed one meanwhile (S.CFG is
     // loaded anew in the background, the page with unsaved changes is not drawn anew: so taken now, renewed only by its own save)
@@ -10820,6 +10828,7 @@ function bind(main) {
       if (e.target.classList.contains('c-rmode')) { const f = $('.c-ab', e.target.closest('.co-card, .gk-row, .rule')); f.classList.toggle('hidden', e.target.value !== 'date'); if (e.target.value === 'date') { if (!f.value) f.value = isoToday(); f.focus(); } }
       const gk = e.target.closest('.gk-row');
       if (gk) gk.classList.remove('invalid');
+      if (gk && e.target.matches('.g-a, .g-b, .ap-area')) { $('summary .r-name', gk).textContent = gkTitle($('.g-a', gk).value, $('.g-b', gk).value); const way = $('summary .r-target', gk); way.textContent = ''; way.title = ''; }          // (which way: the preview says it anew)
       // "Zahlungen von" set to none: the further accounts go with it; no account chosen yet in another area: their line rests
       const rule = e.target.closest('.rule'), q = rule && $('.f-quelle', rule), more = rule && $('.f-quelle-more', rule);
       if (more && e.target === q && !q.value) { const rest = JSON.parse(rule.dataset.rest || '{}'); delete rest.source_accounts; if (Object.keys(rest).length) rule.dataset.rest = JSON.stringify(rest); else delete rule.dataset.rest; more.remove(); }
@@ -10829,16 +10838,17 @@ function bind(main) {
     rp.addEventListener('click', e => {
       const po = e.target.closest('.pv-open, .pv-booked');
       if (po) { e.preventDefault(); e.stopPropagation(); const box = po.closest('.rule, .co-card, .gk-row');
-        // a mirror: its two accounts (all mirrors share one heading)
-        const gk = box && box.classList.contains('gk-row') ? [$('.g-a', box), $('.g-b', box)].map(x => x && x.selectedIndex >= 0 ? x.options[x.selectedIndex].textContent.trim() : '').filter(Boolean).join(' ↔ ') : '';
+        // a mirror: its two accounts, as its head names them (all mirrors share one heading)
+        const gk = box && box.classList.contains('gk-row') ? $('.r-name', box).textContent : '';
         const title = gk ? t('co_gegenkonten') + ': ' + gk : box ? (($('.r-name', box) || $('h3', box) || {}).textContent || '') : t('nav_auto_buchungen');
         (po.classList.contains('pv-booked') ? bookedDrawer : pvDrawer)(RPV.list[+po.dataset.pv] || {}, title, po.dataset.pv); return; }
       if (e.target.closest('.rule .del')) { setTimeout(changed); return; }
       if (e.target.closest('#add-counter')) {
         $('#counters', rp).insertAdjacentHTML('beforeend', counterForm({_new: true, from_date: isoToday(), direction: 'both'}, $$('#counters .item', rp).length));
         bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }
-      if (e.target.closest('#add-mirror')) { $('#mirrors', rp).insertAdjacentHTML('beforeend', mirrorRow({})); $('#mirrors .gk-row:last-child .g-a', rp).focus(); changed(); return; }
-      const del = e.target.closest('.gk-del'); if (del) { del.closest('.gk-row').remove(); changed(); return; }
+      if (e.target.closest('#add-mirror')) {
+        $('#mirrors', rp).insertAdjacentHTML('beforeend', mirrorRow({_new: true, from_date: isoToday()}));
+        bindDel(main); changed(); const it = $('#mirrors', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.ap-area, .g-a', it).focus(); return; }
       const gp = e.target.closest('.gb-pick'); if (gp) { ibanMenu(gp); return; }
       const ga = e.target.closest('.gb-acct'); if (ga) { $('.b-ibans', ga.parentElement).focus(); return; }          // the account's name: as the field
     });
@@ -10854,7 +10864,7 @@ function bind(main) {
       const live = rows.filter(r => r.isConnected);
       const twice = r => !!$('.g-a', r).value && !!$('.g-b', r).value && live.findIndex(x => pairOf(x) === pairOf(r)) < live.indexOf(r);
       const bad = live.filter(r => !$('.g-a', r).value || !$('.g-b', r).value || same(r) || twice(r));
-      if (bad.length) { bad.forEach(r => r.classList.add('invalid')); bad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
+      if (bad.length) { bad.forEach(r => { r.open = true; r.classList.add('invalid'); }); bad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
       // a counter booking with nothing chosen goes; one without its account, the other side's IBANs or its target stops the save
       const gbOf = r => [gbAccts(r).join(), $$('.b-ibans', r).map(x => x.value.trim()).join(''), $('.b-ziel', r).value];
       $$('#counters .item', rp).filter(r => !gbOf(r).some(Boolean) && !$('.b-name', r).value.trim()).forEach(r => r.remove());

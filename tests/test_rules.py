@@ -709,6 +709,22 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(sorted(ph.findall(v[0])), sorted(ph.findall(v[1])), k)
             self.assertEqual(sorted(re.findall(r"</?\w+", v[0])), sorted(re.findall(r"</?\w+", v[1])), k)
 
+    def test_the_page_fills_its_own_placeholders(self):
+        """A text the page fills (t('key', x), tn('key', n, x)) has {0}, {1} ... -- t() and tn() replace nothing else; a "%s" stood
+        in sight as it was (found: "Kontostände %s auseinander" in the head of an account mirror). Python's tr() fills {0} as well,
+        "%s" only where the code says "% x" itself: a text both use is left to that."""
+        import re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        txt = open(os.path.join(here, "web", "i18n.js"), encoding="utf-8").read()
+        cat = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
+        js = open(os.path.join(here, "web", "app.js"), encoding="utf-8").read()
+        py = "\n".join(open(f, encoding="utf-8").read() for f in program.files("*.py"))
+        filled, by_py = set(re.findall(r"\btn?\('(\w+)',", js)), set(re.findall(r'\btrn?\("(\w+)"', py))
+        self.assertIn("gk_saldo_ab", filled)                                     # (the check sees what it was made for)
+        bad = sorted(k for k in filled - by_py if k in cat and any(re.search(r"%[sd]", v) for v in cat[k]))
+        self.assertEqual(bad, [], "texts the page fills with %s instead of {0}")
+        self.assertEqual(cat["gk_saldo_ab"][0], "Kontostände {0} auseinander")
+
     def test_no_german_text_in_the_code(self):
         """Texts the page builds itself come from the catalog: the German words and quotation marks once written into the code
         (found before 3.18.0 -- they stood in the English page too) are not there, and what replaced them has both languages."""

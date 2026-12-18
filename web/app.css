@@ -362,23 +362,15 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .co-l { display:flex; align-items:center; gap:2px; align-self:start; min-height:30px; color:var(--muted); font-size:13px; }
 .co-f > select { width:100%; max-width:440px; }
 
-.gk-row { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr) auto; gap:4px 8px; align-items:center; max-width:640px; margin-bottom:10px; }
-.gk-row select { width:100%; }
 .acct-pick { display:flex; gap:6px; min-width:0; width:100%; } .acct-pick select { flex:none; min-width:0; } .acct-pick .ap-area { width:calc(38% - 3px); } .acct-pick .ap-area + select { width:calc(62% - 3px); }          /* widths in % : a long name never widens the page */
 .acct-multi .am-pop { flex:1 1 0; min-width:0; } .acct-multi .ap-area + .am-pop { flex:none; width:calc(62% - 3px); }          /* several accounts: a pop-up where the account select stands, as high as it */
 .acct-multi .am-pop > summary { max-width:none; padding:6px 9px; justify-content:space-between; } .am-list { gap:6px; } .am-pop > .am-list { min-width:max(230px, 100%); } .am-list .chk { align-items:flex-start; } .am-list .chk input { margin-top:3px; }
-.gk-row .pv { grid-column:1 / -1; }
-.gk-row.invalid select { border-color:var(--neg); }
-.gk-arrow { color:var(--muted); font-size:15px; }
-#mirrors:not(:empty) + .empty { display:none; }
-#mirrors .gk-row { max-width:none; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--head); box-shadow:var(--shadow); }
-.gk-ab { grid-column:1 / -1; display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .gk-ab select { width:auto; } .gk-ab .row { flex-wrap:nowrap; margin:0; }
+.gk-row.invalid select { border-color:var(--neg); }          /* an account mirror: a rule folded as a loan's (its two accounts in its head) */
 
-.gk-del { background:none; color:var(--muted); font-size:17px; line-height:1; padding:4px 6px; } .gk-del:hover { color:var(--neg); }
 .pv { margin-top:5px; color:var(--muted); font-variant-numeric:tabular-nums; line-height:1.5; } .pv:empty { display:none; }
 .pv b { color:var(--fg); font-weight:600; }
 .pv-ok { color:var(--pos); } .pv-diff { color:var(--fg); font-weight:600; } a.pv-booked { color:var(--muted); } a.pv-booked:hover { text-decoration:underline; } .gb-ibans { display:flex; flex-direction:column; gap:6px; }
-.gb-form > div { min-width:0; }          /* (a long name beside an IBAN never widens the form: the iPhone) */
+.gb-form > div, .gk-form > div { min-width:0; }          /* (a long name beside an IBAN never widens the form: the iPhone) */
 .gb-iban { display:flex; align-items:center; max-width:440px; border:1px solid var(--line-2); border-radius:var(--radius-s); background:var(--head); }          /* an IBAN field: the IBAN, its account grey beside it, the arrow to an account's IBAN */
 .gb-iban:has(input:focus) { outline:3px solid var(--accent-soft); border-color:var(--accent); }
 .form .gb-iban input.b-ibans { flex:1 1 auto; min-width:0; width:26ch; max-width:none; border:0; background:none; outline:none; }
@@ -388,13 +380,12 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .gb-pick:hover { color:var(--fg); background:var(--group); filter:none; } .gb-pick:active { transform:none; } .gb-pick:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }          /* (where room is short, the name gives way first: the IBAN stays whole) */
 @media (max-width:700px) {
   .co-row { grid-template-columns:1fr; }
-  .gk-row { grid-template-columns:minmax(0, 1fr) auto; } .gk-row .gk-arrow { grid-column:1; justify-self:start; transform:rotate(-90deg); }
-  .gk-row .g-b, .gk-row .gk-arrow + .acct-pick { grid-column:1; } .gk-row .gk-del { grid-column:2; grid-row:1; }
-  .gk-ab .row { flex-wrap:wrap; min-width:0; } .gk-ab select { max-width:100%; }
   /* a folded rule: its state ("12 gebucht · ✓ aktuell") on a line of its own below the name -- the name stays readable */
   details.rule > summary, details.co-card > summary { flex-wrap:wrap; row-gap:2px; } .co-head .pill { white-space:nowrap; }
   details.rule > summary .r-pv, details.co-card > summary .r-pv { order:9; flex-basis:100%; padding-left:20px; }
   details.rule > summary .r-pv:empty, details.co-card > summary .r-pv:empty { display:none; }
+  /* ... an account mirror's two names beside ▸ (wrapping there), which way on a line of its own above its state */
+  details.gk-row > summary .r-name { flex:1 1 0; min-width:0; } details.gk-row > summary .r-target { order:8; flex:1 1 100%; padding-left:20px; } details.gk-row > summary .r-target:empty { display:none; }
 }
 /* approval: leave out (unticked rows fade), change inline (pencil), reject (cross) */
 .bk-table tr.off td:not(:first-child) { opacity:.45; } .bk-table tr.gone td.num .v { text-decoration:line-through; }
@@ -1553,7 +1544,7 @@ input[type=month] { border:1px solid var(--line-2); border-radius:var(--radius-s
 :root[data-palette] body.under-bar .topbar { box-shadow:0 1px 0 var(--line); }
 @media (max-width: 900px) { :root[data-palette] :is(.topbar, .help-top) { margin-left:-12px; margin-right:-12px; padding-left:12px; padding-right:12px; } }
 :root[data-palette] .side { -webkit-backdrop-filter:blur(28px) saturate(1.6); backdrop-filter:blur(28px) saturate(1.6); }
-:root[data-palette] :is(.card, .wrap, .co-card, div.group, .item, .step, .srow, .as-list, .kpis .k), :root[data-palette] #mirrors .gk-row { border-color:var(--edge-line); box-shadow:inset 0 1px 0 var(--edge), var(--shadow); }          /* (the id apart: inside :is() it would lift every one of them to an id's weight) */
+:root[data-palette] :is(.card, .wrap, .co-card, div.group, .item, .step, .srow, .as-list, .kpis .k) { border-color:var(--edge-line); box-shadow:inset 0 1px 0 var(--edge), var(--shadow); }
 :root[data-palette] :is(.ov-card, .lc, .cf-card) { background:var(--grain), color-mix(in srgb, var(--head) var(--glass), transparent); -webkit-backdrop-filter:blur(22px) saturate(1.5); backdrop-filter:blur(22px) saturate(1.5); }
 :where(:root[data-palette]) button { background-image:linear-gradient(135deg, var(--accent), var(--accent-2)); }
 :root[data-palette] .side nav a.on { background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, var(--side-solid)), color-mix(in srgb, var(--accent) 6%, var(--side-solid)));

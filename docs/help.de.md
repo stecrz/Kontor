@@ -686,7 +686,7 @@ In das Beteiligungskonto bucht Kontor jeweils nur die Differenz zum Stand in Mon
 <a id="rules-mirrors"></a>
 ### Kontenspiegel
 
-Ein Kontenspiegel verbindet zwei beliebige Konten, die dasselbe von zwei Seiten zeigen – eigene, die einer Gesellschaft oder die zweier Gesellschaften; eine Beteiligung braucht es dafür nicht. Jeder Spiegel hat sein eigenes „Buchen ab“. Jedes Konto wählst du in zwei Schritten nebeneinander: erst den Bereich, dann eines seiner Konten (ebenso bei Darlehen). Beispiel: Dein Kapitalkonto ist in der GbR eine Schuld an dich, bei dir eine Forderung („Darlehen an die GbR“).
+Ein Kontenspiegel verbindet zwei beliebige Konten, die dasselbe von zwei Seiten zeigen – eigene, die einer Gesellschaft oder die zweier Gesellschaften; eine Beteiligung braucht es dafür nicht. Jeder Spiegel ist eine zugeklappte Zeile wie ein Darlehen: Ihr Kopf nennt die beiden Konten, in welche Richtung gespiegelt wird und den Stand; ein Klick klappt sie auf. Darin: Konto A und Konto B, „Buchen ab“ und optional eine Kategorie für alles Gespiegelte. Jedes Konto wählst du in zwei Schritten nebeneinander: erst den Bereich, dann eines seiner Konten (ebenso bei Darlehen). Beispiel: Dein Kapitalkonto ist in der GbR eine Schuld an dich, bei dir eine Forderung („Darlehen an die GbR“).
 
 Spiegeln heißt: Jede Buchung im einen Konto bucht Kontor mit umgekehrtem Vorzeichen und gleichem Datum ins andere – in beide Richtungen, soweit beide Offline-Konten sind; ist eines ein Bankkonto, nur ins andere.
 

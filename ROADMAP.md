@@ -1613,6 +1613,13 @@ anhängen – nie löschen.
   benannt, ✕ nimmt ihn weg). Selbst entschieden: nur, was schon in MoneyMoney steht (nicht „vorgeschlagen“); höchstens die neuesten
   5000 (der Filter steht in der Adresse); das Seitenfenster „… offen“ behält „Zur Freigabe“ – diese Buchungen gibt es in MoneyMoney
   noch nicht. (umgesetzt in 3.18.229)
+- **Buchungsregeln: Kontenspiegel zuklappbar** (Nutzer, 2026-12-18 – „Kontenspiegelregeln sollten ebenfalls minimiert werden
+  können, genauso wie … bei Darlehen, Beteiligungen und Gegenbuchungen … standardmäßig verkleinert … eventuell noch Einstellungen
+  hinzufügen, die du für sinnvoll erachtest“): Jeder Kontenspiegel eine zugeklappte Zeile wie ein Darlehen; der Kopf nennt die
+  beiden Konten („A ⇄ B“), die Richtung und den Stand. Selbst entschieden: aufgeklappt Konto A, Konto B, Buchen ab und neu die
+  Kategorie der gespiegelten Buchungen (gab es bisher nur über den Assistenten); entfernen wie bei den anderen Regeln unten
+  („Regel entfernen“ statt ×); ein neuer Spiegel offen, einer mit Fehler öffnet sich beim Speichern; keine weiteren
+  Einstellungen (Name, an/aus, Richtung) – der Kopf benennt ihn eindeutig, die Richtung folgt aus den Konten. (umgesetzt in 3.18.231)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

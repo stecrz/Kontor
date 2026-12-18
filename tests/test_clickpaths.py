@@ -693,7 +693,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Kontenspiegel auf-/zugeklappt": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0, "Seitenfenster mit Pfeiltaste": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
@@ -2454,6 +2454,8 @@ class Walk:
             self.iban_pick(random.Random("iban way %d %d" % (self.c.seed, self.n)))
         if random.Random("counter accounts %d %d" % (self.c.seed, self.n)).random() < 0.5:
             self.counter_accounts(random.Random("counter accounts way %d %d" % (self.c.seed, self.n)))
+        if random.Random("mirror fold %d %d" % (self.c.seed, self.n)).random() < 0.5:
+            self.mirror_fold(random.Random("mirror fold way %d %d" % (self.c.seed, self.n)))
         if random.Random("booked page %d %d" % (self.c.seed, self.n)).random() < 0.5 and not self.booked_page(random.Random("booked page way %d %d" % (self.c.seed, self.n))):
             return
         # a company's card is folded as a loan's row: its head unfolds it (and it stays so when the page is drawn anew)
@@ -2713,6 +2715,63 @@ class Walk:
         self.pg.locator(it + " .del").click()
         if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
             self.problem("Gegenbuchungsregel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))
+        self.settle()
+
+    def mirror_fold(self, rnd):
+        """Booking rules, the account mirrors: each a rule folded as a loan's -- drawn folded, its head naming its two accounts
+        (one of two of a name with its area), a click on the head unfolds it (its fields in sight) and folds it again. A new one
+        open, "Neuer Kontenspiegel" in its head, its first account's area (or the account) focused; two accounts chosen at random
+        (each: an area, then one of its accounts): its head names them, something to save; folded with a click, its head stays.
+        Removed again: as much to save as before."""
+        before = self.js("document.querySelector('#save-rules').disabled")
+        head = """r => { const a = r.querySelector('.g-a').value, b = r.querySelector('.g-b').value, name = v => { const k = S.KONTEN.find(k => k.uuid === v.split(' | ')[0]); return k ? k.name : ''; };
+            return {head: r.querySelector('summary .r-name').textContent, want: gkTitle(a, b), names: [a, b].filter(Boolean).map(name), open: r.open,
+                    shown: !!r.querySelector('.g-a').getClientRects().length}; }"""
+        rows = self.js("document.querySelectorAll('#mirrors .gk-row').length")
+        if self.js("[...document.querySelectorAll('#mirrors .gk-row')].some(r => r.open)"):
+            self.problem("Kontenspiegel: beim Öffnen der Seite schon aufgeklappt")
+        if rows:
+            i = rnd.randrange(rows)
+            row = self.pg.locator("#mirrors .gk-row").nth(i)
+            got = row.evaluate(head)
+            if got["head"] != got["want"] or any(n not in got["head"] for n in got["names"]):
+                self.problem("Kontenspiegel: Kopf %r statt %r" % (got["head"], got["want"]))
+            row.locator("summary .r-name").click()
+            if not (row.evaluate(head)["open"] and row.evaluate(head)["shown"]):
+                return self.problem("Kontenspiegel: ein Klick auf den Kopf klappt ihn nicht auf")
+            row.locator("summary .r-name").click()
+            if row.evaluate(head)["open"]:
+                return self.problem("Kontenspiegel: ein zweiter Klick auf den Kopf klappt ihn nicht zu")
+            self.count["Kontenspiegel auf-/zugeklappt"] += 1
+        self.pg.locator("#add-mirror").click()
+        it = self.pg.locator("#mirrors .gk-row").last
+        if not self.until("(() => { const r = [...document.querySelectorAll('#mirrors .gk-row')].pop(); return !!r && r.open; })()", 3):
+            return self.problem("„Kontenspiegel hinzufügen“: kein offener neuer Spiegel")
+        got = it.evaluate(head)
+        if got["head"] != self.js("t('neuer_spiegel')"):
+            self.problem("neuer Kontenspiegel: Kopf %r" % got["head"])
+        if not it.evaluate("r => r.contains(document.activeElement) && document.activeElement.matches('.ap-area, .g-a')"):
+            self.problem("neuer Kontenspiegel: nicht das erste Konto im Fokus")
+        for side in ("g-a", "g-b"):
+            area = it.locator(".acct-pick:has(.%s) .ap-area" % side)
+            if area.count():
+                area.select_option(rnd.choice(area.evaluate("e => [...e.options].map(o => o.value)")))
+            accs = it.locator("select." + side).evaluate("e => [...e.options].map(o => o.value).filter(Boolean)")
+            if accs:
+                it.locator("select." + side).select_option(rnd.choice(accs))
+        got = it.evaluate(head)
+        self.note("Kontenspiegel: %s" % got["head"])
+        if got["head"] != got["want"] or any(n not in got["head"] for n in got["names"]):
+            self.problem("Kontenspiegel, Konten gewählt: Kopf %r statt %r" % (got["head"], got["want"]))
+        elif got["names"] and self.until("!document.querySelector('#save-rules').disabled", 3) is not True:
+            self.problem("Kontenspiegel, Konten gewählt: nichts zu speichern")
+        it.locator("summary .r-name").click()
+        if it.evaluate(head)["open"] or it.evaluate(head)["head"] != got["head"]:
+            self.problem("Kontenspiegel: zugeklappt nicht zu oder ein anderer Kopf")
+        it.locator("summary .r-name").click()
+        it.locator(".del").click()
+        if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
+            self.problem("Kontenspiegel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))
         self.settle()
 
 
