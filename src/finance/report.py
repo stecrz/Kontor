@@ -425,6 +425,41 @@ def merged_accounts(area: dict, groups: List[dict]) -> List[dict]:
     return out
 
 
+# the cash flow's rows that are an account's own (cashflow: named after it -- paid in, repaid, interest, taken up, its change in
+# value, opening balance, correction): their kind and the text key of their label. Accounts of one combination have them alike,
+# their names aside.
+MERGE_KINDS = {"account": (None,), "depot": (None, "cf_wert_unbekannt"), "payback": ("cf_name",), "interest": ("cf_name",),
+               "drawdown": ("cf_name",), "repayment": ("cf_name",), "opening": ("cf_anfangssaldo",), "correction": ("cf_korrektur",)}
+
+
+def merged_cashflow(area: dict) -> List[dict]:
+    """Accounts you combined (balance.merged, merged_accounts: of one area and one position) in the cash flow and planning as one
+    -- for the display only, like the balance sheet: every row keeps its figures, plan, rules and bookings (inside the one).
+    Of one combination the rows that are an account's own (MERGE_KINDS) of one kind and label: in investing and financing one
+    row in their group, in the changes in value (a group per account) one group of the combination ("group": None). A row of
+    one account alone: one member (named as the combination). In the order of the rows:
+    [{"id": "<combination>|<kind>|<label key>[|<group>]", "combo", "section", "group", "kind", "lbl", "members": [row]}]"""
+    combos = {u: m["id"] for m in (area.get("balance") or {}).get("merged") or [] for u in m.get("members") or []}
+    out: List[dict] = []
+    if not combos:
+        return out
+    at: Dict[tuple, dict] = {}
+    for sek in (area.get("cashflow") or {}).get("sections") or []:
+        val = sek.get("name") == "valuation"
+        for z in sek.get("rows") or []:
+            c, lk = combos.get(z.get("account") or ""), (z.get("lbl") or [None])[0]
+            if c is None or lk not in MERGE_KINDS.get(z.get("kind"), ()):
+                continue
+            grp = None if val else z.get("group")
+            key = (sek["name"], c, z["kind"], lk, grp)
+            if key not in at:
+                at[key] = {"id": "|".join([c, z["kind"], lk or ""] + ([] if val else [str(grp)])), "combo": c, "section": sek["name"],
+                           "group": grp, "kind": z["kind"], "lbl": lk, "members": []}
+                out.append(at[key])
+            at[key]["members"].append(z["row"])
+    return out
+
+
 def account_months(ledger: Ledger, acc: Account, today: date, extra_keys=()) -> List[Tuple[int, int]]:
     """The months of an account's history view: from its first booking or the first known value on, at least 12. A key that
     is no month (YYYY-MM, 01 to 12) never counts: from a month 13 the count went on without end."""

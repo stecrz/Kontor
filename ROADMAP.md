@@ -998,7 +998,7 @@ anhängen – nie löschen.
   Geändert (Nutzer, 2026-12-18 – „sollte nicht nur für die Bilanz gelten, sondern natürlich auch für Cashflow, Planung und so
   weiter“): Die Zusammenfassung gilt überall, wo Kontor Konten auswertet – insbesondere im Cashflow, ebenso in der Planung. In
   Umsätze & Belege bleibt die Kontenliste links wie in MoneyMoney; die Kontoauswahl im Filter dort zeigt aber die zusammengefassten
-  Konten als eines.
+  Konten als eines. (Cashflow und Planung umgesetzt in 3.18.228)
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`

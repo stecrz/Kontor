@@ -58,6 +58,17 @@ by its own rule or the position's; they add up to the position) – empty only u
 estimated (from the user's earlier categories for the same counterparty or purpose, else from words in name and purpose) – an
 estimate, nothing is written into MoneyMoney; link "Zuordnen" to assign them.
 
+### cashflow.table.merged — Zusammengefasste Konten
+Accounts combined under Konten & Regeln → Konten (one area, one position – as in the balance sheet) are one row here too: the rows
+that are an account's own – paid in or taken out ("<Konto>" under Investitionen), "Rückzahlung", "Tilgung", "Zinsen", "Aufnahme"
+(Finanzierung), its change in value, "Anfangssaldo", "Korrektur Kontostand" (Wertänderungen: one group of the combination) – of
+the same kind are one row named as the combination (its own name, else its newest account with a balance, as the balance sheet
+names it for all months). Figures: the sum of its accounts' rows (actual and plan), to the cent – nothing else changes (totals,
+checks). ▸ opens its accounts' rows, each as ever (its categories, its bookings on a click); the tooltip of its name lists them.
+A click on a figure shows the bookings of all of them. Transfers between the accounts stay booked (they cancel out). Rows by
+category into one of them stay rows of their category. An account of a combination alone in its kind: its row, named as the
+combination (tooltip: the account's own name).
+
 ### cashflow.table.investing — Investitionen
 Investitionen (CFI): buying (−) and selling (+) assets – money leaves the bank account but stays wealth, so it is no expense. Kinds
 (rows below it, by the kind of the account the money went to): Immobilien, Wertpapiere & Geldanlagen, Sachwerte, Sonstige Anlagen,

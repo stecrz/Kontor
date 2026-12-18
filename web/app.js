@@ -4457,6 +4457,48 @@ function snapTable(w) {
 // rows of the cash flow: their keys (row/group) stay as they are, shown is the text in your language
 const zLabel = z => z.lbl ? t(z.lbl[0], ...(z.lbl.slice(1).map(CP))) : CP(z.row);
 const gLabel = z => z.glbl ? t(z.glbl[0], ...(z.glbl.slice(1).map(CP))) : CP(z.group);
+// Accounts combined (Konten & Regeln → Konten) in the cash flow and planning as in the balance sheet (D.cashflow.merged,
+// report.merged_cashflow): the rows that are an account's own, of the accounts of one combination, as one -- named as the balance
+// sheet names it for all months (bilAccs: yours, else its newest account with a balance); in the changes in value one group of the
+// combination. Only shown so: every row keeps its figures, plan, rules and bookings. cfMrg: each such row of the data → its one
+// {id, label, group, glabel (the group's name, changes in value), members}
+const CFM = new WeakMap(), CFS = new WeakMap();
+function cfMrg(D) {
+  let x = CFM.get(D); if (x) return x;
+  CFM.set(D, x = new Map());
+  const list = ((D.cashflow || {}).merged || []); if (!list.length) return x;
+  const names = {}, rows = {};
+  for (const m of (D.balance || {}).merged || []) { const r = bilAccs(D, m.role).find(y => y.id === m.id); names[m.id] = r ? r.name : m.name || ''; }
+  for (const sek of D.cashflow.sections) for (const z of sek.rows) rows[sek.name + '\u001f' + z.row] = z;
+  for (const m of list) {
+    const zs = (m.members || []).map(r => rows[m.section + '\u001f' + r]).filter(Boolean), nm = names[m.combo]; if (!zs.length || nm == null) continue;
+    const y = {id: m.id, label: m.lbl ? t(m.lbl, nm, ...((zs[0].lbl || []).slice(2).map(CP))) : nm, group: m.group != null ? m.group : m.combo, glabel: m.group != null ? null : nm, members: zs};
+    zs.forEach(z => x.set(z, y));
+  }
+  return x;
+}
+// a row's name and its group's name where they go together (charts): accounts combined under the combination's
+const cfName = (D, z) => { const y = cfMrg(D).get(z); return y ? y.label : zLabel(z); };
+const cfGName = (D, z) => { const y = cfMrg(D).get(z); return y && y.glabel != null ? y.glabel : gLabel(z); };
+// the sections as the table shows them: the rows of accounts combined as one {merged, members, amounts (actual and plan)}
+// in the place of the first; one account alone: its row named as the combination {one, members: [it]}
+function cfSecs(D) {
+  const M = cfMrg(D); if (!M.size) return D.cashflow.sections;
+  let out = CFS.get(D); if (out) return out;
+  const add = (a, b) => { for (const k in b) if (b[k] != null) a[k] = Math.round(((a[k] || 0) + b[k]) * 100) / 100; };
+  out = D.cashflow.sections.map(sek => { const rows = [], made = new Set();
+    for (const z of sek.rows) {
+      const y = M.get(z); if (!y) { rows.push(z); continue; }
+      if (made.has(y)) continue; made.add(y);
+      const head = {mlabel: y.label, group: y.group, glabel: y.glabel, members: y.members};
+      if (y.members.length === 1) { rows.push(Object.assign({}, z, head, {one: true})); continue; }
+      const amounts = {};
+      for (const m of y.members) add(amounts, Object.assign({}, m.amounts, (m.plan && m.plan.amounts) || {}));
+      rows.push(Object.assign({row: y.id, kind: z.kind, nw: z.nw, glbl: z.glbl, ord: z.ord, merged: true, amounts}, head));
+    }
+    return Object.assign({}, sek, {rows}); });
+  CFS.set(D, out); return out;
+}
 // reasons of a difference (check rows): per month, as text for the tooltip (several months: with the months' names)
 function ueGruende(ue, months, key) {
   const lines = [];
@@ -4636,6 +4678,7 @@ function vKapitalfluss(editable) {
   const EXS = editable ? {} : {income: ' data-ex="cashflow.table.operating"', expenses: ' data-ex="cashflow.table.operating"', investing: ' data-ex="cashflow.table.investing"',
     financing: ' data-ex="cashflow.table.financing"', valuation: ' data-ex="cashflow.table.valuation"', unclear: ' data-ex="cashflow.table.unclear"'};
   const exOf = name => EXS[name] || '', EXROW = editable ? ' data-ex="planning.table.row"' : '', EXDET = editable ? ' data-ex="planning.table.category"' : ' data-ex="cashflow.table.category"';
+  const EXMRG = editable ? ' data-ex="planning.table.merged"' : ' data-ex="cashflow.table.merged"';
   const EXT = k => editable ? '' : {op: ' data-ex="cashflow.table.operating"', fcf: ' data-ex="cashflow.table.fcf"', cash: ' data-ex="cashflow.table.cash"', check: ' data-ex="cashflow.table.check"',
     moves: ' data-ex="cashflow.table.moves"', nw: ' data-ex="cashflow.table.networth"'}[k];
   const secTotal = name => C.map(c => c.months.reduce((a, m) => a + (sums[m]?.[name] ?? 0) * defl(m), 0));
@@ -4645,9 +4688,11 @@ function vKapitalfluss(editable) {
   // stored as the amount of its month): its tooltip then names the figure shown and says where to change it
   const edTip = (ed, v) => !ed ? '' : '\n' + (S.real ? t('pw_kaufkraft', F(v)) + '\n' + t('pw_real_fest') : t('pw_doppelklick'));
   // a figure with bookings behind it: a click shows them (side panel) -- a row's name opens or closes it
-  const hasTx = (zs, c) => !editable && zs.some(z => z.n && c.months.some(m => m <= D.actual_until && z.n[m]));
+  // (accounts combined as one row, cfSecs: their rows -- the bookings and keys are theirs)
+  const flat = zs => zs.flatMap(z => z.members || [z]);
+  const hasTx = (zs, c) => !editable && flat(zs).some(z => z.n && c.months.some(m => m <= D.actual_until && z.n[m]));
   CF.zsec = new Map(KF.sections.flatMap(x => x.rows.map(z => [z, x.name])));          // a row's section (its key: section and row)
-  const zsOf = (zs, label) => editable ? '' : ` data-zs="${CF.zs.push({zs, label}) - 1}"`;
+  const zsOf = (zs, label) => editable ? '' : ` data-zs="${CF.zs.push({zs: flat(zs), label}) - 1}"`;
   const nums = (vals, zs) => vals.map((v, i) => `<td class="${cls(v, C[i])}${zs && hasTx(zs, C[i]) ? ' tx' : ''}">${FV(v)}</td>`).join('');
   // the triangle that opens and closes a row (rows without one keep its room, so the names stand in a line)
   const caret = (id, depth, open) => `<button class="disc" data-tog="${esc(id)}" data-depth="${depth}" aria-expanded="${open ? 'true' : 'false'}" title="${t(open ? 'cf_zuklappen' : 'cf_aufklappen')}">${open ? '▾' : '▸'}</button>`;
@@ -4659,53 +4704,70 @@ function vKapitalfluss(editable) {
   const dot = k => k ? `<i class="cf-key ${k}" aria-hidden="true"></i>` : '';
   const ind = d => d ? ' ind' + Math.min(d, 4) : '';
   // a section of the data at depth d0 (0: an activity, 1: income or expenses within operating)
+  // a row of the data (its categories inside it, where open): label as shown, full its whole name (the tooltip)
+  const zRow = (name, z, depth, label, full) => {
+    const vals = C.map(c => vOf(z, c));
+    if (!S.all && vals.every(v => Math.abs(v) < 0.005)) return '';
+    const key = name + '/' + z.row, did = 'd:' + key;
+    let e = '', o = '';
+    const p = z.plan || {}, ov = new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m)));          // (a value of the position that does not count: no bar)
+    if (editable) {
+      // rows the plan takes from elsewhere -- the loan plan, a planned event, a property calculation: no rule of their own
+      e = PLAN_FIXED[p.method] ? `<div class="edit"><span class="tag">${t(PLAN_FIXED[p.method])}</span>${ov.size ? ` <button class="small secondary reset-row" data-key="${esc(key)}" title="${t('alle_ueberschreibungen_loeschen')}">↺</button>` : ''}</div>`
+        : planEdit(key, null, (D.plan.rows || {})[key] || {}, (p.overwritten || []).length);
+    }
+    const zu = editable || !z.lbl ? '' : z.lbl[0] === 'cf_ohne_kategorie' ? ` <a href="#categories" class="small">${t('zuordnen')}</a>`
+      : z.lbl[0] === 'cf_anlage_ohne_ziel' ? ` <a href="#accounts/positions" class="small">${t('cf_ziel_festlegen')}</a>` : '';
+    const det = (z.details || []).length, open = det && cfOpen(did, depth);
+    const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
+    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}${e}</td>`
+      + vals.map((v, i) => {
+          const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year;
+          const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';
+          return `<td class="${cls(v, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${hasTx([z], c) ? ' tx' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed, v))}"` : ''}>${FV(v)}${sug}</td>`; }).join('') + '</tr>';
+    // MoneyMoney's categories inside the position: actual figures, and in plan months their plan (each by its own rule or the position's)
+    if (open) for (const d of z.details) {
+      const dp = d.plan || null, dov = new Set((dp && dp.overwritten) || []), dvAll = Object.assign({}, d.amounts, (dp && dp.amounts) || {});
+      const dv = C.map(c => (c.plan || c.months.some(m => m > D.actual_until)) && !dp ? null : sumOver(dvAll, c.months));
+      if (!S.all && dv.every(v => v == null || Math.abs(v) < 0.005)) continue;
+      const cat = d.category || '', nm = d.category ? esc(CP(d.category)) : `<span class="tipped" data-tip="${esc(t('cf_geschaetzt_tip'))}" tabindex="0">${t('cf_geschaetzt')}</span>${editable ? '' : ` <a href="#categories" class="small">${t('zuordnen')}</a>`}`;
+      const de = editable && dp ? planTag(D, name, z, d) + planEdit(key, cat, ((((D.plan.rows || {})[key] || {}).categories) || {})[cat] || {}, dov.size) : '';
+      o += `<tr class="det${ind(depth + 1)}"${EXDET}${editable ? ` data-key="${esc(key)}" data-cat="${esc(cat)}"` : ''}${d.category && !editable ? ` data-kat="${esc(d.category)}"` : ''}><td title="${esc(CP(d.category))}">${NOCARET}${nm}${de}</td>${dv.map((v, i) => {
+        const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year;
+        return `<td class="${cls(v ?? null, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed && v != null, v))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
+    }
+    return o;
+  };
+  // accounts combined (cfSecs): one row with their sum, named as the combination -- a click on its name opens its accounts' rows,
+  // each as ever (its figures, plan, rules, categories); a click on a figure shows their bookings
+  const mRow = (name, x, depth, label) => {
+    const vals = C.map(c => vOf(x, c));
+    if (!S.all && vals.every(v => Math.abs(v) < 0.005)) return '';
+    const mid = 'd:' + name + '/' + x.row, open = cfOpen(mid, depth);
+    let o = `<tr class="${ind(depth).trim()} has-det cf-mrg"${EXMRG} data-cfm="${esc(x.row)}"${zsOf(x.members, label)} data-tog="${esc(mid)}" data-depth="${depth}"><td title="${esc(x.members.map(zLabel).join('\n'))}">${caret(mid, depth, open)}${esc(label)}</td>${nums(vals, x.members)}</tr>`;
+    if (open) for (const z of x.members) o += zRow(name, z, depth + 1, zLabel(z), zLabel(z));
+    return o;
+  };
+  // a section of the data at depth d0 (0: an activity, 1: income or expenses within operating)
   const section = (name, d0 = 0) => {
     const sek = KF.sections.find(s => s.name === name);
     if (!sek || (!sek.rows.length && !S.all)) return '';
     const sid = 's:' + name, sOpen = cfOpen(sid, name === 'valuation' || name === 'unclear' ? d0 + 1 : d0);      // overview: their sum only
     let o = `<tr class="${d0 ? 'sec2' : 'sec'}${ind(d0)}"${exOf(name)} data-tog="${esc(sid)}" data-depth="${d0}"${zsOf(sek.rows, SEC_LABEL[name] || name)}><td>${caret(sid, d0, sOpen)}${dot(SEC_KEY[name])}${named(SEC_LABEL[name] || esc(name), SEC_HELP[name], d0 ? '' : SEC_ABBR[name])}</td>${nums(secTotal(name), sek.rows)}</tr>`;
     if (!sOpen) return o;
+    // the rows as shown: accounts combined as one (cfSecs; in the changes in value one group of the combination)
     const groups = [];
-    for (const z of sek.rows) { let g = groups.find(x => x.name === z.group); if (!g) groups.push(g = {name: z.group, label: gLabel(z), rows: []}); g.rows.push(z); }
+    for (const z of cfSecs(D).find(s => s.name === name).rows) { let g = groups.find(x => x.name === z.group); if (!g) groups.push(g = {name: z.group, label: z.glabel != null ? z.glabel : gLabel(z), rows: []}); g.rows.push(z); }
     for (const g of groups) {
       const gvals = C.map(c => g.rows.reduce((a, z) => a + vOf(z, c), 0));
-      const single = g.rows.length === 1 && g.rows[0].row === g.name;
+      const single = g.rows.length === 1 && (g.rows[0].row === g.name || (g.rows[0].glabel != null && g.rows[0].mlabel === g.rows[0].glabel));
       if (!S.all && gvals.every(v => Math.abs(v) < 0.005)) continue;
       const gd = d0 + 1, gid = 'g:' + name + '|' + g.name, gOpen = single || cfOpen(gid, gd);
       if (!single) o += `<tr class="sub${ind(gd)}"${exOf(name)} data-tog="${esc(gid)}" data-depth="${gd}"${zsOf(g.rows, g.label)}><td>${caret(gid, gd, gOpen)}${esc(g.label)}</td>${nums(gvals, g.rows)}</tr>`;
       if (!gOpen) continue;
       for (const z of g.rows) {
-        const vals = C.map(c => vOf(z, c));
-        if (!S.all && vals.every(v => Math.abs(v) < 0.005)) continue;
-        const key = name + '/' + z.row, did = 'd:' + key, depth = single ? gd : gd + 1;
-        const full = zLabel(z), label = single ? full : full.startsWith(g.label + ' › ') ? full.slice(g.label.length + 3) : full;
-        let e = '';
-        const p = z.plan || {}, ov = new Set((p.overwritten || []).filter(m => !(p.ignored || []).includes(m)));          // (a value of the position that does not count: no bar)
-        if (editable) {
-          // rows the plan takes from elsewhere -- the loan plan, a planned event, a property calculation: no rule of their own
-          e = PLAN_FIXED[p.method] ? `<div class="edit"><span class="tag">${t(PLAN_FIXED[p.method])}</span>${ov.size ? ` <button class="small secondary reset-row" data-key="${esc(key)}" title="${t('alle_ueberschreibungen_loeschen')}">↺</button>` : ''}</div>`
-            : planEdit(key, null, (D.plan.rows || {})[key] || {}, (p.overwritten || []).length);
-        }
-        const zu = editable || !z.lbl ? '' : z.lbl[0] === 'cf_ohne_kategorie' ? ` <a href="#categories" class="small">${t('zuordnen')}</a>`
-          : z.lbl[0] === 'cf_anlage_ohne_ziel' ? ` <a href="#accounts/positions" class="small">${t('cf_ziel_festlegen')}</a>` : '';
-        const det = (z.details || []).length, open = det && cfOpen(did, depth);
-        const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
-        o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}${e}</td>`
-          + vals.map((v, i) => {
-              const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year;
-              const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';
-              return `<td class="${cls(v, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${hasTx([z], c) ? ' tx' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed, v))}"` : ''}>${FV(v)}${sug}</td>`; }).join('') + '</tr>';
-        // MoneyMoney's categories inside the position: actual figures, and in plan months their plan (each by its own rule or the position's)
-        if (open) for (const d of z.details) {
-          const dp = d.plan || null, dov = new Set((dp && dp.overwritten) || []), dvAll = Object.assign({}, d.amounts, (dp && dp.amounts) || {});
-          const dv = C.map(c => (c.plan || c.months.some(m => m > D.actual_until)) && !dp ? null : sumOver(dvAll, c.months));
-          if (!S.all && dv.every(v => v == null || Math.abs(v) < 0.005)) continue;
-          const cat = d.category || '', nm = d.category ? esc(CP(d.category)) : `<span class="tipped" data-tip="${esc(t('cf_geschaetzt_tip'))}" tabindex="0">${t('cf_geschaetzt')}</span>${editable ? '' : ` <a href="#categories" class="small">${t('zuordnen')}</a>`}`;
-          const de = editable && dp ? planTag(D, name, z, d) + planEdit(key, cat, ((((D.plan.rows || {})[key] || {}).categories) || {})[cat] || {}, dov.size) : '';
-          o += `<tr class="det${ind(depth + 1)}"${EXDET}${editable ? ` data-key="${esc(key)}" data-cat="${esc(cat)}"` : ''}${d.category && !editable ? ` data-kat="${esc(d.category)}"` : ''}><td title="${esc(CP(d.category))}">${NOCARET}${nm}${de}</td>${dv.map((v, i) => {
-            const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year;
-            return `<td class="${cls(v ?? null, c)}${ed && !S.real ? ' editable' : ''}${isOv ? ' ov' : ''}${tip ? ' tipped' : ''}" data-month="${c.key}"${tip ? ` data-tip="${esc(tip + edTip(ed && v != null, v))}"` : ''}>${v == null ? '' : FV(v)}</td>`; }).join('')}</tr>`;
-        }
+        const depth = single ? gd : gd + 1, full = z.mlabel != null ? z.mlabel : zLabel(z), label = single ? full : full.startsWith(g.label + ' › ') ? full.slice(g.label.length + 3) : full;
+        o += z.merged ? mRow(name, z, depth, label) : z.one ? zRow(name, z.members[0], depth, label, zLabel(z.members[0])) : zRow(name, z, depth, label, full);
       }
     }
     return o;
@@ -4819,10 +4881,14 @@ function vPlanExtras(D) {
   const konten = D.balance.rows.filter(r => !r.group);
   // from / to: the account as the report finds it -- by its id, else by its name (an account set up anew in MoneyMoney); one it
   // does not find is named as missing and stays stored until you choose another (saving the row must not empty it unseen)
+  // accounts combined: one choice (bilAccs, named as in the balance sheet) -- the money goes into the newest of them (the one that
+  // names it), or stays in the one already chosen; shown, they are one anyway
+  const shown = [...new Set(konten.map(k => k.role))].flatMap(role => bilAccs(D, role));
   const kOpt = sel => { const s = String(sel || ''), id = s.split('|')[0].trim(), nm = s.includes('|') ? s.split('|').slice(1).join('|').trim() : s.trim();
-    const hit = konten.find(k => k.id === id) || konten.find(k => k.name === nm) || null;
+    const hit = konten.find(k => k.id === id) || konten.find(k => k.name === nm) || null, at = hit && shown.find(x => x === hit || (x.merged && x.members.includes(hit)));
+    const into = x => x === at ? hit : x.merged ? x.members.find(y => y.name === x.auto) || x.members[x.members.length - 1] : x;
     return `<option value="">${t('liquiditaet_bereich')}</option>` + (s && !hit ? `<option value="${esc(s)}" selected>${esc(t('ev_konto_fehlt', nm || id))}</option>` : '')
-      + konten.map(k => `<option value="${esc(k.id)} | ${esc(k.name)}" ${hit === k ? 'selected' : ''}>${esc(k.name)}${k.role ? ' · ' + esc((ROLE[k.role] || [k.role])[0]) : ''}</option>`).join(''); };
+      + shown.map(x => { const k = into(x); return `<option value="${esc(k.id)} | ${esc(k.name)}" ${x === at ? 'selected' : ''}>${esc(x.name)}${x.role ? ' · ' + esc((ROLE[x.role] || [x.role])[0]) : ''}</option>`; }).join(''); };
   const WH = {once: t('einmalig'), monthly: t('monatlich'), quarterly: t('je_quartal'), yearly: t('jaehrlich')};
   // a new event: the first plan month (the month after the running one, by the calendar here -- not UTC's, not the 31st plus a month)
   const nextM = (D.plan_months || [])[0] || (() => { const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
@@ -5108,8 +5174,8 @@ function cfBridgeTree(D, months, prev) {
   const pOf = list => has && list.every(x => x.p != null) ? sum(list, x => x.p) : null;
   const limit = (id, kids) => cfTreeLimit(id, kids, has), cats = (id, zs) => cfTreeCats(id, zs, months, prev);
   const rows = (id, zs) => { const m = new Map();
-    for (const z of zs) { const k = zLabel(z), r = m.get(k) || {id: id + '|' + k, label: k, v: 0, p: has ? 0 : null, zs: []}; r.v += cfRowSum(z, months); if (has) r.p += cfRowSum(z, prev); r.zs.push(z); m.set(k, r); }
-    return limit(id, [...m.values()].map(r => { const c = cats(r.id, r.zs); return {...r, kids: c.length > 1 || (c.length === 1 && c[0].label !== r.label) ? c : null}; })); };
+    for (const z of zs) { const k = cfName(D, z), r = m.get(k) || {id: id + '|' + k, label: k, v: 0, p: has ? 0 : null, zs: []}; r.v += cfRowSum(z, months); if (has) r.p += cfRowSum(z, prev); r.zs.push(z); m.set(k, r); }
+    return limit(id, [...m.values()].map(r => { const c = cats(r.id, r.zs); return {...r, kids: c.length > 1 || (c.length === 1 && c[0].label !== r.label) ? c : null}; })); };          // (accounts combined: one, cfName)
   const stepNode = s => {
     const id = s.act + '|' + s.label;
     let zs = [];
@@ -5162,13 +5228,14 @@ function cfWealthTree(D, months, prev) {
   if (known) out.push({id: 'nw0', kind: 'tot', bal: 'nw|' + before, label: t('cf_nv_anfang'), v: start});
   // as in the table: the surplus (income and expenses), then investment income and interest (investing and financing, but they
   // bring or cost net worth -- investing and repaying do not)
-  grp('op', SEC_LABEL.operating, [...by.ein, ...by.aus], [node('op|ein', t('einnahmen'), by.ein, zLabel), node('op|aus', t('ausgaben'), by.aus, zLabel)]);
+  const nm = z => cfName(D, z);          // (accounts combined: one -- its rows inside it)
+  grp('op', SEC_LABEL.operating, [...by.ein, ...by.aus], [node('op|ein', t('einnahmen'), by.ein, nm), node('op|aus', t('ausgaben'), by.aus, nm)]);
   // colours only where the table has them (surplus, changes in value): investment income, interest and contributions without one
   grp('plain', t('pos_capital_income'), by.yield, by.yield.length ? cats('yield', by.yield) : [], 'yield');
-  grp('plain', t('zinsen'), by.interest, by.interest.length ? node('interest', '', by.interest, zLabel).kids || [] : [], 'interest');
+  grp('plain', t('zinsen'), by.interest, by.interest.length ? node('interest', '', by.interest, nm).kids || [] : [], 'interest');
   const opRow = out.find(r => r.id === 'op'); if (opRow) opRow.abbr = SEC_ABBR.operating;          // named as in the cash bridge
-  grp('plain', t('cf_einlagen_entnahmen'), by.ext, by.ext.length ? node('ext', '', by.ext, zLabel).kids || [] : [], 'ext');
-  grp('value', t('cf_wertaenderungen'), by.value, by.value.length ? node('value', '', by.value, gLabel).kids || [] : []);
+  grp('plain', t('cf_einlagen_entnahmen'), by.ext, by.ext.length ? node('ext', '', by.ext, nm).kids || [] : [], 'ext');
+  grp('value', t('cf_wertaenderungen'), by.value, by.value.length ? node('value', '', by.value, z => cfGName(D, z)).kids || [] : []);
   const unk = sum(by.unk, z => cfRowSum(z, months)); if (Math.abs(unk) >= 0.005) out.push({id: 'unk', kind: 'one', label: t('cf_unklar'), v: unk, p: null, kids: null});
   // what the balance sheet shows beyond these rows (unknown balances, corrections): its own step, as in the cash bridge
   const moved = sum(out, r => r.kind === 'tot' ? 0 : r.v), off = known ? end - start - moved : 0;
@@ -5660,7 +5727,7 @@ function cfFlowItems(D, months) {
     for (const [l, r] of by) if (Math.abs(r.v) >= 0.5) put(l, r.v, act, cats(r.zs));
   }
   for (const [sec, act] of [['investing', 'inv'], ['financing', 'fin']]) for (const g of cfGroups(D, sec, months)) {
-    const by = new Map(); for (const z of g.rows) by.set(zLabel(z), (by.get(zLabel(z)) || 0) + cfRowSum(z, months));
+    const by = new Map(); for (const z of g.rows) by.set(cfName(D, z), (by.get(cfName(D, z)) || 0) + cfRowSum(z, months));          // (accounts combined: one)
     // a kind that is one row of its name (Kapitalerträge): its categories, as for income
     put(g.label, g.v, act, by.size === 1 && by.has(g.label) ? cats(g.rows) : [...by.entries()].map(([label, v]) => ({label, v})));
   }

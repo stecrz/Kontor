@@ -246,6 +246,7 @@ def check_figures(t, run):
             now = max(m for m in nw if m <= w.today.strftime("%Y-%m"))
             t.assertAlmostEqual(nw[now], euro, 2, "%s: net worth %s" % (at, now))
         check_merged(t, w, area, at)
+        check_merged_cashflow(t, area, at)
         check_merged_no_history(t, run, area, at)
         out = (area.get("balance") or {}).get("outside") or []
         for r in out:
@@ -296,6 +297,32 @@ def check_merged(t, w, area, at):
                     t.assertAlmostEqual(m[key][k], round(sum(known), 2), 2, "%s %s %s %s" % (at, m["id"], key, k))
                 else:
                     t.assertIsNone(m[key][k], "%s %s %s %s: unknown" % (at, m["id"], key, k))
+
+
+def check_merged_cashflow(t, area, at):
+    """Accounts shown as one in the cash flow and planning (report.merged_cashflow): every row that is the own of an account
+    of a combination (report.MERGE_KINDS) in exactly one of its lines, with the rows of the same kind and label of the same
+    combination (in investing and financing: of the same group), the rows themselves as they are; no other row in one."""
+    import report
+    combo = {u: m["id"] for m in (area.get("balance") or {}).get("merged") or [] for u in m["members"]}
+    secs = {s["name"]: {z["row"]: z for z in s["rows"]} for s in (area.get("cashflow") or {}).get("sections") or []}
+    seen = {}
+    for m in (area.get("cashflow") or {}).get("merged") or []:
+        t.assertTrue(m["members"], "%s %s: a line without rows" % (at, m["id"]))
+        for r in m["members"]:
+            z = secs[m["section"]][r]
+            t.assertNotIn((m["section"], r), seen, "%s: %s in two lines" % (at, r))
+            seen[(m["section"], r)] = m["id"]
+            t.assertEqual((combo.get(z.get("account")), z["kind"], (z.get("lbl") or [None])[0]), (m["combo"], m["kind"], m["lbl"]), "%s %s: %s" % (at, m["id"], r))
+            t.assertEqual(None if m["section"] == "valuation" else z["group"], m["group"], "%s %s: group of %s" % (at, m["id"], r))
+    for name, rows in secs.items():
+        for r, z in rows.items():
+            own = z.get("account") in combo and (z.get("lbl") or [None])[0] in report.MERGE_KINDS.get(z["kind"], ())
+            t.assertEqual((name, r) in seen, own, "%s: %s %s %s" % (at, name, r, "not shown as one" if own else "shown as one"))
+    lines = {}
+    for (name, r), i in seen.items():
+        lines.setdefault(i, set()).add(name)
+    t.assertTrue(all(len(v) == 1 for v in lines.values()), "%s: one line in two sections" % at)
 
 
 def check_merged_no_history(t, run, area, at):

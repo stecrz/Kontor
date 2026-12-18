@@ -78,7 +78,7 @@ from core import shape as shape_config
 from core import (REPORT_LOCK, day_order, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_results, import_package, property_inputs, keep_documents, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes
-from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, role_label
+from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import MONTH_KEY, PLAN_RATE_MAX, PLAN_RATE_MIN, no_nan, plan_settings
 from model import month_end, month_key, own_marks
@@ -3410,12 +3410,14 @@ class App:
             if isinstance(wcfg, dict) and any(isinstance(v, dict) and v.get("area") for v in wcfg.values()):
                 bereiche[bid] = copy.deepcopy(raw["areas"][bid])
                 run(bid, fremd)
-        # accounts you combined: one row each in the balance sheet -- only shown so (every figure stays per account), after the
-        # planning, so the plan of the accounts adds up in it too
+        # accounts you combined: one row each in the balance sheet, the cash flow and planning -- only shown so (every figure
+        # stays per account), after the planning, so the plan of the accounts adds up in it too
         groups = merged_groups(self.config, self.ledger)
         for b in bereiche.values():
             if "error" not in b and isinstance(b.get("balance"), dict):
                 b["balance"]["merged"] = merged_accounts(b, groups)
+                if isinstance(b.get("cashflow"), dict):
+                    b["cashflow"]["merged"] = merged_cashflow(b)
         # Never a figure that is no number (Infinity, NaN -- from a balance beyond every range kept from before the limit of
         # number_in): JSON has neither, no page reads such an answer, every page stayed empty. The area whose figures they are
         # says so instead of its figures; anything else of the kind is unknown (null).
@@ -5153,26 +5155,59 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
         allv = lambda z: dict(z["amounts"], **((z.get("plan") or {}).get("amounts", {})))
         val = lambda z: [round(sum(allv(z).get(m, 0.0) for m in ms), 2) for _, ms, _p in cols]
 
+        # accounts you combined (report.merged_cashflow): their own rows as one, named as in the balance sheet for these columns,
+        # each row inside it (collapsed); in the changes in value one group of the combination
+        bal = b.get("balance") or {}
+        mrg = {(m["section"], r): m for m in b.get("cashflow", {}).get("merged") or [] for r in m["members"]}
+        combos = {m["id"]: m for m in bal.get("merged") or []}
+        by_acc = {r["id"]: r for r in bal.get("rows", []) if not r.get("group")}
+        bproj = {r["id"]: r.get("amounts") or {} for r in (bal.get("projection") or {}).get("rows") or [] if not r.get("group")}
+        cname = {c: merged_name(m, [by_acc[u] for u in m.get("members") or [] if u in by_acc], lambda r: dict(r.get("amounts") or {}, **bproj.get(r["id"], {})), cols)
+                 for c, m in combos.items()}
+
+        def items(name, sek):
+            """The section's rows by their group, the rows of accounts combined as one (each with its "members")"""
+            groups, made = {}, {}
+            for z in sek["rows"]:
+                m = mrg.get((name, z["row"]))
+                if m is None:
+                    groups.setdefault(z["group"], (None, []))[1].append(z)
+                    continue
+                if m["id"] not in made:
+                    nm_ = cname.get(m["combo"]) or ""
+                    made[m["id"]] = x = {"row": m["id"], "members": [], "label": tr(m["lbl"], nm_, *(z.get("lbl") or [])[2:]) if m["lbl"] else nm_}
+                    g = m["group"] if m["group"] is not None else "\u0000" + m["combo"]
+                    groups.setdefault(g, (None if m["group"] is not None else nm_, []))[1].append(x)
+                made[m["id"]]["members"].append(z)
+            return groups
+
+        def zline(z, depth, hide):
+            line(["    " * depth + (tr(*z["lbl"]) if z.get("lbl") else z["row"])] + val(z), depth, hide)
+            for d in z.get("details") or []:             # the categories inside a position (collapsed; plan columns: their plan, where they have one)
+                dv = dict(d["amounts"], **((d.get("plan") or {}).get("amounts") or {}))
+                line(["    " * (depth + 1) + (d["category"] or tr("cf_geschaetzt"))] + [None if p_ and not d.get("plan") else round(sum(dv.get(m, 0.0) for m in ms), 2) for _, ms, p_ in cols], depth + 1, True)
+
         def section(name, label, level):
             sek = secs.get(name)
             if not sek or not sek["rows"]:
                 return
             line(["    " * level + label] + total(name), level); bold.append(len(rows) - 1)
-            groups = {}
-            for z in sek["rows"]:
-                groups.setdefault(z["group"], []).append(z)
-            for g, zs in groups.items():
-                single = len(zs) == 1 and zs[0]["row"] == g
+            for g, (gname, zs) in items(name, sek).items():
+                vals = lambda z: [round(sum(v), 2) for v in zip(*[val(y) for y in z["members"]])] if "members" in z else val(z)
+                single = len(zs) == 1 and (zs[0]["row"] == g or (gname is not None and zs[0].get("label") == gname))
                 depth = level + 1
                 if not single:
-                    glabel = tr(*zs[0]["glbl"]) if zs[0].get("glbl") else g
-                    line(["    " * depth + glabel] + [round(sum(v), 2) for v in zip(*[val(z) for z in zs])], depth)
+                    first = zs[0]["members"][0] if "members" in zs[0] else zs[0]
+                    glabel = gname if gname is not None else tr(*first["glbl"]) if first.get("glbl") else g
+                    line(["    " * depth + glabel] + [round(sum(v), 2) for v in zip(*[vals(z) for z in zs])], depth)
                     depth += 1
                 for z in zs:
-                    line(["    " * depth + (tr(*z["lbl"]) if z.get("lbl") else z["row"])] + val(z), depth, not single and depth > level + 2)
-                    for d in z.get("details") or []:             # the categories inside a position (collapsed; plan columns: their plan, where they have one)
-                        dv = dict(d["amounts"], **((d.get("plan") or {}).get("amounts") or {}))
-                        line(["    " * (depth + 1) + (d["category"] or tr("cf_geschaetzt"))] + [None if p_ and not d.get("plan") else round(sum(dv.get(m, 0.0) for m in ms), 2) for _, ms, p_ in cols], depth + 1, True)
+                    if "members" not in z:
+                        zline(z, depth, not single and depth > level + 2)
+                        continue
+                    line(["    " * depth + z["label"]] + vals(z), depth, not single and depth > level + 2)
+                    for y in z["members"]:
+                        zline(y, depth + 1, True)
         line([tr("cf_operativ")] + total("operating")); bold.append(len(rows) - 1)
         section("income", tr("einnahmen"), 1)
         section("expenses", tr("ausgaben"), 1)
@@ -5219,7 +5254,21 @@ def export_sheets(app: App, was: str, bereich: Optional[str], modus: str, view: 
             pr = b.get("balance", {}).get("projection", {})
             pcols = [c for c in cols if c[2]]
             prow, pbold = [], []
+            of = {u: m for m in bal.get("merged") or [] for u in m.get("members") or []}          # accounts combined: one row, theirs below it
+            done, prs = set(), {r.get("id"): r for r in pr.get("rows", []) if not r.get("group")}
             for r in pr.get("rows", []):
+                m = None if r.get("group") else of.get(r.get("id"))
+                if m is not None:
+                    if m["id"] in done:
+                        continue
+                    done.add(m["id"])
+                    mem = [by_acc[u] for u in m["members"] if u in by_acc]
+                    prow.append(["    " * r["depth"] + merged_name(m, mem, lambda x: dict(x.get("amounts") or {}, **bproj.get(x["id"], {})), pcols)]
+                                + [_last(m.get("plan") or {}, ms) for _, ms, _p in pcols])
+                    for u in m["members"]:
+                        if u in prs:
+                            prow.append(["    " * (r["depth"] + 1) + prs[u]["name"]] + [_last(prs[u]["amounts"], ms) for _, ms, _p in pcols])
+                    continue
                 prow.append(["    " * r["depth"] + r["name"]] + [_last(r["amounts"], ms) for _, ms, _p in pcols])
                 if r.get("group"):
                     pbold.append(len(prow) - 1)

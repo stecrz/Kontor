@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.228 (2026-12-18 02:33)
+- Cashflow: zusammengefasste Konten als eine Zeile mit der Summe, aufklappbar – auch in Grafiken und Excel-Export
+- Planung: zusammengefasste Konten als eine Zeile, Planregeln bleiben je Konto (aufgeklappt); „Von“/„Nach“ geplanter Ereignisse zeigt sie als eines
+
 ## 3.18.227 (2026-12-18 01:49)
 - Buchungsregeln: Gegenbuchungsregel für mehrere Konten eines Bereichs – neben dem Bereich Konten anhaken
 

@@ -1576,6 +1576,40 @@ class MergedAccountsTests(unittest.TestCase):
         got = report.merged_accounts(area, [{"id": "g", "name": "", "members": ["y2", "x2", "y1", "x1"]}])
         self.assertEqual([(m["id"], m["members"]) for m in got], [("m:g:cash", ["x1", "x2"]), ("m:g:participations", ["y1", "y2"])])
 
+    def test_cash_flow_rows(self):
+        """The rows that are an account's own, of the accounts of one combination (as the balance sheet has it: one area, one
+        position): one per kind and label -- in investing and financing in their group, in the changes in value as one group of
+        the combination; a row by category into one of them, a contribution named after another and accounts of no combination
+        stay as they are; one account alone: its rows named as the combination (one member)."""
+        import report
+        z = lambda row, group, acc, kind, lbl=None: dict({"row": row, "group": group, "account": acc, "kind": kind, "amounts": {}}, **({"lbl": lbl} if lbl else {}))
+        area = {"balance": {"merged": [{"id": "m:l", "members": ["l1", "l2"]}, {"id": "m:d", "members": ["d1", "d2"]}, {"id": "m:x:cash", "members": ["c1", "c2"]}]},
+                "cashflow": {"sections": [
+                    {"name": "investing", "rows": [z("D1", "Wertpapiere", "d1", "account"), z("Sparplan", "Wertpapiere", "d2", "category"),
+                                                   z("D2", "Wertpapiere", "d2", "account"), z("A: D1", "Wertpapiere", "d1", "account", ["cf_einlage_auf", "A", "D1"]),
+                                                   z("Fremd", "Wertpapiere", "f", "account")]},
+                    {"name": "financing", "rows": [z("L1 / Tilgung", "Tilgung", "l1", "repayment", ["cf_name", "L1"]), z("L1 / Zinsen", "Zinsen", "l1", "interest", ["cf_name", "L1"]),
+                                                   z("L2 / Tilgung", "Tilgung", "l2", "repayment", ["cf_name", "L2"]), z("Tilgung", "Tilgung", None, "repayment"),
+                                                   z("L2 / Aufnahme", "Darlehensaufnahme", "l2", "drawdown", ["cf_name", "L2"])]},
+                    {"name": "valuation", "rows": [z("D1", "D1", "d1", "depot"), z("D2 / unbekannt", "D2", "d2", "depot", ["cf_wert_unbekannt", "D2", "Nov 26"]),
+                                                   z("D2", "D2", "d2", "depot"), z("D1 / Anfangssaldo", "D1", "d1", "opening", ["cf_anfangssaldo", "D1"]),
+                                                   z("L1 / Korrektur Kontostand", "L1", "l1", "correction", ["cf_korrektur", "L1"])]}]}}
+        got = [(m["id"], m["section"], m["group"], m["members"]) for m in report.merged_cashflow(area)]
+        self.assertEqual(got, [
+            ("m:d|account||Wertpapiere", "investing", "Wertpapiere", ["D1", "D2"]),
+            ("m:l|repayment|cf_name|Tilgung", "financing", "Tilgung", ["L1 / Tilgung", "L2 / Tilgung"]),
+            ("m:l|interest|cf_name|Zinsen", "financing", "Zinsen", ["L1 / Zinsen"]),                       # one alone: named as the combination
+            ("m:l|drawdown|cf_name|Darlehensaufnahme", "financing", "Darlehensaufnahme", ["L2 / Aufnahme"]),
+            ("m:d|depot|", "valuation", None, ["D1", "D2"]),
+            ("m:d|depot|cf_wert_unbekannt", "valuation", None, ["D2 / unbekannt"]),
+            ("m:d|opening|cf_anfangssaldo", "valuation", None, ["D1 / Anfangssaldo"]),
+            ("m:l|correction|cf_korrektur", "valuation", None, ["L1 / Korrektur Kontostand"])])
+        self.assertTrue(all(m["combo"] in ("m:d", "m:l") for m in report.merged_cashflow(area)))
+        # no combination (or none in this area): nothing; rows of no account: nothing
+        self.assertEqual(report.merged_cashflow({"balance": {"merged": []}, "cashflow": area["cashflow"]}), [])
+        self.assertEqual(report.merged_cashflow({"cashflow": area["cashflow"]}), [])
+        self.assertEqual(report.merged_cashflow({"balance": area["balance"], "cashflow": {}}), [])
+
     def test_name(self):
         import service as MS
         old = {"name": "Alt", "amounts": {"2023-11": 400.0, "2023-12": 500.0, "2024-06": 0.0, "2024-12": 0.0}}
@@ -2001,6 +2035,51 @@ class AppTests(_AppBase):
         self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
         self.assertEqual(self.call("/api/dataset")[1]["areas"][prv]["balance"]["merged"], [])
         self.assertEqual(names(MS.export_sheets(self.app, "balance", None, "months", {"open": {"cash"}})[0])[i:i + 2], ["    Hausbank Giro", "    Broker Giro"])
+
+    def test_merged_accounts_in_cash_flow(self):
+        """Combined accounts in the cash flow and planning (report.merged_cashflow): the rows that are their own -- here the change
+        in value of two equity stakes -- as one group of the combination; every row stays as it was. The workbooks (cash flow,
+        planning, its projection): one row named as the combination, its accounts' rows below it (collapsed), adding up."""
+        import service as MS
+        self.login(); self.run_and_wait()
+        prv, ga, gb = F.uid("priv"), F.uid("priv.bet.ga"), F.uid("priv.bet.gb")
+        before = self.call("/api/dataset")[1]["areas"][prv]
+        self.assertEqual(before["cashflow"]["merged"], [])
+        cfg = copy.deepcopy(self.app.config)
+        cfg["balance"]["merged"] = [{"id": "mb", "name": "Beide Stakes", "accounts": [ga + " | x", gb + " | y"]}]
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        cf = self.call("/api/dataset")[1]["areas"][prv]["cashflow"]
+        self.assertEqual(json.dumps(cf["sections"], sort_keys=True), json.dumps(before["cashflow"]["sections"], sort_keys=True))
+        val = {z["row"]: z for s in cf["sections"] if s["name"] == "valuation" for z in s["rows"]}
+        self.assertEqual(cf["merged"], [{"id": "m:mb|account|", "combo": "m:mb", "section": "valuation", "group": None, "kind": "account", "lbl": None,
+                                         "members": ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"]}])
+        self.assertEqual({val[r]["account"] for r in cf["merged"][0]["members"]}, {ga, gb})
+        names = lambda sh: [str(r[0]) if r else "" for r in sh.rows]
+        for was in ("cashflow", "planning"):
+            for mode in ("years", "months"):
+                sh = MS.export_sheets(self.app, was, prv, mode)[0]
+                n = names(sh); k = n.index("    Beide Stakes")
+                self.assertEqual([x.strip() for x in n[k + 1:k + 3]], ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"], (was, mode))
+                self.assertTrue({k + 1, k + 2} <= sh.hidden_rows); self.assertEqual(sh.levels[k:k + 3], [1, 2, 2])
+                self.assertNotIn("Beteiligung an Alpha GbR", [x.strip() for x in n[:k]])
+                for c in range(1, len(sh.header)):
+                    self.assertAlmostEqual(sh.rows[k][c], sh.rows[k + 1][c] + sh.rows[k + 2][c], places=2)
+        fs = MS.export_sheets(self.app, "planning", prv, "years")[1]            # the projection: one row, the accounts below it
+        n = names(fs); k = n.index(next(x for x in n if x.strip() == "Beide Stakes"))
+        self.assertEqual([x.strip() for x in n[k + 1:k + 3]], ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"])
+        for c in range(1, len(fs.header)):
+            self.assertAlmostEqual(fs.rows[k][c], fs.rows[k + 1][c] + fs.rows[k + 2][c], places=2)
+        self.assertEqual(sum(1 for x in n if x.strip() in ("Beteiligung an Alpha GbR", "Beteiligung an Beta GbR")), 2)
+        with_m = {was: MS.export_sheets(self.app, was, prv, "years")[0] for was in ("cashflow", "planning")}
+        # undone: as before -- the totals the same with and without
+        cfg["balance"]["merged"] = []
+        self.assertEqual(self.call("/api/config", {"config": cfg, "anyway": True}, method="PUT")[0], 200)
+        self.assertEqual(self.call("/api/dataset")[1]["areas"][prv]["cashflow"]["merged"], [])
+        for was, sh in with_m.items():
+            sh0 = MS.export_sheets(self.app, was, prv, "years")[0]
+            self.assertNotIn("    Beide Stakes", names(sh0))
+            keep = lambda x: {str(r[0]): r[1:] for r in x.rows if r and str(r[0]).strip() and not str(r[0]).startswith("    ")}
+            self.assertEqual(keep(sh), keep(sh0), was)
 
     def test_receipt_pattern_only_known_placeholders(self):
         """A sub-folder pattern with braces around anything but the placeholders is not saved (at the Mac too)."""
@@ -16054,6 +16133,80 @@ class MergedAccountsBrowserTest(unittest.TestCase):
                 pg.wait_for_function("() => Object.values((S.DATA || {}).areas || {}).some(a => ((a.balance || {}).merged || []).some(m => m.name === 'Girokonto'))")
                 pg.goto(url + "#balance"); pg.wait_for_selector("tr.mrgr")                  # (the report built anew after saving)
                 self.assertEqual(pg.locator("tr.mrgr .nm").first.text_content(), "Girokonto")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_cash_flow_and_planning(self):
+        """Cash flow and planning: the rows of combined accounts as one row named as the combination (here the changes in value
+        of two equity stakes: one group), ▸ opens their rows -- in planning each with its own rule; the charts take them as one;
+        "Von"/"Nach" of a planned event offer the combination once."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-mrg-cf-")
+        store = new_store(d); cfg = config_for_test(os.path.join(d, "Belege"))
+        ga, gb = F.uid("priv.bet.ga"), F.uid("priv.bet.gb")
+        cfg["balance"]["merged"] = [{"id": "mb", "name": "Beide Stakes", "accounts": [ga + " | x", gb + " | y"]}]
+        store.save("config.json", cfg); store.save("state.json", dict(ALL_NEW))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge); app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        T_ = "#main table.cf-tbl:not(.cf-names)"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
+                pg.evaluate("S.area = %r" % F.uid("priv"))
+                pg.goto(url + "#cashflow"); pg.wait_for_selector(T_ + " tr.total")
+                pg.evaluate("S.cfEbene = 2; S.cfTog['s:valuation'] = true; route()"); pg.wait_for_selector(T_ + " tr.cf-mrg")
+                row = "#main table.cf-names tr.cf-mrg"
+                self.assertEqual(pg.inner_text(row).strip().lstrip("\u25b8\u25be").strip(), "Beide Stakes")
+                self.assertEqual(sorted((pg.get_attribute(row + " td", "title") or "").split("\n")), ["Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"])
+                vrows = "[...document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]')].map(r => r.dataset.key)" % T_
+                self.assertEqual(len(pg.evaluate(vrows)), 2)                                      # level 2: open, as any row at its depth
+                pg.evaluate("S.cfTog[document.querySelector('%s').dataset.tog] = false; route()" % row); pg.wait_for_selector(T_ + " tr.cf-mrg")
+                self.assertEqual(pg.evaluate(vrows), [])                                          # its accounts inside it (closed)
+                # each actual column: the sum of its accounts' rows, to the cent
+                sums = pg.evaluate("""(() => { const D = B(), m = D.cashflow.merged[0], z = Object.fromEntries(D.cashflow.sections.find(s => s.name === 'valuation').rows.map(r => [r.row, r]));
+                    return [...document.querySelectorAll('%s thead th[data-key]')].map(th => { const k = th.dataset.key, ms = k.length === 4 ? D.months.filter(x => x.startsWith(k)) : [k];
+                      return !ms.length || ms.some(x => x > D.actual_until) || (D.plan_months || []).some(x => x.startsWith(k)) ? null
+                        : m.members.reduce((a, r) => a + ms.reduce((b, x) => b + (z[r].amounts[x] || 0), 0), 0); }); })()""" % T_)
+                shown = pg.evaluate("""(() => { const hs = [...document.querySelector('%s thead tr:last-child').cells], cs = [...document.querySelector('%s tr.cf-mrg').cells];
+                    return hs.map((h, i) => h.dataset.key ? cs[i].textContent : null).filter(x => x != null); })()""" % (T_, T_))
+                num = lambda x: float(x.replace(".", "").replace(",", ".").replace("\u2212", "-").replace("+", "") or 0)
+                self.assertEqual(len(shown), len(sums)); self.assertGreater(len([v for v in sums if v is not None]), 6)
+                self.assertTrue([v for v in sums if v is not None and abs(v) > 0.005], sums)
+                for i, v in enumerate(sums):
+                    if v is not None:
+                        self.assertAlmostEqual(num(shown[i]), round(v, 2), places=2)
+                pg.click(row + " td"); pg.wait_for_function("document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
+                self.assertEqual(sorted(pg.evaluate(vrows)), ["valuation/Beteiligung an Alpha GbR", "valuation/Beteiligung an Beta GbR"])
+                # the net worth bridge: the changes in value of both as one
+                labels = pg.evaluate("""(() => { const D = B(), ms = D.months.slice(-24), v = cfWealthTree(D, ms, []).find(r => r.id === 'value');
+                    return v ? v.kids.map(k => k.label) : []; })()""")
+                self.assertIn("Beide Stakes", labels); self.assertNotIn("Beteiligung an Alpha GbR", labels); self.assertNotIn("Beteiligung an Beta GbR", labels)
+                # planning: the row without a rule of its own; its accounts' rows each with theirs
+                pg.goto(url + "#planning"); pg.wait_for_selector(T_ + " tr.cf-mrg")
+                self.assertIsNone(pg.query_selector(row + " .edit"))
+                self.assertEqual(len(pg.evaluate(vrows)), 2)                                      # opened in the cash flow: open here too
+                pg.click(row + " td"); pg.wait_for_function("!document.querySelector('%s tr[data-key^=\"valuation/Beteiligung\"]')" % T_)
+                pg.click(row + " td"); pg.wait_for_function("document.querySelectorAll('%s tr[data-key^=\"valuation/Beteiligung\"]').length === 2" % T_)
+                self.assertEqual(pg.eval_on_selector_all("#main table.cf-names tr[data-key^='valuation/Beteiligung']", "rs => rs.map(r => !!r.querySelector('.edit'))"), [True, True])
+                # Von / Nach: the combination once, named as in the balance sheet
+                opts = pg.eval_on_selector(".ev-row select.ev-von", "s => [...s.options].map(o => [o.value.split('|')[0].trim(), o.textContent])")
+                self.assertTrue(opts, "Von")
+                self.assertEqual(len([x for x in opts if "Beide Stakes" in x[1]]), 1)
+                self.assertFalse([x for x in opts if x[1].startswith("Beteiligung an ")])
+                self.assertIn(next(x for x in opts if "Beide Stakes" in x[1])[0], (ga, gb))
                 self.assertEqual(errors, [])
                 b.close()
         finally:

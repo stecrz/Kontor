@@ -89,6 +89,11 @@ calculation "aus der Immobilienkalkulation": no rule of their own. A row "Nach K
 every month (its last three), then no more, and in every closed month since (one at least) that loan's own row of the kind was
 booked in its place, at about that size (80–125 %); a rule of its own still counts. Expenses negative, income positive.
 
+### planning.table.merged — Zusammengefasste Konten
+Accounts combined under Konten & Regeln → Konten: their own rows as one, as in the cash flow (cashflow.table.merged) – the sum of
+their rows, actual and plan, without a rule of its own. ▸ opens their rows; each keeps its rule, its own values and its tag (the
+rules and values belong to the real accounts). The workbook's Fortschreibung: one row of the combination with its accounts below.
+
 ### planning.table.category — Kategorie in der Planung
 A category of MoneyMoney inside a position ("geschätzt" = bookings without a category, placed by Kontor). Actual months: its
 bookings; plan months: its plan, editable like a position's cells. Beside the name the tag of its method (framed: a rule of its own),
@@ -153,7 +158,8 @@ the plan columns and in the projected net worth.
 ## planning.events — Geplante Ereignisse
 One line per planned event, the last one empty for a new event. Fields: "Bezeichnung", kind (Umschichtung, Ausgabe, Einnahme),
 "Betrag" (€), "Monat" (its first month), repetition (einmalig, monatlich, je Quartal, jährlich), "bis" (the last month; empty = to
-the end of the plan), "Von" → "Nach" (accounts; empty = "Zahlungsmittel (Bereich)", the area's cash; "fehlt: <name>" = the account
+the end of the plan), "Von" → "Nach" (accounts – combined ones as one, named as in the balance sheet: chosen, the amount goes into
+their newest account, or stays in the one already chosen; empty = "Zahlungsmittel (Bereich)", the area's cash; "fehlt: <name>" = the account
 stored for the event is not in the area any more – it counts as the area's cash until another is chosen), "aktiv" (inactive events
 do not count). Only plan months count; "Monat" and "bis" are months as JJJJ-MM (anything else is refused), a new event starts in
 the first plan month.
