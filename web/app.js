@@ -4733,10 +4733,14 @@ function vKapitalfluss(editable) {
   const opOpen = cfOpen('s:operating', 0), opZs = ['income', 'expenses'].flatMap(n => (KF.sections.find(x => x.name === n) || {rows: []}).rows);
   h += `<tr class="sec"${EXT('op')} data-tog="s:operating" data-depth="0"${zsOf(opZs, SEC_LABEL.operating)}><td>${caret('s:operating', 0, opOpen)}${dot('op')}${named(SEC_LABEL.operating, SEC_HELP.operating, SEC_ABBR.operating)}</td>${nums(secTotal('operating'), opZs)}</tr>`;
   if (opOpen) h += section('income', 1) + section('expenses', 1);
-  // the check with the balance sheet per column: ✓ beside the figure; a row of its own only where something differs
+  // the check with the balance sheet per column: ✓ beside the figure; a row of its own only where something differs. The ✱ only where
+  // the column's differences do not add up to nothing -- money on its way over a month end within a year (+100, then −100) evens out:
+  // 'even', no ✱ (the check row still shows its months)
   const colState = (c, val) => { const ms = c.plan || c.mixed ? [] : c.months.filter(m => m <= D.actual_until);
-    if (!ms.length || ms.some(m => !ue[m])) return null; return ms.some(m => Math.abs(ue[m][val]) >= 0.005) ? 'off' : 'ok'; };
-  const anyOff = val => C.some(c => colState(c, val) === 'off');
+    if (!ms.length || ms.some(m => !ue[m])) return null;
+    if (Math.abs(ms.reduce((a, m) => a + ue[m][val], 0)) >= 0.005) return 'off';
+    return ms.some(m => Math.abs(ue[m][val]) >= 0.005) ? 'even' : 'ok'; };
+  const anyOff = val => C.some(c => { const s = colState(c, val); return s === 'off' || s === 'even'; });
   // all adding up is the normal case: no mark; where it does not, a small "!" (the difference in the row "check against the balance sheet")
   const checked = (vals, val, zs) => vals.map((v, i) => `<td class="${cls(v, C[i])} chk${zs && hasTx(zs, C[i]) ? ' tx' : ''}">${FV(v)}${colState(C[i], val) === 'off' ? `<span class="off-mark" title="${esc(t('cf_abgleich_ab'))}">✱</span>` : ''}</td>`).join('');
   // Free Cashflow (CFO + CFI): what is left after living and investing -- or what had to be financed (from the level "positions")

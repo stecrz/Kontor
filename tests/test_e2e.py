@@ -8860,6 +8860,24 @@ class BrowserTest(unittest.TestCase):
                 pg.evaluate("delete S.cfTog['t:bank']"); pg.wait_for_timeout(50)
                 pg.evaluate("(() => { const D = B(); D.cashflow.reconciliation[window._keep[0]].diff_cash = window._keep[1]; return route(); })()"); pg.wait_for_timeout(200)
                 self.assertEqual(len(pg.query_selector_all(F_ + " tr.check")), 0)
+                # money on its way within a year (+100 in one month, −100 in the next): each month has its ✱, the year adds up -- none
+                # there; the check row (opened) still shows the year: 0, its months behind a click
+                even = pg.evaluate("""(() => { const D = B(), u = D.cashflow.reconciliation, y = String(+D.actual_until.slice(0, 4) - 1);
+                    const ms = D.months.filter(m => m.startsWith(y) && u[m]); if (ms.length < 12) return null;
+                    window._even = ms.slice(-2).map(m => [m, u[m].diff_cash]); u[ms[10]].diff_cash = 100; u[ms[11]].diff_cash = -100; return [y, ms[10], ms[11]]; })()""")
+                self.assertTrue(even)
+                if even:
+                    cell = lambda k: "[...document.querySelectorAll('%s thead th')].findIndex(th => th.dataset.key === '%s')" % (F_, k)
+                    mark = lambda k: pg.evaluate("(() => { const i = %s; return i > 0 ? !!document.querySelector('%s tr[data-tog=\"t:bank\"]').cells[i].querySelector('.off-mark') : null; })()" % (cell(k), F_))
+                    pg.evaluate("route()"); pg.wait_for_timeout(200)
+                    for m in even[1:]:
+                        if pg.evaluate(cell(m)) > 0: self.assertTrue(mark(m))
+                    pg.evaluate("S.mode = 'years'; S.cfTog['t:bank'] = true; route()"); pg.wait_for_selector(F_ + " tr.check")
+                    self.assertIs(mark(even[0]), False)
+                    yc = pg.evaluate("(() => { const i = %s; const c = document.querySelector('%s tr.check').cells[i]; return [c.textContent, c.classList.contains('tx')]; })()" % (cell(even[0]), F_))
+                    self.assertEqual(yc, ["0,00", True])
+                    pg.evaluate("(() => { const u = B().cashflow.reconciliation; window._even.forEach(([m, v]) => { u[m].diff_cash = v; }); delete S.cfTog['t:bank']; S.mode = 'months'; return route(); })()"); pg.wait_for_timeout(200)
+                    self.assertEqual(len(pg.query_selector_all(F_ + " tr.check")), 0)
                 # one outline: sections open and close, positions open to their categories; three levels (overview: sections and results only)
                 self.assertEqual(pg.get_attribute("#cf-ebene button.on", "aria-label"), "Hauptebenen")   # four levels as icons, named; the most reduced first
                 self.assertEqual(len(pg.query_selector_all("#cf-ebene button svg")), 4)

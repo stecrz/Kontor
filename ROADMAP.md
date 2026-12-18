@@ -995,6 +995,10 @@ anhängen – nie löschen.
   im gezeigten Zeitraum (für frühere Jahre also das von damals). Annahme des Chats: nur Konten desselben Bereichs und derselben
   Position werden zusammengezählt; Cashflow, Übersicht, Planung und Assistent bleiben je Konto, ebenso Umsätze & Belege (wie in
   MoneyMoney: jeder Umsatz gehört zu einem echten Konto – auf die Frage des Nutzers, ob das so ist). (umgesetzt in 3.18.23)
+  Geändert (Nutzer, 2026-12-18 – „sollte nicht nur für die Bilanz gelten, sondern natürlich auch für Cashflow, Planung und so
+  weiter“): Die Zusammenfassung gilt überall, wo Kontor Konten auswertet – insbesondere im Cashflow, ebenso in der Planung. In
+  Umsätze & Belege bleibt die Kontenliste links wie in MoneyMoney; die Kontoauswahl im Filter dort zeigt aber die zusammengefassten
+  Konten als eines.
 - **Nachtlauf für jede Funktion, Tests nie löschen** (Nutzer, 2026-12-11): Jede neue oder geänderte Funktion braucht Tests im
   Nachtlauf, nicht nur feste Tests je Push – künftige Chats sollen das als Regel kennen. Tests werden nie einfach gelöscht, nur wenn
   absolut sicher ist, dass ein Test fehlerhaft war (es werden nur funktionierende Tests gebaut). Umgesetzt: Regel in `CLAUDE.md`
@@ -1584,7 +1588,7 @@ anhängen – nie löschen.
   gibt sehr viele Umsätze auf einmal nicht heraus – Kontor liest dann in Teilen (Zeitraum halbiert, bis auf einen Monat; das
   nächste Lesen gleich in Teilen); sie hätte auch jedes fällige komplette Lesen des automatischen Abgleichs scheitern lassen.
   Nicht gewählt (vorgeschlagen): komplett lesen bei jeder Rückkehr zu Kontor oder täglich – ihm reicht der Knopf. (umgesetzt in
-  dieser Version)
+  3.18.219)
 - **Gegenbuchungsregeln: IBAN aus einem Konto** (Nutzer, 2026-12-17 – „dass man da so einen kleinen Pfeil … hat, wo sich eine
   Liste öffnet, wo ich dann ein Konto wählen kann“; „wenn die IBAN … zu einem … Konto … gehört, dann soll das immer … neben der
   IBAN ausgegraut angezeigt werden“): Rechts in jedem IBAN-Feld ein Pfeil; er listet die Konten mit IBAN, je Bereich unter dessen
@@ -1593,6 +1597,10 @@ anhängen – nie löschen.
   und IBANs, die schon in einem anderen Feld stehen, fehlen in der Liste; ohne Konto mit IBAN kein Pfeil; ↓ im leeren Feld oder
   ⌥↓ öffnet die Liste, ↑/↓ wählen darin, Esc zurück zum Pfeil; eine IBAN wird beim Verlassen des Felds so geschrieben, wie Kontor
   sie vergleicht (ohne Leerzeichen, Großbuchstaben). (umgesetzt in 3.18.223)
+- **Cashflow: ✱ nur, wo die Spalte abweicht** (Nutzer, 2026-12-18): Gleichen sich Abweichungen von der Bilanz innerhalb einer
+  Spalte aus (Geld in Transit: im einen Monat +100 €, im anderen −100 €; das Jahr zeigt 0 €), steht an Veränderung Zahlungsmittel
+  kein ✱ – nur bei einer Abweichung ungleich 0. Selbst entschieden: ebenso an Veränderung Nettovermögen; die Zeile „Abgleich mit
+  der Bilanz“ zeigt die Spalte weiter mit 0 und den Buchungen dahinter. (umgesetzt in 3.18.226)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

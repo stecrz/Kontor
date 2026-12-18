@@ -113,7 +113,8 @@ levels Hauptebenen and Überblick only its sum. Not planned (plan columns 0).
 Veränderung Zahlungsmittel = Überschuss + Investitionen + Finanzierung + Unklar of the column (its grey square: the colour of
 Zahlungsmittel in the lower part of Monatlicher Cashflow): by how much the cash (Zahlungsmittel: the
 sum of the liquid accounts, money in transit over a month end included) is higher (+) or lower (−) at the end than at the start. ✱
-at a figure: the balance sheet differs in a month of that column (see the row "Abgleich mit der Bilanz"). Opened (level Positionen):
+at a figure: the balance sheet differs over that column (see the row "Abgleich mit der Bilanz") – months whose differences even
+out within it (money in transit, +100 in one month, −100 in the next) set none. Opened (level Positionen):
 "Zahlungsmittel am Anfang" = cash at the end of the month before the column's first month; "Zahlungsmittel am Ende" = cash at the end of
 its last month (running month: today; plan months: planned = previous + planned change). Both as in the balance sheet's position
 Zahlungsmittel, without sign; empty before the first month of data. Anfang + Veränderung (+ the check's difference, if any) = Ende.
@@ -122,7 +123,7 @@ Zahlungsmittel, without sign; empty before the first month of data. Anfang + Ver
 Shown only where a month differs: inside Veränderung Zahlungsmittel (difference of cash) and inside Veränderung Nettovermögen
 (difference of net worth), before the end row. Each cell: what the balance sheet shows more (+) or less (−) than the cash flow
 explains, summed over the column's actual months (cash: change of the liquid accounts − Veränderung Zahlungsmittel; net worth: change
-of net worth − Veränderung Nettovermögen). "✓" = that column adds up to the cent; empty = plan or the first month of data. Muted,
+of net worth − Veränderung Nettovermögen). "✓" = that column adds up to the cent; 0 = its months differ but even out (no ✱); empty = plan or the first month of data. Muted,
 dotted: a known cause (tooltip), e.g. "Kategorie „Nicht berücksichtigen“", "Geld in Transit über das Monatsende", "Korrektur
 Kontostand <Konto>", "Anfangssaldo <Konto>", "Wertänderung <Konto>"; yellow, bold: no known cause ("Ohne erkannte Ursache",
 "Kontostand unbekannt: <Konten>"). The ✱ on the total row points to it.
@@ -151,7 +152,7 @@ linked to another area, values of property calculations) – so there the rows n
 ### cashflow.table.networth — Veränderung Nettovermögen
 Veränderung Nettovermögen = everything that changed net worth in the column: Überschuss, interest, contributions and withdrawals,
 Wertänderungen, Unklar – not investing, repaying or taking up loans (they only move money between accounts). Equals Veränderung
-Zahlungsmittel + Umschichtungen + Wertänderungen. ✱: differs from the balance sheet in a month of the column. Opened: "Nettovermögen
+Zahlungsmittel + Umschichtungen + Wertänderungen. ✱: differs from the balance sheet over the column (months that even out within it: none). Opened: "Nettovermögen
 am Anfang" (end of the month before the column) and "Nettovermögen am Ende" (end of its last month; plan: projected), as in the
 balance sheet, without sign; Anfang + Veränderung (+ check) = Ende.
 

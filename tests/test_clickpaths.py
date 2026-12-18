@@ -410,6 +410,20 @@ DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [.
     else if (day && k === D.actual_until.slice(0, 4) && !th.title.includes(FDS(day))) out.push(k + ' ohne Stand: ' + th.title.slice(0, 80));
   }
   return out; })()"""
+# Cashflow, Planung: the ✱ at the change in cash and in net worth stands exactly where the column's differences to the balance sheet
+# do not add up to nothing (money on its way within a year, +100 then −100: none) -- as the cells' columns are drawn (cols())
+CF_MARKS = r"""(() => { const D = typeof B === 'function' ? B() : null, tb = document.querySelector('#main table.cf-tbl:not(.cf-names)');
+  if (!D || !tb || !D.cashflow || typeof cols !== 'function' || document.querySelector('#main .loading')) return [];
+  const u = D.cashflow.reconciliation || {}, C = cols(), out = [];
+  for (const [tog, val] of [['t:bank', 'diff_cash'], ['t:nv', 'unexplained']]) {
+    const tr = tb.querySelector('tr[data-tog="' + tog + '"]'); if (!tr || tr.cells.length !== C.length + 1) continue;
+    C.forEach((c, i) => {
+      const ms = c.plan || c.mixed ? [] : c.months.filter(m => m <= D.actual_until), whole = ms.length && ms.every(m => u[m]);
+      const s = whole ? ms.reduce((a, m) => a + u[m][val], 0) : 0, mark = !!tr.cells[i + 1].querySelector('.off-mark');
+      if (mark !== (!!whole && Math.abs(s) >= 0.005)) out.push(tog + ' ' + c.key + ': ✱ ' + (mark ? 'bei' : 'fehlt bei') + ' Summe ' + s.toFixed(2));
+    });
+  }
+  return out; })()"""
 MARKED = "[...document.querySelectorAll('.as-mark')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })"
 # an element standing still in the window: the same place two frames apart, inside it (a press at a point measured before)
 STILL = """sel => new Promise(ok => { const at = () => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; }, a = at();
@@ -905,6 +919,8 @@ class Walk:
                 self.problem("Zuletzt geprüft: %s (gebucht: %s)" % (head[0][:120], head[1]))
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
+        for x in self.js(CF_MARKS)[:3]:
+            self.problem("✱ am Abgleich mit der Bilanz: %s" % x)
         # the strip at the top for iOS: over whatever a step opened, in the colours it chose (test_e2e.test_top_edge_for_ios)
         for x in self.js(T.EDGE_TOP):
             self.problem("Streifen oben für iOS: %s" % x)

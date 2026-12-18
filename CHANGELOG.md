@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.226 (2026-12-18 01:34)
+- Cashflow: ✱ an Veränderung Zahlungsmittel und Nettovermögen nur bei Abweichung ungleich 0 – sich ausgleichende Monate ohne ✱
+
 ## 3.18.225 (2026-12-18 01:24)
 - Umsätze & Belege: Spalten beliebig breit ziehen – reicht der Platz nicht, scrollt die Tabelle seitlich
 - Umsätze & Belege: auch die letzte Spalte hat einen Rand zum Ziehen; die seitliche Position bleibt beim Neuzeichnen
