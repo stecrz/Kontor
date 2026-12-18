@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.260 (2026-12-18 23:07)
+- Umsätze & Belege: Bedingung hinzufügen auch mit „oder“ (name:rewe | name:edeka)
+
 ## 3.18.259 (2026-12-18 22:52)
 - Cashflow: Sparen per Überweisung auf ein eigenes Anlagekonto mit Buchungen (z. B. altes Depot) zählt als Einzahlung dort statt „ohne Gegenbuchung“ unter Unklar
 - Cashflow: IBAN der Zahlung geht vor Zielkonto der Kategorie und Wahl je Empfänger

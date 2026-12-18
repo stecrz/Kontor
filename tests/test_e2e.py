@@ -16078,6 +16078,67 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_search_condition_or(self):
+        """Umsätze & Belege, "Bedingung hinzufügen" with "und" or "oder": "und" puts the condition into the search as a word of its
+        own (all must fit), "oder" behind a bar as an alternative to the word before it ("name:a | name:b": either is enough, the
+        words before them must fit still) -- the list follows, as chosen last it stays; with nothing searched "und/oder" stands
+        disabled (typing in the search field enables it at once) -- in Chrome and in the Safari engine."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1400, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); wait_shell(pg)
+                    pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-f-qopt > summary"); quiet(pg)
+                    listed = lambda: pg.evaluate("async () => { const q = umsQuery(); q.set('limit', '100000'); return (await api('/api/transactions?' + q)).transactions.map(u => [u.id, u.name || '', u.amount]); }")
+                    every = listed()
+                    names = sorted({n for _, n, _ in every if len(n) >= 4 and n.isascii() and n.isalpha()})
+                    a, bb = next((x, y) for x in names for y in names if x != y and x.lower() not in y.lower() and y.lower() not in x.lower())
+                    ids = lambda: {i for i, _, _ in listed()}
+                    has = lambda n, w: w.lower() in n.lower()
+                    pg.click("#uf-f-qopt > summary"); pg.wait_for_selector("#uf-f-qopt[open] #ufq-join")
+                    self.assertTrue(pg.is_disabled("#ufq-join"), engine)          # (nothing searched: nothing to join to)
+                    add = lambda join, field, text: (pg.select_option("#ufq-join", join) if not pg.is_disabled("#ufq-join") else None, pg.select_option("#ufq-field", field), pg.fill("#ufq-text", text), pg.press("#ufq-text", "Enter"), quiet(pg))
+                    add("", "name", a.lower())
+                    self.assertEqual(pg.evaluate("S.uf.q"), "name:" + a.lower(), engine)
+                    self.assertFalse(pg.is_disabled("#ufq-join"), engine)
+                    add("1", "name", bb.lower())
+                    self.assertEqual((pg.evaluate("S.uf.q"), pg.input_value("#uf-q")), ("name:%s | name:%s" % (a.lower(), bb.lower()),) * 2, engine)
+                    either = {i for i, n, _ in every if has(n, a) or has(n, bb)}
+                    self.assertEqual(ids(), either, engine); self.assertGreater(len(either), len({i for i, n, _ in every if has(n, a)}), engine)
+                    self.assertEqual(pg.evaluate("[document.querySelector('#ufq-join').value, document.querySelector('#uf-f-qopt').open]"), ["1", True], engine)          # (as chosen last)
+                    add("", "amount", ">100")
+                    self.assertEqual(pg.evaluate("S.uf.q"), "name:%s | name:%s betrag:>100" % (a.lower(), bb.lower()), engine)
+                    self.assertEqual(ids(), {i for i, n, x in every if (has(n, a) or has(n, bb)) and abs(x) > 100.004}, engine)
+                    add("1", "amount", "<=20")          # (behind the amount: "betrag:>100 | betrag:<=20")
+                    self.assertEqual(ids(), {i for i, n, x in every if (has(n, a) or has(n, bb)) and (abs(x) > 100.004 or abs(x) <= 20.004)}, engine)
+                    # the search emptied: "und/oder" disabled at once, a condition then a word alone; typed: enabled at once
+                    pg.fill("#uf-q", ""); self.assertTrue(pg.is_disabled("#ufq-join"), engine)
+                    until(pg, "!UFQ.timer"); quiet(pg)
+                    self.assertTrue(pg.is_disabled("#ufq-join"), engine)
+                    add("", "name", a.lower()); self.assertEqual(pg.evaluate("S.uf.q"), "name:" + a.lower(), engine)
+                    pg.fill("#uf-q", ""); until(pg, "!UFQ.timer"); quiet(pg)
+                    pg.click("#uf-q"); pg.keyboard.type("x"); self.assertFalse(pg.is_disabled("#ufq-join"), engine)
+                    self.assertEqual(errors, [], engine)
+                    b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_area_kept_on_the_device(self):
         """Umsätze & Belege: the area chosen in the menu stays after a reload (an update reloads the page) -- kept on this device;
         "Alle Bereiche" chosen: nothing kept; an area kept that is gone: all areas, the list of all; an area set by a figure

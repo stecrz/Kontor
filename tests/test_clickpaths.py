@@ -2648,11 +2648,16 @@ class Walk:
             word = pre + "".join(c for c in v if not c.isspace() and c not in '"|')
         else:
             word = " ".join(pre + ('"%s"' % x if any(c.isspace() or c in "|:" for c in x) or x.startswith("-") else x) for x in (" ".join(p.split()) for p in v.split('"')) if x)
-        self.note("Suchoption: %s %s %r" % (k, "enthält nicht" if neg else "enthält", v))
+        self.note("Suchoption: %s %s %r" % (k, "enthält nicht" if neg else "enthält", v))          # (und/oder: noted once chosen below)
         if not self.js("document.querySelector('#uf-f-qopt').open"):
             (self.pg.locator("#uf-f-qopt > summary").tap if self.mobile else self.pg.locator("#uf-f-qopt > summary").click)(timeout=5000)
             if not self.until("document.querySelector('#uf-f-qopt').open", 5):
                 return self.problem("Suchoptionen: öffnen sich nicht")
+        orr = bool(want.strip()) and rnd.random() < 0.35          # ("oder": only with words to join to -- else it stands disabled)
+        if want.strip():
+            self.pg.select_option("#ufq-join", "1" if orr else "", timeout=4000)
+        elif not self.js("document.querySelector('#ufq-join').disabled"):
+            self.problem("Suchoption: „und/oder“ wählbar, obwohl nichts gesucht wird")
         self.pg.select_option("#ufq-field", k, timeout=4000); self.pg.select_option("#ufq-neg", "1" if neg else "", timeout=4000)
         self.pg.locator("#ufq-text").fill(v, timeout=4000)
         if rnd.random() < 0.5:
@@ -2661,12 +2666,14 @@ class Walk:
             (self.pg.locator("#ufq-add").tap if self.mobile else self.pg.locator("#ufq-add").click)(timeout=5000)
         if not self.until("!UFQ.timer && !ROUTE_LIVE", 15) or not self.settle():
             return
-        then = (want.strip() + " " + word).strip()
+        then = (want.strip() + (" | " if orr else " ") + word).strip()
         got = self.js("[S.uf.q, document.querySelector('#uf-q').value, umsQuery().get('q') || '']")
         if got != [then, then, then]:
             self.problem("Suchoption %s %r: gesucht %r statt %r, im Feld %r, gefragt %r" % (k, v, got[0], then, got[1], got[2]))
-        got = self.js("(() => { const d = document.querySelector('#uf-f-qopt'); return d ? [d.open, document.querySelector('#ufq-text').value, document.querySelector('#ufq-field').value, document.querySelector('#ufq-neg').value] : null; })()")
-        if got != [True, "", k, "1" if neg else ""]:
+        got = self.js("(() => { const d = document.querySelector('#uf-f-qopt'); return d ? [d.open, document.querySelector('#ufq-text').value, document.querySelector('#ufq-field').value, document.querySelector('#ufq-neg').value, document.querySelector('#ufq-join').disabled] : null; })()")
+        if want.strip() and got and self.js("document.querySelector('#ufq-join').value") != ("1" if orr else ""):
+            self.problem("Suchoption: danach %s statt %s" % (self.js("document.querySelector('#ufq-join').value") or "und", "oder" if orr else "und"))
+        if got != [True, "", k, "1" if neg else "", False]:
             self.problem("Suchoption %s: danach offen, Text, Feld, wie: %r" % (k, got))
         self.check()
 

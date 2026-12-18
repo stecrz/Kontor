@@ -49,8 +49,10 @@ search does not fit. Without words to search the options change nothing. A word'
 'name:"rewe markt"', "betrag:>50", "datum:03.2026", German or English names (name, zweck/verwendungszweck/purpose,
 art/umsatzart/buchungstext/type, kommentar/comment, kategorie/category, konto/account, iban/ref/referenz, betrag/amount,
 datum/date) – searches only there, whatever is ticked; an alternative without one takes the field before it ("name:rewe|edeka").
-"Bedingung hinzufügen": field, "enthält"/"enthält nicht" and a text put into the search as such a word (in quotes where it holds a
-space; an amount or a day never) – so several conditions combine, and the field shows all that is searched.
+"Bedingung hinzufügen": "und"/"oder", field, "enthält"/"enthält nicht" and a text put into the search as such a word (in quotes where
+it holds a space; an amount or a day never) – so several conditions combine, and the field shows all that is searched. "und": a word
+of its own (all must fit); "oder" (only with words in the search): behind " | " as an alternative to the word before it
+("name:rewe | name:edeka": either is enough – the words before those must fit still).
 
 ## transactions.period — Zeitraum
 The booking dates shown, both days included; the button names them ("2025", "Letzte 12 Monate", "01.03.2025 – 30.06.2025", "Ab …",
