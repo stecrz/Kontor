@@ -8724,6 +8724,15 @@ function kzHead(g, open, toggle, count) {
     + `<span class="tag kz-count">${count}</span><span class="num kz-sum ${g.sum < 0 ? 'neg' : 'pos'}">${F(g.sum)} ${g.currency ? esc(g.currency) : '€'}</span>`
     + `<button class="ghost small ${toggle}" aria-expanded="${open ? 'true' : 'false'}">${open ? t('umsaetze_zu') : t('umsaetze_auf')}</button></div>`;
 }
+// a transaction of a group (Offen and Auffällig) clicked: its side panel, as under Umsätze & Belege -- the one shown: closed. The
+// checkbox's cell (Offen): as its box, wherever in it.
+function kzTxBind(main) {
+  $$('.kz-tx tbody', main).forEach(tb => tb.addEventListener('click', e => {
+    const tr = e.target instanceof Element ? e.target.closest('tr[data-id]') : null; if (!tr || e.target.closest('input,button,a,label')) return;
+    const box = e.target.closest('td.c-sel') && $('input.kz-sel', e.target.closest('td.c-sel')); if (box) return box.click();
+    umsOpen(+tr.dataset.id, e);
+  }));
+}
 async function vAuffaellig() {
   // (the page's state only from the answer that is drawn: one arriving after the page was asked to draw anew is old)
   const seq = ROUTE_SEQ, r = await api('/api/categories/doubts'); if (seq !== ROUTE_SEQ) return '';
@@ -8739,7 +8748,7 @@ async function vAuffaellig() {
         <div class="kd-row"><span class="small muted kd-l">${t('kz_deine')}</span><button class="small secondary kd-keep" aria-label="${esc(t('kz_behalten', CP(g.category)))}" title="${esc(tn('kz_behalten_tip', g.count))}">${t('kz_behalten_k')}</button><span class="tag kz-lv low tipped kd-p" tabindex="0" data-tip="${esc(t('kz_kaum_tip', Math.round(100 * g.support)))}">${kdPct(g.support)}</span><span class="kd-c"><b class="kd-cat">${esc(CP(g.category))}</b></span></div>
         <div class="kd-row"><span class="small muted kd-l">${t('kz_vorschlag')}</span><button class="small kd-take" aria-label="${esc(t('kz_uebernehmen', CP(g.proposal)))}" title="${esc(tn('kz_uebernehmen_tip', g.count, CP(g.proposal)))}">${t('kz_uebernehmen_k')}</button><span class="tag kz-lv ${g.level} tipped kd-p" tabindex="0" data-tip="${esc(kzWhy(g.level, g.chance, g.why, g.currency))}">${kdPct(g.chance)}</span><span class="kd-c"><b class="kd-prop">${esc(CP(g.proposal))}</b><button class="small ghost kd-other" aria-expanded="false" title="${esc(t('kz_andere_tip'))}">${t('kz_andere')}</button></span></div>
         <div class="kd-row kd-other-row" hidden><span class="small muted kd-l">${t('kz_andere_kat')}</span><span class="kd-c"><input type="text" class="kd-kat" list="kd-kats" placeholder="${esc(t('kategorie_aus_moneymoney'))}" aria-label="${esc(t('kz_andere_kat'))}"><button class="small kd-change" title="${esc(tn('kz_andere_ok_tip', g.count))}">${t('kz_andere_ok')}</button></span></div></div>
-      ${open ? `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>${g.transactions.map(u => `<tr><td style="white-space:nowrap">${FD(u.date)}</td><td style="white-space:nowrap">${esc(u.account)}</td><td class="kz-zweck">${u.name && u.name !== g.name ? `<b>${esc(u.name)}</b> ` : ''}${esc(u.purpose || '–')}${u.kind ? ` <span class="tag">${esc(u.kind)}</span>` : ''}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, g.currency)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div></div>`;
+      ${open ? `<div class="kz-tx-wrap"><table class="plain small kz-tx"><thead><tr><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th></tr></thead><tbody>${g.transactions.map(u => `<tr class="clickable" data-id="${u.id}" data-dr-row><td style="white-space:nowrap">${FD(u.date)}</td><td style="white-space:nowrap">${esc(u.account)}</td><td class="kz-zweck">${u.name && u.name !== g.name ? `<b>${esc(u.name)}</b> ` : ''}${esc(u.purpose || '–')}${u.kind ? ` <span class="tag">${esc(u.kind)}</span>` : ''}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, g.currency)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div></div>`;
   }
   return h + '</div>';
 }
@@ -9434,7 +9443,7 @@ async function vZuordnen() {
       ${g.count === 1 && g.transactions[0] ? `<div class="small muted kz-one">${esc(g.transactions[0].purpose || '')}${g.transactions[0].kind ? ` <span class="tag">${esc(g.transactions[0].kind)}</span>` : ''}</div>` : ''}
       <div class="row tight"><input type="text" class="kz-kat" list="kz-kats" value="${esc(CP(g.proposal))}" placeholder="${t('kategorie_aus_moneymoney')}">${g.proposal ? kzLvTag(g.level, g.chance, g.why, g.currency) : Object.keys(g.proposals).length ? `<span class="tag kz-lv ${g.level} tipped" tabindex="0" data-tip="${esc(t('vorschlaege_je_umsatz_tip'))}">${t('vorschlaege_je_umsatz')}</span>` : ''}
         <button class="small kz-save" ${n ? '' : 'disabled'}>${n < g.count ? tn('n_zuordnen', n, n) : t('zuordnen')}</button>${g.own_account && off.transfer ? `<button class="small secondary kz-umb" title="${esc(t('kz_umbuchung_tip'))}">${esc(off.transfer)}</button>` : ''}</div>
-      ${open ? `<div class="kz-tx-wrap" data-ex="categories.open.group.tx"><table class="plain small kz-tx"><thead><tr><th><input type="checkbox" class="kz-all" ${aus.size ? '' : 'checked'} aria-label="${t('alle_2')}"></th><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th>${mixed ? `<th>${t('vorschlag_tag')}</th>` : ''}</tr></thead><tbody>${g.transactions.map(u => `<tr><td><input type="checkbox" class="kz-sel" data-id="${u.id}" ${aus.has(u.id) ? '' : 'checked'}></td><td style="white-space:nowrap">${FD(u.date)}</td><td style="white-space:nowrap">${esc(u.account)}</td><td class="kz-zweck">${u.name && u.name !== g.name ? `<b>${esc(u.name)}</b> ` : ''}${esc(u.purpose || '–')}${u.kind ? ` <span class="tag">${esc(u.kind)}</span>` : ''}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, g.currency)}</td>${mixed ? `<td>${u.proposal ? `<span class="tipped" tabindex="0" data-tip="${esc(kzWhy(u.level, u.chance, u.why, g.currency))}"><i class="kz-dot ${u.level || ''}" role="img" aria-label="${esc(t(`kz_lv_${u.level}`))}"></i>${esc(CP(u.proposal))}</span>` : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}</div></div>`;
+      ${open ? `<div class="kz-tx-wrap" data-ex="categories.open.group.tx"><table class="plain small kz-tx"><thead><tr><th><input type="checkbox" class="kz-all" ${aus.size ? '' : 'checked'} aria-label="${t('alle_2')}"></th><th>${t('datum')}</th><th>${t('konto_2')}</th><th>${t('zweck')}</th><th class="num">${t('betrag')}</th>${mixed ? `<th>${t('vorschlag_tag')}</th>` : ''}</tr></thead><tbody>${g.transactions.map(u => `<tr class="clickable" data-id="${u.id}" data-dr-row><td class="c-sel"><input type="checkbox" class="kz-sel" data-id="${u.id}" ${aus.has(u.id) ? '' : 'checked'}></td><td style="white-space:nowrap">${FD(u.date)}</td><td style="white-space:nowrap">${esc(u.account)}</td><td class="kz-zweck">${u.name && u.name !== g.name ? `<b>${esc(u.name)}</b> ` : ''}${esc(u.purpose || '–')}${u.kind ? ` <span class="tag">${esc(u.kind)}</span>` : ''}</td><td class="num ${u.amount < 0 ? 'neg' : 'pos'}">${FCur(u.amount, g.currency)}</td>${mixed ? `<td>${u.proposal ? `<span class="tipped" tabindex="0" data-tip="${esc(kzWhy(u.level, u.chance, u.why, g.currency))}"><i class="kz-dot ${u.level || ''}" role="img" aria-label="${esc(t(`kz_lv_${u.level}`))}"></i>${esc(CP(u.proposal))}</span>` : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}</div></div>`;
   }
   return h + '</div>';
 }
@@ -10361,7 +10370,7 @@ async function route() {
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
   sideOpen(false);
-  if (S.tab !== 'transactions') closeDrawer();
+  if (S.tab !== 'transactions' && !(sameTab && S.tab === 'categories' && /^tx:/.test(DRW.key || ''))) closeDrawer();          // (a booking of Kategorisieren shown: it stays while the page is drawn anew)
   if (S.tab !== 'assistant') AS.prev = location.hash || '#overview';
   asLayout();
   const main = $('#main');
@@ -10412,7 +10421,7 @@ async function route() {
     // and not to where the page was left
     if (back) S.ovGo = null;          // (gone back or forward to: where the step stood, not a place of its own)
     const led = !back && (ovArrive(main) || (S.tab === 'help' && (!!S.sub || !!HELP.q)));
-    if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); }
+    if (S.tab === 'categories') { bindZuordnen(main); bindRegelVorschlaege(main); bindEingetragen(main); bindAuffaellig(main); bindKonflikte(main); kzTxBind(main); }
     if (S.tab === 'accounts' && S.sub === 'positions') bindPositionen(main);
     if (S.tab === 'settings' && S.sub === 'access') bindZugang(main);
     if (S.tab === 'settings' && S.sub === 'assistant') bindAssistent(main);
@@ -13560,7 +13569,7 @@ document.addEventListener('pointerdown', e => {
   const dr = $('#drawer'); if (!dr.classList.contains('open')) { DRW.closed = null; return; }
   if (dr.contains(e.target) || e.target.closest('#toast, .dlg-back')) return;
   if ((e.shiftKey || cmdOf(e)) && e.target.closest('#ums-rows tr[data-id]') && !e.target.closest('.add-beleg')) return;          // several rows chosen: it shows them (umsPick)
-  if (e.target.closest('#ums-rows tr[data-id]') && !e.target.closest('input, button, a, td.c-sel')) return;          // a booking: its click shows it in the panel, the one shown closes it (umsOpen)
+  if (e.target.closest('#ums-rows tr[data-id], .kz-tx tr[data-id]') && !e.target.closest('input, button, a, td.c-sel')) return;          // a booking: its click shows it in the panel, the one shown closes it (umsOpen; Kategorisieren: kzTxBind)
   if (drawerDirty()) { if (confirm(t('ungespeicherte_aenderungen_verwerfen'))) drawerAway(); return; }          // (the question took the press)
   DRW.away = DRW.key || '';
 });

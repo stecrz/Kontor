@@ -11066,6 +11066,96 @@ class DoubtsBrowserTest(unittest.TestCase):
             MockBridge.extra_cats = []
 
 
+    def test_a_transaction_in_the_side_panel(self):
+        """Kategorisieren → Auffällig and Offen: a transaction of an open group clicked shows its side panel, as under Umsätze &
+        Belege (date, purpose, category -- all MoneyMoney gave of it); the same row again closes it, another row shows that one in
+        its place (never closed meanwhile), the keyboard opens it too; it stays while the page is drawn anew behind it and
+        goes with another tab. Under Offen the checkbox's cell stays the box's (made-up shops)."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        reset_mock(); patch_today()
+        odd = {}
+        for shop in ("Bäckerei Sonnenkorn", "Metzgerei Eiche"):
+            for i in range(8):
+                MockBridge.state["txs"].append(F.tx("priv.giro", date(2026, 3, 1) + timedelta(days=i), -4.0 - i, shop, "Einkauf", "Lebensmittel"))
+            odd[shop] = F.tx("priv.giro", date(2026, 3, 20), -6.5, shop, "Einkauf Filiale Nord", "Wohnen\\Miete")
+            MockBridge.state["txs"].append(odd[shop])
+        loose = [F.tx("priv.giro", date(2026, 4, 2 + i), -3.2 - i, "Kiosk Linde", "Zeitung %d" % i) for i in range(3)]
+        MockBridge.state["txs"].extend(loose)
+        MockBridge.extra_cats = [("Lebensmittel", 0, False, {})]
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        shown = "document.querySelector('#drawer').classList.contains('open') && DRW.key"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.goto("http://127.0.0.1:%d/#categories/doubts" % port); pg.wait_for_selector(".kd-group")
+                m, bk = odd["Metzgerei Eiche"]["id"], odd["Bäckerei Sonnenkorn"]["id"]
+                row = lambda i: ".kz-tx tr[data-id='%d']" % i
+                pg.click(".kd-group[data-key*='metzgerei'] .kd-toggle"); pg.wait_for_selector(row(m))
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector(%r)).cursor" % (row(m) + " td.kz-zweck")), "pointer")
+                pg.click(row(m) + " td.kz-zweck")
+                until(pg, "(%s) === 'tx:%d' && !document.querySelector('#drawer').textContent.includes(t('wird_geladen'))" % (shown, m))
+                text = pg.inner_text("#drawer")
+                self.assertEqual(pg.inner_text("#drawer h2"), "Metzgerei Eiche")
+                for part in ("20.03.2026", "Einkauf Filiale Nord", "Wohnen › Miete", "-6,50"):
+                    self.assertIn(part, text)
+                self.assertTrue(pg.evaluate("document.querySelector(%r).classList.contains('dr-src')" % row(m)))          # its row marked, whole
+                # the page drawn anew behind it (a sync, a category entered in it): the panel stays, its row marked again
+                pg.evaluate("route()"); pg.wait_for_timeout(300)
+                self.assertEqual(pg.evaluate(shown), "tx:%d" % m)
+                until(pg, "document.querySelector(%r).classList.contains('dr-src')" % row(m))
+                # another group opened -- a press beside the panel: closed, as anywhere
+                pg.click(".kd-group[data-key*='sonnenkorn'] .kd-toggle"); pg.wait_for_selector(row(bk))
+                until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                pg.click(row(m) + " td.kz-zweck"); until(pg, "(%s) === 'tx:%d'" % (shown, m))
+                # another row: that one in its place, never closed meanwhile
+                pg.evaluate("""() => { window.__shut = 0; window.__shutMo = new MutationObserver(() => { if (!document.querySelector('#drawer').classList.contains('open')) __shut++; });
+                    __shutMo.observe(document.querySelector('#drawer'), {attributes: true, attributeFilter: ['class']}); }""")
+                pg.click(row(bk) + " td.kz-zweck")
+                until(pg, "(%s) === 'tx:%d' && document.querySelector('#drawer h2').textContent === 'Bäckerei Sonnenkorn'" % (shown, bk))
+                self.assertEqual(pg.evaluate("() => { __shutMo.disconnect(); return __shut; }"), 0)
+                # the same row again: closed (and not opened again by the same click)
+                pg.click(row(bk) + " td.kz-zweck"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                pg.wait_for_timeout(400); self.assertFalse(pg.evaluate(shown))
+                # the keyboard: its cells are reached by Tab (one stop per table), Enter shows it, Esc closes it
+                until(pg, "!!document.querySelector(%r)" % (row(m) + " td[data-kc]"))
+                pg.focus(row(m) + " td.kz-zweck"); pg.keyboard.press("Enter")
+                until(pg, "(%s) === 'tx:%d'" % (shown, m))
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                # another tab of the page: the panel goes with it
+                pg.click(row(m) + " td.kz-zweck"); until(pg, "(%s) === 'tx:%d'" % (shown, m))
+                pg.goto("http://127.0.0.1:%d/#categories/written" % port); pg.wait_for_selector("#main .tabs")
+                until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                # Offen: the same; the checkbox's cell is the box's -- ticked off, no panel
+                pg.goto("http://127.0.0.1:%d/#categories" % port); pg.wait_for_selector(".kz-group[data-key*='kiosk']")
+                pg.click(".kz-group[data-key*='kiosk'] .kz-toggle"); pg.wait_for_selector(row(loose[0]["id"]))
+                pg.click(row(loose[0]["id"]) + " td.kz-zweck")
+                until(pg, "(%s) === 'tx:%d' && document.querySelector('#drawer h2').textContent === 'Kiosk Linde'" % (shown, loose[0]["id"]))
+                self.assertIn("Zeitung 0", pg.inner_text("#drawer"))
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+                box = row(loose[1]["id"]) + " input.kz-sel"
+                self.assertTrue(pg.is_checked(box))
+                pg.click(row(loose[1]["id"]) + " td.c-sel", position={"x": 2, "y": 2})
+                self.assertFalse(pg.is_checked(box))
+                pg.wait_for_timeout(300); self.assertFalse(pg.evaluate(shown))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            app.assistant_stop()
+            srv.shutdown()
+            MockBridge.extra_cats = []
+
 class PendingBrowserTest(unittest.TestCase):
     """MoneyMoney closed, in the browser: an assignment waits ("… sobald MoneyMoney läuft"), Kategorisieren -> Eingetragen shows it
     as "ausstehend" above what Kontor entered (no count on the tab); a second change for it asks first -- what MoneyMoney shows,

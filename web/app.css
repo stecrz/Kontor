@@ -1024,7 +1024,8 @@ a.more { white-space:nowrap; }
 
 /* rule proposals for MoneyMoney: the expression, selectable as a whole */
 .rv-expr { font:12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background:var(--head); border:1px solid var(--line); border-radius:7px; padding:5px 9px; user-select:all; -webkit-user-select:all; overflow-wrap:anywhere; flex:1; min-width:0; }
-.kz-tx-wrap { max-height:320px; overflow:auto; margin:8px 0 2px; border-top:1px solid var(--line); }
+.kz-tx-wrap { max-height:320px; overflow:auto; margin:8px 0 2px -6px; border-top:1px solid var(--line); }
+.kz-tx th:first-child, .kz-tx td:first-child { padding-left:6px; }          /* room for the frame of the row in the side panel (dr-src): the text where it stood, 6 px inside it */
 .kz-tx { width:auto; min-width:min(100%, 560px); } .kz-tx th, .kz-tx td { padding:4px 10px 4px 0; } .kz-tx td.num, .kz-tx th.num { padding-right:16px; } .kz-tx thead th { position:sticky; top:0; background:var(--head); }
 
 /* the first year of the month view, back and forth (toolbar of balance sheet, cash flow, planning) */

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.241 (2026-12-18 15:53)
+- Kategorisieren: Klick auf einen Umsatz unter Auffällig und Offen öffnet die Detailansicht
+
 ## 3.18.240 (2026-12-18 15:36)
 - Entwicklung: Tests auf GitHub wieder grün
 

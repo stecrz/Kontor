@@ -144,6 +144,7 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #ums-rows tr:nth-child(-n+6) td.c-sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row (its box, or its column beside it), none
            ".kd-toggle, .kd-other, "          # Kategorisieren → Auffällig: a group's transactions; the line for another category
+           ".kz-toggle, "          # Kategorisieren → Offen: a group's transactions (each a row that shows it in the side panel: do_open)
            "#main .kz-lvs button, #main .fpop-p #kz-seg button, #main .kz-areas label.chk, #kz-areas-all, "          # Kategorisieren: a level; in an open filter a year, an area, all areas
            "#main .fpop-p .amt-dir button")          # both: in the open amount filter all, expenses or income
 
@@ -1694,15 +1695,18 @@ class Walk:
         # money in transit: also by the figure that opened it -- closed, and it stays closed (before, it opened again at once)
         same = self.js("/^transit/.test(DRW.key || '')") and self.js(REACHED, path)
         # a booking: its row too closes it; another booking's row shows that one in its place -- the panel never closed meanwhile
-        # (a press that closed it first widened the page, the rows moved under the pointer, the click opened nothing)
-        cell = lambda b: "#ums-rows tr[data-dr-row][data-id='%s'] td.c-name" % b
+        # (a press that closed it first widened the page, the rows moved under the pointer, the click opened nothing). Under
+        # Umsätze & Belege the list's rows, under Kategorisieren (Offen, Auffällig) the transactions of the groups shown
+        rows = "#ums-rows" if self.js("!!document.querySelector('#ums-rows')") else "#main .kz-tx tbody"
+        cell = lambda b: "%s tr[data-dr-row][data-id='%s'] %s" % (rows, b, "td.c-name" if rows == "#ums-rows" else "td.kz-zweck")
         mine = booking is not None and self.js("b => DRW.key === 'tx:' + b", booking)
         if mine and self.js(REACHED, cell(booking)):
             same, path = True, cell(booking)
-        others = [b for b in (self.js("[...document.querySelectorAll('#ums-rows tr[data-dr-row]')].map(r => r.dataset.id)") if mine and not self.mobile else [])
+        others = [b for b in (self.js("q => [...document.querySelectorAll(q + ' tr[data-dr-row]')].map(r => r.dataset.id)", rows) if mine and not self.mobile else [])
                   if b != booking and self.js(REACHED, cell(b))]
-        # ... or ↓ / ↑ (at the Mac): the booking below / above it in its place
-        arrows = mine and not self.mobile and self.js("b => umsIndex(+b) >= 0", booking)
+        # ... or ↓ / ↑ (at the Mac): the booking below / above it in its place -- only in the list of Umsätze & Belege (its rows
+        # loaded there before stay known on Kategorisieren: not a list the keys go through)
+        arrows = mine and not self.mobile and rows == "#ums-rows" and self.js("b => umsIndex(+b) >= 0", booking)
         how = self.rnd.choice(["Esc", "Esc", "✕", "daneben"] + (["dieselbe Stelle"] * 2 if same else []) + (["andere Zeile"] * 2 if others else [])
                               + (["Pfeiltaste"] * 2 if arrows else []))
         if how == "andere Zeile":
@@ -1773,9 +1777,9 @@ class Walk:
         self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
 
     def drawer_other(self, other, cell):
-        """Umsätze & Belege, a booking in the side window: another booking's row pressed as a hand does (the button held a
-        moment, where the row stood when pressed) -- the side window shows that one, never closed meanwhile, its row marked;
-        then closed with Esc."""
+        """Umsätze & Belege or Kategorisieren, a booking in the side window: another booking's row pressed as a hand does (the
+        button held a moment, where the row stood when pressed) -- the side window shows that one, never closed meanwhile, its
+        row marked; then closed with Esc."""
         self.note("andere Zeile: %s" % other)
         self.js("""() => { window.__shut = 0; window.__shutMo = new MutationObserver(() => { if (!document.querySelector('#drawer').classList.contains('open')) __shut++; });
             __shutMo.observe(document.querySelector('#drawer'), {attributes: true, attributeFilter: ['class']}); }""")

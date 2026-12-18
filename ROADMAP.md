@@ -765,6 +765,10 @@ anhängen – nie löschen.
   rund 400 ms später rückt die darunter nach. Umgesetzt: eine Gruppe nur bei gleicher IBAN und gleichem Namen (wie Kontor Namen
   vergleicht; ohne Namen der Anfang des Zwecks), dazu Kategorie, Vorschlag und Währung – nie die IBAN allein; 0,5 s Ausblenden,
   0,4 s Nachrücken (bei „Bewegung reduzieren“ sofort), die übrige Seite wird nicht neu gezeichnet. (umgesetzt in 3.18.85)
+- **Auffällig: ein Umsatz im Detail** (Nutzer, 2026-12-18): Die Umsätze einer Gruppe waren zu sehen, aber nicht im Detail.
+  Gewünscht: ein Klick auf einen Umsatz öffnet die Detailansicht wie unter Umsätze & Belege. Umgesetzt: dasselbe Seitenfenster
+  (Zweck, Kategorie, alles von MoneyMoney, Belege), dieselbe Zeile schließt es, eine andere zeigt sie an seiner Stelle, Enter wie der
+  Klick; ebenso unter Offen (gleiche Tabelle; die Zelle des Hakens bleibt der Haken). (umgesetzt in 3.18.241)
 - **Übertragung nach MoneyMoney: Warteschlange, im Hintergrund, nie über Geändertes** (Nutzer, 2026-12-14): „Übernehmen“ unter
   Auffällig ging nur bei laufendem MoneyMoney und dauerte dann lange. Gewünscht, allgemein für alles, was nach MoneyMoney übertragen
   wird: auch bei geschlossenem MoneyMoney – dann später übertragen; mehrere Änderungen desselben Datensatzes vor der Übertragung:
