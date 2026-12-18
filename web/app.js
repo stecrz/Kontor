@@ -524,7 +524,7 @@ const TIP = {hide: () => {}};
 })();
 
 const DEMO_OFF = new Set(['setup', 'settings', 'log']);          // pages the demo does not have (about this Mac and the real Kontor)
-const S = { tab: 'overview', mode: 'months', plan: true, real: false, all: false, collapsed: {}, csrf: null, area: null, cfEbene: 0, planEbene: 2, cfTog: {'s:operating': true},          /* at the start: main lines, income and expenses open (a level clicked: exactly that level) */ cfZeit: '12m', cfVon: null, cfBis: null, cfPieArt: 'aus',
+const S = { tab: 'overview', mode: 'months', plan: false, bchPlan: false, real: false, all: false, collapsed: {}, csrf: null, area: null, cfEbene: 0, planEbene: 2, cfTog: {'s:operating': true},          /* at the start: main lines, income and expenses open (a level clicked: exactly that level) */ cfZeit: '12m', cfVon: null, cfBis: null, cfPieArt: 'aus',
             DATA: null, CFG: null, KONTEN: [], KATS: [], STATUS: null, steuerJahr: null, steuerEnt: null, proposal: false,
             uf: {entity: '', year: '', account: '', q: '', sort: 'date', dir: 'desc', ohne_beleg: false, mit_beleg: false, uncategorized_flag: false, min: '', max: '', kats: null, date_from: '', date_to: '', title: '', est: false, counted: false, mitOhne: false, katsLabel: '', rChart: false, ids: null, cfRows: null}, sel: new Set() };
 
@@ -1781,6 +1781,12 @@ const swCtl = (id, on, label, tip) => `<label class="switch"${tip ? ` title="${e
 // balance sheet: show hidden and empty accounts (with their number); cash flow / planning: show empty rows
 const alleCtl = (n, bilanz) => swCtl('alle-zeilen', S.all, bilanz ? t('ausgeblendete_n', n ? ` (${n})` : '') : t('leere_zeilen'), bilanz ? t('alle_zeilen_tip_n', n) : t('alle_zeilen_tip'));
 const planCtl = () => swCtl('planan', S.plan, t('plan'), t('plan_tip'));
+// "Plan" in the cash flow's table (plan) and in the balance sheet's chart (bchPlan): off by default, each kept on this device as
+// last switched -- written at once (the Mac app and the iPhone often leave a page without "beforeunload"); a page opened at a plan
+// month (by the assistant, from the balance sheet) shows the plan without changing what is kept
+const PLAN_KEYS = {plan: 'kontor.plan', bchPlan: 'kontor.bchPlan'};
+function planKeep(k, on) { S[k] = !!on; try { LS.set(PLAN_KEYS[k], on ? '1' : '0'); } catch (e) {} }
+function planLoad() { for (const k of Object.keys(PLAN_KEYS)) { try { S[k] = LS.get(PLAN_KEYS[k]) === '1'; } catch (e) { S[k] = false; } } }
 const planOn = () => S.plan || S.tab === 'balance' || S.tab === 'planning';     // in Bilanz und Planung immer mit Plan
 function hasRules() { const c = S.CFG || {}; return !!((c.loans || []).length || (c.companies || []).length || (c.account_mirrors || []).length || (c.counter_bookings || []).length); }
 function navBadge(href, text, title, to) {
@@ -3320,7 +3326,7 @@ function vBilanzChart(D) {
     : '';
   const below = type === 'sel' ? `<div class="lc-chips below" id="big-chips" ${tex}>${avail.map(r => `<label class="lc-chip"><input type="checkbox" data-r="${r}" ${sel.includes(r) ? 'checked' : ''}><i style="background:${ROLE[r][1]}"></i>${esc(ROLE[r][0])}</label>`).join('')}</div>`
     : type === 'pos' ? `<div class="lc-chips below" id="big-accs" ${tex}></div>` : '';
-  return `<div class="card bch${bchLinked() ? ' linked' : ''}${type !== 'balance' ? ' big-' + type : ''}" id="bch" data-ex="balance.chart"><div class="bch-head">${title}<span class="bch-range${type !== 'balance' ? ' sub' : ''}" id="bch-range"></span> ${hq('bch')}${((k) => `<button class="th-mv" data-blk="chart" data-mv="-1" title="${t('grafik_hoch')}"${k === 0 ? ' disabled' : ''}>↑</button><button class="th-mv" data-blk="chart" data-mv="1" title="${t('grafik_runter')}"${k === 2 ? ' disabled' : ''}>↓</button>`)(bilBlocks().indexOf('chart'))}<span class="sp"></span><button class="lc-mode bch-link${bchLinked() ? ' on' : ''}" id="bch-link" title="${t('bch_link_tip')}" aria-pressed="${bchLinked()}">${t('bch_link')}</button>${type === 'balance' ? `<button class="lc-mode bch-plan-tg${S.bchPlan !== false ? ' on' : ''}" id="bch-plan" title="${t('bch_plan_tip')}">${t('plan')}</button>` : ''}<label class="bch-n" title="${t('bch_monate_tip')}"><input type="number" id="bch-n" min="1" max="${n - 1}" step="1">${t('bch_m')}</label><div class="seg small" id="bch-rb">${rb.map(([m, l]) => `<button data-m="${m}">${l}</button>`).join('')}</div></div>${type !== 'balance' ? `<div class="lc-row2 bch-row2" ${tex}><span class="lc-val" id="bch-val" data-ex="balance.value"></span></div>` : ''}
+  return `<div class="card bch${bchLinked() ? ' linked' : ''}${type !== 'balance' ? ' big-' + type : ''}" id="bch" data-ex="balance.chart"><div class="bch-head">${title}<span class="bch-range${type !== 'balance' ? ' sub' : ''}" id="bch-range"></span> ${hq('bch')}${((k) => `<button class="th-mv" data-blk="chart" data-mv="-1" title="${t('grafik_hoch')}"${k === 0 ? ' disabled' : ''}>↑</button><button class="th-mv" data-blk="chart" data-mv="1" title="${t('grafik_runter')}"${k === 2 ? ' disabled' : ''}>↓</button>`)(bilBlocks().indexOf('chart'))}<span class="sp"></span><button class="lc-mode bch-link${bchLinked() ? ' on' : ''}" id="bch-link" title="${t('bch_link_tip')}" aria-pressed="${bchLinked()}">${t('bch_link')}</button>${type === 'balance' ? `<button class="lc-mode bch-plan-tg${S.bchPlan ? ' on' : ''}" id="bch-plan" title="${t('bch_plan_tip')}" aria-pressed="${!!S.bchPlan}">${t('plan')}</button>` : ''}<label class="bch-n" title="${t('bch_monate_tip')}"><input type="number" id="bch-n" min="1" max="${n - 1}" step="1">${t('bch_m')}</label><div class="seg small" id="bch-rb">${rb.map(([m, l]) => `<button data-m="${m}">${l}</button>`).join('')}</div></div>${type !== 'balance' ? `<div class="lc-row2 bch-row2" ${tex}><span class="lc-val" id="bch-val" data-ex="balance.value"></span></div>` : ''}
     <div class="bch-plot" id="bch-plot" ${tex}><svg class="bch-svg" id="bch-svg"></svg><div class="bch-tip hidden" id="bch-tip"></div></div>${below}</div>`;
 }
 function bchDraw() {
@@ -3557,12 +3563,12 @@ function valChange(vals, a, z) {
 function bchPastEnd(i0, i1) {
   // the end the month field counts to: the last completed month while the balance sheet shows the plan ahead of it
   const done = BCH.d.ist - 2;
-  return bigType() === 'balance' && S.bchPlan !== false && i0 < done && i1 > done ? done : i1;
+  return bigType() === 'balance' && S.bchPlan && i0 < done && i1 > done ? done : i1;
 }
 function bchBigWindow(d, m) {
   // the large chart: as bchWindow; the balance sheet (no change shown there) also about a third of the range ahead -- the running
   // month and the plan (1 J: 4 months, 3 J: a year), unless "Plan" is switched off
-  const [a, z] = bchWindow(d, m), extra = bigType() === 'balance' && S.bchPlan !== false ? Math.round(m / 3) : 0;
+  const [a, z] = bchWindow(d, m), extra = bigType() === 'balance' && S.bchPlan ? Math.round(m / 3) : 0;
   return [a, Math.min(d.months.length - 1, z + extra)];
 }
 function bchWindow(d, m) {
@@ -3898,7 +3904,7 @@ function bindBilanzChart(main) {
     if (!m) bchSet(0, d.months.length - 1); else { const [a, z] = bchBigWindow(d, m); bchSet(a, z, m); }
   }));
   const bp = $('#bch-plan', main); if (bp) bp.addEventListener('click', () => {      // the balance sheet: plan on the right on/off
-    S.bchPlan = S.bchPlan === false; bp.classList.toggle('on', S.bchPlan !== false);
+    planKeep('bchPlan', !S.bchPlan); bp.classList.toggle('on', S.bchPlan); bp.setAttribute('aria-pressed', String(S.bchPlan));
     if (S.bchBtn) { const [a, z] = bchBigWindow(BCH.d, S.bchBtn); bchSet(a, z, S.bchBtn); }
   });
   const nf = $('#bch-n', main);
@@ -4171,7 +4177,7 @@ function viewSet(saved) {
   S.lcOrder = Array.isArray(v.order) && v.order.length === VIEW_ORDER.length && VIEW_ORDER.every(x => v.order.includes(x)) ? v.order.slice() : VIEW_ORDER.slice();
   S.bchLink = !!v.link; S.alleB = !!v.all; S.posOpen = keys(v.posOpen); S.depOpen = keys(v.depOpen); S.mrgOpen = keys(v.mrgOpen);
   S.blocks = Array.isArray(v.blocks) ? v.blocks.slice() : null;
-  S.bchPlan = !v.noPlan; S.bilW = +v.bilW || null;
+  S.bilW = +v.bilW || null;          // ("Plan" is kept on its own, planKeep)
   S.lcSel = Array.isArray(v.sel) ? v.sel.slice() : null; S.lcPos = typeof v.pos === 'string' ? v.pos : null; S.lcPosModes = keys(v.posMode);
   S.lcOff = {};
   // ranges: a button (months), all, or a length of its own -- each ending today
@@ -4183,7 +4189,6 @@ function viewSnap() {
   if (bchLinked()) v.link = 1;
   if (S.alleB) v.all = 1;
   if (bilBlocks().join() !== BIL_BLOCKS.join()) v.blocks = bilBlocks();
-  if (S.bchPlan === false) v.noPlan = 1;
   if (S.bilW) v.bilW = S.bilW;
   const on = o => Object.keys(o || {}).filter(k => o[k]);
   if (on(S.posOpen).length) v.posOpen = Object.fromEntries(on(S.posOpen).map(k => [k, 1]));
@@ -13628,7 +13633,7 @@ document.addEventListener('click', e => {
     const box = st.closest('#von-jahr'), y = Math.min(+box.dataset.max, Math.max(+box.dataset.min, +box.dataset.y + +st.dataset.d));
     S.vonJahr = y === +box.dataset.max - (MONTH_YEARS - 1) ? null : y; S.toEarlier = +st.dataset.d < 0; route(); }      // an earlier year: start with it
 });
-document.addEventListener('change', e => { const id = e.target.id; if (id === 'planan') { S.plan = e.target.checked; route(); } else if (id === 'realan') { S.real = e.target.checked; route(); } else if (id === 'kaufkraft-an') { S.realB = e.target.checked; route(); } else if (id === 'alle-zeilen') { if (S.tab === 'balance') S.alleB = e.target.checked; else S.all = e.target.checked; route(); } });
+document.addEventListener('change', e => { const id = e.target.id; if (id === 'planan') { planKeep('plan', e.target.checked); route(); } else if (id === 'realan') { S.real = e.target.checked; route(); } else if (id === 'kaufkraft-an') { S.realB = e.target.checked; route(); } else if (id === 'alle-zeilen') { if (S.tab === 'balance') S.alleB = e.target.checked; else S.all = e.target.checked; route(); } });
 // the menu over the page (a narrow window, the iPhone): the page behind it dimmed and shut until it closes -- a tap there only
 // closes it (nothing on the page changes), scrolling moves the menu, never the page (app.css: .side-scrim, html.side-open)
 function sideOpen(on) {
@@ -13670,12 +13675,13 @@ for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, (
   if (k !== null && $('#drawer').classList.contains('open') && (DRW.key || '') === k) drawerAway();          // (another panel opened by the press itself: stays)
 }, true);
 document.addEventListener('keydown', () => { if (!$('#drawer').classList.contains('open')) DRW.closed = null; }, true);   // (Enter on the row: as a new press)
-try { const s = JSON.parse(LS.get('kontor.ui') || '{}'); Object.assign(S, {plan: s.plan !== false, real: !!s.real, realB: !!s.realB, area: s.area || null}); } catch (e) {}
+try { const s = JSON.parse(LS.get('kontor.ui') || '{}'); Object.assign(S, {real: !!s.real, realB: !!s.realB, area: s.area || null}); } catch (e) {}
+planLoad();
 S.uf.entity = umsAreaKept();
 viewApply(viewLoad());
 let SNAP_T = null;
 window.addEventListener('resize', () => { clearTimeout(SNAP_T); SNAP_T = setTimeout(() => { if (!PRINT.on && ['balance', 'cashflow', 'planning'].includes(S.tab)) $$('#main .wrap.snap').forEach(w => { const l = w.scrollLeft; snapTable(w); w.scrollLeft = snapLeft(w, l); }); }, 150); });
-window.addEventListener('beforeunload', () => { try { LS.set('kontor.ui', JSON.stringify({plan: S.plan, real: S.real, realB: S.realB, area: S.area})); } catch (e) {} });
+window.addEventListener('beforeunload', () => { try { LS.set('kontor.ui', JSON.stringify({real: S.real, realB: S.realB, area: S.area})); } catch (e) {} });
 setInterval(async () => { if (S.csrf && !document.hidden && !OFFLINE.mode) { try { await pollStatus(); } catch (e) {} } }, 30000);
 // a newer version of the assistant found meanwhile (the service looks once a day): marked without a reload -- only the status, asked on this Mac
 setInterval(async () => { if (S.csrf && !document.hidden && asOn() && AS.st.local && !asLoading() && !(S.tab === 'settings' && S.sub === 'assistant')) { try { const st = await api('/api/assistant/status'); if (asOn()) { AS.st = st; statusMini(); } } catch (e) { /* the next time */ } } }, 600000);

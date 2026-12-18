@@ -1,7 +1,7 @@
 # cashflow — Cashflow
 Where the money of the chosen area went, as a cash flow statement: the table on top (every month, from the actual bookings in
 MoneyMoney), the charts below it for one period. The area switch at the top chooses whose figures (a company's own, 100 %). The view
-"Monate / Jahre" and the switch "Plan" (on by default: plan months appended, faded and hatched) change only the table's columns;
+"Monate / Jahre" and the switch "Plan" (off by default, then kept on this device as last switched: plan months appended, faded and hatched) change only the table's columns;
 "Leere Zeilen" also shows rows without any amount. The period above the charts (von–bis, "12 Monate", a year) changes only the
 charts, never the table. Amounts are euros of this area; inflows +, outflows −.
 

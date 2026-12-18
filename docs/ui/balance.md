@@ -34,8 +34,8 @@ says which money). Kontor ships the index and, while the switch is on, fetches n
 ### balance.toolbar.view — Ansicht speichern
 "Ansicht speichern" keeps the current view on this device, one for months and one for years: the charts' ranges (as their length,
 always ending with the last closed month), opened rows, the eye, the width of the first column, the order of table and charts,
-which chart is large, the choices in the charts (positions added up, the position and its breakdown), "Plan" and "An Tabelle
-ausrichten". The view saved last opens at the start. Not kept: the accounts or securities left out of a chart (their ids stay out
+which chart is large, the choices in the charts (positions added up, the position and its breakdown) and "An Tabelle
+ausrichten" – not "Plan", which this device keeps on its own as last switched. The view saved last opens at the start. Not kept: the accounts or securities left out of a chart (their ids stay out
 of the browser's store) – they are all on again after a reload, and whenever the area, the position or the breakdown changes.
 "Ansicht zurücksetzen" returns to Kontor's default. Neither changes a figure or the area.
 
@@ -45,7 +45,8 @@ The large chart above the table. By default the balance sheet itself (balance.bi
 Head: the range shown ("Oktober 2025 – Februar 2027": first and last month end; aligned with the table: the columns in view).
 Range buttons and the field "12 M" = the number of months up to the last closed month, month end to month end ("1 J" in November:
 October a year before to October – a change covers exactly twelve closed months). As the balance sheet it also shows about a
-third of the range ahead – the running month and plan months; "Plan" switches that off. "An Tabelle ausrichten": every value
+third of the range ahead – the running month and plan months – while "Plan" is on (off by default, then kept on this device as
+last switched). "An Tabelle ausrichten": every value
 stands right above its table column (also year columns), no hover box then.
 Plot: amount axis at the left ("T" = thousand, "M" = million, as on every chart; at least five lines), months at the bottom (first and last
 always labelled; a thin line at each new year). Closed months solid; a dashed vertical line marks the end of the last closed

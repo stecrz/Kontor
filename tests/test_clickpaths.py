@@ -223,6 +223,16 @@ STAYING = r"""(() => {
   for (let a = e; a && a !== document.body; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'sticky' || p === 'fixed') return true; }
   return false;
 })()"""
+# "Plan" (the cash flow's switch, the balance sheet chart's button): each shows what holds; the chart's is always what the device
+# keeps (nothing shows it for a moment only) -- the cash flow's may differ for a page opened at a plan month (PLAN_PRESS checks a click)
+PLAN_KEPT = r"""(() => { const out = [], kept = k => LS.get(PLAN_KEYS[k]) === '1', on = x => x ? 'an' : 'aus';
+  if (!!S.bchPlan !== kept('bchPlan')) out.push('Bilanz-Grafik ' + on(S.bchPlan) + ', gemerkt ' + on(kept('bchPlan')));
+  const sw = document.querySelector('#planan'); if (sw && sw.checked !== !!S.plan) out.push('Schalter im Cashflow ' + on(sw.checked) + ', es gilt ' + on(S.plan));
+  const bp = document.querySelector('#bch-plan');
+  if (bp && (bp.classList.contains('on') !== !!S.bchPlan || bp.getAttribute('aria-pressed') !== String(!!S.bchPlan))) out.push('Knopf der Bilanz-Grafik ' + on(bp.classList.contains('on')) + ', es gilt ' + on(S.bchPlan));
+  return out; })()"""
+# the marked element is one of the two: which state it switches
+PLAN_PRESS = r"""(() => { const e = document.querySelector('[data-cp]'); return !e ? null : e.id === 'bch-plan' ? 'bchPlan' : e.querySelector && e.querySelector('#planan') ? 'plan' : null; })()"""
 # Umsätze & Belege, the account list beside the transactions: hidden as the device keeps it; hidden, no edge before the list (it starts
 # where the page's title starts), the button left of the area menu instead -- only then and only where the list can be shown (a wide
 # window); "Filter aufheben" exactly while a filter is set, the account chosen too (3.18.58); the balances as its eye keeps them
@@ -683,6 +693,14 @@ class Case:
         # "Neue Investition": now and then at night a step of its own after the others, drawn from the number and the step alone as
         # above (Walk.walk, do_new_investment)
         self.news = not fixed and seed not in FOUND_CLICKS and self.kind in ("test", "random") and random.Random("new investment %d" % seed).random() < 0.3
+        # "Plan" (the cash flow's switch, the balance sheet chart's button) as the device keeps it when the case starts: the fixed
+        # cases and those a night found as before its default turned off (both on -- they walk as they did); at night drawn from
+        # the number alone as above: kept on, kept off, or nothing kept (off)
+        if fixed or seed in FOUND_CLICKS:
+            self.plans = {"kontor.plan": "1", "kontor.bchPlan": "1"}
+        else:
+            pr = random.Random("plan %d" % seed)
+            self.plans = {k: v for k in ("kontor.plan", "kontor.bchPlan") for v in [pr.choice((None, "0", "1"))] if v is not None}
 
     def describe(self):
         world = WORLD_NAMES[self.kind] + (" %d" % self.world_seed if self.kind == "random" else "")
@@ -899,6 +917,8 @@ class Walk:
             self.problem("Kontenliste: %s" % x)
         for x in self.js(KB_TABLE):
             self.problem("Empfohlene Kategorien: %s" % x)
+        for x in self.js(PLAN_KEPT):
+            self.problem("Plan: %s" % x)
         # drawn: nothing left dimmed from a slow redraw of the same page, nor its note over it (route: unbusy)
         dim = self.js("[document.querySelector('#main').classList.contains('busy'), document.querySelectorAll('#main .loading.over').length]")
         if dim != [False, 0]:
@@ -1220,7 +1240,13 @@ class Walk:
             return self.drag_column()
         if not self.mobile and self.js("!!document.querySelector('#ums-rows [data-cp]')") and self.rnd.random() < 0.6:
             return self.pick_rows()
+        plan = self.js(PLAN_PRESS)          # "Plan": switched, and kept so at once (a reload, the Mac app quit: it opens so again)
+        was = self.js("k => !!S[k]", plan) if plan else None
         if self.press() and self.settle():
+            if plan:
+                got = self.js("k => [!!S[k], LS.get(PLAN_KEYS[k])]", plan)
+                if got != [not was, "1" if not was else "0"]:
+                    self.problem("Plan (%s) von %s geschaltet: gilt %s, gemerkt %r" % (plan, "an" if was else "aus", "an" if got[0] else "aus", got[1]))
             self.check()
 
     def pick_rows(self):
@@ -2987,6 +3013,8 @@ class ClickPathTest(_Kontor, unittest.TestCase):
                 dev["viewport"] = {"width": c.size[0], "height": c.size[1]}
             ctx = browsers[c.engine].new_context(color_scheme=c.theme, timezone_id="Europe/Berlin", **dev)
             ctx.add_init_script("try { localStorage.setItem('kontor.theme', %s); localStorage.setItem('kontor.lang', %s); } catch (e) {}" % (json.dumps(c.theme), json.dumps(c.lang)))
+            # (only while nothing is kept: a "Plan" switched on the walk stays as switched)
+            ctx.add_init_script("try { for (const [k, v] of Object.entries(%s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v); } catch (e) {}" % json.dumps(c.plans))
             if c.shell:
                 ctx.add_init_script(SHELL)
             ctx.add_init_script(NOTICES)
@@ -3803,6 +3831,16 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(Case(123456789, True).describe(), Case(123456789, True).describe())
         self.assertIn("Fall 123456789", Case(123456789, True).describe())
         self.assertEqual(Case(5, False).engine, "chromium")          # without WebKit: Chromium
+
+    def test_cases_start_with_a_plan_kept(self):
+        """"Plan" when a case starts: the fixed cases and those a night found both on (as they walked before its default turned
+        off); at night from the number alone -- the same for the same number, and on, off and nothing kept all drawn."""
+        on = {"kontor.plan": "1", "kontor.bchPlan": "1"}
+        self.assertEqual([Case(s, True).plans for s in range(4)] + [Case(FOUND_CLICKS[-1], True).plans], [on] * 5)
+        night = [Case(10 ** 6 + s, True) for s in range(60)]
+        self.assertEqual([c.plans for c in night], [Case(c.seed, True).plans for c in night])
+        for k in on:
+            self.assertEqual({c.plans.get(k) for c in night}, {None, "0", "1"}, k)
 
 
 if __name__ == "__main__":

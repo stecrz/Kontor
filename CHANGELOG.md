@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.244 (2026-12-18 16:28)
+- Cashflow: „Plan“ standardmäßig aus, bleibt wie zuletzt geschaltet
+- Bilanz: „Plan“ der großen Grafik standardmäßig aus, bleibt wie zuletzt geschaltet (nicht mehr Teil der gespeicherten Ansicht)
+
 ## 3.18.243 (2026-12-18 16:15)
 - Steuer: Rechnungen ohne Rechnungsdatum mit Vorschlag aus dem Beleg
 - Belege: Belegart Rechnung/Unterlage und Rechnungsdatum im Seitenfenster

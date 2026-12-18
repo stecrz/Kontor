@@ -1695,6 +1695,13 @@ anhängen – nie löschen.
   überschrieben (Enter oder Feld verlassen speichert). Die Auswertung rechnet im Hintergrund nach; ein Neuzeichnen der Seite nimmt
   nie, was gerade in ein Feld getippt wird – es wartet, bis das Feld gespeichert ist. (umgesetzt in 3.18.242)
 
+- **„Plan“ bleibt, wie zuletzt geschaltet** (Nutzer, 2026-12-18 – „wenn ich es deaktiviere bleibt es solang deaktiviert bis ich
+  aktiviere und umgekehrt. standardmäßig ist es deaktiviert“): Der Schalter „Plan“ im Cashflow und der Knopf „Plan“ an der großen
+  Grafik der Bilanz sind zu Beginn aus und behalten auf diesem Gerät den zuletzt geschalteten Stand – sofort gespeichert, je
+  Schalter für sich, nicht mehr Teil von „Ansicht speichern“. Öffnet der Assistent oder ein Klick in der Bilanz einen Planmonat,
+  erscheint der Plan dafür, ohne den gemerkten Stand zu ändern. Die Bilanztabelle zeigt ihre Planspalten weiter immer.
+  (umgesetzt in 3.18.244)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in

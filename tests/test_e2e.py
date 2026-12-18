@@ -8819,6 +8819,7 @@ class BrowserTest(unittest.TestCase):
                 pg.goto("http://127.0.0.1:%d/" % port)
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
                 wait_shell(pg)
+                pg.evaluate("planKeep('plan', true)")          # the cash flow with "Plan" on (off by default; PlanKeptBrowserTest)
                 pg.wait_for_selector(".ov-grid .ov-plot svg")
                 txt = pg.query_selector("#main").inner_text().lower()
                 for needle in ("nettovermögen", "vermögensstruktur", "monatlicher cashflow", "vermögensbrücke"):
@@ -9998,8 +9999,12 @@ class BrowserTest(unittest.TestCase):
                 # Grafik: waagerechtes Wischen verschiebt bei gleicher Laenge (auch am linken Rand), Doppelklick halbiert den Zeitraum
                 self.assertIsNone(pg.query_selector("#bch-on"))
                 pg.click("#bch-rb button[data-m='12']"); pg.wait_for_timeout(200)
-                # the balance sheet as the large chart: a third of the range ahead (running month + 3 plan months), "Plan" switches it off; no value
-                self.assertEqual(pg.evaluate("BCH.i1"), pg.evaluate("Math.min(BCH.d.months.length - 1, BCH.d.ist + 2)")); self.assertIsNone(pg.query_selector("#bch-val"))
+                # the balance sheet as the large chart: "Plan" off by default (up to the last completed month); on: a third of the range
+                # ahead (running month + 3 plan months); no value
+                self.assertEqual(pg.evaluate("BCH.i1"), pg.evaluate("BCH.d.ist - 2")); self.assertIsNone(pg.query_selector("#bch-val"))
+                self.assertEqual(pg.get_attribute("#bch-plan", "aria-pressed"), "false")
+                pg.click("#bch-plan"); pg.wait_for_timeout(200); self.assertEqual(pg.evaluate("BCH.i1"), pg.evaluate("Math.min(BCH.d.months.length - 1, BCH.d.ist + 2)"))
+                self.assertEqual(pg.get_attribute("#bch-plan", "aria-pressed"), "true")
                 pg.click("#bch-plan"); pg.wait_for_timeout(200); self.assertEqual(pg.evaluate("BCH.i1"), pg.evaluate("BCH.d.ist - 2"))
                 self.assertEqual(pg.evaluate("BCH.i1 - BCH.i0"), 12); self.assertTrue(pg.query_selector("#bch-rb button[data-m='12'].on"))
                 self.assertEqual(pg.eval_on_selector_all("#bch .bch-head > *", "es => es.map(e => e.id || e.querySelector('input')?.id || '')").index("bch-n") - 1,
@@ -11404,6 +11409,7 @@ class RunningMonthHeadBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("[FDS('2026-11-02'), FDS(''), FDS(null)]"), ["02.11.26", "", ""])
                 day = pg.evaluate("standDay(B())")
                 self.assertEqual(day, "2026-11-02")
+                pg.evaluate("planKeep('plan', true)")        # the cash flow with "Plan" on (off by default): its plan columns' heads too
                 for route in ("#balance", "#cashflow", "#planning"):
                     pg.goto("http://127.0.0.1:%d/%s" % (port, route)); pg.wait_for_selector("#main thead th[data-key='2026-11']")
                     hs = pg.evaluate(heads)
@@ -11440,6 +11446,94 @@ class RunningMonthHeadBrowserTest(unittest.TestCase):
         finally:
             srv.shutdown()
 
+
+class PlanKeptBrowserTest(unittest.TestCase):
+    """"Plan" in the cash flow and at the balance sheet's large chart: off by default, then kept on this device as last switched --
+    at once (the Mac app and the iPhone often leave a page without "beforeunload"), each on its own, not part of a saved view and
+    not undone by resetting it; what the page kept before ("kontor.ui", a saved view's "noPlan") no longer counts; a page opened
+    at a plan month shows the plan without changing what is kept; the balance sheet's table always has its plan columns."""
+
+    def test_plan_kept_as_last_switched(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % port
+        kept = "[LS.get('kontor.plan'), LS.get('kontor.bchPlan')]"
+        cf_plan = "document.querySelectorAll('#main table.cf-tbl thead th.plan').length"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+
+                def open_cf():
+                    pg.goto(url + "#cashflow"); until(pg, "!!document.querySelector('#planan') && !!document.querySelector('#main table.cf-tbl thead th[data-key]')")
+
+                def open_bal():
+                    pg.goto(url + "#balance"); until(pg, "!!document.querySelector('#bch-plan') && !!(BCH.d && BCH.d.months)")
+
+                def reload(route):
+                    pg.reload(); wait_shell(pg); (open_cf if route == "#cashflow" else open_bal)()
+
+                # fresh device: both off -- the cash flow without plan columns, the chart up to the last completed month; the balance
+                # sheet's table with its plan columns all the same; nothing kept yet
+                open_cf()
+                self.assertFalse(pg.is_checked("#planan")); self.assertEqual(pg.evaluate(cf_plan), 0); self.assertEqual(pg.evaluate(kept), [None, None])
+                open_bal()
+                self.assertFalse(pg.evaluate("document.querySelector('#bch-plan').classList.contains('on')"))
+                self.assertEqual(pg.get_attribute("#bch-plan", "aria-pressed"), "false")
+                self.assertEqual(pg.evaluate("BCH.i1"), pg.evaluate("BCH.d.ist - 2"))
+                self.assertTrue(pg.query_selector("#main thead th.plan"))
+                # the chart's "Plan" on: kept at once, as it is after a reload; the cash flow's untouched
+                pg.click("#bch-plan"); until(pg, "S.bchPlan === true")
+                self.assertEqual(pg.evaluate(kept), [None, "1"])
+                reload("#balance")
+                self.assertTrue(pg.evaluate("S.bchPlan")); self.assertEqual(pg.get_attribute("#bch-plan", "aria-pressed"), "true")
+                self.assertGreater(pg.evaluate("BCH.i1"), pg.evaluate("BCH.d.ist - 1"))          # the running month and the plan ahead
+                self.assertFalse(pg.evaluate("S.plan"))
+                # a view saved with it on, then switched off: the saved view does not bring it back, nor does resetting the view change it
+                pg.click("#view-save"); pg.wait_for_timeout(200)
+                pg.click("#bch-plan"); until(pg, "S.bchPlan === false"); self.assertEqual(pg.evaluate(kept), [None, "0"])
+                reload("#balance"); self.assertFalse(pg.evaluate("S.bchPlan")); self.assertEqual(pg.evaluate("BCH.i1"), pg.evaluate("BCH.d.ist - 2"))
+                pg.click("#bch-plan"); until(pg, "S.bchPlan === true")
+                pg.click("#view-reset"); pg.wait_for_timeout(300); until(pg, "!!document.querySelector('#bch-plan')")
+                self.assertTrue(pg.evaluate("S.bchPlan")); self.assertEqual(pg.evaluate(kept), [None, "1"])
+                self.assertNotIn("noPlan", pg.evaluate("localStorage.getItem('kontor.balanceView') || ''"))
+                # the cash flow's switch on: plan columns, kept at once, still on after a reload; off again: off after a reload
+                open_cf()
+                pg.click("label:has(#planan)"); until(pg, "S.plan === true && document.querySelectorAll('#main table.cf-tbl thead th.plan').length > 0")
+                self.assertEqual(pg.evaluate(kept), ["1", "1"])
+                reload("#cashflow"); self.assertTrue(pg.is_checked("#planan")); self.assertGreater(pg.evaluate(cf_plan), 0)
+                pg.click("label:has(#planan)"); until(pg, "S.plan === false"); self.assertEqual(pg.evaluate(kept), ["0", "1"])
+                reload("#cashflow"); self.assertFalse(pg.is_checked("#planan")); self.assertEqual(pg.evaluate(cf_plan), 0)
+                self.assertNotIn("plan", pg.evaluate("JSON.parse(localStorage.getItem('kontor.ui') || '{}')"))      # (no longer written on leaving)
+                # what the page kept before: the old store with the plan on, a saved view with the chart's off -- neither counts
+                pg.evaluate("""() => { localStorage.setItem('kontor.ui', JSON.stringify({plan: true})); localStorage.removeItem('kontor.plan');
+                  localStorage.setItem('kontor.balanceView', JSON.stringify({mode: 'months', views: {months: {noPlan: 1}}})); }""")
+                reload("#cashflow"); self.assertFalse(pg.evaluate("S.plan")); self.assertEqual(pg.evaluate(cf_plan), 0)
+                self.assertTrue(pg.evaluate("S.bchPlan"))
+                # a page opened at the plan (as the assistant does): shown, the switch says so -- what is kept stays; a reload: off again
+                pg.evaluate("asOpen({route: '#cashflow', plan: true})")
+                until(pg, "S.plan === true && document.querySelectorAll('#main table.cf-tbl thead th.plan').length > 0 && document.querySelector('#planan').checked")
+                self.assertEqual(pg.evaluate(kept), [None, "1"])
+                reload("#cashflow"); self.assertFalse(pg.evaluate("S.plan"))
+                # unreadable or foreign values: off
+                pg.evaluate("localStorage.setItem('kontor.plan', 'true'); localStorage.setItem('kontor.bchPlan', '{')")
+                reload("#balance"); self.assertEqual(pg.evaluate("[S.plan, S.bchPlan]"), [False, False])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown()
 
 class WaitsBrowserTest(unittest.TestCase):
     """Auto bookings: a mirrored booking that only waits for its transfer is no note to act on -- no dot beside "Autobuchungen"
