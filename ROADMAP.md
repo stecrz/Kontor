@@ -1800,6 +1800,13 @@ anhängen – nie löschen.
   Gebühren (Steuerberater, Gründung, Kontoführung), Gesellschafter. Was eine vermögensverwaltende GbR außerhalb der Äste bucht,
   zählt in der Steuer als Vermietung „(allgemein)“ (bisher nur ihre Umsatzsteuer; Steuerberater, Gründung, Kontoführung standen
   außerhalb der Vermietung) – nicht ihre Zinserträge, nicht das Geld der Gesellschafter. (umgesetzt in 3.18.250)
+- **Umsätze & Belege: Kategoriefilter, Zeitraum, Oder in der Suche** (Nutzer, 2026-12-18): Die Liste unter dem Kategoriefeld
+  schnitt lange Kategorien rechts ab (Safari), ohne Weg zum Rest – gewünscht: seitlich scrollen oder breiter. Umgesetzt: eine eigene
+  Liste unter dem Feld, jeder Pfad ganz (umbrechend), Wörter grenzen ein, Klick oder ↓/Enter hakt an und ab; das Fenster breiter, der
+  Knopf nennt eine Kategorie vom Ende ihres Pfads her. Zeitraum: die Vorauswahl ging über alle Jahre zurück – zu viel; höchstens zwei
+  Zeilen: „Alle“, „12M“ (letzte 12 Monate) und die letzten sechs Jahre, ältere über von–bis. Oder: die Suche konnte „a | b“ schon,
+  „Bedingung hinzufügen“ nur Und – jetzt mit der Wahl „und/oder“ („oder“ als Alternative zum Wort davor). (umgesetzt in 3.18.257,
+  3.18.258 und 3.18.260)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut

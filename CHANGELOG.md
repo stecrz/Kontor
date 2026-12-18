@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.261 (2026-12-18 23:08)
+- Entwicklung: Fahrplan – Entscheidungen zu Kategoriefilter, Zeitraum und Oder-Suche festgehalten
+
 ## 3.18.260 (2026-12-18 23:07)
 - Umsätze & Belege: Bedingung hinzufügen auch mit „oder“ (name:rewe | name:edeka)
 
