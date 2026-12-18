@@ -120,7 +120,8 @@ payments of a category with the position "Einlagen & Entnahmen" (partners outsid
 ### cashflow.table.unclear — Unklar
 Bookings Kontor could not place, with their amount (they count in Veränderung Zahlungsmittel and Veränderung Nettovermögen), grouped
 as "Umbuchung" and "Konto ohne Position": "Umbuchung mit <Konto>" (a transfer with an account it cannot place), "Umbuchung mit
-<Konto> ohne Gegenbuchung" (the counter-booking in that account of the area is missing), "Umbuchung ohne erkanntes Gegenkonto"
+<Konto> ohne Gegenbuchung" (the counter-booking in that account of the area is missing; saving whose IBAN names an asset kept
+by its bookings -- an old depot -- is paid into it instead, before category and recipient, and not listed under Umschichtungen), "Umbuchung ohne erkanntes Gegenkonto"
 (category Umbuchung, no counterpart found), "<Konto> (Position unbekannt)" (an account without a balance-sheet position). At the
 levels Hauptebenen and Überblick only its sum. Not planned (plan columns 0).
 

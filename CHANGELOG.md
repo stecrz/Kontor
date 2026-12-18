@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.259 (2026-12-18 22:52)
+- Cashflow: Sparen per Überweisung auf ein eigenes Anlagekonto mit Buchungen (z. B. altes Depot) zählt als Einzahlung dort statt „ohne Gegenbuchung“ unter Unklar
+- Cashflow: IBAN der Zahlung geht vor Zielkonto der Kategorie und Wahl je Empfänger
+
 ## 3.18.258 (2026-12-18 22:46)
 - Umsätze & Belege: Zeitraum-Vorauswahl in zwei Zeilen – Alle, 12M, die letzten sechs Jahre
 

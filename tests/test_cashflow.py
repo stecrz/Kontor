@@ -1252,6 +1252,43 @@ class Positions(Reconciles):
         self.assertEqual((r["Sparen / Bausparvertrag → Auto"]["nw"], "Anlage ohne Zielkonto" in r, "Depot" in rows(data["Privat"], "valuation")), (False, False, False))
         self.assertEqual((data["Privat"]["cashflow"]["saving_recipients"][0]["how"], data["Privat"]["cashflow"]["saving_recipients"][0]["open"]), ("recipient", 0))
 
+    def test_saving_its_iban_names_goes_into_an_asset_kept_by_its_bookings(self):
+        """Saving whose IBAN names an asset of the area kept by its bookings -- an old depot whose bookings only keep its
+        balance, so the payment has no counterpart there: paid into that account, as into a depot by its balances or a
+        category's account -- its bookings say its worth, the rest is its change in value. Not "Umbuchung nach … ohne
+        Gegenbuchung" under Unklar, and the IBAN goes before the category's account and your choice for the recipient. Without a
+        saving category (none, a transfer's, an expense's) the missing counter-booking stays unclear; a bank account takes nothing."""
+        nz = lambda z: {m: v for m, v in z["amounts"].items() if v}
+        cat = "Sparen & Anlegen\\Depot"
+        with mock.patch.dict(ACCOUNTS, {"dalt": ("Depot alt", "Privat", "securities", "DE16", "offline")}):
+            base = [(1, "giro", date(2026, 1, 2), 9000.0, {"cat": "Gehalt"}),
+                    (100, "dalt", date(2026, 1, 31), 1020.0, {"name": "Bestand"}), (101, "dalt", date(2026, 2, 28), 470.0, {"name": "Bestand"})]
+            pays = [(11, "giro", date(2026, 1, 10), -1000.0, {"cat": cat, "name": "Broker", "iban": "DE16"}),
+                    (12, "giro", date(2026, 2, 10), -500.0, {"cat": cat, "name": "Broker", "iban": "DE16"}),
+                    (13, "giro", date(2026, 4, 10), -800.0, {"cat": cat, "name": "Broker", "iban": "DE15"}),
+                    (14, "giro", date(2026, 5, 10), -300.0, {"cat": cat, "name": "Broker"})]
+            who = report.party_key(next(t for t in make_ledger(base + pays).txs if t.id == 14))
+            for cf in ({"category_to_account": {cat: "Depot"}}, {"recipient_to_account": {"g-Privat": {who: "Depot"}}}, {}):
+                data = build(base + pays, {"cashflow": cf})
+                self.assertAddsUp(data)
+                inv, val = rows(data["Privat"], "investing"), rows(data["Privat"], "valuation")
+                self.assertEqual((nz(inv["Depot alt"]), inv["Depot alt"]["account"], inv["Depot alt"]["nw"], inv["Depot alt"]["group"]),
+                                 ({"2026-01": -1000.0, "2026-02": -500.0}, "dalt", False, "Wertpapiere & Geldanlagen"), cf)
+                self.assertEqual(nz(val["Depot alt"]), {"2026-01": 20.0, "2026-02": -30.0}, cf)       # only what its worth did beside the payments
+                self.assertEqual(nz(inv["Depot"]), {"2026-04": -800.0}, cf)                           # its IBAN: the depot by its balances, as before
+                self.assertEqual(sum(sum(z["amounts"].values()) for z in inv.values() if z["row"].startswith("Sparen & Anlegen / Depot")), -300.0, cf)
+                self.assertFalse(rows(data["Privat"], "unclear"), cf)
+                self.assertNotIn(11, {i for a in data["Privat"]["cashflow"]["saving_recipients"] for i in a["ids"]}, cf)
+            # no saving category: the counter-booking in that account is missing -- unclear as before; a bank account takes nothing
+            for i, x in enumerate(({"name": "Broker", "iban": "DE16"}, {"name": "Broker", "iban": "DE16", "cat": "Umbuchung"},
+                                   {"name": "Broker", "iban": "DE16", "cat": "Lebensmittel"}, {"name": "Bank", "iban": "DE12", "cat": cat})):
+                data = build(base + [(20, "giro", date(2026, 3, 10), -700.0, x)], {"cashflow": {"category_to_account": {cat: "Depot"}}})
+                self.assertAddsUp(data)
+                u = rows(data["Privat"], "unclear")
+                name = "Depot alt" if x["iban"] == "DE16" else "Tagesgeld"
+                self.assertEqual(nz(u["Umbuchung nach %s ohne Gegenbuchung" % name]), {"2026-03": -700.0}, x)
+                self.assertNotIn("Depot alt", rows(data["Privat"], "investing"), x)
+
     def test_learned_from_transfers_is_no_estimate(self):
         import categorize as C
         txs = [(1, "giro", date(2026, 1, 5), -100.0, {"name": "Ich", "cat": "Umbuchung"}), (2, "giro", date(2026, 1, 9), -100.0, {"name": "Ich", "cat": "Umbuchung"}),
@@ -3793,8 +3830,11 @@ class SavingByRecipient(Reconciles):
         for seed in F.fuzz_seeds("Sparen je Bank"):
             with self.subTest(seed=seed), F.case(seed):
                 rnd = random.Random(seed)
-                for u in ("depot3", "fest"):
+                for u in ("depot3", "fest", "dalt"):
                     ACCOUNTS.pop(u, None)
+                rold = random.Random(seed * 7919 + 1)
+                if rold.random() < 0.5:                   # an old depot kept by its bookings (they keep its balance only): its IBAN says it
+                    ACCOUNTS["dalt"] = ("Depot alt", "Privat", "securities", "DE16", "offline")
                 if rnd.random() < 0.4:
                     ACCOUNTS["depot3"] = ("Depot Drei", "Privat", "securities", None, "portfolio")
                 if rnd.random() < 0.5:
@@ -3809,7 +3849,12 @@ class SavingByRecipient(Reconciles):
                     x = {"cat": "Sparen", "name": "Empfänger %d" % i, "purpose": says[kind][sell]}
                     if rnd.random() < 0.3:
                         x["iban"] = iban[rnd.choice(sorted(iban))]
+                    elif "dalt" in ACCOUNTS and rold.random() < 0.4:
+                        x["iban"] = "DE16"
                     pays.append((10 + i, "giro", date(2026, rnd.randint(2, 6), rnd.randint(1, 28)), round((1 if sell else -1) * rnd.uniform(1, 5000), 2), x))
+                if "dalt" in ACCOUNTS:                    # (amounts no payment has: never their counterpart)
+                    txs += [(90 + m, "dalt", date(2026, m, 28), round(rold.choice((1, -1)) * rold.uniform(5001, 9000), 2), {"name": "Bestand"}) for m in range(1, 7)]
+                old = {p[0] for p in pays if p[4].get("iban") == "DE16"}
                 led = make_ledger(txs + pays)
                 keys = {t.id: report.party_key(t) for t in led.txs}
                 cf = {"positions": {"Sparen": "saving"}}
@@ -3835,6 +3880,12 @@ class SavingByRecipient(Reconciles):
                 chosen = lambda p: bool(rec_to) and keys[p[0]] == keys[rec_to[0][0]]
                 goes = {p[0]: rec_to[1] if chosen(p) else auto(p) for p in pays}
                 self.assertAddsUp({"Privat": ds})
+                # the old depot's IBAN: into it, whatever the category or the recipient says -- never unclear, never in the list
+                self.assertAlmostEqual(sum(sum(z["amounts"].values()) for z in rows(ds, "investing").values() if z["account"] == "dalt"),
+                                       sum(p[3] for p in pays if p[0] in old), 2, msg)
+                self.assertFalse([z["row"] for z in rows(ds, "unclear").values() if "Depot alt" in z["row"]], msg)
+                self.assertFalse({i for a in ds["cashflow"]["saving_recipients"] for i in a["ids"]} & old, msg)
+                pays = [p for p in pays if p[0] not in old]
                 lost = defaultdict(float)
                 for p in pays:
                     if goes[p[0]] is None:

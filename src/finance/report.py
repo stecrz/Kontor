@@ -2461,6 +2461,16 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             R.add("investing", row=nm(pacc), mk=mk, amount=t.amount, account=p, kind="account", nw=False, **_grp(INVEST_GROUPS, "securities"))
             inbound[p][mk] += -t.amount
             continue
+        if p is not None and p in root_leaves and takes(p) and t.category_path and not by_cat[t.id] \
+                and place(norm_cat(t.category_path))[0] == "saving":
+            # saving its IBAN says went into an asset of the area kept by its bookings (an old depot whose bookings only keep
+            # its balance, a property): paid into it, as into a category's account -- its bookings say its worth, the rest is its
+            # change in value. Before the category's account and your choice for the recipient: the IBAN says where it went
+            pacc = ledger.accounts[p]
+            kind = roles.get(p) if roles.get(p) in INVEST_GROUPS else "other"
+            R.add("investing", row=nm(pacc), mk=mk, amount=t.amount, account=p, kind="account", nw=False, **_grp(INVEST_GROUPS, kind))
+            paid_into(p, mk, t)
+            continue
         if p is not None and p in root_leaves:          # an account of the area, but its booking is missing
             R.add("unclear", "Umbuchung", "Umbuchung nach %s ohne Gegenbuchung" % nm(ledger.accounts[p]), mk, t.amount, kind="unclear", tx=t.id,
                   lbl=("cf_ohne_gegenbuchung", nm(ledger.accounts[p])), glbl=("cf_umbuchung",)); unclear += 1
