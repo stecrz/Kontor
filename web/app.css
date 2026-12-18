@@ -228,7 +228,7 @@ html.in-band, html.in-band * { cursor:default !important; }          /* the stri
 .banner.err { background:var(--err-bg); color:var(--err-fg); } .banner.ok { background:var(--ok-bg); color:var(--ok-fg); } .banner.info { background:var(--accent-soft); color:var(--accent-fg); } .banner.warn { background:var(--warn-bg); color:var(--warn-fg); }
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 18px; border-radius:12px; z-index:50; box-shadow:0 8px 30px rgba(0,0,0,.3); font-size:13px; animation:up .18s ease-out; }
 @keyframes up { from { transform:translate(-50%, 8px); opacity:0; } to { transform:translate(-50%, 0); opacity:1; } }
-.fade { animation:fade .2s ease-out; } @keyframes fade { from { opacity:0; transform:translateY(3px);} to { opacity:1; transform:none; } }
+@keyframes fade { from { opacity:0; transform:translateY(3px);} to { opacity:1; transform:none; } }          /* (a page comes at once: no fade-in for what is done this often) */
 
 /* Login */
 /* the screen before Kontor knows what to show (page loading, a restart after an update): never a black window -- gone once the
@@ -1448,9 +1448,9 @@ html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-sele
 
 /* the menu of a chart (right click) */
 .ctx { position:fixed; z-index:400; min-width:170px; max-height:calc(100vh - 26px); overflow-y:auto; background:var(--head); border:1px solid var(--line); border-radius:9px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:4px; display:flex; flex-direction:column; }
-.ctx > * { flex-shrink:0; }
+.ctx > * { flex-shrink:0; }          /* a long menu scrolls: its entries keep their height */
 .ctx.ctx-in { animation:ctxin .12s cubic-bezier(.3,.7,.4,1); } @keyframes ctxin { from { opacity:0; transform:scale(.96); } }          /* from the pointer (its transform-origin) */
-@media (prefers-reduced-motion: reduce) { .ctx.ctx-in { animation:none; } }          /* a long menu scrolls: its entries keep their height */
+@media (prefers-reduced-motion: reduce), (hover: hover) and (pointer: fine) { .ctx.ctx-in { animation:none; } }          /* with a mouse at once, as macOS's menus; a finger: out of it, as on iOS */
 .ctx hr { border:0; border-top:1px solid var(--line); margin:4px 6px; } .ctx-h { padding:4px 10px 2px; font-size:11px; font-weight:600; color:var(--muted); }
 .ctx button { all:unset; padding:6px 10px; border-radius:6px; font-size:13px; color:var(--fg); cursor:default; } .ctx button:hover, .ctx button:focus-visible { background:var(--accent); color:var(--accent-ink); }
 /* the open points below the overview's charts */

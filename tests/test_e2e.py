@@ -15420,7 +15420,8 @@ class PageLogicBrowserTest(unittest.TestCase):
         once (the release's own click not again), a short key press not at all; a click without any press (VoiceOver, Voice Control)
         counts as held; a long press opens no menu. The transitions the platform has itself: a segmented control's choice glides over
         from where it was (also when the click draws it anew) and leaves nothing behind, with reduced motion it jumps; a switch's
-        knob stretches while pressed; the menu of a right click opens out of the pointer, also when moved in from the edge."""
+        knob stretches while pressed; the menu of a right click opens at once with a mouse (as macOS's), out of the finger on a
+        touch screen (as iOS's), also when moved in from the edge; a page comes at once, without a fade-in."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
@@ -15518,11 +15519,21 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate(knob), ["14px", "14px"])                                             # now on
                 pg.mouse.down(); pg.wait_for_timeout(350); self.assertEqual(pg.evaluate(knob), ["18px", "10px"]); pg.mouse.up(); pg.wait_for_timeout(350)
                 self.assertEqual(pg.evaluate(knob), ["14px", "2px"]); pg.evaluate("document.querySelector('#swx').remove()")
-                # the menu of a right click: out of the pointer, also moved in from the right edge
-                got = pg.evaluate("""() => { ctxMenu(innerWidth - 10, 300, [['Eins', () => {}], ['Zwei', () => {}]]); const m = document.querySelector('#ctx'), r = m.getBoundingClientRect();
-                    return [m.classList.contains('ctx-in'), m.style.transformOrigin, Math.round(innerWidth - 10 - parseFloat(m.style.left)), Math.round(parseFloat(m.style.left) + m.offsetWidth) <= innerWidth - 8]; }""")
-                self.assertTrue(got[0]); self.assertEqual(got[1], "%dpx 0px" % got[2]); self.assertTrue(got[3])
+                # the menu of a right click: with a mouse at once, as macOS's menus (what is used this often does not animate); by a
+                # finger out of it, as on iOS -- also moved in from the right edge
+                menu = """() => { ctxMenu(innerWidth - 10, 300, [['Eins', () => {}], ['Zwei', () => {}]]); const m = document.querySelector('#ctx'), r = m.getBoundingClientRect();
+                    return [m.classList.contains('ctx-in'), m.style.transformOrigin, Math.round(innerWidth - 10 - parseFloat(m.style.left)), Math.round(parseFloat(m.style.left) + m.offsetWidth) <= innerWidth - 8, getComputedStyle(m).animationName]; }"""
+                got = pg.evaluate(menu)
+                self.assertTrue(got[0]); self.assertEqual(got[1], "%dpx 0px" % got[2]); self.assertTrue(got[3]); self.assertEqual(got[4], "none")
                 pg.keyboard.press("Escape")
+                # a page: there at once, no fade-in (the most frequent step of all)
+                for tab in ("#balance", "#cashflow"):
+                    pg.evaluate("location.hash = %r" % tab); until(pg, "S.tab === %r && !!document.querySelector('#main > div [data-ex]')" % tab[1:])
+                    self.assertEqual(pg.evaluate("[document.querySelectorAll('#main .fade').length, document.querySelector('#main > div').getAnimations().length]"), [0, 0], tab)
+                self.assertEqual(errors, [])
+                tp = b.new_context(has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}).new_page(); tp.on("pageerror", lambda e: errors.append(str(e)))
+                tp.goto(url); until(tp, "typeof ctxMenu === 'function'")
+                got = tp.evaluate(menu); self.assertTrue(got[0]); self.assertEqual(got[1], "%dpx 0px" % got[2]); self.assertEqual(got[4], "ctxin")
                 self.assertEqual(errors, [])
                 b.close()
         finally:

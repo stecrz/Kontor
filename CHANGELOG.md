@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.233 (2026-12-18 13:25)
+- Oberfläche: Seiten erscheinen sofort, ohne Einblenden
+- Oberfläche: Rechtsklick-Menü am Mac sofort wie in macOS
+
 ## 3.18.232 (2026-12-18 13:13)
 - Auto-Buchungen: Freigeben gedrückt halten statt Rückfrage
 - Umsätze & Belege: In MoneyMoney buchen und Kategorie zuweisen gedrückt halten; Währung am Betrag

@@ -857,6 +857,8 @@ class Walk:
         self.errors.clear()
         for x in self.js(HALF_DONE)[:3]:
             self.problem("halb fertig geblieben: %s" % x)
+        if self.js("[...document.querySelectorAll('#main > div')].some(d => d.classList.contains('fade') || d.getAnimations().some(a => a.animationName === 'fade'))"):
+            self.problem("die Seite blendet ein (was so oft geschieht, kommt sofort)")
         r = self.js(LAYOUT)
         if r["outside"] or r["offpx"]:          # still sliding in (a busy machine draws no frame between two looks, so it seemed at rest) -- a table snapped anew in the next frame: looked at once more
             self.pg.wait_for_timeout(400)
@@ -1910,6 +1912,8 @@ class Walk:
             return self.check()
         self.settle(); self.check()
         self.count["Rechtsklicks"] += 1
+        if self.js("getComputedStyle(document.querySelector('#ctx')).animationName") != "none":          # (here with a mouse: at once, as macOS's menus)
+            self.problem("das Menü des Rechtsklicks erscheint mit der Maus nicht sofort")
         items = self.js("[...document.querySelectorAll('#ctx button')].map(b => b.textContent.trim())")
         if self.js("document.activeElement && document.activeElement.closest('#ctx') === null"):
             self.problem("das Menü des Rechtsklicks hat nicht den Fokus")

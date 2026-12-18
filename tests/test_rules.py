@@ -936,6 +936,11 @@ class CatalogTests(unittest.TestCase):
         # that said it is gone)
         self.assertIn("bk.title = holdTip(t('kz_meine_eintragen_tip'))", js); self.assertNotIn("kz_meine_tip", js + "".join(cat))
         self.assertIn("t('betrag_in', cur(accs.find(k => k.uuid === e.target.value)))", js); self.assertEqual(cat["betrag_in"], ["Betrag {0}", "Amount {0}"])
+        # what is done most often does not animate: a page comes at once (no fade-in), a menu with a mouse at once as macOS's (out of
+        # the finger only on a touch screen, as iOS's)
+        css = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "app.css"), encoding="utf-8").read()
+        self.assertNotIn('class="fade"', js); self.assertNotRegex(css, r"(?m)^\.fade\s*\{")
+        self.assertIn("@media (prefers-reduced-motion: reduce), (hover: hover) and (pointer: fine) { .ctx.ctx-in { animation:none; } }", css)
         for gone in ("kategorie_zuweisen_frage_n", "alle_vorschlaege_frage", "kz_meine_frage", "kz_rueckgaengig_frage", "kz_verwerfen_frage", "hand_frage"):
             self.assertNotIn(gone, js); self.assertNotIn(gone, cat)
         # the same thing by the same word on the pages that set Kontor up (Konten & Regeln, Einstellungen) and in messages

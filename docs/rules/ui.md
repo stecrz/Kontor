@@ -119,7 +119,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   (`do_hold`, `HALF_DONE`).
 - Übergänge nur, wo Apples Bedienelemente sie selbst haben, kurz (≤ 0,25 s) und bei „Bewegung reduzieren“ ohne: Schalter (`.switch`)
   streckt den Knopf beim Drücken, Segment-Knöpfe (`.seg`) gleiten zur neuen Wahl (`seg-glide`, auch wenn der Klick neu zeichnet),
-  das Menü eines Rechtsklicks (`ctxMenu`) öffnet aus dem Zeiger. Nichts Verspieltes (kein Magnet-Knopf, keine Neigung).
+  das Menü eines Rechtsklicks (`ctxMenu`) öffnet am iPhone aus dem Finger. Was sehr oft geschieht, ohne Übergang: eine Seite kommt
+  sofort (kein Einblenden), das Menü mit der Maus sofort wie in macOS. Wartet Kontor, erst nach 400 ms „wird geladen“; was sicher
+  gelingt, gleich zeigen. Nichts Verspieltes (kein Magnet-Knopf, keine Neigung, kein Gummiband, keine Masken).
 - Tippflächen am iPhone: keine vergrößerten – Felder, Menüs, Knöpfe und Haken so groß wie am Mac (die 44 pt aus 3.17.143 samt
   `TAPS`/`SMALL_TAPS` zurückgenommen). Keine unsichtbare Fläche per `::before` um Knöpfe (versucht: sie lag über dem Inhalt des Knopfs und machte die Seite am
   rechten Rand breiter als den Bildschirm).

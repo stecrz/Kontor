@@ -1636,6 +1636,15 @@ anhängen – nie löschen.
   Drücken, die Wahl eines Segment-Knopfs gleitet hinüber, das Menü eines Rechtsklicks öffnet aus dem Zeiger heraus – alles kurz,
   bei „Bewegung reduzieren“ ohne. Nicht übernommen: Magnet-Knopf, Neigen beim Ziehen, aufklappende Suche, Platzhalter beim Laden
   (verspielt oder ohne Nutzen – Kontor lädt lokal). (umgesetzt in 3.18.232)
+- **Was oft geschieht, ohne Übergang** (Nutzer, 2026-12-18, zu einem zweiten Video „10 Design tips for better UI/UX“ – „vielleicht
+  ist etwas davon sinnvoll“): Selbst entschieden nach „je häufiger, desto weniger Animation“ und Apples Verhalten am Mac: eine Seite
+  kommt sofort (das Einblenden von 0,2 s bei jedem Seitenwechsel entfällt – macOS wechselt Bereiche ohne), das Menü eines
+  Rechtsklicks erscheint mit der Maus sofort wie in macOS, am iPhone öffnet es weiter aus dem Finger wie in iOS. Bleibt, weil vom
+  Nutzer so gewollt: das Ausblenden einer erledigten Zeile (0,5 s, „Auffällig … „Behalten“ blendet aus“, 2026-12-14). Schon da:
+  Rückfragen dunkeln die Seite ab (Fokus), „wird geladen“ erst nach 400 ms und Zuordnen wirkt sofort (Antwort unter 400 ms), ✓ nach
+  einem Download (Bestätigung). Nicht übernommen: Gummiband am Rand (Safari hat es selbst), Masken-Einblendung und
+  Symbol-Überblendung (Schmuck), aufziehende Detailkarte (das Seitenfenster ist Apples Muster dafür), größere Tippziele (Fitts –
+  entschieden: am iPhone so groß wie am Mac), weniger Einträge in Menüs (Hick – sie sind schon kurz). (umgesetzt in 3.18.233)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

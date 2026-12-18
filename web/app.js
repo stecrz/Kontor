@@ -6348,7 +6348,6 @@ async function routeKeeping(sel) {
   const el = sel && $(sel, $('#main')), top = el ? el.getBoundingClientRect().top : null;
   await route();
   const main = $('#main');
-  const fade = $('.fade', main); if (fade) fade.classList.remove('fade');          // in place: no fade-in (it moves the page)
   const now = sel && $(sel, main);
   if (!now || top == null) return;
   pageBy(now.getBoundingClientRect().top - top);
@@ -10370,7 +10369,7 @@ async function route() {
     unbusy();
     const keepX = sameTab ? $$('.wrap', main).map(scrollMark) : null;   // same page again: tables stay put
     main.style.paddingBottom = '';               // room left by routeKeeping
-    mainSet(sameTab ? `<div>${h}</div>` : `<div class="fade">${h}</div>`);          // the same page again (a row opened): in place, no fade-in (it moves it)
+    mainSet(`<div>${h}</div>`);          // at once, no fade-in: what is done this often does not animate (as the Mac switches its sections)
     SCROLL.key = key; SCROLL.keepX = keepX;
     const y1 = back && back.y != null ? back.y : sameTab ? y0 : (SCROLL.pos[key] || 0);   // zurück/vor: wo der Schritt stand; eigener Reiter: bleibt; anderer Reiter: dessen letzte Position, sonst oben
     pageTo(y1);
