@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.246 (2026-12-18 17:00)
+- Entwicklung: Browser-Tests des Assistenten warten, bis er bereit ist
+
 ## 3.18.245 (2026-12-18 16:39)
 - Umsätze & Belege: Suchfeld verliert beim Tippen keine Buchstaben mehr, laufende Suche wird verworfen
 

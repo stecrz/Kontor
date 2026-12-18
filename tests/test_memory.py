@@ -4073,7 +4073,7 @@ class Browser(unittest.TestCase):
     def test_said_in_the_chat_noted_under_the_answer_and_taken_back(self):
         def steps(pg, app, url):
             pg.goto(url + "#overview"); pg.wait_for_selector("#main")
-            pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
+            pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
             pg.fill("#as-in", "Merk dir: Ziel mit 45 finanziell frei"); pg.press("#as-in", "Enter")
             until(pg, "!!document.querySelector('#as-body .as-mem-p .as-m-undo')")
             line = pg.text_content("#as-body .as-mem-p")
@@ -4110,7 +4110,7 @@ class Browser(unittest.TestCase):
         def steps(pg, app, url):
             app.assistant.memory.add("Ziel: mit 45 finanziell frei", by="settings")
             pg.goto(url + "#overview"); pg.wait_for_selector("#main")
-            pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
+            pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
             pg.fill("#as-in", "Wie weit bin ich vom Ziel, mit 45 finanziell frei zu sein?"); pg.press("#as-in", "Enter")
             until(pg, "!!document.querySelector('#as-body .as-basis')")
             self.assertEqual(pg.text_content("#as-body .as-basis"), "Aus deinen Notizen:Ziel: mit 45 finanziell frei")
