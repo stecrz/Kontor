@@ -15499,9 +15499,9 @@ class PageLogicBrowserTest(unittest.TestCase):
                     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('seg-glide')) { const a = n.getAnimations()[0];
                       window.__glides.push({from: a.effect.getKeyframes()[0].transform, w: a.effect.getKeyframes()[0].width, left: n.style.left}); } }))).observe(document.body, {subtree: true, childList: true}); }""")
                 at = lambda i: pg.evaluate("i => { const b = document.querySelectorAll('#segw button')[i], s = b.parentNode; return b.getBoundingClientRect().left - s.getBoundingClientRect().left - s.clientLeft; }", i)          # (unrounded: two rounded places differ by 1 from their rounded distance)
-                x0, x2, w0 = at(0), at(2), pg.evaluate("Math.round(document.querySelector('#segw button').getBoundingClientRect().width)")
+                x0, w0 = at(0), pg.evaluate("Math.round(document.querySelector('#segw button').getBoundingClientRect().width)")
                 pg.click("#segw button[data-i='2']"); until(pg, "window.__glides.length === 1 && !document.querySelector('.seg-glide, .seg.gliding')", 3)
-                g = pg.evaluate("window.__glides[0]")
+                g, x2 = pg.evaluate("window.__glides[0]"), at(2)          # (where the new choice stands once chosen: bold, the buttons shift a little)
                 self.assertAlmostEqual(float(g["from"].split("(")[1].split("px")[0]), x0 - x2, delta=0.5, msg=g); self.assertEqual(round(float(g["w"][:-2])), w0, g)
                 self.assertEqual(pg.evaluate("[...document.querySelectorAll('#segw button.on')].map(b => b.textContent)"), ["Monat"])
                 pg.click("#segw button[data-i='3']"); until(pg, "window.__glides.length === 2 && !document.querySelector('.seg-glide, .seg.gliding')", 3)       # in place
