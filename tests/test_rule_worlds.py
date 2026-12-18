@@ -465,6 +465,14 @@ class RuleWorlds(test_fuzz.FuzzTests):
             self.assertEqual(len(items), min(pv["booked"], 300), at)
             self.assertEqual([x["date"] for x in items], sorted((x["date"] for x in items), reverse=True), at)
             self.assertFalse([x for x in items if x["planned"]], at)
+            # ... by number for "Umsätze & Belege": each once, in MoneyMoney (none planned), newest first, among those listed
+            by_id = {t.id: t for t in led.txs}
+            got = [by_id.get(x) for x in pv["booked_ids"]]
+            self.assertEqual((None in got, len(set(pv["booked_ids"])), [t for t in got if t and getattr(t, "planned", False)]), (False, len(got), []), at)
+            self.assertLessEqual(len(got), pv["booked"], at)
+            self.assertEqual([t.booking_date for t in got], sorted((t.booking_date for t in got), reverse=True), at)
+            if pv["booked"] <= 300:
+                self.assertFalse(Counter(round(t.amount, 2) for t in got) - Counter(round(x["amount"], 2) for x in items), at)
             kontor = Counter(round(x["amount"], 2) for x in items if not x["hand"])
             if pv["kind"] == "participation":
                 self.assertEqual(kontor, Counter(round(t.amount, 2) for t in led.transactions(pv["target"])
@@ -1455,6 +1463,12 @@ class CounterWorlds(unittest.TestCase):
         for pv in end.preview:
             items = Counter(x["amount"] for x in pv["booked_items"])
             self.assertEqual(pv["booked"], sum(items.values()), where)
+            # ... each by its number in MoneyMoney (all read back by now): for "Umsätze & Belege", each once, newest first
+            by_id = {t.id: t for t in led.txs}
+            got = [by_id.get(x) for x in pv["booked_ids"]]
+            self.assertEqual((len(got), len(set(pv["booked_ids"])), None in got), (pv["booked"], pv["booked"], False), where)
+            self.assertEqual([t.booking_date for t in got], sorted((t.booking_date for t in got), reverse=True), where)
+            self.assertEqual(Counter(round(t.amount, 2) for t in got), items, where)
             self.assertEqual([x["planned"] for x in pv["booked_items"]], [False] * pv["booked"], where)
             if pv["kind"] == "counter":
                 self.assertEqual((pv["booked"], items), (pv["done"], booked({F.uid(k): k for k in ("priv.bet.gb", "gb.kap.a", "gb.kap.b")}[pv["target"]])), where)

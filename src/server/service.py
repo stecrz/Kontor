@@ -4625,7 +4625,7 @@ def filter_transactions(app: "App", q: dict):
             want = []
     only = None
     if q.get("ids"):                                   # bookings by their ids
-        only = {int(x) for x in q["ids"].split(",") if x.strip().isdigit()}
+        only = {int(x) for x in q["ids"].split(",") if re.fullmatch(r"-?[0-9]{1,18}", x.strip())}          # (written, not read back yet: below 1)
     # a selection of the matches (the page's chosen rows, for its exports): only these, or all but these
     # (each an id: a sign and up to 18 digits -- "--5" or "²" are none; sent but empty: none chosen, nothing matches)
     ids_of = lambda v: {int(x) for x in str(v).split(",") if re.fullmatch(r"-?[0-9]{1,18}", x.strip())}

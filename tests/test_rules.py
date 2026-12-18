@@ -498,7 +498,7 @@ class CompanyTests(unittest.TestCase):
         self.assertEqual([(x["date"], x["amount"]) for x in items[0]], [(today.isoformat(), round(want + 90000.0, 2))])
         self.assertEqual([{k: v for k, v in pv.items() if k != "items"} for pv in res.preview], [{"kind": "participation", "area": "a", "target": F.uid("priv.bet.ga"), "ist": -90000.0, "retro_count": 0, "open": 1,
                                         "back_sum": 0.0, "unknown": [], "cycle": "daily", "soll": want, "source": float(ga_value), "diff": want + 90000.0,
-                                        "begin": None, "booked": 0, "booked_items": []}])
+                                        "begin": None, "booked": 0, "booked_items": [], "booked_ids": []}])
         again = plan_all(led, company_cfg(), today)
         self.assertEqual(again.proposals, [])        # again: nothing
         # ... and the one planned before counts as booked (listed on a click: Kontor's, planned in this run, not yet in MoneyMoney)
@@ -2974,6 +2974,38 @@ class CounterTests(unittest.TestCase):
         got = plan_all(booked_ledger(pay + twice), cfg, self.today)
         self.assertEqual(got.proposals, [])
         self.assertEqual(got.warnings, [i18n.tr("s_gb_doppelt") % ("Kapitalkonto B", "01.10.2026", "-5.000,00 €")])
+
+    def test_booked_ids_for_the_transactions_page(self):
+        """What a rule counts as booked, by number for "Umsätze & Belege": what is in MoneyMoney -- by hand and read back, newest
+        first, each once; written and not read back yet: with the number Kontor gave it meanwhile (below 1, as the list there
+        has it); not what is planned in this run (a mirror's proposal a counter booking counts as there); at most the newest
+        BOOKED_IDS."""
+        import rules
+        pay = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0]),
+               F.tx("gb.kk", date(2026, 10, 8), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0]),
+               F.tx("gb.kk", date(2026, 10, 20), -700.0, "Hanna Beispiel", "Entnahme", "", self.PARTNER[1])]
+        hand = [F.tx("gb.kap.b", date(2026, 10, 4), -5000.0, "Hanna", "Einlage von Hand")]
+        cfg = self.cfg([self.partner()])
+        led = booked_ledger(pay + hand)
+        res = plan_all(led, cfg, self.today)
+        self.assertEqual(([p.booking_date for p in res.proposals], res.preview[0]["booked_ids"]), ([date(2026, 10, 8), date(2026, 10, 20)], [hand[0]["id"]]))
+        written = led.without_planned(keep=[p.key for p in res.proposals])
+        got = plan_all(written.fork(), cfg, self.today).preview[0]
+        kept = sorted((t for t in written.transactions(F.uid("gb.kap.b")) if t.id < 1), key=lambda t: t.booking_date, reverse=True)
+        self.assertEqual(([t.planned for t in kept], len(kept)), ([False, False], 2))
+        self.assertEqual((got["booked"], got["booked_ids"]), (3, [kept[0].id, kept[1].id, hand[0]["id"]]))          # written, not read back
+        back = self.read_back(*res.proposals)
+        got = plan_all(booked_ledger(pay + hand + back), cfg, self.today).preview[0]
+        self.assertEqual(got["booked_ids"], [back[1]["id"], back[0]["id"], hand[0]["id"]])
+        self.assertEqual(got["booked_ids"], [t["id"] for t in sorted(back + hand, key=lambda d: d["bookingDate"], reverse=True)])
+        self.assertEqual(rules.booked_ids(booked_ledger(pay + hand + back).transactions(F.uid("gb.kap.b")), limit=2), got["booked_ids"][:2])
+        # a counter booking covered by a mirror's proposal of the same run: counted, but no number
+        mine = [F.tx("priv.giro", date(2026, 9, 30), -4000.0, "Beta GbR", "Einlage", "", self.KK)]
+        both = plan_all(booked_ledger(mine + [F.tx("gb.kk", date(2026, 10, 2), 4000.0, "Ich", "Einlage", "", self.GIRO)]),
+                        self.cfg([self.mine_priv(), self.mine_gb()], mirror=True), self.today)
+        for pv in both.preview:
+            planned = [x for x in pv["booked_items"] if x["planned"]]
+            self.assertEqual(len(pv["booked_ids"]), len(pv["booked_items"]) - len(planned), pv)
 
     def test_two_rules_never_twice(self):
         """Two rules of one account with the same IBAN into the same target (check_config says it): one proposal per payment;

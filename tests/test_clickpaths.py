@@ -693,7 +693,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0, "Seitenfenster mit Pfeiltaste": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
@@ -2454,6 +2454,8 @@ class Walk:
             self.iban_pick(random.Random("iban way %d %d" % (self.c.seed, self.n)))
         if random.Random("counter accounts %d %d" % (self.c.seed, self.n)).random() < 0.5:
             self.counter_accounts(random.Random("counter accounts way %d %d" % (self.c.seed, self.n)))
+        if random.Random("booked page %d %d" % (self.c.seed, self.n)).random() < 0.5 and not self.booked_page(random.Random("booked page way %d %d" % (self.c.seed, self.n))):
+            return
         # a company's card is folded as a loan's row: its head unfolds it (and it stays so when the page is drawn anew)
         if self.js("(() => { const d = document.querySelector('.co-card'); return !!d && !d.open; })()"):
             self.pg.locator(".co-card summary h3").first.click()
@@ -2606,6 +2608,55 @@ class Walk:
         if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
             self.problem("Gegenbuchungsregel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))
         self.settle()
+
+    def booked_page(self, rnd):
+        """Booking rules, nothing changed: a rule's "… gebucht" opens its side panel; "In Umsätze & Belege öffnen" at its top
+        exactly when one of them is in MoneyMoney; a click: Umsätze & Belege with those bookings only (every other filter off,
+        none shown that is not one of them, no more found than there are -- fewer where Kontor has just booked: the list takes
+        those with the next evaluation), the filter named by the rule and its count; ✕ takes it away. Back to the rules: False
+        where they are not there again."""
+        if not self.js("document.querySelector('#save-rules').disabled"):
+            return True
+        n = self.js("document.querySelectorAll('.pv-booked').length")
+        if not n:
+            return True
+        k = rnd.randrange(n)
+        self.pg.locator(".pv-booked").nth(k).click()
+        if not self.until("!!document.querySelector('#drawer.open [data-ex=\"drawer.booked\"]')", 3):
+            self.problem("ein Klick auf „… gebucht“ öffnet keine Seitenansicht")
+            return True
+        pv = self.js("i => { const p = RPV.list[+document.querySelectorAll('.pv-booked')[i].dataset.pv] || {}; return {ids: p.booked_ids || [], label: p.label || ''}; }", k)
+        ids, link = pv["ids"], self.js("!!document.querySelector('#drawer #pvb-page')")
+        if bool(ids) != link:
+            self.problem("Seitenansicht „gebucht“: %s, aber %d Buchungen in MoneyMoney" % ("Weg zu Umsätze & Belege" if link else "kein Weg", len(ids)))
+        if not link or not ids:
+            self.pg.keyboard.press("Escape")
+            return True
+        self.count["gebucht → Umsätze & Belege"] += 1
+        title = self.js("document.querySelector('#drawer h2').textContent")
+        self.pg.locator("#drawer #pvb-page").click()
+        if not self.until("location.hash === '#transactions' && !!document.querySelector('#ums-table') && !document.querySelector('#drawer').classList.contains('open')", 8):
+            self.problem("„In Umsätze & Belege öffnen“ führt nicht dorthin")
+        else:
+            self.settle()
+            got = self.js("""ids => { const tb = document.querySelector('#ums-table'), f = S.uf, has = new Set(ids);
+                return {hits: +tb.getAttribute('aria-rowcount') - 1, same: JSON.stringify(f.ids) === JSON.stringify(ids), title: f.title,
+                        other: !!(f.q || f.year || f.account || f.kats || f.date_from || f.date_to || f.min || f.max || f.ohne_beleg || f.mit_beleg || f.uncategorized_flag || f.cfRows),
+                        stray: [...tb.querySelectorAll('tbody tr[data-id]')].filter(r => !has.has(+r.dataset.id)).length, chip: !!document.querySelector('[data-ids-x]')}; }""", ids)
+            self.note("gebucht → Umsätze & Belege: %d von %d" % (got["hits"], len(ids)))
+            if not got["same"] or got["other"] or got["title"] != title + (" · " + pv["label"] if pv["label"] else ""):
+                self.problem("Umsätze & Belege aus „gebucht“: Filter %s" % {k: got[k] for k in ("same", "other", "title")})
+            elif got["stray"] or got["hits"] > len(ids) or not got["chip"]:
+                self.problem("Umsätze & Belege aus „gebucht“: %d Treffer bei %d Buchungen, %d fremde Zeilen, Filter %s" % (got["hits"], len(ids), got["stray"], "da" if got["chip"] else "nicht zu sehen"))
+            else:
+                self.pg.locator("[data-ids-x]").first.click()
+                if not self.until("!(S.uf.ids || []).length && !document.querySelector('[data-ids-x]')", 5):
+                    self.problem("✕ am Filter aus „gebucht“ nimmt ihn nicht weg")
+        self.js("location.hash = '#accounts/rules'")
+        if not self.until("!!document.querySelector('#save-rules')", 8):
+            return False
+        self.settle()
+        return True
 
     def counter_accounts(self, rnd):
         """Booking rules, a new counter booking rule, its accounts: an area (where there are several), the pop-up beside it opened

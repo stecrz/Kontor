@@ -107,4 +107,6 @@ by hand on both sides, the one in the second account – mirrored one way only, 
 account, purpose (without Kontor's mark), amount in €. "von Hand" = entered by the user, no booking of Kontor's – the rule counts
 it and books nothing for it (a repayment of the same amount within a few days, a month's interest, a pair, a counter booking up to
 7 days away). "vorgeschlagen" = not in MoneyMoney yet: a proposal of the same run (e.g. of an account mirror) that counts already.
-The count above is the rule's ("… gebucht"); at most the newest 300 are listed ("die neuesten 300").
+The count above is the rule's ("… gebucht"); at most the newest 300 are listed ("die neuesten 300"). Beside it "In Umsätze & Belege öffnen"
+(where one of them is in MoneyMoney): the page Umsätze & Belege with exactly these bookings (every other filter off; its filter chip named
+"<rule> · <count>", ✕ removes it) -- not the "vorgeschlagen" ones (not in MoneyMoney yet); at most the newest 5000.

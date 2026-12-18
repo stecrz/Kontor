@@ -1724,6 +1724,17 @@ def booked_items(ledger: Ledger, txs: Iterable[Tx], limit: int = 300) -> List[di
     return out
 
 
+BOOKED_IDS = 5000          # the most booking numbers a rule sends for "Umsätze & Belege" (the newest; its filter goes in the address)
+
+
+def booked_ids(txs: Iterable[Tx], limit: int = BOOKED_IDS) -> List[int]:
+    """The numbers of what a rule counts as booked that is in MoneyMoney (newest first, at most limit): its filter under
+    "Umsätze & Belege" -- one Kontor wrote and has not read back yet with the number Kontor gave it meanwhile (below 1, as the
+    list there has it); not one planned in this run (not in MoneyMoney)."""
+    out = [t.id for t in sorted(_unique(txs), key=lambda t: (t.booking_date, t.id), reverse=True) if not getattr(t, "planned", False)]
+    return list(dict.fromkeys(out))[:limit]
+
+
 def _review(r: RuleResult, cfg: dict) -> RuleResult:
     """A rule the assistant made or changed, not yet confirmed by the user (review): each of its bookings waits for approval."""
     if cfg.get("review"):
@@ -1748,6 +1759,7 @@ def plan_all(ledger: Ledger, config: dict, today: date, hold: Optional[set] = No
                                      "purpose": p.purpose, "older": bool(p.retro)} for p in r.proposals[:300]])
             pv.setdefault("booked", len(_unique(r.booked)))          # ... and what it counts as booked: the newest 300
             pv.setdefault("booked_items", booked_items(ledger, r.booked))
+            pv.setdefault("booked_ids", booked_ids(r.booked))          # ... those in MoneyMoney: for "Umsätze & Belege"
         total.proposals += r.proposals; total.info += r.info; total.preview += r.preview; total.waiting += r.waiting; total.waited += r.waited
         total.waits += r.waits
         total.warnings += [w for w in r.warnings if w not in total.warnings]          # a waiting company: named once

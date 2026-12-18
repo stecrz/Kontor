@@ -2114,6 +2114,20 @@ class _Assist(T._AppBase):
 
 
 class Tools(_Assist):
+    def test_ids_filter_takes_written_ones_too(self):
+        """Umsätze & Belege by numbers (a rule's bookings): also one Kontor wrote and has not read back yet -- its number below 1,
+        as the list has it; what is no number ("--3", "x", 19 digits) finds nothing."""
+        ums = self.app.umsatzliste()
+        self.assertGreaterEqual(len(ums), 2)
+        keep = list(ums)
+        try:
+            ums.append(dict(ums[0], id=-7))
+            got = MA.filter_transactions(self.app, {"ids": "%d,-7,--3,x,%s" % (ums[1]["id"], "9" * 19)})[0]
+            self.assertEqual(sorted(u["id"] for u in got), sorted([ums[1]["id"], -7]))
+            self.assertEqual(MA.filter_transactions(self.app, {"ids": "--3,x"})[0], [])
+        finally:
+            ums[:] = keep
+
     def test_when_and_how_long(self):
         """Under each answer: when it was there and how long it took -- the time a card waited for the user's click is the user's,
         not the answer's."""

@@ -1607,6 +1607,12 @@ anhängen – nie löschen.
   ab und Kategorie gemeinsam). Selbst entschieden: gespeichert als Liste `accounts` (alte Regeln mit `account` gelten weiter); ein
   anderer Bereich hakt alles ab; leerer Name = die Namen der Konten; fehlt ein Konto, gilt die Regel für die übrigen (mit Hinweis);
   ein Konto in anderer Währung als das Ziel fällt mit Hinweis heraus; Ziel nie eines der Konten. (umgesetzt in 3.18.227)
+- **Buchungsregeln: gebuchte Buchungen unter Umsätze & Belege** (Nutzer, 2026-12-17 – „oben eine Option zu Umsätze und Belege zu
+  wechseln, wo dann ein Filter gesetzt wird, wo mir nur diese Buchungen angezeigt werden“): Im Seitenfenster „… gebucht“ einer Regel
+  oben „In Umsätze & Belege öffnen“ – die Seite mit genau diesen Buchungen (alle anderen Filter aus, der Filter mit Regel und Zahl
+  benannt, ✕ nimmt ihn weg). Selbst entschieden: nur, was schon in MoneyMoney steht (nicht „vorgeschlagen“); höchstens die neuesten
+  5000 (der Filter steht in der Adresse); das Seitenfenster „… offen“ behält „Zur Freigabe“ – diese Buchungen gibt es in MoneyMoney
+  noch nicht. (umgesetzt in 3.18.229)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

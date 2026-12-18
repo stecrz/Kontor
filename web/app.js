@@ -5934,9 +5934,15 @@ function txPanel(title, f) {
       + r.transactions.map(u => `<tr><td>${FD(u.date)}</td><td>${esc(u.name)}<div class="muted">${esc(u.purpose)}</div></td><td class="num">${FCur(u.amount, u.currency)}</td></tr>`).join('') + `</tbody></table></div>${txMore(r)}</div>`;
     $('.close', d).onclick = closeDrawer;
     // (counted: only what the page of the positions counts -- it goes with the filter it came with, see umsQuery and the page's resets)
-    $('#tx-page', d).onclick = e => { e.preventDefault(); closeDrawer(); Object.assign(S.uf, {entity: '', year: '', account: '', q: '', ohne_beleg: false, mit_beleg: false, min: '', max: '', uncategorized_flag: false,
-      kats: null, date_from: '', date_to: '', ids: null, cfRows: null, counted: false, est: false, katsLabel: '', mitOhne: false, rChart: false}, f, {title}); S.sel.clear(); go('#transactions'); };
+    $('#tx-page', d).onclick = e => { e.preventDefault(); umsShow(f, title); };
   }).catch(e => { if (DRW.key !== key) return; d.innerHTML = head + `<div class="findings"><div class="error">${esc(e.message)}</div></div>`; $('.close', d).onclick = closeDrawer; });
+}
+// a side panel's bookings under „Umsätze & Belege“: its filter alone (every other one off), named by the panel's title
+function umsShow(f, title) {
+  closeDrawer();
+  Object.assign(S.uf, {entity: '', year: '', account: '', q: '', ohne_beleg: false, mit_beleg: false, min: '', max: '', uncategorized_flag: false,
+    kats: null, date_from: '', date_to: '', ids: null, cfRows: null, counted: false, est: false, katsLabel: '', mitOhne: false, rChart: false}, f, {title});
+  S.sel.clear(); go('#transactions');
 }
 // the first day of the last twelve months, as the service counts them (on 29 February: from 1 March a year before)
 const yearAgo = () => { const n = new Date(), d = new Date(n.getFullYear() - 1, n.getMonth(), (n.getMonth() === 1 && n.getDate() === 29 ? 28 : n.getDate()) + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -8296,11 +8302,14 @@ function bookedDrawer(p, title, i = '') {
   const d = $('#drawer'), items = p.booked_items || [], n = Math.max(items.length, p.booked || 0);          // the list ends after 300
   if (drawerAgain('pvb|' + i + '|' + title)) return;
   const tag = (on, k, tip) => on ? ` <span class="tag" title="${esc(t(tip))}">${t(k)}</span>` : '';
-  d.innerHTML = `${CLOSE_BTN}<h2>${esc(title)}</h2><div data-ex="drawer.booked"><div class="note">${esc(p.label || '')}${items.length < n ? ' · ' + t('pv_neueste', items.length) : ''}</div>`
+  const ids = p.booked_ids || [];          // those in MoneyMoney: under „Umsätze & Belege“, filtered to them
+  d.innerHTML = `${CLOSE_BTN}<h2>${esc(title)}</h2><div data-ex="drawer.booked"><div class="note">${esc(p.label || '')}${items.length < n ? ' · ' + t('pv_neueste', items.length) : ''}`
+    + `${ids.length ? ` · <a href="#transactions" id="pvb-page">${t('cf_tx_seite')}</a>` : ''}</div>`
     + `<div class="wrap auto dr-wrap"><table class="plain small dr-tx"><colgroup><col class="c-d"><col><col class="c-a"></colgroup><tbody>`
     + items.map(x => `<tr><td>${FD(x.date)}</td><td>${esc(String(x.account || '').split(' / ').pop())}${tag(x.hand, 'pv_von_hand', 'h_pv_von_hand')}${tag(x.planned, 'pv_vorgeschlagen', 'h_pv_vorgeschlagen')}<div class="muted">${esc(x.purpose || '')}</div></td><td class="num">${F(x.amount)}</td></tr>`).join('')
     + `</tbody></table></div></div>`;
   d.classList.add('open'); $('.close', d).onclick = closeDrawer;
+  if (ids.length) $('#pvb-page', d).onclick = e => { e.preventDefault(); umsShow({ids}, title + (p.label ? ' · ' + p.label : '')); };
 }
 function pvDrawer(p, title, i = '') {
   const d = $('#drawer'), items = p.items || [], n = Math.max(items.length, p.bookings || p.open || 0);          // the list ends after 300
