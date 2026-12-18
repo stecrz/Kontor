@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.235 (2026-12-18 14:21)
+- Steuer: Jahreswechsel (10-Tage-Regel) – Miete, Zinsen, Beiträge vom 22.12. bis 10.01. mit Vorschlag fürs richtige Jahr; Wahl je Zahlung oder „auch künftig“
+
 ## 3.18.234 (2026-12-18 14:10)
 - Entwicklung: Test der gleitenden Auswahl ohne Rundungsfehler
 

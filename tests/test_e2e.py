@@ -16527,6 +16527,76 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         const rs = [...r.getClientRects()].filter(x => x.width > 0.5), f = rs[0], below = rs.filter(x => x.top > f.bottom - 2);
         return below.length ? [r.toString().trim(), Math.round(f.left - Math.min(...below.map(x => x.left)))] : null; }).filter(Boolean)"""
 
+    def test_turn_of_the_year(self):
+        """Steuer → Jahreswechsel: the January rent of the GbR paid on 30.12. is proposed for the next year, counts in the year paid
+        until chosen; a choice saves at once and the figures follow; "auch künftig" saves a rule for the series; "Vorschläge
+        übernehmen" takes each open proposal; back to "Offen" takes the choice away."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        real = reset_mock
+
+        def moved():          # the January rent of 2026 paid early, on 30.12.2025 (no other payment in January)
+            real()
+            MockBridge.state["txs"] = [x for x in MockBridge.state["txs"] if not (x["accountUuid"] == F.uid("ga.kk") and x["bookingDate"] == F._dt(date(2026, 1, 5)) and x["amount"] == 9500.0)]
+            MockBridge.state["txs"].append(dict(F.tx("ga.kk", date(2025, 12, 30), 9500.0, "Mieter", "Miete", "Vermietung\\Parkweg\\Mieteinnahmen"), id=990001))
+        globals()["reset_mock"] = moved
+        try:
+            d, store, app, srv = self._open(ALL_NEW)
+        finally:
+            globals()["reset_mock"] = real
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        tax = lambda: store.load("config.json").get("tax") or {}
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#tax'"); pg.wait_for_selector("#st-ent"); quiet(pg)
+                pg.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); pg.wait_for_selector('[data-ex="tax.turn"]'); quiet(pg)
+                self.assertEqual(pg.input_value("#st-jahr"), "2026")
+                income = lambda: pg.evaluate("S.DATA.tax.entities.find(e => e.uuid === S.steuerEnt).years['2026'].properties_list.Parkweg.kinds.Mieteinnahmen")
+                self.assertEqual(income(), 10 * 9500.0)          # Feb-Nov 2026: the rent of 30.12. counts in 2025 until chosen
+                row = pg.eval_on_selector_all('[data-ex="tax.turn"] tbody tr', "rs => rs.map(r => [r.cells[0].innerText, r.cells[1].querySelector('span').innerText, r.cells[1].querySelector('.small').innerText, r.cells[2].innerText])")
+                self.assertEqual(row, [["30.12.2025", "Mieter", "Vermietung › Parkweg › Mieteinnahmen · Zweite Zahlung im Dezember, keine im Januar", "9.500,00"]])
+                self.assertEqual(pg.eval_on_selector_all("select.st10 option", "os => os.map(o => o.textContent)"),
+                                 ["Vorschlag 2026", "2025", "2026", "2025, auch künftig", "2026, auch künftig"])
+                self.assertIn("1 offen", pg.inner_text("#main h2:has(+ .actions)"))
+                self.assertTrue(pg.evaluate("document.querySelector('select.st10').classList.contains('open')"))
+                # the year chosen: saved at once, the figures follow
+                pg.select_option("select.st10", "2026")
+                stored(pg, lambda: tax().get("year_of") == {"990001": 2026})
+                until(pg, "S.DATA.tax.entities.find(e => e.uuid === S.steuerEnt).years['2026'].properties_list.Parkweg.kinds.Mieteinnahmen === 104500")
+                quiet(pg); pg.wait_for_selector("select.st10")
+                self.assertEqual(pg.input_value("select.st10"), "2026"); self.assertIsNone(pg.query_selector("#st10-all"))
+                self.assertFalse(pg.evaluate("document.querySelector('select.st10').classList.contains('open')"))
+                # in 2025 the same row, chosen for 2026
+                pg.select_option("#st-jahr", "2025"); pg.wait_for_selector("select.st10"); self.assertEqual(pg.input_value("select.st10"), "2026")
+                # "auch künftig": a rule for the series at that turn, the choice for the one payment gone
+                pg.select_option("select.st10", "2026r")
+                stored(pg, lambda: tax().get("year_rules") and not tax().get("year_of"))
+                self.assertEqual(tax()["year_rules"], [{"series": "cat:Vermietung / Parkweg / Mieteinnahmen||+".replace("||", "|mieter|"), "side": "dec", "move": True}])
+                quiet(pg); pg.wait_for_selector("select.st10"); self.assertEqual(pg.input_value("select.st10"), "2026r")
+                # back to open: neither choice nor rule; "Vorschläge übernehmen" takes the proposal
+                pg.select_option("select.st10", ""); stored(pg, lambda: not tax().get("year_rules") and not tax().get("year_of"))
+                quiet(pg); pg.wait_for_selector("#st10-all"); pg.click("#st10-all")
+                stored(pg, lambda: tax().get("year_of") == {"990001": 2026})
+                # the iPhone: the day in the payment's line, its amount and its year in view without scrolling sideways
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                ph.evaluate("location.hash = '#tax'"); ph.wait_for_selector("#st-ent"); quiet(ph)
+                ph.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); ph.wait_for_selector("select.st10"); quiet(ph)
+                got = ph.evaluate("""(() => { const t = document.querySelector('[data-ex="tax.turn"]'), r = t.getBoundingClientRect(), tr = t.querySelector('tbody tr');
+                    const inside = el => { const q = el.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; };
+                    return [t.scrollWidth <= t.clientWidth + 1, inside(tr.cells[2]), inside(tr.querySelector('select')), tr.cells[1].querySelector('.small').innerText.startsWith('30.12.2025 · '), getComputedStyle(tr.cells[0]).display]; })()""")
+                self.assertEqual(got, [True, True, True, True, "none"])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_at_the_mac(self):
         try:
             from playwright.sync_api import sync_playwright

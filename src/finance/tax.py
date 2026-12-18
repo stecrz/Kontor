@@ -14,15 +14,18 @@ MoneyMoney kategorisiert ist -- je Jahr und Entitaet:
   Sonderausgaben, aussergewoehnliche Belastungen, §35a, Spenden, Steuern)
   ueber tax.positions, mit Namensheuristik als Standard
 * Anteil des Gesellschafters (aus den Beteiligungsregeln) am GbR-Ergebnis
+* Jahreswechsel (§ 11 EStG, 10-Tage-Regel): regelmaessige Zahlungen vom 22.12. bis 10.01. mit dem Jahr, zu dem sie gehoeren --
+  Kontor schlaegt vor, das Jahr wechselt erst mit deiner Wahl (tax.year_of je Umsatz, tax.year_rules je Zahlungsreihe)
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import date
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, account_roles, area_form, foreign_currency, purchase_kind, deposit_category, _is_cost
+from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, foreign_currency, purchase_kind, deposit_category, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 
@@ -51,6 +54,124 @@ POSITION_HINTS = [
 GENERIC = {"nicht abziehbar (privat)": "tax_nicht_abziehbar", "Umschichtung (nicht relevant)": "tax_umschichtung"}   # shown in the user's language
 
 
+# ---------------------------------------------------------------------------
+# Jahreswechsel: § 11 Abs. 1 S. 2 / Abs. 2 S. 2 EStG
+# ---------------------------------------------------------------------------
+# Cash basis: a payment counts in the year it is paid -- except a regularly recurring one paid within ten days of the turn of the
+# year (22.12.-10.01.) that belongs to the other year (and falls due within those days too): it counts in the year it belongs to.
+# Only where the cash basis holds: the private area and partnerships (a corporation keeps books, its year follows the service).
+TURN_FORMS = ("private", "asset_partnership", "trading_partnership")
+# positions a private payment is no case for: wages (their year follows the pay period, § 38a), capital income (the bank's
+# certificate), donations and church tax (no period they belong to), taxes paid, and what counts for no tax at all
+_TURN_SKIP = ("Anlage N", "Anlage KAP", "Sonderausgaben: Spenden", "Sonderausgaben: Kirchensteuer", "Gezahlte Steuern")
+# paid afterwards for the time before (interest, fees): due at the end of the period -- else paid in advance (rent, Hausgeld,
+# insurance), due at its start
+ARREARS_WORDS = ("zins", "interest", "entgelt", "gebühr", "gebuehr", "kontoführung", "kontofuehrung", "abschluss", "provision",
+                 "bereitstellung", "#kontor-zins")
+RHYTHMS = ((26, 35), (85, 98), (175, 190), (355, 375))          # days between two payments: monthly, quarterly, half-yearly, yearly
+_MONTHS = {"januar": 1, "jan": 1, "january": 1, "februar": 2, "feb": 2, "february": 2, "märz": 3, "maerz": 3, "mär": 3, "mrz": 3,
+           "march": 3, "april": 4, "apr": 4, "mai": 5, "may": 5, "juni": 6, "jun": 6, "june": 6, "juli": 7, "jul": 7, "july": 7,
+           "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9, "oktober": 10, "okt": 10, "october": 10, "oct": 10,
+           "november": 11, "nov": 11, "dezember": 12, "dez": 12, "december": 12, "dec": 12}
+_MONTH_RE = re.compile(r"(?<![\w])(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?(?:\s*/?\s*(20\d{2}|\d{2})(?!\d))?(?![\w])", re.I)
+_NUM_RE = re.compile(r"(?<![\d.,/-])(0?[1-9]|1[0-2])\s?[/.]\s?(20\d{2})(?![\d.,])|(?<![\d.,/-])(20\d{2})[-/](0[1-9]|1[0-2])(?![\d-])")
+_QUARTER_RE = re.compile(r"(?<![\w])(?:q\s?([1-4])|([1-4])\s?\.?\s?quartal|quartal\s?([1-4])|([1-4])\s?\.?\s?quarter)(?:\s*/?\s*(20\d{2}))?(?![\w])", re.I)
+
+
+def turn_side(d: date) -> str:
+    """'dec' for 22.-31.12., 'jan' for 1.-10.01., else ''."""
+    if d.month == 12 and d.day >= 22:
+        return "dec"
+    if d.month == 1 and d.day <= 10:
+        return "jan"
+    return ""
+
+
+def _near_year(month: int, day: date) -> int:
+    """The year of a month named without one: the one that brings it closest to the day it was paid."""
+    return min((day.year - 1, day.year, day.year + 1), key=lambda y: abs((y * 12 + month) - (day.year * 12 + day.month)))
+
+
+def period_refs(text: str, day: date) -> List[Tuple[int, int]]:
+    """The months a payment's text names it for (year, month): "Miete Januar", "Jan 2027", "01/2027", "2027-01", "Q4 2026",
+    "4. Quartal" -- a day of a date (31.12.2026) is no month named."""
+    out: List[Tuple[int, int]] = []
+    for m in _MONTH_RE.finditer(text or ""):
+        mo = _MONTHS[m.group(1).lower()]
+        y = m.group(2)
+        out.append(((int(y) + 2000 if len(y) == 2 else int(y)) if y else _near_year(mo, day), mo))
+    for m in _NUM_RE.finditer(text or ""):
+        if m.group(1):
+            out.append((int(m.group(2)), int(m.group(1))))
+        else:
+            out.append((int(m.group(3)), int(m.group(4))))
+    for m in _QUARTER_RE.finditer(text or ""):
+        q = int(next(g for g in m.groups()[:4] if g))
+        y = int(m.group(5)) if m.group(5) else _near_year(3 * q, day)
+        out.extend((y, mo) for mo in range(3 * q - 2, 3 * q + 1))
+    return [r for r in out if abs((r[0] * 12 + r[1]) - (day.year * 12 + day.month)) <= 24]       # (a year far off: some other number)
+
+
+def recurring(day: date, others: List[date]) -> bool:
+    """Regularly recurring: another payment of the same series a month, a quarter, half a year or a year before or after -- and,
+    for the short rhythms, at least two others (two one-off payments a month apart are no series)."""
+    gaps = [abs((o - day).days) for o in others]
+    if any(355 <= g <= 375 or 175 <= g <= 190 for g in gaps):
+        return True
+    return len(others) >= 2 and any(lo <= g <= hi for g in gaps for lo, hi in RHYTHMS[:2])
+
+
+def turn_suggestion(day: date, arrears: bool, others: List[date], refs: List[Tuple[int, int]]) -> Optional[Tuple[int, str, str]]:
+    """Kontor's proposal for a recurring payment at the turn of the year: (the year it belongs to, why, the month named) -- or
+    None where it belongs to the year it was paid in (then it is no case)."""
+    y, side = day.year, turn_side(day)
+    if side == "dec":
+        if refs:
+            if all(r >= (y + 1, 1) for r in refs):            # paid for next year: a case only for January (due within the ten days)
+                return (y + 1, "text", "%04d-01" % (y + 1)) if min(refs) == (y + 1, 1) else None
+            if all(r <= (y, 12) for r in refs):
+                return None
+        if arrears:
+            return None                                        # interest for December, paid in December
+        early = any(o.year == y and o.month == 12 and o.day < 22 for o in others)
+        jan = any(o.year == y + 1 and o.month == 1 and o.day <= 25 for o in others)
+        if jan:
+            return None                                        # January has its own payment: this one was December's (or an extra)
+        return (y + 1, "double" if early else "advance", "")
+    if side == "jan":
+        if refs:
+            if all(r <= (y - 1, 12) for r in refs):            # paid for last year: a case only when due at its end (interest)
+                return (y - 1, "text", "%04d-12" % (y - 1)) if arrears and max(refs) == (y - 1, 12) else None
+            if all(r >= (y, 1) for r in refs):
+                return None
+        if not arrears:
+            return None                                        # January's payment in advance, or December's paid late (due early in December)
+        if any(o.year == y - 1 and o.month == 12 and o.day >= 22 for o in others):
+            return None                                        # December's was paid in December: this one is January's
+        return (y - 1, "arrears", "")
+    return None
+
+
+def _party(t: Tx) -> str:
+    return (t.counter_iban or "").replace(" ", "").upper() or re.sub(r"[^0-9a-zäöüß]+", "", (t.name or "").lower())
+
+
+def year_rules(st: dict) -> Dict[Tuple[str, str], bool]:
+    """Your rules for a series at one turn of the year: (series, 'dec'|'jan') -> moved (True) or kept (False)."""
+    out: Dict[Tuple[str, str], bool] = {}
+    for r in st.get("year_rules") or []:
+        if isinstance(r, dict) and isinstance(r.get("series"), str) and r.get("side") in ("dec", "jan") and isinstance(r.get("move"), bool):
+            out[(r["series"], r["side"])] = r["move"]
+    return out
+
+
+def chosen_year(t: Tx, side: str, st: dict) -> Optional[int]:
+    """The year you chose for one payment (tax.year_of) -- only the year it was paid in or the one next to it at that turn."""
+    v = (st.get("year_of") or {}).get(str(t.id))
+    y = t.booking_date.year
+    return v if isinstance(v, int) and not isinstance(v, bool) and v in (y, y + 1 if side == "dec" else y - 1) else None
+
+
 def _position_for(path: str, mapping: Dict[str, str]) -> str:
     low = path.lower()
     for k, v in mapping.items():
@@ -63,6 +184,70 @@ def _position_for(path: str, mapping: Dict[str, str]) -> str:
         if hint in low:
             return tr(GENERIC[pos]) if pos in GENERIC else pos       # the tax forms' names stay German
     return tr("tax_ohne_zuordnung")
+
+
+def _partner_money(path: str) -> bool:
+    """A partnership's money to or from its partners (withdrawals, deposits, their taxes): no case for the turn of the year."""
+    low = path.lower()
+    return any(w in low for w in ("entnahme", "einlage", "ausschütt", "ausschuett", "gesellschafter")) or \
+        any(w in low.replace(" ", "") for w in PARTNER_TAXES)
+
+
+def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tuple[str, str], bool], pos_map: Dict[str, str],
+          verm: str) -> Tuple[Dict[int, int], List[dict]]:
+    """The payments of one entity at a turn of the year (22.12.-10.01.) that may belong to the other year: each with Kontor's
+    proposal (always the other year), your choice (for it alone, or for its series as a rule) and the year it counts in. Returns (transaction id -> the
+    year it counts in, where that is not the year it was paid in; the list for the page). A proposal alone moves nothing."""
+    if kind not in TURN_FORMS:
+        return {}, []
+    series: Dict[str, List[Tx]] = defaultdict(list)
+    keyed = []
+    for t, what, path in rows:
+        if what == "interest":
+            key = "loan:" + t.account_uuid
+        elif what == "cat":
+            if path.split(" / ")[0].lower() == verm:
+                if purchase_kind(path) or deposit_category(path):
+                    continue
+            elif kind == "private":
+                pos = _position_for(path, pos_map)
+                if pos.startswith(_TURN_SKIP) or pos in (tr("tax_nicht_abziehbar"), tr("tax_umschichtung"), tr("tax_ohne_zuordnung")):
+                    continue
+            elif _partner_money(path):
+                continue
+            key = "cat:%s|%s|%s" % (path, _party(t), "+" if t.amount > 0 else "-")
+        else:
+            continue
+        series[key].append(t)
+        if turn_side(t.booking_date):
+            keyed.append((t, key, what, path))
+    moved: Dict[int, int] = {}
+    out: List[dict] = []
+    for t, key, what, path in keyed:
+        day, side = t.booking_date, turn_side(t.booking_date)
+        y = day.year
+        other = y + 1 if side == "dec" else y - 1
+        others = [o.booking_date for o in series[key] if o is not t]
+        sug = None
+        if recurring(day, others):
+            arrears = what == "interest" or any(w in (path + " " + t.text).lower() for w in ARREARS_WORDS)
+            sug = turn_suggestion(day, arrears, others, period_refs(t.purpose + " " + t.booking_text, day))
+        chosen = chosen_year(t, side, st)
+        rule = rules.get((key, side))
+        if sug is None and chosen is None and rule is None:
+            continue
+        year = chosen if chosen is not None else (other if rule else y) if rule is not None else None
+        if year is not None and year != y:
+            moved[t.id] = year
+        out.append({"id": t.id, "date": day.isoformat(), "name": t.name, "purpose": (t.purpose or "")[:200],
+                    "category": "" if what == "interest" else path, "loan": path if what == "interest" else "",
+                    "amount": round(t.amount, 2), "side": side, "series": key,
+                    # (the years follow from the day and the side: 22.-31.12. may count in the next, 1.-10.01. in the last -- no
+                    # figures of their own, which the search filter would take for amounts of yours)
+                    "proposed": sug is not None, "reason": sug[1] if sug else "", "period": sug[2] if sug else "",
+                    "year": year, "by": "tx" if chosen is not None else "rule" if rule is not None else ""})
+    out.sort(key=lambda r: (r["date"], r["id"]))
+    return moved, out
 
 
 def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List[dict]] = None, roles: Optional[Dict[str, str]] = None,
@@ -98,14 +283,11 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         ents.append({"id": b["id"], "name": b["name"], "leaves": b["leaves"], "kind": art,
                      "share": b.get("share") if b.get("share") not in (None, "", 0) else None})
 
-    by_year: Dict[int, List[Tx]] = defaultdict(list)
-    for t in ledger.txs:
-        if t.booked:
-            by_year[t.booking_date.year].append(t)
-    years = sorted(set(by_year) | {today.year})
-    out = {"years": years, "entities": [], "rental_category": st.get("rental_category") or "Vermietung"}
-
+    out = {"years": [], "entities": [], "rental_category": st.get("rental_category") or "Vermietung"}
     roles = roles if roles is not None else account_roles(ledger, config)
+    rules = year_rules(st)
+    all_years = {t.booking_date.year for t in ledger.txs if t.booked} | {today.year}
+    work = []
     for e in ents:
         leaves = [a for a in e["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
         leaf_ids = {a.uuid for a in leaves}
@@ -116,36 +298,56 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         if fx:
             ent["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]
         fx_ids = {a.uuid for a in fx}
+        # what each booked transaction of the entity is for the tax: ("interest", loan) on a loan or receivable account, ("none", "")
+        # without a category, ("cat", path) -- the rest (portfolios, value bookings, transfers) counts nowhere
+        rows: List[Tuple[Tx, str, str]] = []
+        for t in ledger.txs:
+            if not t.booked or t.account_uuid not in leaf_ids or t.account_uuid in fx_ids:
+                continue
+            acc = ledger.accounts[t.account_uuid]
+            role = roles.get(acc.uuid)
+            # Kontor's mark counts in the purpose only of a booking as Kontor makes them (the purpose of a payment is written by
+            # whoever sends it: "Miete April #kontor-gk-1" stays rent); the comment is yours and Kontor's alone
+            marked = t.purpose if kontor_made(t) else ""       # (model.kontor_made: the one test, as in the cash flow)
+            is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
+                          (bool(t.category_path) and transfer_cat(t.category_path)) or \
+                          any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
+                          any(tag.startswith((MARK + "wert-", MARK + "gk-", MARK + "gb-")) for tag in own_marks(t))
+            if acc.portfolio:
+                continue
+            if role in ("liabilities", "receivables"):
+                if _is_cost(t, cost_words):
+                    rows.append((t, "interest", acc.name))
+                continue
+            if role in ASSET_ROLES:
+                continue          # Wertbuchungen sind keine Einkuenfte
+            if is_transfer:
+                continue
+            path = t.category_path.replace("\\", " / ")
+            rows.append((t, "cat", path) if path else (t, "none", ""))
+        # the turn of the year: the year each payment counts in, where you chose another than the one it was paid in
+        tax_year, turn = _turn(e["kind"], rows, st, rules, pos_map, verm)
+        if e["kind"] in TURN_FORMS:
+            ent["turn"] = turn
+        by_year: Dict[int, List[Tuple[Tx, str, str]]] = defaultdict(list)
+        for r in rows:
+            by_year[tax_year.get(r[0].id, r[0].booking_date.year)].append(r)
+        all_years |= set(by_year)
+        work.append((e, ent, by_year, leaves))
+    years = sorted(all_years)
+    out["years"] = years
+    for e, ent, by_year, leaves in work:
         for y in years:
             cats: Dict[str, Dict[str, float]] = defaultdict(lambda: {"amount": 0.0, "count": 0})
             aside: set = set()                               # a property's price, purchase costs, deposit: no income, no expense
             no_cat = {"amount": 0.0, "count": 0}
             objekte: Dict[str, dict] = {}
             schuldzinsen: Dict[str, float] = defaultdict(float)
-            for t in by_year.get(y, ()):
-                if t.account_uuid not in leaf_ids or t.account_uuid in fx_ids:
+            for t, what, path in by_year.get(y, ()):
+                if what == "interest":
+                    schuldzinsen[path] += t.amount
                     continue
-                acc = ledger.accounts[t.account_uuid]
-                role = roles.get(acc.uuid)
-                # Kontor's mark counts in the purpose only of a booking as Kontor makes them (the purpose of a payment is written by
-                # whoever sends it: "Miete April #kontor-gk-1" stays rent); the comment is yours and Kontor's alone
-                marked = t.purpose if kontor_made(t) else ""       # (model.kontor_made: the one test, as in the cash flow)
-                is_transfer = (t.counter_iban and t.counter_iban in own_ibans) or \
-                              (bool(t.category_path) and transfer_cat(t.category_path)) or \
-                              any(tag.startswith(MARK + "tx-") for tag in marks_in(marked + " " + t.comment)) or \
-                              any(tag.startswith((MARK + "wert-", MARK + "gk-", MARK + "gb-")) for tag in own_marks(t))
-                if acc.portfolio:
-                    continue
-                if role in ("liabilities", "receivables"):
-                    if _is_cost(t, cost_words):
-                        schuldzinsen[acc.name] += t.amount
-                    continue
-                if role in ASSET_ROLES:
-                    continue          # Wertbuchungen sind keine Einkuenfte
-                if is_transfer:
-                    continue
-                path = t.category_path.replace("\\", " / ")
-                if not path:
+                if what == "none":
                     no_cat["amount"] += t.amount; no_cat["count"] += 1
                     continue
                 cats[path]["amount"] += t.amount; cats[path]["count"] += 1

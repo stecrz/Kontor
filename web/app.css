@@ -412,6 +412,11 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .tb-real { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; } .tb-real .pill { font-style:normal; }          /* Bilanz: the switch "Kaufkraft" and which month's money */
 details.calc { margin:10px 0 14px; } details.calc > summary { cursor:pointer; color:var(--muted); font-size:12.5px; margin-bottom:6px; }      /* calculations, history: on demand */
 .note.warn { color:var(--warn-fg); background:var(--warn-bg); padding:7px 10px; border-radius:8px; }
+select.st10 { max-width:100%; } select.st10.open { color:var(--warn-fg); font-weight:600; }          /* the turn of the year: a payment you have not decided yet */
+.st10-t .st10-dm { display:none; }
+/* the iPhone: the day in the payment's line, the amount beside it, the year below both -- all in view without scrolling sideways */
+@media (max-width:700px) { .st10-t thead, .st10-t .st10-d { display:none; } .st10-t .st10-dm { display:inline; } .st10-t tr { display:grid; grid-template-columns:minmax(0, 1fr) auto; }
+  .st10-t td { border-bottom:0; } .st10-t td.st10-y { grid-column:1 / -1; padding-top:0; border-bottom:1px solid var(--line); } .st10-t tr:last-child td.st10-y { border-bottom:0; } .st10-t td.st10-y select { width:100%; } }
 /* equity ratio (alpha) under net worth: quiet, a click shows the calculation */
 .wrap tr.ekq td { font-size:12.5px; color:var(--muted); cursor:pointer; } .wrap tr.ekq td:first-child { font-weight:500; padding-left:32px; }
 .wrap tr.total.fold td:first-child { cursor:pointer; } .wrap tr.total.fold .caret { display:inline-block; width:14px; color:var(--muted); }      /* as in the position rows */

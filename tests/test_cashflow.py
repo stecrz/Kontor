@@ -21,6 +21,7 @@ import fixtures as F                                                # noqa: E402
 import test_worlds as W                                             # noqa: E402  (the module: pytest would run its cases here again)
 
 TODAY = date(2026, 6, 20)
+MONATE_DE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
 
 # key: (name, area, role, iban, kind) -- kind: "bank" (online), "offline", "portfolio"
 ACCOUNTS = {
@@ -4228,6 +4229,216 @@ class FormPositions(Reconciles):
                                 fresh = report.recognised_position.__wrapped__(path, income, company, f or "", inp)
                                 self.assertEqual(report.recognised_position(path, income, company, f or "", inp), fresh, (path, f))
                                 self.assertEqual(report.recognised_position(path, income, company=company, form=f or "", in_property=inp), fresh)
+
+
+class TurnOfYear(unittest.TestCase):
+    """The turn of the year (§ 11 EStG, the user, 2026-12-18): a payment counts in the year it is paid (booking date) -- except a
+    recurring one paid and due within 22.12.-10.01. that belongs to the other year. Kontor proposes; the year changes only by your
+    choice (for one payment, or "auch künftig" for its series at that turn). Only the private area and partnerships."""
+    AREAS = staticmethod(lambda form="asset_partnership": [
+        {"id": "p", "name": "Privat", "kind": "private", "form": "private", "main_area": True, "accounts": ["Privat"]},
+        {"id": "m", "name": "Muster GbR", "kind": "company", "form": form, "accounts": ["Muster GbR"]},
+        {"id": "k", "name": "Kinder", "kind": "private", "accounts": ["Kinder"]}])
+    TODAY = date(2027, 3, 20)
+
+    @staticmethod
+    def rent(first=1, early=True, iban="DE98", purpose="Miete"):
+        """A tenant paying 900 € each month on the 2nd -- January's early on 30.12. (early) or on time."""
+        out = [(i, "kk", date(2026, m, 2), 900.0, {"cat": "Vermietung\\Parkweg\\Miete", "name": "Mieter", "iban": iban, "purpose": purpose})
+               for i, m in enumerate(range(1, 13), first)]
+        out.append((first + 12, "kk", date(2026, 12, 30) if early else date(2027, 1, 2), 900.0,
+                     {"cat": "Vermietung\\Parkweg\\Miete", "name": "Mieter", "iban": iban, "purpose": purpose}))
+        out += [(first + 13 + i, "kk", date(2027, m, 2), 900.0, {"cat": "Vermietung\\Parkweg\\Miete", "name": "Mieter", "iban": iban, "purpose": purpose})
+                for i, m in enumerate((2, 3))]
+        return out
+
+    def tax(self, txs, form="asset_partnership", st=None):
+        import tax
+        cfg = core.merged_config({"balance": {"roles": {k: v[2] for k, v in ACCOUNTS.items()}}, "areas": self.AREAS(form)})
+        cfg["tax"].update(st or {})
+        cfg = core._shape(cfg)
+        return {e["name"]: e for e in tax.build_tax(make_ledger(txs), cfg, self.TODAY)["entities"]}
+
+    def test_january_rent_paid_in_december(self):
+        txs = self.rent()
+        g = self.tax(txs)["Muster GbR"]
+        [r] = g["turn"]
+        self.assertEqual((r["id"], r["date"], r["proposed"], r["reason"], r["year"], r["side"]), (13, "2026-12-30", True, "double", None, "dec"))
+        # a proposal alone moves nothing: 13 rents in 2026, two in 2027
+        self.assertEqual((g["years"]["2026"]["sum_income"], g["years"]["2027"]["sum_income"]), (11700.0, 1800.0))
+        g = self.tax(txs, st={"year_of": {"13": 2027}})["Muster GbR"]
+        self.assertEqual((g["years"]["2026"]["sum_income"], g["years"]["2027"]["sum_income"]), (10800.0, 2700.0))
+        self.assertEqual(g["years"]["2027"]["properties_list"]["Parkweg"]["kinds"], {"Miete": 2700.0})
+        self.assertEqual((g["turn"][0]["year"], g["turn"][0]["by"]), (2027, "tx"))
+        # back to the year it was paid: a choice too (no longer open)
+        g = self.tax(txs, st={"year_of": {"13": 2026}})["Muster GbR"]
+        self.assertEqual((g["turn"][0]["year"], g["years"]["2026"]["sum_income"]), (2026, 11700.0))
+        # a year that is neither the one paid in nor the one next to it at that turn: no choice (it counts where it was paid)
+        for bad in (2025, 2028, True, "2027", 2027.0):
+            g = self.tax(txs, st={"year_of": {"13": bad}})["Muster GbR"]
+            self.assertEqual((g["turn"][0]["year"], g["years"]["2026"]["sum_income"]), (None, 11700.0), bad)
+
+    def test_rent_paid_on_time_or_late_is_no_case(self):
+        # January's on 02.01.: no case; December's paid late in January (due early December, not within the ten days): no case
+        self.assertEqual(self.tax(self.rent(early=False))["Muster GbR"]["turn"], [])
+        txs = [e for e in self.rent(early=False) if e[2] != date(2026, 12, 2)]
+        txs.append((99, "kk", date(2027, 1, 5), 900.0, {"cat": "Vermietung\\Parkweg\\Miete", "name": "Mieter", "iban": "DE98", "purpose": "Miete Dezember"}))
+        self.assertEqual(self.tax(txs)["Muster GbR"]["turn"], [])
+        # December's paid late on 28.12. with January's on time: no case either
+        txs = [e for e in self.rent(early=False) if e[2] != date(2026, 12, 2)]
+        txs.append((99, "kk", date(2026, 12, 28), 900.0, {"cat": "Vermietung\\Parkweg\\Miete", "name": "Mieter", "iban": "DE98"}))
+        self.assertEqual(self.tax(txs)["Muster GbR"]["turn"], [])
+        # one payment alone (a repair on 28.12.) recurs not: no case
+        self.assertEqual(self.tax([(1, "kk", date(2026, 12, 28), -500.0, {"cat": "Vermietung\\Parkweg\\Reparatur", "name": "Maler"}),
+                                   (2, "kk", date(2026, 11, 27), -300.0, {"cat": "Vermietung\\Parkweg\\Reparatur", "name": "Maler"})])["Muster GbR"]["turn"], [])
+
+    def test_interest_paid_in_january(self):
+        txs = [(i, "vd", d, -300.0, {"purpose": "Zinsen"}) for i, d in enumerate((date(2026, 3, 31), date(2026, 6, 30), date(2026, 9, 30), date(2027, 1, 4)), 1)]
+        txs += [(9, "kk", date(2026, 3, 2), 900.0, {"cat": "Vermietung\\Parkweg\\Miete"})]
+        g = self.tax(txs)["Muster GbR"]
+        [r] = g["turn"]
+        self.assertEqual((r["id"], r["side"], r["proposed"], r["reason"], r["loan"], r["category"]), (4, "jan", True, "arrears", "Verkäuferdarlehen", ""))
+        g = self.tax(txs, st={"year_of": {"4": 2026}})["Muster GbR"]
+        self.assertEqual((g["years"]["2026"]["debt_interest"], g["years"]["2027"]["debt_interest"]), ({"Verkäuferdarlehen": -1200.0}, {}))
+        self.assertEqual(g["years"]["2026"]["properties_list"]["Parkweg"]["loan_interest"], -1200.0)
+        # the interest for December paid in December: no case
+        txs[2] = (3, "vd", date(2026, 12, 30), -300.0, {"purpose": "Zinsen"})
+        txs[3] = (4, "vd", date(2027, 3, 31), -300.0, {"purpose": "Zinsen"})
+        self.assertEqual(self.tax(txs)["Muster GbR"]["turn"], [])
+
+    def test_text_names_the_month_and_a_rule_for_the_series(self):
+        txs = [(m, "giro", date(2026, m, 1), -400.0, {"cat": "Krankenversicherung", "name": "Kasse", "purpose": "Beitrag %02d/2026" % m}) for m in range(1, 13)]
+        txs += [(13, "giro", date(2026, 12, 28), -400.0, {"cat": "Krankenversicherung", "name": "Kasse", "purpose": "Beitrag 01/2027"})]
+        txs += [(14 + i, "giro", date(2027, m, 1), -400.0, {"cat": "Krankenversicherung", "name": "Kasse", "purpose": "Beitrag %02d/2027" % m}) for i, m in enumerate((2, 3))]
+        p = self.tax(txs)["Privat"]
+        [r] = p["turn"]
+        self.assertEqual((r["proposed"], r["reason"], r["period"]), (True, "text", "2027-01"))
+        rule = [{"series": r["series"], "side": "dec", "move": True}]
+        p = self.tax(txs, st={"year_rules": rule})["Privat"]
+        self.assertEqual((p["turn"][0]["year"], p["turn"][0]["by"]), (2027, "rule"))
+        self.assertEqual((p["years"]["2026"]["sum_expenses"], p["years"]["2027"]["sum_expenses"]), (-4800.0, -1200.0))
+        # your choice for one payment comes before the rule
+        p = self.tax(txs, st={"year_rules": rule, "year_of": {"13": 2026}})["Privat"]
+        self.assertEqual((p["turn"][0]["year"], p["turn"][0]["by"], p["years"]["2026"]["sum_expenses"]), (2026, "tx", -5200.0))
+        # a rule to keep: listed as chosen, counts where paid
+        p = self.tax(txs, st={"year_rules": [dict(rule[0], move=False)]})["Privat"]
+        self.assertEqual((p["turn"][0]["year"], p["turn"][0]["by"], p["years"]["2026"]["sum_expenses"]), (2026, "rule", -5200.0))
+        # the text names December: no case (paid for its own year), even as the second payment of December
+        txs[12] = (13, "giro", date(2026, 12, 28), -400.0, {"cat": "Krankenversicherung", "name": "Kasse", "purpose": "Nachzahlung Dezember"})
+        self.assertEqual(self.tax(txs)["Privat"]["turn"], [])
+        # February named on 28.12.: paid well ahead, due in February (not within the ten days): no case
+        txs[12] = (13, "giro", date(2026, 12, 28), -400.0, {"cat": "Krankenversicherung", "name": "Kasse", "purpose": "Beitrag Februar 2027"})
+        self.assertEqual(self.tax(txs)["Privat"]["turn"], [])
+
+    def test_no_case_for_wages_capital_donations_and_companies(self):
+        for cat in ("Gehalt", "Dividenden", "Spenden", "Kirchensteuer", "Lebensmittel", "Irgendwas"):
+            txs = [(m, "giro", date(2026, m, 28), 100.0 if cat in ("Gehalt", "Dividenden") else -100.0, {"cat": cat, "name": "A"}) for m in range(1, 13)]
+            self.assertEqual(self.tax(txs)["Privat"]["turn"], [], cat)
+        for cat in ("Entnahmen", "Einlage Gesellschafter", "Einkommensteuer"):
+            txs = [(m, "kk", date(2026, m, 28), -100.0, {"cat": cat, "name": "A"}) for m in range(1, 13)]
+            self.assertEqual(self.tax(txs)["Muster GbR"]["turn"], [], cat)
+        # a corporation keeps books: no turn of the year, and a choice from before counts nothing
+        for form in ("corporation", "nonprofit", None):
+            g = self.tax(self.rent(), form=form, st={"year_of": {"13": 2027}})["Muster GbR"]
+            self.assertNotIn("turn", g, form)
+            self.assertEqual(g["years"]["2026"]["sum_income"], 11700.0, form)
+        g = self.tax(self.rent(), form="trading_partnership")["Muster GbR"]
+        self.assertEqual([r["id"] for r in g["turn"]], [13])
+
+    def test_months_named_in_a_text(self):
+        import tax
+        d, j = date(2026, 12, 28), date(2027, 1, 4)
+        for text, day, want in (("Miete Januar", d, [(2027, 1)]), ("Miete Jan. 2027", d, [(2027, 1)]), ("Beitrag 01/2027", d, [(2027, 1)]),
+                                ("Beitrag 1.2027", d, [(2027, 1)]), ("Abschlag 2027-01", d, [(2027, 1)]), ("Zinsen Q4 2026", j, [(2026, 10), (2026, 11), (2026, 12)]),
+                                ("Zinsen 4. Quartal", j, [(2026, 10), (2026, 11), (2026, 12)]), ("Miete Dezember", j, [(2026, 12)]),
+                                ("Rechnung vom 31.12.2026", j, []), ("Kd-Nr 12345 01.2026.7", d, []), ("Rechnung 2027-01-05", j, []),
+                                ("Mainz Maibaum", d, []), ("Jahresbeitrag 2027", d, []), ("Miete Januar 2015", d, []), ("", d, [])):
+            self.assertEqual(tax.period_refs(text, day), want, text)
+        for day, side in ((date(2026, 12, 21), ""), (date(2026, 12, 22), "dec"), (date(2026, 12, 31), "dec"), (date(2027, 1, 10), "jan"),
+                          (date(2027, 1, 11), ""), (date(2026, 6, 30), "")):
+            self.assertEqual(tax.turn_side(day), side, day)
+
+    def test_kept_from_packages_and_checked(self):
+        cfg = core.merged_config({"tax": {"year_of": {"13": 2027, "14": "x", "15": True, "16": 1800}, "year_rules": [
+            {"series": "cat:A|B|+", "side": "dec", "move": True}, {"series": "cat:A", "side": "feb", "move": True}, {"series": 3, "side": "jan", "move": False},
+            {"series": "cat:A", "side": "jan", "move": "yes"}, "junk"]}})
+        st = core._shape(cfg)["tax"]
+        self.assertEqual((st["year_of"], st["year_rules"]), ({"13": 2027}, [{"series": "cat:A|B|+", "side": "dec", "move": True}]))
+        for junk in ("x", 3, None, ["a"]):
+            st = core._shape(core.merged_config({"tax": {"year_of": junk, "year_rules": junk}}))["tax"]
+            self.assertEqual((st["year_of"], st["year_rules"]), ({}, []), junk)
+        pkg = core.export_package(core.merged_config({"tax": {"year_of": {"13": 2027}, "year_rules": [{"series": "cat:A|DE98|+", "side": "dec", "move": True}]}}))
+        self.assertNotIn("year_of", pkg["config"]["tax"])
+        self.assertNotIn("year_rules", pkg["config"]["tax"])
+
+    def test_random_turn_of_year(self):
+        """Random series of rent, Hausgeld, interest and premiums around two turns of the year, with random choices and rules:
+        every payment counts in exactly one year -- the one paid in, or the one next to it at its turn, and only by your
+        choice --, the years add up to all payments, and every open row carries Kontor's proposal."""
+        import tax
+        kinds = [("kk", "Vermietung\\Parkweg\\Miete", 900.0), ("kk", "Vermietung\\Parkweg\\Hausgeld", -250.0), ("vd", "", -310.55),
+                 ("giro", "Krankenversicherung", -401.17), ("giro", "Spenden", -20.0), ("kk", "Vermietung\\Parkweg\\Grundsteuer", -77.0)]
+        for seed in F.fuzz_seeds("Jahreswechsel"):
+            rnd = random.Random(seed)
+            txs, n = [], 0
+            for acc, cat, amount in rnd.sample(kinds, rnd.randrange(1, len(kinds) + 1)):
+                step = rnd.choice([1, 1, 3, 12])
+                day0 = rnd.choice([1, 2, 3, 15, 25, 28, 30])
+                for k in range(0, 36, step):
+                    y, m = 2025 + k // 12, k % 12 + 1
+                    day = date(y, m, min(day0, 28 if m == 2 else 30)) + timedelta(days=rnd.choice([0, 0, 0, -3, 2, rnd.randrange(-12, 12)]))
+                    if rnd.random() < 0.1:
+                        continue
+                    n += 1
+                    purpose = rnd.choice(["", "", "Zinsen" if acc == "vd" else "Miete", "Beitrag %02d/%d" % (m, y), MONATE_DE[m - 1], "Q%d %d" % ((m - 1) // 3 + 1, y)])
+                    txs.append((n, acc, day, round(amount * rnd.choice([1, 1, 1.02]), 2), {"cat": cat, "name": rnd.choice(["A", "A", "B"]), "purpose": purpose}))
+            base = self.tax(txs, form=rnd.choice(["asset_partnership", "trading_partnership", "corporation"]))
+            rows = [r for e in base.values() for r in e.get("turn", [])]
+            st = {"year_of": {}, "year_rules": []}
+            for r in rows:
+                c = rnd.random()
+                if c < 0.3:
+                    paid = int(r["date"][:4])
+                    st["year_of"][str(r["id"])] = rnd.choice([paid, paid + (1 if r["side"] == "dec" else -1), paid + 5])
+                elif c < 0.45:
+                    st["year_rules"].append({"series": r["series"], "side": r["side"], "move": rnd.random() < 0.5})
+            form = rnd.choice(["asset_partnership", "trading_partnership", "corporation"])
+            with self.subTest(seed=seed), F.case(seed):
+                for st_ in ({}, st):
+                    ents = self.tax(txs, form=form, st=st_)
+                    by_id = {e[0]: e for e in txs}
+                    for name, e in ents.items():
+                        for r in e.get("turn", []):
+                            day = date.fromisoformat(r["date"])
+                            self.assertEqual(tax.turn_side(day), r["side"], r)
+                            other = day.year + (1 if r["side"] == "dec" else -1)
+                            if r["year"] is None:
+                                self.assertTrue(r["proposed"], r)
+                                self.assertEqual(r["by"], "")
+                            else:
+                                self.assertIn(r["year"], (day.year, other), r)
+                                self.assertIn(r["by"], ("tx", "rule"))
+                                if r["by"] == "tx":
+                                    self.assertEqual(st_["year_of"][str(r["id"])], r["year"])
+                            self.assertEqual(by_id[r["id"]][3], r["amount"])
+                            self.assertNotIn("Spenden", r["category"])
+                        if e["kind"] not in tax.TURN_FORMS:
+                            self.assertNotIn("turn", e)
+                    # every payment counts once: the years together hold all payments of each area, whatever was chosen
+                    for name, e in ents.items():
+                        acc_keys = {k for k, v in ACCOUNTS.items() if v[1] == name}
+                        cats = [x for x in txs if x[1] in acc_keys and x[4]["cat"]]
+                        total = round(sum(x[3] for x in cats), 2)
+                        got = round(sum(c["amount"] for y in e["years"].values() for c in y["categories"]), 2)
+                        self.assertAlmostEqual(got, total, 2, name)
+                        interest = round(sum(x[3] for x in txs if x[1] == "vd" and "zins" in x[4]["purpose"].lower()), 2)
+                        if name == "Muster GbR":
+                            self.assertAlmostEqual(round(sum(v for y in e["years"].values() for v in y["debt_interest"].values()), 2), interest, 2)
+                        # a payment counts in another year than paid only by a choice listed in the turn
+                        moved = {r["id"]: r["year"] for r in e.get("turn", []) if r["year"] is not None and r["year"] != int(r["date"][:4])}
+                        for y, Y in e["years"].items():
+                            want = round(sum(x[3] for x in cats if (moved.get(x[0]) or x[2].year) == int(y)), 2)
+                            self.assertAlmostEqual(round(sum(c["amount"] for c in Y["categories"]), 2), want, 2, (name, y))
 
 
 class MockData(Reconciles):

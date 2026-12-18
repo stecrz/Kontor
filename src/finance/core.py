@@ -317,6 +317,14 @@ def _shape(cfg: dict) -> dict:
     if isinstance(st, dict):
         if "depreciation" in st and not isinstance(st["depreciation"], dict):
             st.pop("depreciation")
+        # the turn of the year: your year for one payment (its id -> a year), your rules for a series of payments
+        if "year_of" in st:
+            st["year_of"] = {str(k)[:40]: v for k, v in st["year_of"].items() if isinstance(v, int) and not isinstance(v, bool)
+                             and 1900 <= v <= 2200} if isinstance(st["year_of"], dict) else {}
+        if "year_rules" in st:
+            st["year_rules"] = [{"series": r["series"][:600], "side": r["side"], "move": r["move"]} for r in st["year_rules"]
+                                if isinstance(r, dict) and isinstance(r.get("series"), str) and r.get("side") in ("dec", "jan")
+                                and isinstance(r.get("move"), bool)] if isinstance(st["year_rules"], list) else []
         if "entities" in st:
             st["entities"] = [e for e in st["entities"] if isinstance(e, (str, dict))] if isinstance(st["entities"], list) else []
     for im in cfg.get("real_estate") or []:
@@ -2746,6 +2754,8 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
     cfg.pop("ui", None)
     cfg.pop("updates", None)
     cfg.pop("not_book", None)                 # decisions about bookings in your MoneyMoney: they stay here
+    for k in ("year_of", "year_rules"):       # ... and so do your years at the turn of the year (payments, IBANs of who paid)
+        (cfg.get("tax") or {}).pop(k, None)
     cfg.pop("assistant", None)                # so do the assistant's rights
     cfg.pop("dry_run", None)                  # and what Kontor may write into your MoneyMoney without asking: set here, by you
     (cfg.get("receipts") or {}).pop("folder_confirmed", None)

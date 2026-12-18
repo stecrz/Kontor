@@ -2,7 +2,8 @@
 A yearly summary for the tax return, per entity (each area: the private one and each company) and year – compiled from what is
 categorised in MoneyMoney, not tax advice. Toolbar: Jahr (every year with booked transactions, plus the current one; the current
 year is incomplete) and Bereich (name; its kind – privat, Gesellschaft, GbR, GmbH – unless the name says it; for a company the user's share). All figures
-are sums of booked transactions of that entity's accounts in that calendar year, in € (inflows positive, outflows negative). Left
+are sums of booked transactions of that entity's accounts in that calendar year by booking date (a payment at the turn of
+the year in the year chosen under tax.turn), in € (inflows positive, outflows negative). Left
 out everywhere: transfers (counter IBAN of an own account of the entity, the user's transfer categories, Kontor's repayment, value
 and mirror bookings – known by Kontor's mark in a booking Kontor made, never by one in the text of a bank payment, which its
 sender wrote), portfolios, accounts set to "nicht bilanzieren" and guarantees, bookings on asset accounts (value
@@ -19,6 +20,23 @@ orange "N Umsätze" = booked transactions of the year without a category (that w
 the orange pill their sum in € with cents and a link to them under Umsätze & Belege. Below the cards, only if the entity has accounts in another
 currency: "Nicht enthalten, da in anderer Währung geführt" with those accounts and their currencies – none of their amounts is in
 any figure of this page (never converted into euros).
+
+## tax.turn — Jahreswechsel (10-Tage-Regel)
+Only for the private area and partnerships (asset_partnership, trading_partnership), only where there is a case. Payments booked from
+22.12. to 10.01. that recur (the same category and payer – IBAN, else name – or the same loan account's interest: another payment a
+month or a quarter away with at least two others, or half a year or a year away) and that may belong to the year next to the one
+they were paid in (§ 11 EStG: paid and due within ten days of the turn of the year). Rows: the payments touching the year shown –
+paid in it at its start or end, or paid at its edge in the year before or after. Datum = booking date; Zahlung = the name (purpose as
+tooltip), below it the category (or "Schuldzinsen <loan>") and why Kontor proposes the other year; Betrag; at the iPhone the date
+stands in the line below the name and Zählt in below the payment. Why: "Im Text: <month year>" (the purpose
+names January of the next year for a payment in December, or December of the year before for interest paid in January),
+"Zweite Zahlung im Dezember, keine im Januar", "Regelmäßig, im Voraus gezahlt" (December, paid in advance: rent, Hausgeld,
+premiums), "Regelmäßig, nachträglich gezahlt" (January, interest and fees for the time before); "Von dir gewählt" where there is no
+proposal but your choice. Zählt in = the year the payment counts in on this whole page: "Vorschlag <year>" (orange, open:
+counts in the year paid until chosen; "Offen" where there is no proposal), a year (your choice for this payment), "<year>, auch künftig" (your rule for every payment
+of this series at the same turn of the year, later years too). Not proposed: payments of wages, capital income, donations,
+church tax, taxes, what counts for no tax, a property's price or deposit, a partnership's money to or from its partners.
+Heading: "N offen" = payments not decided yet; "Vorschläge übernehmen" sets each open one to Kontor's proposal.
 
 ## tax.rental — Vermietung je Objekt
 One column per rental object, found only from category names "<rental category> \ <object> \ <kind>" (e.g. Vermietung \

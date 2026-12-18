@@ -1645,6 +1645,26 @@ anhängen – nie löschen.
   einem Download (Bestätigung). Nicht übernommen: Gummiband am Rand (Safari hat es selbst), Masken-Einblendung und
   Symbol-Überblendung (Schmuck), aufziehende Detailkarte (das Seitenfenster ist Apples Muster dafür), größere Tippziele (Fitts –
   entschieden: am iPhone so groß wie am Mac), weniger Einträge in Menüs (Hick – sie sind schon kurz). (umgesetzt in 3.18.233)
+- **Steuer: Jahr nach Zahlung, Rechnungsdatum, Belegart, Umsatzsteuer, Paket für den Steuerberater** (Nutzer, 2026-12-18 –
+  „ich will am Ende die Steuer möglichst einfach machen können“; „der Steuerbereich muss sehr gut strukturiert sein … für den
+  Steuerberater, für mich, für ELSTER“): Seine Annahme, das Rechnungsdatum bestimme das Steuerjahr, gilt nicht: privat und in der
+  GbR (Überschussrechnung, § 11 EStG) zählt die Zahlung nach Buchungstag (nicht Wertstellung) – so rechnet die Steuerseite schon.
+  Entschieden, in dieser Reihenfolge, je Teil eine kleine Version:
+  1. Jahreswechsel (10-Tage-Regel): regelmäßige Zahlungen vom 22.12. bis 10.01. (Miete, Hausgeld, Zinsen, Beiträge) zählen im Jahr,
+     zu dem sie gehören. Kontor schlägt das Jahr vor, verschoben wird erst nach seiner Wahl – einzeln, alle Vorschläge auf einmal
+     oder „auch künftig“ als Regel für die Zahlungsreihe; nur privat und für Personengesellschaften (wer bilanziert, nicht). Selbst
+     entschieden: im Voraus gezahlt (Miete, Beiträge) gehört der Dezember-Zahlung ins neue Jahr, nachträglich gezahlt (Zinsen,
+     Gebühren) der Januar-Zahlung ins alte; der Monat im Verwendungszweck geht vor; die Dezembermiete, erst im Januar gezahlt, ist
+     kein Fall (Anfang Dezember fällig); kein Fall: Lohn, Kapitalerträge, Spenden, Kirchensteuer, Steuern, Geld an oder von
+     Gesellschaftern. (umgesetzt in 3.18.235)
+  2. Belegart „Rechnung“ oder „Unterlage“ (Vertrag, Info), von Kontor vorgeschlagen; Rechnungsdatum freiwillig – leer bleibt leer,
+     Kontor schlägt eins aus dem Beleg vor, und die Steuerseite meldet deutlich, wo es noch fehlt (Aufarbeitungsbedarf).
+  3. Umsatzsteuer-Voranmeldung monatlich für die GbR, die zur Umsatzsteuer optiert (die andere nicht): Werte je ELSTER-Kennzahl zum
+     Übertragen; die Vorsteuer nach Rechnungsdatum, ohne eines nach Buchungstag mit Hinweis.
+  4. Steuerpaket für den Steuerberater: je Jahr erst die GbR, dann privat mit dem GbR-Anteil; Excel-Übersicht (Zusammenfassung,
+     Buchungen mit Belegnummer, Buchungstag, Steuerjahr, Rechnungsdatum, Position, fehlender Beleg) und die Dateien nummeriert; er
+     wählt, was hinein soll – Rechnungen und Unterlagen, einzeln abwählbar; im Belegexport bleiben auch alle Unterlagen wählbar.
+  Gliederung der Steuerseite: Unterreiter für Auswertung, Umsatzsteuer und Steuerberater.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

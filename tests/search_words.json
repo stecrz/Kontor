@@ -31,6 +31,7 @@
  "investments": ["Investitionen", "Was hat die Beteiligung gebracht", "Rendite meiner Immobilie", "Kaufpreis und Nebenkosten einer Anlage", "Vervielfachung", "Kapitalkonto der GbR zur Beteiligung", "Investition anlegen"],
  "properties": ["Immobilien", "Mietobjekt kalkulieren", "Rendite Wohnung", "AfA Immobilie", "IRR nach Steuern", "Vorfälligkeitsentschädigung", "Steuer beim Verkauf der Immobilie", "tilgungsfreie Anfangszeit", "Szenarien vergleichen", "Sensitivität Anschlusszins", "Kaufvertrag verknüpfen", "Kaufvertrag ansehen", "Dokument vom iPhone verknüpfen", "verknüpftes Dokument verschoben"],
  "tax": ["Steuer", "Steuererklärung", "Werbungskosten"],
+ "tax-turn": ["10-Tage-Regel", "Januarmiete im Dezember", "Zahlung zum Jahreswechsel"],
  "receipts": ["Belege", "Rechnung verknüpfen", "Beleg hochladen", "Umsätze ohne Beleg", "Kontenliste", "Saldo neben Umsatz"],
  "by-hand": ["Buchung von Hand", "Bargeld eintragen", "Auslage eintragen"],
  "rules": ["Buchungsregeln", "Regeln Offline-Konten"],

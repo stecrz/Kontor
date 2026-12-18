@@ -322,7 +322,7 @@ const H = {
   geld_unterwegs: t('geld_unterwegs_tip'),
   zusammenfassen: t('h_zusammenfassen'),
   lc_grafiken: t('h_lc_grafiken'), cf_zeitraum: t('h_cf_zeitraum'), steuer_auswahl: t('h_steuer_auswahl'), afa_manuell: t('h_afa_manuell'),
-  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
+  ums_export: t('h_ums_export'), ums_konten: t('h_ums_konten'), ums_zeitraum: t('h_ums_zeitraum'), ums_betrag: t('h_ums_betrag'), ums_kategorien: t('h_ums_kategorien'), ums_verlauf: t('h_ums_verlauf'), ums_spalten: t('h_ums_spalten'), hand: t('h_hand'), wp_namen: t('h_wp_namen'), steuer_verm: t('h_steuer_verm'), steuer_jahreswechsel: t('h_steuer_jahreswechsel'), steuer_darlehen: t('h_steuer_darlehen'), steuer_pos: t('h_steuer_pos'), steuer_positionen: t('h_steuer_positionen'),
   mm_kontor: t('h_mm_kontor'), ki_sicher: t('h_ki_sicher'), aenderungen: t('h_aenderungen'), daten_ordner: t('h_daten_ordner'), deinstallieren: t('h_deinstallieren'),
 };
 const HELP_AT = {beenden: 'quit', inv_rechnung: 'investments', inv_konten: 'investments', inv_darlehen_h: 'investments', inv_kategorien_h: 'investments', als_app: 'app', farben: 'setup', berechtigung: 'setup', immo_abrechnung: 'properties', immo_abziehbar: 'properties', immo_afa: 'properties', immo_aussch: 'properties', immo_darlehen_art: 'properties', immo_darlehen_konten: 'properties', immo_faellig: 'properties', immo_geb: 'properties', immo_ges: 'properties', immo_ges_quelle: 'properties', immo_vergleich: 'properties', immo_sens: 'properties', immo_index: 'properties', immo_kategorie: 'properties', immo_kosten: 'properties', immo_nk: 'properties', immo_objektkonto: 'properties', immo_ruecklage: 'properties', immo_sonder: 'properties', immo_uebergang: 'properties', immo_verkauf: 'properties', immo_tilgungsfrei: 'properties', immo_verkauf_steuer: 'properties', immo_verkaufsfaktor: 'properties', immo_wert: 'properties', immo_zinsbindung: 'properties',
@@ -476,7 +476,7 @@ $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
 Object.assign(HELP_AT, {lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
-  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
+  ums_export: 'receipts', ums_konten: 'receipts', ums_zeitraum: 'receipts', ums_betrag: 'receipts', ums_kategorien: 'receipts', ums_verlauf: 'receipts', ums_spalten: 'receipts', hand: 'by-hand', wp_namen: 'balances', steuer_verm: 'tax', steuer_jahreswechsel: 'tax-turn', steuer_darlehen: 'tax', steuer_pos: 'tax', steuer_positionen: 'tax', mm_kontor: 'kontor-and-moneymoney',
   ki_sicher: 'assistant-safety', aenderungen: 'updates', daten_ordner: 'advanced', deinstallieren: 'install'});
 HELP_AT.geraete = HELP_AT.pk_nur = 'iphone-devices';
 const hq = k => H[k] ? `<span class="hq" tabindex="0" data-tip="${esc(H[k])}"${HELP_AT[k] ? ` data-help="${HELP_AT[k]}"` : ''}>?</span>` : '';
@@ -6491,6 +6491,12 @@ function vBuchungen(runs) {
 }
 
 // ---------------------------------------------------------------- Steuer
+// the payments at a turn of the year that touch the year shown: paid in it (22.-31.12. or 1.-10.01.), or paid at its edge in the year
+// next to it (a payment of 30.12. last year may count in this one)
+// (the years from the day: paid in, and the other one it may count in -- 22.-31.12. the next, 1.-10.01. the last; Kontor's proposal is always that other one)
+const steuerTurn = ent => { const Y = +S.steuerJahr;
+  return (ent.turn || []).map(r => { const paid = +r.date.slice(0, 4), other = paid + (r.side === 'dec' ? 1 : -1); return Object.assign({}, r, {paid, other, suggest: r.proposed ? other : null}); })
+    .filter(r => r.paid === Y || r.other === Y); };
 function vSteuer() {
   if (!S.DATA || !S.DATA.tax) return noData;
   const T = S.DATA.tax, years = T.years, ents = T.entities;
@@ -6511,6 +6517,22 @@ function vSteuer() {
   const LOOSE = new Set(I18N.tax_darlehen_ohne_objekt || []), objs = Object.keys(J.properties_list), real = objs.filter(o => !LOOSE.has(o)), open = J.uncategorized_flag;
   h += `<div class="cards" data-ex="tax.cards"><div class="card"><div class="l">${t('einnahmen_kategorisiert')}</div><div class="v">${F0(J.sum_income)} €</div></div><div class="card"><div class="l">${t('ausgaben_kategorisiert')}</div><div class="v">${F0(J.sum_expenses)} €</div></div><div class="card"><div class="l">${t('schuldzinsen')}</div><div class="v">${F0(Object.values(J.debt_interest).reduce((a, b) => a + b, 0))} €</div></div><div class="card"><div class="l">${t('ohne_kategorie')}</div><div class="v">${open.count ? `<span class="pill warn">${tn('n_umsaetze', open.count)}</span>` : `<span class="pill ok">${t('keine_wahl')}</span>`}</div>${open.count ? `<div class="d">${F(open.amount)} € – <a href="#transactions?uncategorized=1&year=${S.steuerJahr}&entity=${encodeURIComponent(ent.uuid)}">${t('kategorisieren')}</a></div>` : ''}</div></div>`;
   if ((ent.not_converted || []).length) h += `<div class="note" data-ex="tax.cards">${esc(t('steuer_nicht_umgerechnet', ent.not_converted.map(x => `${x.account} (${x.currency})`).join(', ')))}</div>`;
+  // the turn of the year (§ 11 EStG): recurring payments of 22.12.-10.01. that may belong to the year next to theirs -- each with
+  // Kontor's proposal; it counts in the year paid until you choose (for it alone, or "auch künftig" for its series at that turn)
+  const turn = steuerTurn(ent);
+  if (turn.length) {
+    const todo = turn.filter(r => r.year == null).length;
+    h += `<h2>${t('st10_titel')}${todo ? ` <span class="pill warn">${tn('st10_n_offen', todo)}</span>` : ''} ${hq('steuer_jahreswechsel')}</h2>`
+      + (todo ? `<div class="actions"><button id="st10-all" class="secondary small" title="${esc(t('st10_alle_tip'))}">${t('st10_alle')}</button></div>` : '')
+      + `<div class="wrap auto" data-ex="tax.turn"><table class="plain st10-t"><thead><tr><th class="st10-d">${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="num">${t('betrag')}</th><th>${t('st10_jahr')}</th></tr></thead><tbody>`
+      + turn.map(r => {
+        const ys = [r.paid, r.other].sort((a, b) => a - b), cur = r.year == null ? '' : String(r.year) + (r.by === 'rule' ? 'r' : '');
+        const why = r.reason === 'text' ? t('st10_r_text', MLL(r.period)) : {double: t('st10_r_double'), advance: t('st10_r_advance'), arrears: t('st10_r_arrears')}[r.reason] || t('st10_r_keiner');
+        const opts = [['', r.suggest != null ? t('st10_offen_vorschlag', r.suggest) : t('st10_offen')], ...ys.map(y => [String(y), String(y)]), ...ys.map(y => [y + 'r', t('st10_immer', y)])];
+        return `<tr><td class="nowrap st10-d">${FD(r.date)}</td><td><span title="${esc(r.purpose)}">${esc(r.name)}</span><div class="small muted"><span class="st10-dm">${FD(r.date)} · </span>${esc(r.category ? CP(r.category) : t('schuldzinsen_0', r.loan))} · ${esc(why)}</div></td><td class="num${r.amount < 0 ? ' neg' : ''}">${F(r.amount)}</td>`
+          + `<td class="nowrap st10-y"><select class="st10${r.year == null ? ' open' : ''}" data-id="${esc(String(r.id))}" aria-label="${esc(t('st10_jahr') + ', ' + r.name + ', ' + FD(r.date))}" title="${esc(t('st10_jahr_tip'))}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`;
+      }).join('') + `</tbody></table></div><div id="findings-turn" class="findings"></div>`;
+  }
   if (real.length) {
     const P = J.properties_list, neg = v => v < -0.005 ? ' neg' : '';
     h += `<h2>${t('vermietung_je_objekt')} ${hq('steuer_verm')}</h2><div class="wrap auto" data-ex="tax.rental"><table class="plain"><thead><tr><th>${t('position')}</th>${objs.map(o => `<th class="num">${esc(o)}</th>`).join('')}</tr></thead><tbody>`;
@@ -10820,6 +10842,27 @@ function bind(main) {
   // Steuer
   const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { S.steuerJahr = e.target.value; route(); });
   const se = $('#st-ent', main); if (se) se.addEventListener('change', e => { S.steuerEnt = e.target.value; route(); });
+  // the turn of the year: your year for a payment (or "auch künftig": for its series at that turn) -- saved at once, the figures follow
+  const turnFe = $('#findings-turn', main);
+  if (turnFe) {
+    const ent = (S.DATA.tax.entities || []).find(e => e.uuid === S.steuerEnt), rows = ent ? steuerTurn(ent) : [];
+    const turnSave = changes => {
+      const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}, yo = st.year_of = Object.assign({}, st.year_of);
+      let rules = (st.year_rules || []).slice();
+      for (const [r, v] of changes) {
+        rules = rules.filter(x => !(x.series === r.series && x.side === r.side)); delete yo[String(r.id)];
+        if (v.endsWith('r')) rules.push({series: r.series, side: r.side, move: +v.slice(0, -1) !== r.paid});
+        else if (v) yo[String(r.id)] = +v;
+      }
+      st.year_rules = rules;
+      return saveConfig(cfg, turnFe, false, null, true, () => { api('/api/report/rebuild', {}).then(() => pollStatus()).catch(e => { if (e.status !== 401) toast(e.message, 6000); }); });
+    };
+    $$('select.st10', main).forEach(sel => sel.addEventListener('change', () => { const r = rows.find(x => String(x.id) === sel.dataset.id); if (r) turnSave([[r, sel.value]]); }));
+    const all = $('#st10-all', main);
+    if (all) all.addEventListener('click', () => { const open = rows.filter(r => r.year == null && r.suggest != null); if (!open.length) return; all.disabled = true;
+      $$('select.st10', main).forEach(sel => { const r = open.find(x => String(x.id) === sel.dataset.id); if (r) sel.value = String(r.suggest); });
+      turnSave(open.map(r => [r, String(r.suggest)])).finally(() => { all.disabled = false; }); });
+  }
   const sb = $('#st-belege', main); if (sb) sb.addEventListener('click', async () => { try { const r = await belegeApi('/api/receipts/export', {year: S.steuerJahr, entity: S.steuerEnt}); toast(t('export_erstellt') + r.file, 8000); } catch (e) { toast(e.message, 6000); } });
   // (the AfA saves itself: below, after the settings' own saving -- it sets DIRTY.leave as they do)
 
