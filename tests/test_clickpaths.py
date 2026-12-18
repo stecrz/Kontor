@@ -382,7 +382,13 @@ FILTER_SAYS = r"""(k => {
   }
   if (k === 'uf-f-period') {          // Umsätze & Belege: the same period, from its own fields
     const f = d.querySelector('#uf-von').value, e = d.querySelector('#uf-bis').value, y = f.slice(0, 4);
-    const ok = !f && !e ? v === t('kz_f_alle_jahre') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
+    const ago = new Date(); ago.setFullYear(ago.getFullYear() - 1); ago.setDate(ago.getDate() + 1);          // (12M: from the day after today a year ago, open)
+    const twelve = !e && f === [ago.getFullYear(), ago.getMonth() + 1, ago.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const ok = !f && !e ? v === t('kz_f_alle_jahre') : twelve ? v === t('letzte_12_monate') : /-01-01$/.test(f) && e === y + '-12-31' ? v === y : [f, e].filter(Boolean).every(x => v.includes(FD(x)));
+    const marked = [...d.querySelectorAll('.uf-years button.on')].map(b => b.dataset.y), want = twelve ? ['12m'] : !f && !e ? [''] : /-01-01$/.test(f) && e === y + '-12-31' && d.querySelector('.uf-years button[data-y="' + y + '"]') ? [y] : [];
+    if (marked.join() !== want.join()) return 'markiert ' + (marked.join() || 'nichts') + ' statt ' + (want.join() || 'nichts') + ' bei ' + f + ' – ' + e;
+    const ys = [...d.querySelectorAll('.uf-years button')].map(b => b.dataset.y), now = String(new Date().getFullYear());
+    if (ys.slice(0, 2).join() !== ',12m' || ys.length > 8 || ys.slice(2).some((x, i) => x > now || (i && x >= ys[i + 1]))) return 'Vorauswahl ' + ys.join(' ');
     return ok ? '' : '„' + v + '“ bei ' + f + ' – ' + e;
   }
   if (k === 'uf-f-kats') {          // ... the categories: all, the one, how many -- "ohne Kategorie" named when only those count

@@ -1312,6 +1312,8 @@ const I18N = {
 "kz_zeitraum":["Zeitraum", "Period"],
 "kz_zeitraum_tip":["Welche Buchungstage hier erscheinen und als offen zählen – auch in der Seitenleiste und der Übersicht. Die Knöpfe füllen Von und Bis, ein leeres Feld heißt ohne Grenze. Deine Wahl bleibt gespeichert; im Cashflow schätzt Kontor die übrigen weiter.", "Which booking days appear here and count as open – in the sidebar and the overview too. The buttons fill From and To; an empty field means no limit. Your choice is kept; in the cash flow Kontor keeps estimating the others."],
 "kz_f_alle_jahre":["Alle Jahre", "All years"],
+"uf_12m":["12M", "12M"],
+"uf_12m_tip":["Letzte 12 Monate – ab {0}", "Last 12 months – from {0}"],
 "kz_f_ab_tag":["Ab {0}", "From {0}"],
 "kz_f_bis_tag":["Bis {0}", "Until {0}"],
 "kz_f_bereiche_alle":["Alle Bereiche", "All areas"],

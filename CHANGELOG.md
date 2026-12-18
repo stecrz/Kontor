@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.258 (2026-12-18 22:46)
+- Umsätze & Belege: Zeitraum-Vorauswahl in zwei Zeilen – Alle, 12M, die letzten sechs Jahre
+
 ## 3.18.257 (2026-12-18 22:35)
 - Umsätze & Belege: Kategoriefilter zeigt lange Kategorien ganz – Liste unter dem Feld, Wörter grenzen ein, ↓/Enter wählt
 

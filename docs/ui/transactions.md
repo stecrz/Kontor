@@ -53,9 +53,10 @@ datum/date) – searches only there, whatever is ticked; an alternative without 
 space; an amount or a day never) – so several conditions combine, and the field shows all that is searched.
 
 ## transactions.period — Zeitraum
-The booking dates shown, both days included; the button names them ("2025", "01.03.2025 – 30.06.2025", "Ab …", "Bis …", "Alle Jahre").
-A year (the years that have transactions) sets 1 January to 31 December of it; von/bis set any range. Applies to the list, its
-sum and the chart.
+The booking dates shown, both days included; the button names them ("2025", "Letzte 12 Monate", "01.03.2025 – 30.06.2025", "Ab …",
+"Bis …", "Alle Jahre"). The choices at once, two rows at most: Alle; 12M – the last 12 months, from the day after today a year ago,
+open to the end (what is dated later shows too); and the last six years with transactions (none after this one), each 1 January to
+31 December. Older years and any other range: von/bis. Applies to the list, its sum and the chart.
 
 ## transactions.amount — Betrag
 The amount with its sign von … bis (expenses below 0; both included; empty: no limit; the wrong way round: swapped). Ausgaben sets

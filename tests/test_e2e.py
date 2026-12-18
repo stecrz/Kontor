@@ -16008,6 +16008,76 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_period_presets(self):
+        """Umsätze & Belege, the period's choices at once: two rows at most -- "Alle", "12M" (the last 12 months: from the day after
+        today a year ago, open to the end; its button says "Letzte 12 Monate") and the last six years with transactions, none after
+        this one (older ones: von/bis); the one that holds is marked, the list follows -- in Chrome and in the Safari engine."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        t0 = date.today()
+        try:
+            ago = t0.replace(year=t0.year - 1)
+        except ValueError:          # (29 February: the year before has none)
+            ago = date(t0.year - 1, 3, 1)
+        twelve = (ago + timedelta(days=1)).isoformat()
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    errors = []
+                    pg = b.new_page(viewport={"width": 1100, "height": 800}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto(url); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); wait_shell(pg)
+                    pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#uf-f-period > summary"); quiet(pg)
+                    every = pg.evaluate("async () => { const q = umsQuery(); q.set('limit', '100000'); return (await api('/api/transactions?' + q)).transactions.map(u => u.date); }")
+                    years = sorted({x[:4] for x in every if x[:4] <= str(t0.year)}, reverse=True)[:6]
+                    pg.click("#uf-f-period > summary"); pg.wait_for_selector("#uf-f-period[open] .uf-years")
+                    btns = lambda: pg.evaluate("[...document.querySelectorAll('.uf-years button')].map(b => [b.dataset.y, b.textContent, b.classList.contains('on'), b.getAttribute('aria-pressed')])")
+                    self.assertEqual([x[:2] for x in btns()], [["", "Alle"], ["12m", "12M"]] + [[y, y] for y in years], engine)
+                    self.assertEqual([x[0] for x in btns() if x[2]], [""], engine)
+                    self.assertEqual(pg.get_attribute(".uf-years button[data-y='12m']", "title"), "Letzte 12 Monate – ab %s" % date.fromisoformat(twelve).strftime("%d.%m.%Y"), engine)
+                    # many years, one dated later: the last six up to this one, two rows of four
+                    many = [str(t0.year + 1)] + [str(t0.year - i) for i in range(10)]
+                    self.assertEqual(pg.evaluate("ys => { UMS.years = ys; return ufPresets(); }", many), ["", "12m"] + many[1:7], engine)
+                    pg.evaluate("() => { document.querySelector('.uf-years').outerHTML = new DOMParser().parseFromString(ufBar(S.uf), 'text/html').querySelector('.uf-years').outerHTML; }")          # (drawn with them)
+                    rows = pg.evaluate("[...new Set([...document.querySelectorAll('.uf-years button')].map(b => Math.round(b.getBoundingClientRect().top)))].length")
+                    self.assertEqual((len(btns()), rows), (8, 2), engine)
+                    pg.evaluate("route()"); quiet(pg); pg.wait_for_selector("#uf-f-period[open] .uf-years")
+                    # 12M: from the day after today a year ago, open; the button says it, the list follows
+                    pg.click(".uf-years button[data-y='12m']"); quiet(pg)
+                    self.assertEqual(pg.evaluate("[S.uf.date_from, S.uf.date_to, document.querySelector('#uf-von').value, document.querySelector('#uf-bis').value]"), [twelve, "", twelve, ""], engine)
+                    self.assertEqual(pg.inner_text("#uf-f-period .fpop-v"), "Letzte 12 Monate", engine)
+                    self.assertEqual([x[0] for x in btns() if x[2]], ["12m"], engine)
+                    self.assertEqual(pg.evaluate("UMS.hits"), sum(1 for x in every if x >= twelve), engine)
+                    self.assertTrue(pg.evaluate("document.querySelector('#uf-f-period').open"), engine)
+                    # a year: 1 January to 31 December; "Alle": no limit
+                    if years:
+                        pg.click(".uf-years button[data-y='%s']" % years[-1]); quiet(pg)
+                        self.assertEqual(pg.evaluate("[S.uf.date_from, S.uf.date_to]"), [years[-1] + "-01-01", years[-1] + "-12-31"], engine)
+                        self.assertEqual((pg.inner_text("#uf-f-period .fpop-v"), [x[0] for x in btns() if x[2]]), (years[-1], [years[-1]]), engine)
+                        self.assertEqual(pg.evaluate("UMS.hits"), sum(1 for x in every if x[:4] == years[-1]), engine)
+                    pg.fill("#uf-von", twelve); pg.dispatch_event("#uf-von", "change"); quiet(pg)          # (typed: the same days -- 12M marked)
+                    pg.fill("#uf-bis", ""); pg.dispatch_event("#uf-bis", "change"); quiet(pg)
+                    self.assertEqual(([x[0] for x in btns() if x[2]], pg.inner_text("#uf-f-period .fpop-v")), (["12m"], "Letzte 12 Monate"), engine)
+                    pg.click(".uf-years button[data-y='']"); quiet(pg)
+                    self.assertEqual((pg.evaluate("[S.uf.date_from, S.uf.date_to]"), pg.inner_text("#uf-f-period .fpop-v")), (["", ""], "Alle Jahre"), engine)
+                    self.assertEqual(pg.evaluate("UMS.hits"), len(every), engine)
+                    self.assertEqual(errors, [], engine)
+                    b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_area_kept_on_the_device(self):
         """Umsätze & Belege: the area chosen in the menu stays after a reload (an update reloads the page) -- kept on this device;
         "Alle Bereiche" chosen: nothing kept; an area kept that is gone: all areas, the list of all; an area set by a figure

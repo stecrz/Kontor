@@ -8045,8 +8045,15 @@ const ufSet = f => !!(f.account || f.date_from || f.date_to || f.year || f.kats 
 // the fields, the marked year and the button say the choice at once (the list follows), as under Kategorisieren
 const ufPeriodSays = f => { const [from, to] = ufRange(f), von = $('#uf-von'), bis = $('#uf-bis');
   if (von) von.value = from; if (bis) bis.value = to;
-  $$('.uf-years button[data-y]').forEach(x => { const [a, b] = kzYear(x.dataset.y), on = a === from && b === to; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
-  fpopSays('uf-f-period', kzPeriodValue({from, to})); };
+  $$('.uf-years button[data-y]').forEach(x => { const [a, b] = ufPreset(x.dataset.y), on = a === from && b === to; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  fpopSays('uf-f-period', ufPeriodValue(from, to)); };
+// the period's choices at once, in two rows: all, the last 12 months ("12M": from the day after today a year ago, open to the end --
+// as "Alle", what is dated later shows too), and the last six years with transactions (none after this one); older years and any
+// other days: von/bis. [from, to] as ISO days, '' open
+const ufTwelve = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); d.setDate(d.getDate() + 1); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const ufPreset = y => y === '12m' ? [ufTwelve(), ''] : kzYear(y);
+const ufPresets = () => { const now = String(new Date().getFullYear()); return ['', '12m'].concat((UMS.years || []).filter(y => y <= now).slice(0, 6)); };
+const ufPeriodValue = (from, to) => from && !to && from === ufTwelve() ? t('letzte_12_monate') : kzPeriodValue({from, to});
 // one category on its button: its path from the end, as much as about 30 characters hold, "… ›" for the parents left out -- its
 // own name, not the area it is in (the button cuts off at its edge)
 const katTail = p => { const parts = CP(p).split(' › '); let s = parts.pop(); while (parts.length && (parts[parts.length - 1] + ' › ' + s).length <= 30) s = parts.pop() + ' › ' + s; return parts.length ? '… › ' + s : s; };
@@ -8191,9 +8198,9 @@ function ufBar(f) {
   const kOpts = gone + (S.DATA.accounts || []).filter(k => k.uuid === f.account && (k.group || inC.has(k.uuid))).map(k => opt(k.uuid, k.name, true)).join('')
     + konten.map(k => { const c = inC.get(k.uuid); if (!c) return opt(k.uuid, k.name, f.account === k.uuid);
       if (seen.has(c.value)) return ''; seen.add(c.value); return opt(c.value, c.name, f.account === c.value); }).join('');
-  const yOn = y => { const [a, b] = kzYear(y); return from === a && to === b; };
-  const period = fpop('uf-f-period', 'data-ex="transactions.period"', t('kz_zeitraum'), kzPeriodValue({from, to}), 'ums_zeitraum',
-    `<div class="uf-years">${[''].concat(UMS.years || []).map(y => `<button data-y="${y}" class="${yOn(y) ? 'on' : ''}" aria-pressed="${yOn(y)}">${y || t('alle')}</button>`).join('')}</div>
+  const yOn = y => { const [a, b] = ufPreset(y); return from === a && to === b; };
+  const period = fpop('uf-f-period', 'data-ex="transactions.period"', t('kz_zeitraum'), ufPeriodValue(from, to), 'ums_zeitraum',
+    `<div class="uf-years">${ufPresets().map(y => `<button data-y="${y}" class="${yOn(y) ? 'on' : ''}" aria-pressed="${yOn(y)}"${y === '12m' ? ` title="${esc(t('uf_12m_tip', FD(ufTwelve())))}"` : ''}>${y === '12m' ? t('uf_12m') : y || t('alle')}</button>`).join('')}</div>
     <div class="kz-range"><label for="uf-von">${t('kz_von')}</label><input type="date" id="uf-von" value="${esc(from)}"><label for="uf-bis">${t('kz_bis')}</label><input type="date" id="uf-bis" value="${esc(to)}"></div>`, !!(from || to));
   const x = `<button class="icon ghost" aria-label="${esc(t('entfernen'))}" title="${esc(t('entfernen'))}"`;
   const chips = f.katsLabel && f.kats ? `<span class="chip">${esc(t('uf_alle_kats', f.katsLabel, f.kats.length))}${f.mitOhne ? ` · ${esc(t('ohne_kategorie_2'))}` : ''}${x} data-kat-all="1">✕</button></span>`
@@ -11254,7 +11261,7 @@ function bind(main) {
   const ux = $('#uf-chip-x', main); if (ux) ux.addEventListener('click', () => { ufqDrop(); Object.assign(uf, {account: '', ids: null, cfRows: null, kats: null, year: '', date_from: '', date_to: '', title: '', est: false, counted: false, katsLabel: '', mitOhne: false, uncategorized_flag: false, ohne_beleg: false, mit_beleg: false, min: '', max: '', q: '', rChart: false}, UFQ_STD); S.sel.clear(); route(); });
   // the period: a year (1 January to 31 December) or all, or the days typed (a year chosen before: its days, one of them changed)
   for (const [id, key] of [['#uf-von', 'date_from'], ['#uf-bis', 'date_to']]) { const el = $(id, main); if (el) el.addEventListener('change', () => { if (uf.year) [uf.date_from, uf.date_to] = kzYear(uf.year); uf.year = ''; uf[key] = el.value; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }); }
-  $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = kzYear(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
+  $$('.uf-years button[data-y]', main).forEach(b => b.addEventListener('click', () => { [uf.date_from, uf.date_to] = ufPreset(b.dataset.y); uf.year = ''; uf.title = ''; ufPeriodSays(uf); S.sel.clear(); route(); }));
   ufkBind(main, uf);
   $$('[data-kat-all]', main).forEach(b => b.addEventListener('click', () => { Object.assign(uf, {kats: null, katsLabel: '', mitOhne: false, title: '', est: false, counted: false}, uf.rChart ? {min: uf.min === '0' ? '' : uf.min, max: uf.max === '0' ? '' : uf.max, rChart: false} : {}); S.sel.clear(); route(); }));
   $$('[data-kat-x]', main).forEach(b => b.addEventListener('click', () => { const k = (uf.kats || []).slice(); k.splice(+b.dataset.katX, 1); uf.kats = k.length ? k : null; uf.title = ''; uf.est = false; uf.counted = false; S.sel.clear(); route(); }));
