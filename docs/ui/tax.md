@@ -103,8 +103,9 @@ One column per rental object: each property's category as linked on its page (th
 "Muster GbR \ Parkweg"; the levels above it are free) with its further categories named there, the kind the category's last
 level; without a linked category, by the names "<rental category> \ <object> \ <kind>" (the rental category is set under Konten &
 Regeln → Steuer), a category with only two levels counting for "(allgemein)". In a partnership that only manages its assets,
-VAT kept for the whole area (not below a property) counts under "(allgemein)" as kind Umsatzsteuer: with the option to tax, VAT
-received with the rent is income, VAT paid an expense. Loan interest that fits no object: "(Darlehen ohne Objekt)" – a column
+whatever it books for the whole area (not below a property) counts under "(allgemein)" -- VAT (with the option to tax: received
+with the rent income, paid an expense), tax advice, bank fees, its founding -- except interest it earns, money of its partners,
+investments, loans and transfers. Loan interest that fits no object: "(Darlehen ohne Objekt)" – a column
 only beside real objects and without an AfA field (without any object the table is not shown, the interest stands in the card
 Schuldzinsen; one line says so). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
 Mieteinnahmen), then "Einnahmen" = their sum; the indented kinds that cost (e.g. Hausgeld, red), then "Werbungskosten (ohne

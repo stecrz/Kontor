@@ -3473,6 +3473,41 @@ class PropertyLikeADepot(Reconciles):
         self.assertEqual(({k: v["amount"] for k, v in y26["positions"].items()}, y26["sum_income"], y26["sum_expenses"]),
                          ({tr("tax_pos_anschaffung"): 405000.0}, 0, 0))                # the price less its costs, aside
 
+    def test_a_partnership_s_own_costs_are_costs_of_letting(self):
+        """A partnership that only manages its assets earns from letting alone: what it books for itself as a whole (tax
+        advice, bank fees, its founding, the VAT of its one return) counts as letting "(allgemein)" in the tax overview -- not
+        the interest it earns (capital income), its partners' money, nor the costs of the loan below a property's branch
+        ("… › Finanzierungskosten": like interest, an expense of that property). A partnership that trades keeps them apart."""
+        import tax as taxmod
+        from i18n import tr
+        day = date(2025, 12, 31)
+        for form, letting in (("asset_partnership", True), ("trading_partnership", False)):
+            cfg, txs = self.gbr(False)
+            cfg["areas"] = LegalForms.areas(form)
+            txs += [(900, "kk", date(2025, 6, 15), -1200.0, {"cat": "Gründungskosten", "name": "Notar"}),
+                    (901, "kk", date(2025, 6, 16), -800.0, {"cat": "Steuerberatung"}), (902, "kk", date(2025, 6, 30), -10.0, {"cat": "Kontoführung"}),
+                    (903, "kk", date(2025, 6, 30), 3.0, {"cat": "Zinsen"}), (904, "kk", date(2025, 7, 1), -700.0, {"cat": "Muster GbR\\Parkweg\\Finanzierungskosten"})]
+            with mock.patch.dict(ACCOUNTS, self.GBR):
+                self.assertAddsUp(build(txs, cfg, today=day))
+                led = make_ledger(txs)
+                roles = {k: v[2] for k, v in ACCOUNTS.items()}
+                config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+                e = next(x for x in taxmod.build_tax(led, config, day, core.bereiche_for(led, config), roles)["entities"] if x["name"] == "Muster GbR")
+                inv, _ = invest(txs, cfg, today=day)
+            y = e["years"]["2025"]
+            objs, pos = y["properties_list"], {k: v["amount"] for k, v in y["positions"].items()}
+            self.assertEqual(objs["Parkweg"]["kinds"]["Finanzierungskosten"], -700.0, form)
+            self.assertEqual(inv["Parkweg"]["lines"]["interest"]["total"], -5100.0, form)          # 4.400 interest + 700
+            self.assertEqual(pos["Zinsen"], 3.0, form)                                              # capital income: apart
+            if letting:
+                self.assertEqual(objs["(allgemein)"]["kinds"], {"Gründungskosten": -1200.0, "Kontoführung": -10.0, "Steuerberatung": -800.0, "Umsatzsteuer": -1881.0})
+                self.assertEqual(pos["Anlage V (Vermietung)"], round(13090 - 1309 - 700 + 8800 - 1650 - 1200 - 800 - 10 - 1881, 2))
+                self.assertNotIn("Steuerberatung", pos)
+            else:
+                self.assertNotIn("(allgemein)", objs, form)
+                self.assertEqual((pos["Steuerberatung"], pos["Gründungskosten"], pos["Kontoführung"]), (-800.0, -1200.0, -10.0))
+            self.assertEqual(pos[tr("tax_pos_anschaffung")], -370000.0, form)
+
     def test_actuals_of_the_calculation_read_the_branch(self):
         """Investitionen -> Soll/Ist of a property whose branch stands below the partnership's name: rent and costs from the
         levels below it, the purchase, the sale and their costs left out, interest categorised below the branch is interest."""
@@ -3577,6 +3612,11 @@ class PropertyLikeADepot(Reconciles):
                     add(bank, end + timedelta(days=1), -pay, iban=loan_iban, cat="Umbuchung"); add(loan, end + timedelta(days=1), pay, iban=iban)
                     want["paid"] -= pay
                     debt = 0.0
+            if gbr:                                                   # the partnership's own costs, its interest: not the property's
+                for k, cat in enumerate(rnd.sample(["Steuerberatung", "Kontoführung", "Gründungskosten", "Verwaltung\\Notar", "Zinsen"], rnd.randint(0, 3))):
+                    c = round(rnd.uniform(1, 2000) * (1 if cat == "Zinsen" else -1), 2)
+                    add(bank, start + timedelta(days=rnd.randrange(1, 300)), c, cat=cat)
+                    want["area" if cat != "Zinsen" else "capital"] += c
             cfg = {"real_estate": [dict({"id": "p1", "name": "Parkweg", "area": "m" if gbr else "g-Privat", "category": top + "\\Parkweg",
                                          "property_account": "Haus Parkweg"},
                                         **({"loan_accounts": {"Bank": "Darlehen GbR" if gbr else "Darlehen Parkweg"}} if loan_amt else {}))]}
@@ -3624,6 +3664,11 @@ class PropertyLikeADepot(Reconciles):
                 self.assertAlmostEqual(earned, round(want["earned"] + (want["vat"] if vat_cat and vat_cat.startswith(v) else 0), 2), 2, note)
                 if loan_amt:
                     self.assertAlmostEqual(sum(o.get("loan_interest", 0) for o in objs), round(want["interest"] - want["charge"], 2), 2, note)
+                # an asset-holding partnership: its own costs and the VAT outside the branch are letting "(allgemein)", never its interest
+                general = [(y.get("properties_list") or {}).get("(allgemein)") or {} for y in ys]
+                self.assertAlmostEqual(sum(o.get("income_sum", 0) + o.get("deductible_costs", 0) for o in general),
+                                       round(want["area"] + (want["vat"] if vat_cat == "Umsatzsteuer" else 0), 2), 2, note)
+                self.assertAlmostEqual(sum(((y.get("positions") or {}).get("Zinsen") or {}).get("amount", 0.0) for y in ys), round(want["capital"], 2), 2, note)
 
 class SavingByRecipient(Reconciles):
     """Saving that arrives as a booking on none of your accounts (a depot kept by balances): the account per recipient you

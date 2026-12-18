@@ -25,7 +25,7 @@ from datetime import date
 from typing import Callable, Dict, List, Optional, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, foreign_currency, property_branch, property_part, recognised_position, _is_cost
+from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, foreign_currency, position_of, property_branch, property_part, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 
@@ -194,6 +194,9 @@ def _position_for(path: str, mapping: Dict[str, str]) -> str:
 
 RENTAL_ASIDE = ("buy", "deposit", "repayment", "partners")      # (report.property_part: no income or expense of letting it)
 TAX_NOT_INTEREST = ("vorfälligkeit", "vorfaelligkeit")
+# what a partnership that only manages its assets books for itself and is no income of letting nor an expense of it (area_rental):
+# interest it earns, money of its partners, investments and loans, transfers
+AREA_NOT_RENTAL = ("capital_income", "partners", "saving", "repayment", "loan_interest", "transfer", "ignore")
 
 
 def _partner_money(path: str) -> bool:
@@ -346,13 +349,18 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         return (parts[1] if len(parts) >= 3 else "(allgemein)", parts[-1] if len(parts) >= 2 else tr("tax_ohne_art"),
                 property_part(path, True, amount > 0) if len(parts) >= 2 else "")
 
-    def area_vat(path: str, amount: float, kind: str) -> Optional[Tuple[str, str, str]]:
-        """VAT kept for a whole partnership that only manages its assets (not below one property): it owes VAT only on what it
-        lets -- with the option to tax, the VAT received with the rent is income of letting, the VAT paid an expense of it, of
-        no single property ("(allgemein)")."""
-        if kind == "asset_partnership" and recognised_position(path, amount > 0, True, kind) == "vat":
-            return "(allgemein)", path.split(" / ")[-1], "vat"
-        return None
+    def area_rental(path: str, amount: float, kind: str) -> Optional[Tuple[str, str, str]]:
+        """What a partnership that only manages its assets books for itself as a whole, not below one property: it earns from
+        letting alone, so with the option to tax the VAT received with the rent is income of letting and the VAT paid an
+        expense of it, and tax advice, bank fees, its founding are expenses of letting -- of no single property ("(allgemein)").
+        Not interest it earns (capital income), money of its partners (their own taxes too), investments, loans, transfers --
+        by the category's position as the cash flow has it (your choice first), from its sum in the year."""
+        if kind != "asset_partnership" or not path:
+            return None
+        pos = position_of(path, config, {path: amount}, True, kind)[0]
+        if pos in AREA_NOT_RENTAL:
+            return None
+        return "(allgemein)", path.split(" / ")[-1], "vat" if pos == "vat" else ""
     from report import transfer_check
     transfer_cat = transfer_check(config)          # the same transfer categories as the cash flow (your positions first)
     # (an early repayment charge is no interest here: paid on selling the property it is a cost of the sale, no expense of
@@ -420,6 +428,10 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             objekte: Dict[str, dict] = {}
             schuldzinsen: Dict[str, float] = defaultdict(float)
             counted: List[int] = []                          # the payments that count for the tax (their receipts: the tax page's)
+            sums: Dict[str, float] = defaultdict(float)       # each category's sum in the year: where it counts (area_rental)
+            for t, what, path in by_year.get(y, ()):
+                if what == "cat":
+                    sums[path] += t.amount
             for t, what, path in by_year.get(y, ()):
                 if e["kind"] != "private" or what == "interest" or (what == "cat" and (path.split(" / ")[0].lower() == verm
                                                                                        or _position_for(path, pos_map) not in no_tax)):
@@ -437,7 +449,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 # deposit is owed back; a loan's repayment and the partners' money are neither) -- shown as a position of their
                 # own, in no sum of income or expenses. Its VAT counts (with the option to tax: the VAT received is income, the
                 # VAT paid to the tax office an expense), as interest booked by category does.
-                r = r or area_vat(path, t.amount, e["kind"])
+                r = r or area_rental(path, sums[path], e["kind"])
                 if r and r[2] in RENTAL_ASIDE:
                     aside.add(path)
                 elif r:
@@ -482,7 +494,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             for path, v in cats.items():
                 if path in aside:
                     pos = tr("tax_pos_anschaffung")
-                elif rental(path, v["amount"]) or area_vat(path, v["amount"], e["kind"]):
+                elif rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
                     pos = "Anlage V (Vermietung)"
                 else:
                     pos = _position_for(path, pos_map) if e["kind"] == "private" else path.split(" / ")[0]

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.250 (2026-12-18 18:44)
+- Steuer: vermögensverwaltende GbR – Steuerberater, Gründung, Kontoführung außerhalb der Äste als Vermietung (allgemein)
+- Konten & Regeln: Empfohlene Kategorien – je Immobilie ein Ast, GbR-weites außerhalb, Finanzierungskosten der Grundschuld
+
 ## 3.18.249 (2026-12-18 18:11)
 - Steuer: Umsatzsteuer-Voranmeldung je Monat oder Quartal mit Werten je ELSTER-Kennzahl zum Kopieren, Frist und Stand
 - Konten & Regeln: Voranmeldung je Bereich und Umsatzsteuer je Kategorie (Einnahme/Ausgabe, Satz)

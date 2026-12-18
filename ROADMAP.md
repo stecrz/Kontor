@@ -1752,7 +1752,22 @@ anhängen – nie löschen.
   (der Bereich steht schon im Konto, gleiche Zwecke hätten je Bereich andere Namen) und Umsatzsteuer nach Mietanteil aufteilen
   (geschätzt, und die Erklärung kennt keine Objekte). (umgesetzt in 3.18.247)
 
+- **Immobilien und GbR: wenig Aufwand, empfohlene Kategorien endgültig** (Nutzer, 2026-12-18 – zwei GbR mit je zwei
+  Immobilien auf einem Konto, eine mit Umsatzsteuer, Bank- und Verkäuferdarlehen, dazu eine private Immobilie: „Welche
+  Kategorisierungen mache ich oder mache ich das stattdessen unter Investitionen? … dass man möglichst wenig Aufwand hat und es
+  trotzdem gut funktioniert“): Investitionen ersetzen die Kategorien nicht – die Seite sagt, welcher Ast, welches Konto und
+  welche Darlehen zu welcher Immobilie gehören; welche Zahlung zu welcher Immobilie gehört, sagt bei einem gemeinsamen Konto nur die
+  Kategorie (Kontor rät nicht). Minimum je Immobilie: der Ast mit Miete und Kosten; Kauf und Nebenkosten, sobald über die
+  Konten gezahlt; Darlehen als Konten (sonst Zinsen/Tilgung darunter); Notar und Grundbuch der Grundschuld unter „… ›
+  Finanzierungskosten“ (wie Zinsen, steuerlich sofort Werbungskosten). Je GbR außerhalb der Äste: Umsatzsteuer, Beratung &
+  Gebühren (Steuerberater, Gründung, Kontoführung), Gesellschafter. Was eine vermögensverwaltende GbR außerhalb der Äste bucht,
+  zählt in der Steuer als Vermietung „(allgemein)“ (bisher nur ihre Umsatzsteuer; Steuerberater, Gründung, Kontoführung standen
+  außerhalb der Vermietung) – nicht ihre Zinserträge, nicht das Geld der Gesellschafter. (umgesetzt in 3.18.250)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Hausgeld: Zuführung zur Erhaltungsrücklage** – steuerlich erst Werbungskosten, wenn die WEG sie ausgibt (laut
+  Jahresabrechnung), nicht bei Zahlung; die Steuerübersicht zieht heute das ganze Hausgeld ab. Empfehlung: je Objekt und Jahr ein
+  Feld „davon Rücklage, abzüglich verwendet“ aus der Hausgeldabrechnung (wie das AfA-Feld), statt die Zahlung aufzuteilen.
 - **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
   Kalkulation rechnet netto, das Ist ist brutto, solange die Umsatzsteuer der ganzen GbR keiner Immobilie gehört; Empfehlung:
   Ist netto aus der Zeile Umsatzsteuer, wo sie zugeordnet ist, sonst Hinweis. (2) Vorfälligkeitsentschädigung bei einer
