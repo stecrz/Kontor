@@ -6523,7 +6523,7 @@ function vSteuer() {
   const turn = steuerTurn(ent);
   if (turn.length) {
     const todo = turn.filter(r => r.year == null).length;
-    h += `<h2>${t('st10_titel')}${todo ? ` <span class="pill warn">${tn('st10_n_offen', todo)}</span>` : ''} ${hq('steuer_jahreswechsel')}</h2>`
+    h += `<h2 data-ex="tax.turn">${t('st10_titel')}${todo ? ` <span class="pill warn">${tn('st10_n_offen', todo)}</span>` : ''} ${hq('steuer_jahreswechsel')}</h2>`
       + (todo ? `<div class="actions"><button id="st10-all" class="secondary small" title="${esc(t('st10_alle_tip'))}">${t('st10_alle')}</button></div>` : '')
       + `<div class="wrap auto" data-ex="tax.turn"><table class="plain st10-t"><thead><tr><th class="st10-d">${t('datum')}</th><th>${t('st10_zahlung')}</th><th class="num">${t('betrag')}</th><th>${t('st10_jahr')}</th></tr></thead><tbody>`
       + turn.map(r => {

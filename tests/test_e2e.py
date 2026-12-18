@@ -16574,7 +16574,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.input_value("#st-jahr"), "2026")
                 income = lambda: pg.evaluate("S.DATA.tax.entities.find(e => e.uuid === S.steuerEnt).years['2026'].properties_list.Parkweg.kinds.Mieteinnahmen")
                 self.assertEqual(income(), 10 * 9500.0)          # Feb-Nov 2026: the rent of 30.12. counts in 2025 until chosen
-                row = pg.eval_on_selector_all('[data-ex="tax.turn"] tbody tr', "rs => rs.map(r => [r.cells[0].innerText, r.cells[1].querySelector('span').innerText, r.cells[1].querySelector('.small').innerText, r.cells[2].innerText])")
+                row = pg.eval_on_selector_all('.wrap[data-ex="tax.turn"] tbody tr', "rs => rs.map(r => [r.cells[0].innerText, r.cells[1].querySelector('span').innerText, r.cells[1].querySelector('.small').innerText, r.cells[2].innerText])")
                 self.assertEqual(row, [["30.12.2025", "Mieter", "Vermietung › Parkweg › Mieteinnahmen · Zweite Zahlung im Dezember, keine im Januar", "9.500,00"]])
                 self.assertEqual(pg.eval_on_selector_all("select.st10 option", "os => os.map(o => o.textContent)"),
                                  ["Vorschlag 2026", "2025", "2026", "2025, auch künftig", "2026, auch künftig"])
@@ -16603,7 +16603,7 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 ph.goto(url); self._sign_in(ph)
                 ph.evaluate("location.hash = '#tax'"); ph.wait_for_selector("#st-ent"); quiet(ph)
                 ph.select_option("#st-ent", label="Alpha GbR (vermögensverwaltend, Anteil 40 %)"); ph.wait_for_selector("select.st10"); quiet(ph)
-                got = ph.evaluate("""(() => { const t = document.querySelector('[data-ex="tax.turn"]'), r = t.getBoundingClientRect(), tr = t.querySelector('tbody tr');
+                got = ph.evaluate("""(() => { const t = document.querySelector('.wrap[data-ex="tax.turn"]'), r = t.getBoundingClientRect(), tr = t.querySelector('tbody tr');
                     const inside = el => { const q = el.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; };
                     return [t.scrollWidth <= t.clientWidth + 1, inside(tr.cells[2]), inside(tr.querySelector('select')), tr.cells[1].querySelector('.small').innerText.startsWith('30.12.2025 · '), getComputedStyle(tr.cells[0]).display]; })()""")
                 self.assertEqual(got, [True, True, True, True, "none"])
@@ -17654,7 +17654,7 @@ class BrowserWizardTest(unittest.TestCase):
                 self.assertFalse(pg.evaluate("[...document.querySelectorAll('#bereiche .item')].find(i => i.querySelector('.b-name').value === 'Alpha GbR').querySelector('.b-anteil-row').classList.contains('hidden')"))
                 # "Speichern und weiter": speichert, wartet mit Ladeanzeige auf die Auswertung, dann erst Positionen & Verlauf
                 pg.click("button[data-savenext='#accounts']")
-                pg.wait_for_selector(".busy-ov", timeout=5000)
+                pg.wait_for_selector(".busy-ov", timeout=30000)        # (after the save: on a busy machine that alone took over 5 s)
                 pg.wait_for_selector("#save-konten", timeout=30000)
                 self.assertIsNone(pg.query_selector(".busy-ov"))
                 self.assertFalse(self.__class__ is None or app.bericht_status()["running"])

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.240 (2026-12-18 15:36)
+- Entwicklung: Tests auf GitHub wieder grün
+
 ## 3.18.239 (2026-12-18 15:22)
 - KI-Assistent: wieder geöffnete Unterhaltungen nennen bei den Gedanken wieder ihre Token
 - KI-Assistent: Tokenzahl während der Antwort genau (zusammen abgeholte Token zählten nur einmal)
