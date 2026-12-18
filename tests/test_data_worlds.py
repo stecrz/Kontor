@@ -507,8 +507,8 @@ def check_investment_links(t, run):
 
 def check_after_tax(t, run):
     """A property with an active calculation has its account after tax: each year's tax is its result in the tax overview (its
-    area, its object: the category's part below the rental one) at the calculation's rate, a loss saving tax; the result after
-    it the result plus the tax, the return after tax unknown where the result is. Without a rate, none of it."""
+    area, its object: the last level of its linked branch, wherever that stands) at the calculation's rate, a loss saving tax; the
+    result after it the result plus the tax, the return after tax unknown where the result is. Without a rate, none of it."""
     from model import norm_cat
     d = run.app.dataset()
     tax = d.get("tax") or {}
@@ -518,17 +518,17 @@ def check_after_tax(t, run):
             t.assertNotIn("tax", x, x["name"])
             continue
         im = next(p for p in run.app.config.get("real_estate") or [] if p.get("id") == x["property"])
-        parts = norm_cat(str(im.get("category") or "")).split(" / ")
+        obj = norm_cat(str(im.get("category") or "")).split(" / ")[-1]
         rate = calc.get(x["property"])
-        if rate is None or len(parts) < 2 or parts[0].casefold() != str(tax.get("rental_category") or "").casefold():
+        ent = next((e for e in tax.get("entities") or [] if str(e["uuid"]) == x["area"]), None)
+        if rate is None or not obj or ent is None:
             t.assertNotIn("tax", x, x["name"])
             continue
         t.assertTrue(0 <= rate <= 1, rate)
-        ent = next(e for e in tax["entities"] if str(e["uuid"]) == x["area"])
         first = (x.get("first") or "")[:4]
         want = {}
         for y, yd in ent["years"].items():
-            o = (yd.get("properties_list") or {}).get(parts[1])
+            o = (yd.get("properties_list") or {}).get(obj)
             v = round(-o["result"] * rate, 2) if o else 0.0
             if abs(v) >= 0.005 and y in x["years"] and not (first and y < first):
                 want[y] = v

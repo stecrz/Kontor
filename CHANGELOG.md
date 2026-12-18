@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.247 (2026-12-18 17:27)
+- Investitionen: Immobilie wie ein Depot – Verkauf und Verkaufskosten als eigene Zeilen (nie Miete oder laufende Kosten), Vorfälligkeitsentschädigung als Zinsen
+- Investitionen: was eine Zahlung ist, nur aus den Ebenen unter dem verknüpften Ast – darüber frei (Name der GbR, Immobilien)
+- Investitionen: Umsatzsteuer als eigene Zeile; Umsatzsteuer der ganzen GbR als Hinweis unter jeder Immobilie mit Erträgen
+- Steuer: Vermietung aus dem verknüpften Ast, wo immer er steht; Verkauf und Tilgung weder Einnahme noch Ausgabe; verknüpfte Darlehen von selbst als Schuldzinsen
+- Konten & Regeln: Empfohlene Kategorien mit Verkaufskosten
+
 ## 3.18.246 (2026-12-18 17:00)
 - Entwicklung: Browser-Tests des Assistenten warten, bis er bereit ist
 

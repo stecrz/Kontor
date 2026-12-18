@@ -6635,7 +6635,8 @@ function invUnlinked() {
 const invHref = inv => '#properties/' + (inv.kind === 'property' ? inv.property : inv.id);
 // the payments, in the order of the account: [line, text, shown even when empty]
 const INV_LINES = [['price', 'inv_kaufpreis', 1], ['purchase_costs', 'inv_nebenkosten', 1], ['drawdown', 'inv_darlehen', 0], ['proceeds', 'inv_verkauf', 0],
-  ['income', 'inv_ertraege', 1], ['costs', 'inv_kosten', 1], ['interest', 'zinsen', 0], ['repayment', 'tilgung', 0]];
+  ['sale_costs', 'inv_verkaufskosten', 0], ['income', 'inv_ertraege', 1], ['costs', 'inv_kosten', 1], ['vat', 'inv_ust', 0], ['interest', 'zinsen', 0],
+  ['repayment', 'tilgung', 0]];
 const INV_UNKNOWN = {purchase: () => t('inv_u_purchase'), value: () => t('inv_u_value'), debt: () => t('inv_u_debt')};          // what is not known, and why
 const invNeg = v => (v == null ? null : -v);
 // a figure: what is not known says so (never a guess), nothing is a dash; `gain`: above zero green
@@ -6673,10 +6674,11 @@ function invAccount(inv) {
   const all = Object.keys(inv.years).sort(), ys = inv.first ? all.filter(y => y >= inv.first.slice(0, 4)) : all.slice(-1);
   const line = (label, total, per, cls, gain) => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${invNum(total, gain)}${ys.map(y => invNum(per(y), gain)).join('')}</tr>`;
   let h = `<div class="wrap auto" data-ex="properties.result"><table class="plain inv-table"><thead><tr><th>${hq('inv_rechnung')}</th><th class="num">${t('inv_gesamt')}</th>${ys.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>`;
+  const paid = r => r.replace('<tr', '<tr data-ex="properties.result.lines"');      // the payment rows: what each line holds
   for (const [key, text, always] of INV_LINES) {
     const l = inv.lines[key]; if (!always && !l.parts.length) continue;
-    h += line(t(text), l.total, y => l.years[y] || 0);
-    if (l.parts.length > 1 || l.parts.some(p => p.direct)) for (const p of l.parts) h += line(esc(CP(p.name)) + (p.direct ? ` <span class="muted">· ${t('inv_direkt')}</span>` : ''), p.total, y => p.years[y] || 0, 'ind1 small');
+    h += paid(line(t(text), l.total, y => l.years[y] || 0));
+    if (l.parts.length > 1 || l.parts.some(p => p.direct)) for (const p of l.parts) h += paid(line(esc(CP(p.name)) + (p.direct ? ` <span class="muted">· ${t('inv_direkt')}</span>` : ''), p.total, y => p.years[y] || 0, 'ind1 small'));
   }
   h += line(t('inv_eigenes_geld'), inv.own.total, y => inv.own.years[y] || 0, 'sub');
   h += line(t('wert'), inv.value, y => inv.years[y].value) + line(t('restschuld'), invNeg(inv.debt), y => invNeg(inv.years[y].debt)) + line(t('inv_eigenkapital'), inv.equity, y => inv.years[y].equity, 'sub');
@@ -6687,7 +6689,8 @@ function invAccount(inv) {
     + taxed(line(t('inv_ergebnis_nach_steuern'), inv.result_after_tax, y => inv.results_after_tax[y], 'sub', true));
   const one = (text, v) => `<tr><td>${t(text)}</td><td class="num">${v}</td>${ys.length ? `<td colspan="${ys.length}"></td>` : ''}</tr>`;
   h += one('inv_faktor', invTimes(inv.multiple)) + one('inv_rendite', invRate(inv.irr)) + (inv.tax ? taxed(one('inv_rendite_nach_steuern', invRate(inv.irr_after_tax))) : '') + '</tbody></table></div>';
-  return h + inv.unknown.map(k => `<div class="note">${INV_UNKNOWN[k]()}</div>`).join('');
+  return h + inv.unknown.map(k => `<div class="note">${INV_UNKNOWN[k]()}</div>`).join('')
+    + (inv.vat_open ? `<div class="note" data-ex="properties.result.vat">${esc(t('inv_ust_offen', F0(inv.vat_open)))}</div>` : '');
 }
 // what an investment counts beside what it names but cannot (gone from MoneyMoney, of another area, already counted elsewhere)
 const invSkipped = inv => (inv && inv.skipped || []).map(x => `<div class="note">${esc(t(`inv_nicht_gezaehlt_${x.why}`, x.name, x.by || ''))}</div>`).join('');
@@ -9106,6 +9109,7 @@ const KB_TREE = [['work_income', 'einnahmen', ['work_income'], 'p', 0, 'e'], ['r
   ['advances', 'ausgaben', ['advances'], '', 0, 'e'],
   ['inv', 'kb_g_inv', ['inv'], '', 0, 'n'], ['inv_income', 'kb_g_inv', ['inv_income'], '', 1, 'e'], ['inv_costs', 'kb_g_inv', ['inv_costs'], '', 1, 'e'],
   ['inv_price', 'kb_g_inv', ['inv_price'], '', 1, 'n'], ['inv_buy_costs', 'kb_g_inv', ['inv_buy_costs'], '', 1, 'n'],
+  ['inv_sale_costs', 'kb_g_inv', ['inv_sale_costs'], '', 1, 'n'],
   ['inv_interest', 'kb_g_inv', ['inv_interest'], '', 1, 'n'], ['inv_repayment', 'kb_g_inv', ['inv_repayment'], '', 1, 'n'],
   ['saving', 'sek_investitionen', ['saving'], '', 0, 'n'], ['capital_income', 'sek_investitionen', ['capital_income'], '', 0, 'e'],
   ['loans', 'finanzierung', [], ''], ['repayment', 'finanzierung', ['repayment'], '', 1, 'n'], ['loan_interest', 'finanzierung', ['loan_interest'], '', 1, 'n'],
@@ -9118,8 +9122,10 @@ function kbInv(r) {
   if (r.eff === 'repayment') return 'inv_repayment';
   if (r.eff === 'loan_interest') return 'inv_interest';
   if (r.buy === 'costs') return 'inv_buy_costs';
-  if (r.buy === 'price' || r.buy === 'improvement' || r.eff === 'saving') return 'inv_price';      // (building work that raises its value: invested like the price)
-  if (['partners', 'ignore', 'transfer'].includes(r.eff)) return r.eff;
+  if (r.buy === 'sale_costs') return 'inv_sale_costs';
+  // (building work that raises its value: invested like the price; its sale: the price the other way round)
+  if (['price', 'improvement', 'sale'].includes(r.buy) || r.eff === 'saving') return 'inv_price';
+  if (['partners', 'ignore', 'transfer', 'vat'].includes(r.eff)) return r.eff;
   return r.side === 'in' ? 'inv_income' : 'inv_costs';
 }
 const KB_SAME_TIP = ['mobility', 'insurance', 'health', 'leisure', 'taxes'];      // one reason for these (kb_more_tip)

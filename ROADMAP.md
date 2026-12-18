@@ -1707,7 +1707,38 @@ anhängen – nie löschen.
   rechten Rand, der die Optionen öffnet). Außerdem verschwanden beim Tippen Buchstaben, wenn die Liste zum Text davor gerade lud:
   der neue Text wird nie ersetzt – gesucht wird dann etwas später, die laufende Suche verworfen. (Tippen umgesetzt in 3.18.245)
 
+- **Anlage wie ein Depot: ein Gerüst für jede Anlage** (Nutzer, 2026-12-18 – ein Verkauf mit Gewinn unter „Objekt › Kaufpreis“
+  zählte als Miete, Verkaufskosten als laufende Kosten: „Letztlich ist eine Immobilie – ob in GbR oder privat – wie ein Depot …
+  am Ende hat dieses Konto den Wert des Verkaufspreises (vor Steuern!)“; die umsatzsteueroptierende GbR bekommt die Miete brutto
+  und zahlt monatlich Umsatzsteuer; „in einer GbR können auch mehrere Immobilien hängen … GbR als Kategorie oder Immobilien oder
+  beides“; „Es soll nicht nur für meine wenigen Fälle funktionieren … ein konzeptionell passendes Gerüst“): Jede Zahlung hat drei
+  Achsen – der **Bereich** kommt aus dem Konto (nie aus der Kategorie), die **Anlage** aus dem auf ihrer Seite verknüpften Ast,
+  ihrem Konto, ihren Darlehen und Zielkonten, die **Art** nur aus den Ebenen unter diesem Ast (die Ebenen darüber sind frei: Name
+  der GbR, „Immobilien“, „Vermietung“). Arten und wo sie zählen, gleich in Cashflow, Investitionen, Steuer und Soll/Ist: Kauf,
+  Kaufnebenkosten, Modernisierung, Verkauf, Verkaufskosten – Investition, unabhängig vom Vorzeichen (am Namen auch eine Ebene
+  tiefer: „… › Verkauf › Makler“ sind Verkaufskosten, „… › Kauf › Notar“ Kaufnebenkosten, „Makler“ allein bleibt Objektkosten);
+  Erträge und Kosten (unbekannte Namen am Vorzeichen); Umsatzsteuer (eigene Zeile); Zinsen samt Vorfälligkeitsentschädigung,
+  Tilgung, Aufnahme; Kaution; Einlagen und Entnahmen; Wertanpassungen im Konto der Anlage sind Wertänderung. Eine für den Ast
+  gewählte Position bestimmt Erträge und Kosten, nicht die Arten darunter. Das Ergebnis steht vor Einkommensteuer (die gehört dem
+  Anleger, nicht der Anlage; die gerechnete Steuer aus 3.18.238 steht getrennt darunter). GbR: keine eigene Ebene nötig – je
+  Immobilie ein Ast, darüber gern der Name der GbR; was die ganze GbR betrifft (Umsatzsteuer, Steuerberater, Entnahmen), eine
+  gewöhnliche Kategorie außerhalb der Äste. Umsatzsteuer ist durchlaufend und wird je Unternehmer erklärt: Kontor teilt sie nie
+  geschätzt auf, sondern nennt unter jeder Anlage mit Erträgen, was keiner zugeordnet ist; gehört sie zu einer, nimmt der Nutzer
+  ihre Kategorie dort dazu. Steuer: jede verknüpfte Immobilie, wo immer ihr Ast steht (bisher nur unter „Vermietung“), benannt
+  nach seiner letzten Ebene – das überholt „ohne Kategorie unter der Vermietungskategorie keine Zeile“ aus 3.18.238; Tilgung,
+  Kauf, Verkauf, Kaution neben Einnahmen und Ausgaben; Umsatzsteuer einer vermögensverwaltenden GbR außerhalb der Äste als
+  Vermietung „(allgemein)“; die bei der Immobilie verknüpften Darlehen zählen von selbst als ihre Schuldzinsen, die
+  Vorfälligkeitsentschädigung nicht (bei einem Verkauf Veräußerungskosten). Abgelehnt: eine Kategorie je GbR als Pflichtebene
+  (der Bereich steht schon im Konto, gleiche Zwecke hätten je Bereich andere Namen) und Umsatzsteuer nach Mietanteil aufteilen
+  (geschätzt, und die Erklärung kennt keine Objekte). (umgesetzt in 3.18.247)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- **Anlage wie ein Depot – Reste** (aus dem Gerüst oben): (1) Soll/Ist einer umsatzsteuerpflichtigen Immobilie – die
+  Kalkulation rechnet netto, das Ist ist brutto, solange die Umsatzsteuer der ganzen GbR keiner Immobilie gehört; Empfehlung:
+  Ist netto aus der Zeile Umsatzsteuer, wo sie zugeordnet ist, sonst Hinweis. (2) Vorfälligkeitsentschädigung bei einer
+  Umschuldung (die Immobilie bleibt vermietet): dann Werbungskosten; heute nie Schuldzinsen – Empfehlung: Wahl je Buchung wie
+  beim Jahreswechsel. (3) Erträge unter dem Ast, die am Namen Kapitalerträge wären (Zinsen auf die Instandhaltungsrücklage),
+  zählen als Miete der Immobilie; Empfehlung: so lassen (gehören zur Anlage) oder als eigene Zeile.
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).
   Ohne Verlust: Gelesenes nicht neu lesen (die Abfrage „was merken?“ und „Kurz erklären“ verdrängen heute den einzigen Platz in
   llama.cpp), unter der Antwort zeigen, wie viel neu eingelesen wurde (umgesetzt in 3.18.147), schneller schreiben durch Vorausraten (llama.cpp

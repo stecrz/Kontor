@@ -56,25 +56,33 @@ one the reader failed on again on another day, at most three times; only the pro
 every proposed date at once (not where one was entered meanwhile).
 
 ## tax.rental — Vermietung je Objekt
-One column per rental object, found only from category names "<rental category> \ <object> \ <kind>" (e.g. Vermietung \
-Musterstraße \ Mieteinnahmen; the rental category is set under Konten & Regeln → Steuer); a category with only two levels counts
-for "(allgemein)", loan interest that fits no object for "(Darlehen ohne Objekt)" – a column only beside real objects and without an
-AfA field (interest of a loan alone is no rental: without any object the table is not shown, the interest stands in the card
-Schuldzinsen; then one line says so). Rows, each the year's sum per object, the parts above their sum: the indented
-kinds that brought money in (e.g. Mieteinnahmen), then "Einnahmen" = their sum (the kinds with a positive total); the indented kinds that cost (e.g.
-Hausgeld, red), then "Werbungskosten (ohne Zinsen/AfA)" = their sum (the kinds with a negative total). Categories named as the property's price or purchase costs ("… › Kaufpreis", "… › Kaufnebenkosten") or as building work that raises its value ("… › Modernisierung", "… › Anbau", "… › Umbau") are left out: acquisition and production costs are written off (AfA), not deducted. "Schuldzinsen <loan>" = interest and fees on that loan
-account (assigned to an object under Konten & Regeln → Steuer, or to the only object automatically). "AfA (manuell)" = the year's
-depreciation as a positive amount: the value entered here for this year (in the field), else the depreciation of the object's active
-calculation under Immobilien (matched by the last part of its rental category, else its name; grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +
-Schuldzinsen − AfA (green surplus, red loss; 0,00 grey – also in the two sum rows above). "davon Anteil N %" (companies only) = Ergebnis × the user's share in the company, coloured as the Ergebnis.
+One column per rental object: each property's category as linked on its page (the object is its last level, e.g. "Parkweg" for
+"Muster GbR \ Parkweg"; the levels above it are free) with its further categories named there, the kind the category's last
+level; without a linked category, by the names "<rental category> \ <object> \ <kind>" (the rental category is set under Konten &
+Regeln → Steuer), a category with only two levels counting for "(allgemein)". In a partnership that only manages its assets,
+VAT kept for the whole area (not below a property) counts under "(allgemein)" as kind Umsatzsteuer: with the option to tax, VAT
+received with the rent is income, VAT paid an expense. Loan interest that fits no object: "(Darlehen ohne Objekt)" – a column
+only beside real objects and without an AfA field (without any object the table is not shown, the interest stands in the card
+Schuldzinsen; one line says so). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
+Mieteinnahmen), then "Einnahmen" = their sum; the indented kinds that cost (e.g. Hausgeld, red), then "Werbungskosten (ohne
+Zinsen/AfA)" = their sum. Left out, read from the levels below the branch as in the cash flow: the property's price, purchase
+costs, sale and selling costs and building work that raises its value (written off by AfA, not deducted; a sale is no income
+from letting), a deposit, a loan's repayment and money of the partners – all in the position "Vermietung: Kauf, Verkauf,
+Modernisierung, Kaution, Tilgung". "Schuldzinsen <loan>" = interest and fees on that loan account (assigned to an object under
+Konten & Regeln → Steuer, else to the property whose loan it is on its page, else to the only object; an early repayment charge
+is no interest here: paid on a sale it is a cost of selling). "AfA (manuell)" = the year's depreciation as a positive amount: the
+value entered here (in the field), else the depreciation of the object's active calculation (matched by the last part of its
+category, else its name; grey in the empty field), else 0. "Ergebnis (Überschuss / Verlust)" = Einnahmen + Werbungskosten +
+Schuldzinsen − AfA (green surplus, red loss; 0,00 grey). "davon Anteil N %" (companies only) = Ergebnis × the user's share.
 The figures follow an AfA typed in as soon as its field is left.
 
 ## tax.positions — Steuerpositionen / Oberkategorien
 Every category with booked transactions in the year, grouped. For the private entity "Steuerpositionen": the position the user
 assigned to the category (Konten & Regeln → Steuer), else one guessed from the name (e.g. Gehalt → Anlage N, Dividenden → Anlage
 KAP, Spenden → Sonderausgaben, Handwerker → § 35a, Wohnen → nicht abziehbar); rental categories always "Anlage V (Vermietung)" –
-except a property's price, building work that raises its value, purchase costs and deposit, which stand in a group of their own,
-"Vermietung: Kauf, Modernisierung und Kaution (weder Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
+except a property's price, purchase costs, sale, selling costs, building work that raises its value, a deposit, a repayment and
+money of the partners, which stand in a group of their own, "Vermietung: Kauf, Verkauf, Modernisierung, Kaution, Tilgung (weder
+Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
 the rest "ohne Zuordnung". For a company "Oberkategorien": grouped by top-level category (the rental categories under the rental
 category's own name). Group rows: position name and its sum.
 Indented rows below: category (A › B; for a company without the top category its group row names), Betrag = its sum in the year, Umsätze = number of transactions. Groups alphabetical, categories by

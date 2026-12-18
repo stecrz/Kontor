@@ -46,33 +46,54 @@ takes it off the list.
 
 ## properties.result — Ergebnis einer Investition
 The account of one investment by calendar year (first column Gesamt = all years; years from its first payment on), whole €, money
-out negative. Every payment row is taken from the rows of the area's cash flow, so it agrees with it to the cent:
-- Kauf, Modernisierung, Einlagen: paid for it -- transfers into its account, a purchase category whose target it is (building
-  work that raises a property's value -- a modernisation, an extension, a conversion -- included), contributions to a
-  company of the user's own; plus what a loan paid to the seller directly ("direkt, nicht über dein Konto": booked on the loan
-  and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out).
-- Kaufnebenkosten: categories named as purchase costs (notary, land transfer tax …) below its branch or into its account.
-- Darlehen ausgezahlt: drawdowns of its loans (only shown if any). Verkauf und Entnahmen: money back out of its account.
-- Erträge: rent of the property / distributions and other income in categories below its branch. Laufende Kosten: expenses
-  there. Zinsen, Tilgung: of its loans (the loan accounts linked at the property, or categories below its branch).
-- A row with several sources lists them indented (the cash flow row or the category).
+out negative. The payment rows on top (properties.result.lines) are taken from the rows of the area's cash flow, so they agree
+with it to the cent; below them:
 - Eigenes Geld: the sum of all payment rows -- the user's own money in (−) or back (+).
 - Wert, Restschuld (negative), Eigenkapital = Wert − Restschuld: from the balance sheet, per year at the year's end (the current
   year: now). A loan without an account (only categories): what was taken up less what was repaid, if the drawdown is booked.
-- Ergebnis: Gesamt = Eigenkapital + Eigenes Geld (= change in value − purchase costs + income − costs − interest); per year =
-  change of the Eigenkapital in the year + that year's Eigenes Geld (the years add up to Gesamt).
-- Vervielfachung and Rendite p. a.: as in properties.investments; after tax: properties.result.tax.
+- Ergebnis: Gesamt = Eigenkapital + Eigenes Geld (= change in value − purchase and sale costs + income − costs − interest), before
+  income tax (that is the investor's, not the investment's; after tax: properties.result.tax); per year = change of the
+  Eigenkapital in the year + that year's Eigenes Geld (the years add up to Gesamt). Sold: its account at 0, the result is all
+  that came back.
+- Vervielfachung and Rendite p. a.: as in properties.investments.
 Notes below when something is "unbekannt" (never estimated): the purchase is not in the data -- no payment for it, or its
 account already held a value before the month of the first payment (bought earlier, topped up later): no Ergebnis,
 Vervielfachung, Rendite --, no account that shows its value, or repayments by category with the loan in no
 account. "Noch nichts zu zeigen": no payment and no value yet.
 
+### properties.result.lines — Zahlungen
+Each payment row of the account, like a depot's: what a category below the investment's branch is for follows from the levels
+below the branch only, never from those above it (the group it is kept in: the GbR's name, "Immobilien & Beteiligungen").
+- Kauf, Modernisierung, Einlagen: paid for it -- transfers into its account, a purchase category whose target it is (building
+  work that raises a property's value -- a modernisation, an extension, a conversion -- included), contributions to a
+  company of the user's own; plus what a loan paid to the seller directly ("direkt, nicht über dein Konto": booked on the loan
+  and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out).
+- Kaufnebenkosten: categories named as purchase costs (notary, land transfer tax …, or anything below "… › Kauf" naming a
+  cost: "Kauf › Notar") below its branch or into its account -- a refund there too.
+- Darlehen ausgezahlt: drawdowns of its loans (only shown if any). Verkauf und Entnahmen: money back out of its account -- the
+  price it was sold for ("… › Kaufpreis" money coming in, "… › Verkauf", "… › Verkaufserlös"), withdrawals.
+- Verkaufskosten (only shown if any): what selling it cost -- "… › Verkaufskosten", or money going out below "… › Verkauf"
+  ("Verkauf › Makler"). Like the purchase costs an investment, not a running cost.
+- Erträge: rent of the property / distributions and other income in categories below its branch (a name Kontor does not know:
+  by its sign). Laufende Kosten: expenses there. Umsatzsteuer (only shown if any): VAT paid to or refunded by the tax office in
+  categories below its branch or added to it on its page (properties.result.vat).
+- Zinsen, Tilgung: of its loans (the loan accounts linked at the property, or categories below its branch; an early repayment
+  charge booked in the loan account counts as interest).
+- A row with several sources lists them indented (the cash flow row or the category).
+
 ### properties.result.tax — Nach Steuern
-Only for a property with an active calculation and its category below the rental one. Steuer (gerechnet): per year its taxable
+Only for a property with an active calculation and a linked branch (its object under Steuer: the branch's last level). Steuer (gerechnet): per year its taxable
 result under Steuer (rent, costs, debt interest, AfA -- the result of its object there) × the calculation's tax rate (all partners:
 share × rate, summed); a loss above zero (tax saved), a gain below. Not the refund from the tax office (that mixes all income and
 years). Ergebnis nach Steuern = Ergebnis + Steuer, per year too; Rendite p. a. nach Steuern: the same IRR with each year's tax at
 the year's last month (as the calculation does).
+
+### properties.result.vat — Umsatzsteuer ohne Anlage
+Shown below the account of an investment with income when its area paid VAT to (or got it back from) the tax office in a
+category that no investment holds (one VAT return for the whole company): the amount, money out negative. The income above
+then still contains the VAT received with the rent, the VAT paid on is not deducted -- its result is too high by it. Kontor
+does not share it out (which property it was for, the bookings do not tell); adding the VAT category to the one investment it
+belongs to (above, Weitere Kategorien) counts it there as the line Umsatzsteuer.
 
 ## properties.list — Noch keine Investition
 The card shown when there is no investment yet: "Neue Investition" (top right) sets one up -- a property with its calculation,
@@ -203,10 +224,11 @@ per loan "<name> Zins", "<name> Tilgung" (incl. special), "<name> Saldo" = its b
 ## properties.target — Soll/Ist
 Each calendar year with a scenario year and transactions: Soll = active scenario, Ist = MoneyMoney (booked), Δ = Ist − Soll,
 whole €; green = better than planned (more rent, less cost or interest, less remaining debt), red = worse, plain = equal. Miete Ist = positive transactions of the rental category and below (service charge advances
-included; Soll excludes them). Kosten Soll = costs + reserve; Ist = negative transactions of that category (without the purchase: categories named as its
-price or purchase costs or as building work that raises its value, e.g. "… › Kaufpreis", "… › Kaufnebenkosten", "… ›
-Modernisierung", "… › Anbau", are an investment). Zinsen Ist = interest
-and fee bookings on the linked loan accounts. Restschuld Ist = what is owed on the linked loan accounts at 31 Dec (this year: today),
+included; Soll excludes them). Kosten Soll = costs + reserve; Ist = negative transactions of that category (without the purchase and sale: categories named as its
+price, purchase costs, sale or selling costs or as building work that raises its value, e.g. "… › Kaufpreis", "… › Kaufnebenkosten",
+"… › Verkauf", "… › Modernisierung", "… › Anbau", are an investment; nor its deposit, its loan's repayment, its VAT and money of
+its partners -- read below its category only, as in the cash flow). Zinsen Ist = interest and fee bookings on the linked loan
+accounts (an early repayment charge included), plus interest booked by category below the property's. Restschuld Ist = what is owed on the linked loan accounts at 31 Dec (this year: today),
 above zero like Soll; empty without linked loan accounts. This year is incomplete. Accounts kept in another currency than
 the euro are in none of the Ist figures (Kontor does not convert): their bookings are left out, and with a linked loan account
 of that kind Restschuld Ist is "–" (unknown); the note below the table names them.

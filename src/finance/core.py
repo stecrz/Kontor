@@ -25,7 +25,7 @@ import mm_categories
 import investments
 import realestate
 import categorize
-from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, purchase_kind, deposit_category, transfer_check
+from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store
@@ -1727,16 +1727,24 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
     is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (AHS)"): no rent, no cost
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)
-        miete = kosten = 0.0
+        miete = kosten = zins_cat = 0.0
         left: Set[str] = set()                          # accounts in another currency left out of this year
         if cat:
             for t in ledger.txs:
                 if not t.booked or t.booking_date.year != y:
                     continue
-                cl = norm_cat(t.category_path).lower()
+                full = norm_cat(t.category_path)
+                cl = full.lower()
                 if cl == cat or cl.startswith(cat + " / "):
-                    if purchase_kind(norm_cat(t.category_path), True) or deposit_category(norm_cat(t.category_path)):
-                        continue                         # price, purchase costs, building work that raises its value: an investment; a deposit: owed back -- no rent, no costs
+                    # (read below the property's category, as the cash flow: its purchase and sale -- an investment --, a deposit
+                    # owed back, its loan's repayment, its VAT and its partners' money are no rent and no costs; interest booked
+                    # by category is its interest)
+                    part = property_part(full, full[:len(cat)], t.amount > 0)
+                    if part == "interest" and t.account_uuid not in fx:
+                        zins_cat += t.amount
+                        continue
+                    if part:
+                        continue
                     if is_transfer(t.category_path):
                         continue                         # a transfer below the property's category ("Umbuchung (AHS)"): no rent, no costs either
                     if t.account_uuid in fx:
@@ -1746,7 +1754,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
                         miete += t.amount
                     else:
                         kosten += t.amount
-        zins = 0.0
+        zins = zins_cat
         rest = 0.0
         for ln, u in loans.items():
             if u in fx:
@@ -1915,7 +1923,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
 
     objekte = {norm_cat(str(im.get("category"))): str(im.get("name") or "") for im in config.get("real_estate") or []
                if isinstance(im, dict) and im.get("category")}
-    in_prop = lambda p: any(p == c or p.startswith(c + " / ") for c in objekte)
+    in_prop = lambda p: property_branch(p, objekte)          # (its branch: only the levels below it are read)
 
     def proposals(p: str) -> List[str]:
         if by_name(p):
@@ -1958,8 +1966,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     out = []
     for p in paths:
         sub = [q for q in count if q == p or q.startswith(p + " / ")]
-        hits = [c for c in objekte if p == c or p.startswith(c + " / ")]
-        obj = objekte[max(hits, key=len)] if hits else None
+        branch = in_prop(p)
+        obj = objekte[branch] if branch else None
         inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
         also: List[str] = []
         company = 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
@@ -1973,8 +1981,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
             prop = "transfer" if by_name(p) else propose_position(p, income, company, "", in_prop(p))     # (no area: no legal form)
         out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
                     "count_all": sum(count[q] for q in sub), "sum_12m": round(sum(year.get(q, 0.0) for q in sub), 2),
-                    "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, bool(hits))), "forms": forms_of(sub),
-                    "buy": purchase_kind(p, bool(hits)), "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
+                    "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, branch)), "forms": forms_of(sub),
+                    "buy": purchase_kind(p, branch), "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
                     "side": "in" if sum(ever.get(q, 0.0) for q in (sub if not count.get(p) else [p])) > 0 else "out",
                     "own": mine.get(p), "account": konto.get(p) or "", "property_name": obj,
                     "company": company, "group": p in folder})

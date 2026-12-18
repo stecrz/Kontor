@@ -6,6 +6,7 @@ import os
 import random
 import sys
 import unittest
+from unittest import mock
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -13,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 __import__("program")  # the program's parts on the path (src/<area>/), also when run alone
 
-from model import Ledger, accounts_from_export, tx_from_export   # noqa: E402
+from model import Ledger, accounts_from_export, norm_cat, tx_from_export   # noqa: E402
 import core                                                         # noqa: E402
 import report                                                       # noqa: E402
 import investments                                                  # noqa: E402
@@ -3010,10 +3011,19 @@ class Investments(Reconciles):
             self.assertGreater(p["irr_after_tax"], p["irr"])
             self.assertEqual(got({"p1": 0.0})["Parkweg"]["tax"], {"total": 0.0, "years": {}})
             self.assertEqual(got({"p1": 0.0})["Parkweg"]["irr_after_tax"], p["irr"])
-            for rates, conf in (({}, config), (None, config),
-                                ({"p1": 0.42}, dict(config, real_estate=[dict(config["real_estate"][0], category="Immobilien\\Parkweg")]))):
-                q = got(rates, conf)["Parkweg"]
+            for rates in ({}, None):
+                q = got(rates)["Parkweg"]
                 self.assertNotIn("tax", q); self.assertNotIn("irr_after_tax", q)
+            # its branch anywhere, not below the rental category (a group above it: the partnership's name): the same account
+            # after tax -- the overview reads the linked branch and names the object by its last level (the framework)
+            moved = [(i, k, d, a, dict(x, cat=x["cat"].replace("Vermietung\\", "Muster GbR\\Immobilien\\")) if "cat" in x else x)
+                     for i, k, d, a, x in self.TXS]
+            led3 = make_ledger(moved)
+            config3 = core.merged_config(dict({"balance": {"roles": roles}}, **dict(cfg, real_estate=[dict(cfg["real_estate"][0], category="Muster GbR\\Immobilien\\Parkweg")])))
+            dss3 = {str(b["id"]): report.build_dataset(led3, config3, {}, TODAY, b, roles) for b in areas}
+            q = {i["name"]: i for i in investments.build(led3, config3, dss3, areas, roles, taxmod.build_tax(led3, config3, TODAY, areas, roles), {"p1": 0.42})}["Parkweg"]
+            self.assertAccount(q)
+            self.assertEqual((q["tax"], q["result"], q["result_after_tax"]), (p["tax"], p["result"], p["result_after_tax"]))
             # a gain is taxed: the tax line below zero
             gain = dict(cfg, tax={"depreciation": {"Parkweg": {"2025": 0}}})
             config2 = core.merged_config(dict({"balance": {"roles": roles}}, **gain))
@@ -3270,6 +3280,350 @@ class Investments(Reconciles):
         self.assertIsNone(investments.irr([1000.0] + [0.0] * 12))                                    # nothing went in
         self.assertIsNone(investments.irr([]))
 
+
+class PropertyLikeADepot(Reconciles):
+    """A property -- private or in a partnership -- reckoned like a depot (the framework): the area comes from the account, the
+    investment from its linked branch, what a payment was only from the levels below that branch (the ones above are free).
+    Its account holds its worth (value changes booked there), at the sale the price before tax; purchase and sale with their
+    costs are investing whatever their sign, rent and running costs the property's, interest with the early repayment charge its
+    loan's, VAT a line of its own. All names and amounts are made up."""
+    MORE = {"haus": ("Haus Parkweg", "Privat", "real_estate", None, "offline"), "hdarl": ("Darlehen Parkweg", "Privat", "liabilities", "DE16", "bank")}
+    GBR = {"hpk": ("Haus Parkweg", "Muster GbR", "real_estate", None, "offline"), "hlh": ("Haus Lindenhof", "Muster GbR", "real_estate", None, "offline"),
+           "gd": ("Darlehen GbR", "Muster GbR", "liabilities", "DE22", "bank")}
+    # what the private property's account must show, to the cent: bought for 300.000 (25.000 costs), 200.000 of it borrowed,
+    # 50.000 and 70.000 written up, sold for 420.000 (15.000 costs), the loan paid off with a charge of 4.000
+    LIFE = {"price": -300000.0, "purchase_costs": -25000.0, "proceeds": 420000.0, "sale_costs": -15000.0, "income": 600.0, "costs": -250.0,
+            "vat": 0, "interest": -4500.0, "repayment": -200000.0, "drawdown": 200000.0}
+
+    @staticmethod
+    def life(root, sale="Verkauf", costs="Verkaufskosten", buy="Kaufpreis", buy_costs="Kaufnebenkosten"):
+        v = root + "\\Parkweg\\"
+        cfg = {"real_estate": [{"id": "p1", "name": "Parkweg", "area": "g-Privat", "category": root + "\\Parkweg", "property_account": "Haus Parkweg",
+                                "loan_accounts": {"Bank": "Darlehen Parkweg"}}]}
+        txs = [(1, "giro", date(2024, 1, 10), 500000.0, {"cat": "Gehalt"}),
+               (2, "giro", date(2024, 2, 1), -300000.0, {"cat": v + buy}), (3, "haus", date(2024, 2, 1), 300000.0, {}),
+               (4, "giro", date(2024, 2, 3), -25000.0, {"cat": v + buy_costs}),
+               (5, "hdarl", date(2024, 1, 25), -200000.0, {}), (6, "giro", date(2024, 1, 25), 200000.0, {"iban": "DE16"}),
+               (7, "giro", date(2024, 3, 1), 600.0, {"cat": v + "Miete"}), (8, "giro", date(2024, 3, 5), -250.0, {"cat": v + "Hausgeld"}),
+               (9, "giro", date(2024, 3, 30), -1000.0, {"iban": "DE16", "cat": "Umbuchung"}), (10, "hdarl", date(2024, 3, 30), 1000.0, {"iban": "DE11"}),
+               (11, "hdarl", date(2024, 3, 30), -500.0, {"purpose": "Zinsen"}),
+               (12, "haus", date(2024, 12, 31), 50000.0, {"purpose": "Wertanpassung"}), (13, "haus", date(2026, 3, 31), 70000.0, {"purpose": "Wertanpassung"}),
+               (14, "giro", date(2026, 4, 1), 420000.0, {"cat": v + sale, "name": "Käufer"}), (15, "haus", date(2026, 4, 1), -420000.0, {"purpose": "Verkauf"}),
+               (16, "giro", date(2026, 4, 3), -15000.0, {"cat": v + costs, "name": "Makler"}),
+               (17, "giro", date(2026, 4, 5), -199500.0, {"iban": "DE16", "cat": "Umbuchung"}), (18, "hdarl", date(2026, 4, 5), 199500.0, {"iban": "DE11"}),
+               (19, "hdarl", date(2026, 4, 5), -4000.0, {"purpose": "Vorfälligkeitsentschädigung"}),
+               (20, "giro", date(2026, 4, 6), -4000.0, {"iban": "DE16", "cat": "Umbuchung"}), (21, "hdarl", date(2026, 4, 6), 4000.0, {"iban": "DE11"})]
+        return cfg, txs
+
+    def assertLife(self, root, **names):
+        cfg, txs = self.life(root, **names)
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            data = build(txs, cfg)
+            inv, _ = invest(txs, cfg)
+        self.assertAddsUp(data)
+        p = inv["Parkweg"]
+        W.check_account(self, p, root)
+        self.assertEqual({k: p["lines"][k]["total"] for k in investments.CASH}, self.LIFE, (root, names))
+        # its worth at the end is nothing (sold), the debt paid off: the result is all it brought -- 120.000 written up, less
+        # 40.000 costs of buying and selling, 600 rent, 250 costs, 4.500 interest -- the same as the money that came back
+        self.assertEqual((p["value"], p["debt"], p["result"], p["own"]["total"]), (0.0, 0.0, 75850.0, 75850.0), (root, names))
+        r = rows(data["Privat"])
+        earned = {k: round(sum(z["amounts"].values()), 2) for k, z in r.items() if z.get("section") in ("income", "expenses") or k.startswith("Parkweg · ")}
+        self.assertEqual({k: v for k, v in earned.items() if k.startswith("Parkweg")}, {"Parkweg · Miete": 600.0, "Parkweg · Kosten": -250.0}, (root, names))
+        fin = rows(data["Privat"], "financing")
+        self.assertEqual(round(sum(fin["Darlehen Parkweg / Zinsen"]["amounts"].values()), 2), -4500.0)       # the charge is interest
+        inv_rows = rows(data["Privat"], "investing")
+        self.assertEqual(round(sum(inv_rows["Haus Parkweg"]["amounts"].values()), 2), 120000.0)               # bought and sold
+        self.assertEqual(round(sum(sum(z["amounts"].values()) for z in inv_rows.values()), 2), 80000.0)        # less 40.000 costs
+        return p
+
+    def test_a_private_property_from_purchase_to_sale(self):
+        """Bought, let, written up twice, sold with a gain, the loan paid off: the sale is never rent (it stood under "… ›
+        Kaufpreis" as rent above zero), its costs never running costs, the charge for paying the loan off early interest --
+        whatever the names below the branch and whatever stands above it."""
+        for root, names in (("Vermietung", dict(sale="Kaufpreis")), ("Vermietung", dict(costs="Verkauf\\Makler")),
+                            ("Muster GbR\\Immobilien", dict(sale="Verkaufserlös", costs="Verkauf\\Notar")),
+                            ("Immobilien & Beteiligungen", dict(costs="Verkaufsnebenkosten", buy_costs="Kauf\\Notar")),
+                            ("Objekte\\Zum Verkauf", dict(sale="Veräußerung")), ("Vermietung", dict(costs="Hausverkauf\\Makler"))):
+            with self.subTest(root=root, **names):
+                self.assertLife(root, **names)
+
+    def test_the_levels_above_the_branch_are_free(self):
+        """A group above the branch named like a kind of payment ("Verkauf", "Kauf", "Beteiligungen", "Zinsen") says nothing:
+        what a payment was comes from the levels below the branch alone; the branch itself is rent or costs by the sign."""
+        def where(path, amount, branch):
+            return report._words_position(path, amount > 0, False, "", branch)
+        for branch in ("Verkauf\\Parkweg", "Kauf 2024\\Parkweg", "Immobilien & Beteiligungen\\Parkweg", "Zinshaus\\Parkweg"):
+            b = norm_cat(branch)
+            self.assertEqual(where(b + " / Miete", 900.0, b), "rental", branch)
+            self.assertEqual(where(b + " / Hausgeld", -300.0, b), "property_costs", branch)
+            self.assertEqual(where(b, 900.0, b), "rental", branch)
+            self.assertEqual(where(b, -90.0, b), "property_costs", branch)
+            self.assertEqual(where(b + " / Kaufpreis", 1000.0, b), "saving", branch)              # a refund of the price: still investing
+            self.assertEqual(where(b + " / Verkauf", 420000.0, b), "saving", branch)
+            self.assertEqual(where(b + " / Verkauf / Makler", -15000.0, b), "saving", branch)
+            self.assertEqual(where(b + " / Umsatzsteuer", -171.0, b), "vat", branch)
+            self.assertEqual(where(b + " / Makler", -900.0, b), "property_costs", branch)         # letting it: no purchase
+            self.assertEqual((report.purchase_kind(b + " / Kauf / Makler", b), report.purchase_kind(b + " / Verkauf / Makler", b),
+                              report.purchase_kind(b + " / Verkauf", b), report.purchase_kind(b + " / Kaufpreis", b),
+                              report.purchase_kind(b + " / Miete", b), report.purchase_kind(b, b)),
+                             ("costs", "sale_costs", "sale", "price", "", ""), branch)
+        self.assertEqual((report.below("A / B / C", "A / B"), report.below("A / B", "A / B"), report.below("A / BC", "A / B")), ("C", "", None))
+        self.assertEqual(report.property_branch("A / B / C", ["A", "A / B", "X"]), "A / B")
+        self.assertEqual(report.property_branch("X / B", ["A / B"]), "")
+
+    def test_a_position_chosen_for_the_branch_leaves_the_kinds_below(self):
+        """Rent chosen for the property's branch (a choice for its income and costs): its price, sale, repayment and VAT below
+        it still count where they belong -- a choice at or above the branch never makes the purchase rent."""
+        cfg, txs = self.life("Vermietung", costs="Verkauf\\Makler")
+        cfg["cashflow"] = {"positions": {"Vermietung\\Parkweg": "rental", "Vermietung": "rental"}}
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            data = build(txs, cfg)
+            inv, _ = invest(txs, cfg)
+        self.assertAddsUp(data)
+        self.assertEqual({k: inv["Parkweg"]["lines"][k]["total"] for k in investments.CASH}, self.LIFE)
+
+    def gbr(self, linked):
+        """A partnership with two properties: Parkweg let with VAT (1.000 net + 190 VAT each month, 100 + 19 costs), Lindenhof
+        without (800 rent, 150 Hausgeld); one VAT return for both (171 a month); a loan for Parkweg."""
+        g = "Muster GbR\\"
+        cfg = {"areas": LegalForms.areas("asset_partnership"), "real_estate": [
+            dict({"id": "p1", "name": "Parkweg", "area": "m", "category": g + "Parkweg", "property_account": "Haus Parkweg",
+                  "loan_accounts": {"Bank": "Darlehen GbR"}}, **({"categories": ["Umsatzsteuer"]} if linked else {})),
+            {"id": "p2", "name": "Lindenhof", "area": "m", "category": g + "Lindenhof", "property_account": "Haus Lindenhof"}]}
+        txs = [(1, "kk", date(2025, 1, 2), 400000.0, {"name": "Gesellschafter", "cat": "Gesellschafter\\Einlagen"}),
+               (2, "kk", date(2025, 1, 10), -250000.0, {"cat": g + "Parkweg\\Kaufpreis"}), (3, "hpk", date(2025, 1, 10), 250000.0, {}),
+               (4, "kk", date(2025, 1, 12), -20000.0, {"cat": g + "Parkweg\\Kaufnebenkosten"}),
+               (5, "kk", date(2025, 1, 15), -100000.0, {"cat": g + "Lindenhof\\Kaufpreis"}), (6, "hlh", date(2025, 1, 15), 100000.0, {}),
+               (7, "gd", date(2025, 1, 9), -150000.0, {}), (8, "kk", date(2025, 1, 9), 150000.0, {"iban": "DE22"})]
+        i = 100
+        for m in range(2, 13):
+            txs += [(i, "kk", date(2025, m, 3), 1190.0, {"cat": g + "Parkweg\\Miete", "name": "Mieter Gewerbe"}),
+                    (i + 1, "kk", date(2025, m, 4), 800.0, {"cat": g + "Lindenhof\\Miete", "name": "Mieter Wohnung"}),
+                    (i + 2, "kk", date(2025, m, 5), -119.0, {"cat": g + "Parkweg\\Kosten\\Verwaltung"}),
+                    (i + 3, "kk", date(2025, m, 6), -150.0, {"cat": g + "Lindenhof\\Hausgeld"}),
+                    (i + 4, "kk", date(2025, m, 10), -171.0, {"cat": "Umsatzsteuer", "name": "Finanzamt", "purpose": "USt-Voranmeldung"}),
+                    (i + 5, "kk", date(2025, m, 28), -600.0, {"iban": "DE22", "cat": "Umbuchung"}), (i + 6, "gd", date(2025, m, 28), 600.0, {"iban": "DE21"}),
+                    (i + 7, "gd", date(2025, m, 28), -400.0, {"purpose": "Zinsen"})]
+            i += 10
+        return cfg, txs
+
+    def test_a_partnership_with_two_properties_and_one_vat_return(self):
+        """The VAT of the whole partnership is no property's: Kontor does not share it out (an estimate), it names it below every
+        property with income -- the income there still holds the VAT received. Added to the property it belongs to, it is a
+        line of that one's account, and the note is gone; every month adds up either way."""
+        day = date(2025, 12, 31)
+        for linked in (False, True):
+            cfg, txs = self.gbr(linked)
+            with mock.patch.dict(ACCOUNTS, self.GBR):
+                data = build(txs, cfg, today=day)
+                inv, _ = invest(txs, cfg, today=day)
+            self.assertAddsUp(data)
+            p, q = inv["Parkweg"], inv["Lindenhof"]
+            W.check_account(self, p); W.check_account(self, q)
+            lines = lambda x: {k: x["lines"][k]["total"] for k in investments.CASH if x["lines"][k]["total"]}
+            self.assertEqual(lines(q), {"price": -100000.0, "income": 8800.0, "costs": -1650.0})
+            want = {"price": -250000.0, "purchase_costs": -20000.0, "income": 13090.0, "costs": -1309.0, "interest": -4400.0,
+                    "repayment": -2200.0, "drawdown": 150000.0}
+            if linked:
+                self.assertEqual(lines(p), dict(want, vat=-1881.0))
+                self.assertEqual(p["result"], -14500.0)       # 11 x (1.000 - 100) net, less 20.000 costs and 4.400 interest: -14.500
+                self.assertNotIn("vat_open", p); self.assertNotIn("vat_open", q)
+            else:
+                self.assertEqual(lines(p), want)
+                self.assertEqual(p["result"], -12619.0)       # too high by the VAT not deducted
+                self.assertEqual((p["vat_open"], q["vat_open"]), (-1881.0, -1881.0))
+
+    def test_tax_reads_the_linked_branch(self):
+        """Steuer: a property is its linked branch wherever that stands, named by its last level; purchase, repayment and the
+        sale stand aside (no income, no expense), VAT received and paid is income and expense of letting (the partnership's
+        whole return: "(allgemein)", or the property's where added to it), the loans linked at the property are its debt
+        interest by themselves -- the charge for paying one off early is not (a cost of the sale)."""
+        import tax as taxmod
+        from i18n import tr
+        day = date(2025, 12, 31)
+        for linked in (False, True):
+            cfg, txs = self.gbr(linked)
+            with mock.patch.dict(ACCOUNTS, self.GBR):
+                led = make_ledger(txs)
+                roles = {k: v[2] for k, v in ACCOUNTS.items()}
+                config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+                e = next(x for x in taxmod.build_tax(led, config, day, core.bereiche_for(led, config), roles)["entities"] if x["name"] == "Muster GbR")
+            y = e["years"]["2025"]
+            objs = {k: (o["income_sum"], o["deductible_costs"], o["loan_interest"], o["result"]) for k, o in y["properties_list"].items()}
+            self.assertEqual(objs["Lindenhof"], (8800.0, -1650.0, 0, 7150.0))
+            if linked:
+                self.assertEqual(objs["Parkweg"], (13090.0, -3190.0, -4400.0, 5500.0))     # net: 11 x 900 - 4.400
+                self.assertNotIn("(allgemein)", objs)
+            else:
+                self.assertEqual((objs["Parkweg"], objs["(allgemein)"]), ((13090.0, -1309.0, -4400.0, 7381.0), (0, -1881.0, 0, -1881.0)))
+            pos = {k: v["amount"] for k, v in y["positions"].items()}
+            self.assertEqual((pos["Anlage V (Vermietung)"], pos[tr("tax_pos_anschaffung")]), (17050.0, -370000.0))
+        # the private property sold: the sale and its costs aside, the charge no debt interest, the repayment no expense
+        cfg, txs = self.life("Muster\\Immobilien", costs="Verkauf\\Makler")
+        with mock.patch.dict(ACCOUNTS, self.MORE):
+            led = make_ledger(txs)
+            roles = {k: v[2] for k, v in ACCOUNTS.items()}
+            config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+            e = next(x for x in taxmod.build_tax(led, config, TODAY, core.bereiche_for(led, config), roles)["entities"] if x["name"] == "Privat")
+        o24, y26 = e["years"]["2024"]["properties_list"]["Parkweg"], e["years"]["2026"]
+        self.assertEqual((o24["income_sum"], o24["deductible_costs"], o24["loan_interest"]), (600.0, -250.0, -500.0))
+        self.assertEqual(e["years"]["2024"]["positions"][tr("tax_pos_anschaffung")]["amount"], -325000.0)       # price and its costs
+        self.assertNotIn("Parkweg", y26.get("properties_list") or {})                   # the year of the sale: nothing to tax here
+        self.assertEqual(({k: v["amount"] for k, v in y26["positions"].items()}, y26["sum_income"], y26["sum_expenses"]),
+                         ({tr("tax_pos_anschaffung"): 405000.0}, 0, 0))                # the price less its costs, aside
+
+    def test_actuals_of_the_calculation_read_the_branch(self):
+        """Investitionen -> Soll/Ist of a property whose branch stands below the partnership's name: rent and costs from the
+        levels below it, the purchase, the sale and their costs left out, interest categorised below the branch is interest."""
+        g = "Muster GbR\\Immobilien\\Parkweg\\"
+        txs = [(1, "kk", date(2026, 1, 3), -100000.0, {"cat": g + "Kaufpreis"}), (2, "kk", date(2026, 1, 10), -12000.0, {"cat": g + "Kauf\\Notar"}),
+               (3, "kk", date(2026, 2, 3), -800.0, {"cat": g + "Hausgeld"}), (4, "kk", date(2026, 2, 5), 1500.0, {"cat": g + "Miete"}),
+               (5, "kk", date(2026, 3, 1), -300.0, {"cat": g + "Zinsen"}), (6, "kk", date(2026, 3, 1), -700.0, {"cat": g + "Tilgung"}),
+               (7, "kk", date(2026, 5, 1), 150000.0, {"cat": g + "Verkauf"}), (8, "kk", date(2026, 5, 2), -6000.0, {"cat": g + "Verkauf\\Makler"})]
+        led = make_ledger(txs)
+        roles = {k: v[2] for k, v in ACCOUNTS.items()}
+        im = {"id": "i1", "name": "Parkweg", "area": "g-Muster GbR", "category": g.rstrip("\\"),
+              "calcs": [{"id": "k", "active": True, "inputs": {"name": "Parkweg", "purchase_price": 100000, "transfer_date": "2026-01-01",
+                                                                "rent": {"net_rent_month": 1500}}}]}
+        config = core.merged_config({"balance": {"roles": roles}, "real_estate": [im], "companies": [{"area": "Muster GbR"}]})
+        year = core.immo_soll_ist(led, config, im, core.immo_results(config, TODAY)["i1"], roles, TODAY)[0]
+        self.assertEqual((year["year"], year["rent_actual"], year["costs_actual"], year["interest_actual"]), (2026, 1500.0, -800.0, -300.0))
+
+    def test_random_property_lives(self):
+        """Random lives of a property, private or in a partnership: bought (with costs, maybe a refund of them), let, written up
+        and down, maybe sold (with costs) and the loan paid off with a charge, random names below the branch and random groups
+        above it, VAT below the branch or for the whole partnership. Every month adds up, the account holds what was paid --
+        each line to the cent, whatever stands above the branch --, and the tax overview leaves purchase and sale aside."""
+        import tax as taxmod
+        from i18n import tr
+        tops = ("Vermietung", "Immobilien", "Muster GbR\\Immobilien", "Immobilien & Beteiligungen", "Verkauf", "Kauf 2023", "Objekte\\Zinshaus",
+                "Beteiligungen\\Wohnen", "Zinsen")
+        buys = ("Kaufpreis", "Kauf", "Erwerb", "Hauskauf", "Kauf\\Kaufpreis")
+        buy_costs = ("Kaufnebenkosten", "Kauf\\Notar", "Grunderwerbsteuer", "Kauf\\Makler", "Erwerbsnebenkosten", "Kaufnebenkosten\\Grundbuch")
+        sales = ("Verkauf", "Verkaufserlös", "Veräußerung", "Verkauf\\Kaufpreis", "Hausverkauf")
+        sale_costs = ("Verkaufskosten", "Verkauf\\Makler", "Verkaufsnebenkosten", "Veräußerungskosten", "Hausverkauf\\Notar", "Verkauf\\Gutachten")
+        rents = ("Miete", "Mieteinnahmen", "Erträge", "Kaltmiete")
+        costs = ("Hausgeld", "Kosten\\Verwaltung", "Grundsteuer", "Instandhaltung", "Makler", "Versicherung")
+        for seed in F.fuzz_seeds("Immobilie wie ein Depot"):
+            rnd = random.Random(seed)
+            gbr = rnd.random() < 0.5
+            bank, house, loan, iban, loan_iban = ("kk", "hpk", "gd", "DE21", "DE22") if gbr else ("giro", "haus", "hdarl", "DE11", "DE16")
+            area = "Muster GbR" if gbr else "Privat"
+            top = rnd.choice(tops)
+            v = top + "\\Parkweg\\"
+            names = dict(buy=rnd.choice(buys), buy_costs=rnd.choice(buy_costs), sale=rnd.choice(sales), sale_costs=rnd.choice(sale_costs))
+            if rnd.random() < 0.15:
+                names["sale"] = names["buy"]                          # the price back under the category it was paid from
+            vat_cat = rnd.choice([None, v + "Umsatzsteuer", "Umsatzsteuer"]) if gbr else None
+            txs, n, want = [], [0], defaultdict(float)
+
+            def add(key, day, amount, **extra):
+                n[0] += 1
+                txs.append((n[0], key, day, round(amount, 2), extra))
+            start = date(2023, 1, 1) + timedelta(days=rnd.randrange(540))
+            price, loan_amt = round(rnd.uniform(5e4, 9e5), 2), round(rnd.choice([0, rnd.uniform(1e4, 5e5)]), 2)
+            add(bank, start - timedelta(days=20), price * 1.2, cat="Gesellschafter\\Einlagen" if gbr else "Gehalt")
+            add(bank, start, -price, cat=v + names["buy"]); add(house, start, price)
+            want["price"] -= price
+            for _ in range(rnd.randint(1, 3)):
+                c = round(rnd.choice([-1, -1, -1, 1]) * rnd.uniform(10, 30000), 2)        # (now and then a refund)
+                add(bank, start + timedelta(days=rnd.randrange(1, 60)), c, cat=v + names["buy_costs"])
+                want["purchase_costs"] += c
+            debt = 0.0
+            if loan_amt:
+                add(loan, start - timedelta(days=3), -loan_amt); add(bank, start - timedelta(days=3), loan_amt, iban=loan_iban)
+                want["drawdown"] += loan_amt
+                debt = loan_amt
+            sold = rnd.random() < 0.6
+            end = TODAY - timedelta(days=rnd.randrange(5, 200)) if sold else TODAY
+            m, day, value = 0, start, price
+            while True:
+                m += 1
+                day = date(start.year + (start.month - 1 + m) // 12, (start.month - 1 + m) % 12 + 1, rnd.randint(1, 27))
+                if day >= end:
+                    break
+                r = round(rnd.uniform(300, 3000), 2)
+                add(bank, day, r, cat=v + rnd.choice(rents)); want["earned"] += r
+                if rnd.random() < 0.6:
+                    c = round(rnd.choice([-1, -1, -1, -1, 1]) * rnd.uniform(5, 900), 2)
+                    add(bank, day + timedelta(days=1), c, cat=v + rnd.choice(costs)); want["earned"] += c
+                if vat_cat and rnd.random() < 0.8:
+                    t = round(rnd.choice([-1, -1, -1, 1]) * rnd.uniform(1, 600), 2)
+                    add(bank, day + timedelta(days=2), t, cat=vat_cat, name="Finanzamt"); want["vat"] += t
+                if debt > 0.005:
+                    i = round(debt * rnd.uniform(0.001, 0.004), 2)
+                    rate = round(min(debt + i, rnd.uniform(i + 1, i + 3000)), 2)
+                    add(loan, day, -i, purpose="Zinsen"); want["interest"] -= i
+                    add(bank, day, -rate, iban=loan_iban, cat="Umbuchung"); add(loan, day, rate, iban=iban)
+                    want["paid"] -= rate
+                    debt = round(debt + i - rate, 2)
+                if rnd.random() < 0.08:
+                    w = round(rnd.uniform(-0.1, 0.15) * value, 2)
+                    add(house, day, w, purpose="Wertanpassung"); value = round(value + w, 2)
+            if sold:
+                s = round(rnd.uniform(0.5, 1.6) * price, 2)
+                add(house, end - timedelta(days=1), round(s - value, 2), purpose="Wertanpassung")
+                add(bank, end, s, cat=v + names["sale"], name="Käufer"); add(house, end, -s, purpose="Verkauf")
+                want["proceeds"] += s
+                for _ in range(rnd.randint(1, 2)):
+                    c = round(-rnd.uniform(100, 25000), 2)
+                    add(bank, end + timedelta(days=rnd.randrange(0, 4)), c, cat=v + names["sale_costs"]); want["sale_costs"] += c
+                if debt > 0.005:
+                    vfe = round(rnd.choice([0, rnd.uniform(100, 9000)]), 2)
+                    if vfe:
+                        add(loan, end, -vfe, purpose="Vorfälligkeitsentschädigung"); want["interest"] -= vfe; want["charge"] -= vfe
+                    pay = round(debt + vfe, 2)
+                    add(bank, end + timedelta(days=1), -pay, iban=loan_iban, cat="Umbuchung"); add(loan, end + timedelta(days=1), pay, iban=iban)
+                    want["paid"] -= pay
+                    debt = 0.0
+            cfg = {"real_estate": [dict({"id": "p1", "name": "Parkweg", "area": "m" if gbr else "g-Privat", "category": top + "\\Parkweg",
+                                         "property_account": "Haus Parkweg"},
+                                        **({"loan_accounts": {"Bank": "Darlehen GbR" if gbr else "Darlehen Parkweg"}} if loan_amt else {}))]}
+            if gbr:
+                cfg["areas"] = LegalForms.areas("asset_partnership")
+            more = dict(self.GBR if gbr else self.MORE)
+            with self.subTest(seed=seed), F.case(seed), mock.patch.dict(ACCOUNTS, more):
+                note = "seed %d: %s %s %s vat=%s sold=%s" % (seed, area, top, names, vat_cat, sold)
+                data = build(txs, cfg)
+                self.assertAddsUp({area: data[area]})
+                inv, _ = invest(txs, cfg)
+                p = inv["Parkweg"]
+                W.check_account(self, p, note)
+                got = {k: p["lines"][k]["total"] for k in investments.CASH}
+                for k in ("price", "purchase_costs", "proceeds", "sale_costs"):
+                    self.assertAlmostEqual(got[k], round(want[k], 2), 2, "%s %s" % (note, k))
+                self.assertAlmostEqual(got["income"] + got["costs"], round(want["earned"], 2), 2, note)     # the property's, never the sale
+                self.assertAlmostEqual(got["interest"], round(want["interest"], 2), 2, note)                # the charge with it
+                # the loan: what came from it less what went to it -- interest charged in a month before it is paid (the charge
+                # at a month's end, the loan paid off the next day) is a debt taken up then, repaid the month after
+                self.assertAlmostEqual(got["drawdown"] + got["repayment"] + got["interest"], round(want["drawdown"] + want["paid"], 2), 2, note)
+                self.assertGreaterEqual(round(got["drawdown"] - want["drawdown"], 2), 0, note)
+                if vat_cat and vat_cat.startswith(v):
+                    self.assertAlmostEqual(got["vat"], round(want["vat"], 2), 2, note)
+                    self.assertNotIn("vat_open", p, note)
+                else:
+                    self.assertEqual(got["vat"], 0, note)
+                    if round(want["vat"], 2) and (got["income"] or got["vat"]):
+                        self.assertAlmostEqual(p["vat_open"], round(want["vat"], 2), 2, note)
+                if sold:
+                    self.assertEqual((p["value"], p["debt"]), (0.0, 0.0), note)
+                    self.assertAlmostEqual(p["result"], p["own"]["total"], 2, note)                       # all it brought came back
+                else:
+                    self.assertAlmostEqual(p["value"], value, 2, note)
+                # the tax overview: purchase and sale with their costs aside, rent and costs the property's, the charge no interest
+                led = make_ledger(txs)
+                roles = {k: r[2] for k, r in ACCOUNTS.items()}
+                config = core.merged_config(dict({"balance": {"roles": roles}}, **cfg))
+                e = next(x for x in taxmod.build_tax(led, config, TODAY, core.bereiche_for(led, config), roles)["entities"] if x["name"] == area)
+                ys = e["years"].values()
+                aside = sum(((y.get("positions") or {}).get(tr("tax_pos_anschaffung")) or {}).get("amount", 0.0) for y in ys)
+                self.assertAlmostEqual(aside, round(want["price"] + want["purchase_costs"] + want["proceeds"] + want["sale_costs"], 2), 2, note)
+                objs = [(y.get("properties_list") or {}).get("Parkweg") or {} for y in ys]
+                earned = sum(o.get("income_sum", 0) + o.get("deductible_costs", 0) for o in objs)
+                self.assertAlmostEqual(earned, round(want["earned"] + (want["vat"] if vat_cat and vat_cat.startswith(v) else 0), 2), 2, note)
+                if loan_amt:
+                    self.assertAlmostEqual(sum(o.get("loan_interest", 0) for o in objs), round(want["interest"] - want["charge"], 2), 2, note)
 
 class SavingByRecipient(Reconciles):
     """Saving that arrives as a booking on none of your accounts (a depot kept by balances): the account per recipient you

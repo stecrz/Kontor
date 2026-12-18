@@ -22,10 +22,10 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from datetime import date
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, foreign_currency, purchase_kind, deposit_category, _is_cost
+from report import ASSET_ROLES, COST_WORDS, PARTNER_TAXES, account_roles, area_form, foreign_currency, property_branch, property_part, recognised_position, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 
@@ -70,10 +70,10 @@ TURN_FORMS = ("private", "asset_partnership", "trading_partnership")
 # positions a private payment is no case for: wages (their year follows the pay period, § 38a), capital income (the bank's
 # certificate), donations and church tax (no period they belong to), taxes paid, and what counts for no tax at all
 _TURN_SKIP = ("Anlage N", "Anlage KAP", "Sonderausgaben: Spenden", "Sonderausgaben: Kirchensteuer", "Gezahlte Steuern")
-# paid afterwards for the time before (interest, fees): due at the end of the period -- else paid in advance (rent, Hausgeld,
-# insurance), due at its start
+# paid afterwards for the time before (interest, fees, a VAT return: the month's, by the 10th of the next): due at the end of
+# the period -- else paid in advance (rent, Hausgeld, insurance), due at its start
 ARREARS_WORDS = ("zins", "interest", "entgelt", "gebühr", "gebuehr", "kontoführung", "kontofuehrung", "abschluss", "provision",
-                 "bereitstellung", "#kontor-zins")
+                 "bereitstellung", "umsatzsteuer", "vorsteuer", "ust-voranmeldung", "#kontor-zins")
 RHYTHMS = ((26, 35), (85, 98), (175, 190), (355, 375))          # days between two payments: monthly, quarterly, half-yearly, yearly
 _MONTHS = {"januar": 1, "jan": 1, "january": 1, "februar": 2, "feb": 2, "february": 2, "märz": 3, "maerz": 3, "mär": 3, "mrz": 3,
            "march": 3, "april": 4, "apr": 4, "mai": 5, "may": 5, "juni": 6, "jun": 6, "june": 6, "juli": 7, "jul": 7, "july": 7,
@@ -192,6 +192,10 @@ def _position_for(path: str, mapping: Dict[str, str]) -> str:
     return tr("tax_ohne_zuordnung")
 
 
+RENTAL_ASIDE = ("buy", "deposit", "repayment", "partners")      # (report.property_part: no income or expense of letting it)
+TAX_NOT_INTEREST = ("vorfälligkeit", "vorfaelligkeit")
+
+
 def _partner_money(path: str) -> bool:
     """A partnership's money to or from its partners (withdrawals, deposits, their taxes): no case for the turn of the year."""
     low = path.lower()
@@ -200,7 +204,7 @@ def _partner_money(path: str) -> bool:
 
 
 def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tuple[str, str], bool], pos_map: Dict[str, str],
-          verm: str) -> Tuple[Dict[int, int], List[dict]]:
+          rental: Callable[[str, float], Optional[Tuple[str, str, str]]]) -> Tuple[Dict[int, int], List[dict]]:
     """The payments of one entity at a turn of the year (22.12.-10.01.) that may belong to the other year: each with Kontor's
     proposal (always the other year), your choice (for it alone, or for its series as a rule) and the year it counts in. Returns (transaction id -> the
     year it counts in, where that is not the year it was paid in; the list for the page). A proposal alone moves nothing."""
@@ -212,8 +216,9 @@ def _turn(kind: str, rows: List[Tuple[Tx, str, str]], st: dict, rules: Dict[Tupl
         if what == "interest":
             key = "loan:" + t.account_uuid
         elif what == "cat":
-            if path.split(" / ")[0].lower() == verm:
-                if purchase_kind(path) or deposit_category(path):
+            r = rental(path, t.amount)
+            if r:
+                if r[2] in RENTAL_ASIDE:
                     continue
             elif kind == "private":
                 pos = _position_for(path, pos_map)
@@ -266,9 +271,46 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     st = config.get("tax", {}) or {}
     kf = config.get("cashflow", {}) or {}
     verm = (st.get("rental_category") or "Vermietung").lower()
+    # a property's categories: its branch as linked on its page (named by its own last level, as its calculation's AfA and the
+    # loans you assign to it), only the levels below it saying what each payment was for -- the same reading as the cash flow
+    # (report.property_part); without a linked branch, the rental category's: "Vermietung / ‹Objekt› / ‹Art›"
+    branches = {norm_cat(str(im.get("category"))): norm_cat(str(im.get("category"))).split(" / ")[-1]
+                for im in config.get("real_estate") or [] if isinstance(im, dict) and im.get("category")}
+    # ... and the further categories you named for it on its page (its VAT kept for the whole area, say): read by their own
+    # names, as they name no building
+    further: Dict[str, str] = {}
+    for im in config.get("real_estate") or []:
+        if isinstance(im, dict) and im.get("category"):
+            for c in im.get("categories") or []:
+                if isinstance(c, str) and norm_cat(c) and norm_cat(c) not in further:
+                    further[norm_cat(c)] = norm_cat(str(im["category"])).split(" / ")[-1]
+
+    def rental(path: str, amount: float) -> Optional[Tuple[str, str, str]]:
+        """(object, kind, part) of a category of a property you let (report.property_part), else None."""
+        b = property_branch(path, branches)
+        if b:
+            return branches[b], path.split(" / ")[-1], property_part(path, b, amount > 0)
+        b = property_branch(path, further)
+        if b:
+            return further[b], path.split(" / ")[-1], property_part(path, True, amount > 0)
+        parts = path.split(" / ")
+        if parts[0].lower() != verm:
+            return None
+        return (parts[1] if len(parts) >= 3 else "(allgemein)", parts[-1] if len(parts) >= 2 else tr("tax_ohne_art"),
+                property_part(path, True, amount > 0) if len(parts) >= 2 else "")
+
+    def area_vat(path: str, amount: float, kind: str) -> Optional[Tuple[str, str, str]]:
+        """VAT kept for a whole partnership that only manages its assets (not below one property): it owes VAT only on what it
+        lets -- with the option to tax, the VAT received with the rent is income of letting, the VAT paid an expense of it, of
+        no single property ("(allgemein)")."""
+        if kind == "asset_partnership" and recognised_position(path, amount > 0, True, kind) == "vat":
+            return "(allgemein)", path.split(" / ")[-1], "vat"
+        return None
     from report import transfer_check
     transfer_cat = transfer_check(config)          # the same transfer categories as the cash flow (your positions first)
-    cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS)]
+    # (an early repayment charge is no interest here: paid on selling the property it is a cost of the sale, no expense of
+    # letting it -- BFH IX R 42/13; only refinancing a property still let makes it one, which the bookings do not tell)
+    cost_words = [w.lower() for w in (kf.get("costs_texts") or COST_WORDS) if w not in TAX_NOT_INTEREST]
     afa_cfg = st.get("depreciation") or {}
     pos_map = st.get("positions") or {}
 
@@ -281,6 +323,17 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             loan_obj[ledger.resolve(ref).uuid] = str(obj)
         except KeyError:
             pass
+    # ... where none is set there, the property whose loan it is on its page (one link for both: its account, its tax)
+    for im in config.get("real_estate") or []:
+        if not isinstance(im, dict) or not im.get("category"):
+            continue
+        for ref in (im.get("loan_accounts") or {}).values():
+            try:
+                u = ledger.resolve(str(ref)).uuid if ref else None
+            except KeyError:
+                u = None
+            if u and u not in loan_obj:
+                loan_obj[u] = norm_cat(str(im["category"])).split(" / ")[-1]
     # entities = areas, of the legal form you set (Bereiche -> Rechtsform) -- never read from the name; a company whose form you
     # have not set is "company"
     ents: List[dict] = []
@@ -332,7 +385,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             path = t.category_path.replace("\\", " / ")
             rows.append((t, "cat", path) if path else (t, "none", ""))
         # the turn of the year: the year each payment counts in, where you chose another than the one it was paid in
-        tax_year, turn = _turn(e["kind"], rows, st, rules, pos_map, verm)
+        tax_year, turn = _turn(e["kind"], rows, st, rules, pos_map, rental)
         if e["kind"] in TURN_FORMS:
             ent["turn"] = turn
         by_year: Dict[int, List[Tuple[Tx, str, str]]] = defaultdict(list)
@@ -362,16 +415,18 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     no_cat["amount"] += t.amount; no_cat["count"] += 1
                     continue
                 cats[path]["amount"] += t.amount; cats[path]["count"] += 1
-                parts = path.split(" / ")
+                r = rental(path, t.amount)
                 # (price, purchase costs and building work that raises its value are no income-related expenses: they are written
-                # off -- AfA; a deposit is owed back) -- shown as a position of their own, in no sum of income or expenses
-                if parts[0].lower() == verm and (purchase_kind(path) or deposit_category(path)):
+                # off -- AfA; its sale and what selling it cost are no income from letting it (a private sale: § 23 EStG); a
+                # deposit is owed back; a loan's repayment and the partners' money are neither) -- shown as a position of their
+                # own, in no sum of income or expenses. Its VAT counts (with the option to tax: the VAT received is income, the
+                # VAT paid to the tax office an expense), as interest booked by category does.
+                r = r or area_vat(path, t.amount, e["kind"])
+                if r and r[2] in RENTAL_ASIDE:
                     aside.add(path)
-                elif parts[0].lower() == verm:
-                    obj = parts[1] if len(parts) >= 3 else "(allgemein)"
-                    art = parts[-1] if len(parts) >= 2 else tr("tax_ohne_art")
-                    o = objekte.setdefault(obj, {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
-                    o["kinds"][art] += t.amount
+                elif r:
+                    o = objekte.setdefault(r[0], {"kinds": defaultdict(float), "debt_interest": {}, "depreciation": 0.0})
+                    o["kinds"][r[1]] += t.amount
             # Schuldzinsen den Objekten zuordnen
             obj_names = list(objekte.keys())
             for loan_name, amt in schuldzinsen.items():
@@ -411,7 +466,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
             for path, v in cats.items():
                 if path in aside:
                     pos = tr("tax_pos_anschaffung")
-                elif path.split(" / ")[0].lower() == verm:
+                elif rental(path, v["amount"]) or area_vat(path, v["amount"], e["kind"]):
                     pos = "Anlage V (Vermietung)"
                 else:
                     pos = _position_for(path, pos_map) if e["kind"] == "private" else path.split(" / ")[0]

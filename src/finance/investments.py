@@ -10,8 +10,10 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 from model import Ledger, norm_cat
 from report import purchase_kind
 
-# the payments of an investment, each a line of its account (money out below zero, as in the cash flow)
-CASH = ("price", "purchase_costs", "proceeds", "income", "costs", "interest", "repayment", "drawdown")
+# the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
+# was paid for it and what buying it cost, what it was sold for and what selling it cost, what it brought and cost meanwhile,
+# the VAT on that (a pass-through: paid on, or back from the tax office), and its loan
+CASH = ("price", "purchase_costs", "proceeds", "sale_costs", "income", "costs", "vat", "interest", "repayment", "drawdown")
 MIN_MONTHS = 12                    # a return per year only from a full year on (a shorter time is not put on a year)
 # the kinds of investment you can set up yourself (config "investments"; a property is set up under real_estate, with its
 # calculation): only what it is called and how it is sorted -- every kind has the same account
@@ -48,11 +50,19 @@ def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], othe
                 m[mk] = round(m.get(mk, 0.0) + a, 2)
 
     def bought(cat: str, part: str, amounts: dict) -> None:
-        if purchase_kind(cat) == "costs":
-            put("purchase_costs", part, amounts)
+        """Money for it as an investment: by the category's kind (report.purchase_kind, read below its branch), else by its
+        sign -- paid in as its price, back as its proceeds."""
+        kind = purchase_kind(cat, branch_of(cat) or True)
+        if kind in ("costs", "sale_costs"):
+            put("purchase_costs" if kind == "costs" else "sale_costs", part, amounts)
             return
-        put("price", part, {mk: a for mk, a in amounts.items() if a < 0})
+        put("sale_costs" if kind == "sale" else "price", part, {mk: a for mk, a in amounts.items() if a < 0})
         put("proceeds", part, {mk: a for mk, a in amounts.items() if a > 0})
+
+    def branch_of(cat: str) -> str:
+        """Its branch the category lies in, in the case it is written ("" for none)."""
+        c = cat.casefold()
+        return max((cat[:len(b)] for b in branches if c == b or c.startswith(b + " / ")), key=len, default="")
 
     for sec in (ds.get("cashflow") or {}).get("sections") or []:
         s = sec.get("name")
@@ -86,9 +96,10 @@ def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], othe
                                 for mk, a in d["amounts"].items():
                                     loose[mk] = round(loose.get(mk, 0.0) + a, 2)
             else:
+                vat = (z.get("lbl") or [""])[0] == "pos_vat"
                 for d in det:
                     if ours(d["category"]):
-                        put("income" if s == "income" else "costs", d["category"], d["amounts"])
+                        put("vat" if vat else "income" if s == "income" else "costs", d["category"], d["amounts"])
     return out, loose
 
 
@@ -273,18 +284,17 @@ def _texts(v) -> List[str]:
 def tax_effects(tax: Optional[dict], area: str, category: Optional[str], rate: Optional[float]) -> Optional[Dict[str, float]]:
     """What a property's taxable result (the tax overview: its rent, costs, debt interest and AfA, of its area, by year) changed
     the tax by, at the rate of its calculation (all its partners: share x tax rate): a loss saves tax (above zero). None
-    without a rate (no calculation) or where the overview knows no such property (its category is not below the rental one)."""
-    if not tax or rate is None or not category:
+    without a rate (no calculation) or where the overview knows no such property. The overview names each property by the last
+    level of its linked branch, wherever that stands (tax.build_tax)."""
+    if not tax or rate is None or not category or not norm_cat(category):
         return None
-    parts = norm_cat(category).split(" / ")
-    if len(parts) < 2 or parts[0].casefold() != str(tax.get("rental_category") or "Vermietung").casefold():
-        return None
+    obj = norm_cat(category).split(" / ")[-1]
     ent = next((e for e in tax.get("entities") or [] if str(e.get("uuid")) == str(area)), None)
     if ent is None:
         return None
     out: Dict[str, float] = {}
     for y, d in (ent.get("years") or {}).items():
-        o = ((d or {}).get("properties_list") or {}).get(parts[1])
+        o = ((d or {}).get("properties_list") or {}).get(obj)
         if o and o.get("result") is not None:
             out[str(y)] = round(-float(o["result"]) * float(rate), 2) + 0.0     # (+ 0.0: no "-0.0")
     return out
@@ -438,4 +448,28 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         if shown.get("auto") and not acc["value"] and not acc["first"]:
             continue                                    # nothing in it and nothing ever paid: no investment (yet)
         found.append((rank.get(bid, len(rank)), at, dict(acc, **shown)))
+    # VAT the area paid on or got back that no investment's categories hold (one return for the whole company, not per
+    # property): an investment that brings in money of that area is then counted with its VAT received, not with what was paid
+    # on -- said on its page with the amount (never shared out: which property it was for, the bookings do not tell; you
+    # take the category to it, or split the payment in MoneyMoney)
+    for inv in (x[2] for x in found):
+        loose = _vat_open(datasets.get(inv["area"]) or {}, [c.casefold() for c, _, _ in claims.get(inv["area"], [])])
+        if loose and (inv["lines"]["income"]["total"] or inv["lines"]["vat"]["total"]):
+            inv["vat_open"] = loose
     return [x[2] for x in sorted(found, key=lambda x: (x[0], x[1]))]
+
+
+def _vat_open(ds: dict, claimed: List[str]) -> float:
+    """What the area's cash flow counts as VAT in categories no investment holds (0.0 if none)."""
+    total = 0.0
+    for sec in (ds.get("cashflow") or {}).get("sections") or []:
+        for z in sec.get("rows") or []:
+            if (z.get("lbl") or [""])[0] != "pos_vat":
+                continue
+            details = z.get("details") or []
+            if not details:
+                total += sum(z.get("amounts", {}).values())
+            for d in details:
+                if not _under(str(d.get("category") or ""), claimed):
+                    total += sum(d["amounts"].values())
+    return round(total, 2)

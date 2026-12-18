@@ -793,7 +793,8 @@ class CoreTests(unittest.TestCase):
         j2 = [e for e in build_tax(led2, cfg, TODAY)["entities"] if e["name"] == "Alpha GbR"][0]["years"]["2026"]
         self.assertEqual(j2["properties_list"]["Parkweg"], j["properties_list"]["Parkweg"])
         self.assertEqual((j2["positions"]["Anlage V (Vermietung)"]["amount"], j2["sum_income"], j2["sum_expenses"]), (95700.0, 104500.0, -8800.0))
-        aside = j2["positions"]["Vermietung: Kauf, Modernisierung und Kaution (weder Einnahme noch Ausgabe)"]
+        from i18n import tr
+        aside = j2["positions"][tr("tax_pos_anschaffung")]       # (purchase, sale, improvements, deposit, repayment)
         self.assertEqual((aside["amount"], sorted(c["path"].split(" / ")[-1] for c in aside["categories"])), (-323600.55, ["Kaufnebenkosten", "Kaufpreis", "Kaution", "Modernisierung"]))
         self.assertEqual(round(sum(p["amount"] for p in j2["positions"].values()), 2), round(sum(c["amount"] for c in j2["categories"]), 2))     # every category in one group
 
@@ -9805,10 +9806,10 @@ class BrowserTest(unittest.TestCase):
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Ausgaben"))), secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))))
                 self.assertLess(secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
                 im = next(i for i, r in enumerate(kr) if r["name"] == "‹Name der Anlage›")
-                self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 7]],
+                self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 8]],
                                  [("‹Name der Anlage›", False, "nötig"), ("Erträge", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kaufpreis", True, "nötig"),
-                                  ("Kaufnebenkosten", True, "nötig"), ("Zinsen", True, "nötig"), ("Tilgung", True, "nötig")])
-                self.assertTrue(kr[im + 7]["sec"]); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
+                                  ("Kaufnebenkosten", True, "nötig"), ("Verkaufskosten", True, "nötig"), ("Zinsen", True, "nötig"), ("Tilgung", True, "nötig")])
+                self.assertTrue(kr[im + 8]["sec"]); self.assertFalse(any(r["name"] == "Kauf" for r in kr))
                 need = {r["name"]: r["need"] for r in kr if not r["sec"]}
                 self.assertEqual((need["Gehalt"], need["Wohnen"], need["Sparen & Anlegen"], need["Umbuchung"], need["Kapitalerträge"]), ("empfohlen", "empfohlen", "nötig", "nötig", "empfohlen"))
                 self.assertTrue(all(r["need"] in ("nötig", "empfohlen") for r in kr if not r["sec"] and r["mark"]))   # every category: one of the two
