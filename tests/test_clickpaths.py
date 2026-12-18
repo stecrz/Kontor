@@ -693,7 +693,7 @@ class Walk:
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
-        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Gedanken auf-/zugeklappt": 0,
+        self.count = {"Zustände verglichen": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
                       "Seitenfenster gewechselt": 0, "Seitenfenster mit Pfeiltaste": 0,
                       "Zeile beim Einlesen geprüft": 0, "✕ ohne Rückfrage": 0, "Beteiligung aufgeklappt": 0,
@@ -2452,6 +2452,8 @@ class Walk:
         self.iban_typed()
         if random.Random("iban %d %d" % (self.c.seed, self.n)).random() < 0.5:          # (a stream of its own: the case's steps stay as they were)
             self.iban_pick(random.Random("iban way %d %d" % (self.c.seed, self.n)))
+        if random.Random("counter accounts %d %d" % (self.c.seed, self.n)).random() < 0.5:
+            self.counter_accounts(random.Random("counter accounts way %d %d" % (self.c.seed, self.n)))
         # a company's card is folded as a loan's row: its head unfolds it (and it stays so when the page is drawn anew)
         if self.js("(() => { const d = document.querySelector('.co-card'); return !!d && !d.open; })()"):
             self.pg.locator(".co-card summary h3").first.click()
@@ -2532,9 +2534,9 @@ class Walk:
         if clean and not self.until("document.querySelector('#save-rules').disabled", 3):
             self.problem("eine IBAN mit Leerzeichen eingegeben, wie sie war: die Regeln gelten als geändert")
     def iban_pick(self, rnd):
-        """Booking rules, a new counter booking rule (now and then with one of the accounts as its own): the arrow of its IBAN
-        field is there exactly when an account has an IBAN; it lists them under their area's name -- each area once, none
-        without an account, not the rule's own account -- within the window, an entry in focus; the one chosen puts its IBAN
+        """Booking rules, a new counter booking rule (now and then with one of the accounts as its own, and another of its area
+        too): the arrow of its IBAN field is there exactly when an account has an IBAN; it lists them under their area's name --
+        each area once, none without an account, none of the rule's own accounts -- within the window, an entry in focus; the one chosen puts its IBAN
         into the field and the next field appears; ↓ in that one lists the others (or says there are none), Esc back to its
         arrow. The rule removed again: as much to save as before."""
         before = self.js("document.querySelector('#save-rules').disabled")
@@ -2546,13 +2548,15 @@ class Walk:
         n, arrows = self.js("[ibanAccounts().length, document.querySelectorAll('%s .gb-pick').length]" % it)
         if bool(n) != bool(arrows):
             self.problem("IBAN-Feld: %s, aber %d Konten mit IBAN" % ("ein Pfeil" if arrows else "kein Pfeil", n))
-        own = None
-        if n and rnd.random() < 0.5:                 # the rule's own account: one of those with an IBAN
-            own = self.js("""i => { const ks = ibanAccounts(), k = ks[i %% ks.length], acc = document.querySelector('%s .b-konto'), area = acc.parentElement.querySelector('.ap-area');
+        own = []
+        if n and rnd.random() < 0.5:                 # the rule's own accounts: one of those with an IBAN, now and then another of its area
+            own = self.js("""([i, j, more]) => { const ks = ibanAccounts(), k = ks[i %% ks.length], box = document.querySelector('%s .acct-multi'), area = box.querySelector('.ap-area');
                 if (area) { area.value = apAreaOf(k); area.dispatchEvent(new Event('change', {bubbles: true})); }
-                acc.value = k.uuid + ' | ' + k.name; acc.dispatchEvent(new Event('change', {bubbles: true})); return acc.value ? k.uuid : null; }""" % it, rnd.randrange(1000))
+                const ts = [...box.querySelectorAll('.b-konto')], hit = ts.find(x => x.value.split(' | ')[0] === k.uuid); if (!hit) return [];
+                hit.click(); if (more && ts.length > 1) ts.filter(x => x !== hit)[j %% (ts.length - 1)].click();
+                return gbAccts(box.closest('.rule')).map(v => v.split(' | ')[0]); }""" % it, [rnd.randrange(1000), rnd.randrange(1000), rnd.random() < 0.5])
         look = """own => { const m = document.querySelector('#ctx'); if (!m) return ['keine Liste']; const r = m.getBoundingClientRect(), els = [...m.children], bad = [];
-            const heads = els.filter(e => e.matches('.ctx-h')).map(e => e.textContent), want = ibanAccounts().filter(k => k.uuid !== own && !__held.includes(ibanOf(k)));
+            const heads = els.filter(e => e.matches('.ctx-h')).map(e => e.textContent), want = ibanAccounts().filter(k => !own.includes(k.uuid) && !__held.includes(ibanOf(k)));
             if (r.top < 0 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth + 1) bad.push('reicht über das Fenster');
             if (!els.length || !els[0].matches('.ctx-h')) bad.push('beginnt nicht mit einem Bereich');
             els.forEach((e, i) => { if (e.matches('.ctx-h') && (!els[i + 1] || els[i + 1].matches('.ctx-h'))) bad.push('Bereich ohne Konto: ' + e.textContent); });
@@ -2567,15 +2571,15 @@ class Walk:
             if not self.until("!!document.querySelector('#ctx')", 3):
                 self.problem("der Pfeil im IBAN-Feld öffnet keine Liste")
             else:
-                for b in self.js(look, own or ""):
+                for b in self.js(look, own):
                     self.problem("Liste der Konten mit IBAN: " + b)
                 k = self.js("document.querySelectorAll('#ctx button').length")
                 pick = rnd.randrange(k) if k else None
                 if pick is not None:
                     self.pg.locator("#ctx button").nth(pick).click()
                     got = self.js("""own => { const fs = [...document.querySelectorAll('%s .b-ibans')].map(x => x.value), v = fs[fs.length - 2];
-                        const k = ibanAccounts().find(k => ibanOf(k) === v && k.uuid !== own), a = [...document.querySelectorAll('%s .gb-acct')].map(x => x.textContent);
-                        return {fs, ok: !!k, menu: !!document.querySelector('#ctx'), named: !!k && a[a.length - 2] !== '' && a[a.length - 2].startsWith(k.name) && a[a.length - 1] === ''}; }""" % (it, it), own or "")
+                        const k = ibanAccounts().find(k => ibanOf(k) === v && !own.includes(k.uuid)), a = [...document.querySelectorAll('%s .gb-acct')].map(x => x.textContent);
+                        return {fs, ok: !!k, menu: !!document.querySelector('#ctx'), named: !!k && a[a.length - 2] !== '' && a[a.length - 2].startsWith(k.name) && a[a.length - 1] === ''}; }""" % (it, it), own)
                     self.note("IBAN aus Konto: Eintrag %d von %d" % (pick + 1, k))
                     if got["menu"] or not got["ok"] or len(got["fs"]) != 2 or got["fs"][-1]:
                         self.problem("IBAN aus Konto: Felder danach %s" % got["fs"])
@@ -2586,11 +2590,11 @@ class Walk:
                     else:
                         self.js("window.__held = [...document.querySelectorAll('%s .b-ibans')].map(x => x.value).filter(Boolean)" % it)
                         self.pg.locator(it + " .b-ibans").last.focus(); self.pg.keyboard.press("ArrowDown")
-                        if self.js("ibanAccounts().some(k => k.uuid !== %s && !__held.includes(ibanOf(k)))" % json.dumps(own or "")):
+                        if self.js("ibanAccounts().some(k => !%s.includes(k.uuid) && !__held.includes(ibanOf(k)))" % json.dumps(own)):
                             if not self.until("!!document.querySelector('#ctx')", 3):
                                 self.problem("↓ im leeren IBAN-Feld öffnet keine Liste")
                             else:
-                                for b in self.js(look, own or ""):
+                                for b in self.js(look, own):
                                     self.problem("Liste der Konten mit IBAN (↓): " + b)
                                 self.pg.keyboard.press("Escape")
                                 if not self.until("!document.querySelector('#ctx') && document.activeElement === [...document.querySelectorAll('%s .gb-pick')].pop()" % it, 2):
@@ -2598,6 +2602,63 @@ class Walk:
                         elif self.js("!!document.querySelector('#ctx')") or not self.until("document.querySelector('#toast').textContent.includes(t('gb_keine_konten_iban'))", 2):
                             self.problem("kein weiteres Konto mit IBAN: nicht gesagt")
                 self.js("() => { if (CTX.close) CTX.close(); }")
+        self.pg.locator(it + " .del").click()
+        if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
+            self.problem("Gegenbuchungsregel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))
+        self.settle()
+
+    def counter_accounts(self, rnd):
+        """Booking rules, a new counter booking rule, its accounts: an area (where there are several), the pop-up beside it opened
+        with a click -- within the window, a tick per account of that area, in its order --, some ticked with a click: its value
+        the ticked ones' names (as its name for VoiceOver), the rule named by them (head and the name's placeholder), something
+        to save; Esc closes it; another area: none ticked. The rule removed again: as much to save as before."""
+        before = self.js("document.querySelector('#save-rules').disabled")
+        self.pg.locator("#add-counter").click()
+        it = "#counters .item:last-child"
+        if not self.until("!!document.querySelector('%s .am-pop summary')" % it, 3):
+            return self.problem("„Regel hinzufügen“ bringt keine Auswahl der Konten")
+        self.count["Konten einer Gegenbuchungsregel"] += 1
+        areas = self.js("s => [...document.querySelectorAll(s + ' .acct-multi .ap-area option')].map(o => o.value)", it)
+        if areas:
+            self.pg.locator(it + " .acct-multi .ap-area").select_option(rnd.choice(areas))
+        area = self.js("s => { const a = document.querySelector(s + ' .acct-multi .ap-area'); return a ? a.value : null; }", it)
+        self.pg.locator(it + " .am-pop summary").click()
+        if not self.until("document.querySelector('%s .am-pop').open" % it, 3):
+            return self.problem("Konten der Gegenbuchungsregel: ein Klick öffnet die Auswahl nicht")
+        bad = self.js("""([s, area]) => { const p = document.querySelector(s + ' .am-list'), r = p.getBoundingClientRect(), bad = [];
+            if (r.left < 0 || r.right > innerWidth + 1) bad.push('reicht über das Fenster');
+            const want = S.KONTEN.filter(onlyLeaves).filter(k => area === null || apAreaOf(k) === area).map(k => k.uuid),
+                  got = [...p.querySelectorAll('.b-konto')].map(x => x.value.split(' | ')[0]);
+            if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(got.length + ' Konten statt ' + want.length + ' (oder andere, andere Reihenfolge)');
+            if (p.querySelector('.b-konto:checked')) bad.push('ein Konto schon angehakt');
+            return bad; }""", [it, area])
+        for b in bad:
+            self.problem("Konten der Gegenbuchungsregel: " + b)
+        k = self.js("s => document.querySelectorAll(s + ' .am-list .b-konto').length", it)
+        picks = sorted(rnd.sample(range(k), min(k, rnd.randint(1, 3)))) if k else []
+        for i in picks:
+            self.pg.locator(it + " .am-list label").nth(i).click()
+        got = self.js("""s => { const r = document.querySelector(s), on = [...r.querySelectorAll('.b-konto:checked')], sm = r.querySelector('.am-pop summary');
+            return {n: on.length, value: sm.textContent.trim(), want: on.map(x => x.nextElementSibling.textContent).join(', '), label: sm.getAttribute('aria-label'),
+                    names: on.map(x => refName(x.value)).join(', '), head: r.querySelector('summary .r-name').textContent, ph: r.querySelector('.b-name').placeholder}; }""", it)
+        self.note("Gegenbuchungsregel: %d von %d Konten angehakt" % (got["n"], k))
+        if got["n"] != len(picks):
+            self.problem("Konten der Gegenbuchungsregel: %d angeklickt, %d angehakt" % (len(picks), got["n"]))
+        elif picks and (got["value"] != got["want"] or got["label"] != self.js("t('gb_konto')") + ": " + got["want"]):
+            self.problem("Konten der Gegenbuchungsregel: zeigt %r (VoiceOver %r) statt %r" % (got["value"], got["label"], got["want"]))
+        elif picks and (got["head"] != got["names"] or got["ph"] != got["names"]):
+            self.problem("Konten der Gegenbuchungsregel: Kopf %r, Name grau %r statt %r" % (got["head"], got["ph"], got["names"]))
+        elif picks and self.until("!document.querySelector('#save-rules').disabled", 3) is not True:
+            self.problem("Konten der Gegenbuchungsregel angehakt: nichts zu speichern")
+        self.pg.keyboard.press("Escape")
+        if not self.until("!document.querySelector('%s .am-pop').open" % it, 2):
+            self.problem("Esc schließt die Auswahl der Konten nicht")
+        others = [a for a in areas if a != area]
+        if picks and others:
+            self.pg.locator(it + " .acct-multi .ap-area").select_option(rnd.choice(others))
+            if self.js("s => document.querySelectorAll(s + ' .b-konto:checked').length", it) or \
+                    self.js("s => document.querySelector(s + ' .am-pop summary').textContent.trim()", it) != self.js("t('waehlen')"):
+                self.problem("Konten der Gegenbuchungsregel: ein anderer Bereich lässt Konten angehakt")
         self.pg.locator(it + " .del").click()
         if not self.until("document.querySelector('#save-rules').disabled === %s" % json.dumps(before), 3):
             self.problem("Gegenbuchungsregel wieder entfernt: %s zu speichern" % ("etwas" if before else "nichts mehr"))

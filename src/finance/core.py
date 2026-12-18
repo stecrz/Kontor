@@ -69,7 +69,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 # Felder mit Kontoreferenzen in Listen (fuer Pakete und Pruefung)
 REF_FIELDS = [
     ("loans", "loan_account"), ("loans", "source_accounts"), ("companies", "participation"),
-    ("counter_bookings", "account"), ("counter_bookings", "target"),
+    ("counter_bookings", "accounts"), ("counter_bookings", "account"), ("counter_bookings", "target"),          # ("account": a rule from before several)
     ("investments", "accounts"), ("investments", "loans"), ("real_estate", "accounts"), ("real_estate", "loans"),
 ]
 
@@ -265,8 +265,8 @@ def _shape(cfg: dict) -> dict:
         cfg["account_mirrors"] = [dict({"a": text(m.get("a")), "b": text(m.get("b")), "from_date": text(m.get("from_date"))},
                                      **{f: text(m[f]) for f in ("category",) if text(m.get(f))}, **({"review": True} if m.get("review") is True else {}))
                                   for m in dicts(cfg["account_mirrors"])]
-    if "counter_bookings" in cfg:                       # IBANs as Kontor compares them (no spaces, capitals); one way of the three
-        cfg["counter_bookings"] = [dict({"account": text(c.get("account")), "target": text(c.get("target")),
+    if "counter_bookings" in cfg:                       # IBANs as Kontor compares them (no spaces, capitals); one way of the three;
+        cfg["counter_bookings"] = [dict({"accounts": rules.counter_accounts(c), "target": text(c.get("target")),          # its accounts a list (one "account": before several)
                                          "ibans": [rules.norm_iban(x) for x in texts(c.get("ibans")) if rules.norm_iban(x)],
                                          "direction": c["direction"] if c.get("direction") in rules.COUNTER_DIRECTIONS else "both",
                                          "from_date": text(c.get("from_date"))},
@@ -1265,14 +1265,15 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
     for i, c in enumerate(config.get("counter_bookings") or []):
         if not isinstance(c, dict):
             continue
-        if not c.get("account") or not c.get("target"):
+        accs = rules.counter_accounts(c)
+        if not accs or not c.get("target"):
             add("error", tr("s_gb_fehlt") % str(i + 1))
             continue
         named = str(c.get("name") or "").strip()
         label = tr("s_regel_gegenbuchung_name") % named if named else tr("s_regel_gegenbuchung") % str(i + 1)
-        src = ref(label, c["account"], group_ok=False)
+        srcs = [x for x in (ref(label, a, group_ok=False) for a in accs) if x is not None]
         tgt = ref(label, c["target"], want_offline=True, group_ok=False)
-        n = label if named else tr("s_regel_gegenbuchung") % (src.name if src is not None else str(i + 1))
+        n = label if named else tr("s_regel_gegenbuchung") % (", ".join(x.name for x in srcs) if srcs else str(i + 1))
         rs = parse_start(c.get("from_date")) if c.get("from_date") else ""
         if rs is None or (rs not in ("", "all") and rs > date.today()):
             add("error", tr("s_s_rueckwirkend_ungueltig") % (n, c["from_date"]))
@@ -1284,26 +1285,28 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict) -> List[D
         for x in ibans:
             if not re.match(r"^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$", x):
                 add("error", tr("s_gb_keine_iban") % (n, x))
-        if src is None or tgt is None:
+        if not srcs or tgt is None:
             continue
-        if src.uuid == tgt.uuid:
+        if any(x.uuid == tgt.uuid for x in srcs):
             add("error", tr("s_gb_selbst") % n)
             continue
-        if (src.currency or "EUR").upper() != (tgt.currency or "EUR").upper():
+        if any((x.currency or "EUR").upper() != (tgt.currency or "EUR").upper() for x in srcs):
             add("warning", tr("s_gb_waehrung") % n)
         if tgt.uuid in used and tgt.uuid not in mirror_sides:
             add("error", tr("s_konto_s_mehrfach_ziel") % (tgt.path, used[tgt.uuid], n))
         elif tgt.uuid in loan_accs:
             add("error", tr("s_konto_s_mehrfach_ziel") % (tgt.path, loan_accs[tgt.uuid], n))
         ways = {"in": ("in",), "out": ("out",)}.get(c.get("direction"), ("in", "out"))
-        for x in ibans:
-            for w in ways:
-                j = first_rule.setdefault((src.uuid, x, w), i)
-                if j != i and (i, x) not in said:
-                    said.add((i, x))
-                    add("error", tr("s_gb_ueberschneidung") % (n, x))
+        for x in ibans:                                 # (each of its accounts: one IBAN of one way in two rules of an account is one too many)
+            for src in srcs:
+                for w in ways:
+                    j = first_rule.setdefault((src.uuid, x, w), i)
+                    if j != i and (i, x) not in said:
+                        said.add((i, x))
+                        add("error", tr("s_gb_ueberschneidung") % (n, x))
             for su, li, ln in loan_ibans:
-                if su == src.uuid and li == x:
+                if any(su == src.uuid for src in srcs) and li == x and (i, x, ln) not in said:
+                    said.add((i, x, ln))
                     add("warning", tr("s_gb_darlehen") % (n, x, ln))
     for k, v in (bil.get("roles") or {}).items():
         if not k.startswith("_"):
@@ -2895,12 +2898,12 @@ def import_package(current: dict, pkg: dict, ledger: Optional[Ledger], mode: str
                         base[k].append(item)
                         report.append(tr("s_s_s_hinzugefuegt") % (k, ""))
                 continue
-            if k == "counter_bookings":                  # rule by rule: the same account into the same target is the same rule
-                ends = lambda c: tuple(str(c.get(f) or "").split("|")[0].strip() for f in ("account", "target"))
+            if k == "counter_bookings":                  # rule by rule: the same accounts into the same target are the same rule
+                ends = lambda c: (tuple(sorted(a.split("|")[0].strip() for a in rules.counter_accounts(c))), str(c.get("target") or "").split("|")[0].strip())
                 base[k] = [x for x in base.get(k) or [] if isinstance(x, dict)]
                 have = {ends(x): i for i, x in enumerate(base[k])}
                 for item in v or []:
-                    if not isinstance(item, dict) or not item.get("account") or not item.get("target"):
+                    if not isinstance(item, dict) or not rules.counter_accounts(item) or not item.get("target"):
                         continue
                     if ends(item) in have:
                         base[k][have[ends(item)]] = item

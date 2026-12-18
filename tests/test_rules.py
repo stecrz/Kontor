@@ -13,6 +13,7 @@ import program  # noqa: E402
 from model import Ledger, accounts_from_export, tx_from_export  # noqa: E402
 from rules import COUNTER_TAG, MIRROR_MOVED_DAYS, MIRROR_TAG, MIRROR_WAIT_DAYS, Seen, bkey, plan_loan, plan_all  # noqa: E402
 from rules import mirrors as rules_mirrors  # noqa: E402
+from rules import counter_accounts as rules_counter_accounts  # noqa: E402
 import fixtures as F  # noqa: E402
 
 
@@ -2845,6 +2846,81 @@ class CounterTests(unittest.TestCase):
         got = plan_all(booked_ledger(txs), self.cfg([self.partner(category="Einlagen")], not_book=[{"key": first.key}]), self.today)
         self.assertEqual([(p.amount, p.category) for p in got.proposals], [(1200.0, "Einlagen"), (-70.0, "Einlagen")])
 
+    def test_several_accounts_of_one_area(self):
+        """One rule for several accounts: the payments of each with one of the IBANs get their counter booking in the one target,
+        its text naming the account the payment is on; an account not in the rule: none. Unnamed, the rule is named by its
+        accounts. One booked by hand in the target covers one payment, whichever account it is on. The same accounts twice or
+        in another order: the same rule; "account" (a rule from before several): its one account."""
+        import core
+        import i18n
+        d1 = self.ref("gb.d1", "Darlehen Beta fest")
+        txs = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0]),
+               F.tx("gb.d1", date(2026, 10, 5), -800.0, "", "Tilgung für Hanna", "", self.PARTNER[1]),
+               F.tx("gb.d1", date(2026, 10, 9), 250.0, "Hanna Beispiel", "Rückzahlung", "", self.PARTNER[0]),
+               F.tx("gb.d2", date(2026, 10, 6), 900.0, "Hanna Beispiel", "anderes Darlehen", "", self.PARTNER[0]),
+               F.tx("gb.kap.b", date(2026, 10, 11), -250.0, "Hanna Beispiel", "von Hand", "")]
+        rule = self.partner(accounts=[self.partner()["account"], d1, d1.split(" | ")[0]])
+        del rule["account"]
+        res = plan_all(booked_ledger(txs), self.cfg([rule]), self.today)
+        kb = F.uid("gb.kap.b")
+        self.assertEqual(self.rows(res), [("counter", kb, date(2026, 10, 1), -5000.0), ("counter", kb, date(2026, 10, 5), 800.0)])
+        by_day = {p.booking_date: p for p in res.proposals}
+        self.assertEqual(by_day[date(2026, 10, 1)].purpose, "Einlage · Gegenbuchung zu Stadtbank Kontokorrent · " + COUNTER_TAG + str(txs[0]["id"]))
+        self.assertEqual(by_day[date(2026, 10, 5)].purpose, "Tilgung für Hanna · Gegenbuchung zu Darlehen Beta fest · " + COUNTER_TAG + str(txs[1]["id"]))
+        self.assertEqual(by_day[date(2026, 10, 5)].payee, "Beta GbR")          # no counterparty: who owns the account it is on
+        self.assertEqual({p.rule for p in res.proposals}, {i18n.tr("s_regel_gegenbuchung") % "Stadtbank Kontokorrent, Darlehen Beta fest"})
+        self.assertEqual([(p["open"], p["done"], p["accounts"]) for p in res.preview], [(2, 1, [F.uid("gb.kk"), F.uid("gb.d1")])])
+        self.assertEqual(res.warnings, [])
+        # the amounts add up: what the payments of both accounts moved is what the target gets (proposed and by hand)
+        paid = sum(t["amount"] for t in txs[:3])
+        self.assertEqual(round(-sum(p.amount for p in res.proposals) + 250.0, 2), round(paid, 2))
+        # one way only: across both accounts
+        got = plan_all(booked_ledger(txs), self.cfg([dict(rule, direction="out")]), self.today)
+        self.assertEqual([(p.booking_date, p.amount) for p in got.proposals], [(date(2026, 10, 5), 800.0)])
+        # as saved: a list, each account once; the one "account" of an old rule: a list of one
+        self.assertEqual(core.merged_config(self.cfg([rule]))["counter_bookings"][0]["accounts"], [self.partner()["account"], d1])
+        old = core.merged_config(self.cfg([self.partner()]))["counter_bookings"][0]
+        self.assertEqual((old["accounts"], "account" in old), ([self.partner()["account"]], False))
+        self.assertEqual(self.rows(plan_all(booked_ledger(txs), self.cfg([self.partner()]), self.today)), [("counter", kb, date(2026, 10, 1), -5000.0)])
+        led = booked_ledger(txs)
+        self.assertEqual([f for f in core.check_config(led, [], core.merged_config(self.cfg([rule]))) if f["severity"] != "ok"], [])
+
+    def test_several_accounts_one_gone_or_wrong(self):
+        """An account of the rule gone from MoneyMoney: said, the others' payments still get theirs; another currency than the
+        target: said, nothing for its payments (Kontor does not convert), the others' still; the target one of the accounts: said,
+        nothing at all. Two rules: one IBAN of one way on one account in both is one too many -- also where one rule has several."""
+        import core
+        import i18n
+        d1 = self.ref("gb.d1", "Darlehen Beta fest")
+        txs = [F.tx("gb.kk", date(2026, 10, 1), 5000.0, "Hanna Beispiel", "Einlage", "", self.PARTNER[0]),
+               F.tx("gb.d1", date(2026, 10, 5), -800.0, "Hanna Beispiel", "Tilgung", "", self.PARTNER[1])]
+        gone = "0000dead | Altes Konto"
+        res = plan_all(booked_ledger(txs), self.cfg([dict(self.partner(), accounts=[gone, self.partner()["account"]])]), self.today)
+        self.assertEqual([p.amount for p in res.proposals], [-5000.0])
+        self.assertEqual(len(res.warnings), 1); self.assertTrue(res.warnings[0].startswith(i18n.tr("s_regel_gegenbuchung") % "Stadtbank Kontokorrent" + ": "))
+        led = booked_ledger(txs)
+        led.accounts[F.uid("gb.d1")].currency = "USD"
+        both = self.cfg([dict(self.partner(), accounts=[self.partner()["account"], d1])])
+        res = plan_all(led, both, self.today)
+        n = i18n.tr("s_regel_gegenbuchung") % "Stadtbank Kontokorrent, Darlehen Beta fest"
+        self.assertEqual(([p.amount for p in res.proposals], res.warnings), ([-5000.0], [i18n.tr("s_gb_waehrung") % n]))
+        self.assertIn(("warning", i18n.tr("s_gb_waehrung") % n), [(f["severity"], f["text"]) for f in core.check_config(led, [], core.merged_config(both))])
+        selbst = self.cfg([dict(self.partner(), accounts=[self.partner()["account"], self.partner()["target"]])])
+        res = plan_all(booked_ledger(txs), selbst, self.today)
+        n = i18n.tr("s_regel_gegenbuchung") % "Stadtbank Kontokorrent, Kapitalkonto B"
+        self.assertEqual((res.proposals, res.warnings), ([], [i18n.tr("s_gb_selbst") % n]))
+        self.assertIn(("error", i18n.tr("s_gb_selbst") % n), [(f["severity"], f["text"]) for f in core.check_config(booked_ledger(txs), [], core.merged_config(selbst))])
+        two = self.cfg([dict(self.partner(), accounts=[self.partner()["account"], d1]),
+                        self.partner(account=d1, ibans=[self.PARTNER[1]], target=self.ref("gb.kap.a", "Kapitalkonto A"))])
+        self.assertIn(("error", i18n.tr("s_gb_ueberschneidung") % (i18n.tr("s_regel_gegenbuchung") % "Darlehen Beta fest", self.PARTNER[1])),
+                      [(f["severity"], f["text"]) for f in core.check_config(booked_ledger(txs), [], core.merged_config(two))])
+        # a package: the same accounts (in another order) into the same target are the same rule
+        cur = core.merged_config(self.cfg([dict(self.partner(), accounts=[self.partner()["account"], d1])]))
+        pkg = core.export_package(core.merged_config(self.cfg([dict(self.partner(direction="in"), accounts=[d1, self.partner()["account"]])])), "Test", ledger=led)
+        got = core.import_package(cur, pkg, led, "merge")[0]["counter_bookings"]
+        self.assertEqual([(sorted(a.split(" | ")[0] for a in rules_counter_accounts(c)), c["direction"]) for c in got],
+                         [(sorted([F.uid("gb.kk"), F.uid("gb.d1")]), "in")])
+
     def test_never_booked_on_its_own(self):
         """Booking fully automatically books what is new -- never a counter booking: planned with auto, nothing (it waits for your
         approval; the plan without auto shows it); as run_once decides it (wanted), a counter booking is never one it books."""
@@ -3064,10 +3140,10 @@ class CounterTests(unittest.TestCase):
         self.assertEqual(len(core.import_package(cur, pkg, led, "merge")[0]["counter_bookings"]), 2)
         pkg = core.export_package(core.merged_config(self.cfg([self.partner(direction="in"), self.mine_priv()])), "Test", ledger=led)
         got = core.import_package(cur, pkg, led, "merge")[0]["counter_bookings"]
-        self.assertEqual([(c["account"].split(" | ")[0], c["target"].split(" | ")[0], c["direction"]) for c in got],
+        self.assertEqual([(c["accounts"][0].split(" | ")[0], c["target"].split(" | ")[0], c["direction"]) for c in got],
                          [(F.uid("gb.kk"), F.uid("gb.kap.b"), "in"), (F.uid("gb.kk"), F.uid("gb.kap.a"), "both"), (F.uid("priv.giro"), F.uid("priv.bet.gb"), "both")])
         got = core.merged_config({"counter_bookings": [dict(self.partner(), direction="quer", ibans=["de02 1001 0010 0006 8201 01", 7, ""]), "kaputt"]})
-        self.assertEqual(got["counter_bookings"], [{"account": self.partner()["account"], "target": self.partner()["target"], "ibans": [self.PARTNER[0]],
+        self.assertEqual(got["counter_bookings"], [{"accounts": [self.partner()["account"]], "target": self.partner()["target"], "ibans": [self.PARTNER[0]],
                                                     "direction": "both", "from_date": "2026-01-01"}])
 
 

@@ -1120,7 +1120,7 @@ function lockWipe() {
   for (const k of Object.keys(parts)) { const o = parts[k], keep = Object.fromEntries((WIPE_KEEP[k] || []).filter(x => x in o).map(x => [x, o[x]]));
     Object.keys(o).forEach(x => delete o[x]); Object.assign(o, copyOf(WIPE.fresh[k]), keep); }
   UMS = copyOf(WIPE.fresh.UMS); umsForget(); KB_EFF = copyOf(WIPE.fresh.KB_EFF); KB_KINDS = copyOf(WIPE.fresh.KB_KINDS); PKG = PKG_UNRES = HI = CFG_DRAWN = null;
-  AP.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); SELA.id = null; for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: null, ids: [], has: null});
+  AP.clear(); AM.clear(); ACC_CACHE.clear(); KEEP_OPEN.clear(); TYPED.clear(); SCROLL.keepX = null; SELAMT.clear(); SELA.id = null; for (const k of Object.keys(UMSALL)) delete UMSALL[k]; Object.assign(UMSALL, {key: null, ids: [], has: null});
 }
 // ... and the conversation that stood in the assistant then: back as Kontor saved it (never saved: a new one)
 async function lockConvBack() {
@@ -8032,7 +8032,7 @@ function vRegeln() {
   // Buchungsregeln: one switch (book automatically); loans as collapsible rows; one card per company (area of the kind
   // "Gesellschaft") with its participation and counter accounts; target, actual and difference live; one save bar for all
   const C = S.CFG;
-  AP.clear();          // the account choices of the page drawn before (acctPick): gone with it
+  AP.clear(); AM.clear();          // the account choices of the page drawn before (acctPick, acctMulti): gone with it
   const lr = (S.STATUS || {}).last_run, pend = lr && lr.dry_run ? proposalsN(lr) : 0, auto = C.dry_run === false, loc = !!(S.STATUS || {}).trusted;          // switched at the Mac or from an added iPhone (Face ID)
   let h = `<div class="rules-page" data-ex="accounts.rules"><p class="lead">${t('regeln_lead')} <a href="#bookings">${pend ? tn('0_buchungsvorschlaege', pend) : t('nav_auto_buchungen')} →</a></p>`
     + (S.KONTEN.length ? '' : `<div class="note"><b>${t('noch_keine_konten_geladen_unter')}</b></div>`);
@@ -8094,6 +8094,31 @@ document.addEventListener('change', e => {
   d.opts.forEach(o => { o.on = false; }); d.missing = '';
   acc.innerHTML = apOptions(a.dataset.ap, a.value);
 }, true);
+// several accounts of one area: the area, then a pop-up with a tick per account of it -- the ticked ones keep the class and value
+// (accounts chosen elsewhere stay in the list, ticked, until unticked; another area: its accounts, none ticked)
+const AM = new Map();
+function acctMulti(cls, selected, filter, empty, name) {
+  const list = S.KONTEN.filter(filter), ids = apAreas(list), refs = (selected || []).filter(Boolean), sel = refs.map(x => String(x).split('|')[0].trim());
+  const lab = new Map(); ids.forEach(id => acctLabels(list.filter(k => apAreaOf(k) === id)).forEach((l, u) => lab.set(u, l)));
+  const first = list.find(k => sel.includes(k.uuid)), area = first ? apAreaOf(first) : (ids[0] || ''), n = String(++apN);
+  const gone = refs.filter(x => !list.some(k => k.uuid === String(x).split('|')[0].trim())).map(x => ({a: null, v: x, on: true,
+    l: S.KONTEN.some(k => k.uuid === String(x).split('|')[0].trim()) ? t('0_nicht_waehlbar', refName(x)) : t('0_nicht_gefunden', refName(x) || x)}));
+  AM.set(n, {cls, empty, name, opts: list.map(k => ({a: apAreaOf(k), v: `${k.uuid} | ${k.name}`, l: lab.get(k.uuid), on: sel.includes(k.uuid)})).concat(gone)});
+  return `<span class="acct-pick acct-multi">` + (ids.length > 1 ? `<select class="ap-area" data-am="${n}" aria-label="${esc(t('bereich'))}">${ids.map(id => `<option value="${esc(id)}" ${id === area ? 'selected' : ''}>${esc(apAreaName(id))}</option>`).join('')}</select>` : '')
+    + `<details class="fpop am-pop" data-am="${n}"><summary aria-haspopup="true" aria-label="${esc(name + ': ' + (amText(n) || empty))}">${amValue(n)}</summary><div class="fpop-p am-list" role="group" aria-label="${esc(name)}">${amOptions(n, area)}</div></details></span>`;
+}
+const amOptions = (n, area) => { const d = AM.get(n); return d.opts.filter(o => o.on || o.a === area).map(o => `<label class="chk"><input type="checkbox" class="${d.cls}" value="${esc(o.v)}"${o.on ? ' checked' : ''}><span>${esc(o.l)}</span></label>`).join('')
+; };
+const amText = n => AM.get(n).opts.filter(o => o.on).map(o => o.l).join(', ');
+const amValue = n => { const v = amText(n); return `<span class="fpop-v${v ? '' : ' muted'}" title="${esc(v)}">${esc(v || AM.get(n).empty)}</span>`; };
+// a tick or another area: before the page's own change handler sees it -- the pop-up's value, another area's accounts (none ticked)
+document.addEventListener('change', e => {
+  const x = e.target; if (!x.closest) return;
+  const pop = x.matches('select.ap-area[data-am]') ? x.parentElement.querySelector('.am-pop') : x.closest('.am-pop'), d = pop && AM.get(pop.dataset.am); if (!d) return;
+  if (x.matches('select')) { d.opts.forEach(o => { o.on = false; }); $('.am-list', pop).innerHTML = amOptions(pop.dataset.am, x.value); }
+  else { const o = d.opts.find(o => o.v === x.value); if (o) o.on = x.checked; }
+  const sm = $('summary', pop); sm.innerHTML = amValue(pop.dataset.am); sm.setAttribute('aria-label', d.name + ': ' + (amText(pop.dataset.am) || d.empty));
+}, true);
 // counter account: a private manual account (outside the company) = counterpart of one account of the company
 // an account mirror: any two accounts (your own, a company's, two companies'), booked from its own day on
 function mirrorRow(m) {
@@ -8107,9 +8132,10 @@ function mirrorRow(m) {
 // only ever proposed (never booked on its own); folded like a loan: account -> target, what is open
 function counterForm(c, i) {
   const f = (label, key, ctl) => `<label>${label}${hq(key)}</label><div>${ctl}</div>`, d = c.direction || 'both';
-  return ruleShell(i, gbTitle(c.name, c.account), refName(c.target), true, c._new, `<div class="form gb-form" data-ex="accounts.rules.counters.rule">`
-    + f(t('name'), 'h_gb_name', `<input type="text" class="b-name" value="${esc(c.name || '')}" placeholder="${esc(refName(c.account))}">`)
-    + f(t('gb_konto'), 'h_gb_konto', acctPick('b-konto', c.account, onlyLeaves, t('waehlen')))
+  const accs = Array.isArray(c.accounts) ? c.accounts : c.account ? [c.account] : [];
+  return ruleShell(i, gbTitle(c.name, accs), refName(c.target), true, c._new, `<div class="form gb-form" data-ex="accounts.rules.counters.rule">`
+    + f(t('name'), 'h_gb_name', `<input type="text" class="b-name" value="${esc(c.name || '')}" placeholder="${esc(gbNames(accs))}">`)
+    + f(t('gb_konto'), 'h_gb_konto', acctMulti('b-konto', accs, onlyLeaves, t('waehlen'), t('gb_konto')))
     + f(t('gb_ibans'), 'h_gb_ibans', `<div class="gb-ibans">${(c.ibans || []).concat(['']).map(ibanField).join('')}</div>`)
     + f(t('gb_richtung'), 'h_gb_richtung', `<select class="b-richtung">${[['both', t('gb_r_both')], ['in', t('gb_r_in')], ['out', t('gb_r_out')]].map(([x, l]) => `<option value="${x}"${x === d ? ' selected' : ''}>${l}</option>`).join('')}</select>`)
     + f(t('gb_ziel'), 'h_gb_ziel', acctPick('b-ziel', c.target, onlyManual, t('waehlen')))
@@ -8124,8 +8150,10 @@ function ibanTidy(el) {
   const at = v.slice(0, el.selectionStart == null ? v.length : el.selectionStart).replace(/\s+/g, '').length;
   el.value = w; try { el.setSelectionRange(at, at); } catch (e) { /* not focused */ }
 }
-// a counter booking rule's head: your name for it, else its account's; its IBANs one field each, an empty one always last
-const gbTitle = (name, account) => String(name || '').trim() || refName(account) || t('neue_gegenbuchung');
+// a counter booking rule's head: your name for it, else its accounts'; its IBANs one field each, an empty one always last
+const gbNames = accs => accs.map(refName).filter(Boolean).join(', ');
+const gbTitle = (name, accs) => String(name || '').trim() || gbNames(accs) || t('neue_gegenbuchung');
+const gbAccts = rule => $$('.b-konto:checked', rule).map(x => x.value);
 // (the arrow at its right: the IBAN of one of your accounts -- only where an account has one)
 // (beside the IBAN, grey: the account of yours it belongs to)
 const ibanField = v => { const n = ibanName(v);
@@ -8154,9 +8182,9 @@ function ibanName(v) {
 // the arrow of an IBAN field: the accounts with an IBAN under their area's name -- the one chosen puts its IBAN into this field;
 // not the rule's own account, nor one whose IBAN another field of the rule holds already
 function ibanMenu(btn) {
-  const input = $('.b-ibans', btn.closest('.gb-iban')), rule = btn.closest('.rule'), own = (($('.b-konto', rule) || {}).value || '').split('|')[0].trim();
+  const input = $('.b-ibans', btn.closest('.gb-iban')), rule = btn.closest('.rule'), own = new Set(gbAccts(rule).map(v => v.split('|')[0].trim()));
   const taken = new Set($$('.b-ibans', rule).filter(x => x !== input).flatMap(x => ibansIn(x.value)));
-  const list = ibanAccounts().filter(k => k.uuid !== own && !taken.has(ibanOf(k)));
+  const list = ibanAccounts().filter(k => !own.has(k.uuid) && !taken.has(ibanOf(k)));
   if (!list.length) { toast(t('gb_keine_konten_iban'), 4000); return; }
   const take = k => { input.value = ibanOf(k); ['input', 'change'].forEach(n => input.dispatchEvent(new Event(n, {bubbles: true}))); input.focus(); };
   const items = apAreas(list).flatMap(id => { const ks = list.filter(k => apAreaOf(k) === id), lab = acctLabels(ks);
@@ -8350,7 +8378,7 @@ function collectRules(strict) {
     retroactive_from: backValue(c), cycle: $('.c-takt', c).value, threshold: parseFloat($('.c-sw', c).value) || 0.01, counterparty: $('.c-gp', c).value.trim(),
     ...(c.dataset.review ? {review: true} : {}) }))
     .filter(g => g.participation || g.counterparty);          // a counterparty alone: the name on mirrored bookings
-  cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {account: $('.b-konto', it).value, ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
+  cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {accounts: gbAccts(it), ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
     direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value} : {}, it.dataset.review ? {review: true} : {}));
   cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, r.dataset.kat ? {category: r.dataset.kat} : {}, r.dataset.review ? {review: true} : {}))
     .filter(m => m.a && m.b);
@@ -10665,7 +10693,7 @@ function bind(main) {
       if (e.target.matches('.b-ibans, .f-iban')) ibanTidy(e.target);
       changed();
       const r = e.target.closest('.rule'); if (r && e.target.classList.contains('f-name')) $('.r-name', r).textContent = e.target.value || t('ohne_namen');
-      if (r && e.target.classList.contains('b-name')) $('.r-name', r).textContent = gbTitle(e.target.value, $('.b-konto', r).value);
+      if (r && e.target.classList.contains('b-name')) $('.r-name', r).textContent = gbTitle(e.target.value, gbAccts(r));
       if (e.target.classList.contains('b-ibans')) ibanFields(e.target.closest('.gb-ibans'), false);
     });
     rp.addEventListener('paste', e => {          // IBANs pasted one per line: kept apart (a field joins the lines), split when left
@@ -10683,7 +10711,7 @@ function bind(main) {
       if (e.target.classList.contains('f-modell')) e.target.closest('.form').classList.toggle('no-zins', !e.target.value);
       if (e.target.classList.contains('c-takt')) $('.c-takt-tip', e.target.closest('.co-card')).textContent = taktTip(e.target.value);
       if (e.target.classList.contains('c-bet')) $('summary .r-target', e.target.closest('.co-card')).textContent = e.target.value ? '→ ' + refName(e.target.value) : '';
-      if (e.target.classList.contains('b-konto')) { const it = e.target.closest('.rule'); $('summary .r-name', it).textContent = gbTitle($('.b-name', it).value, e.target.value); $('.b-name', it).placeholder = refName(e.target.value); }
+      if (e.target.closest('#counters .acct-multi')) { const it = e.target.closest('.rule'); $('summary .r-name', it).textContent = gbTitle($('.b-name', it).value, gbAccts(it)); $('.b-name', it).placeholder = gbNames(gbAccts(it)); }
       if (e.target.classList.contains('b-ibans')) ibanFields(e.target.closest('.gb-ibans'), true);
       if (e.target.classList.contains('b-ziel')) $('summary .r-target', e.target.closest('.rule')).textContent = e.target.value ? '→ ' + refName(e.target.value) : '';
       if (e.target.closest('#counters')) e.target.closest('.rule').classList.remove('invalid');
@@ -10706,7 +10734,7 @@ function bind(main) {
       if (e.target.closest('.rule .del')) { setTimeout(changed); return; }
       if (e.target.closest('#add-counter')) {
         $('#counters', rp).insertAdjacentHTML('beforeend', counterForm({_new: true, from_date: isoToday(), direction: 'both'}, $$('#counters .item', rp).length));
-        bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('select', $('.gb-form', it)).focus(); return; }
+        bindDel(main); changed(); const it = $('#counters', rp).lastElementChild; it.scrollIntoView({block: 'nearest', behavior: 'smooth'}); $('.acct-multi select, .acct-multi summary', it).focus(); return; }
       if (e.target.closest('#add-mirror')) { $('#mirrors', rp).insertAdjacentHTML('beforeend', mirrorRow({})); $('#mirrors .gk-row:last-child .g-a', rp).focus(); changed(); return; }
       const del = e.target.closest('.gk-del'); if (del) { del.closest('.gk-row').remove(); changed(); return; }
       const gp = e.target.closest('.gb-pick'); if (gp) { ibanMenu(gp); return; }
@@ -10726,7 +10754,7 @@ function bind(main) {
       const bad = live.filter(r => !$('.g-a', r).value || !$('.g-b', r).value || same(r) || twice(r));
       if (bad.length) { bad.forEach(r => r.classList.add('invalid')); bad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t(bad.every(same) ? 'gk_gleiches_konto' : bad.every(twice) ? 'gk_doppelt' : 'gk_unvollstaendig'), 5000); return; }
       // a counter booking with nothing chosen goes; one without its account, the other side's IBANs or its target stops the save
-      const gbOf = r => [$('.b-konto', r).value, $$('.b-ibans', r).map(x => x.value.trim()).join(''), $('.b-ziel', r).value];
+      const gbOf = r => [gbAccts(r).join(), $$('.b-ibans', r).map(x => x.value.trim()).join(''), $('.b-ziel', r).value];
       $$('#counters .item', rp).filter(r => !gbOf(r).some(Boolean) && !$('.b-name', r).value.trim()).forEach(r => r.remove());
       const gbBad = $$('#counters .item', rp).filter(r => !gbOf(r).every(Boolean));
       if (gbBad.length) { gbBad.forEach(r => { r.open = true; r.classList.add('invalid'); }); gbBad[0].scrollIntoView({block: 'center', behavior: 'smooth'}); toast(t('gb_unvollstaendig'), 5000); return; }

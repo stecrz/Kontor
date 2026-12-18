@@ -1386,10 +1386,26 @@ class CounterWorlds(unittest.TestCase):
         for c in cfg["counter_bookings"]:
             c["name"] = nr.choice([None, "", "  ", "Einlagen", " Partner B ", 5, ["x"], "Gegenbuchung „Hanna“"])
         want = [c["name"].strip() if isinstance(c["name"], str) and c["name"].strip() else None for c in cfg["counter_bookings"]]
+        # the partner's rule on two accounts of Beta (in either order, one of them sometimes twice; "account" left beside it or
+        # not): his payments on either -- drawn apart too
+        mr = random.Random("counter accounts %d" % seed)
+        two = mr.random() < 0.5
+        if two:
+            d1 = F.uid("gb.d1") + " | Darlehen Beta fest"
+            for c in cfg["counter_bookings"]:
+                if c["target"].startswith(F.uid("gb.kap.b")):
+                    c["accounts"] = mr.sample([c["account"], d1], 2) + ([mr.choice([c["account"], d1])] if mr.random() < 0.3 else [])
+                    if mr.random() < 0.5:
+                        del c["account"]
+            for t in txs:
+                if t["name"] == "Hanna Beispiel" and mr.random() < 0.5:
+                    t["accountUuid"] = F.uid("gb.d1")
         cfg = core.merged_config(cfg)
         self.assertEqual([c.get("name") for c in cfg["counter_bookings"]], want)
-        named = {c["target"].split(" | ")[0]: (rules.tr("s_regel_gegenbuchung_name") % n if n else rules.tr("s_regel_gegenbuchung") % c["account"].split(" | ")[1])
-                 for c, n in zip(cfg["counter_bookings"], want)}          # (each rule its own target: its proposals' rule)
+        self.assertEqual([len(c["accounts"]) for c in cfg["counter_bookings"]],          # as saved: each account once
+                         [2 if two and c["target"].startswith(F.uid("gb.kap.b")) else 1 for c in cfg["counter_bookings"]], seed)
+        named = {c["target"].split(" | ")[0]: (rules.tr("s_regel_gegenbuchung_name") % n if n else rules.tr("s_regel_gegenbuchung") % ", ".join(a.split(" | ")[1] for a in c["accounts"]))
+                 for c, n in zip(cfg["counter_bookings"], want)}          # (each rule its own target: its proposals' rule; unnamed: its accounts')
         where = "seed %d" % seed
 
         def read_back(props):

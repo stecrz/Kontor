@@ -4211,7 +4211,7 @@ class Assistant:
                 "account_mirrors": [dict({"account_a": name(m.get("a")), "account_b": name(m.get("b")), "from": m.get("from_date")},
                                          **({"category": m["category"]} if m.get("category") else {}), **({"not_confirmed_by_the_user": True} if m.get("review") else {}))
                                     for m in cfg.get("account_mirrors") or [] if isinstance(m, dict)],
-                "counter_bookings": [dict({"name": c.get("name") or None, "payments_on": name(c.get("account")), "with_ibans": len(c.get("ibans") or []),
+                "counter_bookings": [dict({"name": c.get("name") or None, "payments_on": [name(a) for a in (c.get("accounts") if isinstance(c.get("accounts"), list) else [c.get("account")])], "with_ibans": len(c.get("ibans") or []),
                                            "payments": {"in": "incoming only", "out": "outgoing only"}.get(c.get("direction"), "in and out"),
                                            "counter_booking_into": name(c.get("target")), "from": c.get("from_date"),
                                            "note": "only ever proposed, never booked without the user's approval"},

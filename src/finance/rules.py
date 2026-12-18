@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from typing import Dict, Hashable, Iterable, List, Optional, Tuple
 
 import mirror_worlds
-from model import MARK, TAG_RE, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, own_marks, part
+from model import MARK, TAG_RE, Account, Ledger, Tx, cents, fmt_eur, has_mark, marks_in, month_end, months_between, norm_cat, own_marks, part
 from i18n import tr, trn
 
 
@@ -1477,17 +1477,29 @@ def norm_iban(v) -> str:
     return re.sub(r"\s+", "", str(v or "")).upper()
 
 
+def counter_accounts(c: dict) -> List[str]:
+    """A counter booking rule's accounts the payments are on: "accounts" (a list; one area's in the interface), else the one
+    "account" of a rule from before several could be chosen -- each once (by its id), in their order."""
+    v = c.get("accounts") if c.get("accounts") is not None else c.get("account")
+    out: List[str] = []
+    for x in [v] if isinstance(v, str) else v if isinstance(v, list) else []:
+        if isinstance(x, str) and x.strip() and x.split("|")[0].strip() not in [y.split("|")[0].strip() for y in out]:
+            out.append(x.strip())
+    return out
+
+
 def counters(config: dict) -> List[dict]:
-    """The counter bookings (config counter_bookings), each with its place in the list (i): {"account" (where the payments are),
-    "ibans" (the other side's accounts), "target" (an offline account: the counter booking), "direction" (both | in | out),
-    "from_date" (Buchen ab: a day, "all"), "category", "name" (yours; "": named by its account)} -- only complete ones."""
+    """The counter bookings (config counter_bookings), each with its place in the list (i): {"accounts" (where the payments
+    are: one or several), "ibans" (the other side's accounts), "target" (an offline account: the counter booking), "direction"
+    (both | in | out), "from_date" (Buchen ab: a day, "all"), "category", "name" (yours; "": named by its accounts)} -- only
+    complete ones."""
     out: List[dict] = []
     for i, c in enumerate(config.get("counter_bookings") or []):
-        if not isinstance(c, dict) or not c.get("account") or not c.get("target"):
+        if not isinstance(c, dict) or not counter_accounts(c) or not c.get("target"):
             continue
         ib = c.get("ibans")
         ibans = [norm_iban(x) for x in ([ib] if isinstance(ib, str) else ib if isinstance(ib, list) else []) if norm_iban(x)]
-        out.append(dict({"i": i, "account": str(c["account"]), "target": str(c["target"]), "ibans": ibans,
+        out.append(dict({"i": i, "accounts": counter_accounts(c), "target": str(c["target"]), "ibans": ibans,
                          "direction": c.get("direction") if c.get("direction") in COUNTER_DIRECTIONS else "both",
                          "from_date": str(c.get("from_date") or ""), "category": str(c.get("category") or ""),
                          "name": c["name"].strip() if isinstance(c.get("name"), str) else ""},
@@ -1498,7 +1510,7 @@ def counters(config: dict) -> List[dict]:
 def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = None, skip: Optional[set] = None,
                  edits: Optional[Dict[str, dict]] = None, owner: Optional[Dict[str, str]] = None, seen: Optional[Seen] = None,
                  auto: bool = False, shared: Optional[dict] = None) -> RuleResult:
-    """One counter booking rule ("Gegenbuchung"): every payment of `account` with one of the other side's accounts (ibans; in,
+    """One counter booking rule ("Gegenbuchung"): every payment of its `accounts` with one of the other side's accounts (ibans; in,
     out or both) from its "Buchen ab" on gets its counter booking in `target` -- the opposite amount on the payment's day, its
     text and a mark naming it (#kontor-gb-<id>). Only ever proposed, never booked on its own (also booking fully
     automatically: an IBAN tells whose account it is, not what the payment was for -- auto: nothing planned, it waits).
@@ -1517,26 +1529,46 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     res = RuleResult()
     i = int(c.get("i") or 0)
     pv = {"kind": "counter", "i": i}
-    named = (tr("s_regel_gegenbuchung_name") % c["name"]) if c.get("name") else ""          # your name for it, else its account's
+    named = (tr("s_regel_gegenbuchung_name") % c["name"]) if c.get("name") else ""          # your name for it, else its accounts'
+    srcs: List[Account] = []
+    missing: List[KeyError] = []
+    for a in c.get("accounts") or counter_accounts(c):
+        try:
+            x = ledger.resolve(a)
+        except KeyError as e:
+            missing.append(e)
+            continue
+        if all(x.uuid != y.uuid for y in srcs):
+            srcs.append(x)
     try:
-        src, target = ledger.resolve(c["account"]), ledger.resolve(c["target"])
+        target = ledger.resolve(c["target"])
     except KeyError as e:
-        res.warnings.append("%s: %s" % (named or tr("s_regel_gegenbuchung") % str(i + 1), e))
+        missing.append(e)
+        target = None
+    rule = named or tr("s_regel_gegenbuchung") % (", ".join(x.name for x in srcs) if srcs else str(i + 1))
+    for e in missing:                                  # an account gone from MoneyMoney: said; the rule's others still count
+        res.warnings.append("%s: %s" % (rule, e))
+    if not srcs or target is None:
         return res
-    rule = named or tr("s_regel_gegenbuchung") % src.name
-    pv.update(account=src.uuid, target=target.uuid)
-    if src.group or target.group:
-        res.warnings.append(tr("s_s_s_ist_eine_gruppe") % (rule, (src if src.group else target).name))
+    pv.update(account=srcs[0].uuid, accounts=[x.uuid for x in srcs], target=target.uuid)
+    for x in [target] + srcs:
+        if x.group:
+            res.warnings.append(tr("s_s_s_ist_eine_gruppe") % (rule, x.name))
+    if target.group:
         return res
-    if src.uuid == target.uuid:
+    srcs = [x for x in srcs if not x.group]
+    if any(x.uuid == target.uuid for x in srcs):
         res.warnings.append(tr("s_gb_selbst") % rule)
         return res
     if not ledger.writable(target.uuid, config):
         res.warnings.append(tr("s_gb_kein_offline") % (rule, target.name))
         return res
-    if (src.currency or "EUR").upper() != (target.currency or "EUR").upper():       # Kontor does not convert
+    if any((x.currency or "EUR").upper() != (target.currency or "EUR").upper() for x in srcs):       # Kontor does not convert
         res.warnings.append(tr("s_gb_waehrung") % rule)
+        srcs = [x for x in srcs if (x.currency or "EUR").upper() == (target.currency or "EUR").upper()]
+    if not srcs:
         return res
+    src_of = {x.uuid: x for x in srcs}
     ibans = set(c.get("ibans") or [])
     want = c.get("direction") or "both"
     start = parse_start(c.get("from_date"))
@@ -1546,7 +1578,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
     cents = lambda t: int(round(t.amount * 100))
     # the payments: booked in MoneyMoney (their number is known), with one of the IBANs, in the direction -- a mark in the
     # sender's text does not make one Kontor's (own_marks: a payment never is)
-    originals = sorted((t for t in ledger.transactions(src.uuid) if t.id > 0 and norm_iban(t.counter_iban) in ibans
+    originals = sorted((t for x in srcs for t in ledger.transactions(x.uuid) if t.id > 0 and norm_iban(t.counter_iban) in ibans
                         and abs(t.amount) >= 0.005 and not own_marks(t)
                         and (want == "both" or (want == "in") == (t.amount > 0))), key=lambda t: (t.booking_date, t.id))
     by_id = {t.id: t for t in originals}
@@ -1571,7 +1603,7 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
                 continue
             done.add(oid); got[oid] = m
             if abs(m.amount + o.amount) >= 0.005:
-                res.warnings.append(tr("s_gb_geaendert") % (target.name, day, fmt_eur(m.amount), src.name,
+                res.warnings.append(tr("s_gb_geaendert") % (target.name, day, fmt_eur(m.amount), src_of[o.account_uuid].name,
                                                             o.booking_date.strftime("%d.%m.%Y"), fmt_eur(o.amount)))
     # by hand or mirrored: the nearest booking of the opposite amount without a counter booking's mark (no value adjustment)
     free: Dict[int, List[Tx]] = {}
@@ -1619,8 +1651,8 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
                   key=lambda m: (gap(m, t), m.id), default=None)
         text = TAG_RE.sub("", t.purpose or "").strip(" ·") or (t.name or "").strip() or "-"
         _emit(res, ledger, Proposal(rule, "counter", target.uuid, target.path, t.booking_date, round(-t.amount, 2),
-                                    (t.name or "").strip() or (owner or {}).get(src.uuid) or src.name,
-                                    _fill(DEFAULT_TEXTS["counter_text"], text=text, source=src.name, tag=tag),
+                                    (t.name or "").strip() or (owner or {}).get(t.account_uuid) or src_of[t.account_uuid].name,
+                                    _fill(DEFAULT_TEXTS["counter_text"], text=text, source=src_of[t.account_uuid].name, tag=tag),
                                     c.get("category") or "", tag, retro=not seen.new_tx(t),
                                     note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), fmt_eur(far.amount)) if far else ""), edits)
     res.booked += list(got.values())                   # (as many as done + covered: each payment with its booking)

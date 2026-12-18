@@ -365,6 +365,8 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .gk-row { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr) auto; gap:4px 8px; align-items:center; max-width:640px; margin-bottom:10px; }
 .gk-row select { width:100%; }
 .acct-pick { display:flex; gap:6px; min-width:0; width:100%; } .acct-pick select { flex:none; min-width:0; } .acct-pick .ap-area { width:calc(38% - 3px); } .acct-pick .ap-area + select { width:calc(62% - 3px); }          /* widths in % : a long name never widens the page */
+.acct-multi .am-pop { flex:1 1 0; min-width:0; } .acct-multi .ap-area + .am-pop { flex:none; width:calc(62% - 3px); }          /* several accounts: a pop-up where the account select stands, as high as it */
+.acct-multi .am-pop > summary { max-width:none; padding:6px 9px; justify-content:space-between; } .am-list { gap:6px; } .am-pop > .am-list { min-width:max(230px, 100%); } .am-list .chk { align-items:flex-start; } .am-list .chk input { margin-top:3px; }
 .gk-row .pv { grid-column:1 / -1; }
 .gk-row.invalid select { border-color:var(--neg); }
 .gk-arrow { color:var(--muted); font-size:15px; }

@@ -1601,6 +1601,12 @@ anhängen – nie löschen.
   Spalte aus (Geld in Transit: im einen Monat +100 €, im anderen −100 €; das Jahr zeigt 0 €), steht an Veränderung Zahlungsmittel
   kein ✱ – nur bei einer Abweichung ungleich 0. Selbst entschieden: ebenso an Veränderung Nettovermögen; die Zeile „Abgleich mit
   der Bilanz“ zeigt die Spalte weiter mit 0 und den Buchungen dahinter. (umgesetzt in 3.18.226)
+- **Gegenbuchungsregeln: mehrere Konten** (Nutzer, 2026-12-17 – „die gleiche Regel vielleicht in mehreren Konten anwenden …
+  Also der Bereich ist nur einer, aber ich kann daneben mehrere Konten auswählen und nicht nur eins“): Neben dem Bereich ein
+  Aufklappfeld mit einem Haken je Konto des Bereichs; die Regel gilt für jedes angehakte Konto (Gegen-IBANs, Richtung, Ziel, Buchen
+  ab und Kategorie gemeinsam). Selbst entschieden: gespeichert als Liste `accounts` (alte Regeln mit `account` gelten weiter); ein
+  anderer Bereich hakt alles ab; leerer Name = die Namen der Konten; fehlt ein Konto, gilt die Regel für die übrigen (mit Hinweis);
+  ein Konto in anderer Währung als das Ziel fällt mit Hinweis heraus; Ziel nie eines der Konten. (umgesetzt in 3.18.227)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - **Assistent: die drei Denkstufen umsetzen** (Entscheidung oben, „was die drei Denkstufen heißen“, präzisiert 2026-12-15).

@@ -10618,7 +10618,15 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(ibans(), ["DE02100100100006820101", "DE02100100100006820102", ""])
                 self.assertEqual(store.load("config.json").get("counter_bookings") or [], [])
                 area_of = "([cls, txt]) => { const s = document.querySelector('#counters .' + cls).parentElement.querySelector('.ap-area'); if (!s) return; const o = [...s.options].find(o => o.textContent.includes(txt)); s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); }"
-                pg.evaluate(area_of, ["b-konto", "Alpha GbR"]); pg.evaluate(pick, ["#counters .b-konto", "Stadtbank Kontokorrent"])
+                # its accounts: the area, then a pop-up beside it with a tick per account of that area (none yet: "wählen")
+                konten = lambda: pg.eval_on_selector_all("#counters .am-list label", "e => e.map(x => (x.querySelector('input').checked ? '✓ ' : '') + x.textContent.trim())")
+                self.assertEqual(pg.inner_text("#counters .am-pop summary").strip(), "– wählen –")
+                pg.select_option("#counters .acct-multi .ap-area", label="Alpha GbR")
+                pg.click("#counters .am-pop summary"); self.assertTrue(pg.is_visible("#counters .am-list"))
+                self.assertEqual(konten(), ["Stadtbank Kontokorrent", "Immobilie Parkweg", "Verkäuferdarlehen", "Kapitalkonto A", "Kapitalkonto B"])
+                pg.click("#counters .am-list label:has-text('Stadtbank Kontokorrent')")
+                self.assertEqual(pg.inner_text("#counters .am-pop summary").strip(), "Stadtbank Kontokorrent")
+                pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#counters .am-pop').open")
                 self.assertIn("Stadtbank Kontokorrent", pg.inner_text("#counters .item summary .r-name"))
                 pg.evaluate(area_of, ["b-ziel", "Alpha GbR"])
                 ziel = pg.eval_on_selector_all("#counters .b-ziel option", "e => e.map(o => o.textContent)")
@@ -10627,12 +10635,21 @@ class BrowserTest(unittest.TestCase):
                 pg.select_option("#counters .b-richtung", "in"); pg.select_option("#counters .c-rmode", "all")
                 # a name of its own: in the head (empty: the account's, as its placeholder says)
                 self.assertEqual(pg.get_attribute("#counters .b-name", "placeholder"), "Stadtbank Kontokorrent")
+                # a second account of the area (keyboard: the pop-up opens with the space bar): the rule for both, named by both
+                pg.focus("#counters .am-pop summary"); pg.keyboard.press(" "); until(pg, "document.querySelector('#counters .am-pop').open")
+                pg.click("#counters .am-list label:has-text('Immobilie Parkweg')"); pg.click("#counters .b-name")
+                until(pg, "!document.querySelector('#counters .am-pop').open")              # a click elsewhere closes it
+                self.assertEqual(pg.inner_text("#counters .am-pop summary").strip(), "Stadtbank Kontokorrent, Immobilie Parkweg")
+                self.assertEqual(pg.get_attribute("#counters .am-pop summary", "aria-label"), "Konten: Stadtbank Kontokorrent, Immobilie Parkweg")
+                self.assertEqual(pg.get_attribute("#counters .b-name", "placeholder"), "Stadtbank Kontokorrent, Immobilie Parkweg")
+                self.assertEqual(pg.inner_text("#counters .item summary .r-name"), "Stadtbank Kontokorrent, Immobilie Parkweg")
                 pg.fill("#counters .b-name", "Einlagen Partner"); self.assertEqual(pg.inner_text("#counters .item summary .r-name"), "Einlagen Partner")
                 pg.fill("#counters .b-ibans >> nth=1", ""); pg.fill("#counters .b-ibans >> nth=2", "DE02 1001 0010 0006 8201 02")
                 pg.click("#save-rules")
                 cs = stored(pg, lambda: store.load("config.json")["counter_bookings"])
-                self.assertEqual([(c["account"].split(" | ")[0], c["target"].split(" | ")[0], c["ibans"], c["direction"], c["from_date"]) for c in cs],
-                                 [(F.uid("ga.kk"), F.uid("ga.kap.b"), ["DE02100100100006820101", "DE02100100100006820102"], "in", "all")])
+                self.assertEqual([([a.split(" | ")[0] for a in c["accounts"]], c["target"].split(" | ")[0], c["ibans"], c["direction"], c["from_date"]) for c in cs],
+                                 [([F.uid("ga.kk"), F.uid("ga.immo")], F.uid("ga.kap.b"), ["DE02100100100006820101", "DE02100100100006820102"], "in", "all")])
+                self.assertNotIn("account", cs[0])
                 self.assertEqual([c.get("name") for c in cs], ["Einlagen Partner"])
                 until(pg, "document.querySelectorAll('#counters .b-ibans').length === 3")      # the emptied field gone, an empty one last
                 until(pg, "/aktuell|gegengebucht|offen/.test((document.querySelector('#counters .item summary .r-pv') || {}).textContent || '')", 8)
@@ -10664,15 +10681,26 @@ class BrowserTest(unittest.TestCase):
                 # filled: ↓ stays in the field (⌥↓ opens it); the rule's own account changed: offered then -- Alpha's account too
                 pg.focus("#counters .b-ibans >> nth=0"); pg.keyboard.press("ArrowDown"); self.assertIsNone(pg.query_selector("#ctx"))
                 pg.keyboard.press("Alt+ArrowDown"); pg.wait_for_selector("#ctx"); self.assertNotIn("Hausbank Giro", menu()); pg.keyboard.press("Escape")
-                pg.evaluate(area_of, ["b-konto", "Beta GbR"]); pg.evaluate(pick, ["#counters .b-konto", "Stadtbank Kontokorrent"])
+                pg.select_option("#counters .acct-multi .ap-area", label="Beta GbR")          # another area: its accounts, none ticked
+                self.assertEqual(pg.inner_text("#counters .am-pop summary").strip(), "– wählen –")
+                self.assertEqual(pg.get_attribute("#counters .b-name", "placeholder"), "")
+                pg.click("#counters .am-pop summary")
+                self.assertEqual(konten(), ["Stadtbank Kontokorrent", "Immobilie Bahnhofstraße", "Darlehen Beta fest", "Darlehen Beta variabel", "Kapitalkonto A", "Kapitalkonto B"])
+                pg.click("#counters .am-list label:has-text('Stadtbank Kontokorrent')"); pg.keyboard.press("Escape")
                 pg.click("#counters .gb-pick >> nth=3"); pg.wait_for_selector("#ctx")
                 self.assertEqual(menu(), ["# Privat", "Broker Giro", "Darlehen Lindenstraße", "# Alpha GbR", "Stadtbank Kontokorrent", "# Beta GbR", "Darlehen Beta fest", "Darlehen Beta variabel"])
+                pg.keyboard.press("Escape")
+                # each of the rule's accounts is its own: none of them in the list
+                pg.click("#counters .am-pop summary"); pg.click("#counters .am-list label:has-text('Darlehen Beta fest')"); pg.keyboard.press("Escape")
+                self.assertEqual(konten(), ["✓ Stadtbank Kontokorrent", "Immobilie Bahnhofstraße", "✓ Darlehen Beta fest", "Darlehen Beta variabel", "Kapitalkonto A", "Kapitalkonto B"])
+                pg.click("#counters .gb-pick >> nth=3"); pg.wait_for_selector("#ctx")
+                self.assertEqual(menu(), ["# Privat", "Broker Giro", "Darlehen Lindenstraße", "# Alpha GbR", "Stadtbank Kontokorrent", "# Beta GbR", "Darlehen Beta variabel"])
                 pg.keyboard.press("Escape")
                 # no account with an IBAN: no arrow; every one held already: said so (no empty menu)
                 self.assertEqual(pg.evaluate("""() => { const k = S.KONTEN; S.KONTEN = k.map(x => Object.assign({}, x, {iban: null}));
                     try { return [ibanField('').includes('gb-pick'), ibanAccounts().length]; } finally { S.KONTEN = k; } }"""), [False, 0])
-                pg.evaluate("""() => { const k = S.KONTEN, own = document.querySelector('#counters .b-konto').value.split(' | ')[0];
-                    S.KONTEN = k.filter(x => x.group || x.name === 'Hausbank Giro' || x.uuid === own);
+                pg.evaluate("""() => { const k = S.KONTEN, own = gbAccts(document.querySelector('#counters .item')).map(v => v.split(' | ')[0]);
+                    S.KONTEN = k.filter(x => x.group || x.name === 'Hausbank Giro' || own.includes(x.uuid));
                     try { ibanMenu(document.querySelectorAll('#counters .gb-pick')[1]); } finally { S.KONTEN = k; } }""")
                 self.assertIsNone(pg.query_selector("#ctx")); until(pg, "document.querySelector('#toast').textContent.includes('Kein weiteres Konto mit IBAN')")
                 pg.click("#counters .item summary .r-name"); self.assertFalse(pg.evaluate("document.querySelector('#counters .item').open"))

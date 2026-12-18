@@ -327,7 +327,7 @@ booking before "Buchen ab" on one side only, or a mirrored booking turned down; 
 difference (not where a booking is already named twice, gone or changed).
 
 ### accounts.rules.counters — Gegenbuchungsregeln
-Rules that propose the booking on the other side of a payment: every payment of one account (bank or offline) whose counter IBAN is
+Rules that propose the booking on the other side of a payment: every payment of the rule's accounts (bank or offline; one or several of one area) whose counter IBAN is
 one of the rule's – in and out, or one way only – from "Buchen ab" on gets a proposal in an offline account: the opposite amount
 on the payment's day, its text with "Gegenbuchung zu <Konto>" and the mark #kontor-gb-<payment>, the payment's counterparty, the
 rule's category. Never booked by Kontor itself, also with "Vollautomatisch buchen" – each waits under Auto-Buchungen. A payment
@@ -336,14 +336,15 @@ mark (by hand, or mirrored there by an account mirror – the mirrors are planne
 each such booking counts for one payment only. Each rule is one folded row (accounts.rules.counters.rule).
 
 ### accounts.rules.counters.rule — Gegenbuchungsregel
-Folded: its name (empty: the account's) → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
+Folded: its name (empty: its accounts', joined by commas) → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
 drawer.booked) and "✓ aktuell" or "N Buchungen
-offen" (proposed; a click lists them). Unfolded: Name (its name here and under Auto-Buchungen; empty: the account's, shown grey), Konto, Gegen-IBANs (one per field;
+offen" (proposed; a click lists them). Unfolded: Name (its name here and under Auto-Buchungen; empty: the accounts', shown grey), Konten (the area, then a pop-up beside it with a tick per
+account of that area -- its value the ticked ones' names; another area unticks all; the rule applies to each ticked account), Gegen-IBANs (one per field;
 typing into the last one adds the next, an emptied one goes, several pasted at once become one field each -- one per line, too;
 spaces drop out and small letters become capitals as typed or pasted, as Kontor compares them), Zahlungen (Ein- und Ausgänge, nur
 Eingänge, nur Ausgänge), Gegenbuchung in (offline accounts only), Buchen ab (a day, or "alles" = every payment read), Kategorie.
 Gegen-IBANs: the arrow at a field's right, or ⌥↓ / ↓ in an empty field, lists your accounts with an IBAN under their area's name –
-not the rule's own account, nor an IBAN another field holds – and puts the chosen one's IBAN into that field; an IBAN of one of your
+not the rule's own accounts, nor an IBAN another field holds – and puts the chosen one's IBAN into that field; an IBAN of one of your
 accounts shows that account's name grey beside it.
 
 ## accounts.tax — Steuer

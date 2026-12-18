@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.227 (2026-12-18 01:49)
+- Buchungsregeln: Gegenbuchungsregel für mehrere Konten eines Bereichs – neben dem Bereich Konten anhaken
+
 ## 3.18.226 (2026-12-18 01:34)
 - Cashflow: ✱ an Veränderung Zahlungsmittel und Nettovermögen nur bei Abweichung ungleich 0 – sich ausgleichende Monate ohne ✱
 
