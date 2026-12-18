@@ -8386,7 +8386,7 @@ class Browser(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
     def test_mark_beside_the_assistant(self):
-        """With the panel closed: beside "KI-Assistent" and on ✦ three dots while an answer is written, "!" while its card waits for
+        """With the panel closed: beside "KI-Assistent" three dots while an answer is written (✦ pulses, not with its panel open), "!" while its card waits for
         the click, a dot once it is there -- after a reload too; the assistant opened (✦, the menu entry), its conversation is on
         screen and the mark goes. An answer the page no longer follows (another conversation opened) is followed from Kontor;
         one stopped by you gets no dot, one seen at its end neither, and none stays under the lock."""
@@ -8414,8 +8414,13 @@ class Browser(unittest.TestCase):
                 pg.wait_for_timeout(50)
             self.fail("not reached: %s -- %s" % (js, pg.evaluate(marks)))
 
-        def shown(pg, kind, seconds=15.0):
-            until(pg, "%s === 'nav-assist:%s,assist-btn:%s'" % (marks, kind, kind), seconds)
+        pulse = "document.querySelector('#assist-btn').classList.contains('pulse')"
+
+        def shown(pg, kind, seconds=15.0):          # working: dots beside "KI-Assistent" only -- ✦ pulses instead (none there with its panel open)
+            if kind == "working":
+                until(pg, "%s === 'nav-assist:working' && %s" % (marks, pulse), seconds)
+            else:
+                until(pg, "%s === 'nav-assist:%s,assist-btn:%s' && !%s" % (marks, kind, kind, pulse), seconds)
 
         def ask(pg, text):
             pg.wait_for_function("asOn()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#as-in")
@@ -8432,11 +8437,19 @@ class Browser(unittest.TestCase):
                 pg.wait_for_selector("#shell:not(.hidden)"); pg.wait_for_timeout(500)
                 self.assertEqual(pg.evaluate(marks), "")
                 # written while the panel is closed: dots -- there: a dot, also after loading the page anew
-                ask(pg, "muse 3")
+                ask(pg, "muse 6")          # (long enough to open and close its panel while it works)
                 pg.evaluate("asShow(false)")
                 shown(pg, "working")
-                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.asb')].map(d => d.getAttribute('aria-label') + '|' + d.title)"), ["Arbeitet an einer Antwort|Arbeitet an einer Antwort"] * 2)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('.asb')].map(d => d.getAttribute('aria-label') + '|' + d.title)"), ["Arbeitet an einer Antwort|Arbeitet an einer Antwort"])
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#assist-btn svg')).animationName"), "aspulse")
+                # its panel open while it works: ✦ still (the answer is there to see), the dots in the menu stay -- closed: it pulses again
+                pg.evaluate("asShow(true)")
+                until(pg, "AS.busy && %s === 'nav-assist:working' && !%s && document.querySelector('#assist-btn').classList.contains('on')" % (marks, pulse))
+                self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#assist-btn svg')).animationName"), "none")
+                pg.evaluate("asShow(false)")
+                until(pg, "!AS.busy || %s" % pulse)
                 shown(pg, "new", 20)
+                self.assertFalse(pg.evaluate(pulse))
                 self.assertEqual(pg.evaluate("document.querySelector('#nav-assist .asb').title"), "Neue Antwort")
                 conv = pg.evaluate("AS.conv")
                 pg.reload(); pg.wait_for_selector("#shell:not(.hidden)")

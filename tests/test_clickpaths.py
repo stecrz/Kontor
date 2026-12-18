@@ -117,9 +117,12 @@ SHOWING = ("overview", "balance", "cashflow", "planning", "properties", "tax", "
 # switches of a view, safe to click anywhere (the choice of an area, months or years, levels, periods, ranges ...)
 # the mark beside "KI-Assistent" (asBadge): what is drawn, and whether it is what the assistant is at now
 MARKS = "[...document.querySelectorAll('.asb')].map(d => d.parentElement.id + ':' + d.className).join(', ')"
+# (working: the dots beside "KI-Assistent" only -- ✦ pulses instead, and only while its panel is closed)
 MARK_OFF = """(() => { if (typeof asbNow !== 'function') return null; const k = asbNow(), d = [...document.querySelectorAll('.asb')];
-    const ok = k ? d.length === 2 && d.every(x => x.classList.contains(k)) && !!document.querySelector('#nav-assist .asb') && !!document.querySelector('#assist-btn .asb') : !d.length;
-    return ok ? null : (k || 'keins') + ' / ' + d.map(x => x.parentElement.id + ':' + x.className).join(', '); })()"""
+    const b = document.querySelector('#assist-btn'), pulse = !!b && b.classList.contains('pulse'), want = k === 'working' && !AS.open && S.tab !== 'assistant';
+    const ok = (k === 'working' ? d.length === 1 && d[0].classList.contains(k) && !!document.querySelector('#nav-assist .asb')
+      : k ? d.length === 2 && d.every(x => x.classList.contains(k)) && !!document.querySelector('#nav-assist .asb') && !!document.querySelector('#assist-btn .asb') : !d.length) && pulse === want;
+    return ok ? null : (k || 'keins') + (pulse ? ' (✦ pulsiert)' : '') + ' / ' + d.map(x => x.parentElement.id + ':' + x.className).join(', '); })()"""
 # notices of macOS (asbTell): a browser's web notices, allowed, kept like the Mac app's (SHELL) -- each with Kontor's own words
 # only (never the question, the answer or a conversation's name), none on the iPhone or in the demo
 NOTICES = """window.Notification = class { constructor(t, o) { (window.__told = window.__told || []).push({id: 'assistant', title: t, text: (o || {}).body, tag: (o || {}).tag}); }
@@ -2266,8 +2269,9 @@ class Walk:
         return True
 
     def mark_case(self):
-        """Now and then (a stream of its own) the panel closed while the answer is written: beside "KI-Assistent" and on ✦ three
-        dots while it works (mark_after: a dot once it is there, gone when the panel shows it again)."""
+        """Now and then (a stream of its own) the panel closed while the answer is written: beside "KI-Assistent" three dots while it
+        works, ✦ pulses -- opened again meanwhile (a stream of its own): still, the dots stay (mark_after: a dot once it is there,
+        gone when the panel shows it again)."""
         if random.Random("mark %d %d" % (self.c.seed, self.n)).random() >= 0.3 or not self.js("AS.busy && !!AS.job && AS.open && S.tab !== 'assistant'"):
             return False
         self.away = random.Random("away %d %d" % (self.c.seed, self.n)).random() < 0.5          # (a stream of its own)
@@ -2276,8 +2280,23 @@ class Walk:
             self.told = self.js("(window.__told || []).filter(x => typeof x === 'object').length")
             self.js("document.hasFocus = () => false")
         self.js("asShow(false)")
-        if not self.until("document.querySelectorAll('#nav-assist .asb.working, #assist-btn .asb.working').length === 2 || !AS.busy", 4):
-            self.problem("keine Punkte am KI-Assistenten, während er bei geschlossenem Fenster arbeitet: %s" % self.js(MARKS))
+        working = "(!!document.querySelector('#nav-assist .asb.working') && !document.querySelector('#assist-btn .asb') && document.querySelector('#assist-btn').classList.contains('pulse'))"
+        if not self.until("%s || !AS.busy" % working, 4):
+            self.problem("keine Punkte am KI-Assistenten bzw. ✦ pulsiert nicht, während er bei geschlossenem Fenster arbeitet: %s" % self.js(MARKS))
+        elif random.Random("mark open %d %d" % (self.c.seed, self.n)).random() < 0.4 and self.js("AS.busy"):          # opened again a moment
+            self.js("asShow(true)")
+            if not self.until("(!!document.querySelector('#nav-assist .asb.working') && !document.querySelector('#assist-btn').classList.contains('pulse')) || !AS.busy", 4):
+                self.problem("✦ pulsiert, obwohl das Fenster des KI-Assistenten offen ist: %s" % self.js(MARKS))
+            self.js("asShow(false)")
+            if not self.js("AS.busy"):          # (it ended while its panel was open: seen there -- no dot to expect, mark_after left out)
+                if self.away:
+                    self.away = False; self.js("delete document.hasFocus")
+                self.js("asShow(true)")
+                return False
+            if not self.until("%s || !AS.busy" % working, 4):
+                self.problem("✦ pulsiert nicht wieder, als das Fenster während der Antwort zuging: %s" % self.js(MARKS))
+            else:
+                self.count["✦ pulsiert nur bei geschlossenem Fenster"] += 1
         return True
 
     def mark_after(self, came):

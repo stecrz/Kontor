@@ -261,6 +261,11 @@ anhängen – nie löschen.
   oder ✦ öffnet sie; keiner für eine selbst gestoppte Antwort oder für „Kurz erklären“ (steht am Mauszeiger). Jedes Gerät merkt
   sich, was es gesehen hat (nur Nummern). Nicht gewählt: eine Zahl am App-Symbol (Dock) – die steht für wartende Auto-Buchungen.
   (umgesetzt in 3.18.203)
+- **Assistent: am ✦ Pulsieren statt drei Punkte** (Nutzer, 2026-12-18): Die drei Punkte passen in die Seitenleiste, am ✦ oben
+  rechts sehen sie komisch aus. Dort stattdessen ein ganz sanftes Pulsieren des Zeichens, solange er arbeitet – und nur, solange
+  sein Seitenfenster zu ist (offen ist die Antwort zu sehen). Neben „KI-Assistent“ bleiben die drei Punkte; „!“ und der Punkt für
+  eine neue Antwort bleiben an beiden Stellen. Bei „Bewegung reduzieren“ pulsiert nichts, das ✦ steht dann nur in der Akzentfarbe.
+  (umgesetzt in 3.18.248)
 - **Assistent: Mitteilung, wenn eine Antwort fertig ist** (Nutzer, 2026-12-17): Auf die Frage, ob Kontor zusätzlich zum Zeichen
   eine Mac-Mitteilung schicken soll, wenn eine Antwort fertig ist und Kontor nicht vorne ist: „Mitteilung einbauen“. Umsetzung:
   nur am Mac (Kontors Mac-App über macOS, im Browser dessen Web-Mitteilungen), nur wenn Kontor nicht vorne ist (anderes Programm,

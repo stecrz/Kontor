@@ -1230,7 +1230,7 @@ function lockWipe() {
   freePlace(); mainSet(''); closeDrawer(); $('#drawer').innerHTML = ''; $('#assist').innerHTML = '';
   $('#status-mini').innerHTML = ''; $('#bereich-seg').innerHTML = '';
   { const b = $('#banner'); b.textContent = ''; b.className = 'banner hidden'; }          // (its text too: hidden, it would still name accounts)
-  ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove());
+  ['#bookings', '#categories', '#settings'].forEach(h => navBadge(h, '')); $$('.asb').forEach(d => d.remove()); $('#assist-btn').classList.remove('pulse');
   [AS.setT, AS.loadT, AS.markT, AS.memT, IM.timer].forEach(x => clearTimeout(x)); ufqDrop();          // (the search typed and not yet searched: gone) [AS.ro, AS.loadIO].forEach(o => { if (o) o.disconnect(); });
   WIPE.conv = AS.conv; AS.gen++;          // (another conversation from here on: a question still on its way is not asked, an answer running is no longer this panel's)
   const parts = wipeParts();
@@ -11470,7 +11470,7 @@ function asChrome() {
   asLayout();
 }
 // The mark beside "KI-Assistent" (sidebar) and on ✦ (title bar): what the assistant does while its panel is closed -- three dots
-// while an answer is being written, "!" while its card waits for your click (changes, a search on the internet), a dot once an
+// beside "KI-Assistent" while an answer is being written (✦ pulses softly instead, only while its panel is closed), "!" while its card waits for your click (changes, a search on the internet), a dot once an
 // answer is there that you have not seen (gone as soon as its conversation is on screen; one you stopped yourself gets none).
 // Known from the answer this page follows (asPoll), else from Kontor's status -- then followed every few seconds (asbWatch).
 // This device keeps which answer it saw running and which it saw at its end (numbers only): the mark outlasts a reload and the
@@ -11514,15 +11514,16 @@ function asbNow() {
 function asBadge() {
   const st = S.STATUS;
   if (st && st !== ASB.from) { ASB.from = st; asbTake(st.assistant); }          // (a status new since: what it says)
-  const k = asbNow(), tip = k ? t(ASB_TIP[k]) : '';
-  [$('#nav-assist'), $('#assist-btn')].forEach(el => {
+  const k = asbNow(), tip = k ? t(ASB_TIP[k]) : '', btn = $('#assist-btn');
+  [$('#nav-assist'), btn].forEach(el => {
     if (!el) return;
     let d = el.querySelector('.asb');
-    if (!k) { if (d) d.remove(); return; }
+    if (!k || (el === btn && k === 'working')) { if (d) d.remove(); return; }          // (✦ while it works: no dots -- it pulses, below)
     if (!d) { d = document.createElement('span'); d.setAttribute('role', 'img'); el.appendChild(d); }
     if (!d.classList.contains(k)) { d.className = 'asb ' + k; d.innerHTML = k === 'working' ? '<i></i><i></i><i></i>' : k === 'asks' ? '!' : ''; }
     if (d.title !== tip) { d.title = tip; d.setAttribute('aria-label', tip); }
   });
+  if (btn) btn.classList.toggle('pulse', k === 'working' && !AS.open && S.tab !== 'assistant');          // (its panel open: the answer is there to see)
   asbTell(k);
   asbWatch(k);
 }

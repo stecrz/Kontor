@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.248 (2026-12-18 17:50)
+- KI-Assistent: ✦ oben rechts pulsiert sanft statt drei Punkte, solange er arbeitet – nur bei geschlossenem Fenster
+
 ## 3.18.247 (2026-12-18 17:27)
 - Investitionen: Immobilie wie ein Depot – Verkauf und Verkaufskosten als eigene Zeilen (nie Miete oder laufende Kosten), Vorfälligkeitsentschädigung als Zinsen
 - Investitionen: was eine Zahlung ist, nur aus den Ebenen unter dem verknüpften Ast – darüber frei (Name der GbR, Immobilien)
